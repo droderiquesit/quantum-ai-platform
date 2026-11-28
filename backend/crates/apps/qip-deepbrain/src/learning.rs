@@ -351,6 +351,139 @@ fn select_members(board: &Scoreboard, regime: &str) -> Vec<(ModelFamily, f64)> {
 /// asks for an interval that covers nine in ten realised returns.
 const CONFORMAL_ALPHA: f64 = 0.1;
 
+/// The one-sided 95% normal quantile the stressed-regime coverage check
+/// (R12-MODEL-6074) allows for sampling: a measured coverage is read as a
+/// miss only when it falls below `1 - CONFORMAL_ALPHA` by more than
+/// `COVERAGE_TOLERANCE_Z * sqrt(alpha * (1 - alpha) / n)`.
+const COVERAGE_TOLERANCE_Z: f64 = 1.645;
+
+/// Fewest stressed rows on which the desk measures an interval's coverage
+/// (R12-MODEL-6074). The smallest `n` at which the sampling tolerance above
+/// falls below `CONFORMAL_ALPHA` itself: at 0.1 that is 25 (0.0987), where 24
+/// gives 0.1007. On fewer rows a model missing every row its interval was
+/// meant to miss *and* as many again would still read as sampling noise, so
+/// the measurement would refuse nothing and is not taken.
+/// `the_stressed_coverage_floor_is_the_smallest_row_count_whose_tolerance_is_below_alpha`
+/// pins the derivation.
+const MIN_STRESSED_COVERAGE_ROWS: usize = 25;
+
+/// How far below nominal coverage `rows` measured rows may fall before the
+/// shortfall is read as miscalibration rather than sampling.
+fn coverage_tolerance(rows: usize) -> f64 {
+    COVERAGE_TOLERANCE_Z * (CONFORMAL_ALPHA * (1.0 - CONFORMAL_ALPHA) / rows as f64).sqrt()
+}
+
+/// How often a `CONFORMAL_ALPHA` interval of `half_width` around each
+/// prediction held the realised target, on rows judged in a stressed regime.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct StressedCoverage {
+    covered: usize,
+    rows: usize,
+    /// `1 - CONFORMAL_ALPHA - coverage_tolerance(rows)`.
+    floor: f64,
+}
+
+impl StressedCoverage {
+    /// `None` when fewer than [`MIN_STRESSED_COVERAGE_ROWS`] rows are given:
+    /// no measurement, rather than one too noisy to refuse anything.
+    fn measure(predictions: &[f64], targets: &[f64], half_width: f64) -> Option<Self> {
+        let rows = predictions.len().min(targets.len());
+        if rows < MIN_STRESSED_COVERAGE_ROWS {
+            return None;
+        }
+        let covered = predictions
+            .iter()
+            .zip(targets)
+            .filter(|(prediction, target)| (*target - *prediction).abs() <= half_width)
+            .count();
+        Some(Self {
+            covered,
+            rows,
+            floor: 1.0 - CONFORMAL_ALPHA - coverage_tolerance(rows),
+        })
+    }
+
+    fn coverage(&self) -> f64 {
+        self.covered as f64 / self.rows as f64
+    }
+
+    /// Written as "not at or above the floor" so a coverage nobody could
+    /// compute (a NaN half-width covers nothing, but an incomparable figure
+    /// would too) is a miss, never a pass.
+    fn miscalibrated(&self) -> bool {
+        !matches!(
+            self.coverage().partial_cmp(&self.floor),
+            Some(std::cmp::Ordering::Greater | std::cmp::Ordering::Equal)
+        )
+    }
+
+    fn describe(&self) -> String {
+        format!(
+            "its {:.0}% interval covered {} of {} row(s) ({:.4}), below the {:.4} that nominal \
+             coverage less the one-sided 95% sampling tolerance allows",
+            (1.0 - CONFORMAL_ALPHA) * 100.0,
+            self.covered,
+            self.rows,
+            self.coverage(),
+            self.floor
+        )
+    }
+}
+
+/// Why a candidate fitted in the stressed regime `regime` may not enter
+/// shadow on its calibration there (R12-MODEL-6074), measured on its own
+/// holdout and with or without an incumbent.
+///
+/// The card's interval is calibrated on this same holdout, and a split
+/// conformal interval covers at least `1 - alpha` of the rows it was
+/// calibrated on by construction, so measuring it there could never refuse.
+/// The holdout is therefore split in time: the interval is calibrated on the
+/// earlier half and its coverage measured on the later half, rows it never
+/// saw, which is the question "does this model's stated uncertainty hold up
+/// under stress" asked out of sample.
+///
+/// Too few rows to measure is a refusal here, though the rule asks only that
+/// the claim be withdrawn: the card was validated in this one regime alone,
+/// and a card with no validated regime reads to `ModelCard::regime_gap` as
+/// validated everywhere, so withdrawing the claim would widen it. On the
+/// committed configuration (`minimum_bars` 256, holdout 0.25) a holdout is at
+/// least 64 rows, so the later half is at least 32 and this does not arise.
+fn stressed_entry_refusal(regime: &str, predictions: &[f64], targets: &[f64]) -> Option<String> {
+    let split = predictions.len().min(targets.len()) / 2;
+    let unmeasured = |why: String| {
+        format!(
+            "its calibration in the stressed regime {regime} could not be measured: {why}; a \
+             card validated only in {regime} cannot have that claim withdrawn without reading \
+             as validated everywhere, so it does not enter shadow"
+        )
+    };
+    let interval = match ConformalInterval::of_predictions(
+        &predictions[..split],
+        &targets[..split],
+        CONFORMAL_ALPHA,
+    ) {
+        Ok(interval) => interval,
+        Err(error) => return Some(unmeasured(error.message().to_string())),
+    };
+    match StressedCoverage::measure(
+        &predictions[split..],
+        &targets[split..],
+        interval.half_width(),
+    ) {
+        None => Some(unmeasured(format!(
+            "the later half of its holdout holds {} row(s) and the measurement needs \
+             {MIN_STRESSED_COVERAGE_ROWS}",
+            predictions.len().min(targets.len()) - split
+        ))),
+        Some(coverage) if coverage.miscalibrated() => Some(format!(
+            "it is miscalibrated in the stressed regime {regime}: calibrated on the earlier half \
+             of its holdout, {} on the later half",
+            coverage.describe()
+        )),
+        Some(_) => None,
+    }
+}
+
 /// How many subjects' held-out tails the desk keeps past their round. Provisional
 /// and restrictive: the deep brain rotates through a handful of subjects, and a
 /// subject evicted at the bound is the oldest fitted, whose models then wait
@@ -825,6 +958,9 @@ struct PromotionCandidate {
     distillation: Option<Distillation>,
     /// The holdout tail the fit was scored on and the student was probed on.
     holdout: TrainingDataset,
+    /// The regime the platform classified for this round, which every row
+    /// of `holdout` was judged in (R12-MODEL-6074).
+    regime: String,
 }
 
 impl LearningRound {
@@ -1649,6 +1785,16 @@ impl LearningDesk {
             }
         }
         let candidate_rmse = rmse(&candidate_scores, targets);
+        // R12-MODEL-6074: a candidate fitted in a stressed regime must show
+        // its stated uncertainty holds there, before any incumbent is
+        // consulted, so a first promotion on an empty subject is held to it
+        // as well.
+        if qip_ai::registry::is_stressed_regime(&candidate.regime)
+            && let Some(refusal) =
+                stressed_entry_refusal(&candidate.regime, &candidate_scores, targets)
+        {
+            return not_promoted(refusal);
+        }
         // Every production model on this subject, rescored by the same
         // provider on the same rows. Strictly lower error or nothing: on a
         // tie the incumbent keeps its place, which is the fail-closed
@@ -1846,6 +1992,42 @@ impl LearningDesk {
             }
         }
         let shadow_rmse = rmse(&scores, targets);
+        // R12-MODEL-6074: rows judged in a stressed regime are scored for
+        // the shadowed model's calibration too, against the interval its card
+        // recorded at the fit — rows the interval never saw, so this is the
+        // out-of-sample question asked on a regime the model may never have
+        // been fitted in. With or without an incumbent. Fewer rows than the
+        // measurement needs leave the card's claims as its entry measured
+        // them: a shadowed card lists only the regime it was fitted in.
+        if qip_ai::registry::is_stressed_regime(&candidate.regime) {
+            let half_width = self
+                .registry
+                .get(&reference)
+                .and_then(|card| card.parameters.get("conformal_half_width"))
+                .and_then(|value| value.parse::<f64>().ok());
+            let Some(half_width) = half_width else {
+                return lost(
+                    self,
+                    format!(
+                        "its card records no calibrated interval to measure in the stressed \
+                         regime {} on",
+                        candidate.regime
+                    ),
+                );
+            };
+            if let Some(coverage) = StressedCoverage::measure(&scores, targets, half_width)
+                && coverage.miscalibrated()
+            {
+                return lost(
+                    self,
+                    format!(
+                        "it is miscalibrated in the stressed regime {}: {} the fit never saw",
+                        candidate.regime,
+                        coverage.describe()
+                    ),
+                );
+            }
+        }
         let incumbents: Vec<String> = self
             .registry
             .iter()
@@ -3105,6 +3287,7 @@ impl LearningDesk {
             teacher,
             distillation: distillation.clone(),
             holdout,
+            regime: regime.to_string(),
         });
 
         Ok((registration, distillation, distillation_refusal, choice))
@@ -5334,14 +5517,256 @@ mod tests {
             )));
         };
         assert!(
-            reason.contains("stressed regime crisis/high"),
+            reason.contains("in the stressed regime crisis/high, and ")
+                && reason.contains(" was never validated in it"),
             "refused for another reason: {reason}"
         );
 
+        // The control is a promotion going ahead, not merely the absence of
+        // one refusal: until 2026-11-28 it asserted only that the reason did
+        // not name a stressed regime, which a refusal for any other cause
+        // also satisfies.
         let control = attempt(&[STRESSED])?;
         assert!(
-            !control.describe().contains("stressed regime"),
-            "a baseline validated in the stressed regime was still refused for it: {}",
+            matches!(control, PromotionOutcome::Shadowed { rounds_won: 0, .. }),
+            "a baseline validated in the stressed regime did not let the candidate into \
+             shadow: {}",
+            control.describe()
+        );
+        Ok(())
+    }
+
+    /// R12-MODEL-6074: the shadow round's copy of the stressed-claim rule.
+    /// The candidate entered shadow on a `crisis/high` claim against an
+    /// incumbent validated there; the incumbent's card then loses that
+    /// regime before the round, so the round's comparison is the claim
+    /// against a baseline nobody scored under stress, and the round is lost
+    /// for it. The control is the same round with the incumbent's claim
+    /// intact, and it is won. Each fit's window lies inside one regime of
+    /// `learnable_regimes`, so the candidate beats the incumbent by sign, not
+    /// by a draw.
+    ///
+    /// Mutation: delete the `stressed_claim_refusal` check in `shadow_round`
+    /// — the round is won and the first assertion fires.
+    #[test]
+    fn a_shadow_round_on_a_stressed_claim_its_baseline_lost_validation_in_is_lost() -> Result<()> {
+        const STRESSED: &str = "crisis/high";
+        let attempt = |keep_incumbent_claim: bool| -> Result<PromotionOutcome> {
+            let mut desk = learning_desk();
+            let mut platform = serving_platform()?;
+            let bars = super::tests_support::learnable_regimes(400);
+            desk.maybe_learn(&subject(), &bars, REGIME, 1, at())?;
+            let incumbent = match through_shadow_on(
+                &mut desk,
+                &mut platform,
+                |step| super::tests_support::learnable_regimes(400 + step)[step..].to_vec(),
+                1,
+                at(),
+            )? {
+                Some(PromotionOutcome::Promoted { reference, .. }) => reference,
+                other => {
+                    return Err(Error::invalid(format!(
+                        "premise: the incumbent was promoted: {other:?}"
+                    )));
+                }
+            };
+            desk.registry.amend(&incumbent, |card| {
+                card.validated_regimes.insert(STRESSED.to_string());
+                Ok(())
+            })?;
+            let later = at().saturating_add(qip_core::Duration::from_hours(2));
+            let window = |step: usize| {
+                super::tests_support::learnable_regimes(1_000 + 1_200 + step)[1_000 + step..]
+                    .to_vec()
+            };
+            desk.maybe_learn(&subject(), &window(0), STRESSED, 40, later)?;
+            let entered = desk
+                .promote_candidate(&mut platform, later)?
+                .ok_or_else(|| Error::not_found("a candidate in the stressed round"))?;
+            if !matches!(entered, PromotionOutcome::Shadowed { rounds_won: 0, .. }) {
+                return Err(Error::invalid(format!(
+                    "premise: the stressed candidate entered shadow: {}",
+                    entered.describe()
+                )));
+            }
+            if !keep_incumbent_claim {
+                desk.registry.amend(&incumbent, |card| {
+                    card.validated_regimes.remove(STRESSED);
+                    Ok(())
+                })?;
+            }
+            let round = later.saturating_add(qip_core::Duration::from_mins(1));
+            desk.maybe_learn(&subject(), &window(SHADOW_STEP), REGIME, 41, round)?;
+            desk.promote_candidate(&mut platform, round)?
+                .ok_or_else(|| Error::not_found("the shadow round's candidate"))
+        };
+
+        let lost = attempt(false)?;
+        let PromotionOutcome::NotPromoted { reason, .. } = &lost else {
+            return Err(Error::invalid(format!(
+                "a shadow round on a stressed claim against an unvalidated baseline was not \
+                 lost: {}",
+                lost.describe()
+            )));
+        };
+        assert!(
+            reason.starts_with("lost its shadow round and is retired: ")
+                && reason.contains("in the stressed regime crisis/high, and ")
+                && reason.contains(" was never validated in it"),
+            "lost for another reason: {reason}"
+        );
+
+        let control = attempt(true)?;
+        assert!(
+            matches!(control, PromotionOutcome::Shadowed { rounds_won: 1, .. }),
+            "with the incumbent validated under stress the round was not won: {}",
+            control.describe()
+        );
+        Ok(())
+    }
+
+    /// R12-MODEL-6074: the stressed-coverage floor is derived, not chosen —
+    /// the smallest row count whose one-sided 95% sampling tolerance is
+    /// below the nominal miss rate itself. Mutation: set the floor to 24 —
+    /// the first assertion fires.
+    #[test]
+    fn the_stressed_coverage_floor_is_the_smallest_row_count_whose_tolerance_is_below_alpha() {
+        assert!(coverage_tolerance(MIN_STRESSED_COVERAGE_ROWS) < CONFORMAL_ALPHA);
+        assert!(coverage_tolerance(MIN_STRESSED_COVERAGE_ROWS - 1) >= CONFORMAL_ALPHA);
+        let predictions = [0.0; MIN_STRESSED_COVERAGE_ROWS];
+        assert_eq!(
+            StressedCoverage::measure(&predictions[1..], &predictions[1..], 1.0),
+            None,
+            "one row short of the floor is not measured"
+        );
+    }
+
+    /// R12-MODEL-6074, the candidate's own side: a model fitted in a
+    /// stressed regime whose stated uncertainty does not hold there is
+    /// refused at entry, on an empty subject — no incumbent, so the
+    /// baseline-claim rule has nothing to compare and only this can refuse.
+    /// The fixture's shocks grow fivefold over the last 50 bars, the later
+    /// half of the holdout, so an interval calibrated on the earlier half
+    /// misses most of them. Two controls, each asserting an outcome: the
+    /// same bars judged in a calm regime enter shadow (the check is the
+    /// stressed regime's); and stationary bars judged in the stressed regime
+    /// go through shadow to a promotion.
+    ///
+    /// Mutations: replace the `is_stressed_regime` call in
+    /// `promote_candidate` with `false` (the check never runs) — the first
+    /// assertion fires; make `StressedCoverage::miscalibrated` return `true` — the
+    /// promotion control fires.
+    #[test]
+    fn a_first_candidate_miscalibrated_under_stress_is_refused_and_a_calibrated_one_is_promoted()
+    -> Result<()> {
+        const STRESSED: &str = "crisis/high";
+        assert!(qip_ai::registry::is_stressed_regime(STRESSED));
+        let mut desk = learning_desk();
+        let mut platform = serving_platform()?;
+        let shocked = super::tests_support::heteroskedastic(400, 350, 5.0);
+        desk.maybe_learn(&subject(), &shocked, STRESSED, 1, at())?;
+        assert!(
+            desk.registry
+                .iter()
+                .all(|card| card.stage != ModelStage::Production),
+            "premise: no incumbent stands on the subject"
+        );
+        let refused = desk
+            .promote_candidate(&mut platform, at())?
+            .ok_or_else(|| Error::not_found("a candidate"))?;
+        let PromotionOutcome::NotPromoted { reason, .. } = &refused else {
+            return Err(Error::invalid(format!(
+                "a candidate miscalibrated under stress was not refused: {}",
+                refused.describe()
+            )));
+        };
+        assert!(
+            reason.starts_with("it is miscalibrated in the stressed regime crisis/high: "),
+            "refused for another reason: {reason}"
+        );
+
+        let mut calm = learning_desk();
+        calm.maybe_learn(&subject(), &shocked, REGIME, 1, at())?;
+        let entered = calm
+            .promote_candidate(&mut serving_platform()?, at())?
+            .ok_or_else(|| Error::not_found("a calm candidate"))?;
+        assert!(
+            matches!(entered, PromotionOutcome::Shadowed { rounds_won: 0, .. }),
+            "the same bars judged in a calm regime did not enter shadow: {}",
+            entered.describe()
+        );
+
+        let mut steady = learning_desk();
+        let mut platform = serving_platform()?;
+        let bars = super::tests_support::learnable(400);
+        steady.maybe_learn(&subject(), &bars, STRESSED, 1, at())?;
+        let promoted = through_shadow(&mut steady, &mut platform, &bars, 1, at())?
+            .ok_or_else(|| Error::not_found("a steady candidate"))?;
+        assert!(
+            matches!(promoted, PromotionOutcome::Promoted { .. }),
+            "a candidate calibrated under stress was not promoted: {}",
+            promoted.describe()
+        );
+        Ok(())
+    }
+
+    /// R12-MODEL-6074, the shadow round: rows judged in a stressed regime
+    /// are scored against the interval the shadowed card recorded at its
+    /// fit, rows that interval never saw. The model is fitted on stationary
+    /// bars in a calm regime and enters shadow; the next window is judged in
+    /// `crisis/high`. Where its new rows carry shocks five times larger the
+    /// round is lost for miscalibration; the control, stationary rows judged
+    /// in the same stressed regime, is a won round.
+    ///
+    /// Mutation: delete the `StressedCoverage::measure` check in
+    /// `shadow_round` — the shocked round is lost on rmse instead, or won,
+    /// and the first assertion fires.
+    #[test]
+    fn a_shadow_round_judged_under_stress_is_lost_when_the_shadowed_interval_misses() -> Result<()>
+    {
+        const STRESSED: &str = "crisis/high";
+        let attempt = |window: Vec<Bar>| -> Result<PromotionOutcome> {
+            let mut desk = learning_desk();
+            let mut platform = serving_platform()?;
+            let bars = super::tests_support::learnable(400);
+            desk.maybe_learn(&subject(), &bars, REGIME, 1, at())?;
+            let entered = desk
+                .promote_candidate(&mut platform, at())?
+                .ok_or_else(|| Error::not_found("a candidate"))?;
+            if !matches!(entered, PromotionOutcome::Shadowed { rounds_won: 0, .. }) {
+                return Err(Error::invalid(format!(
+                    "premise: the calm candidate entered shadow: {}",
+                    entered.describe()
+                )));
+            }
+            let round = at().saturating_add(qip_core::Duration::from_mins(1));
+            desk.maybe_learn(&subject(), &window, STRESSED, 2, round)?;
+            desk.promote_candidate(&mut platform, round)?
+                .ok_or_else(|| Error::not_found("the shadow round's candidate"))
+        };
+        let shocked = super::tests_support::heteroskedastic(400 + SHADOW_STEP, 400, 5.0)
+            [SHADOW_STEP..]
+            .to_vec();
+        let lost = attempt(shocked)?;
+        let PromotionOutcome::NotPromoted { reason, .. } = &lost else {
+            return Err(Error::invalid(format!(
+                "a shadow round whose interval missed under stress was not lost: {}",
+                lost.describe()
+            )));
+        };
+        assert!(
+            reason.starts_with(
+                "lost its shadow round and is retired: it is miscalibrated in the stressed \
+                 regime crisis/high: "
+            ),
+            "lost for another reason: {reason}"
+        );
+
+        let steady = super::tests_support::learnable(400 + SHADOW_STEP)[SHADOW_STEP..].to_vec();
+        let control = attempt(steady)?;
+        assert!(
+            matches!(control, PromotionOutcome::Shadowed { rounds_won: 1, .. }),
+            "a shadow round calibrated under stress was not won: {}",
             control.describe()
         );
         Ok(())
@@ -7895,6 +8320,35 @@ mod tests_support {
     /// predictable series preserves its marginal distribution and can leave
     /// enough structure to score above a low bar by luck.
     pub(super) fn unlearnable(count: usize) -> Vec<Bar> {
+        unlearnable_inner(count)
+    }
+
+    /// [`learnable`] whose shocks are `scale` times larger from bar `from`
+    /// on: the same predictable structure, with a noise level the rows
+    /// before `from` never showed. For R12-MODEL-6074, an interval
+    /// calibrated before `from` and measured after it.
+    pub(super) fn heteroskedastic(count: usize, from: usize, scale: f64) -> Vec<Bar> {
+        let mut rng = Xoshiro256::seeded(0x1EA2);
+        let mut bars = rising(count);
+        let mut level = 100.0_f64;
+        let mut previous = 0.0_f64;
+        for (i, bar) in bars.iter_mut().enumerate() {
+            let draw = rng.uniform(-0.004, 0.004);
+            let shock = if i >= from { draw * scale } else { draw };
+            let ret = 0.6 * previous + shock;
+            previous = ret;
+            level *= 1.0 + ret;
+            bar.close = Decimal::from_f64(level).unwrap_or(Decimal::ONE);
+            bar.open = Decimal::from_f64(level * (1.0 - ret / 2.0)).unwrap_or(Decimal::ONE);
+            bar.high = Decimal::from_f64(level * 1.001).unwrap_or(Decimal::ONE);
+            bar.low = Decimal::from_f64(level * 0.999).unwrap_or(Decimal::ONE);
+            bar.volume =
+                Decimal::from_f64(1_000.0 * (1.0 + rng.uniform(-0.2, 0.2))).unwrap_or(Decimal::ONE);
+        }
+        bars
+    }
+
+    fn unlearnable_inner(count: usize) -> Vec<Bar> {
         let mut rng = Xoshiro256::seeded(0x0B5C_0DE5);
         let mut bars = rising(count);
         let mut level = 100.0_f64;
