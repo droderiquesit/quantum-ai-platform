@@ -1672,14 +1672,17 @@ const DECISION_LATENCY_SAMPLES: usize = 64;
 const UNCALIBRATED_PROBE_STEP: Duration = Duration::from_mins(1);
 const UNCALIBRATED_PROBE_STEPS: usize = 3;
 
-/// The finest step a calibrated probe takes (provisional, R12-TICK-2074).
+/// The finest step a calibrated probe takes (R12-TICK-2074; owner decision 8,
+/// `docs/blueprint/owner-decisions-2026-11-28.md`: "a floor of 1
+/// microsecond").
 /// A latency band whose lower edge is zero would otherwise ask for a market
 /// that does not move forward, which `SyntheticMarket` rightly refuses; one
 /// microsecond is below any SENSE-to-ACT time this platform has measured.
 const PROBE_STEP_FLOOR: Duration = Duration::from_micros(1);
 
-/// The most steps a calibrated probe's arrival may span (provisional,
-/// R12-TICK-2074): the step is widened to a thirty-second of the band's
+/// The most steps a calibrated probe's arrival may span (R12-TICK-2074;
+/// owner decision 8, `docs/blueprint/owner-decisions-2026-11-28.md`: "at most
+/// 32 steps"): the step is widened to a thirty-second of the band's
 /// upper edge when the band's lower edge is finer than that, so a band with
 /// a near-zero floor and a long tail cannot ask for a market of millions of
 /// steps.
@@ -1687,11 +1690,18 @@ const PROBE_ARRIVAL_STEPS: i64 = 32;
 
 /// Trading seconds in a year, on the calendar `Interval::periods_per_year`
 /// counts in (252 sessions of six and a half hours), so a bar's share of the
-/// year and a probe step's share of a bar are read on one clock.
+/// year and a probe step's share of a bar are read on one clock. Owner
+/// decision 8 (`docs/blueprint/owner-decisions-2026-11-28.md`) rescales the
+/// per-step volatility by the square root of the step's share of a trading
+/// day, reading a series with no bars as daily; for daily bars the share of
+/// a bar below is exactly that share, and for finer bars the estimate is per
+/// bar, so the share is of the bar it was estimated on.
 const TRADING_SECONDS_PER_YEAR: f64 = 252.0 * 6.5 * 3600.0;
 
 /// The capacity probe's step and step count, from the latency it runs under
-/// (R12-TICK-2074).
+/// (R12-TICK-2074; owner decision 8, `docs/blueprint/owner-decisions-2026-11-28.md`:
+/// the step is the calibrated band's lower edge, floored at 1 microsecond,
+/// with the arrival spanning at most 32 steps).
 ///
 /// The failure this prevents: the probe stepped a fixed minute, so a
 /// measured SENSE-to-ACT latency of milliseconds arrived inside the step it
@@ -23024,6 +23034,10 @@ struct CapacityProbeResult {
     /// where the platform's own slowness shows as cost.
     latency: Duration,
     shortfall_bps: Option<f64>,
+    /// How long after the mark the probe decided on was true its order
+    /// reached the venue: the feed delay plus the decision latency
+    /// (R12-TICK-2074). `None` when the probe had no mark to decide on.
+    information_age: Option<Duration>,
     /// The step the probe's market walked on, derived from the measured
     /// latency by [`probe_time_scale`].
     step: Duration,
@@ -23052,6 +23066,10 @@ struct CapacityProbeStrategy {
     /// (R12-TICK-2074): the reference a latency is paid against, where the
     /// execution's own reference is the book it arrived at.
     decided_at_price: Option<Decimal>,
+    /// The instant that mark was true (R12-TICK-2074): behind a delayed
+    /// feed it is older than the step the probe decided on by the delay, and
+    /// the execution's age from it is what a delay pushes later.
+    decided_mark_as_of: Option<Timestamp>,
 }
 
 impl SimStrategy for CapacityProbeStrategy {
@@ -23064,9 +23082,14 @@ impl SimStrategy for CapacityProbeStrategy {
             return Vec::new();
         }
         self.submitted = true;
-        self.decided_at_price = view
-            .mark(&self.object_id, &self.venue)
-            .and_then(|mark| mark.price);
+        let mark = view.mark(&self.object_id, &self.venue);
+        self.decided_at_price = mark.and_then(|mark| mark.price);
+        // Only a mark that priced: an unavailable mark carries the instant
+        // it was looked for, and an age from it would report a decision on
+        // information the probe never had.
+        self.decided_mark_as_of = mark
+            .filter(|mark| mark.price.is_some())
+            .map(|mark| mark.as_of);
         vec![SimOrder::market(
             self.object_id.clone(),
             self.venue.clone(),
@@ -23101,7 +23124,7 @@ impl Platform {
         // cycle, not a failed one.
         if let Some(probe) = self.capacity_probe(now) {
             detail.push_str(&format!(
-                "; capacity probe: {} of {} against agent flow cost {:.1}bps behind a {:.0}s \
+                "; capacity probe: {} of {} against agent flow cost {:.1}bps behind a {:.3}s \
                  calibrated feed delay under [{}]",
                 probe.quantity,
                 probe.subject,
@@ -23119,6 +23142,12 @@ impl Platform {
                      decided on, on {:.6}s steps",
                     probe.latency.as_secs_f64(),
                     probe.step.as_secs_f64()
+                ));
+            }
+            if let Some(age) = probe.information_age {
+                detail.push_str(&format!(
+                    ", reaching the venue {:.6}s after the mark it decided on was true",
+                    age.as_secs_f64()
                 ));
             }
             self.telemetry.metrics.gauge(
@@ -23370,20 +23399,25 @@ impl Platform {
         // because a capacity figure read off a feed assumed current is a
         // figure for a venue this platform does not actually see.
         let feed_delay = self.calibrated_feed_delay();
-        let mut run = MarketSimulator::synthetic(market, self.config.seed)
-            .ok()?
-            .with_agents(vec![
-                CounterpartyAgent::passive("ambient-passive", quantity, 0.3).ok()?,
-                CounterpartyAgent::maker(
-                    "ambient-maker",
-                    quantity,
-                    2.0,
-                    0.5,
-                    quantity.checked_mul(Decimal::from_int(5))?,
-                )
-                .ok()?,
-            ])
-            .ok()?;
+        // The market was already true for the feed delay before the probe's
+        // first step, so the decision at that step reads it as of `now -
+        // feed_delay` and acts on information that old, rather than finding
+        // no observation before the walk began and deciding on nothing.
+        let mut run =
+            MarketSimulator::synthetic_observed_since(market, self.config.seed, feed_delay)
+                .ok()?
+                .with_agents(vec![
+                    CounterpartyAgent::passive("ambient-passive", quantity, 0.3).ok()?,
+                    CounterpartyAgent::maker(
+                        "ambient-maker",
+                        quantity,
+                        2.0,
+                        0.5,
+                        quantity.checked_mul(Decimal::from_int(5))?,
+                    )
+                    .ok()?,
+                ])
+                .ok()?;
         let mut schedule = ConditionSchedule::new();
         let mut conditioned = false;
         if feed_delay > Duration::ZERO {
@@ -23405,6 +23439,7 @@ impl Platform {
             quantity,
             submitted: false,
             decided_at_price: None,
+            decided_mark_as_of: None,
         };
         let outcome = run.run(&mut strategy).ok()?;
         let report = outcome.reports.first()?;
@@ -23425,6 +23460,9 @@ impl Platform {
             feed_delay,
             latency: report.latency,
             shortfall_bps,
+            information_age: strategy
+                .decided_mark_as_of
+                .map(|as_of| report.arrived_at.since(as_of)),
             step,
             episode: capacity_probe_episode(
                 subject,

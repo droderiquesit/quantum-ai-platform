@@ -1814,3 +1814,72 @@ fn conditions_calibrated_from_measured_samples_reproduce_the_sample_median() -> 
     assert!(MarketCondition::latency_from_measured(&[Duration::from_nanos(-1)]).is_err());
     Ok(())
 }
+
+// --- a market observed since before its first step (R12-TICK-2074) --------
+
+/// A delayed feed at a synthetic market's first step reads the market as of
+/// before that step. Without a lead the market did not exist then and the
+/// strategy has no mark at all; with a lead equal to the delay it reads the
+/// lead point, the spec's initial price, and the delay's age, while the book
+/// at the step has moved one lead-scaled shock away. A zero lead is
+/// `synthetic` exactly, and a negative one is refused.
+///
+/// Mutation: push the lead point but skip its shock — the step's mark equals
+/// the stale mark and the "moved" assertion fails.
+#[test]
+fn a_market_observed_since_before_its_first_step_gives_a_delayed_feed_a_stale_mark() -> Result<()> {
+    let delay = Duration::from_millis(100);
+    let mut drifting = spec();
+    // A drift the volatility cannot hide over a lead of a six-hundredth of a
+    // step, so the direction of the lead's shock is the property, not a draw.
+    drifting.step_drift = 0.01;
+    drifting.step_volatility = 1e-6;
+    let delayed =
+        ConditionSchedule::new().with(ConditionWindow::always(MarketCondition::DelayedFeed {
+            delay,
+        }));
+    let market = || SyntheticMarket {
+        instruments: vec![drifting.clone()],
+        ..market()
+    };
+    let without = MarketSimulator::synthetic(market(), 7)?.with_conditions(delayed.clone())?;
+    assert!(
+        without.mark_at(SYMBOL, VENUE, start(), 0).price.is_none(),
+        "the premise: with no lead a delayed feed has nothing before the first step"
+    );
+    let with =
+        MarketSimulator::synthetic_observed_since(market(), 7, delay)?.with_conditions(delayed)?;
+    let stale = with.mark_at(SYMBOL, VENUE, start(), 0);
+    assert_eq!(stale.as_of, start().saturating_sub(delay));
+    assert_eq!(
+        stale.price,
+        Some(dec!("100")),
+        "the lead point is the initial price"
+    );
+    let current = with
+        .reference_price(SYMBOL, start())
+        .expect("the first step has a price");
+    assert!(
+        current > dec!("100"),
+        "the market did not move over the lead: {current} against the stale 100"
+    );
+    let zero = MarketSimulator::synthetic_observed_since(market(), 7, Duration::ZERO)?;
+    let plain = MarketSimulator::synthetic(market(), 7)?;
+    for at in plain.steps() {
+        assert_eq!(
+            zero.reference_price(SYMBOL, *at),
+            plain.reference_price(SYMBOL, *at),
+            "a zero lead is not the plain synthetic market at {at}"
+        );
+    }
+    assert!(
+        zero.reference_price(SYMBOL, start().saturating_sub(Duration::from_nanos(1)))
+            .is_none(),
+        "a zero lead invented a point before the first step"
+    );
+    assert!(
+        MarketSimulator::synthetic_observed_since(market(), 7, Duration::from_nanos(-1)).is_err(),
+        "a negative lead was admitted"
+    );
+    Ok(())
+}

@@ -297,6 +297,22 @@ pub const MATERIAL_SURPRISE_FLOOR: f64 = 0.09;
 /// "sharply" band, so a draw never narrates a result the band calls modest.
 pub const MATERIAL_SURPRISE_CEILING: f64 = 0.20;
 
+/// How long after a synthetic tick, quote or trade was true the platform
+/// learns it: every such record's `capture_time` is its `at` plus this.
+///
+/// The failure this prevents (R12-TICK-2074): the feed stamped
+/// `capture_time = at`, a publication delay of zero, so the kernel's
+/// calibrated feed delay read zero on the feed every shipped binary runs, and
+/// the SIMULATE stage's delayed-feed condition was never applied — the clause
+/// it exists for was vacuous on committed configuration. One fast-brain
+/// cadence (`qip-fastbrain`'s `DEFAULT_CYCLE_INTERVAL`, 100 ms) is the
+/// smallest delay a running node can observe: the value lands one cycle
+/// after it was true. Owner decision 8,
+/// `docs/blueprint/owner-decisions-2026-11-28.md`. Synthetic data, labelled
+/// synthetic; not a claim about any real venue. Bars carry no capture time
+/// and their times do not move.
+pub const SYNTHETIC_PUBLICATION_DELAY: Duration = Duration::from_millis(100);
+
 /// Configuration for the synthetic environment.
 #[derive(Clone, Debug)]
 pub struct EnvironmentConfig {
@@ -866,7 +882,7 @@ impl SyntheticEnvironment {
             object_id: object_id.clone(),
             venue: venue.clone(),
             at,
-            capture_time: at,
+            capture_time: at.saturating_add(SYNTHETIC_PUBLICATION_DELAY),
             sequence: None,
             price: Decimal::from_f64(price).unwrap_or(Decimal::ONE),
             volume: Decimal::ZERO,
@@ -883,7 +899,8 @@ impl SyntheticEnvironment {
             self.step_index,
             rng,
         );
-        if let Some(quote) = book.to_quote() {
+        if let Some(mut quote) = book.to_quote() {
+            quote.capture_time = at.saturating_add(SYNTHETIC_PUBLICATION_DELAY);
             records.push(SensedRecord::Quote(quote));
         }
         if self.config.book_every > 0
@@ -898,7 +915,7 @@ impl SyntheticEnvironment {
         let mut step_notional = 0.0;
         let mut step_trades = 0u64;
         if self.config.emit_trades {
-            let trades = book::generate_trades(
+            let mut trades = book::generate_trades(
                 &object_id,
                 &venue,
                 at,
@@ -910,7 +927,8 @@ impl SyntheticEnvironment {
                 self.step_index * 1000 + index as u64,
                 rng,
             );
-            for trade in &trades {
+            for trade in &mut trades {
+                trade.capture_time = at.saturating_add(SYNTHETIC_PUBLICATION_DELAY);
                 step_volume += trade.size.to_f64();
                 step_notional += trade.notional().to_f64();
                 step_trades += 1;

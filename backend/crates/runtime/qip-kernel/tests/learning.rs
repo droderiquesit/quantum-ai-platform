@@ -3530,7 +3530,7 @@ fn a_sources_publication_delay_is_calibrated_from_its_ticks_and_the_capacity_pro
     assert!(
         simulate
             .detail
-            .contains("behind a 120s calibrated feed delay"),
+            .contains("behind a 120.000s calibrated feed delay"),
         "the probe did not run behind the calibrated delay: {}",
         simulate.detail
     );
@@ -4387,6 +4387,166 @@ fn run_cycles_own_measured_latency_moves_the_probes_arrival_and_its_shortfall() 
         slow_bps > fast_bps,
         "the larger measured latency did not worsen the fill: {slow_bps}bps against \
          {fast_bps}bps\n{fast}\n{slow}"
+    );
+    Ok(())
+}
+
+/// How long after the mark it decided on the capacity probe's order reached
+/// the venue, in seconds, read off the SIMULATE stage detail.
+fn probe_information_age(detail: &str) -> f64 {
+    detail
+        .split(", reaching the venue ")
+        .nth(1)
+        .and_then(|rest| rest.split("s after the mark it decided on was true").next())
+        .and_then(|figure| figure.trim().parse().ok())
+        .unwrap_or_else(|| panic!("the probe reported no information age: {detail}"))
+}
+
+/// Run the default synthetic feed for two hours into a default platform,
+/// optionally restamping every record as learned the instant it was true,
+/// and run one cycle after the last record is knowable.
+fn default_feed_cycle(restamp_instant: bool) -> Result<(Platform, String)> {
+    use qip_market_ingestion::synthetic::{EnvironmentConfig, SyntheticEnvironment};
+    let mut platform = platform()?;
+    let mut environment = SyntheticEnvironment::demo(start(), EnvironmentConfig::default());
+    let mut records = environment.run_until(start().saturating_add(Duration::from_hours(2)));
+    if restamp_instant {
+        for record in &mut records {
+            match record {
+                SensedRecord::Tick(tick) => tick.capture_time = tick.at,
+                SensedRecord::Quote(quote) => quote.capture_time = quote.at,
+                SensedRecord::Trade(trade) => trade.capture_time = trade.at,
+                _ => {}
+            }
+        }
+    }
+    platform.observe(records);
+    let report = platform.run_cycle(environment.cursor().saturating_add(Duration::from_secs(1)));
+    let detail = report
+        .stage(Stage::Simulate)
+        .map(|stage| stage.detail.clone())
+        .unwrap_or_default();
+    Ok((platform, detail))
+}
+
+/// R12-TICK-2074, the delayed-feed clause on the feed a shipped binary
+/// reads. The failure this guards: the default synthetic feed stamped
+/// `capture_time = at`, so `calibrated_feed_delay` read zero, the probe ran
+/// with no `DelayedFeed` condition and the clause was vacuous on committed
+/// configuration. Owner decision 8 stamps one fast-brain cadence; here the
+/// platform calibrates exactly that from the feed's own records through
+/// `run_cycle`, the probe runs behind it, and its order reaches the venue
+/// exactly that much later after the mark it decided on than the same feed's
+/// does when restamped as instant.
+///
+/// Mutation: build the probe's simulator with `MarketSimulator::synthetic`
+/// (no lead) — the delayed probe finds no mark before its walk began and
+/// reports no information age, so the parse fails.
+/// Mutation: drop the publication delay from the synthetic ticks and trades
+/// — the calibrated delay is zero and the premise fails.
+#[test]
+fn the_default_synthetic_feeds_measured_delay_drives_the_probe_and_moves_its_arrival() -> Result<()>
+{
+    let (delayed, delayed_detail) = default_feed_cycle(false)?;
+    assert_eq!(
+        delayed.calibrated_feed_delay(),
+        Duration::from_millis(100),
+        "the premise: the platform measured the feed's one-cadence delay"
+    );
+    assert!(
+        delayed
+            .publication_delays()
+            .values()
+            .all(|delay| delay.observations() > 0 && delay.mean() == Duration::from_millis(100)),
+        "every source the feed published showed the same measured delay: {:?}",
+        delayed.publication_delays()
+    );
+    let (instant, instant_detail) = default_feed_cycle(true)?;
+    assert_eq!(
+        instant.calibrated_feed_delay(),
+        Duration::ZERO,
+        "the premise: the restamped control measured no delay"
+    );
+    assert!(
+        delayed_detail.contains("behind a 0.100s calibrated feed delay")
+            && delayed_detail.contains("[delayed_feed"),
+        "the probe did not run behind the measured delay: {delayed_detail}"
+    );
+    assert!(
+        !instant_detail.contains("delayed_feed"),
+        "the control's probe applied a delay nobody measured: {instant_detail}"
+    );
+    let ((_, delayed_bps), (_, instant_bps)) = (
+        probe_shortfall(&delayed_detail),
+        probe_shortfall(&instant_detail),
+    );
+    assert!(
+        delayed_bps.is_finite() && instant_bps.is_finite(),
+        "the premise: both probes decided on a priced mark and filled"
+    );
+    let (delayed_age, instant_age) = (
+        probe_information_age(&delayed_detail),
+        probe_information_age(&instant_detail),
+    );
+    assert!(
+        (delayed_age - instant_age - 0.1).abs() < 1e-9,
+        "the measured delay did not push the execution later after the mark it decided on: \
+         {delayed_age}s against {instant_age}s\n{delayed_detail}\n{instant_detail}"
+    );
+    Ok(())
+}
+
+/// R12-TICK-2074, the delayed-feed clause's "worsen fills". On a tape rising
+/// against the buy, the same ticks learned a cadence late make the probe
+/// decide on a mark the market has since left, so its fill costs more over
+/// that mark than when they are learned the instant they are true.
+///
+/// Mutation: build the probe's simulator with `MarketSimulator::synthetic`
+/// (no lead) — the delayed probe has no decision mark and reports no
+/// shortfall, so the parse fails.
+#[test]
+fn a_measured_feed_delay_worsens_the_probes_fill_on_a_tape_rising_against_it() -> Result<()> {
+    let run = |late_by: Duration| -> Result<(Duration, String)> {
+        let mut platform = platform()?;
+        let rising: Vec<SensedRecord> = (0..120)
+            .map(|i| {
+                let open = 100.0 * 1.01_f64.powi(i);
+                let at = start().saturating_sub(Duration::from_days(120 - i64::from(i)));
+                bar("AAA", at, open, open * 1.01)
+            })
+            .collect();
+        platform.observe(rising);
+        platform.observe(vec![late_tick(
+            "AAA",
+            start().saturating_sub(Duration::from_secs(10)),
+            late_by,
+            "330",
+        )]);
+        let report = platform.run_cycle(start());
+        let simulate = report.stage(Stage::Simulate).expect("simulate ran");
+        Ok((platform.calibrated_feed_delay(), simulate.detail.clone()))
+    };
+    let (late_delay, late) = run(Duration::from_millis(100))?;
+    let (prompt_delay, prompt) = run(Duration::ZERO)?;
+    assert_eq!(
+        late_delay,
+        Duration::from_millis(100),
+        "the premise: {late}"
+    );
+    assert_eq!(prompt_delay, Duration::ZERO, "the premise: {prompt}");
+    assert!(
+        late.contains("[delayed_feed") && !prompt.contains("delayed_feed"),
+        "the premise: only the late feed's probe ran delayed\n{late}\n{prompt}"
+    );
+    let ((_, late_bps), (_, prompt_bps)) = (probe_shortfall(&late), probe_shortfall(&prompt));
+    assert!(
+        late_bps > prompt_bps,
+        "the measured feed delay did not worsen the fill: {late_bps}bps against \
+         {prompt_bps}bps\n{late}\n{prompt}"
+    );
+    assert!(
+        (probe_information_age(&late) - probe_information_age(&prompt) - 0.1).abs() < 1e-9,
+        "the delay did not push the execution later after its mark\n{late}\n{prompt}"
     );
     Ok(())
 }

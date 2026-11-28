@@ -1238,3 +1238,74 @@ fn the_default_world_publishes_material_releases_that_name_their_issuers_instrum
         "drawing material releases moved the routine stream"
     );
 }
+
+// --- publication delay (R12-TICK-2074, owner decision 8) --------------------
+
+/// Every synthetic tick, quote and trade is learned exactly one fast-brain
+/// cadence after it was true, and the bars' own times do not move.
+///
+/// The failure this guards: the feed stamped `capture_time = at`, so the
+/// kernel calibrated a feed delay of zero from the feed every shipped binary
+/// reads, and the SIMULATE stage's delayed-feed condition never applied.
+/// Exact equality, per record, per kind: a feed that delayed only its ticks
+/// would still leave the trade-fed calibration at zero for that venue's prints.
+///
+/// Mutation: stamp the trades' `capture_time` with `at` again — the trade
+/// arm's assertion fails on the first print.
+#[test]
+fn every_synthetic_tick_quote_and_trade_is_published_one_cadence_after_it_was_true() {
+    use qip_market_ingestion::synthetic::SYNTHETIC_PUBLICATION_DELAY;
+    assert_eq!(SYNTHETIC_PUBLICATION_DELAY, Duration::from_millis(100));
+    let mut environment = environment(7);
+    let (mut ticks, mut quotes, mut trades, mut bars) = (0usize, 0usize, 0usize, 0usize);
+    for _ in 0..12 {
+        let records = environment.step();
+        let step_at = records
+            .iter()
+            .find_map(|record| match record {
+                SensedRecord::Tick(tick) => Some(tick.at),
+                _ => None,
+            })
+            .expect("the premise: every step publishes a tick");
+        for record in records {
+            match record {
+                SensedRecord::Tick(tick) => {
+                    ticks += 1;
+                    assert_eq!(
+                        tick.capture_time.since(tick.at),
+                        SYNTHETIC_PUBLICATION_DELAY
+                    );
+                }
+                SensedRecord::Quote(quote) => {
+                    quotes += 1;
+                    assert_eq!(
+                        quote.capture_time.since(quote.at),
+                        SYNTHETIC_PUBLICATION_DELAY
+                    );
+                }
+                SensedRecord::Trade(trade) => {
+                    trades += 1;
+                    assert_eq!(
+                        trade.capture_time.since(trade.at),
+                        SYNTHETIC_PUBLICATION_DELAY,
+                        "a trade print was published with a delay other than one cadence"
+                    );
+                }
+                SensedRecord::Bar(bar) => {
+                    bars += 1;
+                    assert_eq!(
+                        bar.close_time(),
+                        step_at,
+                        "the bar's own time moved with the publication delay"
+                    );
+                }
+                _ => {}
+            }
+        }
+    }
+    assert!(
+        ticks > 0 && quotes > 0 && trades > 0 && bars > 0,
+        "the premise: every kind was published: {ticks} ticks, {quotes} quotes, {trades} \
+         trades, {bars} bars"
+    );
+}

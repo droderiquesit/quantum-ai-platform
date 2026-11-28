@@ -497,6 +497,19 @@ mod tests {
         );
     }
 
+    /// Owner decision 8 (R12-TICK-2074) fixes the synthetic feed's
+    /// publication delay at one fast-brain cadence. The ingestion crate
+    /// cannot name this crate's constant, so the two are held equal here:
+    /// a cadence changed without the feed would leave the delay claiming a
+    /// cycle it no longer is.
+    #[test]
+    fn the_synthetic_feeds_publication_delay_is_one_default_cadence() {
+        assert_eq!(
+            qip_market_ingestion::synthetic::SYNTHETIC_PUBLICATION_DELAY,
+            DEFAULT_CYCLE_INTERVAL
+        );
+    }
+
     #[test]
     fn an_empty_environment_yields_a_node_that_serves_on_all_interfaces_and_never_stops_itself() {
         let config = FastBrainConfig::parse(&vars(&[])).expect("defaults are valid");

@@ -576,7 +576,36 @@ impl MarketSimulator {
     /// the determinism guarantee would hold only for callers that asked in
     /// order.
     pub fn synthetic(market: SyntheticMarket, seed: u64) -> Result<Self> {
+        Self::synthetic_observed_since(market, seed, Duration::ZERO)
+    }
+
+    /// [`Self::synthetic`], with the market already true `lead` before its
+    /// first step: one path point at `start - lead`, at the spec's initial
+    /// price, from which the walk reaches `start` by a single shock scaled
+    /// to the lead (drift by `lead / step`, volatility by its square root).
+    ///
+    /// The failure this prevents (R12-TICK-2074): a strategy deciding at
+    /// `start` behind a delayed feed reads the market as of `start - delay`,
+    /// which lay before the first point, so it had no mark at all — the
+    /// delayed-feed condition refused the decision instead of making it act
+    /// on stale information, and a fill could not be worse for the delay.
+    /// The lead point is not a step: no strategy or agent acts on it, so a
+    /// delay of a hundred milliseconds behind a microsecond grid costs one
+    /// point rather than a hundred thousand steps. A zero lead is
+    /// [`Self::synthetic`] exactly, draw for draw.
+    pub fn synthetic_observed_since(
+        market: SyntheticMarket,
+        seed: u64,
+        lead: Duration,
+    ) -> Result<Self> {
         market.validate()?;
+        if lead.as_nanos() < 0 {
+            return Err(Error::invalid(
+                "a market cannot have been observed since after its first step; pass a lead of \
+                 zero or more",
+            ));
+        }
+        let lead_share = lead.as_secs_f64() / market.step.as_secs_f64();
         let mut instruments = BTreeMap::new();
         for spec in market.instruments {
             instruments.insert(spec.object_id.clone(), spec);
@@ -593,7 +622,18 @@ impl MarketSimulator {
             // The walk is in `f64` because the shocks are statistics; each
             // point crosses to `Decimal` here, and that crossing is the gate.
             let mut price = spec.initial_price.to_f64();
-            let mut points = Vec::with_capacity(steps.len());
+            let mut points = Vec::with_capacity(steps.len() + 1);
+            if lead.as_nanos() > 0 {
+                points.push(PathPoint {
+                    at: market.start.saturating_sub(lead),
+                    known_at: market.start.saturating_sub(lead),
+                    price: spec.initial_price,
+                    volume: spec.daily_volume,
+                });
+                let shock = spec.step_drift * lead_share
+                    + spec.step_volatility * lead_share.sqrt() * stream.normal();
+                price *= shock.exp();
+            }
             for (index, at) in steps.iter().enumerate() {
                 // Refused rather than substituted. Until this refusal was the
                 // only branch, an overflow below reset the walk to the
