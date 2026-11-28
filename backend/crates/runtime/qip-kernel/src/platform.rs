@@ -838,8 +838,8 @@ pub struct Platform {
     federation_narrowing: BTreeMap<String, (crate::federation_stage::Narrowing, f64)>,
     /// The instruments the latest federation review records two world
     /// models contradicting on, with the contradiction (R12-WORLD-1181).
-    /// REASON caps a thesis on one at
-    /// [`crate::federation_stage::CONTRADICTED_CONFIDENCE_CAP`]. Replaced
+    /// REASON withholds any thesis on one for the pass (owner decision 1 of
+    /// 2026-11-28). Replaced
     /// wholesale each UNDERSTAND, so it is bounded by the instruments one
     /// pass arbitrates and a contradiction that resolved stops capping.
     federation_contradicted: BTreeMap<String, crate::federation_stage::ViewContradiction>,
@@ -17894,8 +17894,8 @@ impl Platform {
         // Two members asserting opposite outcomes for an instrument's next
         // close is a different fact from a wide spread (R12-WORLD-1181): the
         // pass has already journaled the request asking which is right, and
-        // REASON abstains from full confidence on that instrument until a
-        // pass stops recording the contradiction.
+        // REASON withholds any thesis on that instrument until a pass stops
+        // recording the contradiction.
         self.federation_contradicted = crate::federation_stage::contradicted_instruments(&review);
         // The widest disagreement among the forecasting members narrows the
         // capital society's grants (R12-CAPITAL-10122). A spread the arithmetic
@@ -19440,24 +19440,20 @@ impl Platform {
                 if let Some(multiplier) = outside_narrowing {
                     reasoned.hypothesis.confidence *= multiplier;
                 }
-                // R12-WORLD-1181: two world models assert opposite outcomes
-                // for this instrument's next close, so the thesis abstains
-                // from more than even odds. Applied here, beside the outside
-                // prior and before the confidence is counted, charted,
-                // written into a prediction or sized on, so every reader sees
-                // the capped number. It only ever lowers.
+                // R12-WORLD-1181, owner decision 1 of 2026-11-28: two world
+                // models reading the present assert opposite outcomes for
+                // this instrument's next close, so REASON abstains. The
+                // thesis is withheld for this pass at any confidence: it is
+                // demoted below, beside the symbolic veto, so it is counted
+                // as not approved, and the decision arm queues nothing for
+                // DECIDE. This replaced a cap that held the thesis to even
+                // odds and still approved it, which is not abstaining. The
+                // request naming both views was journaled by UNDERSTAND.
                 let contradicted = opportunity
                     .affected_objects
                     .first()
                     .and_then(|subject| self.federation_contradicted.get(subject.as_str()))
-                    .cloned()
-                    .map(|c| (c, reasoned.hypothesis.confidence));
-                if contradicted.is_some() {
-                    reasoned.hypothesis.confidence = reasoned
-                        .hypothesis
-                        .confidence
-                        .min(crate::federation_stage::CONTRADICTED_CONFIDENCE_CAP);
-                }
+                    .cloned();
                 // Blueprint §9.4: the symbolic reasoners over this hypothesis,
                 // journaled as a derivation trace. Run before approval is read
                 // (ADR 0125 decision 2, R12-REASON-3053), so the rule pack's
@@ -19523,7 +19519,10 @@ impl Platform {
                 // conclusion no money may rest on, whatever review said, so
                 // it is demoted here beside the veto and the decision below
                 // forms no proposal on it. Dissent does not reach this arm.
-                if symbolic_veto.is_some() || symbolic_infeasibility.is_some() {
+                if symbolic_veto.is_some()
+                    || symbolic_infeasibility.is_some()
+                    || contradicted.is_some()
+                {
                     reasoned.hypothesis.demote();
                 }
                 let approved = reasoned.hypothesis.status().is_actionable();
@@ -19605,19 +19604,6 @@ impl Platform {
                         }
                     ),
                 );
-                if let Some((c, held)) = &contradicted {
-                    outcome.detail.push_str(&format!(
-                        "; world models contradict on {}: {} at {:.3} against {} at {:.3}, \
-                         confidence {:.4} held to at most {:.2} and the question asked",
-                        c.proposition,
-                        c.for_model,
-                        c.for_probability,
-                        c.against_model,
-                        c.against_probability,
-                        held,
-                        crate::federation_stage::CONTRADICTED_CONFIDENCE_CAP
-                    ));
-                }
                 if !reasoned.hypothesis.withheld_origins.is_empty() {
                     let named: Vec<String> = reasoned
                         .hypothesis
@@ -19689,6 +19675,23 @@ impl Platform {
                     // follow from it.
                     outcome = outcome.with_problem(format!(
                         "symbolically infeasible, no proposal formed: {contradiction}"
+                    ));
+                    DecisionTaken::NotSizeable
+                } else if let Some(c) = &contradicted {
+                    // R12-WORLD-1181: the abstention. Ahead of the veto and
+                    // of review, because it holds at any confidence and for
+                    // any verdict: two readings of the present that point
+                    // opposite ways leave nothing to size on until a pass
+                    // stops recording the contradiction. Nothing is queued
+                    // for DECIDE, so no proposal, size or order follows.
+                    outcome = outcome.with_problem(format!(
+                        "abstained: world models contradict on {}: {} at {:.3} against {} at \
+                         {:.3}; the thesis is withheld for this pass and the question asked",
+                        c.proposition,
+                        c.for_model,
+                        c.for_probability,
+                        c.against_model,
+                        c.against_probability,
                     ));
                     DecisionTaken::NotSizeable
                 } else if let Some(veto) = symbolic_veto {

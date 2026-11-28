@@ -59,6 +59,35 @@ lifting one:
   contradiction between two present-state members, the record says so in
   those words.
 
+- **Measurement record (2026-11-28, branch `wave1128-world-1181`).**
+  Taken on `Feed::synthetic` with the committed seed (20,260,822) and
+  cycle interval (100 ms), 900 cycles through `PlatformConfig::default()`
+  and the committed universe, by
+  `qip-fastbrain/tests/contradiction.rs`. That feed does produce
+  contradictions between two present-state members, so the "says so in
+  those words" clause above does not apply.
+  - Present-state view gaps (the nearer of the most-for and most-against
+    present-state views, distance from even odds), over the 3,776
+    arbitrations whose present-state views straddle even odds, in 0.025
+    buckets from 0: 380, 541, 761, 420, 762, 462, 210, 100, 60, 30, 40, 10,
+    then none from 0.300 up. Smallest 0.000455, largest 0.282.
+  - The distribution has no empty band. `CONTRADICTION_MARGIN` 0.1 is the
+    upper edge of the band (0.099968, 0.1] in which every margin records
+    the same contradictions: 1,674 of them. 250 arbitrations sit at a gap
+    of exactly 0.1, because the regional microstructure member reads on a
+    0.05 grid. A margin any higher drops all 250.
+  - The margin is kept at 0.1 because no record states another figure.
+    Whether it should sit inside a band rather than on its edge is a
+    question for the owner.
+  - The most frequent recorded pairs involve the regional microstructure
+    member or the domain (cross-sectional breadth) member, both coarse
+    readings. This was read from a probe's top fifteen pairs and not
+    counted exhaustively.
+    The domain member reads 0 or 1 whenever its class holds one instrument.
+  - On the same run, 1,912 arbitrations had a scenario or counterfactual
+    member opposing a lone side of the present. Under this decision those
+    are dispersion. 111 thesis cycles abstained and 40 did not.
+
 ### 2. R12-WORLD-3036: the blind-spot discount, the uncertainty reading and the boundary
 
 - **Decision.** Evidence from a component in a blind-spot cell carries

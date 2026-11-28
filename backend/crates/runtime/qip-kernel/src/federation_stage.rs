@@ -647,9 +647,9 @@ pub struct FederationReview {
     /// assert opposite outcomes (R12-WORLD-1181). A contradiction is not a
     /// disagreement to average away or a spread to size around; it is two
     /// claims of which at least one is wrong, and the pass says so by asking
-    /// which. REASON reads the same contradictions and caps the confidence
-    /// of any thesis on the contradicted instrument
-    /// ([`CONTRADICTED_CONFIDENCE_CAP`]). Derived from the recorded views,
+    /// which. REASON reads the same contradictions and withholds any thesis
+    /// on the contradicted instrument for the pass, at any confidence (owner
+    /// decision 1 of 2026-11-28). Derived from the recorded views,
     /// so [`replay`] recomputes and checks it. Absent on a record written
     /// before the field existed, and left out of a record when empty so a
     /// pass with no contradiction journals no more than it did before.
@@ -671,24 +671,20 @@ pub struct FederationReview {
 /// one at 0.45 is two members near indifference, not two claims, and
 /// recording it would bury the contradictions that matter.
 ///
-/// Measured, not only chosen (R12-WORLD-1181): on the committed
-/// demonstration tape through the fast brain's default configuration,
-/// `qip-fastbrain/tests/contradiction.rs` reads every arbitration
-/// the cycle journaled and finds no pair of opposed views whose nearer side
-/// sits inside the band this margin excludes, so the margin separates the
-/// opposed pairs that exist from near-even noise rather than cutting through
-/// them. That test fails if the shipped feed ever puts an opposed pair in
-/// the band, which is when this figure needs revisiting.
+/// Measured on the feed a deployed fast brain reads (R12-WORLD-1181, owner
+/// decision 1 of 2026-11-28): `Feed::synthetic` on the committed seed and
+/// cycle interval, 900 cycles, through `PlatformConfig::default()`
+/// (`qip-fastbrain/tests/contradiction.rs`). Two readings of the present
+/// opposed each other in 3,776 arbitrations, at depths from near zero to
+/// about 0.28 with no empty region, so no margin on that feed separates
+/// opposition from noise by a gap. This one is the upper edge of the band
+/// `(0.09997, 0.1]` in which every margin records the same 1,674
+/// contradictions: 250 of the opposed arbitrations sit at a depth of
+/// exactly 0.1, because the regional microstructure member reads on a 0.05
+/// grid, and a margin any higher would drop all of them. Kept at 0.1
+/// because no record states another figure; the test fails if it leaves
+/// that band or the feed moves the band.
 pub const CONTRADICTION_MARGIN: f64 = 0.1;
-
-/// The most confidence REASON admits for a thesis on an instrument whose
-/// next close two world models contradict on this pass (R12-WORLD-1181).
-/// Even odds: with one member past the margin for the outcome and another
-/// past it against, the federation's honest reading of that question is
-/// that it cannot say, and a thesis resting on it may not claim more. A cap
-/// only ever lowers a confidence; it raises no weight, relaxes no limit and
-/// names no size.
-pub const CONTRADICTED_CONFIDENCE_CAP: f64 = 0.5;
 
 /// The information request a contradiction raises: which of its two
 /// members is right. Named by the two views so the request says what is
@@ -713,7 +709,7 @@ pub fn instrument_of(proposition: &str, cycle: u64) -> Option<&str> {
 }
 
 /// Every instrument this review records a contradiction on, with the
-/// contradiction: what REASON caps a thesis's confidence against.
+/// contradiction: what REASON withholds a thesis on for the pass.
 pub fn contradicted_instruments(review: &FederationReview) -> BTreeMap<String, ViewContradiction> {
     review
         .contradictions
@@ -737,44 +733,98 @@ pub struct ViewContradiction {
     pub against_probability: f64,
 }
 
-/// The contradictions in `arbitrations`: per proposition, the most confident
-/// view on each side of even odds, when both are past
-/// [`CONTRADICTION_MARGIN`]. Ties go to the lower model id, so a replay
-/// names the same pair.
+/// The kind of state a member's view claims, which decides what it can
+/// contradict (owner decision 1 of 2026-11-28, R12-WORLD-1181).
+///
+/// Two views contradict only when they claim the same kind of state: two
+/// readings of the present, or two members of one scenario. A scenario or
+/// counterfactual world opposing a reading of the present is dispersion,
+/// already carried in the arbitration's spread, and not a contradiction:
+/// `alternate-future` is built as `1 - stress`, so its opposition to a
+/// present-state view comes from how it is built and not from evidence.
+/// Counting it made every one of the 2,320 opposed arbitrations on the
+/// demonstration tape a contradiction, so the detector measured nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum StateClaim {
+    /// A reading of the world as it is: every observational member.
+    Present,
+    /// One scenario or counterfactual world, named by its member. Each such
+    /// member is its own world, so two different ones never share a claim.
+    Scenario(&'static str),
+}
+
+/// The scenario and counterfactual members, by id. Every other root member
+/// the stage declares is observational (asserted against the declarations
+/// in this module's tests, so a new scenario member cannot be read as the
+/// present by omission).
+const SCENARIO_MEMBERS: [&str; 4] = [
+    STRESS_SCENARIO,
+    RARE_REGIME,
+    ALTERNATE_FUTURE,
+    STANDING_ASIDE,
+];
+
+/// What kind of state `model` claims, or `None` for a branch or a merge.
+///
+/// A branch (`<root>~branch-<n>`) and a merge (`merge-<n>`) are fed each
+/// pass a copy of the reading they follow (see `feed`), so their view is a
+/// second voice for a member already in the arbitration, not independent
+/// evidence. The member they copy is counted; the copy is not, which keeps
+/// a contradiction between two root members from being counted against
+/// itself and keeps a copy of a scenario's reading from passing as a
+/// reading of the present.
+pub fn state_claim(model: &str) -> Option<StateClaim> {
+    if model.contains('~') || model.starts_with("merge-") {
+        return None;
+    }
+    Some(
+        SCENARIO_MEMBERS
+            .iter()
+            .find(|m| **m == model)
+            .map_or(StateClaim::Present, |m| StateClaim::Scenario(m)),
+    )
+}
+
+/// The contradictions in `arbitrations`: per proposition and per kind of
+/// state claimed ([`state_claim`]), the most confident view on each side of
+/// even odds, when both are past [`CONTRADICTION_MARGIN`]. Views of
+/// different kinds are never paired. Ties go to the lower model id, so a
+/// replay names the same pair.
 pub fn contradictions_in(arbitrations: &[Arbitration]) -> Vec<ViewContradiction> {
+    use qip_world_model::federation::ScoredView;
     let mut found = Vec::new();
     for a in arbitrations {
-        let mut views: Vec<&qip_world_model::federation::ScoredView> =
-            a.disagreement.views.iter().collect();
-        views.sort_by(|x, y| x.model.cmp(&y.model));
-        let most_for = views
-            .iter()
-            .filter(|v| v.probability >= 0.5 + CONTRADICTION_MARGIN)
-            .fold(
-                None,
-                |best: Option<&&qip_world_model::federation::ScoredView>, v| match best {
+        let mut by_claim: BTreeMap<StateClaim, Vec<&ScoredView>> = BTreeMap::new();
+        for view in &a.disagreement.views {
+            if let Some(claim) = state_claim(&view.model) {
+                by_claim.entry(claim).or_default().push(view);
+            }
+        }
+        for mut views in by_claim.into_values() {
+            views.sort_by(|x, y| x.model.cmp(&y.model));
+            let most_for = views
+                .iter()
+                .filter(|v| v.probability >= 0.5 + CONTRADICTION_MARGIN)
+                .fold(None, |best: Option<&&ScoredView>, v| match best {
                     Some(b) if b.probability >= v.probability => Some(b),
                     _ => Some(v),
-                },
-            );
-        let most_against = views
-            .iter()
-            .filter(|v| v.probability <= 0.5 - CONTRADICTION_MARGIN)
-            .fold(
-                None,
-                |best: Option<&&qip_world_model::federation::ScoredView>, v| match best {
+                });
+            let most_against = views
+                .iter()
+                .filter(|v| v.probability <= 0.5 - CONTRADICTION_MARGIN)
+                .fold(None, |best: Option<&&ScoredView>, v| match best {
                     Some(b) if b.probability <= v.probability => Some(b),
                     _ => Some(v),
-                },
-            );
-        if let (Some(f), Some(g)) = (most_for, most_against) {
-            found.push(ViewContradiction {
-                proposition: a.proposition.clone(),
-                for_model: f.model.clone(),
-                for_probability: f.probability,
-                against_model: g.model.clone(),
-                against_probability: g.probability,
-            });
+                });
+            if let (Some(f), Some(g)) = (most_for, most_against) {
+                found.push(ViewContradiction {
+                    proposition: a.proposition.clone(),
+                    for_model: f.model.clone(),
+                    for_probability: f.probability,
+                    against_model: g.model.clone(),
+                    against_probability: g.probability,
+                });
+            }
         }
     }
     found
@@ -4178,6 +4228,177 @@ mod tests {
                 against_probability: 0.15,
             }]
         );
+    }
+
+    /// R12-WORLD-1181, owner decision 1 of 2026-11-28: only two views that
+    /// claim the same kind of state contradict. A scenario or counterfactual
+    /// member opposing a reading of the present is dispersion, and so is one
+    /// scenario opposing another; two readings of the present are a
+    /// contradiction; a branch or merge carries a copy of a reading and is
+    /// never one side of a pair.
+    ///
+    /// The failure this prevents is the one the demonstration tape showed:
+    /// `alternate-future` is `1 - stress`, so with scenario members counted
+    /// every one of 2,320 opposed arbitrations was a contradiction, and a
+    /// detector that fires on every input measures nothing.
+    ///
+    /// Mutation: drop the `state_claim` grouping in `contradictions_in`
+    /// (pair every view in one group) -- `scenario-vs-present` and
+    /// `scenario-vs-scenario` are named and the equality fails. Mutation:
+    /// make `state_claim` return `Present` for a branch -- the copy beats the
+    /// root on the against side of `branch-copy` and the equality fails.
+    #[test]
+    fn a_scenario_opposing_the_present_is_dispersion_and_only_two_present_readings_contradict() {
+        use qip_world_model::federation::{Arbitration, Disagreement, ViewLineage};
+        let view = |model: &str, probability: f64| ScoredView {
+            model: model.to_string(),
+            probability,
+            evidence_fit: 0.5,
+            predictive_performance: Some(0.5),
+            causal_coherence: 0.5,
+            uncertainty: 0.3,
+            composite: Some(0.5),
+            lineage: ViewLineage {
+                depth: 0,
+                parents: Vec::new(),
+                trigger: None,
+            },
+        };
+        let arbitration = |proposition: &str, views: Vec<ScoredView>| Arbitration {
+            proposition: proposition.into(),
+            at: day(0),
+            decision: Decision::Branch,
+            reason: "test".into(),
+            disagreement: Disagreement { views, spread: 0.0 },
+            arbitrated_probability: None,
+            expired: Vec::new(),
+            research: None,
+        };
+        let branch = format!("{REVERSION}~branch-1");
+        let arbitrations = [
+            // The tape's case: the stress world and its inverse far apart,
+            // and each of them opposed to a reading of the present.
+            arbitration(
+                "scenario-vs-present",
+                vec![
+                    view(MOMENTUM, 0.8),
+                    view(STRESS_SCENARIO, 0.05),
+                    view(ALTERNATE_FUTURE, 0.95),
+                    view(STANDING_ASIDE, 0.2),
+                ],
+            ),
+            arbitration(
+                "scenario-vs-scenario",
+                vec![view(RARE_REGIME, 0.9), view(STRESS_SCENARIO, 0.1)],
+            ),
+            arbitration(
+                "present-vs-present",
+                vec![
+                    view(MOMENTUM, 0.85),
+                    view(REVERSION, 0.2),
+                    view(STRESS_SCENARIO, 0.01),
+                ],
+            ),
+            // A branch following the reversion member holds a copy of its
+            // reading, more extreme here than the root: still not a side.
+            arbitration(
+                "branch-copy",
+                vec![
+                    view(MOMENTUM, 0.7),
+                    view(REVERSION, 0.3),
+                    view(&branch, 0.05),
+                ],
+            ),
+        ];
+        // Premise: every arbitration holds views on both sides past the
+        // margin, so the old rule, which paired any two, names all four.
+        for a in &arbitrations {
+            let v = &a.disagreement.views;
+            assert!(
+                v.iter()
+                    .any(|x| x.probability >= 0.5 + CONTRADICTION_MARGIN)
+                    && v.iter()
+                        .any(|x| x.probability <= 0.5 - CONTRADICTION_MARGIN),
+                "premise: {} straddles even odds past the margin",
+                a.proposition
+            );
+        }
+        assert_eq!(
+            contradictions_in(&arbitrations),
+            vec![
+                ViewContradiction {
+                    proposition: "present-vs-present".into(),
+                    for_model: MOMENTUM.into(),
+                    for_probability: 0.85,
+                    against_model: REVERSION.into(),
+                    against_probability: 0.2,
+                },
+                ViewContradiction {
+                    proposition: "branch-copy".into(),
+                    for_model: MOMENTUM.into(),
+                    for_probability: 0.7,
+                    against_model: REVERSION.into(),
+                    against_probability: 0.3,
+                },
+            ]
+        );
+    }
+
+    /// The classification [`state_claim`] makes by id agrees with the kind
+    /// every member is declared under: an observational member claims the
+    /// present, and a scenario or counterfactual member claims its own
+    /// world. Without this, a new scenario member left off
+    /// `SCENARIO_MEMBERS` would be read as the present by omission and
+    /// would contradict every reading it is built to oppose.
+    ///
+    /// Mutation: drop `STANDING_ASIDE` from `SCENARIO_MEMBERS` -- the
+    /// counterfactual member is read as the present and the loop fails on it.
+    #[test]
+    fn every_declared_member_claims_the_kind_of_state_it_is_declared_under() {
+        let mut stage = FederationStage::new();
+        stage.set_asset_classes(BTreeMap::from([("AAA".to_string(), "equity".to_string())]));
+        let review = stage.run(&inputs(1, 100.0, day(0), Some(1)), day(0));
+        let declared: Vec<(&str, ModelKind)> = review
+            .population
+            .iter()
+            .map(|m| (m.id.as_str(), m.scope.kind))
+            .collect();
+        // Premise: the whole population is there, the domain member the
+        // asset class registers included, so no member escapes the check.
+        assert!(
+            declared.len() >= 10,
+            "premise: the stage declares its members: {declared:?}"
+        );
+        assert!(
+            declared
+                .iter()
+                .any(|(id, _)| *id == FederationStage::domain_member("equity")),
+            "premise: the domain member is in the population: {declared:?}"
+        );
+        let mut scenarios = 0;
+        for (id, kind) in &declared {
+            let expected = match kind {
+                ModelKind::Observational => StateClaim::Present,
+                ModelKind::Scenario | ModelKind::Counterfactual => {
+                    scenarios += 1;
+                    StateClaim::Scenario(
+                        SCENARIO_MEMBERS
+                            .iter()
+                            .find(|m| *m == id)
+                            .copied()
+                            .unwrap_or("undeclared"),
+                    )
+                }
+            };
+            assert_eq!(state_claim(id), Some(expected), "{id}");
+        }
+        assert_eq!(
+            scenarios,
+            SCENARIO_MEMBERS.len(),
+            "every scenario member is declared"
+        );
+        assert_eq!(state_claim(&format!("{MOMENTUM}~branch-3")), None);
+        assert_eq!(state_claim("merge-4"), None);
     }
 
     /// R12-WORLD-3044: the federation's company/fundamental member exists and

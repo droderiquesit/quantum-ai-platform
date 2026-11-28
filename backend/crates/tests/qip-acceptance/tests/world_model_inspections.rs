@@ -135,16 +135,25 @@ fn the_stage_is_reached_from_the_platform_cycle_in_which_every_central_binary_ru
 }
 
 const PLATFORM: &str = "crates/runtime/qip-kernel/src/platform.rs";
-const TAPE_TEST: &str = "crates/apps/qip-fastbrain/tests/contradiction.rs";
+const DEPLOYED_FEED_TEST: &str = "crates/apps/qip-fastbrain/tests/contradiction.rs";
+const ABSTENTION_TEST: &str = "crates/runtime/qip-kernel/tests/abstention.rs";
 
 /// R12-WORLD-1181: (scope item, seam file, seam symbol, test file, test).
 ///
 /// Every item's seam is on the default cycle's path: the stage runs from
 /// `understand_federation`, which `Platform::run_cycle` reaches in every
-/// central binary (checked below). The test named for each item drives
-/// that path, the stage's own `run` or the cycle, never a hand-built
-/// arbitration alone.
-const ARBITRATION: [(&str, &str, &str, &str, &str); 11] = [
+/// central binary (checked above). The tests are of three kinds, and the
+/// map does not pretend they are one. Some drive `Platform::run_cycle` (the
+/// kernel's `symbolic_federation.rs` and `abstention.rs`) or the fast
+/// brain's own step on the feed a deployment reads (`contradiction.rs`).
+/// Some drive the stage's own `FederationStage::run` on inputs the test
+/// builds, the branch and the stage-level merge tests among them; the merge
+/// is also shown under `run_cycle`, on a seeded walk of daily bars, where
+/// it is rare (see that test for why).
+/// And the world-model tests drive `Federation` directly with hand-built
+/// assessments, which is what proves the arithmetic the stage relies on and
+/// says nothing about reach.
+const ARBITRATION: [(&str, &str, &str, &str, &str); 15] = [
     (
         "compare competing states",
         WM_SRC,
@@ -160,9 +169,18 @@ const ARBITRATION: [(&str, &str, &str, &str, &str); 11] = [
         "fn a_branch_decision_opens_one_live_branch_of_the_leader_and_journals_its_lineage",
     ),
     (
-        "score calibration and evidence fit",
+        // Calls `Federation::calibration` and asserts the Brier score of
+        // three resolved forecasts exactly, so an inverted score fails it.
+        "score calibration",
         WM_SRC,
         "pub fn calibration",
+        WM_TESTS,
+        "fn a_model_scores_its_own_resolved_forecasts_and_reports_unscored_before_any",
+    ),
+    (
+        "score evidence fit",
+        WM_SRC,
+        "pub evidence_fit: f64",
         WM_TESTS,
         "fn arbitration_records_all_four_dimensions_and_ranks_by_evidence_fit_when_only_that_differs",
     ),
@@ -174,18 +192,34 @@ const ARBITRATION: [(&str, &str, &str, &str, &str); 11] = [
         "fn opposed_views_past_the_margin_are_journaled_as_a_contradiction_distinct_from_a_wide_spread",
     ),
     (
-        "detect contradictions: the margin measured on the shipped feed",
+        "detect contradictions: only between views of one kind of state",
         STAGE,
-        "pub const CONTRADICTION_MARGIN: f64",
-        TAPE_TEST,
-        "fn the_contradiction_margin_sits_in_an_empty_band_of_the_shipped_feeds_opposed_views",
+        "pub fn state_claim",
+        CYCLE_TEST,
+        "fn a_scenario_world_opposing_a_reading_of_the_present_is_not_a_contradiction_and_reason_does_not_abstain",
     ),
     (
+        "detect contradictions: the margin measured on the deployed feed",
+        STAGE,
+        "pub const CONTRADICTION_MARGIN: f64",
+        DEPLOYED_FEED_TEST,
+        "fn the_contradiction_margin_sits_in_the_band_measured_on_the_deployed_synthetic_feed",
+    ),
+    (
+        "detect contradictions: on the deployed feed, two readings of the present",
+        STAGE,
+        "pub fn state_claim",
+        DEPLOYED_FEED_TEST,
+        "fn every_contradiction_on_the_deployed_feed_pairs_two_readings_of_the_present",
+    ),
+    (
+        // Asserts each view's stated uncertainty, its exact share of the
+        // view's standing, and the abstention when every member is unsure.
         "maintain uncertainty",
         WM_SRC,
         "pub uncertainty: f64",
         WM_TESTS,
-        "fn a_population_differs_on_all_five_axes_and_every_member_produced_state_this_cycle",
+        "fn arbitration_keeps_each_views_uncertainty_ranks_the_less_certain_lower_and_abstains_when_all_are_unsure",
     ),
     (
         "decide branch, merge, abstain or request information",
@@ -195,11 +229,18 @@ const ARBITRATION: [(&str, &str, &str, &str, &str); 11] = [
         "fn arbitration_produces_each_of_the_four_actions_with_a_reason_and_the_right_output",
     ),
     (
-        "decide merge, on real passes",
+        "decide merge, on the stage's own passes",
         STAGE,
         "Decision::Merge =>",
         STAGE,
         "fn real_passes_open_two_branches_that_both_hold_views_and_a_merge_decision_folds_them",
+    ),
+    (
+        "decide merge, through the cycle",
+        STAGE,
+        "Decision::Merge =>",
+        CYCLE_TEST,
+        "fn a_cycle_on_daily_bars_reaches_a_merge_decision_and_folds_two_branches_never_a_root",
     ),
     (
         "request information on a contradiction",
@@ -211,16 +252,16 @@ const ARBITRATION: [(&str, &str, &str, &str, &str); 11] = [
     (
         "abstain on a contradiction, through the cycle",
         PLATFORM,
-        "self.federation_contradicted = crate::federation_stage::contradicted_instruments(&review);",
-        CYCLE_TEST,
-        "fn a_contradicted_instrument_journals_a_request_naming_both_views_and_reason_holds_its_thesis_to_even_odds",
+        "} else if let Some(c) = &contradicted {",
+        ABSTENTION_TEST,
+        "fn a_thesis_two_present_readings_contradict_is_withheld_and_its_uncontradicted_twin_is_admitted",
     ),
     (
-        "abstain on a contradiction, on the shipped tape",
+        "abstain on a contradiction, on the deployed feed",
         PLATFORM,
-        ".min(crate::federation_stage::CONTRADICTED_CONFIDENCE_CAP);",
-        TAPE_TEST,
-        "fn a_thesis_on_a_contradicted_instrument_is_held_to_even_odds_on_the_shipped_tape",
+        "self.federation_contradicted = crate::federation_stage::contradicted_instruments(&review);",
+        DEPLOYED_FEED_TEST,
+        "fn a_thesis_on_a_contradicted_instrument_is_withheld_on_the_deployed_synthetic_feed",
     ),
 ];
 
@@ -228,8 +269,9 @@ const ARBITRATION: [(&str, &str, &str, &str, &str); 11] = [
 fn every_arbitration_scope_item_names_a_seam_and_a_test_that_still_exist() {
     assert_eq!(
         ARBITRATION.len(),
-        11,
-        "premise: the row's six items and their five reaction and measurement seams"
+        15,
+        "premise: the row's six items, split where one item has two seams, and their reaction \
+         and measurement seams"
     );
     for (item, seam_file, seam, test_file, test) in ARBITRATION {
         holds(seam_file, seam, item);

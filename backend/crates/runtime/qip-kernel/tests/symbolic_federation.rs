@@ -2945,102 +2945,209 @@ fn a_blocked_act_reaches_the_symbolic_finding_as_the_ids_of_the_constraints_that
     Ok(())
 }
 
-/// R12-WORLD-1181, the reaction, through `Platform::run_cycle`: a cycle whose
-/// federation records two members contradicting each other on an
-/// instrument's next close (1) journals an information request naming
-/// exactly those two members, (2) hands REASON that instrument as
-/// contradicted, and (3) REASON holds the thesis it forms on that instrument
-/// to at most even odds and says why, naming both views. Before this, the
-/// contradiction was recorded and nothing read it.
+/// R12-WORLD-1181, owner decision 1 of 2026-11-28, through
+/// `Platform::run_cycle`: a scenario world opposing a reading of the
+/// present is dispersion, not a contradiction, so the cycle records none on
+/// that instrument, hands REASON nothing, and REASON does not abstain on the
+/// thesis it forms there. On this tape the stress world reads AAA's next
+/// close down past the margin while the domain member, a reading of the
+/// present, reads it up past the margin, and no reading of the present
+/// reads it down. The round-85 rule counted that pair and capped the thesis.
 ///
-/// The shipped-tape twin of this test, where the cap binds on a thesis the
-/// panel reached above it, is `qip-fastbrain/tests/contradiction.rs`.
-///
-/// Mutation: drop the `federation_contradicted` assignment in
-/// `understand_federation` -- REASON is handed nothing and the hand-over
-/// assertion fails (`left: None`). Mutation: build no request in the
-/// stage's `run` -- replay refuses the record, whose requests are not the
-/// ones its contradictions ask, and the test returns that refusal.
+/// Mutation: make `state_claim` return `Present` for every member -- the
+/// stress world becomes one side of a recorded contradiction on AAA and the
+/// first assertion fails.
 #[test]
-fn a_contradicted_instrument_journals_a_request_naming_both_views_and_reason_holds_its_thesis_to_even_odds()
+fn a_scenario_world_opposing_a_reading_of_the_present_is_not_a_contradiction_and_reason_does_not_abstain()
 -> Result<()> {
-    use federation_stage::CONTRADICTED_CONFIDENCE_CAP;
+    use federation_stage::{
+        ALTERNATE_FUTURE, CONTRADICTION_MARGIN, RARE_REGIME, STANDING_ASIDE, STRESS_SCENARIO,
+    };
     let mut platform = platform()?;
     platform.observe(bars("AAA", 120));
     let report = platform.run_cycle(start());
     let reviews = federation_stage::replay(&platform)?;
     let review = reviews.first().expect("one review, read from the log");
     let proposition = federation_stage::instrument_proposition(object("AAA").as_str(), 1);
-    let contradiction = review
-        .contradictions
+    let arbitration = review
+        .arbitrations
         .iter()
-        .find(|c| c.proposition == proposition)
-        .unwrap_or_else(|| {
-            panic!(
-                "premise: {proposition} is contradicted: {:?}",
-                review.contradictions
-            )
-        });
-    // Premise: the thesis REASON forms is on the contradicted instrument.
+        .find(|a| a.proposition == proposition)
+        .expect("premise: AAA was arbitrated");
+    let views = &arbitration.disagreement.views;
+    // The members' kinds as the stage declares them (the scenario and
+    // counterfactual worlds by name), stated here rather than read from
+    // `state_claim`, so a classifier that breaks cannot also break the
+    // premise that would catch it.
+    let worlds = [
+        STRESS_SCENARIO,
+        RARE_REGIME,
+        ALTERNATE_FUTURE,
+        STANDING_ASIDE,
+    ];
+    let side = |world: bool, up: bool| {
+        views.iter().any(|v| {
+            worlds.contains(&v.model.as_str()) == world
+                && if up {
+                    v.probability >= 0.5 + CONTRADICTION_MARGIN
+                } else {
+                    v.probability <= 0.5 - CONTRADICTION_MARGIN
+                }
+        })
+    };
+    // Premise: a reading of the present and a scenario world point opposite
+    // ways past the margin, and no two readings of the present do.
     assert!(
-        !platform.predictions().is_empty(),
-        "premise: no thesis was formed:\n{}",
-        report.summarise()
+        side(false, true) && side(true, false) && !side(false, false),
+        "premise: only a scenario opposes the present on AAA: {views:?}"
     );
-
-    // (1) The request, read back from the log.
-    let index = review
-        .contradictions
-        .iter()
-        .position(|c| c.proposition == proposition)
-        .expect("found above");
-    let request = &review.contradiction_requests[index];
-    assert_eq!(request.proposition, proposition);
-    assert_eq!(
-        request.models,
-        [
-            contradiction.for_model.clone(),
-            contradiction.against_model.clone()
-        ]
+    assert!(
+        review
+            .contradictions
+            .iter()
+            .all(|c| c.proposition != proposition),
+        "a scenario opposing the present was recorded as a contradiction: {:?}",
+        review.contradictions
     );
-
-    // (2) What UNDERSTAND handed REASON.
     assert_eq!(
         platform
             .federation_contradicted()
             .get(object("AAA").as_str()),
-        Some(contradiction)
+        None
     );
-
-    // (3) The thesis, as REASON reported it.
     let reason = report.stage(Stage::Reason).expect("reason ran");
-    let named = format!(
-        "; world models contradict on {proposition}: {} at {:.3} against {} at {:.3}, confidence ",
-        contradiction.for_model,
-        contradiction.for_probability,
-        contradiction.against_model,
-        contradiction.against_probability
-    );
+    // Premise: REASON formed a thesis on this tape, so not abstaining is a
+    // decision about a thesis and not the absence of one.
     assert!(
-        reason.detail.contains(&named),
-        "REASON did not act on the contradiction: {}",
+        reason.detail.contains(" at confidence "),
+        "premise: REASON formed a thesis: {}",
         reason.detail
     );
-    let reported: f64 = reason
-        .detail
-        .split(" at confidence ")
-        .nth(1)
-        .and_then(|rest| {
-            rest.chars()
-                .take_while(|c| c.is_ascii_digit() || *c == '.')
-                .collect::<String>()
-                .parse()
-                .ok()
-        })
-        .expect("REASON reports the thesis confidence");
     assert!(
-        reported <= CONTRADICTED_CONFIDENCE_CAP,
-        "a thesis on a contradicted instrument was admitted at {reported}"
+        reason.problems.iter().all(|p| !p.starts_with("abstained:")),
+        "REASON abstained on dispersion: {:?}",
+        reason.problems
     );
+    Ok(())
+}
+
+/// R12-WORLD-1181, "decide merge", through `Platform::run_cycle`: on a run
+/// of daily bars, a pass reaches a `Merge` decision on an arbitration in
+/// which two live branches hold views, and the stage folds those two
+/// branches into one -- never a root. Until this test the merge was shown
+/// only on the stage's own `FederationStage::run` with inputs the test
+/// built (`real_passes_open_two_branches_that_both_hold_views_and_a_merge_decision_folds_them`),
+/// whose returns did not follow from its closes.
+///
+/// Why a seeded walk and not a hand-shaped tape: a merge needs a clear
+/// leader among fully scored views (`decide` in `qip-world-model`), and the
+/// scenario members read near 0 or 1, so their spread never counts as
+/// agreement; and it needs two branches live on the same proposition at
+/// that pass, while a branch that forecast the wrong side is closed when
+/// the close answers it. Of 18 seeds searched with this generator, two
+/// produced a merge within 120 passes (seed 1 at the 22nd, seed 8 at the
+/// 32nd); this is seed 1. Rare on the default path, and present.
+///
+/// Mutation: make the `Decision::Merge` arm in `act_on_decisions` `continue`
+/// before merging -- no pass journals a `Merged` event and the `expect`
+/// fails.
+#[test]
+fn a_cycle_on_daily_bars_reaches_a_merge_decision_and_folds_two_branches_never_a_root() -> Result<()>
+{
+    use qip_world_model::federation::{Event, Lineage};
+    // The search's generator, seed 1: a linear congruential walk of daily
+    // returns within one per cent either way.
+    let mut state = 1u64
+        .wrapping_mul(6_364_136_223_846_793_005)
+        .wrapping_add(1_442_695_040_888_963_407);
+    let mut step = move || {
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        (((state >> 33) as f64 / (1u64 << 31) as f64) - 0.5) * 0.02
+    };
+    let mut platform = platform()?;
+    let (mut a, mut b) = (100.0_f64, 100.0_f64);
+    let mut history = Vec::new();
+    for i in 0..40 {
+        let at = start().saturating_sub(Duration::from_days(40 - i));
+        let (open_a, open_b) = (a, b);
+        a *= 1.0 + step();
+        b *= 1.0 + step();
+        history.push(bar("AAA", at, open_a, a));
+        history.push(bar("BBB", at, open_b, b));
+    }
+    platform.observe(history);
+    for k in 0..30 {
+        let at = start().saturating_add(Duration::from_days(k));
+        let (open_a, open_b) = (a, b);
+        a *= 1.0 + step();
+        b *= 1.0 + step();
+        platform.observe(vec![bar("AAA", at, open_a, a), bar("BBB", at, open_b, b)]);
+        platform.run_cycle(at.saturating_add(Duration::from_hours(23)));
+    }
+    let reviews = federation_stage::replay(&platform)?;
+    let roots: Vec<String> = reviews
+        .first()
+        .expect("premise: the first pass journaled a review")
+        .population
+        .iter()
+        .map(|m| m.id.clone())
+        .collect();
+    let (review, lineage): (&federation_stage::FederationReview, &Lineage) = reviews
+        .iter()
+        .find_map(|r| {
+            r.events.iter().find_map(|e| match e {
+                Event::Merged { lineage, .. } => Some((r, lineage)),
+                _ => None,
+            })
+        })
+        .expect("no pass of the cycle merged two branches");
+    // Premise: the pass decided `Merge` on an arbitration in which both
+    // parents held views.
+    let deciding = review
+        .arbitrations
+        .iter()
+        .find(|x| {
+            x.decision == Decision::Merge
+                && lineage
+                    .parents
+                    .iter()
+                    .all(|p| x.disagreement.views.iter().any(|v| &v.model == p))
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "cycle {} merged {:?} without a Merge on both of their views",
+                review.cycle, lineage.parents
+            )
+        });
+    assert!(deciding.arbitrated_probability.is_some(), "{deciding:?}");
+    assert_eq!(lineage.parents.len(), 2, "{lineage:?}");
+    for parent in &lineage.parents {
+        assert!(
+            parent.contains("~branch-"),
+            "a parent of the merge is not a branch: {parent}"
+        );
+        assert!(!roots.contains(parent), "a root was merged: {parent}");
+    }
+    // The merge removed no root: every root in the population of the pass
+    // before it is in the population of the merging pass, apart from a
+    // member whose lease had run out by then (the company member is fed
+    // nothing here and lapses on its own clock).
+    let position = reviews
+        .iter()
+        .position(|r| r.cycle == review.cycle)
+        .expect("found above");
+    assert!(position > 0, "premise: the merge is not on the first pass");
+    for member in &reviews[position - 1].population {
+        if !roots.contains(&member.id) || member.expires_at <= review.at {
+            continue;
+        }
+        assert!(
+            review.population.iter().any(|m| m.id == member.id),
+            "{} left the population on the merging pass",
+            member.id
+        );
+    }
     Ok(())
 }

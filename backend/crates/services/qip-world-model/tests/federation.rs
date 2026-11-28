@@ -1039,3 +1039,69 @@ fn a_material_disagreement_with_exposure_at_stake_issues_the_contract_informatio
     );
     Ok(())
 }
+
+/// R12-WORLD-1181, "maintain uncertainty": arbitration keeps each view's
+/// uncertainty as the member stated it, counts it against the view's
+/// standing, and abstains when the views together are too uncertain to say
+/// anything. Uncertainty is a quantity the record carries and a decision
+/// reads, not a comment: two views equal in everything but how sure their
+/// members are must not stand equal, and a federation of unsure members
+/// must not merge their numbers into a confident-looking one.
+///
+/// Mutation: drop the `(1.0 - a.uncertainty)` term from the composite in
+/// `arbitrate` -- the two views stand equal and the standing assertion
+/// fails. Mutation: carry `uncertainty: 0.0` into `ScoredView` -- the
+/// carried assertion fails.
+#[test]
+fn arbitration_keeps_each_views_uncertainty_ranks_the_less_certain_lower_and_abstains_when_all_are_unsure()
+-> Result<()> {
+    let mut f = Federation::new();
+    register(&mut f, plain("sure", 1_000))?;
+    register(&mut f, plain("unsure", 1_000))?;
+    warm_up(&mut f, &["sure", "unsure"])?;
+    f.assess("sure", view("q", 0.6, 0.5, 0.2, 5))?;
+    f.assess("unsure", view("q", 0.6, 0.5, 0.6, 5))?;
+    let a = f.arbitrate("q", at(6))?;
+    let of = |id: &str| {
+        a.disagreement
+            .views
+            .iter()
+            .find(|v| v.model == id)
+            .unwrap_or_else(|| panic!("{id} has no view"))
+            .clone()
+    };
+    let (sure, unsure) = (of("sure"), of("unsure"));
+    // Premise: everything but uncertainty is equal, so any difference in
+    // standing is uncertainty's.
+    // Compared as bits: the two are built from the same literals, so any
+    // difference at all is a difference.
+    assert_eq!(sure.probability.to_bits(), unsure.probability.to_bits());
+    assert_eq!(sure.evidence_fit.to_bits(), unsure.evidence_fit.to_bits());
+    assert_eq!(
+        sure.causal_coherence.to_bits(),
+        unsure.causal_coherence.to_bits()
+    );
+    assert_eq!(sure.predictive_performance, unsure.predictive_performance);
+    // Carried as stated.
+    assert!((sure.uncertainty - 0.2).abs() < 1e-12, "{sure:?}");
+    assert!((unsure.uncertainty - 0.6).abs() < 1e-12, "{unsure:?}");
+    // Counted against standing, by exactly its share of the composite.
+    let gap = sure.composite.expect("scored") - unsure.composite.expect("scored");
+    assert!((gap - 0.4 / 4.0).abs() < 1e-12, "standing gap {gap}");
+
+    // Every member unsure: the federation abstains rather than merging.
+    let mut g = Federation::new();
+    register(&mut g, plain("a", 1_000))?;
+    register(&mut g, plain("b", 1_000))?;
+    warm_up(&mut g, &["a", "b"])?;
+    g.assess("a", view("r", 0.62, 0.5, 0.9, 5))?;
+    g.assess("b", view("r", 0.6, 0.5, 0.9, 5))?;
+    let unsure_all = g.arbitrate("r", at(6))?;
+    assert!(
+        unsure_all.disagreement.spread <= 0.05,
+        "premise: the views agree, so only uncertainty stops a merge"
+    );
+    assert_eq!(unsure_all.decision, Decision::Abstain, "{unsure_all:?}");
+    assert!(unsure_all.arbitrated_probability.is_none());
+    Ok(())
+}
