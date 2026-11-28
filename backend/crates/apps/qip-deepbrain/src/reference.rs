@@ -358,6 +358,58 @@ pub fn platform_universe(
     Ok(universe)
 }
 
+/// The signal strength the deep brain's synthetic arm states
+/// (R12-MODEL-4021, owner decision 4 of 2026-11-28): the share of each
+/// instrument's last realised log return carried into its next,
+/// [`qip_market_ingestion::synthetic::EnvironmentConfig::return_persistence`].
+///
+/// Why the arm states one at all. With none, the arm's returns owe nothing to
+/// their past, no fit on it clears the learning desk's skill bar, and every
+/// round is refused before the adversarial attack, so on committed
+/// configuration the attack and `PromotionClearance` were controls that could
+/// not fire. Why this value: it is the smallest value tried at which a fit
+/// clears the *unchanged* skill bar in the 400-cycle probe on committed
+/// configuration (this arm, `PlatformConfig::default` seed, the committed
+/// five-minute cadence): at 0.55 every one of the probe's 18 rounds was
+/// refused at the skill bar, at 0.56 four of them cleared it. The full grid is
+/// recorded under decision 4 in `docs/blueprint/owner-decisions-2026-11-28.md`,
+/// and `tests/synthetic_promotion.rs` fails if either side of that edge moves. It is a
+/// property of a generated world labelled synthetic, so a model it trains
+/// carries training provenance `synthetic` on its card and into every
+/// proposal it shapes. It is not a claim about any market.
+pub const SYNTHETIC_SIGNAL_STRENGTH: f64 = 0.56;
+
+/// The synthetic arm's environment configuration, with the signal strength
+/// named rather than defaulted, so a probe measuring the strength and the
+/// binary running it build the same world.
+///
+/// A strength outside `[0, 1)` is refused: at one or above the process is not
+/// stationary and a price walks to its bound, which is a broken world rather
+/// than a stronger signal.
+pub fn synthetic_arm_config(
+    seed: u64,
+    step: Duration,
+    signal_strength: f64,
+) -> Result<qip_market_ingestion::synthetic::EnvironmentConfig> {
+    if !(0.0..1.0).contains(&signal_strength) {
+        return Err(qip_core::Error::invalid(format!(
+            "a synthetic signal strength of {signal_strength} is outside [0, 1); at one or above \
+             the return process is not stationary. State a share below one"
+        )));
+    }
+    Ok(qip_market_ingestion::synthetic::EnvironmentConfig {
+        seed,
+        step,
+        bar_interval: if step < Duration::from_mins(1) {
+            qip_market::bar::Interval::Second
+        } else {
+            qip_market::bar::Interval::Minute
+        },
+        return_persistence: signal_strength,
+        ..qip_market_ingestion::synthetic::EnvironmentConfig::default()
+    })
+}
+
 /// The node's universe and, on the synthetic arm, the demo exchange it was
 /// merged from — the one assembly `main.rs` runs, so a test drives the same
 /// arm choice the binary makes.
@@ -376,21 +428,14 @@ pub fn node_assembly(
     step: Duration,
     now: Timestamp,
 ) -> Result<(Universe, Option<SyntheticEnvironment>)> {
-    let synthetic_arm = (!tape && !replay).then(|| {
-        SyntheticEnvironment::demo(
+    let synthetic_arm = if !tape && !replay {
+        Some(SyntheticEnvironment::demo(
             now,
-            qip_market_ingestion::synthetic::EnvironmentConfig {
-                seed,
-                step,
-                bar_interval: if step < Duration::from_mins(1) {
-                    qip_market::bar::Interval::Second
-                } else {
-                    qip_market::bar::Interval::Minute
-                },
-                ..qip_market_ingestion::synthetic::EnvironmentConfig::default()
-            },
-        )
-    });
+            synthetic_arm_config(seed, step, SYNTHETIC_SIGNAL_STRENGTH)?,
+        ))
+    } else {
+        None
+    };
     let universe = platform_universe(catalogue, synthetic_arm.as_ref(), now)?;
     Ok((universe, synthetic_arm))
 }

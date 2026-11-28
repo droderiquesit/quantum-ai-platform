@@ -131,6 +131,45 @@ lifting one:
 - **Not covered.** A synthetic-trained model never informs anything
   outside paper trading. No such path exists, and this decision creates
   none.
+- **Measurement, 2026-11-28 (branch `wave1128-model-4021-4025`).** The
+  signal strength is the share of each instrument's last realised log return
+  carried into its next (`EnvironmentConfig::return_persistence`), stated on
+  the deep brain's arm as `qip-deepbrain` `reference::SYNTHETIC_SIGNAL_STRENGTH`
+  = **0.56**. The probe: the arm `node_assembly` builds, `PlatformConfig::default`
+  seed (`0x5EED`), the committed five-minute cadence (`DEFAULT_CYCLE_INTERVAL`),
+  `EvolutionConfig::default`, 400 cycles of `sense` then `maybe_learn`, which
+  is 18 learning rounds. Rounds clearing the unchanged skill bar (holdout R²
+  of at least 0.05) at each strength tried:
+
+  | Strength | 0.00–0.40 (every 0.05) | 0.50 | 0.52 | 0.54 | 0.545 | 0.55 | **0.56** | 0.58 | 0.60 |
+  |---|---|---|---|---|---|---|---|---|---|
+  | Rounds clearing, of 18 | 0 | 0 | 0 | 0 | 0 | 0 | **4** | 4 | 4 |
+
+  0.45, 0.51 and 0.53 were not tried; 0.56 is the smallest value tried at which a
+  fit clears. `tests/synthetic_promotion.rs` pins both sides of the edge
+  (some round clears at 0.56, none at 0.55).
+- **What else the probe found, and what changed for it.** Past the skill
+  bar, no model reached production: every model that won its three shadow
+  rounds was refused by the `model_risk` critic on a drift of about 11.7,
+  always on `range_frac`. On this arm a bar holds one print, so `range_frac`
+  is exactly zero on every bar, and `StreamingDrift::compare` charged a
+  constant stream an index of about 11.7 against itself (each bucket's
+  reference share was taken as the nominal tenth, while the tied mass sat
+  at one half). The estimator now measures both sides' shares with ties
+  counted whole (`TDigest::rank_through`); a stream that moves off the
+  constant still reads as drifted (`qip-training` `estimators.rs`
+  `a_constant_feature_reads_undrifted_against_itself_and_drifted_once_it_moves`).
+  The drift threshold and the critic are unchanged. With that, the first
+  promotion on committed configuration came at cycle 1208, after the attack,
+  three shadow wins and the promotion tests; the record shows every
+  promotion test, and the card records training provenance `synthetic`.
+- **Not reached on committed configuration: a proposal.** In a 1,400-cycle
+  run of the same arm with the platform's own `run_cycle` every cycle, the
+  deep brain approved no thesis, so no proposal exists there for a model to
+  shape. A promoted model's forecast now enters REASON as evidence and as
+  the thesis's model (`Platform::model_evidence`), and a proposal it shapes
+  names it with its provenance on the DECIDE detail the cycle journal
+  carries; that is proved on a desk-driven fixture, not on the committed arm.
 
 ### 5. R12-EXPAND-6033: whether a counterfactual twin score is an episode
 
@@ -163,6 +202,16 @@ lifting one:
   invented from counts. The record says the score needs prices.
 - **The hold only restricts.** It holds or rolls back a model. It never
   promotes or reinstates one.
+- **Measure, 2026-11-28 (branch `wave1128-model-4021-4025`).** The score
+  carries prices: `FillScore::predicted_outcome_bps` (the twin's outcome for
+  the trade) and `realised_outcome_bps` (the venue's fill), both per unit in
+  basis points of the fill price and marked at the same printed exit. The
+  shortfall of one fill is their difference, alternative minus realised
+  (`Platform::counterfactual_shortfall_by_model`); a fill missing either
+  price is counted as unpriced and averaged into nothing. The hold
+  (`qip-deepbrain` `LearningDesk::roll_back_degraded`) retires the held card
+  and reactivates nothing. It is proved with the fills' lineage stood in,
+  because no committed path forms a shaped proposal (see decision 4).
 
 ## Not decided here
 

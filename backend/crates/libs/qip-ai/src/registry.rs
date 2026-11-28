@@ -375,6 +375,37 @@ pub struct ModelCard {
     /// tested, which [`ModelRegistry::promote_artifact`] refuses.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub promotion_tests: Option<PromotionTests>,
+    /// Where the data the model was fitted on came from (R12-MODEL-4021,
+    /// owner decision 4 of 2026-11-28). `Some(Synthetic)` on every card a
+    /// learning desk fits on a generated stream, so a model trained on a
+    /// synthetic world is labelled as such wherever it informs a paper
+    /// decision. `None` on a card that predates the field or whose producer
+    /// does not say; nothing reads `None` as "real data".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub training_provenance: Option<TrainingProvenance>,
+}
+
+/// The origin of a model's training data (R12-MODEL-4021).
+///
+/// One arm today because the platform's one learning stream on committed
+/// configuration is the deep brain's synthetic exchange. A licensed feed gets
+/// its own arm when a desk fits on one, rather than a second meaning folded
+/// into this one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TrainingProvenance {
+    /// Fitted on a generated world (the synthetic exchange): its skill is a
+    /// property of that world, not evidence about any market.
+    Synthetic,
+}
+
+impl TrainingProvenance {
+    /// The label a proposal's journaled detail carries.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Synthetic => "synthetic",
+        }
+    }
 }
 
 /// The replay test: the artifact, served twice, gave the same output bit
@@ -830,6 +861,7 @@ impl ModelCard {
             self_fitted: false,
             trial_required: false,
             promotion_tests: None,
+            training_provenance: None,
         }
     }
 

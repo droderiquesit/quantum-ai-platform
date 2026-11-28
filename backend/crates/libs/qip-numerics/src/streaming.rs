@@ -582,6 +582,39 @@ impl TDigest {
         }
         Ok(below / self.total_weight)
     }
+
+    /// The share of the distribution at or below `value`, in `[0, 1]`.
+    ///
+    /// [`Self::rank_of`] with ties counted whole rather than halved. The two
+    /// agree wherever no centroid sits exactly on `value`, which is almost
+    /// everywhere on continuous data. They part on a distribution that holds
+    /// one value: `rank_of` puts its mass at one half, so a drift check that
+    /// read edges with it charged a constant stream an index of about 11.7
+    /// against itself (R12-MODEL-4021). A bucket "up to and including this
+    /// edge" is the question a drift check asks, and this answers it.
+    pub fn rank_through(&mut self, value: f64) -> Result<f64> {
+        if !value.is_finite() {
+            return Err(Error::invalid(format!(
+                "a t-digest cannot rank {value}; a non-finite value has no place in the \
+                 distribution and a rank returned for one would be a comparison nobody made"
+            )));
+        }
+        self.compress();
+        if self.total_weight <= 0.0 {
+            return Err(Error::invalid(
+                "a t-digest holding no observation ranks nothing; a rank of zero returned here \
+                 would read as 'smaller than everything seen' rather than 'nothing was seen'"
+                    .to_string(),
+            ));
+        }
+        let below: f64 = self
+            .centroids
+            .iter()
+            .take_while(|centroid| centroid.mean <= value)
+            .map(|centroid| centroid.weight)
+            .sum();
+        Ok(below / self.total_weight)
+    }
 }
 
 /// Dunning's k1 scale function: the rank axis `[0, 1]` stretched onto

@@ -593,6 +593,10 @@ pub struct LearningRound {
     /// threshold, each with the displaced model reactivated in its place
     /// (`LearningDesk::roll_back_degraded`).
     pub rolled_back: Vec<RollBack>,
+    /// Production models held this round because the fills they shaped fell
+    /// short of their counterfactual (`LearningDesk::roll_back_degraded`,
+    /// R12-MODEL-4025). Nothing is reactivated in their place.
+    pub held: Vec<CounterfactualHold>,
     /// What the round did with each production model on this subject whose
     /// evaluation predates the subject's latest regime crossing
     /// (`LearningDesk::reverify_after_crossing`). Empty on a round whose
@@ -694,6 +698,33 @@ impl Reverification {
             ),
         }
     }
+}
+
+/// The fewest priced fills a model must have shaped before its
+/// counterfactual shortfall can hold it (R12-MODEL-4025): the provisional
+/// figure of `docs/blueprint/owner-decisions-2026-10-31.md`, confirmed under
+/// decision 6 of `owner-decisions-2026-11-28.md`.
+pub const COUNTERFACTUAL_HOLD_MIN_FILLS: usize = 100;
+
+/// The mean counterfactual shortfall, in basis points, a model must exceed to
+/// be held (R12-MODEL-4025, the same records). Zero: on average the model's
+/// fills fell short of the alternative the twin priced.
+pub const COUNTERFACTUAL_HOLD_SHORTFALL_BPS: f64 = 0.0;
+
+/// A production model taken out of production because the fills it shaped
+/// fell short of their counterfactual (R12-MODEL-4025).
+///
+/// Distinct from [`RollBack`] on purpose: a hold retires and reactivates
+/// nothing. Bringing a predecessor back would be the hold promoting a model on
+/// evidence about a different one, and the decision says a hold only
+/// restricts.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CounterfactualHold {
+    pub held: String,
+    /// Fills the model shaped whose scores carry both outcome prices.
+    pub priced_fills: usize,
+    /// The mean shortfall over them, in basis points. A statistic.
+    pub mean_shortfall_bps: f64,
 }
 
 /// One automatic retirement and the known-good model that replaced it.
@@ -844,6 +875,7 @@ impl LearningRound {
             refused_by_door: Some(reason.into()),
             promotion: None,
             rolled_back: Vec::new(),
+            held: Vec::new(),
             reverified: Vec::new(),
             card_forecasts: None,
             class_choice: None,
@@ -1081,6 +1113,15 @@ pub struct LearningDesk {
     /// The campaign and build the next fit is attributed to
     /// (R12-EXPAND-6076), set by the engine before each round.
     provenance: Option<(String, String)>,
+    /// Where the next round's training data comes from (R12-MODEL-4021,
+    /// owner decision 4 of 2026-11-28), set by the engine from its stream's
+    /// licensing before each round and written onto every card the round
+    /// registers, so a model fitted on the synthetic exchange says so on its
+    /// card and in every proposal it shapes.
+    training_provenance: Option<qip_ai::registry::TrainingProvenance>,
+    /// The counterfactual holds the last `roll_back_degraded` applied, for
+    /// the engine to put on its round (R12-MODEL-4025).
+    holds: Vec<CounterfactualHold>,
     /// Whether [`Self::promote_candidate`] refuses a card with no campaign
     /// or code version. The engine, which always supplies both, sets it; a
     /// desk driven alone in a test does not.
@@ -1177,6 +1218,8 @@ impl LearningDesk {
             displaced_artifacts: BTreeMap::new(),
             reference: BTreeMap::new(),
             provenance: None,
+            training_provenance: None,
+            holds: Vec::new(),
             require_provenance: false,
             stream_reference: BTreeMap::new(),
             classes: Scoreboard::models(),
@@ -1263,6 +1306,15 @@ impl LearningDesk {
         code_version: impl Into<String>,
     ) {
         self.provenance = Some((campaign_id.into(), code_version.into()));
+    }
+
+    /// Label the next round's fits with where their data came from
+    /// (R12-MODEL-4021). `None` says nothing rather than "real".
+    pub fn note_training_provenance(
+        &mut self,
+        provenance: Option<qip_ai::registry::TrainingProvenance>,
+    ) {
+        self.training_provenance = provenance;
     }
 
     /// The model-class board: how often each teacher class cleared the skill
@@ -2052,6 +2104,7 @@ impl LearningDesk {
         platform: &mut Platform,
         now: Timestamp,
     ) -> Result<Vec<RollBack>> {
+        self.holds = self.hold_on_counterfactuals(platform, now)?;
         let degraded: Vec<String> = self
             .registry
             .iter()
@@ -2090,6 +2143,72 @@ impl LearningDesk {
         // rollback retired no longer counts, one it could not roll back does.
         platform.observe_model_drift(&self.registry);
         Ok(rolled_back)
+    }
+
+    /// The counterfactual holds the last [`Self::roll_back_degraded`]
+    /// applied, taken so a round reports only its own.
+    pub fn take_counterfactual_holds(&mut self) -> Vec<CounterfactualHold> {
+        std::mem::take(&mut self.holds)
+    }
+
+    /// Hold every production model whose mean counterfactual shortfall,
+    /// over at least [`COUNTERFACTUAL_HOLD_MIN_FILLS`] priced fills it
+    /// shaped, exceeds [`COUNTERFACTUAL_HOLD_SHORTFALL_BPS`]
+    /// (R12-MODEL-4025, owner decision 6 of 2026-11-28).
+    ///
+    /// The failure this closes: a model was kept or removed on drift and on
+    /// its validation day, never on how the decisions it shaped did against
+    /// their alternatives, so a model whose every fill fell short of what the
+    /// twin priced stayed in production as long as its inputs did not move.
+    ///
+    /// The reading is the platform's
+    /// [`Platform::counterfactual_shortfall_by_model`], keyed by the models
+    /// each fill's release stamp names. A hold retires the card in this
+    /// desk's registry and takes its artifact out of the promoted set, so it
+    /// is no longer decision-eligible and no longer offers a forecast; it
+    /// reactivates nothing and promotes nothing. Fewer priced fills than the
+    /// minimum is no evidence and holds nothing; a mean exactly at the bar is
+    /// not past it.
+    fn hold_on_counterfactuals(
+        &mut self,
+        platform: &mut Platform,
+        now: Timestamp,
+    ) -> Result<Vec<CounterfactualHold>> {
+        let readings = platform.counterfactual_shortfall_by_model();
+        let production: Vec<String> = self
+            .registry
+            .iter()
+            .filter(|card| card.stage == ModelStage::Production)
+            .map(ModelCard::reference)
+            .collect();
+        let mut held = Vec::new();
+        for reference in production {
+            let Some(reading) = readings.get(&reference) else {
+                continue;
+            };
+            let Some(mean) = reading.mean_shortfall_bps else {
+                continue;
+            };
+            if reading.priced_fills < COUNTERFACTUAL_HOLD_MIN_FILLS
+                || !matches!(
+                    mean.partial_cmp(&COUNTERFACTUAL_HOLD_SHORTFALL_BPS),
+                    Some(std::cmp::Ordering::Greater)
+                )
+            {
+                continue;
+            }
+            self.registry.retire(&reference, now)?;
+            self.promoted_artifacts.remove(&reference);
+            held.push(CounterfactualHold {
+                held: reference,
+                priced_fills: reading.priced_fills,
+                mean_shortfall_bps: mean,
+            });
+        }
+        if !held.is_empty() {
+            platform.journal_model_registry(&self.registry, now)?;
+        }
+        Ok(held)
     }
 
     /// Evaluate again, re-verify, and where refuted roll back every production
@@ -2133,6 +2252,14 @@ impl LearningDesk {
         now: Timestamp,
     ) -> Result<Vec<Reverification>> {
         self.reverify_against(platform, Platform::reevaluation_due, now)
+    }
+
+    /// The subject whose held-out rows this desk holds for scoring its cards,
+    /// the one [`Self::offer_card_forecasts`] offers on.
+    pub fn forecast_subject(&self) -> Option<&str> {
+        self.renewal_rows
+            .as_ref()
+            .map(|(subject, _)| subject.as_str())
     }
 
     /// Offer the tournament a forecast from each production card on this
@@ -2676,6 +2803,7 @@ impl LearningDesk {
                         class_choice: None,
                         promotion: None,
                         rolled_back: Vec::new(),
+                        held: Vec::new(),
                         reverified: Vec::new(),
                         card_forecasts: None,
                     });
@@ -2712,6 +2840,7 @@ impl LearningDesk {
             class_choice,
             promotion: None,
             rolled_back: Vec::new(),
+            held: Vec::new(),
             reverified: Vec::new(),
             card_forecasts: None,
         })
@@ -2949,6 +3078,7 @@ impl LearningDesk {
         // code its features came from (MODEL-029).
         let lineage = FeatureLineage::of(bars, now).audited(audited_rows);
         let provenance = self.provenance.clone();
+        let training = self.training_provenance;
         if self
             .registry
             .get(&baseline_registration.reference)
@@ -2960,6 +3090,7 @@ impl LearningDesk {
                     record_validation_scope(card, regime, &dataset)?;
                     record_subject(card, subject.as_str())?;
                     stamp_provenance(card, &provenance);
+                    card.training_provenance = training;
                     card.self_fitted = true;
                     Ok(())
                 })?;
@@ -3034,6 +3165,7 @@ impl LearningDesk {
                         record_validation_scope(card, regime, &dataset)?;
                         record_subject(card, subject.as_str())?;
                         stamp_provenance(card, &provenance);
+                        card.training_provenance = training;
                         card.self_fitted = true;
                         Ok(())
                     })?;
@@ -3251,6 +3383,7 @@ impl LearningDesk {
         record_validation_scope(&mut card, regime, dataset)?;
         record_subject(&mut card, subject.as_str())?;
         stamp_provenance(&mut card, provenance);
+        card.training_provenance = self.training_provenance;
         card.self_fitted = true;
         let reference = card.reference();
         self.registry.register(card)?;
@@ -3913,6 +4046,375 @@ mod tests {
         desk.registry.record_drift(&reference, 0.0)?;
         desk.roll_back_degraded(&mut platform, later)?;
         assert!(platform.drifted_models().is_empty());
+        Ok(())
+    }
+
+    /// A serving platform whose universe lists [`subject`], so an order on it
+    /// can be accepted, filled and scored (R12-MODEL-4025).
+    fn trading_platform() -> Result<Platform> {
+        let mut universe = qip_financial::universe::Universe::new();
+        universe.insert(
+            qip_financial::object::FinancialObject::builder(
+                subject(),
+                "AAA",
+                qip_financial::asset_class::InstrumentType::CommonStock,
+                qip_financial::costs::LiquidityProfile::listed(
+                    qip_core::Decimal::from_int(5_000_000),
+                    3.0,
+                ),
+            )
+            .venue("XNYS")
+            .sector(qip_financial::asset_class::Sector::InformationTechnology)
+            .price(qip_core::Decimal::from_int(100))
+            .provenance(qip_financial::Provenance::synthetic("test", at()))
+            .build(at())?,
+        )?;
+        let config = qip_kernel::PlatformConfig::default();
+        let (context, _clock) = qip_core::Context::deterministic(at(), config.seed);
+        Platform::new_serving(
+            config,
+            context,
+            qip_observability::Telemetry::silent(),
+            universe,
+            qip_risk::limits::LimitSet::conservative_default(),
+            Box::new(InTreeProvider),
+        )
+    }
+
+    /// Flat day bars on [`subject`] at 100, opening `first` to `last` days
+    /// after `from`.
+    fn flat_days(
+        from: Timestamp,
+        first: i64,
+        last: i64,
+    ) -> Vec<qip_market_ingestion::adapter::SensedRecord> {
+        (first..=last)
+            .map(|day| {
+                let open = from.saturating_add(qip_core::Duration::from_days(day));
+                qip_market_ingestion::adapter::SensedRecord::Bar(Box::new(Bar {
+                    object_id: subject(),
+                    venue: "XNYS".to_string(),
+                    interval: qip_market::bar::Interval::Day,
+                    open_time: open,
+                    open: qip_core::Decimal::from_int(100),
+                    high: qip_core::Decimal::from_int(100),
+                    low: qip_core::Decimal::from_int(100),
+                    close: qip_core::Decimal::from_int(100),
+                    volume: qip_core::Decimal::from_int(1_000_000),
+                    trade_count: 5_000,
+                    vwap: None,
+                    quality: qip_financial::quality::DataQuality::default(),
+                }))
+            })
+            .collect()
+    }
+
+    /// `count` fills on [`subject`] whose release stamps name
+    /// `reference` as the model behind them, scored by LEARN against the
+    /// bars that follow: one share bought each, so a hundred of them stay far
+    /// inside the position limit and no limit decides the premise.
+    fn fills_shaped_by(
+        platform: &mut Platform,
+        reference: &str,
+        count: usize,
+        from: Timestamp,
+    ) -> Result<Timestamp> {
+        use qip_execution_engine::order::Side;
+        let hypothesis = format!("hyp-shaped-{}", from.as_secs());
+        platform.attribution_lineage_mut().note_lineage(
+            &hypothesis,
+            qip_kernel::attribution::HypothesisLineage {
+                forecasters: vec![format!("model:{reference}")],
+                evidence_sources: vec!["market.bar".to_string()],
+            },
+        );
+        for index in 0..count {
+            let order = platform.order_from(
+                subject(),
+                Side::Buy,
+                qip_core::Decimal::ONE,
+                qip_core::Decimal::from_int(100),
+                &format!("prop-shaped-{}-{index}", from.as_secs()),
+                vec![hypothesis.clone()],
+                from,
+            );
+            platform.submit_order(order, from)?;
+        }
+        platform.observe(flat_days(from, 1, 5));
+        // LEARN prices a bounded number of fills a pass, so the cycle runs
+        // until none waits; a bound on the loop keeps a stuck queue a failure.
+        let mut scored_at = from.saturating_add(qip_core::Duration::from_days(6));
+        for _ in 0..count {
+            platform.run_cycle(scored_at);
+            if platform.filled_awaiting_score() == 0 {
+                return Ok(scored_at);
+            }
+            scored_at = scored_at.saturating_add(qip_core::Duration::from_mins(5));
+        }
+        Err(Error::invalid(format!(
+            "premise: {} fill(s) still wait to be priced",
+            platform.filled_awaiting_score()
+        )))
+    }
+
+    /// R12-MODEL-4021, owner decision 4 of 2026-11-28: a model the deep
+    /// brain promoted shapes the thesis REASON forms on its subject, and the
+    /// proposal sized from that thesis names it on its journaled detail with
+    /// the training provenance its card records.
+    ///
+    /// Before `Platform::model_evidence`, `SynthesisInput::models` was always
+    /// empty, so no proposal was ever shaped by a served model and the label
+    /// the decision requires had nothing to be attached to. The model here is
+    /// fitted on a series whose next return leans against its last, so after
+    /// a nine-percent drop its card backs the reversal thesis the detector
+    /// raises. The premise run, the same cycle with no card offered, sizes
+    /// nothing: the thesis clears review only on the model's evidence, so the
+    /// model shaped the proposal and did not merely sit beside it.
+    ///
+    /// This is a desk driven by the test, not the committed arm: on the
+    /// committed arm the deep brain approved no thesis in a 1,400-cycle run,
+    /// so no proposal there is reached in a test (recorded under decision 4).
+    ///
+    /// Mutations: return `(Vec::new(), Vec::new())` at the top of
+    /// `Platform::model_evidence` — "premise: the shaped thesis was sized: no
+    /// thesis cleared the action bar"; drop `card.training_provenance =
+    /// training` from the baseline's amend in `fit` — "the proposal's
+    /// journaled detail names no model, or not as \"proposal prop-1 shaped by
+    /// model … (training provenance synthetic)\"" (it reads `unstated`).
+    #[test]
+    fn a_promoted_model_shapes_the_thesis_on_its_subject_and_the_proposal_detail_names_its_training_provenance()
+    -> Result<()> {
+        let cycle = |offer: bool| -> Result<(String, Vec<String>, String)> {
+            let mut desk = learning_desk();
+            desk.note_training_provenance(Some(qip_ai::registry::TrainingProvenance::Synthetic));
+            let mut platform = trading_platform()?;
+            let window = |step: usize| super::tests_support::reverting(400 + step)[step..].to_vec();
+            let mut bars = window(0);
+            desk.maybe_learn(&subject(), &bars, REGIME, 1, at())?;
+            let reference = match through_shadow_on(&mut desk, &mut platform, window, 1, at())? {
+                Some(PromotionOutcome::Promoted { reference, .. }) => reference,
+                other => {
+                    return Err(Error::invalid(format!(
+                        "premise: the fit was promoted, not {other:?}"
+                    )));
+                }
+            };
+            // A nine-percent drop on the newest bar: the detector's reversal.
+            let last = bars.len() - 1;
+            let close = bars[last - 1].close.to_f64() * 0.91;
+            bars[last].close = qip_core::Decimal::from_f64(close).unwrap_or(qip_core::Decimal::ONE);
+            bars[last].low =
+                qip_core::Decimal::from_f64(close * 0.999).unwrap_or(qip_core::Decimal::ONE);
+            platform.observe(
+                bars.iter()
+                    .cloned()
+                    .map(|bar| qip_market_ingestion::adapter::SensedRecord::Bar(Box::new(bar)))
+                    .collect(),
+            );
+            let now = bars[last].close_time();
+            if offer {
+                let offers = desk.offer_card_forecasts(&mut platform, &bars, now)?;
+                assert_eq!(
+                    offers
+                        .entered
+                        .iter()
+                        .map(|o| o.reference.clone())
+                        .collect::<Vec<_>>(),
+                    vec![reference.clone()],
+                    "premise: the promoted card's forecast stands: {:?}",
+                    offers.withheld
+                );
+                assert!(
+                    offers.entered[0].p_up() > 0.5,
+                    "premise: the reverting card backs the rise"
+                );
+            }
+            let report = platform.run_cycle(now);
+            let decide = report
+                .stage(qip_kernel::cycle::Stage::Decide)
+                .map(|stage| stage.detail.clone())
+                .unwrap_or_default();
+            let journaled = platform
+                .journal_entries()?
+                .last()
+                .map(|entry| entry.summary.clone())
+                .unwrap_or_default();
+            Ok((reference, vec![decide], journaled))
+        };
+
+        // Premise: with no card offered the same cycle sizes nothing, so the
+        // proposal below exists because the model's forecast shaped it.
+        let (_, plain, _) = cycle(false)?;
+        assert!(
+            plain[0].starts_with("no thesis cleared the action bar"),
+            "premise: with no card the cycle proposed something already: {}",
+            plain[0]
+        );
+
+        let (reference, decide, journaled) = cycle(true)?;
+        let named =
+            format!("proposal prop-1 shaped by model {reference} (training provenance synthetic)");
+        assert!(
+            decide[0].contains("1 leg(s) proposed"),
+            "premise: the shaped thesis was sized: {}",
+            decide[0]
+        );
+        assert!(
+            journaled.contains(&named),
+            "the proposal's journaled detail names no model, or not as {named:?}: {journaled}"
+        );
+        Ok(())
+    }
+
+    /// R12-MODEL-4025, owner decision 6 of 2026-11-28: a production model
+    /// whose mean counterfactual shortfall exceeds 0 bps over at least 100
+    /// priced fills it shaped is held by the deep brain's learning loop, and
+    /// the hold reactivates nothing. Below 100 fills the same shortfall holds
+    /// nothing.
+    ///
+    /// The fills' lineage is stood in with `attribution_lineage_mut`, the
+    /// same store REASON's `note_hypothesis` writes, because a promoted model
+    /// behind a sized thesis is not reached in any test-length run of the
+    /// committed arm (R12-MODEL-4021's record says so). Everything from the
+    /// release stamp on — the fill, LEARN's score, the read keyed by model,
+    /// the hold — is the production path.
+    ///
+    /// Mutations: drop the `self.holds = self.hold_on_counterfactuals(..)`
+    /// line from `roll_back_degraded` — "the model was not held"; change
+    /// `COUNTERFACTUAL_HOLD_MIN_FILLS` to 10 — "held on 50 priced fill(s)";
+    /// make the hold call `platform.rollback_model` — "a hold reactivated
+    /// a model".
+    #[test]
+    fn a_production_model_whose_fills_fall_short_of_their_counterfactual_is_held_and_nothing_returns()
+    -> Result<()> {
+        let mut desk = learning_desk();
+        let mut platform = trading_platform()?;
+        // A quarter of history before the first fill, so the twin has a
+        // market to price each fill's alternative against.
+        platform.observe(flat_days(at(), -91, 0));
+        let bars = super::tests_support::learnable(400);
+        desk.maybe_learn(&subject(), &bars, REGIME, 1, at())?;
+        let first = match through_shadow(&mut desk, &mut platform, &bars, 1, at())? {
+            Some(PromotionOutcome::Promoted { reference, .. }) => reference,
+            other => {
+                return Err(Error::invalid(format!(
+                    "premise: the fit was promoted, not {other:?}"
+                )));
+            }
+        };
+        // A successor promoted over it, so the held model has a predecessor a
+        // rollback would bring back and a hold must not.
+        let second_round = desk
+            .maybe_learn(&subject(), &bars, REGIME, 2, at())?
+            .ok_or_else(|| Error::not_found("the second round"))?;
+        let reference = second_round
+            .registration
+            .as_ref()
+            .ok_or_else(|| Error::not_found("a second registration"))?
+            .reference
+            .clone();
+        let second_artifact = InTreeProvider::pack(
+            &desk
+                .candidate
+                .as_ref()
+                .ok_or_else(|| Error::not_found("the second candidate"))?
+                .teacher,
+        )?;
+        let displaced_at = at().saturating_add(qip_core::Duration::from_mins(1));
+        completed_shadow(&mut desk.registry, &reference)?;
+        tried(&mut desk.registry, &reference)?;
+        tested(&mut desk, &second_artifact)?;
+        platform.promote_model(
+            &mut desk.registry,
+            &second_artifact,
+            None,
+            std::slice::from_ref(&first),
+            displaced_at,
+        )?;
+        if let Some(artifact) = desk.promoted_artifacts.remove(&first) {
+            desk.displaced_artifacts.insert(first.clone(), artifact);
+        }
+        desk.promoted_artifacts
+            .insert(reference.clone(), second_artifact);
+        assert_eq!(
+            desk.registry.get(&first).map(|card| card.stage),
+            Some(ModelStage::Retired),
+            "premise: the first model was displaced and waits to be rolled back to"
+        );
+        let production = |desk: &LearningDesk| -> Vec<String> {
+            desk.registry
+                .iter()
+                .filter(|card| card.stage == ModelStage::Production)
+                .map(ModelCard::reference)
+                .collect()
+        };
+        assert_eq!(
+            production(&desk),
+            vec![reference.clone()],
+            "premise: the successor alone is in production"
+        );
+
+        // Fifty fills: short of the minimum, whatever their shortfall.
+        let later = at().saturating_add(qip_core::Duration::from_days(1));
+        let scored = fills_shaped_by(&mut platform, &reference, 50, later)?;
+        let reading = platform
+            .counterfactual_shortfall_by_model()
+            .get(&reference)
+            .copied()
+            .ok_or_else(|| Error::invalid("premise: the fills were scored keyed by the model"))?;
+        assert_eq!(
+            reading.priced_fills, 50,
+            "premise: every fill was priced: {reading:?}"
+        );
+        let mean = reading
+            .mean_shortfall_bps
+            .ok_or_else(|| Error::invalid("premise: a mean over priced fills"))?;
+        assert!(
+            mean > COUNTERFACTUAL_HOLD_SHORTFALL_BPS,
+            "premise: the fills fell short of their counterfactual, mean {mean} bps"
+        );
+        desk.roll_back_degraded(&mut platform, scored)?;
+        let held = desk.take_counterfactual_holds();
+        assert!(
+            held.is_empty(),
+            "held on {} priced fill(s): {held:?}",
+            reading.priced_fills
+        );
+        assert_eq!(production(&desk), vec![reference.clone()]);
+
+        // Fifty more: at the minimum, the same shortfall now holds it.
+        let later = scored.saturating_add(qip_core::Duration::from_days(1));
+        let scored = fills_shaped_by(&mut platform, &reference, 50, later)?;
+        let reading = platform
+            .counterfactual_shortfall_by_model()
+            .get(&reference)
+            .copied()
+            .ok_or_else(|| Error::invalid("premise: the fills were scored keyed by the model"))?;
+        assert_eq!(reading.priced_fills, COUNTERFACTUAL_HOLD_MIN_FILLS);
+        let rolled = desk.roll_back_degraded(&mut platform, scored)?;
+        let held = desk.take_counterfactual_holds();
+        assert_eq!(
+            held.iter()
+                .map(|hold| hold.held.clone())
+                .collect::<Vec<_>>(),
+            vec![reference.clone()],
+            "the model was not held: {held:?}"
+        );
+        assert!(rolled.is_empty(), "a hold reactivated a model: {rolled:?}");
+        assert!(
+            production(&desk).is_empty(),
+            "a hold reactivated a model: {:?}",
+            production(&desk)
+        );
+        let card = desk
+            .registry
+            .get(&reference)
+            .ok_or_else(|| Error::invalid("the held card"))?;
+        assert_eq!(card.stage, ModelStage::Retired);
+        assert!(
+            card.decision_eligibility(scored).is_err(),
+            "a held model may still inform a decision"
+        );
         Ok(())
     }
 
@@ -7798,6 +8300,13 @@ mod tests_support {
     /// and a model that "passed" on it would have passed on nothing.
     pub(super) fn learnable(count: usize) -> Vec<Bar> {
         autoregressive(count, |_| 0.6)
+    }
+
+    /// [`learnable`] with the sign turned: `r(t+1) = -0.6 * r(t) + noise`, a
+    /// series whose next return leans against its last. For a test whose
+    /// fitted model must back a reversal thesis rather than oppose it.
+    pub(super) fn reverting(count: usize) -> Vec<Bar> {
+        autoregressive(count, |_| -0.6)
     }
 
     /// [`learnable`] in three regimes: `r(t+1) = 0.6 * r(t) + noise` to bar

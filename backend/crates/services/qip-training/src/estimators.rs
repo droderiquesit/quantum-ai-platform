@@ -496,6 +496,7 @@ impl StreamingDrift {
         let mut worst_reference_error = 0.0_f64;
         let mut worst_current_error = 0.0_f64;
         let mut previous_rank = 0.0_f64;
+        let mut previous_reference_rank = 0.0_f64;
         let mut index = 0.0_f64;
         // A share of zero would make the logarithm infinite, so an empty
         // bucket is floored below any share a real bucket can hold.
@@ -504,14 +505,31 @@ impl StreamingDrift {
             // usize → f64: a bucket ordinal.
             let upper = bucket as f64 * width;
             let edge = reference.quantile(upper.min(1.0))?;
-            let rank = if bucket == buckets {
-                1.0
+            let (rank, reference_rank) = if bucket == buckets {
+                (1.0, 1.0)
             } else {
-                current.rank_of(edge)?
+                (current.rank_through(edge)?, reference.rank_through(edge)?)
             };
             let current_share = (rank - previous_rank).max(0.0);
             previous_rank = rank;
-            let reference_share = width.max(FLOOR);
+            // The reference's share of the bucket is *measured* at the same
+            // edge by the same rank convention as the current's, not assumed
+            // to be the nominal `width`. The two agree wherever the reference
+            // is continuous, to within the rank error `share_error` already
+            // charges. They part where it is not: a feature the reference
+            // holds at one value (a bar range on a feed that prints once per
+            // bar is exactly zero on every bar) puts every edge on that value;
+            // the nominal width, against `rank_of`'s tied mass at its centre,
+            // then charged an index of about 11.7 against a stream identical
+            // to itself. Both sides are read with `rank_through`, ties counted
+            // whole, so a bucket is "up to and including its edge" on each. That fired the drift control on
+            // every model of the deep brain's synthetic arm (R12-MODEL-4021)
+            // while measuring nothing; measured shares score an identical
+            // stream zero and still score a moved one (see
+            // `a_constant_feature_reads_undrifted_against_itself_and_drifted_once_it_moves`).
+            let reference_share = (reference_rank - previous_reference_rank).max(0.0);
+            previous_reference_rank = reference_rank;
+            let reference_share = reference_share.max(FLOOR);
             let observed = current_share.max(FLOOR);
             index += (observed - reference_share) * (observed / reference_share).ln();
             worst_reference_error =
@@ -659,6 +677,69 @@ mod tests {
                 sum - 6.0 + mean
             })
             .collect()
+    }
+
+    /// A feature a stream holds at one value is not drifted against an
+    /// identical stream, and is drifted once the value moves.
+    ///
+    /// The first half failed before the reference's share was measured: every
+    /// bucket edge of a constant reference is that constant, `rank_of` puts
+    /// the tied mass at its centre, and charging each bucket the nominal tenth
+    /// scored a stream against itself at about 11.7. On the deep brain's
+    /// synthetic arm `range_frac` is exactly zero on every bar (one print per
+    /// bar), so every model it fitted was degraded and refused promotion by
+    /// the drift critic for a shift that never happened (R12-MODEL-4021). The
+    /// second half is the guard still firing: half the stream moved off the
+    /// constant reads as material.
+    ///
+    /// Mutation: restore `let reference_share = width.max(FLOOR);` and the
+    /// first assertion fails with an index of about 11.7; read both sides
+    /// with `rank_of` instead of `rank_through` and the second fails at an
+    /// index below its floor.
+    #[test]
+    fn a_constant_feature_reads_undrifted_against_itself_and_drifted_once_it_moves() -> Result<()> {
+        let fill = |values: &[f64]| -> Result<FeatureEstimators> {
+            let mut estimators = FeatureEstimators::standard(7)?;
+            for value in values {
+                estimators.observe("range_frac", *value)?;
+            }
+            Ok(estimators)
+        };
+        let zeros = vec![0.0; 400];
+        let mut reference = fill(&zeros)?;
+        let mut same = fill(&zeros)?;
+        let unmoved = same.drift_against(&mut reference, 10)?;
+        let reading = unmoved
+            .get("range_frac")
+            .copied()
+            .ok_or_else(|| Error::invalid("premise: the feature was compared"))?;
+        assert_eq!(
+            reading.reference_observations, 400,
+            "premise: a full reference"
+        );
+        assert!(
+            !reading.is_material(),
+            "a constant stream read as drifted against itself: index {} over floor {}",
+            reading.population_stability_index,
+            reading.floor
+        );
+
+        let moved: Vec<f64> = (0..400)
+            .map(|i| if i % 2 == 0 { 0.0 } else { 0.01 })
+            .collect();
+        let mut shifted = fill(&moved)?;
+        let drifted = shifted.drift_against(&mut reference, 10)?;
+        let reading = drifted
+            .get("range_frac")
+            .copied()
+            .ok_or_else(|| Error::invalid("premise: the feature was compared"))?;
+        assert!(
+            reading.is_material(),
+            "half the stream moved off the constant and the index {} did not clear its floor {}",
+            reading.population_stability_index,
+            reading.floor
+        );
+        Ok(())
     }
 
     /// The memory claim §21.1 rests on, as a number: two hundred features and

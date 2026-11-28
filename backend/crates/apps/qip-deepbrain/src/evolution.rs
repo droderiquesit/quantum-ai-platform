@@ -754,6 +754,31 @@ impl EvolutionEngine {
         Self::new(config, Box::new(environment), seed, universe)
     }
 
+    /// Offer the tournament each production card's forecast from the bars
+    /// this cycle sensed, before the cycle reasons (R12-MODEL-4021).
+    ///
+    /// The round's own offer comes after the cycle, on the learning cadence,
+    /// and a card forecasts only the bar after the one it read: by the next
+    /// cycle that bar has closed and the offer is stale, so REASON never read
+    /// a card on a deployed node and no served model ever stood behind a
+    /// hypothesis. Offered here, between `sense` and the cycle, the forecast
+    /// is from the newest bar the cycle reasons over. The same desk call the
+    /// round makes; it serves the promoted artifact and admits nothing a
+    /// decision may not use.
+    pub fn offer_standing_forecasts(
+        &mut self,
+        platform: &mut Platform,
+        now: Timestamp,
+    ) -> Result<crate::learning::CardOffers> {
+        let Some(subject) = self.learning.forecast_subject().map(str::to_string) else {
+            return Ok(crate::learning::CardOffers::default());
+        };
+        let Some(bars) = self.history.get(&subject).cloned() else {
+            return Ok(crate::learning::CardOffers::default());
+        };
+        self.learning.offer_card_forecasts(platform, &bars, now)
+    }
+
     /// What the succession desk has done across the node's lifetime.
     pub const fn succession_stats(&self) -> SuccessionStats {
         self.desk.stats()
@@ -880,6 +905,15 @@ impl EvolutionEngine {
             window.summary.id.clone(),
             qip_kernel::decision_record::code_version(),
         );
+        // Where the window's bars came from, on every card the round
+        // registers (R12-MODEL-4021, owner decision 4 of 2026-11-28): a model
+        // fitted on the synthetic exchange may inform paper decisions only
+        // labelled as such. Read from the stream's own licensing, the same
+        // fact `generated_backing` reads, never from the arm's configuration.
+        self.learning.note_training_provenance(
+            (descriptor.licensing == LicensingClass::Synthetic)
+                .then_some(qip_ai::registry::TrainingProvenance::Synthetic),
+        );
         let mut round = self
             .learning
             .learn_window(&subject, &window.bars, &regime, now)?;
@@ -900,6 +934,7 @@ impl EvolutionEngine {
         // then reads the registry as this left it.
         round.reverified = self.learning.reverify_after_crossing(platform, now)?;
         round.rolled_back = self.learning.roll_back_degraded(platform, now)?;
+        round.held = self.learning.take_counterfactual_holds();
         // Last, so the cards offered are the ones standing after this
         // round's promotion, renewal and rollbacks: each production card on
         // the subject forecasts its own instrument's next bar from its own
@@ -6220,16 +6255,18 @@ mod tests {
         );
         Ok(())
     }
-    /// R12-MODEL-4021, on the arm `main.rs` ships. The committed deep brain
-    /// builds this engine through `EvolutionEngine::over_synthetic` with
-    /// `EvolutionConfig::default()` (and so `LearningConfig::default()`), and
+    /// R12-MODEL-4021, on a world that states no signal strength. The engine
+    /// is built through `EvolutionEngine::over_synthetic` with
+    /// `EvolutionConfig::default()` (and so `LearningConfig::default()`) over
+    /// `EnvironmentConfig::default`, whose `return_persistence` is zero, and
     /// every learning round it runs hands its candidate to the promote stage.
-    /// On the synthetic exchange's default walk no fit clears the skill bar,
-    /// so the stage refuses each candidate before the adversarial attack and
-    /// the promotion clearance are reached, and nothing enters production.
-    /// This pins the half that holds on committed configuration — the stage
-    /// runs every round and promotes nothing unattacked — and says plainly
-    /// that the attack itself is not reached on this arm.
+    /// On that walk no fit clears the skill bar, so the stage refuses each
+    /// candidate before the adversarial attack, and nothing enters
+    /// production: the stage runs every round and promotes nothing
+    /// unattacked. The arm `main.rs` ships is not this one since ADR 0749 —
+    /// `reference::node_assembly` states `SYNTHETIC_SIGNAL_STRENGTH` — and
+    /// `tests/synthetic_promotion.rs` proves the attack and the promotion
+    /// are reached there.
     ///
     /// Mutation: drop `round.promotion = self.learning.promote_candidate(..)`
     /// from `maybe_learn` — every round's promotion is `None` and the

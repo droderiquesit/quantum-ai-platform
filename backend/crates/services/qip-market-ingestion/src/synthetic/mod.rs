@@ -333,6 +333,19 @@ pub struct EnvironmentConfig {
     /// volume is enormous and the bars carry the same information.
     pub emit_trades: bool,
     pub seed: u64,
+    /// The signal strength of the world: the share of each instrument's last
+    /// realised log return carried into its next (`price::step_process`).
+    ///
+    /// Zero by default, so every arm that does not state one — the fast
+    /// brain's `Feed::synthetic`, every tape and fixture built from this
+    /// default — is the process it always was, byte for byte. The deep
+    /// brain's synthetic arm states one (`qip-deepbrain`
+    /// `reference::SYNTHETIC_SIGNAL_STRENGTH`, R12-MODEL-4021): with none, no
+    /// fit on that arm clears the learning desk's skill bar, so the promotion
+    /// path and its adversarial attack were a control that could not fire.
+    /// The figure is a property of a generated world, labelled synthetic, and
+    /// not a claim about any market.
+    pub return_persistence: f64,
 }
 
 impl Default for EnvironmentConfig {
@@ -346,6 +359,7 @@ impl Default for EnvironmentConfig {
             material_news_per_day: 0.5,
             emit_trades: true,
             seed: 20_260_822,
+            return_persistence: 0.0,
         }
     }
 }
@@ -846,6 +860,7 @@ impl SyntheticEnvironment {
                     regime,
                     step_years,
                     volatility_scale,
+                    self.config.return_persistence,
                     &mut self.rng,
                 );
             }

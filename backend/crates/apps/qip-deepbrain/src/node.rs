@@ -684,6 +684,15 @@ pub fn run_with(
             Some(engine) => engine.sense(platform, now)?,
             None => 0,
         };
+        // Each production card's forecast from the bars just sensed, before
+        // the cycle reasons over them (R12-MODEL-4021): a refusal is a side
+        // failure, not a stopped node.
+        let mut forecast_failure = None;
+        if let Some(engine) = evolution.as_deref_mut()
+            && let Err(error) = engine.offer_standing_forecasts(platform, now)
+        {
+            forecast_failure = Some(format!("card forecasts: {}", error.message()));
+        }
 
         // One reading of the node's readiness for both outage gates, so the
         // strategic service and the cognitive loops cannot disagree about
@@ -728,6 +737,7 @@ pub fn run_with(
         }
 
         let mut outcome = step(platform, now, config.cycle_interval);
+        outcome.side_failures.extend(forecast_failure);
         outcome.observed = observed;
         if let Some(shipper) = loops.desk.as_deref_mut()
             && let Err(error) = shipper.ship(platform)

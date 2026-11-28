@@ -4676,6 +4676,20 @@ pub struct FillScore {
     pub models: Option<Vec<String>>,
 }
 
+/// One model's counterfactual shortfall, as
+/// [`Platform::counterfactual_shortfall_by_model`] measures it
+/// (R12-MODEL-4025). Statistics (`f64`), never money.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ModelShortfall {
+    /// Fills the model shaped whose score carries both outcome prices.
+    pub priced_fills: usize,
+    /// Fills the model shaped whose score lacks one, counted and not averaged.
+    pub unpriced_fills: usize,
+    /// The mean shortfall over the priced fills, in basis points; `None`
+    /// with no priced fill.
+    pub mean_shortfall_bps: Option<f64>,
+}
+
 /// One model's share of the counterfactual record, as
 /// [`Platform::counterfactual_by_model`] counts it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -22603,6 +22617,124 @@ impl Platform {
         })
     }
 
+    /// The forecasts of promoted models standing on `subject`, as evidence
+    /// on a thesis making `claim`, and the model references behind them
+    /// (R12-MODEL-4021, owner decision 4 of 2026-11-28).
+    ///
+    /// Before this, `SynthesisInput::models` was always empty: a model the
+    /// deep brain promoted entered the tournament's question and nothing
+    /// else, so no hypothesis was shaped by a served model and nothing a
+    /// model did could be attributed, scored or held (R12-MODEL-4025).
+    ///
+    /// A card enters only where the tournament holds it standing — the
+    /// platform admitted it as decision-eligible when it was staged
+    /// (`stage_card_forecasts`) — its forecast is from the close this
+    /// subject's history ends on and its bar has not ended, and the claim
+    /// is about the price's direction, the one question a card answers. Its
+    /// stance is whether its probability of a rise agrees with the claim's
+    /// sign; a card at exactly one half takes no side and is not entered.
+    /// Its diagnosticity is the larger of that probability and its
+    /// complement, the card's own held-out rate on the side it calls, inside
+    /// the same bounds the anomaly's confidence is held to. Paper only: the
+    /// platform has no live path for evidence to reach.
+    fn model_evidence(
+        &self,
+        subject: &str,
+        claim: &qip_reasoning_engine::hypothesis::Claim,
+        now: Timestamp,
+    ) -> (Vec<qip_reasoning_engine::evidence::Evidence>, Vec<String>) {
+        use qip_reasoning_engine::evidence::{Evidence, EvidenceKind, Stance};
+        use qip_reasoning_engine::hypothesis::Claim;
+        let sign = match claim {
+            Claim::Undervalued => 1.0,
+            Claim::Overvalued => -1.0,
+            _ => return (Vec::new(), Vec::new()),
+        };
+        let Some(&close) = self
+            .price_history
+            .get(subject)
+            .and_then(|closes| closes.last())
+        else {
+            return (Vec::new(), Vec::new());
+        };
+        let mut items = Vec::new();
+        let mut models = Vec::new();
+        for card in self.tournament.standing_cards(subject) {
+            if now < card.from_close_time
+                || now >= card.from_close_time.saturating_add(card.bar)
+                || card.from_close.to_bits() != close.to_bits()
+            {
+                continue;
+            }
+            let p_up = card.p_up();
+            let stance = match (p_up - 0.5) * sign {
+                lean if lean > 0.0 => Stance::Supports,
+                lean if lean < 0.0 => Stance::Contradicts,
+                _ => continue,
+            };
+            let provenance = self.model_training_provenance(&card.reference);
+            items.push(
+                Evidence::new(
+                    qip_core::ids::EvidenceId::from_string(format!(
+                        "ev-model-{}-{}",
+                        card.reference, self.cycle
+                    )),
+                    EvidenceKind::Computation,
+                    stance,
+                    format!(
+                        "model {} (training provenance {provenance}) puts the next bar's rise \
+                         at {p_up:.3} from {} held-out row(s)",
+                        card.reference, card.holdout_rows
+                    ),
+                    format!("model:{}", card.reference),
+                    format!("model:{}", card.reference),
+                    card.from_close_time,
+                    now,
+                )
+                .with_diagnosticity(p_up.max(1.0 - p_up).clamp(0.05, 0.95)),
+            );
+            models.push(card.reference.clone());
+        }
+        models.sort();
+        models.dedup();
+        (items, models)
+    }
+
+    /// The models whose forecasts shaped a thesis `proposal` sized, each as
+    /// "model <reference> (training provenance <label>)", read from the
+    /// attribution lineage REASON wrote for each leg's hypotheses.
+    fn models_shaping(&self, proposal: &qip_portfolio_engine::proposal::Proposal) -> Vec<String> {
+        let mut references: BTreeSet<String> = BTreeSet::new();
+        for leg in &proposal.legs {
+            for hypothesis in &leg.hypotheses {
+                if let Some(models) = self
+                    .attribution_lineage
+                    .models_of(std::slice::from_ref(hypothesis))
+                {
+                    references.extend(models);
+                }
+            }
+        }
+        references
+            .into_iter()
+            .map(|reference| {
+                let provenance = self.model_training_provenance(&reference);
+                format!("model {reference} (training provenance {provenance})")
+            })
+            .collect()
+    }
+
+    /// The training provenance a model's card records, as the label a
+    /// journaled detail carries: the card as the platform last journaled it
+    /// (`registered_model_cards`). A card that records none, or one the log
+    /// does not hold, reads `unstated` — never as real data.
+    pub fn model_training_provenance(&self, reference: &str) -> &'static str {
+        self.registered_model_cards()
+            .find(|card| card.reference() == reference)
+            .and_then(|card| card.training_provenance)
+            .map_or("unstated", qip_ai::registry::TrainingProvenance::as_str)
+    }
+
     /// Turn an opportunity and the organisation's findings into a reviewed
     /// hypothesis.
     ///
@@ -22641,7 +22773,7 @@ impl Platform {
 
         // The anomaly itself is a market observation, which is a primary
         // source. Its diagnosticity is the detector's own confidence.
-        let direct = EvidenceSet::from_items(vec![
+        let mut items = vec![
             Evidence::new(
                 qip_core::ids::EvidenceId::from_string(format!(
                     "ev-{}-{}",
@@ -22656,7 +22788,13 @@ impl Platform {
                 anomaly.detected_at,
             )
             .with_diagnosticity(anomaly.confidence().clamp(0.05, 0.95)),
-        ]);
+        ];
+        // R12-MODEL-4021: each promoted model's forecast standing on this
+        // subject from the close REASON reads, as evidence on the thesis and
+        // as a model the thesis depended on. See `model_evidence`.
+        let (model_items, models) = self.model_evidence(subject.as_str(), &claim, now);
+        items.extend(model_items);
+        let direct = EvidenceSet::from_items(items);
 
         // R12-WORLD-3036: no thesis outside the capability boundary. A subject
         // in an asset class the feed does not serve now is refused here, where
@@ -22758,7 +22896,7 @@ impl Platform {
                         .to_string(),
                 horizon: opportunity.horizon,
                 market_priced_in: None,
-                models: Vec::new(),
+                models,
             },
             &caps,
             &withheld,
@@ -24012,6 +24150,21 @@ impl Platform {
             }
             _ => format!("{legs} leg(s) proposed{funding}"),
         };
+        // R12-MODEL-4021, owner decision 4 of 2026-11-28: every model whose
+        // forecast shaped a thesis this proposal sized, with the training
+        // provenance its card records, on the stage detail the cycle journal
+        // carries — so the desk can always tell a proposal a synthetic-trained
+        // model shaped from one no model did.
+        if let Some(proposal) = self.proposals.last() {
+            let shaped = self.models_shaping(proposal);
+            if !shaped.is_empty() {
+                detail.push_str(&format!(
+                    "; proposal {} shaped by {}",
+                    proposal.proposal_id.as_str(),
+                    shaped.join(", ")
+                ));
+            }
+        }
         if !unsizeable.is_empty() {
             detail.push_str(&format!(
                 "; {} of {approved} thesis(es) left out for want of a mark to size against",
@@ -30807,10 +30960,13 @@ impl Platform {
     /// Read only from scores whose models are known (`Some`). A score with
     /// unknown models is counted under no model rather than guessed into
     /// one, so the read can undercount a model and never overcount one.
-    /// Counts and not a figure: what shortfall over how many scores holds a
-    /// model is a decision this read does not make. Empty while no served
-    /// model's output enters a hypothesis — the case on every committed
-    /// configuration today — and that emptiness is the honest answer.
+    /// Counts and not a figure; the shortfall a hold reads is
+    /// [`Self::counterfactual_shortfall_by_model`]. Empty while no served
+    /// model's output has entered a hypothesis that was sized and filled.
+    /// Since ADR 0749 a promoted model's standing forecast enters REASON
+    /// (`model_evidence`), but on the committed deep-brain arm no thesis was
+    /// approved in a 1,400-cycle run, so there this emptiness is still the
+    /// honest answer.
     pub fn counterfactual_by_model(&self) -> BTreeMap<String, ModelCounterfactuals> {
         let mut by_model: BTreeMap<String, ModelCounterfactuals> = BTreeMap::new();
         for score in &self.fill_scores {
@@ -30831,6 +30987,56 @@ impl Platform {
         by_model
     }
 
+    /// Each model's counterfactual shortfall on the fills it shaped
+    /// (R12-MODEL-4025, owner decision 6 of 2026-11-28).
+    ///
+    /// The shortfall of one scored fill is the counterfactual's outcome less
+    /// the realised one, per unit of the fill's notional, in basis points:
+    /// `predicted_outcome_bps - realised_outcome_bps`, both marked at the same
+    /// printed exit price and both already in basis points of the venue's fill
+    /// price, so no figure is invented between them. Positive means reality
+    /// fell short of the alternative the twin priced. A fill whose score
+    /// carries either price as `None` is counted as unpriced and enters no
+    /// mean: a shortfall is not made up from counts. Read only from scores
+    /// whose models are known, as [`Self::counterfactual_by_model`] is.
+    pub fn counterfactual_shortfall_by_model(&self) -> BTreeMap<String, ModelShortfall> {
+        let mut by_model: BTreeMap<String, (usize, usize, f64)> = BTreeMap::new();
+        for score in &self.fill_scores {
+            let shortfall = match (score.predicted_outcome_bps, score.realised_outcome_bps) {
+                (Some(alternative), Some(realised))
+                    if alternative.is_finite() && realised.is_finite() =>
+                {
+                    Some(alternative - realised)
+                }
+                _ => None,
+            };
+            for model in score.models.iter().flatten() {
+                let entry = by_model.entry(model.clone()).or_insert((0, 0, 0.0));
+                match shortfall {
+                    Some(bps) => {
+                        entry.0 += 1;
+                        entry.2 += bps;
+                    }
+                    None => entry.1 += 1,
+                }
+            }
+        }
+        by_model
+            .into_iter()
+            .map(|(model, (priced, unpriced, total))| {
+                (
+                    model,
+                    ModelShortfall {
+                        priced_fills: priced,
+                        unpriced_fills: unpriced,
+                        // usize → f64 at the statistics boundary: a count.
+                        mean_shortfall_bps: (priced > 0).then(|| total / priced as f64),
+                    },
+                )
+            })
+            .collect()
+    }
+
     /// The venue the desk's orders go to: the name its fills are
     /// calibrated and its quotes priced under.
     pub fn desk_venue(&self) -> &str {
@@ -30838,9 +31044,10 @@ impl Platform {
     }
 
     /// The attribution lineage REASON writes and ACT stamps orders from, for
-    /// a test that puts a model behind a hypothesis: no committed path forms
-    /// a hypothesis a served model shaped yet (ADR 0148 decision 4), so a
-    /// test of the model-keyed counterfactual read has to stand one in. The
+    /// a test that puts a model behind a hypothesis. REASON writes a served
+    /// model into a hypothesis's lineage since ADR 0749, but no committed
+    /// run forms enough sized theses for a hundred fills, so a test of the
+    /// model-keyed counterfactual read and its hold stands the lineage in. The
     /// production writer is `note_hypothesis` in REASON; this is the same
     /// store, not a second copy.
     #[doc(hidden)]

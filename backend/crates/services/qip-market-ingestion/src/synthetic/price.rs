@@ -398,7 +398,14 @@ impl FactorModel {
 
 /// Advance a price process by `dt_years`.
 ///
+/// `persistence` is the share of the previous step's realised log return
+/// carried into this one: `r(t) = persistence * r(t-1) + shocks`. Zero is a
+/// process whose next return owes nothing to its last, which is every arm but
+/// the deep brain's synthetic one (R12-MODEL-4021, see
+/// [`super::EnvironmentConfig::return_persistence`]).
+///
 /// Returns the realised log return over the step.
+#[allow(clippy::too_many_arguments)]
 pub fn step_process<R: Rng>(
     state: &mut PriceState,
     parameters: &ProcessParameters,
@@ -406,6 +413,7 @@ pub fn step_process<R: Rng>(
     regime: Regime,
     dt_years: f64,
     volatility_scale: f64,
+    persistence: f64,
     rng: &mut R,
 ) -> f64 {
     if dt_years <= 0.0 || !state.price.is_finite() || state.price <= 0.0 {
@@ -471,7 +479,8 @@ pub fn step_process<R: Rng>(
         + stochastic
         + floor_noise
         + reversion
-        + jump_component;
+        + jump_component
+        + persistence * state.last_return;
 
     // Bound a single step so a pathological draw cannot produce a price of
     // zero or infinity and silently corrupt everything downstream.
