@@ -4288,6 +4288,109 @@ fn a_measured_decision_latency_pushes_the_simulated_execution_later_and_worsens_
     Ok(())
 }
 
+/// A clock that moves `stride` forward on every read, so a cycle's own
+/// SENSE-to-ACT measurement on it is a real elapsed time that differs between
+/// two platforms only by the stride. Stands in for the host clock, whose
+/// milliseconds a test cannot choose.
+#[derive(Debug)]
+struct StridingClock {
+    nanos: std::sync::atomic::AtomicI64,
+    stride: Duration,
+}
+
+impl qip_core::time::Clock for StridingClock {
+    fn now(&self) -> Timestamp {
+        Timestamp::from_nanos(
+            self.nanos
+                .fetch_add(self.stride.as_nanos(), std::sync::atomic::Ordering::SeqCst),
+        )
+    }
+}
+
+/// R12-TICK-2074, the default path. The failure this guards: every cycle
+/// measured its SENSE-to-ACT latency on the clock and the capacity probe ran
+/// under it, but the probe stepped a fixed minute, so a latency of
+/// milliseconds arrived inside the step it was decided on, met the same
+/// price, and a slower platform's simulated fill cost exactly what a faster
+/// one's did. Here no latency is injected: each platform's first
+/// `run_cycle` measures its own, on a clock that moves a different stride
+/// per read, and the second cycle's probe runs under that measurement. The
+/// slower platform's execution must arrive later and pay more on a tape that
+/// rises against the buy.
+///
+/// Mutation: in `capacity_probe`, build the market on
+/// `UNCALIBRATED_PROBE_STEP` instead of the derived `step` — both arrivals
+/// land inside the first minute, the shortfalls are equal and the last
+/// assertion fails.
+#[test]
+fn run_cycles_own_measured_latency_moves_the_probes_arrival_and_its_shortfall() -> Result<()> {
+    let run = |stride: Duration| -> Result<(Duration, String)> {
+        let config = PlatformConfig::default();
+        let clock = std::sync::Arc::new(StridingClock {
+            nanos: std::sync::atomic::AtomicI64::new(start().as_nanos()),
+            stride,
+        });
+        let context = Context::new(clock, config.seed);
+        let mut platform =
+            Platform::new(config, context, Telemetry::silent(), universe(), limits())?;
+        let rising: Vec<SensedRecord> = (0..120)
+            .map(|i| {
+                let open = 100.0 * 1.01_f64.powi(i);
+                let at = start().saturating_sub(Duration::from_days(120 - i64::from(i)));
+                bar("AAA", at, open, open * 1.01)
+            })
+            .collect();
+        platform.observe(rising);
+        assert_eq!(
+            platform.decision_latencies().count(),
+            0,
+            "the premise: nothing injected a latency"
+        );
+        platform.run_cycle(start());
+        let measured: Vec<Duration> = platform.decision_latencies().copied().collect();
+        assert_eq!(measured.len(), 1, "the first cycle measured itself once");
+        let report = platform.run_cycle(start().saturating_add(Duration::from_secs(1)));
+        let simulate = report.stage(Stage::Simulate).expect("simulate ran");
+        assert!(
+            simulate.detail.contains("capacity probe") && simulate.detail.contains("latency"),
+            "the premise: the probe ran under the measured latency: {}",
+            simulate.detail
+        );
+        Ok((measured[0], simulate.detail.clone()))
+    };
+    let (fast_latency, fast) = run(Duration::from_micros(10))?;
+    let (slow_latency, slow) = run(Duration::from_micros(100))?;
+    assert!(
+        fast_latency > Duration::ZERO && slow_latency > fast_latency,
+        "the premise: the two platforms measured different latencies: {fast_latency:?} and \
+         {slow_latency:?}"
+    );
+    assert!(
+        slow_latency < Duration::from_secs(1),
+        "the premise: the latencies are sub-second, the case a one-minute step swallowed: \
+         {slow_latency:?}"
+    );
+    let ((fast_secs, fast_bps), (slow_secs, slow_bps)) =
+        (probe_shortfall(&fast), probe_shortfall(&slow));
+    assert!(
+        (fast_secs - fast_latency.as_secs_f64()).abs() < 1e-6
+            && (slow_secs - slow_latency.as_secs_f64()).abs() < 1e-6,
+        "each execution arrived after the latency its own cycle measured: {fast_secs}s for \
+         {fast_latency:?}, {slow_secs}s for {slow_latency:?}"
+    );
+    assert!(
+        slow_secs > fast_secs,
+        "the larger measured latency did not move the arrival later: {slow_secs}s against \
+         {fast_secs}s"
+    );
+    assert!(
+        slow_bps > fast_bps,
+        "the larger measured latency did not worsen the fill: {slow_bps}bps against \
+         {fast_bps}bps\n{fast}\n{slow}"
+    );
+    Ok(())
+}
+
 /// A report from a cell that refused one two-leg cycle on `AAA` whole.
 fn report_refusing_a_cycle(cell: &str, at: Timestamp) -> qip_kernel::central::CellReport {
     report_refusing_a_cycle_on(cell, "AAA", at)

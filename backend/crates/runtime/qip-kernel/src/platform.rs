@@ -1666,6 +1666,54 @@ pub struct Platform {
 /// leaves the window within the hour.
 const DECISION_LATENCY_SAMPLES: usize = 64;
 
+/// The capacity probe's step before any decision latency is measured: the
+/// one-minute grid it always ran on, kept so an uncalibrated probe answers
+/// the question it answered before the time scale was derived (R12-TICK-2074).
+const UNCALIBRATED_PROBE_STEP: Duration = Duration::from_mins(1);
+const UNCALIBRATED_PROBE_STEPS: usize = 3;
+
+/// The finest step a calibrated probe takes (provisional, R12-TICK-2074).
+/// A latency band whose lower edge is zero would otherwise ask for a market
+/// that does not move forward, which `SyntheticMarket` rightly refuses; one
+/// microsecond is below any SENSE-to-ACT time this platform has measured.
+const PROBE_STEP_FLOOR: Duration = Duration::from_micros(1);
+
+/// The most steps a calibrated probe's arrival may span (provisional,
+/// R12-TICK-2074): the step is widened to a thirty-second of the band's
+/// upper edge when the band's lower edge is finer than that, so a band with
+/// a near-zero floor and a long tail cannot ask for a market of millions of
+/// steps.
+const PROBE_ARRIVAL_STEPS: i64 = 32;
+
+/// Trading seconds in a year, on the calendar `Interval::periods_per_year`
+/// counts in (252 sessions of six and a half hours), so a bar's share of the
+/// year and a probe step's share of a bar are read on one clock.
+const TRADING_SECONDS_PER_YEAR: f64 = 252.0 * 6.5 * 3600.0;
+
+/// The capacity probe's step and step count, from the latency it runs under
+/// (R12-TICK-2074).
+///
+/// The failure this prevents: the probe stepped a fixed minute, so a
+/// measured SENSE-to-ACT latency of milliseconds arrived inside the step it
+/// was decided on, met the same price, and moved nothing — the condition was
+/// reported applied and cost nothing. The step is now the band's lower edge,
+/// so every drawn latency reaches at least the next step and pays whatever
+/// the market did in between; widened to a thirty-second of the band's upper
+/// edge and floored at [`PROBE_STEP_FLOOR`], with two steps beyond the
+/// slowest arrival so the walk outlasts it.
+fn probe_time_scale(latency: Option<&MarketCondition>) -> (Duration, usize) {
+    let Some(MarketCondition::Latency { base, jitter }) = latency else {
+        return (UNCALIBRATED_PROBE_STEP, UNCALIBRATED_PROBE_STEPS);
+    };
+    let reach = *base + *jitter;
+    let span = Duration::from_nanos(reach.as_nanos() / PROBE_ARRIVAL_STEPS);
+    let step = (*base).max(span).max(PROBE_STEP_FLOOR);
+    let nanos = step.as_nanos();
+    let crossed = (reach.as_nanos() + nanos - 1) / nanos;
+    let steps = usize::try_from(crossed).unwrap_or(0).saturating_add(2);
+    (step, steps)
+}
+
 /// How many announced-but-not-yet-due corporate actions the platform holds.
 ///
 /// Bounded like every other working set here. A corporate-action feed for a
@@ -2323,8 +2371,8 @@ pub struct StressReport {
 /// The episode of one capacity probe: the agent simulation
 /// `MarketSimulator::synthetic(.., seed).with_agents(..)` ran, named for the
 /// instrument it probed, digested over everything that shaped the run (the
-/// last price, the estimated volatility and drift, the size and the feed
-/// delay, as bits) and seeded with the seed the simulator drew from.
+/// last price, the per-step volatility and drift, the size, the feed delay
+/// and the step, as bits) and seeded with the seed the simulator drew from.
 fn capacity_probe_episode(
     subject: &str,
     initial: f64,
@@ -2332,15 +2380,17 @@ fn capacity_probe_episode(
     drift: f64,
     quantity: Decimal,
     feed_delay: Duration,
+    step: Duration,
     seed: u64,
 ) -> Option<qip_contracts::expansion::SyntheticEpisode> {
     let canonical = format!(
-        "{}:{subject}|seed|{seed}|initial|{}|vol|{}|drift|{}|qty|{quantity}|delay|{}",
+        "{}:{subject}|seed|{seed}|initial|{}|vol|{}|drift|{}|qty|{quantity}|delay|{}|step|{}",
         subject.len(),
         initial.to_bits(),
         volatility.to_bits(),
         drift.to_bits(),
-        feed_delay.as_nanos()
+        feed_delay.as_nanos(),
+        step.as_nanos()
     );
     qip_contracts::expansion::SyntheticEpisode::new(
         format!("capacity-probe:{subject}"),
@@ -22974,6 +23024,9 @@ struct CapacityProbeResult {
     /// where the platform's own slowness shows as cost.
     latency: Duration,
     shortfall_bps: Option<f64>,
+    /// The step the probe's market walked on, derived from the measured
+    /// latency by [`probe_time_scale`].
+    step: Duration,
     /// The probe's own seeded draw as a synthetic episode (R12-EXPAND-6033):
     /// `MarketSimulator::synthetic` draws its agents' flow from the cycle's
     /// seed, so the run is a Monte Carlo path and owes the seed on its record.
@@ -23057,10 +23110,15 @@ impl Platform {
                 probe.conditions.join(", ")
             ));
             if let Some(shortfall) = probe.shortfall_bps {
+                // Six places, not one: a measured latency is milliseconds,
+                // and a figure rounded to whole seconds and tenths of a basis
+                // point would print the same line for every latency this
+                // platform has.
                 detail.push_str(&format!(
-                    ", arriving {:.0}s after the decision at {shortfall:.1}bps over the mark it \
-                     decided on",
-                    probe.latency.as_secs_f64()
+                    ", arriving {:.6}s after the decision at {shortfall:.6}bps over the mark it \
+                     decided on, on {:.6}s steps",
+                    probe.latency.as_secs_f64(),
+                    probe.step.as_secs_f64()
                 ));
             }
             self.telemetry.metrics.gauge(
@@ -23273,10 +23331,41 @@ impl Platform {
             spec.half_spread_bps = (reference.spread_bps / 2.0).max(0.1);
             spec.level_spacing_bps = reference.spread_bps.max(0.2);
         }
+        // And behind this platform's own measured decision latency
+        // (R12-TICK-2074): a probe that executed at the instant it decided
+        // would read a capacity no order of this platform's could reach.
+        let latencies: Vec<Duration> = self.decision_latencies.iter().copied().collect();
+        let latency = MarketCondition::latency_from_measured(&latencies)
+            .ok()
+            .filter(|condition| match condition {
+                MarketCondition::Latency { base, jitter } => {
+                    *base > Duration::ZERO || *jitter > Duration::ZERO
+                }
+                _ => false,
+            });
+        // The market walks on a step the measured latency spans, and the
+        // history's per-bar moments are rescaled to that step: drift by the
+        // step's share of a bar, volatility by its square root. Without the
+        // rescale a millisecond step would carry a day's move and the probe
+        // would charge a latency for a market moving a day per tick. The
+        // bar's length is the instrument's own held interval; a series held
+        // without bars is read as daily closes.
+        let (step, steps) = probe_time_scale(latency.as_ref());
+        let interval = self
+            .bar_history
+            .get(subject)
+            .and_then(|bars| bars.last())
+            .map_or(Interval::Day, |bar| bar.interval);
+        let share = step.as_secs_f64() / (TRADING_SECONDS_PER_YEAR / interval.periods_per_year());
+        if !share.is_finite() || share <= 0.0 {
+            return None;
+        }
+        let volatility = volatility * share.sqrt();
+        let drift = drift * share;
         spec.step_volatility = volatility;
         spec.step_drift = drift;
         let quantity = spec.level_size;
-        let market = SyntheticMarket::single(now, Duration::from_mins(1), 3, "XSIM", spec);
+        let market = SyntheticMarket::single(now, step, steps, "XSIM", spec);
         // The probe runs behind the feed delay the real sources have shown,
         // because a capacity figure read off a feed assumed current is a
         // figure for a venue this platform does not actually see.
@@ -23295,18 +23384,6 @@ impl Platform {
                 .ok()?,
             ])
             .ok()?;
-        // And behind this platform's own measured decision latency
-        // (R12-TICK-2074): a probe that executed at the instant it decided
-        // would read a capacity no order of this platform's could reach.
-        let latencies: Vec<Duration> = self.decision_latencies.iter().copied().collect();
-        let latency = MarketCondition::latency_from_measured(&latencies)
-            .ok()
-            .filter(|condition| match condition {
-                MarketCondition::Latency { base, jitter } => {
-                    *base > Duration::ZERO || *jitter > Duration::ZERO
-                }
-                _ => false,
-            });
         let mut schedule = ConditionSchedule::new();
         let mut conditioned = false;
         if feed_delay > Duration::ZERO {
@@ -23348,6 +23425,7 @@ impl Platform {
             feed_delay,
             latency: report.latency,
             shortfall_bps,
+            step,
             episode: capacity_probe_episode(
                 subject,
                 initial,
@@ -23355,6 +23433,7 @@ impl Platform {
                 drift,
                 quantity,
                 feed_delay,
+                step,
                 self.config.seed,
             ),
             conditions: report.conditions.clone(),
