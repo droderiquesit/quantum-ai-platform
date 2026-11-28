@@ -354,7 +354,11 @@ const CONFORMAL_ALPHA: f64 = 0.1;
 /// The one-sided 95% normal quantile the stressed-regime coverage check
 /// (R12-MODEL-6074) allows for sampling: a measured coverage is read as a
 /// miss only when it falls below `1 - CONFORMAL_ALPHA` by more than
-/// `COVERAGE_TOLERANCE_Z * sqrt(alpha * (1 - alpha) / n)`.
+/// `COVERAGE_TOLERANCE_Z * sqrt(alpha * (1 - alpha) / n)`. The figure is the
+/// owner's, not this desk's: decision 7 of
+/// `docs/blueprint/owner-decisions-2026-11-28.md` gives the tolerance as
+/// `1.645 x sqrt(alpha x (1 - alpha) / n)` on rows later than the ones the
+/// interval was calibrated on, for stressed and regime-shifted rows alike.
 const COVERAGE_TOLERANCE_Z: f64 = 1.645;
 
 /// Fewest stressed rows on which the desk measures an interval's coverage
@@ -364,7 +368,10 @@ const COVERAGE_TOLERANCE_Z: f64 = 1.645;
 /// meant to miss *and* as many again would still read as sampling noise, so
 /// the measurement would refuse nothing and is not taken.
 /// `the_stressed_coverage_floor_is_the_smallest_row_count_whose_tolerance_is_below_alpha`
-/// pins the derivation.
+/// pins the derivation. Decision 7 of
+/// `docs/blueprint/owner-decisions-2026-11-28.md` sets this floor at 25 and
+/// says what falls short of it does: refused at entry, and a stressed or
+/// shifted shadow round on fewer rows is lost, never scored.
 const MIN_STRESSED_COVERAGE_ROWS: usize = 25;
 
 /// How far below nominal coverage `rows` measured rows may fall before the
@@ -1138,6 +1145,11 @@ struct Shadowing {
     /// read. A round scores only rows strictly after it, and a won round
     /// moves it forward, so no round is a win on data the model has seen.
     seen_through: Timestamp,
+    /// The regime the shadowed model's training window was judged in. A
+    /// round judged in any other regime is a regime shift (owner decision 7,
+    /// R12-MODEL-6074) and the model's interval is measured on it whether or
+    /// not the new regime is labelled stressed.
+    trained_in: String,
 }
 
 /// Rows after `seen_through` a shadow round needs before it is scored. Fewer
@@ -1788,7 +1800,12 @@ impl LearningDesk {
         // R12-MODEL-6074: a candidate fitted in a stressed regime must show
         // its stated uncertainty holds there, before any incumbent is
         // consulted, so a first promotion on an empty subject is held to it
-        // as well.
+        // as well. Owner decision 7 also measures rows in a shifted regime,
+        // one other than the training window's; at entry there are none to
+        // measure, because the round classifies one regime and every row of
+        // the fit and of its holdout was judged in it
+        // (`PromotionCandidate::regime`). A shift first appears in a later
+        // window, and `shadow_round` measures it there.
         if qip_ai::registry::is_stressed_regime(&candidate.regime)
             && let Some(refusal) =
                 stressed_entry_refusal(&candidate.regime, &candidate_scores, targets)
@@ -1893,6 +1910,7 @@ impl LearningDesk {
                     .copied()
                     .max()
                     .unwrap_or(now),
+                trained_in: candidate.regime.clone(),
             },
         );
         self.stats.shadowed += 1;
@@ -1992,14 +2010,29 @@ impl LearningDesk {
             }
         }
         let shadow_rmse = rmse(&scores, targets);
-        // R12-MODEL-6074: rows judged in a stressed regime are scored for
-        // the shadowed model's calibration too, against the interval its card
-        // recorded at the fit — rows the interval never saw, so this is the
-        // out-of-sample question asked on a regime the model may never have
-        // been fitted in. With or without an incumbent. Fewer rows than the
-        // measurement needs leave the card's claims as its entry measured
-        // them: a shadowed card lists only the regime it was fitted in.
-        if qip_ai::registry::is_stressed_regime(&candidate.regime) {
+        // R12-MODEL-6074: rows judged in a stressed regime, or in any regime
+        // other than the one the shadowed model's training window was judged
+        // in (a regime shift, owner decision 7), are scored for the shadowed
+        // model's calibration too, against the interval its card recorded at
+        // the fit — rows the interval never saw. With or without an
+        // incumbent. A round here needs only `MIN_FRESH_SHADOW_ROWS` (20)
+        // fresh rows while the coverage measurement needs
+        // `MIN_STRESSED_COVERAGE_ROWS` (25); a stressed or shifted round on
+        // 20 to 24 rows is lost, not scored, because decision 7 says a round
+        // cannot be won on rows too few to measure, and skipping the
+        // measurement there let exactly such a round be won on rmse alone.
+        let stressed = qip_ai::registry::is_stressed_regime(&candidate.regime);
+        let shifted = candidate.regime != shadow.trained_in;
+        if stressed || shifted {
+            let judged = if stressed {
+                format!("the stressed regime {}", candidate.regime)
+            } else {
+                format!(
+                    "the regime {} (shifted from {}, the regime its training window was judged \
+                     in)",
+                    candidate.regime, shadow.trained_in
+                )
+            };
             let half_width = self
                 .registry
                 .get(&reference)
@@ -2008,24 +2041,31 @@ impl LearningDesk {
             let Some(half_width) = half_width else {
                 return lost(
                     self,
-                    format!(
-                        "its card records no calibrated interval to measure in the stressed \
-                         regime {} on",
-                        candidate.regime
-                    ),
+                    format!("its card records no calibrated interval to measure in {judged} on"),
                 );
             };
-            if let Some(coverage) = StressedCoverage::measure(&scores, targets, half_width)
-                && coverage.miscalibrated()
-            {
-                return lost(
-                    self,
-                    format!(
-                        "it is miscalibrated in the stressed regime {}: {} the fit never saw",
-                        candidate.regime,
-                        coverage.describe()
-                    ),
-                );
+            match StressedCoverage::measure(&scores, targets, half_width) {
+                None => {
+                    return lost(
+                        self,
+                        format!(
+                            "its calibration in {judged} could not be measured: the round holds \
+                             {} new row(s) and a stressed or shifted round needs \
+                             {MIN_STRESSED_COVERAGE_ROWS} (owner decision 7)",
+                            rows.len()
+                        ),
+                    );
+                }
+                Some(coverage) if coverage.miscalibrated() => {
+                    return lost(
+                        self,
+                        format!(
+                            "it is miscalibrated in {judged}: {} the fit never saw",
+                            coverage.describe()
+                        ),
+                    );
+                }
+                Some(_) => {}
             }
         }
         let incumbents: Vec<String> = self
@@ -3117,8 +3157,22 @@ impl LearningDesk {
         // skill is judged on) and put on record before the challenger is
         // fitted: a challenger is only ever evaluated against a baseline the
         // registry can show, calibration included (ADR 0006, MODEL-031).
+        //
+        // A baseline whose calibration cannot be fitted (predictions that do
+        // not vary over the fit set, a fit set too short to pair) is put on
+        // record uncalibrated rather than aborting the round before the
+        // record exists, so that `require_calibrated_baseline` below is the
+        // gate that refuses it (R12-MODEL-6074): a candidate without a
+        // calibrated baseline on record is refused, by the check the
+        // requirement names, on the record the registry holds. Until
+        // 2026-11-28 the `?` on `calibrated_on` refused first and the
+        // requirement check one line later could never fire.
         let (fit_set, _) = dataset.split_at_fraction(spec.holdout_fraction)?;
-        let baseline = fitted_baseline?.teacher.calibrated_on(&fit_set)?;
+        let uncalibrated = fitted_baseline?.teacher;
+        let baseline = uncalibrated
+            .clone()
+            .calibrated_on(&fit_set)
+            .unwrap_or(uncalibrated);
         let baseline_registration = register_fit(
             &mut self.registry,
             &baseline,
@@ -3126,7 +3180,16 @@ impl LearningDesk {
             "central-research",
             now,
         )?;
-        require_calibrated_baseline(&self.registry, &baseline_registration.reference)?;
+        // Refused, the baseline's card is retired before the refusal returns:
+        // it stays on record as the baseline that was refused, and no later
+        // round reads it as a standing model.
+        if let Err(refusal) =
+            require_calibrated_baseline(&self.registry, &baseline_registration.reference)
+        {
+            self.registry
+                .retire(&baseline_registration.reference, now)?;
+            return Err(refusal);
+        }
         // Every card this round registers names the source window and the
         // code its features came from (MODEL-029).
         let lineage = FeatureLineage::of(bars, now).audited(audited_rows);
@@ -5768,6 +5831,210 @@ mod tests {
             matches!(control, PromotionOutcome::Shadowed { rounds_won: 1, .. }),
             "a shadow round calibrated under stress was not won: {}",
             control.describe()
+        );
+        Ok(())
+    }
+
+    /// Enter shadow on stationary bars judged in [`REGIME`], then score one
+    /// round on `window` judged in `regime`. For R12-MODEL-6074's shadow
+    /// round tests.
+    fn one_shadow_round(window: &[Bar], regime: &str) -> Result<(LearningDesk, PromotionOutcome)> {
+        let mut desk = learning_desk();
+        let mut platform = serving_platform()?;
+        let bars = super::tests_support::learnable(400);
+        desk.maybe_learn(&subject(), &bars, REGIME, 1, at())?;
+        let entered = desk
+            .promote_candidate(&mut platform, at())?
+            .ok_or_else(|| Error::not_found("a candidate"))?;
+        if !matches!(entered, PromotionOutcome::Shadowed { rounds_won: 0, .. }) {
+            return Err(Error::invalid(format!(
+                "premise: the calm candidate entered shadow: {}",
+                entered.describe()
+            )));
+        }
+        let round = at().saturating_add(qip_core::Duration::from_mins(1));
+        desk.maybe_learn(&subject(), window, regime, 2, round)?;
+        let outcome = desk
+            .promote_candidate(&mut platform, round)?
+            .ok_or_else(|| Error::not_found("the shadow round's candidate"))?;
+        Ok((desk, outcome))
+    }
+
+    /// The single shadowed reference on `desk`'s registry, and its stage.
+    fn shadowed_stage(desk: &LearningDesk) -> Vec<ModelStage> {
+        desk.registry
+            .iter()
+            .filter(|card| card.shadow.is_some())
+            .map(|card| card.stage)
+            .collect()
+    }
+
+    /// R12-MODEL-6074, owner decision 7: a stressed shadow round on 20 to 24
+    /// fresh rows — enough for `MIN_FRESH_SHADOW_ROWS`, too few for
+    /// `MIN_STRESSED_COVERAGE_ROWS` — is lost and the model retired, never
+    /// scored. Before this, `StressedCoverage::measure` returned `None` on
+    /// such a round, the check was skipped, and the round could be won on
+    /// rmse alone. The control is the same 22 rows judged in the regime the
+    /// model was fitted in: a won round, so what loses the stressed round is
+    /// the floor and not the rows.
+    ///
+    /// Mutation: in `shadow_round`, make the `None` arm of the coverage
+    /// match fall through instead of returning `lost` — the stressed round
+    /// is won and the first assertion fires.
+    #[test]
+    fn a_stressed_shadow_round_on_too_few_rows_to_measure_is_lost_not_scored() -> Result<()> {
+        const STRESSED: &str = "crisis/high";
+        const STEP: usize = 22;
+        assert!(qip_ai::registry::is_stressed_regime(STRESSED));
+        assert!((MIN_FRESH_SHADOW_ROWS..MIN_STRESSED_COVERAGE_ROWS).contains(&STEP));
+        let window = super::tests_support::learnable(400 + STEP)[STEP..].to_vec();
+
+        let (desk, lost) = one_shadow_round(&window, STRESSED)?;
+        let PromotionOutcome::NotPromoted { reason, .. } = &lost else {
+            return Err(Error::invalid(format!(
+                "a stressed round on {STEP} rows was not lost: {}",
+                lost.describe()
+            )));
+        };
+        assert!(
+            reason.starts_with(
+                "lost its shadow round and is retired: its calibration in the stressed regime \
+                 crisis/high could not be measured: the round holds 22 new row(s)"
+            ),
+            "lost for another reason: {reason}"
+        );
+        assert_eq!(shadowed_stage(&desk), vec![ModelStage::Retired]);
+
+        let (desk, control) = one_shadow_round(&window, REGIME)?;
+        assert!(
+            matches!(control, PromotionOutcome::Shadowed { rounds_won: 1, .. }),
+            "premise: the same {STEP} rows judged in the fit's own regime win a round: {}",
+            control.describe()
+        );
+        assert_eq!(shadowed_stage(&desk), vec![ModelStage::Shadow]);
+        Ok(())
+    }
+
+    /// R12-MODEL-6074, owner decision 7: a regime shift is any regime other
+    /// than the one the training window was judged in, labelled stressed or
+    /// not, and it faces the same tolerance and floor. The model is fitted
+    /// in `trending/calm`; the next window carries shocks five times larger
+    /// and is judged in `ranging/calm`, which `is_stressed_regime` reads as
+    /// calm. Its interval misses there, so the round is lost for
+    /// miscalibration. Controls: the same shocked rows judged in the fit's
+    /// own regime are a won round (no shift, so only rmse judges it); and a
+    /// shifted round on 22 rows is lost under the floor, as a stressed one is.
+    ///
+    /// Mutation: in `shadow_round`, set `shifted` to `false` — the shifted
+    /// round is won and the first assertion fires.
+    #[test]
+    fn a_shadow_round_in_a_shifted_regime_is_lost_when_the_shadowed_interval_misses() -> Result<()>
+    {
+        const SHIFTED: &str = "ranging/calm";
+        assert!(!qip_ai::registry::is_stressed_regime(SHIFTED));
+        assert!(!qip_ai::registry::is_stressed_regime(REGIME));
+        assert_ne!(SHIFTED, REGIME);
+        let shocked = super::tests_support::heteroskedastic(400 + SHADOW_STEP, 400, 5.0)
+            [SHADOW_STEP..]
+            .to_vec();
+
+        let (desk, lost) = one_shadow_round(&shocked, SHIFTED)?;
+        let PromotionOutcome::NotPromoted { reason, .. } = &lost else {
+            return Err(Error::invalid(format!(
+                "a shifted round whose interval missed was not lost: {}",
+                lost.describe()
+            )));
+        };
+        assert!(
+            reason.starts_with(
+                "lost its shadow round and is retired: it is miscalibrated in the regime \
+                 ranging/calm (shifted from trending/calm, the regime its training window was \
+                 judged in): "
+            ),
+            "lost for another reason: {reason}"
+        );
+        assert_eq!(shadowed_stage(&desk), vec![ModelStage::Retired]);
+
+        let (_, unshifted) = one_shadow_round(&shocked, REGIME)?;
+        assert!(
+            matches!(unshifted, PromotionOutcome::Shadowed { rounds_won: 1, .. }),
+            "premise: the same shocked rows in the fit's own regime win on rmse: {}",
+            unshifted.describe()
+        );
+
+        let few = super::tests_support::learnable(400 + 22)[22..].to_vec();
+        let (_, short) = one_shadow_round(&few, SHIFTED)?;
+        assert!(
+            matches!(&short, PromotionOutcome::NotPromoted { reason, .. }
+            if reason.starts_with(
+                "lost its shadow round and is retired: its calibration in the regime \
+                 ranging/calm (shifted from trending/calm, the regime its training window \
+                 was judged in) could not be measured: the round holds 22 new row(s)"
+            )),
+            "a shifted round on 22 rows was not lost under the floor: {}",
+            short.describe()
+        );
+        Ok(())
+    }
+
+    /// R12-MODEL-6074, the requirement's first clause on the desk's own
+    /// path: a candidate without a calibrated baseline on record is refused.
+    /// A flat tape gives the baseline predictions that do not vary, so no
+    /// calibration can be fitted to them; the baseline is put on record at
+    /// the identity calibration every fit starts with and
+    /// `require_calibrated_baseline` refuses the round: the card is retired,
+    /// no challenger is registered, the refusal is reported on the round, and
+    /// nothing reaches the promote stage. Until 2026-11-28 the `?` on
+    /// `calibrated_on` aborted first and the check could never fire.
+    ///
+    /// Mutation: replace the `require_calibrated_baseline` call in `fit`
+    /// with `Ok(())` — the baseline is not retired and the stage assertion
+    /// fires.
+    #[test]
+    fn a_round_whose_baseline_could_not_be_calibrated_is_refused_and_nothing_is_promotable()
+    -> Result<()> {
+        let mut bars = super::tests_support::rising(400);
+        for bar in &mut bars {
+            bar.open = qip_core::Decimal::from(100);
+            bar.high = qip_core::Decimal::from(100);
+            bar.low = qip_core::Decimal::from(100);
+            bar.close = qip_core::Decimal::from(100);
+            bar.volume = qip_core::Decimal::from(1_000);
+        }
+        let mut desk = learning_desk();
+        let round = desk
+            .maybe_learn(&subject(), &bars, REGIME, 1, at())?
+            .ok_or_else(|| Error::not_found("a round on 400 bars"))?;
+        let cards: Vec<&ModelCard> = desk.registry.iter().collect();
+        assert_eq!(cards.len(), 1, "only the baseline is on record");
+        let baseline = cards[0].reference();
+        assert_eq!(
+            cards[0]
+                .parameters
+                .get("calibration_scale")
+                .map(String::as_str),
+            Some("1"),
+            "premise: the baseline is on record at the identity calibration"
+        );
+        assert_eq!(
+            cards[0].stage,
+            ModelStage::Retired,
+            "the uncalibrated baseline was not refused"
+        );
+        assert!(
+            round.registration.is_none(),
+            "the refused round registered a fit"
+        );
+        assert_eq!(round.ineligible.len(), 1, "{:?}", round.ineligible);
+        assert!(
+            round.ineligible[0].contains(&baseline),
+            "the refusal does not name the baseline {baseline}: {}",
+            round.ineligible[0]
+        );
+        assert!(
+            desk.promote_candidate(&mut serving_platform()?, at())?
+                .is_none(),
+            "a refused round left a candidate to promote"
         );
         Ok(())
     }
