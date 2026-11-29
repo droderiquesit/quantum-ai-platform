@@ -154,10 +154,18 @@ fn main() -> qip_core::error::Result<()> {
         if act > 0 && first_release.is_none() {
             first_release = Some(n);
         }
+        // PROBE_STOP_ON_RELEASE ends the run at the first release: the
+        // in-memory log grows by about 0.8 MB a cycle, so a sweep that ran
+        // every strength to 20,000 cycles would not fit in the container.
+        let stop_now =
+            first_release.is_some() && std::env::var_os("PROBE_STOP_ON_RELEASE").is_some();
         println!(
             "cycle {n}: {stop}; confidence {}; decide {decide}; act {act}{head}",
             confidence.as_deref().unwrap_or("-")
         );
+        if stop_now {
+            break;
+        }
     }
     let fills = platform.orders().fills();
     println!(

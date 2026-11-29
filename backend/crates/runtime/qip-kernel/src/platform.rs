@@ -19126,8 +19126,12 @@ impl Platform {
         use crate::queue_discipline::{EvidenceStamp, QueueAction, QueueDiscipline, subject_of};
         let subject = subject_of(&detected).map(str::to_string);
         let declined = subject.as_deref().and_then(|subject| {
+            // Only a live one: a declined opportunity past its time to live
+            // is dropped by this pass, and folding a new detection into it
+            // would drop the new question with it.
             self.queue.iter().position(|queued| {
                 subject_of(queued) == Some(subject)
+                    && queued.is_live(now)
                     && self
                         .declined_opportunities
                         .contains_key(queued.opportunity_id.as_str())

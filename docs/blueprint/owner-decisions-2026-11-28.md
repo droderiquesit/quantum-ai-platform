@@ -415,6 +415,63 @@ supplies it. It does not amend ADR 0392.
     `qip-kernel/src/queue_discipline.rs`; its journal record is
     `QueueDiscipline` on `Topic::OpportunityRanked`.
 
+- **Measurement 3, 2026-11-29: decision 24 built; the default cycle
+  still opens no position.** These runs use the committed probe in a
+  release build, at the committed seed, universe, limits, configuration
+  and 100 ms cadence, with decision 24's queue discipline in the kernel.
+  Each was asked for 20,000 cycles. None got there: the container
+  (15 GiB) killed every run for lack of memory first, because the
+  in-memory event log grows by about 0.8 MB a cycle (13.9 GB at cycle
+  16,977).
+
+  | Signal | Start (UTC) | Cycles reached | Questions REASON asked | Approved on review | Released, filled |
+  |---|---|---|---|---|---|
+  | 0 | 08:00 | 17,062 | 10 | 1, cycle 1,460 | 0 |
+  | 0 | 15:00 (in session) | 16,211 | 12 | 0 (best 0.38) | 0 |
+  | drift 0.1 | 08:00 | 16,644 | 10 | 1, cycle 1,460 | 0 |
+  | drift 0.3 | 08:00 | 15,979 | 9 | 1 | 0 |
+  | drift 1 | 08:00 | 16,364 | 9 | 1 | 0 |
+  | drift 2 | 08:00 | 16,559 | 10 | 1, cycle 1,460 | 0 |
+
+  Decision 24 did what it was for. The first question (MRDN, cycle 750)
+  is declined on its evidence and asked again only after a refresh. REASON
+  then asks nine to twelve questions per run instead of one. The second
+  question is about ATFB, whose `VolatilityShift` has the history decision
+  24 predicted (n 145, z -4.54). There the review approved the thesis at
+  0.557 before the federation cap.
+
+  **What stops it now**, in those words:
+  1. *The verifier society refutes the one approved thesis.* ADR 0170's
+     `missing_variable` critic (`qip-learning-engine/src/verifier.rs`,
+     `MissingVariableCritic`) refutes any prediction made while a panel
+     member reports a missing input. Here the input is
+     `microstructure-analyst`'s "no traded volume in the latest bar of
+     ATFB; the queue at the touch cannot be timed"
+     (`qip-investment-agents/src/fast.rs`). At 100 ms the fast brain reads
+     1-second bars, and outside the synthetic session the world's trade intensity is 0.05
+     against at least 0.45 inside it (`price::intraday_intensity`), so the
+     latest bar is often empty. So
+     REASON records "approved but refuted by the verifier society" and
+     DECIDE has nothing to size. That held at every drift: a drift does not
+     put trades in a bar.
+  2. *Questions are rare.* After the first few, DISCOVER seldom detects
+     anything new. The opportunity engine damps a repeat detection on the
+     same instrument by 0.6 for each detection inside seven days
+     (`OpportunityEngine::novelty_of`), which can take a repeat below its
+     0.25 score floor. So for
+     the last 15,000 or more cycles of each run, every queued question
+     waited on new evidence and REASON sat idle.
+  3. *The 20,000-cycle bound is beyond the memory of the run itself.* At
+     about 0.8 MB a cycle, 20,000 cycles needs about 16 GB. A deployed
+     fast brain's 2 GiB container (`catalogue.tf`) would reach about 2,500
+     cycles. That is R12-WORLD-6015's ceiling, in flight on
+     `wave1128-world-6015`.
+
+  None of the three is a feed signal strength. The first is a verifier
+  control. The second is a detector rule. The third is the event log's
+  bound. This build touches none of them, so no strength is recorded and
+  the shipped strength stays 0.0.
+
 ### 10. R12-WORLD-1181: a contradiction is between views of the same instrument at the same horizon
 
 The owner ruled this on 2026-11-28, answering the question the R12-WORLD-1181
