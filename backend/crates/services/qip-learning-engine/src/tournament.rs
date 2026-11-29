@@ -292,6 +292,15 @@ pub struct TournamentForecast {
     pub cost_meter: CostMeter,
     /// As [`Self::cost`]: `None` where no replayable reading exists.
     pub latency: Option<Duration>,
+    /// The latency of a forecast on [`CostMeter::Steps`]: the deterministic
+    /// work steps it took, which replay from the event log where a
+    /// wall-clock reading would not (owner decision 29 of 2026-10-31, read
+    /// by decision 11 of 2026-11-29). Ranked only among step-metered
+    /// forecasters, as their cost is; a forecaster on [`CostMeter::Spend`]
+    /// is ranked on [`Self::latency`] and this is ignored. `None` where
+    /// nothing counted it, which reads as the neutral factor.
+    #[serde(default)]
+    pub latency_steps: Option<u64>,
 }
 
 impl TournamentForecast {
@@ -332,6 +341,7 @@ impl TournamentForecast {
             cost,
             cost_meter: CostMeter::Spend,
             latency,
+            latency_steps: None,
         }
     }
 
@@ -419,6 +429,10 @@ pub struct ScoredForecast {
     pub cost_meter: CostMeter,
     #[serde(default)]
     pub latency_ms: Option<f64>,
+    /// [`TournamentForecast::latency_steps`] as scored; an older record
+    /// carries none.
+    #[serde(default)]
+    pub latency_steps: Option<f64>,
 }
 
 /// Material disagreement, preserved as a research signal (R12-MODEL-3091).
@@ -1216,6 +1230,7 @@ impl Tournament {
                 cost: forecast.cost,
                 cost_meter: forecast.cost_meter,
                 latency_ms: forecast.latency.map(|l| l.as_millis() as f64),
+                latency_steps: forecast.latency_steps.map(|steps| steps as f64),
             });
         }
 
@@ -1429,7 +1444,9 @@ impl Tournament {
     ///   one, one that subtracts it approaches zero;
     /// * **cost** and **latency** — `m / (m + x)` where `x` is its mean and
     ///   `m` the median across those weighed *that were metered on the same
-    ///   [`CostMeter`]* (steps are never ranked against money), so the
+    ///   [`CostMeter`]* (steps are never ranked against money; a
+    ///   step-metered forecaster's latency is
+    ///   [`TournamentForecast::latency_steps`]), so the
     ///   median forecaster reads one half and the cheapest approach one. A
     ///   forecaster with no metered forecast reads one half — the neutral
     ///   factor, not the best — and does not enter the median (ADR 0149
@@ -1501,15 +1518,43 @@ impl Tournament {
                 costs_by_meter.entry(meter(f)).or_default().push(cost);
             }
         }
-        let mut latencies: Vec<f64> = active
-            .iter()
-            .filter_map(|f| mean(f, |s| s.latency_ms))
-            .collect();
+        // Latency is read on the forecaster's own meter too (owner decision
+        // 29 of 2026-10-31): milliseconds for money-metered forecasters, the
+        // step count for step-metered ones, each ranked against its own
+        // meter's median. For a detector that step count is the same
+        // evidence-examined count its cost already ranks, so its rank enters
+        // the product twice, once as cost and once as latency — stated here
+        // because it is the price of a latency that replays.
+        let latency_mean = |f: &Forecaster| -> Option<f64> {
+            match meter(f) {
+                CostMeter::Spend => mean(f, |s| s.latency_ms),
+                CostMeter::Steps => {
+                    let values: Vec<f64> = f
+                        .all_scores()
+                        .filter(|s| s.cost_meter == CostMeter::Steps)
+                        .filter_map(|s| s.latency_steps)
+                        .collect();
+                    Measure::mean(&values, "").value()
+                }
+            }
+        };
+        let mut latencies_by_meter: BTreeMap<CostMeter, Vec<f64>> = BTreeMap::new();
+        for f in &active {
+            if let Some(latency) = latency_mean(f) {
+                latencies_by_meter
+                    .entry(meter(f))
+                    .or_default()
+                    .push(latency);
+            }
+        }
         let cost_medians: BTreeMap<CostMeter, f64> = costs_by_meter
             .into_iter()
             .map(|(m, mut values)| (m, median(&mut values)))
             .collect();
-        let latency_median = median(&mut latencies);
+        let latency_medians: BTreeMap<CostMeter, f64> = latencies_by_meter
+            .into_iter()
+            .map(|(m, mut values)| (m, median(&mut values)))
+            .collect();
         let relative = |x: Option<f64>, m: f64| -> f64 {
             let Some(x) = x else {
                 return NEUTRAL_FACTOR;
@@ -1558,7 +1603,10 @@ impl Tournament {
                         cost_mean(f),
                         cost_medians.get(&meter(f)).copied().unwrap_or(0.0),
                     ),
-                    latency: relative(mean(f, |s| s.latency_ms), latency_median),
+                    latency: relative(
+                        latency_mean(f),
+                        latency_medians.get(&meter(f)).copied().unwrap_or(0.0),
+                    ),
                     regime_survival: 1.0 - self.meta.predict(&f.spec.id, regime),
                     weight: 0.0,
                 }
@@ -1769,6 +1817,7 @@ mod tests {
             cost: Some(1.0),
             cost_meter: CostMeter::Spend,
             latency: Some(Duration::from_millis(10)),
+            latency_steps: None,
         }
     }
 
@@ -2680,6 +2729,84 @@ mod tests {
                 alone[analyst].cost
             );
         }
+        Ok(())
+    }
+
+    /// R12-MODEL-3090, owner decision 29 of 2026-10-31 as read by decision
+    /// 11 of 2026-11-29: a detector's latency is its evidence-examined step
+    /// count, ranked only among step-metered entrants. That count is also
+    /// its cost, so its rank enters the product twice. Two detectors alike
+    /// on every factor but the evidence they examined: the weight ratio is
+    /// the cost ratio times the latency ratio, and not the cost ratio alone,
+    /// so a product that read the detector's latency as neutral fails here
+    /// even though its cost still ranks the pair the right way round.
+    ///
+    /// Mutation: in `influence_among`'s `latency_mean`, return `None` for
+    /// the `CostMeter::Steps` arm — both latencies read neutral and the
+    /// ratio assertion fails.
+    #[test]
+    fn a_detectors_step_count_is_its_latency_and_moves_its_weight_beyond_its_cost_factor()
+    -> Result<()> {
+        let mut t = Tournament::new();
+        for name in ["glance", "thorough"] {
+            t.admit(spec(name), at(0))?;
+        }
+        for i in 0..PROMOTION_SAMPLE as i64 {
+            let day = 2 * i;
+            let id = format!("d-{day}");
+            t.open(question(&id, "quiet", day), at(day))?;
+            for (name, steps) in [("glance", 10_u64), ("thorough", 20_u64)] {
+                let mut detector = forecast(name, &id, 7_000, day);
+                detector.cost = Some(steps as f64);
+                detector.cost_meter = CostMeter::Steps;
+                detector.latency = None;
+                detector.latency_steps = Some(steps);
+                t.submit(&id, detector, at(day))?;
+            }
+            t.resolve(&id, resolution("up", 30.0, day + 1), at(day + 1))?;
+        }
+        t.review_promotions(&BTreeMap::new());
+        let influence = t.influence("quiet");
+        assert_eq!(influence.len(), 2, "premise: both weighed: {influence:?}");
+        let (glance, thorough) = (&influence["glance"], &influence["thorough"]);
+        let (a, b) = (factors(glance), factors(thorough));
+        // Premise: market share, calibration, information and regime
+        // survival are the same for both, so only cost and latency differ.
+        for same in [0, 1, 2, 5] {
+            assert!(
+                (a[same] - b[same]).abs() < 1e-12,
+                "premise: factor {same} is the same for both: {} against {}",
+                a[same],
+                b[same]
+            );
+        }
+        assert!(
+            glance.cost > thorough.cost + 0.1,
+            "premise: the step count moves the cost factor: {} against {}",
+            glance.cost,
+            thorough.cost
+        );
+        assert!(
+            thorough.weight > 0.0,
+            "premise: the thorough one is weighed"
+        );
+        assert!(
+            glance.latency > thorough.latency + 0.1,
+            "the step count did not move the latency factor: {} against {}",
+            glance.latency,
+            thorough.latency
+        );
+        let weights = glance.weight / thorough.weight;
+        let product = (glance.cost / thorough.cost) * (glance.latency / thorough.latency);
+        assert!(
+            (weights - product).abs() < 1e-9,
+            "the weights stand at {weights} and cost times latency at {product}"
+        );
+        let cost_alone = glance.cost / thorough.cost;
+        assert!(
+            (weights - cost_alone).abs() > 1e-3,
+            "the weights stand at the cost ratio {cost_alone} alone, so latency did not enter"
+        );
         Ok(())
     }
 

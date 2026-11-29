@@ -34,3 +34,48 @@ Mutations:
 
 Test result: `test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured;
 0 filtered out` (brain_closure, before row 4 added its eleventh test).
+
+## R12-MODEL-3090 (replayable entrant meter)
+
+Built, per decision 29 of 2026-10-31 as read by decision 11:
+- `TournamentForecast::latency_steps` and `ScoredForecast::latency_steps`
+  (`qip-learning-engine/src/tournament.rs`), both `serde(default)`.
+- `Tournament::influence_among` reads latency on the forecaster's own meter:
+  milliseconds for `CostMeter::Spend`, the step count for `CostMeter::Steps`,
+  each ranked against its own meter's median. The code comment states that
+  for a detector the count is the same one its cost ranks, so its rank enters
+  the product twice.
+- `TournamentStage::observe_reasoning` (`qip-kernel/src/model_tournament.rs`)
+  passes `latency_steps: Some(hypothesis.evidence.len())` for the detector;
+  its wall-clock `latency` stays `None`. Specialists and the temporary
+  entrant stay neutral (`latency_steps: None`).
+
+Deployed caller: the kernel cycle's REASON stage, through
+`observe_reasoning`, on `PlatformConfig::default`.
+
+Tests:
+- `a_detectors_step_count_is_its_latency_and_moves_its_weight_beyond_its_cost_factor`
+  (learning engine): two step-metered detectors alike on every other factor;
+  the weight ratio equals cost ratio times latency ratio and not the cost
+  ratio alone.
+- `model_tournament::tests::an_important_prediction_journals_a_challenge_exchange_on_its_tournament_review`
+  (kernel unit, assertion added): the detector's entry carries
+  `latency: None` and `latency_steps: Some(2)`.
+- `the_detectors_journaled_score_records_its_work_and_its_latency_in_steps`
+  (kernel `tests/model_tournament.rs`, renamed from `..._and_its_latency_as_unmetered`,
+  assertion added): through `run_cycle`, the journaled detector score's
+  `latency_steps` equals its `cost`.
+
+Mutations:
+- `latency_mean`'s `CostMeter::Steps` arm returns `None`: fired, "the step
+  count did not move the latency factor: 0.5 against 0.5".
+- `* w.latency` deleted from the influence product: fired, "the weights stand
+  at 1.3333333333333333 and cost times latency at 1.7777777777777777".
+- the kernel detector's `latency_steps` set to `None`: fired in both kernel
+  tests ("left: None / right: Some(3.0)" through the cycle; "left: None /
+  right: Some(2)" in the unit test).
+
+Test results: `test result: ok. 26 passed; ... 20 filtered out` (learning
+engine `tournament` filter), `test result: ok. 13 passed; ... 541 filtered
+out` (kernel lib `model_tournament`), `test result: ok. 1 passed; ... 12
+filtered out` (kernel `tests/model_tournament.rs` detector test).
