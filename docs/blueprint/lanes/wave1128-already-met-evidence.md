@@ -588,3 +588,65 @@ switched on by a variable no committed deployment sets" to cover the
 execution-node template, because no committed environment enables a node,
 will grade this NOT MET; the same reading applies to the cell half of
 R12-CAPITAL-1100 above.
+
+## R12-RES-8026 — MET (the owner's patch is applied)
+
+**Requirement.** "Each dependency of a Reflex Cell must have a declared
+degradation envelope stating how the cell behaves as that input ages or
+disappears." Check: "Each capability in the degradation table has a freshness
+bound and multiplier; a capability with no row must be refused at
+configuration."
+
+**Rulings read.** 2026-10-31 APPLY_PATCH: apply
+`docs/blueprint/lanes/l6-res-8026-observability-rule.patch` (owner-applied,
+`.claude/rules`); "the row asks for a declared envelope refused when missing,
+so measured bounds and a scraped node are deploy evidence, not a hold; an
+independent skeptic re-grades it after the patch." The patch is applied: the
+`qip_edge_capability_freshness` bullet of
+`.claude/rules/domains/observability.md` on `main` carries its text ("Since
+R12-RES-8026 three dependency rows the cell measures itself are published
+beside them — `feed`, `venue_session` and `clock` …").
+
+**Clauses.**
+
+1. *Each capability has a freshness bound and multiplier* — met.
+   `qip-edge/src/degradation.rs::DegradationEnvelope::for_cell` builds one row
+   per input the cell reads (payload slot TTLs, `max_staleness`,
+   `max_clock_skew`, the venue-health quarantine, the journal wire), each
+   with a bound and stale/unavailable multipliers from `qip-contracts`'
+   sizing functions.
+2. *A capability with no row is refused at configuration* — met.
+   `DegradationEnvelope::new` refuses a missing row (naming it), a row for an
+   input the cell does not read, a non-positive bound, and a multiplier
+   outside `0 <= unavailable <= stale <= 1`. `Cell::new` calls
+   `DegradationEnvelope::for_cell(&config)?` (`cell.rs:2047`), and
+   `qip-edge-node/src/main.rs` constructs its cell on every start, whatever
+   the feed, so the refusal stops the deployed binary's assembly.
+
+**Tests run.**
+
+```
+cargo +1.94.1 test -p qip-edge --no-fail-fast --test degradation_envelope
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+```
+
+(`--test venue_failure`, also named in the row's verification, ran green
+under R12-OBS-9159 above: `test result: ok. 27 passed`.)
+
+**Mutations** (all in `qip-edge/src/degradation.rs`, `DegradationEnvelope::new`).
+
+| # | Change | Failing test | Result |
+|---|---|---|---|
+| 1 | missing-row check: `if rows.contains_key(capability) \|\| true { continue; }` | `a_table_missing_the_row_for_any_input_the_cell_reads_is_refused_naming_it`; `ingestion_omitted_or_stated_as_an_age_is_refused_…` | **fired**: `tests/degradation_envelope.rs:118:63` and `:146:61` |
+| 2 | bound check `duration <= Duration::ZERO` → `< ` | `a_cell_configured_with_a_zero_feed_bound_is_refused_at_assembly` | **fired**: `:232:47` |
+| 3 | extra-row check `… && false` | `a_row_for_an_input_the_cell_does_not_read_is_refused` | **fired**: `:187:59` |
+| 4 | `\|\| row.unavailable > row.stale` → `\|\| false` | `a_row_whose_total_loss_narrows_less_than_its_partial_loss_is_refused` | **fired**: `:212:51` |
+
+Every restore printed `cmp` success. A fifth attempt, swallowing the
+envelope error in `Cell::new`, did not build as written and is not counted;
+mutation 2's test already reaches the refusal through cell assembly.
+
+**What a reader may contest.** Bounds and multipliers are declared from
+configuration and contract values, not measured; nothing scrapes
+`qip-edge-node` and no node is deployed. The ruling classes both as deploy
+evidence, not a hold on this row.
