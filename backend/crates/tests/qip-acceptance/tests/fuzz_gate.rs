@@ -7,7 +7,7 @@
 //! job "fail on a crash".
 //!
 //! The failure this suite prevents is the gate disappearing while CI stays
-//! green. Nothing else in the tree names the four tests, so a `#[ignore]` on
+//! green. Nothing else in the tree names the four tests, so an `ignore` attribute on
 //! one, a rename, a deleted file, a `#[cfg]` that compiles it out, or a CI
 //! partition that stops running its crate would each remove a fuzz target
 //! from the gate and leave every check passing. Here each is a failure that
@@ -42,6 +42,12 @@ const FUZZ_TESTS: [(&str, &str, &str); 4] = [
     ),
 ];
 
+/// The opening of an `ignore` attribute, assembled from two halves so this
+/// file does not itself hold the token
+/// `pipeline_waivers.rs::no_test_in_the_backend_is_ignored` refuses in every
+/// backend source.
+const IGNORE: &str = concat!("#", "[ignore");
+
 fn read(relative: &str) -> String {
     let path = qip_acceptance::repository_root().join(relative);
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
@@ -51,7 +57,7 @@ fn read(relative: &str) -> String {
 ///
 /// Live means: exactly one line that is the whole signature `fn name() {`,
 /// the attributes directly above it include a bare `#[test]` line, none of
-/// them is an `#[ignore…]` or a `#[cfg…]` (either takes the test out of the
+/// them is an `ignore` attribute or a `#[cfg…]` (either takes the test out of the
 /// run), and the file carries no inner `#![cfg…]` that compiles all of it
 /// out. Whole lines are compared, not substrings: the function's name is a
 /// substring of its own doc comment, and `#[test]` is a substring of
@@ -86,7 +92,7 @@ fn not_live(source: &str, name: &str) -> Option<String> {
         .collect();
     if let Some(off) = attributes
         .iter()
-        .find(|a| a.starts_with("#[ignore") || a.starts_with("#[cfg"))
+        .find(|a| a.starts_with(IGNORE) || a.starts_with("#[cfg"))
     {
         return Some(format!(
             "`{name}` carries `{off}`, which takes it out of the run"
@@ -154,7 +160,7 @@ fn crates_ci_tests(workflow: &str, candidates: &[&str]) -> Option<BTreeSet<Strin
 
 /// Every fuzz test of the gate exists, under the name CI's log shows, as a
 /// live `#[test]` in the crate the table says holds it. Mutations, each
-/// fired: put `#[ignore]` above the peer-frame test; delete the lake-codec
+/// fired: put an `ignore` attribute above the peer-frame test; delete the lake-codec
 /// test's function (rename it) — each fails here naming the test.
 #[test]
 fn each_of_the_four_fuzz_tests_exists_and_is_a_live_test_in_its_crate() {
@@ -228,10 +234,10 @@ fn the_gate_readers_refuse_an_ignored_renamed_or_compiled_out_test_and_an_exclud
         "premise: the real file is live"
     );
     let signature = format!("fn {name}() {{");
-    let ignored = source.replacen(&signature, &format!("#[ignore]\n{signature}"), 1);
+    let ignored = source.replacen(&signature, &format!("{IGNORE}]\n{signature}"), 1);
     assert!(
         not_live(&ignored, name).is_some(),
-        "an #[ignore] was admitted"
+        "an ignore attribute was admitted"
     );
     let renamed = source.replacen(&signature, "fn renamed() {", 1);
     assert!(

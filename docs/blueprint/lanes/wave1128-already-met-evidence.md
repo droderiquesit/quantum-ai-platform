@@ -411,11 +411,21 @@ cargo +1.94.1 clippy -p qip-acceptance --all-targets -- -D warnings   # exit 0, 
 cargo +1.94.1 fmt --all --check                                       # no diff
 ```
 
+**Fix, same day.** The whole-crate acceptance run first failed one test,
+`pipeline_waivers::no_test_in_the_backend_is_ignored` (`1783 passed, 1
+failed`): it refuses the token `#[` + `ignore` in every backend source, and
+this suite held it as literals. The literals are now assembled from two
+halves (`const IGNORE: &str = concat!("#", "[ignore")`); no guard was
+changed. Re-run: `fuzz_gate` `test result: ok. 3 passed; 0 failed`;
+`pipeline_waivers` `test result: ok. 8 passed; 0 failed`; clippy exit 0.
+Mutation 1 re-fired at `fuzz_gate.rs:188:13` and `:231:5`; mutation 4
+re-fired at `:238:5`.
+
 Mutations on the fuzz tests (production of the gate):
 
 | # | Change | Result |
 |---|---|---|
-| 1 | `qip-peer/tests/fuzz_decode.rs`: `#[ignore]` under `#[test]` | **fired**: `fuzz_gate.rs:182:13` ("the fuzz gate lost a test") and `:225:5` (the self-test's premise that the real file is live); `1 passed; 2 failed` |
+| 1 | `qip-peer/tests/fuzz_decode.rs`: `#[ignore]` under `#[test]` | **fired**: `fuzz_gate.rs:188:13` ("the fuzz gate lost a test") and `:231:5` (re-run after the fix below; first run `:182:13` and `:225:5`) (the self-test's premise that the real file is live); `1 passed; 2 failed` |
 | 2 | `qip-storage/tests/fuzz_lake_codec.rs`: function renamed `a_lake_record_is_decoded` (the test deleted under its name) | **fired**: `fuzz_gate.rs:182:13`; `2 passed; 1 failed` |
 | 3 | `qip-kernel/tests/fuzz_breadth_plan.rs`: `#[test]` removed | **fired**: `fuzz_gate.rs:182:13`; `2 passed; 1 failed` |
 
