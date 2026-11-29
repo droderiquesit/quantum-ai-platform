@@ -844,6 +844,20 @@ a test in `qip-edge/tests/degradation_envelope.rs`.
    `Cell::new`. The limit: a slot read through a renamed binding (`let p =
    policy.payload(); p.regime_state`) escapes the scan.
 
+Gates, run on `d5df77a`:
+
+```
+cargo +1.94.1 test -p qip-edge --no-fail-fast         # 47 result lines, 523 passed, 0 failed
+cargo +1.94.1 test -p qip-edge --no-fail-fast --test degradation_envelope
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+cargo +1.94.1 test -p qip-edge-node --no-fail-fast    # 59 result lines, 379 passed, 0 failed
+cargo +1.94.1 test -p qip-api --no-fail-fast          # 23 result lines, 295 passed, 0 failed
+cargo +1.94.1 test -p qip-cli --no-fail-fast          # 22 result lines, 120 passed, 0 failed
+cargo +1.94.1 test -p qip-acceptance --no-fail-fast   # 260 result lines, 1784 passed, 0 failed
+cargo +1.94.1 clippy -p qip-edge -p qip-edge-node -p qip-api -p qip-cli -p qip-acceptance --all-targets -- -D warnings   # exit 0
+cargo +1.94.1 fmt --all --check                       # no diff
+```
+
 Mutations (`qip-edge --test degradation_envelope`; each restored, `cmp` success):
 
 | # | Change | Result |
