@@ -336,3 +336,43 @@ a separately named job would find that unmet. Whether job `test` is a
 required status check on `main` was not checked here: the rulesets are files
 (`l9-CICD-9095.patch`) enforcing nothing until POSTed, which is outside this
 lane.
+
+## R12-COVERAGE-5104 — NOT MET (vacuous on committed configuration; ADR 0658 unfinished)
+
+**Requirement.** "Event contracts and probability markets are supported."
+Check: "The class is registered and an instrument of it assembles and trades
+on paper; mutation: remove the record and assembly refuses it."
+
+**Rulings read.** 2026-10-31 ADR_THEN_IMPLEMENT: event contracts trade on
+paper only — a fully-funded payoff bounded to one unit, priced only where the
+simulated exchange prints it, settled only on an operator-declared, dated
+outcome. Its skeptic adds: "the committed universe stays equities (§19) until
+a catalogue record carries a printed price and a sensitivity, so the trade
+remains a test input."
+
+**What exists.** `InstrumentType::EventContract` maps to
+`AssetClass::Prediction` (`qip-financial/src/asset_class.rs`), a price above
+one is refused at `FinancialObject::validate`, the kernel's
+`event_contract_gate` refuses unfunded and over-one-unit buys, and
+`qip-kernel/tests/asset_classes.rs::an_event_contract_assembles_in_the_prediction_class_trades_on_paper_and_is_bounded_to_one_unit`
+assembles and paper-trades one over a fixture universe.
+
+**Why it is not met.**
+
+1. *An instrument of it assembles and trades on paper, on a deployed path* —
+   vacuous. Every central binary assembles the committed
+   `data/datasets/universe.json`: six objects, all `common_stock`. No event
+   contract ever reaches assembly or ACT outside a test, and the ruling's own
+   skeptic requires that it stays so until a catalogue record exists. The
+   brief excludes a path whose committed input never yields the case, and
+   this one never does.
+2. *The ruling's design is half built.* ADR 0658 is **Proposed**, and its
+   "What it costs" says decisions 3 to 5 — the price only from a simulated
+   print, settlement only on a declared outcome, and the fully-funded check —
+   "are not" built and "the row stays PARTIAL until they land". The status
+   line has since credited the funding refusal to `event_contract_gate`; the
+   declared-outcome settlement path (decision 4) has no symbol in the tree
+   (`grep -rn 'DeclaredOutcome\|declared_outcome' backend/crates` finds no
+   production hit).
+
+**Tests.** None run: the row is not met.
