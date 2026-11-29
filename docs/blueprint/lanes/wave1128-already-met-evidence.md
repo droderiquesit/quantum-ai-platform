@@ -17,7 +17,7 @@ restore with `cmp`.
 
 ## Summary
 
-Five of the twelve hold on a deployed path; seven do not. No production code
+Six of the twelve hold on a deployed path; six do not. No production code
 changed on this branch, and no register row was edited.
 
 | Row | Verdict | Why, in one line |
