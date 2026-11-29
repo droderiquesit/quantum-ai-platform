@@ -4,7 +4,9 @@
 
 use qip_core::error::Result;
 use qip_core::time::Duration;
-use qip_optimization_engine::{Formulation, TaskClass, TaskSpec, TaskStructure};
+use qip_optimization_engine::{
+    DeclinedFormulation, Formulation, QuantumForm, TaskClass, TaskSpec, TaskStructure,
+};
 
 /// Removes one declared property from a spec.
 type Strip = fn(&mut TaskSpec);
@@ -55,6 +57,25 @@ fn a_task_missing_any_declared_property_is_refused_by_name_rather_than_defaulted
     Ok(())
 }
 
+/// The forms a compiled task declined, in the order the compiler records
+/// them, each with the family it names.
+fn declined(forms: &[DeclinedFormulation]) -> Vec<(QuantumForm, &str)> {
+    forms
+        .iter()
+        .map(|declined| (declined.form, declined.family.as_str()))
+        .collect()
+}
+
+/// R12-QUANT-4050, owner decision 11 of 2026-11-29: "eligible" excludes any
+/// formulation whose Foundry family is `NotBuilt`. Only a discrete
+/// combinatorial task, whose family (portfolio allocation) is registered,
+/// is offered a QUBO. Until 2026-11-29 a discrete graph search was offered
+/// one too although its family is `NotBuilt`, and this test asserted it
+/// eligible; its arm is now the declined one.
+///
+/// Mutations, each fails this test: offer the QUBO whatever the family's
+/// status (drop the `Registered` check in `TaskSpec::compile`); stop
+/// recording the kernel and variational forms as declined.
 #[test]
 fn a_compiled_task_always_has_a_classical_formulation_and_a_quantum_one_only_where_eligible()
 -> Result<()> {
@@ -64,15 +85,44 @@ fn a_compiled_task_always_has_a_classical_formulation_and_a_quantum_one_only_whe
     for class in TaskClass::ALL {
         let task = complete(class, true).compile()?;
         assert!(!task.classical.is_quantum());
-        let eligible = matches!(
-            class,
-            TaskClass::CombinatorialOptimisation | TaskClass::GraphSearch
-        );
+        let eligible = class == TaskClass::CombinatorialOptimisation;
         assert_eq!(task.quantum.is_some(), eligible, "{class:?}");
+        // Kernel and variational formulations are declined on every task,
+        // each naming the family that is not built.
+        let mut expected = Vec::new();
+        if class == TaskClass::GraphSearch {
+            expected.push((QuantumForm::Qubo, "GraphSearch"));
+        }
+        expected.push((QuantumForm::Kernel, "KernelsAndVariationalModels"));
+        expected.push((
+            QuantumForm::VariationalCircuit,
+            "KernelsAndVariationalModels",
+        ));
+        assert_eq!(declined(&task.declined), expected, "{class:?}");
+        for refusal in &task.declined {
+            assert!(
+                refusal.reason.starts_with(&format!(
+                    "{} is NotBuilt in the Quantum Foundry: ",
+                    refusal.family
+                )),
+                "{class:?}: {refusal:?} does not cite its family's NotBuilt status"
+            );
+        }
     }
     // A continuous instance of an eligible class has no quantum formulation.
     let continuous = complete(TaskClass::CombinatorialOptimisation, false).compile()?;
     assert!(continuous.quantum.is_none());
+    // And has no QUBO form to decline: only the kernel and variational ones.
+    assert_eq!(
+        declined(&continuous.declined),
+        vec![
+            (QuantumForm::Kernel, "KernelsAndVariationalModels"),
+            (
+                QuantumForm::VariationalCircuit,
+                "KernelsAndVariationalModels"
+            ),
+        ]
+    );
 
     // And a quantum form offered as the baseline is refused (ADR 0006).
     let mut spec = complete(TaskClass::CombinatorialOptimisation, true);

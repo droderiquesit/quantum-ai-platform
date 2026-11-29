@@ -1564,6 +1564,20 @@ fn every_routing_decision_accounts_for_every_declared_substrate() -> Result<()> 
         assert!(gpu.reason.contains("cannot be reached"), "{}", gpu.reason);
         // The continuous problem compiles with no quantum formulation at all.
         assert_eq!(compute.task.quantum.is_some(), problem.is_discrete());
+        // R12-QUANT-4050: the routed task's record names the kernel and
+        // variational forms it declined, so their absence is checkable on
+        // the journaled decision. Mutation: stop recording them in
+        // `TaskSpec::compile` and this fails.
+        let forms: Vec<_> = compute.task.declined.iter().map(|d| d.form).collect();
+        assert_eq!(
+            forms,
+            vec![
+                qip_optimization_engine::QuantumForm::Kernel,
+                qip_optimization_engine::QuantumForm::VariationalCircuit
+            ],
+            "{:?}",
+            compute.task.declined
+        );
     }
     Ok(())
 }

@@ -79,3 +79,37 @@ Test results: `test result: ok. 26 passed; ... 20 filtered out` (learning
 engine `tournament` filter), `test result: ok. 13 passed; ... 541 filtered
 out` (kernel lib `model_tournament`), `test result: ok. 1 passed; ... 12
 filtered out` (kernel `tests/model_tournament.rs` detector test).
+
+## R12-QUANT-4050 (compiler eligibility)
+
+Built, per decision 11 reading ADR 0190 d3: `TaskSpec::compile`
+(`qip-optimization-engine/src/compute.rs`) reads the platform's Quantum
+Foundry (`qip_quantum::foundry::Foundry::platform`). A QUBO is generated only
+for a discrete task whose family is `Registered` (portfolio allocation).
+Every form considered and withheld is a `DeclinedFormulation` on the
+compiled task naming its family and citing its `NotBuilt` status: a discrete
+graph search's QUBO (family `GraphSearch`), and on every task the kernel and
+variational-circuit forms (family `KernelsAndVariationalModels`).
+
+Deployed caller: `ComputeRouter::solve`, called from the kernel's
+`compute_routing.rs` in the cycle; the routed `ComputeDecision.task` carries
+the declined list.
+
+Tests:
+- `a_compiled_task_always_has_a_classical_formulation_and_a_quantum_one_only_where_eligible`
+  (`tests/compute.rs`), GraphSearch arm tightened: only combinatorial
+  optimisation is eligible; each class's declined list is exactly asserted;
+  each reason starts with "<family> is NotBuilt in the Quantum Foundry: ".
+- `every_routing_decision_accounts_for_every_declared_substrate`
+  (`tests/optimization.rs`, assertion added): the router's compiled task
+  declines exactly the kernel and variational forms.
+
+Mutations:
+- QUBO offered whatever the family's status (`Registered` check replaced by
+  `is_some()`): fired, "assertion `left == right` failed: GraphSearch / left:
+  true / right: false".
+- kernel and variational forms not recorded: fired in both tests ("left: []"
+  at `tests/compute.rs:101` and at `tests/optimization.rs:1572`).
+
+Test results: `test result: ok. 4 passed; 0 failed` (compute),
+`test result: ok. 44 passed; 0 failed` (optimization).

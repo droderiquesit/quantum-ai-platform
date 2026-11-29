@@ -20,7 +20,10 @@
 //! property is one whose answer can only be believed.
 //!
 //! A compiled task always carries a classical formulation, and a quantum one
-//! only where the task's structure makes it eligible (R12-QUANT-4050). That is
+//! only where the task's structure makes it eligible (R12-QUANT-4050) and the
+//! Quantum Foundry registers its family; every form considered and withheld —
+//! a graph search's QUBO, every kernel and variational circuit — is on the
+//! task as a declined formulation naming its family's `NotBuilt` status. That is
 //! what lets the router say "the QPU was not considered because the problem is
 //! continuous" as a property of the compiled task rather than as a branch
 //! somebody has to find.
@@ -31,6 +34,7 @@
 
 use qip_core::error::{Error, Result};
 use qip_core::time::Duration;
+use qip_quantum::foundry::{FamilyKind, FamilyStatus, Foundry};
 use serde::{Deserialize, Serialize};
 
 /// What kind of work a task is (§11.2 step 1). Eight classes, the eight the
@@ -78,11 +82,61 @@ impl TaskClass {
         }
     }
 
-    /// Whether a discrete instance of this class has a QUBO/Ising form the
-    /// in-tree providers accept. Kernel and variational formulations would
-    /// need machinery this workspace does not have, so they are not claimed.
-    const fn has_qubo_form(&self) -> bool {
-        matches!(self, Self::CombinatorialOptimisation | Self::GraphSearch)
+    /// The Quantum Foundry family whose QUBO/Ising form a discrete instance
+    /// of this class would take, or `None` where the class has no QUBO form
+    /// at all. Having a form is not being eligible for it: the form is
+    /// generated only where the family is registered (owner decision 11 of
+    /// 2026-11-29, R12-QUANT-4050), so a graph search, whose family is
+    /// `NotBuilt`, is offered no QUBO however discrete it is.
+    const fn qubo_family(&self) -> Option<FamilyKind> {
+        match self {
+            Self::CombinatorialOptimisation => Some(FamilyKind::PortfolioAllocation),
+            Self::GraphSearch => Some(FamilyKind::GraphSearch),
+            _ => None,
+        }
+    }
+}
+
+/// A quantum or quantum-inspired formulation the compiler considered for a
+/// task (R12-QUANT-4050: QUBO/Ising, kernels, variational circuits).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum QuantumForm {
+    Qubo,
+    Kernel,
+    VariationalCircuit,
+}
+
+/// A formulation the compiler considered and did not generate, with the
+/// Foundry family whose status withheld it. Recorded rather than left out,
+/// so that a compiled task with no kernel formulation says why instead of
+/// leaving a reader to guess whether one was ever possible.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeclinedFormulation {
+    pub form: QuantumForm,
+    /// The family, as `FamilyKind`'s variant name.
+    pub family: String,
+    pub reason: String,
+}
+
+/// Why `form` is declined, from the family's status in `foundry`. A family
+/// the foundry does not account for is declined too: eligibility is a
+/// registration, never an absence of one.
+fn declined(foundry: &Foundry, form: QuantumForm, family: FamilyKind) -> DeclinedFormulation {
+    let reason = match foundry.status(family) {
+        Some(FamilyStatus::NotBuilt { reason }) => {
+            format!("{family:?} is NotBuilt in the Quantum Foundry: {reason}")
+        }
+        Some(FamilyStatus::Registered(_)) => format!(
+            "{family:?} is registered, but the compiler holds no {form:?} formulation to \
+             generate for it"
+        ),
+        None => format!("{family:?} is not accounted for in the Quantum Foundry"),
+    };
+    DeclinedFormulation {
+        form,
+        family: format!("{family:?}"),
+        reason,
     }
 }
 
@@ -256,8 +310,17 @@ pub struct CompiledTask {
     pub deadline: Duration,
     pub verification: Vec<String>,
     pub classical: Formulation,
-    /// Present only where the task is eligible for one (R12-QUANT-4050).
+    /// Present only where the task is eligible for one (R12-QUANT-4050):
+    /// a discrete task whose QUBO family the Quantum Foundry registers.
     pub quantum: Option<Formulation>,
+    /// Every quantum or quantum-inspired formulation considered and not
+    /// generated, each naming the family status that withheld it (owner
+    /// decision 11 of 2026-11-29). Kernel and variational formulations are
+    /// considered for every task and declined while
+    /// `KernelsAndVariationalModels` is `NotBuilt`; a QUBO is considered for
+    /// a discrete task of a class that has one. An older record has none.
+    #[serde(default)]
+    pub declined: Vec<DeclinedFormulation>,
     pub discrete: bool,
 }
 
@@ -332,7 +395,29 @@ impl TaskSpec {
                  or there is nothing to measure a quantum claim against (ADR 0006)",
             ));
         }
-        let quantum = (self.discrete && class.has_qubo_form()).then_some(Formulation::Qubo);
+        // Eligibility is the family's registration, read from the platform's
+        // own foundry (owner decision 11 of 2026-11-29 reading ADR 0190 d3):
+        // a formulation whose family is NotBuilt is declined by name, never
+        // offered. A continuous task has no QUBO form to consider.
+        let foundry = Foundry::platform()?;
+        let mut declined_forms = Vec::new();
+        let mut quantum = None;
+        if self.discrete
+            && let Some(family) = class.qubo_family()
+        {
+            if matches!(foundry.status(family), Some(FamilyStatus::Registered(_))) {
+                quantum = Some(Formulation::Qubo);
+            } else {
+                declined_forms.push(declined(&foundry, QuantumForm::Qubo, family));
+            }
+        }
+        for form in [QuantumForm::Kernel, QuantumForm::VariationalCircuit] {
+            declined_forms.push(declined(
+                &foundry,
+                form,
+                FamilyKind::KernelsAndVariationalModels,
+            ));
+        }
         Ok(CompiledTask {
             class,
             variables,
@@ -343,6 +428,7 @@ impl TaskSpec {
             verification,
             classical,
             quantum,
+            declined: declined_forms,
             discrete: self.discrete,
         })
     }
