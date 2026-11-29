@@ -7837,6 +7837,11 @@ impl Platform {
             "informative evaluations the calibration rests on",
         );
         metrics.describe(
+            names::CAUSAL_QUANTUM_CITATIONS_REFUSED,
+            "causal edges the world model refused for citing a quantum result as proof, over \
+             the graph's life; a quantum branch selection is a selection aid, never evidence",
+        );
+        metrics.describe(
             names::BELIEF_BRIER_SCORE_BY_HORIZON,
             "Brier score by time horizon for per-horizon calibration tracking",
         );
@@ -16744,6 +16749,17 @@ impl Platform {
         // whatever clears the bar, so `state.causal_claim_count` below
         // reflects it in the same pass rather than a cycle later.
         let precedence = self.discover_temporal_precedence(now);
+        // R12-QUANT-4044: every edge the causal graph has refused for citing
+        // a quantum result, by any caller, read from the graph's own record
+        // and published apart from the precedence pass's count of malformed
+        // edges. Written every cycle, zero included, so a scrape that finds
+        // no refusal is reading a measurement and not an absence.
+        let quantum_citations_refused = self.world.read().causal().quantum_citations_refused();
+        self.telemetry.metrics.gauge(
+            names::CAUSAL_QUANTUM_CITATIONS_REFUSED,
+            labels([]),
+            quantum_citations_refused as f64,
+        );
 
         // Read back from the world model at this instant in both time
         // dimensions — not the price-history count this line used to quote
@@ -16861,9 +16877,17 @@ impl Platform {
                     precedence.conditions_tested, precedence.conditions_marked
                 )
             };
+            let quantum = if precedence.quantum_citations_refused == 0 {
+                String::new()
+            } else {
+                format!(
+                    ", refused {} edge(s) citing a quantum result as causal proof",
+                    precedence.quantum_citations_refused
+                )
+            };
             format!(
                 "; temporal-precedence pass tested {} instrument pair(s), wrote {} causal \
-                 edge(s){refused}{conditions}",
+                 edge(s){refused}{quantum}{conditions}",
                 precedence.tested, precedence.written
             )
         };
@@ -18324,11 +18348,22 @@ impl Platform {
                     // `with_conditions` refuses a blank label, and a refusal
                     // is counted beside the world model's own rather than
                     // silently skipping the edge.
+                    // A refusal for citing a quantum result is counted apart
+                    // from the malformed edges (R12-QUANT-4044), read from the
+                    // graph's own record of the refusal rather than from the
+                    // error's wording, which is free to change.
+                    let quantum_before = self.world.read().causal().quantum_citations_refused();
                     match edge
                         .with_conditions(BTreeSet::from([regime]), BTreeSet::new())
                         .and_then(|edge| self.world.update(|world| world.claim_causal(edge)))
                     {
                         Ok(()) => report.written += 1,
+                        Err(_)
+                            if self.world.read().causal().quantum_citations_refused()
+                                > quantum_before =>
+                        {
+                            report.quantum_citations_refused += 1;
+                        }
                         Err(_) => report.refused += 1,
                     }
                 }
@@ -22936,6 +22971,11 @@ struct TemporalPrecedenceReport {
     /// finding: a pass that wrote nothing and a pass whose every write was
     /// refused read as the same silence.
     refused: usize,
+    /// Edges the world model refused for citing a quantum result as causal
+    /// proof (R12-QUANT-4044), kept out of `refused`: a malformed symbol and
+    /// a quantum branch selection offered as evidence are different faults,
+    /// and one count holding both names neither.
+    quantum_citations_refused: usize,
     /// Pairs whose test genuinely **ran** on enough history and did not clear
     /// its bar — blueprint §9.1's conditions layer, the evidence this pass
     /// used to throw away.

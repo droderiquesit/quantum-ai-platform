@@ -468,8 +468,11 @@ impl WorldModel {
     }
 
     pub fn claim_causal(&mut self, edge: CausalEdge) -> Result<()> {
-        // `validate` refuses an edge citing a quantum result, as `add` and
-        // `reestimate` do (R12-QUANT-4044).
+        // An edge citing a quantum result is refused first, through the
+        // graph, so the refusal is the graph's own record and the kernel can
+        // count it apart from a blank end (R12-QUANT-4044). `validate` would
+        // refuse it too, as `add` and `reestimate` do, but silently.
+        self.causal.refuse_quantum_citation(&edge)?;
         edge.validate()?;
         let description = format!(
             "{} affects {} via {}",
