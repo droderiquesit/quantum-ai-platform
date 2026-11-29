@@ -522,3 +522,69 @@ ruling it records is the owner's. A cosmetic defect: `verified_runbooks`'s
 refusal message holds runs of spaces ("a runbook              was added") where
 a line continuation lost its backslash; it changes no behaviour and is not
 fixed here.
+
+## R12-OBS-9159 — MET (on qip-edge-node's committed simulated-feed path)
+
+**Requirement.** "Reflex has SLOs covering: market-event-to-decision
+p99/p99.9, venue round-trip, stale-book age, local risk-gate latency, dropped
+feed messages." Check: "Each named objective is declared with a target and
+backed by a recorded series; deleting a recording site makes an 'unmeasured'
+assertion fire."
+
+**Rulings read.** None name this row.
+
+**Clauses.**
+
+1. *Each objective declared with a target* — met. `slo::default_slos`
+   declares six reflex objectives (decision latency p99 and p99.9,
+   venue-round-trip p99, stale-book-age max, risk-gate latency p99,
+   dropped-feed-messages zero); `critical_paths::reflex_objectives` binds each
+   to a series with the declaration's threshold and target
+   (`every_declared_reflex_objective_is_bound_to_a_series_the_node_records`).
+2. *Backed by a recorded series* — met on a composition root.
+   `qip-edge-node/src/main.rs` runs `run_pass` under `QIP_VENUE_FEED=simulated`,
+   which the committed execution-node template writes; the five recording
+   sites are `PassMeter::measure` (`EDGE_DECISION_LATENCY_MS`,
+   `qip-edge-node/src/pass.rs`), and in `qip-edge/src/cell.rs`
+   `venue_ack_latency`, `book_age`, `risk_gate_latency` and `feed_messages`.
+   The objectives are evaluated at every `/metrics` scrape.
+3. *Deleting a recording site fires an "unmeasured" assertion* — met; each
+   deletion below fails `assert_reflex_objective_measured`'s
+   "{name} is still unmeasured after three metered passes" at
+   `qip-edge-node/tests/pass.rs:4251:5`, for that objective's test alone.
+
+**Tests run.**
+
+```
+cargo +1.94.1 test -p qip-edge-node --no-fail-fast --test pass
+test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.20s
+cargo +1.94.1 test -p qip-observability --no-fail-fast --test critical_paths
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+cargo +1.94.1 test -p qip-edge --no-fail-fast --test venue_failure
+test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+```
+
+**Mutations** (each run against `--test pass reflex_objective`, five tests).
+
+| # | Recording site deleted | Failing test | Result |
+|---|---|---|---|
+| 1 | `pass.rs` `PassMeter::measure`: `… = &outcome && false` before `observe_latency_ms(EDGE_DECISION_LATENCY_MS …)` | `the_decision_latency_reflex_objectives_are_measured_by_a_metered_pass` | **fired** at `tests/pass.rs:4251:5`; `4 passed; 1 failed` |
+| 2 | `cell.rs` `self.metrics.venue_ack_latency(&fill.venue, taken);` → `let _ = (&fill.venue, taken);` | `the_venue_round_trip_reflex_objective_is_measured_when_a_venue_answers_an_order` | **fired** at `:4251:5`; `4 passed; 1 failed` |
+| 3 | `cell.rs` `self.metrics.book_age(…)` → `let _ = (venue, heard);` | `the_stale_book_reflex_objective_is_measured_from_the_age_of_the_book` | **fired** at `:4251:5`; `4 passed; 1 failed` |
+| 4 | `cell.rs` `self.metrics.risk_gate_latency(began.elapsed());` → `let _ = began;` | `the_risk_gate_reflex_objective_is_measured_when_the_gate_decides_an_order` | **fired** at `:4251:5`; `4 passed; 1 failed` |
+| 5 | `cell.rs` `self.metrics.feed_messages(…)` → `let _ = lost;` | `the_dropped_feed_reflex_objective_is_measured_from_the_messages_the_sequencer_released` | **fired** at `:4251:5`; `4 passed; 1 failed` |
+
+Every restore printed `cmp` success.
+
+**What a reader may contest.** The register's gap stands as a description,
+not as an unmet clause of this requirement: no execution node exists
+(`execution_nodes_enabled = false` in dev, `{}` elsewhere), so no running
+process records these series; on the simulated feed stale-book age is zero
+every pass and no sequence gap opens, so two objectives can only be met; and
+ingestion is unproven (`workload_metrics_exist = false`). The requirement asks
+that the SLOs be declared and measured, which the audit-5 bar (part 2) grades
+as emission on a default path, not collection. A reader who reads "a path
+switched on by a variable no committed deployment sets" to cover the
+execution-node template, because no committed environment enables a node,
+will grade this NOT MET; the same reading applies to the cell half of
+R12-CAPITAL-1100 above.
