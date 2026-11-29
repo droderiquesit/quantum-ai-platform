@@ -190,3 +190,82 @@ something this lane may invent.
 
 **Tests.** None run for this row: it is not met, and the task says to move
 on rather than prove a vacuous path.
+
+## R12-CAPITAL-1100 — MET (under ADR 0127 and the 2026-10-31 ruling)
+
+**Requirement.** "The Settlement Brain is a first-class autonomous domain with
+explicit contracts." Check (inspection): "A crate owns the Settlement Brain
+with typed public contracts, reached from a composition root, with contract
+tests."
+
+**Rulings read.** 2026-10-31 (decision list, "A design or reading is
+chosen"): "Keep ADR 0127: settlement brain is a closure-tested boundary
+across qip-capital-fabric and qip-edge modules, not a single crate;
+requirement not reworded. Unify the two SettlementConvention types in
+qip-contracts so both halves share one term set … Next: Move
+SettlementConvention to qip_contracts, update both halves, extend
+brain_closure test with mutation."
+
+**Clauses.**
+
+1. *Owned by a boundary* — met as the ruling reads it. ADR 0127 keeps the
+   brain as two modules, `qip-capital-fabric/src/settlement.rs` (centre) and
+   `qip-edge/src/settlement.rs` (cell), proven closed by
+   `qip-acceptance/tests/brain_closure.rs`: each module, and every module it
+   reaches inside its crate, names only `qip_contracts`, `qip_core` and
+   `qip_financial`, and `qip-capital-fabric`'s crate closure reaches no alpha
+   crate. **A reader holding the check's literal "a crate owns" will not
+   accept this;** the owner ruled that reading out, and this section relies on
+   that ruling.
+2. *Typed public contracts* — met. `qip_contracts::settlement::SettlementConvention`
+   is the one definition; both halves `pub use` it (the ruling's code
+   condition, done before this lane), so the centre and a cell cannot
+   disagree about what T+1 means.
+3. *Reached from a composition root* — met for both halves.
+   - Centre: `Platform::new` (every central binary, `PlatformConfig::default`)
+     builds a `SettlementBook` with the home jurisdiction's
+     `SettlementCalendar::weekday(T1)`, and the REASON stage walks each
+     hypothesis's settlement lag on that calendar (`platform.rs`,
+     `settlement_book().calendar_of(…).after_settlement_days(…)`).
+   - Cell: `qip-edge-node/src/main.rs` installs `SettlementTerms` into the
+     gateway and attaches them to the cell (`feed.attach_settling`) under
+     `QIP_VENUE_FEED=simulated`, which the committed execution-node template
+     writes (`startup.sh.tftpl`); `Cell::admit_settlement` projects every
+     multi-leg cycle through `settlement::project`. No node is deployed
+     (`execution_nodes_enabled = false`), so this is the binary's committed
+     path, not a running one.
+4. *Contract tests* — met (below).
+
+**Tests run.**
+
+```
+cargo +1.94.1 test -p qip-contracts --no-fail-fast --test settlement
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+cargo +1.94.1 test -p qip-acceptance --no-fail-fast --test brain_closure
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+cargo +1.94.1 test -p qip-kernel --no-fail-fast --test symbolic_federation a_friday_claims
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 35 filtered out; finished in 0.09s
+cargo +1.94.1 test -p qip-edge --no-fail-fast --test settlement
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+```
+
+**Mutations.**
+
+| # | Production change | Test | Result |
+|---|---|---|---|
+| 1 | `qip-edge/src/settlement.rs`: add a private `enum SettlementConventionOfItsOwn { T0, T1, T2 }` beside the `pub use` (compiles; a half defining its own convention) | `both_settlement_halves_use_the_one_convention_qip_contracts_owns` | **fired**: `panicked at crates/tests/qip-acceptance/tests/brain_closure.rs:724:9` ("defines its own SettlementConvention") |
+| 2 | `qip-capital-fabric/src/settlement.rs`: `use qip_capital::allocation::CapitalAllocator;` | `the_settlement_brain_names_only…` | **not a valid mutation**: `error[E0433]: … unlinked crate qip_capital` — the crate no longer links the Capital Brain at all, so this cannot be written. Replaced by #3 |
+| 3 | `qip-edge/src/settlement.rs`: `use qip_risk_engine::monitor;` (compiles; qip-edge links it) | `the_settlement_brain_names_only_contracts_core_and_financial_and_reaches_no_alpha` | **fired**: `panicked at crates/tests/qip-acceptance/tests/brain_closure.rs:457:9` |
+| 4 | `qip-contracts/src/settlement.rs` `days()`: `Self::T2 => 1` | `each_convention_counts_its_own_settlement_days_and_spells_itself_distinctly` | **fired**: `tests/settlement.rs:16:5`, `left: [0, 1, 1]`, `right: [0, 1, 2]` |
+| 5 | `qip-kernel/src/platform.rs` REASON settlement member: `.ok().filter(|_| false)` after `after_settlement_days` (fall back to calendar days) | `a_friday_claims_settlement_lag_is_walked_in_settlement_days_across_the_weekend` | **fired**: `tests/symbolic_federation.rs:2116:5`, `left: 1.000d`, `right: 3.000d` |
+| 6 | `qip-edge/src/cell.rs` `admit_settlement`: `unfunded.filter(|_| false)` (never refuse) | `a_cycle_whose_leg_spends_proceeds_that_settle_on_a_calendar_is_refused_whole_before_any_capital_is_held` | **fired**: `panicked at crates/edge/qip-edge/tests/settlement.rs:303:5` |
+
+Every restore printed `cmp` success.
+
+**Limits a reader should weigh.** Test 5 runs `PlatformConfig::default` over
+its own two-instrument fixture, not the committed universe; the settlement
+member is built as hypothesis input, before REASON's 0.5 bar, so it runs on
+the committed cycle too, but no test here proves that on
+`data/datasets/universe.json`. The cell's gate refuses only a cycle whose
+venue settles on a calendar; whether the committed template states one was
+not checked, so on that path the gate may only ever project and admit.
