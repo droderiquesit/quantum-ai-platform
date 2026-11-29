@@ -834,6 +834,37 @@ test result: ok. 3 passed; 0 failed; …    (reasoning_outage_loop)
 test result: ok. 8 passed; 0 failed; …    (replay)
 ```
 
+Whole-crate gates. The first run on `ed5155b` found three `qip-edge-node`
+failures (`376 passed; 3 failed`):
+`the_node_arms_the_net_edge_gate_at_the_decided_margin`,
+`the_node_refuses_a_directional_signal_that_states_no_edge` and
+`the_binary_reads_the_quote_limits_variable_and_applies_it_to_the_cell_it_assembles`.
+Each read `main.rs`'s source for a call that had moved into
+`qip_edge_node::cell_configuration`. They existed as source scans only
+because no test could call the binary's function. `ab673b3` makes each
+assert on the configuration that function returns (the margin is
+`NET_EDGE_MARGIN_BP`; edgeless signals are refused; the stated venue limits
+reach `venue_quote_limits` as `apply` gives them). Each keeps one source
+check: that `main.rs` still builds its cell through the function and hands
+it `&config.quote_limits`. Mutations on the rewritten checks, each restored
+with `cmp`, each fired:
+- dropping the margin fails `net_edge_armed.rs:42:5` and `edgeless_refused_armed.rs:42:5`;
+- dropping the edgeless refusal fails `edgeless_refused_armed.rs:46:5`;
+- not applying the quote limits fails `pass.rs:3026:5`.
+
+```
+cargo +1.94.1 test -p qip-edge --no-fail-fast         # ed5155b: 47 result lines, 528 passed, 0 failed
+cargo +1.94.1 test -p qip-edge-node --no-fail-fast    # ab673b3: 59 result lines, 379 passed, 0 failed
+cargo +1.94.1 test -p qip-api --no-fail-fast          # ed5155b: 23 result lines, 295 passed, 0 failed
+cargo +1.94.1 test -p qip-cli --no-fail-fast          # ed5155b: 22 result lines, 120 passed, 0 failed
+cargo +1.94.1 test -p qip-acceptance --no-fail-fast   # ed5155b: 260 result lines, 1784 passed, 0 failed
+cargo +1.94.1 clippy -p qip-edge -p qip-edge-node -p qip-api -p qip-cli -p qip-acceptance --all-targets -- -D warnings   # ab673b3: exit 0
+cargo +1.94.1 fmt --all --check                       # ab673b3: no diff
+```
+
+`ab673b3` changes only `qip-edge-node` test files, so the runs of the other
+four crates on `ed5155b` stand.
+
 Mutations (each restored, `cmp` success):
 
 | # | Change | Result |
