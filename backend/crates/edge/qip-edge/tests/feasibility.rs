@@ -788,7 +788,7 @@ fn the_decided_margin_refuses_a_thirty_basis_point_edge_and_admits_sixty() -> Re
     Ok(())
 }
 
-/// R12-RISK-5044, owner decision 11 of 2026-11-29: the gate charges the
+/// R12-RISK-5044, owner decision 12 of 2026-11-29: the gate charges the
 /// slippage of the price an order is sent at against the price it was
 /// reasoned at. The same 60 bp edge, on the same venue, size and margin,
 /// trades on a book two basis points either side of the mid and is refused

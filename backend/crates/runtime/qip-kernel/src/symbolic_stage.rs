@@ -972,7 +972,7 @@ pub const KNOWLEDGE_GRAPH: &str = "reason/platform-knowledge";
 pub const KNOWLEDGE_GRAPH_VERSION: u32 = 2;
 
 /// The physical lifecycle's name and version (R12-REASON-3054, owner
-/// decision 11 of 2026-11-29): the stages a physical unit moves through
+/// decision 13 of 2026-11-29): the stages a physical unit moves through
 /// between being bought and being delivered, and the moves between them.
 pub const PHYSICAL_LIFECYCLE: &str = "reason/physical-lifecycle";
 pub const PHYSICAL_LIFECYCLE_VERSION: u32 = 1;
@@ -1921,7 +1921,7 @@ mod tests {
         );
     }
 
-    /// R12-REASON-3054, owner decision 11 of 2026-11-29: the physical
+    /// R12-REASON-3054, owner decision 13 of 2026-11-29: the physical
     /// lifecycle's stage classes and transitions, proven on a fixture. A
     /// commodity in transit is typed as a physical asset in a lifecycle stage
     /// by the hierarchy alone; the closure entails that a contracted unit can

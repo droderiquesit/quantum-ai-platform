@@ -607,7 +607,7 @@ fn cell_configuration(config: &NodeConfig) -> Result<(CellConfig, String)> {
         // costs are configured on this node, so an entry stating an edge is
         // refused as having no daily volume held, never priced at zero
         // impact; and no committed strategy states one, so the cost terms
-        // fire only in tests (owner decision 11 of 2026-11-29).
+        // fire only in tests (owner decision 12 of 2026-11-29).
         .with_net_edge_margin_bp(qip_edge::cell::NET_EDGE_MARGIN_BP)?
         // ADR 0693: a directional signal that states no edge is refused, so
         // the gate above judges every entry rather than waving through the

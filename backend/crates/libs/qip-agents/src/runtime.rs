@@ -181,7 +181,7 @@ pub struct AccessRecord {
     /// `true` when the manifest granted the capability but the run's budget
     /// refused the tool call (`BudgetLedger::charge_tool_call`). The call
     /// was refused, so the agent tool-failure objective counts it as bad
-    /// (owner decision 11 of 2026-11-29, R12-OBS-9164); it is not a
+    /// (owner decision 13 of 2026-11-29, R12-OBS-9164); it is not a
     /// permission violation, so `granted` stays `true`. An older record
     /// carries none.
     #[serde(default)]

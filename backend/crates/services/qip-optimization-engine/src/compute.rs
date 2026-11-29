@@ -85,7 +85,7 @@ impl TaskClass {
     /// The Quantum Foundry family whose QUBO/Ising form a discrete instance
     /// of this class would take, or `None` where the class has no QUBO form
     /// at all. Having a form is not being eligible for it: the form is
-    /// generated only where the family is registered (owner decision 11 of
+    /// generated only where the family is registered (owner decision 14 of
     /// 2026-11-29, R12-QUANT-4050), so a graph search, whose family is
     /// `NotBuilt`, is offered no QUBO however discrete it is.
     const fn qubo_family(&self) -> Option<FamilyKind> {
@@ -315,7 +315,7 @@ pub struct CompiledTask {
     pub quantum: Option<Formulation>,
     /// Every quantum or quantum-inspired formulation considered and not
     /// generated, each naming the family status that withheld it (owner
-    /// decision 11 of 2026-11-29). Kernel and variational formulations are
+    /// decision 14 of 2026-11-29). Kernel and variational formulations are
     /// considered for every task and declined while
     /// `KernelsAndVariationalModels` is `NotBuilt`; a QUBO is considered for
     /// a discrete task of a class that has one. An older record has none.
@@ -396,7 +396,7 @@ impl TaskSpec {
             ));
         }
         // Eligibility is the family's registration, read from the platform's
-        // own foundry (owner decision 11 of 2026-11-29 reading ADR 0190 d3):
+        // own foundry (owner decision 14 of 2026-11-29 reading ADR 0190 d3):
         // a formulation whose family is NotBuilt is declined by name, never
         // offered. A continuous task has no QUBO form to consider.
         let foundry = Foundry::platform()?;

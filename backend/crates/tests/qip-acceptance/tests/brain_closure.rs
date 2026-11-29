@@ -737,7 +737,7 @@ const EXECUTION_MECHANICS: [&str; 4] = [
     "qip-edge-node",
 ];
 
-/// R12-ASSET-4065, owner decision 11 of 2026-11-29 reading ADR 0127
+/// R12-ASSET-4065, owner decision 14 of 2026-11-29 reading ADR 0127
 /// decision 2: the Asset Brain owns the economic lifecycle of positions and
 /// performs no execution mechanics. Its crates are `qip-portfolio-engine`
 /// and `qip-lifecycle`, a boundary the kernel composes, so the claim is that
@@ -784,7 +784,7 @@ fn the_asset_brain_reaches_no_crate_that_performs_execution_mechanics() {
     }
 }
 
-/// R12-RISK-5044, owner decision 11 of 2026-11-29: the cell's net-edge gate
+/// R12-RISK-5044, owner decision 12 of 2026-11-29: the cell's net-edge gate
 /// prices square-root impact from `qip_financial::TransactionCostModel`, so
 /// `qip-edge` names the `qip-financial` library directly. Two facts make that
 /// edge admissible, and both are pinned here. The cell already reached

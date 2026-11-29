@@ -1,7 +1,11 @@
 # Wave 1129, batch 1: build evidence
 
 Rows decided on 2026-11-29 (docs/blueprint/owner-decisions-2026-11-29.md,
-decisions 11 to 14), built on branch `wave1129-batch1` from `main` at
+decisions 11 to 14: R12-MODEL-3090 under 11; R12-RISK-5044, R12-COMMERCE-5090
+and R12-TICK-2057 under 12; R12-OBS-9164, R12-TICK-2073 and R12-REASON-3054
+under 13; R12-ASSET-4065 and R12-QUANT-4050 under 14. Commits before the
+citation correction cite "decision 11" for every row; that was wrong for
+all but R12-MODEL-3090, and is corrected in code and here, not by amending), built on branch `wave1129-batch1` from `main` at
 `93202c2`. Each row below names what was built, its deployed caller, its
 tests, each mutation and whether it fired, and what was not run. Register
 status is not edited here; the orchestrator regrades after two readers.
@@ -82,7 +86,7 @@ filtered out` (kernel `tests/model_tournament.rs` detector test).
 
 ## R12-QUANT-4050 (compiler eligibility)
 
-Built, per decision 11 reading ADR 0190 d3: `TaskSpec::compile`
+Built, per decision 14 reading ADR 0190 d3: `TaskSpec::compile`
 (`qip-optimization-engine/src/compute.rs`) reads the platform's Quantum
 Foundry (`qip_quantum::foundry::Foundry::platform`). A QUBO is generated only
 for a discrete task whose family is `Registered` (portfolio allocation).
@@ -116,7 +120,7 @@ Test results: `test result: ok. 4 passed; 0 failed` (compute),
 
 ## R12-RISK-5044 (net-edge cost terms)
 
-Built, per decision 11 (the decision text, not the superseded "document zero
+Built, per decision 12 (the decision text, not the superseded "document zero
 impact" line): `Cell::net_edge_refusal` (`qip-edge/src/cell.rs`) now prices
 cost as `feasibility::fixed_cost_fraction` + slippage of the sending price
 (`charged_at`, from `sending_price`) against the intent's reference price +
@@ -181,7 +185,7 @@ Test results: `test result: ok. 13 passed; 0 failed` (feasibility),
 
 ## R12-OBS-9164 (AI SLO sources)
 
-Built, per decision 11 (its text, with the verifier's correction; the
+Built, per decision 13 (its text, with the verifier's correction; the
 superseded "CounterOutcome{good:"gathered"}" acquisition reading is not
 built): an agent tool call is one capability invocation through
 `AgentContext::authorise`.
@@ -236,7 +240,7 @@ Test results: `test result: ok. 1 passed; ... 46 filtered out` (kernel
 
 ## R12-REASON-3054 (symbolic reasoning scope)
 
-Built in `qip-kernel/src/symbolic_stage.rs`, per decision 11:
+Built in `qip-kernel/src/symbolic_stage.rs`, per decision 13:
 - `physical_stage` beneath `lifecycle_stage`, and a transitive
   `advances_to` relation between physical stages, in
   `platform_knowledge_graph`; `KNOWLEDGE_GRAPH_VERSION` 1 to 2, because the

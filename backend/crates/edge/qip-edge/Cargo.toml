@@ -61,7 +61,7 @@ qip-transport.workspace = true
 # *given*; where those numbers are served from stays a decision for
 # `qip-edge-node`.
 qip-observability.workspace = true
-# R12-RISK-5044 (owner decision 11 of 2026-11-29): the net-edge gate prices
+# R12-RISK-5044 (owner decision 12 of 2026-11-29): the net-edge gate prices
 # square-root impact from the instrument's `TransactionCostModel`. A library
 # edge this crate already reached through `qip-portfolio`; `qip-financial`
 # names only `qip-core`, `qip-events` and `qip-contracts`, and

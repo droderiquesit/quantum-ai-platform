@@ -765,7 +765,7 @@ pub struct CellConfig {
     pub edgeless_signals_refused: bool,
     /// Each instrument's cost model and the daily volume its impact is
     /// measured against, for the net-edge gate's square-root impact term
-    /// (owner decision 11 of 2026-11-29, R12-RISK-5044). An instrument with
+    /// (owner decision 12 of 2026-11-29, R12-RISK-5044). An instrument with
     /// no entry has no daily volume held, and an entry signal on it that
     /// states an edge is refused rather than priced at zero impact: zero is
     /// the least restrictive impact there is. Empty by default; no committed
@@ -6896,7 +6896,7 @@ impl Cell {
     ///
     /// Exits and hedges are never judged here: refusing one because its edge
     /// is thin is how a profitability control becomes the accident. The cost
-    /// is three terms (owner decision 11 of 2026-11-29, R12-RISK-5044):
+    /// is three terms (owner decision 12 of 2026-11-29, R12-RISK-5044):
     /// `feasibility::fixed_cost_fraction`; the slippage of `charged_at`, the
     /// price the order is sent at, against the intent's reference price; and
     /// the square-root impact of the instrument's

@@ -1199,7 +1199,7 @@ fn a_decision_view_cannot_read_a_same_day_bar_before_its_close() -> Result<()> {
     Ok(())
 }
 
-/// R12-TICK-2073, owner decision 11 of 2026-11-29: a decision view admits a
+/// R12-TICK-2073, owner decision 13 of 2026-11-29: a decision view admits a
 /// bar at the later of its close and the instant the tape or feed released
 /// it. Bar 3 closes at day 4 (close 107) but is released six hours later: a
 /// view an hour after its close still reads bar 2's close, and one at the

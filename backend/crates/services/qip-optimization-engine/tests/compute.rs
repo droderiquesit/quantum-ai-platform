@@ -66,7 +66,7 @@ fn declined(forms: &[DeclinedFormulation]) -> Vec<(QuantumForm, &str)> {
         .collect()
 }
 
-/// R12-QUANT-4050, owner decision 11 of 2026-11-29: "eligible" excludes any
+/// R12-QUANT-4050, owner decision 14 of 2026-11-29: "eligible" excludes any
 /// formulation whose Foundry family is `NotBuilt`. Only a discrete
 /// combinatorial task, whose family (portfolio allocation) is registered,
 /// is offered a QUBO. Until 2026-11-29 a discrete graph search was offered

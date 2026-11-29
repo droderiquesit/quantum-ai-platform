@@ -201,7 +201,7 @@ impl SimulationClock {
     }
 
     /// Build from history whose bars carry the instant the tape or feed
-    /// released each one (R12-TICK-2073, owner decision 11 of 2026-11-29).
+    /// released each one (R12-TICK-2073, owner decision 13 of 2026-11-29).
     /// A decision view admits a bar at the later of its close time and that
     /// instant; a bar with none is admitted at its close, today's key.
     ///

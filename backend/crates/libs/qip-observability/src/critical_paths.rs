@@ -304,7 +304,7 @@ pub fn ai_objectives() -> Vec<CriticalPath> {
             rule: SourceRule::CounterOutcome { good: "not_worse" },
         },
         // An agent tool call is one capability invocation through
-        // `AgentContext::authorise` (owner decision 11 of 2026-11-29). Good
+        // `AgentContext::authorise` (owner decision 13 of 2026-11-29). Good
         // is `granted`; `denied` and a tool-call budget refusal
         // (`budget_refused`) are bad. Until 2026-11-29 this objective was
         // declared unbuilt, on the premise that nothing called a tool and

@@ -12545,7 +12545,7 @@ impl Platform {
         Ok(report)
     }
 
-    /// R12-OBS-9164 (owner decision 11 of 2026-11-29): each access record of
+    /// R12-OBS-9164 (owner decision 13 of 2026-11-29): each access record of
     /// an agent run REASON journaled is one agent tool call, the source the
     /// agent tool-failure objective reads. Called only once the run is on the
     /// log, for the panel's runs and the late phase's alike, so the series

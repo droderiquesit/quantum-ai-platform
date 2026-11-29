@@ -1432,7 +1432,7 @@ fn a_precedent_knowable_at_or_after_the_question_is_refused_rather_than_briefed(
     assert!(not_a_cosine.message().contains("[-1, 1]"));
 }
 
-/// R12-OBS-9164, owner decision 11 of 2026-11-29: a tool call the manifest
+/// R12-OBS-9164, owner decision 13 of 2026-11-29: a tool call the manifest
 /// grants but the run's budget refuses is a failed tool call, and the access
 /// record says so, so the agent tool-failure objective counts it as bad. It
 /// is not a permission violation: the manifest granted the capability, so

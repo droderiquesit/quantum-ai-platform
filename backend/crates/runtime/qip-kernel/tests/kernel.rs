@@ -1212,7 +1212,7 @@ fn the_panel_records_the_agents_that_ran_and_records_no_denial_it_did_not_have()
     Ok(())
 }
 
-/// R12-OBS-9164, owner decision 11 of 2026-11-29: every access record of
+/// R12-OBS-9164, owner decision 13 of 2026-11-29: every access record of
 /// every agent run REASON journals is one agent tool call, counted on
 /// `qip_agent_tool_calls_total` by outcome, and the agent tool-failure
 /// objective reads that series. On the default configuration the panel
