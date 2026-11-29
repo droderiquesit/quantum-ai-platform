@@ -861,6 +861,22 @@ Mutations (each restored, `cmp` success):
 | G1 | `spool_gauge` builds the gauge at 5 s | **fired** `qip-edge-node/tests/degradation_envelope.rs:183:5` |
 | S1 | `main.rs` calls the function through an alias, with the old call text left in a comment (compiles; a `contains` check passes it) | **fired**: `net_edge_armed.rs:57:5` and `edgeless_refused_armed.rs:54:5` |
 
+Sixth-round gates (whole crates, `--no-fail-fast`, on `1cd4109`):
+
+- `cargo +1.94.1 fmt --all --check`: clean.
+- `cargo +1.94.1 clippy -p qip-edge -p qip-edge-node -p qip-api -p qip-cli -p qip-acceptance --all-targets -- -D warnings`: exit 0.
+- Tests, all with failed 0: qip-edge 528 passed; qip-api 295 passed;
+  qip-cli 120 passed; qip-acceptance 1784 passed.
+- qip-edge-node: the first whole-crate run reported 376 passed and 3
+  failed. The three were
+  `the_node_refuses_a_directional_signal_that_states_no_edge`,
+  `the_node_arms_the_net_edge_gate_at_the_decided_margin` and
+  `the_binary_reads_the_quote_limits_variable_and_applies_it_to_the_cell_it_assembles`.
+  That run overlapped mutation S1, which rewrites `main.rs`, and those are
+  the three tests that read `main.rs`. Re-run alone on a clean tree, every
+  binary printed `test result: ok.` with `0 failed`: 50 result lines in
+  all, the largest two "50 passed" and "40 passed".
+
 ## R12-RES-8026 — fifth round, 2026-11-29 (the binary's own configuration; no row without a bound)
 
 1. **The test drives the configuration the binary assembles.** The part of
