@@ -4149,6 +4149,26 @@ impl SelfModelJournal {
     }
 }
 
+/// The graded resolved theses behind a component's grade, per component
+/// (R12-WORLD-3036, owner decision 2 of 2026-11-28), labelled `component`
+/// only (`kind:id`).
+///
+/// Recorded where the reading changes: the journal's change record, once
+/// both logs took the entry, so the series and the journal can never say two
+/// different things. The journal alone left the reading in the fast brain's
+/// in-memory log, which no deployed surface serves; the fast brain's own
+/// `/metrics` serves this registry. The label is bounded by the components
+/// the assembly registered, which [`qip_learning_engine::self_model::MAX_COMPONENTS`]
+/// caps; nothing is labelled by thesis, instrument or order.
+pub const SELF_MODEL_RESOLVED_THESES: &str = "qip_self_model_resolved_theses";
+/// The share of a component's grade that is the prior,
+/// `PSEUDO_COUNTS / (PSEUDO_COUNTS + n)`, labelled as
+/// [`SELF_MODEL_RESOLVED_THESES`] is.
+pub const SELF_MODEL_PRIOR_SHARE: &str = "qip_self_model_prior_share";
+/// 1 where a component's resolved count is below `MINIMUM_SAMPLE`, so no
+/// grade is computed and REASON leaves its weight alone; 0 otherwise.
+pub const SELF_MODEL_BELOW_MINIMUM_SAMPLE: &str = "qip_self_model_below_minimum_sample";
+
 /// What the journal last said of the self-model, so the next entry carries
 /// only what moved.
 #[derive(Clone, Debug, Default)]
@@ -7797,6 +7817,18 @@ impl Platform {
     fn describe_metrics(&self) {
         let metrics = &self.telemetry.metrics;
         metrics.describe(names::CYCLES_RUN, "cycles of the eight-stage loop begun");
+        metrics.describe(
+            SELF_MODEL_RESOLVED_THESES,
+            "graded resolved theses behind each component's self-model grade",
+        );
+        metrics.describe(
+            SELF_MODEL_PRIOR_SHARE,
+            "share of each component's self-model grade that is the prior",
+        );
+        metrics.describe(
+            SELF_MODEL_BELOW_MINIMUM_SAMPLE,
+            "1 where a component's resolved count is below the minimum sample",
+        );
         metrics.describe(
             names::CYCLE_DURATION_MS,
             "wall time for one full cycle, on the injected clock",
@@ -16379,6 +16411,11 @@ impl Platform {
             self_model: None,
         };
         let (change, journaled) = self.journaled_self_model.change_to(&self.self_model);
+        // Kept for the series below: the entry moves into the envelope.
+        let moved_uncertainty = change
+            .as_ref()
+            .map(|change| change.uncertainty.clone())
+            .unwrap_or_default();
         let entry = CycleJournalEntry {
             self_model: change,
             ..entry
@@ -16407,7 +16444,48 @@ impl Platform {
         // Moved only once both logs took the entry: a change whose entry was
         // never written must be carried by the next one.
         self.journaled_self_model = journaled;
+        self.record_uncertainty_readings(&moved_uncertainty);
         Ok(())
+    }
+
+    /// Put each uncertainty reading the journal just recorded as changed on
+    /// the registry `/metrics` serves (R12-WORLD-3036).
+    ///
+    /// A component the self-model no longer holds (evicted past its bound)
+    /// is recorded as the reading over no resolved thesis: all prior, below
+    /// the minimum sample. That is what the model now knows of it, and the
+    /// registry has no way to delete a series; leaving the last graded
+    /// reading would serve a grade nothing holds any more.
+    fn record_uncertainty_readings(
+        &self,
+        moved: &BTreeMap<String, Option<qip_learning_engine::self_model::UncertaintyReading>>,
+    ) {
+        let metrics = &self.telemetry.metrics;
+        for (component, reading) in moved {
+            let reading = reading
+                .clone()
+                .unwrap_or_else(|| qip_learning_engine::self_model::UncertaintyReading::over(0));
+            let component = labels([("component", component.as_str())]);
+            metrics.gauge(
+                SELF_MODEL_RESOLVED_THESES,
+                component.clone(),
+                reading.resolved as f64,
+            );
+            metrics.gauge(
+                SELF_MODEL_PRIOR_SHARE,
+                component.clone(),
+                reading.prior_share,
+            );
+            metrics.gauge(
+                SELF_MODEL_BELOW_MINIMUM_SAMPLE,
+                component,
+                if reading.below_minimum_sample {
+                    1.0
+                } else {
+                    0.0
+                },
+            );
+        }
     }
 
     // --- the stages ---------------------------------------------------------
@@ -19801,6 +19879,27 @@ impl Platform {
                     outcome.detail.push_str(&format!(
                         "; self-model read a blind spot for {}",
                         named.join(", ")
+                    ));
+                }
+                // The weight every other graded origin was applied at
+                // (R12-WORLD-3036). Without it the record named the weight
+                // of a blind cell and not of its graded twin, so a discount
+                // that reached cells nobody called blind left the record
+                // reading exactly as it should.
+                let graded: Vec<String> = reasoned
+                    .hypothesis
+                    .origin_factors
+                    .iter()
+                    .filter(|(origin, _)| {
+                        !reasoned.hypothesis.blind_origins.contains_key(*origin)
+                            && !reasoned.hypothesis.withheld_origins.contains_key(*origin)
+                    })
+                    .map(|(origin, factor)| format!("{origin} at {factor:.4}"))
+                    .collect();
+                if !graded.is_empty() {
+                    outcome.detail.push_str(&format!(
+                        "; self-model weighed graded evidence of {}",
+                        graded.join(", ")
                     ));
                 }
                 if matches!(predicted, Ok(false)) {
@@ -41762,6 +41861,148 @@ mod self_model_tests {
              ungraded {ungraded}",
             claim.class,
             formed.confidence
+        );
+    }
+
+    /// R12-WORLD-3036, the blind-spot discount against a graded factor
+    /// (owner decision 2 of 2026-11-28): a blind cell weighs
+    /// `0.5 x min(UNGRADED_WEIGHT, factor)`. The integration suite's case
+    /// runs below the minimum sample, where the factor is `None` and the
+    /// `min` always picks `UNGRADED_WEIGHT`, so a `blind_spot` that ignored
+    /// the factor passed it. Here the detector's class is graded thirteen
+    /// times, nine hits and four misses, so its factor is below one and the
+    /// `min` must pick the factor.
+    ///
+    /// Two platforms reason over the same tape with the same grade. On one
+    /// the grade was earned in energy, so the information-technology thesis
+    /// is a blind cell; on the other it was earned in information technology,
+    /// so the same evidence is its graded twin. The twin's applied weight is
+    /// read from the record, not assumed, and must be exactly twice the blind
+    /// cell's.
+    ///
+    /// Mutations: `SelfModel::blind_spot` takes `graded_weight` as
+    /// `UNGRADED_WEIGHT` whatever the factor -- the blind line reads
+    /// "where grading gives 1.0000"; the discount applied to every producer
+    /// in `synthesise`, blind or not -- the twin weighs half its factor.
+    #[test]
+    fn a_blind_cell_weighs_half_the_graded_factor_and_its_graded_twin_weighs_the_factor() {
+        use qip_learning_engine::self_model::{
+            BLIND_SPOT_DISCOUNT, MINIMUM_SAMPLE, ScoredOutcome, UNGRADED_WEIGHT,
+        };
+
+        let mut probe = reasoning_platform();
+        probe.observe(tape());
+        probe.run_cycle(start());
+        let class = probe.predictions()[0]
+            .claim
+            .as_ref()
+            .map(|claim| claim.class.clone())
+            .expect("premise: the tape formed a claim");
+        let key = ComponentKey::detector(&class).expect("a detector key");
+
+        let graded_in = |sector: &str| {
+            let mut platform = reasoning_platform();
+            for n in 0..=MINIMUM_SAMPLE + 2 {
+                platform.self_model.record(
+                    key.clone(),
+                    ScoredOutcome::new(format!("past-{n}"), 0.9, n % 3 != 0, start())
+                        .expect("a probability"),
+                );
+            }
+            platform
+                .self_model
+                .note_graded_sector(std::slice::from_ref(&key), sector);
+            platform
+        };
+        let mut blind = graded_in("energy");
+        let mut twin = graded_in("information_technology");
+        let factor = blind
+            .self_model
+            .factor(&key)
+            .expect("premise: thirteen outcomes clear the minimum sample");
+        assert!(
+            factor < UNGRADED_WEIGHT && factor > 0.0,
+            "premise: the grade is below the ungraded weight, so min picks it: {factor}"
+        );
+        assert_eq!(
+            twin.self_model.factor(&key),
+            Some(factor),
+            "premise: the twin carries the same grade"
+        );
+        assert_eq!(
+            blind.sector_of("obj-AAA").as_deref(),
+            Some("information_technology"),
+            "premise: the thesis is in information technology"
+        );
+
+        let detail_of = |platform: &mut Platform| {
+            platform.observe(tape());
+            let report = platform.run_cycle(start());
+            report
+                .stage(crate::cycle::Stage::Reason)
+                .map(|stage| stage.detail.clone())
+                .expect("reason ran")
+        };
+        let blind_detail = detail_of(&mut blind);
+        let twin_detail = detail_of(&mut twin);
+
+        // The blind line: "<origin> (blind spot: detector:<class> has graded
+        // outcomes only outside the information_technology sector, where
+        // grading gives G; weighed at W)".
+        let marker = format!(" (blind spot: detector:{class} has graded outcomes only outside");
+        let at = blind_detail
+            .find(&marker)
+            .unwrap_or_else(|| panic!("the detector read no blind spot: {blind_detail}"));
+        let lead = "self-model read a blind spot for ";
+        let origin = blind_detail[..at]
+            .rsplit_once(lead)
+            .map(|(_, origin)| origin.to_string())
+            .unwrap_or_else(|| panic!("no blind-spot list: {blind_detail}"));
+        let number_after = |text: &str, prefix: &str| -> f64 {
+            let from = text
+                .find(prefix)
+                .unwrap_or_else(|| panic!("no {prefix:?} in {text}"));
+            text[from + prefix.len()..]
+                .get(..6)
+                .and_then(|n| n.parse::<f64>().ok())
+                .unwrap_or_else(|| panic!("no number after {prefix:?} in {text}"))
+        };
+        let rest = &blind_detail[at..];
+        let graded = number_after(rest, ", where grading gives ");
+        let weighed = number_after(rest, "; weighed at ");
+        assert!(
+            (graded - factor).abs() < 1e-4,
+            "grading gives {graded} where the detector's factor is {factor}: {blind_detail}"
+        );
+        assert!(
+            (weighed - BLIND_SPOT_DISCOUNT * factor).abs() < 1e-4,
+            "the blind cell weighed {weighed}, not half the factor {factor}: {blind_detail}"
+        );
+
+        assert!(
+            !twin_detail.contains("(blind spot: "),
+            "premise: the twin cell is not blind: {twin_detail}"
+        );
+        let applied = "; self-model weighed graded evidence of ";
+        let listed = twin_detail
+            .find(applied)
+            .map(|at| &twin_detail[at + applied.len()..])
+            .unwrap_or_else(|| panic!("the twin names no applied weight: {twin_detail}"));
+        let listed = listed.split(';').next().unwrap_or(listed);
+        let entry = listed
+            .split(", ")
+            .find_map(|item| item.strip_prefix(&format!("{origin} at ")))
+            .unwrap_or_else(|| panic!("no applied weight for {origin} in {listed}"));
+        let twin_weight: f64 = entry
+            .parse()
+            .unwrap_or_else(|_| panic!("not a weight: {entry}"));
+        assert!(
+            (twin_weight - factor).abs() < 1e-4,
+            "the graded twin weighed {twin_weight}, not its factor {factor}: {twin_detail}"
+        );
+        assert!(
+            (twin_weight - 2.0 * weighed).abs() < 2e-4,
+            "the graded twin ({twin_weight}) does not weigh twice the blind cell ({weighed})"
         );
     }
 

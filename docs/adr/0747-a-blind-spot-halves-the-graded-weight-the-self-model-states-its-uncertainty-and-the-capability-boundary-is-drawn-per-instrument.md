@@ -48,7 +48,10 @@ and the one journal change they need.
      degraded rows changed.
 
    `SelfModelJournal::replay` folds the journal back into the table, and
-   `replay_health` returns the newest health reading. World-model members are
+   `replay_health` returns the newest health reading. Neither has a
+   deployed caller: they are an audit helper that tests call, and this
+   record does not count either toward the row. What reaches a deployed
+   reader is item 5. World-model members are
    graded on nearly every cycle, so a full table in every entry would grow the
    fast brain's in-memory log by the whole table on each cycle. The field is
    skipped when absent, so the version-3 shape and older entries decode
@@ -61,6 +64,23 @@ and the one journal change they need.
    instrument outside that set and takes the opportunity off the queue, as the
    class rule does. The class boundary stays as it was. A series the universe
    does not hold is never put inside.
+5. **Served where a deployed reader sees it.** `GET /cognition/self-model`
+   reads a platform with no feed on committed configuration, so it serves
+   an empty components list, and the fast brain's journal is in memory and
+   served by nothing. So each reading the journal records as changed is also
+   written, once both logs took the entry, as three gauges on the platform's
+   registry: `qip_self_model_resolved_theses`, `qip_self_model_prior_share`
+   and `qip_self_model_below_minimum_sample`, labelled `component` (`kind:id`)
+   only. The fast brain, which runs cycles on the synthetic feed, serves that
+   registry at `/metrics` on its health port. The label set is the components
+   the assembly registered, bounded by `MAX_COMPONENTS`. A component the
+   model evicts is written as the reading over no resolved thesis, because
+   the registry cannot delete a series and the last grade would be stale.
+6. **The applied weight of a graded twin is on the record.** The REASON
+   detail names, beside the blind-spot line, the weight every other graded
+   origin was applied at ("self-model weighed graded evidence of O at W").
+   Without it a discount that reached non-blind cells left the record
+   unchanged.
 
 ## What it costs
 
@@ -82,7 +102,15 @@ and the one journal change they need.
 - The cycle report does not carry the health reading. The journal does.
 - Sizing still reads the degradation state directly. It does not read the
   self-model's health, and nothing here moves sizing.
-- Data drift without a worsening Brier score is still not modelled.
+- Nothing here changes drift. Both kinds were modelled before this record,
+  and an earlier draft of this section said data drift without a worsening
+  Brier score was not, which was wrong. Model drift is
+  `CapabilityEstimate::drift` (a worse Brier in the newer half of a
+  component's window), read by `Capability::weight`. Data drift is
+  `SelfModel::observe_input_drift`, fed every cycle from the population
+  stability index `feature_statistics::measure` computes over the price
+  history; an input at or past `INPUT_DRIFT_PSI` has its evidence withheld,
+  whatever any component's Brier score says.
 
 ## What would make this wrong
 

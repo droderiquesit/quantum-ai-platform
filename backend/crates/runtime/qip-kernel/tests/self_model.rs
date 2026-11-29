@@ -1131,7 +1131,8 @@ fn blind_weights(detail: &str, origin_and_reason: &str) -> (f64, f64) {
 /// The twin is the same detector in the sector it was graded in, VNTG's: it
 /// reads no blind spot and, with no factor below the minimum sample, REASON
 /// weighs it at the ungraded weight, the 1 the blind line names, which is
-/// twice the blind cell's.
+/// twice the blind cell's. That weight is read from the record REASON
+/// writes, not written into the test as a literal.
 ///
 /// Mutations: `SelfModel::is_blind_in` returns false -- the MRDN thesis reads
 /// no blind spot; `synthesise` keys the detector's blind spot by its evidence
@@ -1204,8 +1205,24 @@ fn a_component_graded_in_one_sector_is_blind_in_another_on_the_committed_univers
         twin.detector_factor, None,
         "premise: no factor caps the twin, so REASON weighs it at the ungraded weight"
     );
-    // REASON leaves an origin it holds no factor for at full weight.
-    let twin_weight = 1.0;
+    // The twin's applied weight, read from the record rather than assumed:
+    // REASON names every graded origin's applied weight, and an origin it
+    // applied none to is weighed at the ungraded weight. A discount that
+    // reached cells nobody called blind would put the twin on that list.
+    let applied = "; self-model weighed graded evidence of ";
+    let twin_weight = match twin.detail.find(applied) {
+        Some(at) => {
+            let listed = &twin.detail[at + applied.len()..];
+            let listed = listed.split(';').next().unwrap_or(listed);
+            let entry = format!("{} at ", twin.worked_detector);
+            listed
+                .split(", ")
+                .find_map(|item| item.strip_prefix(entry.as_str()))
+                .map(|n| n.parse::<f64>().expect("an applied weight"))
+                .unwrap_or(qip_learning_engine::self_model::UNGRADED_WEIGHT)
+        }
+        None => qip_learning_engine::self_model::UNGRADED_WEIGHT,
+    };
     assert!(
         approx_eq(twin_weight, 2.0 * detector_weighed, 1e-9),
         "the graded twin ({twin_weight}) does not weigh twice the blind cell \
