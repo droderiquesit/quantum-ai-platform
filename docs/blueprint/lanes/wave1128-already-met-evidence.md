@@ -414,3 +414,44 @@ journal it leaves.
    `ToolAudit`.
 
 **Tests.** None run: the row is not met under this task's rule.
+
+## R12-EXPAND-6050 — NOT MET (vacuous on committed configuration)
+
+**Requirement.** "Run reproducible campaigns across historical, simulated,
+paper and shadow environments with provenance and lineage." Check: "The
+step's record is produced and its absence refused; mutating the step's check
+fails the test."
+
+**Rulings read.** None name this row.
+
+**What exists.** ADR 0142 and ADR 0482 code: `qip-expansion`'s
+`Environment::ORDER`, `disjoint_windows`, `run_fill_bias_campaign`'s two
+phases and Installation/Withdrawal records; the kernel's journalled
+`install_fill_bias`/`withdraw_fill_bias` seam and its `resume`; the deep
+brain's `ResearchLoop::carry_out` calling `run_fill_bias_campaign` and
+`node::research_pass` applying the result through `admit_fill_bias`. The
+register's notes record mutation-verified tests for each piece.
+
+**Why it is not met on a deployed path.** The campaign the deep brain runs
+consumes paper-fill residuals, and committed configuration produces none.
+`ResearchLoop::sweep_over` builds `residuals = fill_residuals(fills)`
+(`qip-deepbrain/src/research.rs`), which maps each `FillObservation`'s
+`trade_error_bps`; `carry_out` passes them to `run_fill_bias_campaign`, which
+returns `None` ("waiting") until it has the windows of fills it needs. The
+2026-11-28 probe (`docs/blueprint/plan-2026-11-28.md`) counted 0 proposals
+and 0 `OrderFilled` over 900 cycles of the committed default cycle, so on
+every deployed sweep the campaign waits, and no step's record is produced
+outside a test that seeds fills. The brief excludes a path whose committed
+input never yields the case.
+
+The register's remaining gap names two further items: the skeptic round
+(which the orchestrator's two readers supply) and that the correction is a
+constant per-venue bias. The requirement does not ask for a richer fill
+model, so the second is not a gap against its text.
+
+**What would close it.** The wave1128 default-cycle lane (decision 9, ADR
+0754): once the default cycle opens and fills paper positions, the deep
+brain's sweeps have residuals and the campaign runs on a deployed path; its
+existing tests would then need re-running against that path.
+
+**Tests.** None run: the row is not met.
