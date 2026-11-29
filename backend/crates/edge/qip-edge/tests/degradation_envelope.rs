@@ -27,12 +27,14 @@ fn features() -> FeatureEngine {
     FeatureEngine::new(MarketState::default(), Duration::from_secs(5))
 }
 
-/// A cell configuration that reads every input a cell can: the journal wire
-/// adds the ledger row and venue health the session row.
+/// A cell configuration that reads every input a cell can: the journal wire,
+/// armed with the spool heartbeat bound the node states, adds the ledger row
+/// and venue health the session row.
 fn full_config() -> CellConfig {
     CellConfig::new("london-1", "europe-west2")
         .with_venue(VenueId::new("XLON"))
-        .with_journal_wire()
+        .with_journal_heartbeat(Duration::from_secs(2))
+        .expect("a positive heartbeat bound")
         .with_venue_health(HealthPolicy::default())
 }
 
@@ -42,7 +44,9 @@ fn full_config() -> CellConfig {
 /// reading. Kept apart from [`full_config`] because the stray-row test below
 /// offers custody as the row a cell does not read.
 fn every_input_config() -> CellConfig {
-    full_config().with_custody_statements()
+    full_config()
+        .with_custody_statements(Duration::from_secs(300))
+        .expect("a positive statement period")
 }
 
 /// The capabilities that are never a cell's input, by the module's own
@@ -138,8 +142,11 @@ fn every_input_a_cell_reads_has_a_row_with_a_freshness_bound_and_a_multiplier() 
             Capability::Ingestion => FreshnessBound::PerBook(config.max_staleness),
             Capability::Feed => FreshnessBound::Age(config.max_staleness),
             Capability::Clock => FreshnessBound::Lead(config.max_clock_skew),
-            Capability::Ledger => FreshnessBound::SpoolReading,
-            Capability::Custody => FreshnessBound::StatementReading,
+            Capability::Ledger => FreshnessBound::SpoolHeartbeat(Duration::from_secs(2)),
+            Capability::Custody => FreshnessBound::StatementPeriods {
+                stale_after: Duration::from_secs(2 * 300),
+                unavailable_after: Duration::from_secs(4 * 300),
+            },
             Capability::VenueSession => FreshnessBound::Quarantine(quarantine),
             other => panic!("{} has a row and is never a cell's input", other.as_str()),
         };
@@ -836,10 +843,10 @@ fn the_rows_derived_from_a_configuration_cover_its_dependencies_under_every_comb
                 let mut config =
                     CellConfig::new("london-1", "europe-west2").with_venue(VenueId::new("XLON"));
                 if journal {
-                    config = config.with_journal_wire();
+                    config = config.with_journal_heartbeat(Duration::from_secs(2))?;
                 }
                 config = match custody {
-                    "statements" => config.with_custody_statements(),
+                    "statements" => config.with_custody_statements(Duration::from_secs(300))?,
                     "watch" => config.with_custody_watch(Duration::from_secs(300))?,
                     _ => config,
                 };
@@ -1009,8 +1016,9 @@ fn a_hand_built_slot_table_with_a_missing_stray_misplaced_unbounded_or_widening_
 /// R12-RES-8026: a cell whose node states the spool heartbeat bound
 /// (`CellConfig::with_journal_heartbeat`, which the node's committed
 /// configuration arms with `HEARTBEAT_BOUND`) states that bound in its ledger
-/// row, as a duration; the same cell armed with the bare wire states only
-/// that the node judges the spool. A zero bound is refused at configuration.
+/// row, as a duration; the same cell armed with the bare wire derives a row
+/// with no duration, and `Cell::new` refuses it naming the ledger. A zero
+/// bound is refused at configuration.
 /// The failure this prevents: the ledger row was `SpoolReading` with no
 /// duration on the node's own configuration, though the node judges the
 /// heartbeat against a stated two seconds — the defect custody had.
@@ -1021,13 +1029,21 @@ fn a_hand_built_slot_table_with_a_missing_stray_misplaced_unbounded_or_widening_
 fn a_cell_told_the_spool_heartbeat_bound_states_it_as_its_ledger_rows_duration() -> Result<()> {
     let bound = Duration::from_secs(3);
     let base = CellConfig::new("london-1", "europe-west2").with_venue(VenueId::new("XLON"));
-    let bare = Cell::new(base.clone().with_journal_wire(), features())?;
+    let bare = base.clone().with_journal_wire();
     assert_eq!(
-        bare.degradation_envelope()
-            .row(Capability::Ledger)
+        DegradationEnvelope::rows_for(&bare)
+            .get(&Capability::Ledger)
             .map(|row| row.bound),
         Some(FreshnessBound::SpoolReading),
         "premise: the bare wire states no bound of its own"
+    );
+    let refused = Cell::new(bare, features())
+        .err()
+        .map(|error| error.message().to_string())
+        .unwrap_or_default();
+    assert!(
+        refused.contains("row for ledger states no freshness bound"),
+        "a cell on the bare wire assembled: {refused:?}"
     );
     let told = Cell::new(base.clone().with_journal_heartbeat(bound)?, features())?;
     let row = told
@@ -1083,4 +1099,50 @@ fn a_custody_row_reading_unavailable_no_later_than_stale_is_refused() -> Result<
         );
     }
     Ok(())
+}
+
+/// R12-RES-8026 under decision 26, criterion 3: a row that states no
+/// duration is refused by `DegradationEnvelope::new`, naming the input, so a
+/// wiring that drifts back to the bare journal wire or to a custody reading
+/// with no period stops at assembly rather than declaring an input's age
+/// undecided. Driven with hand-built rows, since no committed configuration
+/// builds one. No input is legitimately without a bound: the node states the
+/// spool heartbeat and the custody period, and every other row's bound is a
+/// stated duration. Premise: the table with stated bounds is admitted.
+///
+/// Mutation: delete the "states no freshness bound" refusal in
+/// `DegradationEnvelope::new` (so `duration()` of `None` passes); both cases
+/// are admitted and this fails.
+#[test]
+fn a_row_that_states_no_duration_is_refused_naming_its_input() {
+    let config = every_input_config();
+    let required = DegradationEnvelope::dependencies_of(&config);
+    assert!(
+        DegradationEnvelope::new(&required, DegradationEnvelope::rows_for(&config)).is_ok(),
+        "premise: the table with stated bounds is admitted"
+    );
+    for (capability, bound) in [
+        (Capability::Ledger, FreshnessBound::SpoolReading),
+        (Capability::Custody, FreshnessBound::StatementReading),
+    ] {
+        assert_eq!(
+            bound.duration(),
+            None,
+            "premise: the bound states no duration"
+        );
+        let mut rows = DegradationEnvelope::rows_for(&config);
+        rows.get_mut(&capability).expect("the row exists").bound = bound;
+        let error = DegradationEnvelope::new(&required, rows).expect_err(&format!(
+            "a {} row with no duration was admitted",
+            capability.as_str()
+        ));
+        assert!(
+            error.message().contains(&format!(
+                "row for {} states no freshness bound",
+                capability.as_str()
+            )),
+            "{}",
+            error.message()
+        );
+    }
 }

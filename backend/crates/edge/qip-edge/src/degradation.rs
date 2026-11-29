@@ -263,7 +263,10 @@ impl DegradationEnvelope {
             );
         }
         if config.custody_statements {
-            let bound = match config.custody_statement_period {
+            let bound = match config
+                .custody_statement_period
+                .or(config.custody_reading_period)
+            {
                 Some(period) => FreshnessBound::StatementPeriods {
                     stale_after: Duration::from_nanos(
                         period
@@ -451,9 +454,24 @@ impl DegradationEnvelope {
                     capability.as_str()
                 )));
             }
-            if let Some(duration) = row.bound.duration()
-                && duration <= Duration::ZERO
-            {
+            // A row that states no duration declares when its input stops
+            // being trusted only by deferring to a judgement written down
+            // nowhere the table can show, and a reader cannot check the cell
+            // against it (R12-RES-8026, decision 26 of 2026-11-29). No
+            // committed configuration builds one: the node states the spool
+            // heartbeat and the custody period. Refused rather than admitted,
+            // so a wiring that drifts back to a bare wire stops here.
+            let Some(duration) = row.bound.duration() else {
+                return Err(Error::invalid(format!(
+                    "the degradation row for {} states no freshness bound ({:?}); state the \
+                     duration the node judges it by (CellConfig::with_journal_heartbeat, \
+                     with_custody_statements or with_custody_watch) rather than leaving its age \
+                     undecided",
+                    capability.as_str(),
+                    row.bound
+                )));
+            };
+            if duration <= Duration::ZERO {
                 return Err(Error::invalid(format!(
                     "the degradation row for {} has a freshness bound of {} ms, under which the \
                      input is never fresh; state a positive bound",

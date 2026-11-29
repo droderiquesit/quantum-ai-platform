@@ -94,6 +94,56 @@ use risk::CellRiskLimits;
 use std::sync::Arc;
 use telemetry::MeshSeries;
 
+/// The cell configuration this node runs, from what its own configuration
+/// names: the cell and region, the venues, and the venues' stated quote
+/// limits, with every wire the node arms (R12-RES-8026).
+///
+/// Here rather than in `main.rs` so the configuration a test drives is the
+/// one the binary assembles, not a replica of it. A replica let a change
+/// that dropped the spool heartbeat bound from the binary pass every test
+/// that checked the bound. `main.rs::cell_configuration` adds only what
+/// comes from the process environment, the build identity, and prints the
+/// digest.
+pub fn cell_configuration(
+    cell_id: &str,
+    region: &str,
+    venues: &[qip_contracts::venue::VenueId],
+    quote_limits: &quote_limits::VenueQuoteLimits,
+) -> Result<CellConfig> {
+    let mut cell_config = CellConfig::new(cell_id, region);
+    for venue in venues {
+        cell_config = cell_config.with_venue(venue.clone());
+    }
+    // EXEC-004. Until this line every node ran one default budget on every
+    // venue, so a venue's own rate and ratio were found out when the venue
+    // enforced them. Stated limits refuse before the gateway is called; a
+    // venue with none keeps the fallback ceiling, and that is said by name
+    // rather than left to be assumed.
+    let cell_config = quote_limits.apply(cell_config);
+    // W0.9 and ADR 0100 §6: the journal drops what the relay has taken, so
+    // memory holds what has not shipped rather than everything since start,
+    // and the cell reads the journal-pressure wire the decision loop feeds
+    // every turn. A wired cell nobody feeds stays halted, which is why the
+    // wire is armed here and nowhere a spool is not.
+    let cell_config = cell_config
+        .with_journal_trimmed_on_ship()
+        // The heartbeat bound the gauge judges the spool by, so the
+        // envelope's ledger row states the same bound (R12-RES-8026).
+        .with_journal_heartbeat(event_fabric::pressure::HEARTBEAT_BOUND)?
+        // R12-RISK-5044: a stated edge must clear fixed cost, sweep slippage
+        // and this margin before an order exists. Armed here because an
+        // unarmed gate is one nobody runs.
+        .with_net_edge_margin_bp(qip_edge::cell::NET_EDGE_MARGIN_BP)?
+        // ADR 0693: a directional signal that states no edge is refused, so
+        // the gate above judges every entry rather than waving through the
+        // ones nobody priced. Restrictive; no committed strategy declares an
+        // edge yet, so until one does this node enters nothing.
+        .with_edgeless_signals_refused();
+    // ADR 0242, R12-RES-7099: the cell keeps the custody watch, fed by the
+    // statement the simulated venue makes each pass.
+    pass::arm_custody_watch(cell_config)
+}
+
 /// Everything in this node that records a metric, and the one registry all
 /// of it records into.
 ///

@@ -803,7 +803,8 @@ fn the_halted_gauge_reports_the_journal_source() -> Result<()> {
     let metrics = Arc::new(Metrics::new("qip-edge-node"));
     let config = CellConfig::new(CELL, REGION)
         .with_venue(venue())
-        .with_journal_wire();
+        .with_journal_heartbeat(Duration::from_secs(2))
+        .expect("a positive heartbeat bound");
     let features = FeatureEngine::new(MarketState::default(), Duration::from_secs(5));
     let mut cell = Cell::new(config, features)?.with_metrics(Arc::clone(&metrics));
     cell.track(book()?);
@@ -1846,8 +1847,10 @@ fn the_inputs_a_cell_declares_an_envelope_for_are_the_inputs_its_narrowing_reads
     use qip_edge::degradation::DegradationEnvelope;
     let wired = CellConfig::new(CELL, REGION)
         .with_venue(venue())
-        .with_journal_wire()
-        .with_custody_statements()
+        .with_journal_heartbeat(Duration::from_secs(2))
+        .expect("a positive heartbeat bound")
+        .with_custody_statements(Duration::from_secs(300))
+        .expect("a positive statement period")
         .with_venue_health(qip_routing::health::HealthPolicy::default());
     let bare = CellConfig::new(CELL, REGION).with_venue(venue());
     for (arm, config) in [("wired", wired), ("bare", bare)] {

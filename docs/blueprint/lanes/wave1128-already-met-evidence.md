@@ -789,6 +789,60 @@ execution-node template, because no committed environment enables a node,
 will grade this NOT MET; the same reading applies to the cell half of
 R12-CAPITAL-1100 above.
 
+## R12-RES-8026 — fifth round, 2026-11-29 (the binary's own configuration; no row without a bound)
+
+1. **The test drives the configuration the binary assembles.** The part of
+   `main.rs::cell_configuration` that does not read the process
+   environment moved into `qip_edge_node::cell_configuration(cell_id, region,
+   venues, quote_limits)`: venues, quote limits, journal trimmed on ship,
+   `with_journal_heartbeat(HEARTBEAT_BOUND)`, the net-edge margin, edgeless
+   signals refused, and the custody watch. `main.rs` calls it, then adds the
+   build identity read from its environment file and prints the digest. The
+   node test `the_cell_a_node_assembles_carries_an_envelope_row_for_every_input_it_reads`
+   now builds its configuration by calling that function, not a replica.
+2. **`DegradationEnvelope::new` refuses a row that states no duration**,
+   naming the input ("the degradation row for ledger states no freshness
+   bound"). No input is legitimately without a bound, so nothing is kept:
+   the node states the spool heartbeat and the custody period, and every
+   other row's bound is a stated duration. The two duration-less forms
+   (`SpoolReading`, `StatementReading`) now arise only from the bare
+   `with_journal_wire()` or from a handed-in custody reading with no period.
+   - `CellConfig::with_custody_statements` now takes the statement period
+     (`custody_reading_period`; it arms no watch), so the handed-in custody
+     mode states `StatementPeriods` as the watch does.
+   - Production code never armed the bare wire, since the node uses the
+     heartbeat. The test cells that did (qip-edge `journal_pressure.rs`,
+     `telemetry.rs`, `degradation_envelope.rs`; qip-edge-node
+     `decision_loop.rs`, `reasoning_outage_loop.rs`, `replay.rs`) now arm
+     `with_journal_heartbeat` and `with_custody_statements(period)`. No
+     assertion changed.
+   - New test `a_row_that_states_no_duration_is_refused_naming_its_input`
+     drives hand-built `SpoolReading` and `StatementReading` rows and
+     requires each to be refused naming the input.
+   - The heartbeat test's bare-wire premise now asserts that `rows_for`
+     derives `SpoolReading` and that `Cell::new` refuses it.
+
+```
+cargo +1.94.1 test -p qip-edge --no-fail-fast --test degradation_envelope --test telemetry --test journal_pressure
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+cargo +1.94.1 test -p qip-edge-node --no-fail-fast --test decision_loop --test degradation_envelope --test reasoning_outage_loop --test replay
+test result: ok. 25 passed; 0 failed; …   (decision_loop)
+test result: ok. 2 passed; 0 failed; …    (degradation_envelope)
+test result: ok. 3 passed; 0 failed; …    (reasoning_outage_loop)
+test result: ok. 8 passed; 0 failed; …    (replay)
+```
+
+Mutations (each restored, `cmp` success):
+
+| # | Change | Result |
+|---|---|---|
+| N1 | `qip_edge_node::cell_configuration`: `.with_journal_heartbeat(…)?` reverted to `.with_journal_wire()` | **fired**: `qip-edge-node/tests/degradation_envelope.rs:66:37` and `:120:5`; `0 passed; 2 failed` (the assembled node is refused for a ledger row with no bound) |
+| N2 | `new`: the no-duration refusal disabled (`duration().or(Some(1 s))`) | **fired**: `qip-edge/tests/degradation_envelope.rs:1044:5` (the bare wire assembled) and `:1135:63` (hand-built rows admitted) |
+| H1 | `HEARTBEAT_BOUND = 3 s` (rerun through the lib path) | **fired** `qip-edge-node/tests/degradation_envelope.rs:101:9` |
+| C1 | `rows_for` ignores `custody_reading_period` | **fired** `qip-edge/tests/degradation_envelope.rs:238:5`, `:1120:5` and a third test |
+
 ## R12-RES-8026 — fourth round, 2026-11-29 (the ledger bound; two multiplier cases)
 
 `origin/main` was merged first (`ab70a71`). Decision 26 is now on `main`.

@@ -724,6 +724,12 @@ pub struct CellConfig {
     /// [`Self::with_custody_watch`], which also arms
     /// [`Self::custody_statements`].
     pub custody_statement_period: Option<Duration>,
+    /// How often the venue states custody when the node judges the
+    /// statements and hands the cell the reading
+    /// ([`Self::with_custody_statements`]). Held so the degradation
+    /// envelope's custody row states the periods the node ages custody by
+    /// (R12-RES-8026); it arms no watch.
+    pub custody_reading_period: Option<Duration>,
     /// This build's own identity (ADR 0155 section 14), or `None` on a cell
     /// built without the wire. Armed only by [`Self::with_build_identity`];
     /// a cell with no identity has no deployment halt to report.
@@ -844,6 +850,7 @@ impl CellConfig {
             journal_heartbeat_bound: None,
             custody_statements: false,
             custody_statement_period: None,
+            custody_reading_period: None,
             build_identity: None,
             product_classes: BTreeMap::new(),
             authority_bounds_required: false,
@@ -992,11 +999,24 @@ impl CellConfig {
     }
 
     /// Arm the custody reading (ADR 0242): the node derives custody's
-    /// freshness from the venue's custody statements and hands it to the
-    /// cell, which records the row and sizes by it.
-    pub fn with_custody_statements(mut self) -> Self {
+    /// freshness from the venue's custody statements, which the venue makes
+    /// every `period`, and hands it to the cell, which records the row and
+    /// sizes by it. The period is stated so the degradation envelope's
+    /// custody row names the bound the node ages custody by (stale past
+    /// [`crate::custody::STALE_AFTER_PERIODS`] periods, unavailable past
+    /// [`crate::custody::UNAVAILABLE_AFTER_PERIODS`]); a reading with no stated
+    /// period is a row with no bound, which the envelope refuses
+    /// (R12-RES-8026). Refused unless `period` is positive.
+    pub fn with_custody_statements(mut self, period: Duration) -> Result<Self> {
+        if period <= Duration::ZERO {
+            return Err(Error::invalid(
+                "a custody statement period must be positive; state how often the venue states \
+                 custody",
+            ));
+        }
         self.custody_statements = true;
-        self
+        self.custody_reading_period = Some(period);
+        Ok(self)
     }
 
     /// Arm the custody reading and let the cell keep the watch (ADR 0242):

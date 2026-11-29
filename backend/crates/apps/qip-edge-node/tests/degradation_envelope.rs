@@ -7,11 +7,10 @@
 //! `qip-edge`'s own tests, and nothing showed the cell the binary assembles
 //! is one. `qip_edge_node::assemble_with_risk` adds inputs of its own — it
 //! arms venue health, which adds the venue-session row — so a cell built in
-//! `qip-edge`'s tests is not the cell a node runs. `main.rs`'s
-//! `cell_configuration` arms the journal wire and the custody watch before it
-//! calls the assembly; it is a binary function no test can call, so this file
-//! arms the same two the same way (`with_journal_heartbeat(HEARTBEAT_BOUND)`,
-//! `pass::arm_custody_watch`) and asserts the outcome on the assembled cell.
+//! `qip-edge`'s tests is not the cell a node runs. The configuration the
+//! binary hands the assembly is `qip_edge_node::cell_configuration`, which
+//! `main.rs` calls and this file calls too, so the cell asserted on here is
+//! the cell the binary builds.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)] // integration tests may unwrap: a panic is the failure report
 
 use qip_contracts::degradation::Capability;
@@ -27,15 +26,19 @@ use qip_routing::health::HealthPolicy;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-/// The configuration `main.rs::cell_configuration` hands the assembly, in the
-/// parts that decide which inputs the cell reads: its venue, the journal
-/// wire, and the custody watch.
+/// The configuration the binary runs: `qip_edge_node::cell_configuration`,
+/// the function `main.rs::cell_configuration` calls, for one venue with no
+/// stated quote limits. Not a replica: until 2026-11-29 this built a copy of
+/// the binary's chain, so reverting the binary's heartbeat bound to the bare
+/// wire passed this file.
 fn node_config() -> CellConfig {
-    let config = CellConfig::new("london-1", "europe-west2")
-        .with_venue(VenueId::new("XLON"))
-        .with_journal_heartbeat(qip_edge_node::event_fabric::pressure::HEARTBEAT_BOUND)
-        .expect("the heartbeat bound is positive");
-    qip_edge_node::pass::arm_custody_watch(config).expect("the pass interval is positive")
+    qip_edge_node::cell_configuration(
+        "london-1",
+        "europe-west2",
+        &[VenueId::new("XLON")],
+        &qip_edge_node::quote_limits::VenueQuoteLimits::default(),
+    )
+    .expect("the node's configuration assembles")
 }
 
 fn assembled(config: CellConfig) -> qip_core::Result<NodeAssembly> {
