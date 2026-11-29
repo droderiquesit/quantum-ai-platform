@@ -3004,9 +3004,28 @@ fn the_binary_reads_the_quote_limits_variable_and_applies_it_to_the_cell_it_asse
         source.contains("std::env::var(QUOTE_LIMITS_VARIABLE)"),
         "main.rs does not read {QUOTE_LIMITS_VARIABLE}"
     );
+    // What was read reaches the cell configuration: `main.rs` hands it to
+    // `qip_edge_node::cell_configuration` (moved out of the binary on
+    // 2026-11-29), and that function applies it — asserted on its output
+    // rather than on the spelling of the call it makes.
     assert!(
-        source.contains("config.quote_limits.apply(cell_config)"),
-        "main.rs reads the venue limits and never applies them to the cell configuration"
+        source.contains("&config.quote_limits"),
+        "main.rs reads the venue limits and never hands them to the cell configuration"
+    );
+    let limits = VenueQuoteLimits::read(Some(STATED_LIMITS), &[venue()])
+        .unwrap_or_else(|error| panic!("the stated limits read: {error}"));
+    let applied = limits
+        .apply(CellConfig::new(CELL, REGION).with_venue(venue()))
+        .venue_quote_limits;
+    assert!(
+        !applied.is_empty(),
+        "premise: the declaration states a limit"
+    );
+    let built = qip_edge_node::cell_configuration(CELL, REGION, &[venue()], &limits)
+        .unwrap_or_else(|error| panic!("the node's configuration assembles: {error}"));
+    assert_eq!(
+        built.venue_quote_limits, applied,
+        "cell_configuration does not apply the venue limits it is handed"
     );
 }
 
