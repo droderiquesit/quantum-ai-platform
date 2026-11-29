@@ -376,3 +376,41 @@ assembles and paper-trades one over a fixture universe.
    production hit).
 
 **Tests.** None run: the row is not met.
+
+## R12-COVERAGE-7186 — NOT MET (the composite runs only through qip-cli)
+
+**Requirement.** "A Causal Agency & Intervention Engine maps goals to
+controllable causal levers, generates multiple action/no-action plans,
+simulates them against competing world models and executes only through typed
+authorized tools." Check: "Every constituent obligation … is COMPLETE and an
+acceptance suite proves the composite."
+
+**Rulings read.** 2026-10-31 REGRADE_TEXT: the competing world models are the
+structural models a request declares; the federation clause is dropped; the
+row stays PARTIAL "only until an acceptance suite proves the composite over
+the `qip agency` path".
+
+**What exists.** The suite the ruling asked for has landed:
+`backend/crates/tests/qip-acceptance/tests/agency_composite.rs`, which drives
+`qip_cli::agency::shadow` → `qip_agency::engine` and reads the hash-chained
+journal it leaves.
+
+**Why it is not met here.**
+
+1. *A deployed path* — the composite runs only through `qip-cli`
+   (`qip_cli::agency::shadow`, `run_governed_with` in `qip-cli/src/agency.rs`).
+   No composition root among `qip-api`, `qip-fastbrain`, `qip-deepbrain`,
+   `qip-edge-node`, `qip-fabricd`, `qip-ledgerd` or `qip-web` calls
+   `engine::run` or `run_governed*`: the deep brain's door "runs the guard,
+   not `engine::run`" (`qip-deepbrain/src/ambient_agency.rs:52`), by ADR 0145
+   decisions 4 and 5. This task's brief says a path only `qip-cli` reaches
+   does not count. (The audit-5 bar, part 2, counts an operator-run `qip-cli`
+   command; that is the reading the ruling used, and the orchestrator may
+   grade on it instead. Under it, the suite would still need to be run and
+   mutation-verified; it was not run here.)
+2. *Every constituent obligation COMPLETE* — R12-AGENCY-1025, the "executes
+   only through authorized tools … refused and audited" constituent, is not
+   met (section above): a refused draft on the deployed door leaves no
+   `ToolAudit`.
+
+**Tests.** None run: the row is not met under this task's rule.
