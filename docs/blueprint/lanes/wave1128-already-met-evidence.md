@@ -146,3 +146,47 @@ Every restore printed `cmp` success.
 "× acquisition cost" is read as `(1 − cost)` by ADR 0712 decision 9; the
 uncertainty factor is the gap's severity, equal across options, which the
 same decision names as a limit of this rank.
+
+## R12-ASSET-4067 — NOT MET (vacuous on committed configuration)
+
+**Requirement.** "For every position the Asset Brain maintains valuation
+confidence, investment horizon and expected liquidity." Check: "A position's
+record carries all three; stale valuation confidence refuses sizing."
+
+**Rulings read.** None name this row (`grep R12-ASSET-4067
+docs/blueprint/owner-decisions-*.md` prints nothing).
+
+**What the code does.** The code path exists and is wired:
+`Platform::position_holding` (`qip-kernel/src/platform.rs`) joins
+`sizing_confidence`, the journalled horizon (`PositionHorizonRecorded`,
+resumed at assembly by `resume_position_horizons`) and the liquidity ladder;
+the LEARN stage computes it for every held object and names each refusal as a
+problem; and the register's "no default-path surface" gap is closed in code
+since it was written: `qip-api` serves `GET /portfolio/holdings`
+(`routes.rs`, `portfolio_holdings` over `Platform::position_holdings`).
+`sizing_confidence` refuses a stale illiquid mark ("…is not fit to size
+against…").
+
+**Why it is not met on a deployed path.** Both clauses are vacuous under
+committed configuration, which the brief excludes:
+
+1. *A position's record carries all three* — no position exists to carry
+   one. `docs/blueprint/plan-2026-11-28.md` records the 900-cycle probe on the
+   committed universe: 0 proposals, because REASON rejects every thesis below
+   its 0.5 bar. LEARN's loop over `self.capital.positions` and the API's
+   holdings route both iterate an empty book.
+2. *Stale valuation confidence refuses sizing* — the refusal reads
+   `illiquid_marks`, which assembly fills from `private_holdings_of(&universe,
+   now)`. The committed `data/datasets/universe.json` holds six objects, all
+   `instrument_type: common_stock`, none private, so `illiquid_marks` is empty
+   and `sizing_confidence` returns at `let Some(mark) = … else { return
+   Ok(counterfactual) }` before the stale check. The refusal cannot fire.
+
+**What would close it.** The wave1128 default-cycle lane (decision 9, ADR
+0754) making the default cycle open a paper position closes clause 1's
+vacuity. Clause 2 also needs a committed universe or configuration that holds
+a privately-marked instrument, which no record states; that is not
+something this lane may invent.
+
+**Tests.** None run for this row: it is not met, and the task says to move
+on rather than prove a vacuous path.
