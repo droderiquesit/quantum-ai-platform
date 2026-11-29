@@ -839,9 +839,21 @@ custody multipliers. The slot rows are declarations, and the accessor test
 proves that they match the cell's behaviour.
 
 ```
-cargo +1.94.1 test -p qip-edge --no-fail-fast --test degradation_envelope
-test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+cargo +1.94.1 test -p qip-edge --no-fail-fast --test degradation_envelope   # on f1c6262
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+cargo +1.94.1 test -p qip-edge --no-fail-fast         # 47 result lines, 526 passed, 0 failed
+cargo +1.94.1 test -p qip-edge-node --no-fail-fast    # 59 result lines, 379 passed, 0 failed
+cargo +1.94.1 test -p qip-api --no-fail-fast          # 23 result lines, 295 passed, 0 failed
+cargo +1.94.1 test -p qip-cli --no-fail-fast          # 22 result lines, 120 passed, 0 failed
+cargo +1.94.1 test -p qip-acceptance --no-fail-fast   # 260 result lines, 1784 passed, 0 failed
+cargo +1.94.1 clippy -p qip-edge -p qip-edge-node -p qip-api -p qip-cli -p qip-acceptance --all-targets -- -D warnings
+    # first run on 30b6ff8: exit 101, "error: unused import: `qip_contracts::policy::PolicyItem`";
+    # fixed in f1c6262; re-run: exit 0
+cargo +1.94.1 fmt --all --check                       # no diff
 ```
+
+The five whole-crate runs ran on 30b6ff8, whose only difference from f1c6262 is
+that unused import in a test file.
 
 Mutations (`qip-edge --test degradation_envelope`; each restored, `cmp` success):
 
