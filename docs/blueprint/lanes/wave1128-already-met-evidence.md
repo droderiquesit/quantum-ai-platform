@@ -620,8 +620,10 @@ beside them — `feed`, `venue_session` and `clock` …").
    input the cell does not read, a non-positive bound, and a multiplier
    outside `0 <= unavailable <= stale <= 1`. `Cell::new` calls
    `DegradationEnvelope::for_cell(&config)?` (`cell.rs:2047`), and
-   `qip-edge-node/src/main.rs` constructs its cell on every start, whatever
-   the feed, so the refusal stops the deployed binary's assembly.
+   `qip-edge-node/src/main.rs::assembled`, which `run` goes through on every
+   start whatever the feed, calls `qip_edge_node::assemble_with_risk`
+   (`lib.rs`), which calls `Cell::new`; so the refusal stops the deployed
+   binary's assembly.
 
 **Tests run.**
 
