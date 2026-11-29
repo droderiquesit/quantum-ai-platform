@@ -318,3 +318,55 @@ Some(Decimal(107)) / right: Some(Decimal(105))".
 
 Test results: `test result: ok. 30 passed; 0 failed` (qip-twin `twin`);
 qip-simulation-engine all binaries `ok`, 0 failed.
+
+## R12-COMMERCE-5090 (dev commerce plan figures): STOPPED, not on the branch's tree
+
+Drafted, and saved as `docs/blueprint/lanes/wave1129-batch1-commerce-5090.patch`
+rather than applied, because it leaves five committed-plan tests failing:
+- the decided figures in `data/breadth/dev-commerce-paper.json` (returns
+  rate 0.25, cost_per_unit 1, recovery_rate 0.95; storage_days 2 at 0.01 per
+  unit per day; fees.per_unit 0.01);
+- the re-pinned mount hash in `infrastructure/gitops/envs/dev/deepbrain.yaml`,
+  `8395d55079b248df` to `4a4a9e81d7818d66`, computed as gitops.rs's
+  `per_file_config_prefix` does (the old prefix recomputed from the old file
+  matched, which confirms the scheme);
+- `the_committed_dev_plan_takes_a_buyer_return_into_the_ledger` in
+  `qip-deepbrain/tests/commerce.rs`, which passed on the new plan;
+- updated attribute strings in
+  `every_unit_received_under_the_committed_plan_tracks_the_plans_marketplace_fee_storage_and_return_rate`.
+
+Why it stopped: five existing committed-plan tests compute their expected
+figures by hand on the premise that the plan's storage, per-unit fee and
+return rate are zero, and each asserts that premise
+(`assert_hand_terms`; the realised-cycles test's `returns.rate == 0`; the
+venue test's `fees.per_unit.is_zero()`; the twelve-attribute test's
+fee/returns strings and its "takes no return" arm; the tracked-attributes
+test's returned unit). With the decided figures they fail:
+"left: Decimal(0.25) / right: Decimal(0)" (commerce.rs:1990),
+"left: Decimal(0.01) / right: Decimal(0)" (commerce.rs:1626),
+"premise: the committed plan charges an ad valorem fee and no fixed one"
+(commerce.rs:1089), "left: "return rate 0.25; returned under
+sale-sku-headphones-2-1 as open_box"" (commerce.rs:962), and
+"left: "0.05 ad valorem, 0.01 per unit"" (commerce.rs:1403). Re-deriving
+their arithmetic to include storage, the per-unit fee and returns (from
+`qip-financial/src/physical.rs` cost and the resale router) was not
+finished. No owner decision is needed; the work is re-deriving those five
+tests, then mutation-verifying the new return test (planned mutation: the
+committed `returns.rate` back to "0").
+
+## R12-TICK-2057 (tick-lake codec default): STOPPED, not built
+
+Nothing committed. What the decision needs, read from the tree:
+- `SegmentCodec`'s serde `Default` must stay `Identity`, because
+  `SegmentRecord` skips serialising an identity codec and an older record
+  with no codec field must keep reading as identity. The zstd:1 default has
+  to be a separate constructor used by `Lake::new` and by `parse("")`, with
+  `identity` and `none` staying explicit.
+- `QIP_TICK_LAKE_CODEC=zstd:1` has no line yet in
+  `infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl`.
+- The same change must commit bytes per partition-day under both codecs,
+  drain time and spool pressure, and Amendment 1 is void if pressure rises.
+  No harness in the tree measures drain time or spool pressure; one has to
+  be written (for example over `LakeSink::deliver` with the simulated
+  dataset) before the default may flip.
+Stopped for budget, not for a missing decision.
