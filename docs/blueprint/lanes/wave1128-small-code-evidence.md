@@ -327,3 +327,26 @@ Its gap records it blocked on R12-CAPITAL-3020's kernel feed (BookView and RiskV
 Upstreams) and on a desk facility for commitments and capital calls. No `Platform::private_stage`
 exists. A Private Markets agent in the production organisation is new agent work beyond
 this lane.
+
+## Gates for rows 3, 4, 5 and 7 (tree at `7bda3c1`)
+
+- `cargo fmt --all --check`: clean.
+- `cargo clippy -p qip-deepbrain -p qip-api -p qip-ledgerd -p qip-storage -p qip-risk -p qip-kernel --all-targets -- -D warnings`:
+  clean.
+- `cargo test --no-fail-fast`, every binary `test result: ok`, 0 failed:
+
+  | Crate | Passed | Binaries |
+  |---|---|---|
+  | `qip-risk` | 208 | 9 |
+  | `qip-storage` | 212 | 22 |
+  | `qip-ledgerd` | 80 | 10 |
+  | `qip-api` | 296 | 23 |
+  | `qip-deepbrain` | 497 | 32 |
+  | `qip-kernel` | 1438 | 93 |
+  | `qip-fastbrain` | 107 | 10 (`tests/tape.rs` included) |
+  | `qip-web` | 37 | 4 |
+  | `qip-cli` | 120 | 22 |
+  | `qip-acceptance` | 1782 | 259 |
+
+  The `qip-acceptance` run is on a tree with no `node_modules`.
+- `./scripts/check-secrets.sh` and `./scripts/check-dependencies.sh`: quoted in the commit.
