@@ -63,6 +63,12 @@ pub enum Exposure {
     Basis,
     /// Discontinuous (gap) loss of the worst named stress world.
     Gap,
+    /// Absolute book gamma, the figure `LimitKind::MaxBookGamma` reads
+    /// (ADR 0492): units held times the catalogue's per-unit gamma, summed.
+    Gamma,
+    /// Absolute book vega per volatility point as a fraction of equity, the
+    /// figure `LimitKind::MaxBookVega` reads (ADR 0492).
+    Vega,
 }
 
 impl Exposure {
@@ -71,6 +77,8 @@ impl Exposure {
         match self {
             Self::Basis => "basis",
             Self::Gap => "gap",
+            Self::Gamma => "gamma",
+            Self::Vega => "vega",
         }
     }
 }

@@ -15931,13 +15931,14 @@ impl Platform {
                 .get(qip_risk::shared_cause::CAUSAL_DRIVER_AXIS)
                 .cloned(),
             emerging: Vec::new(),
-            // The book's basis and gap, read from the same state, so the
-            // findings describe the book as the cycle left it.
+            // The book's basis, gap, gamma and vega, read from the same
+            // state, so the findings describe the book as the cycle left it.
             market_exposure: crate::hedge::market_exposure_findings(
                 &self.config.hedge_candidates,
                 &self.signed_position_notionals(&state),
                 self.stress.as_ref(),
                 self.capital.equity().to_f64(),
+                state.book_convexity(),
             ),
         }
         .with_emerging_since(self.last_risk_discovery.as_ref());

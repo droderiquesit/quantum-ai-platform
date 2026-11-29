@@ -540,8 +540,18 @@ fn correlations(
 /// stress report or no tail world there is no figure, and the finding says
 /// `unmeasured` rather than zero.
 ///
-/// **No bound.** No owner has stated one, so both findings are `unbounded`
-/// and decide nothing. This is a recorded finding, not a limit: a limit with
+/// **Gamma and vega.** The book's convexity as `RiskState::book_convexity`
+/// sums it — the same figure `LimitKind::MaxBookGamma` and
+/// `LimitKind::MaxBookVega` read — recorded every cycle whether or not a
+/// limits file names either limit, because no shipped one does and a Greek
+/// that reaches neither a gate nor the record is a Greek nobody watches.
+/// Gamma is absolute; vega is absolute per volatility point over equity, the
+/// limit's own unit. A held instrument the catalogue states no Greeks for
+/// makes both `unmeasured`, naming it: an unmeasured convexity is not a flat
+/// one.
+///
+/// **No bound.** No owner has stated one, so every finding is `unbounded`
+/// and decides nothing. This is a recorded finding, not a limit: a limit with
 /// no figure an owner chose is the `MaxExpectedShortfall` defect, and a bound
 /// invented here would be an invented figure.
 pub fn market_exposure_findings(
@@ -549,6 +559,7 @@ pub fn market_exposure_findings(
     positions: &BTreeMap<String, Decimal>,
     stress: Option<&StressReport>,
     equity: f64,
+    convexity: std::result::Result<qip_risk::limits::BookConvexity, String>,
 ) -> Vec<crate::cycle::ExposureFinding> {
     use qip_risk::market_exposure::{
         BasisPosition, Exposure, GapWorld, Verdict, assess, book_basis_exposure, book_gap_exposure,
@@ -631,7 +642,39 @@ pub fn market_exposure_findings(
             )
         }),
     );
-    vec![basis, gap]
+    let unmeasured = |greek: &str, instrument: &str| {
+        Err(Error::invalid(format!(
+            "book {greek} cannot be measured: the catalogue states no Greeks for {instrument}, \
+             and an unmeasured {greek} is not a flat one"
+        )))
+    };
+    let gamma = finding(
+        Exposure::Gamma,
+        match &convexity {
+            Ok(book) => Ok((
+                book.gamma.abs(),
+                format!("absolute book gamma from the catalogue's per-unit Greeks, signed {}", book.gamma),
+            )),
+            Err(instrument) => unmeasured("gamma", instrument),
+        },
+    );
+    let vega = finding(
+        Exposure::Vega,
+        match &convexity {
+            Ok(book) if equity > 0.0 => Ok((
+                book.vega.abs() / equity,
+                format!(
+                    "absolute book vega per volatility point, signed {}, over {equity} equity",
+                    book.vega
+                ),
+            )),
+            Ok(_) => Err(Error::invalid(format!(
+                "book vega is a fraction of equity, and the book holds {equity}"
+            ))),
+            Err(instrument) => unmeasured("vega", instrument),
+        },
+    );
+    vec![basis, gap, gamma, vega]
 }
 
 /// Every world in `stress` with the book's loss in it, as the search reads
@@ -1057,6 +1100,60 @@ mod tests {
     use super::*;
     use crate::tail::TailWorld;
     use qip_core::dec;
+
+    /// R12-RISK-4095: the gamma and vega rows carry the book's convexity in
+    /// the units the two convexity limits read — absolute gamma, absolute
+    /// vega over equity — and a book holding an instrument with no Greeks is
+    /// unmeasured, naming it, never zero.
+    ///
+    /// Mutations: drop `.abs()` from either figure (the signed short-gamma
+    /// figure is negative and `assess` refuses it, so the row reads
+    /// `unmeasured`); drop the division by equity (vega reads 1500, not 0.015).
+    #[test]
+    fn the_gamma_and_vega_rows_measure_the_books_convexity_and_refuse_an_unpriced_one() {
+        let row = |findings: &[crate::cycle::ExposureFinding], name: &str| {
+            findings
+                .iter()
+                .find(|found| found.exposure == name)
+                .cloned()
+                .unwrap_or_else(|| panic!("no {name} row"))
+        };
+        let positions = BTreeMap::new();
+        let measured = market_exposure_findings(
+            &[],
+            &positions,
+            None,
+            100_000.0,
+            Ok(qip_risk::limits::BookConvexity {
+                gamma: -42.0,
+                vega: -1_500.0,
+            }),
+        );
+        let gamma = row(&measured, "gamma");
+        assert_eq!(gamma.figure, Some(42.0), "{}", gamma.detail);
+        assert_eq!(gamma.verdict, "unbounded");
+        let vega = row(&measured, "vega");
+        assert_eq!(vega.figure, Some(0.015), "{}", vega.detail);
+        assert_eq!(vega.verdict, "unbounded");
+
+        let unpriced = market_exposure_findings(
+            &[],
+            &positions,
+            None,
+            100_000.0,
+            Err("OPT-NO-GREEKS".to_string()),
+        );
+        for name in ["gamma", "vega"] {
+            let found = row(&unpriced, name);
+            assert_eq!(found.figure, None, "{name}");
+            assert_eq!(found.verdict, "unmeasured", "{name}");
+            assert!(
+                found.detail.contains("for OPT-NO-GREEKS,"),
+                "{name}: {}",
+                found.detail
+            );
+        }
+    }
 
     fn at() -> Timestamp {
         Timestamp::from_secs(1_760_000_000)

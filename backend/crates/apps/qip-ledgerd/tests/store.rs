@@ -2075,3 +2075,83 @@ fn a_custody_break_queues_a_durable_halt_that_a_carrier_takes_and_an_agreeing_st
     assert_eq!(up.taken.lock().unwrap()[0].cell, "cell-a");
     assert!(reopened.pending_custody_halts().expect("outbox").is_empty());
 }
+
+/// R12-OBS-9162: a park inherited across a restart is aged from when the
+/// ledger parked it, not from when the restarted process first read it.
+///
+/// The age used to start at this process's first sight of the park, so every
+/// restart reset the reconciliation mismatch age towards zero — reporting a
+/// mismatch as younger than it was, in the direction an alarm must not err.
+/// The park's row now carries `parked_at`, stamped by the store's clock.
+///
+/// Mutations: stamp a new park with `parked_at: None` (the reopened store
+/// ages from first sight and reads about zero); age a recorded park from
+/// first sight instead of the row's time (the same).
+#[test]
+fn a_park_inherited_across_a_restart_is_aged_from_when_it_was_parked() {
+    const WAITED_SECS: i64 = 600;
+    let gauge = |metrics: &Metrics| -> f64 {
+        metrics
+            .snapshot()
+            .series
+            .iter()
+            .find(|s| s.name == names::LEDGER_MISMATCH_AGE_SECONDS)
+            .map(|s| match &s.value {
+                MetricValue::Gauge(v) => *v,
+                other => panic!("the mismatch age is not a gauge: {other:?}"),
+            })
+            .expect("the mismatch age gauge is recorded")
+    };
+    let start = Timestamp::from_secs(1_790_000_000);
+    let clock = Arc::new(ManualClock::new(start));
+    let open_at = |dir: &Path| -> (LedgerStore, Arc<Metrics>) {
+        let metrics = Arc::new(Metrics::new("qip-ledgerd"));
+        let shared: Arc<dyn Clock> = clock.clone();
+        let store = LedgerStore::open(
+            dir,
+            EngineConfig::new(shared),
+            LedgerTelemetry::new(metrics.clone()),
+        )
+        .expect("the store opens");
+        (store, metrics)
+    };
+    let dir = temp_dir("parked-at");
+    {
+        let (store, metrics) = open_at(&dir);
+        let mut journal = Journal::new("cell-a", 1);
+        let live = journal.outcome(fill("a-0", 10, "10", BookSide::Ask, false));
+        assert_eq!(
+            store.apply(&at(0, &live)).expect("apply"),
+            Disposition::Parked {
+                reason: ParkReason::LiveFill
+            },
+            "premise: the cell is parked"
+        );
+        assert_eq!(
+            store.parked().expect("parked")["cell-a"].parked_at,
+            Some(start),
+            "the park's row carries the instant it was parked"
+        );
+        assert!(
+            gauge(&metrics) < 1.0,
+            "premise: a park just made is not yet old: {}",
+            gauge(&metrics)
+        );
+    }
+
+    // The process is gone for ten minutes and a new one opens the ledger.
+    clock.advance(qip_core::Duration::from_secs(WAITED_SECS));
+    let (reopened, metrics) = open_at(&dir);
+    assert_eq!(
+        reopened.parked().expect("parked").len(),
+        1,
+        "premise: the park was inherited"
+    );
+    let age = gauge(&metrics);
+    assert!(
+        (age - WAITED_SECS as f64).abs() < 1.0,
+        "the inherited park reads {age}s old; it was parked {WAITED_SECS}s ago"
+    );
+    drop(reopened);
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -8,7 +8,10 @@
 //! so proved the kernel a second time. [`assemble`] is the platform half of
 //! that composition — the model provider, the brain registry and the trust
 //! root — moved here unchanged in behaviour, so `main` and the test run the
-//! same function. Everything that reads the environment, binds a port or
+//! same function. The central plane's configuration is built here too, from
+//! the horizon policy `main` read, so the policy envelope the node sizes and
+//! signs grants under is the one a test of [`assemble`] reads rather than one
+//! `main` built inline beside it. Everything that reads the environment, binds a port or
 //! opens storage stays in `main`; this takes resolved values.
 
 use crate::brains;
@@ -18,6 +21,7 @@ use qip_core::Context;
 use qip_core::deployment::Deployment;
 use qip_core::error::{Error, Result};
 use qip_financial::universe::Universe;
+use qip_kernel::central::{CentralConfig, HorizonPolicy};
 use qip_kernel::{Platform, PlatformConfig};
 use qip_observability::Telemetry;
 use qip_risk::limits::LimitSet;
@@ -34,6 +38,10 @@ pub struct Inputs {
     /// The operator's envelope key, when the deployment provides one.
     pub envelope_key: Option<String>,
     pub deployment: Deployment,
+    /// The §23.4 horizon policy the deployment states, already parsed, or
+    /// `None` where it states none. Overlaid by [`central_config`]; any
+    /// central plane the caller set on `config` is replaced.
+    pub central_horizons: Option<HorizonPolicy>,
 }
 
 /// What assembly produced.
@@ -43,8 +51,25 @@ pub struct Assembled {
     pub provenance: KeyProvenance,
 }
 
+/// The central plane's configuration the deep brain runs under: the kernel's
+/// defaults with the deployment's horizon policy overlaid.
+///
+/// Overlaid rather than stated in full because this node states no view on
+/// the whole-book budget or the drawdown schedule, and a configuration that
+/// had to restate every field to change one would drift from the default it
+/// copied.
+pub fn central_config(horizons: Option<HorizonPolicy>) -> CentralConfig {
+    CentralConfig {
+        horizons,
+        ..CentralConfig::default()
+    }
+}
+
 /// Build the platform as the deployed node does, and harden its trust root.
-pub fn assemble(inputs: Inputs) -> Result<Assembled> {
+pub fn assemble(mut inputs: Inputs) -> Result<Assembled> {
+    inputs.config = inputs
+        .config
+        .with_central(central_config(inputs.central_horizons.take()));
     let mut platform = Platform::with_model_provider(
         inputs.config,
         inputs.context,
