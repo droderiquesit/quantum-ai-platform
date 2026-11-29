@@ -137,10 +137,30 @@ impl Feed {
     /// second against minute bars spends the first six hundred cycles
     /// reporting that it is running blind, and would be right.
     pub fn synthetic(seed: u64, step: Duration, start: Timestamp) -> Self {
+        Self::synthetic_with_signal(
+            seed,
+            step,
+            start,
+            EnvironmentConfig::default().signal_strength,
+        )
+    }
+
+    /// [`Self::synthetic`] at a stated signal strength rather than the
+    /// environment's default (decision 9). Only a measurement reaches for
+    /// this: the deployed root opens [`Self::synthetic`], and the test that
+    /// holds the default's strength runs the same world at zero beside it to
+    /// show what the strength alone changes.
+    pub fn synthetic_with_signal(
+        seed: u64,
+        step: Duration,
+        start: Timestamp,
+        signal_strength: f64,
+    ) -> Self {
         let config = EnvironmentConfig {
             seed,
             step,
             bar_interval: bar_interval_for(step),
+            signal_strength,
             ..EnvironmentConfig::default()
         };
         Self::Synthetic(Box::new(SyntheticEnvironment::demo(start, config)))

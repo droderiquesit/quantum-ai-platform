@@ -1,0 +1,183 @@
+//! The default-cycle probe of decision 9 (`docs/blueprint/owner-decisions-2026-11-28.md`).
+//!
+//! Drives the fast brain exactly as a deployed node on committed
+//! configuration does — `node::step_with` over `Feed::synthetic` at the
+//! committed seed and cadence, `PlatformConfig::default()`, the committed
+//! `data/datasets/universe.json` and `LimitSet::conservative_default()`, the
+//! set `load_risk_limits` ships when `QIP_RISK_LIMITS_PATH` is unset — and
+//! says, for every cycle, which stage stopped the thesis and at what
+//! confidence.
+//!
+//! It exists because the measurement it reproduces was first taken by a
+//! probe nobody committed, and a number nobody can rerun is a number nobody
+//! can check. It asserts nothing: it is an instrument, and the test that
+//! holds the property it measures is `tests/default_cycle_acts.rs`.
+//!
+//! ```text
+//! cargo +1.94.1 run -p qip-fastbrain --example default_cycle_probe -- [cycles] [step_ms] [signal_strength]
+//! ```
+//!
+//! `cycles` defaults to 1,000 and `step_ms` to the committed cadence,
+//! `DEFAULT_CYCLE_INTERVAL`. The 2026-11-22 probe this reproduces ran 900
+//! cycles at 300,000 ms.
+#![allow(clippy::print_stdout, clippy::print_stderr)]
+
+use qip_core::{Clock, Duration, ManualClock, SystemClock, Timestamp};
+use qip_fastbrain::config::{DEFAULT_CYCLE_INTERVAL, FastBrainConfig};
+use qip_fastbrain::feed::Feed;
+use qip_fastbrain::node;
+use qip_fastbrain::roster::MAXIMUM_BUDGET;
+use qip_kernel::bus_bridge::SensePath;
+use qip_kernel::{Platform, PlatformConfig, Stage};
+use qip_observability::Telemetry;
+use qip_risk::limits::LimitSet;
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+/// A fixed start, so the probe is reproducible: the deployed node starts on
+/// the wall clock, and nothing in the synthetic world reads the start but
+/// the front contract's expiry.
+const START_SECS: i64 = 1_764_403_200;
+
+fn main() -> qip_core::error::Result<()> {
+    let mut args = std::env::args().skip(1);
+    let cycles: u64 = args.next().and_then(|v| v.parse().ok()).unwrap_or(1_000);
+    let step = args
+        .next()
+        .and_then(|v| v.parse::<i64>().ok())
+        .map(Duration::from_millis)
+        .unwrap_or(DEFAULT_CYCLE_INTERVAL);
+    let signal: f64 = args
+        .next()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(qip_market_ingestion::synthetic::EnvironmentConfig::default().signal_strength);
+    let seed = FastBrainConfig::default().seed;
+    let start = Timestamp::from_secs(START_SECS);
+
+    let manual = Arc::new(ManualClock::new(start));
+    let clock: Arc<dyn Clock> = manual.clone();
+    let config = PlatformConfig::default();
+    let context = qip_core::Context::new(clock, config.seed);
+    let catalogue =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../../data/datasets/universe.json");
+    let text = std::fs::read_to_string(&catalogue)
+        .map_err(|error| qip_core::error::Error::io(format!("the catalogue: {error}")))?;
+    let universe = qip_financial::catalogue::load(&text, SystemClock.now())?.universe;
+    let mut platform = Platform::new(
+        config,
+        context,
+        Telemetry::silent(),
+        universe,
+        LimitSet::conservative_default(),
+    )?;
+    let mut feed = Feed::synthetic_with_signal(seed, step, start, signal);
+    let mut sensing = SensePath::new(&platform)?;
+
+    let mut stopped_at: BTreeMap<&'static str, u64> = BTreeMap::new();
+    let mut confidences: BTreeMap<String, u64> = BTreeMap::new();
+    let mut first_thesis = None;
+    let mut proposed = 0usize;
+    let mut released = 0usize;
+    for n in 1..=cycles {
+        let now = start.saturating_add(Duration::from_nanos(step.as_nanos() * n as i64));
+        manual.set(now);
+        let outcome = node::step_with(&mut sensing, &mut platform, &mut feed, now, MAXIMUM_BUDGET)?;
+        let report = &outcome.report;
+        let reason = report.stage(Stage::Reason).map(|s| s.detail.clone());
+        let decide = report.stage(Stage::Decide).map_or(0, |s| s.produced);
+        let act = report.stage(Stage::Act).map_or(0, |s| s.produced);
+        proposed += decide;
+        released += act;
+        let reason = reason.unwrap_or_default();
+        let confidence = reason
+            .split(" at confidence ")
+            .nth(1)
+            .map(|rest| rest.chars().take(4).collect::<String>());
+        let stop = if reason.starts_with("nothing in the queue") {
+            "discover: nothing queued"
+        } else if reason.contains("hypothesis rejected") {
+            "reason: hypothesis rejected"
+        } else if decide == 0 {
+            "decide: nothing proposed"
+        } else if act == 0 {
+            "act: nothing released"
+        } else {
+            "act: released"
+        };
+        *stopped_at.entry(stop).or_default() += 1;
+        if let Some(confidence) = &confidence {
+            *confidences.entry(confidence.clone()).or_default() += 1;
+            first_thesis.get_or_insert(n);
+        }
+        let head = platform
+            .queue()
+            .first()
+            .and_then(|o| o.anomalies.first().map(|a| (o.headline.clone(), a)))
+            .map(|(headline, a)| {
+                format!(
+                    "; queue head '{headline}' ({:?} by {}, z {:.2}, n {})",
+                    a.kind, a.detector, a.z_score, a.sample_size
+                )
+            })
+            .unwrap_or_default();
+        println!(
+            "cycle {n}: {stop}; confidence {}; decide {decide}; act {act}{head}",
+            confidence.as_deref().unwrap_or("-")
+        );
+    }
+    let log = platform.event_log();
+    // The panel on the last cycle that formed a thesis: who read the
+    // question which way, and how hard, so a reader can see what held the
+    // confidence where it was.
+    let runs: Vec<qip_kernel::agent_journal::AgentRunJournal> = platform
+        .replay_journal(
+            &qip_events::EventFilter::new().topic(qip_events::Topic::AgentRunCompleted),
+        )?
+        .into_iter()
+        .filter_map(|event| {
+            event
+                .decode::<qip_kernel::agent_journal::AgentRunJournal>()
+                .ok()
+        })
+        .map(|envelope| envelope.body)
+        .collect();
+    if let Some(last) = runs.last().map(|run| run.cycle) {
+        println!("--- the panel on cycle {last}");
+        for run in runs.iter().filter(|run| run.cycle == last) {
+            if let Some(finding) = &run.record.finding {
+                println!(
+                    "{}: {:?} {:?} conviction {:.2}: {}",
+                    run.record.agent_id,
+                    finding.status,
+                    finding.direction,
+                    finding.conviction,
+                    finding.claim.chars().take(160).collect::<String>()
+                );
+            }
+        }
+    }
+    println!(
+        "--- {cycles} cycles at {} ms, seed {seed}",
+        step.as_millis()
+    );
+    println!("first cycle with a thesis: {first_thesis:?}");
+    for (stop, count) in &stopped_at {
+        println!("stopped at {stop}: {count}");
+    }
+    for (confidence, count) in &confidences {
+        println!("thesis confidence {confidence}: {count}");
+    }
+    println!("proposals counted at DECIDE: {proposed}; releases counted at ACT: {released}");
+    for topic in [
+        qip_events::Topic::OrderProposed,
+        qip_events::Topic::OrderFilled,
+        qip_events::Topic::SourceAlphaScored,
+    ] {
+        println!(
+            "{topic:?} in the retained log: {}",
+            log.by_topic(topic).len()
+        );
+    }
+    Ok(())
+}

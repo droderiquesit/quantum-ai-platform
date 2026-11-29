@@ -247,6 +247,40 @@ supplies it. It does not amend ADR 0392.
   layers. If no strength makes the default cycle act without some other
   change, the record says what else blocked it, in those words.
 
+- **Measurement 1, 2026-11-29: the probe reproduced, signal at zero.**
+  The probe is now committed:
+  `backend/crates/apps/qip-fastbrain/examples/default_cycle_probe.rs`, run
+  with `cargo +1.94.1 run -p qip-fastbrain --example default_cycle_probe --
+  <cycles> <step_ms> <signal_strength>`. It drives `node::step_with` over
+  `Feed::synthetic` at seed 20,260,822 (`FastBrainConfig::default`), on
+  `PlatformConfig::default()`, `data/datasets/universe.json` and
+  `LimitSet::conservative_default()`, from a fixed start of
+  2025-11-29T08:00:00Z (outside the synthetic session, which the deployed
+  node's wall-clock start may or may not be). It classifies each cycle by the
+  first stage that stopped the thesis.
+  - At the committed cadence, 1,000 cycles at 100 ms: cycles 1 to 749 stop
+    at DISCOVER with nothing queued. Cycles 750 to 1,000 (251) stop at
+    REASON with the hypothesis rejected, at confidence 0.11 (156 cycles),
+    0.12 (14), 0.13 (10), 0.15 (10), 0.29 (10), 0.30 (18), 0.31 (22) and
+    0.32 (11). DECIDE proposed nothing and ACT released nothing; the log
+    holds 0 `OrderProposed`, 0 `OrderFilled`, 0 `SourceAlphaScored`. Every
+    one of the 251 theses is the same queue head: a `VolatilityShift` by
+    `volatility-shift` on MRDN, z -3.08 over 74 samples, claim
+    volatility-overpriced. On the last cycle the panel had one supporter,
+    `equity-analyst` (negative, conviction 0.99, "a combined trend and
+    reversion reading of -0.554"), one dissenter, `simulation-analyst`
+    (positive, 0.18), and no view from every other member: no macro
+    history, no spread, option, rate, issuer or causal record exists on
+    this feed.
+  - At the 2026-11-22 probe's step, 900 cycles at 300 s: cycles 1 to 61
+    stop at DISCOVER, cycles 62 to 900 (839) at REASON, at confidence 0.12
+    to 0.37 (the two modes are 0.12-0.13, 261 cycles, and 0.32-0.33, 278
+    cycles); 0 proposals, 0 releases, 0 fills. This reproduces the earlier
+    record (0.12 to 0.31), with a slightly wider top.
+  - So the stage that stops every thesis is REASON, below the 0.5 bar,
+    and no other gate is reached: no proposal exists for a limit, a
+    refusal or the kill switch to act on.
+
 ### 10. R12-WORLD-1181: a contradiction is between views of the same instrument at the same horizon
 
 The owner ruled this on 2026-11-28, answering the question the R12-WORLD-1181
