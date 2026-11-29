@@ -299,9 +299,15 @@ pub const MATERIAL_SURPRISE_CEILING: f64 = 0.20;
 
 /// The default strength of [`EnvironmentConfig::signal_strength`].
 ///
-/// Zero until decision 9's measurement says otherwise: the probe at
-/// `qip-fastbrain/examples/default_cycle_probe.rs` measured the committed
-/// fast brain on this world at zero and counted no proposal in 1,000 cycles.
+/// Zero, and deliberately so. Decision 9 asked for the smallest strength at
+/// which the committed fast brain forms a thesis above the 0.5 bar and opens
+/// a paper position within 1,000 cycles. Its measurement (the probe at
+/// `qip-fastbrain/examples/default_cycle_probe.rs`, recorded under decision
+/// 9 in `docs/blueprint/owner-decisions-2026-11-28.md`) swept 0 to 5 and
+/// found none: REASON's confidence saturated at 0.43, for reasons in the
+/// kernel and the panel rather than the feed. A non-zero default that met no
+/// stated purpose would be a figure nobody decided, so it stays at zero
+/// until an owner rules on what the record says blocks the cycle.
 pub const SYNTHETIC_SIGNAL_STRENGTH: f64 = 0.0;
 
 /// Configuration for the synthetic environment.

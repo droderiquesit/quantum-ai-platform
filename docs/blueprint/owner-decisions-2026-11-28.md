@@ -281,6 +281,93 @@ supplies it. It does not amend ADR 0392.
     and no other gate is reached: no proposal exists for a limit, a
     refusal or the kill switch to act on.
 
+- **Measurement 2, 2026-11-29: no feed strength alone makes the default
+  cycle act.** The feed now states its signal as
+  `EnvironmentConfig::signal_strength`
+  (`qip-market-ingestion/src/synthetic/mod.rs`): a persistent drift per
+  instrument of `strength` per-step volatilities, its direction fixed by
+  seed and symbol, with no random draw, so zero is the old world exactly.
+  The shipped value stays **0.0**, because the measurement found no value
+  that meets this decision's terms. Every run below is the committed probe
+  at the committed seed, universe, limits and configuration, 1,000 cycles
+  at 100 ms unless stated; none proposed, released or filled anything.
+
+  | Signal | Start (UTC) | First thesis | Confidence REASON reached | Queue head, every thesis |
+  |---|---|---|---|---|
+  | drift 0 | 08:00 | cycle 750 | 0.11-0.32 | VolatilityShift, MRDN, n 74 |
+  | drift 0.1 | 08:00 | 750 | 0.14-0.40 | the same |
+  | drift 0.3 | 08:00 | 750 | 0.43 | the same |
+  | drift 0.5 | 08:00 | 664 | 0.38 | LiquidityDeterioration, MRDN, n 30 |
+  | drift 1 | 08:00 | 667 | 0.38 | the same |
+  | drift 2 | 08:00 | 750 | 0.43 | VolatilityShift, MRDN, n 74 |
+  | drift 5 | 08:00 | 663 | 0.38 | LiquidityDeterioration, MRDN, n 30 |
+  | drift 0 | 15:00 (in session) | 620 | 0.13-0.42 | PriceMove, NWSC, z +3.94, n 60 |
+  | drift 1 | 15:00 (in session) | 620 | 0.10 | the same |
+  | AR(1) on returns, phi -0.5 | 08:00 | 781 | 0.13-0.29 | LiquidityDeterioration, NWSC |
+  | AR(1), phi +0.3 | 08:00 | 670 | 0.11-0.31 | VolatilityShift, MRDN |
+  | AR(1), phi +0.6 | 08:00 | 616 | 0.11-0.28 | LiquidityDeterioration, MRDN |
+
+  The AR(1) rows were a temporary encoding, measured and then removed;
+  only the drift is in the tree. Two longer runs did not change the
+  verdict:
+  - drift 0 at 100 ms, 3,000 cycles: first thesis at cycle 750, 2,251
+    theses at 0.11 to 0.34, all on the MRDN `VolatilityShift` head,
+    nothing proposed;
+  - drift 1 at 100 ms, run for 3,000 cycles and killed by the container's
+    memory limit at cycle 2,761 (another job shared the limit): first
+    thesis at cycle 666, every one of the 2,095 theses after it at 0.38,
+    on the same queue head, nothing proposed;
+  - drift 1 at the research step of 300 s, 1,000 cycles: first thesis at
+    cycle 62, 939 theses at 0.10 to 0.32, every one on the same queue head
+    (a `VolatilityShift` on VNTG, z +3.24, n 60), nothing proposed.
+
+  **What else blocks it**, from the probe's output and the code it ran
+  through:
+  1. *One question per thousand cycles.* REASON works only the head of the
+     opportunity queue (`Platform::reason_about_the_queue` takes
+     `self.queue.first()`), and a rejected thesis does not retire its
+     opportunity: DISCOVER drops one only when it stops being live, at
+     `EngineConfig::time_to_live`, five days of feed time
+     (`qip-opportunity-engine/src/engine.rs`), which at 100 ms is about
+     4.3 million cycles. In every run one opportunity took the head at its
+     detection and held it to the end of the run: 2,251 consecutive
+     cycles at 100 ms with no signal, 2,095 at drift 1, and 939 cycles, 78 hours of synthetic time, at 300 s. So the
+     cycle reasoned about a single question per run, however long it ran. Detection itself starts late: the
+     detectors need about 60 bars, and the fast brain's 1-second bars at
+     100 ms give the first opportunity between cycles 616 and 781.
+  2. *The anomaly's weight is capped by how little history exists.* REASON
+     attenuates the panel's posterior toward the 0.25 prior by the
+     anomaly's confidence, `min(|z| / 4, 1) × n / (n + 60)`
+     (`Anomaly::confidence`, `qip-opportunity-engine/src/detector.rs`).
+     With n from 30 to 74 inside the first 1,000 cycles the weight is at
+     most 0.55, and at that weight the posterior must exceed about 0.71
+     before the confidence reaches 0.5; at n 30 (the liquidity detector's
+     window) it would need about 0.9. With both directional analysts
+     agreeing at conviction 1.00 and 0.60, the confidence reached 0.43,
+     which back-calculates through the attenuation to a posterior of about
+     0.69.
+  3. *Two directional readers, both trend-following, against contrarian
+     claims.* On this feed only `equity-analyst` (0.65 × 20-bar momentum +
+     0.35 × 10-bar reversion) and `simulation-analyst` (expected return
+     over 14 days) take a direction. The other 27 take none: most find no
+     input the synthetic feed carries (no macro history, spread, option,
+     rate, issuer, causal or licensed alternative-data record), and the
+     rest (risk, control and probe members) report a neutral reading. `mechanism_for`
+     in `platform.rs` maps every directional anomaly, `PriceMove` and
+     `StructuralBreak`, to a reversion claim (a rise is `Overvalued`). So a
+     drift strong enough to move both readers contradicts the price
+     theses: NWSC's in-session PriceMove fell from 0.42 at drift 0 to 0.10
+     at drift 1. It supports only the fixed-sign non-directional theses
+     (volatility overpriced, spread widens) on instruments it pushes down,
+     where (2) caps the confidence at 0.38 to 0.43.
+
+  None of the three is a feed parameter. Each would be changed in the
+  kernel or the panel (the queue discipline, the anomaly weight, the claim
+  a directional anomaly maps to, or the panel's inputs), and each of those
+  is a control or a reasoning rule this decision does not cover. So no
+  value is recorded for the strength, the bar stays at 0.5, every limit
+  is unchanged, and this is left for the owner.
+
 ### 10. R12-WORLD-1181: a contradiction is between views of the same instrument at the same horizon
 
 The owner ruled this on 2026-11-28, answering the question the R12-WORLD-1181

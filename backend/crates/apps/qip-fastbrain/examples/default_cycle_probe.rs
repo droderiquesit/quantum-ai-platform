@@ -11,15 +11,17 @@
 //! It exists because the measurement it reproduces was first taken by a
 //! probe nobody committed, and a number nobody can rerun is a number nobody
 //! can check. It asserts nothing: it is an instrument, and the test that
-//! holds the property it measures is `tests/default_cycle_acts.rs`.
+//! pins the signal it sweeps is `qip-market-ingestion/tests/signal.rs`.
 //!
 //! ```text
-//! cargo +1.94.1 run -p qip-fastbrain --example default_cycle_probe -- [cycles] [step_ms] [signal_strength]
+//! cargo +1.94.1 run -p qip-fastbrain --example default_cycle_probe -- [cycles] [step_ms] [signal_strength] [start_secs]
 //! ```
 //!
-//! `cycles` defaults to 1,000 and `step_ms` to the committed cadence,
-//! `DEFAULT_CYCLE_INTERVAL`. The 2026-11-22 probe this reproduces ran 900
-//! cycles at 300,000 ms.
+//! `cycles` defaults to 1,000, `step_ms` to the committed cadence,
+//! `DEFAULT_CYCLE_INTERVAL`, `signal_strength` to the shipped
+//! `EnvironmentConfig::signal_strength`, and `start_secs` to 2025-11-29
+//! 08:00 UTC, outside the synthetic session. The 2026-11-22 probe this
+//! reproduces ran 900 cycles at 300,000 ms.
 #![allow(clippy::print_stdout, clippy::print_stderr)]
 
 use qip_core::{Clock, Duration, ManualClock, SystemClock, Timestamp};
@@ -35,9 +37,10 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-/// A fixed start, so the probe is reproducible: the deployed node starts on
-/// the wall clock, and nothing in the synthetic world reads the start but
-/// the front contract's expiry.
+/// A fixed start, so the probe is reproducible. The deployed node starts on
+/// the wall clock, and the start matters: the synthetic world's volatility
+/// and activity follow the time of day, so a run inside the session
+/// (pass `start_secs`) sees different anomalies from one outside it.
 const START_SECS: i64 = 1_764_403_200;
 
 fn main() -> qip_core::error::Result<()> {
@@ -52,8 +55,12 @@ fn main() -> qip_core::error::Result<()> {
         .next()
         .and_then(|v| v.parse().ok())
         .unwrap_or(qip_market_ingestion::synthetic::EnvironmentConfig::default().signal_strength);
+    let start = Timestamp::from_secs(
+        args.next()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(START_SECS),
+    );
     let seed = FastBrainConfig::default().seed;
-    let start = Timestamp::from_secs(START_SECS);
 
     let manual = Arc::new(ManualClock::new(start));
     let clock: Arc<dyn Clock> = manual.clone();
