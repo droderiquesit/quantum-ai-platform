@@ -3166,9 +3166,10 @@ impl Cell {
     /// cell serves rather than latched, so it can never disagree with it; an
     /// unproduced set, or a cell with no identity, is not a halt.
     fn deployment_halted(&self) -> bool {
-        self.policy
-            .as_ref()
-            .is_some_and(|policy| self.excludes_build(policy.payload()))
+        match (&self.config.build_identity, self.acceptable_builds()) {
+            (Some(identity), Some(set)) => !set.builds.contains(identity),
+            _ => false,
+        }
     }
 
     fn excludes_build(&self, payload: &qip_contracts::policy::PolicyPayload) -> bool {
@@ -3987,9 +3988,7 @@ impl Cell {
     /// reads this — see [`crate::telemetry::EDGE_VENUE_ADVERSARY_POSTURE`].
     pub fn adversary_posture(&self, venue: &VenueId) -> AdversaryPostureLabel {
         let profile = self
-            .policy
-            .as_ref()
-            .and_then(|policy| policy.payload().adversary_profiles.value())
+            .adversary_profiles()
             .and_then(|profiles| profiles.venues.get(venue.as_str()));
         AdversaryPostureLabel::read(profile)
     }
@@ -4105,10 +4104,7 @@ impl Cell {
     /// no produced manifest to sum.
     fn derive_region_share(&mut self, now: Timestamp) -> Option<(RegionTable, Decimal, usize)> {
         let table = self.region_allocation.clone()?;
-        let manifest = self
-            .policy
-            .as_ref()
-            .and_then(|policy| policy.payload().capital_grants.value())?;
+        let manifest = self.capital_grants()?;
         let mut share = Decimal::ZERO;
         let mut grants = 0usize;
         for deployed in self.deployed.values() {
@@ -4476,10 +4472,7 @@ impl Cell {
     ///
     /// [`DistilledModel::digest`]: qip_strategy::model::DistilledModel::digest
     fn check_models_promoted(&self, strategy: &CompiledStrategy, program: &Program) -> Result<()> {
-        let manifest = self
-            .policy
-            .as_ref()
-            .and_then(|policy| policy.payload().trained_models.value());
+        let manifest = self.trained_models();
         for node in program.reachable_from(strategy.plan()) {
             let Some(Node {
                 op: Op::Model { model, .. },
@@ -12086,10 +12079,55 @@ impl Cell {
             .and_then(|policy| policy.payload().dispositions.value())
     }
 
-    fn feasibility_constraints(&self) -> Option<&qip_contracts::policy::FeasibilityConstraints> {
+    /// The feasibility constraints the applied payload carries, as served:
+    /// whatever their freshness, because a stale minimum order or tick is
+    /// still the last the centre stated and refusing below it is the safe
+    /// direction; absent reads as none (R12-RES-8026, `SlotReading::AsServed`).
+    pub fn feasibility_constraints(
+        &self,
+    ) -> Option<&qip_contracts::policy::FeasibilityConstraints> {
         self.policy
             .as_ref()
             .and_then(|policy| policy.payload().feasibility_constraints.value())
+    }
+
+    /// The model manifest the applied payload carries, as served: a stale
+    /// manifest is still the last set the centre signed, so a strategy whose
+    /// model is outside it is refused whatever its age; absent reads as none,
+    /// and a strategy carrying a model is then refused outright
+    /// (`check_models_promoted`; R12-RES-8026, `SlotReading::AsServed`).
+    pub fn trained_models(&self) -> Option<&qip_contracts::policy::ModelManifest> {
+        self.policy
+            .as_ref()
+            .and_then(|policy| policy.payload().trained_models.value())
+    }
+
+    /// The grant manifest the applied payload carries, as served: the region
+    /// share is re-derived from the grants it lists whatever its age; absent,
+    /// no share is derived (`derive_region_share`; R12-RES-8026,
+    /// `SlotReading::AsServed`).
+    pub fn capital_grants(&self) -> Option<&qip_contracts::policy::GrantManifest> {
+        self.policy
+            .as_ref()
+            .and_then(|policy| policy.payload().capital_grants.value())
+    }
+
+    /// The adversary profiles the applied payload carries, as served: charted
+    /// whatever their age, and read by nothing that decides
+    /// (`adversary_posture`; R12-RES-8026, `SlotReading::AsServed`).
+    pub fn adversary_profiles(&self) -> Option<&qip_contracts::policy::AdversaryProfiles> {
+        self.policy
+            .as_ref()
+            .and_then(|policy| policy.payload().adversary_profiles.value())
+    }
+
+    /// The build set the applied payload carries, as served: a cell whose
+    /// build is outside it halts whatever the set's age; absent, nothing is
+    /// excluded (`deployment_halted`; R12-RES-8026, `SlotReading::AsServed`).
+    pub fn acceptable_builds(&self) -> Option<&qip_contracts::policy::BuildSet> {
+        self.policy
+            .as_ref()
+            .and_then(|policy| policy.payload().acceptable_builds.value())
     }
 
     /// The venue a signal on `object` is reasoned at, chosen before the

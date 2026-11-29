@@ -789,6 +789,74 @@ execution-node template, because no committed environment enables a node,
 will grade this NOT MET; the same reading applies to the cell half of
 R12-CAPITAL-1100 above.
 
+## R12-RES-8026 — third round, 2026-11-29 (readers' five points; decision 26)
+
+`origin/main` was merged first (`9a46a77`), bringing decisions 23 and 25.
+Decision 26 (`owner-decisions-2026-11-29.md`, coming in PR #303, read from
+that pull request's head) governs the missing-row clause; this section cites it
+rather than decision 23. Its three criteria, and the evidence for each:
+
+1. *The table is derived from the same input as the set it covers.*
+   `DegradationEnvelope::rows_for` and `dependencies_of` both read one
+   `CellConfig`; slot rows and slot dependencies both come from this crate,
+   the dependencies from `cell::PAYLOAD_READS`.
+2. *A test proves the derivation covers every case under every flag, and a
+   mutation dropping one case fails it.* New
+   `the_rows_derived_from_a_configuration_cover_its_dependencies_under_every_combination_of_flags`
+   builds all twelve combinations of journal wire × custody (none, handed in,
+   watched) × venue health, and requires the rows' keys to equal the
+   dependencies for each. Premise: the combinations give eight distinct
+   dependency sets. Mutation R1 below drops one arm under one flag.
+3. *The runtime refusal stays a backstop, tested with a hand-built input.*
+   New
+   `a_hand_built_slot_table_with_a_missing_stray_misplaced_unbounded_or_widening_row_is_refused_naming_the_slot`
+   drives `with_slots` with five doctored tables, and each is refused naming
+   the slot as a delimited token. The capability-row refusals were already
+   held by the missing-row, stray-row, zero-bound, range and ingestion tests.
+
+The readers' other points:
+
+- **The five as-served slots are now driven.** Production change in
+  `qip-edge/src/cell.rs`: trained models, capital grants, feasibility
+  constraints, adversary profiles and acceptable builds each have one public,
+  read-only accessor, and its consumer (`check_models_promoted`,
+  `derive_region_share`, the feasibility gates, `adversary_posture`,
+  `deployment_halted`) reads through it. No behaviour changed. The
+  accessor-behaviour test now drives all ten slots in `PAYLOAD_READS`,
+  fresh, stale past their time to live, and absent. Its premise is that it
+  covers every listed slot.
+- **The vacuous comparison is removed.** `measured == baseline` compared two
+  payloads that `PolicyPayload::narrowing` skips alike. The test now rests
+  on the stated value: a slot multiplier other than one is refused, because
+  the pass sizes only on capabilities and no listed slot has one (mutation M1
+  below).
+- **The inverted statement-period refusal is tested.** New
+  `a_custody_row_reading_unavailable_no_later_than_stale_is_refused` offers
+  equal and inverted bounds. Premise: the watched cell's own row is admitted.
+
+As the orchestrator stated: the deployed pass reads only the clock and
+custody multipliers. The slot rows are declarations, and the accessor test
+proves that they match the cell's behaviour.
+
+```
+cargo +1.94.1 test -p qip-edge --no-fail-fast --test degradation_envelope
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+```
+
+Mutations (`qip-edge --test degradation_envelope`; each restored, `cmp` success):
+
+| # | Change | Result |
+|---|---|---|
+| R1 | `rows_for`: the venue-session arm dropped (`config.venue_health.filter(\|_\| false)`), the dependency kept | **fired**: `degradation_envelope.rs:909:5` (the combinations test), and `Cell::new` refuses in every venue-health test |
+| R2a | `with_slots`: missing-row refusal deleted | **fired** `:914:28` ("a read slot with no row was admitted") |
+| R2b | stray-row refusal deleted | **fired** `:914:28` |
+| R2c | capability-slot refusal deleted | **fired** `:914:28` |
+| R2d | zero-bound refusal deleted | **fired** `:914:28` |
+| R2e | multiplier-range refusal deleted | **fired** `:914:28` |
+| R3 | each of trained models, capital grants, feasibility constraints, adversary profiles, acceptable builds, and dispositions, restated `FreshOnly` in `slot_reading`, one at a time | **fired** each time at `:624:9` (the stale slot is not read as its row states) |
+| R5 | `new`: the `unavailable_after <= stale_after` refusal deleted | **fired** `:1004:63` |
+| M1 | `slot_multiplier` returns 0.5 for a slot with no capability (rerun after item 4) | **fired** `:534:9` |
+
 ## R12-RES-8026 — second rework, 2026-11-29 (readers' three points)
 
 The readers refuted the first rework on three points. Each is now built in

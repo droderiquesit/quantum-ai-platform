@@ -383,8 +383,7 @@ fn the_multiplier_an_unobserved_row_applies_is_one_and_an_undeclared_one_is_zero
 const POLICY_KEY: &[u8] = b"a-degradation-envelope-test-policy-key";
 
 /// A payload whose three capability-bearing slots were produced at `fresh`
-/// and whose five easily built operating slots — the whitelist, the plan,
-/// the inventory targets, the opportunity manifest, the dispositions — were
+/// and whose ten operating slots — every slot in `PAYLOAD_READS` — were
 /// produced at `operating`, or are unproduced when `operating` is `None`.
 fn payload(
     fresh: qip_core::Timestamp,
@@ -446,6 +445,35 @@ fn payload(
             at,
         );
         payload.dispositions = Slot::produced(Dispositions::default(), at);
+        payload.trained_models = Slot::produced(
+            qip_contracts::policy::ModelManifest::unreleased(BTreeMap::new()),
+            at,
+        );
+        payload.capital_grants = Slot::produced(
+            qip_contracts::policy::GrantManifest {
+                live_grants: Vec::new(),
+            },
+            at,
+        );
+        payload.feasibility_constraints = Slot::produced(
+            serde_json::from_value(serde_json::json!({
+                "minimum_order": {}, "fee_floor": {}, "tick": {}
+            }))
+            .expect("an empty feasibility table"),
+            at,
+        );
+        payload.adversary_profiles = Slot::produced(
+            qip_contracts::policy::AdversaryProfiles {
+                venues: BTreeMap::new(),
+            },
+            at,
+        );
+        payload.acceptable_builds = Slot::produced(
+            qip_contracts::policy::BuildSet {
+                builds: std::collections::BTreeSet::new(),
+            },
+            at,
+        );
     }
     payload
 }
@@ -466,12 +494,15 @@ fn applied(payload: qip_contracts::policy::PolicyPayload, at: qip_core::Timestam
 /// R12-RES-8026: every policy payload slot the cell reads, beside the three
 /// that narrow a capability, has a row stating its time to live, what the
 /// cell does with it as it ages, and what its stale and absent readings do to
-/// a pass's size. The multipliers are read off the contract's own narrowing
-/// rather than restated: a payload whose operating slots are all stale, or
-/// all absent, narrows the pass exactly as much as one holding none of them,
-/// so each row's multipliers must be one. Premise: the cell reads slots that
-/// narrow no capability, and every slot that narrows one is left to the
-/// capability table. Until 2026-11-29 these slots had no rows at all.
+/// a pass's size. The pass sizes only on capabilities
+/// (`PolicyPayload::narrowing` observes an item only through
+/// `PolicyItem::capability`), and none of these slots has one, so a stated
+/// multiplier other than one would be a table claiming a narrowing the pass
+/// does not apply; the assertion is on the stated value itself. (Until the
+/// readers' third round this test also compared a stale-slot payload's sizing
+/// with an absent-slot payload's; narrowing skips both, so that comparison
+/// held whatever the rows said and is removed.) Premise: the cell reads slots
+/// that narrow no capability. Until 2026-11-29 these slots had no rows.
 ///
 /// Mutations: return one half from `slot_multiplier` for a slot with no
 /// capability; give the whitelist the plan's time to live; drop a slot from
@@ -492,27 +523,6 @@ fn every_policy_slot_the_cell_reads_has_a_row_stating_its_time_to_live_reading_a
         envelope.slots().keys().copied().collect::<BTreeSet<_>>(),
         read,
         "the assembled cell's slot rows and the slots it reads disagree"
-    );
-    let now = qip_core::Timestamp::from_secs(1_800_000_000);
-    let long_ago = now.saturating_sub(Duration::from_days(3));
-    let baseline = payload(now, None).narrowing(now).sizing_multiplier();
-    let stale = payload(now, Some(long_ago));
-    assert!(
-        [
-            PolicyItem::CycleWhitelist,
-            PolicyItem::CompiledPlan,
-            PolicyItem::InventoryTargets,
-            PolicyItem::OpportunityDefinitions,
-            PolicyItem::Dispositions,
-        ]
-        .iter()
-        .all(|item| stale.freshness(*item, now) == Freshness::Stale),
-        "premise: the operating slots read stale"
-    );
-    let measured = stale.narrowing(now).sizing_multiplier();
-    assert_eq!(
-        measured, baseline,
-        "a stale operating slot moved the contract's sizing"
     );
     for (item, row) in envelope.slots() {
         assert_eq!(
@@ -539,7 +549,9 @@ fn every_policy_slot_the_cell_reads_has_a_row_stating_its_time_to_live_reading_a
 /// fresh, every accessor returns the slot.
 ///
 /// Mutations: state the whitelist as `AsServed` in `slot_reading`; make
-/// `Cell::cycle_whitelist` skip its freshness check; each fails here.
+/// `Cell::cycle_whitelist` skip its freshness check; state any of the five
+/// as-served slots (trained models, capital grants, feasibility constraints,
+/// adversary profiles, acceptable builds) as `FreshOnly`; each fails here.
 #[test]
 fn each_slot_rows_stated_reading_is_what_the_cells_accessor_does_as_the_slot_ages_or_goes_absent() {
     use qip_contracts::policy::PolicyItem;
@@ -574,17 +586,29 @@ fn each_slot_rows_stated_reading_is_what_the_cells_accessor_does_as_the_slot_age
             Some(None) => Seen::NamesNothing,
             Some(Some(_)) => Seen::Value,
         },
+        PolicyItem::TrainedModels => cell.trained_models().map_or(Seen::Nothing, |_| Seen::Value),
+        PolicyItem::CapitalGrants => cell.capital_grants().map_or(Seen::Nothing, |_| Seen::Value),
+        PolicyItem::FeasibilityConstraints => cell
+            .feasibility_constraints()
+            .map_or(Seen::Nothing, |_| Seen::Value),
+        PolicyItem::AdversaryProfiles => cell
+            .adversary_profiles()
+            .map_or(Seen::Nothing, |_| Seen::Value),
+        PolicyItem::AcceptableBuilds => cell
+            .acceptable_builds()
+            .map_or(Seen::Nothing, |_| Seen::Value),
         other => panic!("{} has no accessor this test reads", other.as_str()),
     };
     let held = applied(payload(t0, Some(t0)), t0);
     let absent = applied(payload(t0, None), t0);
-    for item in [
-        PolicyItem::CycleWhitelist,
-        PolicyItem::CompiledPlan,
-        PolicyItem::InventoryTargets,
-        PolicyItem::Dispositions,
-        PolicyItem::OpportunityDefinitions,
-    ] {
+    // Every slot the cell reads, so a slot added to `PAYLOAD_READS` with no
+    // accessor here panics rather than going undriven.
+    assert_eq!(
+        DegradationEnvelope::slot_dependencies().len(),
+        10,
+        "premise: this test drives every slot the cell reads"
+    );
+    for item in DegradationEnvelope::slot_dependencies() {
         assert_eq!(
             seen(&held, item, t0),
             Seen::Value,
@@ -785,4 +809,208 @@ fn production(text: &str) -> String {
         out.push('\n');
     }
     out
+}
+
+// --- decision 26: the derivation covers the set, and the refusals backstop it
+
+/// R12-RES-8026 under decision 26 (2026-11-29), criterion 2: the rows
+/// `rows_for` derives and the dependencies `dependencies_of` derives come
+/// from the same `CellConfig`, and they cover the same inputs under every
+/// combination of the configuration that changes the set — the journal wire,
+/// custody (absent, handed in, or watched), and venue health. A derivation
+/// that forgets one input under one flag would build a cell that depends on
+/// an input with no envelope; this test is what makes the missing-row clause
+/// structural rather than a check nothing can reach. Premise: the
+/// combinations produce more than one distinct dependency set, so the flags
+/// are really varied.
+///
+/// Mutation: drop the venue-session arm from `rows_for` (only it, not the
+/// dependency); the venue-health combinations fail here.
+#[test]
+fn the_rows_derived_from_a_configuration_cover_its_dependencies_under_every_combination_of_flags()
+-> Result<()> {
+    let mut distinct: BTreeSet<Vec<Capability>> = BTreeSet::new();
+    let mut combinations = 0;
+    for journal in [false, true] {
+        for custody in ["none", "statements", "watch"] {
+            for health in [false, true] {
+                let mut config =
+                    CellConfig::new("london-1", "europe-west2").with_venue(VenueId::new("XLON"));
+                if journal {
+                    config = config.with_journal_wire();
+                }
+                config = match custody {
+                    "statements" => config.with_custody_statements(),
+                    "watch" => config.with_custody_watch(Duration::from_secs(300))?,
+                    _ => config,
+                };
+                if health {
+                    config = config.with_venue_health(HealthPolicy::default());
+                }
+                let required = DegradationEnvelope::dependencies_of(&config);
+                let rows = DegradationEnvelope::rows_for(&config);
+                assert_eq!(
+                    rows.keys().copied().collect::<BTreeSet<_>>(),
+                    required,
+                    "journal {journal}, custody {custody}, venue health {health}: the rows and \
+                     the dependencies disagree"
+                );
+                distinct.insert(required.into_iter().collect());
+                combinations += 1;
+            }
+        }
+    }
+    assert_eq!(combinations, 12, "premise: every combination was built");
+    assert_eq!(
+        distinct.len(),
+        8,
+        "premise: the flags produce eight distinct dependency sets (custody handed in and \
+         watched share one)"
+    );
+    Ok(())
+}
+
+/// A table of slot rows as `for_cell` builds it, with `doctor` applied, offered
+/// to `with_slots` against `required`.
+fn with_doctored_slots(
+    required: BTreeSet<qip_contracts::policy::PolicyItem>,
+    doctor: impl FnOnce(
+        &mut std::collections::BTreeMap<
+            qip_contracts::policy::PolicyItem,
+            qip_edge::degradation::SlotRow,
+        >,
+    ),
+) -> qip_core::Result<DegradationEnvelope> {
+    let config = full_config();
+    let mut slots = DegradationEnvelope::slot_rows();
+    doctor(&mut slots);
+    DegradationEnvelope::new(
+        &DegradationEnvelope::dependencies_of(&config),
+        DegradationEnvelope::rows_for(&config),
+    )?
+    .with_slots(&required, slots)
+}
+
+/// R12-RES-8026 under decision 26, criterion 3: the runtime refusal stays a
+/// backstop against a later source change, so `with_slots` is driven here with
+/// hand-built tables. Each doctored table — a read slot with no row, a row
+/// for a slot the cell does not read, a capability-bearing slot given a slot
+/// row, a zero time to live, a multiplier above one — is refused, and the
+/// refusal names the slot as a delimited token. Premise: the undoctored table
+/// is admitted.
+///
+/// Mutations: delete each of the five refusals in `with_slots` in turn; the
+/// matching case fails here.
+#[test]
+fn a_hand_built_slot_table_with_a_missing_stray_misplaced_unbounded_or_widening_row_is_refused_naming_the_slot()
+ {
+    use qip_contracts::policy::PolicyItem;
+    let read = DegradationEnvelope::slot_dependencies();
+    assert!(
+        with_doctored_slots(read.clone(), |_| {}).is_ok(),
+        "premise: the table for_cell builds is admitted"
+    );
+    let named = |result: qip_core::Result<DegradationEnvelope>, item: PolicyItem, why: &str| {
+        let error = result.expect_err(&format!("{why} was admitted"));
+        // The name as a delimited token: `dispositions` must not be satisfied
+        // by a longer name holding it.
+        assert!(
+            mentions(error.message(), &format!("policy slot {}", item.as_str())),
+            "{why}: the refusal did not name {}: {}",
+            item.as_str(),
+            error.message()
+        );
+        error.message().to_string()
+    };
+    let missing = named(
+        with_doctored_slots(read.clone(), |slots| {
+            slots.remove(&PolicyItem::CycleWhitelist);
+        }),
+        PolicyItem::CycleWhitelist,
+        "a read slot with no row",
+    );
+    assert!(missing.contains("has no row"), "{missing}");
+
+    let stray_row = *DegradationEnvelope::slot_rows()
+        .get(&PolicyItem::CompiledPlan)
+        .expect("a row to copy");
+    let stray = named(
+        with_doctored_slots(read.clone(), |slots| {
+            slots.insert(PolicyItem::RegimeState, stray_row);
+        }),
+        PolicyItem::RegimeState,
+        "a row for a slot the cell does not read",
+    );
+    assert!(stray.contains("does not read"), "{stray}");
+
+    let mut with_capability = read.clone();
+    with_capability.insert(PolicyItem::BeliefPriors);
+    let misplaced = named(
+        with_doctored_slots(with_capability, |slots| {
+            slots.insert(PolicyItem::BeliefPriors, stray_row);
+        }),
+        PolicyItem::BeliefPriors,
+        "a capability-bearing slot given a slot row",
+    );
+    assert!(misplaced.contains("narrows a capability"), "{misplaced}");
+
+    let unbounded = named(
+        with_doctored_slots(read.clone(), |slots| {
+            if let Some(row) = slots.get_mut(&PolicyItem::Dispositions) {
+                row.bound = Duration::ZERO;
+            }
+        }),
+        PolicyItem::Dispositions,
+        "a zero time to live",
+    );
+    assert!(unbounded.contains("never fresh"), "{unbounded}");
+
+    let widening = named(
+        with_doctored_slots(read, |slots| {
+            if let Some(row) = slots.get_mut(&PolicyItem::InventoryTargets) {
+                row.stale = dec!("1.5");
+            }
+        }),
+        PolicyItem::InventoryTargets,
+        "a multiplier above one",
+    );
+    assert!(widening.contains("0 <= unavailable"), "{widening}");
+}
+
+/// R12-RES-8026: a custody row whose statement-period bound reads custody
+/// unavailable no later than stale is refused, because a lost reading that
+/// arrives before or with a stale one skips the narrowing that is meant to
+/// come first. Premise: the watched cell's own row is admitted.
+///
+/// Mutation: delete the `unavailable_after <= stale_after` refusal in
+/// `DegradationEnvelope::new`; the inverted row is admitted and this fails.
+#[test]
+fn a_custody_row_reading_unavailable_no_later_than_stale_is_refused() -> Result<()> {
+    let config = CellConfig::new("london-1", "europe-west2")
+        .with_venue(VenueId::new("XLON"))
+        .with_custody_watch(Duration::from_secs(300))?;
+    let required = DegradationEnvelope::dependencies_of(&config);
+    assert!(
+        DegradationEnvelope::new(&required, DegradationEnvelope::rows_for(&config)).is_ok(),
+        "premise: the watched cell's own table is admitted"
+    );
+    for (stale_after, unavailable_after) in [(600, 600), (1_200, 600)] {
+        let mut rows = DegradationEnvelope::rows_for(&config);
+        let row = rows.get_mut(&Capability::Custody).expect("a custody row");
+        row.bound = FreshnessBound::StatementPeriods {
+            stale_after: Duration::from_secs(stale_after),
+            unavailable_after: Duration::from_secs(unavailable_after),
+        };
+        let error = DegradationEnvelope::new(&required, rows).expect_err(&format!(
+            "custody stale at {stale_after}s and lost at {unavailable_after}s was admitted"
+        ));
+        assert!(
+            error
+                .message()
+                .contains("row for custody reads custody unavailable"),
+            "{}",
+            error.message()
+        );
+    }
+    Ok(())
 }
