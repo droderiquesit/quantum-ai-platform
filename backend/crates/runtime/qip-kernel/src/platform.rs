@@ -1490,13 +1490,18 @@ pub struct Platform {
     queue: Vec<Opportunity>,
     /// The queued opportunities the REASON stage has taken up, by id.
     ///
-    /// REASON works the head of the queue and nothing leaves the queue
-    /// except by lapsing, so when an opportunity lapses this is the only
+    /// Nothing leaves the queue except by lapsing, so when an opportunity
+    /// lapses this is the only
     /// record of whether anything ever looked at it. One that was never
     /// here expired unworked, and is captured as an outcome of its own
     /// (MODEL-013). Bounded by the queue: an id is added only for an
     /// opportunity in it and removed when that opportunity leaves.
     worked_opportunities: BTreeSet<String>,
+    /// The queued opportunities REASON declined, by id, with the evidence
+    /// each was declined on (decision 24, `crate::queue_discipline`). An id
+    /// here is skipped by REASON until DISCOVER refreshes its evidence.
+    /// Bounded by the queue: an id is removed when its opportunity leaves.
+    declined_opportunities: BTreeMap<String, Vec<crate::queue_discipline::EvidenceStamp>>,
     /// Recent proposals, most recent last, capped at [`PROPOSAL_HISTORY`].
     ///
     /// A working window, not the record: the record is the event log, which is
@@ -7437,6 +7442,7 @@ impl Platform {
             aggregates: RiskAggregates::new(initial_equity, initial_equity)?,
             queue: Vec::new(),
             worked_opportunities: BTreeSet::new(),
+            declined_opportunities: BTreeMap::new(),
             proposals: Vec::new(),
             equity_history: Vec::new(),
             proposals_made: 0,
@@ -18524,25 +18530,42 @@ impl Platform {
         let routing = self.route_detected(found, now);
         let shadowed = routing.shadowed;
         let scope_problems = routing.problems;
-        self.queue.extend(routing.executable);
-        // The queue is worked newest-highest-value first, and anything that
-        // expired while waiting is dropped rather than silently worked late.
+        // A new detection on an instrument REASON declined refreshes that
+        // opportunity rather than queueing a second question about the same
+        // thing (decision 24, `crate::queue_discipline`).
+        let mut discipline_problems = Vec::new();
+        for detected in routing.executable {
+            if let Some(problem) = self.admit_to_queue(detected, now) {
+                discipline_problems.push(problem);
+            }
+        }
+        // Anything that expired while waiting is dropped rather than
+        // silently worked late.
         let (live, lapsed): (Vec<Opportunity>, Vec<Opportunity>) = std::mem::take(&mut self.queue)
             .into_iter()
             .partition(|opportunity| opportunity.is_live(now));
         self.queue = live;
+        let queued: BTreeSet<&str> = self
+            .queue
+            .iter()
+            .map(|opportunity| opportunity.opportunity_id.as_str())
+            .collect();
+        self.declined_opportunities
+            .retain(|id, _| queued.contains(id.as_str()));
         let expired = self.capture_unworked(lapsed, now);
 
         let mut outcome = StageOutcome::ran(
             Stage::Discover,
             count,
             format!(
-                "{count} opportunity(ies) found, {} queued, {shadowed} shadowed as outside the \
-                 executable scope, {suppressed} suppressed this run",
-                self.queue.len()
+                "{count} opportunity(ies) found, {} queued ({} declined and waiting on new \
+                 evidence), {shadowed} shadowed as outside the executable scope, {suppressed} \
+                 suppressed this run",
+                self.queue.len(),
+                self.declined_opportunities.len()
             ),
         );
-        for problem in scope_problems {
+        for problem in scope_problems.into_iter().chain(discipline_problems) {
             outcome = outcome.with_problem(problem);
         }
         // Named individually, not counted. The refusal names every leaking
@@ -19059,6 +19082,95 @@ impl Platform {
     /// Read from the manifests themselves rather than from the governance
     /// review's rule name, so a rewording of that review cannot silently
     /// leave this count at zero.
+    /// Mark `opportunity` declined on its current evidence and journal it
+    /// (decision 24, `crate::queue_discipline`). The problem it returns, if
+    /// any, is a journal refusal: the decline still holds in memory, and the
+    /// stage reports that the log does not show it.
+    fn decline_opportunity(&mut self, opportunity: &Opportunity, now: Timestamp) -> Option<String> {
+        use crate::queue_discipline::{EvidenceStamp, QueueAction, QueueDiscipline};
+        let evidence = EvidenceStamp::of(opportunity);
+        self.declined_opportunities.insert(
+            opportunity.opportunity_id.as_str().to_string(),
+            evidence.clone(),
+        );
+        let record = QueueDiscipline {
+            cycle: self.cycle,
+            opportunity_id: opportunity.opportunity_id.as_str().to_string(),
+            subject: crate::queue_discipline::subject_of(opportunity)
+                .unwrap_or_default()
+                .to_string(),
+            action: QueueAction::Declined,
+            evidence,
+            at: now,
+        };
+        self.journal_record(record, crate::queue_discipline::ORIGIN, now)
+            .err()
+            .map(|error| {
+                format!(
+                    "the decline of {} could not be journaled: {}",
+                    opportunity.opportunity_id.as_str(),
+                    error.message()
+                )
+            })
+    }
+
+    /// Admit one detection to the queue under decision 24
+    /// (`crate::queue_discipline`). A detection about an instrument whose
+    /// queued opportunity REASON declined is not a second question: with
+    /// different evidence it refreshes that opportunity, which keeps its id
+    /// and its time to live and becomes eligible again; with the same
+    /// evidence it is the question already declined, and is dropped. Any
+    /// other detection is queued as before. Returns a journal refusal, if
+    /// one happened.
+    fn admit_to_queue(&mut self, detected: Opportunity, now: Timestamp) -> Option<String> {
+        use crate::queue_discipline::{EvidenceStamp, QueueAction, QueueDiscipline, subject_of};
+        let subject = subject_of(&detected).map(str::to_string);
+        let declined = subject.as_deref().and_then(|subject| {
+            self.queue.iter().position(|queued| {
+                subject_of(queued) == Some(subject)
+                    && self
+                        .declined_opportunities
+                        .contains_key(queued.opportunity_id.as_str())
+            })
+        });
+        let Some(index) = declined else {
+            self.queue.push(detected);
+            return None;
+        };
+        let evidence = EvidenceStamp::of(&detected);
+        let held = &self.queue[index];
+        if self
+            .declined_opportunities
+            .get(held.opportunity_id.as_str())
+            == Some(&evidence)
+        {
+            return None;
+        }
+        let mut refreshed = detected;
+        refreshed.opportunity_id = held.opportunity_id.clone();
+        refreshed.detected_at = held.detected_at;
+        refreshed.expires_at = held.expires_at;
+        let id = refreshed.opportunity_id.as_str().to_string();
+        self.queue[index] = refreshed;
+        self.declined_opportunities.remove(&id);
+        let record = QueueDiscipline {
+            cycle: self.cycle,
+            opportunity_id: id.clone(),
+            subject: subject.unwrap_or_default(),
+            action: QueueAction::Refreshed,
+            evidence,
+            at: now,
+        };
+        self.journal_record(record, crate::queue_discipline::ORIGIN, now)
+            .err()
+            .map(|error| {
+                format!(
+                    "the refresh of {id} could not be journaled: {}",
+                    error.message()
+                )
+            })
+    }
+
     fn expired_manifests(&self, now: Timestamp) -> Vec<String> {
         self.organisation
             .roster()
@@ -19132,9 +19244,29 @@ impl Platform {
     }
 
     fn reason_about_the_queue(&mut self, now: Timestamp, lineage: &Lineage) -> StageOutcome {
-        let Some(opportunity) = self.queue.first().cloned() else {
-            return StageOutcome::ran(Stage::Reason, 0, "nothing in the queue to reason about");
+        // Decision 24 (`crate::queue_discipline`): the highest-ranked live
+        // opportunity REASON has not declined on its current evidence, not
+        // the head of the queue.
+        let Some(index) = crate::queue_discipline::next_question(&self.queue, |queued| {
+            !self
+                .declined_opportunities
+                .contains_key(queued.opportunity_id.as_str())
+        }) else {
+            return StageOutcome::ran(
+                Stage::Reason,
+                0,
+                if self.queue.is_empty() {
+                    "nothing in the queue to reason about".to_string()
+                } else {
+                    format!(
+                        "nothing in the queue to reason about: all {} queued opportunity(ies) \
+                         were declined and wait on new evidence",
+                        self.queue.len()
+                    )
+                },
+            );
         };
+        let opportunity = self.queue[index].clone();
         // Taken up, whatever follows: a refusal to convene the panel is a
         // decision about this opportunity, and one that later lapses must
         // not then be filed as never having been looked at.
@@ -19829,6 +19961,16 @@ impl Platform {
                         }
                     }
                 };
+                // Decision 24: a question that produced no approved thesis
+                // waits for new evidence rather than being asked again.
+                if decision != DecisionTaken::Approved {
+                    if let Some(problem) = self.decline_opportunity(&opportunity, now) {
+                        outcome = outcome.with_problem(problem);
+                    }
+                    outcome
+                        .detail
+                        .push_str("; declined until its evidence changes");
+                }
                 // The episode this cycle is, written down with what was
                 // decided, and the precedent it was decided beside. The
                 // episode waits in `pending_episodes` until LEARN resolves
@@ -19874,14 +20016,22 @@ impl Platform {
                     names::OPPORTUNITIES_UNPRICED,
                     labels([("reason", "no_mechanism")]),
                 );
-                StageOutcome::ran(
+                let outcome = StageOutcome::ran(
                     Stage::Reason,
                     report.findings.len(),
                     format!(
-                        "{} finding(s), but the anomaly implies no mechanism, so no hypothesis was formed",
+                        "{} finding(s), but the anomaly implies no mechanism, so no hypothesis was \
+                         formed; declined until its evidence changes",
                         report.findings.len()
                     ),
-                )
+                );
+                // Decision 24: an opportunity no thesis can be formed on is
+                // declined like a rejected one, or it would hold REASON on
+                // the same unanswerable question until its time to live.
+                match self.decline_opportunity(&opportunity, now) {
+                    Some(problem) => outcome.with_problem(problem),
+                    None => outcome,
+                }
             }
             Err(error) => StageOutcome::ran(
                 Stage::Reason,

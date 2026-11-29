@@ -368,6 +368,53 @@ supplies it. It does not amend ADR 0392.
   value is recorded for the strength, the bar stays at 0.5, every limit
   is unchanged, and this is left for the owner.
 
+- **Decision 24, 2026-11-29: REASON's queue discipline.** Made by the
+  orchestrator (session_01DCyuGC9sjZ7o9nZDdT166K) under the owner's
+  delegation of 2026-11-28, after measurement 2, and recorded here by the
+  decision 9 build session.
+  - **Why.** Blocker 1 of measurement 2 is the binding one. `PriceMove`'s
+    sample size is bounded by its 60-bar window, so its weight never
+    exceeds 0.5. `VolatilityShift`'s baseline is every return before the
+    recent window, so its sample size grows with history: the detector
+    reports `sample_size: returns.len()`
+    (`qip-opportunity-engine/src/detector.rs`; checked by the build
+    session before building). It stayed at n 74 only because the opportunity
+    detected at cycle 750 held the head of the queue until its five-day time
+    to live, so no later detection, with more history, was ever reasoned
+    about.
+  - **Decision.**
+    - (a) REASON still convenes on at most one opportunity per cycle, so
+      the panel's cost is unchanged.
+    - (b) It works the highest-ranked live opportunity that it has not
+      rejected on its current evidence. An opportunity REASON rejected
+      waits until DISCOVER detects it again with changed evidence (a new z
+      or sample size). Then its evidence is refreshed to the latest
+      detection and it becomes eligible again. It still expires at its time
+      to live.
+    - (c) The rejection, the evidence it was rejected on, and the refresh
+      are journaled, so a replay reproduces which question could be asked
+      on each cycle.
+    - (d) These stay as they are: the 0.5 bar, `Anomaly::confidence` and
+      its 60 pseudo-count, `mechanism_for`, the panel, every limit,
+      refusal, gate and kill switch, and the paper boundary. Nothing that
+      decides whether to trade is eased. Only the order in which questions
+      are asked changes.
+    - (e) Decision 9's bound was the orchestrator's figure, not a control,
+      and it is revised: the default cycle must open a paper position
+      within 20,000 cycles (about 33 minutes at the committed 100 ms
+      cadence), not 1,000. Measure with signal 0 first. Only if 0 does not
+      act, find the smallest drift that does, and record it with the run.
+  - **What the build session added to (b).** An opportunity on which no
+    thesis can be formed at all (`mechanism_for` names no mechanism) counts
+    as rejected, because otherwise it would hold REASON on a question that
+    has no answer until its time to live. An approved opportunity stays
+    eligible, as it did before. A new detection on an instrument that has a
+    declined opportunity refreshes that opportunity rather than queueing a
+    second question about it. If the evidence is identical, the detection is
+    the question already declined, and it is dropped. The code is
+    `qip-kernel/src/queue_discipline.rs`; its journal record is
+    `QueueDiscipline` on `Topic::OpportunityRanked`.
+
 ### 10. R12-WORLD-1181: a contradiction is between views of the same instrument at the same horizon
 
 The owner ruled this on 2026-11-28, answering the question the R12-WORLD-1181

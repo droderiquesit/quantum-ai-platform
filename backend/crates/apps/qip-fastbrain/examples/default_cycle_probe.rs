@@ -84,6 +84,7 @@ fn main() -> qip_core::error::Result<()> {
     let mut stopped_at: BTreeMap<&'static str, u64> = BTreeMap::new();
     let mut confidences: BTreeMap<String, u64> = BTreeMap::new();
     let mut first_thesis = None;
+    let mut first_release = None;
     let mut proposed = 0usize;
     let mut released = 0usize;
     for n in 1..=cycles {
@@ -101,7 +102,9 @@ fn main() -> qip_core::error::Result<()> {
             .split(" at confidence ")
             .nth(1)
             .map(|rest| rest.chars().take(4).collect::<String>());
-        let stop = if reason.starts_with("nothing in the queue") {
+        let stop = if reason.starts_with("nothing in the queue to reason about: all") {
+            "reason: every queued question declined, waiting on new evidence"
+        } else if reason.starts_with("nothing in the queue") {
             "discover: nothing queued"
         } else if reason.contains("hypothesis rejected") {
             "reason: hypothesis rejected"
@@ -117,22 +120,51 @@ fn main() -> qip_core::error::Result<()> {
             *confidences.entry(confidence.clone()).or_default() += 1;
             first_thesis.get_or_insert(n);
         }
-        let head = platform
-            .queue()
-            .first()
+        // The question REASON actually asked this cycle, which under decision
+        // 24 is not necessarily the head of the queue.
+        let asked = confidence.as_ref().and_then(|_| {
+            platform.reason_routing().and_then(|routing| {
+                platform
+                    .queue()
+                    .iter()
+                    .find(|o| o.opportunity_id.as_str() == routing.opportunity_id)
+            })
+        });
+        let head = asked
             .and_then(|o| o.anomalies.first().map(|a| (o.headline.clone(), a)))
             .map(|(headline, a)| {
                 format!(
-                    "; queue head '{headline}' ({:?} by {}, z {:.2}, n {})",
+                    "; asked '{headline}' ({:?} by {}, z {:.2}, n {})",
                     a.kind, a.detector, a.z_score, a.sample_size
                 )
             })
             .unwrap_or_default();
+        if confidence.is_some() && std::env::var_os("PROBE_DETAIL").is_some() {
+            for stage in [Stage::Reason, Stage::Decide, Stage::Act] {
+                if let Some(outcome) = report.stage(stage) {
+                    println!(
+                        "  {}: {} | problems {:?}",
+                        stage.as_str(),
+                        outcome.detail,
+                        outcome.problems
+                    );
+                }
+            }
+        }
+        if act > 0 && first_release.is_none() {
+            first_release = Some(n);
+        }
         println!(
             "cycle {n}: {stop}; confidence {}; decide {decide}; act {act}{head}",
             confidence.as_deref().unwrap_or("-")
         );
     }
+    let fills = platform.orders().fills();
+    println!(
+        "fills booked: {}; positions at cost: {:?}",
+        fills.len(),
+        platform.positions_at_cost()
+    );
     let log = platform.event_log();
     // The panel on the last cycle that formed a thesis: who read the
     // question which way, and how hard, so a reader can see what held the
@@ -169,6 +201,7 @@ fn main() -> qip_core::error::Result<()> {
         step.as_millis()
     );
     println!("first cycle with a thesis: {first_thesis:?}");
+    println!("first cycle ACT released an order: {first_release:?}");
     for (stop, count) in &stopped_at {
         println!("stopped at {stop}: {count}");
     }
