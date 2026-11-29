@@ -18,19 +18,19 @@ restore with `cmp`.
 ## Summary
 
 After the 2026-11-29 regrade by two independent readers and the rework that
-followed, three rows are recorded MET on this branch (CICD-9101, RES-8026,
-AMBIENT-3106, each reworked with new tests) and nine are not: three
-(CAPITAL-1100, OBS-9074, OBS-9159) wait on a deployment or attestation, and
-six were not met from the first reading. No production code
+followed, one row is recorded MET on this branch, pending its second rework
+(RES-8026), and eleven are not: CICD-9101 and AMBIENT-3106 wait on the
+owner, CAPITAL-1100, OBS-9074 and OBS-9159 wait on a deployment or
+attestation, and six were not met from the first reading. No production code
 changed on this branch, and no register row was edited.
 
 | Row | Verdict | Why, in one line |
 |---|---|---|
 | R12-AGENCY-1025 | NOT MET | the deep brain door refuses an unauthorised draft at preflight without writing a `ToolAudit` |
-| R12-AMBIENT-3106 | MET (reworked) | deferred deadline and severity pinned; on committed configuration the research pass launches above the floor in rank order |
+| R12-AMBIENT-3106 | NOT MET (readers) | deferred deadline and severity pinned; on committed configuration the research pass launches above the floor in rank order |
 | R12-ASSET-4067 | NOT MET | vacuous: the default cycle holds no position and the committed universe has no illiquid mark |
 | R12-CAPITAL-1100 | NOT MET (readers) | code and mutations hold, but the cell half waits on a deployed execution node; two readers refuted MET |
-| R12-CICD-9101 | MET (reworked) | PR run 46174569907 shows the four fuzz tests; `fuzz_gate.rs` now fails if one is ignored, renamed or its crate dropped from CI |
+| R12-CICD-9101 | NOT MET (readers) | PR run 46174569907 shows the four fuzz tests; `fuzz_gate.rs` now fails if one is ignored, renamed or its crate dropped from CI |
 | R12-COVERAGE-5104 | NOT MET | the committed universe never holds an event contract; ADR 0658 is Proposed and half built |
 | R12-COVERAGE-7186 | NOT MET | the composite runs only through `qip-cli`; constituent AGENCY-1025 not met |
 | R12-EXPAND-6050 | NOT MET | vacuous: the campaign waits on paper fills the default cycle never makes |
@@ -121,7 +121,14 @@ test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fin
 
 Every restore printed `cmp` success.
 
-## R12-AMBIENT-3106 — MET after rework (under ADR 0712 and the 2026-10-31 ruling)
+## R12-AMBIENT-3106 — NOT MET (refuted by two readers after rework; waits on the owner)
+
+**Second regrade, 2026-11-29.** The two readers refuted the reworked verdict
+below. Their reason: on committed configuration the rank decides nothing.
+The acquisition budget never binds (the committed run outranked nothing),
+and `DiscoveryDesk::hand_off` never runs while `deepbrain_discover_every` is
+null, so a launched request reaches no source. The orchestrator directed that
+nothing more be built for this row; the tests below stay.
 
 **Rework, 2026-11-29.** Two readers refuted the first verdict on three
 points. Each now has a test through the production path; only test code
@@ -379,7 +386,15 @@ the committed cycle too, but no test here proves that on
 venue settles on a calendar; whether the committed template states one was
 not checked, so on that path the gate may only ever project and admit.
 
-## R12-CICD-9101 — MET after rework (under decision 14 of 2026-10-31)
+## R12-CICD-9101 — NOT MET (refuted by two readers after rework; waits on the owner)
+
+**Second regrade, 2026-11-29.** The two readers refuted the reworked verdict
+below. Their reason: a gate is a required check, and the fuzz tests run in
+the `runtime` and `core` partitions of ci.yml's `test` job, which are not
+required: `.github/rulesets/main-integrity.json` lists only the acceptance
+partition, and making a ruleset enforce needs an administrator's POST. That
+is the owner's act, on a protected path. `fuzz_gate.rs` stays: it keeps the
+four tests from vanishing, which a required check would then enforce.
 
 **Rework, 2026-11-29.** Two readers refuted the first verdict: no test named
 the four fuzz tests, so CI stayed green if one was `#[ignore]`d or deleted.
