@@ -463,10 +463,13 @@ fn the_unbuilt_fabric_objectives_read_unmeasured_whatever_the_registry_holds() {
 
 /// R12-OBS-9164: the three AI objectives beyond freshness and the queue.
 /// Failure prevented: an objective declared with a target and a series that
-/// nothing reads, so it evaluates met on zero observations.
+/// nothing reads, so it evaluates met on zero observations. Until
+/// 2026-11-29 the agent tool-failure objective was declared unbuilt and this
+/// test asserted it stayed unmeasured; owner decision 11 names its source,
+/// the access records of journaled agent runs, so it is read like the
+/// others: `granted` is good, `denied` and `budget_refused` are bad.
 #[test]
-fn the_ai_objectives_read_unmeasured_until_their_series_is_recorded_and_agent_tool_failure_stays_unmeasured()
- {
+fn the_ai_objectives_read_unmeasured_until_their_series_is_recorded() {
     use qip_observability::critical_paths::{ai_objectives, evaluate_ai};
     let metrics = Metrics::new("test");
     let before = evaluate_ai(&metrics.snapshot());
@@ -497,5 +500,27 @@ fn the_ai_objectives_read_unmeasured_until_their_series_is_recorded_and_agent_to
     let delta = status_of(&after, "quantum-classical-delta");
     assert_eq!(delta.observations, 4);
     assert!((delta.achieved - 0.75).abs() < 1e-12);
+    // Premise: nothing has recorded a tool call yet, so the objective is
+    // unmeasured rather than met.
     assert!(!status_of(&after, "agent-tool-failure").is_observed());
+
+    metrics.increment(
+        names::AGENT_TOOL_CALLS,
+        labels([("outcome", "granted")]),
+        98,
+    );
+    metrics.count(names::AGENT_TOOL_CALLS, labels([("outcome", "denied")]));
+    metrics.count(
+        names::AGENT_TOOL_CALLS,
+        labels([("outcome", "budget_refused")]),
+    );
+    let tools = evaluate_ai(&metrics.snapshot());
+    let failure = status_of(&tools, "agent-tool-failure");
+    assert_eq!(failure.observations, 100);
+    assert!(
+        (failure.achieved - 0.98).abs() < 1e-12,
+        "{}",
+        failure.achieved
+    );
+    assert!(!failure.is_met, "0.98 is under the 0.99 target");
 }

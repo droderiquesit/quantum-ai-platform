@@ -7800,6 +7800,10 @@ impl Platform {
             "agent attempts at something the agent's manifest does not grant",
         );
         metrics.describe(
+            names::AGENT_TOOL_CALLS,
+            "agent tool calls on journaled runs, by outcome: granted, denied, budget_refused",
+        );
+        metrics.describe(
             names::AGENT_MANIFESTS_EXPIRED,
             "roster manifests past their review interval; non-zero means every agent run is refused",
         );
@@ -12539,6 +12543,21 @@ impl Platform {
             }
         }
         Ok(report)
+    }
+
+    /// R12-OBS-9164 (owner decision 11 of 2026-11-29): each access record of
+    /// an agent run REASON journaled is one agent tool call, the source the
+    /// agent tool-failure objective reads. Called only once the run is on the
+    /// log, for the panel's runs and the late phase's alike, so the series
+    /// and the log agree on what was called. The outcome is one of three
+    /// literals, so the label is bounded.
+    fn record_tool_calls(&self, run: &qip_agents::runtime::AgentRunRecord) {
+        for access in &run.accesses {
+            self.telemetry.metrics.count(
+                names::AGENT_TOOL_CALLS,
+                labels([("outcome", access.outcome())]),
+            );
+        }
     }
 
     /// Append one record to the event log and publish it to the journal,
@@ -19401,7 +19420,9 @@ impl Platform {
                     run.run_id,
                     error.message()
                 ));
+                continue;
             }
+            self.record_tool_calls(run);
         }
         if !unjournaled.is_empty() {
             let outcome = StageOutcome::ran(
@@ -19516,7 +19537,9 @@ impl Platform {
                             run.run_id,
                             error.message()
                         ));
+                        continue;
                     }
+                    self.record_tool_calls(run);
                 }
                 self.record_scopes_reported(&report);
                 // ADR 0212: a derivation that contradicts itself is a

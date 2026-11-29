@@ -527,6 +527,8 @@ fn a_gated_facility_cannot_be_reached_without_its_capability() {
     assert_eq!(denied.len(), 1);
     assert_eq!(denied[0].capability, Capability::ReadPortfolio);
     assert_eq!(denied[0].facility, "portfolio");
+    // R12-OBS-9164: the tool-failure objective reads it as a denied call.
+    assert_eq!(denied[0].outcome(), "denied");
 }
 
 #[test]
@@ -1428,4 +1430,44 @@ fn a_precedent_knowable_at_or_after_the_question_is_refused_rather_than_briefed(
     let not_a_cosine = BriefPrecedent::new(digest, 1.5, Some(true), Duration::from_secs(1))
         .expect_err("a similarity outside [-1, 1] is not a cosine");
     assert!(not_a_cosine.message().contains("[-1, 1]"));
+}
+
+/// R12-OBS-9164, owner decision 11 of 2026-11-29: a tool call the manifest
+/// grants but the run's budget refuses is a failed tool call, and the access
+/// record says so, so the agent tool-failure objective counts it as bad. It
+/// is not a permission violation: the manifest granted the capability, so
+/// the record stays `granted` and `denied_accesses` stays empty.
+///
+/// Mutation: drop the `budget_refused = true` marking in
+/// `AgentContext::authorise` and the second call reads `granted`.
+#[test]
+fn a_tool_call_the_budget_refuses_is_recorded_as_a_failed_call_and_not_as_a_permission_violation() {
+    let budget = Budget {
+        wall_time: Duration::from_mins(5),
+        tool_calls: 1,
+        language_model_calls: 0,
+        tokens: 0,
+        cost_micros: 0,
+    };
+    let manifest = researcher("misleading", "Misleading", "fails oddly", now())
+        .with_capabilities(CapabilitySet::of([Capability::ReadPortfolio]))
+        .with_budget(budget);
+    let agent = MisleadingFailure {
+        manifest,
+        portfolio: Gated::new(
+            MarketFeed { last: 100.0 },
+            Capability::ReadPortfolio,
+            "portfolio",
+        ),
+    };
+    let record = AgentHost::new(9).run(&agent, &brief(), now(), lineage(), run_id(21));
+    // Premise: the agent made two calls under a one-call budget.
+    assert_eq!(record.accesses.len(), 2, "{:?}", record.accesses);
+    let outcomes: Vec<&str> = record.accesses.iter().map(|a| a.outcome()).collect();
+    assert_eq!(outcomes, vec!["granted", "budget_refused"]);
+    assert!(
+        record.denied_accesses().is_empty(),
+        "a budget refusal was filed as a permission violation: {:?}",
+        record.accesses
+    );
 }

@@ -178,6 +178,29 @@ pub struct AccessRecord {
     pub facility: String,
     /// `false` when the access was refused.
     pub granted: bool,
+    /// `true` when the manifest granted the capability but the run's budget
+    /// refused the tool call (`BudgetLedger::charge_tool_call`). The call
+    /// was refused, so the agent tool-failure objective counts it as bad
+    /// (owner decision 11 of 2026-11-29, R12-OBS-9164); it is not a
+    /// permission violation, so `granted` stays `true`. An older record
+    /// carries none.
+    #[serde(default)]
+    pub budget_refused: bool,
+}
+
+impl AccessRecord {
+    /// The tool-call outcome the agent tool-failure objective reads:
+    /// `granted`, `denied` (the manifest does not grant it) or
+    /// `budget_refused` (granted, but the run's tool-call budget is spent).
+    pub fn outcome(&self) -> &'static str {
+        if !self.granted {
+            "denied"
+        } else if self.budget_refused {
+            "budget_refused"
+        } else {
+            "granted"
+        }
+    }
 }
 
 /// How a run ended.
@@ -337,6 +360,7 @@ impl AgentContext {
             capability,
             facility: facility.to_string(),
             granted: permitted,
+            budget_refused: false,
         });
         if !permitted {
             return Err(Error::denied(format!(
@@ -344,7 +368,13 @@ impl AgentContext {
                 self.manifest.id
             )));
         }
-        self.ledger.charge_tool_call()
+        let charged = self.ledger.charge_tool_call();
+        if charged.is_err()
+            && let Some(record) = self.accesses.last_mut()
+        {
+            record.budget_refused = true;
+        }
+        charged
     }
 
     /// Complete a language-model request under the run's budget.

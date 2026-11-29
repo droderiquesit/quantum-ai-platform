@@ -178,3 +178,103 @@ nothing it refused before.
 Test results: `test result: ok. 13 passed; 0 failed` (feasibility),
 `test result: ok. 1 passed; 0 failed` (reflex_forecast), `test result: ok.
 11 passed; 0 failed` (brain_closure).
+
+## R12-OBS-9164 (AI SLO sources)
+
+Built, per decision 11 (its text, with the verifier's correction; the
+superseded "CounterOutcome{good:"gathered"}" acquisition reading is not
+built): an agent tool call is one capability invocation through
+`AgentContext::authorise`.
+- `AccessRecord::budget_refused` (`qip-agents/src/runtime.rs`, serde default)
+  is set when the manifest grants the capability but
+  `BudgetLedger::charge_tool_call` refuses; `granted` stays `true`, so it is
+  not a permission violation. `AccessRecord::outcome()` reads `granted`,
+  `denied` or `budget_refused`.
+- `names::AGENT_TOOL_CALLS` = `qip_agent_tool_calls_total`, counted by
+  outcome from every access record of every agent run REASON journals, panel
+  and late phase alike, only once the run is on the log
+  (`Platform::record_tool_calls`), beside `PERMISSION_DENIALS`.
+- `critical_paths::ai_objectives`: agent-tool-failure reads
+  `AGENT_TOOL_CALLS` with `CounterOutcome { good: "granted" }`; `denied` and
+  `budget_refused` are bad. Target stays 0.99 per day. The `Unbuilt` reason
+  constant is removed. `RESEARCH_ACQUISITIONS` is untouched.
+
+Deployed caller: the kernel cycle's REASON stage on `PlatformConfig::default`;
+`qip-deepbrain`'s `operations.rs` evaluates `evaluate_ai` against the same
+registry each iteration.
+
+Tests:
+- `every_journaled_agent_access_is_counted_as_a_tool_call_and_the_tool_failure_objective_reads_measured`
+  (`qip-kernel/tests/kernel.rs`): one default cycle; premise that journaled
+  runs hold accesses; the objective reads measured; each outcome's count
+  equals the journaled access records of that outcome; observations equal
+  the journaled total. Its first run failed "left: 32 / right: 33" because
+  the late phase's journaled run was not counted; the site was then added
+  there too.
+- `a_tool_call_the_budget_refuses_is_recorded_as_a_failed_call_and_not_as_a_permission_violation`
+  (`qip-agents/tests/agents.rs`), and an added `outcome() == "denied"`
+  assertion in `a_gated_facility_cannot_be_reached_without_its_capability`.
+- `the_ai_objectives_read_unmeasured_until_their_series_is_recorded`
+  (`qip-observability/tests/critical_paths.rs`, renamed from
+  `..._and_agent_tool_failure_stays_unmeasured`): unmeasured before, then 98
+  granted, 1 denied, 1 budget_refused read 100 observations at 0.98, not met.
+
+Mutations:
+- the recording loop in `record_tool_calls` deleted: fired, "the agent
+  tool-failure objective reads unmeasured after a cycle whose agents made
+  tool calls" (the requirement's "deleting a recording site makes an
+  'unmeasured' assertion fire").
+- `budget_refused = true` marking dropped: fired, "left: ["granted",
+  "granted"] / right: ["granted", "budget_refused"]".
+- the objective's rule replaced by `NotCountable`: fired, "left: 0"
+  (observations) in the observability test.
+
+Test results: `test result: ok. 1 passed; ... 46 filtered out` (kernel
+`tests/kernel.rs`), `test result: ok. 57 passed; 0 failed` (qip-agents
+`agents`), `test result: ok. 11 passed; 0 failed` (qip-observability
+`critical_paths`).
+
+## R12-REASON-3054 (symbolic reasoning scope)
+
+Built in `qip-kernel/src/symbolic_stage.rs`, per decision 11:
+- `physical_stage` beneath `lifecycle_stage`, and a transitive
+  `advances_to` relation between physical stages, in
+  `platform_knowledge_graph`; `KNOWLEDGE_GRAPH_VERSION` 1 to 2, because the
+  versioned in-code vocabulary is the ontology.
+- `physical_lifecycle()` (`reason/physical-lifecycle` v1): contracted,
+  in_transit, in_storage, delivered; opens contracted; transit and storage in
+  either order; delivered from either; nothing leaves delivered.
+  `physical_lifecycle_facts()` states it as graph facts.
+- `PHYSICAL_STAGE_ABSENT`: the default cycle asserts no physical stage,
+  because no delivery-state source is held. `knowledge_facts` is unchanged.
+
+Why the entailment stays advisory (for the row): ADR 0688's veto on
+`outlived_by_claim` is unchanged and remains the one entailment that stops a
+hypothesis. Every other entailment stays advisory because the decision keeps
+it so, and the new physical stages could not feed a decision on committed
+configuration anyway: nothing asserts a physical stage for any subject.
+
+Deployed caller: `platform_knowledge_graph` closes every formed hypothesis's
+facts in REASON on the default cycle; the physical lifecycle itself is
+proven on a fixture and declared absent on that cycle, as decided.
+
+Tests:
+- `a_physical_unit_moves_from_contracted_to_delivered_and_never_back_out_of_delivered`
+  (fixture: typing by hierarchy, transitive reach cited as
+  `Derivation::Transitive`, nothing advances out of delivered, judge admits
+  the forward path and names the break at index 3 from delivered, both
+  deterministic).
+- `the_default_cycle_asserts_no_physical_stage_because_no_delivery_state_source_is_held`.
+
+Mutations:
+- `(PHYSICAL_DELIVERED, PHYSICAL_IN_TRANSIT)` added to the moves: fired, at
+  "!inference.holds(&Fact::related(PHYSICAL_DELIVERED, "advances_to",
+  PHYSICAL_IN_STORAGE))", since the closure then reaches storage from
+  delivered.
+- an `in_stage physical/in_storage` fact pushed in `knowledge_facts`: fired,
+  "the default cycle asserted Related { subject: "instrument:AAA",
+  relation: "in_stage", object: "physical/in_storage" }".
+
+Test results: `test result: ok. 15 passed; 0 failed; ... 541 filtered out`
+(kernel lib `symbolic_stage`), `test result: ok. 36 passed; 0 failed`
+(kernel `symbolic_federation`, after the version bump).

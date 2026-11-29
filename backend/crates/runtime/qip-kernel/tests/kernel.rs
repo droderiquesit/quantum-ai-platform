@@ -1212,6 +1212,70 @@ fn the_panel_records_the_agents_that_ran_and_records_no_denial_it_did_not_have()
     Ok(())
 }
 
+/// R12-OBS-9164, owner decision 11 of 2026-11-29: every access record of
+/// every agent run REASON journals is one agent tool call, counted on
+/// `qip_agent_tool_calls_total` by outcome, and the agent tool-failure
+/// objective reads that series. On the default configuration the panel
+/// convenes, so the series moves, the objective reads measured, and the
+/// count equals the access records on the log, outcome by outcome.
+///
+/// Mutation: delete the `AGENT_TOOL_CALLS` recording loop in REASON and the
+/// objective reads unmeasured, so the `is_observed` assertion fires.
+#[test]
+fn every_journaled_agent_access_is_counted_as_a_tool_call_and_the_tool_failure_objective_reads_measured()
+-> Result<()> {
+    use qip_events::{EventFilter, Topic};
+    use qip_kernel::agent_journal::AgentRunJournal;
+    use qip_observability::critical_paths::evaluate_ai;
+    use std::collections::BTreeMap;
+
+    let mut platform = platform(PlatformConfig::default())?;
+    platform.observe(bars("AAA", 120));
+    platform.run_cycle(start());
+
+    let runs: Vec<AgentRunJournal> = platform
+        .replay_journal(&EventFilter::new().topic(Topic::AgentRunCompleted))?
+        .into_iter()
+        .filter_map(|e| e.decode::<AgentRunJournal>().ok().map(|d| d.body))
+        .collect();
+    let mut journaled: BTreeMap<&str, u64> = BTreeMap::new();
+    for run in &runs {
+        for access in &run.record.accesses {
+            *journaled.entry(access.outcome()).or_default() += 1;
+        }
+    }
+    // Premise: agents ran and reached for something, so the counts below are
+    // not two zeros agreeing.
+    assert!(
+        journaled.values().sum::<u64>() > 0,
+        "premise: no journaled run recorded an access: {} run(s)",
+        runs.len()
+    );
+
+    let snapshot = recorded(&platform);
+    // The objective first: with the recording site deleted it reads
+    // unmeasured, which is the assertion the requirement names.
+    let statuses = evaluate_ai(&snapshot);
+    let failure = statuses
+        .iter()
+        .find(|status| status.slo.name == "agent-tool-failure")
+        .expect("the agent tool-failure objective is declared");
+    assert!(
+        failure.is_observed(),
+        "the agent tool-failure objective reads unmeasured after a cycle whose agents made \
+         tool calls"
+    );
+    for outcome in ["granted", "denied", "budget_refused"] {
+        assert_eq!(
+            snapshot.counter(names::AGENT_TOOL_CALLS, &labels([("outcome", outcome)])),
+            journaled.get(outcome).copied().unwrap_or(0),
+            "the {outcome} tool calls counted disagree with the journaled access records"
+        );
+    }
+    assert_eq!(failure.observations, journaled.values().sum::<u64>());
+    Ok(())
+}
+
 #[test]
 fn a_lapsed_roster_is_recorded_as_an_unauthorised_organisation_and_not_as_eighteen_failures()
 -> Result<()> {
