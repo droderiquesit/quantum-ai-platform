@@ -1512,8 +1512,29 @@ impl Tournament {
                 .collect();
             Measure::mean(&values, "").value()
         };
+        // Who a forecaster is ranked against on its meter. Money-metered
+        // forecasters are ranked among those weighed. Step-metered ones are
+        // ranked among every active step-metered forecaster in the
+        // tournament: the cycle's questions each carry exactly one detector,
+        // so a median over the forecasters on one question is that
+        // detector's own count, and its cost and latency factors would read
+        // one half on every weight the cycle forms (the regrade readers'
+        // finding against R12-MODEL-3090). Ranked against the other
+        // detectors' counts, a detector that examines more evidence than its
+        // peers weighs less on its own question.
+        let reference: Vec<&Forecaster> = active
+            .iter()
+            .copied()
+            .filter(|f| meter(f) != CostMeter::Steps)
+            .chain(
+                self.forecasters
+                    .values()
+                    .filter(|f| f.standing == Standing::Active)
+                    .filter(|f| meter(f) == CostMeter::Steps),
+            )
+            .collect();
         let mut costs_by_meter: BTreeMap<CostMeter, Vec<f64>> = BTreeMap::new();
-        for f in &active {
+        for f in &reference {
             if let Some(cost) = cost_mean(f) {
                 costs_by_meter.entry(meter(f)).or_default().push(cost);
             }
@@ -1539,7 +1560,7 @@ impl Tournament {
             }
         };
         let mut latencies_by_meter: BTreeMap<CostMeter, Vec<f64>> = BTreeMap::new();
-        for f in &active {
+        for f in &reference {
             if let Some(latency) = latency_mean(f) {
                 latencies_by_meter
                     .entry(meter(f))
@@ -2233,9 +2254,10 @@ mod tests {
     /// twins always say "up"; a third forecaster calls the direction the
     /// twins cannot. The failure prevented is the third and the twins
     /// reading the same information factor although only one of the three
-    /// carries information the others lack. Mutation: restoring
+    /// carries information the others lack. Mutations: restoring
     /// `iv.min(0.0).exp()` reads one for all three and the comparison
-    /// fails.
+    /// fails; deleting `* w.information` from the product fails the
+    /// six-factor ratio.
     #[test]
     fn a_forecaster_with_unique_informative_forecasts_outweighs_a_redundant_one() -> Result<()> {
         let mut t = Tournament::new();
@@ -2280,6 +2302,25 @@ mod tests {
             assert!(
                 influence["caller"].weight > influence[twin].weight,
                 "the redundant {twin} kept as much say as the caller"
+            );
+            // The comparison above holds on calibration alone, so it passed
+            // with `* w.information` deleted (the regrade readers' finding).
+            // The weight ratio must be the product of all six factor ratios,
+            // which differs from the other five by the information ratio.
+            let (c, w) = (factors(&influence["caller"]), factors(&influence[twin]));
+            let ratio = |i: usize| c[i] / w[i];
+            let other_five: f64 = [0, 1, 3, 4, 5].into_iter().map(ratio).product();
+            assert!(
+                ratio(2) > 1.0 + 1e-6,
+                "premise: the information ratio is not one: {}",
+                ratio(2)
+            );
+            let weights = influence["caller"].weight / influence[twin].weight;
+            assert!(
+                (weights - other_five * ratio(2)).abs() < 1e-9,
+                "the weight ratio {weights} against {twin} is not the six-factor product {}; \
+                 the five without information give {other_five}",
+                other_five * ratio(2)
             );
         }
         Ok(())
@@ -2806,6 +2847,75 @@ mod tests {
         assert!(
             (weights - cost_alone).abs() > 1e-3,
             "the weights stand at the cost ratio {cost_alone} alone, so latency did not enter"
+        );
+        Ok(())
+    }
+
+    /// R12-MODEL-3090, after the regrade readers: the weight the cycle forms
+    /// on a question comes from `aggregate_weights`, and each question the
+    /// kernel opens carries exactly one detector. Ranked only among the
+    /// forecasters on that question, the detector's step count was its own
+    /// median, so its cost and latency read one half and never moved the
+    /// weight it was given. Here the detector "glance" answers a question
+    /// beside an analyst, and the only thing that differs between the two
+    /// runs is how much evidence its peer detector "thorough", which does
+    /// not answer the question, examined on past ones. Ranked against that
+    /// peer, glance's share of the question's weight moves.
+    ///
+    /// Mutation: rank step-metered forecasters among `active` (those on the
+    /// question) instead of every active step-metered forecaster, and the
+    /// two shares come out equal.
+    #[test]
+    fn a_detectors_share_of_a_questions_weight_moves_with_its_step_count_against_its_peer_detectors()
+    -> Result<()> {
+        let share_with_peer_at = |peer_steps: u64| -> Result<f64> {
+            let mut t = Tournament::new();
+            for name in ["glance", "thorough", "cheap"] {
+                t.admit(spec(name), at(0))?;
+            }
+            for i in 0..PROMOTION_SAMPLE as i64 {
+                let day = 2 * i;
+                let id = format!("p-{day}");
+                t.open(question(&id, "quiet", day), at(day))?;
+                t.submit(&id, forecast("cheap", &id, 7_000, day), at(day))?;
+                for (name, steps) in [("glance", 10_u64), ("thorough", peer_steps)] {
+                    let mut detector = forecast(name, &id, 7_000, day);
+                    detector.cost = Some(steps as f64);
+                    detector.cost_meter = CostMeter::Steps;
+                    detector.latency = None;
+                    detector.latency_steps = Some(steps);
+                    t.submit(&id, detector, at(day))?;
+                }
+                t.resolve(&id, resolution("up", 30.0, day + 1), at(day + 1))?;
+            }
+            t.review_promotions(&BTreeMap::new());
+            let day = 2 * PROMOTION_SAMPLE as i64;
+            t.open(question("next", "quiet", day), at(day))?;
+            t.submit("next", forecast("cheap", "next", 7_000, day), at(day))?;
+            let mut glance = forecast("glance", "next", 7_000, day);
+            glance.cost = Some(10.0);
+            glance.cost_meter = CostMeter::Steps;
+            glance.latency = None;
+            glance.latency_steps = Some(10);
+            t.submit("next", glance, at(day))?;
+            let (weights, earned) = t.aggregate_weights("next", "quiet")?;
+            assert!(
+                earned,
+                "premise: the question's weights were earned: {weights:?}"
+            );
+            assert_eq!(
+                weights.keys().map(String::as_str).collect::<Vec<_>>(),
+                vec!["cheap", "glance"],
+                "premise: the peer detector does not answer this question"
+            );
+            Ok(weights["glance"] / (weights["glance"] + weights["cheap"]))
+        };
+        let level = share_with_peer_at(10)?;
+        let behind = share_with_peer_at(40)?;
+        assert!(
+            behind > level + 0.01,
+            "glance examined less evidence than its peer and its share did not rise: {level} \
+             with a level peer, {behind} with a peer four times as thorough"
         );
         Ok(())
     }
