@@ -653,7 +653,10 @@ pub fn market_exposure_findings(
         match &convexity {
             Ok(book) => Ok((
                 book.gamma.abs(),
-                format!("absolute book gamma from the catalogue's per-unit Greeks, signed {}", book.gamma),
+                format!(
+                    "absolute book gamma from the catalogue's per-unit Greeks, signed {}",
+                    book.gamma
+                ),
             )),
             Err(instrument) => unmeasured("gamma", instrument),
         },

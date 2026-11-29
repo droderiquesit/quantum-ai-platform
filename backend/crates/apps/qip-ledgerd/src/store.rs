@@ -2223,12 +2223,10 @@ impl LedgerStore {
         let mut since = self.parked_since.lock().unwrap_or_else(|e| e.into_inner());
         since.retain(|cell, _| parked.contains_key(cell));
         for (cell, park) in &parked {
-            since
-                .entry(cell.clone())
-                .or_insert(match park.parked_at {
-                    Some(at) => ParkedSince::Recorded(at),
-                    None => ParkedSince::FirstSeen(now),
-                });
+            since.entry(cell.clone()).or_insert(match park.parked_at {
+                Some(at) => ParkedSince::Recorded(at),
+                None => ParkedSince::FirstSeen(now),
+            });
         }
         drop(since);
         self.record_mismatch_age();

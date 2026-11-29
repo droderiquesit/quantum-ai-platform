@@ -1865,6 +1865,7 @@ mod tests {
     use super::*;
     use qip_core::Context;
     use qip_financial::universe::Universe;
+    use qip_kernel::central::CentralConfig;
     use qip_risk::limits::LimitSet;
 
     #[test]

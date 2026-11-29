@@ -2084,9 +2084,9 @@ fn a_custody_break_queues_a_durable_halt_that_a_carrier_takes_and_an_agreeing_st
 /// mismatch as younger than it was, in the direction an alarm must not err.
 /// The park's row now carries `parked_at`, stamped by the store's clock.
 ///
-/// Mutations: stamp a new park with `parked_at: None` (the reopened store
-/// ages from first sight and reads about zero); age a recorded park from
-/// first sight instead of the row's time (the same).
+/// Mutations: stamp a new park with `parked_at: None`; age a recorded park
+/// from first sight instead of the row's time (the reopened store reads about
+/// zero); restamp a deepened park with the clock's current time.
 #[test]
 fn a_park_inherited_across_a_restart_is_aged_from_when_it_was_parked() {
     const WAITED_SECS: i64 = 600;
@@ -2137,10 +2137,28 @@ fn a_park_inherited_across_a_restart_is_aged_from_when_it_was_parked() {
             "premise: a park just made is not yet old: {}",
             gauge(&metrics)
         );
+
+        // Five minutes on, the same offset arrives with another record: the
+        // park deepens to an integrity break, and keeps the instant it began.
+        clock.advance(qip_core::Duration::from_secs(WAITED_SECS / 2));
+        let other = journal.outcome(fill("a-1", 10, "10", BookSide::Ask, true));
+        assert_eq!(
+            store.apply(&at(0, &other)).expect("apply"),
+            Disposition::Parked {
+                reason: ParkReason::Integrity
+            },
+            "premise: the park deepened"
+        );
+        assert_eq!(
+            store.parked().expect("parked")["cell-a"].parked_at,
+            Some(start),
+            "a deepened park keeps the instant it was first parked"
+        );
     }
 
-    // The process is gone for ten minutes and a new one opens the ledger.
-    clock.advance(qip_core::Duration::from_secs(WAITED_SECS));
+    // The process is gone and a new one opens the ledger, ten minutes after
+    // the cell was first parked.
+    clock.advance(qip_core::Duration::from_secs(WAITED_SECS - WAITED_SECS / 2));
     let (reopened, metrics) = open_at(&dir);
     assert_eq!(
         reopened.parked().expect("parked").len(),
