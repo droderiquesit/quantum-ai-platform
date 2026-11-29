@@ -1787,3 +1787,90 @@ fn a_cell_without_venue_health_charts_no_venue_session_row() -> Result<()> {
     assert_eq!(freshness(&metrics, Capability::VenueSession), None);
     Ok(())
 }
+
+// --- the declared dependencies are the observed ones -------------------------
+
+/// Every capability as the contract names it: the six cognitive rows and the
+/// six dependency rows.
+fn every_capability() -> std::collections::BTreeSet<Capability> {
+    Capability::all()
+        .into_iter()
+        .chain(Capability::dependencies())
+        .collect()
+}
+
+/// The capabilities `Cell::narrowing` has a reading of at `now`.
+fn observed(cell: &Cell, now: Timestamp) -> std::collections::BTreeSet<Capability> {
+    let state = cell.narrowing(now);
+    every_capability()
+        .into_iter()
+        .filter(|capability| state.observed(*capability).is_some())
+        .collect()
+}
+
+/// Drive `cell` until it has observed every reading it can: a fresh policy
+/// for the payload-fed rows and the fabric, a journal-pressure reading and a
+/// custody reading where the cell is wired for them, and one venue batch for
+/// the feed and the clock. The venue-session row needs nothing beyond venue
+/// health being held. Returns the instant the readings were taken at.
+fn drive_every_reading(cell: &mut Cell) -> Result<Timestamp> {
+    cell.apply_policy(fresh_policy(1, t(10))?, t(10))?;
+    if cell.config().journal_wire {
+        cell.apply_journal_pressure(qip_edge::pressure::JournalPressure::Normal, t(10))?;
+    }
+    if cell.config().custody_statements {
+        cell.observe_custody(qip_contracts::degradation::Freshness::Fresh)?;
+    }
+    cell.protocols_mut()
+        .register(venue(), "feed-a", Box::new(LeadDecoder::default()))?;
+    let feed = qip_protocols::FeedKey::new(venue(), "feed-a");
+    cell.on_bytes(&feed, b"0", t(20))?;
+    work(cell, t(20))?;
+    Ok(t(20))
+}
+
+/// R12-RES-8026: the inputs a cell's degradation table declares
+/// (`DegradationEnvelope::dependencies_of`, a hand-kept list) are exactly the
+/// inputs `Cell::narrowing` reads, with ingestion the one declared input it
+/// never observes — ingestion's envelope is the per-book `stale_book` gate,
+/// not a table row. Checked on a cell wired for every input and on a cell
+/// wired for none of the optional ones, so a row the list adds that the cell
+/// never reads, and a reading the cell takes that the list forgot, each fail.
+/// Premise: the driven cell observed something in both arms.
+///
+/// Mutations: drop the `Capability::VenueSession` insert from
+/// `dependencies_of`, or make `Cell::narrowing` skip the custody reading; each
+/// fails here.
+#[test]
+fn the_inputs_a_cell_declares_an_envelope_for_are_the_inputs_its_narrowing_reads() -> Result<()> {
+    use qip_edge::degradation::DegradationEnvelope;
+    let wired = CellConfig::new(CELL, REGION)
+        .with_venue(venue())
+        .with_journal_wire()
+        .with_custody_statements()
+        .with_venue_health(qip_routing::health::HealthPolicy::default());
+    let bare = CellConfig::new(CELL, REGION).with_venue(venue());
+    for (arm, config) in [("wired", wired), ("bare", bare)] {
+        let declared = DegradationEnvelope::dependencies_of(&config);
+        let mut cell = Cell::new(
+            config,
+            FeatureEngine::new(MarketState::default(), Duration::from_secs(5)),
+        )?;
+        let now = drive_every_reading(&mut cell)?;
+        let seen = observed(&cell, now);
+        assert!(
+            seen.contains(&Capability::Feed) && seen.contains(&Capability::Clock),
+            "premise ({arm}): the venue batch was read: {seen:?}"
+        );
+        let mut expected = declared.clone();
+        assert!(
+            expected.remove(&Capability::Ingestion),
+            "premise ({arm}): ingestion is declared, as the per-book row"
+        );
+        assert_eq!(
+            seen, expected,
+            "{arm}: the cell's narrowing reads {seen:?} but its table declares {declared:?}"
+        );
+    }
+    Ok(())
+}

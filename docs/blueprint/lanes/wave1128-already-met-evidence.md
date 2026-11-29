@@ -36,7 +36,7 @@ changed on this branch, and no register row was edited.
 | R12-EXPAND-6050 | NOT MET | vacuous: the campaign waits on paper fills the default cycle never makes |
 | R12-OBS-9074 | NOT MET (readers) | the signature is an image attestation that has never been made: nothing is deployed; two readers refuted MET |
 | R12-OBS-9159 | NOT MET (readers) | the series are recorded only by an execution node no environment enables; two readers refuted MET |
-| R12-RES-8026 | REWORK | `Cell::new` refuses a dependency with no envelope row; 4 of 4 mutations fired |
+| R12-RES-8026 | MET (reworked) | `Cell::new` refuses a dependency with no envelope row; readers' five gaps closed by tests, 13 production mutations fired |
 | R12-RES-9087 | NOT MET | the owner's closure waits on a deployed deep brain journalling an incident |
 
 "MET (ruling)" means the row meets its requirement only as an owner ruling
@@ -693,7 +693,85 @@ execution-node template, because no committed environment enables a node,
 will grade this NOT MET; the same reading applies to the cell half of
 R12-CAPITAL-1100 above.
 
-## R12-RES-8026 — MET (the owner's patch is applied)
+## R12-RES-8026 — MET after rework (the owner's patch is applied)
+
+**Rework, 2026-11-29.** Two readers refuted the first verdict on five
+points; each is answered by a test, and each test is mutation-verified. Only
+test files changed.
+
+- **(a) `stale > 1` and a negative `unavailable` were never offered.** New
+  `qip-edge/tests/degradation_envelope.rs::a_row_that_widens_a_stale_input_or_sizes_a_lost_one_below_zero_is_refused`
+  offers a feed row at stale 1.5 (unavailable 0) and a clock row at
+  unavailable −0.5 (stale 0.75), each breaking only its own disjunct, and
+  asserts the refusal names the row.
+- **(b) the "nine inputs are every input" premise left out custody.**
+  `every_input_a_cell_reads_has_a_row_with_a_freshness_bound_and_a_multiplier`
+  now builds `full_config().with_custody_statements()` and asserts its
+  dependencies equal the contract's twelve capabilities less the two that are
+  never a cell's (`CounterfactualScoring`, `SelfModel`) — ten, custody
+  included. `a_table_missing_the_row_for_any_input_the_cell_reads_is_refused_naming_it`
+  now runs on the same configuration, with the premise that custody is among
+  the rows it removes.
+- **(c) the bound-and-multiplier loop re-checked what `new` enforces.** It
+  now asserts each row's exact bound from the configuration
+  (`PolicyItem::time_to_live` for the three payload rows, their minimum for
+  the fabric, `max_staleness`, `max_clock_skew`, `SpoolReading`,
+  `StatementReading`, `HealthPolicy::default().quarantine_for`) and each
+  row's multipliers from the contract's own sizing
+  (`DegradationState::sizing_multiplier` or `dependency_row_multiplier`).
+- **(d) nothing showed the node's assembled cell carries an envelope.** New
+  `qip-edge-node/tests/degradation_envelope.rs`:
+  `the_cell_a_node_assembles_carries_an_envelope_row_for_every_input_it_reads`
+  assembles through `qip_edge_node::assemble` (which calls
+  `assemble_with_risk`) on the configuration `main.rs::cell_configuration`
+  arms (journal wire, `pass::arm_custody_watch`), and asserts the table
+  equals the assembled cell's own dependencies and holds the ledger, custody
+  and venue-session rows with the bounds the node armed; premise: the
+  configuration handed in lacks venue health, so the session row is the
+  assembly's doing.
+  `a_node_whose_configuration_leaves_an_input_without_an_envelope_does_not_assemble`
+  refuses a zero staleness bound through the same entry point.
+  `cell_configuration` itself is a function of the binary, which no test can
+  call; the test arms the same two settings the same way.
+- **(e) `dependencies_of` was tied to nothing `Cell::narrowing` observes.**
+  New `qip-edge/tests/telemetry.rs::the_inputs_a_cell_declares_an_envelope_for_are_the_inputs_its_narrowing_reads`
+  drives a fully wired cell and a bare cell through every reading (policy,
+  journal pressure, custody, one venue batch) and asserts that the
+  capabilities `narrowing` has observed equal `dependencies_of` less
+  ingestion, whose envelope is the per-book `stale_book` gate.
+
+```
+cargo +1.94.1 test -p qip-edge --no-fail-fast            # 47 result lines, 519 passed, 0 failed
+cargo +1.94.1 test -p qip-edge --no-fail-fast --test degradation_envelope
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+cargo +1.94.1 test -p qip-edge --no-fail-fast --test telemetry the_inputs_a_cell_declares
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 24 filtered out; finished in 0.00s
+cargo +1.94.1 test -p qip-edge-node --no-fail-fast       # 59 result lines, 379 passed, 0 failed
+cargo +1.94.1 test -p qip-edge-node --no-fail-fast --test degradation_envelope
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+cargo +1.94.1 clippy -p qip-edge -p qip-edge-node -p qip-acceptance --all-targets -- -D warnings   # exit 0
+cargo +1.94.1 fmt --all --check                          # no diff
+```
+
+Mutations (production code; each restored, `cmp` success):
+
+| # | Change | Result |
+|---|---|---|
+| a1 | `degradation.rs` `new`: delete `row.stale > Decimal::ONE \|\|` | **fired** `degradation_envelope.rs:195:63`; `8 passed; 1 failed` |
+| a2 | delete `\|\| row.unavailable.is_negative()` | **fired** `:195:63`; `8 passed; 1 failed` |
+| c1 | `rows_for`: feed row bound `Age(config.max_clock_skew)` | **fired** `:146:9` (the feed's bound) |
+| c2 | `dependency()`: stale multiplier read at `Unavailable` | **fired** `:147:9` (multipliers not the contract's) and `:369:5` |
+| b1 | `rows_for`: no custody row (`&& false`) | **fired** `:231:5` (missing-row test) and the every-input test (`Cell::new` refused) |
+| b2 | `dependencies_of`: no custody | **fired** `:104:5` (premise: not every input) and `:231:5` |
+| d1 | `qip-edge-node/src/lib.rs` `assemble_with_risk`: delete the `with_venue_health` line | **fired** `qip-edge-node/tests/degradation_envelope.rs:78:9` |
+| d2 | `qip-edge-node/src/pass.rs` `arm_custody_watch`: return the config unarmed | **fired** `:78:9` |
+| d3 | `degradation.rs` `new`: `duration < Duration::ZERO` | **fired** `qip-edge-node/tests/degradation_envelope.rs:104:9` |
+| e1 | `cell.rs` `narrowing`: skip the handed-in custody reading | **fired** `telemetry.rs:1870:9` (equality) |
+| e2 | `cell.rs` `narrowing_without_custody`: skip the clock observation | **fired** `telemetry.rs:1861:9` (premise) |
+| e3 | `degradation.rs`: drop `VenueSession` from both `dependencies_of` and `rows_for` (a consistent drift the assembly cannot catch) | **fired** `telemetry.rs:1870:9`: "wired: the cell's narrowing reads {…, VenueSession} but its table declares {Ingestion, …, Feed}" |
+| e4 | `dependencies_of` alone drops `VenueSession`, or alone adds `SelfModel` | fails, but through `Cell::new`'s own mismatched-table refusal rather than the new assertion; e3 is the mutation that reaches it |
+
+The original evidence follows.
 
 **Requirement.** "Each dependency of a Reflex Cell must have a declared
 degradation envelope stating how the cell behaves as that input ages or

@@ -11,7 +11,8 @@
 #![allow(clippy::panic_in_result_fn)]
 #![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
 
-use qip_contracts::degradation::{Capability, Freshness};
+use qip_contracts::degradation::{Capability, DegradationState, Freshness};
+use qip_contracts::policy::PolicyItem;
 use qip_contracts::venue::VenueId;
 use qip_core::error::Result;
 use qip_core::{Decimal, Duration, dec};
@@ -20,6 +21,7 @@ use qip_edge::degradation::{DegradationEnvelope, EnvelopeRow, FreshnessBound};
 use qip_feature_dag::engine::FeatureEngine;
 use qip_feature_dag::state::MarketState;
 use qip_routing::health::HealthPolicy;
+use std::collections::BTreeSet;
 
 fn features() -> FeatureEngine {
     FeatureEngine::new(MarketState::default(), Duration::from_secs(5))
@@ -34,45 +36,122 @@ fn full_config() -> CellConfig {
         .with_venue_health(HealthPolicy::default())
 }
 
+/// A configuration reading every input a cell can: [`full_config`] plus the
+/// custody reading a node arms with `CellConfig::with_custody_statements`
+/// (ADR 0242), which adds the one row whose bound is the node's statement
+/// reading. Kept apart from [`full_config`] because the stray-row test below
+/// offers custody as the row a cell does not read.
+fn every_input_config() -> CellConfig {
+    full_config().with_custody_statements()
+}
+
+/// The capabilities that are never a cell's input, by the module's own
+/// statement: counterfactual scoring never ships and the self-model is the
+/// centre's alone.
+const NEVER_A_CELL_INPUT: [Capability; 2] =
+    [Capability::CounterfactualScoring, Capability::SelfModel];
+
+/// What a row's two multipliers must be: the contract's own sizing with that
+/// row alone narrowed — the cognitive rows through
+/// `DegradationState::sizing_multiplier`, the dependency rows through
+/// `dependency_row_multiplier`, ingestion one because the `stale_book` gate
+/// refuses the stale book whole.
+fn contract_multipliers(capability: Capability) -> (Decimal, Decimal) {
+    if capability == Capability::Ingestion {
+        return (Decimal::ONE, Decimal::ONE);
+    }
+    let at = |freshness: Freshness| {
+        let mut state = DegradationState::fully_available();
+        state.observe(capability, freshness);
+        if capability.is_dependency() {
+            state.dependency_row_multiplier(capability)
+        } else {
+            state.sizing_multiplier()
+        }
+    };
+    (at(Freshness::Stale), at(Freshness::Unavailable))
+}
+
+/// Every input a cell can read has a row, and each row's bound and
+/// multipliers are the configuration's and the contract's own values — not
+/// re-validated here, which `DegradationEnvelope::new` already does, but
+/// stated, so a table that derives a wrong bound or swaps a row's multipliers
+/// fails. Premise: the configuration reads every input a cell can (twelve
+/// capabilities less the two that are never a cell's), so the comparison is
+/// over every row and not a convenient subset; until 2026-11-29 this premise
+/// said nine and left custody, which no test built, out of it.
+///
+/// Mutations: give the feed row the clock's bound in `rows_for`; swap the
+/// clock row's multipliers; drop the custody row; each fails here.
 #[test]
 fn every_input_a_cell_reads_has_a_row_with_a_freshness_bound_and_a_multiplier() -> Result<()> {
-    let config = full_config();
+    let config = every_input_config();
     let required = DegradationEnvelope::dependencies_of(&config);
-    // Premise: the full configuration reads all nine inputs a cell can, so
-    // the loop below is over every row and not a convenient subset.
+    let every: BTreeSet<Capability> = Capability::all()
+        .into_iter()
+        .chain(Capability::dependencies())
+        .collect();
     assert_eq!(
-        required.len(),
-        9,
-        "the premise failed: {required:?} is not every input a cell can read"
+        every.len(),
+        12,
+        "premise: the contract names twelve capabilities"
     );
-    let cell = Cell::new(config, features())?;
+    let expected: BTreeSet<Capability> = every
+        .iter()
+        .copied()
+        .filter(|c| !NEVER_A_CELL_INPUT.contains(c))
+        .collect();
+    assert_eq!(
+        required, expected,
+        "the premise failed: this configuration does not read every input a cell can"
+    );
+    let cell = Cell::new(config.clone(), features())?;
     let envelope = cell.degradation_envelope();
     assert_eq!(
-        envelope.rows().keys().copied().collect::<Vec<_>>(),
-        required.iter().copied().collect::<Vec<_>>(),
+        envelope.rows().keys().copied().collect::<BTreeSet<_>>(),
+        required,
         "the assembled cell's table and its dependencies disagree"
     );
+    let ttl = |capability: Capability| {
+        PolicyItem::all()
+            .into_iter()
+            .find(|item| item.capability() == Some(capability))
+            .map(|item| item.time_to_live())
+            .expect("a payload slot feeds every cognitive row a cell reads")
+    };
+    let shortest = [
+        Capability::CausalGraph,
+        Capability::EpisodicMemory,
+        Capability::BeliefState,
+    ]
+    .into_iter()
+    .map(ttl)
+    .min()
+    .expect("three slots");
+    let quarantine = HealthPolicy::default().quarantine_for;
     for (capability, row) in envelope.rows() {
-        if let Some(bound) = row.bound.duration() {
-            assert!(
-                bound > Duration::ZERO,
-                "{} has a bound under which it is never fresh",
-                capability.as_str()
-            );
-        } else {
-            assert_eq!(
-                *capability,
-                Capability::Ledger,
-                "only the ledger's bound is the node's spool reading"
-            );
-        }
-        assert!(
-            row.unavailable <= row.stale && row.stale <= Decimal::ONE,
-            "{} has multipliers that widen",
+        let bound = match capability {
+            Capability::CausalGraph | Capability::EpisodicMemory | Capability::BeliefState => {
+                FreshnessBound::Age(ttl(*capability))
+            }
+            Capability::Fabric => FreshnessBound::DerivedFromPayload(shortest),
+            Capability::Ingestion => FreshnessBound::PerBook(config.max_staleness),
+            Capability::Feed => FreshnessBound::Age(config.max_staleness),
+            Capability::Clock => FreshnessBound::Lead(config.max_clock_skew),
+            Capability::Ledger => FreshnessBound::SpoolReading,
+            Capability::Custody => FreshnessBound::StatementReading,
+            Capability::VenueSession => FreshnessBound::Quarantine(quarantine),
+            other => panic!("{} has a row and is never a cell's input", other.as_str()),
+        };
+        assert_eq!(row.bound, bound, "{}'s bound", capability.as_str());
+        assert_eq!(
+            (row.stale, row.unavailable),
+            contract_multipliers(*capability),
+            "{}'s multipliers are not the contract's",
             capability.as_str()
         );
     }
-    // The values are the configuration's and the contract's, not restated.
+    // Spot values, so a contract change that moved them is seen here too.
     let feed = envelope.row(Capability::Feed).expect("a feed row");
     assert_eq!(feed.bound, FreshnessBound::Age(Duration::from_secs(5)));
     assert_eq!((feed.stale, feed.unavailable), (dec!("1"), dec!("0")));
@@ -81,11 +160,50 @@ fn every_input_a_cell_reads_has_a_row_with_a_freshness_bound_and_a_multiplier() 
         (clock.stale, clock.unavailable),
         (dec!("0.75"), dec!("0.5"))
     );
-    assert_eq!(
-        envelope.row(Capability::Ingestion).map(|row| row.bound),
-        Some(FreshnessBound::PerBook(Duration::from_secs(5)))
-    );
     Ok(())
+}
+
+/// A multiplier above one widens a degraded pass beyond a healthy one, and a
+/// negative one inverts its side; each is refused, and on its own disjunct:
+/// the widened feed row keeps `unavailable <= stale`, and the negative clock
+/// row keeps `stale <= 1`. Until 2026-11-29 no test offered either value, so
+/// deleting both disjuncts left the suite green.
+///
+/// Mutations: delete `row.stale > Decimal::ONE ||`, or
+/// `row.unavailable.is_negative() ||`, in `DegradationEnvelope::new`; each
+/// fails here.
+#[test]
+fn a_row_that_widens_a_stale_input_or_sizes_a_lost_one_below_zero_is_refused() {
+    let config = full_config();
+    let required = DegradationEnvelope::dependencies_of(&config);
+    assert!(
+        DegradationEnvelope::new(&required, DegradationEnvelope::rows_for(&config)).is_ok(),
+        "premise: the unaltered table is admitted"
+    );
+    for (capability, stale, unavailable) in [
+        (Capability::Feed, dec!("1.5"), dec!("0")),
+        (Capability::Clock, dec!("0.75"), dec!("-0.5")),
+    ] {
+        let mut rows = DegradationEnvelope::rows_for(&config);
+        let row = rows.get_mut(&capability).expect("premise: the row exists");
+        row.stale = stale;
+        row.unavailable = unavailable;
+        assert!(
+            unavailable <= stale,
+            "premise: only the tested disjunct is broken"
+        );
+        let error = DegradationEnvelope::new(&required, rows).expect_err(&format!(
+            "{} sized stale at {stale} and lost at {unavailable} was admitted",
+            capability.as_str()
+        ));
+        assert!(
+            error
+                .message()
+                .contains(&format!("row for {} sizes", capability.as_str())),
+            "{}",
+            error.message()
+        );
+    }
 }
 
 #[test]
@@ -105,13 +223,16 @@ fn a_cell_without_the_journal_wire_or_venue_health_declares_no_row_for_what_it_c
 /// naming the dropped row fires.
 #[test]
 fn a_table_missing_the_row_for_any_input_the_cell_reads_is_refused_naming_it() {
-    let config = full_config();
+    let config = every_input_config();
     let required = DegradationEnvelope::dependencies_of(&config);
     let complete = DegradationEnvelope::rows_for(&config);
     // Premise: the complete table is admitted, so each refusal below is
     // about the row removed and not about a table that never assembles.
     assert!(DegradationEnvelope::new(&required, complete.clone()).is_ok());
-    assert!(!required.is_empty());
+    assert!(
+        required.contains(&Capability::Custody),
+        "premise: the custody row is among those removed"
+    );
     for capability in &required {
         let mut rows = complete.clone();
         rows.remove(capability);
