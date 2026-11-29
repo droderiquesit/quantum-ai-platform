@@ -184,7 +184,10 @@ fn every_component_the_fast_brain_grades_has_its_uncertainty_reading_served_on_m
     let first = first.expect("premise: the committed feed formed a thesis in 2,000 steps");
     let detector = ComponentKey::detector(first.class.as_str()).expect("a detector key");
     assert!(
-        platform.self_model().iter().all(|(key, _)| *key != detector),
+        platform
+            .self_model()
+            .iter()
+            .all(|(key, _)| *key != detector),
         "premise: the detector {detector} is ungraded before its thesis resolves"
     );
 
@@ -225,13 +228,12 @@ fn every_component_the_fast_brain_grades_has_its_uncertainty_reading_served_on_m
     // the panel's analysts, graded on this run.
     let weighed: Vec<&String> = expected
         .iter()
-        .filter(|(key, n)| {
-            **n > 0 && (key.starts_with("detector:") || key.starts_with("analyst:"))
-        })
+        .filter(|(key, n)| **n > 0 && (key.starts_with("detector:") || key.starts_with("analyst:")))
         .map(|(key, _)| key)
         .collect();
     assert!(
-        weighed.contains(&&detector.to_string()) && weighed.iter().any(|k| k.starts_with("analyst:")),
+        weighed.contains(&&detector.to_string())
+            && weighed.iter().any(|k| k.starts_with("analyst:")),
         "premise: the detector and at least one analyst REASON weighs are graded: {weighed:?}"
     );
     // Both sides of the minimum sample, so the below-minimum flag is checked

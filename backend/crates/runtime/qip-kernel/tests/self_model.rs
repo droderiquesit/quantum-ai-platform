@@ -1830,7 +1830,9 @@ fn a_stopped_feed_is_named_by_the_boundary_refusal_that_meets_it_in_the_cycle() 
         "premise: one input stopped while the feed flows: {partial_health:?}"
     );
     assert!(
-        partial_detail.split(" | ").any(|problem| problem == aaa_refusal),
+        partial_detail
+            .split(" | ")
+            .any(|problem| problem == aaa_refusal),
         "premise: the stopped AAA thesis met the boundary, and its refusal ends where the feed \
          note would begin: {partial_detail}"
     );
