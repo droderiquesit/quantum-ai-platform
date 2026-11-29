@@ -727,3 +727,59 @@ fn both_settlement_halves_use_the_one_convention_qip_contracts_owns() {
         );
     }
 }
+
+/// The crates that perform execution mechanics: the desk's order manager,
+/// the broker adapters, the regional cell and the binary that hosts it.
+const EXECUTION_MECHANICS: [&str; 4] = [
+    "qip-execution-engine",
+    "qip-brokers",
+    "qip-edge",
+    "qip-edge-node",
+];
+
+/// R12-ASSET-4065, owner decision 11 of 2026-11-29 reading ADR 0127
+/// decision 2: the Asset Brain owns the economic lifecycle of positions and
+/// performs no execution mechanics. Its crates are `qip-portfolio-engine`
+/// and `qip-lifecycle`, a boundary the kernel composes, so the claim is that
+/// neither one's production closure reaches a crate that places, routes or
+/// fills an order. If it did, a decision about holding a position could be
+/// written in terms of how an order fills, which is the coupling the
+/// requirement exists to stop.
+///
+/// `architecture.rs::position_economics_reach_no_execution_venue_or_edge_crate`
+/// holds the same line for the contracts (`qip-portfolio`, `qip-financial`);
+/// this holds it for the brain's own two crates, which that test does not
+/// read.
+///
+/// Mutations, each fails this test: add `qip-execution-engine.workspace =
+/// true` to qip-portfolio-engine's `[dependencies]`; add
+/// `qip-brokers.workspace = true` to qip-lifecycle's `[dependencies]`.
+#[test]
+fn the_asset_brain_reaches_no_crate_that_performs_execution_mechanics() {
+    let graph = workspace();
+    // Premise: every mechanics crate is a member the graph read, so an
+    // absent name cannot make the filter below pass by never matching.
+    for mechanics in EXECUTION_MECHANICS {
+        assert!(
+            graph.contains_key(mechanics),
+            "premise: {mechanics} is not a workspace member the manifest walk found"
+        );
+    }
+    for root in brains()["asset"].iter().copied() {
+        let reached = closure(root, &graph);
+        assert!(
+            reached.len() > 1,
+            "premise: the Asset Brain's {root} reaches nothing, so the walk read no manifest"
+        );
+        let mechanics: BTreeSet<&str> = EXECUTION_MECHANICS
+            .into_iter()
+            .filter(|crate_name| reached.contains(*crate_name))
+            .collect();
+        assert_eq!(
+            mechanics,
+            BTreeSet::new(),
+            "the Asset Brain's {root} reaches execution mechanics {mechanics:?}; position \
+             economics must not depend on how an order is placed or filled (R12-ASSET-4065)"
+        );
+    }
+}
