@@ -60,6 +60,7 @@ use qip_core::{Currency, Decimal, Duration, ObjectId, Timestamp};
 use qip_execution_engine::multileg::LegGroup;
 use qip_feature_dag::definition::FeatureDefinition;
 use qip_feature_dag::engine::FeatureEngine;
+use qip_financial::TransactionCostModel;
 use qip_orderbook::venue::VenueState;
 use qip_orderbook::{BookCondition, BookView};
 use qip_protocols::registry::{FeedKey, ProtocolRegistry};
@@ -762,6 +763,52 @@ pub struct CellConfig {
     /// Whether a directional signal that states no edge is refused under
     /// [`GATE_NET_EDGE`] (ADR 0155 §9). Off: it passes and is counted.
     pub edgeless_signals_refused: bool,
+    /// Each instrument's cost model and the daily volume its impact is
+    /// measured against, for the net-edge gate's square-root impact term
+    /// (owner decision 11 of 2026-11-29, R12-RISK-5044). An instrument with
+    /// no entry has no daily volume held, and an entry signal on it that
+    /// states an edge is refused rather than priced at zero impact: zero is
+    /// the least restrictive impact there is. Empty by default; no committed
+    /// configuration fills it, so on the deployed node the term refuses
+    /// every stated edge, and it is measured only in tests.
+    pub instrument_costs: BTreeMap<ObjectId, InstrumentCosts>,
+}
+
+/// What the net-edge gate prices an instrument's market impact from: its
+/// [`TransactionCostModel`]'s square-root impact coefficient, read at the
+/// participation an order takes of `average_daily_volume`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct InstrumentCosts {
+    model: TransactionCostModel,
+    average_daily_volume: Decimal,
+}
+
+impl InstrumentCosts {
+    /// Refused when the model fails [`TransactionCostModel::checked`] or the
+    /// daily volume is not positive: a zero volume makes every order an
+    /// unbounded share of the day, and a negative one is not a volume.
+    pub fn new(model: TransactionCostModel, average_daily_volume: Decimal) -> Result<Self> {
+        let model = model.checked()?;
+        if !average_daily_volume.is_positive() {
+            return Err(Error::invalid(format!(
+                "a daily volume of {average_daily_volume} is not a volume an order's \
+                 participation can be measured against; state the instrument's positive \
+                 average daily volume, or leave the instrument without costs so its entries \
+                 are refused"
+            )));
+        }
+        Ok(Self {
+            model,
+            average_daily_volume,
+        })
+    }
+
+    /// The square-root impact, in basis points, of trading `size` units.
+    /// Statistics are `f64` and sizes are `Decimal`; the crossing is here.
+    fn impact_bp(&self, size: Decimal) -> f64 {
+        let participation = size.abs().to_f64() / self.average_daily_volume.to_f64();
+        self.model.impact_bps(participation)
+    }
 }
 
 /// The rolling window §27.1's crossing cap is evaluated against.
@@ -822,6 +869,7 @@ impl CellConfig {
             drawdown_stop_required: false,
             net_edge_margin_bp: None,
             edgeless_signals_refused: false,
+            instrument_costs: BTreeMap::new(),
         }
     }
 
@@ -864,6 +912,25 @@ impl CellConfig {
             )));
         }
         self.net_edge_margin_bp = Some(margin_bp);
+        Ok(self)
+    }
+
+    /// Hold `object_id`'s cost model and daily volume for the net-edge gate's
+    /// impact term (R12-RISK-5044). A second entry for one instrument is
+    /// refused rather than replacing the first.
+    pub fn with_instrument_costs(
+        mut self,
+        object_id: ObjectId,
+        costs: InstrumentCosts,
+    ) -> Result<Self> {
+        if self.instrument_costs.contains_key(&object_id) {
+            return Err(Error::invalid(format!(
+                "{} already has costs on this cell; a second entry would silently replace the \
+                 first",
+                object_id.as_str()
+            )));
+        }
+        self.instrument_costs.insert(object_id, costs);
         Ok(self)
     }
 
@@ -6815,7 +6882,7 @@ impl Cell {
         .with_inputs(signal.inputs.clone());
 
         // ADR 0155 §8, after the intent exists and before it can join a net.
-        if let Some(reason) = self.net_edge_refusal(signal, &intent, report) {
+        if let Some(reason) = self.net_edge_refusal(signal, &intent, charged_at, report) {
             self.release_region_hold_for(signal.strategy.as_str());
             self.refuse_proposed(report, GATE_NET_EDGE, &reason, now, refused_leg(&intent));
             return Ok(None);
@@ -6829,14 +6896,25 @@ impl Cell {
     ///
     /// Exits and hedges are never judged here: refusing one because its edge
     /// is thin is how a profitability control becomes the accident. The cost
-    /// is `feasibility::fixed_cost_fraction` and nothing more; slippage and
-    /// impact are not computed for a directional intent, so the gate is
-    /// optimistic and the margin exists for that reason. An edgeless signal
-    /// passes and is counted unless the second switch is on.
+    /// is three terms (owner decision 11 of 2026-11-29, R12-RISK-5044):
+    /// `feasibility::fixed_cost_fraction`; the slippage of `charged_at`, the
+    /// price the order is sent at, against the intent's reference price; and
+    /// the square-root impact of the instrument's
+    /// [`TransactionCostModel::impact_coefficient_bps`] at the participation
+    /// the intent takes of its daily volume. An instrument with no daily
+    /// volume held is refused, never priced at zero impact. The margin
+    /// stands on top. Every term only raises the cost, so each refuses more.
+    /// An edgeless signal passes and is counted unless the second switch is
+    /// on.
+    ///
+    /// No committed strategy states an edge and the node refuses edgeless
+    /// entries, so on committed configuration this gate refuses every entry
+    /// and the cost terms are exercised only in tests.
     fn net_edge_refusal(
         &self,
         signal: &Signal,
         intent: &Intent,
+        charged_at: Decimal,
         report: &mut WorkReport,
     ) -> Option<String> {
         let margin = self.config.net_edge_margin_bp?;
@@ -6863,16 +6941,46 @@ impl Cell {
             Ok(fraction) => fraction,
             Err(infeasible) => return Some(infeasible.reason),
         };
+        let Some(costs) = self.config.instrument_costs.get(&signal.object_id) else {
+            return Some(format!(
+                "strategy {} states an edge on {}, but this cell holds no daily volume for it, \
+                 so its market impact cannot be priced; the entry is refused rather than priced \
+                 at zero impact. Configure the instrument's costs with \
+                 CellConfig::with_instrument_costs",
+                signal.strategy.as_str(),
+                signal.object_id.as_str()
+            ));
+        };
+        let reference = intent.reference_price;
+        if !reference.is_positive() {
+            return Some(format!(
+                "strategy {} reasoned at a reference price of {reference}, against which no \
+                 slippage can be measured",
+                signal.strategy.as_str()
+            ));
+        }
         // Statistics are `f64` and money is `Decimal`; the crossing is here:
-        // the cost fraction becomes basis points and is compared as a float.
+        // the cost fraction and the slippage become basis points and are
+        // compared as floats.
         let cost_bp = cost.to_f64() * 10_000.0;
-        let needed = cost_bp + margin.to_f64();
+        let Some(slipped) = charged_at.checked_sub(reference) else {
+            return Some(format!(
+                "strategy {} would be sent at {charged_at} against a reference of {reference}, \
+                 a difference the cell cannot represent; nothing is sent on a cost it could \
+                 not compute",
+                signal.strategy.as_str()
+            ));
+        };
+        let slippage_bp = slipped.abs().to_f64() / reference.to_f64() * 10_000.0;
+        let impact_bp = costs.impact_bp(intent.signed_size);
+        let needed = cost_bp + slippage_bp + impact_bp + margin.to_f64();
         if edge_bp >= needed {
             return None;
         }
         Some(format!(
-            "strategy {} states an edge of {edge_bp} bp, below the {cost_bp} bp of fixed cost \
-             plus the {margin} bp margin this cell requires; the trade would give the edge to the \
+            "strategy {} states an edge of {edge_bp} bp, below the {cost_bp} bp of fixed cost, \
+             {slippage_bp} bp of slippage to the sending price, {impact_bp} bp of market impact \
+             and the {margin} bp margin this cell requires; the trade would give the edge to the \
              venue",
             signal.strategy.as_str()
         ))

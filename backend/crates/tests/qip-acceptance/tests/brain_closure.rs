@@ -783,3 +783,47 @@ fn the_asset_brain_reaches_no_crate_that_performs_execution_mechanics() {
         );
     }
 }
+
+/// R12-RISK-5044, owner decision 11 of 2026-11-29: the cell's net-edge gate
+/// prices square-root impact from `qip_financial::TransactionCostModel`, so
+/// `qip-edge` names the `qip-financial` library directly. Two facts make that
+/// edge admissible, and both are pinned here. The cell already reached
+/// `qip-financial` before it named it (through `qip-portfolio` and the risk
+/// crates), so the direct edge adds no crate to the cell's closure. And
+/// `qip-financial`'s own closure is exactly the three libraries it names
+/// today: a cost library that later took a dependency on, say, a model crate
+/// would carry it onto the hot path through a manifest line nobody
+/// reviewing the cell would read, and this exact set is what fails first.
+///
+/// Mutations, each fails this test: add `qip-ai.workspace = true` to
+/// qip-financial's `[dependencies]` (its closure is then not the pinned
+/// set); remove `qip-financial.workspace = true` from qip-edge's
+/// `[dependencies]` (the edge this test pins is gone, so it must be
+/// re-argued rather than silently passing).
+#[test]
+fn the_cost_library_the_cell_prices_impact_with_brings_the_cell_no_crate_it_did_not_already_reach()
+{
+    let graph = workspace();
+    let (_, edge_direct) = graph
+        .get("qip-edge")
+        .expect("premise: qip-edge is a member");
+    assert!(
+        edge_direct.contains("qip-financial"),
+        "premise: qip-edge depends on qip-financial in production; if the impact term moved, \
+         this pin must move with it"
+    );
+    let mut without = graph.clone();
+    if let Some((_, deps)) = without.get_mut("qip-edge") {
+        deps.remove("qip-financial");
+    }
+    assert!(
+        closure("qip-edge", &without).contains("qip-financial"),
+        "qip-edge reached qip-financial only through its direct edge, so that edge brought the \
+         cell a library it did not already link; re-argue it"
+    );
+    assert_eq!(
+        closure("qip-financial", &graph),
+        set(&["qip-financial", "qip-core", "qip-events", "qip-contracts"]),
+        "qip-financial's closure changed; every crate it reaches is on the cell's hot path"
+    );
+}

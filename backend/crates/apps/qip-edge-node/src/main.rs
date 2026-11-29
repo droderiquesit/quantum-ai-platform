@@ -600,9 +600,14 @@ fn cell_configuration(config: &NodeConfig) -> Result<(CellConfig, String)> {
     let cell_config = cell_config
         .with_journal_trimmed_on_ship()
         .with_journal_wire()
-        // R12-RISK-5044: a stated edge must clear fixed cost, sweep slippage
-        // and this margin before an order exists. Armed here because an
-        // unarmed gate is one nobody runs.
+        // R12-RISK-5044: a stated edge must clear fixed cost, the slippage of
+        // the sending price against the reference price, the instrument's
+        // square-root impact and this margin before an order exists. Armed
+        // here because an unarmed gate is one nobody runs. No instrument
+        // costs are configured on this node, so an entry stating an edge is
+        // refused as having no daily volume held, never priced at zero
+        // impact; and no committed strategy states one, so the cost terms
+        // fire only in tests (owner decision 11 of 2026-11-29).
         .with_net_edge_margin_bp(qip_edge::cell::NET_EDGE_MARGIN_BP)?
         // ADR 0693: a directional signal that states no edge is refused, so
         // the gate above judges every entry rather than waving through the

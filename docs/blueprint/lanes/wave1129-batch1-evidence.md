@@ -113,3 +113,68 @@ Mutations:
 
 Test results: `test result: ok. 4 passed; 0 failed` (compute),
 `test result: ok. 44 passed; 0 failed` (optimization).
+
+## R12-RISK-5044 (net-edge cost terms)
+
+Built, per decision 11 (the decision text, not the superseded "document zero
+impact" line): `Cell::net_edge_refusal` (`qip-edge/src/cell.rs`) now prices
+cost as `feasibility::fixed_cost_fraction` + slippage of the sending price
+(`charged_at`, from `sending_price`) against the intent's reference price +
+square-root impact from the instrument's
+`TransactionCostModel::impact_coefficient_bps` at the participation the
+intent takes of its daily volume, plus the unchanged 25 bp margin.
+`CellConfig::with_instrument_costs` holds an `InstrumentCosts` (model and a
+positive daily volume) per instrument. An instrument with none is refused,
+never priced at zero impact. The edge node's comment, which claimed "sweep
+slippage" was charged, now states what is charged and that the cost terms
+fire only in tests: the node configures no instrument costs, no committed
+strategy states an edge, and edgeless entries are refused.
+
+The new library edge `qip-edge` -> `qip-financial` is pinned by
+`the_cost_library_the_cell_prices_impact_with_brings_the_cell_no_crate_it_did_not_already_reach`
+(`brain_closure.rs`): the cell already reached `qip-financial` through
+`qip-portfolio`, and `qip-financial`'s closure is exactly
+`{qip-financial, qip-core, qip-events, qip-contracts}`. A first version of
+this test asserted "brings nothing the cell did not reach" alone; its
+`qip-ai` mutation survived, because the cell reaches `qip-financial` by other
+paths, so the test was rewritten to pin the exact closure.
+
+Deployed caller: `qip-edge-node` arms the gate (`main.rs`,
+`with_net_edge_margin_bp(NET_EDGE_MARGIN_BP)` and
+`with_edgeless_signals_refused`). On committed configuration every entry is
+refused before the cost terms are reached; the terms run only in tests, as
+the decision says to record.
+
+Tests (`qip-edge/tests/feasibility.rs`):
+- `an_edge_that_clears_fixed_cost_but_not_the_slippage_to_the_touch_is_refused`
+- `an_edge_that_clears_fixed_cost_and_slippage_but_not_its_market_impact_is_refused`
+- `an_entry_on_an_instrument_with_no_daily_volume_held_is_refused_rather_than_priced_at_zero_impact`
+- `instrument_costs_refuse_a_daily_volume_that_is_not_positive`
+
+Existing fixtures adapted, not weakened: the two earlier net-edge tests run
+on a book two basis points either side of 100 with a million-a-day volume
+held, so their bars move from ~15 and ~35 bp to ~17 and ~37 bp and their
+expectations are unchanged; `reflex_forecast.rs` holds a daily volume and its
+rich model's scale rose from 6 to 20 so its edge (~222 bp) still clears 100 bp
+of slippage on its 99/101 book.
+
+Mutations:
+- `slippage_bp` forced to zero: fired, "the wide book's slippage was not
+  charged".
+- `impact_bp` forced to zero: fired, "the impact was not charged".
+- a missing instrument priced at zero impact instead of refused: fired,
+  "left: 0" (no refusal) in the no-daily-volume test.
+- `qip-ai.workspace = true` added to qip-financial: fired, "qip-financial's
+  closure changed; every crate it reaches is on the cell's hot path".
+- `qip-financial.workspace = true` removed from qip-edge: fired, "premise:
+  qip-edge depends on qip-financial in production".
+
+Paper boundary: intact. The Terraform refusal in `variables.tf`,
+`AutonomyLevel::deployable` in the composition roots, and the paper-only
+`Cell` constructor with `Determinism::Required` are untouched; every new term
+only raises the cost the gate compares, so it refuses more and admits
+nothing it refused before.
+
+Test results: `test result: ok. 13 passed; 0 failed` (feasibility),
+`test result: ok. 1 passed; 0 failed` (reflex_forecast), `test result: ok.
+11 passed; 0 failed` (brain_closure).
