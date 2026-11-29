@@ -247,6 +247,39 @@ supplies it. It does not amend ADR 0392.
   layers. If no strength makes the default cycle act without some other
   change, the record says what else blocked it, in those words.
 
+### 10. R12-WORLD-1181: a contradiction is between views of the same instrument at the same horizon
+
+The owner ruled this on 2026-11-28, answering the question the R12-WORLD-1181
+build session stopped on.
+
+- **The problem.** Under decision 1, the shared test fixture (a quiet run,
+  then a 9% drop) holds two present-state readings: momentum points down
+  and mean-reversion points up. Both are present-state views, so the thesis
+  was withheld at any confidence, and about 60 tests across `qip-kernel`,
+  `qip-api`, `qip-deepbrain` and `qip-acceptance` failed. A feed with a
+  persistent drift (decision 9) would set momentum against reversion more
+  often, and would withhold the very theses decision 9 needs.
+- **Decision.** Two views contradict only when both conditions hold:
+  - they are the same kind (decision 1); and
+  - they make claims about the same instrument over the same horizon.
+
+  Views of different horizons, such as momentum's over the next bars and
+  reversion's over a longer window, answer different questions. Their
+  disagreement is recorded as dispersion, not as a contradiction.
+- **Why.** Momentum and reversion are expected to point opposite ways after
+  a shock, because each is a claim about a different stretch of time.
+  Counting that as a contradiction would withhold every thesis that follows
+  a shock, which makes abstention a constant rather than a reading.
+- **Said out loud.** This withholds fewer theses than decision 1 alone did.
+  It does not touch the 0.5 action bar or any limit. Abstention on a true
+  same-horizon contradiction stays as decision 1 states it.
+- **What remains code.** On branch `wave1128-world-1181`:
+  - make `contradictions_in` and `state_claim` compare horizon as well as
+    kind;
+  - re-measure the synthetic-feed margin band in `qip-fastbrain`
+    `tests/contradiction.rs` and record it under decision 1;
+  - restore the failing suites to green with no assertion weakened.
+
 ## Not decided here
 
 - **R12-RISK-3022: the central plane's gated halt through `qip-api`'s
