@@ -12551,7 +12551,10 @@ impl Platform {
     /// log, for the panel's runs and the late phase's alike, so the series
     /// and the log agree on what was called. The outcome is one of three
     /// literals, so the label is bounded.
-    fn record_tool_calls(&self, run: &qip_agents::runtime::AgentRunRecord) {
+    ///
+    /// Public so a test can drive this site with a run that holds a denied
+    /// and a budget-refused call, which no agent on the shipped roster makes.
+    pub fn record_tool_calls(&self, run: &qip_agents::runtime::AgentRunRecord) {
         for access in &run.accesses {
             self.telemetry.metrics.count(
                 names::AGENT_TOOL_CALLS,

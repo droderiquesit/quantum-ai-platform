@@ -13,7 +13,8 @@ use qip_deepbrain::config::DeepBrainConfig;
 use qip_deepbrain::evolution::{EvolutionConfig, EvolutionEngine};
 use qip_deepbrain::node::{self, Loops};
 use qip_deepbrain::operations::{
-    CapabilitySwitch, IterationFacts, Operations, RemediationJournal, quantum_outcome, runbooks,
+    CapabilitySwitch, IterationFacts, Operations, RemediationJournal, quantum_outcome,
+    record_quantum_routing, runbooks,
 };
 use qip_deepbrain::research::{ResearchConfig, ResearchLoop, limit_approach_signals};
 use qip_deepbrain::status::NodeStatus;
@@ -3202,4 +3203,62 @@ fn the_deployed_sweep_reads_every_federation_review_the_journal_holds() {
             .any(|resolution| resolution.ensemble.is_some()),
         "the federation resolved a proposition it had arbitrated: {journal:?}"
     );
+}
+
+/// R12-OBS-9164, owner decision 13 of 2026-11-29: the quantum/classical
+/// delta objective is backed by the series `Operations::observe` records.
+/// A harvested quantum answer that ran, better than its baseline and then
+/// worse, is counted `not_worse` and `worse`, and the objective reads
+/// measured at one half. Before this the regrade readers found that no test
+/// failed when the recording site was deleted.
+///
+/// Mutation: delete the `QUANTUM_CLASSICAL_CHECKS` count in
+/// `record_quantum_routing` and the objective reads unmeasured.
+#[test]
+fn a_succeeded_quantum_routing_is_read_against_its_classical_baseline_and_the_delta_objective_reads_measured()
+ {
+    use qip_observability::critical_paths::evaluate_ai;
+    let metrics = qip_observability::metrics::Metrics::new("deepbrain");
+    let harvested = QuantumDispatch {
+        harvested: Some(7),
+        ..QuantumDispatch::default()
+    };
+    let mut better = routing(harvested.clone(), &["exact_enumeration", "quantum"]);
+    better.improvement_over_classical = 0.02;
+    let mut worse = routing(harvested, &["exact_enumeration", "quantum"]);
+    worse.improvement_over_classical = -0.01;
+    // Premise: both are succeeded quantum answers.
+    assert_eq!(quantum_outcome(&better), Some("succeeded"));
+    assert_eq!(quantum_outcome(&worse), Some("succeeded"));
+    assert!(
+        !evaluate_ai(&metrics.snapshot())
+            .iter()
+            .any(|status| status.slo.name == "quantum-classical-delta" && status.is_observed()),
+        "premise: nothing is measured before a routing is recorded"
+    );
+
+    assert_eq!(record_quantum_routing(&metrics, &better), Some("succeeded"));
+    assert_eq!(record_quantum_routing(&metrics, &worse), Some("succeeded"));
+    let snapshot = metrics.snapshot();
+    let delta = evaluate_ai(&snapshot)
+        .into_iter()
+        .find(|status| status.slo.name == "quantum-classical-delta")
+        .expect("the delta objective is declared");
+    assert!(delta.is_observed(), "the delta objective reads unmeasured");
+    assert_eq!(
+        snapshot.counter(
+            names::QUANTUM_CLASSICAL_CHECKS,
+            &labels([("outcome", "not_worse")])
+        ),
+        1
+    );
+    assert_eq!(
+        snapshot.counter(
+            names::QUANTUM_CLASSICAL_CHECKS,
+            &labels([("outcome", "worse")])
+        ),
+        1
+    );
+    assert_eq!(delta.observations, 2);
+    assert!((delta.achieved - 0.5).abs() < 1e-12, "{}", delta.achieved);
 }

@@ -830,6 +830,36 @@ pub fn quantum_outcome(
     (dispatch.abandoned.is_some() || dispatch.lost.is_some()).then_some("failed")
 }
 
+/// Record one cycle's quantum routing on `metrics`, as [`Operations::observe`]
+/// does each iteration: the job's outcome on `QUANTUM_JOBS`, and for a
+/// quantum answer that ran, its reading against the classical baseline
+/// solved beside it on `QUANTUM_CLASSICAL_CHECKS` (R12-OBS-9164, ADR 0006).
+/// A negative improvement means the baseline was the better answer. Returns
+/// the outcome, or `None` for a routing with no resolved job.
+///
+/// Its own function so the recording site is reachable by a test: no cycle
+/// on committed configuration harvests a quantum job, because the value of
+/// information gate declines an unmeasured one.
+pub fn record_quantum_routing(
+    metrics: &Metrics,
+    routing: &qip_kernel::platform::SolverRoutingJournal,
+) -> Option<&'static str> {
+    let outcome = quantum_outcome(routing)?;
+    metrics.count(names::QUANTUM_JOBS, labels([("outcome", outcome)]));
+    if outcome == "succeeded" {
+        let delta = if routing.improvement_over_classical < 0.0 {
+            "worse"
+        } else {
+            "not_worse"
+        };
+        metrics.count(
+            names::QUANTUM_CLASSICAL_CHECKS,
+            labels([("outcome", delta)]),
+        );
+    }
+    Some(outcome)
+}
+
 fn in_memory_book() -> Result<RemediationJournal> {
     RemediationJournal::open_pair(None, None, Arc::new(qip_core::SystemClock))
 }
@@ -1179,25 +1209,8 @@ impl Operations {
             }
         }
 
-        if let Some(routing) = entry.and_then(|e| e.solver_routing)
-            && let Some(outcome) = quantum_outcome(&routing)
-        {
-            metrics.count(names::QUANTUM_JOBS, labels([("outcome", outcome)]));
-            // A quantum answer that ran, read against the classical
-            // baseline solved beside it (R12-OBS-9164). A negative
-            // improvement means the baseline was the better answer.
-            if outcome == "succeeded" {
-                let delta = if routing.improvement_over_classical < 0.0 {
-                    "worse"
-                } else {
-                    "not_worse"
-                };
-                metrics.count(
-                    names::QUANTUM_CLASSICAL_CHECKS,
-                    labels([("outcome", delta)]),
-                );
-            }
-            round.quantum = Some(outcome);
+        if let Some(routing) = entry.and_then(|e| e.solver_routing) {
+            round.quantum = record_quantum_routing(&metrics, &routing);
         }
 
         // The autonomous test loop: every drafted fixture re-run against the

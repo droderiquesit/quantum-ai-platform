@@ -880,3 +880,46 @@ fn the_symbolic_estimator_is_in_the_fused_set_of_a_bounded_variable_in_the_cycle
     );
     assert!((0.0..=1.0).contains(&mean), "{mean}");
 }
+
+/// R12-OBS-9164, owner decision 13 of 2026-11-29: the calibration-drift
+/// objective is backed by a series the cycle records. Day-ahead forecasts
+/// resolve two a day here, so after eleven daily cycles the day-ahead card
+/// holds more than `CALIBRATION_MIN_RESOLVED` resolutions and is judged
+/// against the Brier bound every cycle. The objective then reads measured.
+/// Before that the regrade readers found that no test failed when the
+/// recording site was deleted.
+///
+/// Mutation: delete the `names::CALIBRATION_CHECKS` count in
+/// `Platform::understand_now` and the objective reads unmeasured.
+#[test]
+fn the_calibration_objective_reads_measured_once_a_horizon_has_enough_resolutions() {
+    use qip_observability::critical_paths::evaluate_ai;
+    let mut platform = platform();
+    platform.observe(calm_history());
+    platform.run_cycle(start());
+    for n in 1..=11_i64 {
+        let close = if n % 2 == 0 { 100.2 } else { 99.8 };
+        platform.observe(SYMBOLS.iter().map(|s| bar(s, day(n), close)).collect());
+        platform.run_cycle(day(n));
+    }
+    let card = platform
+        .lattice()
+        .calibrator()
+        .scorecard(LatticeHorizon::HoursDays)
+        .copied()
+        .expect("the day-ahead forecasts were scored");
+    assert!(
+        card.resolved >= qip_kernel::lattice_stage::CALIBRATION_MIN_RESOLVED,
+        "premise: the day-ahead card has only {} resolutions, too few to judge",
+        card.resolved
+    );
+    let statuses = evaluate_ai(&platform.telemetry().metrics.snapshot());
+    let calibration = statuses
+        .iter()
+        .find(|status| status.slo.name == "calibration-drift")
+        .expect("the calibration objective is declared");
+    assert!(
+        calibration.is_observed(),
+        "the calibration objective reads unmeasured after cycles that judged a horizon"
+    );
+}

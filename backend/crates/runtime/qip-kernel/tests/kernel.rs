@@ -1276,6 +1276,73 @@ fn every_journaled_agent_access_is_counted_as_a_tool_call_and_the_tool_failure_o
     Ok(())
 }
 
+/// R12-OBS-9164, owner decision 13 of 2026-11-29: a denied call and a call
+/// the run's budget refused are each counted under their own outcome, with
+/// the labels written here as literals rather than read from
+/// `AccessRecord::outcome`, the code under test. The shipped roster journals
+/// only granted calls, so a site that wrote "granted" for every access would
+/// pass the cycle test above; this one drives `record_tool_calls`, the site
+/// REASON calls for each journaled run, with a run journaled by a real cycle
+/// whose accesses are one of each kind.
+///
+/// Mutation: write `labels([("outcome", "granted")])` in
+/// `Platform::record_tool_calls` and the denied and budget_refused counts
+/// read zero.
+#[test]
+fn a_denied_and_a_budget_refused_tool_call_are_each_counted_under_their_own_outcome() -> Result<()>
+{
+    use qip_agents::runtime::AccessRecord;
+    use qip_events::{EventFilter, Topic};
+    use qip_kernel::agent_journal::AgentRunJournal;
+
+    let mut platform = platform(PlatformConfig::default())?;
+    platform.observe(bars("AAA", 120));
+    platform.run_cycle(start());
+    let mut run = platform
+        .replay_journal(&EventFilter::new().topic(Topic::AgentRunCompleted))?
+        .into_iter()
+        .filter_map(|e| e.decode::<AgentRunJournal>().ok().map(|d| d.body))
+        .find(|journal| !journal.record.accesses.is_empty())
+        .expect("premise: the cycle journaled a run that reached for something")
+        .record;
+    let template = run.accesses[0].clone();
+    let access = |granted: bool, budget_refused: bool| AccessRecord {
+        granted,
+        budget_refused,
+        ..template.clone()
+    };
+    run.accesses = vec![
+        access(true, false),
+        access(false, false),
+        access(true, true),
+    ];
+
+    let before = |outcome: &str| {
+        recorded(&platform).counter(names::AGENT_TOOL_CALLS, &labels([("outcome", outcome)]))
+    };
+    let (granted, denied, refused) = (
+        before("granted"),
+        before("denied"),
+        before("budget_refused"),
+    );
+    platform.record_tool_calls(&run);
+    let snapshot = recorded(&platform);
+    let after =
+        |outcome: &str| snapshot.counter(names::AGENT_TOOL_CALLS, &labels([("outcome", outcome)]));
+    assert_eq!(after("granted"), granted + 1);
+    assert_eq!(
+        after("denied"),
+        denied + 1,
+        "a denied call was not counted as denied"
+    );
+    assert_eq!(
+        after("budget_refused"),
+        refused + 1,
+        "a budget-refused call was not counted as budget_refused"
+    );
+    Ok(())
+}
+
 #[test]
 fn a_lapsed_roster_is_recorded_as_an_unauthorised_organisation_and_not_as_eighteen_failures()
 -> Result<()> {

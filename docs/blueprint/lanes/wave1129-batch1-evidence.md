@@ -107,6 +107,47 @@ engine `tournament` filter), `test result: ok. 13 passed; ... 541 filtered
 out` (kernel lib `model_tournament`), `test result: ok. 1 passed; ... 12
 filtered out` (kernel `tests/model_tournament.rs` detector test).
 
+### Rework after the regrade readers (2026-11-29)
+
+Finding: the cycle's ensemble weight comes from `Tournament::question_weights`
+through `aggregate_weights`, and each question carries exactly one
+step-metered entrant, so the Steps median was the detector's own count and
+latency never moved a weight the cycle forms.
+
+Built: `influence_among` ranks step-metered forecasters among every active
+step-metered forecaster in the tournament, the population the cycle weighs,
+instead of only those on the question. Money-metered forecasters are still
+ranked among those weighed.
+
+Test: `a_detectors_share_of_a_questions_weight_moves_with_its_step_count_against_its_peer_detectors`
+drives `aggregate_weights`, the call `observe_reasoning` forms the cycle's
+consensus from. The detector "glance" answers a question beside an analyst,
+and its share rises when its peer detector, which does not answer that
+question, examined four times as much evidence on past ones. Mutation (rank
+Steps among `active` only): fired, "glance examined less evidence than its
+peer and its share did not rise: 0.5 with a level peer, 0.5 with a peer
+four times as thorough".
+
+Not proven through `run_cycle`, and why: a probe (not committed) ran the
+default cycle through the 24-resolution promotion loop of
+`a_consensus_is_journaled_for_every_question_and_turns_earned_once_a_forecaster_is_promoted`.
+Exactly one forecaster was promoted, `detector:volatility_shift`, and every
+reputation-weighted consensus held it alone at weight 1. A detector's key is
+`detector:{class}`, so two detectors need two anomaly classes on the cycle,
+and no committed fixture produces that. With one promoted entrant a share is
+1 whatever its latency, so no ranking change can move a cycle-formed weight
+on the default cycle as it stands. The row stays open on that clause.
+
+`a_forecaster_with_unique_informative_forecasts_outweighs_a_redundant_one`:
+the `* w.information` deletion survived, because calibration alone ranks
+the pair. The test now also asserts that the weight ratio is the six-factor
+product, and not the five without information. Re-run: fired, "the weight
+ratio 3.481383927513118 against twin-a is not the six-factor product
+4.265211344747735; the five without information give 3.4813839275131175".
+
+`test result: ok. 27 passed; 0 failed; ... 20 filtered out` (learning
+engine lib `tournament`).
+
 ## R12-QUANT-4050 (compiler eligibility)
 
 Built, per decision 14 reading ADR 0190 d3: `TaskSpec::compile`
@@ -284,6 +325,37 @@ Test results: `test result: ok. 1 passed; ... 46 filtered out` (kernel
 `tests/kernel.rs`), `test result: ok. 57 passed; 0 failed` (qip-agents
 `agents`), `test result: ok. 11 passed; 0 failed` (qip-observability
 `critical_paths`).
+
+### Rework after the regrade readers (2026-11-29)
+
+(a) `the_calibration_objective_reads_measured_once_a_horizon_has_enough_resolutions`
+(`qip-kernel/tests/now_lattice.rs`): eleven daily cycles give the day-ahead
+card at least `CALIBRATION_MIN_RESOLVED` resolutions, and calibration-drift
+reads measured. Mutation (delete the `CALIBRATION_CHECKS` count in
+`Platform::understand_now`): fired, "the calibration objective reads
+unmeasured after cycles that judged a horizon".
+
+(b) `record_quantum_routing` (`qip-deepbrain/src/operations.rs`) is the
+block `Operations::observe` ran inline, made its own function and still
+called by `observe`. No committed cycle harvests a quantum job, because the
+value-of-information gate declines an unmeasured one, so the test drives the
+function `observe` calls with a harvested, succeeded routing, better and
+then worse than its baseline:
+`a_succeeded_quantum_routing_is_read_against_its_classical_baseline_and_the_delta_objective_reads_measured`.
+Mutation (delete the `QUANTUM_CLASSICAL_CHECKS` count): fired, "the delta
+objective reads unmeasured".
+
+(c) `a_denied_and_a_budget_refused_tool_call_are_each_counted_under_their_own_outcome`
+(`qip-kernel/tests/kernel.rs`): a run journaled by a real cycle, its accesses
+replaced with one granted, one denied and one budget-refused, is passed to
+`Platform::record_tool_calls` (now `pub`, the site REASON calls), and the
+counts are read under the literal labels. Mutation (write "granted" for
+every access): fired, "assertion `left == right` failed / left: 36 / right:
+34".
+
+`test result: ok. 1 passed; ... 15 filtered out` (now_lattice),
+`test result: ok. 1 passed; ... 46 filtered out` (qip-deepbrain `research`),
+`test result: ok. 1 passed; ... 47 filtered out` (kernel `kernel`).
 
 ## R12-REASON-3054 (symbolic reasoning scope)
 
