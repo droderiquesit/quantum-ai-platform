@@ -77,3 +77,75 @@ CARGO_PROFILE_TEST_DEBUG=0`.
   reaches it.
 - Closing this needs a quantum branch-selection producer. That is not a code
   gap this row can fill without inventing one.
+
+## R12-DATA-7021 — canaries that find the payload however it is serialised
+
+Owner ruling 2026-10-31, decision 14 (IMPLEMENT): "The journal canary must find the raw
+payload however it is serialised, and the entitlement mutation is credited to the storage
+tests that already kill it."
+
+**Built** (test-only; strengthens, weakens nothing). In
+`qip-acceptance/tests/data_infrastructure_guards.rs`, every `contains(CANARY)` in the two
+canary tests becomes `retains(text, CANARY)`. That covers the platform event log, each
+journal key, each knowledge-pack and tick-lake blob, the ingestion log and the platform log
+of the REST, narrative and alternative-data test.
+
+`retains` decodes and searches:
+- the text itself;
+- the text with JSON string escapes undone, `\uXXXX` included;
+- every run of decimal bytes (serde `Vec<u8>`, `{:?}` of one);
+- every hex run, at both nibble alignments and either case;
+- every base64 run, standard or URL-safe, at all four alignments.
+
+It handles one level of encoding.
+
+**Tests.**
+- New: `the_retention_detector_finds_a_canary_however_a_store_serialised_it`.
+  - Each of 16 serialisations is found, and each non-text form is first asserted
+    not to hold the canary as text.
+  - A URL-safe case runs on a canary whose span encodes to `-` and `_`. The
+    premise asserts both appear.
+  - A canary-free control, encoded four ways, is not found.
+- Strengthened: `a_canary_in_a_fetched_body_is_found_in_no_durable_store_after_a_poll_through_the_platform`
+  and `a_canary_in_a_rest_narrative_or_alternative_body_is_found_in_no_durable_store_after_a_poll_through_the_platform`.
+
+**Mutations of production.** Each was run against the old test (`HEAD`) and the new one,
+then restored with `cmp`.
+- MJ: in `connector/runtime.rs`, after the digest takes its cursor, set
+  `self.cursor.position = CursorPosition::Token { token: hex(body) }`. That journals the
+  whole served body, hex-encoded, in the checkpoint.
+  - Old test: `test result: ok. 1 passed`. The mutation survives.
+  - New test: fails at `:615`, `the journal key ingestion-stream/nws-station-observations/journal retained the body`.
+- ME: in `connector/digest.rs`, build `locator` as `format!("{locator}{:?}", body)`. That
+  puts the body, as a byte list, in the reference the platform journals.
+  - Old test: `test result: ok. 2 passed`. The mutation survives.
+  - New test: fails at `:606`, `the event log retained the fetched body`.
+
+**Mutations of the detector.** Each was restored with `cmp`, and each fails the new
+detector test:
+
+| Mutation | Fails with |
+|---|---|
+| D1: drop the JSON-unescape view | `missed the canary stored as JSON \u escapes` |
+| D2: drop the decimal-byte view | `… as JSON byte array` |
+| D3: hex at one alignment | `… as hex after one nibble` |
+| D4: base64 at one alignment | `… as base64 glued after one character` |
+| D5: drop the URL-safe alphabet | `… as url-safe base64` |
+
+The first draft of the detector test let D4 and D5 survive. The glued-prefix cases and the
+wide canary were added to kill them.
+
+**Gates.**
+- `cargo fmt --all --check`: clean.
+- `cargo clippy -p qip-acceptance --all-targets -- -D warnings`: clean.
+- `cargo test -p qip-acceptance --test data_infrastructure_guards`:
+  `test result: ok. 10 passed; 0 failed`.
+- The whole acceptance crate: see the R12-GCP-8106 section (one run covers the branch).
+
+**Remains.**
+- The gap's clause (1): no committed environment enables a connector, so the retention
+  rules never meet an external body in a deployment. That needs
+  `infrastructure/environments/**`, a protected path, and an owner's decision to enable a
+  connector. It is not built here.
+- Per the ruling, the entitlement mutation is credited to the storage tests that already
+  kill it. Nothing is added for it.
