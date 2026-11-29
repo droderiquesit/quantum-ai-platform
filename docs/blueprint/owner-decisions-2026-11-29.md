@@ -982,3 +982,34 @@ ADR 0747's "What would make this wrong" already says.
 This decision accepts that one rule and its cost only. Everything else in
 ADR 0747 stays Proposed for the owner, and nothing here amends an accepted
 ADR. No test, guard or limit is weakened.
+
+## Decision 26: a guarantee the code makes structural counts as the refusal it replaces
+
+Made by the orchestrator under the same delegation, on 2026-11-29, while
+reading R12-RES-8026. It applies to any row whose requirement says a bad
+configuration is refused: a dependency with no envelope row, a slot with no
+declared reading, or similar.
+
+The readers' rule treats a refusal that no committed configuration can
+reach as vacuous. That is right for a control whose input simply never
+arrives. It is wrong where the code has made the bad configuration
+impossible to build. The project's fourth principle says a guarantee the
+type system holds beats one a runtime check holds.
+
+So a "refused at configuration" clause is met when all of these hold:
+
+1. The guarded table is derived from the same input as the set it must
+   cover. For example, envelope rows and the dependency set both come from
+   one `CellConfig`, so no configuration can produce a dependency without a
+   row.
+2. A test proves the derivation covers every case the cell reads, for every
+   configuration flag that changes the set. A mutation that drops one case
+   from the derivation fails that test.
+3. The runtime refusal stays as a backstop against a later source change.
+   A test drives it with a hand-built input, and a mutation that deletes it
+   fails that test.
+
+This does not cover decision 23's fault guards. It is also not the "limit
+that cannot fire" that the risk rules forbid. Nothing is waiting for an
+input that never arrives. The input the refusal guards against cannot be
+constructed. No test, guard or limit is weakened.
