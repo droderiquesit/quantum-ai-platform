@@ -455,3 +455,70 @@ brain's sweeps have residuals and the campaign runs on a deployed path; its
 existing tests would then need re-running against that path.
 
 **Tests.** None run: the row is not met.
+
+## R12-OBS-9074 — MET (under the 2026-10-31 ruling; ADR 0683 is Proposed)
+
+**Requirement.** "SRE agent auto-remediation is limited to signed runbooks and
+approved actions." Check (inspection): "The boundary is enforced by
+credentials/config or a gate, and a run attempting the forbidden action is
+refused."
+
+**Rulings read.** 2026-10-31 ADR_THEN_IMPLEMENT: "The runbook set is signed by
+the image it is compiled into. The deep brain runs only under the
+deny-by-default Binary Authorization policy, whose attestor key CI alone
+holds, and no runbook is ever read at run time … the deep brain refuses to
+start on a set whose digest is not the committed one." Closure: a committed
+digest and a check in `Operations::build`, an acceptance test that every
+environment's `deepbrain.yaml` carries `binaryAuthorization.useDefault`.
+ADR 0683 §"R12-OBS-9074" records it, **Status Proposed 2026-11-15**.
+
+**Clauses.**
+
+1. *Signed runbooks* — met as the ruling reads "signed". `runbooks()` is
+   compiled-in code (`qip-deepbrain/src/operations.rs`); nothing reads a
+   runbook from a file or the environment. `REVIEWED_RUNBOOK_SET_DIGEST` is
+   committed, and `Operations::build` constructs its `Remediator` only from
+   `reviewed_runbooks()`, which refuses any set whose canonical digest
+   differs. `main.rs` builds `Operations::journalled` unconditionally. All four
+   `infrastructure/gitops/envs/{dev,test,stage,prod}/deepbrain.yaml` carry
+   `binaryAuthorization: useDefault: true`, held by `qip-acceptance`'s
+   `gitops.rs::every_run_service_holds_the_invariants_its_catalogue_entry_and_the_cloud_run_module_held`.
+2. *Approved actions only* — met. `Remediator::new`
+   (`qip-observability/src/aiops.rs`) refuses a runbook naming an action
+   outside `PERMITTED_ACTIONS`; `remediate_outcome` refuses an action or
+   target no runbook names and audits the refusal.
+3. *A run attempting the forbidden action is refused* — met
+   (`an_action_in_no_runbook_is_refused_and_recorded_while_a_named_one_executes`).
+
+**Tests run.**
+
+```
+cargo +1.94.1 test -p qip-deepbrain --no-fail-fast --test runbook_set
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+cargo +1.94.1 test -p qip-observability --no-fail-fast --test aiops
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+cargo +1.94.1 test -p qip-acceptance --no-fail-fast --test gitops every_run_service_holds_the_invariants
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 52 filtered out; finished in 0.04s
+```
+
+**Mutations.**
+
+| # | Change | Test | Result |
+|---|---|---|---|
+| 1 | `operations.rs` `runbooks()`: add target `"ingestion"` to the shipped runbook (an unreviewed widening) | `the_shipped_runbook_set_is_the_reviewed_one`, `the_node_builds_on_the_reviewed_set` | **fired**: `runbook_set.rs:21:5` `left: "3ed7761d…"` `right: "0cbfa7b3…"`, and `runbook_set.rs:103:5` (the node refuses to build) |
+| 2 | `operations.rs` `verified_runbooks`: `if actual != reviewed && false` | `a_widened_added_or_removed_runbook_is_refused_by_the_reviewed_digest` | **fired**: `runbook_set.rs:61:14` |
+| 3 | `operations.rs` `Operations::build`, unjournalled arm: `Remediator::new(runbooks(), …)` (skip the check) | `runbook_set` binary | **survived** (`4 passed`). An equivalent mutant: the shipped set *is* the reviewed set, so skipping the check changes nothing a test can observe. A different set can only arrive by a source change, and mutation 1 shows CI refuses that before an image exists to attest; the ruling's argument is that the attested image is the signature |
+| 4 | `aiops.rs` `remediate_outcome`: match on action only, not target | `an_action_in_no_runbook_is_refused_and_recorded_while_a_named_one_executes` | **fired**: `tests/aiops.rs:170:5` |
+| 5 | `aiops.rs` `Remediator::new`: `… && false` on the `PERMITTED_ACTIONS` check | `a_runbook_naming_an_action_outside_the_permitted_set_cannot_be_registered` | **fired**: `tests/aiops.rs:198:5` |
+| 6 | `infrastructure/gitops/envs/prod/deepbrain.yaml`: `useDefault: false` | `every_run_service_holds_the_invariants…` | **fired**: `gitops.rs:2679:13` ("does not opt into the default Binary Authorization policy") |
+
+Every restore printed `cmp` success; `git status` was clean afterwards.
+
+**What a reader may contest.** "Signed" is satisfied by the owner's reading
+(image attestation), not by a signature over the runbook set itself; the
+Binary Authorization policy is declared but nothing is deployed (decision 39),
+so the attestation has never been exercised; ADR 0683 is Proposed, though the
+ruling it records is the owner's. A cosmetic defect: `verified_runbooks`'s
+refusal message holds runs of spaces ("a runbook              was added") where
+a line continuation lost its backslash; it changes no behaviour and is not
+fixed here.
