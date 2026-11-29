@@ -269,3 +269,70 @@ the committed cycle too, but no test here proves that on
 `data/datasets/universe.json`. The cell's gate refuses only a cycle whose
 venue settles on a calendar; whether the committed template states one was
 not checked, so on that path the gate may only ever project and admit.
+
+## R12-CICD-9101 — MET (under decision 14 of 2026-10-31)
+
+**Requirement.** "CI runs fuzz tests as a gate." Check (inspection): "A fuzz
+job runs on PRs and fails on a crash."
+
+**Rulings read.** 2026-10-31 IMPLEMENT (decision 14): O22 declined — no
+`libfuzzer-sys`, no nightly toolchain; the gate is carried by the in-tree
+seeded generator.
+
+**Clauses.**
+
+1. *Fuzz tests exist* — met. Four seeded random/mutated-input tests, one per
+   decoder that reads outside bytes: `qip-peer` `tests/fuzz_decode.rs`,
+   `qip-contracts` `tests/fuzz_decode.rs`, `qip-kernel`
+   `tests/fuzz_breadth_plan.rs`, `qip-storage` `tests/fuzz_lake_codec.rs`.
+2. *Run on PRs* — met, and the recorded run the 2026-11-14 gap asked for now
+   exists. `.github/workflows/ci.yml` triggers on `pull_request` to `main`;
+   job `test` runs `cargo nextest run ${{ matrix.packages }} --all-features
+   --no-fail-fast` over four partitions; `runtime` names `-p qip-kernel …
+   -p qip-contracts … -p qip-storage` and `core` is `--workspace` minus the
+   other partitions, which leaves `qip-peer` in it. Run
+   https://github.com/droderiquesit/quantum-ai-platform/actions/runs/46174569907
+   (event `pull_request`, head `598f0091`, conclusion `success`, 2026-11-28),
+   read through `gh api …/actions/jobs/<id>/logs`:
+   - job 141070250174, `test (runtime, …)`:
+     `PASS [ 0.011s] ( 486/3374) qip-contracts::fuzz_decode a_knowledge_pack_of_random_or_mutated_bytes_is_refused_or_decoded_and_never_panics`;
+     `PASS [ 0.029s] (1976/3374) qip-kernel::fuzz_breadth_plan a_breadth_plan_of_random_or_mutated_json_is_refused_or_parsed_and_never_panics`;
+     `PASS [ 0.042s] (3051/3374) qip-storage::fuzz_lake_codec a_lake_record_of_random_or_mutated_bytes_is_refused_or_decoded_and_never_panics`;
+     `Summary [ 132.266s] 3374 tests run: 3374 passed, 0 skipped`.
+   - job 141070250201, `test (core, …)`:
+     `PASS [ 0.012s] (3068/4596) qip-peer::fuzz_decode a_peer_frame_of_random_or_mutated_bytes_is_refused_or_decoded_and_never_panics`;
+     `Summary [ 14.991s] 4596 tests run: 4596 passed, 0 skipped`.
+3. *Fails on a crash* — met: every decode runs under `catch_unwind` and a
+   panic fails the test (mutations below).
+
+**Tests run locally.**
+
+```
+cargo +1.94.1 test -p qip-peer --no-fail-fast --test fuzz_decode
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+cargo +1.94.1 test -p qip-contracts --no-fail-fast --test fuzz_decode
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+cargo +1.94.1 test -p qip-kernel --no-fail-fast --test fuzz_breadth_plan
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+cargo +1.94.1 test -p qip-storage --no-fail-fast --test fuzz_lake_codec
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+```
+
+**Mutations** — each inserts an index that panics on a short input as the
+first line of the decoder.
+
+| # | Production change | Result |
+|---|---|---|
+| 1 | `qip-peer/src/lib.rs` `decode`: `let _ = frame[3];` | **fired**: panic at `src/lib.rs:567:13` caught, test fails at `tests/fuzz_decode.rs:214:27`; `test result: FAILED. 0 passed; 1 failed` |
+| 2 | `qip-contracts/src/knowledge_pack.rs` `decode`: `let _ = bytes[0];` | **fired**: panic at `src/knowledge_pack.rs:129:17`, test fails at `tests/fuzz_decode.rs:214:27` |
+| 3 | `qip-kernel/src/breadth.rs` `from_json`: `let _ = text.as_bytes()[0];` | **fired**: panic at `src/breadth.rs:172:17`, test fails at `tests/fuzz_breadth_plan.rs:214:27` |
+| 4 | `qip-storage/src/lake_codec.rs` `decode`: `let _ = stored[0];` | **fired**: panic at `src/lake_codec.rs:137:17`, test fails at `tests/fuzz_lake_codec.rs:215:27` |
+
+Every restore printed `cmp` success.
+
+**What a reader may still contest.** The fuzz tests run inside job `test`,
+not a job named for fuzzing; the gap said a reader holding "fuzz job" to mean
+a separately named job would find that unmet. Whether job `test` is a
+required status check on `main` was not checked here: the rulesets are files
+(`l9-CICD-9095.patch`) enforcing nothing until POSTed, which is outside this
+lane.
