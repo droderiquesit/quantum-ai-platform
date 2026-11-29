@@ -789,6 +789,55 @@ execution-node template, because no committed environment enables a node,
 will grade this NOT MET; the same reading applies to the cell half of
 R12-CAPITAL-1100 above.
 
+## R12-RES-8026 — fourth round, 2026-11-29 (the ledger bound; two multiplier cases)
+
+`origin/main` was merged first (`ab70a71`). Decision 26 is now on `main`.
+
+- **The ledger row states its bound.** On the node's committed
+  configuration, the ledger row was `FreshnessBound::SpoolReading`, with no
+  duration, although the node judges the spool writer's heartbeat against
+  two seconds: the defect custody had. `HEARTBEAT_BOUND` moved from
+  `qip-edge-node/src/main.rs` to `qip_edge_node::event_fabric::pressure`
+  (value unchanged), so the gauge and the envelope read one constant.
+  `CellConfig::with_journal_heartbeat(bound)` arms the wire and records the
+  bound, refusing a zero one. `main.rs::cell_configuration` now calls it with
+  `HEARTBEAT_BOUND` where it called `with_journal_wire()`. `rows_for` states
+  `FreshnessBound::SpoolHeartbeat(bound)`, whose `duration()` is the bound; a
+  cell given only the bare wire still states `SpoolReading`.
+  - qip-edge test
+    `a_cell_told_the_spool_heartbeat_bound_states_it_as_its_ledger_rows_duration`.
+    Premise: the bare wire states no bound. A cell told 3 s states
+    `SpoolHeartbeat(3 s)` and `duration() == Some(3 s)`, and a zero bound is
+    refused.
+  - qip-edge-node test
+    `the_cell_a_node_assembles_carries_an_envelope_row_for_every_input_it_reads`.
+    Its configuration arms `with_journal_heartbeat(HEARTBEAT_BOUND)` as
+    `main.rs` does, and it expects `SpoolHeartbeat(Duration::from_secs(2))`
+    written as a literal.
+  - Limit: `cell_configuration` is a binary function that no test can call;
+    the node test arms the same call the same way.
+- **The other two multiplier disjuncts in `with_slots`.** The hand-built slot
+  test now also offers a negative absent multiplier (dispositions, stale 1,
+  absent −0.25) and an absent multiplier above the stale one (capital
+  grants, 0.5 and 0.75). Each breaks only its own disjunct, and each is
+  refused naming the slot.
+
+```
+cargo +1.94.1 test -p qip-edge --no-fail-fast --test degradation_envelope
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+cargo +1.94.1 test -p qip-edge-node --no-fail-fast --test degradation_envelope
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+```
+
+Mutations (each restored, `cmp` success):
+
+| # | Change | Result |
+|---|---|---|
+| H1 | `HEARTBEAT_BOUND = Duration::from_secs(3)` | **fired** `qip-edge-node/tests/degradation_envelope.rs:98:9`; `1 passed; 1 failed` |
+| H2 | `rows_for` states `SpoolReading` whatever the configuration (duration dropped) | **fired** `qip-edge/tests/degradation_envelope.rs:1037:5` and `qip-edge-node/tests/degradation_envelope.rs:98:9` |
+| D1 | `with_slots`: `row.unavailable.is_negative() \|\|` deleted | **fired** `qip-edge/tests/degradation_envelope.rs:913:28` ("a negative absent multiplier was admitted") |
+| D2 | `with_slots`: `\|\| row.unavailable > row.stale` deleted | **fired** `:913:28` ("an absent multiplier above the stale one was admitted") |
+
 ## R12-RES-8026 — third round, 2026-11-29 (readers' five points; decision 26)
 
 `origin/main` was merged first (`9a46a77`), bringing decisions 23 and 25.

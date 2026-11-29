@@ -10,7 +10,7 @@
 //! `qip-edge`'s tests is not the cell a node runs. `main.rs`'s
 //! `cell_configuration` arms the journal wire and the custody watch before it
 //! calls the assembly; it is a binary function no test can call, so this file
-//! arms the same two the same way (`with_journal_wire`,
+//! arms the same two the same way (`with_journal_heartbeat(HEARTBEAT_BOUND)`,
 //! `pass::arm_custody_watch`) and asserts the outcome on the assembled cell.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)] // integration tests may unwrap: a panic is the failure report
 
@@ -33,7 +33,8 @@ use std::sync::Arc;
 fn node_config() -> CellConfig {
     let config = CellConfig::new("london-1", "europe-west2")
         .with_venue(VenueId::new("XLON"))
-        .with_journal_wire();
+        .with_journal_heartbeat(qip_edge_node::event_fabric::pressure::HEARTBEAT_BOUND)
+        .expect("the heartbeat bound is positive");
     qip_edge_node::pass::arm_custody_watch(config).expect("the pass interval is positive")
 }
 
@@ -71,7 +72,14 @@ fn the_cell_a_node_assembles_carries_an_envelope_row_for_every_input_it_reads() 
         i64::try_from(qip_edge_node::outbox::PASS_INTERVAL.as_millis()).expect("fits"),
     );
     for (capability, bound) in [
-        (Capability::Ledger, FreshnessBound::SpoolReading),
+        // The ledger row states the heartbeat bound the node's gauge judges
+        // the spool by: two seconds, written here rather than read from
+        // `HEARTBEAT_BOUND`, so changing the node's bound without the
+        // envelope noticing — or the row losing its duration — fails here.
+        (
+            Capability::Ledger,
+            FreshnessBound::SpoolHeartbeat(Duration::from_secs(2)),
+        ),
         // The node arms the custody watch at the pass interval, so custody
         // ages in statement periods: stale past two, unavailable past four
         // (ADR 0242), not "someone else's reading".

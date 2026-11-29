@@ -75,6 +75,14 @@ use qip_edge::pressure::{Exhaustion, Freshness, JournalPressure, Narrowing};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 
+/// How old the spool writer's heartbeat may be before the gauge reads the
+/// writer as stopped and halts new exposure. Forty polls of the writer.
+///
+/// Here rather than in `main.rs` so the cell's degradation envelope can be
+/// told it (`CellConfig::with_journal_heartbeat`) and a test can hold the
+/// envelope to it (R12-RES-8026).
+pub const HEARTBEAT_BOUND: Duration = Duration::from_secs(2);
+
 /// The spool's budget and the two lines drawn on it, in bytes.
 ///
 /// Built only by [`Thresholds::new`], which refuses rather than clamps: a

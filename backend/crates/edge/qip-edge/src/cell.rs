@@ -708,6 +708,12 @@ pub struct CellConfig {
     /// chaos and e2e suites and the legacy node mode on a spool nobody
     /// writes. Only [`Self::with_journal_wire`] turns it on.
     pub journal_wire: bool,
+    /// How old the spool writer's heartbeat may be before the node reads the
+    /// writer as stopped and halts new exposure, when the node states it
+    /// ([`Self::with_journal_heartbeat`]). The degradation envelope's ledger
+    /// row states this bound (R12-RES-8026); without it the row says only
+    /// that the node judges the spool.
+    pub journal_heartbeat_bound: Option<Duration>,
     /// Whether the node hands this cell a custody reading derived from the
     /// venue's own custody statements (ADR 0242, R12-RES-7099). Armed only
     /// by [`Self::with_custody_statements`]; a cell without it records no
@@ -835,6 +841,7 @@ impl CellConfig {
             cross_source_tolerance: DEFAULT_CROSS_SOURCE_TOLERANCE,
             feed_loss_playbook: FeedLossPlaybook::Hedge,
             journal_wire: false,
+            journal_heartbeat_bound: None,
             custody_statements: false,
             custody_statement_period: None,
             build_identity: None,
@@ -936,6 +943,23 @@ impl CellConfig {
     pub fn with_authority_bounds_required(mut self) -> Self {
         self.authority_bounds_required = true;
         self
+    }
+
+    /// Arm the journal wire and state the heartbeat bound the node judges the
+    /// spool writer against (ADR 0100 §6), so the ledger row of the
+    /// degradation envelope names a duration rather than deferring to a
+    /// judgement nobody wrote down (R12-RES-8026). Refused unless `bound` is
+    /// positive: a writer that is stopped the instant it beats is no bound.
+    pub fn with_journal_heartbeat(self, bound: Duration) -> Result<Self> {
+        if bound <= Duration::ZERO {
+            return Err(Error::invalid(
+                "the spool heartbeat bound must be positive; state how old the writer's \
+                 heartbeat may be before new exposure halts",
+            ));
+        }
+        let mut config = self.with_journal_wire();
+        config.journal_heartbeat_bound = Some(bound);
+        Ok(config)
     }
 
     /// Arm the deployment-identity wire (ADR 0155 section 14): the cell takes

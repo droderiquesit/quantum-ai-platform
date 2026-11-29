@@ -65,6 +65,12 @@ pub enum FreshnessBound {
     /// the cell the reading (`crate::pressure`); the cell reads no clock for
     /// [`Capability::Ledger`] and has no duration of its own to state.
     SpoolReading,
+    /// The node judges the spool writer's heartbeat against this bound and
+    /// halts new exposure past it (`PressureGauge`, ADR 0100 §6), stated by
+    /// the node through `CellConfig::with_journal_heartbeat`. The bound the
+    /// node's committed configuration runs under; until 2026-11-29 the row
+    /// said only `SpoolReading`, with no duration.
+    SpoolHeartbeat(Duration),
     /// The node judges the venue's custody statements by their age in
     /// statement periods and hands the cell the reading (ADR 0242); the cell
     /// reads no clock for [`Capability::Custody`].
@@ -95,7 +101,8 @@ impl FreshnessBound {
             | Self::Lead(bound)
             | Self::Quarantine(bound)
             | Self::PerBook(bound)
-            | Self::DerivedFromPayload(bound) => Some(*bound),
+            | Self::DerivedFromPayload(bound)
+            | Self::SpoolHeartbeat(bound) => Some(*bound),
             Self::StatementPeriods { stale_after, .. } => Some(*stale_after),
             Self::SpoolReading | Self::StatementReading => None,
         }
@@ -247,7 +254,12 @@ impl DegradationEnvelope {
             // above one), so this is the declared default and never wider.
             rows.insert(
                 Capability::Ledger,
-                dependency(Capability::Ledger, FreshnessBound::SpoolReading),
+                dependency(
+                    Capability::Ledger,
+                    config
+                        .journal_heartbeat_bound
+                        .map_or(FreshnessBound::SpoolReading, FreshnessBound::SpoolHeartbeat),
+                ),
             );
         }
         if config.custody_statements {

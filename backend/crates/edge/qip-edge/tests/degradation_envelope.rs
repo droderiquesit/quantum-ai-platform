@@ -974,6 +974,77 @@ fn a_hand_built_slot_table_with_a_missing_stray_misplaced_unbounded_or_widening_
         "a multiplier above one",
     );
     assert!(widening.contains("0 <= unavailable"), "{widening}");
+
+    // The other two disjuncts, each offered on its own: a negative absent
+    // multiplier with a stale one still in range, and an absent multiplier
+    // above a stale one with both in [0, 1].
+    for (item, stale, unavailable, why) in [
+        (
+            PolicyItem::Dispositions,
+            dec!("1"),
+            dec!("-0.25"),
+            "a negative absent multiplier",
+        ),
+        (
+            PolicyItem::CapitalGrants,
+            dec!("0.5"),
+            dec!("0.75"),
+            "an absent multiplier above the stale one",
+        ),
+    ] {
+        let refused = named(
+            with_doctored_slots(DegradationEnvelope::slot_dependencies(), |slots| {
+                if let Some(row) = slots.get_mut(&item) {
+                    row.stale = stale;
+                    row.unavailable = unavailable;
+                }
+            }),
+            item,
+            why,
+        );
+        assert!(refused.contains("0 <= unavailable"), "{why}: {refused}");
+    }
+}
+
+/// R12-RES-8026: a cell whose node states the spool heartbeat bound
+/// (`CellConfig::with_journal_heartbeat`, which the node's committed
+/// configuration arms with `HEARTBEAT_BOUND`) states that bound in its ledger
+/// row, as a duration; the same cell armed with the bare wire states only
+/// that the node judges the spool. A zero bound is refused at configuration.
+/// The failure this prevents: the ledger row was `SpoolReading` with no
+/// duration on the node's own configuration, though the node judges the
+/// heartbeat against a stated two seconds — the defect custody had.
+///
+/// Mutation: make `rows_for` state `SpoolReading` whatever the configuration
+/// — the row loses its duration and both assertions on it fail.
+#[test]
+fn a_cell_told_the_spool_heartbeat_bound_states_it_as_its_ledger_rows_duration() -> Result<()> {
+    let bound = Duration::from_secs(3);
+    let base = CellConfig::new("london-1", "europe-west2").with_venue(VenueId::new("XLON"));
+    let bare = Cell::new(base.clone().with_journal_wire(), features())?;
+    assert_eq!(
+        bare.degradation_envelope()
+            .row(Capability::Ledger)
+            .map(|row| row.bound),
+        Some(FreshnessBound::SpoolReading),
+        "premise: the bare wire states no bound of its own"
+    );
+    let told = Cell::new(base.clone().with_journal_heartbeat(bound)?, features())?;
+    let row = told
+        .degradation_envelope()
+        .row(Capability::Ledger)
+        .expect("a ledger row");
+    assert_eq!(row.bound, FreshnessBound::SpoolHeartbeat(bound));
+    assert_eq!(
+        row.bound.duration(),
+        Some(bound),
+        "the ledger row has no duration though the node stated one"
+    );
+    assert!(
+        base.with_journal_heartbeat(Duration::ZERO).is_err(),
+        "a zero heartbeat bound was accepted"
+    );
+    Ok(())
 }
 
 /// R12-RES-8026: a custody row whose statement-period bound reads custody

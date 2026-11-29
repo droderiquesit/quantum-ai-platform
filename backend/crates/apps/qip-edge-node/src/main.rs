@@ -142,8 +142,9 @@ const REPLAY_CONTROL_ARCHIVE_VARIABLE: &str = "QIP_REPLAY_CONTROL_ARCHIVE";
 const REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// How old the spool writer's heartbeat may be before the gauge reads the
-/// writer as stopped and halts new exposure. Forty polls of the writer.
-const HEARTBEAT_BOUND: Duration = Duration::from_secs(2);
+/// writer as stopped and halts new exposure. Forty polls of the writer; one
+/// constant, shared with the cell's degradation envelope (R12-RES-8026).
+use qip_edge_node::event_fabric::pressure::HEARTBEAT_BOUND;
 
 /// The spool's segment size. Small enough that the drain's seal cadence,
 /// not the size trigger, decides when a quiet cell's records retire.
@@ -599,7 +600,9 @@ fn cell_configuration(config: &NodeConfig) -> Result<(CellConfig, String)> {
     // wire is armed here and nowhere a spool is not.
     let cell_config = cell_config
         .with_journal_trimmed_on_ship()
-        .with_journal_wire()
+        // The heartbeat bound the gauge below judges the spool by, so the
+        // envelope's ledger row states the same bound (R12-RES-8026).
+        .with_journal_heartbeat(HEARTBEAT_BOUND)?
         // R12-RISK-5044: a stated edge must clear fixed cost, sweep slippage
         // and this margin before an order exists. Armed here because an
         // unarmed gate is one nobody runs.
