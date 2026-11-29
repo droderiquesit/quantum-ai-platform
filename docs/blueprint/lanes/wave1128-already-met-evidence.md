@@ -30,7 +30,7 @@ changed on this branch, and no register row was edited.
 | R12-AMBIENT-3106 | REWORK | ADR 0712 (Accepted) names the acquisition rank; the deep brain's sweep launches in that order; 4 of 4 mutations fired |
 | R12-ASSET-4067 | NOT MET | vacuous: the default cycle holds no position and the committed universe has no illiquid mark |
 | R12-CAPITAL-1100 | NOT MET (readers) | code and mutations hold, but the cell half waits on a deployed execution node; two readers refuted MET |
-| R12-CICD-9101 | REWORK | PR run 46174569907 shows all four fuzz tests in job `test`; 4 of 4 crash mutations fired |
+| R12-CICD-9101 | MET (reworked) | PR run 46174569907 shows the four fuzz tests; `fuzz_gate.rs` now fails if one is ignored, renamed or its crate dropped from CI |
 | R12-COVERAGE-5104 | NOT MET | the committed universe never holds an event contract; ADR 0658 is Proposed and half built |
 | R12-COVERAGE-7186 | NOT MET | the composite runs only through `qip-cli`; constituent AGENCY-1025 not met |
 | R12-EXPAND-6050 | NOT MET | vacuous: the campaign waits on paper fills the default cycle never makes |
@@ -308,7 +308,58 @@ the committed cycle too, but no test here proves that on
 venue settles on a calendar; whether the committed template states one was
 not checked, so on that path the gate may only ever project and admit.
 
-## R12-CICD-9101 — MET (under decision 14 of 2026-10-31)
+## R12-CICD-9101 — MET after rework (under decision 14 of 2026-10-31)
+
+**Rework, 2026-11-29.** Two readers refuted the first verdict: no test named
+the four fuzz tests, so CI stayed green if one was `#[ignore]`d or deleted.
+New suite `backend/crates/tests/qip-acceptance/tests/fuzz_gate.rs`:
+
+- `each_of_the_four_fuzz_tests_exists_and_is_a_live_test_in_its_crate` — for
+  each of the four, the file is under the named crate, the crate does not set
+  `autotests = false`, `fn <name>() {` appears exactly once as a whole line,
+  a bare `#[test]` sits in the attributes directly above it, and none of
+  those attributes is `#[ignore…]` or `#[cfg…]`, and the file has no inner
+  `#![cfg…]`.
+- `the_ci_test_job_runs_every_crate_that_holds_a_fuzz_test` — ci.yml runs on
+  `pull_request`, its `test` job still feeds `cargo nextest run ${{
+  matrix.packages }} --all-features --no-fail-fast` from the matrix, each of
+  the four crates is a `-p` of a named partition or is not `--exclude`d from
+  the `--workspace` one, and `backend/.config/nextest.toml` sets no
+  `default-filter`.
+- `the_gate_readers_refuse_an_ignored_renamed_or_compiled_out_test_and_an_excluded_crate`
+  — both readers refuse, on copies of the real files held in memory, an
+  `#[ignore]`, a rename, a commented-out signature, `#[test]` swapped for
+  another attribute, an inner `#![cfg(any())]`, a partition that excludes
+  `qip-peer`, and a run line not fed by the matrix. ci.yml is protected, so it
+  is never edited, not even as a mutation.
+
+```
+cargo +1.94.1 test -p qip-acceptance --no-fail-fast --test fuzz_gate
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+cargo +1.94.1 clippy -p qip-acceptance --all-targets -- -D warnings   # exit 0, no warning lines
+cargo +1.94.1 fmt --all --check                                       # no diff
+```
+
+Mutations on the fuzz tests (production of the gate):
+
+| # | Change | Result |
+|---|---|---|
+| 1 | `qip-peer/tests/fuzz_decode.rs`: `#[ignore]` under `#[test]` | **fired**: `fuzz_gate.rs:182:13` ("the fuzz gate lost a test") and `:225:5` (the self-test's premise that the real file is live); `1 passed; 2 failed` |
+| 2 | `qip-storage/tests/fuzz_lake_codec.rs`: function renamed `a_lake_record_is_decoded` (the test deleted under its name) | **fired**: `fuzz_gate.rs:182:13`; `2 passed; 1 failed` |
+| 3 | `qip-kernel/tests/fuzz_breadth_plan.rs`: `#[test]` removed | **fired**: `fuzz_gate.rs:182:13`; `2 passed; 1 failed` |
+
+Mutations on the readers (each restored with `cmp`):
+
+| # | Change in `fuzz_gate.rs` | Result |
+|---|---|---|
+| 4 | stop refusing `#[ignore` | **fired** at `:232:5` |
+| 5 | `--workspace` partition reads every crate as run (`.filter(\|krate\| !krate.is_empty())`) | **fired** at `:257:5` |
+| 6 | signature matched with `line.contains("never_panics")` | **survived** at first; the self-test had no commented-out-signature case. Added it, and the stronger mutant `line.contains(&signature)` then **fired** at `:244:5` |
+| 7 | `#[test]` check weakened to "any attribute" | **survived** at first; added the swapped-attribute case, then **fired** at `:259:5` |
+| 8 | inner `#![cfg` check narrowed to `#![cfg(never)` | **fired** at `:264:5` |
+| 9 | `runs_the_matrix = true \|\| …` | **fired** at `:286:5` |
+
+The original evidence follows.
 
 **Requirement.** "CI runs fuzz tests as a gate." Check (inspection): "A fuzz
 job runs on PRs and fails on a crash."
