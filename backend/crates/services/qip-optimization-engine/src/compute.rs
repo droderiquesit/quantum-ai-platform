@@ -92,6 +92,11 @@ impl TaskClass {
         match self {
             Self::CombinatorialOptimisation => Some(FamilyKind::PortfolioAllocation),
             Self::GraphSearch => Some(FamilyKind::GraphSearch),
+            // The constraint encoder `Problem::to_qubo` exists in-tree, but
+            // the Foundry records its family as not built, so a discrete
+            // symbolic task's QUBO is considered and declined by name rather
+            // than left off the record.
+            Self::SymbolicSolving => Some(FamilyKind::SymbolicCombinatorialSearch),
             _ => None,
         }
     }

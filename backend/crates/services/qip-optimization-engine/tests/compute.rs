@@ -73,9 +73,15 @@ fn declined(forms: &[DeclinedFormulation]) -> Vec<(QuantumForm, &str)> {
 /// one too although its family is `NotBuilt`, and this test asserted it
 /// eligible; its arm is now the declined one.
 ///
+/// A discrete symbolic task's QUBO is declined too: its encoder exists
+/// in-tree, but `SymbolicCombinatorialSearch` is `NotBuilt`. Until the
+/// regrade readers found it, the compiler gave symbolic solving no QUBO
+/// form at all, so the omission was silent and this test pinned it.
+///
 /// Mutations, each fails this test: offer the QUBO whatever the family's
 /// status (drop the `Registered` check in `TaskSpec::compile`); stop
-/// recording the kernel and variational forms as declined.
+/// recording the kernel and variational forms as declined; map
+/// `SymbolicSolving` back to `None` in `TaskClass::qubo_family`.
 #[test]
 fn a_compiled_task_always_has_a_classical_formulation_and_a_quantum_one_only_where_eligible()
 -> Result<()> {
@@ -92,6 +98,9 @@ fn a_compiled_task_always_has_a_classical_formulation_and_a_quantum_one_only_whe
         let mut expected = Vec::new();
         if class == TaskClass::GraphSearch {
             expected.push((QuantumForm::Qubo, "GraphSearch"));
+        }
+        if class == TaskClass::SymbolicSolving {
+            expected.push((QuantumForm::Qubo, "SymbolicCombinatorialSearch"));
         }
         expected.push((QuantumForm::Kernel, "KernelsAndVariationalModels"));
         expected.push((

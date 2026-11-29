@@ -141,6 +141,30 @@ Mutations:
 Test results: `test result: ok. 4 passed; 0 failed` (compute),
 `test result: ok. 44 passed; 0 failed` (optimization).
 
+### Rework after the regrade readers (2026-11-29)
+
+Test half: `TaskClass::qubo_family` mapped `SymbolicSolving` to `None`,
+though `Foundry::platform` records `SymbolicCombinatorialSearch`, whose
+encoder (`Problem::to_qubo`) is in-tree, as `NotBuilt`. A discrete symbolic
+task's QUBO was therefore neither generated nor declined, and the test
+pinned the omission. It now maps to that family, so the QUBO is recorded as
+a `DeclinedFormulation` citing the NotBuilt status, and the test expects it.
+
+Mutation: `SymbolicSolving` mapped back to `None`: fired, "assertion `left
+== right` failed: SymbolicSolving / left: [(Kernel, ...), (VariationalCircuit,
+...)] / right: [(Qubo, "SymbolicCombinatorialSearch"), (Kernel, ...),
+(VariationalCircuit, ...)]".
+
+`test result: ok. 4 passed; 0 failed` (compute), `test result: ok. 44
+passed; 0 failed` (optimization).
+
+Callers half, not code: committed configuration never compiles a discrete
+task, because `Mandate::default` sets no `maximum_holdings` and
+`quantum_on_continuous` is false. So on committed configuration no routed
+task considers a QUBO, and the declined QUBO records are reached only by
+tests. Setting either default would change portfolio construction under a
+limit, so it is held for the owner, and neither default is changed here.
+
 ## R12-RISK-5044 (net-edge cost terms)
 
 Built, per decision 12 (the decision text, not the superseded "document zero
