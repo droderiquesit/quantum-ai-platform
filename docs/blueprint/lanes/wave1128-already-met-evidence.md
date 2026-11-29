@@ -90,3 +90,59 @@ test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fin
 | 3 | `qip-agency/src/ambient_intake.rs::through_guard`: ignore the `authorise` refusal (`let _ = self.guard.authorise(charged);`) | `a_revoked_drafting_tool_withholds_every_draft_and_leaves_the_platform_log_identical` | **survived** (`test result: ok. 1 passed`) — because preflight already refused, which is the finding in clause 3 |
 
 Every restore printed `cmp` success.
+
+## R12-AMBIENT-3106 — MET (under ADR 0712 and the 2026-10-31 ruling)
+
+**Requirement.** "The Curiosity Engine ranks research by economic
+significance x uncertainty reduction x urgency x acquisition cost." Check:
+"Ranking is monotone in each factor as the formula states; zeroing any
+multiplicative factor zeroes the score."
+
+**Rulings read.** 2026-10-31 ADR_THEN_IMPLEMENT: the §9.10 Curiosity Engine
+is the acquisition rank (`AcquisitionCriteria::net_value_bp`, ordered by
+`rank_acquisitions`); the expansion curriculum keeps its EXPAND-6063 order;
+cost enters as `(1 − cost)`; severity stands for uncertainty; grade on the two
+named tests, no code change. The ADR it asked for exists and is Accepted:
+ADR 0712 decisions 9 and 10 (Accepted 2026-11-16).
+
+**Clauses.**
+
+1. *The rank is the four-factor product* — met.
+   `qip-contracts/src/ambient.rs::AcquisitionCriteria::net_value_bp` is
+   `significance × uncertainty × urgency × (MAX − cost) / MAX³` in `u128`.
+   The `(1 − cost)` form and severity-as-uncertainty are recorded in ADR 0712
+   decision 9, which is the narrowing the row's earlier gap said no ADR held.
+2. *It ranks research on a deployed path* — met. `qip-deepbrain/src/main.rs`
+   builds `ResearchLoop::new_for_node` unconditionally; each sweep's
+   `ResearchLoop::admit` derives urgency from the gap's deadline
+   (`urgency_bp(now, deadline, signal_ttl).max(stated_urgency)`), prices the
+   gap through `cheapest_viable`, and `launch_ranked` (called from the sweep)
+   launches candidates in `rank_acquisitions` order while the acquisition
+   budget lasts, halting the rest as outranked.
+3. *Monotone in each factor; any zero factor zeroes it* — met, by a grid
+   sweep of all four factors over eight values each.
+
+**Tests run.**
+
+```
+cargo +1.94.1 test -p qip-contracts --no-fail-fast --test ambient
+test result: ok. 40 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+cargo +1.94.1 test -p qip-deepbrain --no-fail-fast --lib -- a_deferred_gap_admitted_beside_a_fresh_one_ranks_first_through_admit two_gaps_equal_in_every_other_factor_rank_the_nearer_deadline_first
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 264 filtered out; finished in 0.00s
+```
+
+**Mutations.**
+
+| # | Production change | Test | Result |
+|---|---|---|---|
+| 1 | `research.rs` `admit`: `let urgency = URGENCY_FLOOR_BP.max(stated_urgency);` (drop the deadline derivation) | `a_deferred_gap_admitted_beside_a_fresh_one_ranks_first_through_admit` | **fired**: `panicked at crates/apps/qip-deepbrain/src/research.rs:6549:9` — the "the nearer deadline ranks higher" assertion |
+| 2 | `ambient.rs` `net_value_bp`: `u128::from(MAX_SEVERITY_BP - self.urgency_bp)` | `the_curiosity_rank_is_monotone_in_every_factor_and_zero_when_any_factor_is` | **fired**: `panicked at crates/libs/qip-contracts/tests/ambient.rs:1505:25`, `left: 1`, `right: 0` (a zero urgency no longer zeroes) |
+| 3 | `ambient.rs` `net_value_bp`: `+ 1` on the quotient | same | **fired**: `ambient.rs:1505:25`, `left: 1`, `right: 0` |
+| 4 | `ambient.rs` `net_value_bp`: `let kept = u128::from(self.acquisition_cost_bp);` (cost multiplies instead of leaving `1 − cost`) | same | **fired**: `panicked at crates/libs/qip-contracts/tests/ambient.rs:1527:21` — "raising cost raised the rank" |
+
+Every restore printed `cmp` success.
+
+**Stated limits, not gaps under the ruling.** The requirement's literal
+"× acquisition cost" is read as `(1 − cost)` by ADR 0712 decision 9; the
+uncertainty factor is the gap's severity, equal across options, which the
+same decision names as a limit of this rank.
