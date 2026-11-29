@@ -923,3 +923,62 @@ Each stays where it was.
 - **R12-DATA-2027** (discovery catalogue environment). Withdrawn: Same as R12-DATA-2003: the probe cadence in test is the owner's decision (ADR 0180 d2, ADR 0626), and test has no approved spend (decision 38). Decision 36 already ruled the routing-class restatement of throttle, so that restatement can land independently.
 - **R12-DATA-2028** (discovery catalogue environment). Withdrawn: Same as R12-DATA-2003. A journaled quarantine needs a deployed pass with the probe cadence on. That cadence is the owner's decision (ADR 0180 d2, ADR 0626), and test has no approved spend (decision 38).
 - **R12-DATA-2029** (discovery catalogue environment). Withdrawn: Same as R12-DATA-2003. A journaled retire needs a deployed pass with the probe cadence on. That cadence is the owner's decision (ADR 0180 d2, ADR 0626), and test has no approved spend (decision 38).
+
+## Decision 23: when a fault-guard arm counts as maintained
+
+Made by the orchestrator under the same delegation, on 2026-11-29, while
+reading R12-WORLD-3036. It applies to any row whose requirement says the
+platform maintains, watches or refuses on a fault condition: a stale input,
+an instrument outside the served boundary, an unhealthy component.
+
+The readers' rule is that a path vacuous under committed configuration does
+not count. That rule exists to stop a closure on code that does nothing. It
+does not mean that a guard against a fault must see the fault in a healthy
+deployment. A kill switch that never trips on committed configuration is
+still a control.
+
+So a fault-guard arm counts when all three of these hold:
+
+1. The deployed cycle evaluates the arm on every cycle, on committed
+   configuration, through the production function and not a helper.
+2. Its reading on committed configuration is the true one, and the test says
+   what that reading is. For example, nothing is stale, and HLCX and RSRC are
+   outside the boundary because no committed feed serves them.
+3. A test drives that same production function through the fault and asserts
+   the refusal or the withheld evidence, and a mutation that deletes the arm
+   fails it.
+
+This is not the "limit that cannot fire" that the risk rules forbid. That is
+a control whose input is empty on every configuration by construction, such
+as `MaxExpectedShortfall` before `RiskState::with_tail_risk`, or a
+degradation reading that never observes the capability it narrows. Such a
+control is still a defect and must be wired so its input can change.
+
+Nothing is weakened by this decision. No test, guard or limit changes, and a
+row still closes only after two independent readers fail to refute it.
+
+## Decision 25: one stopped input withholds evidence on every thesis, until the owner narrows it
+
+Made by the orchestrator under the same delegation, on 2026-11-29. It
+settles the one question ADR 0747 item 7 leaves to the owner, and settles it
+in the restrictive direction. That is the only direction this delegation
+covers.
+
+The question: while one input the feed has served has stopped, does REASON
+withhold evidence only on theses about that input, or on every thesis? ADR
+0747 item 7 builds the broad rule. Its "What it costs" section says so:
+while a served input has stopped, the review admits nothing and the desk
+forms no proposal, until the bars resume or an operator takes the input off
+the feed.
+
+The broad rule stands as the platform's position. It can only withhold
+more. The owner's ruling of 2026-11-23 is that evidence from an unhealthy
+component weighs 0, and the principles say fail closed, so a desk that
+cannot tell how far a stopped input's damage reaches stops rather than
+guesses. A narrower rule, scoped to the stopped input's source, sector or
+instrument, would ease this control. It is therefore left to the owner, as
+ADR 0747's "What would make this wrong" already says.
+
+This decision accepts that one rule and its cost only. Everything else in
+ADR 0747 stays Proposed for the owner, and nothing here amends an accepted
+ADR. No test, guard or limit is weakened.
