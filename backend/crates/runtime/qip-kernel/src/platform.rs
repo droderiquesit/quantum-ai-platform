@@ -20024,8 +20024,7 @@ impl Platform {
                     Stage::Reason,
                     report.findings.len(),
                     format!(
-                        "{} finding(s), but the anomaly implies no mechanism, so no hypothesis was \
-                         formed; declined until its evidence changes",
+                        "{} finding(s), but the anomaly implies no mechanism, so no hypothesis was formed",
                         report.findings.len()
                     ),
                 );

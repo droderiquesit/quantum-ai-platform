@@ -8,17 +8,23 @@
 //! says, for every cycle, which stage stopped the thesis and at what
 //! confidence.
 //!
+//! It lives under `tests/` because it is not shipped: it chooses the
+//! shipped limit set for itself, as `load_risk_limits` does when
+//! `QIP_RISK_LIMITS_PATH` is unset, which only a composition root may do
+//! (`qip-acceptance` `security.rs`).
+//!
 //! It exists because the measurement it reproduces was first taken by a
 //! probe nobody committed, and a number nobody can rerun is a number nobody
 //! can check. It asserts nothing: it is an instrument, and the test that
 //! pins the signal it sweeps is `qip-market-ingestion/tests/signal.rs`.
 //!
 //! ```text
-//! cargo +1.94.1 run -p qip-fastbrain --example default_cycle_probe -- [cycles] [step_ms] [signal_strength] [start_secs]
+//! cargo +1.94.1 test --release -p qip-fastbrain --test default_cycle_probe -- <cycles> [step_ms] [signal_strength] [start_secs]
 //! ```
 //!
-//! `cycles` defaults to 1,000, `step_ms` to the committed cadence,
-//! `DEFAULT_CYCLE_INTERVAL`, `signal_strength` to the shipped
+//! `cycles` is required (without it the target exits at once, so `cargo
+//! test` never runs a measurement). `step_ms` defaults to the committed
+//! cadence, `DEFAULT_CYCLE_INTERVAL`, `signal_strength` to the shipped
 //! `EnvironmentConfig::signal_strength`, and `start_secs` to 2025-11-29
 //! 08:00 UTC, outside the synthetic session. The 2026-11-22 probe this
 //! reproduces ran 900 cycles at 300,000 ms.
@@ -45,7 +51,16 @@ const START_SECS: i64 = 1_764_403_200;
 
 fn main() -> qip_core::error::Result<()> {
     let mut args = std::env::args().skip(1);
-    let cycles: u64 = args.next().and_then(|v| v.parse().ok()).unwrap_or(1_000);
+    // `cargo test` runs every test target; this one measures for minutes
+    // and asserts nothing, so with no cycle count it says how to run it and
+    // stops.
+    let Some(cycles) = args.next().and_then(|v| v.parse::<u64>().ok()) else {
+        println!(
+            "default_cycle_probe: a measurement, not run by default; pass a cycle count, e.g. \
+             cargo +1.94.1 test --release -p qip-fastbrain --test default_cycle_probe -- 1000"
+        );
+        return Ok(());
+    };
     let step = args
         .next()
         .and_then(|v| v.parse::<i64>().ok())

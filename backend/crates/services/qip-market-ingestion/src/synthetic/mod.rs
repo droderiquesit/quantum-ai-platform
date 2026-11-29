@@ -302,7 +302,7 @@ pub const MATERIAL_SURPRISE_CEILING: f64 = 0.20;
 /// Zero, and deliberately so. Decision 9 asked for the smallest strength at
 /// which the committed fast brain forms a thesis above the 0.5 bar and opens
 /// a paper position within 1,000 cycles. Its measurement (the probe at
-/// `qip-fastbrain/examples/default_cycle_probe.rs`, recorded under decision
+/// `qip-fastbrain/tests/default_cycle_probe.rs`, recorded under decision
 /// 9 in `docs/blueprint/owner-decisions-2026-11-28.md`) swept 0 to 5 and
 /// found none: REASON's confidence saturated at 0.43, for reasons in the
 /// kernel and the panel rather than the feed. A non-zero default that met no

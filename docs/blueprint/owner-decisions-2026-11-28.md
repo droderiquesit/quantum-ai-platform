@@ -249,8 +249,8 @@ supplies it. It does not amend ADR 0392.
 
 - **Measurement 1, 2026-11-29: the probe reproduced, signal at zero.**
   The probe is now committed:
-  `backend/crates/apps/qip-fastbrain/examples/default_cycle_probe.rs`, run
-  with `cargo +1.94.1 run -p qip-fastbrain --example default_cycle_probe --
+  `backend/crates/apps/qip-fastbrain/tests/default_cycle_probe.rs`, run
+  with `cargo +1.94.1 test --release -p qip-fastbrain --test default_cycle_probe --
   <cycles> <step_ms> <signal_strength>`. It drives `node::step_with` over
   `Feed::synthetic` at seed 20,260,822 (`FastBrainConfig::default`), on
   `PlatformConfig::default()`, `data/datasets/universe.json` and
