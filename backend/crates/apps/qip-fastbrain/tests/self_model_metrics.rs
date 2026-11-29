@@ -85,28 +85,134 @@ fn committed_universe(now: qip_core::Timestamp) -> qip_financial::universe::Univ
         .universe
 }
 
-/// Steps the node runs before the reading is asked for.
-const STEPS: usize = 40;
+/// The node's committed feed and platform, as `main.rs` opens them on
+/// `FastBrainConfig::default()`: `Feed::open` with no live, connector, replay
+/// or tape source (every committed deployment), the committed seed and cycle
+/// interval, and the platform on the committed catalogue, on a `ManualClock`
+/// the test moves one cycle interval per step where `node::run` reads the
+/// wall clock.
+fn committed_node(
+    started: qip_core::Timestamp,
+) -> (FastBrainConfig, Feed, Platform, Arc<qip_core::ManualClock>) {
+    let config = FastBrainConfig::default();
+    assert_eq!(
+        (config.seed, config.cycle_interval),
+        (20_260_822, Duration::from_millis(100)),
+        "premise: the fast brain's committed seed and cadence"
+    );
+    let platform_config = PlatformConfig::default();
+    let registrations = platform_config
+        .registration_registry()
+        .expect("the shipped registry");
+    let feed = Feed::open(
+        None,
+        None,
+        None,
+        None,
+        &registrations,
+        config.seed,
+        config.cycle_interval,
+        started,
+    )
+    .expect("the committed feed opens");
+    let clock = Arc::new(qip_core::ManualClock::new(started));
+    let context = qip_core::Context::new(clock.clone(), platform_config.seed);
+    let platform = Platform::new(
+        platform_config,
+        context,
+        Telemetry::silent(),
+        committed_universe(started),
+        LimitSet::conservative_default(),
+    )
+    .expect("the platform assembles on the committed catalogue");
+    (config, feed, platform, clock)
+}
 
+/// How far before the first thesis's horizon the fast-forward stops and the
+/// node steps again: long enough for the second bars the settlement reads to
+/// arrive before the horizon.
+const RESUME_BEFORE_HORIZON: Duration = Duration::from_secs(40);
+
+/// The failure this guards (reader's refutation of round 2, 2026-11-29): the
+/// served reading was proven on `Feed::synthetic(5, 60 s)`, a feed no
+/// deployed fast brain opens, and every component it graded was a
+/// world-model member, which REASON's `Platform::synthesise` never weighs.
+/// So nothing showed that a detector or panel analyst whose evidence REASON
+/// scales was graded on the node's own feed and served.
+///
+/// Driven on the committed feed through `node::step_with` over one
+/// `SensePath`. The first thesis on the committed seed forms some 750 steps
+/// in, a `volatility_shift` thesis whose horizon is twenty days. Twenty days
+/// at 100 ms is some seventeen million cycles, so the feed alone is polled
+/// across them (its records discarded) to [`RESUME_BEFORE_HORIZON`] before
+/// that horizon, the way `tests/world_reaction.rs` fast-forwards, and the
+/// node steps again until the thesis settles. That is the one departure from
+/// a deployed node, which would cycle throughout; it is said here because a
+/// deployed node on committed configuration does not live twenty days
+/// (`tests/world_reaction.rs` records the memory growth that kills it).
+///
+/// Mutation: `Platform::components_of` charges no detector (its
+/// `ComponentKey::detector` entry removed) -- the detector the thesis was
+/// formed under is never graded, and is not served.
 #[test]
 fn every_component_the_fast_brain_grades_has_its_uncertainty_reading_served_on_metrics() {
-    let clock: Arc<dyn Clock> = Arc::new(SystemClock);
-    let mut platform = committed_platform(clock.clone());
-    // Read after assembly: the platform refuses a cycle dated before the
-    // instant it assembled at.
-    let started = clock.now();
-    let mut feed = Feed::synthetic(
-        5,
-        Duration::from_secs(60),
-        started.saturating_sub(Duration::from_mins(30)),
+    use qip_kernel::bus_bridge::SensePath;
+    use qip_learning_engine::self_model::ComponentKey;
+    let started = qip_core::Timestamp::from_civil(2026, 10, 1);
+    let (config, mut feed, mut platform, clock) = committed_node(started);
+    let mut sensing = SensePath::new(&platform).expect("a sense path");
+    let mut now = started;
+    let mut step = |platform: &mut Platform, feed: &mut Feed, now: &mut qip_core::Timestamp| {
+        *now = now.saturating_add(config.cycle_interval);
+        clock.set(*now);
+        node::step_with(&mut sensing, platform, feed, *now, config.cycle_budget)
+            .expect("the node steps");
+    };
+
+    // Step until the node forms its first thesis.
+    let mut first = None;
+    for _ in 0..2_000 {
+        step(&mut platform, &mut feed, &mut now);
+        first = platform
+            .predictions()
+            .iter()
+            .find_map(|prediction| prediction.claim.clone());
+        if first.is_some() {
+            break;
+        }
+    }
+    let first = first.expect("premise: the committed feed formed a thesis in 2,000 steps");
+    let detector = ComponentKey::detector(first.class.as_str()).expect("a detector key");
+    assert!(
+        platform.self_model().iter().all(|(key, _)| *key != detector),
+        "premise: the detector {detector} is ungraded before its thesis resolves"
     );
 
-    let mut now = started;
-    for _ in 0..STEPS {
-        node::step(&mut platform, &mut feed, now, Duration::from_secs(600))
-            .expect("the node steps");
-        now = now.saturating_add(Duration::from_secs(60));
+    // The feed alone, to just before the horizon; then the node again.
+    let resume = first.resolves_at.saturating_sub(RESUME_BEFORE_HORIZON);
+    while now.saturating_add(Duration::from_secs(1)) <= resume {
+        now = now.saturating_add(Duration::from_secs(1));
+        feed.poll(now, &mut |_| Ok(())).expect("the feed polls");
     }
+    clock.set(now);
+    let graded = |platform: &Platform| {
+        platform
+            .self_model()
+            .iter()
+            .any(|(key, estimate)| *key == detector && estimate.sample_count() > 0)
+    };
+    for _ in 0..1_000 {
+        step(&mut platform, &mut feed, &mut now);
+        if graded(&platform) {
+            break;
+        }
+    }
+    assert!(
+        graded(&platform),
+        "the detector {detector} the first thesis was formed under was not graded by {now:?}, \
+         its horizon {:?}",
+        first.resolves_at
+    );
 
     // The premise: the node's own cycles put components on the self-model.
     // Read from the estimates, not from the reading under test.
@@ -115,9 +221,18 @@ fn every_component_the_fast_brain_grades_has_its_uncertainty_reading_served_on_m
         .iter()
         .map(|(key, estimate)| (key.to_string(), estimate.sample_count()))
         .collect();
+    // Components REASON weighs: the detector the thesis was formed under and
+    // the panel's analysts, graded on this run.
+    let weighed: Vec<&String> = expected
+        .iter()
+        .filter(|(key, n)| {
+            **n > 0 && (key.starts_with("detector:") || key.starts_with("analyst:"))
+        })
+        .map(|(key, _)| key)
+        .collect();
     assert!(
-        expected.values().any(|n| *n > 0),
-        "premise: the synthetic steps graded no component: {expected:?}"
+        weighed.contains(&&detector.to_string()) && weighed.iter().any(|k| k.starts_with("analyst:")),
+        "premise: the detector and at least one analyst REASON weighs are graded: {weighed:?}"
     );
     // Both sides of the minimum sample, so the below-minimum flag is checked
     // as a flag that reads 1 and a flag that reads 0, on the same scrape. A
@@ -181,6 +296,14 @@ fn every_component_the_fast_brain_grades_has_its_uncertainty_reading_served_on_m
         );
         let flag = if *n < MINIMUM_SAMPLE { 1.0 } else { 0.0 };
         assert_eq!(below[component], flag, "{component}: below minimum served");
+    }
+    // The components REASON weighs, served by name with their own counts.
+    for component in &weighed {
+        assert_eq!(
+            resolved.get(*component).copied(),
+            Some(expected[*component] as f64),
+            "{component}, which REASON weighs, is not served with its graded count"
+        );
     }
     let served_flags: Vec<f64> = below.values().copied().collect();
     assert!(
@@ -261,4 +384,173 @@ fn on_committed_configuration_nothing_is_stale_and_the_two_unserved_instruments_
         }
         now = now.saturating_add(Duration::from_secs(60));
     }
+}
+
+/// A series whose second half is far more volatile than its first: the shape
+/// the population stability index exists to catch. Day bars ending at `end`,
+/// more of them than `FEATURE_STATISTICS_MIN_RETURNS` asks for.
+fn shifted_day_bars(
+    object_id: &str,
+    count: usize,
+    end: qip_core::Timestamp,
+) -> Vec<qip_market_ingestion::adapter::SensedRecord> {
+    use qip_core::Decimal;
+    use qip_market::bar::{Bar, Interval};
+    let mut price = 100.0_f64;
+    (0..count)
+        .map(|i| {
+            let scale = if i < count / 2 { 0.002 } else { 0.03 };
+            let noise = ((i as f64 * 0.754_877_666_2) % 1.0 - 0.5) * scale;
+            let open = price;
+            price *= 1.0 + noise;
+            let at = end.saturating_sub(Duration::from_days((count - i) as i64));
+            qip_market_ingestion::adapter::SensedRecord::Bar(Box::new(Bar {
+                object_id: qip_core::ids::ObjectId::from_string(object_id.to_string()),
+                venue: "XNYS".to_string(),
+                interval: Interval::Day,
+                open_time: at,
+                open: Decimal::from_f64(open).expect("a price"),
+                high: Decimal::from_f64(open.max(price) * 1.002).expect("a price"),
+                low: Decimal::from_f64(open.min(price) * 0.998).expect("a price"),
+                close: Decimal::from_f64(price).expect("a price"),
+                volume: Decimal::from_int(1_000_000),
+                trade_count: 5_000,
+                vwap: Decimal::from_f64((open + price) / 2.0),
+                quality: qip_financial::quality::DataQuality::default(),
+            }))
+        })
+        .collect()
+}
+
+/// The self-model's drift reading, as the deployed cycle takes it on
+/// committed configuration (owner decision 23 of 2026-11-29, criterion 2):
+/// the fast brain's feed opened the way `main.rs` opens it, on
+/// `FastBrainConfig::default()`'s seed and 100 ms cycle interval, stepped
+/// through `node::step_with` over one `SensePath` as `node::run` holds it.
+///
+/// The committed reading over the node's first steps is: nothing has
+/// drifted, because no input the feed serves yet holds the
+/// `FEATURE_STATISTICS_MIN_RETURNS` returns the measurement needs, so the
+/// measurement the reading is fed from lists every served input as
+/// unmeasured and finds no shift. That is stated against the measurement
+/// itself, recomputed from the platform's price history, not against the
+/// reading under test.
+///
+/// Then the fault, through the same step: an instrument of the committed
+/// catalogue the feed does not serve (HLCX) is handed a series whose second
+/// half is fifteen times as volatile as its first, and the next step reads
+/// it drifted, at the index the measurement gives.
+///
+/// Mutation: the `observe_input_drift` call in `Platform::stage_understand`
+/// deleted -- the shifted HLCX never reads drifted.
+#[test]
+fn on_committed_configuration_no_input_has_drifted_and_a_shifted_input_reads_drifted_through_the_step()
+ {
+    use qip_core::ManualClock;
+    use qip_kernel::bus_bridge::SensePath;
+    use qip_kernel::feature_statistics::measure;
+    use qip_learning_engine::self_model::INPUT_DRIFT_PSI;
+
+    let config = FastBrainConfig::default();
+    assert_eq!(
+        (config.seed, config.cycle_interval),
+        (20_260_822, Duration::from_millis(100)),
+        "premise: the fast brain's committed seed and cadence"
+    );
+    let started = qip_core::Timestamp::from_civil(2026, 10, 1);
+    let platform_config = PlatformConfig::default();
+    let registrations = platform_config
+        .registration_registry()
+        .expect("the shipped registry");
+    let mut feed = Feed::open(
+        None,
+        None,
+        None,
+        None,
+        &registrations,
+        config.seed,
+        config.cycle_interval,
+        started,
+    )
+    .expect("the committed feed opens");
+    let clock = Arc::new(ManualClock::new(started));
+    let context = qip_core::Context::new(clock.clone(), platform_config.seed);
+    let mut platform = Platform::new(
+        platform_config,
+        context,
+        Telemetry::silent(),
+        committed_universe(started),
+        LimitSet::conservative_default(),
+    )
+    .expect("the platform assembles on the committed catalogue");
+    let mut sensing = SensePath::new(&platform).expect("a sense path");
+
+    let mut now = started;
+    for step in 0..30 {
+        now = now.saturating_add(config.cycle_interval);
+        clock.set(now);
+        node::step_with(
+            &mut sensing,
+            &mut platform,
+            &mut feed,
+            now,
+            config.cycle_budget,
+        )
+        .expect("the node steps");
+        let measured = measure(platform.price_history(), 0, now);
+        assert!(
+            measured.instruments.is_empty() && measured.shifted.is_empty(),
+            "step {step}: the committed reading moved: {} measured, {} shifted",
+            measured.instruments.len(),
+            measured.shifted.len()
+        );
+        assert_eq!(
+            measured.unmeasured.len(),
+            platform.price_history().len(),
+            "step {step}: an input left the measurement silently"
+        );
+        assert!(
+            platform.self_model().drifted_inputs().is_empty(),
+            "step {step}: the committed feed read a drifted input: {:?}",
+            platform.self_model().drifted_inputs()
+        );
+    }
+    assert!(
+        !platform.price_history().is_empty(),
+        "premise: the steps put price history on the platform"
+    );
+
+    platform.observe(shifted_day_bars(HLCX, 260, now));
+    now = now.saturating_add(config.cycle_interval);
+    clock.set(now);
+    node::step_with(
+        &mut sensing,
+        &mut platform,
+        &mut feed,
+        now,
+        config.cycle_budget,
+    )
+    .expect("the node steps");
+    let measured = measure(platform.price_history(), 0, now);
+    let expected: BTreeMap<String, f64> = measured
+        .shifted
+        .iter()
+        .map(|shift| {
+            (
+                shift.object_id.clone(),
+                shift.drift.population_stability_index,
+            )
+        })
+        .filter(|(_, index)| !index.is_finite() || *index >= INPUT_DRIFT_PSI)
+        .collect();
+    assert_eq!(
+        expected.keys().collect::<Vec<_>>(),
+        vec![HLCX],
+        "premise: the measurement finds HLCX, and only HLCX, past the threshold: {expected:?}"
+    );
+    assert_eq!(
+        platform.self_model().drifted_inputs(),
+        &expected,
+        "the step did not read the shifted input drifted at the measured index"
+    );
 }

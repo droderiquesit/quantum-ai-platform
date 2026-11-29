@@ -22936,6 +22936,16 @@ impl Platform {
         // head does not starve the served opportunities behind it. A subject
         // the universe gives no class has no class to judge and is left to the
         // rules that govern unlisted series.
+        // A stopped feed reaches the cycle here and nowhere later: it empties
+        // both served boundaries, so every universe thesis is refused below
+        // before `withheld_origins` could read the feed row. The refusal
+        // names the feed so the record says the feed stopped, not only that
+        // a class or an instrument went unserved (R12-WORLD-3036).
+        let feed_note = self
+            .self_model
+            .stopped_feed()
+            .map(|reason| format!("; the self-model reads the whole feed stopped ({reason})"))
+            .unwrap_or_default();
         if let Some(class) = self.asset_class_of(subject.as_str())
             && self.self_model.boundary_of(&class)
                 == qip_learning_engine::self_model::BoundaryReading::Outside
@@ -22948,7 +22958,7 @@ impl Platform {
                 .retain(|queued| queued.opportunity_id != opportunity.opportunity_id);
             return Err(Error::denied(format!(
                 "no thesis was formed on {}: its asset class {class} lies outside the capability \
-                 boundary the feed serves; it re-enters once a bar in that class arrives",
+                 boundary the feed serves; it re-enters once a bar in that class arrives{feed_note}",
                 subject.as_str()
             )));
         }
@@ -22969,7 +22979,7 @@ impl Platform {
             return Err(Error::denied(format!(
                 "no thesis was formed on {}: the feed serves it no fresh bar, so it lies outside \
                  the capability boundary drawn per instrument; it re-enters once its next bar \
-                 arrives",
+                 arrives{feed_note}",
                 subject.as_str()
             )));
         }

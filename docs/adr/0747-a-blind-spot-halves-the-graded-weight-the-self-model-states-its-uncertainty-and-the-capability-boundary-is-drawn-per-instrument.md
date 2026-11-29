@@ -104,6 +104,19 @@ and the one journal change they need.
    stale areas. `qip-fastbrain` `tests/self_model_metrics.rs` states both
    readings through the node's own step.
 
+   A stopped feed is the other case, and no cycle reaches the withholding
+   with it. A stopped feed leaves no input fresh, so `stage_reason`'s
+   `observe_served_boundary` empties both served boundaries, and
+   `Platform::synthesise` refuses every universe thesis before it asks
+   `withheld_origins`. A series the universe does not hold raises no
+   opportunity. So the feed row is named where the cycle meets it: the
+   boundary refusal appends `SelfModel::stopped_feed`'s reason, and the
+   record says the whole feed stopped, not only that a class went unserved.
+   `shared_withholding` checks the feed row before the ingestion row, through
+   the same function, because a stopped feed reads both stale and the
+   ingestion arm checked first shadowed it. One stopped input with the feed
+   flowing reads only the ingestion row and is reported as that input.
+
 ## What it costs
 
 - A blind-spot cell now weighs half. On the shipped review that lowers some

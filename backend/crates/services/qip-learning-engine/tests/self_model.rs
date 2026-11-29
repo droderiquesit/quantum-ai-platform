@@ -742,9 +742,10 @@ fn the_instrument_boundary_is_undeclared_until_read_and_outside_for_an_instrumen
 
 /// The failure this guards: the feed row of the self-model's health read
 /// stale and REASON still weighed the evidence of every component that read
-/// the feed. Through the cycle a stopped feed is refused at the boundary
-/// first, and it reads the ingestion row stale too, so this arm is held here,
-/// on the self-model itself, with the ingestion row deliberately absent.
+/// the feed. Held here on the self-model with the ingestion row absent; the
+/// cycle that reaches the arm, with both rows stale, is `qip-kernel`
+/// `tests/self_model.rs`
+/// `a_stopped_feed_is_named_as_the_feed_in_the_evidence_reason_withholds`.
 ///
 /// Mutation: `TableRow::Feed` dropped from `SelfModel::shared_withholding`'s
 /// rows -- nothing is withheld.
@@ -773,7 +774,9 @@ fn a_feed_row_read_stale_withholds_every_origin_with_the_rows_reading() -> Resul
         .map(|origin| {
             (
                 origin.to_string(),
-                "stale: the feed row read stale".to_string(),
+                "stale: the feed row read stale: no input the feed served has a bar within the \
+                 feed horizon"
+                    .to_string(),
             )
         })
         .collect();

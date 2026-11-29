@@ -1752,3 +1752,91 @@ fn grading_a_thesis_moves_the_uncertainty_reading_and_the_journal_replays_it() -
     );
     Ok(())
 }
+
+/// The failure this guards: the feed row of the self-model's health was read
+/// by `SelfModel::shared_withholding` alone, and no cycle reaches that arm
+/// with the feed stopped (reader's refutation of round 2, 2026-11-29). In
+/// `stage_reason`, `observe_own_health` and `observe_served_boundary` run
+/// first; a stopped feed leaves no input fresh, so both served boundaries are
+/// empty and `Platform::synthesise` refuses every universe thesis before
+/// `withheld_origins` is asked, and a series the universe does not hold
+/// raises no opportunity. The record then said an asset class was unserved
+/// and never that the whole feed had stopped.
+///
+/// Driven through `run_cycle`: AAA's last bar closed past the feed horizon
+/// before the cycle's clock, and it is the whole feed. The refusal carries
+/// the feed row's reason, exactly. Beside it, one stopped input while BBB
+/// flows reads no feed row, and its refusal carries no feed note, so the note
+/// is the feed's reading and not a constant.
+///
+/// Mutation: `stopped_feed` read as `None` at the refusal (`feed_note`
+/// always empty) -- the refusal names no stopped feed.
+#[test]
+fn a_stopped_feed_is_named_by_the_boundary_refusal_that_meets_it_in_the_cycle() -> Result<()> {
+    use qip_contracts::degradation::{Capability, Freshness};
+    use qip_kernel::platform::FEED_HORIZON;
+    let late = start().saturating_add(FEED_HORIZON + Duration::from_days(1));
+    let mut stopped = platform()?;
+    stopped.observe(bars("AAA", 120));
+    let report = stopped.run_cycle(late);
+    let health = stopped
+        .self_model()
+        .health()
+        .expect("the cycle observed the platform's health");
+    assert_eq!(
+        health.degraded.get(&Capability::Feed),
+        Some(&Freshness::Stale),
+        "premise: the stopped feed reads the feed row stale: {health:?}"
+    );
+    let detail = reason_detail(&report);
+    let refusal = format!(
+        "no thesis was formed on {}: its asset class equity lies outside the capability boundary \
+         the feed serves; it re-enters once a bar in that class arrives; the self-model reads the \
+         whole feed stopped (stale: the feed row read stale: no input the feed served has a bar \
+         within the feed horizon)",
+        object("AAA").as_str()
+    );
+    assert!(
+        detail.split(" | ").any(|problem| problem == refusal),
+        "the boundary refusal does not name the stopped feed {refusal:?}: {detail}"
+    );
+    assert!(
+        !detail.contains("self-model withheld"),
+        "premise: the refusal came before any evidence was weighed: {detail}"
+    );
+
+    // One stopped input while the feed flows: AAA's bars stopped, BBB's
+    // quiet ones continue, and AAA's thesis is refused per instrument.
+    let mut partial = platform()?;
+    partial.observe(bars_ending(
+        "AAA",
+        120,
+        FEED_HORIZON + Duration::from_days(1),
+    ));
+    partial.observe(quiet_bars("BBB", 40));
+    let partial_detail = reason_detail(&partial.run_cycle(start()));
+    let aaa_refusal = format!(
+        "no thesis was formed on {}: the feed serves it no fresh bar, so it lies outside the \
+         capability boundary drawn per instrument; it re-enters once its next bar arrives",
+        object("AAA").as_str()
+    );
+    let partial_health = partial.self_model().health().expect("a reading");
+    assert!(
+        !partial_health.degraded.contains_key(&Capability::Feed)
+            && partial
+                .self_model()
+                .stale_inputs()
+                .contains_key(object("AAA").as_str()),
+        "premise: one input stopped while the feed flows: {partial_health:?}"
+    );
+    assert!(
+        partial_detail.split(" | ").any(|problem| problem == aaa_refusal),
+        "premise: the stopped AAA thesis met the boundary, and its refusal ends where the feed \
+         note would begin: {partial_detail}"
+    );
+    assert!(
+        !partial_detail.contains("whole feed stopped"),
+        "a flowing feed was named stopped: {partial_detail}"
+    );
+    Ok(())
+}

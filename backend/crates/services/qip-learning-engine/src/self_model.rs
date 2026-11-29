@@ -854,6 +854,28 @@ impl SelfModel {
         Ok(())
     }
 
+    /// The reason the feed row of the last health reading gives, when that
+    /// row reads other than fresh: no input the feed served has a bar within
+    /// the feed horizon, or the feed has served none (R12-WORLD-3036).
+    ///
+    /// Two readers. [`Self::withheld_origins`] withholds every origin under
+    /// it. And the kernel's boundary refusal names it, because in a cycle a
+    /// stopped feed never reaches the withholding: every universe instrument
+    /// has then stopped, so the served class and instrument boundaries are
+    /// empty and `Platform::synthesise` refuses the thesis before its
+    /// evidence is weighed, and a series the universe does not hold raises
+    /// no opportunity. Without this the refusal said an asset class was not
+    /// served and never that the whole feed had stopped (reader's
+    /// refutation of round 2, 2026-11-29).
+    pub fn stopped_feed(&self) -> Option<String> {
+        let freshness = self.health.as_ref()?.degraded.get(&TableRow::Feed)?;
+        Some(format!(
+            "stale: the feed row read {}: no input the feed served has a bar within the feed \
+             horizon",
+            freshness.as_str()
+        ))
+    }
+
     /// Where `instrument` lies against the per-instrument boundary.
     pub fn instrument_boundary_of(&self, instrument: &str) -> BoundaryReading {
         match &self.served_instruments {
@@ -986,27 +1008,31 @@ impl SelfModel {
     /// reachable by no cycle and failed no test when deleted (2026-11-29).
     fn shared_withholding(&self, subject: &str) -> Option<String> {
         if let Some(health) = &self.health {
-            for row in [TableRow::Ingestion, TableRow::Feed] {
-                if let Some(freshness) = health.degraded.get(&row) {
-                    if row == TableRow::Ingestion && !self.stale_inputs.is_empty() {
-                        let named: Vec<String> = self
-                            .stale_inputs
-                            .iter()
-                            .map(|(input, closed)| format!("the input {input} since {closed}"))
-                            .collect();
-                        return Some(format!(
-                            "stale: the ingestion row read {}: no bar within the feed horizon \
-                             from {}",
-                            freshness.as_str(),
-                            named.join(", ")
-                        ));
-                    }
+            // The feed first: a stopped feed makes every input it served
+            // stale, so the ingestion row reads stale beside it, and checked
+            // second the feed arm was shadowed whenever both were read. One
+            // stopped input with the feed still flowing reads only the
+            // ingestion row and is reported as that input.
+            if let Some(reason) = self.stopped_feed() {
+                return Some(reason);
+            }
+            if let Some(freshness) = health.degraded.get(&TableRow::Ingestion) {
+                if self.stale_inputs.is_empty() {
                     return Some(format!(
-                        "stale: the {} row read {}",
-                        row.as_str(),
+                        "stale: the ingestion row read {}",
                         freshness.as_str()
                     ));
                 }
+                let named: Vec<String> = self
+                    .stale_inputs
+                    .iter()
+                    .map(|(input, closed)| format!("the input {input} since {closed}"))
+                    .collect();
+                return Some(format!(
+                    "stale: the ingestion row read {}: no bar within the feed horizon from {}",
+                    freshness.as_str(),
+                    named.join(", ")
+                ));
             }
         }
         self.drifted_inputs
