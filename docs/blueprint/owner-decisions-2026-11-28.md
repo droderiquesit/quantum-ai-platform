@@ -415,6 +415,36 @@ supplies it. It does not amend ADR 0392.
     `qip-kernel/src/queue_discipline.rs`; its journal record is
     `QueueDiscipline` on `Topic::OpportunityRanked`.
 
+- **Decision 24, amended 2026-11-29.** The orchestrator's ruling (A), as
+  a round-robin, after the build session reported that decision 24 as
+  first written moved `qip-fastbrain` `tests/tape.rs`. On the committed tape
+  the stored anomaly does not change while the panel's findings do. The
+  question REASON rejected at 0.37 on cycles 359 to 364 had been approved
+  from cycle 367 when it was re-asked. Waiting for a re-detection pushed
+  the approvals to cycles 528 to 547, after which nothing was asked. So no
+  construction crossed LEARN's first calibration, and that crossing is the
+  premise of finding M4.
+  - **24(b) now reads:** REASON works the highest-ranked live opportunity
+    it has not declined since that opportunity was last refreshed or last
+    re-queued. A declined opportunity becomes eligible again in either of
+    two ways:
+    - DISCOVER refreshes its evidence (as built), or
+    - every other live opportunity has been asked once since it was
+      declined, so the eligible set is worked round-robin.
+
+    With a single live opportunity, it is re-asked every cycle, exactly as
+    before decision 24.
+  - **Why not "when any agent's finding changes":** knowing whether a
+    finding changed means convening the panel, which is the cost 24(a)
+    caps. **Why not accept the moved test:** losing an observed calibration
+    crossing on the committed tape is a regression, not a fact to record.
+  - **Unchanged:** one panel convening per cycle, the bar,
+    `Anomaly::confidence`, novelty damping, the verifier society and every
+    critic, limit and gate.
+  - **Built** as `qip_kernel::queue_discipline::is_eligible`. Every asking
+    is journaled, a decline as `Declined` and an approval as `Kept`, so a
+    replay of the log can work out whose turn it was.
+
 - **Measurement 3, 2026-11-29: decision 24 built; the default cycle
   still opens no position.** These runs use the committed probe in a
   release build, at the committed seed, universe, limits, configuration
@@ -471,6 +501,76 @@ supplies it. It does not amend ADR 0392.
   control. The second is a detector rule. The third is the event log's
   bound. This build touches none of them, so no strength is recorded and
   the shipped strength stays 0.0.
+
+- **Measurement 4, 2026-11-29: decision 24 as amended; still no
+  release.** The committed probe ran in a release build, at the committed
+  seed, universe, limits, configuration and 100 ms cadence, with signal 0
+  and the round-robin in the kernel. Every run stopped at the first ACT
+  release or at 15,000 cycles, whichever came first.
+  - **From the 15:00 in-session start**, as the orchestrator asked: the run
+    was killed for lack of memory at cycle 5,981. REASON convened on 5,362
+    cycles, once a cycle from cycle 620 on, because the round-robin always
+    has a question to ask. The review approved nothing; the best confidence
+    was 0.38. So in session the verifier society is never reached, and what
+    stops the cycle is REASON's confidence below the 0.5 bar. Measurement
+    2's blockers 2 and 3 (an anomaly weight capped by short history, and
+    two trend-reading analysts against reversion claims) are what hold it
+    there.
+  - **From the 08:00 off-session start**, 3,000 cycles: the review approved
+    103 theses, every one on ATFB's `VolatilityShift` (z -4.54, n 145),
+    which the round-robin now re-asks in turn. None was proposed:
+    - 71 were refuted by the verifier society's `missing_variable` critic:
+      "microstructure-analyst: no traded volume in the latest bar of ATFB;
+      the queue at the touch cannot be timed";
+    - 32, from cycle 1,774 on, were refuted because the society "could not
+      attack" them. The model tournament refused the question: "1024
+      questions are open; resolve or abandon one before opening ...". That
+      is `MAX_OPEN_QUESTIONS` in `qip-learning-engine/src/tournament.rs`.
+      Each convening opens a question, which resolves only at its horizon.
+      With the panel convened every cycle, the bound fills in about 1,000
+      cycles.
+
+    So off-session, two controls stop every approved thesis: the
+    `missing_variable` critic on a zero-volume latest bar, and the
+    tournament's open-question bound. Neither is touched here. Both go to
+    the owner.
+  - **Memory, measured on the in-session run.** This run sampled every
+    500 cycles. Between cycles 500 and 5,500:
+    - resident memory grew from 367,532 KiB to 12,767,740 KiB, about 2.48
+      MB a cycle. This is three times measurement 3's 0.8 MB, because the
+      panel now convenes every cycle;
+    - the event log grew from 9,947 to 274,579 records, about 53 a cycle;
+    - the log's payloads, serialised as JSON, grew from 26.0 MB to 883.5 MB,
+      about 171 KB a cycle.
+
+    The heaviest topics at cycle 5,500, by serialised bytes:
+
+    | Topic | Records | Bytes |
+    |---|---|---|
+    | `AgentRunCompleted` | 146,430 | 469.5 MB |
+    | `WorldModelUpdated` | 16,500 | 214.1 MB |
+    | `EvidenceAttached` | 4,881 | 47.1 MB |
+    | `LearningCompleted` | 5,500 | 45.1 MB |
+    | `MarketQuote` | 33,000 | 25.5 MB |
+
+    So the component that grows is the kernel's record of what it did, and
+    above all the panel's 30 agent runs per convening. Market data is not
+    what grows.
+
+    The serialised log explains only about 7% of the resident growth. The
+    rest was not attributed by this probe; it was not heap-profiled. Two
+    likely holders are named here as candidates, not as measured: each
+    `AnyEvent` holds its payload as a `serde_json::Value`, a tree far larger
+    in memory than its JSON text, and `Platform` keeps a second in-memory
+    copy in its journal (`DurableLogTransport::in_memory("kernel-journal")`).
+  - **Would R12-WORLD-6015's 512 MiB bound alone cover this?** Not on this
+    evidence. If the bound counts serialised bytes, the log reaches 512 MiB
+    at about cycle 3,100. By then the process held about 7 GB resident
+    here, so a 2 GiB container would already be gone. The bound covers the
+    deployed case only if it bounds the log's in-memory footprint, and the
+    journal's copy and anything else holding the same records are bounded
+    with it. This probe cannot confirm that. A heap profile of one run would
+    settle it.
 
 ### 10. R12-WORLD-1181: a contradiction is between views of the same instrument at the same horizon
 

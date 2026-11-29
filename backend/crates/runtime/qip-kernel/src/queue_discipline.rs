@@ -11,21 +11,36 @@
 //! asks one question for five days is not sampling the market; it is stuck.
 //!
 //! Now REASON works the highest-ranked live opportunity it has not declined
-//! on its current evidence. A declined opportunity waits until DISCOVER
-//! detects the same instrument again with different evidence (a new z or
-//! sample size from some detector); then its evidence is refreshed to that
-//! detection and it is eligible again. It keeps its identity and its time to
-//! live. Nothing that decides whether to trade is touched: the 0.5 bar,
+//! since that opportunity was last refreshed or last re-queued (decision 24
+//! as amended on 2026-11-29). A declined opportunity is eligible again in
+//! either of two ways:
+//!
+//! - DISCOVER detects the same instrument again with different evidence (a
+//!   new z or sample size from some detector), and the opportunity's
+//!   evidence is refreshed to that detection. It keeps its identity and its
+//!   time to live.
+//! - Every other live opportunity has been asked once since it was
+//!   declined. So the eligible set is worked round-robin, and a lone live
+//!   opportunity is asked every cycle, exactly as before decision 24. The
+//!   amendment is why: on the committed tape the stored anomaly does not
+//!   change while the panel's findings do, and a question that waited only
+//!   for a re-detection lost the approval the panel later reached on it.
+//!
+//! Nothing that decides whether to trade is touched: the 0.5 bar,
 //! `Anomaly::confidence`, the claim each anomaly maps to, the panel, every
 //! limit, refusal, gate and kill switch. Only the order of the questions.
 //!
-//! Every decline and every refresh is journaled, so a replay of the log can
-//! say which question REASON was free to ask on each cycle.
+//! Every asking (as `Declined` or `Kept`) and every refresh is journaled, so
+//! a replay of the log can say which question REASON was free to ask on
+//! each cycle.
 
 use qip_core::Timestamp;
 use qip_events::{EventBody, Topic};
 use qip_opportunity_engine::opportunity::Opportunity;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+#[cfg(test)]
+use std::collections::BTreeSet;
 
 /// The journal origin for [`QueueDiscipline`] records.
 pub const ORIGIN: &str = "qip-kernel/queue-discipline";
@@ -75,6 +90,10 @@ pub enum QueueAction {
     /// DISCOVER detected the instrument again with different evidence; the
     /// opportunity now carries that detection and is eligible again.
     Refreshed,
+    /// REASON asked the question and approved a thesis on it. Journaled
+    /// beside every decline, so the log holds every asking and a replay can
+    /// work out the round-robin's turns from it alone.
+    Kept,
 }
 
 /// The journal record of one decline or refresh.
@@ -98,6 +117,7 @@ impl EventBody for QueueDiscipline {
         let action = match self.action {
             QueueAction::Declined => "declined",
             QueueAction::Refreshed => "refreshed",
+            QueueAction::Kept => "kept",
         };
         Some(format!(
             "queue-discipline:{action}:{}:{}",
@@ -134,4 +154,73 @@ pub fn next_question(
         }
     }
     best.map(|(index, _)| index)
+}
+
+/// Whether REASON may ask `id` this cycle under decision 24 as amended.
+///
+/// `declined` is whether `id` is declined and not since refreshed. `asked_at`
+/// is the sequence number of each live opportunity's latest asking. `live`
+/// is every live queued opportunity's id. A question not declined is
+/// eligible. A declined one is eligible once every *other* live opportunity
+/// has been asked after it was, which with no other live opportunity is at
+/// once.
+pub fn is_eligible<'a>(
+    id: &str,
+    declined: bool,
+    asked_at: &BTreeMap<String, u64>,
+    live: impl IntoIterator<Item = &'a str>,
+) -> bool {
+    if !declined {
+        return true;
+    }
+    let Some(mine) = asked_at.get(id) else {
+        return true;
+    };
+    live.into_iter()
+        .filter(|other| *other != id)
+        .all(|other| asked_at.get(other).is_some_and(|theirs| theirs > mine))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The head declined and two others live: the round-robin returns to
+    /// the head on the third asking, and not before.
+    ///
+    /// Mutation: making a declined question eligible only by refresh
+    /// (returning `!declined`) never returns to the head, and the asking
+    /// order below stops at `["a", "b", "c"]`.
+    #[test]
+    fn a_declined_head_is_asked_again_once_every_other_live_question_has_been_asked() {
+        let live = ["a", "b", "c"];
+        let mut asked_at: BTreeMap<String, u64> = BTreeMap::new();
+        let mut declined: BTreeSet<&str> = BTreeSet::new();
+        let mut order = Vec::new();
+        for sequence in 1..=4u64 {
+            // Rank order is a, b, c: the first eligible in that order is asked.
+            let next = live
+                .iter()
+                .copied()
+                .find(|id| is_eligible(id, declined.contains(id), &asked_at, live.iter().copied()));
+            let Some(next) = next else { break };
+            order.push(next);
+            asked_at.insert(next.to_string(), sequence);
+            // Every asking here is declined: nothing is approved and nothing
+            // is refreshed, so only the round-robin can bring one back.
+            declined.insert(next);
+        }
+        assert_eq!(order, vec!["a", "b", "c", "a"]);
+    }
+
+    /// A lone live question is asked every cycle, as before decision 24.
+    #[test]
+    fn a_lone_declined_question_is_eligible_at_once() {
+        let asked_at = BTreeMap::from([("a".to_string(), 7u64)]);
+        assert!(is_eligible("a", true, &asked_at, ["a"]));
+        assert!(
+            !is_eligible("a", true, &asked_at, ["a", "b"]),
+            "a declined question with an unasked rival must wait for it"
+        );
+    }
 }

@@ -1502,6 +1502,12 @@ pub struct Platform {
     /// here is skipped by REASON until DISCOVER refreshes its evidence.
     /// Bounded by the queue: an id is removed when its opportunity leaves.
     declined_opportunities: BTreeMap<String, Vec<crate::queue_discipline::EvidenceStamp>>,
+    /// The sequence number of each queued opportunity's latest asking, for
+    /// decision 24's round-robin (`crate::queue_discipline::is_eligible`).
+    /// Bounded by the queue, like `declined_opportunities`.
+    asked_at: BTreeMap<String, u64>,
+    /// How many questions REASON has asked; the source of `asked_at`.
+    ask_sequence: u64,
     /// Recent proposals, most recent last, capped at [`PROPOSAL_HISTORY`].
     ///
     /// A working window, not the record: the record is the event log, which is
@@ -7443,6 +7449,8 @@ impl Platform {
             queue: Vec::new(),
             worked_opportunities: BTreeSet::new(),
             declined_opportunities: BTreeMap::new(),
+            asked_at: BTreeMap::new(),
+            ask_sequence: 0,
             proposals: Vec::new(),
             equity_history: Vec::new(),
             proposals_made: 0,
@@ -18552,6 +18560,7 @@ impl Platform {
             .collect();
         self.declined_opportunities
             .retain(|id, _| queued.contains(id.as_str()));
+        self.asked_at.retain(|id, _| queued.contains(id.as_str()));
         let expired = self.capture_unworked(lapsed, now);
 
         let mut outcome = StageOutcome::ran(
@@ -19114,6 +19123,32 @@ impl Platform {
             })
     }
 
+    /// Journal that REASON asked `opportunity` and approved a thesis on it,
+    /// so the log holds every asking (decision 24 as amended). Returns a
+    /// journal refusal, if one happened.
+    fn keep_opportunity(&mut self, opportunity: &Opportunity, now: Timestamp) -> Option<String> {
+        use crate::queue_discipline::{EvidenceStamp, QueueAction, QueueDiscipline};
+        let record = QueueDiscipline {
+            cycle: self.cycle,
+            opportunity_id: opportunity.opportunity_id.as_str().to_string(),
+            subject: crate::queue_discipline::subject_of(opportunity)
+                .unwrap_or_default()
+                .to_string(),
+            action: QueueAction::Kept,
+            evidence: EvidenceStamp::of(opportunity),
+            at: now,
+        };
+        self.journal_record(record, crate::queue_discipline::ORIGIN, now)
+            .err()
+            .map(|error| {
+                format!(
+                    "the asking of {} could not be journaled: {}",
+                    opportunity.opportunity_id.as_str(),
+                    error.message()
+                )
+            })
+    }
+
     /// Admit one detection to the queue under decision 24
     /// (`crate::queue_discipline`). A detection about an instrument whose
     /// queued opportunity REASON declined is not a second question: with
@@ -19251,10 +19286,21 @@ impl Platform {
         // Decision 24 (`crate::queue_discipline`): the highest-ranked live
         // opportunity REASON has not declined on its current evidence, not
         // the head of the queue.
+        let live: Vec<&str> = self
+            .queue
+            .iter()
+            .filter(|queued| queued.is_live(now))
+            .map(|queued| queued.opportunity_id.as_str())
+            .collect();
         let Some(index) = crate::queue_discipline::next_question(&self.queue, |queued| {
-            !self
-                .declined_opportunities
-                .contains_key(queued.opportunity_id.as_str())
+            let id = queued.opportunity_id.as_str();
+            queued.is_live(now)
+                && crate::queue_discipline::is_eligible(
+                    id,
+                    self.declined_opportunities.contains_key(id),
+                    &self.asked_at,
+                    live.iter().copied(),
+                )
         }) else {
             return StageOutcome::ran(
                 Stage::Reason,
@@ -19264,13 +19310,18 @@ impl Platform {
                 } else {
                     format!(
                         "nothing in the queue to reason about: all {} queued opportunity(ies) \
-                         were declined and wait on new evidence",
+                         were declined and wait on new evidence or their turn",
                         self.queue.len()
                     )
                 },
             );
         };
         let opportunity = self.queue[index].clone();
+        self.ask_sequence += 1;
+        self.asked_at.insert(
+            opportunity.opportunity_id.as_str().to_string(),
+            self.ask_sequence,
+        );
         // Taken up, whatever follows: a refusal to convene the panel is a
         // decision about this opportunity, and one that later lapses must
         // not then be filed as never having been looked at.
@@ -19973,7 +20024,9 @@ impl Platform {
                     }
                     outcome
                         .detail
-                        .push_str("; declined until its evidence changes");
+                        .push_str("; declined until its evidence changes or its turn returns");
+                } else if let Some(problem) = self.keep_opportunity(&opportunity, now) {
+                    outcome = outcome.with_problem(problem);
                 }
                 // The episode this cycle is, written down with what was
                 // decided, and the precedent it was decided beside. The

@@ -175,11 +175,48 @@ fn main() -> qip_core::error::Result<()> {
         let stop_now =
             first_release.is_some() && std::env::var_os("PROBE_STOP_ON_RELEASE").is_some();
         println!(
-            "cycle {n}: {stop}; confidence {}; decide {decide}; act {act}{head}",
-            confidence.as_deref().unwrap_or("-")
+            "cycle {n}: {stop}; confidence {}; decide {decide}; act {act}; queued {}{head}",
+            confidence.as_deref().unwrap_or("-"),
+            platform.queue().len()
         );
         if stop_now {
             break;
+        }
+        // PROBE_MEMORY: every 500 cycles, the process's resident set beside
+        // the event log's record count and serialised size, so the per-cycle
+        // growth can be put on a component rather than on the process.
+        if n % 500 == 0 && std::env::var_os("PROBE_MEMORY").is_some() {
+            let resident_kib = std::fs::read_to_string("/proc/self/status")
+                .ok()
+                .and_then(|status| {
+                    status
+                        .lines()
+                        .find(|line| line.starts_with("VmRSS:"))
+                        .and_then(|line| line.split_whitespace().nth(1))
+                        .and_then(|kib| kib.parse::<u64>().ok())
+                })
+                .unwrap_or(0);
+            let records = platform.event_log().records();
+            let mut by_topic: BTreeMap<String, (u64, u64)> = BTreeMap::new();
+            let mut log_bytes = 0u64;
+            for record in records {
+                let bytes = serde_json::to_vec(&record.event).map_or(0, |v| v.len() as u64);
+                log_bytes += bytes;
+                let entry = by_topic
+                    .entry(format!("{:?}", record.event.topic))
+                    .or_default();
+                entry.0 += 1;
+                entry.1 += bytes;
+            }
+            let mut heaviest: Vec<(String, (u64, u64))> = by_topic.into_iter().collect();
+            heaviest.sort_by(|a, b| b.1.1.cmp(&a.1.1));
+            println!(
+                "memory at cycle {n}: rss {resident_kib} KiB; event log {} record(s), {} byte(s) \
+                 serialised; heaviest topics {:?}",
+                records.len(),
+                log_bytes,
+                heaviest.iter().take(5).collect::<Vec<_>>()
+            );
         }
     }
     let fills = platform.orders().fills();

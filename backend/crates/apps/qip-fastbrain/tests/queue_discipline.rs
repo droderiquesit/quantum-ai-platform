@@ -26,18 +26,18 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-/// Long enough for the first question (cycle 750, MRDN's VolatilityShift)
-/// and the second (cycle 810, the same opportunity refreshed to MRDN's
-/// LiquidityDeterioration) on this configuration; measured with the
-/// committed probe on 2026-11-29.
-const CYCLES: u64 = 900;
+/// Long enough for the first question (cycle 750, MRDN's VolatilityShift),
+/// its refresh (cycle 810, MRDN's LiquidityDeterioration) and a second live
+/// opportunity (VNTG, from cycle 1,292, worked in turn with MRDN) on this
+/// configuration; measured with the committed probe on 2026-11-29.
+const CYCLES: u64 = 1_300;
 
 /// The probe's start, 2025-11-29 08:00 UTC.
 const START_SECS: i64 = 1_764_403_200;
 
 /// The committed fast brain, run `CYCLES` steps. Returns the platform and,
 /// per cycle on which the panel was convened, the opportunity REASON asked.
-fn run() -> (Platform, BTreeMap<u64, String>) {
+fn run() -> (Platform, BTreeMap<u64, String>, BTreeMap<u64, Vec<String>>) {
     let start = Timestamp::from_secs(START_SECS);
     let manual = Arc::new(ManualClock::new(start));
     let clock: Arc<dyn Clock> = manual.clone();
@@ -64,6 +64,7 @@ fn run() -> (Platform, BTreeMap<u64, String>) {
     );
     let mut sensing = SensePath::new(&platform).expect("the sense path opens");
     let mut asked = BTreeMap::new();
+    let mut live = BTreeMap::new();
     for n in 1..=CYCLES {
         let now = start.saturating_add(Duration::from_nanos(
             DEFAULT_CYCLE_INTERVAL.as_nanos() * n as i64,
@@ -81,8 +82,18 @@ fn run() -> (Platform, BTreeMap<u64, String>) {
         {
             asked.insert(outcome.report.cycle, routing.opportunity_id.clone());
         }
+        // The queue as REASON saw it: DISCOVER admits and lapses before
+        // REASON, and nothing after REASON in the cycle changes the queue.
+        live.insert(
+            outcome.report.cycle,
+            platform
+                .queue()
+                .iter()
+                .map(|o| o.opportunity_id.as_str().to_string())
+                .collect(),
+        );
     }
-    (platform, asked)
+    (platform, asked, live)
 }
 
 fn journal(platform: &Platform) -> Vec<QueueDiscipline> {
@@ -95,57 +106,31 @@ fn journal(platform: &Platform) -> Vec<QueueDiscipline> {
         .collect()
 }
 
-/// REASON declines the first question on its evidence and asks it again
-/// only once DISCOVER refreshed it with different evidence, and the journal
-/// alone reproduces which questions it was free to ask:
-/// every cycle's question is one the journal shows as not declined at that
-/// cycle, and every question asked and not approved is declined in the
-/// journal on the cycle it was asked.
+/// REASON declines a question on its evidence, and asks it again only
+/// once its evidence was refreshed or every other live question has had its
+/// turn since (decision 24 as amended on 2026-11-29). The journal alone,
+/// with the queue's membership, reproduces which question it was free to
+/// ask: every asking is journaled as declined or kept on its cycle, and
+/// every question asked was eligible by that rule, worked out here
+/// independently of the kernel's own `is_eligible`.
 ///
-/// Mutation: restoring the head-only discipline (`next_question` returning
-/// `Some(0)` whenever the queue is not empty) asks the first opportunity on
-/// every cycle from 750, and the convened-cycle bound fails.
+/// Mutations:
+/// - `next_question` returning `Some(0)` (head-only) asks the declined head
+///   while a rival it has not yet waited for is live, and the replay fails;
+/// - the decline not journaled leaves no decline record, and the first
+///   `expect` fails;
+/// - the refresh disabled leaves no refresh record, and its assertion fails.
 #[test]
-fn reason_declines_a_question_on_unchanged_evidence_and_asks_the_next_one_and_the_journal_replays_it()
+fn reason_declines_a_question_and_asks_it_again_only_on_new_evidence_or_its_turn_and_the_journal_replays_it()
  {
-    let (platform, asked) = run();
+    let (platform, asked, live) = run();
     let records = journal(&platform);
 
-    // Premise: the panel was convened at all, and the first question is the
-    // one the 2026-11-29 probe found holding the queue for 2,251 cycles.
     let (first_cycle, first) = asked.iter().next().expect("premise: REASON convened");
     assert_eq!(
         *first_cycle, 750,
         "premise: the first question is asked at cycle 750"
     );
-
-    // The head-only discipline asked the panel on every cycle from 750
-    // (151 times in this run). Under decision 24 the declined question is
-    // asked again only after DISCOVER refreshed it with new evidence, so it
-    // is asked more than once and far fewer times than that.
-    assert!(
-        asked.len() >= 2,
-        "REASON never asked the declined question again on refreshed evidence: {asked:?}"
-    );
-    assert!(
-        records.iter().any(|r| r.action == QueueAction::Refreshed),
-        "no refresh is journaled, so the second question was not asked on new evidence"
-    );
-    assert!(
-        (asked.len() as u64) < (CYCLES - first_cycle) / 2,
-        "REASON was convened on {} of the {} cycles after the first question: a declined \
-         question is being asked again",
-        asked.len(),
-        CYCLES - first_cycle + 1
-    );
-
-    // Replay: walk the cycles in order, applying the journal's declines and
-    // refreshes as they were written, and check each question against it.
-    let mut declined: BTreeSet<String> = BTreeSet::new();
-    let mut by_cycle: BTreeMap<u64, Vec<&QueueDiscipline>> = BTreeMap::new();
-    for record in &records {
-        by_cycle.entry(record.cycle).or_default().push(record);
-    }
     let first_decline = records
         .iter()
         .find(|r| r.action == QueueAction::Declined)
@@ -159,30 +144,78 @@ fn reason_declines_a_question_on_unchanged_evidence_and_asks_the_next_one_and_th
         !first_decline.evidence.is_empty(),
         "the decline does not carry the evidence it was declined on"
     );
+    assert!(
+        records.iter().any(|r| r.action == QueueAction::Refreshed),
+        "no refresh is journaled, so no question was asked on new evidence"
+    );
+    // Premise for the round-robin half: some cycle asked a question while a
+    // rival was live, or the replay below only ever sees a lone question.
+    let contested = asked
+        .keys()
+        .filter(|cycle| live.get(cycle).is_some_and(|ids| ids.len() >= 2))
+        .count();
+    assert!(
+        contested > 0,
+        "premise: no question was asked with a rival live, so the round-robin is not exercised"
+    );
+
+    let mut by_cycle: BTreeMap<u64, Vec<&QueueDiscipline>> = BTreeMap::new();
+    for record in &records {
+        by_cycle.entry(record.cycle).or_default().push(record);
+    }
+    let mut declined: BTreeSet<String> = BTreeSet::new();
+    let mut last_asked: BTreeMap<String, u64> = BTreeMap::new();
     for cycle in 1..=CYCLES {
         let records = by_cycle.get(&cycle).cloned().unwrap_or_default();
-        // DISCOVER runs before REASON, so a refresh written this cycle
-        // frees the question before it is asked.
+        // DISCOVER runs before REASON, so a refresh written this cycle frees
+        // the question before it is asked.
         for record in records
             .iter()
             .filter(|r| r.action == QueueAction::Refreshed)
         {
             declined.remove(&record.opportunity_id);
         }
-        if let Some(id) = asked.get(&cycle) {
+        let Some(id) = asked.get(&cycle) else {
+            continue;
+        };
+        let rivals: Vec<&String> = live
+            .get(&cycle)
+            .map(|ids| ids.iter().filter(|other| *other != id).collect())
+            .unwrap_or_default();
+        if declined.contains(id) {
+            let mine = last_asked.get(id).copied().unwrap_or(0);
+            let waiting: Vec<&&String> = rivals
+                .iter()
+                .filter(|other| {
+                    last_asked
+                        .get(other.as_str())
+                        .is_none_or(|theirs| *theirs < mine)
+                })
+                .collect();
             assert!(
-                !declined.contains(id),
-                "cycle {cycle} asked {id}, which the journal shows declined and not refreshed"
-            );
-            assert!(
-                records
-                    .iter()
-                    .any(|r| r.action == QueueAction::Declined && &r.opportunity_id == id),
-                "cycle {cycle} asked {id} and approved nothing, yet no decline is journaled"
+                waiting.is_empty(),
+                "cycle {cycle} asked {id}, declined and not refreshed, while {waiting:?} had not \
+                 been asked since"
             );
         }
-        for record in records.iter().filter(|r| r.action == QueueAction::Declined) {
-            declined.insert(record.opportunity_id.clone());
+        let answers: Vec<&&QueueDiscipline> = records
+            .iter()
+            .filter(|r| {
+                &r.opportunity_id == id
+                    && matches!(r.action, QueueAction::Declined | QueueAction::Kept)
+            })
+            .collect();
+        assert_eq!(
+            answers.len(),
+            1,
+            "cycle {cycle} asked {id}; the journal holds {} declined-or-kept record(s) for it",
+            answers.len()
+        );
+        last_asked.insert(id.clone(), cycle);
+        if answers[0].action == QueueAction::Declined {
+            declined.insert(id.clone());
+        } else {
+            declined.remove(id);
         }
     }
 }
