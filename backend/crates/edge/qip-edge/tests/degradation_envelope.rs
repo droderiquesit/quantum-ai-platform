@@ -510,7 +510,6 @@ fn applied(payload: qip_contracts::policy::PolicyPayload, at: qip_core::Timestam
 #[test]
 fn every_policy_slot_the_cell_reads_has_a_row_stating_its_time_to_live_reading_and_multipliers()
 -> Result<()> {
-    use qip_contracts::policy::PolicyItem;
     let read = DegradationEnvelope::slot_dependencies();
     assert!(!read.is_empty(), "premise: the cell reads operating slots");
     assert!(
