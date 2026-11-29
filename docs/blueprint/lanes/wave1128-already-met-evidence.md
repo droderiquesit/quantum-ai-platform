@@ -827,7 +827,16 @@ cargo +1.94.1 test -p qip-edge --no-fail-fast --test degradation_envelope
 test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
 cargo +1.94.1 test -p qip-edge-node --no-fail-fast --test degradation_envelope
 test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+cargo +1.94.1 test -p qip-edge --no-fail-fast         # 47 result lines, 527 passed, 0 failed
+cargo +1.94.1 test -p qip-edge-node --no-fail-fast    # 59 result lines, 379 passed, 0 failed
+cargo +1.94.1 test -p qip-api --no-fail-fast          # 23 result lines, 295 passed, 0 failed
+cargo +1.94.1 test -p qip-cli --no-fail-fast          # 22 result lines, 120 passed, 0 failed
+cargo +1.94.1 test -p qip-acceptance --no-fail-fast   # 260 result lines, 1784 passed, 0 failed
+cargo +1.94.1 clippy -p qip-edge -p qip-edge-node -p qip-api -p qip-cli -p qip-acceptance --all-targets -- -D warnings   # exit 0
+cargo +1.94.1 fmt --all --check                       # no diff
 ```
+
+All run on `7c75900`.
 
 Mutations (each restored, `cmp` success):
 
