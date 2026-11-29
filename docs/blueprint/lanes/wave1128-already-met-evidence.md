@@ -15,6 +15,32 @@ Each mutation copied the production file aside, applied one exact-match
 replacement, ran the named test, restored from the copy and confirmed the
 restore with `cmp`.
 
+## Summary
+
+Five of the twelve hold on a deployed path; seven do not. No production code
+changed on this branch, and no register row was edited.
+
+| Row | Verdict | Why, in one line |
+|---|---|---|
+| R12-AGENCY-1025 | NOT MET | the deep brain door refuses an unauthorised draft at preflight without writing a `ToolAudit` |
+| R12-AMBIENT-3106 | MET | ADR 0712 (Accepted) names the acquisition rank; the deep brain's sweep launches in that order; 4 of 4 mutations fired |
+| R12-ASSET-4067 | NOT MET | vacuous: the default cycle holds no position and the committed universe has no illiquid mark |
+| R12-CAPITAL-1100 | MET (ruling) | ADR 0127's two-module brain shares `qip_contracts`' convention; both halves reached; 5 of 5 valid mutations fired |
+| R12-CICD-9101 | MET | PR run 46174569907 shows all four fuzz tests in job `test`; 4 of 4 crash mutations fired |
+| R12-COVERAGE-5104 | NOT MET | the committed universe never holds an event contract; ADR 0658 is Proposed and half built |
+| R12-COVERAGE-7186 | NOT MET | the composite runs only through `qip-cli`; constituent AGENCY-1025 not met |
+| R12-EXPAND-6050 | NOT MET | vacuous: the campaign waits on paper fills the default cycle never makes |
+| R12-OBS-9074 | MET (ruling) | image attestation signs the compiled runbook set; digest refusal and action refusal proven; 5 of 6 fired, 1 equivalent mutant |
+| R12-OBS-9159 | MET | five recording sites on the node's pass, each deletion fires the "unmeasured" assertion |
+| R12-RES-8026 | MET | `Cell::new` refuses a dependency with no envelope row; 4 of 4 mutations fired |
+| R12-RES-9087 | NOT MET | the owner's closure waits on a deployed deep brain journalling an incident |
+
+"MET (ruling)" means the row meets its requirement only as an owner ruling
+reads it, and the section names the literal reading a grader could refuse it
+on. R12-CAPITAL-1100's cell half and R12-OBS-9159 both rest on
+`qip-edge-node` under the committed `QIP_VENUE_FEED=simulated` template while
+no execution node is enabled in any environment; each section says so.
+
 ## R12-AGENCY-1025 — NOT MET
 
 **Requirement.** "Causal agency executes interventions only through
@@ -652,3 +678,42 @@ mutation 2's test already reaches the refusal through cell assembly.
 configuration and contract values, not measured; nothing scrapes
 `qip-edge-node` and no node is deployed. The ruling classes both as deploy
 evidence, not a hold on this row.
+
+## R12-RES-9087 — NOT MET (the owner's ruling holds it for a deployed incident)
+
+**Requirement.** "SRE agents learn from incidents and turn each regression
+into a replay/fuzz/game-day test before proposing a fix." Check (inspection):
+"Each incident record links a new test that fails before the fix."
+
+**Rulings read.** 2026-10-31 REGRADE_TEXT: the drafted fixture is the test;
+replay alone suffices; committing it stays a person's act under ADR 0114 D8.
+Its closure ends: "The row stays PARTIAL until a deployed deep brain journals
+an incident record carrying its fixture link."
+
+**What the code does.** ADR 0213's path is built and on the deep brain's
+composition root: `main.rs` builds `Operations::journalled` unconditionally;
+an incident drafts a `ReplayFixture` to the operations outbox only if
+`replay_fixture` reproduces the same shift; `IncidentRecord::fixture` links
+it by digest and outbox sequence; with no fixture every automated action is
+withheld (`outcome="withheld_no_fixture"`).
+
+```
+cargo +1.94.1 test -p qip-deepbrain --no-fail-fast --test research each_incident_record_links
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 45 filtered out; finished in 0.02s
+```
+
+Mutation: in `operations.rs`, where `IncidentRecord` is built, journal
+`fixture: Err("mutated")` in place of the drafted link → **fired**:
+`panicked at crates/apps/qip-deepbrain/tests/research.rs:832:35`,
+`test result: FAILED. 0 passed; 1 failed`; restored, `cmp` success. (The
+ruling's skeptic noted the failure sits at the first link assertion, near
+`research.rs:829-832`, not `:800`; this run confirms `:832`.)
+
+**Why it is not met.** The owner's closure names a condition no code here
+can supply: a *deployed* deep brain journalling an incident record. Decision
+39 (restated 2026-11-28) keeps billing paused and nothing deployed, so no
+deep brain runs anywhere, and an incident on this path also needs a measured
+level shift in `qip_deepbrain_iteration_ms`, which only a running process
+produces. An owner ruling that sets a deployment condition stands, so the row
+is not met until that happens. If the orchestrator reads "deployed" as "on
+the composition root", the code path and the mutation above are the proof.
