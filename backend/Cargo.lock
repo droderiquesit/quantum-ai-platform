@@ -612,6 +612,7 @@ dependencies = [
  "qip-financial",
  "qip-investment-agents",
  "qip-kernel",
+ "qip-learning-engine",
  "qip-market",
  "qip-market-ingestion",
  "qip-observability",

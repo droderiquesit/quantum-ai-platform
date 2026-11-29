@@ -62,6 +62,8 @@ qip-events.workspace = true
 qip-desk-ship.workspace = true
 
 [dev-dependencies]
+# The tournament's open-question bound, read by the decision 27 test.
+qip-learning-engine.workspace = true
 # `Side`, for the unit tests that build a booked fill by hand.
 qip-execution-engine.workspace = true
 

@@ -572,6 +572,38 @@ supplies it. It does not amend ADR 0392.
     with it. This probe cannot confirm that. A heap profile of one run would
     settle it.
 
+- **Decision 27, 2026-11-29: a convening reuses its opportunity's open
+  tournament question.** Made by the orchestrator under the owner's
+  delegation, after measurement 4.
+  - **The problem.** Every convening opened a tournament question of its
+    own. Under decision 24's round-robin REASON convenes once a cycle, so
+    `MAX_OPEN_QUESTIONS` (1,024) filled with duplicates by about cycle
+    1,774. From then on the verifier society could attack nothing, and every
+    approved thesis was refused as "it could not be attacked". A control
+    that saturates on duplicates stops guarding.
+  - **Decision.** When REASON convenes on an opportunity whose question is
+    still open (same opportunity, same subject, same horizon), this
+    convening's forecasts go to that open question, and no new one is
+    opened.
+    - `MAX_OPEN_QUESTIONS` is unchanged, and it still refuses when it is
+      genuinely full.
+    - The question still resolves at its horizon, scored on its forecasts.
+    - This eases nothing; it removes duplicates.
+    - The reuse is journaled, so a replay shows it.
+  - **As built** (`qip-kernel/src/model_tournament.rs`). The stage maps
+    opportunity, subject and horizon to the open question. The tournament
+    takes one view per forecaster per question (a revision would score as
+    a second opinion), so on reuse a forecaster already on the question
+    keeps its first view, and only forecasters new to it are entered. Each
+    reuse is journaled as `TournamentReview::reused` (`ReusedQuestion`:
+    the question, this convening's hypothesis, the opportunity, the
+    forecasters added). The field is omitted when empty, so older entries
+    replay.
+  - **Measured** (`qip-fastbrain` `tests/tournament_reuse.rs`, committed
+    configuration, 1,900 cycles, 1,151 convenings): the open-question
+    count stays below the cap, and no thesis was refused at the cap. With
+    the reuse removed, the same run holds 1,024 open questions.
+
 ### 10. R12-WORLD-1181: a contradiction is between views of the same instrument at the same horizon
 
 The owner ruled this on 2026-11-28, answering the question the R12-WORLD-1181
