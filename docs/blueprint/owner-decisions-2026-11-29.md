@@ -923,3 +923,36 @@ Each stays where it was.
 - **R12-DATA-2027** (discovery catalogue environment). Withdrawn: Same as R12-DATA-2003: the probe cadence in test is the owner's decision (ADR 0180 d2, ADR 0626), and test has no approved spend (decision 38). Decision 36 already ruled the routing-class restatement of throttle, so that restatement can land independently.
 - **R12-DATA-2028** (discovery catalogue environment). Withdrawn: Same as R12-DATA-2003. A journaled quarantine needs a deployed pass with the probe cadence on. That cadence is the owner's decision (ADR 0180 d2, ADR 0626), and test has no approved spend (decision 38).
 - **R12-DATA-2029** (discovery catalogue environment). Withdrawn: Same as R12-DATA-2003. A journaled retire needs a deployed pass with the probe cadence on. That cadence is the owner's decision (ADR 0180 d2, ADR 0626), and test has no approved spend (decision 38).
+
+## Decision 23: when a fault-guard arm counts as maintained
+
+Made by the orchestrator under the same delegation, on 2026-11-29, while
+reading R12-WORLD-3036. It applies to any row whose requirement says the
+platform maintains, watches or refuses on a fault condition: a stale input,
+an instrument outside the served boundary, an unhealthy component.
+
+The readers' rule is that a path vacuous under committed configuration does
+not count. That rule exists to stop a closure on code that does nothing. It
+does not mean that a guard against a fault must see the fault in a healthy
+deployment. A kill switch that never trips on committed configuration is
+still a control.
+
+So a fault-guard arm counts when all three of these hold:
+
+1. The deployed cycle evaluates the arm on every cycle, on committed
+   configuration, through the production function and not a helper.
+2. Its reading on committed configuration is the true one, and the test says
+   what that reading is. For example, nothing is stale, and HLCX and RSRC are
+   outside the boundary because no committed feed serves them.
+3. A test drives that same production function through the fault and asserts
+   the refusal or the withheld evidence, and a mutation that deletes the arm
+   fails it.
+
+This is not the "limit that cannot fire" that the risk rules forbid. That is
+a control whose input is empty on every configuration by construction, such
+as `MaxExpectedShortfall` before `RiskState::with_tail_risk`, or a
+degradation reading that never observes the capability it narrows. Such a
+control is still a defect and must be wired so its input can change.
+
+Nothing is weakened by this decision. No test, guard or limit changes, and a
+row still closes only after two independent readers fail to refute it.
