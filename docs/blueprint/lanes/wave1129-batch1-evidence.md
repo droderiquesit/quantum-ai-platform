@@ -278,3 +278,43 @@ Mutations:
 Test results: `test result: ok. 15 passed; 0 failed; ... 541 filtered out`
 (kernel lib `symbolic_stage`), `test result: ok. 36 passed; 0 failed`
 (kernel `symbolic_federation`, after the version bump).
+
+## R12-TICK-2073 (bar as-of admission)
+
+First, as the decision asks, the open_time mutation on the existing test,
+before any change: `PointInTimeView::bars` keyed on `bar.open_time` instead
+of `bar.close_time()`. `a_decision_view_cannot_read_a_same_day_bar_before_its_close`
+fired, at `twin.rs:1187`: "assertion `left == right` failed / left:
+Some(Decimal(109)) / right: Some(Decimal(107))" (a view at day 4 read the
+bar that opens at day 4). Restored from a copy, `cmp` identical, and the
+test passed: `test result: ok. 1 passed; 0 failed; ... 28 filtered out`.
+
+Built: `SimulationClock::with_release(Vec<(Bar, Option<Timestamp>)>, ..)`
+(`qip-simulation-engine/src/clock.rs`) admits each bar at
+`max(close_time, known_at)`, and at its close where it carries none.
+`PointInTimeView::bars` and `available` cut on that admission instant, and
+the clock's steps are admission instants. A history whose admissions run
+backwards against close order is refused. `SimulationClock::new` and
+`TwinMarket::new` are the no-release case; `TwinMarket::with_release`
+carries release instants into the view.
+
+Deployed caller: the kernel builds its twins with `TwinMarket::new` from the
+platform's bar history, so on committed configuration every bar keeps its
+close as its key, which is the decision's "a bar with none keeps
+close_time". Not built: carrying a tape or feed release instant from a
+deployed root into that history. The platform's bar history holds no
+release instant (`Bar` has no `known_at`; `TapeFeed::poll` releases by
+`known_at` but `Platform::observe` keeps only the bar), so the
+release-carrying path is reached only by tests. That clause stays open.
+
+Test: `a_decision_view_admits_a_bar_only_once_it_has_both_closed_and_been_released`
+(`qip-twin/tests/twin.rs`): premise that with no release bar 3 is read at
+its close; closed but unreleased reads bar 2 (105); at release reads 107; an
+early release admits at the close; an out-of-order release is refused.
+
+Mutation: admission at the close alone (`known_at` ignored): fired, "a bar
+that had closed but not been released was visible / left:
+Some(Decimal(107)) / right: Some(Decimal(105))".
+
+Test results: `test result: ok. 30 passed; 0 failed` (qip-twin `twin`);
+qip-simulation-engine all binaries `ok`, 0 failed.
