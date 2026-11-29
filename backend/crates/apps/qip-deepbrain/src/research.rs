@@ -6473,6 +6473,89 @@ mod tests {
         assert_eq!(status("info-a"), Some(AcquisitionStatus::Halted));
     }
 
+    /// The uncertainty factor is the gap's own severity (R12-AMBIENT-3106,
+    /// ADR 0712 decision 9): two gaps equal in every factor but severity,
+    /// admitted through `ResearchLoop::admit` at one instant and deadline,
+    /// are priced with `uncertainty_reduction_bp` equal to each one's
+    /// severity in basis points, and the more uncertain ranks first. The
+    /// failure this prevents: until this test nothing failed if `admit`
+    /// priced every gap at one constant uncertainty, which would leave the
+    /// rank a product of three factors while reading as four. The links are
+    /// chosen so the id tie-break would favour the less uncertain gap.
+    ///
+    /// Mutation: in `admit`, `let severity = 5_000u32;` in place of the gap's
+    /// basis points — both requests read 5000 and the first assertion fails.
+    #[test]
+    fn a_gaps_severity_is_the_uncertainty_its_information_request_is_ranked_on() {
+        let now = Timestamp::from_secs(1_800_000_000);
+        let config = ResearchConfig::default();
+        let ttl = config.signal_ttl;
+        let mut research = ResearchLoop::new(config, BTreeMap::new()).expect("assembles");
+        let gap = |domain: &str, severity: f64| {
+            qip_expansion::gap::raise(Observation {
+                trigger: GapTrigger::Contradiction,
+                wanting: vec![Wanting::Specialist],
+                observation: format!("two sources disagree on {domain}"),
+                affected_domains: vec![domain.to_string()],
+                evidence: vec!["measured:0.4".to_string()],
+                severity,
+                economic_value: Decimal::from_int(100),
+                risk_value: Decimal::ZERO,
+            })
+            .expect("raises")
+        };
+        let metrics = Metrics::new("test");
+        let mut round = ResearchRound::default();
+        let none = BTreeSet::new();
+        let eligible: BTreeSet<String> = ["US".to_string()].into();
+        for (link, domain, severity) in [("a-calm", "rates", 0.4), ("b-uncertain", "credit", 0.8)]
+        {
+            research
+                .admit(
+                    gap(domain, severity),
+                    now.saturating_add(ttl),
+                    0,
+                    Pathway::ResearchTask,
+                    link,
+                    now,
+                    &metrics,
+                    &mut round,
+                    &none,
+                    &eligible,
+                )
+                .expect("admits");
+        }
+        assert_eq!(
+            research.candidates.len(),
+            2,
+            "premise: both gaps clear the viability floor: {:?}",
+            round.admissions
+        );
+        let criteria = |id: &str| {
+            research
+                .candidates
+                .iter()
+                .find(|(r, _)| r.id() == id)
+                .map(|(r, _)| r.criteria().clone())
+                .expect("candidate")
+        };
+        let (calm, uncertain) = (criteria("info-a-calm"), criteria("info-b-uncertain"));
+        assert_eq!(
+            (calm.uncertainty_reduction_bp, uncertain.uncertainty_reduction_bp),
+            (4_000, 8_000),
+            "the uncertainty factor is not each gap's severity"
+        );
+        assert_eq!(
+            (calm.economic_significance_bp, calm.urgency_bp),
+            (uncertain.economic_significance_bp, uncertain.urgency_bp),
+            "premise: the two differ in severity alone"
+        );
+        assert!(
+            uncertain.net_value_bp() > calm.net_value_bp(),
+            "the more uncertain gap does not rank first"
+        );
+    }
+
     /// Urgency reaches the ranking through `admit`, not only through the
     /// helper (R12-AMBIENT-3106): two gaps equal in every factor but their
     /// deadline, admitted at the same instant through `ResearchLoop::admit`
