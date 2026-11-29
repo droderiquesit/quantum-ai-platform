@@ -39,6 +39,29 @@ Mutations:
 Test result: `test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured;
 0 filtered out` (brain_closure, before row 4 added its eleventh test).
 
+### Rework after the regrade readers (2026-11-29)
+
+Result: NOT MET. The check clause (no dependency on execution or broker
+crates) is pinned. The statement (the Asset Brain owns the economic lifecycle of
+positions) is not met: the kernel drives the position lifecycle
+(`Platform::begin_deliberate_close`, `position_lifecycle`), and neither
+`qip-portfolio-engine` nor `qip-lifecycle` depends on `qip-portfolio`. That
+is not a code change this decision covers.
+
+As the readers asked: `qip-routing` is added to `EXECUTION_MECHANICS`, and
+the test asserts that `brains()["asset"]` is exactly
+`{qip-portfolio-engine, qip-lifecycle}`.
+
+Mutations:
+- `qip-routing.workspace = true` added to qip-lifecycle's `[dependencies]`:
+  fired, "the Asset Brain's qip-lifecycle reaches execution mechanics
+  {"qip-routing"}".
+- `qip-portfolio` added to `brains()`'s asset entry: fired, "the Asset
+  Brain's crates are no longer the two ADR 0127 decision 2 names".
+
+`test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out`
+(brain_closure).
+
 ## R12-MODEL-3090 (replayable entrant meter)
 
 Built, per decision 29 of 2026-10-31 as read by decision 11:

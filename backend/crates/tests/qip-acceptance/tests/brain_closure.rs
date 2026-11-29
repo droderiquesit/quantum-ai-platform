@@ -729,10 +729,12 @@ fn both_settlement_halves_use_the_one_convention_qip_contracts_owns() {
 }
 
 /// The crates that perform execution mechanics: the desk's order manager,
-/// the broker adapters, the regional cell and the binary that hosts it.
-const EXECUTION_MECHANICS: [&str; 4] = [
+/// the broker adapters, the cell's venue router, the regional cell and the
+/// binary that hosts it.
+const EXECUTION_MECHANICS: [&str; 5] = [
     "qip-execution-engine",
     "qip-brokers",
+    "qip-routing",
     "qip-edge",
     "qip-edge-node",
 ];
@@ -753,7 +755,14 @@ const EXECUTION_MECHANICS: [&str; 4] = [
 ///
 /// Mutations, each fails this test: add `qip-execution-engine.workspace =
 /// true` to qip-portfolio-engine's `[dependencies]`; add
-/// `qip-brokers.workspace = true` to qip-lifecycle's `[dependencies]`.
+/// `qip-brokers.workspace = true` to qip-lifecycle's `[dependencies]`; add
+/// `qip-routing.workspace = true` to qip-lifecycle's `[dependencies]`; add
+/// a third crate to `brains()`'s asset entry.
+///
+/// This pins the check clause only. The row's statement is not met: the
+/// kernel, not either Asset Brain crate, drives the position lifecycle
+/// (`Platform::begin_deliberate_close`, `position_lifecycle`), and neither
+/// crate depends on `qip-portfolio`.
 #[test]
 fn the_asset_brain_reaches_no_crate_that_performs_execution_mechanics() {
     let graph = workspace();
@@ -765,6 +774,14 @@ fn the_asset_brain_reaches_no_crate_that_performs_execution_mechanics() {
             "premise: {mechanics} is not a workspace member the manifest walk found"
         );
     }
+    // Premise: the Asset Brain is exactly the two crates ADR 0127 decision 2
+    // names, so a crate added to or dropped from the table cannot widen or
+    // narrow what this test walks without failing here first.
+    assert_eq!(
+        brains()["asset"],
+        BTreeSet::from(["qip-portfolio-engine", "qip-lifecycle"]),
+        "the Asset Brain's crates are no longer the two ADR 0127 decision 2 names"
+    );
     for root in brains()["asset"].iter().copied() {
         let reached = closure(root, &graph);
         assert!(
