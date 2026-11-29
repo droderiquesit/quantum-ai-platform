@@ -82,6 +82,28 @@ and the one journal change they need.
    Without it a discount that reached non-blind cells left the record
    unchanged.
 
+7. **The ingestion row is observed, so unhealthy evidence can weigh 0.**
+   Added 2026-11-29 under decision 23 of
+   `docs/blueprint/owner-decisions-2026-11-29.md`. The owner decision of
+   2026-11-23 that evidence from an unhealthy component weighs 0 reads the
+   ingestion and feed rows of the self-model's health. Nothing observed the
+   ingestion row: `central_degradation` starts from `fully_available`, and a
+   stale subject or a stopped feed is refused at the boundary first, so the
+   control could not fire. `Platform::observe_own_health` now reads the
+   ingestion row stale whenever any input the feed has served has had no bar
+   within `FEED_HORIZON`. The case it bites on is a thesis on a served name
+   while another series has stopped. `SelfModel::shared_withholding` then
+   withholds every origin, and the reason names each stopped input and the
+   instant its last bar closed. The row goes into the health reading only,
+   like the feed row, so it narrows no size. The arm keyed on the stale
+   subject alone is removed: no cycle could reach it, because the subject is
+   refused at the boundary, and a stale subject reads the ingestion row
+   stale anyway. On committed configuration the reading is fresh, because
+   every series the synthetic feed serves is fresh at every step. HLCX and
+   RSRC have no bar at all, so they are outside the boundary and are not
+   stale areas. `qip-fastbrain` `tests/self_model_metrics.rs` states both
+   readings through the node's own step.
+
 ## What it costs
 
 - A blind-spot cell now weighs half. On the shipped review that lowers some
@@ -89,11 +111,14 @@ and the one journal change they need.
   still admits theses.
 - Before this change, a universe instrument whose bars stopped had its
   evidence withheld at weight 0 and still formed a thesis. That thesis is now
-  refused. The stale-input withholding arm in `SelfModel::shared_withholding`
-  therefore can no longer be reached through the cycle: an unlisted series
-  raises no opportunity, and a listed one is refused first. The arm is kept,
-  because it only ever restricts, but no cycle test guards it now. The kernel
-  test that held it was renamed to the stronger outcome.
+  refused. Item 7 removes the subject-only stale arm this made unreachable,
+  and moves the stale reading to the ingestion row, where a cycle test
+  drives it.
+- Item 7 is broad on purpose. While one input the feed served has stopped,
+  every thesis has its evidence withheld, so the review admits nothing and
+  the desk stops forming proposals. That holds until the input's bars resume
+  or the operator takes it off the feed. This fails closed, and the REASON
+  record names the stopped input rather than a silent zero.
 - The kernel holds one more bounded map: the last-journaled reading, at most
   `MAX_COMPONENTS` rows.
 
@@ -122,3 +147,8 @@ and the one journal change they need.
 - A consumer that replays the journal by taking the newest `self_model`
   entry as the whole table. Entries are changes, and only the fold is the
   table.
+- A committed feed that serves an instrument and then legitimately stops
+  serving it, such as a delisting, as part of normal running. Item 7 would
+  then withhold every thesis's evidence until somebody removes the series.
+  A narrower rule, such as one scoped to the stopped input's source or
+  sector, would need its own owner decision.

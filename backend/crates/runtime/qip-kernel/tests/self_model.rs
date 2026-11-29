@@ -691,9 +691,10 @@ fn quiet_bars(symbol: &str, count: i64) -> Vec<SensedRecord> {
 /// drawn per instrument, and an instrument whose own bars stopped lies
 /// outside it, so the thesis is refused outright: the stricter of the two.
 /// The stale area is still recorded on the self-model, which is what the
-/// first half of this test holds. A series the universe does not hold raises
-/// no opportunity at all, so the withholding arm is not reachable through
-/// the cycle any more and this test no longer guards it.
+/// first half of this test holds. The withholding it drives now reaches the
+/// other theses through the ingestion row, which
+/// `an_input_whose_bars_stopped_makes_ingestion_unhealthy_and_reason_weighs_the_evidence_on_a_served_name_at_zero`
+/// guards.
 ///
 /// Mutation: drop the per-instrument refusal in `Platform::synthesise` --
 /// the AAA thesis is formed and the detail carries no refusal.
@@ -758,6 +759,161 @@ fn an_input_whose_bars_stopped_is_a_stale_area_and_reason_forms_no_thesis_on_it(
             .any(|p| p.hypothesis.ends_with(object("AAA").as_str())),
         "premise: with its bars flowing the same AAA thesis is formed: {}",
         reason_detail(&fresh_report)
+    );
+    Ok(())
+}
+
+/// The failure this guards: the owner decision of 2026-11-23 that evidence
+/// from an unhealthy component weighs 0 read the ingestion row of the
+/// self-model's health, and nothing ever observed that row, so the control
+/// read fresh on every configuration and could not fire. A stale *subject*
+/// is refused at the boundary before its evidence is weighed, so the case
+/// left is a thesis on a served name while another series the feed served
+/// has stopped: a feed that lost one series, whose other series nobody has
+/// shown to be whole.
+///
+/// Driven through `run_cycle`: AAA's bars stopped past the feed horizon,
+/// BBB's flow and carry the jump the detector fires on. The cycle reads the
+/// ingestion row stale, names AAA as the stale area, and REASON withholds
+/// every origin of the BBB thesis with a reason naming AAA and the instant
+/// its last bar closed; the thesis's confidence falls below the same BBB
+/// thesis on a platform whose feed is whole.
+///
+/// Mutations: the ingestion-row insertion in `observe_own_health` removed --
+/// the health reading has no ingestion row; `TableRow::Ingestion` dropped
+/// from `SelfModel::shared_withholding`'s rows -- nothing is withheld on the
+/// BBB thesis; `observe_stale_inputs` keeps nothing -- the stale area is
+/// empty and the reason names no input.
+#[test]
+fn an_input_whose_bars_stopped_makes_ingestion_unhealthy_and_reason_weighs_the_evidence_on_a_served_name_at_zero()
+-> Result<()> {
+    use qip_contracts::degradation::{Capability, Freshness};
+    use qip_kernel::platform::FEED_HORIZON;
+    let stopped = bars_ending("AAA", 120, FEED_HORIZON + Duration::from_days(1));
+    let closed = match stopped.last() {
+        Some(SensedRecord::Bar(b)) => b.close_time(),
+        _ => panic!("premise: the stopped series ends on a bar"),
+    };
+
+    // The whole feed: BBB alone, flowing.
+    let mut whole = platform()?;
+    whole.observe(bars("BBB", 120));
+    let whole_report = whole.run_cycle(start());
+    assert!(
+        whole.self_model().stale_inputs().is_empty(),
+        "premise: a flowing feed has no stale area"
+    );
+    assert!(
+        !whole
+            .self_model()
+            .health()
+            .expect("a reading")
+            .degraded
+            .contains_key(&Capability::Ingestion),
+        "premise: a flowing feed reads the ingestion row fresh"
+    );
+    let whole_detail = reason_detail(&whole_report);
+    assert!(
+        !whole_detail.contains("self-model withheld"),
+        "premise: a whole feed withholds nothing: {whole_detail}"
+    );
+    let whole_confidence = thesis_confidence(&whole, &whole_report);
+    assert!(
+        whole
+            .predictions()
+            .last()
+            .is_some_and(|p| p.hypothesis.ends_with(object("BBB").as_str())),
+        "premise: the whole feed's thesis is on BBB"
+    );
+
+    // The same BBB series, beside an AAA series whose bars stopped.
+    let mut platform = platform()?;
+    platform.observe(stopped);
+    platform.observe(bars("BBB", 120));
+    // REASON works one opportunity a cycle and the stopped AAA one may rank
+    // first; it is refused and taken off the queue, and BBB's is worked on a
+    // later cycle of the same minute-spaced run.
+    let on_bbb = |platform: &Platform| {
+        platform
+            .predictions()
+            .iter()
+            .any(|p| p.hypothesis.ends_with(object("BBB").as_str()))
+    };
+    let mut report = platform.run_cycle(start());
+    for step in 1..4 {
+        if on_bbb(&platform) {
+            break;
+        }
+        report = platform.run_cycle(start().saturating_add(Duration::from_mins(step)));
+    }
+    let stale: Vec<(String, Timestamp)> = platform
+        .self_model()
+        .stale_inputs()
+        .iter()
+        .map(|(input, at)| (input.clone(), *at))
+        .collect();
+    assert_eq!(
+        stale,
+        vec![(object("AAA").as_str().to_string(), closed)],
+        "the stale area is not exactly AAA at its last close"
+    );
+    let health = platform
+        .self_model()
+        .health()
+        .expect("the cycle observed the platform's health");
+    assert_eq!(
+        health.degraded.get(&Capability::Ingestion),
+        Some(&Freshness::Stale),
+        "one stopped series did not read the ingestion row stale: {health:?}"
+    );
+    assert!(
+        !health.degraded.contains_key(&Capability::Feed),
+        "premise: the feed as a whole is flowing: {health:?}"
+    );
+    assert_eq!(
+        platform
+            .self_model()
+            .instrument_boundary_of(object("BBB").as_str()),
+        qip_learning_engine::self_model::BoundaryReading::Inside,
+        "premise: BBB is served, so its thesis is weighed rather than refused"
+    );
+
+    let detail = reason_detail(&report);
+    let reason = format!(
+        "stale: the ingestion row read stale: no bar within the feed horizon from the input {} \
+         since {closed}",
+        object("AAA").as_str()
+    );
+    let withheld = detail
+        .split("; self-model withheld the evidence of ")
+        .nth(1)
+        .unwrap_or_else(|| panic!("no evidence was withheld on the BBB thesis: {detail}"));
+    let withheld = withheld.split("; ").next().unwrap_or(withheld);
+    let reasons: Vec<&str> = withheld
+        .split("), ")
+        .map(|item| {
+            item.split_once(" (")
+                .map(|(_, why)| why.trim_end_matches(')'))
+                .unwrap_or_else(|| panic!("an unreadable withheld entry: {item}"))
+        })
+        .collect();
+    assert!(
+        !reasons.is_empty() && reasons.iter().all(|why| *why == reason),
+        "the withheld evidence does not carry the ingestion reason {reason:?}: {reasons:?}"
+    );
+    assert!(
+        platform
+            .predictions()
+            .last()
+            .is_some_and(|p| p.hypothesis.ends_with(object("BBB").as_str())),
+        "premise: the thesis weighed is on BBB:\n{}",
+        report.summarise()
+    );
+    let confidence = thesis_confidence(&platform, &report);
+    assert!(
+        confidence < whole_confidence,
+        "the withheld evidence was weighed: confidence {confidence} against {whole_confidence} on \
+         a whole feed"
     );
     Ok(())
 }
@@ -976,35 +1132,75 @@ fn readdressed(records: Vec<SensedRecord>, object_id: &str, by: Duration) -> Vec
 struct BlindRun {
     /// REASON's detail on the cycle that formed the thesis on `second`.
     detail: String,
-    /// The claim class the NWSC thesis was graded under: the detector's key.
+    /// The claim class the NWSC theses were graded under: the detector's key.
     graded_class: String,
     /// The detector and the anomaly kind of the opportunity worked on `second`.
     worked_detector: String,
     worked_kind: String,
-    /// The detector's graded factor when the thesis on `second` was formed:
-    /// `None` below the minimum sample, so REASON weighs it at the ungraded
-    /// weight wherever it is not blind.
+    /// The detector's graded factor when the thesis on `second` was formed.
+    /// `Some` once the detector has [`MINIMUM_SAMPLE`] graded outcomes, which
+    /// the helper grades it to, so REASON reads its weight from the record.
     detector_factor: Option<f64>,
+    /// The same for the analyst graded beside it, which joins fewer of the
+    /// NWSC theses and may still be below the minimum sample.
+    analyst_factor: Option<f64>,
 }
 
 /// What REASON said about the first thesis it formed on `second`, after the
-/// platform had graded one resolved thesis on NWSC (information_technology).
+/// platform had graded at least [`MINIMUM_SAMPLE`] resolved theses on NWSC
+/// (information_technology), so that the detector carries a graded factor
+/// and every weight the test compares is read from the record REASON writes
+/// rather than from the ungraded fallback.
+///
+/// The theses are formed on consecutive minute-spaced cycles: REASON works
+/// the queued NWSC opportunity once a cycle, and a worked opportunity stays
+/// queued until it lapses, so each cycle forms one more thesis on it. They
+/// resolve within minutes of each other and are graded together, which keeps
+/// the run inside the ninety days the agents' authorisations last from
+/// assembly; a thesis resolves some twenty days after it is formed, so ten
+/// sequential gradings would outlive them.
 fn reason_after_grading_on_nwsc(second: &str) -> Result<BlindRun> {
     let mut platform = committed_platform()?;
     let shift = committed_start().since(start());
     platform.observe(readdressed(big_jump_bars("AAA", 120), NWSC, shift));
-    let first = platform.run_cycle(committed_start());
-    let prediction = platform
-        .predictions()
-        .first()
-        .cloned()
-        .unwrap_or_else(|| panic!("no claim:\n{}", first.summarise()));
+    let mut class: Option<String> = None;
+    let mut graded_here = 0usize;
+    let mut horizon = committed_start();
+    for minute in 0..4 * MINIMUM_SAMPLE as i64 {
+        let at = committed_start().saturating_add(Duration::from_mins(minute));
+        let formed_before = platform.predictions().len();
+        let report = platform.run_cycle(at);
+        let formed: Vec<_> = platform
+            .predictions()
+            .get(formed_before..)
+            .unwrap_or_default()
+            .iter()
+            .filter(|p| p.hypothesis.ends_with(NWSC))
+            .cloned()
+            .collect();
+        if minute == 0 && formed.is_empty() {
+            panic!(
+                "premise: the first cycle formed a thesis on NWSC:\n{}",
+                report.summarise()
+            );
+        }
+        for prediction in formed {
+            let claim_class = prediction.claim.as_ref().expect("a claim").class.clone();
+            let first = class.get_or_insert(claim_class.clone()).clone();
+            if claim_class == first {
+                graded_here += 1;
+                horizon = horizon.max(prediction.proposition.resolves_at);
+            }
+        }
+        if graded_here >= MINIMUM_SAMPLE {
+            break;
+        }
+    }
     assert!(
-        prediction.hypothesis.ends_with(NWSC),
-        "premise: the first thesis is on NWSC: {}",
-        prediction.hypothesis
+        graded_here >= MINIMUM_SAMPLE,
+        "premise: {graded_here} NWSC theses of one class were formed, below the {MINIMUM_SAMPLE} \
+         a graded factor needs"
     );
-    let horizon = prediction.proposition.resolves_at;
     let swings: Vec<SensedRecord> = (0..20)
         .map(|i| {
             let (open, close) = if i % 2 == 0 {
@@ -1019,11 +1215,17 @@ fn reason_after_grading_on_nwsc(second: &str) -> Result<BlindRun> {
     platform.observe(readdressed(swings, NWSC, Duration::from_secs(0)));
     let graded_at = horizon.saturating_add(Duration::from_mins(1));
     platform.run_cycle(graded_at);
-    let claim = prediction.claim.expect("a claim");
-    let detector = ComponentKey::detector(&claim.class)?;
+    let class = class.expect("a class was graded");
+    let detector = ComponentKey::detector(&class)?;
+    let analyst = ComponentKey::analyst("equity-analyst")?;
     assert!(
-        platform.self_model().get(&detector).is_some(),
-        "premise: grading the NWSC thesis charged its detector"
+        platform.self_model().factor(&detector).is_some(),
+        "premise: {MINIMUM_SAMPLE} graded NWSC theses give the detector a graded factor: {:?} \
+         graded outcome(s)",
+        platform
+            .self_model()
+            .get(&detector)
+            .map(|e| e.sample_count())
     );
     let sectors = platform
         .self_model()
@@ -1036,19 +1238,36 @@ fn reason_after_grading_on_nwsc(second: &str) -> Result<BlindRun> {
         "premise: the detector is graded in information_technology and nothing else"
     );
 
-    // `second` is served now, with the jump the same detector fires on.
-    // NWSC's bars stopped, and the cycles run after every opportunity the
-    // grading cycle queued on it has lapsed. The grading swings are kept to
-    // one per cent so the residual NWSC anomaly ranks below the new one and
-    // REASON works `second` first.
+    // `second` is served now, with the jump the same detector fires on,
+    // after every opportunity the grading cycles queued on NWSC has lapsed.
+    // NWSC is kept flowing with one flat bar, so that no input the feed
+    // served reads stale: a stopped NWSC would read the ingestion row stale
+    // and withhold every origin on `second`, which is the ingestion test's
+    // subject and not this one's.
     let lapse = platform
         .queue()
         .iter()
         .map(|o| o.horizon)
         .max()
         .unwrap_or(Duration::from_secs(0));
-    let later = graded_at
-        .saturating_add(lapse.max(qip_kernel::platform::FEED_HORIZON) + Duration::from_days(1));
+    let later = graded_at.saturating_add(lapse + Duration::from_days(1));
+    let hours = later.since(graded_at).as_millis() / 3_600_000;
+    let swinging: Vec<SensedRecord> = (0..hours)
+        .map(|hour| {
+            let (open, close) = if hour % 2 == 0 {
+                (100.0, 101.0)
+            } else {
+                (101.0, 100.0)
+            };
+            hourly_bar(
+                "AAA",
+                graded_at.saturating_add(Duration::from_mins(hour * 60)),
+                open,
+                close,
+            )
+        })
+        .collect();
+    platform.observe(readdressed(swinging, NWSC, Duration::from_secs(0)));
     platform.observe(readdressed(
         big_jump_bars("AAA", 120),
         second,
@@ -1062,7 +1281,14 @@ fn reason_after_grading_on_nwsc(second: &str) -> Result<BlindRun> {
     };
     let mut detail = String::new();
     let mut worked = None;
+    // The factors as REASON read them: taken before the cycle, because the
+    // same cycle's LEARN may grade again after REASON has weighed.
+    let mut factors = (None, None);
     for step in 0..6 {
+        factors = (
+            platform.self_model().factor(&detector),
+            platform.self_model().factor(&analyst),
+        );
         let report = platform.run_cycle(later.saturating_add(Duration::from_mins(step)));
         if on_second(&platform) {
             detail = reason_detail(&report);
@@ -1081,15 +1307,20 @@ fn reason_after_grading_on_nwsc(second: &str) -> Result<BlindRun> {
         on_second(&platform),
         "premise: REASON formed a thesis on {second}"
     );
+    assert!(
+        platform.self_model().stale_inputs().is_empty(),
+        "premise: no input the feed served is stale when {second} is weighed: {:?}",
+        platform.self_model().stale_inputs()
+    );
     let (worked_detector, worked_kind) =
         worked.expect("premise: the opportunity on the second name was at the queue's head");
-    let detector_factor = platform.self_model().factor(&detector);
     Ok(BlindRun {
         detail,
-        graded_class: detector.id,
+        graded_class: detector.id.clone(),
         worked_detector,
         worked_kind,
-        detector_factor,
+        detector_factor: factors.0,
+        analyst_factor: factors.1,
     })
 }
 
@@ -1121,24 +1352,27 @@ fn blind_weights(detail: &str, origin_and_reason: &str) -> (f64, f64) {
 /// the decision record defines does.
 ///
 /// The blind spot halves the weight grading would give
-/// (`docs/blueprint/owner-decisions-2026-11-28.md`, decision 2): with one
-/// graded outcome nothing is above the minimum sample, so grading gives the
-/// ungraded weight, 1, and the blind cell is weighed at 0.5. Until that
-/// decision the cell was capped at the weight the origin carried anyway, so
-/// the line was a label that moved no weight; this test read "ungraded, full
-/// weight" here and held exactly that.
+/// (`docs/blueprint/owner-decisions-2026-11-28.md`, decision 2). The helper
+/// grades the detector on [`MINIMUM_SAMPLE`] NWSC theses, so grading gives it
+/// its graded factor, read from the record, and the blind cell is weighed at
+/// half of it; the analyst joins fewer theses, stays below the minimum
+/// sample, and grading gives it the ungraded weight, 1, so its cell weighs
+/// 0.5.
 ///
 /// The twin is the same detector in the sector it was graded in, VNTG's: it
-/// reads no blind spot and, with no factor below the minimum sample, REASON
-/// weighs it at the ungraded weight, the 1 the blind line names, which is
-/// twice the blind cell's. That weight is read from the record REASON
-/// writes, not written into the test as a literal.
+/// reads no blind spot, and REASON weighs it at its graded factor, which the
+/// record names under "weighed graded evidence of". That weight is read from
+/// the record and must be there: until 2026-11-29 the twin was below the
+/// minimum sample, the record named no weight for it, and the test took the
+/// weight from an `unwrap_or(UNGRADED_WEIGHT)` fallback rather than from
+/// anything REASON wrote.
 ///
 /// Mutations: `SelfModel::is_blind_in` returns false -- the MRDN thesis reads
 /// no blind spot; `synthesise` keys the detector's blind spot by its evidence
 /// name rather than its claim class -- the detector's line is missing;
-/// `BLIND_SPOT_DISCOUNT` set to 1.0 -- the cell is weighed at full weight and
-/// the line reads "ungraded, full weight".
+/// `BLIND_SPOT_DISCOUNT` set to 1.0 -- the cell is weighed at the full
+/// graded weight; `synthesise` drops the graded factor from the caps -- the
+/// twin's weight is missing from the record.
 #[test]
 fn a_component_graded_in_one_sector_is_blind_in_another_on_the_committed_universe() -> Result<()> {
     let run = reason_after_grading_on_nwsc(MRDN)?;
@@ -1159,6 +1393,9 @@ fn a_component_graded_in_one_sector_is_blind_in_another_on_the_committed_univers
         !detail.contains("self-model withheld the evidence of "),
         "a blind spot withheld evidence outright rather than discounting it: {detail}"
     );
+    let detector_factor = run
+        .detector_factor
+        .expect("premise: the detector carries a graded factor");
     // The analyst graded on NWSC, under its own name.
     let (analyst_graded, analyst_weighed) = blind_weights(
         detail,
@@ -1175,16 +1412,22 @@ fn a_component_graded_in_one_sector_is_blind_in_another_on_the_committed_univers
             run.worked_detector, run.graded_class
         ),
     );
+    let analyst_expected = run.analyst_factor.unwrap_or(1.0).min(1.0);
+    assert!(
+        approx_eq(analyst_graded, analyst_expected, 1e-4),
+        "premise: grading gives the analyst {analyst_expected}, read {analyst_graded}"
+    );
+    assert!(
+        approx_eq(detector_graded, detector_factor.min(1.0), 1e-4),
+        "the blind line names {detector_graded} as what grading gives the detector, where its \
+         graded factor is {detector_factor}"
+    );
     for (who, graded, weighed) in [
         ("analyst", analyst_graded, analyst_weighed),
         ("detector", detector_graded, detector_weighed),
     ] {
         assert!(
-            approx_eq(graded, 1.0, 1e-9),
-            "premise: below the minimum sample grading gives the {who} full weight, read {graded}"
-        );
-        assert!(
-            approx_eq(weighed, 0.5, 1e-9),
+            approx_eq(weighed, 0.5 * graded, 1e-4),
             "the blind {who} was weighed at {weighed}, not half the {graded} grading gives"
         );
     }
@@ -1201,30 +1444,41 @@ fn a_component_graded_in_one_sector_is_blind_in_another_on_the_committed_univers
         "premise: the twin cell is not blind: {}",
         twin.detail
     );
-    assert_eq!(
-        twin.detector_factor, None,
-        "premise: no factor caps the twin, so REASON weighs it at the ungraded weight"
-    );
-    // The twin's applied weight, read from the record rather than assumed:
-    // REASON names every graded origin's applied weight, and an origin it
-    // applied none to is weighed at the ungraded weight. A discount that
-    // reached cells nobody called blind would put the twin on that list.
-    let applied = "; self-model weighed graded evidence of ";
-    let twin_weight = match twin.detail.find(applied) {
-        Some(at) => {
-            let listed = &twin.detail[at + applied.len()..];
-            let listed = listed.split(';').next().unwrap_or(listed);
-            let entry = format!("{} at ", twin.worked_detector);
-            listed
-                .split(", ")
-                .find_map(|item| item.strip_prefix(entry.as_str()))
-                .map(|n| n.parse::<f64>().expect("an applied weight"))
-                .unwrap_or(qip_learning_engine::self_model::UNGRADED_WEIGHT)
-        }
-        None => qip_learning_engine::self_model::UNGRADED_WEIGHT,
-    };
+    let twin_factor = twin
+        .detector_factor
+        .expect("premise: the twin's detector carries a graded factor");
     assert!(
-        approx_eq(twin_weight, 2.0 * detector_weighed, 1e-9),
+        approx_eq(twin_factor, detector_factor, 1e-12),
+        "premise: the twin's detector is graded exactly as the blind run's: {twin_factor} vs \
+         {detector_factor}"
+    );
+    // The twin's applied weight, read from the record: REASON names every
+    // graded origin's applied weight, so a twin missing from that list is a
+    // failure, not a weight to assume.
+    let applied = "; self-model weighed graded evidence of ";
+    let listed = twin
+        .detail
+        .split(applied)
+        .nth(1)
+        .unwrap_or_else(|| panic!("the twin's record names no graded weight: {}", twin.detail));
+    let listed = listed.split(';').next().unwrap_or(listed);
+    let entry = format!("{} at ", twin.worked_detector);
+    let twin_weight = listed
+        .split(", ")
+        .find_map(|item| item.strip_prefix(entry.as_str()))
+        .map(|n| n.parse::<f64>().expect("an applied weight"))
+        .unwrap_or_else(|| {
+            panic!(
+                "the twin's record names no weight for {}: {listed}",
+                twin.worked_detector
+            )
+        });
+    assert!(
+        approx_eq(twin_weight, twin_factor.min(1.0), 1e-4),
+        "the twin was weighed at {twin_weight}, not its graded factor {twin_factor}"
+    );
+    assert!(
+        approx_eq(twin_weight, 2.0 * detector_weighed, 1e-4),
         "the graded twin ({twin_weight}) does not weigh twice the blind cell \
          ({detector_weighed})"
     );

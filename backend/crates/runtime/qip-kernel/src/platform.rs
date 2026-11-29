@@ -15793,6 +15793,25 @@ impl Platform {
                     .map(|close| (object.clone(), close))
             })
             .collect();
+        // §6.2 row 1, ingestion, observed from the same reading
+        // (R12-WORLD-3036, owner decision 23 of 2026-11-29). Until this line
+        // the row was never observed: `central_degradation` starts from
+        // `fully_available` and nothing wrote it, so the owner decision of
+        // 2026-11-23 that unhealthy evidence weighs 0 read the ingestion row
+        // on every cycle and could never find it anything but fresh. A stale
+        // subject is refused at the boundary before its evidence is weighed,
+        // so the case this row exists for is the other one: one input's bars
+        // stopped while the thesis's own subject is still served. Into the
+        // health reading only, like the feed row: it withholds evidence and
+        // narrows no size. On committed configuration every series the
+        // synthetic feed serves is fresh, so this reads fresh there
+        // (`qip-fastbrain` `tests/self_model_metrics.rs`).
+        if !stale.is_empty() {
+            let row = degraded
+                .entry(Capability::Ingestion)
+                .or_insert(Freshness::Stale);
+            *row = (*row).max(Freshness::Stale);
+        }
         self.self_model.observe_stale_inputs(stale);
         let health = qip_learning_engine::self_model::OperationalHealth {
             observed_at: now,

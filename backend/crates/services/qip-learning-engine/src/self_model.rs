@@ -941,9 +941,12 @@ impl SelfModel {
     ///
     /// Every rule only withholds: nothing here raises a factor, relaxes a
     /// limit or touches sizing. Detectors and analysts alike produce their
-    /// evidence from the bars the feed delivered for the subject, so a
-    /// non-fresh ingestion or feed row, a stale subject and a drifted subject
-    /// each withhold every origin. A blind spot is not read here: it caps a
+    /// evidence from the bars the feed delivered, so a non-fresh ingestion or
+    /// feed row and a drifted subject each withhold every origin. The kernel
+    /// reads the ingestion row stale while any input the feed served has
+    /// stopped, which is how an instrument whose bars stopped reaches the
+    /// evidence on every other thesis: a feed that has lost one series is a
+    /// feed whose other series nobody has shown to be whole. A blind spot is not read here: it caps a
     /// weight rather than zeroing it, see [`Self::blind_spot`].
     ///
     /// A tripped kill switch is deliberately **not** a reason. It is recorded
@@ -971,10 +974,33 @@ impl SelfModel {
     }
 
     /// The reason every origin on `subject` is withheld, if there is one.
+    ///
+    /// The ingestion row is the one a deployed cycle can see go stale while
+    /// the thesis's own subject is still served: the kernel reads it stale
+    /// whenever any input the feed has served has stopped (one instrument's
+    /// bars stopped while the rest flow), and its reason names those inputs.
+    /// A stale *subject* is not a separate arm. The kernel refuses a thesis
+    /// on an instrument outside the served boundary before it asks this, and
+    /// a stale subject is itself a stale input, so it reads the ingestion row
+    /// stale and is withheld under it; an arm keyed on the subject alone was
+    /// reachable by no cycle and failed no test when deleted (2026-11-29).
     fn shared_withholding(&self, subject: &str) -> Option<String> {
         if let Some(health) = &self.health {
             for row in [TableRow::Ingestion, TableRow::Feed] {
                 if let Some(freshness) = health.degraded.get(&row) {
+                    if row == TableRow::Ingestion && !self.stale_inputs.is_empty() {
+                        let named: Vec<String> = self
+                            .stale_inputs
+                            .iter()
+                            .map(|(input, closed)| format!("the input {input} since {closed}"))
+                            .collect();
+                        return Some(format!(
+                            "stale: the ingestion row read {}: no bar within the feed horizon \
+                             from {}",
+                            freshness.as_str(),
+                            named.join(", ")
+                        ));
+                    }
                     return Some(format!(
                         "stale: the {} row read {}",
                         row.as_str(),
@@ -982,11 +1008,6 @@ impl SelfModel {
                     ));
                 }
             }
-        }
-        if let Some(closed) = self.stale_inputs.get(subject) {
-            return Some(format!(
-                "stale: the input {subject} has had no bar since {closed}"
-            ));
         }
         self.drifted_inputs
             .get(subject)

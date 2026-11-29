@@ -739,3 +739,44 @@ fn the_instrument_boundary_is_undeclared_until_read_and_outside_for_an_instrumen
     assert_eq!(model.instrument_boundary_of("b"), BoundaryReading::Inside);
     Ok(())
 }
+
+/// The failure this guards: the feed row of the self-model's health read
+/// stale and REASON still weighed the evidence of every component that read
+/// the feed. Through the cycle a stopped feed is refused at the boundary
+/// first, and it reads the ingestion row stale too, so this arm is held here,
+/// on the self-model itself, with the ingestion row deliberately absent.
+///
+/// Mutation: `TableRow::Feed` dropped from `SelfModel::shared_withholding`'s
+/// rows -- nothing is withheld.
+#[test]
+fn a_feed_row_read_stale_withholds_every_origin_with_the_rows_reading() -> Result<()> {
+    use qip_contracts::degradation::{Capability, Freshness};
+    use qip_learning_engine::self_model::OperationalHealth;
+    use std::collections::BTreeMap;
+    let mut model = SelfModel::new();
+    assert!(
+        model
+            .withheld_origins(["detector-a", "analyst-b"], "obj-x")
+            .is_empty(),
+        "premise: a model with no health reading withholds nothing"
+    );
+    let mut degraded = BTreeMap::new();
+    degraded.insert(Capability::Feed, Freshness::Stale);
+    model.observe_health(OperationalHealth {
+        observed_at: Timestamp::from_secs(1_760_000_000),
+        halted: false,
+        degraded,
+    })?;
+    let withheld = model.withheld_origins(["detector-a", "analyst-b"], "obj-x");
+    let expected: BTreeMap<String, String> = ["analyst-b", "detector-a"]
+        .into_iter()
+        .map(|origin| {
+            (
+                origin.to_string(),
+                "stale: the feed row read stale".to_string(),
+            )
+        })
+        .collect();
+    assert_eq!(withheld, expected);
+    Ok(())
+}
