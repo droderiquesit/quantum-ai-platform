@@ -1,0 +1,18 @@
+diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
+index 997de95..467d378 100644
+--- a/infrastructure/environments/dev/terraform.tfvars
++++ b/infrastructure/environments/dev/terraform.tfvars
+@@ -298,7 +298,12 @@ execution_nodes = {
+ # and commit it beside uncommenting artefact_trust_bundle_file; then set
+ # certificate_authority, plan, read, apply.
+ google_tls_roots_file = "infrastructure/trust/google-roots.pem"
+-artefact_signing      = { bundle_not_after = "2027-10-31T00:00:00Z" }
++# bundle_not_after is the owner's ruled date (R12-SEC-9137, restated under
++# R12-SEC-7014, 2026-10-31). It said 2027-10-31 from a49337634, which copied a
++# comment rather than the ruling. The earlier horizon is the restrictive one:
++# the bundle is re-read three months after the shared HMAC key retires on
++# 2027-01-31 rather than nine.
++artefact_signing      = { bundle_not_after = "2027-04-30T00:00:00Z" }
+ # artefact_trust_bundle_file = "infrastructure/trust/dev.json"
+ certificate_authority = { location = "us-east4", organization = "Algorik" }
+ 

@@ -10,6 +10,10 @@ resources:
 images:
 - name: quay.io/argoproj/argocd
   newName: us-east4-docker.pkg.dev/algorik-qip-dev/qip-dev/vendor/argocd-patched
+  # Built from the v3.5.2 base and refused by vendor.yml run 32 on
+  # CVE-2026-77459. The base is v3.5.4 since 2026-11-29; replace this with
+  # the digest the owner's next vendor.yml run prints for
+  # vendor/argocd-patched (../../SOURCE.md says why it is not guessed).
   digest: sha256:d0c2521327609c71da266792ccf3118f39df71e74205695d518bcedebce63f49
 - name: public.ecr.aws/docker/library/redis
   newName: us-east4-docker.pkg.dev/algorik-qip-dev/qip-dev/vendor/redis

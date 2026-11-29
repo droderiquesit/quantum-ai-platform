@@ -1,0 +1,37 @@
+diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
+index 997de95..04649c7 100644
+--- a/infrastructure/environments/dev/terraform.tfvars
++++ b/infrastructure/environments/dev/terraform.tfvars
+@@ -262,12 +262,20 @@ execution_nodes = {
+     zone         = "us-east4-a"
+     subnet_cidr  = "10.67.0.0/20"
+     machine_type = "c4-highcpu-8"
+-    boot_image   = null
++    # OWNER FILLS (brief step 10): the `self_link` the owner's image.yml run
++    # for dev printed. The placeholder fails the root's boot_image validation
++    # on purpose, so the plan refuses until a real self-link replaces it.
++    boot_image = "OWNER-FILLS-projects/algorik-qip-dev/global/images/qip-execution-node-c4-highcpu-8-<commit12>-r<run>"
+     venues = {
+       "simulated-1" = { cidr = "192.0.2.0/24", port = 443 }
+     }
+-    create_egress_nat  = false
+-    region_allocation  = null
++    create_egress_nat = false
++    # OWNER FILLS (brief step 10): the ceiling on the capital this cell may
++    # reserve, a positive decimal a person chose after reading ADR 0045
++    # (which proposes "1000000" and is not a choice). No agent writes it. The
++    # placeholder is not a decimal, so execution-nodes-enabled.tf refuses the
++    # plan until it is replaced.
++    region_allocation  = "OWNER-FILLS-a-positive-decimal"
+     default_pricing    = ""
+     strategy_plan_path = ""
+     # §31.1. Empty is every venue in the node's own region, which is the only
+@@ -302,7 +310,7 @@ artefact_signing      = { bundle_not_after = "2027-10-31T00:00:00Z" }
+ # artefact_trust_bundle_file = "infrastructure/trust/dev.json"
+ certificate_authority = { location = "us-east4", organization = "Algorik" }
+ 
+-execution_nodes_enabled = false
++execution_nodes_enabled = true
+ 
+ 
+ # --- Where the node's boot image is baked ------------------------------------
