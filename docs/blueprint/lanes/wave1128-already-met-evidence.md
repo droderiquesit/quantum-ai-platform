@@ -17,22 +17,26 @@ restore with `cmp`.
 
 ## Summary
 
-Six of the twelve hold on a deployed path; six do not. No production code
+After the 2026-11-29 regrade by two independent readers, none of the twelve is
+recorded MET on this branch yet: three (CAPITAL-1100, OBS-9074, OBS-9159)
+wait on a deployment or attestation, and three (CICD-9101, RES-8026,
+AMBIENT-3106) are being reworked below. The verdict column is updated as
+each rework lands. No production code
 changed on this branch, and no register row was edited.
 
 | Row | Verdict | Why, in one line |
 |---|---|---|
 | R12-AGENCY-1025 | NOT MET | the deep brain door refuses an unauthorised draft at preflight without writing a `ToolAudit` |
-| R12-AMBIENT-3106 | MET | ADR 0712 (Accepted) names the acquisition rank; the deep brain's sweep launches in that order; 4 of 4 mutations fired |
+| R12-AMBIENT-3106 | REWORK | ADR 0712 (Accepted) names the acquisition rank; the deep brain's sweep launches in that order; 4 of 4 mutations fired |
 | R12-ASSET-4067 | NOT MET | vacuous: the default cycle holds no position and the committed universe has no illiquid mark |
-| R12-CAPITAL-1100 | MET (ruling) | ADR 0127's two-module brain shares `qip_contracts`' convention; both halves reached; 5 of 5 valid mutations fired |
-| R12-CICD-9101 | MET | PR run 46174569907 shows all four fuzz tests in job `test`; 4 of 4 crash mutations fired |
+| R12-CAPITAL-1100 | NOT MET (readers) | code and mutations hold, but the cell half waits on a deployed execution node; two readers refuted MET |
+| R12-CICD-9101 | REWORK | PR run 46174569907 shows all four fuzz tests in job `test`; 4 of 4 crash mutations fired |
 | R12-COVERAGE-5104 | NOT MET | the committed universe never holds an event contract; ADR 0658 is Proposed and half built |
 | R12-COVERAGE-7186 | NOT MET | the composite runs only through `qip-cli`; constituent AGENCY-1025 not met |
 | R12-EXPAND-6050 | NOT MET | vacuous: the campaign waits on paper fills the default cycle never makes |
-| R12-OBS-9074 | MET (ruling) | image attestation signs the compiled runbook set; digest refusal and action refusal proven; 5 of 6 fired, 1 equivalent mutant |
-| R12-OBS-9159 | MET | five recording sites on the node's pass, each deletion fires the "unmeasured" assertion |
-| R12-RES-8026 | MET | `Cell::new` refuses a dependency with no envelope row; 4 of 4 mutations fired |
+| R12-OBS-9074 | NOT MET (readers) | the signature is an image attestation that has never been made: nothing is deployed; two readers refuted MET |
+| R12-OBS-9159 | NOT MET (readers) | the series are recorded only by an execution node no environment enables; two readers refuted MET |
+| R12-RES-8026 | REWORK | `Cell::new` refuses a dependency with no envelope row; 4 of 4 mutations fired |
 | R12-RES-9087 | NOT MET | the owner's closure waits on a deployed deep brain journalling an incident |
 
 "MET (ruling)" means the row meets its requirement only as an owner ruling
@@ -217,7 +221,15 @@ something this lane may invent.
 **Tests.** None run for this row: it is not met, and the task says to move
 on rather than prove a vacuous path.
 
-## R12-CAPITAL-1100 — MET (under ADR 0127 and the 2026-10-31 ruling)
+## R12-CAPITAL-1100 — NOT MET (refuted by two readers; waits on a deployed node)
+
+**Regrade, 2026-11-29.** The orchestrator's two independent readers refuted
+the MET verdict below. Their reason: the row's cell half is reached only
+through `qip-edge-node` under the execution-node template, and no committed
+environment enables a node (`execution_nodes_enabled = false` in dev, `{}`
+elsewhere), so the path waits on a deployed node. The orchestrator directed
+that nothing be built for it on this branch. The evidence below is kept as
+written; it shows the code and its tests, not a deployed path.
 
 **Requirement.** "The Settlement Brain is a first-class autonomous domain with
 explicit contracts." Check (inspection): "A crate owns the Settlement Brain
@@ -482,7 +494,15 @@ existing tests would then need re-running against that path.
 
 **Tests.** None run: the row is not met.
 
-## R12-OBS-9074 — MET (under the 2026-10-31 ruling; ADR 0683 is Proposed)
+## R12-OBS-9074 — NOT MET (refuted by two readers; waits on an attestation)
+
+**Regrade, 2026-11-29.** The orchestrator's two independent readers refuted
+the MET verdict below. Their reason: the ruling makes the Binary
+Authorization attestation on the deep brain's image the runbook set's
+signature, and no image has been attested or deployed (decision 39), so the
+signature the row rests on does not yet exist. The orchestrator directed that
+nothing be built for it on this branch. The evidence below is kept as
+written.
 
 **Requirement.** "SRE agent auto-remediation is limited to signed runbooks and
 approved actions." Check (inspection): "The boundary is enforced by
@@ -549,7 +569,14 @@ refusal message holds runs of spaces ("a runbook              was added") where
 a line continuation lost its backslash; it changes no behaviour and is not
 fixed here.
 
-## R12-OBS-9159 — MET (on qip-edge-node's committed simulated-feed path)
+## R12-OBS-9159 — NOT MET (refuted by two readers; waits on a deployed node)
+
+**Regrade, 2026-11-29.** The orchestrator's two independent readers refuted
+the MET verdict below. Their reason: the five series are recorded only on
+`qip-edge-node`'s pass under the execution-node template, and no committed
+environment enables a node, so no deployed process measures any objective.
+The orchestrator directed that nothing be built for it on this branch. The
+evidence below is kept as written.
 
 **Requirement.** "Reflex has SLOs covering: market-event-to-decision
 p99/p99.9, venue round-trip, stale-book age, local risk-gate latency, dropped
