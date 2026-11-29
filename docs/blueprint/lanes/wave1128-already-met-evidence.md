@@ -17,17 +17,17 @@ restore with `cmp`.
 
 ## Summary
 
-After the 2026-11-29 regrade by two independent readers, none of the twelve is
-recorded MET on this branch yet: three (CAPITAL-1100, OBS-9074, OBS-9159)
-wait on a deployment or attestation, and three (CICD-9101, RES-8026,
-AMBIENT-3106) are being reworked below. The verdict column is updated as
-each rework lands. No production code
+After the 2026-11-29 regrade by two independent readers and the rework that
+followed, three rows are recorded MET on this branch (CICD-9101, RES-8026,
+AMBIENT-3106, each reworked with new tests) and nine are not: three
+(CAPITAL-1100, OBS-9074, OBS-9159) wait on a deployment or attestation, and
+six were not met from the first reading. No production code
 changed on this branch, and no register row was edited.
 
 | Row | Verdict | Why, in one line |
 |---|---|---|
 | R12-AGENCY-1025 | NOT MET | the deep brain door refuses an unauthorised draft at preflight without writing a `ToolAudit` |
-| R12-AMBIENT-3106 | REWORK | ADR 0712 (Accepted) names the acquisition rank; the deep brain's sweep launches in that order; 4 of 4 mutations fired |
+| R12-AMBIENT-3106 | MET (reworked) | deferred deadline and severity pinned; on committed configuration the research pass launches above the floor in rank order |
 | R12-ASSET-4067 | NOT MET | vacuous: the default cycle holds no position and the committed universe has no illiquid mark |
 | R12-CAPITAL-1100 | NOT MET (readers) | code and mutations hold, but the cell half waits on a deployed execution node; two readers refuted MET |
 | R12-CICD-9101 | MET (reworked) | PR run 46174569907 shows the four fuzz tests; `fuzz_gate.rs` now fails if one is ignored, renamed or its crate dropped from CI |
@@ -121,7 +121,78 @@ test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fin
 
 Every restore printed `cmp` success.
 
-## R12-AMBIENT-3106 — MET (under ADR 0712 and the 2026-10-31 ruling)
+## R12-AMBIENT-3106 — MET after rework (under ADR 0712 and the 2026-10-31 ruling)
+
+**Rework, 2026-11-29.** Two readers refuted the first verdict on three
+points. Each now has a test through the production path; only test code
+changed.
+
+- **(a) the deadline from the pending map.** The earlier admit test handed
+  `admit` a deadline of its own. New
+  `qip-deepbrain/tests/research.rs::a_gap_the_router_deferred_is_queued_at_the_urgency_of_its_own_deadline_when_a_later_sweep_activates_it`
+  runs two `ResearchLoop::sweep`s an hour and a second apart with one
+  attention unit an hour: the first defers every gap but one, the second
+  drains exactly one held gap, and the desk must queue it at
+  `urgency_bp(t2, its own signal's expiry, ttl)`, which the premises show is
+  above the floor and above the urgency the signal stated.
+- **(b) severity as the uncertainty factor.** New lib test
+  `research::tests::a_gaps_severity_is_the_uncertainty_its_information_request_is_ranked_on`:
+  two gaps differing only in severity (0.4, 0.8) are priced through `admit`
+  at `uncertainty_reduction_bp` 4000 and 8000, the other three factors equal,
+  and the more uncertain ranks higher.
+- **(c) committed configuration.** New
+  `qip-deepbrain/tests/curiosity_rank_committed.rs::on_committed_configuration_every_launched_request_clears_the_floor_and_launches_in_rank_order`
+  assembles the research pass the way `main.rs` does: the committed
+  `data/datasets/universe.json`, `reference::node_assembly`'s synthetic arm
+  at the committed 300 s cycle interval, `PlatformConfig`, `EvolutionConfig`,
+  `ResearchConfig` and `DeepBrainConfig` at their defaults, and the discovery
+  desk `main.rs` always attaches (eligible jurisdictions `{"US"}`, no source
+  candidates, since no environment sets `QIP_DEEPBRAIN_SOURCE_CANDIDATES_PATH`).
+  It runs `node::run_with` for 40 cycles; only the wall-clock wait is cut to
+  1 ms. Every launch (`ResearchRound::scouted`, with its rank at launch) must
+  clear `MIN_VIABLE_BP`, and each sweep's launches must run highest rank
+  first, ties by id. The premise holds: sweeps launch several requests of
+  different rank. **This clause did not need decision 9**: the research pass
+  prices and launches on committed configuration without the default cycle
+  acting. A probe measured 40 sweeps launching 50 requests (admissions:
+  38 queued, 56 blocked, 156 duplicate), with launch ranks from 1200 to
+  6247 bp. One retained request reads 960 bp: that is its value *after*
+  purchase, because `InfoRequest::record_acquisition` shrinks the remaining
+  uncertainty by the cost paid; it launched above the floor. The acquisition
+  budget never ran short in that run (0 outranked), so on committed
+  configuration the rank decides launch order, not which requests are bought.
+- **The floor's boundary.** The first committed run showed that a floor of
+  1 bp in `cheapest_viable` passes every existing test, because each test of
+  the floor offered a gap worth exactly zero. New lib test
+  `research::tests::a_gap_worth_less_than_the_viability_floor_but_more_than_nothing_prices_no_request`
+  offers a gap worth 950 bp (positive, under 1000) and requires that no
+  request is priced or halted for it, and the same gap at 1425 bp is priced.
+
+```
+cargo +1.94.1 test -p qip-deepbrain --no-fail-fast        # 33 result lines, 500 passed, 0 failed
+cargo +1.94.1 test -p qip-deepbrain --no-fail-fast --test research a_gap_the_router_deferred
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 46 filtered out; finished in 0.01s
+cargo +1.94.1 test -p qip-deepbrain --no-fail-fast --lib a_gaps_severity_is_the_uncertainty
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 266 filtered out; finished in 0.00s
+cargo +1.94.1 test -p qip-deepbrain --no-fail-fast --lib a_gap_worth_less_than_the_viability_floor
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 267 filtered out; finished in 0.00s
+cargo +1.94.1 test -p qip-deepbrain --no-fail-fast --test curiosity_rank_committed
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.11s
+cargo +1.94.1 clippy -p qip-deepbrain --all-targets -- -D warnings   # exit 0
+cargo +1.94.1 fmt --all --check                                     # no diff
+```
+
+Mutations (all in `qip-deepbrain/src/research.rs`; each restored, `cmp` success):
+
+| # | Change | Result |
+|---|---|---|
+| a | `Disposition::Activated` call to `admit`: pass `now.saturating_add(self.config.signal_ttl)` in place of the pending deadline | **fired**: `tests/research.rs:3308:5` (no queued gap carries the drained gap's own urgency); `0 passed; 1 failed` |
+| b | `admit`: `let severity = 5_000u32;` | **fired**: `src/research.rs:6543:9` (the uncertainty factor is not each gap's severity) |
+| c1 | `launch_ranked`: `.rev()` on the `rank_acquisitions` order | **fired**: `tests/curiosity_rank_committed.rs:153:13` (launched against the rank) |
+| c2 | `cheapest_viable`: `>= 1` in place of `>= MIN_VIABLE_BP` | **survived** the committed test (all committed candidates clear 1000 bp) and the whole `research` binary (`47 passed`): the boundary was untested. After the floor test was added it **fired**: `src/research.rs:6636:9`, `left: ([], 1)`, `right: ([], 0)` |
+| c3 | `cheapest_viable`: `>= 0` | fails `tests/research.rs:267:5` and lib `a_gap_with_a_zero_factor_launches_nothing_at_any_cost` (`:6861:9`); the committed test stays green, for the reason in c2 |
+
+The original evidence follows.
 
 **Requirement.** "The Curiosity Engine ranks research by economic
 significance x uncertainty reduction x urgency x acquisition cost." Check:

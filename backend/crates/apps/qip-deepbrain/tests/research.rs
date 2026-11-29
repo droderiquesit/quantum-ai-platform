@@ -3290,7 +3290,10 @@ fn a_gap_the_router_deferred_is_queued_at_the_urgency_of_its_own_deadline_when_a
         .expect("the drained signal was raised in the first sweep");
     let own = urgency_bp(t2, signal.expiry(), ttl);
     let fresh = urgency_bp(t2, t2.saturating_add(ttl), ttl);
-    assert_eq!(fresh, URGENCY_FLOOR_BP, "premise: a fresh deadline is the floor");
+    assert_eq!(
+        fresh, URGENCY_FLOOR_BP,
+        "premise: a fresh deadline is the floor"
+    );
     assert!(
         own > fresh.max(signal.urgency_bp()),
         "premise: the gap's own deadline ranks it above the floor and above what it stated \
