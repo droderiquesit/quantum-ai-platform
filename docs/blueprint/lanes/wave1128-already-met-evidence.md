@@ -789,7 +789,77 @@ execution-node template, because no committed environment enables a node,
 will grade this NOT MET; the same reading applies to the cell half of
 R12-CAPITAL-1100 above.
 
-## R12-RES-8026 — MET after rework (the owner's patch is applied)
+## R12-RES-8026 — second rework, 2026-11-29 (readers' three points)
+
+The readers refuted the first rework on three points. Each is now built in
+`qip-edge` (production code: `src/degradation.rs`, `src/cell.rs`) and held by
+a test in `qip-edge/tests/degradation_envelope.rs`.
+
+1. **Payload slots had no rows.** The cell reads ten policy slots that narrow
+   no capability. `DegradationEnvelope` now holds a `SlotRow` for each: its
+   bound is the slot's own `PolicyItem::time_to_live`; its `SlotReading` is
+   what the accessor that reads it does, taken from that accessor
+   (`FreshOnly`: `cycle_whitelist`, `compiled_plan`, stale or absent reads
+   as none; `FreshOrNamesNothing`: `opportunity_definitions`, unproduced
+   narrows nothing, stale names nothing; `AsServed`: `inventory_targets`,
+   `dispositions`, `acceptable_builds`, `adversary_profiles`,
+   `capital_grants`, `trained_models` and `feasibility_constraints`, read
+   whatever their age, absent as none). Their stale and absent multipliers are
+   read off the contract's sizing, which compounds only capability-bearing
+   slots (`PolicyPayload::narrowing`), so each is 1. The consequence lives in
+   the consumer, as `PolicyItem::capability` already states. No multiplier
+   was invented. `regime_state` and `risk_envelope` have no row because no
+   cell reads them. Tests:
+   `every_policy_slot_the_cell_reads_has_a_row_stating_its_time_to_live_reading_and_multipliers`
+   measures the multipliers against a real payload whose operating slots are
+   all stale; and
+   `each_slot_rows_stated_reading_is_what_the_cells_accessor_does_as_the_slot_ages_or_goes_absent`
+   drives five accessors fresh, stale and absent on an applied payload, and
+   requires each to do what its row says. The other five `AsServed` slots
+   (acceptable builds, adversary profiles, capital grants, trained models,
+   feasibility constraints) are stated from their accessors' code and docs
+   but are not driven by a test; their payload types take more to build, and
+   that is not done here.
+2. **Custody's bound had no duration.** On the node's committed configuration
+   (`pass::arm_custody_watch`) the row is now
+   `FreshnessBound::StatementPeriods { stale_after, unavailable_after }`,
+   `STALE_AFTER_PERIODS` and `UNAVAILABLE_AFTER_PERIODS` times the watch's
+   period, and `new` refuses an `unavailable_after` no later than
+   `stale_after`. A cell handed readings without a watch keeps
+   `StatementReading`. Test
+   `a_cell_keeping_the_custody_watch_states_custodys_bound_in_the_periods_it_ages_by`
+   pins two and four periods as ADR 0242 states them, and checks that the
+   cell's own `narrowing` turns fresh to stale and stale to unavailable at
+   exactly those instants. The node test now expects the periods bound.
+3. **The missing-row refusal was vacuous.** Slot dependencies now come from
+   `qip_edge::cell::PAYLOAD_READS`, and slot rows from a separate table
+   (`slot_reading`), so a slot entering the list with no stated reading stops
+   `Cell::new`:
+   `Error: Invalid("the cell reads the policy slot regime_state and its degradation table has no row for it; state what the cell does with it as it ages or goes absent before reading it")`.
+   `the_slots_the_envelope_requires_are_exactly_the_slots_the_cells_source_reads`
+   scans `qip-edge/src` production code for every slot named as
+   `payload().<slot>`, `payload.<slot>` or `PolicyItem::<Slot>`, and requires
+   the set to equal `PAYLOAD_READS`. A new read left off the list therefore
+   fails there, and a new read put on the list without a row fails at
+   `Cell::new`. The limit: a slot read through a renamed binding (`let p =
+   policy.payload(); p.regime_state`) escapes the scan.
+
+Mutations (`qip-edge --test degradation_envelope`; each restored, `cmp` success):
+
+| # | Change | Result |
+|---|---|---|
+| 1 | `slot_multiplier` returns 0.5 for a slot with no capability | **fired** `degradation_envelope.rs:524:9`; `12 passed; 1 failed` |
+| 2 | the whitelist row given the compiled plan's time to live | **fired** `:518:9` |
+| 3 | `slot_rows` drops dispositions | **fired**: `Cell::new` refuses; 8 tests fail (`:351:5`, `:549:10`, `:741:5`, …) |
+| 4 | `slot_reading`: the whitelist stated `AsServed` | **fired** `:600:9` (stale whitelist not read as its row states) |
+| 5 | `Cell::cycle_whitelist` skips its freshness check | **fired** `:600:9` |
+| 6 | `STALE_AFTER_PERIODS = 3` | **fired** `:642:5` |
+| 7 | `UNAVAILABLE_AFTER_PERIODS = 5` | **fired** `:642:5` |
+| 8 | `rows_for` multiplies a period one second longer than the watch's | **fired** `:642:5` |
+| 9 | add `let _ = policy.payload().regime_state.value();` to `Cell::compiled_plan` (a read without a row) | **fired** `:735:5` (scan: source reads and `PAYLOAD_READS` disagree) |
+| 10 | add `PolicyItem::RegimeState` to `PAYLOAD_READS` (the read declared, no row) | **fired**: `Cell::new` refuses with the error quoted above; 8 tests fail |
+
+## R12-RES-8026 — first rework (superseded by the section above)
 
 **Rework, 2026-11-29.** Two readers refuted the first verdict on five
 points; each is answered by a test, and each test is mutation-verified. Only

@@ -67,9 +67,21 @@ fn the_cell_a_node_assembles_carries_an_envelope_row_for_every_input_it_reads() 
         declared,
         "the assembled cell's table and its own dependencies disagree"
     );
+    let period = Duration::from_millis(
+        i64::try_from(qip_edge_node::outbox::PASS_INTERVAL.as_millis()).expect("fits"),
+    );
     for (capability, bound) in [
         (Capability::Ledger, FreshnessBound::SpoolReading),
-        (Capability::Custody, FreshnessBound::StatementReading),
+        // The node arms the custody watch at the pass interval, so custody
+        // ages in statement periods: stale past two, unavailable past four
+        // (ADR 0242), not "someone else's reading".
+        (
+            Capability::Custody,
+            FreshnessBound::StatementPeriods {
+                stale_after: period * 2,
+                unavailable_after: period * 4,
+            },
+        ),
         (
             Capability::VenueSession,
             FreshnessBound::Quarantine(HealthPolicy::default().quarantine_for),

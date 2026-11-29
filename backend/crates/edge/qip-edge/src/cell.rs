@@ -106,6 +106,31 @@ pub enum Saga {
     },
 }
 
+/// The policy payload slots this cell reads beside the three that narrow a
+/// capability (`belief_priors`, `episodic_digest`, `causal_digest`, read
+/// through `PolicyPayload::narrowing`), each through the accessor that states
+/// what it does with the slot as it ages (R12-RES-8026).
+///
+/// `DegradationEnvelope::for_cell` requires a row for every slot named here,
+/// so a slot added to this list with no stated reading stops `Cell::new`;
+/// `tests/degradation_envelope.rs` scans this crate's source for every slot
+/// it names, so a slot read and left off this list fails there. Together the
+/// two mean a new read cannot reach a pass without an envelope.
+/// `regime_state` and `risk_envelope` are absent because nothing in this
+/// crate reads them.
+pub const PAYLOAD_READS: [qip_contracts::policy::PolicyItem; 10] = [
+    qip_contracts::policy::PolicyItem::TrainedModels,
+    qip_contracts::policy::PolicyItem::CompiledPlan,
+    qip_contracts::policy::PolicyItem::CapitalGrants,
+    qip_contracts::policy::PolicyItem::CycleWhitelist,
+    qip_contracts::policy::PolicyItem::InventoryTargets,
+    qip_contracts::policy::PolicyItem::FeasibilityConstraints,
+    qip_contracts::policy::PolicyItem::AdversaryProfiles,
+    qip_contracts::policy::PolicyItem::Dispositions,
+    qip_contracts::policy::PolicyItem::OpportunityDefinitions,
+    qip_contracts::policy::PolicyItem::AcceptableBuilds,
+];
+
 /// The gate a cell refuses under when the gateway it was handed is not a
 /// simulated venue.
 ///

@@ -69,6 +69,18 @@ pub enum FreshnessBound {
     /// statement periods and hands the cell the reading (ADR 0242); the cell
     /// reads no clock for [`Capability::Custody`].
     StatementReading,
+    /// The cell keeps the custody watch itself (ADR 0242,
+    /// `CellConfig::with_custody_watch`) and ages custody against the newest
+    /// statement: stale past `stale_after`, unavailable past
+    /// `unavailable_after` — [`crate::custody::STALE_AFTER_PERIODS`] and
+    /// [`crate::custody::UNAVAILABLE_AFTER_PERIODS`] statement periods, read
+    /// by `CustodyWatch::freshness`. Stated here because this is the bound
+    /// the node's committed configuration runs under (`pass::arm_custody_watch`),
+    /// and until 2026-11-29 the row said only that someone else judged it.
+    StatementPeriods {
+        stale_after: Duration,
+        unavailable_after: Duration,
+    },
     /// Derived from the policy-fed rows, so it ages as they do; the duration
     /// is the shortest of their times to live, the instant the first of them
     /// can go stale and the fabric row with it.
@@ -84,6 +96,7 @@ impl FreshnessBound {
             | Self::Quarantine(bound)
             | Self::PerBook(bound)
             | Self::DerivedFromPayload(bound) => Some(*bound),
+            Self::StatementPeriods { stale_after, .. } => Some(*stale_after),
             Self::SpoolReading | Self::StatementReading => None,
         }
     }
@@ -100,10 +113,42 @@ pub struct EnvelopeRow {
     pub unavailable: Decimal,
 }
 
+/// What the cell does with a policy payload slot as it ages or goes absent,
+/// stated from the accessor that reads it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SlotReading {
+    /// Read only while fresh; stale or absent reads as none, and the slot's
+    /// consumer does nothing on it (`Cell::cycle_whitelist`,
+    /// `Cell::compiled_plan`).
+    FreshOnly,
+    /// Unproduced narrows nothing; produced and stale names nothing, so it
+    /// cannot widen (`Cell::opportunity_manifest`).
+    FreshOrNamesNothing,
+    /// Read as the centre last served it, whatever its freshness, because a
+    /// stale value is still the last thing the centre signed and refusing
+    /// outside it is the safe direction; absent reads as none.
+    AsServed,
+}
+
+/// One payload slot's envelope: its time to live, what the cell does with it
+/// past that, and what its stale and absent readings do to the size of a
+/// pass.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SlotRow {
+    /// The slot's own time to live (`PolicyItem::time_to_live`).
+    pub bound: Duration,
+    pub reading: SlotReading,
+    /// The pass's sizing multiplier while this slot alone reads stale.
+    pub stale: Decimal,
+    /// The pass's sizing multiplier while this slot alone is absent.
+    pub unavailable: Decimal,
+}
+
 /// Every input a cell reads, with its envelope; validated at construction.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DegradationEnvelope {
     rows: BTreeMap<Capability, EnvelopeRow>,
+    slots: BTreeMap<PolicyItem, SlotRow>,
 }
 
 impl DegradationEnvelope {
@@ -206,10 +251,22 @@ impl DegradationEnvelope {
             );
         }
         if config.custody_statements {
-            rows.insert(
-                Capability::Custody,
-                dependency(Capability::Custody, FreshnessBound::StatementReading),
-            );
+            let bound = match config.custody_statement_period {
+                Some(period) => FreshnessBound::StatementPeriods {
+                    stale_after: Duration::from_nanos(
+                        period
+                            .as_nanos()
+                            .saturating_mul(crate::custody::STALE_AFTER_PERIODS),
+                    ),
+                    unavailable_after: Duration::from_nanos(
+                        period
+                            .as_nanos()
+                            .saturating_mul(crate::custody::UNAVAILABLE_AFTER_PERIODS),
+                    ),
+                },
+                None => FreshnessBound::StatementReading,
+            };
+            rows.insert(Capability::Custody, dependency(Capability::Custody, bound));
         }
         if let Some(policy) = config.venue_health {
             rows.insert(
@@ -226,7 +283,111 @@ impl DegradationEnvelope {
     /// The envelope of a cell assembled from `config`, or the reason it has
     /// none.
     pub fn for_cell(config: &CellConfig) -> Result<Self> {
-        Self::new(&Self::dependencies_of(config), Self::rows_for(config))
+        Self::new(&Self::dependencies_of(config), Self::rows_for(config))?
+            .with_slots(&Self::slot_dependencies(), Self::slot_rows())
+    }
+
+    /// The payload slots a cell reads beside the three capability-bearing
+    /// ones: [`crate::cell::PAYLOAD_READS`], the list the cell's accessors are
+    /// held to by `tests/degradation_envelope.rs`, which scans the cell's
+    /// source for every slot it names. Kept apart from [`Self::slot_rows`] on
+    /// purpose: a slot the cell starts reading enters this list, and if no
+    /// row states what the cell does with it [`Self::with_slots`] refuses the
+    /// cell by the slot's name.
+    pub fn slot_dependencies() -> BTreeSet<PolicyItem> {
+        crate::cell::PAYLOAD_READS.into_iter().collect()
+    }
+
+    /// A row for every slot whose reading this crate states, before
+    /// validation. A slot with no stated reading has no row, so a cell that
+    /// starts reading it is refused rather than given a default.
+    pub fn slot_rows() -> BTreeMap<PolicyItem, SlotRow> {
+        PolicyItem::all()
+            .into_iter()
+            .filter_map(|item| {
+                slot_reading(item).map(|reading| {
+                    (
+                        item,
+                        SlotRow {
+                            bound: item.time_to_live(),
+                            reading,
+                            stale: slot_multiplier(item, Freshness::Stale),
+                            unavailable: slot_multiplier(item, Freshness::Unavailable),
+                        },
+                    )
+                })
+            })
+            .collect()
+    }
+
+    /// Validate the payload-slot half of the table against the slots a cell
+    /// reads: every read slot has exactly one row, no row is for a slot the
+    /// cell does not read, no row is for a capability-bearing slot (those are
+    /// capability rows), and every bound is positive. Refused, never repaired,
+    /// for the reasons [`Self::new`] gives.
+    pub fn with_slots(
+        mut self,
+        required: &BTreeSet<PolicyItem>,
+        slots: BTreeMap<PolicyItem, SlotRow>,
+    ) -> Result<Self> {
+        for item in required {
+            if !slots.contains_key(item) {
+                return Err(Error::invalid(format!(
+                    "the cell reads the policy slot {} and its degradation table has no row for \
+                     it; state what the cell does with it as it ages or goes absent before \
+                     reading it",
+                    item.as_str()
+                )));
+            }
+        }
+        for (item, row) in &slots {
+            if !required.contains(item) {
+                return Err(Error::invalid(format!(
+                    "the degradation table has a row for the policy slot {}, which this cell \
+                     does not read; remove it or read the slot",
+                    item.as_str()
+                )));
+            }
+            if item.capability().is_some() {
+                return Err(Error::invalid(format!(
+                    "the policy slot {} narrows a capability and is stated as that capability's \
+                     row, not as a slot row",
+                    item.as_str()
+                )));
+            }
+            if row.bound <= Duration::ZERO {
+                return Err(Error::invalid(format!(
+                    "the policy slot {} has a time to live of {} ms, under which it is never \
+                     fresh; state a positive bound",
+                    item.as_str(),
+                    row.bound.as_millis()
+                )));
+            }
+            if row.stale > Decimal::ONE
+                || row.unavailable.is_negative()
+                || row.unavailable > row.stale
+            {
+                return Err(Error::invalid(format!(
+                    "the policy slot {} sizes a stale reading at {} and an absent one at {}; \
+                     state 0 <= unavailable <= stale <= 1",
+                    item.as_str(),
+                    row.stale,
+                    row.unavailable
+                )));
+            }
+        }
+        self.slots = slots;
+        Ok(self)
+    }
+
+    /// The row for one payload slot, if the cell reads it.
+    pub fn slot(&self, item: PolicyItem) -> Option<&SlotRow> {
+        self.slots.get(&item)
+    }
+
+    /// Every payload-slot row, in [`PolicyItem`] order.
+    pub fn slots(&self) -> &BTreeMap<PolicyItem, SlotRow> {
+        &self.slots
     }
 
     /// Validate a table against the inputs a cell depends on.
@@ -288,6 +449,20 @@ impl DegradationEnvelope {
                     duration.as_millis()
                 )));
             }
+            if let FreshnessBound::StatementPeriods {
+                stale_after,
+                unavailable_after,
+            } = row.bound
+                && unavailable_after <= stale_after
+            {
+                return Err(Error::invalid(format!(
+                    "the degradation row for {} reads custody unavailable at {} ms, no later \
+                     than it reads stale at {} ms; a lost reading must follow a stale one",
+                    capability.as_str(),
+                    unavailable_after.as_millis(),
+                    stale_after.as_millis()
+                )));
+            }
             if row.stale > Decimal::ONE
                 || row.unavailable.is_negative()
                 || row.unavailable > row.stale
@@ -302,7 +477,10 @@ impl DegradationEnvelope {
                 )));
             }
         }
-        Ok(Self { rows })
+        Ok(Self {
+            rows,
+            slots: BTreeMap::new(),
+        })
     }
 
     /// The row for one input, if the cell depends on it.
@@ -333,6 +511,42 @@ impl DegradationEnvelope {
             Some(Freshness::Unavailable) => row.unavailable,
         }
     }
+}
+
+/// What the cell does with `item` as it ages or goes absent, from the
+/// accessor that reads it; `None` for a slot no accessor of this crate states
+/// a reading for — `RegimeState` and `RiskEnvelope`, which no cell reads —
+/// and for the three capability-bearing slots, which are capability rows.
+const fn slot_reading(item: PolicyItem) -> Option<SlotReading> {
+    match item {
+        PolicyItem::CycleWhitelist | PolicyItem::CompiledPlan => Some(SlotReading::FreshOnly),
+        PolicyItem::OpportunityDefinitions => Some(SlotReading::FreshOrNamesNothing),
+        PolicyItem::InventoryTargets
+        | PolicyItem::Dispositions
+        | PolicyItem::AcceptableBuilds
+        | PolicyItem::AdversaryProfiles
+        | PolicyItem::CapitalGrants
+        | PolicyItem::TrainedModels
+        | PolicyItem::FeasibilityConstraints => Some(SlotReading::AsServed),
+        PolicyItem::RegimeState
+        | PolicyItem::RiskEnvelope
+        | PolicyItem::BeliefPriors
+        | PolicyItem::EpisodicDigest
+        | PolicyItem::CausalDigest => None,
+    }
+}
+
+/// What a slot's reading alone does to the pass's size: the contract's own
+/// sizing with the slot's capability, if it has one, narrowed — the mapping
+/// `PolicyPayload::narrowing` applies. A slot with no capability narrows no
+/// capability, so the pass's size is untouched by it and its consequence is
+/// its consumer's ([`SlotReading`]), as `PolicyItem::capability` states.
+fn slot_multiplier(item: PolicyItem, freshness: Freshness) -> Decimal {
+    let mut state = DegradationState::fully_available();
+    if let Some(capability) = item.capability() {
+        state.observe(capability, freshness);
+    }
+    state.sizing_multiplier()
 }
 
 /// A cognitive row's multiplier, read from the contract's own sizing with

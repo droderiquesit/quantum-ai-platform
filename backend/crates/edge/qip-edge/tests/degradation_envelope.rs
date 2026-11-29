@@ -377,3 +377,412 @@ fn the_multiplier_an_unobserved_row_applies_is_one_and_an_undeclared_one_is_zero
     );
     Ok(())
 }
+
+// --- payload slots: the inputs a cell reads that narrow no capability --------
+
+const POLICY_KEY: &[u8] = b"a-degradation-envelope-test-policy-key";
+
+/// A payload whose three capability-bearing slots were produced at `fresh`
+/// and whose five easily built operating slots — the whitelist, the plan,
+/// the inventory targets, the opportunity manifest, the dispositions — were
+/// produced at `operating`, or are unproduced when `operating` is `None`.
+fn payload(
+    fresh: qip_core::Timestamp,
+    operating: Option<qip_core::Timestamp>,
+) -> qip_contracts::policy::PolicyPayload {
+    use qip_contracts::policy::{
+        BeliefPriors, CausalDigest, CycleWhitelist, Dispositions, EpisodicDigest, InventoryTargets,
+        OpportunityManifest, PlanDigest, PolicyPayload, Slot,
+    };
+    use std::collections::BTreeMap;
+    let mut payload = PolicyPayload::unproduced(1, "london-1", fresh);
+    payload.belief_priors = Slot::produced(
+        BeliefPriors {
+            priors: BTreeMap::new(),
+        },
+        fresh,
+    );
+    payload.causal_digest = Slot::produced(
+        CausalDigest {
+            active_edges: Vec::new(),
+        },
+        fresh,
+    );
+    payload.episodic_digest = Slot::produced(
+        EpisodicDigest {
+            digest: "d".to_string(),
+            episodes: 0,
+        },
+        fresh,
+    );
+    if let Some(at) = operating {
+        payload.cycle_whitelist = Slot::produced(
+            CycleWhitelist {
+                cycles: BTreeMap::new(),
+                conversions: Vec::new(),
+                start_sizes: BTreeMap::new(),
+                market_reference: Vec::new(),
+            },
+            at,
+        );
+        payload.compiled_plan = Slot::produced(
+            PlanDigest {
+                digest: "plan".to_string(),
+                strategies: 0,
+            },
+            at,
+        );
+        payload.inventory_targets = Slot::produced(
+            InventoryTargets {
+                targets: BTreeMap::new(),
+                reference_prices: BTreeMap::new(),
+            },
+            at,
+        );
+        payload.opportunity_definitions = Slot::produced(
+            OpportunityManifest {
+                opportunities: BTreeMap::new(),
+            },
+            at,
+        );
+        payload.dispositions = Slot::produced(Dispositions::default(), at);
+    }
+    payload
+}
+
+fn applied(payload: qip_contracts::policy::PolicyPayload, at: qip_core::Timestamp) -> Cell {
+    let mut cell = Cell::new(full_config(), features()).expect("the cell assembles");
+    let verified = qip_edge::policy::VerifiedPolicy::verify(
+        payload.signed(POLICY_KEY).expect("signs"),
+        POLICY_KEY,
+        "london-1",
+        at,
+    )
+    .expect("verifies");
+    cell.apply_policy(verified, at).expect("applies");
+    cell
+}
+
+/// R12-RES-8026: every policy payload slot the cell reads, beside the three
+/// that narrow a capability, has a row stating its time to live, what the
+/// cell does with it as it ages, and what its stale and absent readings do to
+/// a pass's size. The multipliers are read off the contract's own narrowing
+/// rather than restated: a payload whose operating slots are all stale, or
+/// all absent, narrows the pass exactly as much as one holding none of them,
+/// so each row's multipliers must be one. Premise: the cell reads slots that
+/// narrow no capability, and every slot that narrows one is left to the
+/// capability table. Until 2026-11-29 these slots had no rows at all.
+///
+/// Mutations: return one half from `slot_multiplier` for a slot with no
+/// capability; give the whitelist the plan's time to live; drop a slot from
+/// `slot_rows`; each fails here (the last at `Cell::new`).
+#[test]
+fn every_policy_slot_the_cell_reads_has_a_row_stating_its_time_to_live_reading_and_multipliers()
+-> Result<()> {
+    use qip_contracts::policy::PolicyItem;
+    let read = DegradationEnvelope::slot_dependencies();
+    assert!(!read.is_empty(), "premise: the cell reads operating slots");
+    assert!(
+        read.iter().all(|item| item.capability().is_none()),
+        "premise: no capability-bearing slot is a slot row: {read:?}"
+    );
+    let cell = Cell::new(full_config(), features())?;
+    let envelope = cell.degradation_envelope();
+    assert_eq!(
+        envelope.slots().keys().copied().collect::<BTreeSet<_>>(),
+        read,
+        "the assembled cell's slot rows and the slots it reads disagree"
+    );
+    let now = qip_core::Timestamp::from_secs(1_800_000_000);
+    let long_ago = now.saturating_sub(Duration::from_days(3));
+    let baseline = payload(now, None).narrowing(now).sizing_multiplier();
+    let stale = payload(now, Some(long_ago));
+    assert!(
+        [
+            PolicyItem::CycleWhitelist,
+            PolicyItem::CompiledPlan,
+            PolicyItem::InventoryTargets,
+            PolicyItem::OpportunityDefinitions,
+            PolicyItem::Dispositions,
+        ]
+        .iter()
+        .all(|item| stale.freshness(*item, now) == Freshness::Stale),
+        "premise: the operating slots read stale"
+    );
+    let measured = stale.narrowing(now).sizing_multiplier();
+    assert_eq!(
+        measured, baseline,
+        "a stale operating slot moved the contract's sizing"
+    );
+    for (item, row) in envelope.slots() {
+        assert_eq!(
+            row.bound,
+            item.time_to_live(),
+            "{}'s bound is not its time to live",
+            item.as_str()
+        );
+        assert_eq!(
+            (row.stale, row.unavailable),
+            (Decimal::ONE, Decimal::ONE),
+            "{}'s multipliers are not what the contract's narrowing does with it",
+            item.as_str()
+        );
+    }
+    Ok(())
+}
+
+/// R12-RES-8026: each slot row's stated reading is what the cell's accessor
+/// actually does, checked against the accessors on a cell holding the slot
+/// fresh, stale and absent. The failure this prevents: a table that says a
+/// slot is read only while fresh beside an accessor that reads it whatever
+/// its age, which is a table describing a cell that does not exist. Premise:
+/// fresh, every accessor returns the slot.
+///
+/// Mutations: state the whitelist as `AsServed` in `slot_reading`; make
+/// `Cell::cycle_whitelist` skip its freshness check; each fails here.
+#[test]
+fn each_slot_rows_stated_reading_is_what_the_cells_accessor_does_as_the_slot_ages_or_goes_absent() {
+    use qip_contracts::policy::PolicyItem;
+    use qip_edge::degradation::SlotReading;
+    let t0 = qip_core::Timestamp::from_secs(1_800_000_000);
+    let envelope = Cell::new(full_config(), features())
+        .expect("assembles")
+        .degradation_envelope()
+        .clone();
+    let reading = |item: PolicyItem| envelope.slot(item).expect("a row").reading;
+    // What each accessor returned: whether it handed back the slot's value,
+    // and, for the opportunity manifest, whether it said "names nothing".
+    #[derive(Debug, PartialEq)]
+    enum Seen {
+        Value,
+        Nothing,
+        NamesNothing,
+    }
+    let seen = |cell: &Cell, item: PolicyItem, now| match item {
+        PolicyItem::CycleWhitelist => cell
+            .cycle_whitelist(now)
+            .map_or(Seen::Nothing, |_| Seen::Value),
+        PolicyItem::CompiledPlan => cell
+            .compiled_plan(now)
+            .map_or(Seen::Nothing, |_| Seen::Value),
+        PolicyItem::InventoryTargets => cell
+            .inventory_targets()
+            .map_or(Seen::Nothing, |_| Seen::Value),
+        PolicyItem::Dispositions => cell.dispositions().map_or(Seen::Nothing, |_| Seen::Value),
+        PolicyItem::OpportunityDefinitions => match cell.opportunity_manifest(now) {
+            None => Seen::Nothing,
+            Some(None) => Seen::NamesNothing,
+            Some(Some(_)) => Seen::Value,
+        },
+        other => panic!("{} has no accessor this test reads", other.as_str()),
+    };
+    let held = applied(payload(t0, Some(t0)), t0);
+    let absent = applied(payload(t0, None), t0);
+    for item in [
+        PolicyItem::CycleWhitelist,
+        PolicyItem::CompiledPlan,
+        PolicyItem::InventoryTargets,
+        PolicyItem::Dispositions,
+        PolicyItem::OpportunityDefinitions,
+    ] {
+        assert_eq!(
+            seen(&held, item, t0),
+            Seen::Value,
+            "premise: fresh {} is read",
+            item.as_str()
+        );
+        let aged = t0.saturating_add(item.time_to_live() + Duration::from_secs(1));
+        let (when_stale, when_absent) = match reading(item) {
+            SlotReading::FreshOnly => (Seen::Nothing, Seen::Nothing),
+            SlotReading::FreshOrNamesNothing => (Seen::NamesNothing, Seen::Nothing),
+            SlotReading::AsServed => (Seen::Value, Seen::Nothing),
+        };
+        assert_eq!(
+            seen(&held, item, aged),
+            when_stale,
+            "stale {} is not read the way its row states ({:?})",
+            item.as_str(),
+            reading(item)
+        );
+        assert_eq!(
+            seen(&absent, item, t0),
+            when_absent,
+            "absent {} is not read the way its row states ({:?})",
+            item.as_str(),
+            reading(item)
+        );
+    }
+}
+
+/// R12-RES-8026: a cell that keeps its own custody watch — the node's
+/// committed configuration, `qip_edge_node::pass::arm_custody_watch` — states
+/// custody's bound in statement periods: stale past two, unavailable past
+/// four (ADR 0242). And the cell's narrowing turns at exactly those instants,
+/// so the row describes what `CustodyWatch::freshness` does. Premise: the
+/// watch has a statement, so the reading is an age and not "never stated".
+///
+/// Mutations: change `STALE_AFTER_PERIODS` or `UNAVAILABLE_AFTER_PERIODS`;
+/// make `rows_for` multiply a period other than the watch's; each fails here.
+#[test]
+fn a_cell_keeping_the_custody_watch_states_custodys_bound_in_the_periods_it_ages_by() -> Result<()>
+{
+    let period = Duration::from_secs(300);
+    let config = CellConfig::new("london-1", "europe-west2")
+        .with_venue(VenueId::new("XLON"))
+        .with_custody_watch(period)?;
+    let mut cell = Cell::new(config, features())?;
+    let row = *cell
+        .degradation_envelope()
+        .row(Capability::Custody)
+        .expect("a custody row");
+    // Two and four are ADR 0242's numbers, written here rather than read from
+    // the constants, so a change to either is a change this test refuses.
+    let (stale_after, unavailable_after) =
+        (Duration::from_secs(2 * 300), Duration::from_secs(4 * 300));
+    assert_eq!(
+        row.bound,
+        FreshnessBound::StatementPeriods {
+            stale_after,
+            unavailable_after
+        },
+        "custody's bound is not two and four statement periods"
+    );
+    let t0 = qip_core::Timestamp::from_secs(1_800_000_000);
+    cell.observe_custody_statement(&qip_edge::custody::CustodyStatement {
+        venue: VenueId::new("XLON"),
+        as_of: t0,
+    })?;
+    let custody = |cell: &Cell, at| cell.narrowing(at).observed(Capability::Custody);
+    assert_eq!(
+        custody(&cell, t0),
+        Some(Freshness::Fresh),
+        "premise: a statement is held"
+    );
+    let nano = Duration::from_nanos(1);
+    for (at, want) in [
+        (t0.saturating_add(stale_after), Freshness::Fresh),
+        (t0.saturating_add(stale_after + nano), Freshness::Stale),
+        (t0.saturating_add(unavailable_after), Freshness::Stale),
+        (
+            t0.saturating_add(unavailable_after + nano),
+            Freshness::Unavailable,
+        ),
+    ] {
+        assert_eq!(
+            custody(&cell, at),
+            Some(want),
+            "the cell's custody reading at {at:?} is not what its row states"
+        );
+    }
+    Ok(())
+}
+
+/// R12-RES-8026: the slots the table requires are the slots the cell reads.
+/// `qip_edge::cell::PAYLOAD_READS` is what `DegradationEnvelope::for_cell`
+/// requires a row for, and this scans the crate's production source for
+/// every payload slot it names — `payload().<slot>`, `payload.<slot>` and
+/// `PolicyItem::<Slot>` — so a read added without entering the list fails
+/// here, and a listed slot with no stated reading fails `Cell::new`. The
+/// failure this prevents: the missing-row refusal compared two lists both
+/// derived from one configuration, so it could only fire on a test's own
+/// hand-edited table, never on a cell that started reading something new.
+/// Premise: the scan finds reads, in more than one file.
+///
+/// Mutations: add `let _ = policy.payload().regime_state.value();` to a cell
+/// accessor — this fails; add `PolicyItem::RegimeState` to `PAYLOAD_READS` —
+/// `Cell::new` refuses naming `regime_state` and this fails too.
+#[test]
+fn the_slots_the_envelope_requires_are_exactly_the_slots_the_cells_source_reads() {
+    use qip_contracts::policy::PolicyItem;
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut read: BTreeSet<PolicyItem> = BTreeSet::new();
+    let mut files_reading = BTreeSet::new();
+    for entry in std::fs::read_dir(&src).expect("the crate's source") {
+        let path = entry.expect("an entry").path();
+        let name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or_default()
+            .to_string();
+        // The table itself names every slot on purpose.
+        if name == "degradation.rs" || !name.ends_with(".rs") {
+            continue;
+        }
+        let text = production(&std::fs::read_to_string(&path).expect("readable"));
+        for item in PolicyItem::all() {
+            if item.capability().is_some() {
+                continue;
+            }
+            let field = item.as_str();
+            let variant = format!("{item:?}");
+            let named = [
+                format!("payload().{field}"),
+                format!("payload.{field}"),
+                format!("PolicyItem::{variant}"),
+            ]
+            .iter()
+            .any(|needle| mentions(&text, needle));
+            if named {
+                read.insert(item);
+                files_reading.insert(name.clone());
+            }
+        }
+    }
+    assert!(
+        files_reading.len() > 1,
+        "premise: the scan found slot reads in more than one file: {files_reading:?}"
+    );
+    assert_eq!(
+        read,
+        DegradationEnvelope::slot_dependencies(),
+        "the slots qip-edge's source reads and PAYLOAD_READS disagree"
+    );
+    // And every listed slot has a row, or no cell assembles at all.
+    assert!(Cell::new(full_config(), features()).is_ok());
+}
+
+/// `needle` followed by something that cannot continue an identifier, so
+/// `payload.dispositions` does not count inside `payload.dispositions_x`.
+fn mentions(text: &str, needle: &str) -> bool {
+    text.match_indices(needle).any(|(at, _)| {
+        text[at + needle.len()..]
+            .chars()
+            .next()
+            .is_none_or(|c| !(c.is_ascii_alphanumeric() || c == '_'))
+    })
+}
+
+/// The source with its `#[cfg(test)]` modules and the `PAYLOAD_READS` list
+/// removed, so test code and the list under test do not count as reads.
+fn production(text: &str) -> String {
+    let mut out = String::new();
+    let mut lines = text.lines().peekable();
+    while let Some(line) = lines.next() {
+        if line.trim() == "#[cfg(test)]"
+            && lines
+                .peek()
+                .is_some_and(|next| next.trim_start().starts_with("mod "))
+        {
+            let mut depth = 0i64;
+            for inner in lines.by_ref() {
+                depth += inner.matches('{').count() as i64;
+                depth -= inner.matches('}').count() as i64;
+                if depth <= 0 && inner.contains('}') {
+                    break;
+                }
+            }
+            continue;
+        }
+        if line.starts_with("pub const PAYLOAD_READS") {
+            for inner in lines.by_ref() {
+                if inner.trim() == "];" {
+                    break;
+                }
+            }
+            continue;
+        }
+        out.push_str(line);
+        out.push('\n');
+    }
+    out
+}
