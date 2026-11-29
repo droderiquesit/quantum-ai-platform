@@ -296,6 +296,13 @@ impl PressureGauge {
         self.thresholds
     }
 
+    /// How old the writer's heartbeat may be before this gauge reads the
+    /// spool exhausted: the bound the cell's ledger row must state
+    /// (R12-RES-8026).
+    pub fn bound(&self) -> Duration {
+        self.bound
+    }
+
     /// The reading now. Wait-free given a wait-free clock; never fails,
     /// because every way it could is itself a reading — `Exhausted`.
     pub fn read(&self) -> Reading {

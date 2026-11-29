@@ -65,11 +65,29 @@ fn the_cell_a_node_assembles_carries_an_envelope_row_for_every_input_it_reads() 
     );
     let node = assembled(handed_in).expect("the node assembles");
     let envelope = node.cell.degradation_envelope();
-    let declared = DegradationEnvelope::dependencies_of(node.cell.config());
+    // The inputs the node's committed cell reads, written out: compared with
+    // the rows the assembled cell holds, so an input the node stops arming or
+    // starts arming changes this list or fails. (Until 2026-11-29 this
+    // compared the rows with `dependencies_of` on the same configuration,
+    // which `DegradationEnvelope::new` already makes equal.)
+    let expected: BTreeSet<Capability> = [
+        Capability::Ingestion,
+        Capability::CausalGraph,
+        Capability::EpisodicMemory,
+        Capability::BeliefState,
+        Capability::Fabric,
+        Capability::Feed,
+        Capability::Clock,
+        Capability::Ledger,
+        Capability::Custody,
+        Capability::VenueSession,
+    ]
+    .into_iter()
+    .collect();
     assert_eq!(
         envelope.rows().keys().copied().collect::<BTreeSet<_>>(),
-        declared,
-        "the assembled cell's table and its own dependencies disagree"
+        expected,
+        "the node's assembled cell does not hold a row for exactly the inputs it arms"
     );
     let period = Duration::from_millis(
         i64::try_from(qip_edge_node::outbox::PASS_INTERVAL.as_millis()).expect("fits"),
@@ -130,5 +148,42 @@ fn a_node_whose_configuration_leaves_an_input_without_an_envelope_does_not_assem
         error.message().contains("freshness bound of 0 ms"),
         "the refusal is not the envelope's: {}",
         error.message()
+    );
+}
+
+/// R12-RES-8026: the ledger row's duration is the bound the node's spool
+/// gauge halts on, read from the two functions the binary builds them with —
+/// `qip_edge_node::cell_configuration` for the cell and
+/// `qip_edge_node::spool_gauge` for the gauge — so the two cannot drift.
+/// Until 2026-11-29 only `main.rs` handed the bound to the gauge, and no test
+/// read that call. Premise: the row states a duration.
+///
+/// Mutation: give `spool_gauge` a bound other than `HEARTBEAT_BOUND`; this
+/// fails.
+#[test]
+fn the_ledger_rows_duration_is_the_bound_the_nodes_spool_gauge_halts_on() {
+    let node = assembled(node_config()).expect("the node assembles");
+    let row = node
+        .cell
+        .degradation_envelope()
+        .row(Capability::Ledger)
+        .expect("a ledger row");
+    let stated = row
+        .bound
+        .duration()
+        .expect("premise: the ledger row states a duration");
+    let thresholds = qip_edge_node::event_fabric::pressure::Thresholds::new(
+        1 << 30,
+        qip_core::dec!("0.5"),
+        qip_core::dec!("0.9"),
+    )
+    .expect("thresholds");
+    let (gauge, _spool, _drain) =
+        qip_edge_node::spool_gauge(thresholds, Arc::new(SystemClock)).expect("the gauge builds");
+    assert_eq!(
+        stated,
+        gauge.bound(),
+        "the ledger row states {stated:?} and the node's gauge halts at {:?}",
+        gauge.bound()
     );
 }

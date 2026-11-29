@@ -30,7 +30,7 @@ use qip_edge_node::assemble;
 use qip_edge_node::event_fabric::drain::{Drain, DrainConfig, LakeSink, Sink};
 use qip_edge_node::event_fabric::inputs::RecordedInputs;
 use qip_edge_node::event_fabric::mirror::FabricMirror;
-use qip_edge_node::event_fabric::pressure::{DrainPublisher, PressureGauge, Thresholds};
+use qip_edge_node::event_fabric::pressure::{DrainPublisher, Thresholds};
 use qip_edge_node::event_fabric::relay::{JournalRelay, RelayConfig};
 use qip_edge_node::event_fabric::telemetry::OutboxTelemetry;
 use qip_edge_node::event_fabric::writer::{self, SpoolWriter, WriterConfig};
@@ -283,7 +283,10 @@ fn rig_with_engine(
         Decimal::parse("0.9").expect("a literal fraction parses"),
     )?;
     let (gauge, spool_publisher, drain_publisher) =
-        PressureGauge::new(thresholds, Arc::clone(&clock), Duration::from_secs(5))?;
+        // The gauge the binary runs, at the bound the cell's ledger row
+        // states (`qip_edge_node::spool_gauge`); this said five seconds
+        // beside a two-second envelope until 2026-11-29.
+        qip_edge_node::spool_gauge(thresholds, Arc::clone(&clock))?;
     let spool = Arc::new(SegmentLog::open(
         temp_dir("spool"),
         SegmentLogConfig::new(Arc::clone(&clock)),

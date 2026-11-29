@@ -66,7 +66,7 @@ use qip_edge_node::event_fabric::mirror::FabricMirror;
 use qip_edge_node::event_fabric::placement::{
     Placement, WRITER_CPU_VARIABLE, current_placement, parse_writer_cpu, pin_current_thread,
 };
-use qip_edge_node::event_fabric::pressure::{PressureGauge, Thresholds};
+use qip_edge_node::event_fabric::pressure::Thresholds;
 use qip_edge_node::event_fabric::relay::{JournalRelay, RelayConfig};
 use qip_edge_node::event_fabric::telemetry::OutboxTelemetry;
 use qip_edge_node::event_fabric::writer::{self, SpoolWriter, WriterConfig};
@@ -140,11 +140,6 @@ const REPLAY_CONTROL_ARCHIVE_VARIABLE: &str = "QIP_REPLAY_CONTROL_ARCHIVE";
 /// probe or the Ops Agent's scrape needs, and far shorter than either one's
 /// own timeout.
 const REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
-
-/// How old the spool writer's heartbeat may be before the gauge reads the
-/// writer as stopped and halts new exposure. Forty polls of the writer; one
-/// constant, shared with the cell's degradation envelope (R12-RES-8026).
-use qip_edge_node::event_fabric::pressure::HEARTBEAT_BOUND;
 
 /// The spool's segment size. Small enough that the drain's seal cadence,
 /// not the size trigger, decides when a quiet cell's records retire.
@@ -1226,7 +1221,7 @@ fn run() -> Result<()> {
     let gauge_clock: Arc<dyn Clock> = Arc::new(InstantClock::anchored_at(started));
     let thresholds = Thresholds::new(SPOOL_BUDGET_BYTES, fraction("0.5")?, fraction("0.9")?)?;
     let (gauge, spool_publisher, drain_publisher) =
-        PressureGauge::new(thresholds, Arc::clone(&gauge_clock), HEARTBEAT_BOUND)?;
+        qip_edge_node::spool_gauge(thresholds, Arc::clone(&gauge_clock))?;
     let spool_dir = spool_dir(&config.cell_id, &config.storage);
     let spool = Arc::new(
         SegmentLog::open(

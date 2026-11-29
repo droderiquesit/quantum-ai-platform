@@ -789,6 +789,78 @@ execution-node template, because no committed environment enables a node,
 will grade this NOT MET; the same reading applies to the cell half of
 R12-CAPITAL-1100 above.
 
+## R12-RES-8026 — sixth round, 2026-11-29 (pauses; the gauge's bound; tests that can fail)
+
+1. **Each row declares what its input pauses.** `qip_edge::degradation::Pause`
+   (`Strategies(StrategyClass)`, `CrossVenueOrdering`). Each `EnvelopeRow`
+   carries `pauses`, taken from a static table `declared_pauses` written
+   independently of the contract functions that implement the pauses, and
+   `pauses_every_pass`.
+   - (a) Episodic memory pauses situational recognition.
+   - (b) Ingestion pauses event-driven and prediction-market strategies.
+     `pauses_every_pass: true`: `Cell::narrowing` never observes ingestion,
+     so the contract reads it as unavailable and the pause holds on every
+     pass. **The row states the pause rather than the cell observing
+     ingestion.** Observing it as fresh while books are fresh would lift the
+     pause on event-driven and prediction-market strategies, which loosens a
+     control. The observability rule also places ingestion's envelope in the
+     per-book `stale_book` gate, not in a capability reading.
+   - (c) The clock pauses cross-venue ordering (`GATE_CLOCK_SKEW`).
+   - Tests:
+     - `each_rows_declared_pauses_are_what_the_contract_pauses_when_that_input_alone_degrades`
+       degrades each input alone, stale then unavailable. The set
+       `DegradationState::pauses` and `pauses_cross_venue_ordering` actually
+       stop, which are the two predicates `Cell::work` refuses on, must equal
+       the row's declared set. Premise: with every input fresh nothing
+       pauses, and three rows do pause something.
+     - `the_ingestion_rows_pauses_hold_on_every_pass_and_no_other_rows_do_on_a_fresh_cell`
+       uses a cell holding a fresh policy. Every declared pause is in force
+       exactly when its row says `pauses_every_pass`.
+     - The pass-level refusals were already tested and stay:
+       `qip-edge-node/tests/gateway.rs::a_strategy_that_recognises_situations_pauses_when_episodic_memory_goes_stale`
+       and
+       `qip-edge/tests/venue_failure.rs::a_cell_with_one_skewed_venue_reads_its_clock_stale_and_pauses_cross_venue_ordering`.
+2. **The gauge's bound is the row's.** `qip_edge_node::spool_gauge`, in the
+   library beside `cell_configuration`, builds the `PressureGauge` at
+   `HEARTBEAT_BOUND`, and `main.rs` calls it. `PressureGauge::bound()` exposes
+   the bound. New node test
+   `the_ledger_rows_duration_is_the_bound_the_nodes_spool_gauge_halts_on`
+   requires the ledger row's duration to equal the gauge's bound.
+   `decision_loop.rs::rig` used a 5 s gauge beside the 2 s envelope; it now
+   calls `spool_gauge`, and its 25 tests still pass.
+3. **Tests that can fail.**
+   - The node test's first comparison checked the rows against
+     `dependencies_of` on the same configuration, which `new()` already
+     makes true. It now compares them with the ten inputs the node's
+     committed cell arms, written out.
+   - The source checks that `main.rs` calls `qip_edge_node::cell_configuration`
+     and passes `&config.quote_limits` used `contains`, which a comment would
+     satisfy. They now use `in_code`: the text must be on a line's code part,
+     before any `//`, and delimited as a whole token.
+
+```
+cargo +1.94.1 test -p qip-edge --no-fail-fast --test degradation_envelope
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+cargo +1.94.1 test -p qip-edge-node --no-fail-fast --test decision_loop --test degradation_envelope --test edgeless_refused_armed --test net_edge_armed
+test result: ok. 25 passed; …  (decision_loop)
+test result: ok. 3 passed; …   (degradation_envelope)
+test result: ok. 1 passed; …   (edgeless_refused_armed)
+test result: ok. 1 passed; …   (net_edge_armed)
+cargo +1.94.1 test -p qip-edge-node --no-fail-fast --test pass the_binary_reads
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 49 filtered out
+```
+
+Mutations (each restored, `cmp` success):
+
+| # | Change | Result |
+|---|---|---|
+| P1 | `qip-contracts` `DegradationState::pauses`: situational recognition pauses on `ingestion_lost && episodic_lost` (a pause changed, no row changed) | **fired** `qip-edge/tests/degradation_envelope.rs:1211:13` |
+| P2 | `declared_pauses`: the clock row loses `CrossVenueOrdering` | **fired** `:1211:13` |
+| P3 | `rows_for`: the ingestion row says `pauses_every_pass: false` | **fired** `:1258:13` |
+| P4 | `Cell::narrowing` observes ingestion as fresh (an invented reading that lifts the pause) | **fired** `:1249:5` |
+| G1 | `spool_gauge` builds the gauge at 5 s | **fired** `qip-edge-node/tests/degradation_envelope.rs:183:5` |
+| S1 | `main.rs` calls the function through an alias, with the old call text left in a comment (compiles; a `contains` check passes it) | **fired**: `net_edge_armed.rs:57:5` and `edgeless_refused_armed.rs:54:5` |
+
 ## R12-RES-8026 — fifth round, 2026-11-29 (the binary's own configuration; no row without a bound)
 
 1. **The test drives the configuration the binary assembles.** The part of

@@ -144,6 +144,27 @@ pub fn cell_configuration(
     pass::arm_custody_watch(cell_config)
 }
 
+/// The spool-pressure gauge this node runs, with its two publishers: judged
+/// against [`event_fabric::pressure::HEARTBEAT_BOUND`], the same bound
+/// [`cell_configuration`] hands the cell for its ledger row. One function
+/// for each, beside each other, so the gauge's bound and the envelope's
+/// cannot be set in two places: until 2026-11-29 only `main.rs` handed the
+/// bound to the gauge, a call no test could read (R12-RES-8026).
+pub fn spool_gauge(
+    thresholds: event_fabric::pressure::Thresholds,
+    clock: Arc<dyn Clock>,
+) -> Result<(
+    event_fabric::pressure::PressureGauge,
+    event_fabric::pressure::SpoolPublisher,
+    event_fabric::pressure::DrainPublisher,
+)> {
+    event_fabric::pressure::PressureGauge::new(
+        thresholds,
+        clock,
+        event_fabric::pressure::HEARTBEAT_BOUND,
+    )
+}
+
 /// Everything in this node that records a metric, and the one registry all
 /// of it records into.
 ///

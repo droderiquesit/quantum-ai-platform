@@ -285,6 +285,8 @@ fn ingestion_omitted_or_stated_as_an_age_is_refused_as_covered_per_book_by_the_s
             bound: FreshnessBound::Age(Duration::from_secs(5)),
             stale: Decimal::ONE,
             unavailable: Decimal::ONE,
+            pauses: qip_edge::degradation::declared_pauses(Capability::Ingestion),
+            pauses_every_pass: true,
         },
     );
     let as_age = DegradationEnvelope::new(&required, rows)
@@ -310,6 +312,8 @@ fn a_row_for_an_input_the_cell_does_not_read_is_refused() {
             bound: FreshnessBound::Age(Duration::from_secs(60)),
             stale: dec!("0.75"),
             unavailable: dec!("0.5"),
+            pauses: &[],
+            pauses_every_pass: false,
         },
     );
     let error = DegradationEnvelope::new(&required, rows).expect_err("a stray row was admitted");
@@ -334,6 +338,8 @@ fn a_row_whose_total_loss_narrows_less_than_its_partial_loss_is_refused() {
             bound: FreshnessBound::Lead(Duration::from_millis(500)),
             stale: dec!("0.5"),
             unavailable: dec!("0.75"),
+            pauses: qip_edge::degradation::declared_pauses(Capability::Clock),
+            pauses_every_pass: false,
         },
     );
     let error =
@@ -1145,4 +1151,140 @@ fn a_row_that_states_no_duration_is_refused_naming_its_input() {
             error.message()
         );
     }
+}
+
+// --- what a degraded input pauses -------------------------------------------
+
+/// What the contract pauses in `state`: every strategy class
+/// `DegradationState::pauses` stops, and cross-venue ordering where
+/// `pauses_cross_venue_ordering` does — the two predicates `Cell::work`
+/// refuses on (`degradation_pause`, `GATE_CLOCK_SKEW`).
+fn paused_by(
+    state: &qip_contracts::degradation::DegradationState,
+) -> BTreeSet<qip_edge::degradation::Pause> {
+    use qip_contracts::degradation::StrategyClass;
+    use qip_edge::degradation::Pause;
+    let mut paused: BTreeSet<Pause> = StrategyClass::all()
+        .into_iter()
+        .filter(|class| state.pauses(*class))
+        .map(Pause::Strategies)
+        .collect();
+    if state.pauses_cross_venue_ordering() {
+        paused.insert(Pause::CrossVenueOrdering);
+    }
+    paused
+}
+
+/// R12-RES-8026: each row declares what its input pauses while stale or
+/// lost, and the declaration is what the contract does. For every input a
+/// cell reads, a state with that input alone degraded — stale, then
+/// unavailable — must pause exactly the row's declared set. The failure this
+/// prevents: the table stated only size multipliers, so the episodic-memory
+/// row read "changes nothing" while the pass refused every
+/// situational-recognition strategy on it, and the clock row said nothing of
+/// the desk's cross-venue pause. Premise: with every input fresh nothing
+/// pauses, and some input does pause something, so the comparison is not
+/// over empty sets alone.
+///
+/// Mutations: make `DegradationState::pauses` pause situational recognition
+/// on ingestion instead of episodic memory; drop `Pause::CrossVenueOrdering`
+/// from the clock row in `declared_pauses`; each fails here.
+#[test]
+fn each_rows_declared_pauses_are_what_the_contract_pauses_when_that_input_alone_degrades()
+-> Result<()> {
+    use qip_contracts::degradation::DegradationState;
+    let healthy = DegradationState::fully_available();
+    assert!(
+        paused_by(&healthy).is_empty(),
+        "premise: with every input fresh nothing pauses"
+    );
+    let cell = Cell::new(every_input_config(), features())?;
+    let mut pausing = 0;
+    for (capability, row) in cell.degradation_envelope().rows() {
+        let declared: BTreeSet<_> = row.pauses.iter().copied().collect();
+        if !declared.is_empty() {
+            pausing += 1;
+        }
+        for freshness in [Freshness::Stale, Freshness::Unavailable] {
+            let mut state = DegradationState::fully_available();
+            state.observe(*capability, freshness);
+            assert_eq!(
+                paused_by(&state),
+                declared,
+                "{} {freshness:?}: the contract pauses something other than the row declares",
+                capability.as_str()
+            );
+        }
+    }
+    assert_eq!(
+        pausing, 3,
+        "premise: ingestion, episodic memory and the clock pause something"
+    );
+    Ok(())
+}
+
+/// R12-RES-8026: the ingestion row's pauses hold on every pass, and no other
+/// row's do on a cell whose inputs are fresh. `Cell::narrowing` never
+/// observes ingestion (its envelope is the per-book `stale_book` gate, as the
+/// observability rule states), so the contract reads it as unavailable and
+/// event-driven and prediction-market strategies stay paused; the row says
+/// so (`pauses_every_pass`) rather than the cell inventing an ingestion
+/// reading, which would lift that pause. Premise: the cell holds a fresh
+/// policy, and ingestion is unobserved.
+///
+/// Mutations: mark the ingestion row `pauses_every_pass: false` in
+/// `rows_for`; make `Cell::narrowing` observe ingestion as fresh; each fails
+/// here.
+#[test]
+fn the_ingestion_rows_pauses_hold_on_every_pass_and_no_other_rows_do_on_a_fresh_cell() {
+    use qip_edge::degradation::Pause;
+    let t0 = qip_core::Timestamp::from_secs(1_800_000_000);
+    let cell = applied(payload(t0, Some(t0)), t0);
+    let state = cell.narrowing(t0);
+    assert_eq!(
+        state.observed(Capability::EpisodicMemory),
+        Some(Freshness::Fresh),
+        "premise: the policy is fresh"
+    );
+    assert_eq!(
+        state.observed(Capability::Ingestion),
+        None,
+        "premise: the cell does not observe ingestion"
+    );
+    let in_force = paused_by(&state);
+    let mut every_pass = 0;
+    for (capability, row) in cell.degradation_envelope().rows() {
+        for pause in row.pauses {
+            assert_eq!(
+                in_force.contains(pause),
+                row.pauses_every_pass,
+                "{}: {pause:?} is {} on a fresh cell, but the row says pauses_every_pass = {}",
+                capability.as_str(),
+                if in_force.contains(pause) {
+                    "in force"
+                } else {
+                    "lifted"
+                },
+                row.pauses_every_pass
+            );
+        }
+        if row.pauses_every_pass {
+            every_pass += 1;
+            assert_eq!(
+                *capability,
+                Capability::Ingestion,
+                "only ingestion pauses every pass"
+            );
+        }
+    }
+    assert_eq!(
+        every_pass, 1,
+        "premise: the ingestion row is the one that pauses every pass"
+    );
+    assert!(
+        in_force.contains(&Pause::Strategies(
+            qip_contracts::degradation::StrategyClass::EventDriven
+        )),
+        "event-driven strategies were not paused on a fresh cell"
+    );
 }

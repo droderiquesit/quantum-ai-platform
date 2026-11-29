@@ -39,7 +39,7 @@
 //! one is refused the way an unknown venue's quote limits are.
 
 use crate::cell::CellConfig;
-use qip_contracts::degradation::{Capability, DegradationState, Freshness};
+use qip_contracts::degradation::{Capability, DegradationState, Freshness, StrategyClass};
 use qip_contracts::policy::PolicyItem;
 use qip_core::{Decimal, Duration, Error, Result};
 use std::collections::{BTreeMap, BTreeSet};
@@ -109,8 +109,25 @@ impl FreshnessBound {
     }
 }
 
-/// One input's envelope: when it stops being trusted, and what its partial
-/// and total loss do to the size of a pass.
+/// What a degraded input stops, beyond the size it narrows (R12-RES-8026).
+///
+/// A row's multipliers say what a stale or lost input does to size; this says
+/// what it switches off. Until 2026-11-29 the table stated only the first, so
+/// the episodic-memory row read "changes nothing" while the pass refused every
+/// situational-recognition strategy on it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Pause {
+    /// Strategies of this class do not evaluate (`DegradationState::pauses`,
+    /// refused under `degradation_pause` in `Cell::work`).
+    Strategies(StrategyClass),
+    /// The arbitrage desk opens no cycle, since a cycle depends on the order
+    /// two venues' prices stood in (`DegradationState::pauses_cross_venue_ordering`,
+    /// refused under `GATE_CLOCK_SKEW`).
+    CrossVenueOrdering,
+}
+
+/// One input's envelope: when it stops being trusted, what its partial and
+/// total loss do to the size of a pass, and what it pauses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EnvelopeRow {
     pub bound: FreshnessBound,
@@ -118,6 +135,40 @@ pub struct EnvelopeRow {
     pub stale: Decimal,
     /// The multiplier while the row reads [`Freshness::Unavailable`].
     pub unavailable: Decimal,
+    /// What the pass pauses while this input reads anything but fresh, stale
+    /// and lost alike ([`declared_pauses`]).
+    pub pauses: &'static [Pause],
+    /// Whether those pauses hold on every pass, because the cell never
+    /// observes this input and the contract reads an unobserved row as
+    /// unavailable. True only for ingestion: its envelope is the per-book
+    /// `stale_book` gate, so `Cell::narrowing` records no ingestion row, and
+    /// event-driven and prediction-market strategies stay paused. The pause
+    /// is stated rather than lifted by inventing an ingestion reading.
+    pub pauses_every_pass: bool,
+}
+
+/// What each input pauses while it reads anything but fresh, stated per input
+/// and independently of the contract functions that implement the pauses,
+/// so a change to either that leaves the other behind fails
+/// `tests/degradation_envelope.rs`.
+pub const fn declared_pauses(capability: Capability) -> &'static [Pause] {
+    match capability {
+        Capability::Ingestion => &[
+            Pause::Strategies(StrategyClass::EventDriven),
+            Pause::Strategies(StrategyClass::PredictionMarket),
+        ],
+        Capability::EpisodicMemory => &[Pause::Strategies(StrategyClass::SituationalRecognition)],
+        Capability::Clock => &[Pause::CrossVenueOrdering],
+        Capability::CausalGraph
+        | Capability::BeliefState
+        | Capability::CounterfactualScoring
+        | Capability::SelfModel
+        | Capability::Ledger
+        | Capability::Custody
+        | Capability::Fabric
+        | Capability::Feed
+        | Capability::VenueSession => &[],
+    }
 }
 
 /// What the cell does with a policy payload slot as it ages or goes absent,
@@ -217,6 +268,8 @@ impl DegradationEnvelope {
                     bound: FreshnessBound::Age(ttl),
                     stale: cognitive(capability, Freshness::Stale),
                     unavailable: cognitive(capability, Freshness::Unavailable),
+                    pauses: declared_pauses(capability),
+                    pauses_every_pass: false,
                 },
             );
         }
@@ -234,6 +287,11 @@ impl DegradationEnvelope {
                 // `stale_book` gate refuses the stale book whole.
                 stale: Decimal::ONE,
                 unavailable: Decimal::ONE,
+                pauses: declared_pauses(Capability::Ingestion),
+                // The cell never observes ingestion as a capability, so the
+                // contract reads it as unavailable and its pauses are in force
+                // on every pass.
+                pauses_every_pass: true,
             },
         );
         rows.insert(
@@ -598,5 +656,7 @@ fn dependency(capability: Capability, bound: FreshnessBound) -> EnvelopeRow {
         bound,
         stale: at(Freshness::Stale),
         unavailable: at(Freshness::Unavailable),
+        pauses: declared_pauses(capability),
+        pauses_every_pass: false,
     }
 }

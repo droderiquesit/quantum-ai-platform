@@ -22,6 +22,25 @@ fn binary_configuration_body() -> String {
     body.split("\nfn ").next().unwrap_or(body).to_string()
 }
 
+/// Whether `needle` occurs in code rather than in a comment: on a line whose
+/// part before any `//` holds it, neither preceded nor followed by a
+/// character that would make it part of a longer name or path. A plain
+/// `contains` was satisfied by a comment quoting the call (R12-RES-8026).
+fn in_code(source: &str, needle: &str) -> bool {
+    let continues = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == ':';
+    source.lines().any(|line| {
+        let code = line.split("//").next().unwrap_or("");
+        code.match_indices(needle).any(|(at, _)| {
+            let before = code[..at].chars().next_back().is_none_or(|c| !continues(c));
+            let after = code[at + needle.len()..]
+                .chars()
+                .next()
+                .is_none_or(|c| !continues(c) || needle.ends_with('('));
+            before && after
+        })
+    })
+}
+
 /// The configuration the binary runs, for one venue with no stated limits.
 fn node_configuration() -> qip_edge::cell::CellConfig {
     qip_edge_node::cell_configuration(
@@ -36,7 +55,10 @@ fn node_configuration() -> qip_edge::cell::CellConfig {
 #[test]
 fn the_node_arms_the_net_edge_gate_at_the_decided_margin() {
     assert!(
-        binary_configuration_body().contains("qip_edge_node::cell_configuration("),
+        in_code(
+            &binary_configuration_body(),
+            "qip_edge_node::cell_configuration("
+        ),
         "main.rs no longer builds its cell through qip_edge_node::cell_configuration"
     );
     assert_eq!(
