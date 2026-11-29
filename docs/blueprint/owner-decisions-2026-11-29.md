@@ -956,3 +956,29 @@ control is still a defect and must be wired so its input can change.
 
 Nothing is weakened by this decision. No test, guard or limit changes, and a
 row still closes only after two independent readers fail to refute it.
+
+## Decision 25: one stopped input withholds evidence on every thesis, until the owner narrows it
+
+Made by the orchestrator under the same delegation, on 2026-11-29. It
+settles the one question ADR 0747 item 7 leaves to the owner, and settles it
+in the restrictive direction. That is the only direction this delegation
+covers.
+
+The question: while one input the feed has served has stopped, does REASON
+withhold evidence only on theses about that input, or on every thesis? ADR
+0747 item 7 builds the broad rule. Its "What it costs" section says so:
+while a served input has stopped, the review admits nothing and the desk
+forms no proposal, until the bars resume or an operator takes the input off
+the feed.
+
+The broad rule stands as the platform's position. It can only withhold
+more. The owner's ruling of 2026-11-23 is that evidence from an unhealthy
+component weighs 0, and the principles say fail closed, so a desk that
+cannot tell how far a stopped input's damage reaches stops rather than
+guesses. A narrower rule, scoped to the stopped input's source, sector or
+instrument, would ease this control. It is therefore left to the owner, as
+ADR 0747's "What would make this wrong" already says.
+
+This decision accepts that one rule and its cost only. Everything else in
+ADR 0747 stays Proposed for the owner, and nothing here amends an accepted
+ADR. No test, guard or limit is weakened.
