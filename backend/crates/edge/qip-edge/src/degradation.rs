@@ -21,13 +21,24 @@
 //!
 //! # Ingestion is a row, and a different kind of row
 //!
-//! Ingestion has no capability-level narrowing in a cell: a book older than
-//! [`CellConfig::max_staleness`] is refused outright, per book, under the
-//! `stale_book` gate, which is stricter than a table multiplier would be —
-//! a multiplier would still trade the stale book at a fraction of its size.
+//! Ingestion has no capability-level narrowing in a cell. It is refused
+//! outright, at two seams, each stricter than a table multiplier would be —
+//! a multiplier would still trade the book at a fraction of its size:
+//!
+//! - a book awaiting a snapshot after a sequence gap is refused, per book,
+//!   under the `stale_book` gate ([`crate::cell::GATE_STALE_BOOK`]);
+//! - a venue whose feed has been silent past [`CellConfig::max_staleness`]
+//!   has every order bound for it refused under `silent_feed`
+//!   ([`crate::cell::GATE_SILENT_FEED`]). A silence resets no book, so an
+//!   aged book is never refused under `stale_book`.
+//!
+//! Until 2026-11-30 this paragraph, and the row, said a book older than
+//! `max_staleness` was refused under `stale_book`, which no code did
+//! (R12-RES-8026, round 8).
 //! Leaving it out of the table would make that choice invisible, and the
 //! next reader would take the gap for an oversight. So it has a row whose
-//! bound is [`FreshnessBound::PerBook`] and whose multipliers are one, and a
+//! bound is [`FreshnessBound::PerBook`], naming both gates and the silence
+//! bound, and whose multipliers are one, and a
 //! table that omits it, or states it as an ordinary age, is refused with a
 //! message saying where its envelope actually lives.
 //!
@@ -58,9 +69,28 @@ pub enum FreshnessBound {
     /// before it is tried again — the interval over which
     /// [`Capability::VenueSession`] reads narrowed.
     Quarantine(Duration),
-    /// Judged per book and refused outright past this age, under the
-    /// `stale_book` gate. Only [`Capability::Ingestion`] has this bound.
-    PerBook(Duration),
+    /// Refused outright rather than sized down, at the two seams a cell
+    /// refuses market data on. Only [`Capability::Ingestion`] has this bound.
+    ///
+    /// A book awaiting a snapshot after a sequence gap is refused under
+    /// `on_sequence_gap`, whatever its age. A venue whose feed has been
+    /// silent for longer than `silent_after` has every order bound for it
+    /// refused under `on_silent_feed`, and its books are not reset: a silence
+    /// leaves the book standing at the age of the silence. The two are
+    /// different facts — a book the cell knows to be wrong, and a feed it
+    /// cannot hear — and a row naming one gate for both stated a refusal no
+    /// code made.
+    PerBook {
+        /// The gate a book is refused under while it awaits a snapshot after
+        /// a sequence gap: [`crate::cell::GATE_STALE_BOOK`].
+        on_sequence_gap: &'static str,
+        /// The silence past which a venue's orders are refused:
+        /// [`CellConfig::max_staleness`].
+        silent_after: Duration,
+        /// The gate that refusal is made under:
+        /// [`crate::cell::GATE_SILENT_FEED`].
+        on_silent_feed: &'static str,
+    },
     /// The node judges the journal spool's heartbeat and occupancy and hands
     /// the cell the reading (`crate::pressure`); the cell reads no clock for
     /// [`Capability::Ledger`] and has no duration of its own to state.
@@ -100,10 +130,10 @@ impl FreshnessBound {
             Self::Age(bound)
             | Self::Lead(bound)
             | Self::Quarantine(bound)
-            | Self::PerBook(bound)
             | Self::DerivedFromPayload(bound)
             | Self::SpoolHeartbeat(bound) => Some(*bound),
             Self::StatementPeriods { stale_after, .. } => Some(*stale_after),
+            Self::PerBook { silent_after, .. } => Some(*silent_after),
             Self::SpoolReading | Self::StatementReading => None,
         }
     }
@@ -140,8 +170,9 @@ pub struct EnvelopeRow {
     pub pauses: &'static [Pause],
     /// Whether those pauses hold on every pass, because the cell never
     /// observes this input and the contract reads an unobserved row as
-    /// unavailable. True only for ingestion: its envelope is the per-book
-    /// `stale_book` gate, so `Cell::narrowing` records no ingestion row, and
+    /// unavailable. True only for ingestion: its envelope is the two outright
+    /// refusals its [`FreshnessBound::PerBook`] names, so `Cell::narrowing`
+    /// records no ingestion row, and
     /// event-driven and prediction-market strategies stay paused. The pause
     /// is stated rather than lifted by inventing an ingestion reading.
     pub pauses_every_pass: bool,
@@ -282,9 +313,13 @@ impl DegradationEnvelope {
         rows.insert(
             Capability::Ingestion,
             EnvelopeRow {
-                bound: FreshnessBound::PerBook(config.max_staleness),
-                // One, because the table does not size on it: the
-                // `stale_book` gate refuses the stale book whole.
+                bound: FreshnessBound::PerBook {
+                    on_sequence_gap: crate::cell::GATE_STALE_BOOK,
+                    silent_after: config.max_staleness,
+                    on_silent_feed: crate::cell::GATE_SILENT_FEED,
+                },
+                // One, because the table does not size on it: both gates
+                // refuse whole.
                 stale: Decimal::ONE,
                 unavailable: Decimal::ONE,
                 pauses: declared_pauses(Capability::Ingestion),
@@ -479,10 +514,11 @@ impl DegradationEnvelope {
             }
             return Err(if *capability == Capability::Ingestion {
                 Error::invalid(
-                    "the degradation table has no row for ingestion; a cell judges ingestion per \
-                     book and refuses a book older than max_staleness under the stale_book gate, \
-                     which is stricter than any table multiplier — state that as a PerBook row \
-                     rather than omitting it, so the choice is visible",
+                    "the degradation table has no row for ingestion; a cell refuses ingestion per \
+                     book, under the stale_book gate while a book awaits a snapshot after a \
+                     sequence gap, and per venue under the silent_feed gate once its feed is \
+                     silent past max_staleness, both stricter than any table multiplier — state \
+                     that as a PerBook row rather than omitting it, so the choice is visible",
                 )
             } else {
                 Error::invalid(format!(
@@ -503,12 +539,13 @@ impl DegradationEnvelope {
                     capability.as_str()
                 )));
             }
-            let per_book = matches!(row.bound, FreshnessBound::PerBook(_));
+            let per_book = matches!(row.bound, FreshnessBound::PerBook { .. });
             if (*capability == Capability::Ingestion) != per_book {
                 return Err(Error::invalid(format!(
                     "the degradation row for {} has a per-book bound only ingestion may have, or \
-                     ingestion has another; ingestion is refused per book under the stale_book \
-                     gate and every other row narrows the whole cell, so state each as what it is",
+                     ingestion has another; ingestion is refused outright under the stale_book \
+                     and silent_feed gates and every other row narrows the whole cell, so state \
+                     each as what it is",
                     capability.as_str()
                 )));
             }

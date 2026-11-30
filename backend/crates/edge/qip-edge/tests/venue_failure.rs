@@ -2172,3 +2172,113 @@ fn a_venue_entering_quarantine_records_one_venue_behaviour_episode_on_entry_and_
     assert_eq!(cell.episodes().len(), 1, "{:?}", cell.episodes());
     Ok(())
 }
+
+/// R12-RES-8026: the ingestion row's declaration is what the cell does, read
+/// off a driven cell rather than the table. The row is `FreshnessBound::PerBook`,
+/// which names two gates and one bound, and each is checked here against the
+/// refusal the pass actually makes.
+///
+/// The failure this prevents had shipped: until 2026-11-30 the row was
+/// `PerBook(max_staleness)` and its documentation said a book older than
+/// that was refused under `stale_book`. No code did that. A book aged past
+/// `max_staleness` with no gap is refused under `silent_feed`, per venue, and
+/// its book is not reset; `stale_book` fires only for a book awaiting a
+/// snapshot after a sequence gap. The table tests could not see it, because
+/// they recompute the row the way `rows_for` does.
+///
+/// Mutation: restate the row the old way (the silence refused under
+/// `stale_book`), or swap the two gates in the declaration, or state a
+/// silence bound other than `max_staleness`; each fails here.
+#[test]
+fn the_ingestion_rows_declared_gates_and_silence_bound_are_the_refusals_a_driven_cell_makes()
+-> Result<()> {
+    use qip_edge::degradation::FreshnessBound;
+    let mut cell = fed_cell(&[(XLON, "obj-ACME")])?;
+    let mut gateway = Gateway::default();
+    let Some(row) = cell.degradation_envelope().row(Capability::Ingestion) else {
+        panic!("the cell has no ingestion row");
+    };
+    let FreshnessBound::PerBook {
+        on_sequence_gap,
+        silent_after,
+        on_silent_feed,
+    } = row.bound
+    else {
+        panic!("the ingestion row is not a per-book bound: {:?}", row.bound);
+    };
+    // Premise: two different gates, so a refusal under one cannot satisfy
+    // an assertion about the other.
+    assert_ne!(on_sequence_gap, on_silent_feed, "premise: two gates");
+
+    feed(
+        &mut cell,
+        XLON,
+        "1\tobj-ACME\tB\t99\t500\n2\tobj-ACME\tA\t101\t400",
+        t(10),
+    )?;
+    let report = cell.work(t(10), &mut gateway)?;
+    assert_eq!(
+        sent_to(&report),
+        vec![(XLON, "obj-ACME")],
+        "premise: the book trades while it is heard: {:?}",
+        report.refusals
+    );
+
+    // No gap, and silent for exactly the declared bound: still traded,
+    // because the gate is "longer than", and nothing is refused.
+    let heard = 10_000;
+    let at_bound = at_ms(heard + silent_after.as_millis());
+    let report = cell.work(at_bound, &mut gateway)?;
+    assert_eq!(
+        sent_to(&report),
+        vec![(XLON, "obj-ACME")],
+        "a feed silent for exactly the row's {} ms was refused: {:?}",
+        silent_after.as_millis(),
+        report.refusals
+    );
+
+    // One millisecond past the declared bound, still with no gap: refused,
+    // under the row's silent-feed gate and under nothing else.
+    let past_bound = at_ms(heard + silent_after.as_millis() + 1);
+    let report = cell.work(past_bound, &mut gateway)?;
+    assert!(report.orders.is_empty(), "an aged book still traded");
+    let gates: Vec<&str> = report.refusals.iter().map(|(g, _)| g.as_str()).collect();
+    assert_eq!(
+        gates,
+        vec![on_silent_feed],
+        "a book aged past the row's bound with no gap was refused under {gates:?}, and the row \
+         declares {on_silent_feed:?}"
+    );
+    assert!(
+        resets(&cell).is_empty(),
+        "a silence reset a book, which the row says it does not"
+    );
+
+    // Heard again, then a sequence gap: sequences 3 to 6 never arrive and
+    // 7 is held. Past the sequencer's deadline the book is discarded and
+    // refused under the row's sequence-gap gate — not silent, because the
+    // feed was heard one second before the pass.
+    let gap_at = 20_000;
+    feed(&mut cell, XLON, "7\tobj-ACME\tB\t99\t450", at_ms(gap_at))?;
+    let report = cell.work(at_ms(gap_at + 1_000), &mut gateway)?;
+    assert!(
+        !resets(&cell).is_empty(),
+        "premise: the abandoned gap discarded the book"
+    );
+    assert!(
+        report.orders.is_empty(),
+        "a book awaiting a snapshot traded"
+    );
+    let gates: Vec<&str> = report.refusals.iter().map(|(g, _)| g.as_str()).collect();
+    assert_eq!(
+        gates,
+        vec![on_sequence_gap],
+        "a book awaiting a snapshot after a gap was refused under {gates:?}, and the row \
+         declares {on_sequence_gap:?}"
+    );
+    assert!(
+        1_000 <= silent_after.as_millis(),
+        "premise: the gap pass falls inside the silence bound, so silence cannot explain it"
+    );
+    Ok(())
+}

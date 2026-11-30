@@ -505,6 +505,13 @@ pub const GATE_DEPLOYMENT_HALT: &str = "deployment_halt";
 /// bound refused.
 pub const GATE_ENVELOPE_PRODUCT: &str = "envelope_product";
 
+/// The gate an order is refused under when its book is awaiting a snapshot
+/// after a sequence gap — a book the cell knows to be wrong, refused whatever
+/// its age. A constant so the degradation envelope's ingestion row
+/// ([`crate::degradation::FreshnessBound::PerBook`]) names the gate the
+/// refusal is actually made under rather than a copy of its spelling.
+pub const GATE_STALE_BOOK: &str = "stale_book";
+
 /// The gate an order is refused under when its venue's feed has said nothing
 /// for longer than [`CellConfig::max_staleness`].
 ///
@@ -6440,7 +6447,7 @@ impl Cell {
             return None;
         };
         if stale {
-            self.refuse(report, "stale_book", &reset_reason, now);
+            self.refuse(report, GATE_STALE_BOOK, &reset_reason, now);
             return None;
         }
         if let Some((gate, reason)) = self.venue_withheld(&venue, now) {

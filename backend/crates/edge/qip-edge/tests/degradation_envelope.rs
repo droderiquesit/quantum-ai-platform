@@ -139,7 +139,11 @@ fn every_input_a_cell_reads_has_a_row_with_a_freshness_bound_and_a_multiplier() 
                 FreshnessBound::Age(ttl(*capability))
             }
             Capability::Fabric => FreshnessBound::DerivedFromPayload(shortest),
-            Capability::Ingestion => FreshnessBound::PerBook(config.max_staleness),
+            Capability::Ingestion => FreshnessBound::PerBook {
+                on_sequence_gap: qip_edge::cell::GATE_STALE_BOOK,
+                silent_after: config.max_staleness,
+                on_silent_feed: qip_edge::cell::GATE_SILENT_FEED,
+            },
             Capability::Feed => FreshnessBound::Age(config.max_staleness),
             Capability::Clock => FreshnessBound::Lead(config.max_clock_skew),
             Capability::Ledger => FreshnessBound::SpoolHeartbeat(Duration::from_secs(2)),
