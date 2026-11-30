@@ -668,19 +668,17 @@ fn run_status(status: &qip_agents::runtime::RunStatus) -> &'static str {
 }
 
 fn cost_panel(platform: &Platform, as_of: &str) -> Panel<Metric> {
-    let records = platform.organisation().audit().records();
-    let cost: u64 = records.iter().map(|record| record.spend.cost_micros).sum();
-    let tokens: u64 = records
-        .iter()
-        .map(|record| u64::from(record.spend.tokens))
-        .sum();
-    let calls: u64 = records
-        .iter()
-        .map(|record| u64::from(record.spend.language_model_calls))
-        .sum();
+    // Totals since start, not sums over the records: the trail holds only
+    // the most recent `AUDIT_TRAIL_CAPACITY` runs.
+    let totals = platform.organisation().audit().totals();
+    let (cost, tokens, calls) = (
+        totals.cost_micros,
+        totals.tokens,
+        totals.language_model_calls,
+    );
     Panel::current(
         vec![
-            Metric::new("Agent runs", records.len().to_string())
+            Metric::new("Agent runs", totals.runs.to_string())
                 .with_note("from this process's audit trail"),
             Metric::new("Model calls", calls.to_string()),
             Metric::new("Tokens", tokens.to_string()),

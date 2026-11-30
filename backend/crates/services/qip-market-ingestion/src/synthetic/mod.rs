@@ -297,6 +297,19 @@ pub const MATERIAL_SURPRISE_FLOOR: f64 = 0.09;
 /// "sharply" band, so a draw never narrates a result the band calls modest.
 pub const MATERIAL_SURPRISE_CEILING: f64 = 0.20;
 
+/// The default strength of [`EnvironmentConfig::signal_strength`].
+///
+/// Zero, and deliberately so. Decision 9 asked for the smallest strength at
+/// which the committed fast brain forms a thesis above the 0.5 bar and opens
+/// a paper position within 1,000 cycles. Its measurement (the probe at
+/// `qip-fastbrain/tests/default_cycle_probe.rs`, recorded under decision
+/// 9 in `docs/blueprint/owner-decisions-2026-11-28.md`) swept 0 to 5 and
+/// found none: REASON's confidence saturated at 0.43, for reasons in the
+/// kernel and the panel rather than the feed. A non-zero default that met no
+/// stated purpose would be a figure nobody decided, so it stays at zero
+/// until an owner rules on what the record says blocks the cycle.
+pub const SYNTHETIC_SIGNAL_STRENGTH: f64 = 0.0;
+
 /// Configuration for the synthetic environment.
 #[derive(Clone, Debug)]
 pub struct EnvironmentConfig {
@@ -333,6 +346,19 @@ pub struct EnvironmentConfig {
     /// volume is enormous and the bars carry the same information.
     pub emit_trades: bool,
     pub seed: u64,
+    /// The synthetic world's stated, learnable signal (decision 9 of
+    /// `docs/blueprint/owner-decisions-2026-11-28.md`): a persistent drift
+    /// per instrument, in units of the instrument's own long-run volatility
+    /// per square root of the step, so it reads the same at the fast brain's
+    /// 100 ms cadence and at a 300 s research step. The direction is fixed
+    /// per instrument by [`signal_direction`]. See [`SYNTHETIC_SIGNAL_STRENGTH`]
+    /// for the default and the measurement behind it.
+    ///
+    /// Zero draws nothing and adds nothing, so a world at zero is
+    /// byte-identical to the one this field did not exist in. It is a
+    /// parameter of a synthetic demonstration and nothing else: no real-data
+    /// path reads it, and the feed carrying it stays labelled synthetic.
+    pub signal_strength: f64,
 }
 
 impl Default for EnvironmentConfig {
@@ -346,6 +372,7 @@ impl Default for EnvironmentConfig {
             material_news_per_day: 0.5,
             emit_trades: true,
             seed: 20_260_822,
+            signal_strength: SYNTHETIC_SIGNAL_STRENGTH,
         }
     }
 }
@@ -839,6 +866,13 @@ impl SyntheticEnvironment {
             // cannot build one.
             None if instrument.contract.is_some() => {}
             None => {
+                let signal = signal_return(
+                    self.config.signal_strength,
+                    self.config.seed,
+                    &instrument.symbol,
+                    &instrument.process,
+                    step_years,
+                );
                 price::step_process(
                     &mut instrument.state,
                     &instrument.process,
@@ -846,6 +880,7 @@ impl SyntheticEnvironment {
                     regime,
                     step_years,
                     volatility_scale,
+                    signal,
                     &mut self.rng,
                 );
             }
@@ -1110,6 +1145,43 @@ impl SyntheticEnvironment {
 }
 
 /// Position within the regular session at `at`, or `None` when closed.
+/// The log return the stated signal adds to one instrument's step:
+/// `strength × direction × √long_run_variance × √step_years`, the drift whose
+/// size per step is `strength` of the instrument's own per-step volatility.
+/// No random draw, so it moves no other path of the seeded world.
+fn signal_return(
+    strength: f64,
+    seed: u64,
+    symbol: &str,
+    process: &ProcessParameters,
+    step_years: f64,
+) -> f64 {
+    if strength == 0.0 || step_years <= 0.0 {
+        return 0.0;
+    }
+    strength
+        * signal_direction(seed, symbol)
+        * process.long_run_variance.max(0.0).sqrt()
+        * step_years.sqrt()
+}
+
+/// The direction, `+1` or `-1`, the stated signal pushes one instrument,
+/// fixed by the seed and the symbol rather than drawn, so adding the signal
+/// shifts no stream any other part of the world draws from.
+pub fn signal_direction(seed: u64, symbol: &str) -> f64 {
+    // FNV-1a over the symbol, folded with the seed: no draw from any stream.
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325 ^ seed;
+    for byte in symbol.bytes() {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    if hash.count_ones().is_multiple_of(2) {
+        1.0
+    } else {
+        -1.0
+    }
+}
+
 fn session_position_at(at: Timestamp) -> Option<f64> {
     // Weekends are closed for every venue in the demo world.
     if at.weekday() >= 5 {

@@ -406,6 +406,7 @@ pub fn step_process<R: Rng>(
     regime: Regime,
     dt_years: f64,
     volatility_scale: f64,
+    signal: f64,
     rng: &mut R,
 ) -> f64 {
     if dt_years <= 0.0 || !state.price.is_finite() || state.price <= 0.0 {
@@ -471,7 +472,8 @@ pub fn step_process<R: Rng>(
         + stochastic
         + floor_noise
         + reversion
-        + jump_component;
+        + jump_component
+        + signal;
 
     // Bound a single step so a pathological draw cannot produce a price of
     // zero or infinity and silently corrupt everything downstream.

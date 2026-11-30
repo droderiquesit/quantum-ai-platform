@@ -15,6 +15,23 @@ path = "src/lib.rs"
 name = "qip-fastbrain"
 path = "src/main.rs"
 
+# The default-cycle probe of decision 9: a measurement instrument, not a
+# test and not shipped code. Without arguments it prints its usage and
+# exits, so `cargo test` does not run a measurement; run it with
+# `cargo +1.94.1 test --release -p qip-fastbrain --test default_cycle_probe
+# -- <cycles> [step_ms] [signal_strength] [start_secs]`.
+[[test]]
+name = "default_cycle_probe"
+path = "tests/default_cycle_probe.rs"
+harness = false
+
+# ADR 0748's soak of the in-memory log ceiling, run with `-- --run`; without
+# it the target exits at once.
+[[test]]
+name = "memory_log_soak"
+path = "tests/memory_log_soak.rs"
+harness = false
+
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
@@ -52,6 +69,8 @@ qip-events.workspace = true
 qip-desk-ship.workspace = true
 
 [dev-dependencies]
+# The tournament's open-question bound, read by the decision 27 test.
+qip-learning-engine.workspace = true
 # `Side`, for the unit tests that build a booked fill by hand.
 qip-execution-engine.workspace = true
 

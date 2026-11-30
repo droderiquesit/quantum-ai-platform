@@ -406,7 +406,24 @@ fn the_macro_arm_feeds_the_macro_analyst_on_the_tape_and_the_review_still_holds_
          were reading a cold copy"
     );
 
-    let records = platform.organisation().audit().records();
+    // Every agent run since start, read from the journal. The organisation's
+    // audit trail holds only the most recent `AUDIT_TRAIL_CAPACITY` runs
+    // (measurement 5 under decision 9), and this test reads the jump's
+    // panel at cycle 101 of 600, which the trail has long since dropped.
+    // The journal holds every run unabridged (`AgentRunJournal`), and this
+    // platform installs no log ceiling, so nothing has been released.
+    let journaled: Vec<qip_agents::runtime::AgentRunRecord> = platform
+        .replay_journal(&qip_events::EventFilter::new().topic(qip_events::Topic::AgentRunCompleted))
+        .expect("the journal replays")
+        .iter()
+        .filter_map(|envelope| {
+            envelope
+                .decode::<qip_kernel::agent_journal::AgentRunJournal>()
+                .ok()
+        })
+        .map(|decoded| decoded.body.record)
+        .collect();
+    let records = journaled.as_slice();
 
     // The equity analyst, reading the bars it was handed. Premise first — it
     // ran and produced findings at all — then the direction.
