@@ -2991,6 +2991,25 @@ fn a_node_sends_a_stream_within_the_venues_stated_rate_and_ratio_in_full() -> Re
     Ok(())
 }
 
+/// Whether `needle` occurs in code rather than in a comment: on a line whose
+/// part before any `//` holds it, neither preceded nor followed by a
+/// character that would make it part of a longer name or path. A plain
+/// `contains` was satisfied by a comment quoting the call (R12-RES-8026).
+fn in_code(source: &str, needle: &str) -> bool {
+    let continues = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == ':';
+    source.lines().any(|line| {
+        let code = line.split("//").next().unwrap_or("");
+        code.match_indices(needle).any(|(at, _)| {
+            let before = code[..at].chars().next_back().is_none_or(|c| !continues(c));
+            let after = code[at + needle.len()..]
+                .chars()
+                .next()
+                .is_none_or(|c| !continues(c) || needle.ends_with('('));
+            before && after
+        })
+    })
+}
+
 #[test]
 fn the_binary_reads_the_quote_limits_variable_and_applies_it_to_the_cell_it_assembles() {
     // `main.rs` is a binary no test can call, so this is the narrow claim a
@@ -3001,12 +3020,31 @@ fn the_binary_reads_the_quote_limits_variable_and_applies_it_to_the_cell_it_asse
     let source = std::fs::read_to_string(&path)
         .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
     assert!(
-        source.contains("std::env::var(QUOTE_LIMITS_VARIABLE)"),
+        in_code(&source, "std::env::var(QUOTE_LIMITS_VARIABLE)"),
         "main.rs does not read {QUOTE_LIMITS_VARIABLE}"
     );
+    // What was read reaches the cell configuration: `main.rs` hands it to
+    // `qip_edge_node::cell_configuration` (moved out of the binary on
+    // 2026-11-29), and that function applies it — asserted on its output
+    // rather than on the spelling of the call it makes.
     assert!(
-        source.contains("config.quote_limits.apply(cell_config)"),
-        "main.rs reads the venue limits and never applies them to the cell configuration"
+        in_code(&source, "&config.quote_limits"),
+        "main.rs reads the venue limits and never hands them to the cell configuration"
+    );
+    let limits = VenueQuoteLimits::read(Some(STATED_LIMITS), &[venue()])
+        .unwrap_or_else(|error| panic!("the stated limits read: {error}"));
+    let applied = limits
+        .apply(CellConfig::new(CELL, REGION).with_venue(venue()))
+        .venue_quote_limits;
+    assert!(
+        !applied.is_empty(),
+        "premise: the declaration states a limit"
+    );
+    let built = qip_edge_node::cell_configuration(CELL, REGION, &[venue()], &limits)
+        .unwrap_or_else(|error| panic!("the node's configuration assembles: {error}"));
+    assert_eq!(
+        built.venue_quote_limits, applied,
+        "cell_configuration does not apply the venue limits it is handed"
     );
 }
 

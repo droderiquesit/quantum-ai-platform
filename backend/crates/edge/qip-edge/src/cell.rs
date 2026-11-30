@@ -106,6 +106,31 @@ pub enum Saga {
     },
 }
 
+/// The policy payload slots this cell reads beside the three that narrow a
+/// capability (`belief_priors`, `episodic_digest`, `causal_digest`, read
+/// through `PolicyPayload::narrowing`), each through the accessor that states
+/// what it does with the slot as it ages (R12-RES-8026).
+///
+/// `DegradationEnvelope::for_cell` requires a row for every slot named here,
+/// so a slot added to this list with no stated reading stops `Cell::new`;
+/// `tests/degradation_envelope.rs` scans this crate's source for every slot
+/// it names, so a slot read and left off this list fails there. Together the
+/// two mean a new read cannot reach a pass without an envelope.
+/// `regime_state` and `risk_envelope` are absent because nothing in this
+/// crate reads them.
+pub const PAYLOAD_READS: [qip_contracts::policy::PolicyItem; 10] = [
+    qip_contracts::policy::PolicyItem::TrainedModels,
+    qip_contracts::policy::PolicyItem::CompiledPlan,
+    qip_contracts::policy::PolicyItem::CapitalGrants,
+    qip_contracts::policy::PolicyItem::CycleWhitelist,
+    qip_contracts::policy::PolicyItem::InventoryTargets,
+    qip_contracts::policy::PolicyItem::FeasibilityConstraints,
+    qip_contracts::policy::PolicyItem::AdversaryProfiles,
+    qip_contracts::policy::PolicyItem::Dispositions,
+    qip_contracts::policy::PolicyItem::OpportunityDefinitions,
+    qip_contracts::policy::PolicyItem::AcceptableBuilds,
+];
+
 /// The gate a cell refuses under when the gateway it was handed is not a
 /// simulated venue.
 ///
@@ -480,6 +505,13 @@ pub const GATE_DEPLOYMENT_HALT: &str = "deployment_halt";
 /// bound refused.
 pub const GATE_ENVELOPE_PRODUCT: &str = "envelope_product";
 
+/// The gate an order is refused under when its book is awaiting a snapshot
+/// after a sequence gap — a book the cell knows to be wrong, refused whatever
+/// its age. A constant so the degradation envelope's ingestion row
+/// ([`crate::degradation::FreshnessBound::PerBook`]) names the gate the
+/// refusal is actually made under rather than a copy of its spelling.
+pub const GATE_STALE_BOOK: &str = "stale_book";
+
 /// The gate an order is refused under when its venue's feed has said nothing
 /// for longer than [`CellConfig::max_staleness`].
 ///
@@ -683,16 +715,34 @@ pub struct CellConfig {
     /// chaos and e2e suites and the legacy node mode on a spool nobody
     /// writes. Only [`Self::with_journal_wire`] turns it on.
     pub journal_wire: bool,
+    /// How old the spool writer's heartbeat may be before the node reads the
+    /// writer as stopped and halts new exposure, when the node states it
+    /// ([`Self::with_journal_heartbeat`]). The degradation envelope's ledger
+    /// row states this bound (R12-RES-8026); without it the row says only
+    /// that the node judges the spool.
+    pub journal_heartbeat_bound: Option<Duration>,
     /// Whether the node hands this cell a custody reading derived from the
     /// venue's own custody statements (ADR 0242, R12-RES-7099). Armed only
     /// by [`Self::with_custody_statements`]; a cell without it records no
     /// custody row and sizes on none, as before.
     pub custody_statements: bool,
+    /// Whether the composition root reconciles this cell's confirmed fills
+    /// against the venues' drop copy on every pass ([`Cell::reconcile`]),
+    /// so a disagreement halts the cell. Armed only by
+    /// [`Self::with_drop_copy_reconciliation`]; the degradation envelope
+    /// states a drop-copy row only for a cell that has it (R12-RES-8026).
+    pub drop_copy_reconciled: bool,
     /// How often the venue states custody, when the cell holds the watch
     /// itself (ADR 0242, R12-RES-7099). Armed only by
     /// [`Self::with_custody_watch`], which also arms
     /// [`Self::custody_statements`].
     pub custody_statement_period: Option<Duration>,
+    /// How often the venue states custody when the node judges the
+    /// statements and hands the cell the reading
+    /// ([`Self::with_custody_statements`]). Held so the degradation
+    /// envelope's custody row states the periods the node ages custody by
+    /// (R12-RES-8026); it arms no watch.
+    pub custody_reading_period: Option<Duration>,
     /// This build's own identity (ADR 0155 section 14), or `None` on a cell
     /// built without the wire. Armed only by [`Self::with_build_identity`];
     /// a cell with no identity has no deployment halt to report.
@@ -810,8 +860,11 @@ impl CellConfig {
             cross_source_tolerance: DEFAULT_CROSS_SOURCE_TOLERANCE,
             feed_loss_playbook: FeedLossPlaybook::Hedge,
             journal_wire: false,
+            journal_heartbeat_bound: None,
             custody_statements: false,
+            drop_copy_reconciled: false,
             custody_statement_period: None,
+            custody_reading_period: None,
             build_identity: None,
             product_classes: BTreeMap::new(),
             authority_bounds_required: false,
@@ -913,6 +966,23 @@ impl CellConfig {
         self
     }
 
+    /// Arm the journal wire and state the heartbeat bound the node judges the
+    /// spool writer against (ADR 0100 §6), so the ledger row of the
+    /// degradation envelope names a duration rather than deferring to a
+    /// judgement nobody wrote down (R12-RES-8026). Refused unless `bound` is
+    /// positive: a writer that is stopped the instant it beats is no bound.
+    pub fn with_journal_heartbeat(self, bound: Duration) -> Result<Self> {
+        if bound <= Duration::ZERO {
+            return Err(Error::invalid(
+                "the spool heartbeat bound must be positive; state how old the writer's \
+                 heartbeat may be before new exposure halts",
+            ));
+        }
+        let mut config = self.with_journal_wire();
+        config.journal_heartbeat_bound = Some(bound);
+        Ok(config)
+    }
+
     /// Arm the deployment-identity wire (ADR 0155 section 14): the cell takes
     /// no new exposure when a produced `acceptable_builds` set does not name
     /// `identity`. Refused when blank, because a blank identity would match
@@ -942,12 +1012,37 @@ impl CellConfig {
         self
     }
 
-    /// Arm the custody reading (ADR 0242): the node derives custody's
-    /// freshness from the venue's custody statements and hands it to the
-    /// cell, which records the row and sizes by it.
-    pub fn with_custody_statements(mut self) -> Self {
-        self.custody_statements = true;
+    /// State that the composition root reconciles this cell against the
+    /// venues' drop copy on every pass. `qip-edge-node`'s pass does
+    /// (`decide_act_reconcile` drains the drop copies and calls
+    /// [`Cell::reconcile`]), and its configuration arms this so the
+    /// degradation envelope carries the row that says what a disagreement
+    /// does: it halts the cell.
+    #[must_use]
+    pub fn with_drop_copy_reconciliation(mut self) -> Self {
+        self.drop_copy_reconciled = true;
         self
+    }
+
+    /// Arm the custody reading (ADR 0242): the node derives custody's
+    /// freshness from the venue's custody statements, which the venue makes
+    /// every `period`, and hands it to the cell, which records the row and
+    /// sizes by it. The period is stated so the degradation envelope's
+    /// custody row names the bound the node ages custody by (stale past
+    /// [`crate::custody::STALE_AFTER_PERIODS`] periods, unavailable past
+    /// [`crate::custody::UNAVAILABLE_AFTER_PERIODS`]); a reading with no stated
+    /// period is a row with no bound, which the envelope refuses
+    /// (R12-RES-8026). Refused unless `period` is positive.
+    pub fn with_custody_statements(mut self, period: Duration) -> Result<Self> {
+        if period <= Duration::ZERO {
+            return Err(Error::invalid(
+                "a custody statement period must be positive; state how often the venue states \
+                 custody",
+            ));
+        }
+        self.custody_statements = true;
+        self.custody_reading_period = Some(period);
+        Ok(self)
     }
 
     /// Arm the custody reading and let the cell keep the watch (ADR 0242):
@@ -3141,9 +3236,10 @@ impl Cell {
     /// cell serves rather than latched, so it can never disagree with it; an
     /// unproduced set, or a cell with no identity, is not a halt.
     fn deployment_halted(&self) -> bool {
-        self.policy
-            .as_ref()
-            .is_some_and(|policy| self.excludes_build(policy.payload()))
+        match (&self.config.build_identity, self.acceptable_builds()) {
+            (Some(identity), Some(set)) => !set.builds.contains(identity),
+            _ => false,
+        }
     }
 
     fn excludes_build(&self, payload: &qip_contracts::policy::PolicyPayload) -> bool {
@@ -3962,9 +4058,7 @@ impl Cell {
     /// reads this — see [`crate::telemetry::EDGE_VENUE_ADVERSARY_POSTURE`].
     pub fn adversary_posture(&self, venue: &VenueId) -> AdversaryPostureLabel {
         let profile = self
-            .policy
-            .as_ref()
-            .and_then(|policy| policy.payload().adversary_profiles.value())
+            .adversary_profiles()
             .and_then(|profiles| profiles.venues.get(venue.as_str()));
         AdversaryPostureLabel::read(profile)
     }
@@ -4080,10 +4174,7 @@ impl Cell {
     /// no produced manifest to sum.
     fn derive_region_share(&mut self, now: Timestamp) -> Option<(RegionTable, Decimal, usize)> {
         let table = self.region_allocation.clone()?;
-        let manifest = self
-            .policy
-            .as_ref()
-            .and_then(|policy| policy.payload().capital_grants.value())?;
+        let manifest = self.capital_grants()?;
         let mut share = Decimal::ZERO;
         let mut grants = 0usize;
         for deployed in self.deployed.values() {
@@ -4451,10 +4542,7 @@ impl Cell {
     ///
     /// [`DistilledModel::digest`]: qip_strategy::model::DistilledModel::digest
     fn check_models_promoted(&self, strategy: &CompiledStrategy, program: &Program) -> Result<()> {
-        let manifest = self
-            .policy
-            .as_ref()
-            .and_then(|policy| policy.payload().trained_models.value());
+        let manifest = self.trained_models();
         for node in program.reachable_from(strategy.plan()) {
             let Some(Node {
                 op: Op::Model { model, .. },
@@ -6378,7 +6466,7 @@ impl Cell {
             return None;
         };
         if stale {
-            self.refuse(report, "stale_book", &reset_reason, now);
+            self.refuse(report, GATE_STALE_BOOK, &reset_reason, now);
             return None;
         }
         if let Some((gate, reason)) = self.venue_withheld(&venue, now) {
@@ -12061,10 +12149,55 @@ impl Cell {
             .and_then(|policy| policy.payload().dispositions.value())
     }
 
-    fn feasibility_constraints(&self) -> Option<&qip_contracts::policy::FeasibilityConstraints> {
+    /// The feasibility constraints the applied payload carries, as served:
+    /// whatever their freshness, because a stale minimum order or tick is
+    /// still the last the centre stated and refusing below it is the safe
+    /// direction; absent reads as none (R12-RES-8026, `SlotReading::AsServed`).
+    pub fn feasibility_constraints(
+        &self,
+    ) -> Option<&qip_contracts::policy::FeasibilityConstraints> {
         self.policy
             .as_ref()
             .and_then(|policy| policy.payload().feasibility_constraints.value())
+    }
+
+    /// The model manifest the applied payload carries, as served: a stale
+    /// manifest is still the last set the centre signed, so a strategy whose
+    /// model is outside it is refused whatever its age; absent reads as none,
+    /// and a strategy carrying a model is then refused outright
+    /// (`check_models_promoted`; R12-RES-8026, `SlotReading::AsServed`).
+    pub fn trained_models(&self) -> Option<&qip_contracts::policy::ModelManifest> {
+        self.policy
+            .as_ref()
+            .and_then(|policy| policy.payload().trained_models.value())
+    }
+
+    /// The grant manifest the applied payload carries, as served: the region
+    /// share is re-derived from the grants it lists whatever its age; absent,
+    /// no share is derived (`derive_region_share`; R12-RES-8026,
+    /// `SlotReading::AsServed`).
+    pub fn capital_grants(&self) -> Option<&qip_contracts::policy::GrantManifest> {
+        self.policy
+            .as_ref()
+            .and_then(|policy| policy.payload().capital_grants.value())
+    }
+
+    /// The adversary profiles the applied payload carries, as served: charted
+    /// whatever their age, and read by nothing that decides
+    /// (`adversary_posture`; R12-RES-8026, `SlotReading::AsServed`).
+    pub fn adversary_profiles(&self) -> Option<&qip_contracts::policy::AdversaryProfiles> {
+        self.policy
+            .as_ref()
+            .and_then(|policy| policy.payload().adversary_profiles.value())
+    }
+
+    /// The build set the applied payload carries, as served: a cell whose
+    /// build is outside it halts whatever the set's age; absent, nothing is
+    /// excluded (`deployment_halted`; R12-RES-8026, `SlotReading::AsServed`).
+    pub fn acceptable_builds(&self) -> Option<&qip_contracts::policy::BuildSet> {
+        self.policy
+            .as_ref()
+            .and_then(|policy| policy.payload().acceptable_builds.value())
     }
 
     /// The venue a signal on `object` is reasoned at, chosen before the

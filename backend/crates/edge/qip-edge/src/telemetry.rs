@@ -825,8 +825,9 @@ impl CellMetrics {
     /// graph, episodic memory and the belief state — the three
     /// `PolicyItem::capability` maps, and the two that set the sizing
     /// multiplier. `Ingestion` is deliberately absent because
-    /// `Cell::narrowing` never observes it: book staleness is refused per book
-    /// at the routing seam and counted under the `stale_book` gate, and the
+    /// `Cell::narrowing` never observes it: a book awaiting a snapshot after a
+    /// sequence gap is refused at the routing seam under the `stale_book`
+    /// gate, a venue silent past `max_staleness` under `silent_feed`, and the
     /// table's `unavailable` for it is `nothing_known()`'s default, not a
     /// measurement. `CounterfactualScoring` never ships and §6.2 gives its
     /// loss no trading impact. Publishing either would put a permanent `2` on

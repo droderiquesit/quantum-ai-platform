@@ -391,7 +391,8 @@ fn node(
     let config = CellConfig::new(CELL, REGION)
         .with_venue(venue())
         .with_journal_trimmed_on_ship()
-        .with_journal_wire();
+        .with_journal_heartbeat(qip_edge_node::event_fabric::pressure::HEARTBEAT_BOUND)
+        .expect("a positive heartbeat bound");
     let features = FeatureEngine::new(MarketState::default(), Duration::from_secs(5));
     let allocation = RegionCapital::read(Some("1000000000"))?;
     // A frozen clock, so that nothing the cell stamps for itself can differ

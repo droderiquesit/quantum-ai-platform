@@ -30,7 +30,7 @@ use qip_edge_node::assemble;
 use qip_edge_node::event_fabric::drain::{Drain, DrainConfig, LakeSink, Sink};
 use qip_edge_node::event_fabric::inputs::RecordedInputs;
 use qip_edge_node::event_fabric::mirror::FabricMirror;
-use qip_edge_node::event_fabric::pressure::{DrainPublisher, PressureGauge, Thresholds};
+use qip_edge_node::event_fabric::pressure::{DrainPublisher, Thresholds};
 use qip_edge_node::event_fabric::relay::{JournalRelay, RelayConfig};
 use qip_edge_node::event_fabric::telemetry::OutboxTelemetry;
 use qip_edge_node::event_fabric::writer::{self, SpoolWriter, WriterConfig};
@@ -228,7 +228,8 @@ fn rig(store: Arc<dyn KeyValueStore>, bound: usize, handoff_capacity: usize) -> 
     let config = CellConfig::new(CELL, REGION)
         .with_venue(venue())
         .with_journal_trimmed_on_ship()
-        .with_journal_wire();
+        .with_journal_heartbeat(qip_edge_node::event_fabric::pressure::HEARTBEAT_BOUND)
+        .expect("a positive heartbeat bound");
     rig_with(config, store, bound, handoff_capacity)
 }
 
@@ -282,7 +283,10 @@ fn rig_with_engine(
         Decimal::parse("0.9").expect("a literal fraction parses"),
     )?;
     let (gauge, spool_publisher, drain_publisher) =
-        PressureGauge::new(thresholds, Arc::clone(&clock), Duration::from_secs(5))?;
+        // The gauge the binary runs, at the bound the cell's ledger row
+        // states (`qip_edge_node::spool_gauge`); this said five seconds
+        // beside a two-second envelope until 2026-11-29.
+        qip_edge_node::spool_gauge(thresholds, Arc::clone(&clock))?;
     let spool = Arc::new(SegmentLog::open(
         temp_dir("spool"),
         SegmentLogConfig::new(Arc::clone(&clock)),
@@ -1375,7 +1379,8 @@ fn a_decision_loop_refuses_a_cell_that_keeps_shipped_journal_entries() -> Result
     assert!(wired.is_ok(), "premise: the trimmed rig assembles");
     let untrimmed = CellConfig::new(CELL, REGION)
         .with_venue(venue())
-        .with_journal_wire();
+        .with_journal_heartbeat(qip_edge_node::event_fabric::pressure::HEARTBEAT_BOUND)
+        .expect("a positive heartbeat bound");
     match rig_with(untrimmed, Arc::new(MemoryKeyValueStore::new()), 1 << 16, 64) {
         Ok(_) => panic!("a decision loop accepted a cell that keeps shipped journal entries"),
         Err(error) => assert!(
@@ -2683,7 +2688,8 @@ fn a_turn_with_registered_features_ships_exactly_one_digest_per_pass_naming_them
     let config = CellConfig::new(CELL, REGION)
         .with_venue(venue())
         .with_journal_trimmed_on_ship()
-        .with_journal_wire();
+        .with_journal_heartbeat(qip_edge_node::event_fabric::pressure::HEARTBEAT_BOUND)
+        .expect("a positive heartbeat bound");
     let store = Arc::new(MemoryKeyValueStore::new());
     let mut rig = rig_with_engine(
         config,

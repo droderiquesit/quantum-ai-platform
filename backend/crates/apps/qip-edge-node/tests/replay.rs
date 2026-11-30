@@ -233,7 +233,8 @@ fn node(clock: Arc<dyn Clock>) -> Result<Node> {
     let config = CellConfig::new(CELL, REGION)
         .with_venue(venue())
         .with_journal_trimmed_on_ship()
-        .with_journal_wire();
+        .with_journal_heartbeat(qip_edge_node::event_fabric::pressure::HEARTBEAT_BOUND)
+        .expect("a positive heartbeat bound");
     let config_digest = widen_config_digest(
         &qip_core::sha256_hex(format!("{config:?}").as_bytes()),
         &SimulatedGateway::default_settings(),
