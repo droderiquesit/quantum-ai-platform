@@ -3,8 +3,10 @@
 //! These tests hold the properties that make the traceability matrix a
 //! register rather than a document. Every requirement gets exactly one row,
 //! including before anyone has assessed it. COMPLETE counts toward
-//! completion only when the row says COMPLETE. A view edited by hand is
-//! caught, not silently kept. A malformed source is refused, not skipped.
+//! completion only when the row says COMPLETE, and a DEPLOY-READY row (owner
+//! decision 29) is shown under its own name and never counted as COMPLETE.
+//! A view edited by hand is caught, not silently kept. A malformed source is
+//! refused, not skipped.
 #![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
 
 use qip_cli::blueprint::{load, render_views, stale, write};
@@ -300,4 +302,159 @@ fn a_completeness_target_that_cites_nothing_or_a_requirement_nobody_holds_is_ref
             "OPEN (0 of 1 complete)".to_string()
         )]
     );
+}
+
+// --- Owner decision 29: DEPLOY-READY -----------------------------------------
+
+/// The cells of one Markdown table line, trimmed, without the empty strings
+/// the leading and trailing pipes leave.
+fn cells(line: &str) -> Vec<&str> {
+    let inner = line.trim().trim_start_matches('|').trim_end_matches('|');
+    inner.split('|').map(str::trim).collect()
+}
+
+/// Four LEDGER requirements, one of each status the tests below need to tell
+/// apart. NEEDS-VALIDATION is there so that the By domain table has a row the
+/// "Other" column must still count: a fixture whose Other is always zero
+/// cannot tell an Other that subtracts DEPLOY-READY from one that never
+/// counted anything.
+fn one_deploy_ready_row(root: &Root) {
+    root.put(
+        "docs/blueprint/requirements/LEDGER.json",
+        &format!(
+            "[{},{},{},{}]",
+            requirement("LEDGER-001", "P0"),
+            requirement("LEDGER-002", "P1"),
+            requirement("LEDGER-003", "P2"),
+            requirement("LEDGER-004", "P2")
+        ),
+    );
+    root.put(
+        "docs/blueprint/assessment/LEDGER.json",
+        r#"[{"id":"LEDGER-001","status":"COMPLETE","implemented":true,"tested":true,"integrated":true,"deployable":true},
+            {"id":"LEDGER-002","status":"DEPLOY-READY","implemented":true,"tested":true,"integrated":true,"deployable":false},
+            {"id":"LEDGER-003","status":"PARTIAL","implemented":true,"tested":false},
+            {"id":"LEDGER-004","status":"NEEDS-VALIDATION"}]"#,
+    );
+}
+
+#[test]
+fn a_deploy_ready_row_renders_under_its_own_status_and_its_own_domain_column() {
+    // Decision 29 exists so the register can say how much of the platform
+    // waits on nothing but the deployment. A DEPLOY-READY row that vanished
+    // from the status table, or was folded into COMPLETE or into "Other" in
+    // the By domain table, would leave that question exactly as unanswerable
+    // as it was when such rows stayed PARTIAL.
+    let root = Root::new("deploy-ready-render");
+    one_deploy_ready_row(&root);
+    let matrix = matrix(&root);
+    let lines: Vec<&str> = matrix.lines().collect();
+
+    // Premise: the row was read with the status it was given, not rendered
+    // as UNASSESSED, so every count below is a count of a real DEPLOY-READY.
+    let row = lines
+        .iter()
+        .find(|line| line.starts_with("| LEDGER-002 |"))
+        .expect("LEDGER-002 has a matrix row");
+    assert_eq!(cells(row)[3], "DEPLOY-READY", "{row}");
+
+    // Its own line in the status table, directly after COMPLETE.
+    let at = |wanted: &str| {
+        lines
+            .iter()
+            .position(|line| *line == wanted)
+            .unwrap_or_else(|| panic!("no line {wanted:?} in:\n{matrix}"))
+    };
+    let complete = at("| COMPLETE | 1 |");
+    let deploy_ready = at("| DEPLOY-READY | 1 |");
+    assert_eq!(
+        deploy_ready,
+        complete + 1,
+        "DEPLOY-READY is listed directly after COMPLETE:\n{matrix}"
+    );
+    at("| PARTIAL | 1 |");
+    at("| NEEDS-VALIDATION | 1 |");
+
+    // Its own column in the By domain table, between COMPLETE and PARTIAL.
+    let header = at(
+        "| Domain | Reqs | COMPLETE | DEPLOY-READY | PARTIAL | MISSING | BLOCKED | Other | Implemented | Tested | E2E |",
+    );
+    let names = cells(lines[header]);
+    let ledger = lines
+        .iter()
+        .find(|line| line.starts_with("| [LEDGER](#ledger) |"))
+        .expect("LEDGER has a By domain row");
+    let values = cells(ledger);
+    assert_eq!(names.len(), values.len(), "{ledger}");
+    let column = |name: &str| {
+        let index = names
+            .iter()
+            .position(|n| *n == name)
+            .unwrap_or_else(|| panic!("no {name} column"));
+        values[index]
+    };
+    assert_eq!(column("Reqs"), "4", "{ledger}");
+    assert_eq!(column("DEPLOY-READY"), "1", "{ledger}");
+    assert_eq!(
+        column("COMPLETE"),
+        "1",
+        "the DEPLOY-READY row was counted in the COMPLETE column: {ledger}"
+    );
+    assert_eq!(column("PARTIAL"), "1", "{ledger}");
+    assert_eq!(
+        column("Other"),
+        "1",
+        "Other holds the NEEDS-VALIDATION row and nothing else; the DEPLOY-READY \
+         row must not be counted there as well as in its own column: {ledger}"
+    );
+}
+
+#[test]
+fn a_deploy_ready_row_never_counts_toward_complete_in_the_completion_measure_or_a_completeness_target()
+ {
+    // Decision 29: DEPLOY-READY "is not COMPLETE and is never counted as
+    // COMPLETE". The row here is implemented, tested and integrated, so its
+    // status is the only thing that keeps it out of completion. Counting it
+    // would report as done a requirement whose remaining clauses are met only
+    // by a deployment decision 39 keeps paused.
+    let root = Root::new("deploy-ready-complete");
+    one_deploy_ready_row(&root);
+    root.put(
+        TARGETS,
+        r#"[{"target":"rests on a finished row","requirements":["LEDGER-001"]},
+            {"target":"rests on a finished row and a deploy-ready one","requirements":["LEDGER-001","LEDGER-002"]},
+            {"target":"rests on a deploy-ready row alone","requirements":["LEDGER-002"]}]"#,
+    );
+    let matrix = matrix(&root);
+
+    // Premise: the DEPLOY-READY row is tested and integrated like the
+    // COMPLETE row, so a measure that read those flags instead of the status
+    // would count it.
+    assert!(
+        matrix.contains("| Tested (a named test demonstrates it) | 2 | 50.0% |"),
+        "{matrix}"
+    );
+    assert!(
+        matrix.contains("| Integrated (reached from a composition root) | 2 | 50.0% |"),
+        "{matrix}"
+    );
+    assert!(
+        matrix.contains("| Blueprint completion (COMPLETE) | 1 | 25.0% |"),
+        "only the COMPLETE row counts toward completion, not the DEPLOY-READY one: {matrix}"
+    );
+
+    let rows = target_rows(&root);
+    // Premise: three targets, each citing the status it was given, and a
+    // target in this fixture can score COMPLETE at all.
+    assert_eq!(rows.len(), 3, "{rows:?}");
+    assert_eq!(rows[0].0, "LEDGER-001: COMPLETE");
+    assert_eq!(rows[1].0, "LEDGER-001: COMPLETE; LEDGER-002: DEPLOY-READY");
+    assert_eq!(rows[2].0, "LEDGER-002: DEPLOY-READY");
+    assert_eq!(rows[0].1, "COMPLETE");
+
+    assert_eq!(
+        rows[1].1, "OPEN (1 of 2 complete)",
+        "a tested DEPLOY-READY row counted toward a §31.1 target"
+    );
+    assert_eq!(rows[2].1, "OPEN (0 of 1 complete)");
 }
