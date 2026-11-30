@@ -35,4 +35,4 @@
 # The destination lands at <registry>/<destination-path>:<tag>, and the
 # digest the build produces is printed by the run for pinning into the
 # bootstrap overlay. The tag is for humans; the overlay names the digest.
-vendor/argocd infrastructure/docker/argocd-patched.Dockerfile vendor/argocd-patched v3.5.2-patched
+vendor/argocd infrastructure/docker/argocd-patched.Dockerfile vendor/argocd-patched v3.5.4-patched

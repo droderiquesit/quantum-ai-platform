@@ -238,12 +238,57 @@ struct Node {
     status: Status,
     views: BTreeMap<String, Assessment>,
     last_state_at: Option<Timestamp>,
-    briers: Vec<f64>,
+    briers: BrierTally,
     expiry_recorded: bool,
     /// The §9.14 [`Forecast`] each current view was admitted as, by
     /// proposition. Replaced with the view, so bounded by the propositions a
     /// member holds views on.
     forecasts: BTreeMap<String, Forecast>,
+}
+
+/// A member's resolved Brier scores, held as the three things every reader
+/// takes from them: their sum, how many there are, and the latest.
+///
+/// The failure this prevents was measured on the committed fast brain. Until
+/// 2026-11-30 each member kept every Brier score it had ever been given in a
+/// `Vec<f64>`, and every reader summed the whole vector again: `arbitrate` for
+/// each member on each proposition, and `view_forecast` for each view a
+/// member states. A member gains a score for each instrument resolved each
+/// cycle, so the work of every arbitration grew with the age of the process
+/// and never stopped growing, and the history itself was memory no bound
+/// covered.
+///
+/// The running sum adds the scores in the order they arrive, starting from
+/// `-0.0`. That is exactly the fold `Iterator::sum::<f64>` performs over the
+/// vector this replaces, so every mean is bit for bit the mean the vector
+/// gave. `a_running_tally_gives_bit_for_bit_the_mean_the_whole_history_gave`
+/// holds that.
+#[derive(Debug, Clone, Copy)]
+struct BrierTally {
+    sum: f64,
+    resolved: usize,
+    last: Option<f64>,
+}
+
+impl BrierTally {
+    const fn new() -> Self {
+        Self {
+            sum: -0.0,
+            resolved: 0,
+            last: None,
+        }
+    }
+
+    fn record(&mut self, brier: f64) {
+        self.sum += brier;
+        self.resolved += 1;
+        self.last = Some(brier);
+    }
+
+    /// The mean Brier score, or `None` before anything has resolved.
+    fn mean(&self) -> Option<f64> {
+        (self.resolved > 0).then(|| self.sum / self.resolved as f64)
+    }
 }
 
 /// One live member's standing on all four dimensions.
@@ -466,7 +511,7 @@ impl Federation {
             .fold(FederationHeld::default(), |held, node| FederationHeld {
                 views: held.views + node.views.len(),
                 forecasts: held.forecasts + node.forecasts.len(),
-                scored: held.scored + node.briers.len(),
+                scored: held.scored + node.briers.resolved,
             })
     }
 
@@ -579,7 +624,7 @@ impl Federation {
                 status: Status::Live,
                 views: BTreeMap::new(),
                 last_state_at: None,
-                briers: Vec::new(),
+                briers: BrierTally::new(),
                 expiry_recorded: false,
                 forecasts: BTreeMap::new(),
             },
@@ -623,7 +668,7 @@ impl Federation {
         // A view the contract refuses — one whose expiry the member's own
         // cadence cannot place after it, say — is refused here rather than
         // admitted as a probability nobody could read as a forecast.
-        let forecast = view_forecast(&node.spec, &node.briers, &a)?;
+        let forecast = view_forecast(&node.spec, node.briers, &a)?;
         node.last_state_at = Some(a.at);
         node.forecasts.insert(a.proposition.clone(), forecast);
         node.views.insert(a.proposition.clone(), a);
@@ -740,7 +785,7 @@ impl Federation {
                 continue;
             };
             let brier = (view.probability - truth).powi(2);
-            node.briers.push(brier);
+            node.briers.record(brier);
             let wrong_side = (view.probability - 0.5) * (truth - 0.5) < 0.0;
             if wrong_side && node.status == Status::Live && !node.lineage.parents.is_empty() {
                 node.status = Status::Closed {
@@ -752,7 +797,7 @@ impl Federation {
             }
         }
         for id in &closed {
-            let score = self.nodes.get(id).and_then(|n| n.briers.last().copied());
+            let score = self.nodes.get(id).and_then(|n| n.briers.last);
             self.journal.push(Event::Closed {
                 id: id.clone(),
                 at,
@@ -764,13 +809,12 @@ impl Federation {
 
     pub fn calibration(&self, id: &str) -> Result<Calibration> {
         let node = self.node(id)?;
-        if node.briers.is_empty() {
+        let Some(score) = node.briers.mean() else {
             return Ok(Calibration::Unscored);
-        }
-        let score = node.briers.iter().sum::<f64>() / node.briers.len() as f64;
+        };
         Ok(Calibration::Brier {
             score,
-            resolved: node.briers.len(),
+            resolved: node.briers.resolved,
             within_claim: score <= node.spec.calibration.max_brier,
         })
     }
@@ -800,14 +844,14 @@ impl Federation {
             .collect()
     }
 
-    /// Branch depth of every node: zero for a root, one more than the
-    /// deepest parent otherwise. Resolved by walking each node's parents
+    /// Branch depth of each of `ids` and of every ancestor walked to reach
+    /// it: zero for a root, one more than the deepest parent otherwise. Resolved by walking each node's parents
     /// with a memo, because the register is keyed by id and not by
     /// insertion order, and two nodes created at one instant (two branches
     /// of one root in the same cycle) have no order a sort could trust. A
     /// parent the register does not hold is read as a root rather than
     /// refused, because lineage is a description and not a gate.
-    fn branch_depths(&self) -> BTreeMap<String, usize> {
+    fn branch_depths(&self, ids: &[String]) -> BTreeMap<String, usize> {
         fn depth_of(
             nodes: &BTreeMap<String, Node>,
             id: &str,
@@ -838,7 +882,7 @@ impl Federation {
         }
         let mut memo = BTreeMap::new();
         let mut walking = BTreeSet::new();
-        for id in self.nodes.keys() {
+        for id in ids {
             depth_of(&self.nodes, id, &mut memo, &mut walking);
         }
         memo
@@ -849,7 +893,21 @@ impl Federation {
     /// A model whose expiry is at or before `now` is excluded and the
     /// exclusion is journaled once as an expiry; renewing it brings it back.
     pub fn arbitrate(&mut self, proposition: &str, now: Timestamp) -> Result<Arbitration> {
-        let depths = self.branch_depths();
+        // Depths only for the members this arbitration can compare: live,
+        // with a view on the proposition. Their ancestors are still walked
+        // whatever their status, so a merge below a closed branch keeps its
+        // depth. Every node ever registered was once walked here on every
+        // arbitration, and closed branches are kept readable for good, so
+        // the walk grew with the life of the process while the members it
+        // served stayed bounded by `FEDERATION_MAX_LIVE_BRANCHES` and the
+        // roster.
+        let compared: Vec<String> = self
+            .nodes
+            .iter()
+            .filter(|(_, node)| node.status == Status::Live && node.views.contains_key(proposition))
+            .map(|(id, _)| id.clone())
+            .collect();
+        let depths = self.branch_depths(&compared);
         let mut expired = Vec::new();
         let mut views = Vec::new();
         for (id, node) in &mut self.nodes {
@@ -871,11 +929,7 @@ impl Federation {
             let Some(a) = node.views.get(proposition) else {
                 continue;
             };
-            let performance = if node.briers.is_empty() {
-                None
-            } else {
-                Some(1.0 - node.briers.iter().sum::<f64>() / node.briers.len() as f64)
-            };
+            let performance = node.briers.mean().map(|mean| 1.0 - mean);
             views.push(ScoredView {
                 model: id.clone(),
                 probability: a.probability,
@@ -1198,7 +1252,7 @@ pub fn lineage_from_journal(journal: &[Event]) -> BTreeMap<String, Lineage> {
 /// expected impact is zero because nothing acts on a member view: the
 /// federation is advisory, and an impact figure here would be a claim about
 /// a position this crate cannot see.
-fn view_forecast(spec: &WorldModelSpec, briers: &[f64], a: &Assessment) -> Result<Forecast> {
+fn view_forecast(spec: &WorldModelSpec, briers: BrierTally, a: &Assessment) -> Result<Forecast> {
     let bp = |x: f64| -> u32 {
         // Statistic to integer: a unit-interval fraction to basis points.
         // `assess` has already refused anything outside [0, 1].
@@ -1214,15 +1268,14 @@ fn view_forecast(spec: &WorldModelSpec, briers: &[f64], a: &Assessment) -> Resul
             ))
         })
     };
-    let calibration = if briers.is_empty() {
-        ForecastCalibration::Uncalibrated
-    } else {
-        ForecastCalibration::Measured {
+    let calibration = match briers.mean() {
+        None => ForecastCalibration::Uncalibrated,
+        Some(mean) => ForecastCalibration::Measured {
             method: "brier".to_string(),
-            score: decimal(briers.iter().sum::<f64>() / briers.len() as f64)?,
-            resolved: briers.len() as u64,
+            score: decimal(mean)?,
+            resolved: briers.resolved as u64,
             evaluated_at: a.at,
-        }
+        },
     };
     Forecast::new(ForecastFields {
         schema_version: ForecastFields::SCHEMA_VERSION,
@@ -1260,4 +1313,54 @@ fn view_forecast(spec: &WorldModelSpec, briers: &[f64], a: &Assessment) -> Resul
         evidence_lineage: spec.evidence_lineage.clone(),
         expires_at: a.at.saturating_add(spec.update_cadence),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::BrierTally;
+
+    /// The tally replaced a vector every reader re-summed. A reader that now
+    /// got a different mean would move a member's performance in
+    /// `arbitrate`, its calibration, and the calibration stamped on every
+    /// forecast it states — silently, in the last bits, where no test of the
+    /// federation's behaviour would notice. So the property held here is
+    /// bit-for-bit equality with the old arithmetic after every score, not
+    /// closeness.
+    #[test]
+    fn a_running_tally_gives_bit_for_bit_the_mean_the_whole_history_gave() {
+        // Scores spread over the whole unit interval, exact zeros and ones
+        // included, from a fixed linear congruential sequence.
+        let mut state: u64 = 0x9e37_79b9_7f4a_7c15;
+        let mut scores: Vec<f64> = vec![0.0, 1.0, 0.25];
+        for _ in 0..5_000 {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            scores.push((state >> 11) as f64 / (1u64 << 53) as f64);
+        }
+        scores.push(0.0);
+
+        let mut tally = BrierTally::new();
+        assert_eq!(
+            tally.mean(),
+            None,
+            "a tally with nothing resolved has no mean"
+        );
+        assert_eq!(tally.last, None);
+        let mut history: Vec<f64> = Vec::new();
+        for score in scores {
+            tally.record(score);
+            history.push(score);
+            let whole = history.iter().sum::<f64>() / history.len() as f64;
+            let running = tally.mean().expect("a tally with a score has a mean");
+            assert_eq!(
+                running.to_bits(),
+                whole.to_bits(),
+                "after {} scores the running mean {running} differs from the whole history's {whole}",
+                history.len()
+            );
+            assert_eq!(tally.resolved, history.len());
+            assert_eq!(tally.last, history.last().copied());
+        }
+    }
 }

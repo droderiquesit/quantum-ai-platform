@@ -1558,9 +1558,7 @@ fn tape_reading(r: &[f64]) -> Option<TapeReading> {
     let z_momentum = mean(short) / (sd / (short.len() as f64).sqrt());
     let window = tail(r);
     let z_reversion = window.iter().sum::<f64>() / (sd * (window.len() as f64).sqrt());
-    let mut sorted = r.to_vec();
-    sorted.sort_by(f64::total_cmp);
-    let shock = sorted[(sorted.len() / 20).min(sorted.len() - 1)];
+    let shock = lower_tail_shock(r);
     let stressed: Vec<f64> = window.iter().map(|x| x + shock).collect();
     let base = share_positive(r);
     let (after_tail, tail_days) = after_tail_moves(r);
@@ -1582,31 +1580,57 @@ fn tape_reading(r: &[f64]) -> Option<TapeReading> {
     })
 }
 
-/// A member's evidence fit on one instrument (R12-WORLD-3040): how much
+/// The stress world's shock: the return at the series' lower 5 % — the
+/// `len / 20`-th smallest under [`f64::total_cmp`].
+///
+/// Selected rather than sorted. [`tape_reading`] runs once for the live view
+/// and once for each of up to [`RETRO_STEPS`] replayed prefixes of every
+/// instrument, every cycle, and a full sort of each prefix was most of its
+/// cost. `total_cmp` is a total order under which equal values are equal
+/// bits, so the selected element is the sorted one bit for bit;
+/// `the_selected_shock_is_the_sorted_one` holds that.
+fn lower_tail_shock(r: &[f64]) -> f64 {
+    let mut scratch = r.to_vec();
+    let k = (scratch.len() / 20).min(scratch.len().saturating_sub(1));
+    let (_, shock, _) = scratch.select_nth_unstable_by(k, f64::total_cmp);
+    *shock
+}
+
+/// Every member's evidence fit on one instrument (R12-WORLD-3040): how much
 /// history the member has, discounted by how well it forecast the series'
 /// own latest returns when replayed over the history before each of them —
 /// `1 - Brier` over up to [`RETRO_STEPS`] steps. Two members on one tape get
 /// different fits when one of them has been wrong about it. A series too
 /// short to replay at all is half-credited, because no residual is no
 /// evidence of fit in either direction.
-fn residual_fit(r: &[f64], member: usize) -> f64 {
+///
+/// All seven members at once, from one replay. A reading of a prefix holds
+/// every member's probability, and the fit was once computed member by
+/// member, replaying the same twenty prefixes seven times on every
+/// instrument every cycle — the largest single cost in UNDERSTAND on the
+/// committed fast brain. Each member's sum is still taken over the same
+/// steps in the same order, so each fit is unchanged bit for bit;
+/// `one_replay_gives_every_member_the_fit_its_own_replay_gave` holds that.
+fn residual_fits(r: &[f64]) -> [f64; 7] {
     let sufficiency = (r.len() as f64 / 100.0).min(1.0);
     let first = r
         .len()
         .saturating_sub(RETRO_STEPS)
         .max(FEDERATION_MIN_RETURNS / 2);
-    let (mut sum, mut steps) = (0.0, 0usize);
+    let (mut sums, mut steps) = ([0.0_f64; 7], 0usize);
     for t in first..r.len() {
         if let Some(reading) = tape_reading(&r[..t]) {
             let outcome = if r[t] > 0.0 { 1.0 } else { 0.0 };
-            sum += (reading.p[member] - outcome).powi(2);
+            for (sum, p) in sums.iter_mut().zip(reading.p) {
+                *sum += (p - outcome).powi(2);
+            }
             steps += 1;
         }
     }
     if steps == 0 {
-        return sufficiency * 0.5;
+        return [sufficiency * 0.5; 7];
     }
-    sufficiency * (1.0 - sum / steps as f64).clamp(0.0, 1.0)
+    sums.map(|sum| sufficiency * (1.0 - sum / steps as f64).clamp(0.0, 1.0))
 }
 
 /// The scope families the population must cover (WORLD-3037, -3050, -3051,
@@ -2225,7 +2249,7 @@ impl FederationStage {
             let sufficiency = (r.len() as f64 / 100.0).min(1.0);
             // Each member's own fit on this tape (R12-WORLD-3040), not one
             // number for all of them.
-            let fits: [f64; 7] = std::array::from_fn(|member| residual_fit(r, member));
+            let fits: [f64; 7] = residual_fits(r);
             // Causal coherence (R12-WORLD-3040): how far a member's reading
             // is from what the causal graph's live claims into this
             // instrument imply. With no claim there is nothing to cohere
@@ -3262,6 +3286,114 @@ fn trusted(review: FederationReview) -> Result<FederationReview> {
 mod tests {
     use super::*;
     use qip_world_model::federation::{MATERIAL_DISAGREEMENT_SPREAD, ScoredView};
+
+    /// Return series for the arithmetic-equality tests below: a fixed
+    /// linear congruential sequence of returns spread either side of zero,
+    /// with exact zeros, a negative zero, repeated values and a flat run
+    /// mixed in, at every length from empty to well past the replay window.
+    fn equality_cases() -> Vec<Vec<f64>> {
+        let mut state: u64 = 0x2545_f491_4f6c_dd1d;
+        let mut next = move || {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            ((state >> 11) as f64 / (1u64 << 53) as f64 - 0.5) * 0.04
+        };
+        let mut cases = Vec::new();
+        for n in 0..140 {
+            let mut r: Vec<f64> = (0..n).map(|_| next()).collect();
+            if n > 6 {
+                r[1] = 0.0;
+                r[3] = -0.0;
+                r[5] = r[4];
+                // Zero returns inside the replayed window too, where each one
+                // is an outcome: a flat close is not an up move.
+                r[n - 2] = 0.0;
+                r[n - 4] = -0.0;
+            }
+            cases.push(r);
+        }
+        cases.push(vec![0.01; 60]);
+        cases.push(vec![0.0; 60]);
+        cases
+    }
+
+    /// The single replay must not move any member's fit, not even in the
+    /// last bit: a fit feeds the member's evidence weight in arbitration,
+    /// and a drift there would change which members the federation trusts
+    /// with no test of behaviour able to say why. This is the member-by-member
+    /// replay `residual_fits` replaced, kept as the reference.
+    fn residual_fit_of_one_member(r: &[f64], member: usize) -> f64 {
+        let sufficiency = (r.len() as f64 / 100.0).min(1.0);
+        let first = r
+            .len()
+            .saturating_sub(RETRO_STEPS)
+            .max(FEDERATION_MIN_RETURNS / 2);
+        let (mut sum, mut steps) = (0.0, 0usize);
+        for t in first..r.len() {
+            if let Some(reading) = tape_reading(&r[..t]) {
+                let outcome = if r[t] > 0.0 { 1.0 } else { 0.0 };
+                sum += (reading.p[member] - outcome).powi(2);
+                steps += 1;
+            }
+        }
+        if steps == 0 {
+            return sufficiency * 0.5;
+        }
+        sufficiency * (1.0 - sum / steps as f64).clamp(0.0, 1.0)
+    }
+
+    #[test]
+    fn one_replay_gives_every_member_the_fit_its_own_replay_gave() {
+        let cases = equality_cases();
+        let mut distinct_fits = 0usize;
+        for r in &cases {
+            let together = residual_fits(r);
+            for (member, fit) in together.iter().enumerate() {
+                let alone = residual_fit_of_one_member(r, member);
+                assert_eq!(
+                    fit.to_bits(),
+                    alone.to_bits(),
+                    "member {member} on a series of {}: one replay gave {fit}, its own gave {alone}",
+                    r.len()
+                );
+            }
+            if together
+                .iter()
+                .any(|fit| fit.to_bits() != together[0].to_bits())
+            {
+                distinct_fits += 1;
+            }
+        }
+        // Premise: the cases give members different fits, so a version that
+        // handed every member one member's fit could not pass.
+        assert!(
+            distinct_fits > 50,
+            "only {distinct_fits} series gave members different fits"
+        );
+    }
+
+    /// The shock feeds the stress-world and alternate-future members'
+    /// probabilities, so a selection that picked a neighbouring element
+    /// would move two members' readings on every instrument.
+    #[test]
+    fn the_selected_shock_is_the_sorted_one() {
+        let mut checked = 0usize;
+        for r in equality_cases().iter().filter(|r| !r.is_empty()) {
+            let mut sorted = r.clone();
+            sorted.sort_by(f64::total_cmp);
+            let expected = sorted[(sorted.len() / 20).min(sorted.len() - 1)];
+            let selected = lower_tail_shock(r);
+            assert_eq!(
+                selected.to_bits(),
+                expected.to_bits(),
+                "a series of {}: selected {selected}, sorted {expected}",
+                r.len()
+            );
+            checked += 1;
+        }
+        assert!(checked > 100, "premise: only {checked} series checked");
+    }
 
     fn series(n: usize, drift: f64) -> Vec<f64> {
         (0..n)

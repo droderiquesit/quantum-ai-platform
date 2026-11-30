@@ -1,21 +1,34 @@
-# Argo CD v3.5.2 — provenance
+# Argo CD v3.5.4 — provenance
 
-`upstream/install.yaml` is the non-HA install manifest at the tag the
-project's `stable` branch named on 2026-09-04, copied byte for byte:
+`upstream/install.yaml` is the non-HA install manifest at tag v3.5.4, copied
+byte for byte on 2026-11-29:
 
 ```
-https://raw.githubusercontent.com/argoproj/argo-cd/v3.5.2/manifests/install.yaml
-(version read from https://raw.githubusercontent.com/argoproj/argo-cd/stable/VERSION → 3.5.2)
-sha256  9a87f2b3e14c278f12501eb0ef5c3955b27cf05370ca425381c6a908cf85a5c5
+https://raw.githubusercontent.com/argoproj/argo-cd/v3.5.4/manifests/install.yaml
+(version read from https://raw.githubusercontent.com/argoproj/argo-cd/v3.5.4/VERSION → 3.5.4)
+sha256  1feb02cc7bacf3a379da58b0ca8c6f07d18288cd04d531dabd08816375e5e010
 34050 lines; 3 CRDs, 6 Deployments, 1 StatefulSet, 8 Services, 7 NetworkPolicies, 2 empty Secrets; no Job
 ```
+
+**Why v3.5.4 and not `stable`.** This file used to vendor whatever `stable`
+named (3.5.2 on 2026-09-04). On 2026-11-29 `stable` names 3.6.3, a minor
+release this platform has not reviewed. v3.5.4 is chosen instead because it is
+the first 3.5 release fixing CVE-2026-77459, the CRITICAL in Argo CD's own
+binary that `vendor.yml` run 32 (`39087301496`, 2026-10-18) refused the
+derived image on (`fixed │ v3.5.2+dirty │ 3.3.15, 3.4.10, 3.5.4, 3.6.0-rc2`),
+and a patch release on the line already reviewed is the smallest move that
+clears it. Against the v3.5.2 file (sha256 `9a87f2b3…85a5c5`), `diff` shows
+exactly eight changed lines, each `quay.io/argoproj/argocd:v3.5.2` becoming
+`:v3.5.4`; no CRD, RBAC rule, NetworkPolicy or other image changed. Whether
+v3.5.4 carries any other CRITICAL is not known here: no scanner ran in this
+session. `vendor.yml` decides that when the owner dispatches it.
 
 Images it names, and their index digests as resolved from each registry's
 v2 API (`docker-content-digest` of the tag's manifest list):
 
 | upstream | digest | in the bootstrap? |
 |---|---|---|
-| `quay.io/argoproj/argocd:v3.5.2` (8 containers) | `sha256:e2aadfae709d904e87f46ba4aa49601d827b3022db22cd4d03aae816a2e7097b` | yes |
+| `quay.io/argoproj/argocd:v3.5.4` (8 containers) | `sha256:49dff79439bb38b1b942b19a113fe1fec7e6b6c671ddf9fe6a4a7c46bde0b77b` | yes |
 | `public.ecr.aws/docker/library/redis:8.2.3-alpine` | `sha256:08ad0b1d280850169a790dba1393ff7a90aef951fc19632cf4d3ce4f78e679ba` | yes |
 | `ghcr.io/dexidp/dex:v2.45.1` | `sha256:8499afd690c437f52301efd2b05b2455da5bd2dfc20332cd697dc9937f808462` | **no** — Dex is deleted by `base/kustomization.yaml`; the digest is recorded so a reviewer who re-enables SSO knows what the upstream file names |
 
@@ -39,11 +52,14 @@ sha256  b748b7715b56a19f4b19c07cf31b98dfee4380d6533b6c12ca1bd15392aeaa3b  upstre
 
 ## What actually runs is a patched Argo CD, not this digest
 
-`vendored-images.txt` still names `quay.io/argoproj/argocd@sha256:e2aadfa...`
-and that line is still the reviewed base — but the overlays no longer point
-at it. They point at `vendor/argocd-patched`, built by `vendor.yml` from that
-base, because the base fails the platform's own CRITICAL gate on
-CVE-2025-68121 and no upstream release fixes it.
+`vendored-images.txt` names `quay.io/argoproj/argocd@sha256:49dff794...`
+(v3.5.4; it named v3.5.2's `e2aadfa...` until 2026-11-29) and that line is
+the reviewed base — but the overlays do not point at it. They point at
+`vendor/argocd-patched`, built by `vendor.yml` from that base, because the
+upstream image fails the platform's own CRITICAL gate on CVE-2025-68121 and no
+upstream release fixes it. The bump to v3.5.4 answers a second, different
+finding (CVE-2026-77459, in Argo CD's own binary, fixed upstream); it does not
+answer this one, so the derived image is still needed.
 
 The finding is in two third-party binaries Argo CD *downloads* rather than
 builds: `hack/installers/install-kustomize.sh` fetches the prebuilt kustomize
@@ -68,6 +84,17 @@ is safe only because those three environments carry `project_id =
 "unprovisioned"` and their registry paths say so on their face. Provisioning
 any of them means running `vendor.yml` for it and pinning the digest that run
 prints.
+
+**The dev pin above is stale by design until the owner dispatches
+`vendor.yml`.** `d0c25213…` was built from the v3.5.2 base, and `vendor.yml`
+run 32 refused exactly those bytes on CVE-2026-77459. No digest for a v3.5.4
+derived image exists yet, because only a `vendor.yml` run can produce one, and
+agents may not dispatch it. So `overlays/dev/kustomization.yaml` still names
+`d0c25213…`, and that is a known-refused image, not a reviewed one: after the
+owner's dispatch, take the digest from the run's
+`::notice title=derived image ready::vendor/argocd-patched = sha256:…` line
+and replace it there, in its own commit. Writing a guessed digest instead
+would name an image nothing built.
 
 The two images that run are in `infrastructure/egress/vendored-images.txt`;
 `overlays/<env>/kustomization.yaml` moves them to the environment's registry
