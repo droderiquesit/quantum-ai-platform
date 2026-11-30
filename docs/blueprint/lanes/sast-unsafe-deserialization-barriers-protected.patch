@@ -1,0 +1,83 @@
+diff --git a/.github/codeql/qip-models/README.md b/.github/codeql/qip-models/README.md
+index 20aa50c..b5d821f 100644
+--- a/.github/codeql/qip-models/README.md
++++ b/.github/codeql/qip-models/README.md
+@@ -60,6 +60,46 @@ repository would rather keep every log sink and reason about sources.
+ | `qip_fastbrain::config::live_feed` | `Option<LiveFeedSettings>`, whose `api_key` is a `qip_brokers::Secret` since 2026-10-18. Before that it was a plain `String` inside two `Debug` structs, and this row would have been a lie; the test `the_resolved_credential_is_redacted_from_the_config_s_debug_rendering` in `config.rs` holds the claim. | `backend/crates/apps/qip-fastbrain/src/config.rs` (`pub api_key: Secret`), `feed.rs` (the one `expose_str()`) |
+ | `<qip_edge_node::scheduler::DecisionLoop>::with_certificate` | The `DecisionLoop` itself, returned by value with an `Arc<RenewalStatus>` stored. The name matches `cert`, so the whole loop is a source and every field read on it is tainted: the `eprintln!`s in `scheduler.rs` that print the journal's `retained()` count, the peer-offer counter and the rollback's `from`/`to` sequences, and the `held_control.push_back` a generated sink row calls logging, were charted as a certificate logged in clear (main's ci run 1052 blocked on `scheduler.rs:630`), and so were four in `event_fabric/inputs.rs`. Every field type of the loop was walked, because it derives `Debug`: `Cell` and its config hold no key, token or credential; `NodeGateway`'s `SimulatedGateway` holds an exchange, a venue, reports and orders, and its `RestGateway` holds a `RestOrderEntryAdapter` whose hand-written `Debug` prints `credential` as `<redacted>` over a `Secret` that redacts `Debug` and `Display`; `SimulatedFeed`'s `FeedKey` is a venue and a channel name; `MeshWorker`, `ReflexPort`, `JournalRelay`, `DrainThread` and the `Outbox` hold channels, atomics, counters, thresholds and thread handles; `RenewalStatus` holds a `WorkloadIdentity` whose `Debug` prints `key: "<redacted>"`, two counters and the last renewal error the health body already publishes. The one plain-text identifier reachable is the REST adapter's venue account *name*, which is not a credential, and nothing in the node formats a `DecisionLoop`. Reproduced with CodeQL 2.27.2 and `codeql/rust-queries` 0.1.44 on 1fa6b4f8: 154 `rust/cleartext-logging` results without the row, 146 with it, the eight removed being exactly the four `scheduler.rs` and four `event_fabric/inputs.rs` sinks, all with `main.rs`'s `decisions.with_certificate(status)` as their source. | `backend/crates/apps/qip-edge-node/src/scheduler.rs` (`pub struct DecisionLoop`, `pub fn with_certificate`), `main.rs` (`decisions.with_certificate(status)`), `gateway.rs` (`NodeGateway`), `backend/crates/services/qip-brokers/src/rest.rs` (`impl std::fmt::Debug for RestOrderEntryAdapter`), `credential.rs` (`impl fmt::Debug for Secret`, `impl fmt::Display for Secret`), `backend/crates/libs/qip-transport/src/cas.rs` (`pub struct RenewalStatus`), `backend/crates/libs/qip-tls/src/lib.rs` (`impl std::fmt::Debug for WorkloadIdentity`) |
+ 
++## `unsafe-deserialization` rows (`models/unsafe-deserialization-barriers.yml`)
++
++`rust/unsafe-deserialization` (security-severity 9.8) is new in the CodeQL
++2.27.5 bundle (`codeql/rust-queries` 0.1.47). main's ci run 1428 (2.27.4,
++2026-11-16) passed `sast / Analyze (rust)`; run 1435 (2.27.5, 2026-11-22)
++refused three results on lines that had not changed, and every push since has
++been refused on the same three: `qip-storage/src/redis.rs:1055` and
++`qip-transport/src/mesh.rs:1047` and `:1241`, each a `serde_json::from_slice`.
++Reproduced locally with that bundle on `f978334`: the source of all three is
++`TcpStream::connect_timeout`, reached through the two functions below.
++
++The query's stated harms are code execution and denial of service. A row may
++sit only on a function whose return value is **bounded in size, refused at the
++length header before the allocation**, and only while everything this tree does
++with those bytes is `serde_json` into concrete owned types. Under those
++conditions the first harm has no mechanism: serde never instantiates a type the
++input names, and `unsafe` is forbidden at the workspace root. The second harm is
++bounded by the row's limit and by serde_json's default recursion limit of 128,
++which nothing disables (`grep -rn 'unbounded_depth\|disable_recursion_limit'
++backend` finds nothing; `backend/Cargo.toml` enables only `float_roundtrip`).
++
++| Row | Bound, and where it is enforced | Check |
++|---|---|---|
++| `qip_transport::http::read_response` | Every body path is capped by the caller's `ClientLimits::max_body`: a `content-length` above it is refused before `vec![0u8; declared]`, chunked bodies are refused as they cross it, and read-to-close reads one byte past it and refuses. Every production `ClientLimits` in the tree sets a literal between 64 KiB and 32 MiB (`grep -rn 'max_body:' backend/crates --include=*.rs`). The exception is `qip-language-providers`' Hugging Face client, which takes the limit from configuration and refuses zero but sets no ceiling. | `backend/crates/libs/qip-transport/src/http.rs`, `fn read_response`, `fn read_chunked`, `pub struct ClientLimits` |
++| `qip_storage::redis::read_reply` | `Budget` (default `RedisLimits::max_reply_bytes`, 8 MiB) is spent at each bulk-string and array header before the allocation; nesting is capped by `max_nesting_depth` and arrays by `max_array_elements`. | `backend/crates/libs/qip-storage/src/redis.rs`, `struct Budget`, `fn read_reply`, `pub struct RedisLimits` |
++
++**What would make a row false:** a deserializer other than `serde_json` reading
++these bytes (bincode, YAML, CBOR and the like, or any format with its own type
++tags); `unbounded_depth` enabled or `disable_recursion_limit` called; or a
++`ClientLimits`/`RedisLimits` built with no finite bound. Any one of those
++reopens the finding, and the row must go in the same change.
++
++Evidence on `f978334`, with bundle 2.27.5 and the `security-and-quality` suite as
++CI runs it: 96 results and `static analysis refused: 3 finding(s) at or above 7
++(high)` without the rows; 93 results and `static analysis: no finding at or
++above security-severity 7 (high) in 1 SARIF file(s); 47 below the bar` with
++them. The three removed results are exactly the three above, and no other
++result moved. With the `read_response` row dropped, both `mesh.rs` results
++return; with the `read_reply` row dropped, the `redis.rs` result returns.
++
+ ## Verifying a change to this pack
+ 
+ With the bundle the workflow uses (`codeql-bundle-v2.27.2`) and a database of
+diff --git a/.github/codeql/qip-models/models/unsafe-deserialization-barriers.yml b/.github/codeql/qip-models/models/unsafe-deserialization-barriers.yml
+new file mode 100644
+index 0000000..63f3734
+--- /dev/null
++++ b/.github/codeql/qip-models/models/unsafe-deserialization-barriers.yml
+@@ -0,0 +1,26 @@
++# Barriers for CodeQL's `unsafe-deserialization` flow kind, which
++# `rust/unsafe-deserialization` tracks (rust-all
++# `UnsafeDeserializationExtensions.qll`, `ModelsAsDataBarrier`). The query
++# arrived with the CodeQL 2.27.5 bundle (`codeql/rust-queries` 0.1.47); main's
++# ci went red on it at run 1435 (2026-11-22) without a line of the flagged code
++# changing, and every later push has been refused on the same three results.
++#
++# Each row names one function that reads bytes off a socket under a hard size
++# bound, refused before the allocation, and returns them. A row here says: the
++# value this call returns is bounded, and the only thing this tree does with
++# such bytes is `serde_json` into concrete owned types — no type named by the
++# input, no `unsafe` (forbidden at the workspace root), and serde_json's default
++# recursion limit of 128 left on. The query's stated harms are code execution
++# and denial of service; the first has no mechanism under those conditions and
++# the second is bounded by the row's limit. README.md gives the evidence for
++# each claim and the condition that would make it false.
++#
++# Columns: canonical path, output, flow kind, provenance. Paths were read from
++# the database with `Function.getCanonicalPath()`, not guessed.
++extensions:
++  - addsTo:
++      pack: codeql/rust-all
++      extensible: barrierModel
++    data:
++      - ["qip_transport::http::read_response", "ReturnValue", "unsafe-deserialization", "manual"]
++      - ["qip_storage::redis::read_reply", "ReturnValue", "unsafe-deserialization", "manual"]
