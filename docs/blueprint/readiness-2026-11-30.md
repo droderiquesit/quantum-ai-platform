@@ -131,7 +131,7 @@ deploy-readiness lane's findings are in
 | Signing-key horizon and the HSM split | Owner | Apply `l6-sec-7014-bundle-date-protected.patch` and `l6-sec-10053-kms-split-protected.patch` at brief step 4. Dev's plan must read `0 to destroy`. |
 | Node enable | Owner | Apply `node-enable-newyork-1-protected.patch` at brief step 10 after filling its two placeholders. |
 | Monthly cost | Owner | Decision 39: nothing is billed or deployed until the owner confirms the tranche and its cost. Tranche 1 is about $940–1,290 a month; baseline plus KMS alone is about $485–741. |
-| Fast-brain cycle cost | Build | A cycle costs about 10 ms at 1,000 cycles and about 90 ms by 6,000, against a 100 ms cadence (ADR 0748, "What it costs"). It is the one engineering defect on the deployment's own path. |
+| Fast-brain cycle cost | Build, done | ADR 0748 measured about 10 ms a cycle at 1,000 cycles and about 90 ms by 6,000, against a 100 ms cadence. A release soak on committed configuration measured 104–116 ms at 5,000–7,250 and still rising. PR #308 removed the two costs that grew with the process's age: each federation member's Brier history re-summed on every arbitration, and a branch-depth walk over every node ever registered. It also removed two large fixed costs. Each change is bit-identical to what it replaced. After it, on a quiet machine of the same class (one 2.1 GHz Xeon thread; the Cloud Run service has 2 vCPU), cycles 3,000 to 7,000 hold flat at 60–68 ms, and the event log's bytes match the earlier run at every report line. The largest remaining costs are the LEARN falsification review and journaling. |
 
 Two further facts about use, not about deployment:
 
