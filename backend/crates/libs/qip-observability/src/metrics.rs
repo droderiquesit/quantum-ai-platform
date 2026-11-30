@@ -1641,4 +1641,9 @@ pub mod names {
     /// classical baseline the router always solves (ADR 0006), by outcome
     /// (`not_worse`, `worse`) (R12-OBS-9164).
     pub const QUANTUM_CLASSICAL_CHECKS: &str = "qip_quantum_classical_checks_total";
+    /// Each agent tool call, one capability invocation through
+    /// `AgentContext::authorise`, counted from the `AccessRecord`s of every
+    /// agent run REASON journals, by outcome (`granted`, `denied`,
+    /// `budget_refused`) (owner decision 13 of 2026-11-29, R12-OBS-9164).
+    pub const AGENT_TOOL_CALLS: &str = "qip_agent_tool_calls_total";
 }

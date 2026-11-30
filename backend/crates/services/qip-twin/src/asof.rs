@@ -65,6 +65,22 @@ impl TwinMarket {
     /// permitted same-bar fills would make every alternative look better than
     /// the action taken for the same reason a backtest does.
     pub fn new(bars: Vec<Bar>, costs: CostModel, impact_window: usize) -> Result<Self> {
+        Self::with_release(
+            bars.into_iter().map(|bar| (bar, None)).collect(),
+            costs,
+            impact_window,
+        )
+    }
+
+    /// [`Self::new`] from bars that carry the instant the tape or feed
+    /// released each one (R12-TICK-2073): a decision view admits a bar at
+    /// the later of its close and that instant, and a bar with none at its
+    /// close. See `SimulationClock::with_release`.
+    pub fn with_release(
+        bars: Vec<(Bar, Option<Timestamp>)>,
+        costs: CostModel,
+        impact_window: usize,
+    ) -> Result<Self> {
         costs.validate()?;
         // A window of one bar can never estimate a volatility: sample variance
         // has no deviation to measure from a single point, so `liquidity`
@@ -78,7 +94,7 @@ impl TwinMarket {
             ));
         }
         Ok(Self {
-            clock: SimulationClock::new(bars, ExecutionAssumptions::next_bar())?,
+            clock: SimulationClock::with_release(bars, ExecutionAssumptions::next_bar())?,
             costs,
             impact_window,
         })

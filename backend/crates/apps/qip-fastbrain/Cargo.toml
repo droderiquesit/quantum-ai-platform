@@ -75,7 +75,6 @@ qip-learning-engine.workspace = true
 qip-execution-engine.workspace = true
 # `BoundaryReading`, for the test that states the self-model's committed
 # boundary reading (R12-WORLD-3036); already in the graph through qip-kernel.
-qip-learning-engine.workspace = true
 
 [lints]
 workspace = true

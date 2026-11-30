@@ -21,12 +21,13 @@ use qip_contracts::signal::{SignalKind, StrategyId};
 use qip_contracts::venue::{Origin, VenueClass, VenueId, VenueStatus};
 use qip_core::error::Result;
 use qip_core::{Decimal, Duration, ObjectId, Timestamp, dec};
-use qip_edge::cell::{Cell, CellConfig, Placer, PricingPolicy, WorkReport};
+use qip_edge::cell::{Cell, CellConfig, InstrumentCosts, Placer, PricingPolicy, WorkReport};
 use qip_edge::envelope::{VerifiedEnvelope, sign_payload};
 use qip_edge::feasibility::{Granularity, VenueModel};
 use qip_edge::policy::VerifiedPolicy;
 use qip_feature_dag::engine::FeatureEngine;
 use qip_feature_dag::state::MarketState;
+use qip_financial::TransactionCostModel;
 use qip_observability::metrics::{Metrics, labels, names};
 use qip_orderbook::venue::VenueState;
 use qip_strategy::catalogue::FeatureCatalogue;
@@ -582,14 +583,44 @@ fn edge_strategy(id: &str, edge: Option<f64>) -> Result<(CompiledStrategy, Progr
     Ok((compiled, compiler.into_program()))
 }
 
+/// A book two basis points either side of 100, so a marketable buy sent at
+/// the touch slips two basis points from the mid it was reasoned at.
+fn tight_book() -> Result<VenueState> {
+    book_at("99.98", "100.02")
+}
+
+fn book_at(bid: &str, ask: &str) -> Result<VenueState> {
+    let mut state = VenueState::aggregated(object(), venue(), VenueStatus::Open);
+    for (index, (side, price, size)) in [(BookSide::Bid, bid, "500"), (BookSide::Ask, ask, "400")]
+        .iter()
+        .enumerate()
+    {
+        state.apply(&level(index as u64, *side, price, size, t(index as i64)))?;
+    }
+    Ok(state)
+}
+
+/// The default cost model (40 bp square-root impact coefficient) against a
+/// daily volume of `volume`.
+fn costs(volume: &str) -> Result<InstrumentCosts> {
+    InstrumentCosts::new(TransactionCostModel::default(), d(volume))
+}
+
 /// A venue charging a fee floor of 1 on a size-10 order priced near 100: the
-/// fixed cost is roughly ten basis points of notional.
+/// fixed cost is roughly ten basis points of notional. The book is the tight
+/// one (two basis points of slippage) and the instrument trades a million a
+/// day, so a size-10 order's impact is 40 × √(10⁻⁵) ≈ 0.13 bp.
 fn edge_cell(
     metrics: &Arc<Metrics>,
     config: impl FnOnce(CellConfig) -> Result<CellConfig>,
     strategies: &[(&str, Option<f64>)],
 ) -> Result<Cell> {
-    edge_cell_on(book()?, metrics, config, strategies)
+    edge_cell_on(
+        tight_book()?,
+        metrics,
+        |c| config(c.with_instrument_costs(object(), costs("1000000")?)?),
+        strategies,
+    )
 }
 
 fn edge_cell_on(
@@ -668,8 +699,9 @@ fn a_signal_whose_stated_edge_is_below_its_fixed_cost_plus_margin_is_refused_bef
         "a cell that built no gate reports no gauge: zero would read as all judged"
     );
 
-    // Armed at a 5 bp margin: roughly 10 bp of cost plus 5 puts the bar near
-    // 15, above the thin 12 and below the rich 60.
+    // Armed at a 5 bp margin: roughly 10 bp of fixed cost, 2 of slippage and
+    // 0.13 of impact plus 5 puts the bar near 17, above the thin 12 and below
+    // the rich 60.
     let armed_metrics = Arc::new(Metrics::new("qip-edge-node"));
     let mut armed = edge_cell(
         &armed_metrics,
@@ -736,8 +768,9 @@ fn a_negative_net_edge_margin_is_refused_because_it_would_admit_an_edge_below_it
     assert!(refused.contains("negative"), "{refused}");
 }
 
-/// The decided margin (25 bp) is what the roots arm: fixed cost ~10 bp plus 25
-/// puts the bar near 35, so a 30 bp edge is refused and a 60 bp edge trades.
+/// The decided margin (25 bp) is what the roots arm: fixed cost ~10 bp, 2 bp of
+/// slippage and 0.13 bp of impact plus 25 puts the bar near 37, so a 30 bp edge
+/// is refused and a 60 bp edge trades.
 #[test]
 fn the_decided_margin_refuses_a_thirty_basis_point_edge_and_admits_sixty() -> Result<()> {
     assert_eq!(qip_edge::cell::NET_EDGE_MARGIN_BP, dec!("25"));
@@ -753,4 +786,155 @@ fn the_decided_margin_refuses_a_thirty_basis_point_edge_and_admits_sixty() -> Re
     assert!(refused[0].contains("marginal"), "{}", refused[0]);
     assert_eq!(contributors(&report), BTreeSet::from(["rich".to_string()]));
     Ok(())
+}
+
+/// R12-RISK-5044, owner decision 12 of 2026-11-29: the gate charges the
+/// slippage of the price an order is sent at against the price it was
+/// reasoned at. The same 60 bp edge, on the same venue, size and margin,
+/// trades on a book two basis points either side of the mid and is refused
+/// on one a whole point either side, where a marketable buy pays 100 bp more
+/// than the mid it was reasoned at. Before this term the wide book traded:
+/// the gate compared the edge with fixed cost alone.
+///
+/// Mutation: set `slippage_bp` to zero in `Cell::net_edge_refusal` and the
+/// wide book trades, so the second assertion fails.
+#[test]
+fn an_edge_that_clears_fixed_cost_but_not_the_slippage_to_the_touch_is_refused() -> Result<()> {
+    let strategies = [("rich", Some(60.0))];
+    let arm = |c: CellConfig| -> Result<CellConfig> {
+        c.with_instrument_costs(object(), costs("1000000")?)?
+            .with_net_edge_margin_bp(dec!("5"))
+    };
+    let tight = work(&mut edge_cell_on(
+        tight_book()?,
+        &Arc::new(Metrics::new("qip-edge-node")),
+        arm,
+        &strategies,
+    )?)?;
+    assert_eq!(
+        contributors(&tight),
+        BTreeSet::from(["rich".to_string()]),
+        "premise: on a tight book 60 bp clears fixed cost, slippage, impact and margin: {tight:?}"
+    );
+    let wide = work(&mut edge_cell_on(
+        book_at("99", "101")?,
+        &Arc::new(Metrics::new("qip-edge-node")),
+        arm,
+        &strategies,
+    )?)?;
+    let refused = refusals_under(&wide, "net_edge");
+    assert_eq!(
+        refused.len(),
+        1,
+        "the wide book's slippage was not charged: {wide:?}"
+    );
+    assert!(
+        refused[0].contains(" bp of slippage to the sending price"),
+        "{}",
+        refused[0]
+    );
+    assert!(contributors(&wide).is_empty(), "{wide:?}");
+    Ok(())
+}
+
+/// R12-RISK-5044: the gate charges square-root market impact from the
+/// instrument's `TransactionCostModel` at the participation the order takes
+/// of the daily volume. A 40 bp edge at the decided 25 bp margin clears
+/// fixed cost and slippage (about 37 bp with impact near zero) on an
+/// instrument trading a million a day, and is refused on one trading a
+/// hundred, where a size-10 order is a tenth of the day and costs
+/// 40 × √0.1 ≈ 12.6 bp of impact.
+///
+/// Mutation: set `impact_bp` to zero in `Cell::net_edge_refusal` and the
+/// thin instrument trades, so the second assertion fails.
+#[test]
+fn an_edge_that_clears_fixed_cost_and_slippage_but_not_its_market_impact_is_refused() -> Result<()>
+{
+    let strategies = [("sized", Some(40.0))];
+    let armed = |volume: &'static str| {
+        move |c: CellConfig| -> Result<CellConfig> {
+            c.with_instrument_costs(object(), costs(volume)?)?
+                .with_net_edge_margin_bp(qip_edge::cell::NET_EDGE_MARGIN_BP)
+        }
+    };
+    let liquid = work(&mut edge_cell_on(
+        tight_book()?,
+        &Arc::new(Metrics::new("qip-edge-node")),
+        armed("1000000"),
+        &strategies,
+    )?)?;
+    assert_eq!(
+        contributors(&liquid),
+        BTreeSet::from(["sized".to_string()]),
+        "premise: on a deep instrument the 40 bp edge clears every term: {liquid:?}"
+    );
+    let thin = work(&mut edge_cell_on(
+        tight_book()?,
+        &Arc::new(Metrics::new("qip-edge-node")),
+        armed("100"),
+        &strategies,
+    )?)?;
+    let refused = refusals_under(&thin, "net_edge");
+    assert_eq!(refused.len(), 1, "the impact was not charged: {thin:?}");
+    assert!(
+        refused[0].contains(" bp of market impact"),
+        "{}",
+        refused[0]
+    );
+    assert!(contributors(&thin).is_empty(), "{thin:?}");
+    Ok(())
+}
+
+/// R12-RISK-5044: an instrument with no daily volume held cannot have its
+/// impact priced, so an entry stating an edge on it is refused rather than
+/// priced at zero impact, the least restrictive figure there is. The same
+/// cell with the instrument's costs held trades the same edge.
+///
+/// Mutation: in `Cell::net_edge_refusal`, treat a missing instrument as zero
+/// impact instead of refusing, and the uncosted cell trades.
+#[test]
+fn an_entry_on_an_instrument_with_no_daily_volume_held_is_refused_rather_than_priced_at_zero_impact()
+-> Result<()> {
+    let strategies = [("rich", Some(60.0))];
+    let held = work(&mut edge_cell(
+        &Arc::new(Metrics::new("qip-edge-node")),
+        |c| c.with_net_edge_margin_bp(dec!("5")),
+        &strategies,
+    )?)?;
+    assert_eq!(
+        contributors(&held),
+        BTreeSet::from(["rich".to_string()]),
+        "premise: with a daily volume held the edge trades: {held:?}"
+    );
+    let unheld = work(&mut edge_cell_on(
+        tight_book()?,
+        &Arc::new(Metrics::new("qip-edge-node")),
+        |c| c.with_net_edge_margin_bp(dec!("5")),
+        &strategies,
+    )?)?;
+    let refused = refusals_under(&unheld, "net_edge");
+    assert_eq!(refused.len(), 1, "{unheld:?}");
+    assert!(
+        refused[0].contains("an edge on obj-ACME, but this cell holds no daily volume"),
+        "{}",
+        refused[0]
+    );
+    assert!(contributors(&unheld).is_empty(), "{unheld:?}");
+    Ok(())
+}
+
+/// `InstrumentCosts` refuses a daily volume that is not positive: a zero
+/// volume makes every order an unbounded share of the day.
+#[test]
+fn instrument_costs_refuse_a_daily_volume_that_is_not_positive() {
+    for volume in ["0", "-5"] {
+        let refused = costs(volume).expect_err("a non-positive volume was admitted");
+        assert!(
+            refused
+                .message()
+                .contains(&format!("a daily volume of {volume} is not")),
+            "{}",
+            refused.message()
+        );
+    }
 }

@@ -474,6 +474,7 @@ dependencies = [
  "qip-events",
  "qip-execution-engine",
  "qip-feature-dag",
+ "qip-financial",
  "qip-observability",
  "qip-orderbook",
  "qip-protocols",

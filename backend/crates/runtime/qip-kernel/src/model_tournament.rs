@@ -1223,13 +1223,22 @@ impl TournamentStage {
             quantiles: move_quantiles(detector_up, observation.expected_move_bps, &rets),
             // Counted work, not money (ADR 0149 decision 13, R12-MODEL-3090):
             // the evidence items the detector examined, a deterministic step
-            // count ranked only among step-metered entrants. Latency stays
-            // unmetered: the hypothesis is formed at the pass instant, so a
-            // measured latency is zero by construction and a wall-clock
-            // reading would not replay.
+            // count ranked only among step-metered entrants.
             cost: Some(hypothesis.evidence.len() as f64),
             cost_meter: CostMeter::Steps,
+            // No wall-clock latency: the hypothesis is formed at the pass
+            // instant, so a measured duration is zero by construction and a
+            // clock reading would not replay.
             latency: None,
+            // The latency the tournament ranks instead (owner decision 29 of
+            // 2026-10-31, read by decision 11 of 2026-11-29): the same
+            // evidence-examined step count, ranked only among step-metered
+            // entrants. It is the count `cost` already carries, so a
+            // detector's rank on it enters the influence product twice —
+            // once as cost, once as latency. That is the stated price of a
+            // latency that replays from the log; nothing else here is
+            // replayable and in-cycle.
+            latency_steps: Some(hypothesis.evidence.len() as u64),
         });
         for finding in &observation.report.findings {
             if !matches!(
@@ -1265,6 +1274,7 @@ impl TournamentStage {
                 cost: run.map(|run| run.spend.cost_micros as f64),
                 cost_meter: CostMeter::Spend,
                 latency: run.map(|run| run.duration()),
+                latency_steps: None,
             });
         }
         // A live temporary specialist on this subject answers too
@@ -1291,6 +1301,7 @@ impl TournamentStage {
                 cost: None,
                 cost_meter: CostMeter::Spend,
                 latency: None,
+                latency_steps: None,
             });
         }
         // Each fitted card the desk offered on this subject answers its own
@@ -1324,6 +1335,7 @@ impl TournamentStage {
                 cost: None,
                 cost_meter: CostMeter::Spend,
                 latency: None,
+                latency_steps: None,
             });
         }
         let mut forecasts = BTreeMap::new();
@@ -2140,6 +2152,11 @@ mod tests {
             .expect("the detector's forecast is on its question");
         assert_eq!(detector.cost, Some(2.0));
         assert_eq!(detector.cost_meter, CostMeter::Steps);
+        // Owner decision 29 (2026-10-31): its latency is the same step
+        // count, never a wall-clock reading. Mutation: set the detector's
+        // `latency_steps: None` and this fails.
+        assert_eq!(detector.latency, None);
+        assert_eq!(detector.latency_steps, Some(2));
         assert!(unattacked.review.challenges.is_empty());
         assert!(unattacked.review.verifications.is_empty());
 
@@ -3053,6 +3070,7 @@ mod tests {
             cost: None,
             cost_meter: CostMeter::default(),
             latency_ms: None,
+            latency_steps: None,
         }];
         let now = spawned_at.saturating_add(Duration::from_days(1));
 

@@ -98,6 +98,9 @@ impl ExecutionAssumptions {
 pub struct PointInTimeView<'a> {
     as_of: Timestamp,
     history: &'a BTreeMap<String, Vec<Bar>>,
+    /// Per instrument, the instant each bar of `history` became admissible,
+    /// index for index: see [`SimulationClock::with_release`].
+    admitted: &'a BTreeMap<String, Vec<Timestamp>>,
     reads: std::cell::Cell<usize>,
 }
 
@@ -106,17 +109,24 @@ impl<'a> PointInTimeView<'a> {
         self.as_of
     }
 
-    /// Bars for one instrument that had *closed* by the view's instant.
+    /// Bars for one instrument that were *admissible* by the view's instant:
+    /// closed, and released (R12-TICK-2073).
     ///
-    /// Keyed on close time, not open time. A daily bar stamped with today's
+    /// Keyed on the later of a bar's close time and the instant the tape or
+    /// feed released it, never on open time. A daily bar stamped with today's
     /// date does not exist until the session ends, and treating it as
-    /// available at the open is a full day of look-ahead.
+    /// available at the open is a full day of look-ahead; a bar that closed
+    /// but was released later was not knowable at its close either. A bar
+    /// with no release instant is admitted at its close.
     pub fn bars(&self, object_id: &ObjectId) -> &'a [Bar] {
         self.reads.set(self.reads.get() + 1);
-        let Some(all) = self.history.get(object_id.as_str()) else {
+        let (Some(all), Some(admitted)) = (
+            self.history.get(object_id.as_str()),
+            self.admitted.get(object_id.as_str()),
+        ) else {
             return &[];
         };
-        let cut = all.partition_point(|bar| bar.close_time() <= self.as_of);
+        let cut = admitted.partition_point(|instant| *instant <= self.as_of);
         &all[..cut]
     }
 
@@ -135,11 +145,12 @@ impl<'a> PointInTimeView<'a> {
 
     /// The instruments with at least one closed bar by this instant.
     pub fn available(&self) -> Vec<ObjectId> {
-        self.history
+        self.admitted
             .iter()
-            .filter(|(_, bars)| {
-                bars.first()
-                    .is_some_and(|bar| bar.close_time() <= self.as_of)
+            .filter(|(_, admitted)| {
+                admitted
+                    .first()
+                    .is_some_and(|instant| *instant <= self.as_of)
             })
             .map(|(id, _)| ObjectId::from_string(id.clone()))
             .collect()
@@ -166,7 +177,11 @@ impl<'a> PointInTimeView<'a> {
 #[derive(Debug)]
 pub struct SimulationClock {
     history: BTreeMap<String, Vec<Bar>>,
-    /// Every instant at which some bar closed, ascending and deduplicated.
+    /// Per instrument, the instant each bar became admissible, index for
+    /// index with `history`: the later of its close and its release.
+    admitted: BTreeMap<String, Vec<Timestamp>>,
+    /// Every instant at which some bar became admissible, ascending and
+    /// deduplicated.
     steps: Vec<Timestamp>,
     cursor: usize,
     assumptions: ExecutionAssumptions,
@@ -179,11 +194,30 @@ impl SimulationClock {
     /// `partition_point` in [`PointInTimeView::bars`] correct; an unsorted
     /// series would silently truncate at the first out-of-order bar.
     pub fn new(bars: Vec<Bar>, assumptions: ExecutionAssumptions) -> Result<Self> {
+        Self::with_release(
+            bars.into_iter().map(|bar| (bar, None)).collect(),
+            assumptions,
+        )
+    }
+
+    /// Build from history whose bars carry the instant the tape or feed
+    /// released each one (R12-TICK-2073, owner decision 13 of 2026-11-29).
+    /// A decision view admits a bar at the later of its close time and that
+    /// instant; a bar with none is admitted at its close, today's key.
+    ///
+    /// Refused when, in close order, an instrument's admission instants go
+    /// backwards: a bar released before one that closed earlier would have
+    /// to be read out of close order, and choosing an order for it is a
+    /// guess about what a decision saw.
+    pub fn with_release(
+        bars: Vec<(Bar, Option<Timestamp>)>,
+        assumptions: ExecutionAssumptions,
+    ) -> Result<Self> {
         if bars.is_empty() {
             return Err(Error::invalid("a simulation needs at least one bar"));
         }
-        let mut history: BTreeMap<String, Vec<Bar>> = BTreeMap::new();
-        for bar in bars {
+        let mut released: BTreeMap<String, Vec<(Bar, Timestamp)>> = BTreeMap::new();
+        for (bar, known_at) in bars {
             if !bar.is_coherent() {
                 return Err(Error::invalid(format!(
                     "incoherent bar for {} at {}: high {} low {} open {} close {}",
@@ -195,21 +229,37 @@ impl SimulationClock {
                     bar.close
                 )));
             }
-            history
+            // The later of the two keys: closed, and released.
+            let admit = known_at.map_or(bar.close_time(), |known| known.max(bar.close_time()));
+            released
                 .entry(bar.object_id.as_str().to_string())
                 .or_default()
-                .push(bar);
+                .push((bar, admit));
         }
+        let mut history: BTreeMap<String, Vec<Bar>> = BTreeMap::new();
+        let mut admitted: BTreeMap<String, Vec<Timestamp>> = BTreeMap::new();
         let mut steps: Vec<Timestamp> = Vec::new();
-        for series in history.values_mut() {
-            series.sort_by_key(Bar::close_time);
-            steps.extend(series.iter().map(Bar::close_time));
+        for (id, mut series) in released {
+            series.sort_by_key(|(bar, _)| bar.close_time());
+            if let Some(pair) = series.windows(2).find(|pair| pair[1].1 < pair[0].1) {
+                return Err(Error::invalid(format!(
+                    "{id}'s bar closing at {} is admitted at {}, before the bar closing at {}                      that is admitted at {}; a release out of close order cannot be read                      without choosing an order for it, so the history is refused",
+                    pair[1].0.close_time(),
+                    pair[1].1,
+                    pair[0].0.close_time(),
+                    pair[0].1
+                )));
+            }
+            steps.extend(series.iter().map(|(_, admit)| *admit));
+            admitted.insert(id.clone(), series.iter().map(|(_, admit)| *admit).collect());
+            history.insert(id, series.into_iter().map(|(bar, _)| bar).collect());
         }
         steps.sort_unstable();
         steps.dedup();
 
         Ok(Self {
             history,
+            admitted,
             steps,
             cursor: 0,
             assumptions,
@@ -243,6 +293,7 @@ impl SimulationClock {
         Some(PointInTimeView {
             as_of: self.now()?,
             history: &self.history,
+            admitted: &self.admitted,
             reads: std::cell::Cell::new(0),
         })
     }
