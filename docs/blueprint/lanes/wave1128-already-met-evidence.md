@@ -789,6 +789,59 @@ execution-node template, because no committed environment enables a node,
 will grade this NOT MET; the same reading applies to the cell half of
 R12-CAPITAL-1100 above.
 
+## R12-RES-8026 — eighth round, 2026-11-30 (the ingestion row states the refusals the cell makes)
+
+**The finding.** The ingestion row was `PerBook(max_staleness)`, and its
+documentation said a book older than that was refused under `stale_book`.
+No code did that:
+- `Cell::route_for` refuses under `stale_book` only while a book awaits a
+  snapshot after a sequence gap (`VenueBook::is_stale`).
+- A book aged past `max_staleness` with no gap is refused per venue under
+  `silent_feed`, and no book is reset.
+
+The table tests recomputed the row the way `rows_for` builds it, so they
+could not see the difference.
+
+**The fix.** `FreshnessBound::PerBook { on_sequence_gap, silent_after,
+on_silent_feed }` names both refusals. The row is built as `GATE_STALE_BOOK`,
+`max_staleness`, `GATE_SILENT_FEED`. `GATE_STALE_BOOK` is a new `pub const`
+for the literal the routing seam already used. The module doc, the refusal
+messages, `pauses_every_pass`'s doc and the telemetry note now say the same.
+Neither gate's trigger, order or label value changed.
+
+**The test drives the cell.**
+`qip-edge/tests/venue_failure.rs::the_ingestion_rows_declared_gates_and_silence_bound_are_the_refusals_a_driven_cell_makes`
+reads the row off the cell and drives that same cell:
+
+| Pass | Expected |
+|---|---|
+| Heard, then silent for exactly `silent_after` | Still trades |
+| 1 ms past `silent_after`, no gap | Refused under `on_silent_feed` and nothing else; no book reset |
+| Heard again, then a sequence gap abandoned inside the silence bound | Refused under `on_sequence_gap` and nothing else |
+
+The test first asserts its premise, that the row names two different gates.
+
+Mutations, each made to `rows_for`, restored with `cmp` success, and fired:
+
+| # | Change | Result |
+|---|---|---|
+| B1 | The old way: silence declared under `stale_book` | **fired** `venue_failure.rs:2211:5`, the two-gates premise |
+| B2 | The two gates swapped | **fired** `:2246:5`, left `["silent_feed"]`, right `["stale_book"]` |
+| B3 | `silent_after` set to `max_clock_skew` | **fired** `:2244:5`: the aged book still traded |
+
+Gates on `0374f46`, all run with `--no-fail-fast`:
+- `cargo fmt --all --check`: clean.
+- `cargo clippy -p qip-edge -p qip-edge-node -p qip-api -p qip-cli -p qip-acceptance --all-targets -- -D warnings`: no warnings.
+- Tests, all exit 0 with 0 failed:
+
+| Crate | Result lines | Passed |
+|---|---|---|
+| qip-edge | 47 | 531 |
+| qip-edge-node | 59 | 381 |
+| qip-api | 23 | 295 |
+| qip-cli | 22 | 120 |
+| qip-acceptance | 260 | 1784 |
+
 ## R12-RES-8026 — seventh round, 2026-11-30 (the binary's gauge call is held)
 
 1. **Nothing held `main.rs::run`'s call to `qip_edge_node::spool_gauge`.**
