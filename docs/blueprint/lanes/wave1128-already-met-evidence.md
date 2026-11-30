@@ -834,7 +834,7 @@ cargo +1.94.1 test -p qip-edge-node --no-fail-fast   (whole crate)
 
 `cargo fmt --all --check` was clean, and `cargo clippy -p qip-edge-node -p
 qip-acceptance --all-targets -- -D warnings` finished with no warnings.
-qip-acceptance whole-crate run: in progress at this commit; its result is recorded in the next commit.
+qip-acceptance whole crate (`--no-fail-fast`, on the tree of `9d4e97b`): exit 0, 260 result lines, 1784 passed, 0 failed.
 
 ## R12-RES-8026 — sixth round, 2026-11-29 (pauses; the gauge's bound; tests that can fail)
 
