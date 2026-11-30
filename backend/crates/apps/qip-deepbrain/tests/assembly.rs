@@ -70,6 +70,7 @@ fn inputs(deployment: Deployment, key: Option<&str>) -> Inputs {
         language_model: Arc::new(qip_ai::language::DeterministicModel::default()),
         envelope_key: key.map(str::to_string),
         deployment,
+        central_horizons: None,
     }
 }
 
@@ -140,4 +141,66 @@ fn assembly_refuses_a_deployment_that_would_sign_on_the_seed_derived_key() {
     if let Err(error) = &keyed {
         panic!("{}", error.message());
     }
+}
+
+/// R12-GCP-8106: the central policy envelope — the budgets, the drawdown
+/// schedule, the envelope validity and the §23.4 horizon policy the plane
+/// sizes and signs grants under — is built by `assemble` from what `main`
+/// read, not inline in `main` beside it. A test of `assemble` therefore reads
+/// the terms the deployed node runs on.
+///
+/// Mutations: drop the `with_central` overlay from `assemble` (the horizons
+/// are lost and the gate does not arm); build `central_config` without the
+/// horizons (the same).
+#[test]
+fn the_assembled_node_runs_under_the_central_policy_envelope_main_read() -> Result<()> {
+    use qip_kernel::central::{CentralConfig, HorizonPolicy};
+    let policy: HorizonPolicy = serde_json::from_str(
+        r#"{
+            "available_inventory": 10000000,
+            "deployable_capital": 0,
+            "capital_not_reserved_for_calls": 0,
+            "reserved_capital": 0,
+            "claims": [
+                { "strategy": "strat-test", "source": "test", "horizon": "hours_to_days" }
+            ],
+            "despite": null
+        }"#,
+    )
+    .expect("the policy parses");
+
+    // Premise: without a stated policy the assembled plane holds none, and
+    // the gate stays unarmed, so the arming below is the policy's doing.
+    let mut bare = assemble(inputs(Deployment::Local, None))?.platform;
+    assert_eq!(bare.central().config().horizons, None);
+    assert!(bare.arm_horizon_gate(start())?.is_none());
+
+    // A caller's own central plane on `config` is replaced, not kept: the
+    // envelope is the assembly's, whatever the caller set.
+    let mut stated = inputs(Deployment::Local, None);
+    stated.config = stated.config.with_central(CentralConfig {
+        envelope_validity: Duration::from_secs(1),
+        ..CentralConfig::default()
+    });
+    stated.central_horizons = Some(policy.clone());
+    let mut node = assemble(stated)?.platform;
+
+    let defaults = CentralConfig::default();
+    let config = node.central().config();
+    assert_eq!(config.horizons.as_ref(), Some(&policy));
+    assert_eq!(config.envelope_validity, defaults.envelope_validity);
+    assert_ne!(
+        defaults.envelope_validity,
+        Duration::from_secs(1),
+        "premise: the caller's validity differs from the default"
+    );
+    assert_eq!(config.total_budget, defaults.total_budget);
+    assert_eq!(config.per_strategy, defaults.per_strategy);
+    assert_eq!(config.per_cell, defaults.per_cell);
+    assert_eq!(config.drawdown, defaults.drawdown);
+    assert!(
+        node.arm_horizon_gate(start())?.is_some(),
+        "the horizon policy main read did not arm the assembled plane's gate"
+    );
+    Ok(())
 }

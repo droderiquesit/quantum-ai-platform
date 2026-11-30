@@ -100,7 +100,7 @@ use qip_contracts::policy::HaltCommand;
 use qip_contracts::reflex::{ChainSpan, Decision, OutcomeRecord};
 use qip_core::error::{Error, Result};
 use qip_core::hash::{constant_time_eq, hmac_sha256, to_hex};
-use qip_core::{Decimal, Timestamp};
+use qip_core::{Clock, Decimal, SystemClock, Timestamp};
 use qip_portfolio::ledger::{
     PaperFill, PaperSettlement, post, post_in_settlement, post_settlement,
 };
@@ -109,7 +109,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 /// The digest a session's first journal entry chains onto.
 ///
@@ -341,6 +341,26 @@ pub struct Park {
     /// session is held, or a new session could close an old session's gap
     /// and strand its missing record as a stale one.
     pub awaiting_session: Option<u64>,
+    /// When the ledger first parked this cell, by the store's clock, kept on
+    /// the row so a park inherited across a restart is aged from when it
+    /// happened and not from when this process first read it
+    /// (R12-OBS-9162). A process that aged it from first sight reported a
+    /// mismatch as younger than it was after every restart — understated in
+    /// the direction an alarm must not be. `None` on a row written before
+    /// the field existed; such a park is aged from first sight, as before,
+    /// because its real time was never recorded and inventing one would be
+    /// worse than the understatement.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parked_at: Option<Timestamp>,
+}
+
+/// Since when a parked cell has been parked, as far as this process knows.
+#[derive(Clone, Copy, Debug)]
+enum ParkedSince {
+    /// The row's own `parked_at`.
+    Recorded(Timestamp),
+    /// A row written before `parked_at` existed: this process's first sight.
+    FirstSeen(std::time::Instant),
 }
 
 /// What [`LedgerStore::apply`] did with one delivery. Every variant was
@@ -625,12 +645,12 @@ pub struct LedgerStore {
     /// decision reads the tail, the park and the cursor first, and two
     /// deliveries deciding on the same tail would both apply.
     writer: Mutex<()>,
-    /// When this process first saw each cell parked, so the age of the
-    /// longest park is a measurement and not a guess. In memory and
-    /// monotonic: a park inherited from before a restart is aged from the
-    /// restart, which understates it, and that understatement is stated on
-    /// [`Self::record_mismatch_age`] rather than hidden.
-    parked_since: Mutex<BTreeMap<String, std::time::Instant>>,
+    /// Since when each cell has been parked: the row's own `parked_at`, or
+    /// this process's first sight of a row written before that field
+    /// existed. See [`Self::record_mismatch_age`].
+    parked_since: Mutex<BTreeMap<String, ParkedSince>>,
+    /// The clock a new park is stamped with and its age is read against.
+    clock: Arc<dyn Clock>,
     /// Venues whose paper fills settle on a cycle, so a fill's cash leg is
     /// booked to `in_settlement:` and waits on the venue's `Settled` record
     /// (ADR 0130 decision 1, ADR 0440). Empty unless the composition root
@@ -648,7 +668,12 @@ impl LedgerStore {
         config: EngineConfig,
         telemetry: LedgerTelemetry,
     ) -> Result<Self> {
-        Self::with_backend(Box::new(LocalBackend::open(directory, config)?), telemetry)
+        let clock = config.clock().clone();
+        Self::with_backend_on(
+            Box::new(LocalBackend::open(directory, config)?),
+            telemetry,
+            clock,
+        )
     }
 
     /// Open the ledger on `backend`, refusing to open one whose balances are
@@ -657,11 +682,21 @@ impl LedgerStore {
         backend: Box<dyn LedgerBackend>,
         telemetry: LedgerTelemetry,
     ) -> Result<Self> {
+        Self::with_backend_on(backend, telemetry, Arc::new(SystemClock))
+    }
+
+    /// [`Self::with_backend`], with the clock parks are stamped and aged by.
+    pub fn with_backend_on(
+        backend: Box<dyn LedgerBackend>,
+        telemetry: LedgerTelemetry,
+        clock: Arc<dyn Clock>,
+    ) -> Result<Self> {
         let ledger = Self {
             store: backend,
             telemetry,
             writer: Mutex::new(()),
             parked_since: Mutex::new(BTreeMap::new()),
+            clock,
             settlement_cycle_venues: BTreeSet::new(),
         };
         ledger.verify_history()?;
@@ -1938,12 +1973,15 @@ impl LedgerStore {
     ) -> Result<Disposition> {
         let cell = delivery.record.cell();
         let park = match existing {
+            // A park that deepens keeps the instant it began: the mismatch
+            // is as old as its first record, not its latest.
             Some(held) => Park {
                 cell: cell.to_string(),
                 partition: held.partition,
                 reason: held.reason.max(reason),
                 offset: held.offset.min(delivery.offset),
                 awaiting_session: held.awaiting_session,
+                parked_at: held.parked_at,
             },
             None => Park {
                 cell: cell.to_string(),
@@ -1951,6 +1989,7 @@ impl LedgerStore {
                 reason,
                 offset: delivery.offset,
                 awaiting_session,
+                parked_at: Some(self.clock.now()),
             },
         };
         let operator_action = if park.reason.holds_until_release() {
@@ -2183,8 +2222,11 @@ impl LedgerStore {
         let now = std::time::Instant::now();
         let mut since = self.parked_since.lock().unwrap_or_else(|e| e.into_inner());
         since.retain(|cell, _| parked.contains_key(cell));
-        for cell in parked.keys() {
-            since.entry(cell.clone()).or_insert(now);
+        for (cell, park) in &parked {
+            since.entry(cell.clone()).or_insert(match park.parked_at {
+                Some(at) => ParkedSince::Recorded(at),
+                None => ParkedSince::FirstSeen(now),
+            });
         }
         drop(since);
         self.record_mismatch_age();
@@ -2196,17 +2238,23 @@ impl LedgerStore {
     /// park set changes and on every consumer step, because the age grows
     /// while nothing else happens.
     ///
-    /// The clock starts when this process first saw the park, so a park
-    /// inherited from before a restart reads younger than it is. The
-    /// understatement runs towards "reconciled sooner than it was", which is
-    /// the wrong direction for an alarm, and is why the persisted park does
-    /// not yet carry its own time: that is a change to a stored row.
+    /// Each park is aged from its row's own `parked_at` by the store's
+    /// clock, so a park inherited across a restart reads as old as it is
+    /// (R12-OBS-9162). Until the row carried its time the age started at this
+    /// process's first sight, and a restart reset every mismatch towards
+    /// "reconciled sooner than it was" — the wrong direction for an alarm. A
+    /// row written before the field existed is still aged from first sight;
+    /// its real time was never recorded.
     pub fn record_mismatch_age(&self) {
+        let now = self.clock.now();
         let since = self.parked_since.lock().unwrap_or_else(|e| e.into_inner());
         let age = since
             .values()
-            .min()
-            .map_or(0.0, |oldest| oldest.elapsed().as_secs_f64());
+            .map(|since| match since {
+                ParkedSince::Recorded(at) => now.since(*at).as_secs_f64().max(0.0),
+                ParkedSince::FirstSeen(seen) => seen.elapsed().as_secs_f64(),
+            })
+            .fold(0.0_f64, f64::max);
         drop(since);
         self.telemetry.mismatch_age_seconds(age);
     }

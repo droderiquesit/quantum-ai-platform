@@ -172,6 +172,47 @@ fn the_release_route_is_declared_read_only_in_the_table() {
     assert_eq!(route.required_role, Role::Monitor);
 }
 
+/// R12-OBS-1172: the console's table of the API surface mirrors the release
+/// route, at the same path and the same least role, and the published
+/// document carries it. The route was served and asked by Kargo while
+/// `frontend/portal/src/lib/api/endpoints.ts` omitted it, so the one read
+/// deployment verification rests on was missing from every description of
+/// the API but the router's own.
+///
+/// Mutations: delete the `release` row from `endpoints.ts`; change its role
+/// to `viewer`.
+#[test]
+fn the_release_route_is_mirrored_in_the_console_table_and_the_openapi_document() {
+    let route = ROUTES
+        .iter()
+        .find(|route| route.pattern == "/release/:plane")
+        .expect("premise: ROUTES declares the release-standing route");
+    assert_eq!(route.required_role, Role::Monitor, "premise");
+
+    let table = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../../frontend/portal/src/lib/api/endpoints.ts"),
+    )
+    .expect("the console's endpoint table is in the tree");
+    let squeezed: String = table.split_whitespace().collect();
+    // The whole row, delimited, so a neighbour's path or role cannot satisfy
+    // it: the path is the route's with `:plane` written `{plane}`, as every
+    // parameterised row of that table writes it.
+    let row = r#"release:{method:"GET",path:"/release/{plane}",role:"monitor","#;
+    assert_eq!(
+        squeezed.matches(row).count(),
+        1,
+        "endpoints.ts does not mirror GET /release/:plane at role monitor exactly once"
+    );
+
+    let document: serde_json::Value =
+        serde_json::from_str(&qip_api::openapi::document()).expect("the document is JSON");
+    assert!(
+        document["paths"]["/api/v1/release/{plane}"]["get"].is_object(),
+        "the OpenAPI document does not describe GET /release/{{plane}}"
+    );
+}
+
 /// The requirement's bar, both halves, on one platform.
 #[test]
 fn a_spent_budget_refuses_its_own_planes_release_and_no_other_planes() -> Result<()> {

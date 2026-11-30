@@ -1105,6 +1105,13 @@ pub struct CausalGraph {
     /// [`REFUSED_EDGE_HISTORY`]. `add` is infallible for its many callers,
     /// so a refusal is kept where it can be read, never dropped silently.
     refused: Vec<String>,
+    /// Every quantum-citation refusal the graph has recorded, by
+    /// [`Self::add`] or by [`Self::refuse_quantum_citation`], since it was
+    /// built. A monotone count rather than `refused.len()` because `refused`
+    /// is bounded and evicts: a reader taking the length's delta would see
+    /// zero refusals once the history was full, which is the silence
+    /// R12-QUANT-4044's kernel count exists to break.
+    quantum_citations_refused: u64,
     /// Cause to the indices of its outgoing edges.
     by_cause: BTreeMap<String, Vec<usize>>,
     by_effect: BTreeMap<String, Vec<usize>>,
@@ -1135,6 +1142,35 @@ impl CausalGraph {
         &self.refused
     }
 
+    /// How many edges the graph has refused for citing a quantum result,
+    /// over its life (R12-QUANT-4044). Distinct from any caller's own count
+    /// of refused claims, which also holds edges refused for a blank end or
+    /// an unreal strength: a quantum result offered as causal proof is a
+    /// different failure, and folded into the others it cannot be seen.
+    pub fn quantum_citations_refused(&self) -> u64 {
+        self.quantum_citations_refused
+    }
+
+    /// Refuse `edge` if it cites a quantum result, and record the refusal in
+    /// [`Self::refused`] and [`Self::quantum_citations_refused`].
+    ///
+    /// For a fallible insertion path that refuses before [`Self::add`] is
+    /// reached — `WorldModel::claim_causal` — so the refusal it returns to
+    /// its caller is also the graph's own record rather than only an error
+    /// the caller may fold into a count of something else.
+    pub fn refuse_quantum_citation(&mut self, edge: &CausalEdge) -> Result<()> {
+        refuse_quantum_evidence(&edge.cause, &edge.effect, &edge.evidence)
+            .inspect_err(|error| self.record_refusal(error.message()))
+    }
+
+    fn record_refusal(&mut self, message: &str) {
+        self.quantum_citations_refused = self.quantum_citations_refused.saturating_add(1);
+        self.refused.push(message.to_string());
+        if self.refused.len() > REFUSED_EDGE_HISTORY {
+            self.refused.remove(0);
+        }
+    }
+
     pub fn len(&self) -> usize {
         self.edges.len()
     }
@@ -1155,11 +1191,7 @@ impl CausalGraph {
     pub fn add(&mut self, edge: CausalEdge) {
         // R12-QUANT-4044: an edge citing a quantum result is not absorbed,
         // whoever calls; the refusal is kept in `refused`.
-        if let Err(error) = refuse_quantum_evidence(&edge.cause, &edge.effect, &edge.evidence) {
-            self.refused.push(error.message().to_string());
-            if self.refused.len() > REFUSED_EDGE_HISTORY {
-                self.refused.remove(0);
-            }
+        if self.refuse_quantum_citation(&edge).is_err() {
             return;
         }
         // ADR 0087: a hold recorded for the pair breaks a run of failures.

@@ -233,9 +233,10 @@ fn open_store(
                 std::process::id(),
                 clock.now().as_nanos()
             );
-            let store = LedgerStore::with_backend(
+            let store = LedgerStore::with_backend_on(
                 Box::new(SpannerBackend::claim(kv, &writer)?),
                 telemetry,
+                clock.clone(),
             )?;
             store.prove_writable(&writer)?;
             Ok(store)
