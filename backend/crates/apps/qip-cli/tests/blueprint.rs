@@ -458,3 +458,54 @@ fn a_deploy_ready_row_never_counts_toward_complete_in_the_completion_measure_or_
     );
     assert_eq!(rows[2].1, "OPEN (0 of 1 complete)");
 }
+
+#[test]
+fn a_register_with_a_row_at_a_misspelt_status_is_refused_naming_the_row_and_the_value_and_the_correct_spelling_loads()
+ {
+    // Before this refusal, a row at `DEPLOY_READY` loaded. It was left out
+    // of the status table, which lists only the register's statuses, and
+    // counted under "Other" in the By domain table, and `blueprint check`
+    // passed. Decision 29 has one status written into many rows at once,
+    // which is when a slip like that is made.
+    let root = Root::new("misspelt-status");
+    three_requirements(&root);
+    let assess = |status: &str| {
+        root.put(
+            "docs/blueprint/assessment/LEDGER.json",
+            &format!(
+                r#"[{{"id":"LEDGER-001","status":"COMPLETE"}},
+                    {{"id":"LEDGER-002","status":"{status}"}},
+                    {{"id":"LEDGER-003","status":"PARTIAL"}}]"#
+            ),
+        );
+    };
+
+    // Premise: the register is otherwise valid, so the refusal below is
+    // about the one value that changes and nothing else.
+    assess("DEPLOY-READY");
+    assert!(
+        matrix(&root)
+            .lines()
+            .any(|line| line == "| DEPLOY-READY | 1 |"),
+        "the correctly spelt register loads and counts its DEPLOY-READY row"
+    );
+
+    assess("DEPLOY_READY");
+    let error = load(root.path()).expect_err("a row at a misspelt status must be refused");
+    let message = error.message();
+    assert!(
+        message.contains("LEDGER-002"),
+        "the refusal names the row: {message}"
+    );
+    assert!(
+        message.contains(r#""DEPLOY_READY""#),
+        "the refusal names the value as written: {message}"
+    );
+    assert!(
+        message.contains(
+            "use one of COMPLETE, DEPLOY-READY, PARTIAL, MISSING, INCORRECT, BLOCKED, \
+             OBSOLETE, NEEDS-VALIDATION, UNASSESSED"
+        ),
+        "the refusal lists the statuses it would accept: {message}"
+    );
+}

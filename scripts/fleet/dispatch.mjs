@@ -111,6 +111,11 @@ export function goalFromInput(input, { model = GOAL_MODEL } = {}) {
     const bad = row === null || typeof row !== "object" || typeof row.id !== "string" || typeof row.gap !== "string" || row.gap.trim() === "";
     if (bad) return { problems: ["an assessment gap needs a row with an id and a non-empty gap"] };
     if (row.status === "COMPLETE") return { problems: [`${row.id} is COMPLETE; it has no gap to dispatch`] };
+    // Owner decision 29: a DEPLOY-READY row's code is built and
+    // mutation-verified, and what it still waits on is the deployment, which
+    // decision 39 keeps paused. A scout sent to inventory what closes it has
+    // no code to find, and would spend the fleet's money saying so.
+    if (row.status === "DEPLOY-READY") return { problems: [`${row.id} is DEPLOY-READY; it waits only on the deployment (owner decision 29), so it has no gap to dispatch`] };
     id = `gap-${slug(row.id)}`;
     task = `Inventory what closes this register gap and what in the tree already does part of it: ${row.gap}`;
     context = `Assessment row ${row.id} (${row.status ?? "unstated status"}): ${row.current ?? "no current text"}. Gap: ${row.gap}`;

@@ -329,6 +329,17 @@ test("an input with no gap source, a finished row or an unknown kind yields no p
   }
 });
 
+test("a DEPLOY-READY row yields no packet, because it waits only on the deployment, while the same row at PARTIAL still does", () => {
+  // Owner decision 29. A DEPLOY-READY row's gap is the deployment, and a
+  // scout sent to inventory code for it is money spent finding nothing.
+  // Premise: the row is a dispatchable gap at PARTIAL, so the refusal below
+  // is about the status and nothing else.
+  assert.ok(goalFromInput({ kind: "assessment-gap", row: GAP_ROW }).packet, "premise: the PARTIAL row yields a packet");
+  const goal = goalFromInput({ kind: "assessment-gap", row: { ...GAP_ROW, status: "DEPLOY-READY" } });
+  assert.equal(goal.packet, undefined, "a packet was built for a DEPLOY-READY row");
+  assert.deepEqual(goal.problems, [`${GAP_ROW.id} is DEPLOY-READY; it waits only on the deployment (owner decision 29), so it has no gap to dispatch`]);
+});
+
 test("the goal subcommand prints the packet for a trigger file and starts nothing, and refuses a file that yields none", async () => {
   const directory = mkdtempSync(join(tmpdir(), "goal-"));
   try {

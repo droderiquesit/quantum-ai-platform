@@ -204,7 +204,9 @@ const TARGETS_MD: &str = "docs/blueprint/v12-completeness-targets.md";
 ///
 /// A requirement file or assessment file that does not parse is an error
 /// rather than a skipped file: a view rendered from a silently truncated
-/// catalogue would report fewer requirements than the blueprint has.
+/// catalogue would report fewer requirements than the blueprint has. An
+/// assessment row whose status is not a register status is an error too; see
+/// `refuse_unknown_status`.
 pub fn load(root: &Path) -> Result<Sources> {
     let mut requirements = Vec::new();
     for path in json_files(&root.join(REQ_DIR))? {
@@ -228,6 +230,7 @@ pub fn load(root: &Path) -> Result<Sources> {
                         path.display()
                     )));
                 }
+                refuse_unknown_status(&path, &id, &row)?;
                 assessment.insert(id, row);
             }
         }
@@ -285,6 +288,34 @@ pub fn load(root: &Path) -> Result<Sources> {
         current_state,
         completeness_targets,
     })
+}
+
+/// Refuse an assessment row whose status is not one of [`STATUSES`].
+///
+/// The status table lists only [`STATUSES`], and the By domain table files
+/// whatever its columns do not name under "Other". A misspelt status, such as
+/// `DEPLOY_READY` for `DEPLOY-READY`, therefore left its row out of the status
+/// table and counted it under "Other", and nothing said so. The slip is easy
+/// to make when one status is written into many rows at once. The value is
+/// refused, never corrected: a status mapped to the nearest spelling is a
+/// grade nobody gave.
+///
+/// A row with no `status` key at all renders UNASSESSED, as it always has.
+/// Any value that is present must be one of [`STATUSES`] spelled exactly,
+/// including the empty string, `null` and anything that is not a string.
+fn refuse_unknown_status(path: &Path, id: &str, row: &Value) -> Result<()> {
+    let Some(status) = row.get("status") else {
+        return Ok(());
+    };
+    if status.as_str().is_some_and(|s| STATUSES.contains(&s)) {
+        return Ok(());
+    }
+    Err(Error::schema(format!(
+        "{} gives {id} the status {status}, which is not a register status; use one of {}, \
+         spelled exactly",
+        path.display(),
+        STATUSES.join(", ")
+    )))
 }
 
 /// Render every view from already-loaded sources. Pure.
