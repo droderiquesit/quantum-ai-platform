@@ -789,6 +789,89 @@ execution-node template, because no committed environment enables a node,
 will grade this NOT MET; the same reading applies to the cell half of
 R12-CAPITAL-1100 above.
 
+## R12-RES-8026 — ninth round, 2026-11-30 (the drop copy's halt; withdrawal and hedge as row actions)
+
+1. **Drop-copy row.**
+   - The finding: `qip-edge-node`'s pass reconciles the drop copy every pass,
+     and a disagreement halts the cell (`Cell::reconcile` → `break_on`), but
+     no row stated it.
+   - `Capability::DropCopy` is new in `qip-contracts`. It is deliberately not
+     in `Capability::dependencies()`, whose rows size, so the compound and
+     every contract multiplier are unchanged.
+   - Its bound is `FreshnessBound::Agreement`. That is the bound the code
+     has: the reconciler enforces no window, period or missed-report count,
+     so none is invented.
+     - A channel silent while nothing fills halts nothing.
+     - A channel silent when the cell confirms a fill halts the cell at the
+       next reconcile, as `UnknownToVenue`.
+   - `DegradationEnvelope::new` admits that one bound without a duration.
+     Every other row with no duration is still refused.
+   - `CellConfig::with_drop_copy_reconciliation` arms the row, and
+     `qip_edge_node::cell_configuration` calls it. The row is in
+     `dependencies_of`, the decision-26 combination test (now 24
+     combinations and 16 sets) and the node's written-out list.
+2. **Row actions.** `EnvelopeRow::actions` comes from `declared_actions`,
+   which is written apart from the code that acts:
+
+   | Row | Actions |
+   |---|---|
+   | Feed | `WithdrawResting`, plus `HedgeBlindPosition` under `FeedLossPlaybook::Hedge` |
+   | Clock | `WithdrawResting` (`venue_withheld` covers skew; the playbook answers silence only) |
+   | VenueSession | `WithdrawResting` (`venue_withheld` covers quarantine) |
+   | DropCopy | `Halt` |
+
+   Ingestion's refusals stay on its `PerBook` row. The silence its
+   `silent_feed` gate answers is the Feed row's input, so the actions on it
+   are stated there, once.
+3. **Driven tests**, both in `qip-edge/tests/venue_failure.rs`:
+   - `a_silent_feed_with_a_position_and_a_resting_order_does_exactly_what_its_rows_declare`.
+     - Premise: a filled position and a resting order at XLON, and no
+       action taken yet.
+     - XLON then falls silent. The actions read off the gateway, journal
+       and kill switch must equal the Feed row's declared set.
+     - The hedge must offset the whole position once at XPAR.
+     - Refusals may only be the Ingestion row's `on_silent_feed`, and no
+       order may reach XLON.
+   - `a_cell_whose_drop_copy_channel_is_lost_halts_on_its_first_confirmed_fill_as_its_row_declares`.
+     - A lost channel with nothing filled halts nothing, at 10 s, 100 s and
+       1000 s.
+     - A confirmed fill the channel never reports halts the cell at the
+       next reconcile, which equals the row's `{Halt}`.
+
+**Not driven:** the `WithdrawResting` declarations on the Clock and
+VenueSession rows follow from `stranded_at_failed_venues` calling
+`venue_withheld`, but no test in this round drives a skewed or quarantined
+venue holding a resting order.
+
+Mutations (each restored, `cmp` success, each fired):
+
+| # | Change | Result |
+|---|---|---|
+| W1 | stranded-venue withdrawal disabled | `venue_failure.rs:2493:5`, left `{HedgeBlindPosition}` |
+| H1 | hedge disabled (playbook treated as `Withdraw`) | `:2487:9`, left `[]` |
+| R1 | `HedgeBlindPosition` dropped from the Feed row | `:2493:5`, right `{WithdrawResting}` |
+| R2 | `WithdrawResting` dropped from the Feed row | `:2493:5`, right `{HedgeBlindPosition}` |
+| D1 | a reconciliation break trips no kill switch | `:2571:5`, left `{}` |
+| D2 | `Halt` dropped from the drop-copy row | `:2571:5`, right `{}` |
+| C1 | drop-copy row removed from `rows_for` only | `degradation_envelope.rs:882:21` |
+
+Gates on `93e8a9c`, all run with `--no-fail-fast`:
+
+- `cargo fmt --all --check`: clean.
+- `cargo clippy --workspace --all-targets -- -D warnings`: no warning or
+  error lines.
+- Tests, all exit 0 with 0 failed:
+
+| Crate | Result lines | Passed |
+|---|---|---|
+| qip-contracts | 33 | 467 |
+| qip-edge | 47 | 533 |
+| qip-edge-node | 59 | 381 |
+| qip-api | 23 | 295 |
+| qip-cli | 22 | 120 |
+| qip-acceptance | 260 | 1784 |
+| qip-kernel | 92 | 1435 |
+
 ## R12-RES-8026 — eighth round, 2026-11-30 (the ingestion row states the refusals the cell makes)
 
 **The finding.** The ingestion row was `PerBook(max_staleness)`, and its
