@@ -1013,3 +1013,38 @@ This does not cover decision 23's fault guards. It is also not the "limit
 that cannot fire" that the risk rules forbid. Nothing is waiting for an
 input that never arrives. The input the refusal guards against cannot be
 constructed. No test, guard or limit is weakened.
+
+## Decision 28: a row that truthfully declares a pause the cell holds is met, and lifting the pause is a separate question
+
+Made by the orchestrator under the same delegation, on 2026-11-30, while
+reading R12-RES-8026. Decision 27 is recorded under decision 9 in
+`owner-decisions-2026-11-28.md`.
+
+R12-RES-8026 requires each dependency of a Reflex Cell to have a declared
+degradation envelope saying how the cell behaves as the input ages and
+disappears. After seven rounds the envelope declares every input's bound,
+multipliers and pauses, and tests derive each declaration from what the
+cell does.
+
+One reader still refuted the row. The ingestion row declares a pause that
+holds on every pass: event-driven and prediction-market strategies are
+paused on every cell. The pause holds because `Cell::narrowing` never
+observes `Capability::Ingestion`. Decision 23 calls a reading that never
+observes the capability it narrows a defect.
+
+The two questions are kept apart:
+
+1. **The declaring requirement is met.** R12-RES-8026 asks for a truthful
+   declaration of behaviour. The row states the pause the cell holds, and a
+   test fails if the two ever differ. A declaration that hid the pause would
+   be the defect. One that states it is not.
+2. **Whether the cell should observe ingestion is a separate control, and it
+   is the owner's.** Wiring the observation would lift a pause that is in
+   force today. Event-driven and prediction-market strategies would then
+   run whenever ingestion read fresh. That eases a control, which this
+   delegation does not cover. Until the owner rules, both strategy classes
+   stay paused on every cell, and the envelope says so.
+
+Decision 23's defect stands. It is recorded as an open owner question on
+the row and in the deployment brief's list, not built here. No test, guard,
+pause or limit is weakened.
