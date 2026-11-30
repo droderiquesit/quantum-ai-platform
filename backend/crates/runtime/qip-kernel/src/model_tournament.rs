@@ -431,12 +431,33 @@ pub struct ChallengeExchange {
     pub result: VerificationResult,
 }
 
+/// A convening whose forecasts went to a question already open on the same
+/// opportunity, subject and horizon, rather than to a new one (decision 27
+/// of `docs/blueprint/owner-decisions-2026-11-28.md`, under decision 9).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ReusedQuestion {
+    /// The open question the convening went to.
+    pub question: String,
+    /// The hypothesis this convening formed.
+    pub hypothesis: String,
+    /// The opportunity both convenings asked about.
+    pub opportunity: String,
+    /// The forecasters newly entered on the question, by the probability of
+    /// `up` in basis points. A forecaster already on it keeps its first
+    /// view: the tournament takes one view per forecaster per question.
+    pub added: BTreeMap<String, u32>,
+}
+
 /// The tournament's cycle, as the log keeps it.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct TournamentReview {
     pub cycle: u64,
     pub at: Option<Timestamp>,
     pub opened: Vec<OpenedQuestion>,
+    /// Convenings that reused an open question (decision 27). Omitted when
+    /// empty, so an entry written before the field existed still replays.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reused: Vec<ReusedQuestion>,
     pub refused: Vec<String>,
     pub verifications: Vec<Verification>,
     /// Each important prediction's attack as the §27 request and result
@@ -499,6 +520,7 @@ impl EventBody for TournamentReview {
 impl TournamentReview {
     fn is_empty(&self) -> bool {
         self.opened.is_empty()
+            && self.reused.is_empty()
             && self.refused.is_empty()
             && self.verifications.is_empty()
             && self.challenges.is_empty()
@@ -636,6 +658,14 @@ pub struct TournamentStage {
     /// prediction was made (R12-REASON-9032) is answered from what the critics
     /// would have read at the time and not from a rebuilt guess.
     dossiers: std::collections::VecDeque<PredictionDossier>,
+    /// The open question each opportunity's convenings go to, keyed by
+    /// opportunity, subject and horizon (decision 27). Before it, every
+    /// convening opened a question of its own, so the round-robin's one
+    /// convening a cycle filled `MAX_OPEN_QUESTIONS` with duplicates by
+    /// about cycle 1,774, and from then on the society could attack
+    /// nothing. Bounded by the open questions: an entry whose question has
+    /// resolved or been abandoned is dropped before the next lookup.
+    by_opportunity: BTreeMap<String, String>,
 }
 
 /// Dossiers kept for late challenges. A working set that grew with the life
@@ -1097,22 +1127,54 @@ impl TournamentStage {
             self.review.verifications.push(verification);
             return Some(ReasonVerdict { clause, refuted });
         };
-        let question = format!("q-{}", hypothesis.hypothesis_id.as_str());
         let target = format!("{subject}/close-direction");
-        let resolves_at = now.saturating_add(hypothesis.horizon);
         let rets = returns(observation.closes);
         let tail_threshold = tail_threshold(&rets);
-        if let Err(error) = self.tournament.open(
-            QuestionSpec {
-                id: question.clone(),
-                target: target.clone(),
-                outcomes: vec![NOT_UP.to_string(), UP.to_string()],
-                regime: observation.regime.clone(),
-                resolves_at,
-                tail_threshold,
-            },
-            now,
-        ) {
+        // Decision 27: a convening on an opportunity whose question is still
+        // open goes to that question. It eases nothing: the question keeps
+        // its horizon and resolves as opened, and `MAX_OPEN_QUESTIONS` still
+        // refuses a genuinely new question at the cap.
+        let tournament = &self.tournament;
+        self.by_opportunity
+            .retain(|_, open| tournament.question(open).is_some());
+        let reuse_key = hypothesis.opportunity_id.as_ref().map(|opportunity| {
+            format!(
+                "{}|{subject}|{}",
+                opportunity.as_str(),
+                hypothesis.horizon.as_nanos()
+            )
+        });
+        let reused = reuse_key
+            .as_ref()
+            .and_then(|key| self.by_opportunity.get(key))
+            .filter(|open| self.pending.contains_key(open.as_str()))
+            .cloned();
+        let question = reused
+            .clone()
+            .unwrap_or_else(|| format!("q-{}", hypothesis.hypothesis_id.as_str()));
+        let resolves_at = match &reused {
+            Some(open) => self
+                .pending
+                .get(open)
+                .map_or(now.saturating_add(hypothesis.horizon), |p| p.resolves_at),
+            None => now.saturating_add(hypothesis.horizon),
+        };
+        let opened = if reused.is_some() {
+            Ok(())
+        } else {
+            self.tournament.open(
+                QuestionSpec {
+                    id: question.clone(),
+                    target: target.clone(),
+                    outcomes: vec![NOT_UP.to_string(), UP.to_string()],
+                    regime: observation.regime.clone(),
+                    resolves_at,
+                    tail_threshold,
+                },
+                now,
+            )
+        };
+        if let Err(error) = opened {
             self.review
                 .refused
                 .push(format!("{question}: {}", error.message()));
@@ -1131,6 +1193,11 @@ impl TournamentStage {
                     )
                 }),
             });
+        }
+        if reused.is_none()
+            && let Some(key) = reuse_key.clone()
+        {
+            self.by_opportunity.insert(key, question.clone());
         }
         self.last_regime = Some(observation.regime.clone());
         let band = LatticeHorizon::of(hypothesis.horizon);
@@ -1260,8 +1327,30 @@ impl TournamentStage {
             });
         }
         let mut forecasts = BTreeMap::new();
+        let mut added = BTreeMap::new();
+        let already: BTreeMap<String, u32> = self
+            .tournament
+            .question(&question)
+            .map(|open| {
+                open.forecasts()
+                    .iter()
+                    .filter_map(|(id, forecast)| {
+                        forecast
+                            .probabilities_bp
+                            .as_ref()
+                            .and_then(|p| p.get(UP).copied())
+                            .map(|up| (id.clone(), up))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
         for entry in entries {
             let id = entry.forecaster.clone();
+            // A reused question keeps each forecaster's first view.
+            if let Some(up) = already.get(&id) {
+                forecasts.insert(id, *up);
+                continue;
+            }
             // The vote contract carries a `Decimal` compute cost with no
             // absent form, so an unmetered entrant votes at zero there; the
             // tournament's own influence arithmetic reads the `None`.
@@ -1321,7 +1410,8 @@ impl TournamentStage {
                                 .push(format!("{question}/{id}: {}", error.message())),
                         },
                     }
-                    forecasts.insert(id, up);
+                    forecasts.insert(id.clone(), up);
+                    added.insert(id, up);
                 }
                 Err(error) => {
                     // A temporary the tournament will not hold is not live:
@@ -1406,6 +1496,28 @@ impl TournamentStage {
                     .push(format!("{question}/challenge: {}", error.message())),
             }
             self.review.verifications.push(verification);
+        }
+        if let Some(open) = &reused {
+            // The question resolves as it was opened: its reference close,
+            // horizon and opening aggregate stay those of the first
+            // convening, which is what it is scored against.
+            self.review.reused.push(ReusedQuestion {
+                question: open.clone(),
+                hypothesis: hypothesis.hypothesis_id.as_str().to_string(),
+                opportunity: hypothesis
+                    .opportunity_id
+                    .as_ref()
+                    .map(|o| o.as_str().to_string())
+                    .unwrap_or_default(),
+                added,
+            });
+            return Some(ReasonVerdict {
+                clause: format!(
+                    "; tournament question {open} reused with {} forecast(s){society_clause}",
+                    forecasts.len()
+                ),
+                refuted,
+            });
         }
         self.pending.insert(
             question.clone(),

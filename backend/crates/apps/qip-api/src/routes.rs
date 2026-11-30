@@ -3361,20 +3361,18 @@ fn strategies(platform: &Platform) -> String {
 /// record of use rather than a roster — reported as such, and separately from
 /// the registry that does not exist.
 fn models(platform: &Platform) -> String {
-    let records = platform.organisation().audit().records();
-    let calls: u64 = records
-        .iter()
-        .map(|record| u64::from(record.spend.language_model_calls))
-        .sum();
-    let tokens: u64 = records
-        .iter()
-        .map(|record| u64::from(record.spend.tokens))
-        .sum();
-    let cost: u64 = records.iter().map(|record| record.spend.cost_micros).sum();
+    // Totals since start, not sums over the records: the trail holds only
+    // the most recent `AUDIT_TRAIL_CAPACITY` runs.
+    let totals = platform.organisation().audit().totals();
+    let (calls, tokens, cost) = (
+        totals.language_model_calls,
+        totals.tokens,
+        totals.cost_micros,
+    );
     format!(
         r#"{{"registry":{},"observed_use":{{"agent_runs":{},"model_calls":{},"tokens":{},"cost_micros":{}}}}}"#,
         unavailable("models", crate::missing::NO_MODEL_REGISTRY),
-        records.len(),
+        totals.runs,
         calls,
         tokens,
         // Micros, as an integer, because that is the unit the budget is

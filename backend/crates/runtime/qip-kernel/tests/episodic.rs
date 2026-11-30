@@ -205,6 +205,14 @@ fn three_cycles(second_at: Timestamp, third_at: Timestamp) -> Result<(Platform, 
         platform.predictions()[0].verdict.is_some(),
         "premise: the first claim was settled"
     );
+    // One more swing, at the horizon, before the third cycle. Since decision
+    // 24 (`qip_kernel::queue_discipline`) REASON asks a question it declined
+    // again only once DISCOVER has seen different evidence on it; the third
+    // cycle used to re-ask the second cycle's question on an identical tape
+    // one second later, which is the repetition that decision removes. This
+    // suite is about what a second asking recalls, so it now gives the
+    // second asking a bar it had not seen.
+    platform.observe(vec![hourly_bar("AAA", horizon, 100.0, 150.0)]);
     let third = platform.run_cycle(third_at);
     let reason = third.stage(Stage::Reason).expect("reason ran");
     assert!(
@@ -596,6 +604,22 @@ fn the_question_reason_asks_is_encoded_in_the_state_it_is_asked_in_and_not_only_
         for step in 0..5 {
             platform.observe(swings("AAA", t2.saturating_add(Duration::from_mins(step))));
         }
+        // A bar for the third asking, as `three_cycles` gives its own
+        // (decision 24: a declined question is asked again only on evidence
+        // DISCOVER has not seen). After a hundred swings the quiet
+        // platform's 100-to-150 bar is no longer anomalous (the swings put
+        // the robust scale of a return near 0.4), so this one falls 95%,
+        // about seven robust sigma, and is a minute long so that it has closed by `t3` (the
+        // extra swings' last hourly bars have not). It is still tape seen
+        // after the episode was written, which is the only way the two
+        // platforms may differ.
+        platform.observe(vec![bar_over(
+            "AAA",
+            t3.saturating_sub(Duration::from_mins(1)),
+            Interval::Minute,
+            100.0,
+            5.0,
+        )]);
         platform.run_cycle(t3);
         platform
     };
@@ -810,6 +834,10 @@ fn a_precedent_says_what_the_platform_declined_on_the_episodes_it_recalled_and_w
 
     // And the next REASON recalls that episode and says what was declined on
     // it.
+    // The bar `three_cycles` gives its third asking: since decision 24 a
+    // declined question is asked again only on evidence DISCOVER has not
+    // seen (see `three_cycles`).
+    platform.observe(vec![hourly_bar("AAA", horizon, 100.0, 150.0)]);
     let third = platform.run_cycle(t3);
     let episode_id = format!("ep-{hypothesis}");
     let precedent = platform
@@ -1221,6 +1249,10 @@ fn the_meta_brain_reports_every_forecasters_record_under_the_regime_the_tourname
     );
     platform.observe(swings("AAA", horizon));
     platform.run_cycle(t2);
+    // The bar `three_cycles` gives its third asking: since decision 24 a
+    // declined question is asked again only on evidence DISCOVER has not
+    // seen (see `three_cycles`).
+    platform.observe(vec![hourly_bar("AAA", horizon, 100.0, 150.0)]);
     platform.run_cycle(t3);
     forecasters.extend(asked(&platform));
     let tournament = platform.model_tournament();
