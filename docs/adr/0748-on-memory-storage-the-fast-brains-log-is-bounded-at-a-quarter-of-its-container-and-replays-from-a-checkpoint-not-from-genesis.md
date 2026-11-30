@@ -104,8 +104,13 @@ target is also `memory`, and a file-backed log is never released.
   holds either way; it costs half the history the ceiling could hold.
 - **The ceiling bounds the log, not the process.** The other three quarters
   are the book, the federation, the models and the feed. This ADR does not
-  bound them. The soak (`qip-fastbrain/examples/memory_log_soak.rs`) prints
-  resident memory beside the log's bytes so that a reader can see both.
+  bound them. The organisation's audit trail and the federation's resolved
+  forecasts were bounded beside it, under measurement 5 of decision 9 in
+  `docs/blueprint/owner-decisions-2026-11-28.md`. The soak
+  (`qip-fastbrain/tests/memory_log_soak.rs`, a `harness = false` target run
+  with `--run`) prints resident memory beside the log's bytes so that a
+  reader can see both. It moved out of `examples/` because `security.rs`
+  refuses a shipped `conservative_default` site outside its reviewed table.
 - **Cycle cost is not addressed.** In release, a cycle costs about 10 ms at
   1,000 cycles and about 90 ms by 6,000, most of it in LEARN
   (`falsification::Book::review`) and in REASON once agents convene, not in
