@@ -563,7 +563,10 @@ impl Book {
             // can ask. The first is read once per subject for the whole call.
             let reads = &*subjects.entry(subject).or_insert_with(|| SubjectReads {
                 closes: world.features().history("close", subject, now),
-                shared: OnceCell::new(),
+                // `default()`, not `new()`: `order_placement_paths` reads any
+                // `Cell::new(` in production as an edge cell being built, and
+                // this is a `std::cell::OnceCell`, not one.
+                shared: OnceCell::default(),
             });
             let (held_out_closes, leakage) = boundary.partition(&reads.closes);
             pass.leakage.absorb(leakage);
