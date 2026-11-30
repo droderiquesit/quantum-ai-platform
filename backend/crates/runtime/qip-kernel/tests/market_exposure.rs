@@ -241,6 +241,31 @@ fn a_book_holding_no_leg_against_itself_measures_a_zero_basis_not_an_absent_one(
     Ok(())
 }
 
+/// R12-RISK-4095: book gamma and vega reach the cycle's record as findings,
+/// not only the two convexity limits no shipped limits file names. A book of
+/// linear names measures zero for both — a measurement, which is the point:
+/// before this, a book nobody had bounded for convexity said nothing about
+/// it at all, and "flat" and "never asked" read the same.
+///
+/// Mutation: drop the gamma and vega rows from `market_exposure_findings`
+/// (each `finding` call fails here as absent).
+#[test]
+fn a_cycle_records_the_books_gamma_and_vega_as_findings_measured_on_a_linear_book() -> Result<()> {
+    let (mut platform, _universe) = book_with_a_short_leg()?;
+    let report = platform.run_cycle(start().saturating_add(Duration::from_days(1)));
+    assert!(
+        !platform.positions_at_cost().is_empty(),
+        "premise: the book holds positions"
+    );
+    for greek in ["gamma", "vega"] {
+        let found = finding(&report, greek);
+        assert_eq!(found.figure, Some(0.0), "{greek}: {}", found.detail);
+        assert_eq!(found.verdict, "unbounded", "{greek}");
+        assert_eq!(found.bound, None, "{greek}");
+    }
+    Ok(())
+}
+
 #[test]
 fn a_cycle_reports_the_gap_of_the_worst_tail_world_as_a_loss_on_the_books_equity() -> Result<()> {
     let (mut platform, _universe) = book_with_a_short_leg()?;
@@ -277,8 +302,8 @@ fn the_exposure_findings_are_sealed_on_the_journal_entry_the_cycle_replays_from(
     let report = platform.run_cycle(start().saturating_add(Duration::from_days(1)));
     assert_eq!(
         report.risk_discovery.market_exposure.len(),
-        2,
-        "premise: basis and gap were both reported"
+        4,
+        "premise: basis, gap, gamma and vega were all reported"
     );
     let entries = platform.journal_entries()?;
     let entry = entries.last().expect("the cycle sealed a journal entry");

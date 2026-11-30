@@ -134,7 +134,9 @@ fn signed_envelope(strategy: &str) -> Result<VerifiedEnvelope> {
 fn cell(wired: bool, pricing: PricingPolicy) -> Result<Cell> {
     let mut config = CellConfig::new(CELL, REGION).with_venue(venue());
     if wired {
-        config = config.with_journal_wire();
+        config = config
+            .with_journal_heartbeat(Duration::from_secs(2))
+            .expect("a positive heartbeat bound");
     }
     let features = FeatureEngine::new(MarketState::default(), Duration::from_secs(5));
     let mut cell = Cell::new(config, features)?;
@@ -642,7 +644,8 @@ fn a_reconciliation_break_found_while_the_journal_is_exhausted_still_trips_the_k
     let metrics = Arc::new(Metrics::new("qip-edge-node"));
     let config = CellConfig::new(CELL, REGION)
         .with_venue(venue())
-        .with_journal_wire();
+        .with_journal_heartbeat(Duration::from_secs(2))
+        .expect("a positive heartbeat bound");
     let features = FeatureEngine::new(MarketState::default(), Duration::from_secs(5));
     let mut cell = Cell::new(config, features)?.with_metrics(Arc::clone(&metrics));
     cell.track(book()?);
@@ -829,7 +832,8 @@ fn try_send_refuses_when_broker_queue_is_full() -> Result<()> {
 fn custody_cell() -> Result<Cell> {
     let config = CellConfig::new(CELL, REGION)
         .with_venue(venue())
-        .with_custody_statements();
+        .with_custody_statements(Duration::from_secs(300))
+        .expect("a positive statement period");
     let features = FeatureEngine::new(MarketState::default(), Duration::from_secs(5));
     let mut cell = Cell::new(config, features)?;
     cell.track(book()?);

@@ -158,8 +158,8 @@ pub mod tiers;
 pub mod universe;
 
 pub use compute::{
-    CompiledTask, ComputeDecision, Formulation, InformationValue, Substrate, SubstrateRole,
-    SubstrateVerdict, TaskClass, TaskSpec, TaskStructure,
+    CompiledTask, ComputeDecision, DeclinedFormulation, Formulation, InformationValue, QuantumForm,
+    Substrate, SubstrateRole, SubstrateVerdict, TaskClass, TaskSpec, TaskStructure,
 };
 pub use families::{
     Diagnostics, FamilyAssignment, FamilyClustering, FamilyId, Linkage, StrategyReturns,

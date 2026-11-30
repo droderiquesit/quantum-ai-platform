@@ -286,11 +286,6 @@ pub fn critical_path_slos() -> Vec<CriticalPath> {
     ]
 }
 
-/// Why the agent tool-failure objective has no source series.
-pub const AGENT_TOOL_FAILURE_UNBUILT: &str = "no agent tool invocation exists to record: \
-     qip-agents holds a ToolRegistry of declared tools and a BudgetLedger, and nothing \
-     calls a tool and sees it fail";
-
 /// The AI objectives the requirement names beyond model freshness and the
 /// research queue (R12-OBS-9164): calibration/drift, the quantum/classical
 /// delta and agent tool failure. Declared beside the critical paths, not
@@ -308,12 +303,16 @@ pub fn ai_objectives() -> Vec<CriticalPath> {
             source_series: names::QUANTUM_CLASSICAL_CHECKS,
             rule: SourceRule::CounterOutcome { good: "not_worse" },
         },
+        // An agent tool call is one capability invocation through
+        // `AgentContext::authorise` (owner decision 13 of 2026-11-29). Good
+        // is `granted`; `denied` and a tool-call budget refusal
+        // (`budget_refused`) are bad. Until 2026-11-29 this objective was
+        // declared unbuilt, on the premise that nothing called a tool and
+        // saw it fail; every journaled run's access records are that call.
         CriticalPath {
             slo: crate::slo::agent_tool_failure(),
-            source_series: NO_SOURCE_SERIES,
-            rule: SourceRule::Unbuilt {
-                why: AGENT_TOOL_FAILURE_UNBUILT,
-            },
+            source_series: names::AGENT_TOOL_CALLS,
+            rule: SourceRule::CounterOutcome { good: "granted" },
         },
     ]
 }

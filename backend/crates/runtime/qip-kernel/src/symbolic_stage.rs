@@ -916,10 +916,81 @@ pub fn hypothesis_lifecycle() -> Lifecycle {
     }
 }
 
+/// The physical lifecycle as data (R12-REASON-3054): a unit opens
+/// contracted, may move and be stored in either order and more than once,
+/// and ends delivered from either. Nothing leaves delivered, so a unit that
+/// was handed over cannot be read as back in a warehouse.
+pub fn physical_lifecycle() -> Lifecycle {
+    let moves = [
+        (PHYSICAL_CONTRACTED, PHYSICAL_IN_TRANSIT),
+        (PHYSICAL_CONTRACTED, PHYSICAL_IN_STORAGE),
+        (PHYSICAL_IN_TRANSIT, PHYSICAL_IN_STORAGE),
+        (PHYSICAL_IN_STORAGE, PHYSICAL_IN_TRANSIT),
+        (PHYSICAL_IN_TRANSIT, PHYSICAL_DELIVERED),
+        (PHYSICAL_IN_STORAGE, PHYSICAL_DELIVERED),
+    ];
+    Lifecycle {
+        name: PHYSICAL_LIFECYCLE.to_string(),
+        version: PHYSICAL_LIFECYCLE_VERSION,
+        initial: BTreeSet::from([PHYSICAL_CONTRACTED.to_string()]),
+        transitions: moves
+            .iter()
+            .map(|(a, b)| ((*a).to_string(), (*b).to_string()))
+            .collect(),
+    }
+}
+
+/// The physical lifecycle as graph facts: each stage an instance of
+/// `physical_stage`, each permitted move an `advances_to` edge. The relation
+/// is transitive, so the closure entails every stage reachable from another.
+pub fn physical_lifecycle_facts() -> Vec<Fact> {
+    let lifecycle = physical_lifecycle();
+    let mut stages = BTreeSet::new();
+    for (from, to) in &lifecycle.transitions {
+        stages.insert(from.clone());
+        stages.insert(to.clone());
+    }
+    let mut facts: Vec<Fact> = stages
+        .iter()
+        .map(|stage| Fact::instance(stage, "physical_stage"))
+        .collect();
+    facts.extend(
+        lifecycle
+            .transitions
+            .iter()
+            .map(|(from, to)| Fact::related(from, "advances_to", to)),
+    );
+    facts
+}
+
 /// The knowledge graph's name and version. A recorded closure names them,
 /// and [`verify`] re-closes against this build's graph.
 pub const KNOWLEDGE_GRAPH: &str = "reason/platform-knowledge";
-pub const KNOWLEDGE_GRAPH_VERSION: u32 = 1;
+/// Version 2 (2026-11-29) adds the physical-lifecycle stage class and its
+/// `advances_to` relation (R12-REASON-3054). The vocabulary in code is the
+/// ontology, so a change to it is a new version a recorded closure names.
+pub const KNOWLEDGE_GRAPH_VERSION: u32 = 2;
+
+/// The physical lifecycle's name and version (R12-REASON-3054, owner
+/// decision 13 of 2026-11-29): the stages a physical unit moves through
+/// between being bought and being delivered, and the moves between them.
+pub const PHYSICAL_LIFECYCLE: &str = "reason/physical-lifecycle";
+pub const PHYSICAL_LIFECYCLE_VERSION: u32 = 1;
+
+/// A physical unit's stages: bought but not yet moved, moving, held in a
+/// warehouse, and handed over.
+pub const PHYSICAL_CONTRACTED: &str = "physical/contracted";
+pub const PHYSICAL_IN_TRANSIT: &str = "physical/in_transit";
+pub const PHYSICAL_IN_STORAGE: &str = "physical/in_storage";
+pub const PHYSICAL_DELIVERED: &str = "physical/delivered";
+
+/// Why the default cycle asserts no physical stage. The classes and moves
+/// are declared and proven on a fixture, but no delivery-state source
+/// (notices, warehouse or shipping status) is held, so asserting a stage for
+/// a subject would invent one. A commodity is still typed `physical_asset`
+/// by the hierarchy; its stage is absent, and said to be.
+pub const PHYSICAL_STAGE_ABSENT: &str = "no delivery-state source (delivery notices, warehouse or \
+     shipping status) is held, so no physical stage is asserted for any subject";
 
 /// A dated contract's financial-lifecycle stages relative to the claim's
 /// deadline.
@@ -968,7 +1039,8 @@ pub fn platform_knowledge_graph() -> Result<Ontology> {
         .class("settlement_convention", &["entity"])?
         .class("lifecycle_stage", &["entity"])?
         .class("hypothesis_stage", &["lifecycle_stage"])?
-        .class("contract_stage", &["lifecycle_stage"])?;
+        .class("contract_stage", &["lifecycle_stage"])?
+        .class("physical_stage", &["lifecycle_stage"])?;
     for class in qip_financial::asset_class::AssetClass::ALL {
         let name = class.as_str();
         let parents: &[&str] = if PHYSICAL_CLASSES.contains(&name) {
@@ -1000,12 +1072,17 @@ pub fn platform_knowledge_graph() -> Result<Ontology> {
         .relation(
             "in_stage",
             relation("entity", "lifecycle_stage", None, false),
+        )?
+        .relation(
+            "advances_to",
+            relation("physical_stage", "physical_stage", None, true),
         )
 }
 
 /// The facts the input asserts. Only what the platform read is asserted: a
 /// subject with no class is left untyped, so `concerns` reports it as a
-/// typing violation rather than inventing a class for it.
+/// typing violation rather than inventing a class for it. No physical stage
+/// is asserted, for the reason [`PHYSICAL_STAGE_ABSENT`] gives.
 fn knowledge_facts(input: &SymbolicInput) -> Vec<Fact> {
     let hypothesis = hypothesis_entity(&input.hypothesis_id);
     let instrument = instrument_entity(&input.subject);
@@ -1842,6 +1919,139 @@ mod tests {
             "{:?}",
             inference.violations
         );
+    }
+
+    /// R12-REASON-3054, owner decision 13 of 2026-11-29: the physical
+    /// lifecycle's stage classes and transitions, proven on a fixture. A
+    /// commodity in transit is typed as a physical asset in a lifecycle stage
+    /// by the hierarchy alone; the closure entails that a contracted unit can
+    /// reach delivered, citing the moves it chained; and the lifecycle judge
+    /// admits a contracted, moved, stored, delivered sequence and names the
+    /// first break in one that leaves delivered. Each result is deterministic:
+    /// closing and judging twice gives the same record, citing its name and
+    /// version.
+    ///
+    /// Mutation: add `(PHYSICAL_DELIVERED, PHYSICAL_IN_TRANSIT)` to the moves
+    /// in `physical_lifecycle` and the break assertion fails.
+    #[test]
+    fn a_physical_unit_moves_from_contracted_to_delivered_and_never_back_out_of_delivered() {
+        use qip_reasoning_engine::ontology::{Derivation, Fact};
+        let mut asserted = physical_lifecycle_facts();
+        asserted.push(Fact::instance("instrument:CL", "commodity"));
+        asserted.push(Fact::related(
+            "instrument:CL",
+            "in_stage",
+            PHYSICAL_IN_TRANSIT,
+        ));
+        let graph = platform_knowledge_graph().expect("the graph builds");
+        let inference = graph.infer(&asserted).expect("the fixture closes");
+        assert!(inference.is_consistent(), "{:?}", inference.violations);
+        assert_eq!(inference.version, KNOWLEDGE_GRAPH_VERSION);
+        assert_eq!(graph.infer(&asserted).expect("closes"), inference);
+        // Typed by the hierarchy, not asserted.
+        for (entity, class) in [
+            (PHYSICAL_IN_TRANSIT, "lifecycle_stage"),
+            ("instrument:CL", "physical_asset"),
+        ] {
+            let fact = Fact::instance(entity, class);
+            assert!(
+                !asserted.contains(&fact),
+                "premise: {fact:?} is not asserted"
+            );
+            assert!(
+                matches!(inference.derivation(&fact), Some(Derivation::IsA { .. })),
+                "{fact:?}"
+            );
+        }
+        // Delivered is reachable from contracted only by chaining moves.
+        let reach = Fact::related(PHYSICAL_CONTRACTED, "advances_to", PHYSICAL_DELIVERED);
+        assert!(
+            !asserted.contains(&reach),
+            "premise: no direct move to delivered"
+        );
+        assert!(
+            matches!(
+                inference.derivation(&reach),
+                Some(Derivation::Transitive { .. })
+            ),
+            "{:?}",
+            inference.derivation(&reach)
+        );
+        // Nothing advances out of delivered.
+        assert!(!inference.holds(&Fact::related(
+            PHYSICAL_DELIVERED,
+            "advances_to",
+            PHYSICAL_IN_STORAGE
+        )));
+
+        let lifecycle = physical_lifecycle();
+        let path = [
+            PHYSICAL_CONTRACTED,
+            PHYSICAL_IN_TRANSIT,
+            PHYSICAL_IN_STORAGE,
+            PHYSICAL_DELIVERED,
+        ];
+        let admitted = lifecycle.judge(&path).expect("judged");
+        assert!(admitted.is_admissible(), "{admitted:?}");
+        assert_eq!(
+            (admitted.lifecycle.as_str(), admitted.version),
+            (PHYSICAL_LIFECYCLE, PHYSICAL_LIFECYCLE_VERSION)
+        );
+        let back = [
+            PHYSICAL_CONTRACTED,
+            PHYSICAL_IN_TRANSIT,
+            PHYSICAL_DELIVERED,
+            PHYSICAL_IN_TRANSIT,
+        ];
+        let broken = lifecycle.judge(&back).expect("judged");
+        let first = broken
+            .first_break
+            .as_ref()
+            .expect("leaving delivered is a break");
+        assert_eq!(first.index, 3);
+        assert_eq!(first.from.as_deref(), Some(PHYSICAL_DELIVERED));
+        assert_eq!(lifecycle.judge(&back).expect("judged"), broken);
+    }
+
+    /// R12-REASON-3054: on the default cycle no physical stage is asserted,
+    /// because no delivery-state source is held. A commodity subject is
+    /// typed `physical_asset` and placed in no physical stage, and the
+    /// absence is declared by [`PHYSICAL_STAGE_ABSENT`] rather than left
+    /// unsaid.
+    ///
+    /// Mutation: push `Fact::related(&instrument, "in_stage",
+    /// PHYSICAL_IN_STORAGE)` in `knowledge_facts` and the absence assertion
+    /// fails.
+    #[test]
+    fn the_default_cycle_asserts_no_physical_stage_because_no_delivery_state_source_is_held() {
+        use qip_reasoning_engine::ontology::Fact;
+        let mut commodity = input();
+        commodity.subject_class = Some("commodity".to_string());
+        let asserted = knowledge_facts(&commodity);
+        // Premise: the subject is typed, so an absent stage is not an
+        // untyped subject.
+        assert!(asserted.contains(&Fact::instance("instrument:AAA", "commodity")));
+        let stages: BTreeSet<String> = physical_lifecycle_facts()
+            .iter()
+            .filter_map(|fact| match fact {
+                Fact::InstanceOf { entity, .. } => Some(entity.clone()),
+                Fact::Related { .. } => None,
+            })
+            .collect();
+        assert_eq!(
+            stages.len(),
+            4,
+            "premise: four physical stages are declared"
+        );
+        for fact in &asserted {
+            let names_a_stage = match fact {
+                Fact::InstanceOf { entity, class } => {
+                    class == "physical_stage" || stages.contains(entity)
+                }
+                Fact::Related { object, .. } => stages.contains(object),
+            };
+            assert!(!names_a_stage, "the default cycle asserted {fact:?}");
+        }
     }
 
     fn input() -> SymbolicInput {

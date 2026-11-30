@@ -13,7 +13,8 @@ use qip_deepbrain::config::DeepBrainConfig;
 use qip_deepbrain::evolution::{EvolutionConfig, EvolutionEngine};
 use qip_deepbrain::node::{self, Loops};
 use qip_deepbrain::operations::{
-    CapabilitySwitch, IterationFacts, Operations, RemediationJournal, quantum_outcome, runbooks,
+    CapabilitySwitch, IterationFacts, Operations, RemediationJournal, quantum_outcome,
+    record_quantum_routing, runbooks,
 };
 use qip_deepbrain::research::{ResearchConfig, ResearchLoop, limit_approach_signals};
 use qip_deepbrain::status::NodeStatus;
@@ -3202,4 +3203,172 @@ fn the_deployed_sweep_reads_every_federation_review_the_journal_holds() {
             .any(|resolution| resolution.ensemble.is_some()),
         "the federation resolved a proposition it had arbitrated: {journal:?}"
     );
+}
+
+// --- R12-AMBIENT-3106: urgency is the deferred gap's own deadline -------------
+
+/// The failure this prevents: urgency read from a deadline the sweep invents
+/// rather than the one the gap was raised under. A gap the router defers
+/// keeps, in the loop's pending map, the expiry of the signal that raised it;
+/// when a later sweep activates it, `admit` must rank it by how close *that*
+/// deadline now is. Re-deriving the deadline as `now + signal_ttl` at the
+/// activation would rank every deferred gap as if raised this instant — the
+/// whole window ahead, urgency at the floor — so deferral would cost a gap
+/// its place instead of moving it up. The earlier test handed `admit` a
+/// deadline of its own choosing and could not see this; this one goes through
+/// two sweeps.
+///
+/// One attention unit an hour holds back every gap but one in the first
+/// sweep; an hour and a second later the router drains the most valuable held
+/// signal. Its queue entry must carry `urgency_bp(t2, its own expiry, ttl)`,
+/// which is above both the floor and the urgency the signal stated when it
+/// was raised.
+///
+/// Mutation: at the `Disposition::Activated` call to `admit` in
+/// `ResearchLoop::sweep_with_beliefs`, pass `now.saturating_add(self.config.
+/// signal_ttl)` instead of the pending deadline — the entry sits at the floor
+/// and the assertion fails.
+#[test]
+fn a_gap_the_router_deferred_is_queued_at_the_urgency_of_its_own_deadline_when_a_later_sweep_activates_it()
+ {
+    use qip_contracts::ambient::Disposition;
+    use qip_deepbrain::research::{URGENCY_FLOOR_BP, urgency_bp};
+    let ttl = Duration::from_hours(4);
+    let mut platform = platform();
+    platform.observe(jumps(&["obj-A", "obj-B", "obj-C"]));
+    let mut loop_ = ResearchLoop::new(
+        ResearchConfig {
+            attention_budget_per_hour: 1,
+            // Longer than the router's hour, so a held signal is alive when
+            // the window rolls (as in the drain-order test).
+            signal_ttl: ttl,
+            ..ResearchConfig::default()
+        },
+        coverage(&[
+            ("Equity", &["obj-A", "obj-B", "obj-C", "obj-D"]),
+            ("Bond", &["bond-1"]),
+        ]),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+
+    let t1 = start();
+    let first = loop_
+        .sweep(&platform, t1, &set(&[]), &set(&["US"]))
+        .unwrap_or_else(|e| panic!("{e}"));
+    let deferred: BTreeSet<&str> = first
+        .attention_events
+        .iter()
+        .filter(|e| e.disposition == Disposition::Deferred)
+        .map(|e| e.signal_id.as_str())
+        .collect();
+    assert!(
+        !deferred.is_empty(),
+        "premise: one attention unit an hour holds a gap back: {:?}",
+        first.attention_events
+    );
+
+    let t2 = t1.saturating_add(Duration::from_hours(1) + Duration::from_secs(1));
+    let second = loop_
+        .sweep(&platform, t2, &set(&[]), &set(&["US"]))
+        .unwrap_or_else(|e| panic!("{e}"));
+    let drained: Vec<&str> = second
+        .attention_events
+        .iter()
+        .filter(|e| e.disposition == Disposition::Activated)
+        .map(|e| e.signal_id.as_str())
+        .filter(|id| deferred.contains(id))
+        .collect();
+    let [drained] = drained.as_slice() else {
+        panic!(
+            "premise: the rolled window drains exactly one held gap: {:?}",
+            second.attention_events
+        );
+    };
+    let signal = first
+        .signals
+        .iter()
+        .find(|s| s.id() == *drained)
+        .expect("the drained signal was raised in the first sweep");
+    let own = urgency_bp(t2, signal.expiry(), ttl);
+    let fresh = urgency_bp(t2, t2.saturating_add(ttl), ttl);
+    assert_eq!(
+        fresh, URGENCY_FLOOR_BP,
+        "premise: a fresh deadline is the floor"
+    );
+    assert!(
+        own > fresh.max(signal.urgency_bp()),
+        "premise: the gap's own deadline ranks it above the floor and above what it stated \
+         ({own} against {fresh} and {})",
+        signal.urgency_bp()
+    );
+    let want = f64::from(own) / f64::from(qip_contracts::ambient::MAX_SEVERITY_BP);
+    let urgencies: Vec<f64> = loop_
+        .desk()
+        .queue()
+        .ranked()
+        .iter()
+        .map(|e| e.score().urgency)
+        .collect();
+    assert!(
+        urgencies.iter().any(|u| (u - want).abs() < 1e-12),
+        "no queued gap carries the drained gap's own urgency {want}: {urgencies:?}"
+    );
+}
+
+/// R12-OBS-9164, owner decision 13 of 2026-11-29: the quantum/classical
+/// delta objective is backed by the series `Operations::observe` records.
+/// A harvested quantum answer that ran, better than its baseline and then
+/// worse, is counted `not_worse` and `worse`, and the objective reads
+/// measured at one half. Before this the regrade readers found that no test
+/// failed when the recording site was deleted.
+///
+/// Mutation: delete the `QUANTUM_CLASSICAL_CHECKS` count in
+/// `record_quantum_routing` and the objective reads unmeasured.
+#[test]
+fn a_succeeded_quantum_routing_is_read_against_its_classical_baseline_and_the_delta_objective_reads_measured()
+ {
+    use qip_observability::critical_paths::evaluate_ai;
+    let metrics = qip_observability::metrics::Metrics::new("deepbrain");
+    let harvested = QuantumDispatch {
+        harvested: Some(7),
+        ..QuantumDispatch::default()
+    };
+    let mut better = routing(harvested.clone(), &["exact_enumeration", "quantum"]);
+    better.improvement_over_classical = 0.02;
+    let mut worse = routing(harvested, &["exact_enumeration", "quantum"]);
+    worse.improvement_over_classical = -0.01;
+    // Premise: both are succeeded quantum answers.
+    assert_eq!(quantum_outcome(&better), Some("succeeded"));
+    assert_eq!(quantum_outcome(&worse), Some("succeeded"));
+    assert!(
+        !evaluate_ai(&metrics.snapshot())
+            .iter()
+            .any(|status| status.slo.name == "quantum-classical-delta" && status.is_observed()),
+        "premise: nothing is measured before a routing is recorded"
+    );
+
+    assert_eq!(record_quantum_routing(&metrics, &better), Some("succeeded"));
+    assert_eq!(record_quantum_routing(&metrics, &worse), Some("succeeded"));
+    let snapshot = metrics.snapshot();
+    let delta = evaluate_ai(&snapshot)
+        .into_iter()
+        .find(|status| status.slo.name == "quantum-classical-delta")
+        .expect("the delta objective is declared");
+    assert!(delta.is_observed(), "the delta objective reads unmeasured");
+    assert_eq!(
+        snapshot.counter(
+            names::QUANTUM_CLASSICAL_CHECKS,
+            &labels([("outcome", "not_worse")])
+        ),
+        1
+    );
+    assert_eq!(
+        snapshot.counter(
+            names::QUANTUM_CLASSICAL_CHECKS,
+            &labels([("outcome", "worse")])
+        ),
+        1
+    );
+    assert_eq!(delta.observations, 2);
+    assert!((delta.achieved - 0.5).abs() < 1e-12, "{}", delta.achieved);
 }

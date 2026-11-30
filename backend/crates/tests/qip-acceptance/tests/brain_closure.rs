@@ -727,3 +727,120 @@ fn both_settlement_halves_use_the_one_convention_qip_contracts_owns() {
         );
     }
 }
+
+/// The crates that perform execution mechanics: the desk's order manager,
+/// the broker adapters, the cell's venue router, the regional cell and the
+/// binary that hosts it.
+const EXECUTION_MECHANICS: [&str; 5] = [
+    "qip-execution-engine",
+    "qip-brokers",
+    "qip-routing",
+    "qip-edge",
+    "qip-edge-node",
+];
+
+/// R12-ASSET-4065, owner decision 14 of 2026-11-29 reading ADR 0127
+/// decision 2: the Asset Brain owns the economic lifecycle of positions and
+/// performs no execution mechanics. Its crates are `qip-portfolio-engine`
+/// and `qip-lifecycle`, a boundary the kernel composes, so the claim is that
+/// neither one's production closure reaches a crate that places, routes or
+/// fills an order. If it did, a decision about holding a position could be
+/// written in terms of how an order fills, which is the coupling the
+/// requirement exists to stop.
+///
+/// `architecture.rs::position_economics_reach_no_execution_venue_or_edge_crate`
+/// holds the same line for the contracts (`qip-portfolio`, `qip-financial`);
+/// this holds it for the brain's own two crates, which that test does not
+/// read.
+///
+/// Mutations, each fails this test: add `qip-execution-engine.workspace =
+/// true` to qip-portfolio-engine's `[dependencies]`; add
+/// `qip-brokers.workspace = true` to qip-lifecycle's `[dependencies]`; add
+/// `qip-routing.workspace = true` to qip-lifecycle's `[dependencies]`; add
+/// a third crate to `brains()`'s asset entry.
+///
+/// This pins the check clause only. The row's statement is not met: the
+/// kernel, not either Asset Brain crate, drives the position lifecycle
+/// (`Platform::begin_deliberate_close`, `position_lifecycle`), and neither
+/// crate depends on `qip-portfolio`.
+#[test]
+fn the_asset_brain_reaches_no_crate_that_performs_execution_mechanics() {
+    let graph = workspace();
+    // Premise: every mechanics crate is a member the graph read, so an
+    // absent name cannot make the filter below pass by never matching.
+    for mechanics in EXECUTION_MECHANICS {
+        assert!(
+            graph.contains_key(mechanics),
+            "premise: {mechanics} is not a workspace member the manifest walk found"
+        );
+    }
+    // Premise: the Asset Brain is exactly the two crates ADR 0127 decision 2
+    // names, so a crate added to or dropped from the table cannot widen or
+    // narrow what this test walks without failing here first.
+    assert_eq!(
+        brains()["asset"],
+        BTreeSet::from(["qip-portfolio-engine", "qip-lifecycle"]),
+        "the Asset Brain's crates are no longer the two ADR 0127 decision 2 names"
+    );
+    for root in brains()["asset"].iter().copied() {
+        let reached = closure(root, &graph);
+        assert!(
+            reached.len() > 1,
+            "premise: the Asset Brain's {root} reaches nothing, so the walk read no manifest"
+        );
+        let mechanics: BTreeSet<&str> = EXECUTION_MECHANICS
+            .into_iter()
+            .filter(|crate_name| reached.contains(*crate_name))
+            .collect();
+        assert_eq!(
+            mechanics,
+            BTreeSet::new(),
+            "the Asset Brain's {root} reaches execution mechanics {mechanics:?}; position \
+             economics must not depend on how an order is placed or filled (R12-ASSET-4065)"
+        );
+    }
+}
+
+/// R12-RISK-5044, owner decision 12 of 2026-11-29: the cell's net-edge gate
+/// prices square-root impact from `qip_financial::TransactionCostModel`, so
+/// `qip-edge` names the `qip-financial` library directly. Two facts make that
+/// edge admissible, and both are pinned here. The cell already reached
+/// `qip-financial` before it named it (through `qip-portfolio` and the risk
+/// crates), so the direct edge adds no crate to the cell's closure. And
+/// `qip-financial`'s own closure is exactly the three libraries it names
+/// today: a cost library that later took a dependency on, say, a model crate
+/// would carry it onto the hot path through a manifest line nobody
+/// reviewing the cell would read, and this exact set is what fails first.
+///
+/// Mutations, each fails this test: add `qip-ai.workspace = true` to
+/// qip-financial's `[dependencies]` (its closure is then not the pinned
+/// set); remove `qip-financial.workspace = true` from qip-edge's
+/// `[dependencies]` (the edge this test pins is gone, so it must be
+/// re-argued rather than silently passing).
+#[test]
+fn the_cost_library_the_cell_prices_impact_with_brings_the_cell_no_crate_it_did_not_already_reach()
+{
+    let graph = workspace();
+    let (_, edge_direct) = graph
+        .get("qip-edge")
+        .expect("premise: qip-edge is a member");
+    assert!(
+        edge_direct.contains("qip-financial"),
+        "premise: qip-edge depends on qip-financial in production; if the impact term moved, \
+         this pin must move with it"
+    );
+    let mut without = graph.clone();
+    if let Some((_, deps)) = without.get_mut("qip-edge") {
+        deps.remove("qip-financial");
+    }
+    assert!(
+        closure("qip-edge", &without).contains("qip-financial"),
+        "qip-edge reached qip-financial only through its direct edge, so that edge brought the \
+         cell a library it did not already link; re-argue it"
+    );
+    assert_eq!(
+        closure("qip-financial", &graph),
+        set(&["qip-financial", "qip-core", "qip-events", "qip-contracts"]),
+        "qip-financial's closure changed; every crate it reaches is on the cell's hot path"
+    );
+}

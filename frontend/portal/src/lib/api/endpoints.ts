@@ -71,6 +71,20 @@ export const REST: Record<string, EndpointSpec> = {
   correlation: { method: "GET", path: "/correlation", role: "viewer", summary: "pearson correlation of returns over the tape, or why not" },
   backtests: { method: "GET", path: "/backtests", role: "viewer", summary: "holdout evidence, gate findings and bands from the ledger" },
   regimes: { method: "GET", path: "/regimes", role: "viewer", summary: "why no regime view is served, and the declared stream topic" },
+  /**
+   * ADR 0504's release standing, the read Kargo's promotion step asks before
+   * it promotes a plane (`infrastructure/gitops/kargo/base/releasetask.yaml`).
+   * The status is the answer — 200 proceed, 409 refused naming the spent
+   * objective, 404 for a plane nothing is declared on — and it was missing
+   * here, so the console's description of the API surface omitted the one
+   * route deployment verification rests on (R12-OBS-1172).
+   */
+  release: {
+    method: "GET",
+    path: "/release/{plane}",
+    role: "monitor",
+    summary: "one plane's release standing from its own error budgets: proceed, or refused naming the spent objective",
+  },
   registrations: { method: "GET", path: "/registrations", role: "viewer", summary: "what each venue demands before it is read, and who has registered" },
   /**
    * The credential slots, and the one read in this table this console's own

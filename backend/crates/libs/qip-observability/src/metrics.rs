@@ -1123,6 +1123,12 @@ pub mod names {
     /// How many informative evaluations the two gauges above rest on. A Brier
     /// score from three theses is not a Brier score, and this is what says so.
     pub const BELIEF_EVALUATIONS: &str = "qip_belief_evaluations";
+    /// Causal edges the world model's graph has refused for citing a quantum
+    /// result, over the graph's life (R12-QUANT-4044). A gauge of a monotone
+    /// count, not a counter, because the graph owns the count and the cycle
+    /// only publishes it; kept apart from the precedence pass's malformed
+    /// edges so a quantum result offered as proof is not hidden among them.
+    pub const CAUSAL_QUANTUM_CITATIONS_REFUSED: &str = "qip_causal_quantum_citations_refused";
     /// Per-horizon Brier score for calibration tracking, by `horizon`. Enables
     /// separate calibration analysis for different time horizons.
     pub const BELIEF_BRIER_SCORE_BY_HORIZON: &str = "qip_belief_brier_score_by_horizon";
@@ -1635,4 +1641,9 @@ pub mod names {
     /// classical baseline the router always solves (ADR 0006), by outcome
     /// (`not_worse`, `worse`) (R12-OBS-9164).
     pub const QUANTUM_CLASSICAL_CHECKS: &str = "qip_quantum_classical_checks_total";
+    /// Each agent tool call, one capability invocation through
+    /// `AgentContext::authorise`, counted from the `AccessRecord`s of every
+    /// agent run REASON journals, by outcome (`granted`, `denied`,
+    /// `budget_refused`) (owner decision 13 of 2026-11-29, R12-OBS-9164).
+    pub const AGENT_TOOL_CALLS: &str = "qip_agent_tool_calls_total";
 }

@@ -66,7 +66,7 @@ use qip_edge_node::event_fabric::mirror::FabricMirror;
 use qip_edge_node::event_fabric::placement::{
     Placement, WRITER_CPU_VARIABLE, current_placement, parse_writer_cpu, pin_current_thread,
 };
-use qip_edge_node::event_fabric::pressure::{PressureGauge, Thresholds};
+use qip_edge_node::event_fabric::pressure::Thresholds;
 use qip_edge_node::event_fabric::relay::{JournalRelay, RelayConfig};
 use qip_edge_node::event_fabric::telemetry::OutboxTelemetry;
 use qip_edge_node::event_fabric::writer::{self, SpoolWriter, WriterConfig};
@@ -140,10 +140,6 @@ const REPLAY_CONTROL_ARCHIVE_VARIABLE: &str = "QIP_REPLAY_CONTROL_ARCHIVE";
 /// probe or the Ops Agent's scrape needs, and far shorter than either one's
 /// own timeout.
 const REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
-
-/// How old the spool writer's heartbeat may be before the gauge reads the
-/// writer as stopped and halts new exposure. Forty polls of the writer.
-const HEARTBEAT_BOUND: Duration = Duration::from_secs(2);
 
 /// The spool's segment size. Small enough that the drain's seal cadence,
 /// not the size trigger, decides when a quiet cell's records retire.
@@ -582,36 +578,14 @@ fn required(name: &str, missing: &mut Vec<String>) -> String {
 /// configurations that could silently drift apart, and a replay that
 /// "reproduced" a session under a configuration nobody ran.
 fn cell_configuration(config: &NodeConfig) -> Result<(CellConfig, String)> {
-    let mut cell_config = CellConfig::new(&config.cell_id, &config.region);
-    for venue in &config.venues {
-        cell_config = cell_config.with_venue(venue.clone());
-    }
-    // EXEC-004. Until this line every node ran one default budget on every
-    // venue, so a venue's own rate and ratio were found out when the venue
-    // enforced them. Stated limits refuse before the gateway is called; a
-    // venue with none keeps the fallback ceiling, and that is said by name
-    // rather than left to be assumed.
-    let cell_config = config.quote_limits.apply(cell_config);
-    // W0.9 and ADR 0100 §6: the journal drops what the relay has taken, so
-    // memory holds what has not shipped rather than everything since start,
-    // and the cell reads the journal-pressure wire the decision loop feeds
-    // every turn. A wired cell nobody feeds stays halted, which is why the
-    // wire is armed here and nowhere a spool is not.
-    let cell_config = cell_config
-        .with_journal_trimmed_on_ship()
-        .with_journal_wire()
-        // R12-RISK-5044: a stated edge must clear fixed cost, sweep slippage
-        // and this margin before an order exists. Armed here because an
-        // unarmed gate is one nobody runs.
-        .with_net_edge_margin_bp(qip_edge::cell::NET_EDGE_MARGIN_BP)?
-        // ADR 0693: a directional signal that states no edge is refused, so
-        // the gate above judges every entry rather than waving through the
-        // ones nobody priced. Restrictive; no committed strategy declares an
-        // edge yet, so until one does this node enters nothing.
-        .with_edgeless_signals_refused();
-    // ADR 0242, R12-RES-7099: the cell keeps the custody watch, fed by the
-    // statement the simulated venue makes each pass.
-    let cell_config = qip_edge_node::pass::arm_custody_watch(cell_config)?;
+    // Everything but the build identity, in the library, so a test drives
+    // this exact configuration (R12-RES-8026).
+    let cell_config = qip_edge_node::cell_configuration(
+        &config.cell_id,
+        &config.region,
+        &config.venues,
+        &config.quote_limits,
+    )?;
     // ADR 0155 section 14: the identity of this build, from a file the unit
     // that starts the process writes, never from the network, in line with
     // "secrets and facts reach the process as files". Unset leaves the
@@ -1247,7 +1221,7 @@ fn run() -> Result<()> {
     let gauge_clock: Arc<dyn Clock> = Arc::new(InstantClock::anchored_at(started));
     let thresholds = Thresholds::new(SPOOL_BUDGET_BYTES, fraction("0.5")?, fraction("0.9")?)?;
     let (gauge, spool_publisher, drain_publisher) =
-        PressureGauge::new(thresholds, Arc::clone(&gauge_clock), HEARTBEAT_BOUND)?;
+        qip_edge_node::spool_gauge(thresholds, Arc::clone(&gauge_clock))?;
     let spool_dir = spool_dir(&config.cell_id, &config.storage);
     let spool = Arc::new(
         SegmentLog::open(

@@ -420,8 +420,8 @@ pub fn quantum_classical_delta() -> Slo {
 pub const AGENT_TOOL_FAILURE: &str = "agent-tool-failure";
 
 /// The agent tool-failure objective (R12-OBS-9164): the fraction of tool
-/// calls that did not fail. Declared with no source, see
-/// `critical_paths::ai_objectives`.
+/// calls that did not fail, read from `qip_agent_tool_calls_total` (see
+/// `critical_paths::ai_objectives`).
 pub fn agent_tool_failure() -> Slo {
     Slo::availability(AGENT_TOOL_FAILURE, "agents", 0.99, SloWindow::Day)
 }

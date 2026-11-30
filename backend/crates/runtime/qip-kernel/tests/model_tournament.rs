@@ -705,15 +705,18 @@ fn a_hypothesis_opens_a_question_many_forecasters_answer_and_a_later_cycle_score
 /// R12-MODEL-3090 (ADR 0149 decision 13): the journaled score never records
 /// the detector as a free, instant entrant. Its cost is the counted work it
 /// did, the evidence items it examined, on the step meter rather than as
-/// money; its latency is unmetered, because the hypothesis is formed at the
-/// pass instant. Until 2026-11-07 the detector's cost was unmetered too, and
-/// this test asserted `None`; it now asserts the step count, which is the
-/// meter the same decision names. Mutations: stamping the detector entrant
-/// `cost: Some(0.0)`, or metering it `CostMeter::Spend`, in
-/// `TournamentStage::observe_reasoning` fails the assertions below.
+/// money; it has no wall-clock latency, because the hypothesis is formed at
+/// the pass instant, and since owner decision 29 of 2026-10-31 (read by
+/// decision 11 of 2026-11-29) its latency is that same step count, which
+/// replays. Until 2026-11-07 the detector's cost was unmetered too, and this
+/// test asserted `None`; it now asserts the step count, which is the meter
+/// the same decision names. Until 2026-11-29 this test was named for an
+/// unmetered latency. Mutations: stamping the detector entrant
+/// `cost: Some(0.0)`, or metering it `CostMeter::Spend`, or setting its
+/// `latency_steps: None`, in `TournamentStage::observe_reasoning` fails the
+/// assertions below.
 #[test]
-fn the_detectors_journaled_score_records_its_work_in_steps_and_its_latency_as_unmetered()
--> Result<()> {
+fn the_detectors_journaled_score_records_its_work_and_its_latency_in_steps() -> Result<()> {
     let mut platform = platform()?;
     platform.observe(bars("AAA", 120));
     platform.run_cycle(start());
@@ -750,6 +753,14 @@ fn the_detectors_journaled_score_records_its_work_in_steps_and_its_latency_as_un
         "a detector's work is steps, never money"
     );
     assert_eq!(detector.latency_ms, None, "nor instant");
+    // Owner decision 29 of 2026-10-31: the detector's latency is the
+    // replayable evidence-examined step count, the very count its cost
+    // carries, journaled through the cycle. Mutation: set the detector's
+    // `latency_steps: None` in `observe_reasoning` and this fails.
+    assert_eq!(
+        detector.latency_steps, detector.cost,
+        "a detector's latency is its evidence-examined step count, the count its cost carries"
+    );
     // Premise: an analyst that ran under a metered run record keeps a
     // reading, so the absence above is the detector's and not a blanket one.
     assert!(

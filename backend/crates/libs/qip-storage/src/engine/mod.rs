@@ -224,6 +224,12 @@ impl EngineConfig {
         self.durability
     }
 
+    /// The clock this engine stamps with, so a store built on the engine can
+    /// stamp its own rows from the same source rather than a second one.
+    pub fn clock(&self) -> &Arc<dyn Clock> {
+        &self.clock
+    }
+
     pub fn checkpoint_after_bytes(&self) -> u64 {
         self.checkpoint_after_bytes
     }

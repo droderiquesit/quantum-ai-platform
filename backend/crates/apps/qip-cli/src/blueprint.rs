@@ -129,8 +129,24 @@ const FLAGS: [(&str, &str); 9] = [
     ("COST", "implies significant recurring spend (C8)"),
 ];
 
-const STATUSES: [&str; 8] = [
+/// Every status the register renders a count for, in the order it renders
+/// them.
+///
+/// `DEPLOY-READY` is owner decision 29
+/// (`docs/blueprint/owner-decisions-2026-11-30.md`): built, mutation-verified
+/// code that waits only on the deployment, which decision 39 keeps paused.
+/// Until it existed such a row stayed PARTIAL, so the register could not say
+/// how much of the platform waits on nothing but the deployment. It is placed
+/// next to COMPLETE and is never counted as COMPLETE, in the completion
+/// measure or in a §31.1 target: the deployment has not run, so the check
+/// the row records has not run either. Only that check moves it to COMPLETE.
+///
+/// The flags of such a row read `implemented` and `tested` true, and
+/// `deployable` false until it is deployed. That is stated here and not
+/// enforced, because nothing here ties any other status to its flags either.
+const STATUSES: [&str; 9] = [
     "COMPLETE",
+    "DEPLOY-READY",
     "PARTIAL",
     "MISSING",
     "INCORRECT",
@@ -188,7 +204,9 @@ const TARGETS_MD: &str = "docs/blueprint/v12-completeness-targets.md";
 ///
 /// A requirement file or assessment file that does not parse is an error
 /// rather than a skipped file: a view rendered from a silently truncated
-/// catalogue would report fewer requirements than the blueprint has.
+/// catalogue would report fewer requirements than the blueprint has. An
+/// assessment row whose status is not a register status is an error too; see
+/// `refuse_unknown_status`.
 pub fn load(root: &Path) -> Result<Sources> {
     let mut requirements = Vec::new();
     for path in json_files(&root.join(REQ_DIR))? {
@@ -212,6 +230,7 @@ pub fn load(root: &Path) -> Result<Sources> {
                         path.display()
                     )));
                 }
+                refuse_unknown_status(&path, &id, &row)?;
                 assessment.insert(id, row);
             }
         }
@@ -269,6 +288,34 @@ pub fn load(root: &Path) -> Result<Sources> {
         current_state,
         completeness_targets,
     })
+}
+
+/// Refuse an assessment row whose status is not one of [`STATUSES`].
+///
+/// The status table lists only [`STATUSES`], and the By domain table files
+/// whatever its columns do not name under "Other". A misspelt status, such as
+/// `DEPLOY_READY` for `DEPLOY-READY`, therefore left its row out of the status
+/// table and counted it under "Other", and nothing said so. The slip is easy
+/// to make when one status is written into many rows at once. The value is
+/// refused, never corrected: a status mapped to the nearest spelling is a
+/// grade nobody gave.
+///
+/// A row with no `status` key at all renders UNASSESSED, as it always has.
+/// Any value that is present must be one of [`STATUSES`] spelled exactly,
+/// including the empty string, `null` and anything that is not a string.
+fn refuse_unknown_status(path: &Path, id: &str, row: &Value) -> Result<()> {
+    let Some(status) = row.get("status") else {
+        return Ok(());
+    };
+    if status.as_str().is_some_and(|s| STATUSES.contains(&s)) {
+        return Ok(());
+    }
+    Err(Error::schema(format!(
+        "{} gives {id} the status {status}, which is not a register status; use one of {}, \
+         spelled exactly",
+        path.display(),
+        STATUSES.join(", ")
+    )))
 }
 
 /// Render every view from already-loaded sources. Pure.
@@ -563,6 +610,9 @@ fn render_matrix(requirements: &[Value], assessment: &BTreeMap<String, Value>) -
         "`docs/blueprint/assessment/*.json`. **Do not edit by hand.** This is the live".into(),
         "register (ADR 0099), and there is no second one.".into(),
         String::new(),
+        "DEPLOY-READY (owner decision 29) is built and tested code that waits only on the".into(),
+        "deployment. It is not COMPLETE, and blueprint completion does not count it.".into(),
+        String::new(),
     ];
     let applicable: Vec<&Value> = requirements
         .iter()
@@ -578,6 +628,9 @@ fn render_matrix(requirements: &[Value], assessment: &BTreeMap<String, Value>) -
     };
     let is_true = |key: &'static str| move |a: &Value| a[key] == Value::Bool(true);
     let measures: [(&str, (usize, String)); 6] = [
+        // COMPLETE and nothing else. A DEPLOY-READY row has its own line in
+        // the status table; counting it here too would report as done a row
+        // whose deployment never ran.
         (
             "Blueprint completion (COMPLETE)",
             measure(&|a: &Value| a["status"] == "COMPLETE"),
@@ -632,8 +685,8 @@ fn render_matrix(requirements: &[Value], assessment: &BTreeMap<String, Value>) -
             .push(requirement);
     }
     lines.extend([String::new(), "## By domain".into(), String::new()]);
-    lines.push("| Domain | Reqs | COMPLETE | PARTIAL | MISSING | BLOCKED | Other | Implemented | Tested | E2E |".into());
-    lines.push("|---|---|---|---|---|---|---|---|---|---|".into());
+    lines.push("| Domain | Reqs | COMPLETE | DEPLOY-READY | PARTIAL | MISSING | BLOCKED | Other | Implemented | Tested | E2E |".into());
+    lines.push("|---|---|---|---|---|---|---|---|---|---|---|".into());
     for (domain, _) in DOMAINS {
         let Some(rows) = by_domain.get(domain) else {
             continue;
@@ -644,17 +697,20 @@ fn render_matrix(requirements: &[Value], assessment: &BTreeMap<String, Value>) -
                 .filter(|r| row(r)[key] == Value::Bool(true))
                 .count()
         };
-        let (complete, partial, missing, blocked) = (
+        let (complete, deploy_ready, partial, missing, blocked) = (
             with("COMPLETE"),
+            with("DEPLOY-READY"),
             with("PARTIAL"),
             with("MISSING"),
             with("BLOCKED"),
         );
+        // Other is what no column above names. A column that is shown and
+        // not subtracted here counts its rows twice in one table row.
         lines.push(format!(
-            "| [{domain}](#{}) | {} | {complete} | {partial} | {missing} | {blocked} | {} | {} | {} | {} |",
+            "| [{domain}](#{}) | {} | {complete} | {deploy_ready} | {partial} | {missing} | {blocked} | {} | {} | {} | {} |",
             domain.to_lowercase(),
             rows.len(),
-            rows.len() - complete - partial - missing - blocked,
+            rows.len() - complete - deploy_ready - partial - missing - blocked,
             flagged("implemented"),
             flagged("tested"),
             flagged("e2e"),
@@ -694,6 +750,11 @@ fn render_matrix(requirements: &[Value], assessment: &BTreeMap<String, Value>) -
 /// complete with no test under it is text, and a target that inherited its
 /// score from such a row would be scored on text alone. Anything else is
 /// `OPEN`, with the count that says how far.
+///
+/// A `DEPLOY-READY` row (owner decision 29) is tested and still leaves its
+/// target `OPEN`. Its remaining clauses are met only by a deployment that has
+/// not run, and a target scored COMPLETE on that row would claim a deployment
+/// nobody made.
 ///
 /// A target has no status field for this to be read from instead. That is
 /// deliberate: a status that can be typed is a status that can be typed

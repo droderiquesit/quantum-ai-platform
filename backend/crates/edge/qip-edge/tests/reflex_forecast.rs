@@ -20,13 +20,14 @@ use qip_contracts::signal::{SignalKind, StrategyId};
 use qip_contracts::venue::{Origin, VenueClass, VenueId, VenueStatus};
 use qip_core::error::{Error, Result};
 use qip_core::{Decimal, Duration, ObjectId, Timestamp, dec};
-use qip_edge::cell::{Cell, CellConfig, Placer, PricingPolicy, WorkReport};
+use qip_edge::cell::{Cell, CellConfig, InstrumentCosts, Placer, PricingPolicy, WorkReport};
 use qip_edge::envelope::{VerifiedEnvelope, sign_payload};
 use qip_edge::feasibility::{Granularity, VenueModel};
 use qip_edge::policy::VerifiedPolicy;
 use qip_feature_dag::engine::FeatureEngine;
 use qip_feature_dag::features::BookPressure;
 use qip_feature_dag::state::MarketState;
+use qip_financial::TransactionCostModel;
 use qip_orderbook::venue::VenueState;
 use qip_protocols::FeedKey;
 use qip_protocols::decoder::{Decoder, Diagnostics};
@@ -197,7 +198,10 @@ fn forecasting_strategy(id: &str, model: DistilledModel) -> Result<(CompiledStra
 
 /// A cell on one venue charging a fee floor of 1, so on the three lots a
 /// stale policy narrows an order of eight to, priced near 100, the fixed
-/// cost is about 33 basis points; armed with a 5 bp net-edge margin; holding a manifest that names `models`; and running one
+/// cost is about 33 basis points; a marketable buy at the 101 touch slips
+/// 100 basis points from the 100 mid, and the instrument's daily volume of a
+/// million puts its impact near 0.07 bp (R12-RISK-5044); armed with a 5 bp
+/// net-edge margin; holding a manifest that names `models`; and running one
 /// forecasting strategy per model.
 fn forecasting_cell(models: &[(&str, DistilledModel)]) -> Result<Cell> {
     let fees = VenueModel::new(
@@ -209,6 +213,10 @@ fn forecasting_cell(models: &[(&str, DistilledModel)]) -> Result<Cell> {
     let config = CellConfig::new(CELL, REGION)
         .with_venue(venue())
         .with_feasibility(&venue(), fees)
+        .with_instrument_costs(
+            object(),
+            InstrumentCosts::new(TransactionCostModel::default(), dec!("1000000"))?,
+        )?
         .with_net_edge_margin_bp(dec!("5"))?;
     let features = FeatureEngine::new(MarketState::default(), Duration::from_secs(5));
     let mut cell = Cell::new(config, features)?;
@@ -291,7 +299,10 @@ fn net_edge_refusals(report: &WorkReport) -> Vec<&str> {
 #[test]
 fn a_cell_evaluates_its_promoted_calibrated_forecast_in_the_pass_and_keeps_it_when_the_centre_is_gone()
 -> Result<()> {
-    let rich = forecast("micro-edge-rich", 6.0)?;
+    // Scale 20 puts the rich edge near 222 bp, above the 33 bp of fixed cost,
+    // 100 of slippage to the touch and the margin; it was 6 (67 bp) until
+    // the gate charged slippage (R12-RISK-5044).
+    let rich = forecast("micro-edge-rich", 20.0)?;
     let thin = forecast("micro-edge-thin", 0.5)?;
     // Premise: the calibration is part of what was promoted.
     assert_ne!(
@@ -317,7 +328,7 @@ fn a_cell_evaluates_its_promoted_calibrated_forecast_in_the_pass_and_keeps_it_wh
     let rich_edge = edge_of(&report, "rich").expect("the rich forecast reached its signal");
     let thin_edge = edge_of(&report, "thin").expect("the thin forecast reached its signal");
     assert!(
-        (rich_edge - 6.0 * 100.0 * pressure).abs() < 1e-9,
+        (rich_edge - 20.0 * 100.0 * pressure).abs() < 1e-9,
         "the forecast is not the calibrated model's output: {rich_edge}"
     );
     assert!(

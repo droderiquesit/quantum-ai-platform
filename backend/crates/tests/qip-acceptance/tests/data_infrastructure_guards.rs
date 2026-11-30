@@ -604,7 +604,7 @@ fn a_canary_in_a_fetched_body_is_found_in_no_durable_store_after_a_poll_through_
         "premise: the fetch was referenced on the log"
     );
     assert!(
-        !format!("{log:?}").contains(CANARY),
+        !retains(&format!("{log:?}"), CANARY),
         "the event log retained the fetched body"
     );
 
@@ -613,7 +613,7 @@ fn a_canary_in_a_fetched_body_is_found_in_no_durable_store_after_a_poll_through_
     for key in keys {
         let value = kv.get(&key).expect("reads").expect("listed key exists");
         assert!(
-            !value.to_string().contains(CANARY),
+            !retains(&value.to_string(), CANARY),
             "the journal key {key} retained the body"
         );
     }
@@ -626,7 +626,7 @@ fn a_canary_in_a_fetched_body_is_found_in_no_durable_store_after_a_poll_through_
         for key in blobs {
             let bytes = store.get(&key).expect("reads").expect("listed key exists");
             assert!(
-                !String::from_utf8_lossy(&bytes).contains(CANARY),
+                !retains(&String::from_utf8_lossy(&bytes), CANARY),
                 "the {name} store retained the body under {key}"
             );
         }
@@ -1006,11 +1006,11 @@ fn a_canary_in_a_rest_narrative_or_alternative_body_is_found_in_no_durable_store
         ("alternative-data", ALTERNATIVE_CANARY),
     ] {
         assert!(
-            !published.contains(canary),
+            !retains(&published, canary),
             "the ingestion event log retained the {path} body"
         );
         assert!(
-            !platform_log.contains(canary),
+            !retains(&platform_log, canary),
             "the platform's event log retained the {path} body"
         );
     }
@@ -1111,4 +1111,281 @@ fn no_declared_storage_class_or_pack_body_kind_can_hold_a_document_body() {
         refused.is_err(),
         "a 4 KiB summary is the document, and the encoder must refuse it"
     );
+}
+
+/// Whether `text` holds `canary`, however a store serialised it
+/// (R12-DATA-7021, owner ruling 2026-10-31 decision 14).
+///
+/// The canaries above were searched with `contains`, which finds a body kept
+/// as text and nothing else: a payload journalled as a JSON byte array, as
+/// hex, or as base64 carries every byte of the document and passes a
+/// substring check. The mutations that kept the raw payload and left this
+/// suite green were exactly that shape. So each view below is decoded and
+/// searched: the text itself; the text with JSON string escapes undone; every
+/// run of decimal integers no greater than 255 separated by commas or spaces
+/// (serde's `Vec<u8>`, and `{:?}` of one); every hex run, at both nibble
+/// alignments and either case; and every base64 run, standard or URL-safe,
+/// padded or not, at each of the four alignments a substring can start on.
+/// One level of encoding: a body encoded twice before it is stored is not a
+/// serialisation, it is an evasion, and nothing in the tree does it.
+fn retains(text: &str, canary: &str) -> bool {
+    let needle = canary.as_bytes();
+    let found = |haystack: &[u8]| haystack.windows(needle.len()).any(|w| w == needle);
+    if found(text.as_bytes()) || found(&json_unescaped(text)) {
+        return true;
+    }
+    decimal_byte_runs(text).iter().any(|run| found(run))
+        || runs(text, |c| c.is_ascii_hexdigit())
+            .iter()
+            .any(|run| (0..2).any(|skip| found(&hex_decoded(&run[skip.min(run.len())..]))))
+        || runs(text, |c| {
+            c.is_ascii_alphanumeric() || matches!(c, '+' | '/' | '-' | '_')
+        })
+        .iter()
+        .any(|run| (0..4).any(|skip| found(&base64_decoded(&run[skip.min(run.len())..]))))
+}
+
+/// Maximal runs of characters `keep` admits, as strings.
+fn runs(text: &str, keep: impl Fn(char) -> bool) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut current = String::new();
+    for c in text.chars() {
+        if keep(c) {
+            current.push(c);
+        } else if !current.is_empty() {
+            out.push(std::mem::take(&mut current));
+        }
+    }
+    if !current.is_empty() {
+        out.push(current);
+    }
+    out
+}
+
+/// `text` with JSON string escapes undone, `\uXXXX` included.
+fn json_unescaped(text: &str) -> Vec<u8> {
+    let mut out = String::new();
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        match chars.next() {
+            Some('n') => out.push('\n'),
+            Some('t') => out.push('\t'),
+            Some('r') => out.push('\r'),
+            Some('u') => {
+                let code: String = chars.by_ref().take(4).collect();
+                match u32::from_str_radix(&code, 16).ok().and_then(char::from_u32) {
+                    Some(decoded) => out.push(decoded),
+                    None => out.push_str(&code),
+                }
+            }
+            Some(other) => out.push(other),
+            None => {}
+        }
+    }
+    out.into_bytes()
+}
+
+/// Runs of decimal integers in 0..=255 separated only by commas and spaces.
+fn decimal_byte_runs(text: &str) -> Vec<Vec<u8>> {
+    let mut out = Vec::new();
+    let mut run: Vec<u8> = Vec::new();
+    let mut number = String::new();
+    let close = |number: &mut String, run: &mut Vec<u8>, out: &mut Vec<Vec<u8>>, ends: bool| {
+        if !number.is_empty() {
+            match number.parse::<u8>() {
+                Ok(byte) => run.push(byte),
+                Err(_) => {
+                    if !run.is_empty() {
+                        out.push(std::mem::take(run));
+                    }
+                }
+            }
+            number.clear();
+        }
+        if ends && !run.is_empty() {
+            out.push(std::mem::take(run));
+        }
+    };
+    for c in text.chars() {
+        if c.is_ascii_digit() {
+            number.push(c);
+        } else if matches!(c, ',' | ' ' | '\n' | '\t') {
+            close(&mut number, &mut run, &mut out, false);
+        } else {
+            close(&mut number, &mut run, &mut out, true);
+        }
+    }
+    close(&mut number, &mut run, &mut out, true);
+    out
+}
+
+fn hex_decoded(run: &str) -> Vec<u8> {
+    run.as_bytes()
+        .chunks_exact(2)
+        .filter_map(|pair| std::str::from_utf8(pair).ok())
+        .filter_map(|pair| u8::from_str_radix(pair, 16).ok())
+        .collect()
+}
+
+fn base64_decoded(run: &str) -> Vec<u8> {
+    let value = |c: u8| -> Option<u32> {
+        Some(match c {
+            b'A'..=b'Z' => u32::from(c - b'A'),
+            b'a'..=b'z' => u32::from(c - b'a') + 26,
+            b'0'..=b'9' => u32::from(c - b'0') + 52,
+            b'+' | b'-' => 62,
+            b'/' | b'_' => 63,
+            _ => return None,
+        })
+    };
+    let mut out = Vec::new();
+    for group in run.as_bytes().chunks(4) {
+        let Some(sextets) = group
+            .iter()
+            .map(|&c| value(c))
+            .collect::<Option<Vec<u32>>>()
+        else {
+            continue;
+        };
+        let word = sextets
+            .iter()
+            .chain(std::iter::repeat(&0))
+            .take(4)
+            .fold(0u32, |acc, s| (acc << 6) | s);
+        let [_, a, b, c] = word.to_be_bytes();
+        out.extend([a, b, c].into_iter().take(sextets.len().saturating_sub(1)));
+    }
+    out
+}
+
+/// The detector the canaries rely on finds a canary in every serialisation it
+/// claims to, and not in text that never held one. Without this the
+/// strengthened canaries would be as weak as the detector's worst branch, and
+/// nobody would know which branch that was.
+///
+/// Mutations, each fails here: return `false` from any one of the four
+/// decoded views in `retains`; skip the alignments (`0..1` for either range).
+#[test]
+fn the_retention_detector_finds_a_canary_however_a_store_serialised_it() {
+    const CANARY: &str = "CANARY-9e1f04b7-not-for-retention";
+    let body = format!(r#"{{"@context": {{"city": "s:addressLocality-{CANARY}"}}}}"#);
+    let bytes = body.as_bytes();
+    let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    let base64 = |input: &[u8], url: bool| -> String {
+        const STANDARD: &[u8; 64] =
+            b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut out = String::new();
+        for chunk in input.chunks(3) {
+            let word = chunk
+                .iter()
+                .chain(std::iter::repeat(&0))
+                .take(3)
+                .fold(0u32, |acc, b| (acc << 8) | u32::from(*b));
+            for i in 0..=chunk.len() {
+                let mut c = STANDARD[((word >> (18 - 6 * i)) & 63) as usize] as char;
+                if url {
+                    c = match c {
+                        '+' => '-',
+                        '/' => '_',
+                        other => other,
+                    };
+                }
+                out.push(c);
+            }
+        }
+        out
+    };
+    let serialisations = [
+        ("verbatim", body.clone()),
+        (
+            "JSON string",
+            serde_json::Value::String(body.clone()).to_string(),
+        ),
+        (
+            "JSON \\u escapes",
+            body.chars()
+                .map(|c| format!("\\u{:04x}", u32::from(c)))
+                .collect(),
+        ),
+        (
+            "JSON byte array",
+            serde_json::to_string(&bytes.to_vec()).unwrap_or_default(),
+        ),
+        ("Debug byte list", format!("{:?}", bytes.to_vec())),
+        ("hex", hex.clone()),
+        ("upper hex", hex.to_ascii_uppercase()),
+        ("hex after one nibble", format!("x{}", &hex[1..])),
+        ("base64", base64(bytes, false)),
+        (
+            "base64 off by one byte",
+            base64(&[b"z", bytes].concat(), false),
+        ),
+        (
+            "base64 off by two bytes",
+            base64(&[b"zz", bytes].concat(), false),
+        ),
+        (
+            "base64 inside JSON",
+            format!(r#"{{"raw": "{}"}}"#, base64(bytes, false)),
+        ),
+        // Glued to one, two and three alphanumerics, so the run the detector
+        // finds starts off the encoding's four-character grid.
+        (
+            "base64 glued after one character",
+            format!("x{}", base64(bytes, false)),
+        ),
+        (
+            "base64 glued after two characters",
+            format!("xy{}", base64(bytes, false)),
+        ),
+        (
+            "base64 glued after three characters",
+            format!("xyz{}", base64(bytes, false)),
+        ),
+    ];
+    for (name, stored) in &serialisations {
+        assert!(
+            !stored.contains(CANARY) || *name == "verbatim" || *name == "JSON string",
+            "premise: the {name} form does not hold the canary as text"
+        );
+        assert!(
+            retains(stored, CANARY),
+            "the detector missed the canary stored as {name}"
+        );
+    }
+    // URL-safe base64 differs from the standard alphabet only in sextets 62
+    // and 63, which an ASCII canary of letters, digits and hyphens never
+    // encodes to inside its own span. So the URL-safe branch is proven on a
+    // canary that does: `~`, `?` and `>` encode to `-` and `_` here, and a
+    // detector that knew only `+` and `/` would drop those groups.
+    const WIDE_CANARY: &str = "CANARY-~~~?>>-not-for-retention";
+    let wide = format!(r#"{{"note": "{WIDE_CANARY}"}}"#);
+    let url_safe = base64(wide.as_bytes(), true);
+    assert!(
+        url_safe.contains('-') && url_safe.contains('_'),
+        "premise: the URL-safe form uses both of its own characters"
+    );
+    assert!(
+        retains(&url_safe, WIDE_CANARY),
+        "the detector missed the canary stored as url-safe base64"
+    );
+
+    // A control, encoded every way, holding no canary at all.
+    let clean = body.replace(CANARY, "s:addressLocality");
+    let clean_bytes = clean.as_bytes();
+    for stored in [
+        clean.clone(),
+        format!("{:?}", clean_bytes.to_vec()),
+        clean_bytes.iter().map(|b| format!("{b:02x}")).collect(),
+        base64(clean_bytes, false),
+    ] {
+        assert!(
+            !retains(&stored, CANARY),
+            "the detector found a canary that was never stored"
+        );
+    }
 }

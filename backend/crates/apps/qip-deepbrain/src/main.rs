@@ -50,7 +50,7 @@ use qip_deepbrain::artifacts::{
 use qip_deepbrain::config::DeepBrainConfig;
 use qip_deepbrain::{health, node, roster};
 use qip_financial::universe::Universe;
-use qip_kernel::central::{CentralConfig, HorizonPolicy};
+use qip_kernel::central::HorizonPolicy;
 use qip_kernel::compute_routing::ComputeSettings;
 use qip_kernel::{Platform, PlatformConfig};
 use qip_market_ingestion::connector::journal::StreamJournal;
@@ -159,20 +159,14 @@ fn run() -> Result<()> {
     //
     // The §23.4 horizon policy, read here for the same reason: nothing in
     // this workspace ever called `PlatformConfig::with_central` outside a
-    // test (`grep -n 'with_central' backend/crates/apps -r` found only
-    // `qip-api/tests/mesh.rs`), so `CentralPlane::arm_horizons` refused to
-    // arm on every deployed cycle for want of a policy rather than for want
-    // of a claim. Overlaid onto `CentralConfig::default()` rather than
-    // replacing it — this node states no view on the whole-book budget or
-    // the drawdown schedule, and a file that had to restate every field of
-    // `CentralConfig` to change one of them would be an invitation to drift
-    // the two apart. Absent, this changes nothing; malformed, it stops the
-    // process rather than arming the gate on a policy nobody actually
-    // stated.
-    let central = CentralConfig {
-        horizons: load_central_horizons()?,
-        ..CentralConfig::default()
-    };
+    // test, so `CentralPlane::arm_horizons` refused to arm on every deployed
+    // cycle for want of a policy rather than for want of a claim. Only the
+    // reading happens here; the `CentralConfig` it is overlaid onto is built
+    // by `assembly::central_config`, inside `assemble`, so the envelope terms
+    // the node signs under are the ones a test of `assemble` reads
+    // (R12-GCP-8106). Absent, this changes nothing; malformed, it stops the
+    // process rather than arming the gate on a policy nobody actually stated.
+    let central_horizons = load_central_horizons()?;
     // The compute router's arms (R12-QUANT-4052, 7016, 7206): read here, the
     // one root that runs the slow lane, and nowhere else — the fast brain is
     // the reflex path and attaches nothing. Unset is the classical router
@@ -184,7 +178,6 @@ fn run() -> Result<()> {
         &|name| std::env::var(name).ok(),
         PlatformConfig::default()
             .with_event_log(config.event_log.clone())
-            .with_central(central)
             .with_live_ceiling(AutonomyLevel::deployable(
                 std::env::var("QIP_AUTONOMY_CEILING").ok().as_deref(),
             )?)
@@ -326,6 +319,7 @@ fn run() -> Result<()> {
         language_model: language_model.chain.clone(),
         envelope_key,
         deployment,
+        central_horizons,
     })?;
 
     // The survival policy, before anything is served (R12-CAPITAL-4089): the
@@ -1871,6 +1865,7 @@ mod tests {
     use super::*;
     use qip_core::Context;
     use qip_financial::universe::Universe;
+    use qip_kernel::central::CentralConfig;
     use qip_risk::limits::LimitSet;
 
     #[test]

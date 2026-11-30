@@ -1198,3 +1198,64 @@ fn a_decision_view_cannot_read_a_same_day_bar_before_its_close() -> Result<()> {
     assert_eq!(intraday.as_of(), day(3));
     Ok(())
 }
+
+/// R12-TICK-2073, owner decision 13 of 2026-11-29: a decision view admits a
+/// bar at the later of its close and the instant the tape or feed released
+/// it. Bar 3 closes at day 4 (close 107) but is released six hours later: a
+/// view an hour after its close still reads bar 2's close, and one at the
+/// release reads it. A release instant before the close admits at the
+/// close, and a bar with none keeps its close, today's key. A history whose
+/// releases run backwards against close order is refused.
+///
+/// Mutation: in `SimulationClock::with_release`, admit at the close alone
+/// (ignore `known_at`) and the hour-after view reads 107.
+#[test]
+fn a_decision_view_admits_a_bar_only_once_it_has_both_closed_and_been_released() -> Result<()> {
+    let subject = object("obj-alpha");
+    let release = day(4).saturating_add(Duration::from_hours(6));
+    let released = |known_at: Option<Timestamp>| -> Vec<(Bar, Option<Timestamp>)> {
+        rising(&subject)
+            .into_iter()
+            .enumerate()
+            .map(|(index, bar)| (bar, if index == 3 { known_at } else { None }))
+            .collect()
+    };
+    // Premise: with no release instant, bar 3 is readable at its close.
+    let mut at_close = TwinMarket::with_release(released(None), CostModel::default(), 10)?;
+    assert_eq!(
+        at_close.view_at(day(4))?.last_close(&subject),
+        Some(Decimal::from_int(107))
+    );
+
+    let mut late = TwinMarket::with_release(released(Some(release)), CostModel::default(), 10)?;
+    let closed_unreleased = day(4).saturating_add(Duration::from_hours(1));
+    assert_eq!(
+        late.view_at(closed_unreleased)?.last_close(&subject),
+        Some(Decimal::from_int(105)),
+        "a bar that had closed but not been released was visible"
+    );
+    assert_eq!(
+        late.view_at(release)?.last_close(&subject),
+        Some(Decimal::from_int(107))
+    );
+
+    // A release before the close is still admitted only at the close.
+    let early = day(3).saturating_add(Duration::from_hours(12));
+    let mut early_market =
+        TwinMarket::with_release(released(Some(early)), CostModel::default(), 10)?;
+    assert_eq!(
+        early_market.view_at(early)?.last_close(&subject),
+        Some(Decimal::from_int(105)),
+        "a bar released before its close was visible before its close"
+    );
+
+    // Bar 3 released after bar 4 closed: refused rather than reordered.
+    let refused = TwinMarket::with_release(released(Some(day(6))), CostModel::default(), 10)
+        .expect_err("a release out of close order was admitted");
+    assert!(
+        refused.message().contains("a release out of close order"),
+        "{}",
+        refused.message()
+    );
+    Ok(())
+}

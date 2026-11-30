@@ -60,6 +60,7 @@ use qip_core::{Currency, Decimal, Duration, ObjectId, Timestamp};
 use qip_execution_engine::multileg::LegGroup;
 use qip_feature_dag::definition::FeatureDefinition;
 use qip_feature_dag::engine::FeatureEngine;
+use qip_financial::TransactionCostModel;
 use qip_orderbook::venue::VenueState;
 use qip_orderbook::{BookCondition, BookView};
 use qip_protocols::registry::{FeedKey, ProtocolRegistry};
@@ -105,6 +106,31 @@ pub enum Saga {
         legs_total: usize,
     },
 }
+
+/// The policy payload slots this cell reads beside the three that narrow a
+/// capability (`belief_priors`, `episodic_digest`, `causal_digest`, read
+/// through `PolicyPayload::narrowing`), each through the accessor that states
+/// what it does with the slot as it ages (R12-RES-8026).
+///
+/// `DegradationEnvelope::for_cell` requires a row for every slot named here,
+/// so a slot added to this list with no stated reading stops `Cell::new`;
+/// `tests/degradation_envelope.rs` scans this crate's source for every slot
+/// it names, so a slot read and left off this list fails there. Together the
+/// two mean a new read cannot reach a pass without an envelope.
+/// `regime_state` and `risk_envelope` are absent because nothing in this
+/// crate reads them.
+pub const PAYLOAD_READS: [qip_contracts::policy::PolicyItem; 10] = [
+    qip_contracts::policy::PolicyItem::TrainedModels,
+    qip_contracts::policy::PolicyItem::CompiledPlan,
+    qip_contracts::policy::PolicyItem::CapitalGrants,
+    qip_contracts::policy::PolicyItem::CycleWhitelist,
+    qip_contracts::policy::PolicyItem::InventoryTargets,
+    qip_contracts::policy::PolicyItem::FeasibilityConstraints,
+    qip_contracts::policy::PolicyItem::AdversaryProfiles,
+    qip_contracts::policy::PolicyItem::Dispositions,
+    qip_contracts::policy::PolicyItem::OpportunityDefinitions,
+    qip_contracts::policy::PolicyItem::AcceptableBuilds,
+];
 
 /// The gate a cell refuses under when the gateway it was handed is not a
 /// simulated venue.
@@ -480,6 +506,13 @@ pub const GATE_DEPLOYMENT_HALT: &str = "deployment_halt";
 /// bound refused.
 pub const GATE_ENVELOPE_PRODUCT: &str = "envelope_product";
 
+/// The gate an order is refused under when its book is awaiting a snapshot
+/// after a sequence gap — a book the cell knows to be wrong, refused whatever
+/// its age. A constant so the degradation envelope's ingestion row
+/// ([`crate::degradation::FreshnessBound::PerBook`]) names the gate the
+/// refusal is actually made under rather than a copy of its spelling.
+pub const GATE_STALE_BOOK: &str = "stale_book";
+
 /// The gate an order is refused under when its venue's feed has said nothing
 /// for longer than [`CellConfig::max_staleness`].
 ///
@@ -683,16 +716,34 @@ pub struct CellConfig {
     /// chaos and e2e suites and the legacy node mode on a spool nobody
     /// writes. Only [`Self::with_journal_wire`] turns it on.
     pub journal_wire: bool,
+    /// How old the spool writer's heartbeat may be before the node reads the
+    /// writer as stopped and halts new exposure, when the node states it
+    /// ([`Self::with_journal_heartbeat`]). The degradation envelope's ledger
+    /// row states this bound (R12-RES-8026); without it the row says only
+    /// that the node judges the spool.
+    pub journal_heartbeat_bound: Option<Duration>,
     /// Whether the node hands this cell a custody reading derived from the
     /// venue's own custody statements (ADR 0242, R12-RES-7099). Armed only
     /// by [`Self::with_custody_statements`]; a cell without it records no
     /// custody row and sizes on none, as before.
     pub custody_statements: bool,
+    /// Whether the composition root reconciles this cell's confirmed fills
+    /// against the venues' drop copy on every pass ([`Cell::reconcile`]),
+    /// so a disagreement halts the cell. Armed only by
+    /// [`Self::with_drop_copy_reconciliation`]; the degradation envelope
+    /// states a drop-copy row only for a cell that has it (R12-RES-8026).
+    pub drop_copy_reconciled: bool,
     /// How often the venue states custody, when the cell holds the watch
     /// itself (ADR 0242, R12-RES-7099). Armed only by
     /// [`Self::with_custody_watch`], which also arms
     /// [`Self::custody_statements`].
     pub custody_statement_period: Option<Duration>,
+    /// How often the venue states custody when the node judges the
+    /// statements and hands the cell the reading
+    /// ([`Self::with_custody_statements`]). Held so the degradation
+    /// envelope's custody row states the periods the node ages custody by
+    /// (R12-RES-8026); it arms no watch.
+    pub custody_reading_period: Option<Duration>,
     /// This build's own identity (ADR 0155 section 14), or `None` on a cell
     /// built without the wire. Armed only by [`Self::with_build_identity`];
     /// a cell with no identity has no deployment halt to report.
@@ -762,6 +813,52 @@ pub struct CellConfig {
     /// Whether a directional signal that states no edge is refused under
     /// [`GATE_NET_EDGE`] (ADR 0155 §9). Off: it passes and is counted.
     pub edgeless_signals_refused: bool,
+    /// Each instrument's cost model and the daily volume its impact is
+    /// measured against, for the net-edge gate's square-root impact term
+    /// (owner decision 12 of 2026-11-29, R12-RISK-5044). An instrument with
+    /// no entry has no daily volume held, and an entry signal on it that
+    /// states an edge is refused rather than priced at zero impact: zero is
+    /// the least restrictive impact there is. Empty by default; no committed
+    /// configuration fills it, so on the deployed node the term refuses
+    /// every stated edge, and it is measured only in tests.
+    pub instrument_costs: BTreeMap<ObjectId, InstrumentCosts>,
+}
+
+/// What the net-edge gate prices an instrument's market impact from: its
+/// [`TransactionCostModel`]'s square-root impact coefficient, read at the
+/// participation an order takes of `average_daily_volume`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct InstrumentCosts {
+    model: TransactionCostModel,
+    average_daily_volume: Decimal,
+}
+
+impl InstrumentCosts {
+    /// Refused when the model fails [`TransactionCostModel::checked`] or the
+    /// daily volume is not positive: a zero volume makes every order an
+    /// unbounded share of the day, and a negative one is not a volume.
+    pub fn new(model: TransactionCostModel, average_daily_volume: Decimal) -> Result<Self> {
+        let model = model.checked()?;
+        if !average_daily_volume.is_positive() {
+            return Err(Error::invalid(format!(
+                "a daily volume of {average_daily_volume} is not a volume an order's \
+                 participation can be measured against; state the instrument's positive \
+                 average daily volume, or leave the instrument without costs so its entries \
+                 are refused"
+            )));
+        }
+        Ok(Self {
+            model,
+            average_daily_volume,
+        })
+    }
+
+    /// The square-root impact, in basis points, of trading `size` units.
+    /// Statistics are `f64` and sizes are `Decimal`; the crossing is here.
+    fn impact_bp(&self, size: Decimal) -> f64 {
+        let participation = size.abs().to_f64() / self.average_daily_volume.to_f64();
+        self.model.impact_bps(participation)
+    }
 }
 
 /// The rolling window §27.1's crossing cap is evaluated against.
@@ -810,8 +907,11 @@ impl CellConfig {
             cross_source_tolerance: DEFAULT_CROSS_SOURCE_TOLERANCE,
             feed_loss_playbook: FeedLossPlaybook::Hedge,
             journal_wire: false,
+            journal_heartbeat_bound: None,
             custody_statements: false,
+            drop_copy_reconciled: false,
             custody_statement_period: None,
+            custody_reading_period: None,
             build_identity: None,
             product_classes: BTreeMap::new(),
             authority_bounds_required: false,
@@ -822,6 +922,7 @@ impl CellConfig {
             drawdown_stop_required: false,
             net_edge_margin_bp: None,
             edgeless_signals_refused: false,
+            instrument_costs: BTreeMap::new(),
         }
     }
 
@@ -864,6 +965,25 @@ impl CellConfig {
             )));
         }
         self.net_edge_margin_bp = Some(margin_bp);
+        Ok(self)
+    }
+
+    /// Hold `object_id`'s cost model and daily volume for the net-edge gate's
+    /// impact term (R12-RISK-5044). A second entry for one instrument is
+    /// refused rather than replacing the first.
+    pub fn with_instrument_costs(
+        mut self,
+        object_id: ObjectId,
+        costs: InstrumentCosts,
+    ) -> Result<Self> {
+        if self.instrument_costs.contains_key(&object_id) {
+            return Err(Error::invalid(format!(
+                "{} already has costs on this cell; a second entry would silently replace the \
+                 first",
+                object_id.as_str()
+            )));
+        }
+        self.instrument_costs.insert(object_id, costs);
         Ok(self)
     }
 
@@ -913,6 +1033,23 @@ impl CellConfig {
         self
     }
 
+    /// Arm the journal wire and state the heartbeat bound the node judges the
+    /// spool writer against (ADR 0100 §6), so the ledger row of the
+    /// degradation envelope names a duration rather than deferring to a
+    /// judgement nobody wrote down (R12-RES-8026). Refused unless `bound` is
+    /// positive: a writer that is stopped the instant it beats is no bound.
+    pub fn with_journal_heartbeat(self, bound: Duration) -> Result<Self> {
+        if bound <= Duration::ZERO {
+            return Err(Error::invalid(
+                "the spool heartbeat bound must be positive; state how old the writer's \
+                 heartbeat may be before new exposure halts",
+            ));
+        }
+        let mut config = self.with_journal_wire();
+        config.journal_heartbeat_bound = Some(bound);
+        Ok(config)
+    }
+
     /// Arm the deployment-identity wire (ADR 0155 section 14): the cell takes
     /// no new exposure when a produced `acceptable_builds` set does not name
     /// `identity`. Refused when blank, because a blank identity would match
@@ -942,12 +1079,37 @@ impl CellConfig {
         self
     }
 
-    /// Arm the custody reading (ADR 0242): the node derives custody's
-    /// freshness from the venue's custody statements and hands it to the
-    /// cell, which records the row and sizes by it.
-    pub fn with_custody_statements(mut self) -> Self {
-        self.custody_statements = true;
+    /// State that the composition root reconciles this cell against the
+    /// venues' drop copy on every pass. `qip-edge-node`'s pass does
+    /// (`decide_act_reconcile` drains the drop copies and calls
+    /// [`Cell::reconcile`]), and its configuration arms this so the
+    /// degradation envelope carries the row that says what a disagreement
+    /// does: it halts the cell.
+    #[must_use]
+    pub fn with_drop_copy_reconciliation(mut self) -> Self {
+        self.drop_copy_reconciled = true;
         self
+    }
+
+    /// Arm the custody reading (ADR 0242): the node derives custody's
+    /// freshness from the venue's custody statements, which the venue makes
+    /// every `period`, and hands it to the cell, which records the row and
+    /// sizes by it. The period is stated so the degradation envelope's
+    /// custody row names the bound the node ages custody by (stale past
+    /// [`crate::custody::STALE_AFTER_PERIODS`] periods, unavailable past
+    /// [`crate::custody::UNAVAILABLE_AFTER_PERIODS`]); a reading with no stated
+    /// period is a row with no bound, which the envelope refuses
+    /// (R12-RES-8026). Refused unless `period` is positive.
+    pub fn with_custody_statements(mut self, period: Duration) -> Result<Self> {
+        if period <= Duration::ZERO {
+            return Err(Error::invalid(
+                "a custody statement period must be positive; state how often the venue states \
+                 custody",
+            ));
+        }
+        self.custody_statements = true;
+        self.custody_reading_period = Some(period);
+        Ok(self)
     }
 
     /// Arm the custody reading and let the cell keep the watch (ADR 0242):
@@ -3141,9 +3303,10 @@ impl Cell {
     /// cell serves rather than latched, so it can never disagree with it; an
     /// unproduced set, or a cell with no identity, is not a halt.
     fn deployment_halted(&self) -> bool {
-        self.policy
-            .as_ref()
-            .is_some_and(|policy| self.excludes_build(policy.payload()))
+        match (&self.config.build_identity, self.acceptable_builds()) {
+            (Some(identity), Some(set)) => !set.builds.contains(identity),
+            _ => false,
+        }
     }
 
     fn excludes_build(&self, payload: &qip_contracts::policy::PolicyPayload) -> bool {
@@ -3962,9 +4125,7 @@ impl Cell {
     /// reads this — see [`crate::telemetry::EDGE_VENUE_ADVERSARY_POSTURE`].
     pub fn adversary_posture(&self, venue: &VenueId) -> AdversaryPostureLabel {
         let profile = self
-            .policy
-            .as_ref()
-            .and_then(|policy| policy.payload().adversary_profiles.value())
+            .adversary_profiles()
             .and_then(|profiles| profiles.venues.get(venue.as_str()));
         AdversaryPostureLabel::read(profile)
     }
@@ -4080,10 +4241,7 @@ impl Cell {
     /// no produced manifest to sum.
     fn derive_region_share(&mut self, now: Timestamp) -> Option<(RegionTable, Decimal, usize)> {
         let table = self.region_allocation.clone()?;
-        let manifest = self
-            .policy
-            .as_ref()
-            .and_then(|policy| policy.payload().capital_grants.value())?;
+        let manifest = self.capital_grants()?;
         let mut share = Decimal::ZERO;
         let mut grants = 0usize;
         for deployed in self.deployed.values() {
@@ -4451,10 +4609,7 @@ impl Cell {
     ///
     /// [`DistilledModel::digest`]: qip_strategy::model::DistilledModel::digest
     fn check_models_promoted(&self, strategy: &CompiledStrategy, program: &Program) -> Result<()> {
-        let manifest = self
-            .policy
-            .as_ref()
-            .and_then(|policy| policy.payload().trained_models.value());
+        let manifest = self.trained_models();
         for node in program.reachable_from(strategy.plan()) {
             let Some(Node {
                 op: Op::Model { model, .. },
@@ -6378,7 +6533,7 @@ impl Cell {
             return None;
         };
         if stale {
-            self.refuse(report, "stale_book", &reset_reason, now);
+            self.refuse(report, GATE_STALE_BOOK, &reset_reason, now);
             return None;
         }
         if let Some((gate, reason)) = self.venue_withheld(&venue, now) {
@@ -6815,7 +6970,7 @@ impl Cell {
         .with_inputs(signal.inputs.clone());
 
         // ADR 0155 §8, after the intent exists and before it can join a net.
-        if let Some(reason) = self.net_edge_refusal(signal, &intent, report) {
+        if let Some(reason) = self.net_edge_refusal(signal, &intent, charged_at, report) {
             self.release_region_hold_for(signal.strategy.as_str());
             self.refuse_proposed(report, GATE_NET_EDGE, &reason, now, refused_leg(&intent));
             return Ok(None);
@@ -6829,14 +6984,25 @@ impl Cell {
     ///
     /// Exits and hedges are never judged here: refusing one because its edge
     /// is thin is how a profitability control becomes the accident. The cost
-    /// is `feasibility::fixed_cost_fraction` and nothing more; slippage and
-    /// impact are not computed for a directional intent, so the gate is
-    /// optimistic and the margin exists for that reason. An edgeless signal
-    /// passes and is counted unless the second switch is on.
+    /// is three terms (owner decision 12 of 2026-11-29, R12-RISK-5044):
+    /// `feasibility::fixed_cost_fraction`; the slippage of `charged_at`, the
+    /// price the order is sent at, against the intent's reference price; and
+    /// the square-root impact of the instrument's
+    /// [`TransactionCostModel::impact_coefficient_bps`] at the participation
+    /// the intent takes of its daily volume. An instrument with no daily
+    /// volume held is refused, never priced at zero impact. The margin
+    /// stands on top. Every term only raises the cost, so each refuses more.
+    /// An edgeless signal passes and is counted unless the second switch is
+    /// on.
+    ///
+    /// No committed strategy states an edge and the node refuses edgeless
+    /// entries, so on committed configuration this gate refuses every entry
+    /// and the cost terms are exercised only in tests.
     fn net_edge_refusal(
         &self,
         signal: &Signal,
         intent: &Intent,
+        charged_at: Decimal,
         report: &mut WorkReport,
     ) -> Option<String> {
         let margin = self.config.net_edge_margin_bp?;
@@ -6863,16 +7029,46 @@ impl Cell {
             Ok(fraction) => fraction,
             Err(infeasible) => return Some(infeasible.reason),
         };
+        let Some(costs) = self.config.instrument_costs.get(&signal.object_id) else {
+            return Some(format!(
+                "strategy {} states an edge on {}, but this cell holds no daily volume for it, \
+                 so its market impact cannot be priced; the entry is refused rather than priced \
+                 at zero impact. Configure the instrument's costs with \
+                 CellConfig::with_instrument_costs",
+                signal.strategy.as_str(),
+                signal.object_id.as_str()
+            ));
+        };
+        let reference = intent.reference_price;
+        if !reference.is_positive() {
+            return Some(format!(
+                "strategy {} reasoned at a reference price of {reference}, against which no \
+                 slippage can be measured",
+                signal.strategy.as_str()
+            ));
+        }
         // Statistics are `f64` and money is `Decimal`; the crossing is here:
-        // the cost fraction becomes basis points and is compared as a float.
+        // the cost fraction and the slippage become basis points and are
+        // compared as floats.
         let cost_bp = cost.to_f64() * 10_000.0;
-        let needed = cost_bp + margin.to_f64();
+        let Some(slipped) = charged_at.checked_sub(reference) else {
+            return Some(format!(
+                "strategy {} would be sent at {charged_at} against a reference of {reference}, \
+                 a difference the cell cannot represent; nothing is sent on a cost it could \
+                 not compute",
+                signal.strategy.as_str()
+            ));
+        };
+        let slippage_bp = slipped.abs().to_f64() / reference.to_f64() * 10_000.0;
+        let impact_bp = costs.impact_bp(intent.signed_size);
+        let needed = cost_bp + slippage_bp + impact_bp + margin.to_f64();
         if edge_bp >= needed {
             return None;
         }
         Some(format!(
-            "strategy {} states an edge of {edge_bp} bp, below the {cost_bp} bp of fixed cost \
-             plus the {margin} bp margin this cell requires; the trade would give the edge to the \
+            "strategy {} states an edge of {edge_bp} bp, below the {cost_bp} bp of fixed cost, \
+             {slippage_bp} bp of slippage to the sending price, {impact_bp} bp of market impact \
+             and the {margin} bp margin this cell requires; the trade would give the edge to the \
              venue",
             signal.strategy.as_str()
         ))
@@ -12061,10 +12257,55 @@ impl Cell {
             .and_then(|policy| policy.payload().dispositions.value())
     }
 
-    fn feasibility_constraints(&self) -> Option<&qip_contracts::policy::FeasibilityConstraints> {
+    /// The feasibility constraints the applied payload carries, as served:
+    /// whatever their freshness, because a stale minimum order or tick is
+    /// still the last the centre stated and refusing below it is the safe
+    /// direction; absent reads as none (R12-RES-8026, `SlotReading::AsServed`).
+    pub fn feasibility_constraints(
+        &self,
+    ) -> Option<&qip_contracts::policy::FeasibilityConstraints> {
         self.policy
             .as_ref()
             .and_then(|policy| policy.payload().feasibility_constraints.value())
+    }
+
+    /// The model manifest the applied payload carries, as served: a stale
+    /// manifest is still the last set the centre signed, so a strategy whose
+    /// model is outside it is refused whatever its age; absent reads as none,
+    /// and a strategy carrying a model is then refused outright
+    /// (`check_models_promoted`; R12-RES-8026, `SlotReading::AsServed`).
+    pub fn trained_models(&self) -> Option<&qip_contracts::policy::ModelManifest> {
+        self.policy
+            .as_ref()
+            .and_then(|policy| policy.payload().trained_models.value())
+    }
+
+    /// The grant manifest the applied payload carries, as served: the region
+    /// share is re-derived from the grants it lists whatever its age; absent,
+    /// no share is derived (`derive_region_share`; R12-RES-8026,
+    /// `SlotReading::AsServed`).
+    pub fn capital_grants(&self) -> Option<&qip_contracts::policy::GrantManifest> {
+        self.policy
+            .as_ref()
+            .and_then(|policy| policy.payload().capital_grants.value())
+    }
+
+    /// The adversary profiles the applied payload carries, as served: charted
+    /// whatever their age, and read by nothing that decides
+    /// (`adversary_posture`; R12-RES-8026, `SlotReading::AsServed`).
+    pub fn adversary_profiles(&self) -> Option<&qip_contracts::policy::AdversaryProfiles> {
+        self.policy
+            .as_ref()
+            .and_then(|policy| policy.payload().adversary_profiles.value())
+    }
+
+    /// The build set the applied payload carries, as served: a cell whose
+    /// build is outside it halts whatever the set's age; absent, nothing is
+    /// excluded (`deployment_halted`; R12-RES-8026, `SlotReading::AsServed`).
+    pub fn acceptable_builds(&self) -> Option<&qip_contracts::policy::BuildSet> {
+        self.policy
+            .as_ref()
+            .and_then(|policy| policy.payload().acceptable_builds.value())
     }
 
     /// The venue a signal on `object` is reasoned at, chosen before the

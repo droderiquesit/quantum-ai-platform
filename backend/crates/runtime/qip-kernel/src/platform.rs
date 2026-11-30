@@ -882,6 +882,9 @@ pub struct Platform {
     /// reason: experience attributed to a cycle that did not measure it is
     /// an audit trail worse than an empty one.
     cycle_experience: Option<ExperienceReport>,
+    /// What the journal last said of the self-model, so an entry carries
+    /// only what changed (R12-WORLD-3036).
+    journaled_self_model: JournaledSelfModel,
     /// The durable, hash-chained mirror of the cycle journal.
     journal: DurableLogTransport,
     /// The byte ceiling on the two logs when both are held only in memory,
@@ -4094,6 +4097,144 @@ pub struct CycleJournalEntry {
     /// field existed, which is why it is defaulted rather than required.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub risk_discovery: Option<crate::cycle::RiskDiscovery>,
+    /// What moved in the self-model's uncertainty reading per component and
+    /// its operational-health reading since the last entry (R12-WORLD-3036).
+    /// Absent on a cycle where nothing moved; [`SelfModelJournal::replay`]
+    /// folds the journal back into the table. Defaulted so an older journal
+    /// replays.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub self_model: Option<SelfModelJournal>,
+}
+
+/// What the self-model said of its own uncertainty and health, as the
+/// journal records it (R12-WORLD-3036, owner decision 2 of 2026-11-28).
+///
+/// A change record, not a table. World-model members are graded on almost
+/// every cycle, so an entry restating every component's reading would grow
+/// the fast brain's in-memory log by the whole table per cycle; an entry
+/// names only the rows that moved, and [`SelfModelJournal::replay`] folds the
+/// journal back into the table the self-model held.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SelfModelJournal {
+    /// Each component, keyed `kind:id`, whose reading changed since the last
+    /// entry: the graded resolved theses behind its grade, the share of the
+    /// grade that is the prior, and whether the sample is below the minimum.
+    /// `null` where the self-model no longer holds the component (evicted
+    /// past its bound).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub uncertainty: BTreeMap<String, Option<qip_learning_engine::self_model::UncertaintyReading>>,
+    /// The operational-health reading the cycle ended on, present only when
+    /// whether it was halted or which rows were degraded changed since the
+    /// last entry that carried one. Its instant moves every cycle and is not
+    /// a change on its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub health: Option<qip_learning_engine::self_model::OperationalHealth>,
+}
+
+impl SelfModelJournal {
+    /// Fold `entries`, oldest first, into the uncertainty table the
+    /// self-model held after the last of them: a replay from the log alone.
+    pub fn replay<'a>(
+        entries: impl IntoIterator<Item = &'a CycleJournalEntry>,
+    ) -> BTreeMap<String, qip_learning_engine::self_model::UncertaintyReading> {
+        let mut table = BTreeMap::new();
+        for journal in entries.into_iter().filter_map(|e| e.self_model.as_ref()) {
+            for (key, reading) in &journal.uncertainty {
+                match reading {
+                    Some(reading) => {
+                        table.insert(key.clone(), reading.clone());
+                    }
+                    None => {
+                        table.remove(key);
+                    }
+                }
+            }
+        }
+        table
+    }
+
+    /// The newest health reading `entries` carry, oldest first.
+    pub fn replay_health<'a>(
+        entries: impl IntoIterator<Item = &'a CycleJournalEntry>,
+    ) -> Option<qip_learning_engine::self_model::OperationalHealth> {
+        entries
+            .into_iter()
+            .filter_map(|e| e.self_model.as_ref().and_then(|j| j.health.clone()))
+            .last()
+    }
+}
+
+/// The graded resolved theses behind a component's grade, per component
+/// (R12-WORLD-3036, owner decision 2 of 2026-11-28), labelled `component`
+/// only (`kind:id`).
+///
+/// Recorded where the reading changes: the journal's change record, once
+/// both logs took the entry, so the series and the journal can never say two
+/// different things. The journal alone left the reading in the fast brain's
+/// in-memory log, which no deployed surface serves; the fast brain's own
+/// `/metrics` serves this registry. The label is bounded by the components
+/// the assembly registered, which [`qip_learning_engine::self_model::MAX_COMPONENTS`]
+/// caps; nothing is labelled by thesis, instrument or order.
+pub const SELF_MODEL_RESOLVED_THESES: &str = "qip_self_model_resolved_theses";
+/// The share of a component's grade that is the prior,
+/// `PSEUDO_COUNTS / (PSEUDO_COUNTS + n)`, labelled as
+/// [`SELF_MODEL_RESOLVED_THESES`] is.
+pub const SELF_MODEL_PRIOR_SHARE: &str = "qip_self_model_prior_share";
+/// 1 where a component's resolved count is below `MINIMUM_SAMPLE`, so no
+/// grade is computed and REASON leaves its weight alone; 0 otherwise.
+pub const SELF_MODEL_BELOW_MINIMUM_SAMPLE: &str = "qip_self_model_below_minimum_sample";
+
+/// What the journal last said of the self-model, so the next entry carries
+/// only what moved.
+#[derive(Clone, Debug, Default)]
+struct JournaledSelfModel {
+    uncertainty: BTreeMap<String, qip_learning_engine::self_model::UncertaintyReading>,
+    health: Option<(
+        bool,
+        BTreeMap<qip_contracts::degradation::Capability, qip_contracts::degradation::Freshness>,
+    )>,
+}
+
+impl JournaledSelfModel {
+    /// The change record from what was journaled to what `model` holds, or
+    /// `None` when nothing moved, beside the state it would leave journaled.
+    fn change_to(&self, model: &SelfModel) -> (Option<SelfModelJournal>, Self) {
+        let now: BTreeMap<String, qip_learning_engine::self_model::UncertaintyReading> = model
+            .uncertainty_readings()
+            .into_iter()
+            .map(|(key, reading)| (key.to_string(), reading))
+            .collect();
+        let mut uncertainty = BTreeMap::new();
+        for (key, reading) in &now {
+            if self.uncertainty.get(key) != Some(reading) {
+                uncertainty.insert(key.clone(), Some(reading.clone()));
+            }
+        }
+        for key in self.uncertainty.keys() {
+            if !now.contains_key(key) {
+                uncertainty.insert(key.clone(), None);
+            }
+        }
+        let health_state = model.health().map(|h| (h.halted, h.degraded.clone()));
+        let health = (health_state != self.health)
+            .then(|| model.health().cloned())
+            .flatten();
+        let next = Self {
+            uncertainty: now,
+            health: health_state,
+        };
+        if uncertainty.is_empty() && health.is_none() {
+            (None, next)
+        } else {
+            (
+                Some(SelfModelJournal {
+                    uncertainty,
+                    health,
+                }),
+                next,
+            )
+        }
+    }
 }
 
 /// The most records one journal entry names as having fed its cycle.
@@ -7278,6 +7419,7 @@ impl Platform {
             decision_uncertainties: Vec::new(),
             cycle_second_order: None,
             cycle_experience: None,
+            journaled_self_model: JournaledSelfModel::default(),
             journal: DurableLogTransport::in_memory("kernel-journal"),
             memory_log: None,
             outcomes: OutcomeCapture::new(),
@@ -7695,6 +7837,18 @@ impl Platform {
         let metrics = &self.telemetry.metrics;
         metrics.describe(names::CYCLES_RUN, "cycles of the eight-stage loop begun");
         metrics.describe(
+            SELF_MODEL_RESOLVED_THESES,
+            "graded resolved theses behind each component's self-model grade",
+        );
+        metrics.describe(
+            SELF_MODEL_PRIOR_SHARE,
+            "share of each component's self-model grade that is the prior",
+        );
+        metrics.describe(
+            SELF_MODEL_BELOW_MINIMUM_SAMPLE,
+            "1 where a component's resolved count is below the minimum sample",
+        );
+        metrics.describe(
             names::CYCLE_DURATION_MS,
             "wall time for one full cycle, on the injected clock",
         );
@@ -7819,6 +7973,10 @@ impl Platform {
             "agent attempts at something the agent's manifest does not grant",
         );
         metrics.describe(
+            names::AGENT_TOOL_CALLS,
+            "agent tool calls on journaled runs, by outcome: granted, denied, budget_refused",
+        );
+        metrics.describe(
             names::AGENT_MANIFESTS_EXPIRED,
             "roster manifests past their review interval; non-zero means every agent run is refused",
         );
@@ -7854,6 +8012,11 @@ impl Platform {
         metrics.describe(
             names::BELIEF_EVALUATIONS,
             "informative evaluations the calibration rests on",
+        );
+        metrics.describe(
+            names::CAUSAL_QUANTUM_CITATIONS_REFUSED,
+            "causal edges the world model refused for citing a quantum result as proof, over \
+             the graph's life; a quantum branch selection is a selection aid, never evidence",
         );
         metrics.describe(
             names::BELIEF_BRIER_SCORE_BY_HORIZON,
@@ -12560,6 +12723,24 @@ impl Platform {
         Ok(report)
     }
 
+    /// R12-OBS-9164 (owner decision 13 of 2026-11-29): each access record of
+    /// an agent run REASON journaled is one agent tool call, the source the
+    /// agent tool-failure objective reads. Called only once the run is on the
+    /// log, for the panel's runs and the late phase's alike, so the series
+    /// and the log agree on what was called. The outcome is one of three
+    /// literals, so the label is bounded.
+    ///
+    /// Public so a test can drive this site with a run that holds a denied
+    /// and a budget-refused call, which no agent on the shipped roster makes.
+    pub fn record_tool_calls(&self, run: &qip_agents::runtime::AgentRunRecord) {
+        for access in &run.accesses {
+            self.telemetry.metrics.count(
+                names::AGENT_TOOL_CALLS,
+                labels([("outcome", access.outcome())]),
+            );
+        }
+    }
+
     /// Append one record to the event log and publish it to the journal,
     /// exactly as a cycle's entry is: the same frame reaches both, so neither
     /// can hold a record the other does not.
@@ -15560,8 +15741,16 @@ impl Platform {
     /// assembly declared, so this only narrows; a class whose bars stopped
     /// arriving leaves the boundary, and REASON forms no thesis in it, even
     /// while the series it left behind still raises anomalies.
+    ///
+    /// The same reading drawn per instrument (owner decision 2 of
+    /// 2026-11-28): the universe's instruments whose own newest bar closed
+    /// within [`FEED_HORIZON`] of `now`. The committed universe is one asset
+    /// class, so the class boundary fires only when the whole feed stops;
+    /// this one fires when one instrument's bars stop. A series the universe
+    /// does not hold is not an instrument the platform can act on and is
+    /// never put inside.
     fn observe_served_boundary(&mut self, now: Timestamp) {
-        let served: BTreeSet<String> = self
+        let fresh: Vec<&String> = self
             .bar_history
             .iter()
             .filter(|(_, bars)| {
@@ -15570,11 +15759,26 @@ impl Platform {
                     .max()
                     .is_some_and(|close| now.since(close) <= FEED_HORIZON)
             })
-            .filter_map(|(object, _)| self.asset_class_of(object))
+            .map(|(object, _)| object)
+            .collect();
+        let served: BTreeSet<String> = fresh
+            .iter()
+            .filter_map(|object| self.asset_class_of(object))
+            .collect();
+        let instruments: BTreeSet<String> = fresh
+            .iter()
+            .filter(|object| self.asset_class_of(object).is_some())
+            .map(|object| (*object).clone())
             .collect();
         if let Err(error) = self.self_model.declare_boundary(served) {
             self.capture_problems.push(format!(
                 "the self-model refused the served capability boundary: {}",
+                error.message()
+            ));
+        }
+        if let Err(error) = self.self_model.declare_served_instruments(instruments) {
+            self.capture_problems.push(format!(
+                "the self-model refused the served instrument boundary: {}",
                 error.message()
             ));
         }
@@ -15635,6 +15839,25 @@ impl Platform {
                     .map(|close| (object.clone(), close))
             })
             .collect();
+        // §6.2 row 1, ingestion, observed from the same reading
+        // (R12-WORLD-3036, owner decision 23 of 2026-11-29). Until this line
+        // the row was never observed: `central_degradation` starts from
+        // `fully_available` and nothing wrote it, so the owner decision of
+        // 2026-11-23 that unhealthy evidence weighs 0 read the ingestion row
+        // on every cycle and could never find it anything but fresh. A stale
+        // subject is refused at the boundary before its evidence is weighed,
+        // so the case this row exists for is the other one: one input's bars
+        // stopped while the thesis's own subject is still served. Into the
+        // health reading only, like the feed row: it withholds evidence and
+        // narrows no size. On committed configuration every series the
+        // synthetic feed serves is fresh, so this reads fresh there
+        // (`qip-fastbrain` `tests/self_model_metrics.rs`).
+        if !stale.is_empty() {
+            let row = degraded
+                .entry(Capability::Ingestion)
+                .or_insert(Freshness::Stale);
+            *row = (*row).max(Freshness::Stale);
+        }
         self.self_model.observe_stale_inputs(stale);
         let health = qip_learning_engine::self_model::OperationalHealth {
             observed_at: now,
@@ -15956,13 +16179,14 @@ impl Platform {
                 .get(qip_risk::shared_cause::CAUSAL_DRIVER_AXIS)
                 .cloned(),
             emerging: Vec::new(),
-            // The book's basis and gap, read from the same state, so the
-            // findings describe the book as the cycle left it.
+            // The book's basis, gap, gamma and vega, read from the same
+            // state, so the findings describe the book as the cycle left it.
             market_exposure: crate::hedge::market_exposure_findings(
                 &self.config.hedge_candidates,
                 &self.signed_position_notionals(&state),
                 self.stress.as_ref(),
                 self.capital.equity().to_f64(),
+                state.book_convexity(),
             ),
         }
         .with_emerging_since(self.last_risk_discovery.as_ref());
@@ -16261,6 +16485,17 @@ impl Platform {
             sensed: std::mem::take(&mut self.sensed_pending),
             sensed_unlisted: std::mem::take(&mut self.sensed_unlisted),
             risk_discovery: Some(report.risk_discovery.clone()),
+            self_model: None,
+        };
+        let (change, journaled) = self.journaled_self_model.change_to(&self.self_model);
+        // Kept for the series below: the entry moves into the envelope.
+        let moved_uncertainty = change
+            .as_ref()
+            .map(|change| change.uncertainty.clone())
+            .unwrap_or_default();
+        let entry = CycleJournalEntry {
+            self_model: change,
+            ..entry
         };
 
         let facts = EventFacts::derived(
@@ -16283,7 +16518,51 @@ impl Platform {
 
         self.event_log.append(&envelope.to_frame()?)?;
         self.journal.publish(envelope, now)?;
+        // Moved only once both logs took the entry: a change whose entry was
+        // never written must be carried by the next one.
+        self.journaled_self_model = journaled;
+        self.record_uncertainty_readings(&moved_uncertainty);
         Ok(())
+    }
+
+    /// Put each uncertainty reading the journal just recorded as changed on
+    /// the registry `/metrics` serves (R12-WORLD-3036).
+    ///
+    /// A component the self-model no longer holds (evicted past its bound)
+    /// is recorded as the reading over no resolved thesis: all prior, below
+    /// the minimum sample. That is what the model now knows of it, and the
+    /// registry has no way to delete a series; leaving the last graded
+    /// reading would serve a grade nothing holds any more.
+    fn record_uncertainty_readings(
+        &self,
+        moved: &BTreeMap<String, Option<qip_learning_engine::self_model::UncertaintyReading>>,
+    ) {
+        let metrics = &self.telemetry.metrics;
+        for (component, reading) in moved {
+            let reading = reading
+                .clone()
+                .unwrap_or_else(|| qip_learning_engine::self_model::UncertaintyReading::over(0));
+            let component = labels([("component", component.as_str())]);
+            metrics.gauge(
+                SELF_MODEL_RESOLVED_THESES,
+                component.clone(),
+                reading.resolved as f64,
+            );
+            metrics.gauge(
+                SELF_MODEL_PRIOR_SHARE,
+                component.clone(),
+                reading.prior_share,
+            );
+            metrics.gauge(
+                SELF_MODEL_BELOW_MINIMUM_SAMPLE,
+                component,
+                if reading.below_minimum_sample {
+                    1.0
+                } else {
+                    0.0
+                },
+            );
+        }
     }
 
     // --- the stages ---------------------------------------------------------
@@ -16774,6 +17053,17 @@ impl Platform {
         // whatever clears the bar, so `state.causal_claim_count` below
         // reflects it in the same pass rather than a cycle later.
         let precedence = self.discover_temporal_precedence(now);
+        // R12-QUANT-4044: every edge the causal graph has refused for citing
+        // a quantum result, by any caller, read from the graph's own record
+        // and published apart from the precedence pass's count of malformed
+        // edges. Written every cycle, zero included, so a scrape that finds
+        // no refusal is reading a measurement and not an absence.
+        let quantum_citations_refused = self.world.read().causal().quantum_citations_refused();
+        self.telemetry.metrics.gauge(
+            names::CAUSAL_QUANTUM_CITATIONS_REFUSED,
+            labels([]),
+            quantum_citations_refused as f64,
+        );
 
         // Read back from the world model at this instant in both time
         // dimensions — not the price-history count this line used to quote
@@ -16891,9 +17181,17 @@ impl Platform {
                     precedence.conditions_tested, precedence.conditions_marked
                 )
             };
+            let quantum = if precedence.quantum_citations_refused == 0 {
+                String::new()
+            } else {
+                format!(
+                    ", refused {} edge(s) citing a quantum result as causal proof",
+                    precedence.quantum_citations_refused
+                )
+            };
             format!(
                 "; temporal-precedence pass tested {} instrument pair(s), wrote {} causal \
-                 edge(s){refused}{conditions}",
+                 edge(s){refused}{quantum}{conditions}",
                 precedence.tested, precedence.written
             )
         };
@@ -18354,11 +18652,22 @@ impl Platform {
                     // `with_conditions` refuses a blank label, and a refusal
                     // is counted beside the world model's own rather than
                     // silently skipping the edge.
+                    // A refusal for citing a quantum result is counted apart
+                    // from the malformed edges (R12-QUANT-4044), read from the
+                    // graph's own record of the refusal rather than from the
+                    // error's wording, which is free to change.
+                    let quantum_before = self.world.read().causal().quantum_citations_refused();
                     match edge
                         .with_conditions(BTreeSet::from([regime]), BTreeSet::new())
                         .and_then(|edge| self.world.update(|world| world.claim_causal(edge)))
                     {
                         Ok(()) => report.written += 1,
+                        Err(_)
+                            if self.world.read().causal().quantum_citations_refused()
+                                > quantum_before =>
+                        {
+                            report.quantum_citations_refused += 1;
+                        }
                         Err(_) => report.refused += 1,
                     }
                 }
@@ -19604,7 +19913,9 @@ impl Platform {
                     run.run_id,
                     error.message()
                 ));
+                continue;
             }
+            self.record_tool_calls(run);
         }
         if !unjournaled.is_empty() {
             let outcome = StageOutcome::ran(
@@ -19719,7 +20030,9 @@ impl Platform {
                             run.run_id,
                             error.message()
                         ));
+                        continue;
                     }
+                    self.record_tool_calls(run);
                 }
                 self.record_scopes_reported(&report);
                 // ADR 0212: a derivation that contradicts itself is a
@@ -19850,6 +20163,27 @@ impl Platform {
                     outcome.detail.push_str(&format!(
                         "; self-model read a blind spot for {}",
                         named.join(", ")
+                    ));
+                }
+                // The weight every other graded origin was applied at
+                // (R12-WORLD-3036). Without it the record named the weight
+                // of a blind cell and not of its graded twin, so a discount
+                // that reached cells nobody called blind left the record
+                // reading exactly as it should.
+                let graded: Vec<String> = reasoned
+                    .hypothesis
+                    .origin_factors
+                    .iter()
+                    .filter(|(origin, _)| {
+                        !reasoned.hypothesis.blind_origins.contains_key(*origin)
+                            && !reasoned.hypothesis.withheld_origins.contains_key(*origin)
+                    })
+                    .map(|(origin, factor)| format!("{origin} at {factor:.4}"))
+                    .collect();
+                if !graded.is_empty() {
+                    outcome.detail.push_str(&format!(
+                        "; self-model weighed graded evidence of {}",
+                        graded.join(", ")
                     ));
                 }
                 if matches!(predicted, Ok(false)) {
@@ -22886,6 +23220,16 @@ impl Platform {
         // head does not starve the served opportunities behind it. A subject
         // the universe gives no class has no class to judge and is left to the
         // rules that govern unlisted series.
+        // A stopped feed reaches the cycle here and nowhere later: it empties
+        // both served boundaries, so every universe thesis is refused below
+        // before `withheld_origins` could read the feed row. The refusal
+        // names the feed so the record says the feed stopped, not only that
+        // a class or an instrument went unserved (R12-WORLD-3036).
+        let feed_note = self
+            .self_model
+            .stopped_feed()
+            .map(|reason| format!("; the self-model reads the whole feed stopped ({reason})"))
+            .unwrap_or_default();
         if let Some(class) = self.asset_class_of(subject.as_str())
             && self.self_model.boundary_of(&class)
                 == qip_learning_engine::self_model::BoundaryReading::Outside
@@ -22898,7 +23242,28 @@ impl Platform {
                 .retain(|queued| queued.opportunity_id != opportunity.opportunity_id);
             return Err(Error::denied(format!(
                 "no thesis was formed on {}: its asset class {class} lies outside the capability \
-                 boundary the feed serves; it re-enters once a bar in that class arrives",
+                 boundary the feed serves; it re-enters once a bar in that class arrives{feed_note}",
+                subject.as_str()
+            )));
+        }
+        // The boundary drawn per instrument (owner decision 2 of 2026-11-28):
+        // an instrument the universe holds whose own bars stopped is outside,
+        // though its class is still served by the others. Refused, and taken
+        // off the queue, for the class rule's reason.
+        if self.asset_class_of(subject.as_str()).is_some()
+            && self.self_model.instrument_boundary_of(subject.as_str())
+                == qip_learning_engine::self_model::BoundaryReading::Outside
+        {
+            self.telemetry.metrics.count(
+                names::OPPORTUNITIES_UNPRICED,
+                labels([("reason", "outside_capability_boundary")]),
+            );
+            self.queue
+                .retain(|queued| queued.opportunity_id != opportunity.opportunity_id);
+            return Err(Error::denied(format!(
+                "no thesis was formed on {}: the feed serves it no fresh bar, so it lies outside \
+                 the capability boundary drawn per instrument; it re-enters once its next bar \
+                 arrives{feed_note}",
                 subject.as_str()
             )));
         }
@@ -23158,6 +23523,11 @@ struct TemporalPrecedenceReport {
     /// finding: a pass that wrote nothing and a pass whose every write was
     /// refused read as the same silence.
     refused: usize,
+    /// Edges the world model refused for citing a quantum result as causal
+    /// proof (R12-QUANT-4044), kept out of `refused`: a malformed symbol and
+    /// a quantum branch selection offered as evidence are different faults,
+    /// and one count holding both names neither.
+    quantum_citations_refused: usize,
     /// Pairs whose test genuinely **ran** on enough history and did not clear
     /// its bar — blueprint §9.1's conditions layer, the evidence this pass
     /// used to throw away.
@@ -41926,6 +42296,148 @@ mod self_model_tests {
              ungraded {ungraded}",
             claim.class,
             formed.confidence
+        );
+    }
+
+    /// R12-WORLD-3036, the blind-spot discount against a graded factor
+    /// (owner decision 2 of 2026-11-28): a blind cell weighs
+    /// `0.5 x min(UNGRADED_WEIGHT, factor)`. The integration suite's case
+    /// runs below the minimum sample, where the factor is `None` and the
+    /// `min` always picks `UNGRADED_WEIGHT`, so a `blind_spot` that ignored
+    /// the factor passed it. Here the detector's class is graded thirteen
+    /// times, nine hits and four misses, so its factor is below one and the
+    /// `min` must pick the factor.
+    ///
+    /// Two platforms reason over the same tape with the same grade. On one
+    /// the grade was earned in energy, so the information-technology thesis
+    /// is a blind cell; on the other it was earned in information technology,
+    /// so the same evidence is its graded twin. The twin's applied weight is
+    /// read from the record, not assumed, and must be exactly twice the blind
+    /// cell's.
+    ///
+    /// Mutations: `SelfModel::blind_spot` takes `graded_weight` as
+    /// `UNGRADED_WEIGHT` whatever the factor -- the blind line reads
+    /// "where grading gives 1.0000"; the discount applied to every producer
+    /// in `synthesise`, blind or not -- the twin weighs half its factor.
+    #[test]
+    fn a_blind_cell_weighs_half_the_graded_factor_and_its_graded_twin_weighs_the_factor() {
+        use qip_learning_engine::self_model::{
+            BLIND_SPOT_DISCOUNT, MINIMUM_SAMPLE, ScoredOutcome, UNGRADED_WEIGHT,
+        };
+
+        let mut probe = reasoning_platform();
+        probe.observe(tape());
+        probe.run_cycle(start());
+        let class = probe.predictions()[0]
+            .claim
+            .as_ref()
+            .map(|claim| claim.class.clone())
+            .expect("premise: the tape formed a claim");
+        let key = ComponentKey::detector(&class).expect("a detector key");
+
+        let graded_in = |sector: &str| {
+            let mut platform = reasoning_platform();
+            for n in 0..=MINIMUM_SAMPLE + 2 {
+                platform.self_model.record(
+                    key.clone(),
+                    ScoredOutcome::new(format!("past-{n}"), 0.9, n % 3 != 0, start())
+                        .expect("a probability"),
+                );
+            }
+            platform
+                .self_model
+                .note_graded_sector(std::slice::from_ref(&key), sector);
+            platform
+        };
+        let mut blind = graded_in("energy");
+        let mut twin = graded_in("information_technology");
+        let factor = blind
+            .self_model
+            .factor(&key)
+            .expect("premise: thirteen outcomes clear the minimum sample");
+        assert!(
+            factor < UNGRADED_WEIGHT && factor > 0.0,
+            "premise: the grade is below the ungraded weight, so min picks it: {factor}"
+        );
+        assert_eq!(
+            twin.self_model.factor(&key),
+            Some(factor),
+            "premise: the twin carries the same grade"
+        );
+        assert_eq!(
+            blind.sector_of("obj-AAA").as_deref(),
+            Some("information_technology"),
+            "premise: the thesis is in information technology"
+        );
+
+        let detail_of = |platform: &mut Platform| {
+            platform.observe(tape());
+            let report = platform.run_cycle(start());
+            report
+                .stage(crate::cycle::Stage::Reason)
+                .map(|stage| stage.detail.clone())
+                .expect("reason ran")
+        };
+        let blind_detail = detail_of(&mut blind);
+        let twin_detail = detail_of(&mut twin);
+
+        // The blind line: "<origin> (blind spot: detector:<class> has graded
+        // outcomes only outside the information_technology sector, where
+        // grading gives G; weighed at W)".
+        let marker = format!(" (blind spot: detector:{class} has graded outcomes only outside");
+        let at = blind_detail
+            .find(&marker)
+            .unwrap_or_else(|| panic!("the detector read no blind spot: {blind_detail}"));
+        let lead = "self-model read a blind spot for ";
+        let origin = blind_detail[..at]
+            .rsplit_once(lead)
+            .map(|(_, origin)| origin.to_string())
+            .unwrap_or_else(|| panic!("no blind-spot list: {blind_detail}"));
+        let number_after = |text: &str, prefix: &str| -> f64 {
+            let from = text
+                .find(prefix)
+                .unwrap_or_else(|| panic!("no {prefix:?} in {text}"));
+            text[from + prefix.len()..]
+                .get(..6)
+                .and_then(|n| n.parse::<f64>().ok())
+                .unwrap_or_else(|| panic!("no number after {prefix:?} in {text}"))
+        };
+        let rest = &blind_detail[at..];
+        let graded = number_after(rest, ", where grading gives ");
+        let weighed = number_after(rest, "; weighed at ");
+        assert!(
+            (graded - factor).abs() < 1e-4,
+            "grading gives {graded} where the detector's factor is {factor}: {blind_detail}"
+        );
+        assert!(
+            (weighed - BLIND_SPOT_DISCOUNT * factor).abs() < 1e-4,
+            "the blind cell weighed {weighed}, not half the factor {factor}: {blind_detail}"
+        );
+
+        assert!(
+            !twin_detail.contains("(blind spot: "),
+            "premise: the twin cell is not blind: {twin_detail}"
+        );
+        let applied = "; self-model weighed graded evidence of ";
+        let listed = twin_detail
+            .find(applied)
+            .map(|at| &twin_detail[at + applied.len()..])
+            .unwrap_or_else(|| panic!("the twin names no applied weight: {twin_detail}"));
+        let listed = listed.split(';').next().unwrap_or(listed);
+        let entry = listed
+            .split(", ")
+            .find_map(|item| item.strip_prefix(&format!("{origin} at ")))
+            .unwrap_or_else(|| panic!("no applied weight for {origin} in {listed}"));
+        let twin_weight: f64 = entry
+            .parse()
+            .unwrap_or_else(|_| panic!("not a weight: {entry}"));
+        assert!(
+            (twin_weight - factor).abs() < 1e-4,
+            "the graded twin weighed {twin_weight}, not its factor {factor}: {twin_detail}"
+        );
+        assert!(
+            (twin_weight - 2.0 * weighed).abs() < 2e-4,
+            "the graded twin ({twin_weight}) does not weigh twice the blind cell ({weighed})"
         );
     }
 

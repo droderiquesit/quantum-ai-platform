@@ -294,3 +294,59 @@ fn an_edge_citing_a_produced_quantum_result_is_refused_and_one_citing_its_baseli
         "premise: an edge citing a classical result is admitted"
     );
 }
+
+/// R12-QUANT-4044: the causal graph's count of quantum-citation refusals
+/// covers `claim_causal` as well as `add`, and keeps counting after the
+/// bounded refusal history has filled. `claim_causal` used to refuse before
+/// the graph saw the edge, so its refusals reached only the caller's error
+/// and the kernel could not tell them from a blank end; and a count taken as
+/// the history's length would stop at [`REFUSED_EDGE_HISTORY`] and read as
+/// silence from then on.
+///
+/// Mutations: drop `refuse_quantum_citation` from `claim_causal`; drop the
+/// increment in `record_refusal`.
+#[test]
+fn every_quantum_citation_refused_by_any_insertion_path_is_counted_past_the_history_bound() {
+    use qip_world_model::causal::REFUSED_EDGE_HISTORY;
+    let edge = |evidence: String| {
+        let mut e = CausalEdge::new(
+            "price_a",
+            "price_b",
+            Mechanism::Sentiment,
+            0.5,
+            Duration::from_hours(1),
+            now(),
+        )
+        .unwrap();
+        e.evidence = vec![evidence];
+        e
+    };
+    let mut model = WorldModel::new();
+    assert_eq!(model.causal().quantum_citations_refused(), 0, "premise");
+
+    // A blank-ended claim is refused and is not a quantum citation.
+    let mut blank = edge("filing:10-k-2026".to_string());
+    blank.cause = String::new();
+    assert!(model.claim_causal(blank).is_err(), "premise: refused");
+    assert_eq!(model.causal().quantum_citations_refused(), 0);
+    assert!(model.causal().refused().is_empty());
+
+    let total = REFUSED_EDGE_HISTORY + 3;
+    for n in 0..total {
+        assert!(
+            model
+                .claim_causal(edge(format!("quantum:branch-{n}")))
+                .is_err()
+        );
+    }
+    assert_eq!(model.causal().quantum_citations_refused(), total as u64);
+    assert_eq!(
+        model.causal().refused().len(),
+        REFUSED_EDGE_HISTORY,
+        "premise: the history is bounded and has evicted"
+    );
+    assert!(
+        model.causal().is_empty(),
+        "no quantum citation was absorbed"
+    );
+}
