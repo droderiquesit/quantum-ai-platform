@@ -442,9 +442,32 @@ fn unit(name: &str, v: f64) -> Result<()> {
     }
 }
 
+/// See [`Federation::held`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FederationHeld {
+    pub views: usize,
+    pub forecasts: usize,
+    pub scored: usize,
+}
+
 impl Federation {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// What every member holds, summed over members: current views, the
+    /// forecasts they were admitted as, and the Brier scores of resolved
+    /// views. Read by the memory bound's test: every held forecast belongs
+    /// to a held view, so a forecast count that outruns the view count is a
+    /// resolution that left its forecast behind.
+    pub fn held(&self) -> FederationHeld {
+        self.nodes
+            .values()
+            .fold(FederationHeld::default(), |held, node| FederationHeld {
+                views: held.views + node.views.len(),
+                forecasts: held.forecasts + node.forecasts.len(),
+                scored: held.scored + node.briers.len(),
+            })
     }
 
     /// The events not yet drained, oldest first.
@@ -494,7 +517,12 @@ impl Federation {
         let views = self
             .nodes
             .values_mut()
-            .filter_map(|node| node.views.remove(proposition))
+            .filter_map(|node| {
+                // The forecast was the admission of the view; a view that is
+                // gone leaves no current forecast behind (see `resolve`).
+                node.forecasts.remove(proposition);
+                node.views.remove(proposition)
+            })
             .count();
         if views > 0 {
             self.journal.push(Event::Abandoned {
@@ -701,6 +729,13 @@ impl Federation {
         let truth = if outcome { 1.0 } else { 0.0 };
         let mut closed = Vec::new();
         for (id, node) in &mut self.nodes {
+            // The forecast a resolved view was admitted as goes with it. It
+            // was the only thing removing nothing: propositions carry the
+            // cycle they were asked in (`<subject>:next-close-up@<cycle>`),
+            // so every cycle added a forecast per member that no resolution
+            // ever took out, and the committed fast brain's federation grew
+            // without bound.
+            node.forecasts.remove(proposition);
             let Some(view) = node.views.remove(proposition) else {
                 continue;
             };

@@ -1456,7 +1456,7 @@ pub struct ReleasedRange {
 /// capacity; and every allocation is charged the allocator's own header. The
 /// record's strings and its four index entries are charged the same way.
 /// Measured against the resident memory of the committed fast brain
-/// (`qip-fastbrain/examples/memory_log_soak.rs`, ADR 0748): an estimate that
+/// (`qip-fastbrain/tests/memory_log_soak.rs`, ADR 0748): an estimate that
 /// read the text instead came to less than half of what the process held,
 /// and a ceiling read against it would have let the process grow to twice
 /// what it said.

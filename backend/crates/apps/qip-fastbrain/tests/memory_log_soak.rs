@@ -17,7 +17,7 @@
 //! Run it in release, which takes about an hour:
 //!
 //! ```text
-//! cargo run --release -p qip-fastbrain --example memory_log_soak
+//! cargo +1.94.1 test --release -p qip-fastbrain --test memory_log_soak -- --run
 //! ```
 //!
 //! It prints the log's estimated bytes and the process's resident memory at
@@ -78,6 +78,17 @@ fn resident_kib() -> u64 {
 }
 
 fn main() {
+    // `cargo test` runs every test target, and this one soaks for about an
+    // hour. It lives under `tests/` because it chooses the shipped limit set
+    // for itself, which only a composition root may do (`qip-acceptance`
+    // `security.rs`), and it runs only when asked.
+    if std::env::args().nth(1).as_deref() != Some("--run") {
+        println!(
+            "memory_log_soak: a soak, not run by default; cargo +1.94.1 test --release -p \
+             qip-fastbrain --test memory_log_soak -- --run"
+        );
+        return;
+    }
     let config = FastBrainConfig::default();
     let interval = config.cycle_interval;
     let start = Timestamp::from_civil(2026, 10, 1);

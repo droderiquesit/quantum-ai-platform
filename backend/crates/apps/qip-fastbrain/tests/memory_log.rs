@@ -15,7 +15,7 @@
 //! point before the first material release far enough back that the log
 //! must release at least once before the release arrives; every step from
 //! there is the node's. The un-fast-forwarded run from start, thirteen hours
-//! of feed time, is `examples/memory_log_soak.rs` — about an hour in release,
+//! of feed time, is `tests/memory_log_soak.rs` — about an hour in release,
 //! which is not a test.
 
 #![allow(clippy::panic_in_result_fn, clippy::expect_used, clippy::unwrap_used)] // integration tests may expect: a panic is the failure report
@@ -46,7 +46,7 @@ const CATALOGUE_TF: &str = concat!(
 
 /// How far before the release the platform is assembled. On the committed
 /// seed the two logs first reach the ceiling a little after a thousand
-/// cycles (`examples/memory_log_soak.rs` printed the first release at cycle
+/// cycles (`tests/memory_log_soak.rs` printed the first release at cycle
 /// 1,019); twelve hundred puts at least one release before the event.
 const LEAD: Duration = Duration::from_secs(120);
 

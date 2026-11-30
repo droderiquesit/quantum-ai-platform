@@ -25,6 +25,13 @@ name = "default_cycle_probe"
 path = "tests/default_cycle_probe.rs"
 harness = false
 
+# ADR 0748's soak of the in-memory log ceiling, run with `-- --run`; without
+# it the target exits at once.
+[[test]]
+name = "memory_log_soak"
+path = "tests/memory_log_soak.rs"
+harness = false
+
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true

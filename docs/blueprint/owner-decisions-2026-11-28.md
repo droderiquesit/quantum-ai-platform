@@ -112,6 +112,12 @@ lifting one:
 - **ADR required.** The change to `replay_journal` is recorded in a
   Proposed ADR before it lands.
 
+- **Note, 2026-11-30 (decision 9's build session).** Bounding the log
+  alone did not keep the committed fast brain under its container. With
+  the 512 MiB ceiling installed, resident memory still grew by about
+  185 KB a cycle, in the organisation's audit trail and the federation's
+  forecasts. Both are now bounded; see measurement 5 under decision 9.
+
 ### 4. R12-MODEL-4021: whether a model trained on synthetic data may inform paper decisions
 
 - **Decision.** Yes, on paper and with a label:
@@ -603,6 +609,61 @@ supplies it. It does not amend ADR 0392.
     configuration, 1,900 cycles, 1,151 convenings): the open-question
     count stays below the cap, and no thesis was refused at the cap. With
     the reuse removed, the same run holds 1,024 open questions.
+
+- **Measurement 5, 2026-11-30: where the fast brain's memory went, and
+  the bounds that hold it.** This is the orchestrator's task 2 after
+  decision 27, built on R12-WORLD-6015's log ceiling (merged from
+  `wave1128-world-6015`, ADR 0748, decision 3). All runs used the
+  committed probe in a release build, with signal 0, the 15:00 in-session
+  start (the panel convenes on every cycle) and the committed 100 ms
+  cadence.
+
+  | Configuration | RSS at cycle 1,000 | RSS at cycle 5,000 | RSS at cycle 15,000 | Growth per cycle |
+  |---|---|---|---|---|
+  | Unbounded (measurement 4) | 1,450 MB | 11,525 MB | killed at 5,981 | about 2.48 MB |
+  | Log ceiling only, `MEMORY_LOG_CEILING_BYTES` (512 MiB) | 649 MB | about 1,280 MB (extrapolated; measured 1,204 MB at cycle 4,000) | not run | about 185 KB |
+  | Log ceiling, audit-trail bound and federation forecast fix | 551 MB | 614 MB | 651.5 MB | about 7 KB on average, 3 KB over the last 5,000 cycles |
+
+  **Per component, in bytes per cycle**, apportioned by turning each bound
+  on in turn:
+  - *The event log and the kernel journal* held every record twice, with
+    no bound by size: about 2.3 MB of the 2.48 MB. The log's payloads
+    serialised to about 171 KB a cycle, and their in-memory form was
+    larger. The heaviest topic was `AgentRunCompleted`, the panel's 30 runs
+    per convening. ADR 0748's ceiling bounds both copies.
+  - *The organisation's `AuditTrail`* (`qip-agents` `governance.rs`) was a
+    third, unbounded copy of every agent run. Massif put about 35 MB on its
+    vector's growth between two snapshots, with the cloned findings and
+    briefs beside it.
+  - *Each federation member's `forecasts` map* (`qip-world-model`
+    `federation.rs`). A proposition carries the cycle it was asked in
+    (`<subject>:next-close-up@<cycle>`). A resolution removed the view and
+    left its forecast, so every cycle added one forecast per member for
+    ever. Massif put about 44 MB on `Federation::assess` between the same
+    two snapshots. In the bound's test at 760 cycles, members held 33,095
+    forecasts for 61 current views.
+
+  The last two together were the 185 KB a cycle that the log ceiling left.
+  `SelfModel` grew only until about cycle 2,500 (3.6 MB serialised, then
+  flat: its windows hold 128 outcomes per component). Predictions and
+  precedents cap at 1,024 and proposals at 256.
+
+  **The bounds.**
+  - `AUDIT_TRAIL_CAPACITY` = 1,024 runs, drained a quarter at a time. The
+    figure is the restrictive one: about 34 convenings of the 30-member
+    panel. Every run is journaled to the bounded log, so dropping the
+    trail's oldest runs loses nothing replay needs. The totals since start
+    (`AuditTotals`) are kept beside the records, so `qip-api`'s observed-use
+    figures are still totals.
+  - The federation drops a proposition's forecast with its view when the
+    proposition resolves or is abandoned. This is not a bound by figure:
+    it removes a record of a view that no longer exists.
+
+  **Headroom.** At cycle 15,000 the process held 651.5 MB, about 32% of
+  the 2 GiB container (`catalogue.tf`). About 3 KB a cycle remains,
+  unattributed and slowing. At that rate it would take more than 400,000
+  further cycles, about 11 hours at 100 ms, to reach 2 GiB, so it is not
+  bounded here. It is recorded as open.
 
 ### 10. R12-WORLD-1181: a contradiction is between views of the same instrument at the same horizon
 

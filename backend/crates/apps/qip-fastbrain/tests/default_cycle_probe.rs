@@ -93,6 +93,12 @@ fn main() -> qip_core::error::Result<()> {
         universe,
         LimitSet::conservative_default(),
     )?;
+    // The in-memory log's ceiling, as `main.rs` installs it on the committed
+    // `memory` store (ADR 0748). PROBE_UNBOUNDED leaves it off, to measure
+    // what the bound changes.
+    if std::env::var_os("PROBE_UNBOUNDED").is_none() {
+        platform.bound_memory_log(qip_fastbrain::config::MEMORY_LOG_CEILING_BYTES)?;
+    }
     let mut feed = Feed::synthetic_with_signal(seed, step, start, signal);
     let mut sensing = SensePath::new(&platform)?;
 
@@ -216,6 +222,43 @@ fn main() -> qip_core::error::Result<()> {
                 records.len(),
                 log_bytes,
                 heaviest.iter().take(5).collect::<Vec<_>>()
+            );
+            // The retained collections outside the log, each as (count,
+            // serialised bytes), so a structure that grows with cycles shows
+            // up beside the log the bound already holds.
+            fn sized<T: serde::Serialize>(items: &[T]) -> (usize, usize) {
+                (
+                    items.len(),
+                    serde_json::to_vec(items).map_or(0, |bytes| bytes.len()),
+                )
+            }
+            let prices: usize = platform.price_history().values().map(Vec::len).sum();
+            println!(
+                "retained at cycle {n}: predictions {:?}; precedents {:?}; evaluations {:?}; \
+                 decision_uncertainties {:?}; proposals {:?}; reaction_episodes {:?}; \
+                 market_events {:?}; price points {prices}; open questions {}",
+                sized(platform.predictions()),
+                sized(platform.precedents()),
+                sized(platform.evaluations()),
+                platform.decision_uncertainties().len(),
+                sized(platform.proposals()),
+                sized(platform.reaction_episodes()),
+                sized(platform.market_events()),
+                platform.model_tournament().open_questions().count(),
+            );
+            fn bytes<T: serde::Serialize + ?Sized>(value: &T) -> usize {
+                serde_json::to_vec(value).map_or(0, |b| b.len())
+            }
+            println!(
+                "components at cycle {n}: world facts {}; outcomes {}; research episodes {}; \
+                 self_model {}; tournament {}; metrics {}; journal records {}",
+                platform.world().graph().fact_count(),
+                bytes(platform.outcomes()),
+                platform.research_memory().episode_count(),
+                bytes(platform.self_model()),
+                bytes(platform.model_tournament()),
+                bytes(&platform.telemetry().metrics.snapshot()),
+                platform.journal().len(),
             );
         }
     }

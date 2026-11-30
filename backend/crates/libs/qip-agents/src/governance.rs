@@ -290,7 +290,34 @@ impl Roster {
     }
 }
 
-/// The append-only record of what agents did.
+/// The most recent agent runs an [`AuditTrail`] holds in memory.
+///
+/// The trail was unbounded, and on the committed fast brain it was the second
+/// largest thing the process held. Thirty runs a convening, each carrying its
+/// brief and finding, and under decision 24's round-robin a convening every
+/// cycle. Every run is also journaled to the event log (`AgentRunJournal`),
+/// which replays from its checkpoint, so the trail is a convenience copy for
+/// the views that read recent runs, and dropping its oldest runs loses no
+/// record replay needs. The figure is the restrictive one: about 34
+/// convenings of the 30-member panel, enough for any one cycle's runs and
+/// the recent history an operator's panel shows. What the views total
+/// across every run since start is kept in [`AuditTotals`], which a bound
+/// on the records does not touch.
+pub const AUDIT_TRAIL_CAPACITY: usize = 1_024;
+
+/// What every run since start spent, kept beside the bounded records so a
+/// total does not shrink when the oldest runs leave the trail.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AuditTotals {
+    pub runs: u64,
+    pub tool_calls: u64,
+    pub language_model_calls: u64,
+    pub tokens: u64,
+    pub cost_micros: u64,
+}
+
+/// The record of what agents did, newest last, holding at most
+/// [`AUDIT_TRAIL_CAPACITY`] runs and every run's spend in [`AuditTotals`].
 ///
 /// Separate from the event log because it answers a different question: the
 /// event log says what the platform decided, this says which agent touched
@@ -298,6 +325,7 @@ impl Roster {
 #[derive(Clone, Debug, Default)]
 pub struct AuditTrail {
     records: Vec<AgentRunRecord>,
+    totals: AuditTotals,
 }
 
 impl AuditTrail {
@@ -306,7 +334,24 @@ impl AuditTrail {
     }
 
     pub fn record(&mut self, run: AgentRunRecord) {
+        self.totals.runs += 1;
+        self.totals.tool_calls += u64::from(run.spend.tool_calls);
+        self.totals.language_model_calls += u64::from(run.spend.language_model_calls);
+        self.totals.tokens += u64::from(run.spend.tokens);
+        self.totals.cost_micros += run.spend.cost_micros;
         self.records.push(run);
+        // Drained a quarter at a time, so the copy is paid once per 256 runs
+        // and not on every run; the trail never holds more than 1.25 times
+        // the capacity.
+        if self.records.len() > AUDIT_TRAIL_CAPACITY + AUDIT_TRAIL_CAPACITY / 4 {
+            let excess = self.records.len() - AUDIT_TRAIL_CAPACITY;
+            self.records.drain(..excess);
+        }
+    }
+
+    /// What every run since start spent, including runs no longer held.
+    pub fn totals(&self) -> AuditTotals {
+        self.totals
     }
 
     pub fn len(&self) -> usize {
