@@ -41,6 +41,7 @@ use qip_strategy::catalogue::FeatureCatalogue;
 use qip_strategy::compile::{CompiledStrategy, StrategyCompiler};
 use qip_strategy::ir::{Expr, Rule, StrategySpec, Type};
 use qip_strategy::program::Program;
+use std::collections::BTreeSet;
 
 const CELL: &str = "london-1";
 const REGION: &str = "europe-west2";
@@ -238,6 +239,12 @@ fn fed_cell_under(listings: &[(&str, &str)], playbook: FeedLossPlaybook) -> Resu
         .with_venue(venue(XLON))
         .with_venue(venue(XPAR));
     config.feed_loss_playbook = playbook;
+    fed_cell_from(config, listings)
+}
+
+/// [`fed_cell_under`]'s cell from a configuration the caller has finished,
+/// for a test that arms an input the default fixture does not.
+fn fed_cell_from(config: CellConfig, listings: &[(&str, &str)]) -> Result<Cell> {
     // The premise every staleness assertion below rests on.
     assert_eq!(config.max_staleness, Duration::from_secs(5));
     let features = FeatureEngine::new(MarketState::default(), Duration::from_secs(5));
@@ -2279,6 +2286,292 @@ fn the_ingestion_rows_declared_gates_and_silence_bound_are_the_refusals_a_driven
     assert!(
         1_000 <= silent_after.as_millis(),
         "premise: the gap pass falls inside the silence bound, so silence cannot explain it"
+    );
+    Ok(())
+}
+
+/// A gateway with a cancel path that fills the first order it is sent at
+/// `filling` in full and rests every order after it, so a cell can hold a
+/// position and a resting order at one venue at once.
+#[derive(Debug, Default)]
+struct FillsFirstThenRests {
+    filling: Option<VenueId>,
+    filled_one: bool,
+    resting: std::collections::BTreeMap<String, (VenueId, Decimal)>,
+    placed: Vec<(String, VenueId, BookSide, Decimal)>,
+    cancels: Vec<(String, VenueId)>,
+    pending: Vec<ExecutionReport>,
+}
+
+impl Placer for FillsFirstThenRests {
+    fn is_simulated(&self) -> bool {
+        true
+    }
+
+    fn place(
+        &mut self,
+        order_id: &str,
+        _object_id: &ObjectId,
+        venue: &VenueId,
+        side: BookSide,
+        quantity: Decimal,
+        price: Decimal,
+        at: Timestamp,
+    ) -> Result<()> {
+        self.placed
+            .push((order_id.to_string(), venue.clone(), side, quantity));
+        if !self.filled_one && self.filling.as_ref() == Some(venue) {
+            self.filled_one = true;
+            self.pending.push(ExecutionReport {
+                order_id: order_id.to_string(),
+                venue: venue.clone(),
+                quantity,
+                price,
+                at,
+            });
+        } else {
+            self.resting
+                .insert(order_id.to_string(), (venue.clone(), quantity));
+        }
+        Ok(())
+    }
+
+    fn execution_reports(&mut self) -> Vec<ExecutionReport> {
+        std::mem::take(&mut self.pending)
+    }
+
+    fn can_cancel(&self) -> bool {
+        true
+    }
+
+    fn cancel(
+        &mut self,
+        order_id: &str,
+        _object_id: &ObjectId,
+        venue: &VenueId,
+        _at: Timestamp,
+    ) -> Result<Decimal> {
+        self.cancels.push((order_id.to_string(), venue.clone()));
+        self.resting
+            .remove(order_id)
+            .map(|(_, quantity)| quantity)
+            .ok_or_else(|| Error::not_found(format!("{order_id} does not rest here")))
+    }
+}
+
+impl FillsFirstThenRests {
+    fn resting_at(&self, name: &str) -> usize {
+        self.resting
+            .values()
+            .filter(|(at, _)| at.as_str() == name)
+            .count()
+    }
+}
+
+/// The actions a cell visibly took, read off the cell, the gateway and the
+/// chain — never off the envelope — in the envelope's own vocabulary, so a
+/// test can compare them with a row's declaration.
+fn actions_taken(cell: &Cell, withdrew: bool) -> BTreeSet<qip_edge::degradation::Action> {
+    use qip_edge::degradation::Action;
+    let mut taken = BTreeSet::new();
+    if cell.is_halted() {
+        taken.insert(Action::Halt);
+    }
+    if withdrew {
+        taken.insert(Action::WithdrawResting);
+    }
+    if !hedges(cell).is_empty() {
+        taken.insert(Action::HedgeBlindPosition);
+    }
+    taken
+}
+
+/// R12-RES-8026, round 9: a feed going silent with a position filled and an
+/// order resting at its venue does exactly what the envelope declares. The
+/// Ingestion row's refusals, and the Feed row's actions: withdraw what rests
+/// there and, under the default playbook, offset the position at a venue
+/// still heard. Nothing else, and no halt.
+///
+/// The round-8 test drove a gateway that never fills, so a position, a
+/// hedge or a withdrawal could never appear in it, and a row could leave
+/// them out and pass. This one holds both a position and a resting order
+/// before the silence, as a premise.
+///
+/// Mutations: disable the stranded-venue withdrawal; disable the hedge;
+/// drop either action from the Feed row in `declared_actions`; each fails
+/// here.
+#[test]
+fn a_silent_feed_with_a_position_and_a_resting_order_does_exactly_what_its_rows_declare()
+-> Result<()> {
+    use qip_edge::degradation::{Action, FreshnessBound};
+    let mut cell = fed_cell_under(&[(XLON, "obj-ACME")], FeedLossPlaybook::Hedge)?;
+    cell.track(VenueState::aggregated(
+        object("obj-ACME"),
+        venue(XPAR),
+        VenueStatus::Open,
+    ));
+    let feed_row = *cell
+        .degradation_envelope()
+        .row(Capability::Feed)
+        .expect("a feed row");
+    let Some(FreshnessBound::PerBook { on_silent_feed, .. }) = cell
+        .degradation_envelope()
+        .row(Capability::Ingestion)
+        .map(|row| row.bound)
+    else {
+        panic!("the ingestion row is not a per-book bound");
+    };
+    let declared: BTreeSet<Action> = feed_row.actions.iter().copied().collect();
+    assert!(
+        !declared.is_empty(),
+        "premise: the feed row declares an action"
+    );
+
+    let mut gateway = FillsFirstThenRests {
+        filling: Some(venue(XLON)),
+        ..FillsFirstThenRests::default()
+    };
+    feed(
+        &mut cell,
+        XLON,
+        "1\tobj-ACME\tB\t99.5\t500\n2\tobj-ACME\tA\t100.5\t400",
+        t(10),
+    )?;
+    feed(
+        &mut cell,
+        XPAR,
+        "1\tobj-ACME\tB\t99\t500\n2\tobj-ACME\tA\t101\t400",
+        t(10),
+    )?;
+    cell.work(t(10), &mut gateway)?;
+    cell.work(t(11), &mut gateway)?;
+
+    // Premise: a position is held and an order rests, both at XLON, and the
+    // cell has taken no action yet.
+    let held = cell.position(&venue(XLON), &object("obj-ACME"));
+    assert!(held.is_positive(), "premise: no position at XLON");
+    assert!(
+        gateway.resting_at(XLON) >= 1,
+        "premise: no order rests at XLON: {:?}",
+        gateway.placed
+    );
+    assert!(
+        actions_taken(&cell, !gateway.cancels.is_empty()).is_empty(),
+        "premise: an action before the silence"
+    );
+    let placed_at_xlon = gateway
+        .placed
+        .iter()
+        .filter(|(_, at, ..)| at.as_str() == XLON)
+        .count();
+
+    // XLON falls silent; XPAR is still heard.
+    cell.feed_heartbeat(&venue(XPAR), t(16));
+    let report = cell.work(t(16), &mut gateway)?;
+
+    // Refusals: only the ingestion row's silent-feed gate, if any — an order
+    // with another venue to go to is routed there and refuses nothing.
+    let refused: Vec<&str> = report.refusals.iter().map(|(g, _)| g.as_str()).collect();
+    assert!(
+        refused.iter().all(|gate| *gate == on_silent_feed),
+        "the silence was refused under gates no row declares: {refused:?}"
+    );
+    // Withdrawal: every order resting at XLON received a cancel, journaled
+    // as a venue withdrawal, and none rests there now.
+    let withdrew = !gateway.cancels.is_empty()
+        && gateway.cancels.iter().all(|(_, at)| at.as_str() == XLON)
+        && gateway.resting_at(XLON) == 0
+        && venue_withdrawals(&cell).len() == gateway.cancels.len();
+    // Hedge: the position is offset in full at the venue still heard.
+    if declared.contains(&Action::HedgeBlindPosition) {
+        assert_eq!(
+            hedges(&cell),
+            vec![(XPAR.to_string(), "obj-ACME".to_string(), held.to_string())],
+            "the blind position was not offset once, in full, at XPAR"
+        );
+    }
+    assert_eq!(
+        actions_taken(&cell, withdrew),
+        declared,
+        "the silence made the cell act differently from what the feed row declares \
+         (cancels {:?}, still resting at XLON {}, hedges {:?})",
+        gateway.cancels,
+        gateway.resting_at(XLON),
+        hedges(&cell)
+    );
+    assert_eq!(
+        gateway
+            .placed
+            .iter()
+            .filter(|(_, at, ..)| at.as_str() == XLON)
+            .count(),
+        placed_at_xlon,
+        "an order reached the silent venue"
+    );
+    Ok(())
+}
+
+/// R12-RES-8026, round 9: a cell whose drop-copy channel is lost halts when
+/// it confirms a fill, which is the drop-copy row's declared action. The
+/// row's bound is `FreshnessBound::Agreement`, and the first half of this
+/// test is what that bound says: the code enforces no age, so a silent
+/// channel with nothing filled halts nothing, however long it lasts.
+///
+/// Mutations: stop a reconciliation break tripping the kill switch; drop
+/// `Halt` from the drop-copy row; each fails here.
+#[test]
+fn a_cell_whose_drop_copy_channel_is_lost_halts_on_its_first_confirmed_fill_as_its_row_declares()
+-> Result<()> {
+    use qip_edge::degradation::{Action, FreshnessBound};
+    let mut config = CellConfig::new(CELL, REGION)
+        .with_venue(venue(XLON))
+        .with_venue(venue(XPAR))
+        .with_drop_copy_reconciliation();
+    config.feed_loss_playbook = FeedLossPlaybook::Hedge;
+    let mut cell = fed_cell_from(config, &[(XLON, "obj-ACME")])?;
+    let row = *cell
+        .degradation_envelope()
+        .row(Capability::DropCopy)
+        .expect("a drop-copy row");
+    assert_eq!(row.bound, FreshnessBound::Agreement);
+    let declared: BTreeSet<Action> = row.actions.iter().copied().collect();
+
+    // The channel is lost from the start: nothing is ever observed on it.
+    // With nothing filled, reconciling reads no disagreement, at any age.
+    for second in [10, 100, 1_000] {
+        assert!(cell.reconcile(t(second)).is_empty());
+    }
+    assert!(
+        actions_taken(&cell, false).is_empty(),
+        "a silent drop copy with nothing filled acted, though the row states no age bound"
+    );
+
+    // A fill the cell confirms on its own channel and the venue's copy never
+    // reports: the next reconcile finds it and the cell halts.
+    let mut gateway = FillingAt {
+        filling: vec![venue(XLON)],
+        ..FillingAt::default()
+    };
+    feed(
+        &mut cell,
+        XLON,
+        "1\tobj-ACME\tB\t99\t500\n2\tobj-ACME\tA\t101\t400",
+        t(1_000),
+    )?;
+    cell.work(t(1_000), &mut gateway)?;
+    cell.work(t(1_001), &mut gateway)?;
+    assert!(
+        cell.position(&venue(XLON), &object("obj-ACME"))
+            .is_positive(),
+        "premise: the cell confirmed a fill"
+    );
+    assert!(!cell.is_halted(), "premise: not halted before reconciling");
+    let breaks = cell.reconcile(t(1_001));
+    assert!(!breaks.is_empty(), "the lost channel produced no break");
+    assert_eq!(
+        actions_taken(&cell, false),
+        declared,
+        "a lost drop copy made the cell act differently from what its row declares: {breaks:?}"
     );
     Ok(())
 }

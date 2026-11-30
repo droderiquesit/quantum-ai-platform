@@ -117,6 +117,18 @@ pub enum FreshnessBound {
         stale_after: Duration,
         unavailable_after: Duration,
     },
+    /// Judged by agreement, not by age: on every reconcile the cell compares
+    /// the fills it confirmed with the venue's drop-copy account
+    /// (`DropCopyReconciler::reconcile`), and the first disagreement halts
+    /// it. **The code enforces no age bound and this row invents none.** A
+    /// channel that goes silent while nothing fills halts nothing. One that
+    /// is silent when the cell confirms a fill halts the cell on the next
+    /// reconcile, as a fill unknown to the venue. Only
+    /// [`Capability::DropCopy`] has this bound, and it is the one row
+    /// [`DegradationEnvelope::new`] admits with no duration: it states the
+    /// judgement the cell makes rather than deferring to one stated
+    /// nowhere.
+    Agreement,
     /// Derived from the policy-fed rows, so it ages as they do; the duration
     /// is the shortest of their times to live, the instant the first of them
     /// can go stale and the fabric row with it.
@@ -134,7 +146,7 @@ impl FreshnessBound {
             | Self::SpoolHeartbeat(bound) => Some(*bound),
             Self::StatementPeriods { stale_after, .. } => Some(*stale_after),
             Self::PerBook { silent_after, .. } => Some(*silent_after),
-            Self::SpoolReading | Self::StatementReading => None,
+            Self::SpoolReading | Self::StatementReading | Self::Agreement => None,
         }
     }
 }
@@ -156,8 +168,71 @@ pub enum Pause {
     CrossVenueOrdering,
 }
 
+/// What a cell does, beyond sizing, refusing and pausing, when an input
+/// fails: the actions it takes against the exposure it already has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Action {
+    /// The kill switch trips and the cell sends nothing until a person
+    /// releases it; a halted cell's resting orders are mass-cancelled
+    /// (`Cell::withdraw_expired`).
+    Halt,
+    /// Every order resting at the failed venue is withdrawn
+    /// (`Cell::withdraw_expired` through `stranded_at_failed_venues`,
+    /// journaled as `Decision::VenueWithdrawn`), on a cell that is otherwise
+    /// running.
+    WithdrawResting,
+    /// A position held at the venue whose feed went silent is offset once
+    /// per silence at a venue still heard (`apply_feed_loss_playbook`,
+    /// journaled as `Decision::Hedged`), or refused under
+    /// `GATE_FEED_LOSS_PLAYBOOK` when none can take it. Only under
+    /// `FeedLossPlaybook::Hedge`.
+    HedgeBlindPosition,
+}
+
+/// What each input's failure makes the cell do, stated per input and from
+/// the cell's configuration, independently of the code that does it, so
+/// `tests/venue_failure.rs` can drive the cell and compare.
+///
+/// - Feed: a venue silent past `max_staleness` has its resting orders
+///   withdrawn, and under `FeedLossPlaybook::Hedge` its positions offset.
+/// - Clock: a venue skewed past `max_clock_skew` is withheld like a silent
+///   one, so its resting orders are withdrawn; it is not hedged, because
+///   the playbook answers silence only.
+/// - Venue session: a quarantined venue's resting orders are withdrawn;
+///   not hedged, for the same reason.
+/// - Drop copy: a disagreement halts the cell.
+///
+/// Ingestion's refusals are on its [`FreshnessBound::PerBook`] row. The
+/// silence its `silent_feed` gate refuses on is the Feed row's input, and
+/// the actions taken on it are stated there rather than twice.
+pub const fn declared_actions(
+    capability: Capability,
+    playbook: crate::cell::FeedLossPlaybook,
+) -> &'static [Action] {
+    match capability {
+        Capability::Feed => match playbook {
+            crate::cell::FeedLossPlaybook::Hedge => {
+                &[Action::WithdrawResting, Action::HedgeBlindPosition]
+            }
+            crate::cell::FeedLossPlaybook::Withdraw => &[Action::WithdrawResting],
+        },
+        Capability::Clock | Capability::VenueSession => &[Action::WithdrawResting],
+        Capability::DropCopy => &[Action::Halt],
+        Capability::Ingestion
+        | Capability::CausalGraph
+        | Capability::EpisodicMemory
+        | Capability::BeliefState
+        | Capability::CounterfactualScoring
+        | Capability::SelfModel
+        | Capability::Ledger
+        | Capability::Custody
+        | Capability::Fabric => &[],
+    }
+}
+
 /// One input's envelope: when it stops being trusted, what its partial and
-/// total loss do to the size of a pass, and what it pauses.
+/// total loss do to the size of a pass, what it pauses, and what the cell
+/// does about exposure it already holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EnvelopeRow {
     pub bound: FreshnessBound,
@@ -176,6 +251,9 @@ pub struct EnvelopeRow {
     /// event-driven and prediction-market strategies stay paused. The pause
     /// is stated rather than lifted by inventing an ingestion reading.
     pub pauses_every_pass: bool,
+    /// What the cell does about exposure already held when this input fails
+    /// ([`declared_actions`]).
+    pub actions: &'static [Action],
 }
 
 /// What each input pauses while it reads anything but fresh, stated per input
@@ -198,7 +276,8 @@ pub const fn declared_pauses(capability: Capability) -> &'static [Pause] {
         | Capability::Custody
         | Capability::Fabric
         | Capability::Feed
-        | Capability::VenueSession => &[],
+        | Capability::VenueSession
+        | Capability::DropCopy => &[],
     }
 }
 
@@ -268,6 +347,9 @@ impl DegradationEnvelope {
         if config.venue_health.is_some() {
             required.insert(Capability::VenueSession);
         }
+        if config.drop_copy_reconciled {
+            required.insert(Capability::DropCopy);
+        }
         required
     }
 
@@ -301,13 +383,18 @@ impl DegradationEnvelope {
                     unavailable: cognitive(capability, Freshness::Unavailable),
                     pauses: declared_pauses(capability),
                     pauses_every_pass: false,
+                    actions: declared_actions(capability, config.feed_loss_playbook),
                 },
             );
         }
         if let Some(ttl) = shortest_payload_ttl {
             rows.insert(
                 Capability::Fabric,
-                dependency(Capability::Fabric, FreshnessBound::DerivedFromPayload(ttl)),
+                dependency(
+                    Capability::Fabric,
+                    FreshnessBound::DerivedFromPayload(ttl),
+                    config,
+                ),
             );
         }
         rows.insert(
@@ -327,17 +414,23 @@ impl DegradationEnvelope {
                 // contract reads it as unavailable and its pauses are in force
                 // on every pass.
                 pauses_every_pass: true,
+                actions: declared_actions(Capability::Ingestion, config.feed_loss_playbook),
             },
         );
         rows.insert(
             Capability::Feed,
-            dependency(Capability::Feed, FreshnessBound::Age(config.max_staleness)),
+            dependency(
+                Capability::Feed,
+                FreshnessBound::Age(config.max_staleness),
+                config,
+            ),
         );
         rows.insert(
             Capability::Clock,
             dependency(
                 Capability::Clock,
                 FreshnessBound::Lead(config.max_clock_skew),
+                config,
             ),
         );
         if config.journal_wire {
@@ -352,6 +445,7 @@ impl DegradationEnvelope {
                     config
                         .journal_heartbeat_bound
                         .map_or(FreshnessBound::SpoolReading, FreshnessBound::SpoolHeartbeat),
+                    config,
                 ),
             );
         }
@@ -374,7 +468,10 @@ impl DegradationEnvelope {
                 },
                 None => FreshnessBound::StatementReading,
             };
-            rows.insert(Capability::Custody, dependency(Capability::Custody, bound));
+            rows.insert(
+                Capability::Custody,
+                dependency(Capability::Custody, bound, config),
+            );
         }
         if let Some(policy) = config.venue_health {
             rows.insert(
@@ -382,7 +479,14 @@ impl DegradationEnvelope {
                 dependency(
                     Capability::VenueSession,
                     FreshnessBound::Quarantine(policy.quarantine_for),
+                    config,
                 ),
+            );
+        }
+        if config.drop_copy_reconciled {
+            rows.insert(
+                Capability::DropCopy,
+                dependency(Capability::DropCopy, FreshnessBound::Agreement, config),
             );
         }
         rows
@@ -556,23 +660,32 @@ impl DegradationEnvelope {
             // committed configuration builds one: the node states the spool
             // heartbeat and the custody period. Refused rather than admitted,
             // so a wiring that drifts back to a bare wire stops here.
-            let Some(duration) = row.bound.duration() else {
-                return Err(Error::invalid(format!(
-                    "the degradation row for {} states no freshness bound ({:?}); state the \
-                     duration the node judges it by (CellConfig::with_journal_heartbeat, \
-                     with_custody_statements or with_custody_watch) rather than leaving its age \
-                     undecided",
-                    capability.as_str(),
-                    row.bound
-                )));
-            };
-            if duration <= Duration::ZERO {
-                return Err(Error::invalid(format!(
-                    "the degradation row for {} has a freshness bound of {} ms, under which the \
-                     input is never fresh; state a positive bound",
-                    capability.as_str(),
-                    duration.as_millis()
-                )));
+            // The drop copy's bound is agreement, which is the judgement the
+            // cell makes and is stated; it has no age to check. Every other
+            // row without a duration is still refused.
+            let agreement =
+                *capability == Capability::DropCopy && row.bound == FreshnessBound::Agreement;
+            match row.bound.duration() {
+                Some(duration) if duration <= Duration::ZERO => {
+                    return Err(Error::invalid(format!(
+                        "the degradation row for {} has a freshness bound of {} ms, under which \
+                         the input is never fresh; state a positive bound",
+                        capability.as_str(),
+                        duration.as_millis()
+                    )));
+                }
+                Some(_) => {}
+                None if agreement => {}
+                None => {
+                    return Err(Error::invalid(format!(
+                        "the degradation row for {} states no freshness bound ({:?}); state the \
+                         duration the node judges it by (CellConfig::with_journal_heartbeat, \
+                         with_custody_statements or with_custody_watch) rather than leaving its \
+                         age undecided",
+                        capability.as_str(),
+                        row.bound
+                    )));
+                }
             }
             if let FreshnessBound::StatementPeriods {
                 stale_after,
@@ -683,7 +796,7 @@ fn cognitive(capability: Capability, freshness: Freshness) -> Decimal {
 }
 
 /// A dependency row, with both multipliers read from the contract's table.
-fn dependency(capability: Capability, bound: FreshnessBound) -> EnvelopeRow {
+fn dependency(capability: Capability, bound: FreshnessBound, config: &CellConfig) -> EnvelopeRow {
     let at = |freshness: Freshness| {
         let mut state = DegradationState::fully_available();
         state.observe(capability, freshness);
@@ -695,5 +808,6 @@ fn dependency(capability: Capability, bound: FreshnessBound) -> EnvelopeRow {
         unavailable: at(Freshness::Unavailable),
         pauses: declared_pauses(capability),
         pauses_every_pass: false,
+        actions: declared_actions(capability, config.feed_loss_playbook),
     }
 }

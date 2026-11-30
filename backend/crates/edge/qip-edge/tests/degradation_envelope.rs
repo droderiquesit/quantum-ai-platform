@@ -36,6 +36,7 @@ fn full_config() -> CellConfig {
         .with_journal_heartbeat(Duration::from_secs(2))
         .expect("a positive heartbeat bound")
         .with_venue_health(HealthPolicy::default())
+        .with_drop_copy_reconciliation()
 }
 
 /// A configuration reading every input a cell can: [`full_config`] plus the
@@ -91,14 +92,17 @@ fn contract_multipliers(capability: Capability) -> (Decimal, Decimal) {
 fn every_input_a_cell_reads_has_a_row_with_a_freshness_bound_and_a_multiplier() -> Result<()> {
     let config = every_input_config();
     let required = DegradationEnvelope::dependencies_of(&config);
+    // The drop copy is a cell's input and not one of the contract's sizing
+    // dependencies: its loss halts rather than narrows (round 9).
     let every: BTreeSet<Capability> = Capability::all()
         .into_iter()
         .chain(Capability::dependencies())
+        .chain([Capability::DropCopy])
         .collect();
     assert_eq!(
         every.len(),
-        12,
-        "premise: the contract names twelve capabilities"
+        13,
+        "premise: the contract names thirteen capabilities"
     );
     let expected: BTreeSet<Capability> = every
         .iter()
@@ -152,6 +156,7 @@ fn every_input_a_cell_reads_has_a_row_with_a_freshness_bound_and_a_multiplier() 
                 unavailable_after: Duration::from_secs(4 * 300),
             },
             Capability::VenueSession => FreshnessBound::Quarantine(quarantine),
+            Capability::DropCopy => FreshnessBound::Agreement,
             other => panic!("{} has a row and is never a cell's input", other.as_str()),
         };
         assert_eq!(row.bound, bound, "{}'s bound", capability.as_str());
@@ -291,6 +296,7 @@ fn ingestion_omitted_or_stated_as_an_age_is_refused_as_covered_per_book_by_the_s
             unavailable: Decimal::ONE,
             pauses: qip_edge::degradation::declared_pauses(Capability::Ingestion),
             pauses_every_pass: true,
+            actions: &[],
         },
     );
     let as_age = DegradationEnvelope::new(&required, rows)
@@ -318,6 +324,7 @@ fn a_row_for_an_input_the_cell_does_not_read_is_refused() {
             unavailable: dec!("0.5"),
             pauses: &[],
             pauses_every_pass: false,
+            actions: &[],
         },
     );
     let error = DegradationEnvelope::new(&required, rows).expect_err("a stray row was admitted");
@@ -344,6 +351,7 @@ fn a_row_whose_total_loss_narrows_less_than_its_partial_loss_is_refused() {
             unavailable: dec!("0.75"),
             pauses: qip_edge::degradation::declared_pauses(Capability::Clock),
             pauses_every_pass: false,
+            actions: &[],
         },
     );
     let error =
@@ -833,7 +841,8 @@ fn production(text: &str) -> String {
 /// `rows_for` derives and the dependencies `dependencies_of` derives come
 /// from the same `CellConfig`, and they cover the same inputs under every
 /// combination of the configuration that changes the set — the journal wire,
-/// custody (absent, handed in, or watched), and venue health. A derivation
+/// custody (absent, handed in, or watched), venue health, and drop-copy
+/// reconciliation. A derivation
 /// that forgets one input under one flag would build a cell that depends on
 /// an input with no envelope; this test is what makes the missing-row clause
 /// structural rather than a check nothing can reach. Premise: the
@@ -841,7 +850,8 @@ fn production(text: &str) -> String {
 /// are really varied.
 ///
 /// Mutation: drop the venue-session arm from `rows_for` (only it, not the
-/// dependency); the venue-health combinations fail here.
+/// dependency); the venue-health combinations fail here. The same for the
+/// drop-copy arm and the drop-copy combinations.
 #[test]
 fn the_rows_derived_from_a_configuration_cover_its_dependencies_under_every_combination_of_flags()
 -> Result<()> {
@@ -850,37 +860,42 @@ fn the_rows_derived_from_a_configuration_cover_its_dependencies_under_every_comb
     for journal in [false, true] {
         for custody in ["none", "statements", "watch"] {
             for health in [false, true] {
-                let mut config =
-                    CellConfig::new("london-1", "europe-west2").with_venue(VenueId::new("XLON"));
-                if journal {
-                    config = config.with_journal_heartbeat(Duration::from_secs(2))?;
+                for drop_copy in [false, true] {
+                    let mut config = CellConfig::new("london-1", "europe-west2")
+                        .with_venue(VenueId::new("XLON"));
+                    if journal {
+                        config = config.with_journal_heartbeat(Duration::from_secs(2))?;
+                    }
+                    config = match custody {
+                        "statements" => config.with_custody_statements(Duration::from_secs(300))?,
+                        "watch" => config.with_custody_watch(Duration::from_secs(300))?,
+                        _ => config,
+                    };
+                    if health {
+                        config = config.with_venue_health(HealthPolicy::default());
+                    }
+                    if drop_copy {
+                        config = config.with_drop_copy_reconciliation();
+                    }
+                    let required = DegradationEnvelope::dependencies_of(&config);
+                    let rows = DegradationEnvelope::rows_for(&config);
+                    assert_eq!(
+                        rows.keys().copied().collect::<BTreeSet<_>>(),
+                        required,
+                        "journal {journal}, custody {custody}, venue health {health}, drop copy \
+                     {drop_copy}: the rows and the dependencies disagree"
+                    );
+                    distinct.insert(required.into_iter().collect());
+                    combinations += 1;
                 }
-                config = match custody {
-                    "statements" => config.with_custody_statements(Duration::from_secs(300))?,
-                    "watch" => config.with_custody_watch(Duration::from_secs(300))?,
-                    _ => config,
-                };
-                if health {
-                    config = config.with_venue_health(HealthPolicy::default());
-                }
-                let required = DegradationEnvelope::dependencies_of(&config);
-                let rows = DegradationEnvelope::rows_for(&config);
-                assert_eq!(
-                    rows.keys().copied().collect::<BTreeSet<_>>(),
-                    required,
-                    "journal {journal}, custody {custody}, venue health {health}: the rows and \
-                     the dependencies disagree"
-                );
-                distinct.insert(required.into_iter().collect());
-                combinations += 1;
             }
         }
     }
-    assert_eq!(combinations, 12, "premise: every combination was built");
+    assert_eq!(combinations, 24, "premise: every combination was built");
     assert_eq!(
         distinct.len(),
-        8,
-        "premise: the flags produce eight distinct dependency sets (custody handed in and \
+        16,
+        "premise: the flags produce sixteen distinct dependency sets (custody handed in and \
          watched share one)"
     );
     Ok(())

@@ -130,6 +130,9 @@ pub fn cell_configuration(
         // The heartbeat bound the gauge judges the spool by, so the
         // envelope's ledger row states the same bound (R12-RES-8026).
         .with_journal_heartbeat(event_fabric::pressure::HEARTBEAT_BOUND)?
+        // The pass reconciles the drop copy every pass (`pass.rs`,
+        // `decide_act_reconcile`), so the envelope states its row.
+        .with_drop_copy_reconciliation()
         // R12-RISK-5044: a stated edge must clear fixed cost, sweep slippage
         // and this margin before an order exists. Armed here because an
         // unarmed gate is one nobody runs.

@@ -99,6 +99,14 @@ pub enum Capability {
     /// them: the share of its venues not quarantined for rejecting orders.
     /// A *dependency* row: see [`SESSION_STALE_MULTIPLIER`].
     VenueSession,
+    /// The venues' drop-copy channel, the independent account of what
+    /// filled, as a cell's reconciler compares it with the fills the cell
+    /// confirmed. A *dependency* of a cell whose composition root reconciles
+    /// it, but deliberately not one of [`Self::dependencies`]: its loss
+    /// sizes nothing. A disagreement halts the cell outright
+    /// (`qip_edge::dropcopy`), so no multiplier is stated, and a plane never
+    /// records a freshness for it.
+    DropCopy,
 }
 
 impl Capability {
@@ -116,6 +124,7 @@ impl Capability {
             Self::Fabric => "fabric",
             Self::Feed => "feed",
             Self::VenueSession => "venue_session",
+            Self::DropCopy => "drop_copy",
         }
     }
 
@@ -163,6 +172,7 @@ impl Capability {
                 | Self::Fabric
                 | Self::Feed
                 | Self::VenueSession
+                | Self::DropCopy
         )
     }
 
@@ -1039,6 +1049,10 @@ impl DegradationState {
             (Capability::Feed, Freshness::Unavailable) => FEED_UNAVAILABLE_MULTIPLIER,
             (Capability::VenueSession, Freshness::Stale) => SESSION_STALE_MULTIPLIER,
             (Capability::VenueSession, Freshness::Unavailable) => SESSION_UNAVAILABLE_MULTIPLIER,
+            // The drop copy halts on disagreement and never sizes; it is not
+            // one of `dependencies()`, so the compound never reaches it, and
+            // a caller asking for its single row is told one.
+            (Capability::DropCopy, _) => (1, 0),
             // A cognitive row is not a dependency; `dependencies()` never
             // yields one. Written out so a new variant must be placed.
             (

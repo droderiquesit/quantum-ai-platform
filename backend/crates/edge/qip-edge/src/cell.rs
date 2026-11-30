@@ -726,6 +726,12 @@ pub struct CellConfig {
     /// by [`Self::with_custody_statements`]; a cell without it records no
     /// custody row and sizes on none, as before.
     pub custody_statements: bool,
+    /// Whether the composition root reconciles this cell's confirmed fills
+    /// against the venues' drop copy on every pass ([`Cell::reconcile`]),
+    /// so a disagreement halts the cell. Armed only by
+    /// [`Self::with_drop_copy_reconciliation`]; the degradation envelope
+    /// states a drop-copy row only for a cell that has it (R12-RES-8026).
+    pub drop_copy_reconciled: bool,
     /// How often the venue states custody, when the cell holds the watch
     /// itself (ADR 0242, R12-RES-7099). Armed only by
     /// [`Self::with_custody_watch`], which also arms
@@ -856,6 +862,7 @@ impl CellConfig {
             journal_wire: false,
             journal_heartbeat_bound: None,
             custody_statements: false,
+            drop_copy_reconciled: false,
             custody_statement_period: None,
             custody_reading_period: None,
             build_identity: None,
@@ -1002,6 +1009,18 @@ impl CellConfig {
     #[must_use]
     pub fn with_journal_wire(mut self) -> Self {
         self.journal_wire = true;
+        self
+    }
+
+    /// State that the composition root reconciles this cell against the
+    /// venues' drop copy on every pass. `qip-edge-node`'s pass does
+    /// (`decide_act_reconcile` drains the drop copies and calls
+    /// [`Cell::reconcile`]), and its configuration arms this so the
+    /// degradation envelope carries the row that says what a disagreement
+    /// does: it halts the cell.
+    #[must_use]
+    pub fn with_drop_copy_reconciliation(mut self) -> Self {
+        self.drop_copy_reconciled = true;
         self
     }
 

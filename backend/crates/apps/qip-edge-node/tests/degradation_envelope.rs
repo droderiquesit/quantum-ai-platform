@@ -81,6 +81,8 @@ fn the_cell_a_node_assembles_carries_an_envelope_row_for_every_input_it_reads() 
         Capability::Ledger,
         Capability::Custody,
         Capability::VenueSession,
+        // The pass reconciles the drop copy every pass (round 9).
+        Capability::DropCopy,
     ]
     .into_iter()
     .collect();
