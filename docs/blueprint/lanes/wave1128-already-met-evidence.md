@@ -789,6 +789,53 @@ execution-node template, because no committed environment enables a node,
 will grade this NOT MET; the same reading applies to the cell half of
 R12-CAPITAL-1100 above.
 
+## R12-RES-8026 — seventh round, 2026-11-30 (the binary's gauge call is held)
+
+1. **Nothing held `main.rs::run`'s call to `qip_edge_node::spool_gauge`.**
+   Reverting it to `PressureGauge::new(thresholds, clock, from_secs(5))`
+   passed every suite while the ledger row stated 2 s. New node test
+   `qip-edge-node/tests/degradation_envelope.rs::the_binary_builds_its_spool_gauge_through_the_function_the_bound_is_read_from`,
+   beside the ledger-bound test it completes, makes two checks:
+   - `main.rs` calls `qip_edge_node::spool_gauge(` in code, using the same
+     whole-token, non-comment `in_code` check as the `cell_configuration`
+     source checks.
+   - No code line of `main.rs` names `PressureGauge` at all, whether as a
+     constructor, an import or an alias. Comments are ignored in both
+     checks.
+2. **Open owner question (no code changed):** the ingestion row's pause
+   holds on every pass because `Cell::narrowing` never observes
+   `Capability::Ingestion`. Observing it would lift a pause in force today,
+   which eases a control, so whether to wire that observation is for the
+   owner to decide. The orchestrator records the truthful declaration of
+   the pause as meeting this row.
+
+Mutations on `main.rs` (each restored, `cmp` success, then confirmed
+identical to `HEAD`):
+
+| # | Change (each compiles) | Result |
+|---|---|---|
+| R1 | call reverted to `PressureGauge::new(thresholds, .., Duration::from_secs(5))` | **fired** `degradation_envelope.rs:230:5` |
+| R2 | `PressureGauge` aliased as `Pg` in a block, `Pg::new(.., from_secs(5))`, old call text left in a trailing comment | **fired** `:230:5` |
+| R3 | `spool_gauge` still called, but its result is discarded and a direct 5 s gauge is used instead | **fired** `:243:5` (the type check) |
+
+A note on procedure. The first attempt at R2 and R3 passed a relative path
+to the mutation helper, which changes directory before it restores, so the
+R1 restore failed. `main.rs` had no uncommitted change before that
+mutation, so it was rewritten from `HEAD`'s blob and `git diff --quiet`
+confirmed it identical. All three were then re-run with an absolute path,
+and each restored with `cmp` success.
+
+```
+cargo +1.94.1 test -p qip-edge-node --no-fail-fast --test degradation_envelope
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+cargo +1.94.1 test -p qip-edge-node --no-fail-fast   (whole crate)
+59 result lines, 381 passed, 0 failed, exit 0
+```
+
+`cargo fmt --all --check` was clean, and `cargo clippy -p qip-edge-node -p
+qip-acceptance --all-targets -- -D warnings` finished with no warnings.
+qip-acceptance whole-crate run: in progress at this commit; its result is recorded in the next commit.
+
 ## R12-RES-8026 — sixth round, 2026-11-29 (pauses; the gauge's bound; tests that can fail)
 
 1. **Each row declares what its input pauses.** `qip_edge::degradation::Pause`

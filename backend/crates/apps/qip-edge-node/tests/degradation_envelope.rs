@@ -187,3 +187,61 @@ fn the_ledger_rows_duration_is_the_bound_the_nodes_spool_gauge_halts_on() {
         gauge.bound()
     );
 }
+
+/// Whether `needle` occurs in code rather than in a comment: on a line whose
+/// part before any `//` holds it, neither preceded nor followed by a
+/// character that would make it part of a longer name or path. The same
+/// check `net_edge_armed.rs` makes of the cell's configuration call.
+fn in_code(source: &str, needle: &str) -> bool {
+    let continues = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == ':';
+    source.lines().any(|line| {
+        let code = line.split("//").next().unwrap_or("");
+        code.match_indices(needle).any(|(at, _)| {
+            let before = code[..at].chars().next_back().is_none_or(|c| !continues(c));
+            let after = code[at + needle.len()..]
+                .chars()
+                .next()
+                .is_none_or(|c| !continues(c) || needle.ends_with('('));
+            before && after
+        })
+    })
+}
+
+/// R12-RES-8026: the binary builds its spool gauge through
+/// `qip_edge_node::spool_gauge`, the function the test above reads the bound
+/// from, and names `PressureGauge` nowhere in code. Without this the test
+/// above held only the library: reverting `main.rs::run` to
+/// `PressureGauge::new(thresholds, clock, Duration::from_secs(5))` passed
+/// every suite while the ledger row stated 2 s and the deployed gauge halted
+/// at 5 s. The second half is not a substring check on the call: any code
+/// mention of the type — a direct constructor, an import, an alias — fails,
+/// because the only gauge the binary may hold is the one `spool_gauge`
+/// returns. Comments are ignored in both halves, so a comment quoting the
+/// call satisfies neither.
+///
+/// Mutation: revert the call to `PressureGauge::new(.., from_secs(5))`, or
+/// alias the type and leave the old call in a comment; this fails.
+#[test]
+fn the_binary_builds_its_spool_gauge_through_the_function_the_bound_is_read_from() {
+    let main = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/main.rs"),
+    )
+    .expect("main.rs");
+    assert!(
+        in_code(&main, "qip_edge_node::spool_gauge("),
+        "main.rs no longer builds its gauge through qip_edge_node::spool_gauge"
+    );
+    let direct: Vec<&str> = main
+        .lines()
+        .filter(|line| {
+            line.split("//")
+                .next()
+                .unwrap_or("")
+                .contains("PressureGauge")
+        })
+        .collect();
+    assert!(
+        direct.is_empty(),
+        "main.rs names PressureGauge in code, so its gauge's bound is not the ledger row's: {direct:?}"
+    );
+}
