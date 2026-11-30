@@ -1599,7 +1599,7 @@
    "id": "R12-DATA-1153",
    "class": "EXTERNAL",
    "reason": "2026-10-31 ruling STAY_PARTIAL_EXTERNAL. No vendor exists for satellite, IoT, shipping, customs, social, product or chain data. The connectors/geospatial_satellite.rs, public_iot.rs, shipping_ais.rs, port_congestion.rs and commodity_flow.rs modules are placeholder stubs and are not in the connector_feed dispatch.",
-   "waits_on": "For each uncovered scope class (satellite/geospatial, IoT, shipping, customs, social, product, blockchain): a vendor, and a licence reading producing an ADR 0157 record or a quoted refusal. Paid classes also need a contract and a credential. Ruling: owner-decisions-2026-10-31.md R12-DATA-1153 STAY_PARTIAL_EXTERNAL."
+   "waits_on": "For each uncovered scope class (satellite/geospatial, IoT, shipping, customs, social, product, blockchain): a vendor, and a licence reading producing an ADR 0157 record or a quoted refusal. Paid classes also need a contract and a credential; the ruling is R12-DATA-1153 STAY_PARTIAL_EXTERNAL in owner-decisions-2026-10-31.md."
   },
   {
    "id": "R12-DATA-2001",
