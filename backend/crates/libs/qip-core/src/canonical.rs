@@ -20,27 +20,50 @@
 
 /// Serialise a JSON value with object keys sorted at every depth and array
 /// order kept, so two logically identical values give identical bytes.
+///
+/// Written into one buffer. Until 2026-11-30 every object and array built
+/// its own `String` from its children's and returned it to be copied again
+/// by its parent, so a value was copied once per level of nesting. Every
+/// journaled record passes through here to be hashed, and on the committed
+/// fast brain that copying was a fifth of each cycle. The bytes are
+/// unchanged: keys and scalars are still written by the same `Display`
+/// calls as before, and `qip-core/tests/canonical.rs` compares this with the
+/// nested form it replaced.
 pub fn canonical_json(value: &serde_json::Value) -> String {
+    let mut out = String::new();
+    write_canonical(value, &mut out);
+    out
+}
+
+fn write_canonical(value: &serde_json::Value, out: &mut String) {
     match value {
         serde_json::Value::Object(map) => {
             let mut keys: Vec<&String> = map.keys().collect();
             keys.sort();
-            let parts: Vec<String> = keys
-                .iter()
-                .map(|k| {
-                    format!(
-                        "{}:{}",
-                        serde_json::Value::String((*k).clone()),
-                        canonical_json(&map[*k])
-                    )
-                })
-                .collect();
-            format!("{{{}}}", parts.join(","))
+            out.push('{');
+            for (index, key) in keys.iter().enumerate() {
+                if index > 0 {
+                    out.push(',');
+                }
+                // `Value::String`'s `Display` is the escaping every stored
+                // digest was taken over; writing the key any other way would
+                // be a second definition of the identity.
+                out.push_str(&serde_json::Value::String((*key).clone()).to_string());
+                out.push(':');
+                write_canonical(&map[*key], out);
+            }
+            out.push('}');
         }
         serde_json::Value::Array(items) => {
-            let parts: Vec<String> = items.iter().map(canonical_json).collect();
-            format!("[{}]", parts.join(","))
+            out.push('[');
+            for (index, item) in items.iter().enumerate() {
+                if index > 0 {
+                    out.push(',');
+                }
+                write_canonical(item, out);
+            }
+            out.push(']');
         }
-        other => other.to_string(),
+        other => out.push_str(&other.to_string()),
     }
 }
