@@ -1,0 +1,801 @@
+diff --git a/.github/workflows/deploy.yml b/.github/workflows/deploy.yml
+index 4fa8efc..434b10b 100644
+--- a/.github/workflows/deploy.yml
++++ b/.github/workflows/deploy.yml
+@@ -566,8 +566,10 @@ jobs:
+       #   provider    modules/cicd names the pool qip-github-<env>
+       #   deploy SA   modules/cicd names the account qip-ci-<env>
+       #   attestor    modules/binaryauthorization names it qip-<env>-build
+-      #   key version the attestor key is version 1 of qip-<env>-attestor in
+-      #               the key ring qip-<env>
++      #   key version the attestor key is version 1 of qip-<env>-attestor-hsm
++      #               in the key ring qip-<env> (R12-SEC-10053: the signing
++      #               key is HSM; dev's older SOFTWARE qip-<env>-attestor
++      #               still verifies on the attestor and signs nothing)
+       - name: derive the identity from the tfvars
+         id: identity
+         run: |
+@@ -716,7 +718,7 @@ jobs:
+             echo "provider=projects/$number/locations/global/workloadIdentityPools/qip-github-${TARGET_ENVIRONMENT}/providers/github"
+             echo "account=qip-ci-${TARGET_ENVIRONMENT}@$project.iam.gserviceaccount.com"
+             echo "attestor=${ring}-build"
+-            echo "key_version=projects/$project/locations/$region/keyRings/$ring/cryptoKeys/${ring}-attestor/cryptoKeyVersions/1"
++            echo "key_version=projects/$project/locations/$region/keyRings/$ring/cryptoKeys/${ring}-attestor-hsm/cryptoKeyVersions/1"
+             echo "registry_host=${build_region}-docker.pkg.dev"
+             echo "registry=${build_region}-docker.pkg.dev/${build_project}/qip-${BUILD_ENVIRONMENT}"
+             echo "secondary_registry=${secondary_registry}"
+diff --git a/.github/workflows/vendor.yml b/.github/workflows/vendor.yml
+index 9505e45..b11f89b 100644
+--- a/.github/workflows/vendor.yml
++++ b/.github/workflows/vendor.yml
+@@ -181,7 +181,7 @@ jobs:
+             echo "provider=projects/$number/locations/global/workloadIdentityPools/qip-github-${TARGET_ENVIRONMENT}/providers/github"
+             echo "account=qip-ci-${TARGET_ENVIRONMENT}@$project.iam.gserviceaccount.com"
+             echo "attestor=${ring}-build"
+-            echo "key_version=projects/$project/locations/$region/keyRings/$ring/cryptoKeys/${ring}-attestor/cryptoKeyVersions/1"
++            echo "key_version=projects/$project/locations/$region/keyRings/$ring/cryptoKeys/${ring}-attestor-hsm/cryptoKeyVersions/1"
+           } >> "$GITHUB_OUTPUT"
+ 
+       - name: authenticate without a key
+diff --git a/backend/crates/tests/qip-acceptance/tests/infrastructure.rs b/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
+index 2a87429..0bc2854 100644
+--- a/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
++++ b/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
+@@ -14321,7 +14321,14 @@ fn no_principal_holds_a_grant_on_keys_of_two_classes() {
+                     kind != "google_kms_crypto_key_iam_policy",
+                     "{at} replaces a key's whole policy, which this check cannot class"
+                 );
+-                let class = if key.starts_with("google_kms_crypto_key.attestor.") {
++                // Three addresses since R12-SEC-10053: dev's retained SOFTWARE
++                // key (`attestor[0]`, counted), the HSM key beside it, and the
++                // uncounted form the module held before the split. Each is
++                // the same deployment-signing class with the same one grantee.
++                let class = if key.starts_with("google_kms_crypto_key.attestor.")
++                    || key.starts_with("google_kms_crypto_key.attestor[0].")
++                    || key.starts_with("google_kms_crypto_key.attestor_hsm.")
++                {
+                     assert_eq!(
+                         principal, "\"serviceAccount:${var.ci_service_account}\"",
+                         "{at}: the deployment-signing key grants someone other than CI"
+diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
+index 997de95..62d250d 100644
+--- a/infrastructure/environments/dev/terraform.tfvars
++++ b/infrastructure/environments/dev/terraform.tfvars
+@@ -69,6 +69,14 @@ project_number = 101249892564
+ environment      = "dev"
+ region           = "us-east4"
+ autonomy_ceiling = "paper_trading"
++
++# Encryption keys stay at the SOFTWARE level this environment's keys were
++# applied at: `version_template` is immutable, so any other value plans a
++# replacement that `prevent_destroy` refuses (R12-SEC-10053, owner ruling of
++# 2026-10-31). The attestor's signing key is HSM regardless; that variable
++# admits nothing else.
++cmek_protection_level = "SOFTWARE"
++
+ # Placeholder the owner fills in: a team label, never a personal identifier.
+ owner = "platform"
+ 
+diff --git a/infrastructure/environments/test/terraform.tfvars b/infrastructure/environments/test/terraform.tfvars
+index 56f2b49..ed02542 100644
+--- a/infrastructure/environments/test/terraform.tfvars
++++ b/infrastructure/environments/test/terraform.tfvars
+@@ -17,6 +17,13 @@ project_number = 0
+ environment      = "test"
+ region           = "europe-west2"
+ autonomy_ceiling = "paper_trading"
++
++# Encryption keys at SOFTWARE, which the owner's ruling on R12-SEC-10053
++# (2026-10-31) admits in dev and test only; stage and prod take HSM. Set now,
++# before this environment is first applied, because `version_template` is
++# immutable afterwards. The attestor's signing key is HSM regardless.
++cmek_protection_level = "SOFTWARE"
++
+ # Placeholder the owner fills in: a team label, never a personal identifier.
+ owner = "platform"
+ 
+diff --git a/infrastructure/terraform/artefact-signing.tf b/infrastructure/terraform/artefact-signing.tf
+index 3484c95..2f20558 100644
+--- a/infrastructure/terraform/artefact-signing.tf
++++ b/infrastructure/terraform/artefact-signing.tf
+@@ -31,8 +31,8 @@ variable "artefact_signing" {
+ 
+       * `protection_level` — HSM, and nothing else: ADR 0110 decision 1 and
+         its "What would make this wrong" both name a signing key at any other
+-        level. Deliberately not `kms_protection_level`, the root's SOFTWARE
+-        default for encryption keys.
++        level. Deliberately not `cmek_protection_level`, the root's level
++        for encryption keys, which admits SOFTWARE in dev and test.
+       * `bundle_not_after` — the RFC 3339 instant after which the rendered
+         bundle verifies nothing. A review horizon a person chooses; no default.
+       * `key_versions` — per class, the key version the signers use and the
+diff --git a/infrastructure/terraform/audit-logs.tf b/infrastructure/terraform/audit-logs.tf
+index ee582f0..3b0681f 100644
+--- a/infrastructure/terraform/audit-logs.tf
++++ b/infrastructure/terraform/audit-logs.tf
+@@ -69,7 +69,7 @@ resource "google_kms_crypto_key" "asset_feed" {
+ 
+   version_template {
+     algorithm        = "GOOGLE_SYMMETRIC_ENCRYPTION"
+-    protection_level = var.kms_protection_level
++    protection_level = var.cmek_protection_level
+   }
+ }
+ 
+diff --git a/infrastructure/terraform/build-pool.tf b/infrastructure/terraform/build-pool.tf
+index fb69e08..e490840 100644
+--- a/infrastructure/terraform/build-pool.tf
++++ b/infrastructure/terraform/build-pool.tf
+@@ -49,7 +49,7 @@ module "build_pool" {
+   # The staging bucket's key (SEC-046), in the environment ring every other
+   # store's key lives in.
+   key_ring_id          = module.secrets.key_ring_id
+-  kms_protection_level = var.kms_protection_level
++  kms_protection_level = var.cmek_protection_level
+ }
+ 
+ output "build_pool" {
+diff --git a/infrastructure/terraform/main.tf b/infrastructure/terraform/main.tf
+index 16c2aef..2ac4e99 100644
+--- a/infrastructure/terraform/main.tf
++++ b/infrastructure/terraform/main.tf
+@@ -246,7 +246,7 @@ module "secrets" {
+ 
+   # One protection level for every key in the configuration; this module owns
+   # the ring the other three keys hang off.
+-  kms_protection_level = var.kms_protection_level
++  kms_protection_level = var.cmek_protection_level
+ 
+   # Which secrets exist. Their values are never in Terraform: the resource is
+   # created empty and the value is written out of band, so a state file that
+@@ -632,7 +632,7 @@ module "registry" {
+   # The ring every keyed store's key lives in; the two GENERIC repositories
+   # are encrypted with a key the module creates there (SEC-046).
+   key_ring_id          = module.secrets.key_ring_id
+-  kms_protection_level = var.kms_protection_level
++  kms_protection_level = var.cmek_protection_level
+ 
+   # The workloads are listed so a component can read the
+   # digest of the image it is running, which is what makes a provenance claim
+@@ -659,7 +659,7 @@ module "evidence" {
+   key_ring_id = module.secrets.key_ring_id
+ 
+   # One protection level for every key in the configuration.
+-  kms_protection_level = var.kms_protection_level
++  kms_protection_level = var.cmek_protection_level
+ 
+   # The deep brain produces the evidence for a decision; the API serves it to
+   # whoever is asking. Deliberately two identities: the component that writes
+@@ -907,9 +907,11 @@ module "binary_authorization" {
+   # evidence and data keys, rather than in a second ring nobody rotates.
+   key_ring_id = module.secrets.key_ring_id
+ 
+-  # One protection level for every key in the configuration. This is the
+-  # asymmetric key ADR 0069's reversal condition for Cloud HSM names.
+-  kms_protection_level = var.kms_protection_level
++  # The asymmetric key ADR 0069's reversal condition for Cloud HSM names, so
++  # it takes the signing level, which is HSM everywhere (R12-SEC-10053). The
++  # SOFTWARE key dev already holds is kept beside the HSM key, and only there.
++  signing_key_protection_level = var.signing_key_protection_level
++  retain_software_attestor     = var.environment == "dev"
+ 
+   # The pipeline signs. That is the honest shape of this control and its main
+   # limitation: whoever can run a step in that pipeline can sign an image.
+@@ -968,7 +970,7 @@ module "backup" {
+   key_ring_id = module.secrets.key_ring_id
+ 
+   # One protection level for every key in the configuration.
+-  kms_protection_level = var.kms_protection_level
++  kms_protection_level = var.cmek_protection_level
+ 
+   snapshot_start_time  = var.snapshot_start_time
+   snapshot_retain_days = var.snapshot_retain_days
+diff --git a/infrastructure/terraform/modules/binaryauthorization/main.tf b/infrastructure/terraform/modules/binaryauthorization/main.tf
+index 6e44c35..436d7a7 100644
+--- a/infrastructure/terraform/modules/binaryauthorization/main.tf
++++ b/infrastructure/terraform/modules/binaryauthorization/main.tf
+@@ -45,20 +45,52 @@ locals {
+   prefix = "qip-${var.environment}"
+ }
+ 
+-# The signing key.
++# The signing keys.
+ #
+ # Asymmetric, so the half that verifies can be published in the attestor and
+ # the half that signs never leaves Cloud KMS. The pipeline signs by *calling*
+ # KMS, which is why there is no signing key on a runner, in a repository
+ # secret, or in this state file.
++#
++# Two keys, and the second exists because the first cannot be changed
++# (R12-SEC-10053; D12 and ADR 0110 Amendment 1: every signing key is HSM in
++# every environment). `version_template` is immutable on a crypto key, so
++# moving `attestor` from SOFTWARE to HSM is a replacement, `prevent_destroy`
++# refuses it, and dev's apply stops there. So the HSM key is a new key beside
++# the old one, the old one is pinned to the SOFTWARE level it was applied at,
++# and the old one exists only where it already exists: dev. Everywhere else
++# `retain_software_attestor` is false and the HSM key is the only attestor
++# key, so no environment's first apply creates a SOFTWARE signing key.
++#
++# The old key keeps verifying until every running image is re-attested with
++# the HSM key. Then its version is disabled by a person, never destroyed:
++# destroying it makes every attestation it ever made unverifiable at once.
++#
++# The same algorithm as the old key, deliberately. Every value
++# `signing_algorithm` admits is one Cloud HSM supports, and changing the
++# algorithm in the same step as the protection level would be two changes to
++# review as one.
++
++# Before this split the key had no count. Without this block, adding one would
++# plan the dev key's destroy at `attestor` and a create at `attestor[0]`, which
++# `prevent_destroy` refuses: the exact wedge the split exists to avoid.
++moved {
++  from = google_kms_crypto_key.attestor
++  to   = google_kms_crypto_key.attestor[0]
++}
++
+ resource "google_kms_crypto_key" "attestor" {
++  count = var.retain_software_attestor ? 1 : 0
++
+   name     = "${local.prefix}-attestor"
+   key_ring = var.key_ring_id
+   purpose  = "ASYMMETRIC_SIGN"
+ 
+   version_template {
+-    algorithm        = var.signing_algorithm
+-    protection_level = var.kms_protection_level
++    algorithm = var.signing_algorithm
++    # A literal, not a variable: this is the level dev's key was applied at,
++    # and any other value plans its replacement.
++    protection_level = "SOFTWARE"
+   }
+ 
+   # No `rotation_period`, and its absence is a fact about Cloud KMS rather than
+@@ -80,13 +112,47 @@ resource "google_kms_crypto_key" "attestor" {
+   labels = var.labels
+ }
+ 
++resource "google_kms_crypto_key" "attestor_hsm" {
++  name     = "${local.prefix}-attestor-hsm"
++  key_ring = var.key_ring_id
++  purpose  = "ASYMMETRIC_SIGN"
++
++  version_template {
++    algorithm        = var.signing_algorithm
++    protection_level = var.signing_key_protection_level
++  }
++
++  # No `rotation_period` and `prevent_destroy`, for the reasons the old key
++  # above gives; they hold for this one unchanged.
++  lifecycle {
++    prevent_destroy = true
++  }
++
++  labels = var.labels
++}
++
+ # The public half, read back from KMS.
+ #
+ # Read rather than configured, because the two must be the same key. An
+ # attestor holding a public key that was pasted in is an attestor that verifies
+ # signatures from whatever made that key, which is not necessarily this one.
+ data "google_kms_crypto_key_version" "attestor" {
+-  crypto_key = google_kms_crypto_key.attestor.id
++  count      = var.retain_software_attestor ? 1 : 0
++  crypto_key = google_kms_crypto_key.attestor[0].id
++}
++
++data "google_kms_crypto_key_version" "attestor_hsm" {
++  crypto_key = google_kms_crypto_key.attestor_hsm.id
++}
++
++locals {
++  # The HSM key first: it is the one the pipeline signs with. The SOFTWARE
++  # key follows only where it is retained, so the attestor verifies both
++  # during dev's overlap and only the HSM key everywhere else.
++  attestor_key_versions = concat(
++    [data.google_kms_crypto_key_version.attestor_hsm],
++    data.google_kms_crypto_key_version.attestor,
++  )
+ }
+ 
+ # Where an attestation is recorded. One note, referenced by the attestor; an
+@@ -111,15 +177,18 @@ resource "google_binary_authorization_attestor" "build" {
+   attestation_authority_note {
+     note_reference = google_container_analysis_note.attestation.name
+ 
+-    public_keys {
+-      # Keyed by the KMS version's own resource name, so an attestation carries
+-      # which version signed it and a rotation is visible in the policy rather
+-      # than only in the key.
+-      id = data.google_kms_crypto_key_version.attestor.id
++    # Keyed by the KMS version's own resource name, so an attestation carries
++    # which version signed it and a rotation is visible in the policy rather
++    # than only in the key.
++    dynamic "public_keys" {
++      for_each = local.attestor_key_versions
++      content {
++        id = public_keys.value.id
+ 
+-      pkix_public_key {
+-        public_key_pem      = data.google_kms_crypto_key_version.attestor.public_key[0].pem
+-        signature_algorithm = data.google_kms_crypto_key_version.attestor.public_key[0].algorithm
++        pkix_public_key {
++          public_key_pem      = public_keys.value.public_key[0].pem
++          signature_algorithm = public_keys.value.public_key[0].algorithm
++        }
+       }
+     }
+   }
+@@ -135,8 +204,24 @@ resource "google_binary_authorization_attestor" "build" {
+ # Sign with the key, and read its public half. Not `roles/cloudkms.admin`,
+ # which could destroy the key, and not a grant on the key ring, which would
+ # reach the etcd and secrets keys the same ring holds.
++#
++# One grant per key. The old key's grant is kept, not widened, while dev's
++# overlap lasts, so a revert of the workflows' signer needs no apply; it goes
++# with the old key's version when a person disables it.
++moved {
++  from = google_kms_crypto_key_iam_member.ci_signs
++  to   = google_kms_crypto_key_iam_member.ci_signs[0]
++}
++
+ resource "google_kms_crypto_key_iam_member" "ci_signs" {
+-  crypto_key_id = google_kms_crypto_key.attestor.id
++  count         = var.retain_software_attestor ? 1 : 0
++  crypto_key_id = google_kms_crypto_key.attestor[0].id
++  role          = "roles/cloudkms.signerVerifier"
++  member        = "serviceAccount:${var.ci_service_account}"
++}
++
++resource "google_kms_crypto_key_iam_member" "ci_signs_hsm" {
++  crypto_key_id = google_kms_crypto_key.attestor_hsm.id
+   role          = "roles/cloudkms.signerVerifier"
+   member        = "serviceAccount:${var.ci_service_account}"
+ }
+diff --git a/infrastructure/terraform/modules/binaryauthorization/outputs.tf b/infrastructure/terraform/modules/binaryauthorization/outputs.tf
+index a755aa2..b6ae661 100644
+--- a/infrastructure/terraform/modules/binaryauthorization/outputs.tf
++++ b/infrastructure/terraform/modules/binaryauthorization/outputs.tf
+@@ -25,7 +25,25 @@ output "attestor_key_version" {
+     should not be reconstructing a key ring name it would then be a second
+     place to get wrong.
+   EOT
+-  value       = data.google_kms_crypto_key_version.attestor.id
++  value       = data.google_kms_crypto_key_version.attestor_hsm.id
++}
++
++output "software_attestor_key_version" {
++  description = "The retained SOFTWARE key version the attestor still verifies during dev's overlap, or null where none is retained. Nothing signs with it once the workflows name the HSM key."
++  value       = var.retain_software_attestor ? data.google_kms_crypto_key_version.attestor[0].id : null
++}
++
++output "planned_signing_key_levels" {
++  description = "The protection level of every attestor signing key this module plans, the HSM key first. Read off the planned keys, so a SOFTWARE key planned where none should exist shows here whatever the variables say."
++  value = concat(
++    [google_kms_crypto_key.attestor_hsm.version_template[0].protection_level],
++    [for key in google_kms_crypto_key.attestor : key.version_template[0].protection_level],
++  )
++}
++
++output "signing_key_protection_level" {
++  description = "The protection level the signing key is planned with, read off the key rather than the variable so a variable that stopped reaching the key reads as wrong."
++  value       = google_kms_crypto_key.attestor_hsm.version_template[0].protection_level
+ }
+ 
+ output "attestation_note" {
+@@ -35,7 +53,7 @@ output "attestation_note" {
+ 
+ output "signing_key_id" {
+   description = "The attestor's signing key, for an operator granting a second signer."
+-  value       = google_kms_crypto_key.attestor.id
++  value       = google_kms_crypto_key.attestor_hsm.id
+ }
+ 
+ # The gap, as data — the same idea as `enabled_without_an_adapter` in
+diff --git a/infrastructure/terraform/modules/binaryauthorization/variables.tf b/infrastructure/terraform/modules/binaryauthorization/variables.tf
+index b548fd5..49edd70 100644
+--- a/infrastructure/terraform/modules/binaryauthorization/variables.tf
++++ b/infrastructure/terraform/modules/binaryauthorization/variables.tf
+@@ -86,16 +86,14 @@ variable "exempt_image_patterns" {
+   }
+ }
+ 
+-variable "kms_protection_level" {
+-  description = "Protection level for the attestor's signing key. Set from the root's single value so the platform cannot be HSM for one key and software for another."
++variable "signing_key_protection_level" {
++  description = "Protection level for the attestor's signing key. HSM and nothing else (D12, ADR 0110 Amendment 1): a deployment-signing key outside an HSM is refused in every environment."
+   type        = string
+-  default     = "SOFTWARE"
++  default     = "HSM"
+ 
+   validation {
+     # Defended here as well as at the root, because this module is callable on
+     # its own and an input nobody checks is a gap wherever it is reached from.
+-    # EXTERNAL and EXTERNAL_VPC need an EKM connection this configuration does
+-    # not declare; the root variable of the same name carries the argument.
+     #
+     # Every algorithm `signing_algorithm` admits is one Cloud HSM supports, so
+     # there is deliberately no second validation pairing the two. A check that
+@@ -103,7 +101,24 @@ variable "kms_protection_level" {
+     # calls a control that reads as protection and is not; if the algorithm
+     # list ever grows an entry HSM lacks, that is when the pairing earns its
+     # place.
+-    condition     = contains(["SOFTWARE", "HSM"], var.kms_protection_level)
+-    error_message = "kms_protection_level must be exactly \"SOFTWARE\" or \"HSM\"."
++    condition     = var.signing_key_protection_level == "HSM"
++    error_message = "signing_key_protection_level must be exactly \"HSM\": every signing key is HSM in every environment (D12, ADR 0110 Amendment 1). SOFTWARE, EXTERNAL and EXTERNAL_VPC are refused."
++  }
++}
++
++variable "retain_software_attestor" {
++  description = <<-EOT
++    Whether the SOFTWARE attestor key applied before R12-SEC-10053 is kept
++    beside the HSM key, and listed on the attestor, while images it signed
++    still run. True only in dev, the one environment where that key exists:
++    anywhere else it would create a new SOFTWARE signing key, which D12
++    refuses.
++  EOT
++  type        = bool
++  default     = false
++
++  validation {
++    condition     = !var.retain_software_attestor || var.environment == "dev"
++    error_message = "retain_software_attestor is true only in dev, where the SOFTWARE attestor key was applied before the HSM split. Elsewhere it would create a SOFTWARE signing key, which D12 refuses."
+   }
+ }
+diff --git a/infrastructure/terraform/outputs.tf b/infrastructure/terraform/outputs.tf
+index b0fa4dd..953ade7 100644
+--- a/infrastructure/terraform/outputs.tf
++++ b/infrastructure/terraform/outputs.tf
+@@ -390,16 +390,15 @@ output "public_edge" {
+   }
+ }
+ 
+-output "kms_protection_level" {
++output "cmek_protection_level" {
+   description = <<-EOT
+-    The protection level this environment's KMS keys are planned with —
+-    `SOFTWARE`, or `HSM` where Cloud HSM has been chosen.
++    The protection level this environment's encryption (CMEK) keys are
++    planned with — `SOFTWARE` in dev and test, `HSM` elsewhere.
+ 
+     Taken from the key the secrets module plans rather than from the variable,
+     so an operator reading it is reading what the configuration would build and
+-    not what it was asked for. One value covers all four keys by construction:
+-    the root passes `var.kms_protection_level` to every module that owns one,
+-    and a mixed posture has no way to be expressed.
++    not what it was asked for. The root passes `var.cmek_protection_level` to
++    every module that owns an encryption key.
+ 
+     This does not say what an applied environment holds. `version_template` is
+     immutable on a crypto key, so an environment applied at `SOFTWARE` stays
+@@ -411,6 +410,11 @@ output "kms_protection_level" {
+   value = module.secrets.key_protection_level
+ }
+ 
++output "signing_key_protection_level" {
++  description = "The protection level the attestor's signing key is planned with, read off the key. HSM in every environment (R12-SEC-10053); dev also retains its SOFTWARE key for verification only, which binary_authorization's software_attestor_key_version names."
++  value       = module.binary_authorization.signing_key_protection_level
++}
++
+ output "deploy_attribute_condition" {
+   description = <<-EOT
+     The condition deciding which GitHub repository may federate into this
+diff --git a/infrastructure/terraform/tests/kms-protection.tftest.hcl b/infrastructure/terraform/tests/kms-protection.tftest.hcl
+index 0c37aaf..03de829 100644
+--- a/infrastructure/terraform/tests/kms-protection.tftest.hcl
++++ b/infrastructure/terraform/tests/kms-protection.tftest.hcl
+@@ -14,13 +14,21 @@
+ # here as well as refusing ones, and the admitting ones assert on an output
+ # read off the planned key rather than on the variable.
+ #
+-# That distinction is the point of the two admitting runs. An assertion like
+-# `var.kms_protection_level == "HSM"` agrees with itself whatever the key was
+-# built with. `output.kms_protection_level` comes from
+-# `google_kms_crypto_key.secrets.version_template[0].protection_level`, so it
+-# is false the moment the variable stops reaching the resource — which is the
++# That distinction is the point of the admitting runs. An assertion like
++# `var.cmek_protection_level == "HSM"` agrees with itself whatever the key was
++# built with. `output.cmek_protection_level` comes from
++# `google_kms_crypto_key.secrets.version_template[0].protection_level`, and
++# `output.signing_key_protection_level` from the attestor's HSM key, so each is
++# false the moment its variable stops reaching the resource — which is the
+ # failure a reviewer cannot see by reading, since a hardcoded `"SOFTWARE"` and
+-# a threaded `var.kms_protection_level` look equally correct in a diff.
++# a threaded variable look equally correct in a diff.
++#
++# Since R12-SEC-10053 (owner ruling of 2026-10-31) there are two levels, not
++# one: `signing_key_protection_level`, HSM and nothing else in every
++# environment, and `cmek_protection_level`, HSM by default and SOFTWARE only in
++# dev and test. The runs below prove each refusal fires and each admission
++# plans, and that no SOFTWARE signing key is planned outside dev — read off the
++# planned resources, not the variable.
+ #
+ # What this file does not prove, stated because a mocked plan invites being
+ # read as more than it is:
+@@ -62,7 +70,7 @@ variables {
+ 
+ # --- the admitting half ------------------------------------------------------
+ 
+-run "the_default_software_level_plans_to_the_end_and_reaches_the_key" {
++run "dev_plans_software_cmek_and_an_hsm_signing_key_beside_its_retained_software_one" {
+   command = plan
+ 
+   override_module {
+@@ -91,16 +99,30 @@ run "the_default_software_level_plans_to_the_end_and_reaches_the_key" {
+     }
+   }
+ 
+-  # Not set at all, so this is the default arriving at the key. The default is
+-  # the level every environment holds today, and a harness that only ever
+-  # named the value explicitly would not notice the default being changed.
++  # Dev as its tfvars set it: SOFTWARE CMEK, and the signing level left at its
++  # default, which is the only value it admits.
++  variables {
++    cmek_protection_level = "SOFTWARE"
++  }
++
++  assert {
++    condition     = output.cmek_protection_level == "SOFTWARE"
++    error_message = "dev's SOFTWARE CMEK level did not reach the key, so dev's applied keys would plan a replacement that prevent_destroy refuses"
++  }
+   assert {
+-    condition     = output.kms_protection_level == "SOFTWARE"
+-    error_message = "the default protection level is not SOFTWARE at the key, so either the default moved or the variable stopped reaching the resource"
++    condition     = output.signing_key_protection_level == "HSM"
++    error_message = "dev's signing key is not planned at HSM, against D12 and ADR 0110 Amendment 1"
++  }
++  # The retained key is dev's applied SOFTWARE key, pinned so it is not
++  # replaced. Its presence here is the dev half of the property; the stage run
++  # below is the half that says it appears nowhere else.
++  assert {
++    condition     = module.binary_authorization.planned_signing_key_levels == ["HSM", "SOFTWARE"]
++    error_message = "dev no longer retains its applied SOFTWARE attestor key, so its apply would plan that key's destroy, which prevent_destroy refuses"
+   }
+ }
+ 
+-run "an_hsm_level_plans_to_the_end_and_reaches_the_key" {
++run "stage_plans_hsm_cmek_by_default_and_no_software_signing_key" {
+   command = plan
+ 
+   override_module {
+@@ -129,17 +151,66 @@ run "an_hsm_level_plans_to_the_end_and_reaches_the_key" {
+     }
+   }
+ 
++  # Stage with nothing set: the defaults are what stage and prod get.
+   variables {
+-    kms_protection_level = "HSM"
++    environment = "stage"
+   }
+ 
+-  # The half that matters, and the reason the row can be called declared at
+-  # all: a configuration in which HSM is spelled but refused is a row nobody
+-  # can turn on, which is worse than an absent one because it reads as
+-  # available.
+   assert {
+-    condition     = output.kms_protection_level == "HSM"
+-    error_message = "HSM was admitted by the validation but did not reach the key, so the platform would plan a software key while reporting HSM"
++    condition     = output.cmek_protection_level == "HSM"
++    error_message = "stage's default CMEK level is not HSM at the key"
++  }
++  assert {
++    condition     = output.signing_key_protection_level == "HSM"
++    error_message = "stage's signing key is not planned at HSM"
++  }
++  assert {
++    condition     = module.binary_authorization.planned_signing_key_levels == ["HSM"]
++    error_message = "stage plans a SOFTWARE attestor key; outside dev that is a new SOFTWARE signing key, which D12 refuses"
++  }
++}
++
++run "test_admits_software_cmek" {
++  command = plan
++
++  override_module {
++    target = module.ai
++    outputs = {
++      training_bucket         = "harness-training"
++      metadata_store_id       = "projects/kms-protection-harness/locations/us-east4/metadataStores/harness"
++      serving_endpoint_id     = null
++      reachable_by_this_build = false
++    }
++  }
++  override_module {
++    target = module.evidence
++    outputs = {
++      bucket_name       = "harness-evidence"
++      bucket_url        = "gs://harness-evidence"
++      encryption_key_id = "projects/kms-protection-harness/locations/us-east4/keyRings/harness/cryptoKeys/evidence"
++    }
++  }
++  override_module {
++    target = module.registry
++    outputs = {
++      repository_id   = "projects/kms-protection-harness/locations/us-east4/repositories/harness"
++      repository_name = "harness"
++      image_prefix    = "us-east4-docker.pkg.dev/kms-protection-harness/harness"
++    }
++  }
++
++  variables {
++    environment           = "test"
++    cmek_protection_level = "SOFTWARE"
++  }
++
++  assert {
++    condition     = output.cmek_protection_level == "SOFTWARE"
++    error_message = "test's SOFTWARE CMEK level was admitted but did not reach the key"
++  }
++  assert {
++    condition     = module.binary_authorization.planned_signing_key_levels == ["HSM"]
++    error_message = "test plans a SOFTWARE attestor key; only dev retains one"
+   }
+ }
+ 
+@@ -156,10 +227,10 @@ run "a_lower_case_hsm_stops_the_plan" {
+     # Cloud KMS's enum is upper case and the provider does not normalise. This
+     # is the mistake somebody actually makes, and without the gate it fails
+     # inside the provider naming a field rather than the value.
+-    kms_protection_level = "hsm"
++    cmek_protection_level = "hsm"
+   }
+ 
+-  expect_failures = [var.kms_protection_level]
++  expect_failures = [var.cmek_protection_level]
+ }
+ 
+ run "an_external_key_manager_level_stops_the_plan" {
+@@ -170,10 +241,10 @@ run "an_external_key_manager_level_stops_the_plan" {
+     # needs a `google_kms_ekm_connection` and a key management partner outside
+     # Google, and this configuration declares neither. Admitting it would
+     # produce an apply that fails naming a key URI nobody configured.
+-    kms_protection_level = "EXTERNAL"
++    cmek_protection_level = "EXTERNAL"
+   }
+ 
+-  expect_failures = [var.kms_protection_level]
++  expect_failures = [var.cmek_protection_level]
+ }
+ 
+ run "an_external_vpc_key_manager_level_stops_the_plan" {
+@@ -183,10 +254,10 @@ run "an_external_vpc_key_manager_level_stops_the_plan" {
+     # The second EKM level, named separately because `EXTERNAL` is a prefix of
+     # nothing here but the pair is easy to half-handle: a check written against
+     # only one of them admits the other.
+-    kms_protection_level = "EXTERNAL_VPC"
++    cmek_protection_level = "EXTERNAL_VPC"
+   }
+ 
+-  expect_failures = [var.kms_protection_level]
++  expect_failures = [var.cmek_protection_level]
+ }
+ 
+ run "an_empty_protection_level_stops_the_plan" {
+@@ -196,8 +267,67 @@ run "an_empty_protection_level_stops_the_plan" {
+     # An unset value arriving as an empty string rather than as the default —
+     # a tfvars line somebody cleared. Without the gate it reaches the provider
+     # as a blank enum.
+-    kms_protection_level = ""
++    cmek_protection_level = ""
++  }
++
++  expect_failures = [var.cmek_protection_level]
++}
++
++# The two refusals R12-SEC-10053 adds. One run per environment class for the
++# CMEK one, because a check written as "not prod" admits stage.
++
++run "software_cmek_in_stage_stops_the_plan" {
++  command = plan
++
++  variables {
++    environment           = "stage"
++    cmek_protection_level = "SOFTWARE"
++  }
++
++  expect_failures = [var.cmek_protection_level]
++}
++
++run "software_cmek_in_prod_stops_the_plan" {
++  command = plan
++
++  variables {
++    environment           = "prod"
++    cmek_protection_level = "SOFTWARE"
++  }
++
++  expect_failures = [var.cmek_protection_level]
++}
++
++# A SOFTWARE signing key is refused in every environment, dev included: dev's
++# retained SOFTWARE key is pinned inside the module and is not reachable
++# through this variable.
++run "a_software_signing_key_in_dev_stops_the_plan" {
++  command = plan
++
++  variables {
++    signing_key_protection_level = "SOFTWARE"
++  }
++
++  expect_failures = [var.signing_key_protection_level]
++}
++
++run "a_software_signing_key_in_prod_stops_the_plan" {
++  command = plan
++
++  variables {
++    environment                  = "prod"
++    signing_key_protection_level = "SOFTWARE"
++  }
++
++  expect_failures = [var.signing_key_protection_level]
++}
++
++run "a_lower_case_hsm_signing_level_stops_the_plan" {
++  command = plan
++
++  variables {
++    signing_key_protection_level = "hsm"
+   }
+ 
+-  expect_failures = [var.kms_protection_level]
++  expect_failures = [var.signing_key_protection_level]
+ }
+diff --git a/infrastructure/terraform/variables.tf b/infrastructure/terraform/variables.tf
+index 5e7389b..5705d29 100644
+--- a/infrastructure/terraform/variables.tf
++++ b/infrastructure/terraform/variables.tf
+@@ -1134,10 +1134,33 @@ variable "venue_adapter_type" {
+   }
+ }
+ 
+-variable "kms_protection_level" {
+-  description = "Protection level for every KMS key in this configuration: SOFTWARE or HSM. One value for all four keys, so a mixed posture cannot be expressed."
++# Two levels where there was one (R12-SEC-10053, owner ruling of 2026-10-31;
++# D12 and ADR 0110 Amendment 1). The single `kms_protection_level` defaulted
++# to SOFTWARE and reached the attestor's signing key and every encryption key
++# alike, so the one value could not say "signing is HSM, dev's CMEK is not".
++# Splitting it only adds refusals: no value admitted before is admitted for a
++# signing key now, and SOFTWARE CMEK is admitted only where it already was.
++variable "signing_key_protection_level" {
++  description = "Protection level for the deployment-signing (attestor) key. HSM and nothing else, in every environment (D12, ADR 0110 Amendment 1). The artefact-signing keys carry their own HSM-only validation in artefact-signing.tf."
+   type        = string
+-  default     = "SOFTWARE"
++  default     = "HSM"
++
++  validation {
++    condition     = var.signing_key_protection_level == "HSM"
++    error_message = "signing_key_protection_level must be exactly \"HSM\": every signing key is HSM in every environment (D12, ADR 0110 Amendment 1). SOFTWARE, EXTERNAL and EXTERNAL_VPC are refused; Cloud KMS is case-sensitive, so \"hsm\" is refused too."
++  }
++}
++
++variable "cmek_protection_level" {
++  description = <<-EOT
++    Protection level for every encryption (CMEK) key in this configuration:
++    SOFTWARE or HSM. HSM by default, and SOFTWARE only in dev and test, which
++    set it in their tfvars because their keys were applied at SOFTWARE and
++    `version_template` is immutable: a different level plans a replacement
++    that `prevent_destroy` refuses. Stage and prod take the default.
++  EOT
++  type        = string
++  default     = "HSM"
+ 
+   validation {
+     # Cloud KMS also accepts EXTERNAL and EXTERNAL_VPC, and both are refused
+@@ -1147,8 +1170,13 @@ variable "kms_protection_level" {
+     # provider, naming a key URI nobody configured rather than the connection
+     # nobody made. A value this configuration cannot honour is refused at the
+     # point where the reason is still legible.
+-    condition     = contains(["SOFTWARE", "HSM"], var.kms_protection_level)
+-    error_message = "kms_protection_level must be exactly \"SOFTWARE\" or \"HSM\". Cloud KMS is case-sensitive, so \"hsm\" is not \"HSM\". EXTERNAL and EXTERNAL_VPC are refused deliberately: each needs a google_kms_ekm_connection this configuration does not declare."
++    condition     = contains(["SOFTWARE", "HSM"], var.cmek_protection_level)
++    error_message = "cmek_protection_level must be exactly \"SOFTWARE\" or \"HSM\". Cloud KMS is case-sensitive, so \"hsm\" is not \"HSM\". EXTERNAL and EXTERNAL_VPC are refused deliberately: each needs a google_kms_ekm_connection this configuration does not declare."
++  }
++
++  validation {
++    condition     = var.cmek_protection_level == "HSM" || contains(["dev", "test"], var.environment)
++    error_message = "cmek_protection_level may be SOFTWARE only in dev and test (owner ruling on R12-SEC-10053, 2026-10-31). Stage and prod encryption keys are HSM."
+   }
+ }
+ 

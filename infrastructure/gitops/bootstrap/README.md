@@ -6,7 +6,7 @@ What runs on the control-plane cluster, as vendored manifests, and the order
 | Order | Directory | What | Why in this position |
 |---|---|---|---|
 | 1 | `cert-manager/` | cert-manager v1.21.1, three images | Kargo's webhook certificate is a cert-manager `Certificate`; the CRDs must exist before the render that names one is applied |
-| 2 | `argocd/` | Argo CD v3.5.2, two images (Dex deleted) | Independent of the others; before Kargo because Kargo's `argocd-update` step needs the `Application` CRD |
+| 2 | `argocd/` | Argo CD v3.5.4, two images (Dex deleted) | Independent of the others; before Kargo because Kargo's `argocd-update` step needs the `Application` CRD |
 | 3 | `kargo/` | Kargo v1.11.4 rendered from its chart, one image | After cert-manager and Argo CD |
 | 4 | `config-connector-operator/` | The Config Connector operator 1.156.0, Autopilot variant, one image | ADR 0036 had this as the GKE addon; the API refused the addon on an Autopilot cluster (infra.yml runs 34 and 35, 2026-09-05), so the operator is vendored like the three above. The step waits for its StatefulSet and for the `ConfigConnector` CRD to be established, because the next row names that kind |
 | 5 | `config-connector/` | The `ConfigConnector` object and the `qip-run` namespace | After the operator's CRD exists; the object names the identity, and the step waits for the controller manager the operator installs |

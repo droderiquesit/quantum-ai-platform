@@ -187,10 +187,30 @@ docker.io/openobserve/openobserve@sha256:88fb692ac791d3eaff69653a4a4686f1c7eceb9
 # and this digest, and nothing else; a version bump is a new line here, a
 # new digest there, and a new SOURCE.md, in one commit.
 
-# Argo CD v3.5.2 (infrastructure/gitops/bootstrap/argocd/SOURCE.md).
+# Argo CD v3.5.4 (infrastructure/gitops/bootstrap/argocd/SOURCE.md).
 #
-# This line is REFUSED by the platform's own scan gate and is deliberately
-# left at v3.5.2 rather than moved forward, because moving it forward does
+# **Moved from v3.5.2 to v3.5.4 on 2026-11-29**, and for a different finding
+# from the one the history below argues about. vendor.yml run 32
+# (39087301496, 2026-10-18) re-scanned the derived image built from v3.5.2
+# and refused it on a CRITICAL in Argo CD's own binary:
+#
+#   github.com/argoproj/argo-cd/v3 │ CVE-2026-77459 │ CRITICAL │ fixed │
+#   v3.5.2+dirty │ 3.3.15, 3.4.10, 3.5.4, 3.6.0-rc2
+#
+# That one has an upstream fix, so the remedy is a base bump, not a suppression
+# and not a Dockerfile change: the derived image's Dockerfile still rebuilds
+# kustomize and deletes git-lfs exactly as before, on the new base. The digest
+# below is the `docker-content-digest` of quay's v3.5.4 manifest list, read
+# 2026-11-29 from quay's v2 API by the method this file's first paragraph
+# names; the same request for v3.5.2 returned the e2aadfae… digest this line
+# held, which is the check that the method reads what it read before. v3.5.4
+# is not scanned here; vendor.yml scans it when the owner dispatches it, and
+# its derived digest is then pinned into the dev overlay.
+#
+# Everything below is the v3.5.2 history, kept as the measurement it was.
+#
+# This line was REFUSED by the platform's own scan gate and was deliberately
+# left at v3.5.2 rather than moved forward, because moving it forward did
 # not clear the refusal. vendor.yml run 35528637815 (dev, 2026-09-20) mirrored
 # the image and Trivy failed it:
 #
@@ -266,7 +286,7 @@ docker.io/openobserve/openobserve@sha256:88fb692ac791d3eaff69653a4a4686f1c7eceb9
 # it was rebuilt at all. A tag whose kustomize reports go1.24.13 or above (or
 # go1.25.7, or go1.26.0-rc.3) makes this a one-line change — a new digest in a
 # new commit, with a new SOURCE.md, per this file's second paragraph.
-quay.io/argoproj/argocd@sha256:e2aadfae709d904e87f46ba4aa49601d827b3022db22cd4d03aae816a2e7097b vendor/argocd v3.5.2
+quay.io/argoproj/argocd@sha256:49dff79439bb38b1b942b19a113fe1fec7e6b6c671ddf9fe6a4a7c46bde0b77b vendor/argocd v3.5.4
 
 # Redis for Argo CD's cache. The install manifest names
 # `redis:8.2.3-alpine`; the line below pins the digest that tag 8.2.9-alpine
