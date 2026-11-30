@@ -82,6 +82,15 @@ fn main() {
     // hour. It lives under `tests/` because it chooses the shipped limit set
     // for itself, which only a composition root may do (`qip-acceptance`
     // `security.rs`), and it runs only when asked.
+    //
+    // CI runs tests through nextest, which first asks every test binary for
+    // its tests with `--list --format terse` and refuses the whole run if any
+    // line does not end in ": test" or ": benchmark". The soak has no test in
+    // it, so it answers that question with an empty list rather than the
+    // usage line below.
+    if std::env::args().any(|arg| arg == "--list") {
+        return;
+    }
     if std::env::args().nth(1).as_deref() != Some("--run") {
         println!(
             "memory_log_soak: a soak, not run by default; cargo +1.94.1 test --release -p \

@@ -50,6 +50,15 @@ use std::sync::Arc;
 const START_SECS: i64 = 1_764_403_200;
 
 fn main() -> qip_core::error::Result<()> {
+    // CI runs tests through nextest, which first asks every test binary for
+    // its tests with `--list --format terse` and refuses the whole run if any
+    // line does not end in ": test" or ": benchmark". This target is a
+    // measurement with no test in it, so it answers that question with an
+    // empty list. Printing the usage line here instead failed the `nodes`
+    // partition before a single test ran.
+    if std::env::args().any(|arg| arg == "--list") {
+        return Ok(());
+    }
     let mut args = std::env::args().skip(1);
     // `cargo test` runs every test target; this one measures for minutes
     // and asserts nothing, so with no cycle count it says how to run it and
