@@ -1,0 +1,99 @@
+{
+ "lane": "A13",
+ "branch": "wave1204-A13",
+ "base": "e695778975a9aff7ccdd32cb26f28c9960d4ea06",
+ "rows": [
+  {
+   "id": "R12-API-8113",
+   "claim": "DEPLOY-READY",
+   "reason": "Under ADR 0112 Amendment 1 the row is internal-only ingress plus named roles/run.invoker grants. Every existing test of that is now mutation-verified, and a new sweep refuses the one switch that would let a service answer a caller with no identity while no open principal is bound. The last clause, a call with no identity and a call from an ungranted identity each refused by the running service, needs the dev deployment.",
+   "code": [
+    "infrastructure/gitops/envs/{dev,test,stage,prod}/api.yaml, fastbrain.yaml, deepbrain.yaml: spec.ingress INGRESS_TRAFFIC_INTERNAL_ONLY",
+    "infrastructure/gitops/envs/dev/invokers.yaml: IAMPolicyMember qip-dev-api-invoker-qip-dev-console",
+    "infrastructure/terraform/catalogue.tf: api.invokers",
+    "backend/crates/tests/qip-acceptance/tests/admin_surfaces.rs: no_cloud_run_service_switches_off_the_invoker_check, invoker_check_switch (new)"
+   ],
+   "caller": "infrastructure/gitops/envs/<env>/kustomization.yaml lists api.yaml, fastbrain.yaml, deepbrain.yaml and invokers.yaml; Argo CD's per-environment Application syncs that directory and Config Connector applies each RunService and IAMPolicyMember. No Rust composition root is involved: the row is a deployment-manifest constraint.",
+   "tests": [
+    "qip-acceptance::admin_surfaces::every_cloud_run_service_in_every_environment_is_internal_or_behind_iap",
+    "qip-acceptance::admin_surfaces::no_manifest_or_terraform_grant_admits_an_anonymous_or_every_account_caller",
+    "qip-acceptance::admin_surfaces::no_cloud_run_service_switches_off_the_invoker_check (new)",
+    "qip-acceptance::console_route::the_console_reaches_the_api_as_a_named_invoker_and_nothing_else_may"
+   ],
+   "mutations": [
+    {
+     "change": "envs/dev/api.yaml: ingress INGRESS_TRAFFIC_INTERNAL_ONLY -> INGRESS_TRAFFIC_ALL",
+     "failed": "every_cloud_run_service_in_every_environment_is_internal_or_behind_iap, admin_surfaces.rs:171: 'RunService qip-dev-api has ingress Some(\"INGRESS_TRAFFIC_ALL\"). Only qip-<env>-portal, which the root fronts with IAP, may take internet traffic'",
+     "restored": true
+    },
+    {
+     "change": "envs/test/fastbrain.yaml: ingress line deleted",
+     "failed": "every_cloud_run_service_in_every_environment_is_internal_or_behind_iap, admin_surfaces.rs:171: 'RunService qip-test-fastbrain has ingress None'",
+     "restored": true
+    },
+    {
+     "change": "envs/dev/invokers.yaml: the API grant's member -> allUsers",
+     "failed": "no_manifest_or_terraform_grant_admits_an_anonymous_or_every_account_caller, admin_surfaces.rs:190: 'infrastructure/gitops/envs/dev/invokers.yaml: an IAM member manifest admits allUsers'",
+     "restored": true
+    },
+    {
+     "change": "modules/iap-run/main.tf: appended a resource with member = \"allAuthenticatedUsers\"",
+     "failed": "no_manifest_or_terraform_grant_admits_an_anonymous_or_every_account_caller, admin_surfaces.rs:203: 'infrastructure/terraform/modules/iap-run/main.tf grants member=\"allAuthenticatedUsers\" by literal'",
+     "restored": true
+    },
+    {
+     "change": "envs/dev/invokers.yaml: the API grant's member -> the fast brain's service account",
+     "failed": "the_console_reaches_the_api_as_a_named_invoker_and_nothing_else_may, console_route.rs:489: 'names a principal other than the console's own account'",
+     "restored": true
+    },
+    {
+     "change": "envs/dev/invokers.yaml: appended a second IAMPolicyMember on qip-dev-api",
+     "failed": "the_console_reaches_the_api_as_a_named_invoker_and_nothing_else_may, console_route.rs:473: 'its invokers.yaml carries 2 grant(s) on qip-dev-api' left: 2 right: 1",
+     "restored": true
+    },
+    {
+     "change": "envs/dev/invokers.yaml: appended an IAMPolicyMember on qip-dev-fastbrain",
+     "failed": "the_console_reaches_the_api_as_a_named_invoker_and_nothing_else_may, console_route.rs:463: 'grants roles/run.invoker on `qip-dev-fastbrain`, which is not the API; the brains take no invoker'",
+     "restored": true
+    },
+    {
+     "change": "envs/dev/invokers.yaml: the API grant's resourceRef name -> qip-dev-openobserve (the API left with no grant)",
+     "failed": "the_console_reaches_the_api_as_a_named_invoker_and_nothing_else_may, console_route.rs:473: 'its invokers.yaml carries 0 grant(s) on qip-dev-api' left: 0 right: 1",
+     "restored": true
+    },
+    {
+     "change": "envs/dev/api.yaml: added spec.invokerIamDisabled: true",
+     "failed": "no_cloud_run_service_switches_off_the_invoker_check, admin_surfaces.rs:295: 'infrastructure/gitops/envs/dev/api.yaml sets `invokeriamdisabled` to `true`' left: \"true\" right: \"false\"",
+     "restored": true
+    },
+    {
+     "change": "envs/stage/deepbrain.yaml: added annotation run.googleapis.com/invoker-iam-disabled: \"true\"",
+     "failed": "no_cloud_run_service_switches_off_the_invoker_check, admin_surfaces.rs:295: 'infrastructure/gitops/envs/stage/deepbrain.yaml sets `invoker-iam-disabled` to `true`'",
+     "restored": true
+    },
+    {
+     "change": "modules/iap-run/main.tf: appended a google_cloud_run_v2_service with invoker_iam_disabled = true",
+     "failed": "no_cloud_run_service_switches_off_the_invoker_check, admin_surfaces.rs:295: 'infrastructure/terraform/modules/iap-run/main.tf sets `invoker_iam_disabled` to `true`'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --test admin_surfaces --test console_route",
+     "result": "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out (admin_surfaces) / test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out (console_route)"
+    },
+    {
+     "run": "each mutation: copy the file, mutate, run the one test with --exact, cp the copy back, cmp",
+     "result": "every run printed 'test result: FAILED. 0 passed; 1 failed' and then 'restored: cmp identical'"
+    }
+   ],
+   "decisions_proposed": [
+    "Restrictive, adds a check only: no manifest and no Terraform file may switch off Cloud Run's invoker check (invokerIamDisabled, invoker_iam_disabled, or the run.googleapis.com/invoker-iam-disabled annotation); only an explicit false is admitted. Derives from ADR 0112 Amendment 1 (IAM invocation is the service policy) and the row's check 'calls without client identity are refused'. Nothing in the tree sets the switch, so nothing changes behaviour."
+   ],
+   "deploy_step": "Base-services tranche for dev: the owner dispatches infra.yml up and apps so the control plane syncs infrastructure/gitops/envs/dev (the RunServices and invokers.yaml).",
+   "post_deploy_check": "From a host on the dev service VPC: (1) curl the qip-dev-api URL with no Authorization header and expect 403; (2) the same with an identity credential minted for a service account that holds no grant on qip-dev-api and expect 403; (3) `gcloud run services get-iam-policy qip-dev-api --region us-east4 --project algorik-qip-dev` shows roles/run.invoker held by the console's service account only; (4) `gcloud run services describe qip-dev-api --format='value(ingress)'` prints INGRESS_TRAFFIC_INTERNAL_ONLY. Quote all four in the row.",
+   "remaining": "The live refusals only. The requirement's literal 'internal Application LB/GKE Gateway with mTLS' is not built and will not be: ADR 0112 Amendment 1 refuses it and substitutes IAM invocation, so the plan half is read against the manifests.",
+   "waits_on": "The dev deployment (owner dispatch; billing is paused)."
+  }
+ ]
+}
