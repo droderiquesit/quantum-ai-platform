@@ -71,6 +71,65 @@
    "post_deploy_check": "",
    "remaining": "Three things a reader should know. (1) The two-position book is one cycle-sized fund and one desk-bought listed name, not two cycle-sized positions: over these tapes the review approves one thesis a cycle and the same subject wins every cycle, so a second position was not sized by a cycle in a route test. Two stated records are shown across two books (the listed book: confidence 1, 1 day; the fund book: 0.4, 90 days). (2) The exit_days_with_forecast call inside position_holding is redundant with the same call at assembly for any read at or after the assembly instant, so a mutation of that call site alone would survive; the mutation recorded is on the function body, which both call sites share. (3) On committed configuration the universe holds no private asset, so no mark exists and nothing is stale: the stale refusal is a decision-23 fault guard, evaluated on every construction, driven through the fault here and in valuation_seam.rs. position_record.rs (qip-kernel) was not edited: it is outside this lane's crate and the route tests now cover the arms the classifier listed.",
    "waits_on": ""
+  },
+  {
+   "id": "R12-CAPITAL-4087",
+   "claim": "STILL-PARTIAL",
+   "reason": "The closure the classification names is built and mutation-verified: one POST /cycle against a ledgerd reading states all nine figures, each asserted against the reading and the platform's own ledgers, with a no-ledger control. The row stays partial on one clause: on every committed configuration QIP_LEDGERD_URL is unset and qip-ledgerd is deployed nowhere, so collateral and the ledger's settlement accruals read zero in any process that runs.",
+   "code": [
+    "backend/crates/apps/qip-api/src/routes.rs: Api::handle POST /cycle (reader.read -> Platform::observe_ledger_obligations)",
+    "backend/crates/apps/qip-api/src/ledger_obligations.rs: LedgerObligationsReader::read",
+    "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::observe_ledger_obligations, survival_figures, size_survival",
+    "backend/crates/services/qip-survival/src/survival.rs: CombinedObligations, LedgerFigures::with_obligations, SurvivalGovernor::budget (the reconciliation refusal)"
+   ],
+   "caller": "qip-api main.rs: LedgerObligationsReader::from_lookup -> Api::with_ledger_obligations; POST /cycle -> reader.read(now) -> Platform::observe_ledger_obligations -> Platform::run_cycle -> DECIDE construct_from -> survival_figures -> size_survival -> SurvivalGovernor::size -> budget.",
+   "tests": [
+    "qip-api::tests/ledger_obligations.rs::in_one_cycle_all_nine_survival_figures_derive_from_the_ledgerd_reading_and_the_platforms_own_ledgers",
+    "qip-api::tests/ledger_obligations.rs::a_ledger_reading_the_book_cannot_cover_refuses_the_cycles_sizing",
+    "qip-survival::survival::tests::a_waterfall_that_disagrees_with_the_ledger_is_refused (existing; mutation re-run)"
+   ],
+   "mutations": [
+    {
+     "change": "qip-survival survival.rs CombinedObligations::settlement_due: the ledger's owed accruals read as zero",
+     "failed": "in_one_cycle_all_nine_...: ledger_obligations.rs:473 assertion `left == right` failed left: Decimal(0) right: Decimal(40000)",
+     "restored": true
+    },
+    {
+     "change": "qip-survival survival.rs SurvivalGovernor::budget: .with_collateral_posted(figures.collateral)? removed, so the waterfall disagrees with the ledger's deployable figure",
+     "failed": "in_one_cycle_all_nine_...: ledger_obligations.rs:447 'premise: the cycle ran a construction and recorded its budget; a waterfall that disagrees with the ledger is refused and records none'",
+     "restored": true
+    },
+    {
+     "change": "qip-survival survival.rs CombinedObligations::margin_required: the ledger's margin ignored (reviewed only)",
+     "failed": "in_one_cycle_all_nine_...: ledger_obligations.rs:469 assertion `left == right` failed left: Decimal(0) right: Decimal(100000)",
+     "restored": true
+    },
+    {
+     "change": "qip-api routes.rs POST /cycle: the observe_ledger_obligations call replaced by a no-op",
+     "failed": "in_one_cycle_all_nine_...: ledger_obligations.rs:469 left: Decimal(0) right: Decimal(100000); a_ledger_reading_the_book_cannot_cover_...: ledger_obligations.rs:548 'premise: the reading was installed' left: None",
+     "restored": true
+    },
+    {
+     "change": "qip-survival survival.rs SurvivalGovernor::budget: 'if reconciled != figures.deployable' -> 'if false && ...'",
+     "failed": "survival::tests::a_waterfall_that_disagrees_with_the_ledger_is_refused: survival.rs:1140 called `Result::unwrap_err()` on an `Ok` value",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -p qip-api --test ledger_obligations",
+     "result": "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.34s"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-survival a_waterfall_that_disagrees",
+     "result": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 25 filtered out; finished in 0.00s"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Three things. (1) Deployment: QIP_LEDGERD_URL is set by no environment (qip-acceptance manifest_wiring.rs lists it under NO_LEDGERD_IS_DEPLOYED), so a shipped root prints 'ledger obligations: NOT READ' and the collateral tier and the ledger's settlement accruals are zero because nothing was read. Collateral also has no producer on paper: no venue states a margin requirement (ADR 0153 d3). (2) Reserved cash is asserted against the reservation ledger and is a true zero in a route-driven cycle: a paper cycle releases a proposal's hold when its order fills, so no hold is active at the next construction. I found no route-reachable way to hold one across a construction. (3) The mismatch refusal (the waterfall and the ledger's deployable figure disagree) cannot be reached through the route under a correct implementation; it is shown through the route by mutation, and driven with hand-built figures by the existing qip-survival unit test. The test installs SurvivalPolicy::shipped() with Platform::set_survival_policy because main.rs's apply_survival_policy is private to the binary.",
+   "waits_on": "Owner: the store decision for a deployed qip-ledgerd (decision 5 and the 2026-10-31 STAY_PARTIAL_DEPLOY ruling hold the Spanner instance), then QIP_LEDGERD_URL in the environment's tfvars, a protected path. This is why the claim is not DEPLOY-READY: decision 29 item 2 excludes a change that needs another owner decision."
   }
  ]
 }
