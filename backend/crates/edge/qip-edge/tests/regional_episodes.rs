@@ -128,6 +128,26 @@ impl ReportingGateway {
     }
 }
 
+impl ReportingGateway {
+    /// A report naming `at_venue`, which need not be where the order went.
+    fn report_from(
+        &mut self,
+        at_venue: &str,
+        order_id: &str,
+        quantity: Decimal,
+        price: Decimal,
+        at: Timestamp,
+    ) {
+        self.reports.push(ExecutionReport {
+            order_id: order_id.to_string(),
+            venue: VenueId::new(at_venue),
+            quantity,
+            price,
+            at,
+        });
+    }
+}
+
 impl Placer for ReportingGateway {
     fn is_simulated(&self) -> bool {
         true
@@ -318,6 +338,79 @@ fn a_report_on_an_order_never_sent_records_an_anomaly_then_one_failure() -> Resu
     assert_eq!(episodes[0].occurred_at, Some(t(5)));
     assert!(
         episodes[0].detail.contains("on order ghost-1 at XLON"),
+        "{}",
+        episodes[0].detail
+    );
+    Ok(())
+}
+
+#[test]
+fn a_report_of_a_fill_with_no_quantity_records_an_anomaly_then_one_failure() -> Result<()> {
+    // The first of the three reports the cell cannot book. It had a
+    // recording site and no test: deleting the site failed nothing, because
+    // the only anomaly this suite drove was the unknown order's.
+    //
+    // Mutation: delete the `record_episode(EpisodeKind::Anomaly, ..)` call in
+    // the non-positive arm of the cell's report handling. The kinds read
+    // `[Failure]` and the assertion on them fails.
+    let mut cell = trading_cell()?;
+    let mut gateway = ReportingGateway::default();
+    let order = send_one(&mut cell, &mut gateway, t(50))?;
+    gateway.report(&order.order_id, dec!("0"), order.price, t(51));
+    assert!(
+        cell.confirm_execution_reports(&mut gateway, t(52))
+            .is_empty(),
+        "the premise is a report the cell does not book"
+    );
+    assert!(cell.is_halted(), "the premise is a break");
+
+    let episodes = cell.episodes();
+    assert_eq!(
+        kinds(episodes),
+        vec![EpisodeKind::Anomaly, EpisodeKind::Failure]
+    );
+    assert_names_this_cell(episodes);
+    assert_eq!(episodes[0].occurred_at, Some(t(51)), "the report's instant");
+    assert_eq!(episodes[0].recorded_at, t(52));
+    assert!(
+        episodes[0].detail.contains("a fill needs both positive"),
+        "{}",
+        episodes[0].detail
+    );
+    Ok(())
+}
+
+#[test]
+fn a_report_from_a_venue_the_order_was_not_sent_to_records_an_anomaly_then_one_failure()
+-> Result<()> {
+    // The third unbookable report, likewise recorded and until now untested.
+    //
+    // Mutation: delete the `record_episode(EpisodeKind::Anomaly, ..)` call in
+    // the wrong-venue arm. The kinds read `[Failure]` and the assertion
+    // fails.
+    let mut cell = trading_cell()?;
+    let mut gateway = ReportingGateway::default();
+    let order = send_one(&mut cell, &mut gateway, t(50))?;
+    assert_eq!(order.venue.as_str(), VENUE, "the premise is where it went");
+    gateway.report_from("XPAR", &order.order_id, order.quantity, order.price, t(51));
+    assert!(
+        cell.confirm_execution_reports(&mut gateway, t(52))
+            .is_empty(),
+        "the premise is a report the cell does not book"
+    );
+    assert!(cell.is_halted(), "the premise is a break");
+
+    let episodes = cell.episodes();
+    assert_eq!(
+        kinds(episodes),
+        vec![EpisodeKind::Anomaly, EpisodeKind::Failure]
+    );
+    assert_names_this_cell(episodes);
+    assert_eq!(episodes[0].occurred_at, Some(t(51)));
+    assert!(
+        episodes[0]
+            .detail
+            .contains("filled at XPAR and the cell sent it to XLON"),
         "{}",
         episodes[0].detail
     );
