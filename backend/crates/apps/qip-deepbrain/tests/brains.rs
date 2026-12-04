@@ -6,7 +6,7 @@
 use qip_core::{Context, Timestamp};
 use qip_deepbrain::brains::{
     AMBIENT_ATTENTION, ATTENTION_ROUTING, BrainRegistry, CAUSAL_AGENCY, INTERVENTION_PLANNING,
-    ambient_specs, organisation_spec, standard,
+    ambient_specs, organisation_spec, standard, standard_from,
 };
 use qip_financial::universe::Universe;
 use qip_kernel::{Platform, PlatformConfig};
@@ -259,8 +259,13 @@ fn removing_the_symbolic_brain_drops_symbolic_reasoning_from_coverage() {
 /// `standard` ends on -- refuses naming that scope, so a node cannot start
 /// running ambient agency plans that its own record does not mention.
 ///
-/// Mutation: delete `INTERVENTION_PLANNING` from `REQUIRED_SCOPES` -- the
-/// `expect_err` fails because the registry without the agency is admitted.
+/// Mutations, each run on 2026-12-04 and each failing here: delete
+/// `INTERVENTION_PLANNING` from `REQUIRED_SCOPES` (the premise on the
+/// constant); delete both `require_coverage` calls in `standard_from` (the
+/// start-up `expect_err`: the registry without the agency is admitted); skip
+/// the agency's spec in `standard_from` (`standard` itself refuses, naming
+/// the scope); give an organisation manifest the `intervention-planning`
+/// competency (the roster assertion).
 #[test]
 fn a_registry_without_the_causal_agency_brain_is_refused_naming_its_scope() {
     use qip_deepbrain::brains::REQUIRED_SCOPES;
@@ -270,12 +275,89 @@ fn a_registry_without_the_causal_agency_brain_is_refused_naming_its_scope() {
     assert!(REQUIRED_SCOPES.contains(&INTERVENTION_PLANNING));
     assert!(registry.require_coverage().is_ok(), "premise: covered");
 
+    // ADR 0146 decision 3, the two halves the owner's ruling of 2026-10-31
+    // names: the brain is registered by its `BrainSpec` and is *not* an
+    // organisation agent, and the Desk's coverage enum has no scope for it.
+    // Either one changing would mean the registry pin below is no longer the
+    // only thing that stops a node running agency plans its record omits, and
+    // this row would have to be re-read against whatever replaced it.
+    let roster = platform.organisation().roster();
+    assert!(
+        roster.iter().count() > 0,
+        "premise: the roster is not empty"
+    );
+    let on_roster: Vec<&str> = roster
+        .iter()
+        .map(|manifest| manifest.id.as_str())
+        .filter(|id| {
+            *id == CAUSAL_AGENCY || format!("organisation/{id}") == CAUSAL_AGENCY || {
+                let spec = organisation_spec(roster.get(id).unwrap());
+                spec.competency_domains
+                    .iter()
+                    .any(|domain| domain == INTERVENTION_PLANNING)
+            }
+        })
+        .collect();
+    assert!(
+        on_roster.is_empty(),
+        "the causal agency brain, or its scope, is on the organisation's roster: {on_roster:?}"
+    );
+    assert!(
+        !qip_investment_agents::coverage::Scope::ALL.is_empty(),
+        "premise: the Desk has scopes"
+    );
+    let desk_scopes: Vec<&str> = qip_investment_agents::coverage::Scope::ALL
+        .iter()
+        .map(|scope| scope.as_str())
+        .filter(|name| name.replace('_', "-") == INTERVENTION_PLANNING)
+        .collect();
+    assert!(
+        desk_scopes.is_empty(),
+        "coverage::Scope names an intervention-planning scope: {desk_scopes:?}"
+    );
+    // The scope is covered by the one ambient entry and nothing else, so
+    // removing that entry is what uncovers it.
+    let covering: Vec<&str> = registry
+        .ids()
+        .filter(|id| {
+            registry.get(id).is_some_and(|spec| {
+                spec.competency_domains
+                    .iter()
+                    .any(|domain| domain == INTERVENTION_PLANNING)
+            })
+        })
+        .collect();
+    assert_eq!(covering, vec![CAUSAL_AGENCY]);
+
     let refused = registry
         .without(CAUSAL_AGENCY)
         .require_coverage()
         .expect_err("a registry without the causal agency brain is refused");
     assert!(
         refused.message().contains(INTERVENTION_PLANNING),
+        "{}",
+        refused.message()
+    );
+
+    // The same refusal through the start-up path (`assembly::assemble` calls
+    // `standard`, which is `standard_from` over `ambient_specs`), not only
+    // through the check called by hand: built with every ambient brain but
+    // the agency, the registry the node would start on is refused, and the
+    // one scope it names is the agency's. The premise is that the full set
+    // builds, so the refusal is the missing brain and nothing else.
+    let platform = self::platform();
+    assert!(standard_from(platform.organisation(), ambient_specs()).is_ok());
+    let without_agency: Vec<_> = ambient_specs()
+        .into_iter()
+        .filter(|spec| spec.id != CAUSAL_AGENCY)
+        .collect();
+    assert_eq!(without_agency.len() + 1, ambient_specs().len());
+    let refused = standard_from(platform.organisation(), without_agency)
+        .expect_err("start-up without the causal agency brain is refused");
+    assert!(
+        refused
+            .message()
+            .contains(&format!("[\"{INTERVENTION_PLANNING}\"]")),
         "{}",
         refused.message()
     );
