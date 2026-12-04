@@ -18,7 +18,7 @@
 
 use qip_core::{Clock, Context, Duration, ManualClock, Timestamp};
 use qip_deepbrain::config::DeepBrainConfig;
-use qip_deepbrain::discovery::{DiscoveryConfig, DiscoveryDesk};
+use qip_deepbrain::discovery::{DiscoveryConfig, DiscoveryDesk, SCOUT_QUEUE};
 use qip_deepbrain::evolution::{EvolutionConfig, EvolutionEngine};
 use qip_deepbrain::node::{self, Loops};
 use qip_deepbrain::research::{MIN_VIABLE_BP, ResearchConfig, ResearchLoop, ScoutRequest};
@@ -37,6 +37,12 @@ const CYCLES: u64 = 40;
 
 /// Each sweep's launches, in the order `launch_ranked` made them.
 fn committed_sweeps() -> Vec<Vec<ScoutRequest>> {
+    committed_run().0
+}
+
+/// The same run, and what the discovery desk's scout queue held when the
+/// node stopped.
+fn committed_run() -> (Vec<Vec<ScoutRequest>>, Vec<ScoutRequest>) {
     // After every record in the committed catalogue was knowable.
     let start = Timestamp::from_secs(1_796_000_000);
     let manual = Arc::new(ManualClock::new(start));
@@ -112,7 +118,13 @@ fn committed_sweeps() -> Vec<Vec<ScoutRequest>> {
         },
     )
     .expect("the node runs");
-    sweeps
+    let queued = engine
+        .discovery_desk()
+        .expect("the engine holds the desk it was given")
+        .scout_queue()
+        .cloned()
+        .collect();
+    (sweeps, queued)
 }
 
 fn repository_root() -> std::path::PathBuf {
@@ -165,4 +177,57 @@ fn on_committed_configuration_every_launched_request_clears_the_floor_and_launch
             );
         }
     }
+}
+
+/// R12-AMBIENT-9033 at the node seam: every new-source request a committed
+/// sweep launches is in the discovery desk's scout queue when the node
+/// stops, in the order the sweeps launched them, which within a sweep is the
+/// Curiosity Engine's rank.
+///
+/// The failure this prevents: `DiscoveryDesk::hand_off` and the rank were
+/// each tested by hand, and the one line that joins them,
+/// `desk.hand_off(&to_desk)` in `node::run_research`, was tested by nothing:
+/// deleted, every request was still ranked, launched and journaled, and the
+/// scout was handed none of them.
+///
+/// What this does not show: a pass reading the queue. No committed
+/// environment sets the discovery cadence (`DiscoveryConfig::from_lookup`
+/// with nothing set, as here), so the queue is filled and never drained.
+/// That is also why the expected queue below is exact: nothing took from it.
+///
+/// Mutations: delete `desk.hand_off(&to_desk)` in `node.rs` (the queue is
+/// empty); hand off `round.scouted` reversed (the order assertion fails).
+#[test]
+fn on_committed_configuration_every_launched_new_source_request_reaches_the_scout_queue_in_launch_order()
+ {
+    let (sweeps, queued) = committed_run();
+    let handed: Vec<ScoutRequest> = sweeps
+        .iter()
+        .flat_map(|launched| qip_deepbrain::acquisition_dispatch::dispatch(launched).0)
+        .collect();
+    assert!(
+        handed.len() >= 2,
+        "premise: the committed run launched {} new-source request(s); two are needed for an order",
+        handed.len()
+    );
+    assert!(
+        sweeps.iter().any(|launched| {
+            let to_desk = qip_deepbrain::acquisition_dispatch::dispatch(launched).0;
+            to_desk.windows(2).any(|w| w[0].rank_bp > w[1].rank_bp)
+        }),
+        "premise: no sweep handed the desk two requests of different rank"
+    );
+    assert!(
+        handed.iter().all(|scout| !scout.entities.is_empty()),
+        "premise: every job names what to look for"
+    );
+    // The queue is bounded: it holds the newest `SCOUT_QUEUE` jobs.
+    let kept = handed.len().min(SCOUT_QUEUE);
+    let expected = &handed[handed.len() - kept..];
+    assert_eq!(
+        queued.iter().map(|s| &s.request_id).collect::<Vec<_>>(),
+        expected.iter().map(|s| &s.request_id).collect::<Vec<_>>(),
+        "the scout queue is not the launched requests in launch order"
+    );
+    assert_eq!(queued, expected);
 }
