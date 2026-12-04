@@ -1,0 +1,1789 @@
+{
+ "record": "Wave 1204 build plan under owner decision 30 (docs/blueprint/owner-decisions-2026-12-04.md): every register row classed BUILD in wave1130-classification.json, grouped by the code it touches.",
+ "date": "2026-12-04",
+ "base": "d34ecf7",
+ "counts": {
+  "build_rows": 395,
+  "partial": 378,
+  "missing": 17,
+  "phase_A": 97,
+  "later": 298
+ },
+ "method": "Each row took the crate its classification text names most; crates were folded into nine code areas so that lanes running together edit different crates. Phase A is every row sized S plus the fifteen rows whose DEPLOY-READY claim was refuted on 2026-11-30 with small stated work. Later phases take the remaining rows from each area queue, smallest first, and are formed into lanes when phase A has landed, from main as it then is.",
+ "lanes": [
+  {
+   "lane": "A01",
+   "area": "acceptance",
+   "phase": "A",
+   "rows": [
+    "R12-CICD-10088",
+    "R12-CICD-10117",
+    "R12-CICD-9098",
+    "R12-COVERAGE-7149",
+    "R12-FINOPS-10135",
+    "R12-SEC-7014",
+    "R12-TICK-1125",
+    "R12-CICD-7119"
+   ],
+   "crates": [
+    "qip-acceptance"
+   ]
+  },
+  {
+   "lane": "A02",
+   "area": "acceptance",
+   "phase": "A",
+   "rows": [
+    "R12-CICD-10118",
+    "R12-CICD-8030",
+    "R12-CICD-9066",
+    "R12-CICD-9111",
+    "R12-FABRIC-8097",
+    "R12-FINOPS-8040",
+    "R12-GCP-9086",
+    "R12-REFLEX-8064"
+   ],
+   "crates": [
+    "qip-acceptance"
+   ]
+  },
+  {
+   "lane": "A03",
+   "area": "acceptance",
+   "phase": "A",
+   "rows": [
+    "R12-DATA-7013",
+    "R12-FINOPS-10028",
+    "R12-FINOPS-10137",
+    "R12-OBS-9155",
+    "R12-RES-9176",
+    "R12-SEC-10002",
+    "R12-SEC-10013",
+    "R12-SEC-9137"
+   ],
+   "crates": [
+    "qip-acceptance"
+   ]
+  },
+  {
+   "lane": "A04",
+   "area": "acceptance",
+   "phase": "A",
+   "rows": [
+    "R12-GCP-8119",
+    "R12-SEC-10050",
+    "R12-SEC-9068",
+    "R12-SEC-9122",
+    "R12-SEC-9127"
+   ],
+   "crates": [
+    "qip-acceptance"
+   ]
+  },
+  {
+   "lane": "A05",
+   "area": "deepbrain",
+   "phase": "A",
+   "rows": [
+    "R12-AGENCY-3028",
+    "R12-AMBIENT-9033",
+    "R12-OBS-7115",
+    "R12-OBS-9074",
+    "R12-TICK-1050",
+    "R12-TICK-1051",
+    "R12-RES-9087"
+   ],
+   "crates": [
+    "qip-deepbrain"
+   ]
+  },
+  {
+   "lane": "A06",
+   "area": "deepbrain",
+   "phase": "A",
+   "rows": [
+    "R12-DATA-8127",
+    "R12-EXPAND-6011",
+    "R12-EXPAND-6029",
+    "R12-REASON-10099",
+    "R12-TICK-2069",
+    "R12-REASON-3054"
+   ],
+   "crates": [
+    "qip-deepbrain",
+    "qip-expansion",
+    "qip-reasoning-engine",
+    "qip-training"
+   ]
+  },
+  {
+   "lane": "A07",
+   "area": "edge",
+   "phase": "A",
+   "rows": [
+    "R12-DATA-9187",
+    "R12-EXPAND-6038",
+    "R12-MODEL-9009",
+    "R12-QUANT-4058",
+    "R12-OBS-9159",
+    "R12-RES-7099"
+   ],
+   "crates": [
+    "qip-edge",
+    "qip-edge-node"
+   ]
+  },
+  {
+   "lane": "A08",
+   "area": "edge",
+   "phase": "A",
+   "rows": [
+    "R12-DATA-8123",
+    "R12-FABRIC-10016",
+    "R12-ARCH-9014",
+    "R12-RES-8026",
+    "R12-RISK-5044",
+    "R12-TICK-2050"
+   ],
+   "crates": [
+    "qip-edge-node",
+    "qip-mesh"
+   ]
+  },
+  {
+   "lane": "A09",
+   "area": "api",
+   "phase": "A",
+   "rows": [
+    "R12-ASSET-4067",
+    "R12-CAPITAL-4087",
+    "R12-MODEL-4024",
+    "R12-OBS-1172",
+    "R12-RISK-1043",
+    "R12-GCP-8106"
+   ],
+   "crates": [
+    "qip-api"
+   ]
+  },
+  {
+   "lane": "A10",
+   "area": "api",
+   "phase": "A",
+   "rows": [
+    "R12-FABRIC-7042",
+    "R12-GCP-9120",
+    "R12-OBS-9156",
+    "R12-CICD-8032",
+    "R12-GCP-7005"
+   ],
+   "crates": [
+    "qip-api",
+    "qip-cli",
+    "qip-release-standing"
+   ]
+  },
+  {
+   "lane": "A11",
+   "area": "kernel",
+   "phase": "A",
+   "rows": [
+    "R12-COMMERCE-5095",
+    "R12-QUANT-4042",
+    "R12-QUANT-4056",
+    "R12-REASON-3003",
+    "R12-TICK-1177"
+   ],
+   "crates": [
+    "qip-financial",
+    "qip-kernel"
+   ]
+  },
+  {
+   "lane": "A12",
+   "area": "kernel",
+   "phase": "A",
+   "rows": [
+    "R12-QUANT-4060",
+    "R12-RISK-4095",
+    "R12-TICK-2083",
+    "R12-MODEL-3090",
+    "R12-QUANT-4050"
+   ],
+   "crates": [
+    "qip-kernel",
+    "qip-risk",
+    "qip-simulation-engine"
+   ]
+  },
+  {
+   "lane": "A13",
+   "area": "infra",
+   "phase": "A",
+   "rows": [
+    "R12-API-8113",
+    "R12-CICD-9108",
+    "R12-CICD-9112",
+    "R12-DATA-10206",
+    "R12-FINOPS-9189",
+    "R12-GCP-10060",
+    "R12-GCP-8060",
+    "R12-SEC-10053"
+   ],
+   "crates": [
+    "infra"
+   ]
+  },
+  {
+   "lane": "A14",
+   "area": "data",
+   "phase": "A",
+   "rows": [
+    "R12-CAPITAL-1100",
+    "R12-CONTRACT-7063",
+    "R12-DATA-2015",
+    "R12-DATA-2019",
+    "R12-DATA-8013",
+    "R12-OBS-7127",
+    "R12-RES-9173",
+    "R12-WORLD-3082"
+   ],
+   "crates": [
+    "qip-contracts",
+    "qip-data-finder",
+    "qip-market-ingestion",
+    "qip-observability"
+   ]
+  },
+  {
+   "lane": "A15",
+   "area": "fabric",
+   "phase": "A",
+   "rows": [
+    "R12-FABRIC-10156",
+    "R12-OBS-7123",
+    "R12-SEC-9109",
+    "R12-SEC-9128",
+    "R12-TICK-2042",
+    "R12-WORLD-3036"
+   ],
+   "crates": [
+    "qip-fastbrain",
+    "qip-storage",
+    "qip-streaming",
+    "qip-tls",
+    "qip-transport"
+   ]
+  }
+ ],
+ "queue": {
+  "data": [
+   {
+    "id": "R12-TICK-1124",
+    "size": "M",
+    "crate": ""
+   },
+   {
+    "id": "R12-RES-7107",
+    "size": "M",
+    "crate": "qip-contracts"
+   },
+   {
+    "id": "R12-WORLD-7197",
+    "size": "M",
+    "crate": "qip-contracts"
+   },
+   {
+    "id": "R12-MODEL-7008",
+    "size": "M",
+    "crate": "qip-contracts"
+   },
+   {
+    "id": "R12-DATA-8017",
+    "size": "M",
+    "crate": "qip-contracts"
+   },
+   {
+    "id": "R12-FABRIC-7060",
+    "size": "M",
+    "crate": "qip-contracts"
+   },
+   {
+    "id": "R12-EXPAND-6025",
+    "size": "M",
+    "crate": "qip-contracts"
+   },
+   {
+    "id": "R12-DATA-2024",
+    "size": "M",
+    "crate": "qip-data-finder"
+   },
+   {
+    "id": "R12-DATA-6006",
+    "size": "M",
+    "crate": "qip-data-finder"
+   },
+   {
+    "id": "R12-TICK-2074",
+    "size": "M",
+    "crate": "qip-market-ingestion"
+   },
+   {
+    "id": "R12-SEC-9065",
+    "size": "M",
+    "crate": "qip-market-ingestion"
+   },
+   {
+    "id": "R12-OBS-9161",
+    "size": "M",
+    "crate": "qip-observability"
+   },
+   {
+    "id": "R12-MODEL-4011",
+    "size": "L",
+    "crate": "qip-contracts"
+   },
+   {
+    "id": "R12-LEDGER-5014",
+    "size": "L",
+    "crate": "qip-contracts"
+   },
+   {
+    "id": "R12-TICK-2080",
+    "size": "L",
+    "crate": "qip-contracts"
+   },
+   {
+    "id": "R12-MESH-5059",
+    "size": "L",
+    "crate": "qip-contracts"
+   },
+   {
+    "id": "R12-DATA-1037",
+    "size": "L",
+    "crate": "qip-data-finder"
+   },
+   {
+    "id": "R12-DATA-1036",
+    "size": "L",
+    "crate": "qip-market-ingestion"
+   },
+   {
+    "id": "R12-AMBIENT-7146",
+    "size": "XL",
+    "crate": "qip-contracts"
+   },
+   {
+    "id": "R12-TICK-2041",
+    "size": "XL",
+    "crate": "qip-market-ingestion"
+   }
+  ],
+  "infra": [
+   {
+    "id": "R12-GCP-10011",
+    "size": "M",
+    "crate": "infra"
+   },
+   {
+    "id": "R12-CICD-9103",
+    "size": "M",
+    "crate": "infra"
+   },
+   {
+    "id": "R12-CICD-9097",
+    "size": "M",
+    "crate": "infra"
+   },
+   {
+    "id": "R12-DATA-8125",
+    "size": "M",
+    "crate": "infra"
+   },
+   {
+    "id": "R12-SEC-9078",
+    "size": "M",
+    "crate": "infra"
+   },
+   {
+    "id": "R12-CICD-9082",
+    "size": "M",
+    "crate": "infra"
+   },
+   {
+    "id": "R12-MODEL-10084",
+    "size": "M",
+    "crate": "qip-deployments"
+   },
+   {
+    "id": "R12-DATA-8131",
+    "size": "L",
+    "crate": "infra"
+   },
+   {
+    "id": "R12-FINOPS-10134",
+    "size": "L",
+    "crate": "infra"
+   },
+   {
+    "id": "R12-RES-10186",
+    "size": "L",
+    "crate": "infra"
+   }
+  ],
+  "acceptance": [
+   {
+    "id": "R12-AMBIENT-7202",
+    "size": "M",
+    "crate": "qip-acceptance"
+   },
+   {
+    "id": "R12-ARCH-10061",
+    "size": "M",
+    "crate": "qip-acceptance"
+   },
+   {
+    "id": "R12-CICD-8031",
+    "size": "M",
+    "crate": "qip-acceptance"
+   },
+   {
+    "id": "R12-CICD-9107",
+    "size": "M",
+    "crate": "qip-acceptance"
+   },
+   {
+    "id": "R12-TICK-1175",
+    "size": "M",
+    "crate": "qip-acceptance"
+   },
+   {
+    "id": "R12-REFLEX-1186",
+    "size": "M",
+    "crate": "qip-acceptance"
+   },
+   {
+    "id": "R12-CICD-10203",
+    "size": "M",
+    "crate": "qip-acceptance"
+   },
+   {
+    "id": "R12-SEC-10201",
+    "size": "M",
+    "crate": "qip-acceptance"
+   },
+   {
+    "id": "R12-SEC-9131",
+    "size": "M",
+    "crate": "qip-acceptance"
+   },
+   {
+    "id": "R12-QUANT-9042",
+    "size": "M",
+    "crate": "qip-acceptance"
+   },
+   {
+    "id": "R12-CICD-9072",
+    "size": "M",
+    "crate": "qip-acceptance"
+   },
+   {
+    "id": "R12-GOV-10004",
+    "size": "M",
+    "crate": "qip-acceptance"
+   },
+   {
+    "id": "R12-WORLD-7023",
+    "size": "M",
+    "crate": "qip-acceptance"
+   },
+   {
+    "id": "R12-COVERAGE-7168",
+    "size": "M",
+    "crate": "qip-acceptance"
+   },
+   {
+    "id": "R12-RISK-3022",
+    "size": "M",
+    "crate": "qip-acceptance"
+   },
+   {
+    "id": "R12-FINOPS-10138",
+    "size": "M",
+    "crate": "qip-acceptance"
+   },
+   {
+    "id": "R12-TICK-1121",
+    "size": "M",
+    "crate": "qip-acceptance"
+   },
+   {
+    "id": "R12-TICK-1176",
+    "size": "M",
+    "crate": "qip-acceptance"
+   },
+   {
+    "id": "R12-OBS-7018",
+    "size": "M",
+    "crate": "qip-acceptance"
+   },
+   {
+    "id": "R12-WORLD-1016",
+    "size": "L",
+    "crate": "qip-acceptance"
+   },
+   {
+    "id": "R12-SEC-9064",
+    "size": "L",
+    "crate": "qip-acceptance"
+   },
+   {
+    "id": "R12-FABRIC-8109",
+    "size": "L",
+    "crate": "qip-acceptance"
+   },
+   {
+    "id": "R12-COVERAGE-7162",
+    "size": "L",
+    "crate": "qip-acceptance"
+   },
+   {
+    "id": "R12-COVERAGE-7164",
+    "size": "L",
+    "crate": "qip-acceptance"
+   },
+   {
+    "id": "R12-COVERAGE-7174",
+    "size": "L",
+    "crate": "qip-acceptance"
+   },
+   {
+    "id": "R12-WORLD-1156",
+    "size": "L",
+    "crate": "qip-acceptance"
+   },
+   {
+    "id": "R12-ARCH-7139",
+    "size": "XL",
+    "crate": "qip-acceptance"
+   },
+   {
+    "id": "R12-COVERAGE-7152",
+    "size": "XL",
+    "crate": "qip-acceptance"
+   },
+   {
+    "id": "R12-COVERAGE-7153",
+    "size": "XL",
+    "crate": "qip-acceptance"
+   },
+   {
+    "id": "R12-COVERAGE-7182",
+    "size": "XL",
+    "crate": "qip-acceptance"
+   }
+  ],
+  "deepbrain": [
+   {
+    "id": "R12-EXPAND-6071",
+    "size": "M",
+    "crate": "qip-agency"
+   },
+   {
+    "id": "R12-COVERAGE-7186",
+    "size": "M",
+    "crate": "qip-agency"
+   },
+   {
+    "id": "R12-RISK-4094",
+    "size": "M",
+    "crate": "qip-ai"
+   },
+   {
+    "id": "R12-EXPAND-6062",
+    "size": "M",
+    "crate": "qip-deepbrain"
+   },
+   {
+    "id": "R12-MODEL-10096",
+    "size": "M",
+    "crate": "qip-deepbrain"
+   },
+   {
+    "id": "R12-MODEL-6074",
+    "size": "M",
+    "crate": "qip-deepbrain"
+   },
+   {
+    "id": "R12-DATA-3008",
+    "size": "M",
+    "crate": "qip-deepbrain"
+   },
+   {
+    "id": "R12-AGENCY-1025",
+    "size": "M",
+    "crate": "qip-deepbrain"
+   },
+   {
+    "id": "R12-EXPAND-6061",
+    "size": "M",
+    "crate": "qip-deepbrain"
+   },
+   {
+    "id": "R12-DATA-10036",
+    "size": "M",
+    "crate": "qip-deepbrain"
+   },
+   {
+    "id": "R12-EXPAND-6055",
+    "size": "M",
+    "crate": "qip-deepbrain"
+   },
+   {
+    "id": "R12-MODEL-7022",
+    "size": "M",
+    "crate": "qip-deepbrain"
+   },
+   {
+    "id": "R12-EXPAND-6049",
+    "size": "M",
+    "crate": "qip-deepbrain"
+   },
+   {
+    "id": "R12-EXPAND-6026",
+    "size": "M",
+    "crate": "qip-deepbrain"
+   },
+   {
+    "id": "R12-TICK-2081",
+    "size": "M",
+    "crate": "qip-deepbrain"
+   },
+   {
+    "id": "R12-TICK-1049",
+    "size": "M",
+    "crate": "qip-deepbrain"
+   },
+   {
+    "id": "R12-EXPAND-6052",
+    "size": "M",
+    "crate": "qip-deepbrain"
+   },
+   {
+    "id": "R12-CONTRACT-6113",
+    "size": "M",
+    "crate": "qip-deepbrain"
+   },
+   {
+    "id": "R12-COMMERCE-5090",
+    "size": "M",
+    "crate": "qip-deepbrain"
+   },
+   {
+    "id": "R12-WORLD-3088",
+    "size": "M",
+    "crate": "qip-deepbrain"
+   },
+   {
+    "id": "R12-AMBIENT-7200",
+    "size": "M",
+    "crate": "qip-deepbrain"
+   },
+   {
+    "id": "R12-EVID-8108",
+    "size": "M",
+    "crate": "qip-deepbrain"
+   },
+   {
+    "id": "R12-COMMERCE-5096",
+    "size": "M",
+    "crate": "qip-deepbrain"
+   },
+   {
+    "id": "R12-AMBIENT-3069",
+    "size": "M",
+    "crate": "qip-deepbrain"
+   },
+   {
+    "id": "R12-DATA-9054",
+    "size": "M",
+    "crate": "qip-deepbrain"
+   },
+   {
+    "id": "R12-AMBIENT-9034",
+    "size": "M",
+    "crate": "qip-expansion"
+   },
+   {
+    "id": "R12-EXPAND-6023",
+    "size": "M",
+    "crate": "qip-expansion"
+   },
+   {
+    "id": "R12-CAPITAL-3020",
+    "size": "M",
+    "crate": "qip-investment-agents"
+   },
+   {
+    "id": "R12-TICK-9038",
+    "size": "M",
+    "crate": "qip-learning-engine"
+   },
+   {
+    "id": "R12-EVID-2035",
+    "size": "M",
+    "crate": "qip-reasoning-engine"
+   },
+   {
+    "id": "R12-MODEL-4005",
+    "size": "M",
+    "crate": "qip-training"
+   },
+   {
+    "id": "R12-TICK-1126",
+    "size": "M",
+    "crate": "qip-training"
+   },
+   {
+    "id": "R12-TICK-1009",
+    "size": "M",
+    "crate": "qip-training"
+   },
+   {
+    "id": "R12-MODEL-4013",
+    "size": "L",
+    "crate": "qip-agency"
+   },
+   {
+    "id": "R12-AMBIENT-9001",
+    "size": "L",
+    "crate": "qip-agents"
+   },
+   {
+    "id": "R12-EXPAND-6070",
+    "size": "L",
+    "crate": "qip-ai"
+   },
+   {
+    "id": "R12-RISK-4099",
+    "size": "L",
+    "crate": "qip-ai"
+   },
+   {
+    "id": "R12-DATA-2022",
+    "size": "L",
+    "crate": "qip-deepbrain"
+   },
+   {
+    "id": "R12-EXPAND-6034",
+    "size": "L",
+    "crate": "qip-deepbrain"
+   },
+   {
+    "id": "R12-EXPAND-6035",
+    "size": "L",
+    "crate": "qip-deepbrain"
+   },
+   {
+    "id": "R12-MODEL-4015",
+    "size": "L",
+    "crate": "qip-deepbrain"
+   },
+   {
+    "id": "R12-MODEL-4021",
+    "size": "L",
+    "crate": "qip-deepbrain"
+   },
+   {
+    "id": "R12-WORLD-10091",
+    "size": "L",
+    "crate": "qip-deepbrain"
+   },
+   {
+    "id": "R12-DATA-3105",
+    "size": "L",
+    "crate": "qip-deepbrain"
+   },
+   {
+    "id": "R12-DATA-1033",
+    "size": "L",
+    "crate": "qip-deepbrain"
+   },
+   {
+    "id": "R12-COMMERCE-1171",
+    "size": "L",
+    "crate": "qip-deepbrain"
+   },
+   {
+    "id": "R12-DATA-2012",
+    "size": "L",
+    "crate": "qip-deepbrain"
+   },
+   {
+    "id": "R12-EVENT-1170",
+    "size": "L",
+    "crate": "qip-deepbrain"
+   },
+   {
+    "id": "R12-DATA-1105",
+    "size": "L",
+    "crate": "qip-deepbrain"
+   },
+   {
+    "id": "R12-CONTRACT-7064",
+    "size": "L",
+    "crate": "qip-deepbrain"
+   },
+   {
+    "id": "R12-REFLEX-5040",
+    "size": "L",
+    "crate": "qip-deepbrain"
+   },
+   {
+    "id": "R12-AMBIENT-3104",
+    "size": "L",
+    "crate": "qip-deepbrain"
+   },
+   {
+    "id": "R12-EXPAND-6050",
+    "size": "L",
+    "crate": "qip-expansion"
+   },
+   {
+    "id": "R12-EVENT-3015",
+    "size": "L",
+    "crate": "qip-investment-agents"
+   },
+   {
+    "id": "R12-MODEL-4010",
+    "size": "L",
+    "crate": "qip-reasoning-engine"
+   },
+   {
+    "id": "R12-TICK-2086",
+    "size": "L",
+    "crate": "qip-training"
+   },
+   {
+    "id": "R12-TICK-2064",
+    "size": "L",
+    "crate": "qip-training"
+   },
+   {
+    "id": "R12-COVERAGE-7181",
+    "size": "XL",
+    "crate": "qip-reasoning-engine"
+   }
+  ],
+  "api": [
+   {
+    "id": "R12-CONTRACT-7074",
+    "size": "M",
+    "crate": "qip-api"
+   },
+   {
+    "id": "R12-MODEL-4020",
+    "size": "M",
+    "crate": "qip-api"
+   },
+   {
+    "id": "R12-CICD-9116",
+    "size": "M",
+    "crate": "qip-api"
+   },
+   {
+    "id": "R12-GOV-6125",
+    "size": "M",
+    "crate": "qip-api"
+   },
+   {
+    "id": "R12-GOV-6116",
+    "size": "M",
+    "crate": "qip-api"
+   },
+   {
+    "id": "R12-LEDGER-8139",
+    "size": "M",
+    "crate": "qip-api"
+   },
+   {
+    "id": "R12-CAPITAL-4086",
+    "size": "M",
+    "crate": "qip-api"
+   },
+   {
+    "id": "R12-REASON-3063",
+    "size": "M",
+    "crate": "qip-cli"
+   },
+   {
+    "id": "R12-TICK-8110",
+    "size": "M",
+    "crate": "qip-cli"
+   },
+   {
+    "id": "R12-TICK-2070",
+    "size": "M",
+    "crate": "qip-cli"
+   },
+   {
+    "id": "R12-FINOPS-10141",
+    "size": "M",
+    "crate": "qip-cli"
+   },
+   {
+    "id": "R12-MODEL-10104",
+    "size": "M",
+    "crate": "qip-cli"
+   },
+   {
+    "id": "R12-MODEL-1083",
+    "size": "M",
+    "crate": "qip-cli"
+   },
+   {
+    "id": "R12-CAPITAL-4079",
+    "size": "L",
+    "crate": "qip-api"
+   },
+   {
+    "id": "R12-COVERAGE-7150",
+    "size": "L",
+    "crate": "qip-api"
+   },
+   {
+    "id": "R12-CAPITAL-4088",
+    "size": "L",
+    "crate": "qip-api"
+   },
+   {
+    "id": "R12-RES-7104",
+    "size": "L",
+    "crate": "qip-api"
+   },
+   {
+    "id": "R12-RISK-4115",
+    "size": "L",
+    "crate": "qip-api"
+   },
+   {
+    "id": "R12-CONTRACT-7062",
+    "size": "L",
+    "crate": "qip-api"
+   },
+   {
+    "id": "R12-CICD-10150",
+    "size": "L",
+    "crate": "qip-api"
+   },
+   {
+    "id": "R12-LEDGER-5004",
+    "size": "L",
+    "crate": "qip-api"
+   },
+   {
+    "id": "R12-LEDGER-5010",
+    "size": "L",
+    "crate": "qip-api"
+   },
+   {
+    "id": "R12-TICK-2053",
+    "size": "L",
+    "crate": "qip-api"
+   },
+   {
+    "id": "R12-RISK-4112",
+    "size": "L",
+    "crate": "qip-api"
+   },
+   {
+    "id": "R12-MESH-1071",
+    "size": "L",
+    "crate": "qip-api"
+   },
+   {
+    "id": "R12-RISK-4114",
+    "size": "L",
+    "crate": "qip-api"
+   },
+   {
+    "id": "R12-FABRIC-8102",
+    "size": "L",
+    "crate": "qip-cli"
+   },
+   {
+    "id": "R12-OBS-9140",
+    "size": "L",
+    "crate": "qip-web"
+   }
+  ],
+  "edge": [
+   {
+    "id": "R12-EXEC-5071",
+    "size": "M",
+    "crate": "qip-brokers"
+   },
+   {
+    "id": "R12-RES-10127",
+    "size": "M",
+    "crate": "qip-edge"
+   },
+   {
+    "id": "R12-GOV-6127",
+    "size": "M",
+    "crate": "qip-edge"
+   },
+   {
+    "id": "R12-CONTRACT-7073",
+    "size": "M",
+    "crate": "qip-edge-node"
+   },
+   {
+    "id": "R12-GOV-6118",
+    "size": "M",
+    "crate": "qip-edge-node"
+   },
+   {
+    "id": "R12-REASON-3115",
+    "size": "M",
+    "crate": "qip-edge-node"
+   },
+   {
+    "id": "R12-MESH-7143",
+    "size": "M",
+    "crate": "qip-edge-node"
+   },
+   {
+    "id": "R12-REFLEX-9114",
+    "size": "M",
+    "crate": "qip-edge-node"
+   },
+   {
+    "id": "R12-TICK-2052",
+    "size": "M",
+    "crate": "qip-edge-node"
+   },
+   {
+    "id": "R12-REFLEX-10205",
+    "size": "M",
+    "crate": "qip-edge-node"
+   },
+   {
+    "id": "R12-COVERAGE-7194",
+    "size": "M",
+    "crate": "qip-edge-node"
+   },
+   {
+    "id": "R12-REFLEX-1007",
+    "size": "M",
+    "crate": "qip-edge-node"
+   },
+   {
+    "id": "R12-REFLEX-7137",
+    "size": "M",
+    "crate": "qip-edge-node"
+   },
+   {
+    "id": "R12-MESH-1010",
+    "size": "M",
+    "crate": "qip-edge-node"
+   },
+   {
+    "id": "R12-TICK-9006",
+    "size": "M",
+    "crate": "qip-edge-node"
+   },
+   {
+    "id": "R12-COVERAGE-7193",
+    "size": "M",
+    "crate": "qip-edge-node"
+   },
+   {
+    "id": "R12-REFLEX-8066",
+    "size": "M",
+    "crate": "qip-edge-node"
+   },
+   {
+    "id": "R12-TICK-10184",
+    "size": "M",
+    "crate": "qip-edge-node"
+   },
+   {
+    "id": "R12-RES-7113",
+    "size": "M",
+    "crate": "qip-edge-node"
+   },
+   {
+    "id": "R12-OBS-9141",
+    "size": "M",
+    "crate": "qip-edge-node"
+   },
+   {
+    "id": "R12-MODEL-10180",
+    "size": "M",
+    "crate": "qip-edge-node"
+   },
+   {
+    "id": "R12-TICK-2063",
+    "size": "M",
+    "crate": "qip-edge-node"
+   },
+   {
+    "id": "R12-TICK-1122",
+    "size": "M",
+    "crate": "qip-edge-node"
+   },
+   {
+    "id": "R12-EXEC-5080",
+    "size": "M",
+    "crate": "qip-execution-engine"
+   },
+   {
+    "id": "R12-ASSET-1160",
+    "size": "M",
+    "crate": "qip-execution-engine"
+   },
+   {
+    "id": "R12-TICK-2076",
+    "size": "M",
+    "crate": "qip-orderbook"
+   },
+   {
+    "id": "R12-REFLEX-5038",
+    "size": "M",
+    "crate": "qip-orderbook"
+   },
+   {
+    "id": "R12-MESH-10112",
+    "size": "M",
+    "crate": "qip-peer"
+   },
+   {
+    "id": "R12-MESH-10110",
+    "size": "L",
+    "crate": "qip-arbitrage"
+   },
+   {
+    "id": "R12-COVERAGE-7160",
+    "size": "L",
+    "crate": "qip-edge"
+   },
+   {
+    "id": "R12-MODEL-7210",
+    "size": "L",
+    "crate": "qip-edge"
+   },
+   {
+    "id": "R12-EXEC-1067",
+    "size": "L",
+    "crate": "qip-edge"
+   },
+   {
+    "id": "R12-TICK-2062",
+    "size": "L",
+    "crate": "qip-edge"
+   },
+   {
+    "id": "R12-REFLEX-8069",
+    "size": "L",
+    "crate": "qip-edge-node"
+   },
+   {
+    "id": "R12-WORLD-3084",
+    "size": "L",
+    "crate": "qip-edge-node"
+   },
+   {
+    "id": "R12-TICK-2044",
+    "size": "L",
+    "crate": "qip-edge-node"
+   },
+   {
+    "id": "R12-RES-9166",
+    "size": "L",
+    "crate": "qip-edge-node"
+   },
+   {
+    "id": "R12-RES-9167",
+    "size": "L",
+    "crate": "qip-edge-node"
+   },
+   {
+    "id": "R12-REFLEX-5041",
+    "size": "L",
+    "crate": "qip-edge-node"
+   },
+   {
+    "id": "R12-REFLEX-1188",
+    "size": "L",
+    "crate": "qip-edge-node"
+   },
+   {
+    "id": "R12-GOV-6120",
+    "size": "L",
+    "crate": "qip-edge-node"
+   },
+   {
+    "id": "R12-GOV-6126",
+    "size": "L",
+    "crate": "qip-execution-engine"
+   },
+   {
+    "id": "R12-FABRIC-8022",
+    "size": "L",
+    "crate": "qip-mesh"
+   },
+   {
+    "id": "R12-CAPITAL-7204",
+    "size": "L",
+    "crate": "qip-survival"
+   }
+  ],
+  "kernel": [
+   {
+    "id": "R12-WORLD-10187",
+    "size": "M",
+    "crate": "qip-capital-fabric"
+   },
+   {
+    "id": "R12-DATA-8018",
+    "size": "M",
+    "crate": "qip-financial"
+   },
+   {
+    "id": "R12-TICK-2090",
+    "size": "M",
+    "crate": "qip-financial"
+   },
+   {
+    "id": "R12-ASSET-3018",
+    "size": "M",
+    "crate": "qip-financial"
+   },
+   {
+    "id": "R12-RISK-4096",
+    "size": "M",
+    "crate": "qip-kernel"
+   },
+   {
+    "id": "R12-TICK-1127",
+    "size": "M",
+    "crate": "qip-kernel"
+   },
+   {
+    "id": "R12-TICK-2077",
+    "size": "M",
+    "crate": "qip-kernel"
+   },
+   {
+    "id": "R12-COVERAGE-5101",
+    "size": "M",
+    "crate": "qip-kernel"
+   },
+   {
+    "id": "R12-MESH-5068",
+    "size": "M",
+    "crate": "qip-kernel"
+   },
+   {
+    "id": "R12-REASON-9032",
+    "size": "M",
+    "crate": "qip-kernel"
+   },
+   {
+    "id": "R12-COMMERCE-5094",
+    "size": "M",
+    "crate": "qip-kernel"
+   },
+   {
+    "id": "R12-COVERAGE-5106",
+    "size": "M",
+    "crate": "qip-kernel"
+   },
+   {
+    "id": "R12-WORLD-3043",
+    "size": "M",
+    "crate": "qip-kernel"
+   },
+   {
+    "id": "R12-WORLD-3048",
+    "size": "M",
+    "crate": "qip-kernel"
+   },
+   {
+    "id": "R12-EXPAND-6044",
+    "size": "M",
+    "crate": "qip-kernel"
+   },
+   {
+    "id": "R12-RES-10155",
+    "size": "M",
+    "crate": "qip-kernel"
+   },
+   {
+    "id": "R12-MODEL-7198",
+    "size": "M",
+    "crate": "qip-kernel"
+   },
+   {
+    "id": "R12-MODEL-10123",
+    "size": "M",
+    "crate": "qip-kernel"
+   },
+   {
+    "id": "R12-QUANT-4029",
+    "size": "M",
+    "crate": "qip-kernel"
+   },
+   {
+    "id": "R12-RISK-4121",
+    "size": "M",
+    "crate": "qip-kernel"
+   },
+   {
+    "id": "R12-MODEL-6004",
+    "size": "M",
+    "crate": "qip-kernel"
+   },
+   {
+    "id": "R12-WORLD-3044",
+    "size": "M",
+    "crate": "qip-kernel"
+   },
+   {
+    "id": "R12-REASON-3055",
+    "size": "M",
+    "crate": "qip-kernel"
+   },
+   {
+    "id": "R12-RISK-4116",
+    "size": "M",
+    "crate": "qip-kernel"
+   },
+   {
+    "id": "R12-TICK-1022",
+    "size": "M",
+    "crate": "qip-kernel"
+   },
+   {
+    "id": "R12-CICD-9115",
+    "size": "M",
+    "crate": "qip-kernel"
+   },
+   {
+    "id": "R12-MODEL-6002",
+    "size": "M",
+    "crate": "qip-kernel"
+   },
+   {
+    "id": "R12-MODEL-6022",
+    "size": "M",
+    "crate": "qip-numerics"
+   },
+   {
+    "id": "R12-TICK-2073",
+    "size": "M",
+    "crate": "qip-twin"
+   },
+   {
+    "id": "R12-TICK-3100",
+    "size": "M",
+    "crate": "qip-twin"
+   },
+   {
+    "id": "R12-TICK-10121",
+    "size": "M",
+    "crate": "qip-twin"
+   },
+   {
+    "id": "R12-TICK-3099",
+    "size": "M",
+    "crate": "qip-twin"
+   },
+   {
+    "id": "R12-EXPAND-6043",
+    "size": "M",
+    "crate": "qip-world-model"
+   },
+   {
+    "id": "R12-EVID-3081",
+    "size": "M",
+    "crate": "qip-world-model"
+   },
+   {
+    "id": "R12-WORLD-3086",
+    "size": "M",
+    "crate": "qip-world-model"
+   },
+   {
+    "id": "R12-CAPITAL-9047",
+    "size": "L",
+    "crate": "qip-capital"
+   },
+   {
+    "id": "R12-CAPITAL-4085",
+    "size": "L",
+    "crate": "qip-capital"
+   },
+   {
+    "id": "R12-MESH-7141",
+    "size": "L",
+    "crate": "qip-feature-dag"
+   },
+   {
+    "id": "R12-AMBIENT-3068",
+    "size": "L",
+    "crate": "qip-kernel"
+   },
+   {
+    "id": "R12-CONTRACT-7070",
+    "size": "L",
+    "crate": "qip-kernel"
+   },
+   {
+    "id": "R12-MODEL-4012",
+    "size": "L",
+    "crate": "qip-kernel"
+   },
+   {
+    "id": "R12-DATA-8120",
+    "size": "L",
+    "crate": "qip-kernel"
+   },
+   {
+    "id": "R12-AMBIENT-3110",
+    "size": "L",
+    "crate": "qip-kernel"
+   },
+   {
+    "id": "R12-COVERAGE-5104",
+    "size": "L",
+    "crate": "qip-kernel"
+   },
+   {
+    "id": "R12-RES-7106",
+    "size": "L",
+    "crate": "qip-kernel"
+   },
+   {
+    "id": "R12-EXPAND-6054",
+    "size": "L",
+    "crate": "qip-kernel"
+   },
+   {
+    "id": "R12-TICK-2047",
+    "size": "L",
+    "crate": "qip-kernel"
+   },
+   {
+    "id": "R12-RES-7097",
+    "size": "L",
+    "crate": "qip-kernel"
+   },
+   {
+    "id": "R12-RISK-9049",
+    "size": "L",
+    "crate": "qip-risk"
+   },
+   {
+    "id": "R12-TICK-10172",
+    "size": "L",
+    "crate": "qip-twin"
+   },
+   {
+    "id": "R12-MODEL-4008",
+    "size": "L",
+    "crate": "qip-twin"
+   },
+   {
+    "id": "R12-TICK-3097",
+    "size": "L",
+    "crate": "qip-twin"
+   },
+   {
+    "id": "R12-WORLD-3046",
+    "size": "L",
+    "crate": "qip-world-model"
+   },
+   {
+    "id": "R12-WORLD-10090",
+    "size": "L",
+    "crate": "qip-world-model"
+   },
+   {
+    "id": "R12-WORLD-3085",
+    "size": "L",
+    "crate": "qip-world-model"
+   },
+   {
+    "id": "R12-AMBIENT-3066",
+    "size": "L",
+    "crate": "qip-world-model"
+   },
+   {
+    "id": "R12-COVERAGE-7178",
+    "size": "XL",
+    "crate": "qip-kernel"
+   },
+   {
+    "id": "R12-COVERAGE-7179",
+    "size": "XL",
+    "crate": "qip-twin"
+   }
+  ],
+  "fabric": [
+   {
+    "id": "R12-CAPITAL-5067",
+    "size": "M",
+    "crate": "qip-events"
+   },
+   {
+    "id": "R12-FABRIC-1027",
+    "size": "M",
+    "crate": "qip-events"
+   },
+   {
+    "id": "R12-TICK-7019",
+    "size": "M",
+    "crate": "qip-fabricd"
+   },
+   {
+    "id": "R12-OBS-8082",
+    "size": "M",
+    "crate": "qip-fabricd"
+   },
+   {
+    "id": "R12-DATA-10033",
+    "size": "M",
+    "crate": "qip-fabricd"
+   },
+   {
+    "id": "R12-REFLEX-5031",
+    "size": "M",
+    "crate": "qip-fabricd"
+   },
+   {
+    "id": "R12-SEC-10031",
+    "size": "M",
+    "crate": "qip-fabricd"
+   },
+   {
+    "id": "R12-SEC-10054",
+    "size": "M",
+    "crate": "qip-fabricd"
+   },
+   {
+    "id": "R12-FABRIC-8101",
+    "size": "M",
+    "crate": "qip-fabricd"
+   },
+   {
+    "id": "R12-DATA-10079",
+    "size": "M",
+    "crate": "qip-fabricd"
+   },
+   {
+    "id": "R12-EVID-7010",
+    "size": "M",
+    "crate": "qip-fabricd"
+   },
+   {
+    "id": "R12-FABRIC-7034",
+    "size": "M",
+    "crate": "qip-fabricd"
+   },
+   {
+    "id": "R12-RES-10125",
+    "size": "M",
+    "crate": "qip-fabricd"
+   },
+   {
+    "id": "R12-OBS-9163",
+    "size": "M",
+    "crate": "qip-fabricd"
+   },
+   {
+    "id": "R12-FABRIC-10062",
+    "size": "M",
+    "crate": "qip-fabricd"
+   },
+   {
+    "id": "R12-REFLEX-8067",
+    "size": "M",
+    "crate": "qip-fabricd"
+   },
+   {
+    "id": "R12-RES-10153",
+    "size": "M",
+    "crate": "qip-fabricd"
+   },
+   {
+    "id": "R12-FABRIC-7142",
+    "size": "M",
+    "crate": "qip-fabricd"
+   },
+   {
+    "id": "R12-FABRIC-7045",
+    "size": "M",
+    "crate": "qip-fabricd"
+   },
+   {
+    "id": "R12-FABRIC-7057",
+    "size": "M",
+    "crate": "qip-fabricd"
+   },
+   {
+    "id": "R12-FABRIC-8089",
+    "size": "M",
+    "crate": "qip-fabricd"
+   },
+   {
+    "id": "R12-LEDGER-8138",
+    "size": "M",
+    "crate": "qip-ledgerd"
+   },
+   {
+    "id": "R12-CONTRACT-7069",
+    "size": "M",
+    "crate": "qip-ledgerd"
+   },
+   {
+    "id": "R12-LEDGER-5022",
+    "size": "M",
+    "crate": "qip-ledgerd"
+   },
+   {
+    "id": "R12-LEDGER-5006",
+    "size": "M",
+    "crate": "qip-ledgerd"
+   },
+   {
+    "id": "R12-LEDGER-8141",
+    "size": "M",
+    "crate": "qip-ledgerd"
+   },
+   {
+    "id": "R12-TICK-2057",
+    "size": "M",
+    "crate": "qip-storage"
+   },
+   {
+    "id": "R12-DATA-8019",
+    "size": "M",
+    "crate": "qip-storage"
+   },
+   {
+    "id": "R12-FABRIC-7040",
+    "size": "M",
+    "crate": "qip-storage"
+   },
+   {
+    "id": "R12-FABRIC-10177",
+    "size": "M",
+    "crate": "qip-streaming"
+   },
+   {
+    "id": "R12-FABRIC-8098",
+    "size": "M",
+    "crate": "qip-streaming"
+   },
+   {
+    "id": "R12-OBS-10059",
+    "size": "M",
+    "crate": "qip-telemetry-drain"
+   },
+   {
+    "id": "R12-OBS-9143",
+    "size": "M",
+    "crate": "qip-telemetry-drain"
+   },
+   {
+    "id": "R12-RES-10131",
+    "size": "L",
+    "crate": "qip-fabricd"
+   },
+   {
+    "id": "R12-DATA-8124",
+    "size": "L",
+    "crate": "qip-fabricd"
+   },
+   {
+    "id": "R12-REFLEX-10162",
+    "size": "L",
+    "crate": "qip-fabricd"
+   },
+   {
+    "id": "R12-FABRIC-8078",
+    "size": "L",
+    "crate": "qip-fabricd"
+   },
+   {
+    "id": "R12-FABRIC-7211",
+    "size": "L",
+    "crate": "qip-fabricd"
+   },
+   {
+    "id": "R12-LEDGER-10114",
+    "size": "L",
+    "crate": "qip-ledgerd"
+   },
+   {
+    "id": "R12-LEDGER-10185",
+    "size": "L",
+    "crate": "qip-ledgerd"
+   },
+   {
+    "id": "R12-DATA-1041",
+    "size": "L",
+    "crate": "qip-storage"
+   },
+   {
+    "id": "R12-RES-9170",
+    "size": "L",
+    "crate": "qip-storage"
+   },
+   {
+    "id": "R12-FABRIC-7038",
+    "size": "L",
+    "crate": "qip-streaming"
+   }
+  ],
+  "fastbrain": [
+   {
+    "id": "R12-TICK-3096",
+    "size": "M",
+    "crate": "qip-fastbrain"
+   },
+   {
+    "id": "R12-WORLD-9025",
+    "size": "M",
+    "crate": "qip-fastbrain"
+   },
+   {
+    "id": "R12-CONTRACT-6110",
+    "size": "M",
+    "crate": "qip-fastbrain"
+   },
+   {
+    "id": "R12-TICK-7199",
+    "size": "M",
+    "crate": "qip-fastbrain"
+   },
+   {
+    "id": "R12-WORLD-9035",
+    "size": "M",
+    "crate": "qip-fastbrain"
+   },
+   {
+    "id": "R12-WORLD-6015",
+    "size": "M",
+    "crate": "qip-fastbrain"
+   },
+   {
+    "id": "R12-WORLD-1181",
+    "size": "L",
+    "crate": "qip-fastbrain"
+   }
+  ]
+ }
+}
