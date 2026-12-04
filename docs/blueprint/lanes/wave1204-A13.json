@@ -121,6 +121,136 @@
    "post_deploy_check": "",
    "remaining": "Every clause. After the dev redeploy: (1) run `gcloud artifacts sbom load --source=<the ci sbom file> --uri=<registry>/qip-api@<digest>` once and record whether it is accepted; (2) if it is, write the protected deploy.yml patch that attaches and reads back the SBOM, the Trivy result and a provenance statement with gcloud and Artifact Analysis only, failing the deploy on a failed attach, with an acceptance test; (3) close on `gcloud artifacts docker images describe <image>@<digest> --show-sbom-references`. The classification's BUILD class is wrong for today: the first step is a deployment step, not code.",
    "waits_on": "The dev redeploy (owner dispatch, billing resumed), then a deploy.yml patch the owner applies. The ruling is in the row's gap text, dated 2026-10-31 (STAY_PARTIAL_DEPLOY)."
+  },
+  {
+   "id": "R12-CICD-9112",
+   "claim": "DEPLOY-READY",
+   "reason": "The configuration half is now held end to end and every test of it is mutation-verified. Two gaps were found and closed: nothing held the digest a promotion writes to the freight's own digest, and the test that a promotion never builds matched its condition anywhere in deploy.yml, so the build step could lose it unnoticed. The row's check, the digest at each stage equal to the digest built once, is read from a real promotion, and no control plane is up.",
+   "code": [
+    "infrastructure/gitops/kargo/base/stages.yaml: Stage dev, test, replay, paper, stage, prod (one Warehouse, registry and warehouseRegistry)",
+    "infrastructure/gitops/kargo/base/promotiontask.yaml: promote-cloud-run, step kustomize-set-image (digest from imageFrom(vars.warehouseRegistry))",
+    "infrastructure/gitops/kargo/base/gatetask.yaml: record-gate (records the same digests)",
+    "infrastructure/gitops/kargo/base/warehouse.yaml: qip-images (commit-sha tags only, the three tags equal)",
+    "infrastructure/gitops/kargo/base/projectconfig.yaml: promotionPolicies (dev only)",
+    ".github/workflows/deploy.yml: steps `a promotion attests the image built once and never builds one`, `build`, `push`",
+    "backend/crates/tests/qip-acceptance/tests/gitops.rs: every_promotion_writes_the_freight_digest_and_a_gate_records_the_same_one (new)",
+    "backend/crates/tests/qip-acceptance/tests/infrastructure.rs: a_promotion_to_a_later_environment_never_builds (per-step conditions added)"
+   ],
+   "caller": "infra.yml's bootstrap applies infrastructure/gitops/kargo/overlays/<env> where gitops_enabled is true (dev only); each overlay renders kargo/base, and Kargo runs the Stage's promotionTemplate, which calls promote-cloud-run or record-gate. deploy.yml is the one workflow that builds and pushes. No Rust composition root is involved.",
+   "tests": [
+    "qip-acceptance::gitops::every_link_promotes_the_digest_built_once_in_the_one_registry",
+    "qip-acceptance::gitops::the_replay_and_paper_gates_are_promoted_by_a_person_and_record_what_passed",
+    "qip-acceptance::gitops::every_promotion_writes_the_freight_digest_and_a_gate_records_the_same_one (new)",
+    "qip-acceptance::infrastructure::a_promotion_to_a_later_environment_never_builds (strengthened)",
+    "qip-acceptance::gitops::the_kargo_stages_chain_dev_test_replay_paper_stage_prod_from_one_warehouse (existing, not re-mutated here)"
+   ],
+   "mutations": [
+    {
+     "change": "stages.yaml: dev's `registry` -> the test environment's registry",
+     "failed": "every_link_promotes_the_digest_built_once_in_the_one_registry, gitops.rs:2127: 'Stage `dev` ... writes the digest under Some(\"us-east4-docker.pkg.dev/algorik-qip-test/qip-test\")'",
+     "restored": true
+    },
+    {
+     "change": "stages.yaml: dev's `warehouseRegistry` -> the test environment's registry",
+     "failed": "every_link_promotes_the_digest_built_once_in_the_one_registry, gitops.rs:2119: 'reads freight digests from Some(\"us-east4-docker.pkg.dev/algorik-qip-test/qip-test\"), not the build registry'",
+     "restored": true
+    },
+    {
+     "change": "envs/stage/kustomization.yaml: qip-api newName -> a stage registry",
+     "failed": "every_link_promotes_the_digest_built_once_in_the_one_registry, gitops.rs:2148: 'infrastructure/gitops/envs/stage/kustomization.yaml does not name `us-east4-docker.pkg.dev/algorik-qip-dev/qip-dev/qip-api`'",
+     "restored": true
+    },
+    {
+     "change": "projectconfig.yaml: appended an auto-promotion policy for replay",
+     "failed": "the_replay_and_paper_gates_are_promoted_by_a_person_and_record_what_passed, gitops.rs:2334: 'a promotion policy promotes the `replay` gate automatically on dev's control plane'",
+     "restored": true
+    },
+    {
+     "change": "gatetask.yaml: the git-push step replaced",
+     "failed": "the_replay_and_paper_gates_are_promoted_by_a_person_and_record_what_passed, gitops.rs:2351: 'it must write, commit and push the record'",
+     "restored": true
+    },
+    {
+     "change": "gatetask.yaml: the git-commit step replaced by kustomize-set-image",
+     "failed": "the_replay_and_paper_gates_are_promoted_by_a_person_and_record_what_passed, gitops.rs:2351: 'it must write, commit and push the record'",
+     "restored": true
+    },
+    {
+     "change": "gatetask.yaml: appended an argocd-update step",
+     "failed": "the_replay_and_paper_gates_are_promoted_by_a_person_and_record_what_passed, gitops.rs:2357: 'a gate has no environment to change'",
+     "restored": true
+    },
+    {
+     "change": "deploy.yml: the `build` step's own condition reduced to `steps.existing.outputs.digest == ''` (the image-store switch kept the full condition). This mutation SURVIVED the test as it stood at the base; it fails the strengthened test",
+     "failed": "a_promotion_to_a_later_environment_never_builds, infrastructure.rs:13784: 'the step named `build` does not carry the build-environment condition itself'",
+     "restored": true
+    },
+    {
+     "change": "deploy.yml: the push step's condition -> always()",
+     "failed": "a_promotion_to_a_later_environment_never_builds, infrastructure.rs:13746: 'the push step runs on a condition other than the build having run'",
+     "restored": true
+    },
+    {
+     "change": "deploy.yml: the refusal step's `exit 1` -> `exit 0`",
+     "failed": "a_promotion_to_a_later_environment_never_builds, infrastructure.rs:13801: 'carries the refusal condition and does not stop the run'",
+     "restored": true
+    },
+    {
+     "change": "deploy.yml: the first reproducibility rebuild no longer hangs off the build's outcome",
+     "failed": "a_promotion_to_a_later_environment_never_builds, infrastructure.rs:13816: 'the step `a second build of the commit is the same image` builds or pushes an image on the condition `matrix.dockerfile == '' && steps.build.outputs.where == 'runner'`'",
+     "restored": true
+    },
+    {
+     "change": "promotiontask.yaml: qip-fastbrain's digest read from qip-api's image",
+     "failed": "every_promotion_writes_the_freight_digest_and_a_gate_records_the_same_one, gitops.rs:2213: 'does not write `qip-fastbrain` at the digest of the freight's own image'",
+     "restored": true
+    },
+    {
+     "change": "promotiontask.yaml: qip-api's `digest` replaced by `newTag` from the freight's tag",
+     "failed": "every_promotion_writes_the_freight_digest_and_a_gate_records_the_same_one, gitops.rs:2213: left: None",
+     "restored": true
+    },
+    {
+     "change": "promotiontask.yaml: `newTag: latest` added beside qip-deepbrain's digest",
+     "failed": "every_promotion_writes_the_freight_digest_and_a_gate_records_the_same_one, gitops.rs:2227: 'sets `newTag` on `qip-deepbrain`; a tag is resolved again at every stage, and a second build moves it'",
+     "restored": true
+    },
+    {
+     "change": "promotiontask.yaml: qip-api's newName moved off `vars.registry`",
+     "failed": "every_promotion_writes_the_freight_digest_and_a_gate_records_the_same_one, gitops.rs:2220: 'names `qip-api` somewhere other than the stage's `registry`'",
+     "restored": true
+    },
+    {
+     "change": "gatetask.yaml: images.qip-deepbrain recorded from qip-api's digest",
+     "failed": "every_promotion_writes_the_freight_digest_and_a_gate_records_the_same_one, gitops.rs:2249: 'records `images.qip-deepbrain` as [...qip-api...]'",
+     "restored": true
+    },
+    {
+     "change": "stages.yaml: dev hands promote-cloud-run a literal registry instead of `${{ vars.registry }}`",
+     "failed": "every_promotion_writes_the_freight_digest_and_a_gate_records_the_same_one, gitops.rs:2292: 'Stage `dev` ... hands `promote-cloud-run` Some(\"us-east4-docker.pkg.dev/algorik-qip-test/qip-test\") as `registry`'",
+     "restored": true
+    },
+    {
+     "change": "stages.yaml: replay hands record-gate a literal warehouseRegistry",
+     "failed": "every_promotion_writes_the_freight_digest_and_a_gate_records_the_same_one, gitops.rs:2292: 'Stage `replay` ... hands `record-gate` ... as `warehouseRegistry`'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --test gitops --test infrastructure",
+     "result": "test result: ok. 54 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out (gitops) / test result: ok. 170 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out (infrastructure)"
+    },
+    {
+     "run": "each mutation: copy the file, mutate, run the one test with --exact, cp the copy back, cmp",
+     "result": "every run printed 'test result: FAILED. 0 passed; 1 failed' and then 'restored: cmp identical'. deploy.yml is a protected path: it was mutated in the working tree only, restored each time, and is unchanged in every commit (git status listed only the two test files)."
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "After the Argo CD base bump passes vendor.yml's scan and the owner dispatches infra.yml (up, then apps) and deploy.yml for dev: promote one freight dev to test, then through the replay and paper gates. Stage and prod are not promoted to.",
+   "post_deploy_check": "For that freight, compare four values for each of qip-api, qip-fastbrain and qip-deepbrain and quote them in the row: the digest deploy.yml's build run pushed (its `push` step output); `kubectl -n qip get freight <name> -o jsonpath='{.images[*].digest}'`; the digest the promotion commit wrote into infrastructure/gitops/envs/dev and envs/test kustomization.yaml; and images.<binary> in infrastructure/gitops/gates/replay/freight.yaml and gates/paper/freight.yaml. All must be equal. Then dispatch deploy.yml for test at a commit dev never built and quote the refusal step's failure.",
+   "remaining": "The real promotion and its recorded digests. 'A second build fails the check' is met in configuration two ways (a non-build environment's dispatch stops at the refusal step; the warehouse admits only commit-sha tags and the promotion writes digests, never tags) but has not been seen to refuse on a real run.",
+   "waits_on": "The GitOps control plane coming up with the dev deploy (owner dispatch). Depends on R12-CICD-9097."
   }
  ]
 }

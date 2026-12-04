@@ -13747,6 +13747,85 @@ fn a_promotion_to_a_later_environment_never_builds() {
         push_condition, "if: steps.build.outcome == 'success'",
         "the push step runs on a condition other than the build having run"
     );
+
+    // The conditions above were matched anywhere in the file, and two steps
+    // carry the build condition: the image-store switch and the build. So
+    // the build step could lose its own and the line would still be found
+    // on the switch, with a promotion free to build. Each step is therefore
+    // read with the condition it carries itself: the step named `build` is
+    // the gated one, the refusal is the step that stops, and every step that
+    // produces or publishes bytes either is the gated build or hangs off it.
+    let steps: Vec<(String, Option<String>, String)> = deploy
+        .split("\n      - name: ")
+        .skip(1)
+        .map(|step| {
+            let name = step.lines().next().unwrap_or_default().trim().to_string();
+            let condition = step
+                .lines()
+                .find_map(|line| line.strip_prefix("        if: "))
+                .map(|condition| condition.trim().to_string());
+            // The step's name is its first line and is not a command: one
+            // step is named for the push it only configures.
+            let body = step.split_once('\n').map_or("", |(_, body)| body);
+            let commands = code_lines(body).join("\n");
+            (name, condition, commands)
+        })
+        .collect();
+    let condition_of = |name: &str| -> Option<String> {
+        let found: Vec<_> = steps.iter().filter(|(step, _, _)| step == name).collect();
+        assert_eq!(
+            found.len(),
+            1,
+            "deploy.yml has {} steps named `{name}`",
+            found.len()
+        );
+        found[0].1.clone()
+    };
+    assert_eq!(
+        condition_of("build")
+            .map(|condition| format!("if: {condition}"))
+            .as_deref(),
+        Some(build_condition),
+        "the step named `build` does not carry the build-environment condition itself"
+    );
+    let refusal = steps
+        .iter()
+        .find(|(_, condition, _)| {
+            condition
+                .as_ref()
+                .map(|condition| format!("if: {condition}"))
+                .as_deref()
+                == Some(refusal_condition)
+        })
+        .expect("the refusal condition is on a step");
+    assert!(
+        refusal.2.lines().any(|line| line.trim() == "exit 1"),
+        "the step `{}` carries the refusal condition and does not stop the run",
+        refusal.0
+    );
+    let mut producing = 0usize;
+    for (name, condition, commands) in &steps {
+        let produces = ["docker buildx build", "gcloud builds submit", "docker push"]
+            .iter()
+            .any(|command| commands.contains(command));
+        if !produces {
+            continue;
+        }
+        producing += 1;
+        let condition = condition.clone().unwrap_or_default();
+        assert!(
+            format!("if: {condition}") == build_condition
+                || condition == "steps.build.outcome == 'success'"
+                || condition.starts_with("steps.build.outcome == 'success' && "),
+            "the step `{name}` builds or pushes an image on the condition `{condition}`; \
+             every such step is the build-environment build or runs only where that build ran"
+        );
+    }
+    assert!(
+        producing >= 4,
+        "premise: only {producing} steps of deploy.yml build or push; the build, its two \
+         reproducibility rebuilds and the push were expected, so the sweep is not reading them"
+    );
 }
 
 #[test]
