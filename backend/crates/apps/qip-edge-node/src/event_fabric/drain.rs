@@ -846,7 +846,13 @@ struct LatestTick {
 
 /// The deployed size bound on a lake seal (ADR 0181 decision 3,
 /// R12-DATA-9187): the sink seals once the lines and raw bytes it holds
-/// across drained offsets reach one mebibyte. Provisional, decided
+/// for one partition, across drained offsets, reach one mebibyte — the bound
+/// is on the object a seal writes, and a seal writes one object per
+/// partition. Until 2026-12-04 the bound was read against the sum over
+/// every partition, so a cell capturing N instruments sealed N objects of
+/// about a mebibyte over N each: with the 64 instruments a feed may carry,
+/// sixteen-kibibyte objects, the tiny objects the bound exists to stop.
+/// Provisional, decided
 /// 2026-11-23 under the owner's delegation of the same day: the smallest
 /// round figure at which a Cloud Storage object's per-request cost and
 /// listing entry stop dominating its bytes, where a spool offset's handful
@@ -909,6 +915,18 @@ impl LakeBatching {
     pub const fn max_age(&self) -> Duration {
         self.max_age
     }
+
+    /// The most the sink holds over all partitions before it seals whatever
+    /// the largest partition has reached: the size bound for each of the
+    /// [`crate::feed::MAX_FEED_INSTRUMENTS`] instruments one feed may carry.
+    /// The size bound is per partition, so without this ceiling a cell fed
+    /// many partitions that each stay just under it would hold — in memory
+    /// and unretired on the spool — an amount nothing bounded but the age.
+    /// Derived, not configured: it adds a seal and relaxes neither bound.
+    pub const fn max_held_bytes(&self) -> usize {
+        self.max_bytes
+            .saturating_mul(crate::feed::MAX_FEED_INSTRUMENTS)
+    }
 }
 
 /// A lake partition: venue, date, instrument and dataset.
@@ -932,6 +950,10 @@ struct Held {
     /// When the first held line was taken, on [`LakeSink`]'s age clock.
     since: Timestamp,
     bytes: usize,
+    /// The bytes the largest held partition would seal as one object. The
+    /// size bound is read against this, not `bytes`: a seal writes one
+    /// object per partition, and it is the object the bound sizes.
+    largest: usize,
     partitions: BTreeMap<PartitionKey, HeldPartition>,
 }
 
@@ -1344,6 +1366,7 @@ impl Sink for LakeSink {
             last: offset,
             since: taken_at,
             bytes: 0,
+            largest: 0,
             partitions: BTreeMap::new(),
         });
         for (key, canonical) in by_partition {
@@ -1366,6 +1389,14 @@ impl Sink for LakeSink {
                     Some(Some(bytes))
                 }
             };
+            let object = partition
+                .canonical
+                .len()
+                .saturating_add(match &partition.raw {
+                    Some(Some(bytes)) => bytes.len(),
+                    _ => 0,
+                });
+            held.largest = held.largest.max(object);
         }
         Ok(())
     }
@@ -1384,7 +1415,10 @@ impl Sink for LakeSink {
             Some(last) => held.last >= last,
             None => {
                 let max_age = i64::try_from(batching.max_age.as_nanos()).unwrap_or(i64::MAX);
-                held.bytes >= batching.max_bytes
+                // The size bound is on one partition's object; the sum over
+                // partitions is held only to the derived ceiling.
+                held.largest >= batching.max_bytes
+                    || held.bytes >= batching.max_held_bytes()
                     || self.age_clock.now().since(held.since).as_nanos() >= max_age
             }
         }
@@ -1395,7 +1429,8 @@ impl Sink for LakeSink {
             return Ok(());
         };
         let segment_id = format!("{}-o{:020}-o{:020}", self.cell, held.first, held.last);
-        let (first, last, since, bytes) = (held.first, held.last, held.since, held.bytes);
+        let (first, last, since, bytes, largest) =
+            (held.first, held.last, held.since, held.bytes, held.largest);
         // Written from a copy so a failed seal keeps what it held: the
         // drain retries it, and a segment already sealed by the failed
         // attempt is refused as this sink's own earlier write.
@@ -1423,6 +1458,7 @@ impl Sink for LakeSink {
                     last,
                     since,
                     bytes,
+                    largest,
                     partitions: held.partitions,
                 });
                 Err(error)
@@ -1435,7 +1471,36 @@ impl Sink for LakeSink {
     }
 }
 
+/// The tick-lake sink exactly as the edge node deploys it: metered, and
+/// batching at [`LakeBatching::deployed`] (ADR 0181 decision 3,
+/// R12-DATA-9187). `main.rs` builds its lake sink here and nowhere else.
+///
+/// It is a function because the batching was a builder call inside
+/// `main.rs`, which no test can run: deleting `.with_batching(..)` there
+/// failed nothing, and the node would have gone back to one object per
+/// spool offset with every test green (the 2026-11-23 readers' second
+/// refutation). `tests/lake_batching.rs` drives this function and reads
+/// `main.rs` for the call.
+pub fn deployed_lake_sink(
+    store: Arc<dyn BlobStore>,
+    cell: &str,
+    region: &str,
+    retention: BTreeMap<String, RetentionRight>,
+    codec: SegmentCodec,
+    metrics: Arc<qip_observability::metrics::Metrics>,
+) -> Result<LakeSink> {
+    Ok(LakeSink::new(store, cell, region, retention, codec)?
+        .with_metrics(metrics)
+        .with_batching(LakeBatching::deployed()))
+}
+
 impl LakeSink {
+    /// The seal bounds this sink was built with; `None` on a sink that
+    /// seals each spool offset as it is delivered.
+    pub const fn batching(&self) -> Option<LakeBatching> {
+        self.batching
+    }
+
     /// Seal each partition's lines as segment `segment_id` of that
     /// partition, beside its raw bytes where the dataset's right keeps them.
     fn write_partitions(
