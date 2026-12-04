@@ -1,0 +1,76 @@
+{
+ "lane": "A09",
+ "branch": "wave1204-A09",
+ "base": "e695778975a9aff7ccdd32cb26f28c9960d4ea06",
+ "rows": [
+  {
+   "id": "R12-ASSET-4067",
+   "claim": "COMPLETE",
+   "reason": "The record and its refusals were already served by GET /portfolio/holdings; what the readers refuted was the tests. holdings.rs now asserts the served figures against the fixtures' own records, over a book of two positions, and drives both refusing arms and the lockup forecast through the route. No production code changed.",
+   "code": [
+    "backend/crates/apps/qip-api/src/routes.rs: portfolio_holdings",
+    "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::position_holdings, Platform::position_holding, Platform::sizing_confidence, exit_days_with_forecast"
+   ],
+   "caller": "qip-api main.rs builds Api over ROUTES; Api::handle dispatches (Get, \"/portfolio/holdings\") to portfolio_holdings -> Platform::position_holdings -> position_holding -> sizing_confidence. Stale refusal of sizing: cycle DECIDE -> construct_from -> sizeable_theses -> sizing_confidence, every construction.",
+   "tests": [
+    "qip-api::tests/holdings.rs::a_book_of_two_positions_serves_the_sized_fund_its_own_three_figures_and_the_desk_bought_name_its_refusal",
+    "qip-api::tests/holdings.rs::a_held_fund_whose_mark_passes_its_review_date_is_served_as_refused_with_the_date_named",
+    "qip-api::tests/holdings.rs::a_held_fund_inside_its_lockup_is_served_the_lockups_return_date_as_its_expected_exit",
+    "qip-api::tests/holdings.rs::a_held_position_is_served_with_its_confidence_horizon_and_expected_liquidity (strengthened: exit days == 1.0, confidence == \"1\" with the no-mark premise, horizon == the approved prediction's)",
+    "qip-kernel::tests/valuation_seam.rs::a_cycle_whose_thesis_rests_on_a_mark_past_its_review_date_sizes_nothing_and_says_when_it_fell_due (existing; rerun, not changed)"
+   ],
+   "mutations": [
+    {
+     "change": "routes.rs portfolio_holdings: json::number(holding.expected_exit_days()) -> json::number(1.0)",
+     "failed": "holdings.rs:537 'the fund is served 1 day(s) to exit, not its catalogue's 90'; holdings.rs:684 'the fund is served 1 day(s) to exit; its lockup returns capital in 9.62962962962963 and its catalogue says 5'",
+     "restored": true
+    },
+    {
+     "change": "routes.rs portfolio_holdings: valuation_confidence served as json::string(\"1\")",
+     "failed": "holdings.rs:529 'the fund's served confidence is not a fraction below one: 1'",
+     "restored": true
+    },
+    {
+     "change": "routes.rs portfolio_holdings: .take(1) on position_holdings",
+     "failed": "holdings.rs:397 'premise: exactly the two held positions are served, in object order' left: [\"obj-BBB\"] right: [\"obj-BBB\", \"obj-PRIV\"]",
+     "restored": true
+    },
+    {
+     "change": "routes.rs portfolio_holdings: Err arm rendered with \"stated\":true",
+     "failed": "holdings.rs:554 'a position no construction sized was stated'; holdings.rs:613 'a stale mark was stated'",
+     "restored": true
+    },
+    {
+     "change": "qip-kernel platform.rs sizing_confidence: 'if mark.is_stale(now)' -> 'if false && mark.is_stale(now)'",
+     "failed": "holdings.rs:613 'a stale mark was stated: {..\"stated\":true,\"valuation_confidence\":\"0.097715997\"}'",
+     "restored": true
+    },
+    {
+     "change": "qip-kernel platform.rs exit_days_with_forecast: return stated_days always",
+     "failed": "holdings.rs:684 'the fund is served 5 day(s) to exit; its lockup returns capital in 9.62962962962963 and its catalogue says 5'",
+     "restored": true
+    },
+    {
+     "change": "qip-kernel platform.rs position_holding: horizon refusal replaced by a default (\"hyp-default\", one day)",
+     "failed": "holdings.rs:554 'a position no construction sized was stated: {..\"hypothesis\":\"hyp-default\"..\"stated\":true..}'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -p qip-api --test holdings",
+     "result": "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-kernel --test valuation_seam a_cycle_whose_thesis_rests_on_a_mark_past",
+     "result": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.42s"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Three things a reader should know. (1) The two-position book is one cycle-sized fund and one desk-bought listed name, not two cycle-sized positions: over these tapes the review approves one thesis a cycle and the same subject wins every cycle, so a second position was not sized by a cycle in a route test. Two stated records are shown across two books (the listed book: confidence 1, 1 day; the fund book: 0.4, 90 days). (2) The exit_days_with_forecast call inside position_holding is redundant with the same call at assembly for any read at or after the assembly instant, so a mutation of that call site alone would survive; the mutation recorded is on the function body, which both call sites share. (3) On committed configuration the universe holds no private asset, so no mark exists and nothing is stale: the stale refusal is a decision-23 fault guard, evaluated on every construction, driven through the fault here and in valuation_seam.rs. position_record.rs (qip-kernel) was not edited: it is outside this lane's crate and the route tests now cover the arms the classifier listed.",
+   "waits_on": ""
+  }
+ ]
+}
