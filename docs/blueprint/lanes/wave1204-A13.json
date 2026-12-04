@@ -94,6 +94,33 @@
    "post_deploy_check": "From a host on the dev service VPC: (1) curl the qip-dev-api URL with no Authorization header and expect 403; (2) the same with an identity credential minted for a service account that holds no grant on qip-dev-api and expect 403; (3) `gcloud run services get-iam-policy qip-dev-api --region us-east4 --project algorik-qip-dev` shows roles/run.invoker held by the console's service account only; (4) `gcloud run services describe qip-dev-api --format='value(ingress)'` prints INGRESS_TRAFFIC_INTERNAL_ONLY. Quote all four in the row.",
    "remaining": "The live refusals only. The requirement's literal 'internal Application LB/GKE Gateway with mTLS' is not built and will not be: ADR 0112 Amendment 1 refuses it and substitutes IAM invocation, so the plan half is read against the manifests.",
    "waits_on": "The dev deployment (owner dispatch; billing is paused)."
+  },
+  {
+   "id": "R12-CICD-9108",
+   "claim": "STILL-PARTIAL",
+   "reason": "Not built, on purpose. The owner's ruling of 2026-10-31 orders the attach step written only after one `gcloud artifacts sbom load` against a digest in dev's registry shows that the registry accepts this repository's CycloneDX file. This lane may not reach a cloud, billing is paused and no digest can be read, so the format is still unconfirmed. An unverified attach step in deploy.yml would fail every deployment, which is the reason the ruling gives for the order.",
+   "code": [
+    ".github/workflows/ci.yml: job `sbom` (uploads the CycloneDX file as a workflow artifact only)",
+    ".github/workflows/deploy.yml: no step attaches an SBOM, a scan result or provenance to the pushed digest (`grep -n -i sbom .github/workflows/deploy.yml` prints nothing)"
+   ],
+   "caller": "none: the attach step does not exist",
+   "tests": [],
+   "mutations": [],
+   "commands": [
+    {
+     "run": "grep -n -i sbom .github/workflows/deploy.yml",
+     "result": "no output (exit 1): deploy.yml names no SBOM step"
+    },
+    {
+     "run": "gcloud artifacts sbom load against a pushed dev digest",
+     "result": "not run: this lane may not plan against or call a cloud, and billing on dev is paused"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Every clause. After the dev redeploy: (1) run `gcloud artifacts sbom load --source=<the ci sbom file> --uri=<registry>/qip-api@<digest>` once and record whether it is accepted; (2) if it is, write the protected deploy.yml patch that attaches and reads back the SBOM, the Trivy result and a provenance statement with gcloud and Artifact Analysis only, failing the deploy on a failed attach, with an acceptance test; (3) close on `gcloud artifacts docker images describe <image>@<digest> --show-sbom-references`. The classification's BUILD class is wrong for today: the first step is a deployment step, not code.",
+   "waits_on": "The dev redeploy (owner dispatch, billing resumed), then a deploy.yml patch the owner applies. The ruling is in the row's gap text, dated 2026-10-31 (STAY_PARTIAL_DEPLOY)."
   }
  ]
 }
