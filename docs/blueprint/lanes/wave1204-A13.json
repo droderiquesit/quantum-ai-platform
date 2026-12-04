@@ -312,6 +312,103 @@
    "post_deploy_check": "",
    "remaining": "Rust readers and writers that each name their app profile (fabric sink through ingest, lag-tolerant reads through serve, bulk scans through batch), and a plan from a committed environment with enable_bigtable = true.",
    "waits_on": "The owner's Bigtable funding (owner-decisions-2026-10-25 decision 5; R12-DATA-10035's reopening ADR with a monthly ceiling under ADR 0101 C4), then a client dependency ADR under ADR 0109, then the owner's tfvars flip."
+  },
+  {
+   "id": "R12-FINOPS-9189",
+   "claim": "STILL-PARTIAL",
+   "reason": "Built as the two owner rulings order, and not in force: both files the cap lives in are protected, so it ships as a patch the owner applies, with the ADR drafted for the orchestrator to number. Until the patch is applied the tree holds no concurrency quota, so the row cannot be claimed complete.",
+   "code": [
+    "docs/blueprint/lanes/wave1204-A13-R12-FINOPS-9189-protected.patch: scripts/agent-policy.json sandbox.max_concurrent_lanes = 5",
+    "same patch: scripts/agent-lanes.mjs validate (refusal), widestConcurrentSet (new)",
+    "same patch: scripts/agent-lanes.test.mjs (six tests)",
+    "docs/blueprint/lanes/wave1204-A13-adr-agent-sandbox-concurrent-lane-cap.md (Status: Proposed)"
+   ],
+   "caller": "Once applied: .github/workflows/agent-sandbox.yml job `plan` runs `node scripts/agent-lanes.mjs validate --policy scripts/agent-policy.json --manifest \"$MANIFEST\"` before every lane, and ci.yml runs the same command on scripts/lanes/round-3.json; main() calls validate(), which reads policy.sandbox.max_concurrent_lanes and calls widestConcurrentSet(). Today: none, the patch is not applied.",
+   "tests": [
+    "scripts/agent-lanes.test.mjs: 'the committed round-3 manifest runs at most the cap's lanes at once and is admitted'",
+    "'a wave of six lanes is refused under the committed cap, and five are admitted'",
+    "'lanes in different waves that wait for nothing in common count together'",
+    "'the widest concurrent set of a chain is one lane and of unrelated lanes is all of them'",
+    "'a policy with no cap, or a cap that is not a whole number of at least 1, admits no manifest'",
+    "'the validate command exits non-zero on a manifest wider than the cap'"
+   ],
+   "mutations": [
+    {
+     "change": "agent-lanes.mjs (scratch worktree): the refusal's condition -> false",
+     "failed": "'a wave of six lanes is refused under the committed cap, and five are admitted' expected: 1 actual: 0; also the cross-wave test and the command test; '# pass 20 # fail 3'",
+     "restored": true
+    },
+    {
+     "change": "agent-lanes.mjs: `together.length > cap` -> `>=`",
+     "failed": "'the committed round-3 manifest runs at most the cap's lanes at once and is admitted': problems held '5 lanes can run at once (...), and sandbox.max_concurrent_lanes admits 5'; the existing round-3 test failed too",
+     "restored": true
+    },
+    {
+     "change": "agent-lanes.mjs: count the widest wave instead of the widest set",
+     "failed": "'lanes in different waves that wait for nothing in common count together' expected: 1 actual: 0; '# pass 22 # fail 1'",
+     "restored": true
+    },
+    {
+     "change": "agent-lanes.mjs: the cap's validity check -> false",
+     "failed": "'a policy with no cap, or a cap that is not a whole number of at least 1, admits no manifest' expected: 1 actual: 0; '# pass 22 # fail 1'",
+     "restored": true
+    },
+    {
+     "change": "agent-policy.json: cap 5 -> 6",
+     "failed": "round-3 boundary test expected: 5 actual: 6; six-lane test expected: 1 actual: 0; command test; '# pass 20 # fail 3'",
+     "restored": true
+    },
+    {
+     "change": "agent-policy.json: cap 5 -> 4",
+     "failed": "the existing round-3 test: '5 lanes can run at once (...), and sandbox.max_concurrent_lanes admits 4'; boundary test expected: 5 actual: 4",
+     "restored": true
+    },
+    {
+     "change": "agent-lanes.mjs main(): the `return 1` after printing problems removed",
+     "failed": "'the validate command exits non-zero on a manifest wider than the cap' expected: 1 actual: 0; '# pass 22 # fail 1'",
+     "restored": true
+    },
+    {
+     "change": "agent-lanes.mjs widestConcurrentSet: the alternating-path step back along a matched edge disabled",
+     "failed": "'the widest concurrent set of a chain is one lane and of unrelated lanes is all of them' (the diamond lost 'b'); '# pass 22 # fail 1'",
+     "restored": true
+    },
+    {
+     "change": "agent-lanes.mjs: `const cap = policy.sandbox?.max_concurrent_lanes ?? Infinity` (a missing cap defaulted)",
+     "failed": "SURVIVED, and is equivalent: Infinity is not a safe integer, so the validity check on the next line still refuses it ('# pass 23 # fail 0'). The mutation that matters, removing that check, is the fourth above and fails.",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "git apply --check docs/blueprint/lanes/wave1204-A13-R12-FINOPS-9189-protected.patch",
+     "result": "exit 0, no output"
+    },
+    {
+     "run": "patched scratch worktree: node --test scripts/agent-lanes.test.mjs",
+     "result": "# tests 23 / # pass 23 / # fail 0 (17 before the patch)"
+    },
+    {
+     "run": "patched scratch worktree: the ci.yml node test list (model-gateway, fleet/dispatch, fleet/worker, sast-gate, agent-guard, agent-lanes, agent-egress, game-day/harness, rule-citation)",
+     "result": "# tests 216 / # pass 216 / # fail 0"
+    },
+    {
+     "run": "patched scratch worktree: node scripts/agent-lanes.mjs validate --policy scripts/agent-policy.json --manifest scripts/lanes/round-3.json",
+     "result": "wave 1: r3-agents-kernel, r3-agents-tooling, r3-capital-code, r3-trust-adr, r3-trust-code / wave 2: ... / wave 3: r3-agents-tests; exit 0"
+    },
+    {
+     "run": "patch applied to the working tree, then cargo test -p qip-acceptance --test development_roles --test drift_plan --test blueprint_rules, then git apply -R",
+     "result": "test result: ok. 3 passed; 0 failed / test result: ok. 1 passed; 0 failed / test result: ok. 5 passed; 0 failed; git status afterwards listed only the new patch file"
+    }
+   ],
+   "decisions_proposed": [
+    "Restrictive, adds a refusal only: 'at once' is counted as the largest set of lanes none of which waits for another, not the widest wave. Every wave is such a set, so everything decision 12's wording refuses is refused; a plan whose lanes in different waves can overlap is refused as well. Derives from decision 12 of owner-decisions-2026-11-29.md (the cap is a concurrency cap) and the 2026-10-31 ruling ('limit how many lanes run at once'). round-3.json's widest set is 5 and is admitted. The ADR draft says how to fall back to the literal wave count.",
+    "Restrictive, fail closed: a policy with no sandbox.max_concurrent_lanes, or one that is not a whole number of at least 1, admits no manifest. Derives from principle 3 of CLAUDE.md and the same rule in agent-egress.mjs sandboxPolicy."
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "The owner applies the patch (scripts/agent-policy.json and scripts/agent-lanes.mjs are protected paths) and the orchestrator numbers the ADR. Then `node --test scripts/agent-lanes.test.mjs` and CI's validate step are the check. The cap bounds one committed manifest's sandbox lanes; cloud sessions an orchestrator starts outside the manifest are not counted, and the ADR draft says so.",
+   "waits_on": "The owner's approval and application of the protected patch; the orchestrator's ADR number."
   }
  ]
 }

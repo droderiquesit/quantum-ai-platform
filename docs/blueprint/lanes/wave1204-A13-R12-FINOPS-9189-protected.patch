@@ -1,0 +1,222 @@
+diff --git a/scripts/agent-lanes.mjs b/scripts/agent-lanes.mjs
+index 01ca977..bbbc268 100644
+--- a/scripts/agent-lanes.mjs
++++ b/scripts/agent-lanes.mjs
+@@ -30,6 +30,15 @@
+  *   missing or above the policy's ceiling. "Done" with no criterion is a
+  *   lane's own opinion, and an unbounded lane is a bill nobody approved.
+  * - **A lane with no branch.**
++ * - **A plan that lets more lanes run at once than
++ *   `sandbox.max_concurrent_lanes`** (FINOPS-9189). The sandbox allows one
++ *   run per lane and nothing else bounds how many lanes run together, so the
++ *   plan's own width is the only quota on runners, model budgets and the
++ *   registries the egress proxy reaches. Counted as the largest set of lanes
++ *   none of which waits for another, which is at least the widest wave: a
++ *   lane starts when its dependencies finish, not when its wave does. A
++ *   policy with no cap, or one that is not a whole number of at least 1,
++ *   admits no manifest; an absent quota read as "no limit" is no quota.
+  * - **A lane owning a path its role may not edit** — the role table is the
+  *   one `agent-guard.mjs` enforces on the pull request, so the plan cannot
+  *   promise a lane what the merge will refuse it.
+@@ -74,6 +83,52 @@ export function globsOverlap(a, b) {
+ /** A representative path under a glob, for testing it against a role's grants. */
+ const sample = (glob) => glob.replace(/\*\*/g, "x").replace(/\*/g, "x").replace(/\?/g, "x");
+ 
++/**
++ * The largest set of lanes none of which waits, directly or through others,
++ * for another: the most a plan can have running at once. `ancestorsOf(id)`
++ * is the set of lanes `id` waits for. By Dilworth's theorem that size is the
++ * lane count less a maximum matching of each lane to one it precedes, and
++ * König's construction recovers the set itself, so the refusal can name the
++ * lanes rather than only count them. Returns the ids, sorted.
++ */
++export function widestConcurrentSet(ids, ancestorsOf) {
++  // after.get(a): every lane that waits for a.
++  const after = new Map(ids.map((id) => [id, []]));
++  for (const id of ids) for (const earlier of ancestorsOf(id)) after.get(earlier).push(id);
++  const matchedTo = new Map(); // later lane -> the earlier lane matched to it
++  const matchedFrom = new Map(); // earlier lane -> the later lane matched to it
++  const augment = (earlier, seen) => {
++    for (const later of after.get(earlier)) {
++      if (seen.has(later)) continue;
++      seen.add(later);
++      if (!matchedTo.has(later) || augment(matchedTo.get(later), seen)) {
++        matchedTo.set(later, earlier);
++        matchedFrom.set(earlier, later);
++        return true;
++      }
++    }
++    return false;
++  };
++  for (const id of ids) augment(id, new Set());
++  // Alternating paths from every unmatched "earlier" side.
++  const reachedEarlier = new Set(ids.filter((id) => !matchedFrom.has(id)));
++  const reachedLater = new Set();
++  const queue = [...reachedEarlier];
++  while (queue.length > 0) {
++    const earlier = queue.pop();
++    for (const later of after.get(earlier)) {
++      if (reachedLater.has(later)) continue;
++      reachedLater.add(later);
++      const back = matchedTo.get(later);
++      if (back !== undefined && !reachedEarlier.has(back)) {
++        reachedEarlier.add(back);
++        queue.push(back);
++      }
++    }
++  }
++  return ids.filter((id) => reachedEarlier.has(id) && !reachedLater.has(id)).sort();
++}
++
+ /**
+  * Validate a manifest. Returns `{ problems, waves }`; `waves` is the lane ids
+  * in dependency order, each wave runnable in parallel, empty when there are
+@@ -84,6 +139,12 @@ export function validate(manifest, policy) {
+   const lanes = manifest?.lanes;
+   if (!Array.isArray(lanes) || lanes.length === 0) return { problems: ["the manifest declares no lanes"], waves: [] };
+   const limits = policy.lane_limits;
++  // FINOPS-9189. Read before any lane is: a policy with no cap admits no
++  // plan, whatever the plan holds.
++  const cap = policy.sandbox?.max_concurrent_lanes;
++  if (!Number.isSafeInteger(cap) || cap < 1) {
++    problems.push("agent-policy.json's sandbox.max_concurrent_lanes must be a whole number of at least 1; with no cap nothing bounds how many lanes run at once, so no manifest is admitted");
++  }
+   const byId = new Map();
+   for (const lane of lanes) {
+     const id = lane?.id;
+@@ -171,6 +232,13 @@ export function validate(manifest, policy) {
+       }
+     }
+   }
++  // FINOPS-9189: the plan may not let more lanes run at once than the cap.
++  const together = widestConcurrentSet(ids, ancestorsOf);
++  if (together.length > cap) {
++    problems.push(
++      `${together.length} lanes can run at once (${together.join(", ")}), and sandbox.max_concurrent_lanes admits ${cap}; make lanes wait for one another so no more than ${cap} run together`,
++    );
++  }
+   return problems.length > 0 ? { problems, waves: [] } : { problems, waves };
+ }
+ 
+diff --git a/scripts/agent-lanes.test.mjs b/scripts/agent-lanes.test.mjs
+index cf1df40..0e50298 100644
+--- a/scripts/agent-lanes.test.mjs
++++ b/scripts/agent-lanes.test.mjs
+@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
+ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+-import { globsOverlap, judgeSpend, main, outsideOwnership, runAcceptance, validate } from "./agent-lanes.mjs";
++import { globsOverlap, judgeSpend, main, outsideOwnership, runAcceptance, validate, widestConcurrentSet } from "./agent-lanes.mjs";
+ 
+ const POLICY = JSON.parse(readFileSync(new URL("./agent-policy.json", import.meta.url), "utf8"));
+ 
+@@ -240,3 +240,94 @@ test("the committed round-3 lane manifest validates, and every lane names its br
+   delete branchless.lanes[0].branch;
+   assert.match(validate(branchless, POLICY).problems.join("\n"), /names no branch/);
+ });
++
++// --- FINOPS-9189: the concurrent-lane cap ------------------------------------
++
++const independent = (n) => Array.from({ length: n }, (_, i) => lane(`w${i + 1}`, [`scripts/w${i + 1}/**`]));
++const withCap = (cap) => ({ ...POLICY, sandbox: { ...POLICY.sandbox, max_concurrent_lanes: cap } });
++
++// The admitting half, on the committed plan: its widest wave is exactly the
++// cap, so the cap is not a gate that refuses everything. Mutation: compare
++// with >= instead of >, or lower the committed cap to 4.
++test("the committed round-3 manifest runs at most the cap's lanes at once and is admitted", () => {
++  const manifest = JSON.parse(readFileSync(new URL("./lanes/round-3.json", import.meta.url), "utf8"));
++  const cap = POLICY.sandbox.max_concurrent_lanes;
++  assert.equal(cap, 5, "premise: the committed cap is the owner's figure (decision 12, 2026-11-29)");
++  const { problems, waves } = validate(manifest, POLICY);
++  assert.deepEqual(problems, []);
++  const widest = Math.max(...waves.map((wave) => wave.length));
++  assert.equal(widest, cap, "premise: round-3's widest wave sits exactly at the cap, so this is the boundary case");
++});
++
++// The refusing half. Mutation: drop the check, or raise the committed cap.
++test("a wave of six lanes is refused under the committed cap, and five are admitted", () => {
++  const five = validate({ lanes: independent(5) }, POLICY);
++  assert.deepEqual(five.problems, []);
++  assert.deepEqual(five.waves, [["w1", "w2", "w3", "w4", "w5"]]);
++  const six = validate({ lanes: independent(6) }, POLICY);
++  assert.equal(six.problems.length, 1);
++  assert.match(six.problems[0], /^6 lanes can run at once \(w1, w2, w3, w4, w5, w6\), and sandbox\.max_concurrent_lanes admits 5;/);
++  assert.deepEqual(six.waves, []);
++  // Serialising one lane behind another brings the same six under the cap.
++  const lanes = independent(6);
++  lanes[5].depends_on = ["w1"];
++  assert.deepEqual(validate({ lanes }, POLICY).problems, []);
++});
++
++// Waves understate what runs together: a lane starts when its dependencies
++// finish, not when its wave does. Here no wave holds more than two lanes and
++// three can run at once (b, with d and e once a and c are done). Mutation:
++// count the widest wave instead of the widest set.
++test("lanes in different waves that wait for nothing in common count together", () => {
++  const lanes = [
++    lane("a", ["scripts/a/**"]),
++    lane("b", ["scripts/b/**"]),
++    lane("c", ["scripts/c/**"], { depends_on: ["a"] }),
++    lane("d", ["scripts/d/**"], { depends_on: ["c"] }),
++    lane("e", ["scripts/e/**"], { depends_on: ["c"] }),
++  ];
++  const admitted = validate({ lanes }, withCap(3));
++  assert.deepEqual(admitted.problems, []);
++  assert.equal(Math.max(...admitted.waves.map((wave) => wave.length)), 2, "premise: no wave holds more than two lanes");
++  const refused = validate({ lanes }, withCap(2));
++  assert.equal(refused.problems.length, 1);
++  assert.match(refused.problems[0], /^3 lanes can run at once \(b, d, e\), and sandbox\.max_concurrent_lanes admits 2;/);
++});
++
++test("the widest concurrent set of a chain is one lane and of unrelated lanes is all of them", () => {
++  const waitsFor = (edges) => (id) => new Set(edges[id] ?? []);
++  assert.deepEqual(widestConcurrentSet(["a", "b", "c"], waitsFor({ b: ["a"], c: ["a", "b"] })).length, 1);
++  assert.deepEqual(widestConcurrentSet(["a", "b", "c"], waitsFor({})), ["a", "b", "c"]);
++  // A diamond: the two middle lanes.
++  assert.deepEqual(widestConcurrentSet(["a", "b", "c", "d"], waitsFor({ b: ["a"], c: ["a"], d: ["a", "b", "c"] })), ["b", "c"]);
++});
++
++// Fail closed. Mutation: default a missing cap to Infinity.
++test("a policy with no cap, or a cap that is not a whole number of at least 1, admits no manifest", () => {
++  const { max_concurrent_lanes: _dropped, ...sandbox } = POLICY.sandbox;
++  for (const policy of [{ ...POLICY, sandbox }, { ...POLICY, sandbox: undefined }, withCap(0), withCap(-1), withCap(2.5), withCap("5"), withCap(null), withCap(Infinity)]) {
++    const { problems, waves } = validate({ lanes: independent(1) }, policy);
++    assert.equal(problems.length, 1, JSON.stringify(policy.sandbox));
++    assert.match(problems[0], /sandbox\.max_concurrent_lanes must be a whole number of at least 1/);
++    assert.deepEqual(waves, []);
++  }
++});
++
++// The refusal reaches the command the sandbox workflow and ci run. Mutation:
++// let `main` print the waves when `validate` reported a problem.
++test("the validate command exits non-zero on a manifest wider than the cap", () => {
++  const dir = mkdtempSync(join(tmpdir(), "lanes-cap-"));
++  try {
++    const manifestPath = join(dir, "wide.json");
++    writeFileSync(manifestPath, JSON.stringify({ lanes: independent(6) }));
++    const policyPath = new URL("./agent-policy.json", import.meta.url).pathname;
++    const errors = [];
++    const printed = [];
++    const code = main(["validate", "--policy", policyPath, "--manifest", manifestPath], { out: (line) => printed.push(line), err: (line) => errors.push(line) });
++    assert.equal(code, 1);
++    assert.deepEqual(printed, []);
++    assert.match(errors.join("\n"), /6 lanes can run at once/);
++  } finally {
++    rmSync(dir, { recursive: true, force: true });
++  }
++});
+diff --git a/scripts/agent-policy.json b/scripts/agent-policy.json
+index 4ec45f2..8370694 100644
+--- a/scripts/agent-policy.json
++++ b/scripts/agent-policy.json
+@@ -97,6 +97,8 @@
+       "registry.npmjs.org"
+     ],
+     "egress_max_requests": 4000,
+-    "egress_max_bytes": 4294967296
++    "egress_max_bytes": 4294967296,
++    "max_concurrent_lanes_comment": "FINOPS-9189 (owner decision 12 of 2026-11-29). The autonomous-development pool is this sandbox on ephemeral hosted runners; no cloud worker pool is bought. agent-sandbox.yml allows one run per lane, so the lanes a plan lets run at once is how many runners, model budgets and registry quotas are spent at once. `agent-lanes.mjs validate` refuses a manifest whose dependency order lets more than this many lanes run together, and refuses every manifest when this is missing or not a whole number of at least 1. 5 is the widest wave of the committed scripts/lanes/round-3.json; raising it is a protected change.",
++    "max_concurrent_lanes": 5
+   }
+ }
