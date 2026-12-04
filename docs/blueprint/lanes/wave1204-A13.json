@@ -251,6 +251,67 @@
    "post_deploy_check": "For that freight, compare four values for each of qip-api, qip-fastbrain and qip-deepbrain and quote them in the row: the digest deploy.yml's build run pushed (its `push` step output); `kubectl -n qip get freight <name> -o jsonpath='{.images[*].digest}'`; the digest the promotion commit wrote into infrastructure/gitops/envs/dev and envs/test kustomization.yaml; and images.<binary> in infrastructure/gitops/gates/replay/freight.yaml and gates/paper/freight.yaml. All must be equal. Then dispatch deploy.yml for test at a commit dev never built and quote the refusal step's failure.",
    "remaining": "The real promotion and its recorded digests. 'A second build fails the check' is met in configuration two ways (a non-build environment's dispatch stops at the refusal step; the warehouse admits only commit-sha tags and the promotion writes digests, never tags) but has not been seen to refuse on a real run.",
    "waits_on": "The GitOps control plane coming up with the dev deploy (owner dispatch). Depends on R12-CICD-9097."
+  },
+  {
+   "id": "R12-DATA-10206",
+   "claim": "STILL-PARTIAL",
+   "reason": "The slice owner decision 15 of 2026-11-29 ordered is built and mutation-verified: the plan test now holds ingest to the primary cluster and batch to the secondary by name, in different zones, with their priorities. The row itself cannot close: no reader or writer names a profile because Bigtable is declined (decision 5), no client crate is admitted, and enable_bigtable is false in every environment, so no committed configuration plans a profile.",
+   "code": [
+    "infrastructure/terraform/modules/data/main.tf: local.bigtable_app_profiles, google_bigtable_app_profile.timeseries, google_bigtable_instance.timeseries",
+    "infrastructure/terraform/modules/data/tests/scaling.tftest.hcl: run bigtable_has_two_clusters_in_different_zones_and_a_profile_per_workload (four assertions added)"
+   ],
+   "caller": "infrastructure/terraform/main.tf module \"data\" with enable_bigtable = var.enable_bigtable, which is false in every environment's tfvars; the profiles are planned by no committed configuration. No Rust code names a profile.",
+   "tests": [
+    "modules/data/tests/scaling.tftest.hcl::bigtable_has_two_clusters_in_different_zones_and_a_profile_per_workload"
+   ],
+   "mutations": [
+    {
+     "change": "modules/data/main.tf (scratch copy): batch's cluster -> the primary",
+     "failed": "scaling.tftest.hcl line 85: 'The batch profile must route single-cluster to the secondary cluster, so a bulk scan never competes with the sink for the primary.' and line 90 (two different clusters); 'Failure! 5 passed, 1 failed.'",
+     "restored": true
+    },
+    {
+     "change": "modules/data/main.tf (scratch copy): ingest's cluster -> the secondary",
+     "failed": "scaling.tftest.hcl line 80: 'The ingest profile must route single-cluster to the primary cluster' and line 90; 'Failure! 5 passed, 1 failed.'",
+     "restored": true
+    },
+    {
+     "change": "modules/data/main.tf (scratch copy): batch made multi-cluster",
+     "failed": "scaling.tftest.hcl line 85 and line 90; 'Failure! 5 passed, 1 failed.'",
+     "restored": true
+    },
+    {
+     "change": "modules/data/main.tf (scratch copy): batch's priority -> PRIORITY_HIGH",
+     "failed": "scaling.tftest.hcl line 103: 'The ingest profile must run at PRIORITY_HIGH and the batch profile at PRIORITY_LOW.'; 'Failure! 5 passed, 1 failed.'",
+     "restored": true
+    },
+    {
+     "change": "modules/data/main.tf (scratch copy): the secondary cluster moved into the primary's zone",
+     "failed": "scaling.tftest.hcl line 38 (existing zone assertion) and line 90; 'Failure! 5 passed, 1 failed.'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "scratch copy of infrastructure/: cd terraform/modules/data && terraform init -backend=false && terraform test (Terraform v1.9.8)",
+     "result": "Success! 37 passed, 0 failed."
+    },
+    {
+     "run": "terraform fmt -check -recursive infrastructure/terraform/modules/data",
+     "result": "no output, exit 0"
+    },
+    {
+     "run": "each mutation: edit the scratch copy's main.tf, terraform test -filter=tests/scaling.tftest.hcl, cp the repository file back, cmp",
+     "result": "each printed 'Failure! 5 passed, 1 failed.' and 'restored: cmp identical'"
+    }
+   ],
+   "decisions_proposed": [
+    "Restrictive, adds a check only: the plan test also holds ingest to PRIORITY_HIGH and batch to PRIORITY_LOW. Derives from the profile comments in modules/data/main.tf and the 2026-10-31 regrade text (ingest high, serve medium, batch low). The code already sets both."
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Rust readers and writers that each name their app profile (fabric sink through ingest, lag-tolerant reads through serve, bulk scans through batch), and a plan from a committed environment with enable_bigtable = true.",
+   "waits_on": "The owner's Bigtable funding (owner-decisions-2026-10-25 decision 5; R12-DATA-10035's reopening ADR with a monthly ceiling under ADR 0101 C4), then a client dependency ADR under ADR 0109, then the owner's tfvars flip."
   }
  ]
 }
