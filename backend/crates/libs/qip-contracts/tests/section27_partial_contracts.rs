@@ -271,6 +271,10 @@ where
     Ok(())
 }
 
+/// Mutations, 2026-12-04: `#[serde(default)]` on `causal_path`, then on
+/// `expires_at`, each failed here with "decoded without" the field;
+/// `#[serde(skip_serializing, default)]` on `confidence` failed the round
+/// trip ("a round trip changed a field").
 #[test]
 fn a_belief_state_missing_any_of_its_six_fields_is_refused_on_decode() -> Result<()> {
     let belief = BeliefState {
@@ -288,6 +292,8 @@ fn a_belief_state_missing_any_of_its_six_fields_is_refused_on_decode() -> Result
 /// Decode only proves a field is present; `validate` is what refuses a
 /// present-but-empty one. Mutation: delete the `causal_path` guard in
 /// `BeliefState::validate` and the empty-path case is admitted, failing here.
+/// Fired 2026-12-04 for each of the three guards in turn (`if false`): the
+/// case's `expect_err` panicked every time.
 #[test]
 fn a_belief_state_with_an_empty_proposition_evidence_or_causal_path_is_refused() {
     let now = 1_760_000_000;
