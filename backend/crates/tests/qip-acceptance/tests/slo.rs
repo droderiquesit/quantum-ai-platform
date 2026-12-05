@@ -558,6 +558,10 @@ fn the_service_objectives_are_declared_on_the_golden_signals_and_measured_when_t
     assert!((saturation.achieved - 0.5).abs() < 1e-12, "{saturation:?}");
 }
 
+/// Mutations fired 2026-12-04 (R12-OBS-7127), each against
+/// `blueprint_slos`: the objective removed (left 0, right 1), declared twice
+/// (left 2), its window stretched to a month (left `Month`, right `Day`) and
+/// its target eased to 0.99 ("any break is severity one").
 #[test]
 fn the_reconciliation_objective_is_declared_once_with_a_daily_window_and_a_zero_tolerance_target() {
     // Premise: the set is non-empty, so the filter below cannot pass on an

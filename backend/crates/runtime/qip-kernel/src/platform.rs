@@ -2675,8 +2675,11 @@ enum WalletJudgement {
     /// No venue-asset has been observed, so no balance was judged.
     NothingObserved,
     /// The wallet was assembled and reconciled through the fabric journal,
-    /// whose record says what each venue-asset came to.
-    Judged,
+    /// whose record says what each venue-asset came to. `clean` is that
+    /// record read once for the reconciliation objective (R12-OBS-7127):
+    /// false when the control refused the assembly or the reconciliation, or
+    /// halted any venue-asset.
+    Judged { clean: bool },
 }
 
 impl WalletJudgement {
@@ -2693,7 +2696,25 @@ impl WalletJudgement {
                  reconciliation had nothing to run against — hand in a custodian statement \
                  before reading this cycle as a reconciled book",
             ),
-            Self::Judged => None,
+            Self::Judged { .. } => None,
+        }
+    }
+
+    /// What one LEARN pass's wallet reconciliation counts as on
+    /// `qip_central_reconciliations_total` (R12-OBS-7127): `Some(true)` clean,
+    /// `Some(false)` a break, `None` nothing to count.
+    ///
+    /// An error is a break and not a quiet cycle. `reconcile_wallet` returns
+    /// [`Self::NothingObserved`] before anything fallible, so an error means
+    /// a statement was held and the journal or the log refused the record of
+    /// reconciling it: a book the centre did not reconcile. Reading that as
+    /// nothing would drop the observation in exactly the case that went
+    /// worst, the shape `MaxExpectedShortfall` had.
+    fn reconciliation_outcome(reconciled: &Result<Self>) -> Option<bool> {
+        match reconciled {
+            Ok(Self::NothingObserved) => None,
+            Ok(Self::Judged { clean }) => Some(*clean),
+            Err(_) => Some(false),
         }
     }
 }
@@ -7989,6 +8010,10 @@ impl Platform {
             "reconciliation breaks the central plane halted a cell for, by direction",
         );
         metrics.describe(
+            names::CENTRAL_RECONCILIATIONS,
+            "reconciliations the centre judged, by outcome: clean or break",
+        );
+        metrics.describe(
             names::CENTRAL_CELL_HALTS,
             "scoped halts the central plane placed on a cell, by cause",
         );
@@ -8816,6 +8841,7 @@ impl Platform {
                     false,
                     reported_at,
                 );
+                self.count_reconciliation(false);
                 return Err(error);
             }
         };
@@ -8858,6 +8884,10 @@ impl Platform {
             ingestion.halted.is_none(),
             reported_at,
         );
+        // The same outcome on the series the `reconciliation` critical path
+        // reads, at the same seam, so the two readings of one fact cannot
+        // drift (R12-OBS-7127).
+        self.count_reconciliation(ingestion.halted.is_none());
         // Every grant the plane recalled on this report has its funding
         // recalled at the ledger (ADR 0123, Amendment 1): the centre has
         // withdrawn the capital, and the ledger is the authority for where
@@ -12079,14 +12109,41 @@ impl Platform {
             }),
             now,
         )?;
-        self.decide_fabric(
+        let reconciled = self.decide_fabric(
             FabricCommand::Wallet(WalletCommand::Reconcile {
                 tolerances: self.wallet_tolerances.clone(),
                 at: now,
             }),
             now,
         )?;
-        Ok(WalletJudgement::Judged)
+        // Read off the record the journal kept, not re-derived: a refused
+        // record (a stale statement refuses the assembly, and reconciliation
+        // then finds no wallet) is a book nobody reconciled, and a halt is a
+        // break. A delta inside its tolerance is not a break here: the
+        // record carries the evaluated tolerance that explains it, and the
+        // objective counts the unexplained.
+        let clean = match &reconciled.outcome {
+            qip_capital_fabric::journal::FabricOutcome::Wallet(
+                qip_capital_fabric::journal::Outcome::Applied(
+                    qip_capital_fabric::journal::WalletOutcome::Reconciled { outcomes },
+                ),
+            ) => !outcomes.iter().any(|outcome| outcome.is_halt()),
+            _ => false,
+        };
+        Ok(WalletJudgement::Judged { clean })
+    }
+
+    /// Count one reconciliation the centre judged, clean or not
+    /// (R12-OBS-7127), on the series the `reconciliation` critical path
+    /// reads. Called where the outcome becomes known and nowhere else; a
+    /// cycle that judged nothing must not call it, because an observation
+    /// nobody made recorded as clean is the reading the objective exists to
+    /// stop.
+    fn count_reconciliation(&self, clean: bool) {
+        self.telemetry.metrics.count(
+            names::CENTRAL_RECONCILIATIONS,
+            labels([("outcome", if clean { "clean" } else { "break" })]),
+        );
     }
 
     /// Declare the corridors the Intelligence layer sets policy for, and emit
@@ -25544,7 +25601,13 @@ impl Platform {
         // a record the journal keeps; an error here is the journal or the
         // log refusing the record, which is a problem on the cycle's record
         // rather than a reason to skip scoring what resolved.
-        let judgement = match self.reconcile_wallet(now) {
+        let reconciled = self.reconcile_wallet(now);
+        // R12-OBS-7127: a judged wallet is one reconciliation, clean or not;
+        // a cycle with no statement judged nothing and counts nothing.
+        if let Some(clean) = WalletJudgement::reconciliation_outcome(&reconciled) {
+            self.count_reconciliation(clean);
+        }
+        let judgement = match reconciled {
             Ok(judgement) => Some(judgement),
             Err(error) => {
                 self.capture_problems.push(format!(
@@ -36883,6 +36946,34 @@ mod decide_tests {
             proposal.len(),
             0,
             "an empty cycle proposed legs from nothing"
+        );
+    }
+
+    /// R12-OBS-7127: what a LEARN pass's wallet reconciliation counts as.
+    /// The error arm cannot be driven through a cycle from a test — nothing
+    /// outside this crate can make the journal refuse one record — so the
+    /// reading is a pure function and is held here. Mutation: read an error
+    /// as `None` and the last assertion fails; read `NothingObserved` as
+    /// clean and the first does.
+    #[test]
+    fn a_wallet_the_journal_refused_counts_as_a_break_and_an_unobserved_one_as_nothing() {
+        assert_eq!(
+            WalletJudgement::reconciliation_outcome(&Ok(WalletJudgement::NothingObserved)),
+            None,
+            "a cold start is not a reconciliation"
+        );
+        assert_eq!(
+            WalletJudgement::reconciliation_outcome(&Ok(WalletJudgement::Judged { clean: true })),
+            Some(true)
+        );
+        assert_eq!(
+            WalletJudgement::reconciliation_outcome(&Ok(WalletJudgement::Judged { clean: false })),
+            Some(false)
+        );
+        assert_eq!(
+            WalletJudgement::reconciliation_outcome(&Err(Error::io("the log refused the record"))),
+            Some(false),
+            "a wallet whose record was refused is a book nobody reconciled"
         );
     }
 

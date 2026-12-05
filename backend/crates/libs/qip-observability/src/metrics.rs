@@ -1087,6 +1087,15 @@ pub mod names {
     /// this is what the centre acted on, and the two differ whenever a report
     /// was lost in transit.
     pub const CENTRAL_RECONCILIATION_BREAKS: &str = "qip_central_reconciliation_breaks_total";
+    /// Reconciliations the centre judged, by `outcome`: `clean` or `break`
+    /// (R12-OBS-7127). One per cell report the centre read, a refused report
+    /// counting as a break, and one per wallet the LEARN stage reconciled
+    /// against a custodian statement. [`CENTRAL_RECONCILIATION_BREAKS`] counts
+    /// only the breaks and so carries no denominator: a quiet centre and a
+    /// clean one read the same on it, which is why the `reconciliation`
+    /// critical path evaluated unmeasured until this series existed. A cycle
+    /// that judged nothing records nothing here.
+    pub const CENTRAL_RECONCILIATIONS: &str = "qip_central_reconciliations_total";
     /// Scoped halts the central plane placed on a cell, by `cause`. The
     /// highest-consequence thing the plane does: a cell that stops trading
     /// because its book was wrong used to trip the kill switch and raise an

@@ -224,10 +224,18 @@ pub fn critical_path_slos() -> Vec<CriticalPath> {
             names::LEDGER_COMMIT_LATENCY_MS,
             SourceRule::LatencyUnder,
         ),
+        // Reconciliation (R12-OBS-7127): the reconciliations the centre
+        // judged clean, out of every one it judged. This named
+        // `CENTRAL_RECONCILIATION_BREAKS` under `NotCountable` until
+        // 2026-12-04, a counter of breaks with no count of the clean ones
+        // beside it, so the path evaluated unmeasured in every process and a
+        // centre that stopped reconciling read the same as one with nothing
+        // to find. Recorded by `Platform::ingest_cell_report` and by the
+        // LEARN stage after it reconciles the wallet.
         p(
             Slo::availability("reconciliation", "execution", 1.0, SloWindow::Month),
-            names::CENTRAL_RECONCILIATION_BREAKS,
-            SourceRule::NotCountable,
+            names::CENTRAL_RECONCILIATIONS,
+            SourceRule::CounterOutcome { good: "clean" },
         ),
         // Model serving: a promoted model whose package was written where
         // serving reads it, out of every promotion. Recorded by the deep

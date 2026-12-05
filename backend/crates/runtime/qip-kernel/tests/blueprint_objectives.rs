@@ -498,3 +498,88 @@ fn a_miss_sustained_across_a_full_window_is_a_problem_and_a_single_one_is_not() 
         problems[0]
     );
 }
+
+// --- R12-OBS-7127: the `reconciliation` critical path is measured -----------
+
+/// The `reconciliation` critical path as `qip-deepbrain` evaluates it: the
+/// catalogue's own objective, read from this platform's registry.
+fn reconciliation_path(platform: &Platform) -> qip_observability::SloStatus {
+    let snapshot = platform.telemetry().metrics.snapshot();
+    qip_observability::critical_paths::evaluate(&snapshot)
+        .into_iter()
+        .find(|status| status.slo.name == "reconciliation")
+        .unwrap_or_else(|| panic!("the catalogue declares no `reconciliation` critical path"))
+}
+
+/// Until 2026-12-04 the `reconciliation` critical path named a counter of
+/// breaks with no count of the clean reports beside it, under
+/// `SourceRule::NotCountable`: it evaluated unmeasured in every process,
+/// forever, so a centre that had stopped reconciling read the same as one
+/// with nothing to find. Every cell report the centre reads is now counted
+/// clean or break at the seam the §49.1 ledger is fed, and a refused report
+/// is a break on both.
+///
+/// Mutations: delete either `count_reconciliation` call in
+/// `Platform::ingest_cell_report` (the absorbed arm, then the refused arm)
+/// and the counts below stop agreeing with the ledger; count a halted report
+/// as clean and `achieved` reads 2 of 3.
+#[test]
+fn every_cell_report_is_counted_clean_or_break_and_the_critical_path_agrees_with_the_ledger()
+-> Result<()> {
+    let mut platform = platform()?;
+    // Premise: before any report the path is unmeasured, not met.
+    let before = reconciliation_path(&platform);
+    assert!(
+        !before.is_observed(),
+        "premise: nothing has been reconciled, so the path rests on nothing: {before:?}"
+    );
+
+    let ingestion = platform.ingest_cell_report(CellReport::new(CELL, start()), start())?;
+    assert_eq!(ingestion.halted, None, "premise: a clean report reconciles");
+    let one = reconciliation_path(&platform);
+    assert!(one.is_observed() && one.is_met, "{one:?}");
+    assert_eq!(one.observations, 1);
+
+    let broken = CellReport::new(CELL, start()).with_break(a_break());
+    let ingestion = platform.ingest_cell_report(broken, start())?;
+    assert_eq!(
+        ingestion.halted,
+        Some(HaltScope::Cell(CELL.to_string())),
+        "premise: a break halts the cell"
+    );
+    assert!(
+        platform
+            .ingest_cell_report(CellReport::new("   ", start()), start())
+            .is_err(),
+        "premise: the plane refuses a report naming no cell"
+    );
+
+    let snapshot = platform.telemetry().metrics.snapshot();
+    let count = |outcome: &str| {
+        snapshot.counter(
+            qip_observability::metrics::names::CENTRAL_RECONCILIATIONS,
+            &qip_observability::metrics::labels([("outcome", outcome)]),
+        )
+    };
+    assert_eq!(count("clean"), 1, "one report reconciled");
+    assert_eq!(count("break"), 2, "one halted, one refused");
+
+    let path = reconciliation_path(&platform);
+    assert_eq!(path.observations, 3);
+    assert!((path.achieved - 1.0 / 3.0).abs() < 1e-9, "{path:?}");
+    assert!(!path.is_met, "any break misses a target of one: {path:?}");
+
+    // The two readings of one fact agree: §49.1's objective, fed by the
+    // ledger at the same seam, saw the same three reports.
+    let review = platform.blueprint_objectives(start());
+    let Some(ObjectiveStanding::Missed(ledger)) = review.standing(RECONCILIATION_BREAKS_ZERO)
+    else {
+        panic!(
+            "premise: the ledger's objective is missed on the same reports: {:?}",
+            review.standing(RECONCILIATION_BREAKS_ZERO)
+        );
+    };
+    assert_eq!(ledger.observations, path.observations);
+    assert!((ledger.achieved - path.achieved).abs() < 1e-9);
+    Ok(())
+}
