@@ -53,3 +53,16 @@ run "the_builder_subnet_has_private_google_access_and_its_one_allow_is_the_restr
     error_message = "The builder must deny all other egress, at a priority below the one allow."
   }
 }
+
+# The builder's range is one throwaway machine's. A range wide enough to
+# collide with a trust zone's is refused before anything is planned. Fails if
+# the prefix bound on subnet_cidr is deleted.
+run "a_builder_range_wider_than_a_slash_24_is_refused" {
+  command = plan
+
+  variables {
+    subnet_cidr = "10.0.0.0/16"
+  }
+
+  expect_failures = [var.subnet_cidr]
+}

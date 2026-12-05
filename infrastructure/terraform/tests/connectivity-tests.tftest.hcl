@@ -189,3 +189,78 @@ run "a_ledger_alone_gets_its_own_two_paths_and_the_broker_gets_none" {
     error_message = "A ledger alone did not plan exactly its own two paths: ${jsonencode(module.connectivity_tests.intents)}"
   }
 }
+
+# The forbidden path ends at an address no zone may reach, and the root
+# refuses the plan that would make that untrue. Here the one zone allowed to
+# reach IBM is given a range that holds the probed address, beside a declared
+# ledger. Fails if the precondition is deleted or stops reading the entries.
+run "an_egress_range_holding_the_forbidden_destination_is_refused" {
+  command = plan
+
+  variables {
+    trust_zones = {
+      "application-identity" = { region = "us-east4", subnet_cidr = "10.0.32.0/24" }
+      "cognition"            = { region = "us-east4", subnet_cidr = "10.0.33.0/24" }
+      "intelligence"         = { region = "us-east4", subnet_cidr = "10.0.34.0/24" }
+      "management"           = { region = "us-east4", subnet_cidr = "10.0.35.0/24" }
+      "control-fabric"       = { region = "us-east4", subnet_cidr = "10.0.36.0/24" }
+      "ledger"               = { region = "us-east4", subnet_cidr = "10.0.38.0/24" }
+      "optimisation"         = { region = "europe-west2", subnet_cidr = "10.0.39.0/24" }
+    }
+    ledgerd = {
+      zone             = "us-east4-a"
+      boot_image       = "projects/connectivity-plan-harness/global/images/qip-ledgerd-20261011"
+      internal_address = "10.0.38.10"
+      account_id       = "paper-book"
+    }
+    external_egress = {
+      "ibm-quantum-runtime" = {
+        zone    = "optimisation"
+        cidr    = "1.1.1.0/24"
+        port    = 443
+        purpose = "ibm-quantum"
+        note    = "A harness entry: the range holding the address the forbidden connectivity tests probe."
+      }
+    }
+  }
+
+  expect_failures = [terraform_data.connectivity_forbidden_destination_is_closed]
+}
+
+# And the same entry on a range that does not hold it is admitted, so the
+# refusal above is about the address and not about any egress at all.
+run "an_egress_range_elsewhere_is_admitted_beside_the_tests" {
+  command = plan
+
+  variables {
+    trust_zones = {
+      "application-identity" = { region = "us-east4", subnet_cidr = "10.0.32.0/24" }
+      "cognition"            = { region = "us-east4", subnet_cidr = "10.0.33.0/24" }
+      "intelligence"         = { region = "us-east4", subnet_cidr = "10.0.34.0/24" }
+      "management"           = { region = "us-east4", subnet_cidr = "10.0.35.0/24" }
+      "control-fabric"       = { region = "us-east4", subnet_cidr = "10.0.36.0/24" }
+      "ledger"               = { region = "us-east4", subnet_cidr = "10.0.38.0/24" }
+      "optimisation"         = { region = "europe-west2", subnet_cidr = "10.0.39.0/24" }
+    }
+    ledgerd = {
+      zone             = "us-east4-a"
+      boot_image       = "projects/connectivity-plan-harness/global/images/qip-ledgerd-20261011"
+      internal_address = "10.0.38.10"
+      account_id       = "paper-book"
+    }
+    external_egress = {
+      "ibm-quantum-runtime" = {
+        zone    = "optimisation"
+        cidr    = "104.16.0.0/24"
+        port    = 443
+        purpose = "ibm-quantum"
+        note    = "A harness entry: a range that does not hold the forbidden destination."
+      }
+    }
+  }
+
+  assert {
+    condition     = length(terraform_data.connectivity_forbidden_destination_is_closed) == 1 && length(module.connectivity_tests.intents) == 2
+    error_message = "An egress range that does not hold the forbidden destination stopped the ledger's tests from planning."
+  }
+}

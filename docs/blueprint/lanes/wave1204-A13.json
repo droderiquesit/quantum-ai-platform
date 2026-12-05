@@ -416,6 +416,7 @@
    "reason": "The root now instantiates modules/connectivity-tests from module outputs with no new root variable, as the owner's ruling of 2026-10-31 orders, and the map is empty while no machine exists. Built for the two machines whose names Terraform knows at plan, the fabric broker and the ledger machine. Not complete: no committed environment declares either, so no committed configuration plans a test, and two of the four paths the ruling names (execution node, API) have no source this configuration can name.",
    "code": [
     "infrastructure/terraform/main.tf: module \"connectivity_tests\", local.connectivity_tests, local.connectivity_sources, local.connectivity_google_apis_address, local.connectivity_forbidden_destination",
+    "infrastructure/terraform/main.tf: terraform_data.connectivity_forbidden_destination_is_closed (plan-time refusal of an egress range holding the forbidden destination)",
     "infrastructure/terraform/main.tf: module \"services\" enable_connectivity_tests",
     "infrastructure/terraform/modules/services/main.tf, variables.tf: enable_connectivity_tests (networkmanagement.googleapis.com)",
     "infrastructure/terraform/modules/event-fabric-broker/outputs.tf: broker_instances",
@@ -428,7 +429,9 @@
    "tests": [
     "tests/connectivity-tests.tftest.hcl::no_connectivity_test_is_planned_while_no_broker_or_ledger_is_declared",
     "tests/connectivity-tests.tftest.hcl::a_declared_broker_and_ledger_each_get_an_intended_and_a_forbidden_path",
-    "tests/connectivity-tests.tftest.hcl::a_ledger_alone_gets_its_own_two_paths_and_the_broker_gets_none"
+    "tests/connectivity-tests.tftest.hcl::a_ledger_alone_gets_its_own_two_paths_and_the_broker_gets_none",
+    "tests/connectivity-tests.tftest.hcl::an_egress_range_holding_the_forbidden_destination_is_refused",
+    "tests/connectivity-tests.tftest.hcl::an_egress_range_elsewhere_is_admitted_beside_the_tests"
    ],
    "mutations": [
     {
@@ -470,6 +473,21 @@
      "change": "main.tf: the forbidden test's source a bare address instead of the machine",
      "failed": "same run, line 158; 'Failure! 2 passed, 1 failed.'",
      "restored": true
+    },
+    {
+     "change": "main.tf (scratch copy): the forbidden-destination precondition's comparison -> true",
+     "failed": "an_egress_range_holding_the_forbidden_destination_is_refused: 'Error: Missing expected failure', connectivity-tests.tftest.hcl line 227; 'Failure! 3 passed, 1 failed, 1 skipped.'",
+     "restored": true
+    },
+    {
+     "change": "main.tf: the precondition reads only the generated GitHub entries, not var.external_egress",
+     "failed": "same run: 'Error: Missing expected failure'; 'Failure! 3 passed, 1 failed, 1 skipped.'",
+     "restored": true
+    },
+    {
+     "change": "main.tf: the precondition's comparison -> false (refuses every entry)",
+     "failed": "an_egress_range_elsewhere_is_admitted_beside_the_tests: 'Error: Resource precondition failed' on terraform_data.connectivity_forbidden_destination_is_closed; 'Failure! 4 passed, 1 failed.'",
+     "restored": true
     }
    ],
    "commands": [
@@ -479,7 +497,7 @@
     },
     {
      "run": "same: terraform test",
-     "result": "Success! 136 passed, 0 failed. (133 at the base)"
+     "result": "Success! 138 passed, 0 failed. (133 at the base; 136 before the two runs for the forbidden-destination gate)"
     },
     {
      "run": "same, per module: connectivity-tests, trust-zones, event-fabric-broker, ledgerd",
@@ -492,11 +510,16 @@
     {
      "run": "a real plan against a project",
      "result": "not run: no lane may plan against a cloud, and billing on dev is paused"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast, first run after the row was committed",
+     "result": "1788 passed, 1 failed: terraform_plan::every_plan_harness_proves_a_refusal_and_an_admission, terraform_plan.rs:175, on the new image-bake harness (row R12-GCP-8060); the new root harness had no refusal run either and would have failed the same assertion next. Fixed in the following commit; see the gates."
     }
    ],
    "decisions_proposed": [
     "Restrictive, adds a check only: each machine's forbidden path ends at the public address 1.1.1.1 on TCP 443. No record names a probe address; it is a destination the zone's deny-all egress rule refuses, it opens nothing, and the owner can name another.",
-    "networkmanagement.googleapis.com is enabled only where a broker or a ledger machine is declared (modules/services, enable_connectivity_tests). It enables an API the tests cannot be written without and bills nothing by itself; it is off in every committed environment."
+    "networkmanagement.googleapis.com is enabled only where a broker or a ledger machine is declared (modules/services, enable_connectivity_tests). It enables an API the tests cannot be written without and bills nothing by itself; it is off in every committed environment.",
+    "Restrictive, adds a refusal only: where a test is declared, the plan refuses any external_egress entry whose range holds the forbidden destination (terraform_data.connectivity_forbidden_destination_is_closed). Derives from the owner's ruling that a test states an intent, and from terraform_plan.rs's rule that a harness proves a refusal and an admission. No committed environment declares such an entry."
    ],
    "deploy_step": "",
    "post_deploy_check": "",
@@ -518,6 +541,7 @@
    "caller": "infrastructure/terraform/main.tf: module \"network\" and module \"trust_zones\" (planned in every environment), module \"execution_node\" (for_each over execution_nodes where execution_nodes_enabled), module \"image_bake\" (count on image_bake_subnet_cidr). `grep -rn 'resource \"google_compute_subnetwork\"' infrastructure/terraform` lists five resources and each is now asserted.",
    "tests": [
     "modules/image-bake/tests/private-google-access.tftest.hcl::the_builder_subnet_has_private_google_access_and_its_one_allow_is_the_restricted_vip (new)",
+    "modules/image-bake/tests/private-google-access.tftest.hcl::a_builder_range_wider_than_a_slash_24_is_refused (new)",
     "modules/execution-node/tests/capacity.tftest.hcl::a_node_reaches_google_apis_privately_on_the_restricted_vip_by_default (new)",
     "modules/execution-node/tests/standby.tftest.hcl::both_node_subnets_have_private_google_access (new)",
     "modules/network/tests/data-and-engineering-vpcs.tftest.hcl::every_googleapis_zone_resolves_to_the_restricted_vip",
@@ -558,12 +582,17 @@
      "change": "modules/trust-zones/main.tf: the zone subnet's private_ip_google_access = false",
      "failed": "every_zone_subnet_has_private_google_access, zone-model.tftest.hcl line 602; 'Failure! 21 passed, 1 failed.'",
      "restored": true
+    },
+    {
+     "change": "modules/image-bake/variables.tf (scratch copy): the prefix bound widened from /24 to /8",
+     "failed": "a_builder_range_wider_than_a_slash_24_is_refused: 'Error: Missing expected failure', private-google-access.tftest.hcl line 67; 'Failure! 1 passed, 1 failed.'",
+     "restored": true
     }
    ],
    "commands": [
     {
      "run": "scratch copy, Terraform v1.9.8: cd modules/image-bake && terraform init -backend=false && terraform test",
-     "result": "Success! 1 passed, 0 failed."
+     "result": "Success! 2 passed, 0 failed."
     },
     {
      "run": "same: modules/execution-node",
@@ -580,6 +609,10 @@
     {
      "run": "a dev plan from infra.yml",
      "result": "not run: an agent may not dispatch infra.yml, and billing on dev is paused"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast, first run after the row was committed (53c726b)",
+     "result": "FAILED on this row: terraform_plan::every_plan_harness_proves_a_refusal_and_an_admission, terraform_plan.rs:175, 'modules/image-bake/tests/private-google-access.tftest.hcl runs plans and expects no failure'. The harness admitted only. A refusal run was added in the next commit and the suite rerun; see the gates."
     }
    ],
    "decisions_proposed": [],

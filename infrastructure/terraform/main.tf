@@ -993,6 +993,27 @@ locals {
   )
 }
 
+# The forbidden destination means "the internet nobody may reach" only while
+# no zone is allowed to reach it. An egress entry whose range holds that
+# address would leave every forbidden test probing a destination the
+# platform itself opened: the test for the zone that holds the entry would
+# report a breach that is a decision, and a reader would learn to ignore the
+# one result that matters. Refused at plan, wherever a test is declared.
+resource "terraform_data" "connectivity_forbidden_destination_is_closed" {
+  count = var.event_fabric_broker != null || var.ledgerd != null ? 1 : 0
+  input = local.connectivity_forbidden_destination
+
+  lifecycle {
+    precondition {
+      condition = alltrue([
+        for entry in values(merge(var.external_egress, local.github_egress)) :
+        cidrhost("${local.connectivity_forbidden_destination}/${split("/", entry.cidr)[1]}", 0) != cidrhost(entry.cidr, 0)
+      ])
+      error_message = "An external_egress entry admits a range holding ${local.connectivity_forbidden_destination}, the address every forbidden connectivity test probes (R12-GCP-10060). A forbidden test must end somewhere no zone may reach. Change local.connectivity_forbidden_destination in main.tf to a public address outside every declared egress range, in the same change as the entry."
+    }
+  }
+}
+
 module "connectivity_tests" {
   source = "./modules/connectivity-tests"
 
