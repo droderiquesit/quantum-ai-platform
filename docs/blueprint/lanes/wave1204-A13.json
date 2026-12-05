@@ -5,20 +5,21 @@
  "rows": [
   {
    "id": "R12-API-8113",
-   "claim": "DEPLOY-READY",
-   "reason": "Under ADR 0112 Amendment 1 the row is internal-only ingress plus named roles/run.invoker grants. Every existing test of that is now mutation-verified, and a new sweep refuses the one switch that would let a service answer a caller with no identity while no open principal is bound. The last clause, a call with no identity and a call from an ungranted identity each refused by the running service, needs the dev deployment.",
+   "claim": "STILL-PARTIAL",
+   "reason": "Second pass, after the readers refuted DEPLOY-READY. Their two test findings are fixed: the invoker-switch reader now finds a switch that is not the first key on its line, and a Cloud Run service declared in Terraform is refused. Their caller finding stands and cannot be fixed in code by this lane: the row's last clause is a call with no identity and a call from an ungranted identity each refused by the running service, and nothing the base tranche deploys can make those calls from inside a VPC of the project. From outside, internal-only ingress answers before IAM is asked, so an outside call proves nothing about the invoker check. Decision 29 condition 4 needs a check that can run; there is none yet, so the row is not DEPLOY-READY.",
    "code": [
     "infrastructure/gitops/envs/{dev,test,stage,prod}/api.yaml, fastbrain.yaml, deepbrain.yaml: spec.ingress INGRESS_TRAFFIC_INTERNAL_ONLY",
     "infrastructure/gitops/envs/dev/invokers.yaml: IAMPolicyMember qip-dev-api-invoker-qip-dev-console",
     "infrastructure/terraform/catalogue.tf: api.invokers",
-    "backend/crates/tests/qip-acceptance/tests/admin_surfaces.rs: no_cloud_run_service_switches_off_the_invoker_check, invoker_check_switch (new)"
+    "backend/crates/tests/qip-acceptance/tests/admin_surfaces.rs: no_cloud_run_service_switches_off_the_invoker_check, invoker_check_switches (rewritten in 5f8025e), no_terraform_file_declares_a_cloud_run_service (new in 5f8025e)"
    ],
    "caller": "infrastructure/gitops/envs/<env>/kustomization.yaml lists api.yaml, fastbrain.yaml, deepbrain.yaml and invokers.yaml; Argo CD's per-environment Application syncs that directory and Config Connector applies each RunService and IAMPolicyMember. No Rust composition root is involved: the row is a deployment-manifest constraint.",
    "tests": [
     "qip-acceptance::admin_surfaces::every_cloud_run_service_in_every_environment_is_internal_or_behind_iap",
     "qip-acceptance::admin_surfaces::no_manifest_or_terraform_grant_admits_an_anonymous_or_every_account_caller",
     "qip-acceptance::admin_surfaces::no_cloud_run_service_switches_off_the_invoker_check (new)",
-    "qip-acceptance::console_route::the_console_reaches_the_api_as_a_named_invoker_and_nothing_else_may"
+    "qip-acceptance::console_route::the_console_reaches_the_api_as_a_named_invoker_and_nothing_else_may",
+    "qip-acceptance::admin_surfaces::no_terraform_file_declares_a_cloud_run_service (new, second pass)"
    ],
    "mutations": [
     {
@@ -75,6 +76,21 @@
      "change": "modules/iap-run/main.tf: appended a google_cloud_run_v2_service with invoker_iam_disabled = true",
      "failed": "no_cloud_run_service_switches_off_the_invoker_check, admin_surfaces.rs:295: 'infrastructure/terraform/modules/iap-run/main.tf sets `invoker_iam_disabled` to `true`'",
      "restored": true
+    },
+    {
+     "change": "second pass, reader survivor: modules/iap-run/main.tf appended a google_cloud_run_v2_service with ingress INGRESS_TRAFFIC_ALL and `annotations = { \"run.googleapis.com/invoker-iam-disabled\" = \"true\" }` on one line",
+     "failed": "no_cloud_run_service_switches_off_the_invoker_check, admin_surfaces.rs:341: 'sets `invoker-iam-disabled` to `true`'; and no_terraform_file_declares_a_cloud_run_service, admin_surfaces.rs:381: 'Terraform declares a Cloud Run service: [...google_cloud_run_v2_service.open]'",
+     "restored": true
+    },
+    {
+     "change": "second pass, reader survivor: appended a v1 google_cloud_run_service with the ingress annotation `all`",
+     "failed": "no_terraform_file_declares_a_cloud_run_service, admin_surfaces.rs:381: 'Terraform declares a Cloud Run service: [...google_cloud_run_service.open]'",
+     "restored": true
+    },
+    {
+     "change": "second pass, reader survivor: envs/dev/fastbrain.yaml given a YAML flow mapping holding run.googleapis.com/invoker-iam-disabled: \"true\" after another key",
+     "failed": "no_cloud_run_service_switches_off_the_invoker_check, admin_surfaces.rs:341: 'infrastructure/gitops/envs/dev/fastbrain.yaml sets `invoker-iam-disabled` to `true`'",
+     "restored": true
     }
    ],
    "commands": [
@@ -85,15 +101,20 @@
     {
      "run": "each mutation: copy the file, mutate, run the one test with --exact, cp the copy back, cmp",
      "result": "every run printed 'test result: FAILED. 0 passed; 1 failed' and then 'restored: cmp identical'"
+    },
+    {
+     "run": "second pass: cd backend && cargo test -p qip-acceptance --test admin_surfaces --test console_route",
+     "result": "test result: ok. 8 passed; 0 failed (admin_surfaces) / test result: ok. 5 passed; 0 failed (console_route)"
     }
    ],
    "decisions_proposed": [
-    "Restrictive, adds a check only: no manifest and no Terraform file may switch off Cloud Run's invoker check (invokerIamDisabled, invoker_iam_disabled, or the run.googleapis.com/invoker-iam-disabled annotation); only an explicit false is admitted. Derives from ADR 0112 Amendment 1 (IAM invocation is the service policy) and the row's check 'calls without client identity are refused'. Nothing in the tree sets the switch, so nothing changes behaviour."
+    "Restrictive, adds a check only: no manifest and no Terraform file may switch off Cloud Run's invoker check (invokerIamDisabled, invoker_iam_disabled, or the run.googleapis.com/invoker-iam-disabled annotation); only an explicit false is admitted. Derives from ADR 0112 Amendment 1 (IAM invocation is the service policy) and the row's check 'calls without client identity are refused'. Nothing in the tree sets the switch, so nothing changes behaviour.",
+    "Restrictive, adds a refusal only (second pass): no google_cloud_run_service or google_cloud_run_v2_service resource may be declared in the Terraform tree. Derives from ADR 0036 (the services are RunService manifests) and from the readers' finding that a Terraform service is read by no ingress check. None exists today."
    ],
-   "deploy_step": "Base-services tranche for dev: the owner dispatches infra.yml up and apps so the control plane syncs infrastructure/gitops/envs/dev (the RunServices and invokers.yaml).",
-   "post_deploy_check": "From a host on the dev service VPC: (1) curl the qip-dev-api URL with no Authorization header and expect 403; (2) the same with an identity credential minted for a service account that holds no grant on qip-dev-api and expect 403; (3) `gcloud run services get-iam-policy qip-dev-api --region us-east4 --project algorik-qip-dev` shows roles/run.invoker held by the console's service account only; (4) `gcloud run services describe qip-dev-api --format='value(ingress)'` prints INGRESS_TRAFFIC_INTERNAL_ONLY. Quote all four in the row.",
-   "remaining": "The live refusals only. The requirement's literal 'internal Application LB/GKE Gateway with mTLS' is not built and will not be: ADR 0112 Amendment 1 refuses it and substitutes IAM invocation, so the plan half is read against the manifests.",
-   "waits_on": "The dev deployment (owner dispatch; billing is paused)."
+   "deploy_step": "",
+   "post_deploy_check": "Not runnable yet, which is why the claim is STILL-PARTIAL. The two configuration reads are real and can run after brief step 7 (deploy.yml for dev, then infra.yml apps): (a) `gcloud run services get-iam-policy qip-dev-api --region us-east4 --project algorik-qip-dev --format=json` shows one binding, roles/run.invoker to serviceAccount:qip-dev-console@algorik-qip-dev.iam.gserviceaccount.com; (b) `gcloud run services describe qip-dev-api --region us-east4 --project algorik-qip-dev --format=json | jq -r '.metadata.annotations[\"run.googleapis.com/ingress\"]'` prints `internal` (gcloud reads the service as the v1 resource, where ingress is that annotation; the earlier record's `value(ingress)` and the literal INGRESS_TRAFFIC_INTERNAL_ONLY were wrong, as the readers said. The annotation key and its value are from this lane's knowledge of the Cloud Run v1 resource and were not run). The two live calls have no place to be made from.",
+   "remaining": "A caller inside a VPC of algorik-qip-dev, to make two requests to the qip-dev-api URL and see 403 for each: one with no Authorization header, one with an identity credential of a service account that holds no grant on the service. The base tranche creates Cloud Run services and the control-plane cluster only. The execution node, a later tranche, sits on the Reflex network with egress to 199.36.153.4/30 alone, so it cannot make the calls either. Related and unverified, noted by the readers and not checked by this lane: the portal's egress is PRIVATE_RANGES_ONLY and the network module says it does not hold the VPC's resolution of run.app, so whether any in-project caller reaches an internal-only run.app URL through the VPC as configured is itself unproven until the deployment.",
+   "waits_on": "A choice, for the orchestrator or the owner. Option 1 (recommended): after brief step 7 the owner runs a one-off Cloud Run job on the qip-dev-service network, as a service account with no grant on the API, that makes the two calls and prints the two status codes, and deletes it; it is billed by the second and adds nothing standing. It needs the exact command written and tried, because it depends on how run.app resolves from that network. Option 2: a committed post-sync job in infrastructure/gitops/envs/dev that does the same on every sync; that is a new identity, a new manifest kind for the gitops suite and a new zone path, which is a row of its own. Either way the row then waits on the dev deployment."
   },
   {
    "id": "R12-CICD-9108",
@@ -124,8 +145,8 @@
   },
   {
    "id": "R12-CICD-9112",
-   "claim": "DEPLOY-READY",
-   "reason": "The configuration half is now held end to end and every test of it is mutation-verified. Two gaps were found and closed: nothing held the digest a promotion writes to the freight's own digest, and the test that a promotion never builds matched its condition anywhere in deploy.yml, so the build step could lose it unnoticed. The row's check, the digest at each stage equal to the digest built once, is read from a real promotion, and no control plane is up.",
+   "claim": "STILL-PARTIAL",
+   "reason": "Second pass, after the readers refuted DEPLOY-READY. Their five surviving mutations now fail, and their finding that a gate pass built new freight is fixed in the configuration ([skip ci] on the gate commit, held by a test). Their caller findings stand: on committed configuration a freight cannot pass the paper gate, and the second-build refusal cannot be observed in any environment that exists. Both need values no record gives, so decision 29 condition 5 fails and the row is not DEPLOY-READY.",
    "code": [
     "infrastructure/gitops/kargo/base/stages.yaml: Stage dev, test, replay, paper, stage, prod (one Warehouse, registry and warehouseRegistry)",
     "infrastructure/gitops/kargo/base/promotiontask.yaml: promote-cloud-run, step kustomize-set-image (digest from imageFrom(vars.warehouseRegistry))",
@@ -134,7 +155,8 @@
     "infrastructure/gitops/kargo/base/projectconfig.yaml: promotionPolicies (dev only)",
     ".github/workflows/deploy.yml: steps `a promotion attests the image built once and never builds one`, `build`, `push`",
     "backend/crates/tests/qip-acceptance/tests/gitops.rs: every_promotion_writes_the_freight_digest_and_a_gate_records_the_same_one (new)",
-    "backend/crates/tests/qip-acceptance/tests/infrastructure.rs: a_promotion_to_a_later_environment_never_builds (per-step conditions added)"
+    "backend/crates/tests/qip-acceptance/tests/infrastructure.rs: a_promotion_to_a_later_environment_never_builds (per-step conditions added)",
+    "infrastructure/gitops/kargo/base/gatetask.yaml: record-gate's commit subject now carries [skip ci] (d745aa2)"
    ],
    "caller": "infra.yml's bootstrap applies infrastructure/gitops/kargo/overlays/<env> where gitops_enabled is true (dev only); each overlay renders kargo/base, and Kargo runs the Stage's promotionTemplate, which calls promote-cloud-run or record-gate. deploy.yml is the one workflow that builds and pushes. No Rust composition root is involved.",
    "tests": [
@@ -234,6 +256,51 @@
      "change": "stages.yaml: replay hands record-gate a literal warehouseRegistry",
      "failed": "every_promotion_writes_the_freight_digest_and_a_gate_records_the_same_one, gitops.rs:2292: 'Stage `replay` ... hands `record-gate` ... as `warehouseRegistry`'",
      "restored": true
+    },
+    {
+     "change": "second pass, reader survivor: deploy.yml given an unnamed unconditional `- run: docker buildx build --push --tag x .` step",
+     "failed": "a_promotion_to_a_later_environment_never_builds, infrastructure.rs:13851: 'the step `(unnamed step 35: `run: docker buildx build --push --tag x .`)` builds or pushes an image on the condition ``'",
+     "restored": true
+    },
+    {
+     "change": "second pass, reader survivor: deploy.yml given a named unconditional step running `docker build` and `docker image push`",
+     "failed": "a_promotion_to_a_later_environment_never_builds, infrastructure.rs:13851: 'the step `rebuild here` builds or pushes an image on the condition ``'",
+     "restored": true
+    },
+    {
+     "change": "second pass: deploy.yml given an unconditional `uses: docker/build-push-action@v6` step",
+     "failed": "a_promotion_to_a_later_environment_never_builds, infrastructure.rs:13851: 'the step `(unnamed step 35: `uses: docker/build-push-action@v6`)` builds or pushes an image'",
+     "restored": true
+    },
+    {
+     "change": "second pass, reader survivor: promotiontask.yaml, `if: ${{ ctx.stage == \"dev\" }}` on the kustomize-set-image step",
+     "failed": "every_promotion_writes_the_freight_digest_and_a_gate_records_the_same_one, gitops.rs:2205: 'writes the digests only on a condition'",
+     "restored": true
+    },
+    {
+     "change": "second pass, reader survivor: promotiontask.yaml, an extra yaml-update step writing a literal digest into the environment's kustomization.yaml",
+     "failed": "same test, gitops.rs:2241: 'no longer runs exactly the steps this test reviewed'",
+     "restored": true
+    },
+    {
+     "change": "second pass: promotiontask.yaml, the canary step's traffic key replaced by spec.template.containers.0.image",
+     "failed": "same test, gitops.rs:2260 (a yaml-update key outside the revision and traffic keys)",
+     "restored": true
+    },
+    {
+     "change": "second pass, reader survivor: stages.yaml, Stage test given its own kustomize-set-image step with newTag: latest after the task",
+     "failed": "same test, gitops.rs:2414: 'Stage `test` ... runs [\"promote-cloud-run\", \"uses: Some(\\\"kustomize-set-image\\\")\"]'",
+     "restored": true
+    },
+    {
+     "change": "second pass, reader survivor: warehouse.yaml, `.*` added to allowTagsRegexes",
+     "failed": "same test, gitops.rs:2322: 'Warehouse admits tags [\"^[0-9a-f]{40}$\", \".*\"]'",
+     "restored": true
+    },
+    {
+     "change": "second pass: gatetask.yaml, [skip ci] removed from the gate commit subject",
+     "failed": "same test, gitops.rs:2348: 'without `[skip ci]` the push runs ci, deploy.yml builds every image again at the gate's commit'",
+     "restored": true
     }
    ],
    "commands": [
@@ -244,13 +311,17 @@
     {
      "run": "each mutation: copy the file, mutate, run the one test with --exact, cp the copy back, cmp",
      "result": "every run printed 'test result: FAILED. 0 passed; 1 failed' and then 'restored: cmp identical'. deploy.yml is a protected path: it was mutated in the working tree only, restored each time, and is unchanged in every commit (git status listed only the two test files)."
+    },
+    {
+     "run": "second pass: cd backend && cargo test -p qip-acceptance --test gitops --test infrastructure --test cloud_run_canary",
+     "result": "test result: ok. 54 passed; 0 failed (gitops) / 170 passed; 0 failed (infrastructure) / 5 passed; 0 failed (cloud_run_canary)"
     }
    ],
    "decisions_proposed": [],
-   "deploy_step": "After the Argo CD base bump passes vendor.yml's scan and the owner dispatches infra.yml (up, then apps) and deploy.yml for dev: promote one freight dev to test, then through the replay and paper gates. Stage and prod are not promoted to.",
-   "post_deploy_check": "For that freight, compare four values for each of qip-api, qip-fastbrain and qip-deepbrain and quote them in the row: the digest deploy.yml's build run pushed (its `push` step output); `kubectl -n qip get freight <name> -o jsonpath='{.images[*].digest}'`; the digest the promotion commit wrote into infrastructure/gitops/envs/dev and envs/test kustomization.yaml; and images.<binary> in infrastructure/gitops/gates/replay/freight.yaml and gates/paper/freight.yaml. All must be equal. Then dispatch deploy.yml for test at a commit dev never built and quote the refusal step's failure.",
-   "remaining": "The real promotion and its recorded digests. 'A second build fails the check' is met in configuration two ways (a non-build environment's dispatch stops at the refusal step; the warehouse admits only commit-sha tags and the promotion writes digests, never tags) but has not been seen to refuse on a real run.",
-   "waits_on": "The GitOps control plane coming up with the dev deploy (owner dispatch). Depends on R12-CICD-9097."
+   "deploy_step": "",
+   "post_deploy_check": "What committed configuration lets a freight through, runnable after the control plane is up (brief steps 5 and 7) and Kargo has a first freight: promote it to dev (automatic), then to test, then through the replay gate. For each of qip-api, qip-fastbrain and qip-deepbrain compare: the digest in deploy.yml's push step log for that sha; `kubectl -n qip get freight <name> -o json | jq -r '.images[] | .repoURL + \"@\" + .digest'`; the `digest:` lines the two promotion commits wrote in infrastructure/gitops/envs/dev/kustomization.yaml and envs/test/kustomization.yaml (`git log --grep 'Promote freight' -p -- infrastructure/gitops/envs`); and images.<binary> in infrastructure/gitops/gates/replay/freight.yaml. The promotion to test writes git only; the test project is unprovisioned and nothing runs there. This check stops at replay. Paper, stage and prod are unproven by it.",
+   "remaining": "(1) The paper gate. stages.yaml sets releaseStandingURL to \"\" and verify-release-standing's first step refuses on that, before record-gate runs, so gates/paper/freight.yaml is never written. It needs the qip-api address the control plane can reach and the credential Secret releasetask.yaml names, neither of which any record gives; releasetask.yaml's own header says so. (2) 'A second build fails the check', observed. The refusal step in deploy.yml is reached only for a provisioned environment other than dev; test, stage and prod carry the `unprovisioned` marker and deploy.yml stops at the provisioning check first. In dev a second dispatch at the same sha finds the existing digest and skips the build, which is a skip, not a refusal. (3) Stage and prod are never promoted to; prod's Stage refuses by design.",
+   "waits_on": "Values and a project no record gives: the release-standing URL and credential for the paper Stage (an owner decision, with the row that owns ADR 0504's gate), and a provisioned second environment before the refusal step can be seen to fire. R12-CICD-9097, which the register lists as a dependency, is in no lane of this wave and stays PARTIAL on its private-pool half, which the owner keeps off; the half this row leans on, deploy.yml's second build compared by image id, is in the tree and was not changed here."
   },
   {
    "id": "R12-DATA-10206",
@@ -528,24 +599,27 @@
   },
   {
    "id": "R12-GCP-8060",
-   "claim": "DEPLOY-READY",
-   "reason": "Every subnet resource in the tree now has a plan test for private_ip_google_access, and each Google-API egress rule outside the trust zones is held to the restricted VIP. The three subnets that were held only by a comment (the node's, the standby's, the image bake's) are under test, and every assertion old and new is mutation-verified. The last clause is a recorded dev plan showing the subnets and the googleapis zones, which only the owner can dispatch.",
+   "claim": "STILL-PARTIAL",
+   "reason": "Second pass, after the readers refuted DEPLOY-READY. Their six surviving mutations now fail, the post-deploy check is rewritten as commands that read the deployment, and the fleet root's false comment is corrected. One finding cannot be closed in code: a sixth subnet and a fourth googleapis zone, in infrastructure/fleet, resolve Google APIs to the private VIP 199.36.153.8/30 under ADR 0102's amendment, and the row's check says the restricted VIP. Whether that root is inside this row is a ruling (decision 29 condition 5), so the claim is STILL-PARTIAL until it is made; with it made as recommended the row is DEPLOY-READY on the platform root.",
    "code": [
     "infrastructure/terraform/modules/network/main.tf: google_compute_subnetwork.console_egress; google_dns_record_set restricted_vip, data_restricted_vip, engineering_restricted_vip and the three wildcard records",
     "infrastructure/terraform/modules/trust-zones/main.tf: google_compute_subnetwork.zone, google_compute_firewall.google_apis",
     "infrastructure/terraform/modules/execution-node/main.tf: google_compute_subnetwork.node, .standby, google_compute_firewall.google_apis; variables.tf google_apis_range",
     "infrastructure/terraform/modules/image-bake/main.tf: google_compute_subnetwork.builder, google_compute_firewall.builder_google_apis, builder_deny_egress",
     "infrastructure/terraform/modules/image-bake/tests/private-google-access.tftest.hcl (new)",
-    "infrastructure/terraform/modules/execution-node/tests/capacity.tftest.hcl, standby.tftest.hcl (one run added to each)"
+    "infrastructure/terraform/modules/execution-node/tests/capacity.tftest.hcl, standby.tftest.hcl (one run added to each)",
+    "infrastructure/fleet/main.tf: google_compute_subnetwork.fleet, google_dns_managed_zone.google_apis, google_dns_record_set.private_googleapis and wildcard_googleapis (private VIP; comment corrected in a2d0b04, code unchanged)",
+    "backend/crates/tests/qip-acceptance/tests/terraform_plan.rs: each_googleapis_zone_is_bound_to_its_own_network (new in a2d0b04)"
    ],
-   "caller": "infrastructure/terraform/main.tf: module \"network\" and module \"trust_zones\" (planned in every environment), module \"execution_node\" (for_each over execution_nodes where execution_nodes_enabled), module \"image_bake\" (count on image_bake_subnet_cidr). `grep -rn 'resource \"google_compute_subnetwork\"' infrastructure/terraform` lists five resources and each is now asserted.",
+   "caller": "infrastructure/terraform/main.tf: module \"network\" and module \"trust_zones\" (planned in every environment), module \"execution_node\" (for_each over execution_nodes where execution_nodes_enabled), module \"image_bake\" (count on image_bake_subnet_cidr). `grep -rn 'resource \"google_compute_subnetwork\"' infrastructure/terraform` lists five resources and each is asserted. `grep -rn 'resource \"google_compute_subnetwork\"' infrastructure` lists a sixth, infrastructure/fleet/main.tf google_compute_subnetwork.fleet, in a separate root applied by fleet.yml into the dev project; it sets private_ip_google_access = true and its zone answers the private VIP. The first record of this row missed it.",
    "tests": [
     "modules/image-bake/tests/private-google-access.tftest.hcl::the_builder_subnet_has_private_google_access_and_its_one_allow_is_the_restricted_vip (new)",
     "modules/image-bake/tests/private-google-access.tftest.hcl::a_builder_range_wider_than_a_slash_24_is_refused (new)",
     "modules/execution-node/tests/capacity.tftest.hcl::a_node_reaches_google_apis_privately_on_the_restricted_vip_by_default (new)",
     "modules/execution-node/tests/standby.tftest.hcl::both_node_subnets_have_private_google_access (new)",
     "modules/network/tests/data-and-engineering-vpcs.tftest.hcl::every_googleapis_zone_resolves_to_the_restricted_vip",
-    "modules/trust-zones/tests/zone-model.tftest.hcl::every_zone_subnet_has_private_google_access"
+    "modules/trust-zones/tests/zone-model.tftest.hcl::every_zone_subnet_has_private_google_access",
+    "qip-acceptance::terraform_plan::each_googleapis_zone_is_bound_to_its_own_network (new, second pass)"
    ],
    "mutations": [
     {
@@ -587,6 +661,41 @@
      "change": "modules/image-bake/variables.tf (scratch copy): the prefix bound widened from /24 to /8",
      "failed": "a_builder_range_wider_than_a_slash_24_is_refused: 'Error: Missing expected failure', private-google-access.tftest.hcl line 67; 'Failure! 1 passed, 1 failed.'",
      "restored": true
+    },
+    {
+     "change": "second pass, reader survivor: modules/network/main.tf (scratch copy), the Data zone's private_visibility_config deleted",
+     "failed": "every_googleapis_zone_resolves_to_the_restricted_vip, data-and-engineering-vpcs.tftest.hcl line 229; 'Failure! 7 passed, 1 failed.'",
+     "restored": true
+    },
+    {
+     "change": "second pass, reader survivor: the Engineering zone's dns_name -> googleapis.com.example.",
+     "failed": "same run, line 218; 'Failure! 7 passed, 1 failed.'",
+     "restored": true
+    },
+    {
+     "change": "second pass, reader survivor: the shared zone's visibility -> public",
+     "failed": "same run, line 218; 'Failure! 7 passed, 1 failed.'",
+     "restored": true
+    },
+    {
+     "change": "second pass, reader survivor: the Data A record's managed_zone -> the Engineering zone",
+     "failed": "same run, line 241; 'Failure! 7 passed, 1 failed.'",
+     "restored": true
+    },
+    {
+     "change": "second pass, reader survivor: console_egress_google_apis destination_ranges with 0.0.0.0/0 added",
+     "failed": "same run, line 257; 'Failure! 7 passed, 1 failed.'",
+     "restored": true
+    },
+    {
+     "change": "second pass, reader survivor: trust-zones google_apis destination_ranges with 0.0.0.0/0 added",
+     "failed": "every_zone_subnet_has_private_google_access, zone-model.tftest.hcl line 611; 'Failure! 21 passed, 1 failed.'",
+     "restored": true
+    },
+    {
+     "change": "second pass: modules/network/main.tf (working tree), the Data zone bound to the Engineering VPC",
+     "failed": "each_googleapis_zone_is_bound_to_its_own_network, terraform_plan.rs:667: left: [\"google_compute_network.engineering_vpc.id\"] right: [\"google_compute_network.data_vpc.id\"]",
+     "restored": true
     }
    ],
    "commands": [
@@ -613,13 +722,23 @@
     {
      "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast, first run after the row was committed (53c726b)",
      "result": "FAILED on this row: terraform_plan::every_plan_harness_proves_a_refusal_and_an_admission, terraform_plan.rs:175, 'modules/image-bake/tests/private-google-access.tftest.hcl runs plans and expects no failure'. The harness admitted only. A refusal run was added in the next commit and the suite rerun; see the gates."
+    },
+    {
+     "run": "second pass, scratch copy: modules/network and modules/trust-zones terraform test",
+     "result": "Success! 24 passed, 0 failed. / Success! 32 passed, 0 failed."
+    },
+    {
+     "run": "second pass: cd backend && cargo test -p qip-acceptance --test terraform_plan",
+     "result": "test result: ok. 14 passed; 0 failed"
     }
    ],
-   "decisions_proposed": [],
-   "deploy_step": "The owner dispatches infra.yml (action plan, environment dev), or drift.yml for dev, once billing is resumed.",
-   "post_deploy_check": "In that run's plan or state: every google_compute_subnetwork shows private_ip_google_access = true (`terraform show -json | jq '[.. | objects | select(.type==\"google_compute_subnetwork\") | {address, pga: .values.private_ip_google_access}]'`), and each googleapis.com zone's A record for restricted.googleapis.com holds 199.36.153.4 to .7 with *.googleapis.com a CNAME to it. Cite the run URL in the row. Once a node or broker is deployed, `dig +short storage.googleapis.com` on it answers inside 199.36.153.4/30.",
-   "remaining": "The recorded dev plan. Archiver and fabric Cloud Storage calls reaching 199.36.153.4/30 are proven only once those machines are deployed.",
-   "waits_on": "An owner-dispatched dev plan (billing resumed)."
+   "decisions_proposed": [
+    "A ruling is needed, and this is the exact choice. The fleet root (infrastructure/fleet, applied by fleet.yml into the dev project) resolves *.googleapis.com to private.googleapis.com, 199.36.153.8/30, and its one egress rule admits that range; ADR 0102's amendment item 2 and infrastructure/fleet/tests/fleet.tftest.hcl hold it there. R12-GCP-8060's check says 'DNS resolves googleapis to the restricted VIP', and the 2026-10-31 ruling names the restricted VIP as the private route. Option A (recommended): scope R12-GCP-8060 to the platform root, and record that the fleet root keeps its traffic private on the private VIP under ADR 0102. It changes no code, and the fleet is the development plane, not a platform workload. Option B: move the fleet zone and its egress rule to 199.36.153.4/30. That amends ADR 0102, changes fleet.tftest.hcl's pinned range, and needs someone to confirm every API the fleet worker calls is served on the restricted VIP; this lane did not check that and did not make the change."
+   ],
+   "deploy_step": "Brief step 5: the owner dispatches infra.yml up for dev (base tranche). No tfvars flip is needed for the subnets dev will have; the node, standby and builder subnets are not in dev's plan (execution_nodes_enabled = false, image_bake_subnet_cidr unset) and enter it only with the node tranche's patch (brief step 10).",
+   "post_deploy_check": "After that apply, three reads of the deployment. (1) `gcloud compute networks subnets list --project algorik-qip-dev --format='table(name,network.basename(),privateIpGoogleAccess)'`: every row True. Dev's rows are the trust-zone subnets (qip-dev-tz-<zone>, one per entry of trust_zones in dev's tfvars), qip-dev-console-egress, and fleet-<region> if the fleet root has been applied; no node, standby or builder subnet yet. (2) For each of qip-dev-googleapis, qip-dev-data-googleapis and qip-dev-engineering-googleapis: `gcloud dns record-sets list --zone <zone> --project algorik-qip-dev --format='table(name,type,rrdatas.list())'` shows restricted.googleapis.com. A 199.36.153.4 to .7 and *.googleapis.com. CNAME restricted.googleapis.com. (3) `gcloud dns managed-zones describe <zone> --project algorik-qip-dev --format='value(visibility,privateVisibilityConfig.networks[].networkUrl)'` shows private and the zone's own network. Under option A the fleet-googleapis zone is expected to show 199.36.153.8 to .11 and is outside the row. These read live state, not a plan: no workflow renders plan JSON, and the earlier record's jq over `terraform show -json` mixed rows with no values, as the readers said. The gcloud field names are the Compute and DNS API's and were not run here.",
+   "remaining": "The ruling above, then the dev apply and the three reads. Archiver and fabric Cloud Storage calls reaching 199.36.153.4/30 are proven only once those machines are deployed.",
+   "waits_on": "One ruling (the orchestrator may make it under the owner's delegation: option A changes no code and eases nothing), then the owner's infra.yml up for dev."
   },
   {
    "id": "R12-SEC-10053",
@@ -732,6 +851,7 @@
  "notes": [
   "Terraform is not installed in the lane's container. Terraform 1.9.8 was downloaded from releases.hashicorp.com and its sha256 checked against the published SHA256SUMS (186e0145...b10df8). Every terraform test ran in a scratch copy outside the repository so no .terraform directory or lock file entered the tree.",
   "Mutations of protected files (.github/workflows/deploy.yml) and of the manifests were made in the working tree, restored from a copy and cmp-checked each time; mutations of Terraform were made in the scratch copy only. No protected path is changed in any commit of this branch: `git diff --stat e695778..HEAD -- .github scripts infrastructure/environments infrastructure/terraform/variables.tf` is empty.",
-  "Two classifications were wrong and are corrected in the rows: R12-CICD-9108 is not buildable before a dev registry exists, and R12-SEC-10053's patch already existed."
+  "Two classifications were wrong and are corrected in the rows: R12-CICD-9108 is not buildable before a dev registry exists, and R12-SEC-10053's patch already existed.",
+  "Second pass (after docs/blueprint/lanes/wave1204-A13-readers.json at e0ee0d5c): the three DEPLOY-READY claims were refuted and are now STILL-PARTIAL, each with what it waits on. Every reader mutation recorded as surviving was re-run against the new assertions and fails; commits 5f8025e, d745aa2, a2d0b04."
  ]
 }
