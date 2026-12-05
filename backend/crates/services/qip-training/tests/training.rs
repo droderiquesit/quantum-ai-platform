@@ -1196,6 +1196,58 @@ fn a_distilled_tree_is_bounded_and_evaluable_everywhere() -> Result<()> {
     Ok(())
 }
 
+/// The depth a tree student is asked for bounds its worst-case cost on data
+/// that would grow well past it (R12-MODEL-9009): the cost a reflex latency
+/// budget is charged is the node count, and a depth-three tree has at most
+/// fifteen nodes whatever the teacher looks like.
+///
+/// `a_distilled_tree_is_bounded_and_evaluable_everywhere` above asserts the
+/// same fifteen and does not prove it. Its teacher is one hump, which a tree
+/// fits in a handful of splits and then stops on its own, so removing the
+/// depth test from the grower left that test green (mutation run
+/// 2026-12-04). This one asserts its premise first: the same teacher and
+/// probe distilled at depth six grow past fifteen nodes, so at depth three
+/// it is the bound that stops the tree and not the data.
+///
+/// Mutation: drop `depth >= max_depth ||` from `grow` in `distill.rs`. The
+/// depth-three student is the deep one and the cost assertion fails.
+#[test]
+fn a_tree_students_depth_bounds_its_cost_on_data_that_would_grow_past_it() -> Result<()> {
+    let training = linear_dataset("slope-teacher", 800, 0.0, &[1.0, -0.5], 0.01, 331)?;
+    let teacher = fit(ModelFamily::boosted(), &training)?;
+    let probe = linear_dataset("slope-probe", 800, 0.0, &[1.0, -0.5], 0.01, 337)?;
+    let tree = |max_depth: usize| {
+        distil(
+            &teacher,
+            &probe,
+            StudentForm::Tree {
+                max_depth,
+                min_samples_leaf: 5,
+                candidate_splits: 24,
+            },
+            0.0,
+        )
+    };
+    let deep = tree(6)?;
+    assert!(
+        deep.student().cost() > 15,
+        "premise: allowed six levels this teacher grows past fifteen nodes, so depth three is \
+         a bound and not a description: cost {}",
+        deep.student().cost()
+    );
+    let shallow = tree(3)?;
+    assert!(
+        shallow.student().cost() <= 15,
+        "a depth-three tree costs at most fifteen nodes: cost {}",
+        shallow.student().cost()
+    );
+    assert!(
+        shallow.student().cost() < deep.student().cost(),
+        "the bound cut the tree it was given"
+    );
+    Ok(())
+}
+
 #[test]
 fn a_tree_student_refuses_a_zero_minimum_leaf_or_zero_candidate_splits_rather_than_defaulting_them()
 -> Result<()> {

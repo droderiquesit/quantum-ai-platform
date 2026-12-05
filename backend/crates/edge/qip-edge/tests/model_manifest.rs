@@ -155,6 +155,16 @@ fn a_cell_holding_no_manifest_refuses_a_plan_with_an_inline_model_and_admits_one
     Ok(())
 }
 
+/// Two models that differ in one coefficient have two digests, and the cell
+/// admits a plan only when its manifest names the plan's model under its own
+/// name at its own digest (R12-MODEL-9009).
+///
+/// Mutations, each run 2026-12-04 against `Cell::check_models_promoted`:
+/// match on the name alone (`contains_key(model.name())`) — the model at
+/// an unpromoted digest deploys and the first `expect_err` fails; match on
+/// the digest alone (any value equal to it) — the digest promoted under
+/// another name admits the model and the second refusal fails; delete the
+/// call from `Cell::deploy` — the first `expect_err` fails.
 #[test]
 fn a_plan_is_admitted_only_when_the_manifest_names_its_model_at_its_own_digest() -> Result<()> {
     let model = regime_model(0.1)?;
