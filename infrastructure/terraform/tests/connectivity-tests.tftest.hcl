@@ -1,0 +1,191 @@
+# R12-GCP-10060: the root declares Connectivity Tests for the machines that
+# exist, and for nothing else.
+#
+# The module was built and tested on its own and nothing instantiated it, so
+# no plan of any environment could ever show a test. The root now builds the
+# map from the fabric and ledger modules' outputs. These runs hold three
+# things: the map is empty while neither machine is declared (a test for a
+# path nobody has is the thing the owner's ruling refuses), a declared
+# machine gets an intended and a forbidden path, and the intended path's
+# destination is the range the zone's own egress rule admits.
+#
+# Mocked providers and `command = plan` throughout: no credential, no
+# project, nothing created. The three module overrides are the ones every
+# root harness here carries.
+
+mock_provider "google" {}
+mock_provider "google-beta" {}
+
+override_module {
+  target = module.ai
+  outputs = {
+    training_bucket         = "harness-training"
+    metadata_store_id       = "projects/connectivity-plan-harness/locations/us-east4/metadataStores/harness"
+    serving_endpoint_id     = null
+    reachable_by_this_build = false
+  }
+}
+
+override_module {
+  target = module.evidence
+  outputs = {
+    bucket_name       = "harness-evidence"
+    bucket_url        = "gs://harness-evidence"
+    encryption_key_id = "projects/connectivity-plan-harness/locations/us-east4/keyRings/harness/cryptoKeys/evidence"
+  }
+}
+
+override_module {
+  target = module.registry
+  outputs = {
+    repository_id   = "projects/connectivity-plan-harness/locations/us-east4/repositories/harness"
+    repository_name = "harness"
+    image_prefix    = "us-east4-docker.pkg.dev/connectivity-plan-harness/harness"
+  }
+}
+
+variables {
+  project_id        = "connectivity-plan-harness"
+  project_number    = 123456789012
+  environment       = "dev"
+  owner             = "platform"
+  github_repository = "example/example"
+
+  trust_zones = {
+    "application-identity" = { region = "us-east4", subnet_cidr = "10.0.32.0/24" }
+    "cognition"            = { region = "us-east4", subnet_cidr = "10.0.33.0/24" }
+    "intelligence"         = { region = "us-east4", subnet_cidr = "10.0.34.0/24" }
+    "management"           = { region = "us-east4", subnet_cidr = "10.0.35.0/24" }
+    "control-fabric"       = { region = "us-east4", subnet_cidr = "10.0.36.0/24" }
+    "ledger"               = { region = "us-east4", subnet_cidr = "10.0.38.0/24" }
+  }
+
+  certificate_authority = {
+    location     = "us-east4"
+    organization = "Algorik"
+  }
+  google_tls_roots_file = "infrastructure/terraform/tests/fixtures/harness-roots.pem"
+}
+
+# Nothing to test, so nothing is declared. Fails if the root declares a path
+# from anything but a machine a module created.
+run "no_connectivity_test_is_planned_while_no_broker_or_ledger_is_declared" {
+  command = plan
+
+  assert {
+    condition     = length(module.event_fabric_broker) == 0 && length(module.ledgerd) == 0
+    error_message = "Premise: this run declares neither machine."
+  }
+
+  assert {
+    condition     = !contains(keys(module.services.enabled), "networkmanagement.googleapis.com")
+    error_message = "The Network Management API is enabled in an environment that declares no connectivity test."
+  }
+
+  assert {
+    condition     = length(module.connectivity_tests.intents) == 0
+    error_message = "A connectivity test is planned with no machine to test from: ${jsonencode(module.connectivity_tests.intents)}"
+  }
+}
+
+# A broker and a ledger each get the path they need and the path they must
+# not have. Fails if either machine is left out of the map, if either half
+# of a pair is dropped, or if an intent is flipped.
+run "a_declared_broker_and_ledger_each_get_an_intended_and_a_forbidden_path" {
+  command = plan
+
+  variables {
+    event_fabric_broker = {
+      zone             = "europe-west2-a"
+      boot_image       = "projects/connectivity-plan-harness/global/images/qip-fabricd-20261011"
+      internal_address = "10.0.36.10"
+      dns_domain       = "fabric.qip-dev.internal"
+    }
+    ledgerd = {
+      zone             = "us-east4-a"
+      boot_image       = "projects/connectivity-plan-harness/global/images/qip-ledgerd-20261011"
+      internal_address = "10.0.38.10"
+      account_id       = "paper-book"
+    }
+  }
+
+  assert {
+    condition     = length(module.event_fabric_broker) == 1 && length(module.ledgerd) == 1
+    error_message = "Premise: both machines are planned."
+  }
+
+  # The API the tests are written through is on wherever a test is declared.
+  assert {
+    condition     = contains(keys(module.services.enabled), "networkmanagement.googleapis.com")
+    error_message = "Connectivity tests are planned and networkmanagement.googleapis.com is not enabled; the apply would fail on the first test."
+  }
+
+  assert {
+    condition = tomap(module.connectivity_tests.intents) == tomap({
+      "broker-10-0-36-10-to-google-apis" = "reachable"
+      "broker-10-0-36-10-to-internet"    = "unreachable"
+      "ledger-to-google-apis"            = "reachable"
+      "ledger-to-internet"               = "unreachable"
+    })
+    error_message = "The planned connectivity tests are not one intended and one forbidden path for each machine: ${jsonencode(module.connectivity_tests.intents)}"
+  }
+
+  # The intended path ends where the zone's Google-API egress rule points,
+  # read from the same module that writes the rule. A second copy of the
+  # range here could drift from the rule and test a path nothing opens.
+  assert {
+    condition = alltrue([
+      for name, expect in module.connectivity_tests.intents :
+      local.connectivity_tests[name].destination_ip == cidrhost(module.trust_zones.google_apis_range, 0)
+      if expect == "reachable"
+    ]) && module.trust_zones.google_apis_range == "199.36.153.4/30"
+    error_message = "An intended path does not end at the first address of the range the trust zones admit Google APIs on."
+  }
+
+  # The forbidden path ends outside every range any zone may reach.
+  assert {
+    condition = alltrue([
+      for name, expect in module.connectivity_tests.intents :
+      local.connectivity_tests[name].destination_ip == "1.1.1.1" && local.connectivity_tests[name].port == 443
+      if expect == "unreachable"
+    ])
+    error_message = "A forbidden path does not end at the public address the deny-all egress rule refuses."
+  }
+
+  # Every test leaves a machine by name, never a bare address: the zone's
+  # rules apply by network tag, and an address carries none.
+  assert {
+    condition     = alltrue([for test in values(local.connectivity_tests) : try(test.source_ip, null) == null])
+    error_message = "A connectivity test names its source by address; the firewall rules it is meant to check apply to tagged machines."
+  }
+}
+
+# One machine alone is still a pair, and the other's tests do not appear
+# from nowhere. The ledger is the one that can stand alone: a broker refuses
+# to plan with no client to admit. Fails if the broker's entries are declared
+# unconditionally.
+run "a_ledger_alone_gets_its_own_two_paths_and_the_broker_gets_none" {
+  command = plan
+
+  variables {
+    ledgerd = {
+      zone             = "us-east4-a"
+      boot_image       = "projects/connectivity-plan-harness/global/images/qip-ledgerd-20261011"
+      internal_address = "10.0.38.10"
+      account_id       = "paper-book"
+    }
+  }
+
+  assert {
+    condition     = length(module.event_fabric_broker) == 0 && length(module.ledgerd) == 1
+    error_message = "Premise: only the ledger is planned."
+  }
+
+  assert {
+    condition = tomap(module.connectivity_tests.intents) == tomap({
+      "ledger-to-google-apis" = "reachable"
+      "ledger-to-internet"    = "unreachable"
+    })
+    error_message = "A ledger alone did not plan exactly its own two paths: ${jsonencode(module.connectivity_tests.intents)}"
+  }
+}
