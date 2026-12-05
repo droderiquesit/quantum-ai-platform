@@ -776,11 +776,20 @@ fn the_sink_the_node_deploys_batches_at_the_deployed_bounds_and_main_builds_no_o
         main.contains("deployed_lake_sink("),
         "main.rs builds its lake sink with deployed_lake_sink"
     );
-    for other in ["LakeSink::new(", "LakeSink::"] {
+    // Not `LakeSink::new(` alone: an alias (`use ..::LakeSink as S`), a glob
+    // import or a second `.with_batching(..)` on the returned sink would each
+    // slip past that and deploy other bounds. main.rs has no business naming
+    // the type or the bounds at all.
+    for other in ["LakeSink", "LakeBatching", "with_batching", "drain::*"] {
         assert!(
             !main.contains(other),
-            "main.rs names {other} — a lake sink built outside deployed_lake_sink carries \
-             whatever bounds that site remembered to give it"
+            "main.rs names {other} — a lake sink built or re-bounded outside \
+             deployed_lake_sink carries whatever bounds that site gave it"
         );
     }
+    assert_eq!(
+        main.matches("deployed_lake_sink").count(),
+        2,
+        "main.rs names deployed_lake_sink twice, its import and its one call"
+    );
 }
