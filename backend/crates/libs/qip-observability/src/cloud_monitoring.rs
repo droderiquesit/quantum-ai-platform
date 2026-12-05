@@ -82,6 +82,38 @@ use serde_json::{Value, json};
 /// managed-Prometheus collector, which is the component that is refused.
 pub const METRIC_TYPE_PREFIX: &str = "custom.googleapis.com/qip/";
 
+/// The name a pushed series is queried by in Cloud Monitoring's PromQL.
+///
+/// Cloud Monitoring maps a metric type to a PromQL name by replacing the
+/// first `/` with `:` and every other character PromQL does not allow in a
+/// name (the dots of the domain, any later `/`) with `_`, so
+/// `custom.googleapis.com/qip/qip_cycles_total` is queried as
+/// `custom_googleapis_com:qip_qip_cycles_total`. An alert policy that names
+/// the bare registry name instead queries the `prometheus.googleapis.com`
+/// domain, which only a managed-Prometheus collector writes and which the
+/// push never fills (ADR 0121 decision 3): the policy would be created and
+/// would watch nothing. Derived from [`METRIC_TYPE_PREFIX`] rather than
+/// written out, so the type pushed and the name queried cannot drift.
+///
+/// The mapping is Google's documented one and has not been read back from a
+/// project here: nothing is deployed. The first policy created against it is
+/// the check.
+pub fn promql_name(series: &str) -> String {
+    let metric_type = format!("{METRIC_TYPE_PREFIX}{series}");
+    let mut first_slash = true;
+    metric_type
+        .chars()
+        .map(|c| match c {
+            '/' if first_slash => {
+                first_slash = false;
+                ':'
+            }
+            c if c.is_ascii_alphanumeric() || c == '_' || c == ':' => c,
+            _ => '_',
+        })
+        .collect()
+}
+
 /// The most time series one `projects.timeSeries.create` request may carry,
 /// as the API documents it. A larger request is refused whole.
 pub const MAX_SERIES_PER_REQUEST: usize = 200;

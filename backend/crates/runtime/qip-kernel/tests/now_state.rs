@@ -709,6 +709,7 @@ fn a_cycle_that_absorbs_no_new_fundamental_does_not_tighten_the_now_belief_about
             "http://vendor.test/docs#acme",
             start(),
             b"Acme Corporation reported record earnings.",
+            test_v2(),
         )
         .unwrap(),
         source: NewsSource::Newswire,
@@ -989,4 +990,25 @@ fn a_policy_rate_surprise_moves_the_policy_belief_and_not_the_economys() {
             .is_none(),
         "a policy variable was written to the economy partition"
     );
+}
+
+/// The six version-2 fields for a test manifest: no etag or cursor, a
+/// research grant and freshness that do not lapse, and a re-read of the
+/// locator. `SourceManifest::of` takes them since version 1 became
+/// decode-only (R12-DATA-8013).
+fn test_v2() -> qip_financial::manifest::ManifestV2 {
+    qip_financial::manifest::ManifestV2::new(
+        None,
+        qip_contracts::governance::Entitlement::Granted {
+            dataset: "test".to_string(),
+            usage: qip_contracts::governance::Usage::Research,
+            expires_at: qip_core::Timestamp::from_secs(4_000_000_000),
+        },
+        None,
+        qip_core::Timestamp::from_secs(4_000_000_000),
+        "test-parser",
+        "1",
+        qip_financial::manifest::Refetch::Locator,
+    )
+    .expect("six well-formed fields")
 }

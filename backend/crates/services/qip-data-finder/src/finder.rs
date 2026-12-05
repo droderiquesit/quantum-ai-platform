@@ -800,7 +800,14 @@ impl DataFinder {
         // for forging its clock should not also be ranked.
         // Recorded under the probe stage: it is a reading of what the probe
         // saw, and the score stage's record is exactly the five scores.
-        let manipulation = ManipulationRisk::inspect(&source);
+        // Against the evidence the standing registration holds, where there
+        // is one (R12-DATA-2019): a source whose records moved backwards
+        // between two probings is refused here, and `assess_held` then
+        // quarantines the registration it already had.
+        let manipulation = ManipulationRisk::inspect_against(
+            &source,
+            self.registry.get(&id).map(RegisteredSource::source),
+        );
         reasoning.record(LifecycleStage::Probe, manipulation.describe());
         if !manipulation.permits_registration() {
             let reason = manipulation.describe();

@@ -408,6 +408,7 @@ fn story_from(source: &str, item_id: &str) -> Result<qip_financial::intelligence
             format!("http://vendor.test/docs#{item_id}"),
             start(),
             b"Acme Corporation raised full-year revenue guidance.",
+            test_v2(),
         )?,
         source: NewsSource::CompanyAnnouncement,
         published_at,
@@ -1042,4 +1043,25 @@ fn a_claim_standing_on_a_source_retired_as_stale_is_held_at_the_stale_confidence
         );
     }
     Ok(())
+}
+
+/// The six version-2 fields for a test manifest: no etag or cursor, a
+/// research grant and freshness that do not lapse, and a re-read of the
+/// locator. `SourceManifest::of` takes them since version 1 became
+/// decode-only (R12-DATA-8013).
+fn test_v2() -> qip_financial::manifest::ManifestV2 {
+    qip_financial::manifest::ManifestV2::new(
+        None,
+        qip_contracts::governance::Entitlement::Granted {
+            dataset: "test".to_string(),
+            usage: qip_contracts::governance::Usage::Research,
+            expires_at: qip_core::Timestamp::from_secs(4_000_000_000),
+        },
+        None,
+        qip_core::Timestamp::from_secs(4_000_000_000),
+        "test-parser",
+        "1",
+        qip_financial::manifest::Refetch::Locator,
+    )
+    .expect("six well-formed fields")
 }

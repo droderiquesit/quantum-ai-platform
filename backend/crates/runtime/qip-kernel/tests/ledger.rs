@@ -4315,3 +4315,176 @@ fn a_restart_resends_a_mandate_subscription_as_written_and_does_not_subscribe_th
     );
     Ok(())
 }
+
+// --- R12-OBS-7127: a judged wallet is one reconciliation, clean or break ----
+
+/// The second recording site of `qip_central_reconciliations_total`: the
+/// LEARN stage, after the wallet is reconciled against a custodian statement.
+/// This is the site a brain reaches on every cycle; the cell-report site
+/// waits on a mesh. A cycle that holds no statement judges nothing and must
+/// record nothing, or a cold start would read as a clean book.
+///
+/// Mutations: delete the `count_reconciliation` call in `stage_learn` and the
+/// judged cycles read zero; read every judged wallet as clean and the halted
+/// one counts `clean`; count on `NothingObserved` and the cold cycle reads
+/// one.
+#[test]
+fn the_learn_stage_counts_a_judged_wallet_clean_or_break_and_a_cycle_with_no_statement_not_at_all()
+-> Result<()> {
+    use qip_observability::metrics::{labels, names};
+    let counts = |platform: &Platform| {
+        let snapshot = platform.telemetry().metrics.snapshot();
+        (
+            snapshot.counter(
+                names::CENTRAL_RECONCILIATIONS,
+                &labels([("outcome", "clean")]),
+            ),
+            snapshot.counter(
+                names::CENTRAL_RECONCILIATIONS,
+                &labels([("outcome", "break")]),
+            ),
+        )
+    };
+    let reconciliation = |platform: &Platform| {
+        qip_observability::critical_paths::evaluate(&platform.telemetry().metrics.snapshot())
+            .into_iter()
+            .find(|status| status.slo.name == "reconciliation")
+            .expect("the catalogue declares the reconciliation path")
+    };
+
+    // No statement: the cycle runs LEARN and judges nothing.
+    let mut cold = platform(PlatformConfig::default())?;
+    cold.run_cycle(start().saturating_add(Duration::from_secs(60)));
+    assert!(
+        cold.holdings_observed().is_empty(),
+        "premise: no statement was handed in"
+    );
+    assert_eq!(counts(&cold), (0, 0), "a cold start is not a clean book");
+    assert!(!reconciliation(&cold).is_observed());
+
+    // The floor is ten dollars: nine is inside it, eleven halts.
+    for (statement_delta, expected) in [(dec!("9"), (1, 0)), (dec!("11"), (0, 1))] {
+        let mut platform = platform(PlatformConfig::default())?;
+        let initial_equity = platform.config().initial_equity;
+        let key = desk_cash()?;
+        platform.observe_statement(
+            key.venue.clone(),
+            "USD",
+            initial_equity + statement_delta,
+            dec!("10"),
+            start(),
+        )?;
+        platform.run_cycle(start().saturating_add(Duration::from_secs(60)));
+        // Premise: the control judged this statement the way the count below
+        // says, so the count is the record's and not a default.
+        let outcome = platform
+            .fabric_state()
+            .reconciliations()
+            .get(&key)
+            .expect("premise: the desk's cash was reconciled");
+        assert_eq!(outcome.is_halt(), expected == (0, 1), "{outcome:?}");
+        assert_eq!(counts(&platform), expected, "delta {statement_delta}");
+        let path = reconciliation(&platform);
+        assert!(path.is_observed(), "{path:?}");
+        assert_eq!(path.observations, 1);
+        assert_eq!(path.is_met, expected == (1, 0), "{path:?}");
+    }
+
+    // A statement older than a day refuses the assembly, and reconciliation
+    // then finds no wallet: two refused records and no outcome at all. That
+    // is a book nobody reconciled, so it is a break, not a quiet cycle.
+    let mut stale = platform(PlatformConfig::default())?;
+    let initial_equity = stale.config().initial_equity;
+    let key = desk_cash()?;
+    stale.observe_statement(
+        key.venue.clone(),
+        "USD",
+        initial_equity,
+        dec!("10"),
+        start(),
+    )?;
+    stale.run_cycle(start().saturating_add(Duration::from_days(2)));
+    assert!(
+        !stale.fabric_state().reconciliations().contains_key(&key),
+        "premise: a statement two days old was not reconciled"
+    );
+    assert_eq!(
+        counts(&stale),
+        (0, 1),
+        "a refused reconciliation is a break"
+    );
+    Ok(())
+}
+
+/// R12-OBS-7127, the arm the readers found unheld: a wallet whose record the
+/// log refused is a break, not a quiet cycle. Deleting that arm from
+/// `stage_learn` left every test green, because the only test of it was a
+/// unit test of the classification that production no longer called.
+///
+/// The fault is the event log's file replaced by a directory after assembly,
+/// so every append is refused. The statement is in hand and inside its
+/// floor: a healthy log counts this same cycle clean.
+///
+/// Mutation: in `stage_learn`, count only `Ok(Judged { clean })` and the
+/// faulted cycle counts nothing.
+#[test]
+fn a_wallet_whose_record_the_log_refuses_is_counted_as_a_break_in_the_cycle() -> Result<()> {
+    use qip_observability::metrics::{labels, names};
+    let counts = |platform: &Platform| {
+        let snapshot = platform.telemetry().metrics.snapshot();
+        (
+            snapshot.counter(
+                names::CENTRAL_RECONCILIATIONS,
+                &labels([("outcome", "clean")]),
+            ),
+            snapshot.counter(
+                names::CENTRAL_RECONCILIATIONS,
+                &labels([("outcome", "break")]),
+            ),
+        )
+    };
+    let run = |fault: bool| -> Result<(u64, u64)> {
+        let directory = std::env::temp_dir().join(format!(
+            "qip-reconciliation-log-fault-{}-{fault}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory)
+            .map_err(|e| qip_core::error::Error::io(e.to_string()))?;
+        let log = directory.join("events.jsonl");
+        let config = PlatformConfig::default().with_event_log_file(&log);
+        let mut platform = platform(config)?;
+        let initial_equity = platform.config().initial_equity;
+        let key = desk_cash()?;
+        platform.observe_statement(
+            key.venue.clone(),
+            "USD",
+            initial_equity + dec!("9"),
+            dec!("10"),
+            start(),
+        )?;
+        if fault {
+            // The log's path becomes a directory: nothing can be appended.
+            std::fs::remove_file(&log).map_err(|e| qip_core::error::Error::io(e.to_string()))?;
+            std::fs::create_dir(&log).map_err(|e| qip_core::error::Error::io(e.to_string()))?;
+        }
+        platform.run_cycle(start().saturating_add(Duration::from_secs(60)));
+        let counted = counts(&platform);
+        let _ = std::fs::remove_dir_all(&directory);
+        Ok(counted)
+    };
+
+    // Premise: with a healthy log this statement reconciles clean, so the
+    // break below is the refused record and not the statement.
+    assert_eq!(
+        run(false)?,
+        (1, 0),
+        "premise: a healthy log counts it clean"
+    );
+    assert_eq!(
+        run(true)?,
+        (0, 1),
+        "a wallet the log refused to record was not counted as a break"
+    );
+    Ok(())
+}

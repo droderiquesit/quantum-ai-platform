@@ -230,3 +230,31 @@ fn a_series_the_api_would_refuse_is_named_and_left_out_rather_than_sent() {
     assert_eq!(encoding.time_series.len(), 1);
     assert_eq!(encoding.time_series[0]["metricKind"], "GAUGE");
 }
+
+/// R12-RES-9173: the name an alert policy queries a pushed series by is
+/// derived from the type the push writes. Mutation: map every `/` to `:` (or
+/// none) in `promql_name` and the first assertion fails; leave the domain's
+/// dots in place and it fails too.
+#[test]
+fn a_pushed_series_is_queried_by_the_promql_spelling_of_the_type_it_is_pushed_as() {
+    use qip_observability::cloud_monitoring::{METRIC_TYPE_PREFIX, promql_name};
+    // Premise: the type the encoder writes for this series.
+    assert_eq!(
+        format!("{METRIC_TYPE_PREFIX}qip_central_outcome_backlog_orders"),
+        "custom.googleapis.com/qip/qip_central_outcome_backlog_orders"
+    );
+    assert_eq!(
+        promql_name("qip_central_outcome_backlog_orders"),
+        "custom_googleapis_com:qip_qip_central_outcome_backlog_orders"
+    );
+    // A valid PromQL metric name: letters, digits, `_` and `:` only, and
+    // exactly one `:`, where the type's first `/` was.
+    let name = promql_name("qip_cycles_total");
+    assert!(
+        name.chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == ':'),
+        "{name}"
+    );
+    assert_eq!(name.matches(':').count(), 1, "{name}");
+    assert!(name.ends_with("qip_cycles_total"));
+}

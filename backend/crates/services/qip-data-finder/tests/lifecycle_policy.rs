@@ -411,11 +411,10 @@ fn a_candidate_whose_records_are_dated_after_the_probe_is_refused_on_manipulatio
         )
         .with_robots("plain.example", permissive_robots())
         .with_head(PLAIN, ok_head())
-        // Inside the skew tolerance: a clock two minutes fast is a clock.
-        .with_sample(
-            PLAIN,
-            payload_at(now().saturating_add(Duration::from_mins(2))),
-        );
+        // Dated at the probe's own instant, the latest a record may be: the
+        // tolerance is zero since the ruling on R12-DATA-2019, and the
+        // one-second case has its own test below.
+        .with_sample(PLAIN, payload_at(now()));
 
     let decisions = finder.assess(
         vec![
@@ -453,6 +452,166 @@ fn a_candidate_whose_records_are_dated_after_the_probe_is_refused_on_manipulatio
             .iter()
             .any(|step| step.describe().contains("manipulation risk elevated")),
         "the inspection left no trace on the decision"
+    );
+    Ok(())
+}
+
+/// The ruling on R12-DATA-2019 (owner decisions 2026-10-31): a record dated
+/// after the probe by even one second is refused, with no tolerance. Until
+/// 2026-12-04 `CLOCK_SKEW_TOLERANCE` was five minutes, so a source could date
+/// its records up to five minutes into the future and register. Mutation:
+/// restore `Duration::from_mins(5)` and the one-second source registers.
+#[test]
+fn a_record_dated_one_second_after_the_probe_is_refused_and_one_dated_at_the_probe_is_not()
+-> Result<()> {
+    const AHEAD: &str = "https://ahead.example/quotes";
+    const LEVEL: &str = "https://level.example/quotes";
+    let mut finder = finder()?;
+    let mut probe = InMemoryProbe::new()
+        .with_robots("ahead.example", permissive_robots())
+        .with_head(AHEAD, ok_head())
+        .with_sample(
+            AHEAD,
+            payload_at(now().saturating_add(Duration::from_secs(1))),
+        )
+        .with_robots("level.example", permissive_robots())
+        .with_head(LEVEL, ok_head())
+        .with_sample(LEVEL, payload_at(now()));
+
+    let decisions = finder.assess(
+        vec![
+            source("ahead", AHEAD, "EU0001", 0)?,
+            source("level", LEVEL, "EU0002", 0)?,
+        ],
+        &mut probe,
+        now(),
+    )?;
+
+    // Premise: the same finder, pass and head admit a record dated at the
+    // probe, so the refusal below is the one second and nothing else.
+    assert!(
+        decision_for(&decisions, "level")?.is_registered(),
+        "the premise: a record dated at the probe's instant registers: {:?}",
+        decision_for(&decisions, "level")?.outcome()
+    );
+    let ahead = decision_for(&decisions, "ahead")?;
+    let DecisionOutcome::Rejected { reason } = ahead.outcome() else {
+        return Err(Error::invalid(format!(
+            "a source dating its records one second ahead was {}",
+            ahead.outcome().as_str()
+        )));
+    };
+    assert!(
+        reason.contains("manipulation risk flagged") && reason.contains("newest record"),
+        "the refusal does not name the attribute and the finding: {reason}"
+    );
+    assert!(finder.registered("ahead").is_none());
+    Ok(())
+}
+
+/// The cross-probe signal (R12-DATA-2019): a registered source whose newest
+/// record is dated earlier at the second probing than at the first has
+/// withdrawn or re-dated what it served. No single probing can show that, and
+/// the freshness score reads it as a payload a little older. Mutation: pass
+/// `None` for the earlier evidence in `assess_one` and the second pass
+/// re-registers the source.
+#[test]
+fn a_registered_source_whose_newest_record_moves_backwards_between_probes_is_quarantined()
+-> Result<()> {
+    const REWOUND: &str = "https://rewound.example/quotes";
+    const REHEADED: &str = "https://reheaded.example/quotes";
+    const STEADY: &str = "https://steady-two.example/quotes";
+    let mut finder = finder()?;
+    let mut earlier_head = ok_head();
+    earlier_head.last_modified = Some(now().saturating_sub(Duration::from_secs(1)));
+    let mut probe = InMemoryProbe::new()
+        .with_robots("rewound.example", permissive_robots())
+        .with_head(REWOUND, ok_head())
+        .with_head(REWOUND, ok_head())
+        .with_sample(REWOUND, payload_at(now()))
+        // One second before what the first probing saw, and well inside the
+        // cadence: fresh by every single-probe measure.
+        .with_sample(
+            REWOUND,
+            payload_at(now().saturating_sub(Duration::from_secs(1))),
+        )
+        // The other stamp one probing leaves: the same newest record, under
+        // a last-modified time one second earlier than the first probing saw.
+        .with_robots("reheaded.example", permissive_robots())
+        .with_head(REHEADED, ok_head())
+        .with_head(REHEADED, earlier_head)
+        .with_sample(REHEADED, payload_at(now()))
+        .with_sample(REHEADED, payload_at(now()))
+        .with_robots("steady-two.example", permissive_robots())
+        .with_head(STEADY, ok_head())
+        .with_head(STEADY, ok_head())
+        .with_sample(STEADY, payload_at(now()))
+        .with_sample(STEADY, payload_at(now()));
+    let candidates = || -> Result<Vec<SourceCandidate>> {
+        Ok(vec![
+            source("reheaded", REHEADED, "EU0003", 0)?,
+            source("rewound", REWOUND, "EU0001", 0)?,
+            source("steady-two", STEADY, "EU0002", 0)?,
+        ])
+    };
+
+    let first = finder.assess(candidates()?, &mut probe, now())?;
+    assert!(
+        decision_for(&first, "rewound")?.is_registered()
+            && decision_for(&first, "reheaded")?.is_registered()
+            && decision_for(&first, "steady-two")?.is_registered(),
+        "the premise: all three are adopted on the first probing"
+    );
+
+    let second = finder.assess(candidates()?, &mut probe, later())?;
+    // Premise: a source serving the same newest record again is not flagged,
+    // so the quarantine below is the regression and not the second probing.
+    let steady = decision_for(&second, "steady-two")?;
+    assert!(
+        !matches!(steady.outcome(), DecisionOutcome::Rejected { reason } if reason.contains("manipulation")),
+        "a source serving the same newest record twice was flagged: {:?}",
+        steady.outcome()
+    );
+    assert!(
+        finder
+            .registered("steady-two")
+            .is_some_and(|entry| !entry.is_quarantined())
+    );
+
+    let rewound = decision_for(&second, "rewound")?;
+    let DecisionOutcome::Rejected { reason } = rewound.outcome() else {
+        return Err(Error::invalid(format!(
+            "a source whose records moved backwards was {}",
+            rewound.outcome().as_str()
+        )));
+    };
+    assert!(
+        reason.contains("manipulation risk flagged") && reason.contains("withdrawn or re-dated"),
+        "the refusal does not name the cross-probe finding: {reason}"
+    );
+    let transition = rewound
+        .transition()
+        .ok_or_else(|| Error::not_found("a rewound source moved nothing"))?;
+    assert_eq!(transition.action, LifecycleAction::Quarantined);
+    assert!(
+        finder
+            .registered("rewound")
+            .is_some_and(|entry| entry.is_quarantined())
+    );
+
+    let reheaded = decision_for(&second, "reheaded")?;
+    assert!(
+        matches!(reheaded.outcome(), DecisionOutcome::Rejected { reason }
+            if reason.contains("manipulation risk flagged")
+                && reason.contains("last-modified time")
+                && reason.contains("withdrawn or re-dated")),
+        "a last-modified time that moved backwards was not refused naming it: {:?}",
+        reheaded.outcome()
+    );
+    assert!(
+        finder
+            .registered("reheaded")
+            .is_some_and(|entry| entry.is_quarantined())
     );
     Ok(())
 }
