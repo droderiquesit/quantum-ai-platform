@@ -351,6 +351,77 @@
    "post_deploy_check": "",
    "remaining": "What a reader will press on, stated first. (1) No committed environment mounts a declaration (capital_fabric_file is null in every tfvars), so on every default root the gate runs on nothing; decision 13 rules that a fabricated declaration is not required and that the truthful state is no declared corridor. The bound on a default root is therefore structural: no gate command can come to exist there, which is what the new suite holds. (2) The guard is a source scan, not a type-level guarantee: GateCommand's fields are public because the declaration and the replay decode it. It reads comments-stripped production lines, and it would miss a gate command built through a macro or a re-export under another name; the suite's module doc says so. (3) It also pins the decode and apply to qip-api's FabricFeed, and decide_fabric's other callers to wallet commands built at the call. That is one step past the ruling's wording and only adds a refusal. (4) TransferIntent records built by qip-capital-fabric's rebalance.rs are permitted by the ruling and are not flagged; they reach the gate only if wrapped in a GateCommand, which is flagged. (5) Paper orders and capital grants are money-like movements bounded by other controls (pre-trade limits, CentralPlane::issue's dual approval); this row's gate does not cover them, as the 2026-10-31 skeptic noted.",
    "waits_on": ""
+  },
+  {
+   "id": "R12-GCP-8106",
+   "claim": "STILL-PARTIAL",
+   "reason": "Two of three clauses are now held: the plan check (the risk brain plans as one warm Cloud Run service in the stated region, and each environment's manifest agrees) and the stress half (already built). The third, 'and risk envelopes', is stopped for a decision: no warm service produces a risk envelope that anything enforces.",
+   "code": [
+    "infrastructure/terraform/catalogue.tf: local.cloud_run_catalogue[\"deepbrain\"] (min_instances = max_instances = 1), module.cloud_run (region = var.region)",
+    "infrastructure/gitops/envs/{dev,test,stage,prod}/deepbrain.yaml: RunService location and scaling",
+    "backend/crates/apps/qip-deepbrain/src/assembly.rs: assemble"
+   ],
+   "caller": "Placement: infra.yml plans infrastructure/terraform with the environment's tfvars; Config Connector applies infrastructure/gitops/envs/<env>/deepbrain.yaml. Stress: qip-deepbrain main.rs -> qip_deepbrain::assembly::assemble -> node run loop -> Platform::run_cycle -> SIMULATE.",
+   "tests": [
+    "infrastructure/terraform/tests/risk-brain-placement.tftest.hcl: run the_risk_brain_plans_as_one_warm_cloud_run_service_in_the_stated_region; run another_stated_region_moves_the_plan_with_it (new)",
+    "qip-acceptance::tests/risk_brain_placement.rs::every_environments_risk_brain_manifest_is_one_warm_instance_in_the_environments_region (new)",
+    "qip-acceptance::tests/risk_brain_placement.rs::the_readers_match_whole_keys_and_not_substrings_or_nested_ones (new)",
+    "qip-deepbrain::tests/assembly.rs::the_assembled_node_stresses_the_book_it_holds (existing; mutation re-run)"
+   ],
+   "mutations": [
+    {
+     "change": "catalogue.tf deepbrain entry: min_instances = 0",
+     "failed": "risk-brain-placement.tftest.hcl line 84: 'local.cloud_run_catalogue[\"deepbrain\"].min_instances is 0 ... deepbrain's floor is not one instance'; Failure! 1 passed, 1 failed.",
+     "restored": true
+    },
+    {
+     "change": "catalogue.tf module.cloud_run: region = \"us-east4\" in place of var.region",
+     "failed": "risk-brain-placement.tftest.hcl line 134: 'output.cloud_run_services[\"deepbrain\"].uri is \"https://qip-dev-deepbrain-123456789012.us-east4.run.app\" ... with region europe-west2 stated, deepbrain still plans somewhere else'; Failure! 1 passed, 1 failed.",
+     "restored": true
+    },
+    {
+     "change": "infrastructure/gitops/envs/dev/deepbrain.yaml: location: europe-west2",
+     "failed": "risk_brain_placement.rs:97 'dev's deepbrain manifest is not placed in the region its tfvars state (us-east4)' left: [\"europe-west2\"] right: [\"us-east4\"]",
+     "restored": true
+    },
+    {
+     "change": "infrastructure/gitops/envs/dev/deepbrain.yaml: minInstanceCount: 0",
+     "failed": "risk_brain_placement.rs:103 'dev's deepbrain manifest is not exactly one warm instance' left: ([\"0\"], [\"1\"]) right: ([\"1\"], [\"1\"])",
+     "restored": true
+    },
+    {
+     "change": "qip-deepbrain assembly.rs assemble: Universe::new() in place of inputs.universe",
+     "failed": "the_assembled_node_stresses_the_book_it_holds ... FAILED; 'test result: FAILED. 2 passed; 1 failed'. The test returned an error rather than panicking and its message was not captured in this run.",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd infrastructure/terraform && terraform fmt -check -recursive",
+     "result": "exit 0, no output"
+    },
+    {
+     "run": "cd infrastructure/terraform && terraform validate",
+     "result": "Success! The configuration is valid."
+    },
+    {
+     "run": "cd infrastructure/terraform && terraform test",
+     "result": "Success! 135 passed, 0 failed."
+    },
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --test risk_brain_placement",
+     "result": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-deepbrain --test assembly",
+     "result": "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "The 'risk envelopes' clause. What the tree holds, corrected against the classification: (1) RiskEnvelopeSnapshot, which the classification's option a points at, is produced by qip-api's mesh and read by nothing: qip-edge cell.rs says of PAYLOAD_READS that 'regime_state and risk_envelope are absent because nothing in this crate reads them', and a grep of backend/crates/edge and qip-edge-node/src finds no reader. qip-api is also not warm (catalogue min_instances = 0). Re-pointing the row at it would claim an envelope no cell enforces, so it was not done and no test was added for it. (2) The capital envelope a cell does enforce is CentralPlane::issue's, whose doc says it has no production caller and names the missing one: an operator-authenticated qip-api route. (3) The central policy config the deep brain reads is an input, not a product, as the earlier reader found. Terraform 1.9.8 is not installed in this container; the pinned release was fetched from releases.hashicorp.com, its sha256 checked against the published SHA256SUMS, and used from the scratchpad for the three terraform gates. The tftest asserts on local.cloud_run_catalogue and on the planned uri; the Cloud Run service resource itself is Config Connector's, so the manifest half is the acceptance suite's.",
+   "waits_on": "A decision on which object is the risk envelope this row counts. Option 1: RiskEnvelopeSnapshot from qip-api; I recommend against it, because no cell reads the slot. Option 2 (recommended): the capital envelope from CentralPlane::issue, by building the operator-authenticated grant route its doc names, as a row of its own with a security review. That route is how capital is granted to a cell (paper only, dual approval already enforced by issue), so it is the owner's to start and not a lane's; and its producer would be qip-api, which scales to zero, so 'warm' for the envelope half would then need the api's floor raised to one (billed; owner decision 5) or the row read as 'stress on the warm deep brain, envelopes on the api'. Option 3: have the warm deep brain derive and publish an envelope from its own stress report; a new design that needs an ADR."
   }
  ]
 }
