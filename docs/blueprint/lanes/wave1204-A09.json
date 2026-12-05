@@ -184,6 +184,113 @@
    "post_deploy_check": "",
    "remaining": "A first attempt at the fifth mutation was built wrongly (its pattern still matched, so check_releases still ran) and both tests passed under it; it was rebuilt and fired, and the result recorded above is the rebuilt one. The tests stage the promotion themselves, through the seams the deep brain uses (register_fit, the promotion tests with the student, the paper trial rounds, Platform::promote_model); no shipped root reaches promote_model with a distillate on committed configuration. The suite lives in qip-acceptance, not qip-api: building a Cell needs qip-feature-dag, which qip-api does not depend on, and the join is cross-cutting. The first test runs a shared-key cell; the second runs the trust bundle a deployed node holds.",
    "waits_on": "Code first: R12-MODEL-4021 (the deep brain promoting and distilling a model on committed configuration; classified BUILD, size L, in no lane of wave 1204). Then the owner: the dev node switch and one two-person model-pack-publish release carrying inline_model (owner ruling 2026-10-31, STAY_PARTIAL_DEPLOY), closing on the node journal showing Cell::check_models_promoted admitting that digest."
+  },
+  {
+   "id": "R12-OBS-1172",
+   "claim": "COMPLETE",
+   "reason": "All seven scope items map to code reached from a composition root with a named test, and each named test now has a mutation that fails it. One hole was found by mutation and closed: the deep brain's per-iteration SLO evaluation in Operations::observe had no test (deleting its recording passed all 48 research.rs tests), so a new test file holds it.",
+   "code": [
+    "backend/crates/apps/qip-deepbrain/src/operations.rs: Operations::observe (signals, critical_paths evaluate and record, detect_level_shift, open_incident, check_fixtures)",
+    "backend/crates/libs/qip-observability/src/aiops.rs: EntityGraph, detect_level_shift, triage, Remediator, release_gate",
+    "backend/crates/runtime/qip-kernel/src/blueprint_objectives.rs: fold, release_standing, release_decision",
+    "backend/crates/apps/qip-api/src/routes.rs: GET /release/:plane"
+   ],
+   "caller": "Six items: qip-deepbrain main.rs (Operations::journalled, Loops { operations: Some }) -> node::run_with -> Operations::observe, every iteration. SLOs also: kernel cycle LEARN -> blueprint_objectives::fold. Deployment verification: qip-api main.rs -> Api::handle GET /release/:plane -> Platform::release_standing -> release_decision -> aiops::release_gate; asked by infrastructure/gitops/kargo/base/releasetask.yaml before promotion.",
+   "tests": [
+    "self-observation: qip-deepbrain::tests/research.rs::signals_of_all_five_classes_attach_to_the_shared_deployment_entity; ::the_run_loop_sweeps_research_and_observes_operations_every_cycle",
+    "SLOs: qip-deepbrain::tests/operations_objectives.rs::an_iteration_records_each_of_the_nodes_objectives_as_a_series (new); ::an_objective_missed_when_an_incident_opens_makes_it_critical_and_is_named (new); qip-kernel::tests/self_observation.rs::a_plane_whose_error_budget_is_spent_refuses_a_release_and_other_planes_proceed",
+    "anomaly detection: qip-deepbrain::tests/research.rs::a_level_shift_in_iteration_time_opens_one_incident_and_the_runbook_sheds_research",
+    "incident triage: qip-deepbrain::tests/research.rs::a_venue_misbehaving_in_the_window_makes_the_incident_critical_and_owns_it",
+    "auto-remediation: qip-deepbrain::tests/research.rs::an_incident_journals_the_authorising_record_before_the_effect_and_the_outcome_after; ::a_detected_anomaly_yields_a_journaled_incident_a_runbook_action_and_nothing_else_all_audited",
+    "deployment verification: qip-api::tests/release_routes.rs::a_spent_budget_refuses_its_own_planes_release_and_no_other_planes; ::a_spent_kernel_budget_refuses_the_kernel_release_and_leaves_edge_proceeding",
+    "autonomous test loop: qip-deepbrain::tests/research.rs::the_test_loop_re_runs_each_fixture_and_reports_whether_its_shift_has_cleared"
+   ],
+   "mutations": [
+    {
+     "change": "deployment verification: aiops.rs release_gate threshold 'budget_consumed >= 1.0' -> '>= 1.0e12' (never refuses)",
+     "failed": "release_routes.rs:236 'a spent budget refuses its plane's release' left: 200 right: 409; release_routes.rs:327 left: 200 right: 409",
+     "restored": true
+    },
+    {
+     "change": "deployment verification: aiops.rs release_gate plane filter made always true",
+     "failed": "release_routes.rs:256 '`kernel` is not refused by `edge`'s budget' left: 409 right: 200; release_routes.rs:337 '`edge` is not refused by `kernel`'s budget' left: 409 right: 200",
+     "restored": true
+    },
+    {
+     "change": "deployment verification: qip-api routes.rs GET /release/:plane answers 200 for ReleaseDecision::Refused",
+     "failed": "release_routes.rs:236 left: 200 right: 409; release_routes.rs:327 left: 200 right: 409",
+     "restored": true
+    },
+    {
+     "change": "self-observation: operations.rs observe, the data-quality signal never recorded",
+     "failed": "research.rs:493 signals_of_all_five_classes_...: '{Infrastructure, Application, ModelHealth, TradingBehaviour}' left: 4 right: 5",
+     "restored": true
+    },
+    {
+     "change": "self-observation at the root: node.rs run loop drops the operations round ('Ok(_round) => {}')",
+     "failed": "research.rs:420 the_run_loop_sweeps_research_and_observes_operations_every_cycle: left: (2, 0) right: (2, 2)",
+     "restored": true
+    },
+    {
+     "change": "SLOs: operations.rs observe, both critical_paths::record calls deleted",
+     "failed": "SURVIVED research.rs first ('test result: ok. 48 passed; 0 failed'), which is the hole. After the new file: operations_objectives.rs:118 'an unmeasured objective is charted at zero observations, not left absent' left: None right: Some(0.0)",
+     "restored": true
+    },
+    {
+     "change": "SLOs: operations.rs observe, round.objectives_missed collected from nothing",
+     "failed": "operations_objectives.rs:181 'the stale package's objective is not reported missed: [[], [], ...]'",
+     "restored": true
+    },
+    {
+     "change": "SLOs into triage: aiops.rs triage, the objectives_missed term dropped from the severity",
+     "failed": "operations_objectives.rs:188 'Triage { severity: Minor, ... reasons: [\"committed objective(s) missed: model-package-freshness\"] }' left: Minor right: Critical",
+     "restored": true
+    },
+    {
+     "change": "SLOs in the cycle: qip-kernel platform.rs LEARN, the blueprint_objectives::fold call deleted",
+     "failed": "self_observation.rs:100 'LEARN must say which release is blocked: []' (qip-kernel tests/blueprint_objectives.rs did not fail: 'test result: ok. 10 passed')",
+     "restored": true
+    },
+    {
+     "change": "anomaly detection: operations.rs observe, detect_level_shift's result discarded",
+     "failed": "research.rs:466 'one shift is one incident: []' left: 0 right: 1 (and seven further tests on their one-shift premise)",
+     "restored": true
+    },
+    {
+     "change": "incident triage: aiops.rs triage, the trading-behaviour term dropped from the severity",
+     "failed": "research.rs:3037 a_venue_misbehaving_...: left: Minor right: Critical",
+     "restored": true
+    },
+    {
+     "change": "auto-remediation: operations.rs open_incident, no proposal counted as a runbook's",
+     "failed": "research.rs:551 an_incident_journals_...: 'premise: the runbook ran'; research.rs:741 'authorisation then outcome of one action: []' left: 0 right: 2; research.rs:472 a_level_shift_...",
+     "restored": true
+    },
+    {
+     "change": "autonomous test loop: operations.rs observe, check_fixtures never called",
+     "failed": "research.rs:3082 'premise: the loop ran on the fixture: []'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -p qip-deepbrain --test operations_objectives",
+     "result": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-api --test release_routes",
+     "result": "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-deepbrain --test research",
+     "result": "test result: ok. 48 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.60s"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Nothing the row's inspection check needs. Stated so a reader does not find it first: (1) the new test file is in qip-deepbrain, outside this lane's crate; it is a new file so it cannot collide with another lane's edits, and the hole it closes is this row's. (2) Auto-remediation is one runbook, shedding this node's own research (ADR 0213); every other proposed action is written down for a person. (3) Alert policies stay gated off (workload_metrics_exist = false) and nothing has been shown to scrape any process, so none of this pages anyone; the row's check is inspection of code and tests, not ingestion. (4) Kargo's promotion step asks the release route; no Kargo stage has run, and deploy.yml (a protected path) does not ask it. (5) The kernel's LEARN-fold mutation is caught by self_observation.rs and not by tests/blueprint_objectives.rs.",
+   "waits_on": ""
   }
  ]
 }
