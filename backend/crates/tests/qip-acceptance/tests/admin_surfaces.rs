@@ -217,22 +217,45 @@ const INVOKER_CHECK_SWITCHES: [&str; 3] = [
     "invoker-iam-disabled",
 ];
 
-/// The switch a line of YAML or HCL sets and the value it sets it to, when
-/// the line's key is one of [`INVOKER_CHECK_SWITCHES`]. The key is matched
-/// whole (after any `<domain>/` annotation prefix and surrounding quotes), so
-/// a longer key that merely contains a spelling is not read as the switch.
-fn invoker_check_switch(line: &str) -> Option<(&'static str, String)> {
-    let (key, value) = line.split_once([':', '='])?;
-    let key = key.trim().trim_matches('"').to_ascii_lowercase();
-    let key = key.rsplit('/').next().unwrap_or_default();
-    let switch = INVOKER_CHECK_SWITCHES
-        .into_iter()
-        .find(|switch| key == *switch)?;
-    let value = value
-        .trim()
-        .trim_matches(|quote| quote == '"' || quote == '\'')
-        .to_ascii_lowercase();
-    Some((switch, value))
+/// Every invoker-check switch a line of YAML or HCL sets, with the value it
+/// sets it to.
+///
+/// The whole line is searched, not its first key. The first version of this
+/// reader split a line on its first `:` or `=` and so read
+/// `annotations = { "run.googleapis.com/invoker-iam-disabled" = "true" }` as
+/// the key `annotations`: a one-entry HCL map, which is the form
+/// `terraform fmt` keeps, and a YAML flow mapping both carried the switch
+/// past it (found by the wave 1204 readers). A spelling counts where it is a
+/// whole key: nothing that could extend an identifier comes before it, apart
+/// from an annotation's `<domain>/` prefix, and after it, past an optional
+/// closing quote and spaces, comes `:` or `=`. The value runs to the next
+/// `,`, `}` or the end of the line, with quotes and spaces removed.
+fn invoker_check_switches(line: &str) -> Vec<(&'static str, String)> {
+    let lower = line.to_ascii_lowercase();
+    let mut found = Vec::new();
+    for switch in INVOKER_CHECK_SWITCHES {
+        for (at, _) in lower.match_indices(switch) {
+            let before = lower[..at].chars().next_back();
+            if before.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
+                continue;
+            }
+            let rest = lower[at + switch.len()..]
+                .trim_start_matches(['"', '\''])
+                .trim_start();
+            let Some(value) = rest.strip_prefix([':', '=']) else {
+                continue;
+            };
+            let value = value
+                .split([',', '}'])
+                .next()
+                .unwrap_or_default()
+                .trim()
+                .trim_matches(['"', '\''])
+                .to_string();
+            found.push((switch, value));
+        }
+    }
+    found
 }
 
 #[test]
@@ -247,7 +270,7 @@ fn no_cloud_run_service_switches_off_the_invoker_check() {
     // every Terraform file, under each spelling. Only an explicit `false`
     // is admitted, because that is the default written down.
     let lines_of = |text: &str| -> Vec<(&'static str, String)> {
-        text.lines().filter_map(invoker_check_switch).collect()
+        text.lines().flat_map(invoker_check_switches).collect()
     };
 
     // Premise: the reader finds the switch under each spelling and reads its
@@ -265,6 +288,29 @@ fn no_cloud_run_service_switches_off_the_invoker_check() {
             ("invokeriamdisabled", "false".to_string()),
         ],
         "premise: the reader does not find the invoker-check switch in each of its spellings"
+    );
+    // And where the switch is not the first key on its line: a one-entry HCL
+    // map, a YAML flow mapping, and two switches on one line.
+    assert_eq!(
+        lines_of(
+            "  annotations = { \"run.googleapis.com/invoker-iam-disabled\" = \"true\" }\n  \
+             annotations: {qip.algorik.ai/why: x, run.googleapis.com/invoker-iam-disabled: \
+             \"true\"}\n  a = { invoker_iam_disabled = true, b = { invoker_iam_disabled = \
+             false } }"
+        ),
+        vec![
+            ("invoker-iam-disabled", "true".to_string()),
+            ("invoker-iam-disabled", "true".to_string()),
+            ("invoker_iam_disabled", "true".to_string()),
+            ("invoker_iam_disabled", "false".to_string()),
+        ],
+        "premise: the reader misses a switch that is not the first key on its line"
+    );
+    // A longer key that merely contains a spelling is not the switch.
+    assert!(
+        lines_of("  not_invoker_iam_disabled = true\n  invoker_iam_disabled_note = \"x\"")
+            .is_empty(),
+        "premise: the reader takes a longer key for the switch"
     );
 
     let documents = environment_documents();
@@ -300,6 +346,45 @@ fn no_cloud_run_service_switches_off_the_invoker_check() {
                  Amendment 1). Remove the line"
             );
         }
+    }
+}
+
+#[test]
+fn no_terraform_file_declares_a_cloud_run_service() {
+    // R12-API-8113. Every check on who may reach a service reads the
+    // RunService manifests, because ADR 0036 moved the services there and
+    // Terraform keeps only `removed` blocks for them. A service declared in
+    // Terraform again would be read by none of them: it could take
+    // `INGRESS_TRAFFIC_ALL`, and the ingress sweep above, which walks
+    // manifests, would stay green (found by the wave 1204 readers, who
+    // appended exactly that). So the absence is held. A `removed` block
+    // names its service as `from = module.cloud_run.google_cloud_run_v2_service.workload`, with no
+    // `resource` keyword, and is not matched.
+    let tree = terraform_tree();
+    // Premise: the sweep reads resource declarations in this tree at all, and
+    // reads the files where a service once lived.
+    assert!(
+        !resources("google_compute_network").is_empty(),
+        "premise: the Terraform sweep finds no resource it is known to hold"
+    );
+    assert!(
+        tree.iter().any(|(_, text)| compact(text)
+            .contains("from=module.cloud_run.google_cloud_run_v2_service.workload")),
+        "premise: no `removed` block names a Cloud Run service any more, so this test's \
+         account of where the services went needs rewriting"
+    );
+    for kind in ["google_cloud_run_service", "google_cloud_run_v2_service"] {
+        let declared: Vec<String> = resources(kind)
+            .into_iter()
+            .map(|(file, name, _)| format!("{file}: {kind}.{name}"))
+            .collect();
+        assert!(
+            declared.is_empty(),
+            "Terraform declares a Cloud Run service: {declared:?}. The services are \
+             RunService manifests under infrastructure/gitops/envs (ADR 0036), and every \
+             check on ingress and on who may invoke reads those. Declare it there, where \
+             the checks can see it"
+        );
     }
 }
 
