@@ -30,10 +30,22 @@ fn at() -> Timestamp {
 fn a_registry_write_and_lookup_by_canonical_uri_round_trip_through_spanner() {
     let double = Double::start();
     let registry = SourceManifestRegistry::new(double.kv());
-    let filing = SourceManifest::of("edgar", "https://sec.example/10-K/1", at(), b"filing text")
-        .expect("a manifest");
-    let wire = SourceManifest::of("wire", "https://wire.example/story/9", at(), b"story text")
-        .expect("a manifest");
+    let filing = SourceManifest::of(
+        "edgar",
+        "https://sec.example/10-K/1",
+        at(),
+        b"filing text",
+        test_v2(),
+    )
+    .expect("a manifest");
+    let wire = SourceManifest::of(
+        "wire",
+        "https://wire.example/story/9",
+        at(),
+        b"story text",
+        test_v2(),
+    )
+    .expect("a manifest");
 
     assert!(registry.register(&filing).expect("the write commits"));
     assert!(registry.register(&wire).expect("the write commits"));
@@ -83,13 +95,20 @@ fn a_registry_write_and_lookup_by_canonical_uri_round_trip_through_spanner() {
 fn a_changed_original_is_refused_naming_both_hashes_and_the_first_manifest_stands() {
     let double = Double::start();
     let registry = SourceManifestRegistry::new(double.kv());
-    let first = SourceManifest::of("edgar", "https://sec.example/10-K/1", at(), b"filing text")
-        .expect("a manifest");
+    let first = SourceManifest::of(
+        "edgar",
+        "https://sec.example/10-K/1",
+        at(),
+        b"filing text",
+        test_v2(),
+    )
+    .expect("a manifest");
     let edited = SourceManifest::of(
         "edgar",
         "https://sec.example/10-K/1",
         at(),
         b"filing text, edited",
+        test_v2(),
     )
     .expect("a manifest");
     registry.register(&first).expect("the first write commits");
@@ -108,4 +127,25 @@ fn a_changed_original_is_refused_naming_both_hashes_and_the_first_manifest_stand
             .unwrap(),
         Some(first)
     );
+}
+
+/// The six version-2 fields for a test manifest: no etag or cursor, a
+/// research grant and freshness that do not lapse, and a re-read of the
+/// locator. `SourceManifest::of` takes them since version 1 became
+/// decode-only (R12-DATA-8013).
+fn test_v2() -> qip_financial::manifest::ManifestV2 {
+    qip_financial::manifest::ManifestV2::new(
+        None,
+        qip_contracts::governance::Entitlement::Granted {
+            dataset: "test".to_string(),
+            usage: qip_contracts::governance::Usage::Research,
+            expires_at: qip_core::Timestamp::from_secs(4_000_000_000),
+        },
+        None,
+        qip_core::Timestamp::from_secs(4_000_000_000),
+        "test-parser",
+        "1",
+        qip_financial::manifest::Refetch::Locator,
+    )
+    .expect("six well-formed fields")
 }

@@ -203,8 +203,8 @@ impl FetchDigest {
             self.retrieved_at,
             self.bytes,
             self.sha256.clone(),
-        )?
-        .with_v2(v2)
+            v2,
+        )
     }
 
     /// Attach the topic the source's records publish under.

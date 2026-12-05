@@ -231,20 +231,20 @@ mod tests {
             at(),
             body.len() as u64,
             qip_core::sha256_hex(body),
-        )?
-        .with_v2(qip_financial::manifest::ManifestV2::new(
-            None,
-            qip_contracts::governance::Entitlement::Granted {
-                dataset: source.to_string(),
-                usage: qip_contracts::governance::Usage::Research,
-                expires_at: at().saturating_add(qip_core::Duration::from_hours(1)),
-            },
-            None,
-            at().saturating_add(qip_core::Duration::from_hours(1)),
-            "scout-test",
-            "1",
-            qip_financial::manifest::Refetch::Locator,
-        )?)?;
+            qip_financial::manifest::ManifestV2::new(
+                None,
+                qip_contracts::governance::Entitlement::Granted {
+                    dataset: source.to_string(),
+                    usage: qip_contracts::governance::Usage::Research,
+                    expires_at: at().saturating_add(qip_core::Duration::from_hours(1)),
+                },
+                None,
+                at().saturating_add(qip_core::Duration::from_hours(1)),
+                "scout-test",
+                "1",
+                qip_financial::manifest::Refetch::Locator,
+            )?,
+        )?;
         ScoutRecord::new(source, manifest, vec![tick()])
     }
 
@@ -303,9 +303,20 @@ mod tests {
     #[test]
     fn the_scout_refuses_to_write_what_the_reader_would_reject() -> Result<()> {
         assert!(record("../trading", b"b").is_err());
-        let v1 = SourceManifest::of("rates", "/v1", at(), b"abc")?;
-        assert!(ScoutRecord::new("rates", v1, vec![tick()]).is_err());
         let good = record("rates", b"b")?;
+        // Version 1 is decode-only (R12-DATA-8013): the only way to hold one
+        // is to read a record sealed before the six fields existed, which is
+        // the good manifest less its two later keys.
+        let mut sealed = serde_json::to_value(good.manifest())
+            .map_err(|error| qip_core::error::Error::invalid(error.to_string()))?;
+        let fields = sealed
+            .as_object_mut()
+            .ok_or_else(|| qip_core::error::Error::invalid("a manifest is an object"))?;
+        assert!(fields.remove("schema_version").is_some() && fields.remove("v2").is_some());
+        let v1: SourceManifest = serde_json::from_value(sealed)
+            .map_err(|error| qip_core::error::Error::invalid(error.to_string()))?;
+        assert_eq!(v1.schema_version(), 1, "premise: a version-1 record");
+        assert!(ScoutRecord::new("rates", v1, vec![tick()]).is_err());
         assert!(ScoutRecord::new("rates", good.manifest().clone(), Vec::new()).is_err());
         assert!(read_scout_records(&MemoryBlobStore::new(), "../x").is_err());
         Ok(())

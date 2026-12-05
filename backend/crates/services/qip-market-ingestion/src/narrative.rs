@@ -901,8 +901,8 @@ impl NarrativeAdapter {
             format!("{endpoint}#{document_id}"),
             read_at,
             document,
-        )?
-        .with_v2(v2)
+            v2,
+        )
     }
 
     /// A news item is knowable when it was published, plus the vendor's delay.
