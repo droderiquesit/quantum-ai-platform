@@ -853,5 +853,43 @@
   "Mutations of protected files (.github/workflows/deploy.yml) and of the manifests were made in the working tree, restored from a copy and cmp-checked each time; mutations of Terraform were made in the scratch copy only. No protected path is changed in any commit of this branch: `git diff --stat e695778..HEAD -- .github scripts infrastructure/environments infrastructure/terraform/variables.tf` is empty.",
   "Two classifications were wrong and are corrected in the rows: R12-CICD-9108 is not buildable before a dev registry exists, and R12-SEC-10053's patch already existed.",
   "Second pass (after docs/blueprint/lanes/wave1204-A13-readers.json at e0ee0d5c): the three DEPLOY-READY claims were refuted and are now STILL-PARTIAL, each with what it waits on. Every reader mutation recorded as surviving was re-run against the new assertions and fails; commits 5f8025e, d745aa2, a2d0b04."
+ ],
+ "gates_second_pass": [
+  {
+   "run": "cd backend && cargo fmt --all --check",
+   "result": "no output, exit 0"
+  },
+  {
+   "run": "cd backend && cargo clippy -p qip-acceptance --all-targets -- -D warnings",
+   "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 7.58s; exit 0, no warning"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (tree of a2d0b04; be0d1b8 changes the record only)",
+   "result": "260 test binaries, every line 'test result: ok'; summed 1791 passed, 0 failed, 0 ignored (1789 before the second pass; two tests added)"
+  },
+  {
+   "run": "./scripts/check-secrets.sh",
+   "result": "secret scan: nothing found"
+  },
+  {
+   "run": "./scripts/check-dependencies.sh",
+   "result": "dependency policy: 42 third-party package(s), all permitted"
+  },
+  {
+   "run": "terraform fmt -check -recursive infrastructure (Terraform v1.9.8)",
+   "result": "no output, exit 0"
+  },
+  {
+   "run": "scratch copy: the root's terraform test",
+   "result": "Success! 138 passed, 0 failed."
+  },
+  {
+   "run": "scratch copy: modules/network, modules/trust-zones, infrastructure/fleet terraform test",
+   "result": "Success! 24 passed, 0 failed. / Success! 32 passed, 0 failed. / Success! 15 passed, 0 failed."
+  },
+  {
+   "run": "cargo test --workspace, cargo clippy --workspace, frontend gates, any real plan or dispatch",
+   "result": "not run, for the reasons given under gates"
+  }
  ]
 }
