@@ -349,7 +349,7 @@
       "backend/crates/runtime/qip-kernel/tests/source_discovery.rs a_registered_strategy_whose_instrument_no_source_covers_becomes_a_target_naming_it",
       "a_registered_strategy_whose_instrument_no_source_covers_becomes_a_target_naming_it"
     ],
-    "gap": "2026-11-14 (after the drafted change landed; what its author said remains): Discovery runs only when QIP_DEEPBRAIN_DISCOVER_EVERY is above zero, which it is in no committed environment; that is an environment setting. Test not yet mutation-verified (delete strategy_coverage feed, expect failure). The spike-versus-strategy-gap ordering at kernel level is also not tested.",
+    "gap": "2026-12-05 (wave 1204, lane A14, branch head 864df0a). Remaining: Nothing in code that this lane found. Waits on: the owner's discovery cadence (deepbrain_discover_every, ADR 0180 decision 2). It is not a value in the deploy brief's package, so decision 29 does not let this be DEPLOY-READY. Earlier gap text, which may be stale: 2026-11-14 (after the drafted change landed; what its author said remains): Discovery runs only when QIP_DEEPBRAIN_DISCOVER_EVERY is above zero, which it is in no committed environment; that is an environment setting. Test not yet mutation-verified (delete strategy_coverage feed, expect failure). The spike-versus-strategy-gap ordering at kernel level is also not tested.",
     "implemented": true,
     "tested": true,
     "integrated": true,
@@ -360,7 +360,7 @@
     "verification": "cargo test -p qip-data-finder --test discovery_targets; cargo test -p qip-kernel --test source_discovery",
     "work_item": "",
     "size": "S",
-    "notes": "2026-10-18 L22: input, ranking and finder-level test added; kept PARTIAL. Mutations that fired: treat every strategy instrument as uncovered; skip the strategy loop. The kernel feed was built and compiled but not mutation-tested; that is the first remaining gap, stated rather than claimed. 2026-11-14: a change for this row was drafted without compiling and kept because a batched local build (clippy -D warnings, the crate tests) passed with it. Its new tests have NOT been mutation-verified, so they are evidence the code runs, not yet proof they can fail; status unchanged."
+    "notes": "2026-10-18 L22: input, ranking and finder-level test added; kept PARTIAL. Mutations that fired: treat every strategy instrument as uncovered; skip the strategy loop. The kernel feed was built and compiled but not mutation-tested; that is the first remaining gap, stated rather than claimed. 2026-11-14: a change for this row was drafted without compiling and kept because a batched local build (clippy -D warnings, the crate tests) passed with it. Its new tests have NOT been mutation-verified, so they are evidence the code runs, not yet proof they can fail; status unchanged. 2026-12-05 wave 1204 lane A14 (864df0a): The kernel feed is now mutation-verified and a new kernel test holds the spike-over-strategy-gap order. Discovery runs only under the deep brain's cadence, which is null in every environment and is the owner's to set. Status unchanged."
   },
   {
     "id": "R12-DATA-2016",
@@ -443,7 +443,7 @@
       "backend/crates/services/qip-data-finder/src/finder.rs:1146-1158 uniqueness from coverage",
       "backend/crates/services/qip-data-finder/tests/lifecycle_policy.rs:400 a_candidate_whose_records_are_dated_after_the_probe_is_refused_on_manipulation_risk"
     ],
-    "gap": "2026-10-24 (re-read against the tree): The unit clause is met (lifecycle_policy.rs refuses the future-dated candidate). Uniqueness is 1 minus the largest coverage overlap with other registered sources (finder.rs) and ManipulationRisk::inspect (manipulation.rs) flags only a future-dated payload or last-modified, with plaintext elevated not refused; no cross-probe signal exists. The finder runs only through the deep brain's DiscoveryDesk, off in every committed environment, so nothing on a default path assesses any candidate. Needs an owner decision and tfvar flip (deepbrain_discover_every, source_candidates_file, cognition-zone egress).",
+    "gap": "2026-12-05 (wave 1204, lane A14, branch head 864df0a). Remaining: Nothing in code that this lane found. Waits on: the owner's discovery cadence. The ruling itself says enabling deepbrain_discover_every stays a separate egress decision. Earlier gap text, which may be stale: 2026-10-24 (re-read against the tree): The unit clause is met (lifecycle_policy.rs refuses the future-dated candidate). Uniqueness is 1 minus the largest coverage overlap with other registered sources (finder.rs) and ManipulationRisk::inspect (manipulation.rs) flags only a future-dated payload or last-modified, with plaintext elevated not refused; no cross-probe signal exists. The finder runs only through the deep brain's DiscoveryDesk, off in every committed environment, so nothing on a default path assesses any candidate. Needs an owner decision and tfvar flip (deepbrain_discover_every, source_candidates_file, cognition-zone egress).",
     "implemented": true,
     "tested": true,
     "integrated": true,
@@ -454,7 +454,7 @@
     "verification": "cargo test -p qip-data-finder --test lifecycle_policy",
     "work_item": "",
     "size": "M",
-    "notes": "2026-10-24 lane L3-DATA: gap rewritten from a read-only re-read of the tree against the requirement text; status unchanged. Correction to current/evidence: Uniqueness evidence moved within qip-data-finder/src/finder.rs (now near lines 1310-1322)."
+    "notes": "2026-10-24 lane L3-DATA: gap rewritten from a read-only re-read of the tree against the requirement text; status unchanged. Correction to current/evidence: Uniqueness evidence moved within qip-data-finder/src/finder.rs (now near lines 1310-1322). 2026-12-05 wave 1204 lane A14 (864df0a): The 2026-10-31 ruling is applied: the future-dating tolerance is zero and a cross-probe signal refuses a registered source whose records move backwards. Discovery, the only caller, runs under a cadence that is null in every environment. Status unchanged."
   },
   {
     "id": "R12-DATA-2020",
