@@ -36950,11 +36950,12 @@ mod decide_tests {
     }
 
     /// R12-OBS-7127: what a LEARN pass's wallet reconciliation counts as.
-    /// The error arm cannot be driven through a cycle from a test — nothing
-    /// outside this crate can make the journal refuse one record — so the
-    /// reading is a pure function and is held here. Mutation: read an error
-    /// as `None` and the last assertion fails; read `NothingObserved` as
-    /// clean and the first does.
+    /// The reading as a pure function. Its wiring into `stage_learn` is held
+    /// by `tests/ledger.rs`, which faults the event log so the record is
+    /// refused: this note said until 2026-12-05 that the arm could not be
+    /// driven through a cycle, and the readers deleted the arm with this test
+    /// green. Mutation: read an error as `None` and the last assertion fails;
+    /// read `NothingObserved` as clean and the first does.
     #[test]
     fn a_wallet_the_journal_refused_counts_as_a_break_and_an_unobserved_one_as_nothing() {
         assert_eq!(

@@ -4415,3 +4415,76 @@ fn the_learn_stage_counts_a_judged_wallet_clean_or_break_and_a_cycle_with_no_sta
     );
     Ok(())
 }
+
+/// R12-OBS-7127, the arm the readers found unheld: a wallet whose record the
+/// log refused is a break, not a quiet cycle. Deleting that arm from
+/// `stage_learn` left every test green, because the only test of it was a
+/// unit test of the classification that production no longer called.
+///
+/// The fault is the event log's file replaced by a directory after assembly,
+/// so every append is refused. The statement is in hand and inside its
+/// floor: a healthy log counts this same cycle clean.
+///
+/// Mutation: in `stage_learn`, count only `Ok(Judged { clean })` and the
+/// faulted cycle counts nothing.
+#[test]
+fn a_wallet_whose_record_the_log_refuses_is_counted_as_a_break_in_the_cycle() -> Result<()> {
+    use qip_observability::metrics::{labels, names};
+    let counts = |platform: &Platform| {
+        let snapshot = platform.telemetry().metrics.snapshot();
+        (
+            snapshot.counter(
+                names::CENTRAL_RECONCILIATIONS,
+                &labels([("outcome", "clean")]),
+            ),
+            snapshot.counter(
+                names::CENTRAL_RECONCILIATIONS,
+                &labels([("outcome", "break")]),
+            ),
+        )
+    };
+    let run = |fault: bool| -> Result<(u64, u64)> {
+        let directory = std::env::temp_dir().join(format!(
+            "qip-reconciliation-log-fault-{}-{fault}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory)
+            .map_err(|e| qip_core::error::Error::io(e.to_string()))?;
+        let log = directory.join("events.jsonl");
+        let config = PlatformConfig::default().with_event_log_file(&log);
+        let mut platform = platform(config)?;
+        let initial_equity = platform.config().initial_equity;
+        let key = desk_cash()?;
+        platform.observe_statement(
+            key.venue.clone(),
+            "USD",
+            initial_equity + dec!("9"),
+            dec!("10"),
+            start(),
+        )?;
+        if fault {
+            // The log's path becomes a directory: nothing can be appended.
+            std::fs::remove_file(&log).map_err(|e| qip_core::error::Error::io(e.to_string()))?;
+            std::fs::create_dir(&log).map_err(|e| qip_core::error::Error::io(e.to_string()))?;
+        }
+        platform.run_cycle(start().saturating_add(Duration::from_secs(60)));
+        let counted = counts(&platform);
+        let _ = std::fs::remove_dir_all(&directory);
+        Ok(counted)
+    };
+
+    // Premise: with a healthy log this statement reconciles clean, so the
+    // break below is the refused record and not the statement.
+    assert_eq!(
+        run(false)?,
+        (1, 0),
+        "premise: a healthy log counts it clean"
+    );
+    assert_eq!(
+        run(true)?,
+        (0, 1),
+        "a wallet the log refused to record was not counted as a break"
+    );
+    Ok(())
+}

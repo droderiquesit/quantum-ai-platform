@@ -265,7 +265,12 @@ impl ManifestV2 {
     /// say nothing: a blank etag or cursor (absence is `None`), a parser with
     /// no name or version (lineage nobody can replay), a freshness bound that
     /// is not after `retrieved_at` (bytes born stale), a resume instruction
-    /// with no cursor, and a `NotRefetchable` with no reason.
+    /// with no cursor, a `NotRefetchable` with no reason, and an entitlement
+    /// that grants nothing — a denial, or a grant naming no dataset. The last
+    /// was missing until 2026-12-05: a manifest could record a refused
+    /// licence as the licence the bytes were read under and still read as a
+    /// full descriptor, and bytes read under a denial should not have been
+    /// read at all.
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         etag: Option<String>,
@@ -278,6 +283,24 @@ impl ManifestV2 {
     ) -> Result<Self> {
         let parser_name = parser_name.into();
         let parser_version = parser_version.into();
+        match &entitlement {
+            Entitlement::Granted { dataset, .. } if !dataset.trim().is_empty() => {}
+            Entitlement::Granted { .. } => {
+                return Err(Error::invalid(
+                    "the entitlement grants use of no dataset; name the dataset the licence \
+                     covers, or the manifest records a right over nothing",
+                ));
+            }
+            Entitlement::Denied {
+                dataset, reason, ..
+            } => {
+                return Err(Error::invalid(format!(
+                    "the entitlement for `{dataset}` is a denial ({reason}); a manifest records \
+                     the licence bytes were read under, and bytes a licence denies are not \
+                     ingested"
+                )));
+            }
+        }
         if etag.as_deref().is_some_and(|e| e.trim().is_empty()) {
             return Err(Error::invalid(
                 "a blank etag is a version tag nobody issued; pass None when the source has none",
@@ -791,6 +814,25 @@ mod tests {
             new(None, None, "p", "1", Refetch::Locator).is_ok(),
             "premise: the same call with honest inputs is admitted, so the refusals above are about the inputs"
         );
+        // An entitlement that grants nothing: a denial, and a grant over no
+        // dataset. Mutation: delete the entitlement match in `new`.
+        let with_entitlement = |entitlement| {
+            ManifestV2::new(None, entitlement, None, fresh, "p", "1", Refetch::Locator)
+        };
+        let denied = with_entitlement(Entitlement::Denied {
+            dataset: "wire".to_string(),
+            usage: qip_contracts::governance::Usage::Research,
+            reason: "the licence lapsed".to_string(),
+        })
+        .expect_err("a denial was recorded as the licence the bytes were read under");
+        assert!(denied.message().contains("denial"), "{denied}");
+        let nameless = with_entitlement(Entitlement::Granted {
+            dataset: "  ".to_string(),
+            usage: qip_contracts::governance::Usage::Research,
+            expires_at: Timestamp::from_millis(1_800_000_000_000),
+        })
+        .expect_err("a grant over no dataset was recorded");
+        assert!(nameless.message().contains("no dataset"), "{nameless}");
 
         let stale = ManifestV2::new(None, granted(), None, at(), "p", "1", Refetch::Locator)
             .expect("fields alone are well-formed");
@@ -812,6 +854,24 @@ mod tests {
         assert!(matches!(v2.refetch(), Refetch::NotRefetchable { reason } if !reason.is_empty()));
         assert_eq!(v2.parser().0, "generated:synthetic-news");
         assert!(v2.fresh_until() > manifest.retrieved_at());
+        // The licence a generated manifest states is this platform's own
+        // research grant over the generated source, and it does not lapse
+        // before the bytes do. Mutation: make it a denial, or blank the
+        // dataset, in `ManifestV2::generated`.
+        let Entitlement::Granted {
+            dataset,
+            usage,
+            expires_at,
+        } = v2.entitlement()
+        else {
+            panic!(
+                "a generated manifest records a denial: {:?}",
+                v2.entitlement()
+            );
+        };
+        assert_eq!(dataset, GENERATED_SOURCE);
+        assert_eq!(*usage, qip_contracts::governance::Usage::Research);
+        assert_eq!(*expires_at, v2.fresh_until());
     }
 
     /// A sealed version-1 manifest does not record the full descriptor.
@@ -835,6 +895,23 @@ mod tests {
         assert_eq!(manifest.sha256(), hash);
         assert_eq!(manifest.bytes(), 3);
         assert!(SourceManifest::from_hash("wire", "/doc/1", at(), 3, "XYZ", v2_fields()).is_err());
+        // The right length and not hex: uppercase digits, and a letter past
+        // `f`. The length check alone admitted both.
+        for malformed in [hash.to_uppercase(), format!("g{}", &hash[1..])] {
+            assert_eq!(malformed.len(), 64, "premise: only the digits are wrong");
+            assert!(
+                SourceManifest::from_hash(
+                    "wire",
+                    "/doc/1",
+                    at(),
+                    3,
+                    malformed.clone(),
+                    v2_fields()
+                )
+                .is_err(),
+                "{malformed} was taken for a SHA-256"
+            );
+        }
         assert!(SourceManifest::from_hash("wire", "/doc/1", at(), 0, hash, v2_fields()).is_err());
     }
 

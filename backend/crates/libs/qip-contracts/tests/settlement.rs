@@ -46,3 +46,55 @@ fn the_wire_form_is_snake_case_so_the_centre_and_a_cell_read_the_same_value() {
     let back: SettlementConvention = serde_json::from_str(&json).unwrap();
     assert_eq!(back, SettlementConvention::T2);
 }
+
+/// The readers' finding of 2026-12-05: only `T2`'s wire form was pinned, so a
+/// `#[serde(rename = "T+1")]` on `T1` passed every settlement test in three
+/// crates. The centre and a cell read each other's convention off the wire;
+/// one variant spelled differently is a venue whose proceeds land on a day
+/// the other half does not expect. Mutation: that rename on `T1`, or on `T0`.
+#[test]
+fn every_convention_has_its_own_snake_case_wire_form_and_reads_back_from_it() {
+    let wire: Vec<String> = ALL
+        .iter()
+        .map(|c| serde_json::to_string(c).unwrap())
+        .collect();
+    assert_eq!(wire, vec!["\"t0\"", "\"t1\"", "\"t2\""]);
+    for (c, json) in ALL.iter().zip(&wire) {
+        let back: SettlementConvention = serde_json::from_str(json).unwrap();
+        assert_eq!(&back, c, "{json}");
+    }
+    // The label is not the wire form: a record carrying it is refused.
+    assert!(serde_json::from_str::<SettlementConvention>("\"T+1\"").is_err());
+}
+
+/// `parse` accepts four spellings of each convention and trims what
+/// surrounds them; the round-trip test fed it only what `as_str` writes, so
+/// nine of the twelve spellings and the trim could be deleted with the suite
+/// green. A composition root reads this from configuration, where `t1` and a
+/// trailing newline are what an operator types. Mutations: an arm reduced to
+/// its `T+n` spelling; `text.trim()` replaced by `text`.
+#[test]
+fn every_accepted_spelling_parses_to_its_convention_with_or_without_surrounding_space() {
+    let spellings: [(SettlementConvention, [&str; 4]); 3] = [
+        (SettlementConvention::T0, ["T+0", "t+0", "T0", "t0"]),
+        (SettlementConvention::T1, ["T+1", "t+1", "T1", "t1"]),
+        (SettlementConvention::T2, ["T+2", "t+2", "T2", "t2"]),
+    ];
+    for (convention, accepted) in spellings {
+        for text in accepted {
+            assert_eq!(
+                SettlementConvention::parse(text).unwrap(),
+                convention,
+                "{text:?}"
+            );
+            let padded = format!("  {text}\n");
+            assert_eq!(
+                SettlementConvention::parse(&padded).unwrap(),
+                convention,
+                "{padded:?}"
+            );
+        }
+    }
+    // Space inside a spelling is not surrounding space, and is refused.
+    assert!(SettlementConvention::parse("T +1").is_err());
+}

@@ -1197,6 +1197,46 @@ mod tests {
         assert!(v2.fresh_until() > manifest.retrieved_at());
         assert_eq!(feed.manifest_failures(), 0);
 
+        // The exact values the ruling of 2026-11-29 states for a connector
+        // payload. The readers showed each could be falsified with this test
+        // green, because it asserted only "non-empty" and "after".
+        let shipped =
+            FrankfurterRatesConnector::shipped_manifest().expect("the shipped manifest parses");
+        assert_eq!(manifest.source(), shipped.source_id);
+        assert_eq!(manifest.retrieved_at(), opened);
+        // Freshness: retrieval time plus the source's own SLA.
+        assert!(
+            shipped.freshness_sla_ms > 1,
+            "premise: an SLA longer than 1 ms"
+        );
+        let fresh_until =
+            opened.saturating_add(qip_core::Duration::from_millis(shipped.freshness_sla_ms));
+        assert_eq!(v2.fresh_until(), fresh_until);
+        // Entitlement: the dataset and usage the feed was told, lapsing with
+        // the bytes.
+        assert_eq!(
+            v2.entitlement(),
+            &qip_contracts::governance::Entitlement::Granted {
+                dataset: "ecb-reference-rates".to_string(),
+                usage: qip_contracts::governance::Usage::Research,
+                expires_at: fresh_until,
+            }
+        );
+        // Parser lineage: the adapter's name and the schema version it read.
+        let lineage = crate::connector::evidence::ParserLineage::of(&shipped);
+        assert_eq!(
+            v2.parser(),
+            (lineage.parser.as_str(), lineage.parser_version.as_str())
+        );
+        assert_ne!(v2.parser().0, v2.parser().1);
+        // Cursor and re-fetch: the runtime's resume position, and a resume
+        // from it rather than a re-read of the locator.
+        let cursor = v2.cursor().expect("the fetch left a resume position");
+        assert!(!cursor.trim().is_empty());
+        assert_eq!(v2.refetch(), &qip_financial::manifest::Refetch::FromCursor);
+        // No version tag was served, so none is recorded.
+        assert_eq!(v2.etag(), None);
+
         let mut bare = journaled_frankfurter_serving(
             Arc::new(qip_storage::MemoryKeyValueStore::default()),
             opened,
