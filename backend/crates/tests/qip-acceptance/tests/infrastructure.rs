@@ -13755,18 +13755,37 @@ fn a_promotion_to_a_later_environment_never_builds() {
     // read with the condition it carries itself: the step named `build` is
     // the gated one, the refusal is the step that stops, and every step that
     // produces or publishes bytes either is the gated build or hangs off it.
+    //
+    // Every step, named or not. Splitting on `- name: ` folded an unnamed
+    // `- run:` step into the step above it, where it inherited that step's
+    // condition: an unconditional `docker buildx build --push` added after
+    // `push` read as part of `push` (found by the wave 1204 readers). A step
+    // starts wherever a list item opens at the steps' indent.
     let steps: Vec<(String, Option<String>, String)> = deploy
-        .split("\n      - name: ")
+        .split("\n      - ")
         .skip(1)
-        .map(|step| {
-            let name = step.lines().next().unwrap_or_default().trim().to_string();
+        .enumerate()
+        .map(|(index, step)| {
+            let first = step.lines().next().unwrap_or_default().trim();
+            let name = first.strip_prefix("name: ").map_or_else(
+                || format!("(unnamed step {index}: `{first}`)"),
+                |name| name.trim().to_string(),
+            );
             let condition = step
                 .lines()
-                .find_map(|line| line.strip_prefix("        if: "))
+                .find_map(|line| {
+                    line.strip_prefix("        if: ")
+                        .or_else(|| line.strip_prefix("if: "))
+                })
                 .map(|condition| condition.trim().to_string());
-            // The step's name is its first line and is not a command: one
-            // step is named for the push it only configures.
-            let body = step.split_once('\n').map_or("", |(_, body)| body);
+            // A named step's name is its first line and is not a command: one
+            // step is named for the push it only configures. An unnamed
+            // step's first line is its command and is kept.
+            let body = if first.starts_with("name: ") {
+                step.split_once('\n').map_or("", |(_, body)| body)
+            } else {
+                step
+            };
             let commands = code_lines(body).join("\n");
             (name, condition, commands)
         })
@@ -13805,9 +13824,25 @@ fn a_promotion_to_a_later_environment_never_builds() {
     );
     let mut producing = 0usize;
     for (name, condition, commands) in &steps {
-        let produces = ["docker buildx build", "gcloud builds submit", "docker push"]
-            .iter()
-            .any(|command| commands.contains(command));
+        // Every way this workflow could produce or publish an image, not
+        // only the three it uses today: `docker build` and `docker image
+        // push` are the same acts under other names, `--push` publishes from
+        // inside a build, and the build-push action does both.
+        let produces = [
+            "docker buildx build",
+            "docker buildx bake",
+            // With its space: `docker buildx imagetools create` copies a
+            // digest between registries and builds nothing.
+            "docker build ",
+            "docker image build",
+            "gcloud builds submit",
+            "docker push",
+            "docker image push",
+            "--push",
+            "build-push-action",
+        ]
+        .iter()
+        .any(|command| commands.contains(command));
         if !produces {
             continue;
         }

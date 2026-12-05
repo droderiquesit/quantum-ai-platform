@@ -65,8 +65,16 @@ spec:
       as: commit
       config:
         path: ./repo
+        # `[skip ci]` in the subject, for the reason promotiontask.yaml gives
+        # for its own commit. This commit lands on the default branch, ci runs
+        # on every push there, and deploy.yml follows ci and builds each image
+        # at the commit it ran on. Without the token every pass through a
+        # gate built a new set of images at a new sha, and so a new freight:
+        # the freight a person had just passed was no longer the newest one,
+        # and "built once" became "built once per gate" (R12-CICD-9112, found
+        # by the wave 1204 readers).
         message: |
-          Pass freight ${{ ctx.targetFreight.name }} through the ${{ ctx.stage }} gate
+          Pass freight ${{ ctx.targetFreight.name }} through the ${{ ctx.stage }} gate [skip ci]
 
           Written by Kargo (infrastructure/gitops/kargo/base/gatetask.yaml),
           promotion ${{ ctx.promotion }} in project ${{ ctx.project }}. A
