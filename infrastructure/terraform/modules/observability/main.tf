@@ -496,6 +496,16 @@ resource "google_monitoring_alert_policy" "sign_off_withheld_on_liquidity" {
 # Orders reported sent whose fills the centre has not booked, never once
 # returning to zero over an hour. A backlog that rises and drains is outcomes
 # arriving; one that never drains is fills nobody has booked.
+#
+# The query names the series as the central binaries push it (ADR 0121
+# decision 3): the metric type `custom.googleapis.com/qip/<registry name>`,
+# which Cloud Monitoring's PromQL spells `custom_googleapis_com:qip_<name>`,
+# written against the `generic_task` resource. Until 2026-12-04 it named the
+# bare registry name, which only a managed-Prometheus scrape produces, and
+# the collector that would scrape a Cloud Run service is refused by the scan
+# gate (NOT-SCRAPED.md): the policy could never have evaluated. The spelling
+# is `cloud_monitoring::promql_name`'s in the observability crate, and an
+# acceptance test holds the two together.
 resource "google_monitoring_alert_policy" "outcome_backlog" {
   count = var.workload_metrics_exist ? 1 : 0
 
@@ -507,7 +517,7 @@ resource "google_monitoring_alert_policy" "outcome_backlog" {
     display_name = "outcome-to-ledger backlog never drained"
 
     condition_prometheus_query_language {
-      query               = "min_over_time(qip_central_outcome_backlog_orders[1h]) > 0"
+      query               = "min_over_time(custom_googleapis_com:qip_qip_central_outcome_backlog_orders{monitored_resource=\"generic_task\"}[1h]) > 0"
       duration            = "0s"
       evaluation_interval = "60s"
     }

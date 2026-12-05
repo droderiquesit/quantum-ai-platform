@@ -700,6 +700,10 @@ fn a_fill_whose_shares_do_not_sum_to_it_is_refused_rather_than_booked_short() ->
     Ok(())
 }
 
+/// Mutations fired 2026-12-04 (R12-RES-9173), in
+/// `CentralPlane::record_outcome_backlog`: the gauge written as zero whatever
+/// the register holds (left `Some(0.0)`, right `Some(1.0)`), and the gauge
+/// floored at one so it never drains (left `Some(1.0)`, right `Some(0.0)`).
 #[test]
 fn the_outcome_backlog_rises_while_an_order_is_unfilled_and_returns_to_zero_when_it_fills()
 -> Result<()> {
