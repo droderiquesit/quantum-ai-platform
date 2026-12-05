@@ -921,7 +921,7 @@
     "evidence": [
       "backend/crates/edge/qip-edge/src/cell.rs:4076"
     ],
-    "gap": "Decided by ADR 0133 (accepted 2026-10-18): What crosses between centre and reflex lane: a bounded fused-state digest as a policy slot, a reflex forecast contract the node issues itself, episode summaries on the cell report, and one source per fact (learning on the report, telemetry on the scrape). Code left: bounded episodes on CellReport and a qip-kernel/tests/central.rs test that an ingested report's episodes reach learn_from_cells.",
+    "gap": "2026-12-05 (wave 1204, lane A07, branch head c2dae7e). Remaining: (1) 'validated': RegionalEpisode::new takes any strings and nothing validates an episode at the cell, on the wire or in CentralPlane::store_episodes, which also does not check that an episode names the reporting cell. (2) 'carries lineage': the record has a cell, a region and two instants and no lineage field; qip-contracts regional_episode.rs says the episodes are not journaled. A journal-position lineage (the cell journal's sequence and digest when recorded) is the natural shape and needs a defaulted wire field across qip-contracts, qip-mesh and the centre. (3) 'ReflexDelta': no such type exists, on purpose (the contract's module doc: nothing in the cell decides from an episode, and a type nobody constructs would read as a control). (4) 'lessons propagate globally': the centre holds the episodes and, by ADR 0207, nothing decides or learns from the store. (5) Drift, queue behaviour and fee or latency-profile changes are named kinds nothing records, by ADR 0612. The classification's size S covered only the mutations. Waits on: A build pass for (1) and (2), which cross qip-contracts, qip-mesh and qip-kernel and so belong to one lane with those crates; an owner or ADR decision for (3) and (4), since a ReflexDelta the cell acts on and a centre that learns from cell-classified episodes are both new controls (ADR 0207 'What would make this wrong' says a deciding reader needs a signed, sequenced carriage). Earlier gap text, which may be stale: Decided by ADR 0133 (accepted 2026-10-18): What crosses between centre and reflex lane: a bounded fused-state digest as a policy slot, a reflex forecast contract the node issues itself, episode summaries on the cell report, and one source per fact (learning on the report, telemetry on the scrape). Code left: bounded episodes on CellReport and a qip-kernel/tests/central.rs test that an ingested report's episodes reach learn_from_cells.",
     "implemented": true,
     "tested": false,
     "integrated": false,
@@ -932,7 +932,7 @@
     "verification": "cargo test (crate producing RegionalEpisode / ReflexDelta)",
     "work_item": "",
     "size": "M",
-    "notes": " ADR lane 2026-10-18: gap re-graded against decision D09; gap before it: Propagation to central training; ReflexDelta."
+    "notes": "ADR lane 2026-10-18: gap re-graded against decision D09; gap before it: Propagation to central training; ReflexDelta. 2026-12-05 wave 1204 lane A07 (c2dae7e): The classification's work is done and went further: two of the cell's eight recording sites had no test at all, now have one each, and every one of the eight sites was deleted in turn and failed a test. The check's other clauses are not met by the code and the classification did not see that. Claimed STILL-PARTIAL by its builder, so no reader ran. Status unchanged."
   },
   {
     "id": "R12-EXPAND-6039",

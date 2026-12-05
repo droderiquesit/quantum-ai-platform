@@ -16,6 +16,10 @@
     {
      "lane": "A14",
      "head": "864df0a"
+    },
+    {
+     "lane": "A07",
+     "head": "c2dae7e"
     }
    ],
    "rows": [
@@ -195,18 +199,67 @@
      "first_read": "not read",
      "final_claim": "STILL-PARTIAL",
      "class_after": "BUILD"
+    },
+    {
+     "id": "R12-DATA-9187",
+     "lane": "A07",
+     "first_claim": "STILL-PARTIAL",
+     "first_read": "not read",
+     "final_claim": "STILL-PARTIAL",
+     "class_after": "OWNER"
+    },
+    {
+     "id": "R12-EXPAND-6038",
+     "lane": "A07",
+     "first_claim": "STILL-PARTIAL",
+     "first_read": "not read",
+     "final_claim": "STILL-PARTIAL",
+     "class_after": "BUILD"
+    },
+    {
+     "id": "R12-MODEL-9009",
+     "lane": "A07",
+     "first_claim": "STILL-PARTIAL",
+     "first_read": "not read",
+     "final_claim": "STILL-PARTIAL",
+     "class_after": "OWNER"
+    },
+    {
+     "id": "R12-OBS-9159",
+     "lane": "A07",
+     "first_claim": "STILL-PARTIAL",
+     "first_read": "not read",
+     "final_claim": "STILL-PARTIAL",
+     "class_after": "OWNER"
+    },
+    {
+     "id": "R12-QUANT-4058",
+     "lane": "A07",
+     "first_claim": "STILL-PARTIAL",
+     "first_read": "not read",
+     "final_claim": "STILL-PARTIAL",
+     "class_after": "NOT-CLOSABLE"
+    },
+    {
+     "id": "R12-RES-7099",
+     "lane": "A07",
+     "first_claim": "STILL-PARTIAL",
+     "first_read": "not read",
+     "final_claim": "STILL-PARTIAL",
+     "class_after": "BUILD"
     }
    ],
    "counts": {
-    "rows": 22,
+    "rows": 28,
     "first_claims": 9,
     "first_claims_refuted": 9,
     "second_reads": 1,
     "second_reads_refuted": 1,
     "closed": 0,
-    "final_still_partial": 22,
-    "reclassified_owner": 17,
-    "still_build": 5
+    "final_still_partial": 28,
+    "reclassified_owner": 20,
+    "still_build": 7,
+    "reclassified_not_closable": 1
    }
   }
  ]

@@ -1321,7 +1321,7 @@
     "status": "MISSING",
     "current": "No quantum path exists for this research domain, so the required classical check does not exist either.",
     "evidence": [],
-    "gap": "The research family and its check. 2026-10-24 (L4, wave580): decided by ADR 0190 under the 2026-10-24 delegation. ADR 0150's gates are confirmed, not superseded, so this row stays open, graded against the declined clause per bar part 4. It closes on a committed benefit note, a wider qubit ceiling (billed, owner), or the owner rewording the requirement.",
+    "gap": "2026-12-05 (wave 1204, lane A07, branch head c2dae7e). Remaining: The requirement's check (a selected cycle with negative executable edge or infeasible saga is refused by a quantum family's classical check) is not built and may not be under A2. The test scans infrastructure/ for the policy variable as a whole word; a policy mounted by a route that never names the variable in that tree (for example a value set by hand on a running service) is outside what a committed-configuration measurement can see. Waits on: ADR 0190's three exits: a committed measurement inside the window (an operator policy of exactly twelve markets, which A3 refuses if chosen to land there), a wider qubit ceiling (billed, the owner's), or the owner rewording the requirement. Earlier gap text, which may be stale: The research family and its check. 2026-10-24 (L4, wave580): decided by ADR 0190 under the 2026-10-24 delegation. ADR 0150's gates are confirmed, not superseded, so this row stays open, graded against the declined clause per bar part 4. It closes on a committed benefit note, a wider qubit ceiling (billed, owner), or the owner rewording the requirement.",
     "implemented": false,
     "tested": false,
     "integrated": false,
@@ -1332,7 +1332,7 @@
     "verification": "",
     "work_item": "",
     "size": "L",
-    "notes": "2026-10-24 (L4, wave580): decision recorded in docs/adr/0190-the-quantum-benefit-gates-of-adr-0150-stand-under-the-2026-10-24-delegation-and-the-parked-research-families-stay-parked.md; no status change."
+    "notes": "2026-10-24 (L4, wave580): decision recorded in docs/adr/0190-the-quantum-benefit-gates-of-adr-0150-stand-under-the-2026-10-24-delegation-and-the-parked-research-families-stay-parked.md; no status change. 2026-12-05 wave 1204 lane A07 (c2dae7e): The A2 measurement decision 12 ordered is taken and committed, held by an acceptance test: the arbitrage graph on committed configuration has 0 tradable edges, outside the (22, 24] window. Under ADR 0150 A2 and ADR 0190 no cycle family is written, so the requirement itself stays unbuilt (register status MISSING); the lane's task for the row, the note, is done. Claimed STILL-PARTIAL by its builder, so no reader ran. Status unchanged."
   },
   {
     "id": "R12-QUANT-4059",

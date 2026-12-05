@@ -78,28 +78,30 @@ because none has been measured; the first round's counts will give one.
 ## Decision 31: what the first round showed, the choices taken under delegation, and the rulings left to the owner
 
 Made by the orchestrator on 2026-12-05 under the owner's standing delegation,
-after the first three lanes of wave 1204 finished (A09, A13 and A14: 22 rows).
+after the first four lanes of wave 1204 finished (A07, A09, A13 and A14: 28
+rows).
 The per-row result is `docs/blueprint/lanes/wave1204-results.json`.
 
 ### What the first round showed
 
 | | Rows |
 |---|---:|
-| Rows built by the three lanes | 22 |
+| Rows built by the four lanes | 28 |
 | Claimed COMPLETE or DEPLOY-READY on the first pass | 9 |
 | Of those, refuted by the readers | 9 |
 | Still claimed COMPLETE after the fix pass, and refuted again on a second read (R12-RISK-1043) | 1 |
 | Rows closed | 0 |
-| STILL-PARTIAL after both passes | 22 |
-| Of those, now classed OWNER | 17 |
-| Of those, still BUILD, waiting on more code | 5 |
+| STILL-PARTIAL after both passes | 28 |
+| Of those, now classed OWNER | 20 |
+| Of those, still BUILD, waiting on more code | 7 |
+| Of those, now classed NOT-CLOSABLE (R12-QUANT-4058, unbuilt under ADR 0150 A2 and ADR 0190) | 1 |
 
 These were the rows sized smallest. Each one now has stronger tests, and
 every mutation the readers found alive on the first read fails a named test.
 R12-RISK-1043 is the one row whose production path the readers upheld, on
 both reads; its test is a source scan, which was refuted twice and cannot be
 made airtight, so the row needs a structural guarantee in the type (decision
-26) and stays BUILD. Of the other 21, 17 stop at something code cannot supply: a ruling, a deployment, funding, a
+26) and stays BUILD. Of the other 27, 20 stop at something code cannot supply: a ruling, a deployment, funding, a
 protected patch or a Proposed ADR. The classification of 2026-11-30 called
 them BUILD from a read of the tree; building them showed otherwise, and
 `wave1130-classification.json` is corrected for these rows.
@@ -141,6 +143,7 @@ owner may prefer.
 - **R12-OBS-7127** (lane A14): The section 49.1 ledger objective is not fed by the wallet: decision 13 names the counter only, and the ledger's own module says it is fed by cell reports. The test of agreement between the two readings is therefore on cell reports.
 - **R12-OBS-7127** (lane A14): A wallet halt now appears among the deep brain's missed objectives each iteration, because the path is measured. More is reported, nothing is eased.
 - **R12-RES-9173** (lane A14): The pushed series is queried as custom_googleapis_com:qip_<registry name> with monitored_resource="generic_task". This is Google's documented mapping from a metric type to a PromQL name (first slash to a colon, other disallowed characters to underscores). It has not been read back from a project: nothing is deployed. Derives from ADR 0121 decision 3.
+- **R12-DATA-9187** (lane A07): LakeBatching::max_held_bytes = max_bytes x MAX_FEED_INSTRUMENTS (64 MiB as deployed): a derived ceiling on the bytes held over all partitions, needed once the size bound is per partition. It adds a seal and relaxes neither the 1 MiB nor the 60 s bound of owner-decisions-2026-11-23.md. Derived from LAKE_SEAL_MAX_BYTES and feed.rs MAX_FEED_INSTRUMENTS; no new figure.
 
 Stricter options the owner may prefer: for R12-DATA-2019, also flagging a
 date that was present at the earlier probing and is absent now; for
@@ -171,6 +174,8 @@ requirement covers, starts something only the owner starts, or spends money.
 | R12-CICD-9108, R12-GCP-10060 | Billing resumed and a dev plan dispatched. |
 | R12-DATA-10206 | Bigtable funding. |
 | R12-FINOPS-9189, R12-SEC-10053 | Apply the protected patches in `docs/blueprint/lanes/`. |
+| R12-RES-7099 | Build the `decide_fabric` custody veto, or record that ADR 0242's "no TransferGate input" supersedes it (the builder recommends the second: no veto exists today). The rest of the row is one code change and stays BUILD. |
+| R12-DATA-9187, R12-MODEL-9009, R12-OBS-9159 | The execution node switched on with its storage target, a strategy plan and its feed and pricing values; R12-MODEL-9009 also waits on the signing tranche. |
 
 One thing to check before the dev deployment, raised by lane A13's readers
 and not verified: the portal's egress is `PRIVATE_RANGES_ONLY` and
