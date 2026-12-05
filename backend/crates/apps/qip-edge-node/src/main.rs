@@ -60,7 +60,7 @@ use qip_edge_node::arbitrage::{
 use qip_edge_node::control::{Handoff as ControlHandoff, PlanCompiler, Poller};
 use qip_edge_node::cross_region::{CrossRegionMirror, MIRROR_VARIABLE, no_declaration_line};
 use qip_edge_node::dark::DarkRegionWire;
-use qip_edge_node::event_fabric::drain::{Drain, DrainConfig, Sink, deployed_lake_sink};
+use qip_edge_node::event_fabric::drain::{Drain, DrainConfig, LakeSink, Sink, deployed_lake_sink};
 use qip_edge_node::event_fabric::inputs::RecordedInputs;
 use qip_edge_node::event_fabric::mirror::FabricMirror;
 use qip_edge_node::event_fabric::placement::{
@@ -1360,15 +1360,19 @@ fn run() -> Result<()> {
     );
     // ADR 0181 decision 3 (R12-DATA-9187): lake segments are sized at the
     // seal, one per partition per size or age bound, not one per spool
-    // offset. Built by the library function so a test holds the bounds.
+    // offset. The bounds are put on by the library function, so a test
+    // holds them; the blob store is still opened here, as the argument of
+    // `LakeSink::new`, the one place the architecture guard admits one.
     let mut sinks: Vec<Box<dyn Sink>> = vec![Box::new(deployed_lake_sink(
-        config.storage.blobs(LAKE_NAMESPACE)?,
-        &config.cell_id,
-        &config.region,
-        retention,
-        lake_codec,
+        LakeSink::new(
+            config.storage.blobs(LAKE_NAMESPACE)?,
+            &config.cell_id,
+            &config.region,
+            retention,
+            lake_codec,
+        )?,
         Arc::clone(metrics),
-    )?)];
+    ))];
     // The fabric link's issued certificate under `cas`, held for the life
     // of `run` — which never returns while the node runs — because dropping
     // it stops its renewal loop.

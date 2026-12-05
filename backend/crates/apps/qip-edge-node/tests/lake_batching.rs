@@ -727,9 +727,9 @@ fn main_source() -> String {
 }
 
 /// The node's own lake sink batches at the deployed bounds. `main.rs` cannot
-/// be run by a test, so the sink it deploys is built by
-/// `deployed_lake_sink`, driven here, and `main.rs` is read for the call and
-/// for the absence of any other construction.
+/// be run by a test, so the sink it deploys is finished by
+/// `deployed_lake_sink`, driven here, and `main.rs` is read for one
+/// construction, passed straight to that call, and nothing else.
 ///
 /// This gap was found, not imagined: the batching was a builder call inside
 /// `main.rs`, every test here built its own sink, and deleting the call
@@ -738,20 +738,12 @@ fn main_source() -> String {
 ///
 /// Mutations: delete `.with_batching(LakeBatching::deployed())` from
 /// `deployed_lake_sink` (the bounds read `None` and the first assertion
-/// fails); build the sink in `main.rs` with `LakeSink::new(..)` again (the
-/// source assertion fails).
+/// fails); deploy the bare `LakeSink::new(..)` in `main.rs` without the call,
+/// or through an alias (a source assertion fails).
 #[test]
 fn the_sink_the_node_deploys_batches_at_the_deployed_bounds_and_main_builds_no_other() {
     let store: Arc<dyn BlobStore> = Arc::new(MemoryBlobStore::new());
-    let deployed = deployed_lake_sink(
-        Arc::clone(&store),
-        CELL,
-        "europe-west2",
-        default_retention(),
-        SegmentCodec::Identity,
-        Arc::new(Metrics::new("qip-edge-node")),
-    )
-    .unwrap();
+    let deployed = deployed_lake_sink(sink(&store, None), Arc::new(Metrics::new("qip-edge-node")));
     assert_eq!(
         deployed.batching(),
         Some(LakeBatching::deployed()),
@@ -771,25 +763,47 @@ fn the_sink_the_node_deploys_batches_at_the_deployed_bounds_and_main_builds_no_o
         "the deployed sink holds forty small batches under its bounds"
     );
 
+    // main.rs opens its one sink as the argument of `deployed_lake_sink`
+    // and names the type nowhere else. Checked by position and by count,
+    // not by one spelling: a sink built on its own line, through an alias
+    // (`LakeSink as S`) or a glob import, or re-bounded with a second
+    // `.with_batching(..)` on the returned value would each deploy other
+    // bounds, and source scans in earlier lanes were refuted for exactly
+    // those shapes.
     let main = main_source();
+    let lines: Vec<&str> = main
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect();
+    let built: Vec<usize> = lines
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| line.contains("LakeSink::new("))
+        .map(|(index, _)| index)
+        .collect();
+    assert_eq!(built.len(), 1, "main.rs builds exactly one lake sink");
     assert!(
-        main.contains("deployed_lake_sink("),
-        "main.rs builds its lake sink with deployed_lake_sink"
+        built[0] > 0 && lines[built[0] - 1].ends_with("deployed_lake_sink("),
+        "main.rs builds its lake sink as the argument of deployed_lake_sink: the line before \
+         is {:?}",
+        lines[built[0].saturating_sub(1)]
     );
-    // Not `LakeSink::new(` alone: an alias (`use ..::LakeSink as S`), a glob
-    // import or a second `.with_batching(..)` on the returned sink would each
-    // slip past that and deploy other bounds. main.rs has no business naming
-    // the type or the bounds at all.
-    for other in ["LakeSink", "LakeBatching", "with_batching", "drain::*"] {
-        assert!(
-            !main.contains(other),
-            "main.rs names {other} — a lake sink built or re-bounded outside \
-             deployed_lake_sink carries whatever bounds that site gave it"
-        );
-    }
+    assert_eq!(
+        main.matches("LakeSink").count(),
+        2,
+        "main.rs names LakeSink twice, its import and the one construction"
+    );
     assert_eq!(
         main.matches("deployed_lake_sink").count(),
         2,
         "main.rs names deployed_lake_sink twice, its import and its one call"
     );
+    for other in ["LakeBatching", "with_batching", "drain::*", "LakeSink as"] {
+        assert!(
+            !main.contains(other),
+            "main.rs names {other} — a lake sink re-bounded or aliased outside \
+             deployed_lake_sink carries whatever bounds that site gave it"
+        );
+    }
 }

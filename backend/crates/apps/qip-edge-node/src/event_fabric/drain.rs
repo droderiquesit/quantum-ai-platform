@@ -1471,9 +1471,12 @@ impl Sink for LakeSink {
     }
 }
 
-/// The tick-lake sink exactly as the edge node deploys it: metered, and
-/// batching at [`LakeBatching::deployed`] (ADR 0181 decision 3,
-/// R12-DATA-9187). `main.rs` builds its lake sink here and nowhere else.
+/// Make `sink` the tick-lake sink exactly as the edge node deploys it:
+/// metered, and batching at [`LakeBatching::deployed`] (ADR 0181 decision 3,
+/// R12-DATA-9187). `main.rs` passes its one `LakeSink::new(..)` straight in
+/// and deploys what comes back. It takes the sink, not the blob store,
+/// because `qip-acceptance`'s architecture guard admits a blob store in the
+/// node only as the argument of `LakeSink::new` in `main.rs`.
 ///
 /// It is a function because the batching was a builder call inside
 /// `main.rs`, which no test can run: deleting `.with_batching(..)` there
@@ -1482,16 +1485,11 @@ impl Sink for LakeSink {
 /// refutation). `tests/lake_batching.rs` drives this function and reads
 /// `main.rs` for the call.
 pub fn deployed_lake_sink(
-    store: Arc<dyn BlobStore>,
-    cell: &str,
-    region: &str,
-    retention: BTreeMap<String, RetentionRight>,
-    codec: SegmentCodec,
+    sink: LakeSink,
     metrics: Arc<qip_observability::metrics::Metrics>,
-) -> Result<LakeSink> {
-    Ok(LakeSink::new(store, cell, region, retention, codec)?
-        .with_metrics(metrics)
-        .with_batching(LakeBatching::deployed()))
+) -> LakeSink {
+    sink.with_metrics(metrics)
+        .with_batching(LakeBatching::deployed())
 }
 
 impl LakeSink {
