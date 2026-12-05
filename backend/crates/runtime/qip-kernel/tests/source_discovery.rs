@@ -317,6 +317,8 @@ fn strategy_candidate(id: &str) -> Result<StrategyCandidate> {
 /// Deleting the kernel's `strategy_coverage` feed left every finder-level
 /// test green, because those hand the finder a `StrategyCoverage` themselves.
 /// This registers a real candidate in the factory and reads the target back.
+/// Mutation fired 2026-12-04: `discovery_targets` handing the finder an empty
+/// strategy list failed here at `assert_eq!(targets.len(), 1)` (left 0).
 #[test]
 fn a_registered_strategy_whose_instrument_no_source_covers_becomes_a_target_naming_it() -> Result<()>
 {
@@ -348,5 +350,86 @@ fn a_registered_strategy_whose_instrument_no_source_covers_becomes_a_target_nami
         platform.assess_sources(vec![covering("obj-strat-alpha")?], &mut probe, now)?;
     assert_eq!(assessment.registered(), 1, "{:?}", assessment.decisions);
     assert!(platform.discovery_targets(now)?.is_empty());
+    Ok(())
+}
+
+/// The requirement's own order (R12-DATA-2015): "fails if target order
+/// ignores the spike". The finder's ranking was proven on hand-written
+/// inputs; nothing drove the kernel's three feeds together, so a
+/// `discovery_targets` that handed the finder no forecast errors, or a
+/// ranking that put a strategy's uncovered instrument above the platform's
+/// own evidence, left every kernel test green. The spike's entity sorts
+/// *after* the strategy's instrument by name on purpose: the map the targets
+/// are collected in is ordered by entity, so an order that ignored the spike
+/// would read `obj-strat-alpha` first. Mutations fired 2026-12-04: no
+/// forecast errors fed (left `["obj-strat-alpha"]`), no strategies fed (left
+/// `["zed-northwind"]`), a strategy gap ranked above every spike, and the
+/// targets sorted by entity instead of rank (both left
+/// `["obj-strat-alpha", "zed-northwind"]`).
+#[test]
+fn a_forecast_error_spike_is_ranked_above_a_registered_strategy_s_uncovered_instrument()
+-> Result<()> {
+    let mut platform = platform(Universe::new())?;
+    let now = start().saturating_add(Duration::from_secs(120));
+    assert!(platform.discovery_targets(now)?.is_empty());
+
+    platform
+        .central_mut()
+        .factory_mut()
+        .register(strategy_candidate("strat-alpha")?)?;
+    let (claims, outcomes): (Vec<_>, Vec<_>) = [
+        scored("h1", "ent-quiet-1", 110.0),
+        scored("h2", "ent-quiet-2", 110.0),
+        scored("h3", "ent-quiet-3", 110.0),
+        scored("h4", "ent-quiet-4", 110.0),
+        scored("h5", "zed-northwind", 600.0),
+    ]
+    .into_iter()
+    .unzip();
+    platform.learn_from(&claims, &outcomes, now)?;
+
+    // Premise: both inputs are really there, and by name the strategy's
+    // instrument comes first, so the order asserted below is the ranking's.
+    assert_eq!(platform.central().factory().candidates().count(), 1);
+    assert!(
+        platform
+            .forecast_errors()
+            .iter()
+            .any(|error| error.entity == "zed-northwind"
+                && error.error / error.baseline >= DISCOVERY_SPIKE_MULTIPLE),
+        "the premise: zed-northwind is a spike: {:?}",
+        platform.forecast_errors()
+    );
+    assert!("obj-strat-alpha" < "zed-northwind");
+
+    let targets = platform.discovery_targets(now)?;
+    let named: Vec<&str> = targets
+        .iter()
+        .map(|target| target.entity.as_str())
+        .collect();
+    assert_eq!(named, ["zed-northwind", "obj-strat-alpha"], "{targets:?}");
+    assert!(
+        matches!(targets[0].reason, TargetReason::ForecastErrorSpike { ratio } if ratio >= DISCOVERY_SPIKE_MULTIPLE),
+        "the first target is not there for its forecast error: {:?}",
+        targets[0].reason
+    );
+    assert_eq!(
+        targets[1].reason,
+        TargetReason::StrategyGap {
+            strategy: "strat-alpha".to_string()
+        }
+    );
+
+    // The pass names them in the same order before anything registers, which
+    // is the order the deep brain's desk puts covering candidates in.
+    let mut probe = probe();
+    let assessment =
+        platform.assess_sources(vec![covering("obj-strat-alpha")?], &mut probe, now)?;
+    let named: Vec<&str> = assessment
+        .targets
+        .iter()
+        .map(|target| target.entity.as_str())
+        .collect();
+    assert_eq!(named, ["zed-northwind", "obj-strat-alpha"]);
     Ok(())
 }

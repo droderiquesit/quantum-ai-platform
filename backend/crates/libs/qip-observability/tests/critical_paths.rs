@@ -46,6 +46,45 @@ fn quantum_and_model_package_outcomes_become_measured_objectives_and_an_absent_s
     assert!(!status_of(&after, "reconciliation").is_observed());
 }
 
+/// R12-OBS-7127: the reconciliation path reads a clean/break counter. It
+/// named a breaks-only counter under `NotCountable` until 2026-12-04 and so
+/// evaluated unmeasured whatever was recorded. Mutation: put `NotCountable`
+/// back on the path and the second block reads unobserved.
+#[test]
+fn reconciliations_counted_clean_or_break_become_a_measured_objective_and_breaks_alone_do_not() {
+    let metrics = Metrics::new("test");
+    // Premise: nothing recorded reads unmeasured, and so does the old
+    // breaks-only series, which carries no denominator.
+    assert!(!status_of(&evaluate(&metrics.snapshot()), "reconciliation").is_observed());
+    metrics.count(
+        names::CENTRAL_RECONCILIATION_BREAKS,
+        labels([("direction", "cell_over_venue")]),
+    );
+    assert!(!status_of(&evaluate(&metrics.snapshot()), "reconciliation").is_observed());
+
+    metrics.increment(
+        names::CENTRAL_RECONCILIATIONS,
+        labels([("outcome", "clean")]),
+        3,
+    );
+    let clean = evaluate(&metrics.snapshot());
+    let path = status_of(&clean, "reconciliation");
+    assert!(path.is_observed() && path.is_met, "{path:?}");
+    assert_eq!(path.observations, 3);
+
+    metrics.count(
+        names::CENTRAL_RECONCILIATIONS,
+        labels([("outcome", "break")]),
+    );
+    let broken = evaluate(&metrics.snapshot());
+    let path = status_of(&broken, "reconciliation");
+    assert_eq!(path.observations, 4);
+    assert!((path.achieved - 0.75).abs() < 1e-12, "{path:?}");
+    assert!(!path.is_met, "one break misses a target of one");
+    assert_eq!(path.slo.window, qip_observability::slo::SloWindow::Month);
+    assert!((path.slo.target - 1.0).abs() < 1e-12);
+}
+
 #[test]
 fn a_ledger_commit_in_a_bucket_straddling_the_threshold_counts_against_the_objective() {
     let metrics = Metrics::new("test");

@@ -63,8 +63,15 @@ run "enabled_watches_the_recorded_series" {
     workload_metrics_exist = true
   }
   assert {
-    condition     = google_monitoring_alert_policy.outcome_backlog[0].conditions[0].condition_prometheus_query_language[0].query == "min_over_time(qip_central_outcome_backlog_orders[1h]) > 0"
-    error_message = "the outcome backlog policy must page on a backlog that never drained for an hour"
+    # The series is queried under the name the central binaries push it as
+    # (ADR 0121 decision 3, R12-RES-9173), not the bare registry name: only a
+    # managed-Prometheus scrape fills the bare name, and nothing scrapes a
+    # Cloud Run service, so a policy naming it is stored and never evaluated.
+    # This pinned the bare name until 2026-12-05 and failed in CI when the
+    # query was corrected without it; the lane that corrected the query had
+    # no Terraform to run this file with.
+    condition     = google_monitoring_alert_policy.outcome_backlog[0].conditions[0].condition_prometheus_query_language[0].query == "min_over_time(custom_googleapis_com:qip_qip_central_outcome_backlog_orders{monitored_resource=\"generic_task\"}[1h]) > 0"
+    error_message = "the outcome backlog policy must page on a backlog that never drained for an hour, on the series the central binaries push"
   }
   assert {
     condition     = google_monitoring_alert_policy.belief_calibration[0].conditions[0].condition_prometheus_query_language[0].query == "min_over_time(qip_belief_brier_score[1h]) > 0.25"

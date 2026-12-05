@@ -2154,6 +2154,301 @@ fn every_link_promotes_the_digest_built_once_in_the_one_registry() {
     }
 }
 
+/// The three images a promotion moves, by the name each environment's
+/// kustomization gives them.
+const PROMOTED_BINARIES: [&str; 3] = ["qip-api", "qip-fastbrain", "qip-deepbrain"];
+
+/// The one expression that reads a promoted image's digest: the digest of
+/// the freight's own image, found in the registry the Warehouse watches.
+fn freight_digest_expression(binary: &str) -> String {
+    format!("${{{{ imageFrom(vars.warehouseRegistry + \"/{binary}\").Digest }}}}")
+}
+
+#[test]
+fn every_promotion_writes_the_freight_digest_and_a_gate_records_the_same_one() {
+    // R12 CICD-9112's check: the digest promoted to each stage equals the
+    // digest built once. `every_link_promotes_the_digest_built_once_in_the_one_registry`
+    // holds the registry a stage names. It cannot see what the task then
+    // writes under that name. A `kustomize-set-image` entry that set a tag,
+    // or a literal digest, or the digest of a different image, would pass it
+    // while each stage ran bytes the freight never carried: a tag is
+    // resolved again at every stage and a second build moves it. So the
+    // digest each link writes or records is held to one expression, the
+    // freight's own digest for that image, and each stage is held to handing
+    // the task the registry values the other test checked.
+    for environment in ENVIRONMENTS {
+        let rendered = kargo_rendered(environment);
+        let tasks = of_kind(&rendered, "PromotionTask");
+        let task = |name: &str| {
+            tasks
+                .iter()
+                .find(|task| task.name() == name)
+                .unwrap_or_else(|| panic!("{environment}'s chain declares no `{name}` task"))
+        };
+
+        // What a stage with an environment writes.
+        let promote = task("promote-cloud-run");
+        let setters: Vec<&Value> = list_at(&promote.value, &["spec", "steps"])
+            .into_iter()
+            .filter(|step| text_at(step, &["uses"]).as_deref() == Some("kustomize-set-image"))
+            .collect();
+        assert_eq!(
+            setters.len(),
+            1,
+            "{environment}'s promote-cloud-run task sets images in {} steps; one step writes \
+             all three so a promotion cannot move two and leave the third",
+            setters.len()
+        );
+        // The step that writes the digests runs at every stage. An `if` on
+        // it, say `ctx.stage == "dev"`, leaves every later stage's commit
+        // without a digest written while the promotion still reports success.
+        assert!(
+            at(setters[0], &["if"]).is_none(),
+            "{environment}'s promote-cloud-run task writes the digests only on a condition: \
+             {:?}",
+            text_at(setters[0], &["if"])
+        );
+        // And nothing else in the task writes what an environment runs. The
+        // task's steps are listed whole: a step added after the setter, such
+        // as a `yaml-update` putting a literal digest into the environment's
+        // kustomization, would overwrite the freight's digest and every
+        // assertion on the setter would still hold.
+        let steps: Vec<(String, String)> = list_at(&promote.value, &["spec", "steps"])
+            .iter()
+            .map(|step| {
+                (
+                    text_at(step, &["uses"]).unwrap_or_default(),
+                    text_at(step, &["as"]).unwrap_or_default(),
+                )
+            })
+            .collect();
+        let expected_steps: Vec<(String, String)> = [
+            ("fail", ""),
+            ("git-clone", ""),
+            ("kustomize-set-image", "set-images"),
+            ("yaml-parse", "api_traffic"),
+            ("fail", ""),
+            ("yaml-update", "api_complete"),
+            ("yaml-update", "api_hold"),
+            ("yaml-update", "api_canary"),
+            ("git-commit", "commit"),
+            ("git-push", ""),
+            ("argocd-update", ""),
+        ]
+        .iter()
+        .map(|(uses, name)| ((*uses).to_string(), (*name).to_string()))
+        .collect();
+        assert_eq!(
+            steps, expected_steps,
+            "{environment}'s promote-cloud-run task no longer runs exactly the steps this \
+             test reviewed. A new step may write an environment's files; read it, then list it"
+        );
+        for step in list_at(&promote.value, &["spec", "steps"]) {
+            if text_at(step, &["uses"]).as_deref() != Some("yaml-update") {
+                continue;
+            }
+            assert_eq!(
+                text_at(step, &["config", "path"]).as_deref(),
+                Some("./repo/infrastructure/gitops/envs/${{ ctx.stage }}/api.yaml"),
+                "{environment}'s promote-cloud-run task has a yaml-update step `{}` writing a \
+                 file other than the API's manifest; only the kustomize-set-image step writes \
+                 which image an environment runs",
+                text_at(step, &["as"]).unwrap_or_default()
+            );
+            for update in list_at(step, &["config", "updates"]) {
+                let key = text_at(update, &["key"]).unwrap_or_default();
+                assert!(
+                    key.starts_with("spec.template.revision") || key.starts_with("spec.traffic."),
+                    "{environment}'s promote-cloud-run step `{}` writes `{key}`; the canary \
+                     steps write the API's revision name and traffic split and nothing else",
+                    text_at(step, &["as"]).unwrap_or_default()
+                );
+            }
+        }
+
+        let images = list_at(setters[0], &["config", "images"]);
+        let named: Vec<String> = images
+            .iter()
+            .filter_map(|image| text_at(image, &["image"]))
+            .collect();
+        assert_eq!(
+            named, PROMOTED_BINARIES,
+            "{environment}'s promote-cloud-run task sets {named:?}; the freight is exactly \
+             {PROMOTED_BINARIES:?}"
+        );
+        for (image, binary) in images.iter().zip(PROMOTED_BINARIES) {
+            assert_eq!(
+                text_at(image, &["digest"]),
+                Some(freight_digest_expression(binary)),
+                "{environment}'s promote-cloud-run task does not write `{binary}` at the \
+                 digest of the freight's own image; whatever it writes instead is not the \
+                 digest that was built once"
+            );
+            assert_eq!(
+                text_at(image, &["newName"]),
+                Some(format!("${{{{ vars.registry }}}}/{binary}")),
+                "{environment}'s promote-cloud-run task names `{binary}` somewhere other than \
+                 the stage's `registry`"
+            );
+            for moving in ["tag", "newTag"] {
+                assert!(
+                    at(image, &[moving]).is_none(),
+                    "{environment}'s promote-cloud-run task sets `{moving}` on `{binary}`; a \
+                     tag is resolved again at every stage, and a second build moves it"
+                );
+            }
+        }
+
+        // Which images can become freight at all. The Warehouse admits a
+        // tag that is a full commit sha and nothing else; the existing
+        // subscription test asks only that the sha pattern is among the
+        // patterns, so `.*` added beside it passed. Any other tag is an image
+        // deploy.yml did not build at a commit, and it would be promoted as
+        // if it were.
+        let warehouses = of_kind(&rendered, "Warehouse");
+        assert_eq!(warehouses.len(), 1, "{environment}: one Warehouse");
+        let subscriptions = list_at(&warehouses[0].value, &["spec", "subscriptions"]);
+        assert_eq!(
+            subscriptions.len(),
+            PROMOTED_BINARIES.len(),
+            "{environment}'s Warehouse subscribes to {} images",
+            subscriptions.len()
+        );
+        for subscription in subscriptions {
+            let patterns: Vec<String> = list_at(subscription, &["image", "allowTagsRegexes"])
+                .iter()
+                .filter_map(|pattern| pattern.as_str().map(str::to_string))
+                .collect();
+            assert_eq!(
+                patterns,
+                vec!["^[0-9a-f]{40}$".to_string()],
+                "{environment}'s Warehouse admits tags {patterns:?} for {:?}; only a full \
+                 commit sha names an image the pipeline built once",
+                text_at(subscription, &["image", "repoURL"])
+            );
+        }
+
+        // What a gate records.
+        let gate = task("record-gate");
+        // Its commit lands on the default branch, where ci runs on every
+        // push and deploy.yml then builds at that commit. Without `[skip ci]`
+        // each pass through a gate built new images and so a new freight.
+        let gate_commits: Vec<String> = list_at(&gate.value, &["spec", "steps"])
+            .iter()
+            .filter(|step| text_at(step, &["uses"]).as_deref() == Some("git-commit"))
+            .filter_map(|step| text_at(step, &["config", "message"]))
+            .collect();
+        assert_eq!(
+            gate_commits.len(),
+            1,
+            "{environment}'s record-gate task has {} git-commit step(s) with a message",
+            gate_commits.len()
+        );
+        let gate_subject = gate_commits[0].lines().next().unwrap_or_default();
+        assert!(
+            gate_subject.contains("[skip ci]"),
+            "{environment}'s gate commit subject is `{gate_subject}`; without `[skip ci]` the \
+             push runs ci, deploy.yml builds every image again at the gate's commit, and the \
+             freight a person just passed is no longer the one that was built once"
+        );
+        let updates: Vec<&Value> = list_at(&gate.value, &["spec", "steps"])
+            .into_iter()
+            .filter(|step| text_at(step, &["uses"]).as_deref() == Some("yaml-update"))
+            .flat_map(|step| list_at(step, &["config", "updates"]))
+            .collect();
+        for binary in PROMOTED_BINARIES {
+            let key = format!("images.{binary}");
+            let recorded: Vec<String> = updates
+                .iter()
+                .filter(|update| text_at(update, &["key"]).as_deref() == Some(key.as_str()))
+                .filter_map(|update| text_at(update, &["value"]))
+                .collect();
+            assert_eq!(
+                recorded,
+                vec![freight_digest_expression(binary)],
+                "{environment}'s record-gate task records `{key}` as {recorded:?}; a gate \
+                 that records anything but the freight's digest for that image certifies \
+                 bytes the next stage will not run"
+            );
+        }
+
+        // And each stage hands its task the values it declares, so the
+        // registry the other test read is the one the expressions above see.
+        let stages = stages_by_name(&rendered);
+        let mut handed = 0usize;
+        for link in CHAIN {
+            if link == "prod" {
+                continue;
+            }
+            let stage = &stages[link];
+            let (task_name, passed): (&str, &[&str]) = if GATES.contains(&link) {
+                ("record-gate", &["warehouseRegistry"])
+            } else {
+                ("promote-cloud-run", &["registry", "warehouseRegistry"])
+            };
+            let steps = list_at(
+                &stage.value,
+                &["spec", "promotionTemplate", "spec", "steps"],
+            );
+            // A Stage runs task calls and nothing else, and exactly the
+            // ones listed. A step of its own after the task, a
+            // `kustomize-set-image` with `newTag: latest`, say, would write
+            // the environment after the task wrote the freight's digest.
+            let called: Vec<String> = steps
+                .iter()
+                .map(|step| {
+                    text_at(step, &["task", "name"])
+                        .unwrap_or_else(|| format!("uses: {:?}", text_at(step, &["uses"])))
+                })
+                .collect();
+            let expected_calls: &[&str] = match link {
+                "replay" => &["record-gate"],
+                "paper" => &[
+                    "verify-paper-ceiling",
+                    "verify-release-standing",
+                    "verify-release-standing",
+                    "record-gate",
+                ],
+                _ => &["promote-cloud-run"],
+            };
+            assert_eq!(
+                called,
+                expected_calls,
+                "{} runs {called:?}; a stage runs only the tasks this test reviewed, so that \
+                 nothing writes an environment after the task that writes the freight's digest",
+                stage.describe()
+            );
+            let calls: Vec<&&Value> = steps
+                .iter()
+                .filter(|step| text_at(step, &["task", "name"]).as_deref() == Some(task_name))
+                .collect();
+            assert_eq!(
+                calls.len(),
+                1,
+                "{} runs `{task_name}` {} times",
+                stage.describe(),
+                calls.len()
+            );
+            for name in passed {
+                let value = list_at(calls[0], &["vars"])
+                    .into_iter()
+                    .find(|var| text_at(var, &["name"]).as_deref() == Some(*name))
+                    .and_then(|var| text_at(var, &["value"]));
+                assert_eq!(
+                    value,
+                    Some(format!("${{{{ vars.{name} }}}}")),
+                    "{} hands `{task_name}` {value:?} as `{name}`, not the stage's own \
+                     `{name}`; the task would then read or write a registry nothing checks",
+                    stage.describe()
+                );
+                handed += 1;
+            }
+        }
+        // Three stages hand two values and two gates hand one.
+        assert_eq!(handed, 8, "{environment}: not every link was read");
+    }
+}
+
 #[test]
 fn the_replay_and_paper_gates_are_promoted_by_a_person_and_record_what_passed() {
     // The two gates are only gates if nothing walks freight through them on

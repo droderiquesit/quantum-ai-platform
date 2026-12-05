@@ -923,3 +923,150 @@ fn the_calibration_objective_reads_measured_once_a_horizon_has_enough_resolution
         "the calibration objective reads unmeasured after cycles that judged a horizon"
     );
 }
+
+/// R12-WORLD-3082: each lattice row has its own registered population and,
+/// once reality has answered one of its forecasts, its own Brier series.
+///
+/// The rows were tested one at a time and only the day-ahead row's series was
+/// ever read in a cycle, so a gauge written under one fixed label, or a
+/// population missing a row, left the suite green. This drives the cycle
+/// until every central row has resolved: a five-minute forecast against an
+/// intraday close, a day-ahead one against the next close, and the
+/// thirty-day and one-year rows against daily closes that far on.
+///
+/// The microsecond row is asserted to have a population and **no** central
+/// series, and that is the half of the requirement still open: its
+/// calibration series is the centre's score of forecasts a node issues
+/// (owner decisions 2026-11-29, R12-WORLD-3082), and no central scorer of a
+/// reflex forecast exists yet (R12-WORLD-3084).
+///
+/// Mutations: write the gauge under one fixed `horizon` label; skip a row in
+/// `Population::standard`.
+#[test]
+fn every_row_has_a_registered_population_and_each_central_row_emits_its_own_brier_series() {
+    use qip_kernel::lattice_stage::LATTICE_BRIER;
+    use qip_observability::metrics::labels;
+    use qip_world_model::lattice::Lane;
+
+    let mut platform = platform();
+    // Every row has registered models: the two generic members, and the
+    // specialist where the row is served by one.
+    for horizon in LatticeHorizon::ALL {
+        let ids: BTreeSet<&str> = platform
+            .lattice()
+            .population()
+            .models(horizon)
+            .map(|model| model.id.as_str())
+            .collect();
+        assert!(
+            ids.len() >= 2,
+            "{} has {} registered model(s): {ids:?}",
+            horizon.as_str(),
+            ids.len()
+        );
+        assert!(
+            ids.iter()
+                .all(|id| id.starts_with(&format!("{}/", horizon.as_str()))),
+            "a model registered at {} is named for another row: {ids:?}",
+            horizon.as_str()
+        );
+    }
+
+    let rows_with_a_series = |platform: &Platform| -> BTreeSet<LatticeHorizon> {
+        let snapshot = platform.telemetry().metrics.snapshot();
+        LatticeHorizon::ALL
+            .into_iter()
+            .filter(|horizon| {
+                snapshot
+                    .gauge(LATTICE_BRIER, &labels([("horizon", horizon.as_str())]))
+                    .is_some_and(|brier| (0.0..=1.0).contains(&brier))
+            })
+            .collect()
+    };
+
+    platform.observe(calm_history());
+    platform.run_cycle(start());
+    assert_eq!(
+        rows_with_a_series(&platform),
+        BTreeSet::new(),
+        "premise: nothing is resolved after one cycle, so no row has a series"
+    );
+
+    // An intraday close six minutes on answers the five-minute row and no
+    // other.
+    let six = start().saturating_add(Duration::from_mins(6));
+    platform.observe(
+        SYMBOLS
+            .iter()
+            .map(|symbol| {
+                let mut record = bar(symbol, six, 100.05);
+                if let SensedRecord::Bar(intraday) = &mut record {
+                    intraday.interval = Interval::Minute;
+                    intraday.open_time = six.saturating_sub(Duration::from_mins(1));
+                }
+                record
+            })
+            .collect(),
+    );
+    platform.run_cycle(six);
+    assert_eq!(
+        rows_with_a_series(&platform),
+        BTreeSet::from([LatticeHorizon::SecondsMinutes])
+    );
+
+    // Daily closes: the day-ahead row answers on the first, the thirty-day
+    // row a month on, the one-year row a year on. Each row's series appears
+    // when that row resolves and not before.
+    let mut seen = vec![rows_with_a_series(&platform)];
+    let central: BTreeSet<LatticeHorizon> = LatticeHorizon::ALL
+        .into_iter()
+        .filter(|horizon| horizon.lane() == Lane::Central)
+        .collect();
+    assert_eq!(central.len(), 4, "premise: four central rows");
+    let mut days = 0_i64;
+    while rows_with_a_series(&platform) != central {
+        days += 1;
+        assert!(
+            days <= 400,
+            "after {days} daily cycles only {:?} have a Brier series",
+            rows_with_a_series(&platform)
+        );
+        let close = if days % 2 == 0 { 100.2 } else { 99.8 };
+        platform.observe(SYMBOLS.iter().map(|s| bar(s, day(days), close)).collect());
+        platform.run_cycle(day(days));
+        let now = rows_with_a_series(&platform);
+        if seen.last() != Some(&now) {
+            seen.push(now);
+        }
+    }
+    assert_eq!(
+        seen,
+        vec![
+            BTreeSet::from([LatticeHorizon::SecondsMinutes]),
+            BTreeSet::from([LatticeHorizon::SecondsMinutes, LatticeHorizon::HoursDays]),
+            BTreeSet::from([
+                LatticeHorizon::SecondsMinutes,
+                LatticeHorizon::HoursDays,
+                LatticeHorizon::WeeksMonths,
+            ]),
+            central.clone(),
+        ],
+        "each row's series appears when that row resolves"
+    );
+    assert!(
+        days >= 365,
+        "premise: the one-year row waited a year, not {days} days"
+    );
+
+    // The microsecond row: registered, and no central series. The reflex lane
+    // alone issues it (ADR 0151 decision 11).
+    assert!(!central.contains(&LatticeHorizon::MicrosecondsMs));
+    assert!(
+        platform
+            .lattice()
+            .calibrator()
+            .scorecard(LatticeHorizon::MicrosecondsMs)
+            .is_none(),
+        "the centre scored a microsecond forecast it must never issue"
+    );
+}

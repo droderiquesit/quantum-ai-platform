@@ -1550,8 +1550,12 @@ fn a_canary_in_a_narrative_body_is_found_in_no_record_the_adapter_emits() {
 /// licence they were read under, how long they could be relied on, which
 /// code parsed them or how to read them again.
 ///
-/// Mutation: drop the `.with_v2(v2)` call in `NarrativeAdapter::manifest_for`
-/// (return the v1 manifest) — the schema-version assertion fails.
+/// Mutation, as first written: drop the `.with_v2(v2)` call in
+/// `NarrativeAdapter::manifest_for` (return the v1 manifest) — the
+/// schema-version assertion fails. Since 2026-12-04 that mutation cannot be
+/// written: `SourceManifest::of` takes the six fields and builds no
+/// version-1 record, so the guarantee is the constructor's and this test
+/// holds the values the adapter passes it.
 #[test]
 fn a_narrative_manifest_round_trips_all_nine_fields() {
     let (server, mut adapter) = adapter_serving(FULL_PAYLOAD);

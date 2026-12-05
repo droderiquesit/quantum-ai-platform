@@ -205,4 +205,61 @@ run "every_googleapis_zone_resolves_to_the_restricted_vip" {
     condition     = google_compute_subnetwork.console_egress[0].private_ip_google_access == true
     error_message = "the console egress subnet must have Private Google Access"
   }
+
+  # The records above are right and answer nobody unless the zone holding
+  # them is the googleapis.com zone, is private, and is bound to a network.
+  # None of that was asserted for the Data and Engineering zones: deleting
+  # the Data zone's private_visibility_config left every run green, and a
+  # private zone bound to no network applies cleanly and resolves nothing
+  # (found by the wave 1204 readers). Which network each zone is bound to is
+  # an id unknown at plan, so that half is held on the configuration, in
+  # `terraform_plan::each_googleapis_zone_is_bound_to_its_own_network`.
+  assert {
+    condition = alltrue([
+      for zone in [
+        google_dns_managed_zone.googleapis,
+        google_dns_managed_zone.data_googleapis,
+        google_dns_managed_zone.engineering_googleapis,
+      ] : zone.dns_name == "googleapis.com." && zone.visibility == "private"
+    ])
+    error_message = "every googleapis zone must be the private zone for googleapis.com."
+  }
+
+  assert {
+    condition = (
+      length(google_dns_managed_zone.data_googleapis.private_visibility_config) == 1
+      && length(flatten([for config in google_dns_managed_zone.data_googleapis.private_visibility_config : [for network in config.networks : network]])) == 1
+      && length(google_dns_managed_zone.engineering_googleapis.private_visibility_config) == 1
+      && length(flatten([for config in google_dns_managed_zone.engineering_googleapis.private_visibility_config : [for network in config.networks : network]])) == 1
+    )
+    error_message = "the Data and Engineering googleapis zones must each be bound to exactly one network; a private zone bound to none resolves nothing"
+  }
+
+  # Each record sits in its own zone. A Data record filed in the Engineering
+  # zone leaves the Data VPC with a zone and no answer in it.
+  assert {
+    condition = (
+      google_dns_record_set.restricted_vip.managed_zone == google_dns_managed_zone.googleapis.name
+      && google_dns_record_set.googleapis_wildcard.managed_zone == google_dns_managed_zone.googleapis.name
+      && google_dns_record_set.data_restricted_vip.managed_zone == google_dns_managed_zone.data_googleapis.name
+      && google_dns_record_set.data_googleapis_wildcard.managed_zone == google_dns_managed_zone.data_googleapis.name
+      && google_dns_record_set.engineering_restricted_vip.managed_zone == google_dns_managed_zone.engineering_googleapis.name
+      && google_dns_record_set.engineering_googleapis_wildcard.managed_zone == google_dns_managed_zone.engineering_googleapis.name
+      && length(distinct([google_dns_managed_zone.googleapis.name, google_dns_managed_zone.data_googleapis.name, google_dns_managed_zone.engineering_googleapis.name])) == 3
+    )
+    error_message = "each googleapis record must sit in its own network's zone, and the three zones must be three"
+  }
+
+  # The console's one Google-API egress rule admits the restricted VIP and
+  # nothing beside it. Only the rule's existence was asserted, so a second
+  # range, 0.0.0.0/0 included, passed.
+  assert {
+    condition = (
+      tolist(google_compute_firewall.console_egress_google_apis[0].destination_ranges) == tolist(["199.36.153.4/30"])
+      && google_compute_firewall.console_egress_google_apis[0].direction == "EGRESS"
+      && length(google_compute_firewall.console_egress_google_apis[0].allow) == 1
+      && alltrue([for rule in google_compute_firewall.console_egress_google_apis[0].allow : rule.protocol == "tcp" && tolist(rule.ports) == tolist(["443"])])
+    )
+    error_message = "the console's Google-API egress rule must admit exactly 199.36.153.4/30 on TCP 443"
+  }
 }

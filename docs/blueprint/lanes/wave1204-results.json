@@ -1,0 +1,266 @@
+{
+ "record": "Wave 1204 results by round (owner decision 30). A row closes only when two independent readers fail to refute it.",
+ "rounds": [
+  {
+   "round": 1,
+   "finished": "2026-12-05",
+   "lanes": [
+    {
+     "lane": "A09",
+     "head": "09ba5d3"
+    },
+    {
+     "lane": "A13",
+     "head": "b59c110"
+    },
+    {
+     "lane": "A14",
+     "head": "864df0a"
+    },
+    {
+     "lane": "A07",
+     "head": "c2dae7e"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-API-8113",
+     "lane": "A13",
+     "first_claim": "DEPLOY-READY",
+     "first_read": "REFUTED",
+     "final_claim": "STILL-PARTIAL",
+     "class_after": "OWNER"
+    },
+    {
+     "id": "R12-ASSET-4067",
+     "lane": "A09",
+     "first_claim": "COMPLETE",
+     "first_read": "REFUTED",
+     "final_claim": "STILL-PARTIAL",
+     "class_after": "OWNER"
+    },
+    {
+     "id": "R12-CAPITAL-1100",
+     "lane": "A14",
+     "first_claim": "DEPLOY-READY",
+     "first_read": "REFUTED",
+     "final_claim": "STILL-PARTIAL",
+     "class_after": "OWNER"
+    },
+    {
+     "id": "R12-CAPITAL-4087",
+     "lane": "A09",
+     "first_claim": "STILL-PARTIAL",
+     "first_read": "not read",
+     "final_claim": "STILL-PARTIAL",
+     "class_after": "OWNER"
+    },
+    {
+     "id": "R12-CICD-9108",
+     "lane": "A13",
+     "first_claim": "STILL-PARTIAL",
+     "first_read": "not read",
+     "final_claim": "STILL-PARTIAL",
+     "class_after": "OWNER"
+    },
+    {
+     "id": "R12-CICD-9112",
+     "lane": "A13",
+     "first_claim": "DEPLOY-READY",
+     "first_read": "REFUTED",
+     "final_claim": "STILL-PARTIAL",
+     "class_after": "OWNER"
+    },
+    {
+     "id": "R12-CONTRACT-7063",
+     "lane": "A14",
+     "first_claim": "STILL-PARTIAL",
+     "first_read": "not read",
+     "final_claim": "STILL-PARTIAL",
+     "class_after": "OWNER"
+    },
+    {
+     "id": "R12-DATA-10206",
+     "lane": "A13",
+     "first_claim": "STILL-PARTIAL",
+     "first_read": "not read",
+     "final_claim": "STILL-PARTIAL",
+     "class_after": "OWNER"
+    },
+    {
+     "id": "R12-DATA-2015",
+     "lane": "A14",
+     "first_claim": "STILL-PARTIAL",
+     "first_read": "not read",
+     "final_claim": "STILL-PARTIAL",
+     "class_after": "OWNER"
+    },
+    {
+     "id": "R12-DATA-2019",
+     "lane": "A14",
+     "first_claim": "STILL-PARTIAL",
+     "first_read": "not read",
+     "final_claim": "STILL-PARTIAL",
+     "class_after": "OWNER"
+    },
+    {
+     "id": "R12-DATA-8013",
+     "lane": "A14",
+     "first_claim": "COMPLETE",
+     "first_read": "REFUTED",
+     "final_claim": "STILL-PARTIAL",
+     "class_after": "BUILD"
+    },
+    {
+     "id": "R12-FINOPS-9189",
+     "lane": "A13",
+     "first_claim": "STILL-PARTIAL",
+     "first_read": "not read",
+     "final_claim": "STILL-PARTIAL",
+     "class_after": "OWNER"
+    },
+    {
+     "id": "R12-GCP-10060",
+     "lane": "A13",
+     "first_claim": "STILL-PARTIAL",
+     "first_read": "not read",
+     "final_claim": "STILL-PARTIAL",
+     "class_after": "OWNER"
+    },
+    {
+     "id": "R12-GCP-8060",
+     "lane": "A13",
+     "first_claim": "DEPLOY-READY",
+     "first_read": "REFUTED",
+     "final_claim": "STILL-PARTIAL",
+     "class_after": "OWNER"
+    },
+    {
+     "id": "R12-GCP-8106",
+     "lane": "A09",
+     "first_claim": "STILL-PARTIAL",
+     "first_read": "not read",
+     "final_claim": "STILL-PARTIAL",
+     "class_after": "OWNER"
+    },
+    {
+     "id": "R12-MODEL-4024",
+     "lane": "A09",
+     "first_claim": "STILL-PARTIAL",
+     "first_read": "not read",
+     "final_claim": "STILL-PARTIAL",
+     "class_after": "BUILD"
+    },
+    {
+     "id": "R12-OBS-1172",
+     "lane": "A09",
+     "first_claim": "COMPLETE",
+     "first_read": "REFUTED",
+     "final_claim": "STILL-PARTIAL",
+     "class_after": "OWNER"
+    },
+    {
+     "id": "R12-OBS-7127",
+     "lane": "A14",
+     "first_claim": "COMPLETE",
+     "first_read": "REFUTED",
+     "final_claim": "STILL-PARTIAL",
+     "class_after": "OWNER"
+    },
+    {
+     "id": "R12-RES-9173",
+     "lane": "A14",
+     "first_claim": "STILL-PARTIAL",
+     "first_read": "not read",
+     "final_claim": "STILL-PARTIAL",
+     "class_after": "BUILD"
+    },
+    {
+     "id": "R12-RISK-1043",
+     "lane": "A09",
+     "first_claim": "COMPLETE",
+     "first_read": "REFUTED",
+     "final_claim": "STILL-PARTIAL",
+     "class_after": "BUILD",
+     "second_read": "callers UPHELD, tests REFUTED"
+    },
+    {
+     "id": "R12-SEC-10053",
+     "lane": "A13",
+     "first_claim": "STILL-PARTIAL",
+     "first_read": "not read",
+     "final_claim": "STILL-PARTIAL",
+     "class_after": "OWNER"
+    },
+    {
+     "id": "R12-WORLD-3082",
+     "lane": "A14",
+     "first_claim": "STILL-PARTIAL",
+     "first_read": "not read",
+     "final_claim": "STILL-PARTIAL",
+     "class_after": "BUILD"
+    },
+    {
+     "id": "R12-DATA-9187",
+     "lane": "A07",
+     "first_claim": "STILL-PARTIAL",
+     "first_read": "not read",
+     "final_claim": "STILL-PARTIAL",
+     "class_after": "OWNER"
+    },
+    {
+     "id": "R12-EXPAND-6038",
+     "lane": "A07",
+     "first_claim": "STILL-PARTIAL",
+     "first_read": "not read",
+     "final_claim": "STILL-PARTIAL",
+     "class_after": "BUILD"
+    },
+    {
+     "id": "R12-MODEL-9009",
+     "lane": "A07",
+     "first_claim": "STILL-PARTIAL",
+     "first_read": "not read",
+     "final_claim": "STILL-PARTIAL",
+     "class_after": "OWNER"
+    },
+    {
+     "id": "R12-OBS-9159",
+     "lane": "A07",
+     "first_claim": "STILL-PARTIAL",
+     "first_read": "not read",
+     "final_claim": "STILL-PARTIAL",
+     "class_after": "OWNER"
+    },
+    {
+     "id": "R12-QUANT-4058",
+     "lane": "A07",
+     "first_claim": "STILL-PARTIAL",
+     "first_read": "not read",
+     "final_claim": "STILL-PARTIAL",
+     "class_after": "NOT-CLOSABLE"
+    },
+    {
+     "id": "R12-RES-7099",
+     "lane": "A07",
+     "first_claim": "STILL-PARTIAL",
+     "first_read": "not read",
+     "final_claim": "STILL-PARTIAL",
+     "class_after": "BUILD"
+    }
+   ],
+   "counts": {
+    "rows": 28,
+    "first_claims": 9,
+    "first_claims_refuted": 9,
+    "second_reads": 1,
+    "second_reads_refuted": 1,
+    "closed": 0,
+    "final_still_partial": 28,
+    "reclassified_owner": 20,
+    "still_build": 7,
+    "reclassified_not_closable": 1
+   }
+  }
+ ]
+}

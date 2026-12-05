@@ -3,10 +3,10 @@
  "date": "2026-11-30",
  "open_rows": 922,
  "counts": {
-  "BUILD": 395,
+  "BUILD": 374,
   "EXTERNAL": 125,
-  "NOT-CLOSABLE": 122,
-  "OWNER": 280
+  "NOT-CLOSABLE": 123,
+  "OWNER": 300
  },
  "deploy_ready_claims_refuted": 20,
  "method": "One classifier per batch of twenty rows read the register row, its assessment and the tree. Every DEPLOY-READY claim went to an independent skeptic who tried to show a clause needed code or a decision rather than the deployment; a refuted claim took the skeptic's class. Three rows the batches missed were classified by the orchestrator from the register and wave1129-decisions.json.",
@@ -274,13 +274,15 @@
   },
   {
    "id": "R12-API-8113",
-   "class": "BUILD",
-   "reason": "ADR 0112 Amendment 1 (owner, 2026-10-11) rules that IAM invocation replaces the internal LB. The row is met when a plan shows every catalogue service at INGRESS_TRAFFIC_INTERNAL_ONLY with roles/run.invoker held only by named service accounts, the invoker manifests are applied, and calls with no token or an ungranted token are refused. The tests that hold the plan half exist, but none records a mutation: no doc comment, no commit message (history is squashed into merge c2ceda0) and no lane file. Decision 29 makes an unverified test BUILD.",
-   "work": "Mutation-verify console_route.rs::the_console_reaches_the_api_as_a_named_invoker_and_nothing_else_may, admin_surfaces.rs::every_cloud_run_service_in_every_environment_is_internal_or_behind_iap and no_manifest_or_terraform_grant_admits_an_anonymous_or_every_account_caller, and record each mutation. Then the row can be re-graded DEPLOY-READY on the base-services tranche (invokers applied, plus a no-token call and an ungranted-token call each refused).",
+   "class": "OWNER",
+   "reason": "Second pass, after the readers refuted DEPLOY-READY. Their two test findings are fixed: the invoker-switch reader now finds a switch that is not the first key on its line, and a Cloud Run service declared in Terraform is refused. Their caller finding stands and cannot be fixed in code by this lane: the row's last clause is a call with no identity and a call from an ungranted identity each refused by the running service, and nothing the base tranche deploys can make those calls from inside a VPC of the project. From outside, internal-only ingress answers before IAM is asked, so an outside call proves nothing about the invoker check. Decision 29 condition 4 needs a check that can run; there is none yet, so the row is not DEPLOY-READY.",
+   "work": "A caller inside a VPC of algorik-qip-dev, to make two requests to the qip-dev-api URL and see 403 for each: one with no Authorization header, one with an identity credential of a service account that holds no grant on the service. The base tranche creates Cloud Run services and the control-plane cluster only. The execution node, a later tranche, sits on the Reflex network with egress to 199.36.153.4/30 alone, so it cannot make the calls either. Related and unverified, noted by the readers and not checked by this lane: the portal's egress is PRIVATE_RANGES_ONLY and the network module says it does not hold the VPC's resolution of run.app, so whether any in-project caller reaches an internal-only run.app URL through the VPC as configured is itself unproven until the deployment.",
    "size": "S",
    "code": "infrastructure/gitops/envs/dev/api.yaml, fastbrain.yaml, deepbrain.yaml (ingress INGRESS_TRAFFIC_INTERNAL_ONLY); infrastructure/gitops/envs/dev/invokers.yaml",
    "tests": "backend/crates/tests/qip-acceptance/tests/console_route.rs::the_console_reaches_the_api_as_a_named_invoker_and_nothing_else_may; console_route.rs::every_cloud_run_service_that_dials_another_is_a_named_invoker_and_mints_a_token_for_that_audience; admin_surfaces.rs::every_cloud_run_service_in_every_environment_is_internal_or_behind_iap; admin_surfaces.rs::no_manifest_or_terraform_grant_admits_an_anonymous_or_every_account_caller",
-   "mutation_evidence": "none recorded"
+   "mutation_evidence": "none recorded",
+   "waits_on": "A choice, for the orchestrator or the owner. Option 1 (recommended): after brief step 7 the owner runs a one-off Cloud Run job on the qip-dev-service network, as a service account with no grant on the API, that makes the two calls and prints the two status codes, and deletes it; it is billed by the second and adds nothing standing. It needs the exact command written and tried, because it depends on how run.app resolves from that network. Option 2: a committed post-sync job in infrastructure/gitops/envs/dev that does the same on every sync; that is a new identity, a new manifest kind for the gitops suite and a new zone path, which is a row of its own. Either way the row then waits on the dev deployment.",
+   "reclassified": "2026-12-05, wave 1204 lane A13 (b59c110), after a build pass and two readers"
   },
   {
    "id": "R12-API-9057",
@@ -458,14 +460,16 @@
   },
   {
    "id": "R12-ASSET-4067",
-   "class": "BUILD",
-   "reason": "The code is wired. qip-api routes.rs portfolio_holdings serves Platform::position_holdings, and sizing_confidence refuses a stale mark, with mutations in r63-r65-build.json. Readers refuted on the tests: holdings.rs:258 asserts expected_exit_days only with is_number(), confidence is a trivial '1' with no premise, every fixture holds one position, and the Err/stated:false arm is untested. The stale-refusal arm is a decision-23 fault guard: on committed config there are no private marks, which is the true reading, and valuation_seam.rs drives the fault.",
-   "work": "Strengthen holdings.rs and position_record.rs so they assert the served expected_exit_days value and a non-trivial confidence, given a premise. Cover two or more positions, the stated:false Err arm, the exit_days_with_forecast branch and the held-with-no-horizon refusal, then mutation-verify each.",
+   "class": "OWNER",
+   "reason": "Last pass after the readers' refutation. The tests are fixed: both surviving mutations now fail, the served hypothesis and confidence are asserted against sources independent of the code under test, and the review-date boundary is asserted on both sides. The claim is withdrawn on the callers' finding, which is right: no production path can put a private asset into the universe, so valuation confidence below one, the stale-mark refusal and the lockup forecast have an input that is empty on every configuration by construction, which decision 23 excludes.",
+   "work": "Not fixed, each for a stated reason. (1) The callers' finding: qip-financial catalogue.rs RawRecord is deny_unknown_fields with no extension field, both roots assemble through catalogue::load, and the only Extension::PrivateAsset constructions are test fixtures. In every shipped process the served valuation_confidence is therefore the counterfactual sizing multiplier (one by default). I called this a committed-configuration reading in the first pass; it is structural, and the reader is right. Closing it means extending the catalogue format to carry a private asset's details (vintage, commitment, residual, lockup, the administrator's report date), a change to a committed contract in qip-financial outside this lane's crate that needs a decision record first. It was not attempted in a last pass. (2) Two stated positions in one book is still not shown: REASON approves at most one opportunity per pass and the same subject wins every pass over these tapes, so the two-position book remains one cycle-sized fund and one desk-bought name. (3) The record's earlier '0.4' is now asserted, from the mark's own confidence_at and as a literal. (4) The review-date boundary is asserted at the review instant (stated) and one nanosecond past it (refused); no mutation was run on the comparison operator itself.",
    "size": "S",
    "code": "backend/crates/runtime/qip-kernel/src/platform.rs Platform::position_holding, position_holdings, sizing_confidence, resume_position_horizons; backend/crates/apps/qip-api/src/routes.rs portfolio_holdings",
    "caller": "qip-api GET /portfolio/holdings; cycle DECIDE construct_from -> sizing_confidence; LEARN per held object",
    "tests": "qip-api tests/holdings.rs a_held_position_is_served_with_its_confidence_horizon_and_expected_liquidity; qip-kernel tests/valuation_seam.rs a_cycle_whose_thesis_rests_on_a_mark_past_its_review_date_sizes_nothing_and_says_when_it_fell_due; tests/position_record.rs",
-   "mutation_evidence": "docs/blueprint/lanes/r63-r65-build.json (is_stale disabled; take(0) on holdings)"
+   "mutation_evidence": "docs/blueprint/lanes/r63-r65-build.json (is_stale disabled; take(0) on holdings)",
+   "waits_on": "Either code with a decision record: a catalogue format (or an ingestion path) by which a private or illiquid asset with a mark, a review date and a lockup reaches the Platform universe, with a test that loads one through catalogue::load. Or the owner: a ruling that a listed-only universe's valuation confidence is one and that the counterfactual sizing multiplier is the figure the requirement means.",
+   "reclassified": "2026-12-05, wave 1204 lane A09 (09ba5d3), after a build pass and two readers"
   },
   {
    "id": "R12-ASSET-4069",
@@ -551,15 +555,17 @@
   },
   {
    "id": "R12-CAPITAL-1100",
-   "class": "BUILD",
-   "reason": "wave1128-already-met-evidence.md R12-CAPITAL-1100 shows every clause met in code under the 2026-10-31 ADR 0127 reading. The two halves share qip_contracts::settlement::SettlementConvention. The centre is reached via Platform::new; the cell via qip-edge-node main.rs under QIP_VENUE_FEED=simulated. Readers refuted only on the undeployed node. But three of the four qip-contracts contract tests have no recorded mutation in the evidence file, doc comments or commit messages.",
-   "work": "Mutation-verify qip-contracts tests/settlement.rs every_spelling_the_convention_writes_parses_back_to_itself, a_convention_nobody_defined_is_refused_rather_than_defaulted and the_wire_form_is_snake_case_so_the_centre_and_a_cell_read_the_same_value, and record each mutation.",
+   "class": "OWNER",
+   "reason": "Changed from DEPLOY-READY after the readers' pass. The clause 'a crate owns the Settlement Brain' is unmet by code, not by a deployment: it is two modules in two crates with the shared type in a third, and the 2026-10-31 ruling keeps that without saying the clause is met. The contract tests now pin every wire form and every accepted spelling.",
+   "work": "Not fixed, each from the readers' file. (1) One crate owning the Settlement Brain, or an owner ruling that ADR 0127's two-module boundary meets 'a crate owns'. (2) The node holds no convention on the deployment's configuration: QIP_VENUE_SETTLEMENT is set nowhere under infrastructure/, so the node installs SettlementTerms::instant(). (3) Cell::admit_settlement journals only refusals and Cell::install_settlement journals nothing, so there is no record or series of an admission to read; the post-deploy check this lane first wrote could not have passed and is withdrawn. (4) The node's venue is simulated-1 and the centre's SettlementBook names simulated-venue, and no deployed process exposes the book. (5) admit_settlement is reached only on the arbitrage path, which needs a desk installed by a mesh grant, and the node template writes no QIP_MESH_PEER. (6) brain_closure.rs's check that both halves use the one convention is a text match on 'enum SettlementConvention' and was not mutated by this lane. (7) The edge and capital-fabric behaviour tests were not recorded or mutated as this row's tests. Items 2 to 5 touch qip-edge, qip-edge-node and the execution-node template, which are other lanes' crates and a protected Terraform path; none was built here.",
    "size": "S",
    "code": "backend/crates/libs/qip-contracts/src/settlement.rs; qip-capital-fabric/src/settlement.rs; qip-edge/src/settlement.rs, cell.rs Cell::admit_settlement",
    "caller": "Platform::new (SettlementBook, REASON settlement member); qip-edge-node main.rs feed.attach_settling",
    "tests": "qip-contracts tests/settlement.rs (4); qip-acceptance brain_closure.rs both_settlement_halves_use_the_one_convention_qip_contracts_owns, the_settlement_brain_names_only_contracts_core_and_financial_and_reaches_no_alpha; qip-edge tests/settlement.rs; qip-kernel tests/symbolic_federation.rs a_friday_claims_settlement_lag_is_walked_in_settlement_days_across_the_weekend",
    "mutation_evidence": "docs/blueprint/lanes/wave1128-already-met-evidence.md mutation table #1,#3-#6 (fired)",
-   "deploy_step": "Execution node newyork-1, shadow mode (first tranche), once mutation is recorded"
+   "deploy_step": "Execution node newyork-1, shadow mode (first tranche), once mutation is recorded",
+   "waits_on": "the owner: a ruling on 'a crate owns' against ADR 0127, and ADR 0045 (still Proposed) for the node's region_allocation. Then the code in items 2 to 5, then a deployed execution node.",
+   "reclassified": "2026-12-05, wave 1204 lane A14 (864df0a), after a build pass and two readers"
   },
   {
    "id": "R12-CAPITAL-1161",
@@ -639,10 +645,12 @@
   },
   {
    "id": "R12-CAPITAL-4087",
-   "class": "BUILD",
-   "reason": "The waterfall derives the nine figures and refuses a mismatch (survival.rs tests). Its ledger feed is the R12-CAPITAL-4086 wiring. wave1101-older-rows-unverified-2026-11-01.json names the remaining closure as code: a qip-api test that all nine figures derive from one ledgerd reading in one cycle, with a mutation. Emergency reserve as a policy fraction of equity is decided (ADR 0159 D). Collateral is a true zero because no venue states margin (ADR 0153 d3).",
-   "work": "Once R12-CAPITAL-4086 lands, add a qip-api test: in one cycle all nine figures derive from a ledgerd reading, and a waterfall that disagrees is refused. Mutate it by making the waterfall ignore LedgerObligations.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "The closure the classification names is built and mutation-verified: one POST /cycle against a ledgerd reading states all nine figures, each asserted against the reading and the platform's own ledgers, with a no-ledger control. The row stays partial on one clause: on every committed configuration QIP_LEDGERD_URL is unset and qip-ledgerd is deployed nowhere, so collateral and the ledger's settlement accruals read zero in any process that runs.",
+   "work": "Three things. (1) Deployment: QIP_LEDGERD_URL is set by no environment (qip-acceptance manifest_wiring.rs lists it under NO_LEDGERD_IS_DEPLOYED), so a shipped root prints 'ledger obligations: NOT READ' and the collateral tier and the ledger's settlement accruals are zero because nothing was read. Collateral also has no producer on paper: no venue states a margin requirement (ADR 0153 d3). (2) Reserved cash is asserted against the reservation ledger and is a true zero in a route-driven cycle: a paper cycle releases a proposal's hold when its order fills, so no hold is active at the next construction. I found no route-reachable way to hold one across a construction. (3) The mismatch refusal (the waterfall and the ledger's deployable figure disagree) cannot be reached through the route under a correct implementation; it is shown through the route by mutation, and driven with hand-built figures by the existing qip-survival unit test. The test installs SurvivalPolicy::shipped() with Platform::set_survival_policy because main.rs's apply_survival_policy is private to the binary.",
+   "size": "S",
+   "waits_on": "Owner: the store decision for a deployed qip-ledgerd (decision 5 and the 2026-10-31 STAY_PARTIAL_DEPLOY ruling hold the Spanner instance), then QIP_LEDGERD_URL in the environment's tfvars, a protected path. This is why the claim is not DEPLOY-READY: decision 29 item 2 excludes a change that needs another owner decision.",
+   "reclassified": "2026-12-05, wave 1204 lane A09 (09ba5d3), after a build pass and two readers"
   },
   {
    "id": "R12-CAPITAL-4088",
@@ -1000,10 +1008,12 @@
   },
   {
    "id": "R12-CICD-9108",
-   "class": "BUILD",
-   "reason": "No step attaches an SBOM, a scan result or provenance to the pushed digest. CI only uploads a CycloneDX workflow artifact (ci.yml SBOM step). The 2026-10-31 ruling (STAY_PARTIAL_DEPLOY) orders the deploy.yml attach-and-read-back patch written with gcloud and Artifact Analysis, after one 'gcloud artifacts sbom load' against dev's registry confirms the format. The code is not written.",
-   "work": "Once the dev registry answers, run 'gcloud artifacts sbom load' once against a pushed digest. Then write the protected deploy.yml patch that attaches and reads back the SBOM, the Trivy result and a gcloud SLSA provenance statement, failing the deploy on a failed attach, with an acceptance test. Close on 'gcloud artifacts docker images describe --show-sbom-references'.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "Not built, on purpose. The owner's ruling of 2026-10-31 orders the attach step written only after one `gcloud artifacts sbom load` against a digest in dev's registry shows that the registry accepts this repository's CycloneDX file. This lane may not reach a cloud, billing is paused and no digest can be read, so the format is still unconfirmed. An unverified attach step in deploy.yml would fail every deployment, which is the reason the ruling gives for the order.",
+   "work": "Every clause. After the dev redeploy: (1) run `gcloud artifacts sbom load --source=<the ci sbom file> --uri=<registry>/qip-api@<digest>` once and record whether it is accepted; (2) if it is, write the protected deploy.yml patch that attaches and reads back the SBOM, the Trivy result and a provenance statement with gcloud and Artifact Analysis only, failing the deploy on a failed attach, with an acceptance test; (3) close on `gcloud artifacts docker images describe <image>@<digest> --show-sbom-references`. The classification's BUILD class is wrong for today: the first step is a deployment step, not code.",
+   "size": "S",
+   "waits_on": "The dev redeploy (owner dispatch, billing resumed), then a deploy.yml patch the owner applies. The ruling is in the row's gap text, dated 2026-10-31 (STAY_PARTIAL_DEPLOY).",
+   "reclassified": "2026-12-05, wave 1204 lane A13 (b59c110), after a build pass and two readers"
   },
   {
    "id": "R12-CICD-9111",
@@ -1014,10 +1024,12 @@
   },
   {
    "id": "R12-CICD-9112",
-   "class": "BUILD",
-   "reason": "Kargo stages dev, test, replay, paper, stage and prod draw from one warehouse (kargo/base/stages.yaml), and deploy.yml's promotion never builds. gitops.rs::every_link_promotes_the_digest_built_once_in_the_one_registry pins this, but its doc comment carries no mutation and no lane evidence file records one. The register marks tested=false. A real promotion with recorded freight digests is the deployment half.",
-   "work": "Mutation-verify gitops.rs::every_link_promotes_the_digest_built_once_in_the_one_registry and the_replay_and_paper_gates_are_promoted_by_a_person_and_record_what_passed, and record the mutations. Add the digest-equality check that fails on a second build, if the existing tests do not assert it. After that, the row waits on the Base services/GitOps control plane promotion dev to test, replay and paper.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "Second pass, after the readers refuted DEPLOY-READY. Their five surviving mutations now fail, and their finding that a gate pass built new freight is fixed in the configuration ([skip ci] on the gate commit, held by a test). Their caller findings stand: on committed configuration a freight cannot pass the paper gate, and the second-build refusal cannot be observed in any environment that exists. Both need values no record gives, so decision 29 condition 5 fails and the row is not DEPLOY-READY.",
+   "work": "(1) The paper gate. stages.yaml sets releaseStandingURL to \"\" and verify-release-standing's first step refuses on that, before record-gate runs, so gates/paper/freight.yaml is never written. It needs the qip-api address the control plane can reach and the credential Secret releasetask.yaml names, neither of which any record gives; releasetask.yaml's own header says so. (2) 'A second build fails the check', observed. The refusal step in deploy.yml is reached only for a provisioned environment other than dev; test, stage and prod carry the `unprovisioned` marker and deploy.yml stops at the provisioning check first. In dev a second dispatch at the same sha finds the existing digest and skips the build, which is a skip, not a refusal. (3) Stage and prod are never promoted to; prod's Stage refuses by design.",
+   "size": "S",
+   "waits_on": "Values and a project no record gives: the release-standing URL and credential for the paper Stage (an owner decision, with the row that owns ADR 0504's gate), and a provisioned second environment before the refusal step can be seen to fire. R12-CICD-9097, which the register lists as a dependency, is in no lane of this wave and stays PARTIAL on its private-pool half, which the owner keeps off; the half this row leans on, deploy.yml's second build compared by image id, is in the tree and was not changed here.",
+   "reclassified": "2026-12-05, wave 1204 lane A13 (b59c110), after a build pass and two readers"
   },
   {
    "id": "R12-CICD-9113",
@@ -1103,10 +1115,12 @@
   },
   {
    "id": "R12-CONTRACT-7063",
-   "class": "BUILD",
-   "reason": "BeliefState decode and validate refusals exist (section27_partial_contracts.rs:275, :292). The register notes (2026-11-14) say the tests from the drafted change were NOT mutation-verified: the doc comment names a causal_path mutation, but no run is recorded. The production constructor is mesh policy dispatch (qip-kernel central/belief.rs::belief_state). It is unwired on committed config: QIP_MESH_CELLS is unset (infrastructure/workload-register.json:22, variables.tf:928), and no execution node is enabled.",
-   "work": "Mutation-verify qip-contracts tests/section27_partial_contracts.rs::a_belief_state_with_an_empty_proposition_evidence_or_causal_path_is_refused and ::a_belief_state_missing_any_of_its_six_fields_is_refused_on_decode, and record the runs. Then establish which committed configuration wires the mesh dispatch that builds BeliefState (QIP_MESH_CELLS on qip-api).",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "The unit check is met and both tests are now mutation-verified. The production constructor, BeliefIssue::derive, is called only from qip-api's mesh dispatch, and no committed configuration serves a mesh; that is not a deployment switch.",
+   "work": "A production path that builds a BeliefState on committed configuration. Not built: calling Platform::issue_belief_priors from a cycle stage would journal a record every cycle with no cell to send it to, and the fast brain's per-cycle growth is already readiness item 1 of the deploy brief.",
+   "size": "S",
+   "waits_on": "the centre-to-node mesh path. infrastructure/terraform/catalogue.tf's header says a Cloud Run service exposes one port and the in-tree mesh binds one listener per cell, so QIP_MESH_CELLS cannot simply be set; that work is ADR 0024's.",
+   "reclassified": "2026-12-05, wave 1204 lane A14 (864df0a), after a build pass and two readers"
   },
   {
    "id": "R12-CONTRACT-7064",
@@ -1515,10 +1529,12 @@
   },
   {
    "id": "R12-DATA-10206",
-   "class": "BUILD",
-   "reason": "Decision 15 (owner-decisions-2026-11-29.md) orders a build now: one mutation-verified scaling.tftest.hcl assertion that ingest pins to the primary, batch pins to the secondary, and the clusters differ. scaling.tftest.hcl checks only ingest's single-cluster routing and membership, with no pin to a named cluster. Readers and writers that name a profile wait on Bigtable funding after this.",
-   "work": "Add a scaling.tftest.hcl assertion that ingest routes single-cluster to the primary and batch to the secondary, on different clusters. Mutation-verify it by pointing either profile at the other cluster. The row then waits on the owner's Bigtable funding (R12-DATA-10035).",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "The slice owner decision 15 of 2026-11-29 ordered is built and mutation-verified: the plan test now holds ingest to the primary cluster and batch to the secondary by name, in different zones, with their priorities. The row itself cannot close: no reader or writer names a profile because Bigtable is declined (decision 5), no client crate is admitted, and enable_bigtable is false in every environment, so no committed configuration plans a profile.",
+   "work": "Rust readers and writers that each name their app profile (fabric sink through ingest, lag-tolerant reads through serve, bulk scans through batch), and a plan from a committed environment with enable_bigtable = true.",
+   "size": "S",
+   "waits_on": "The owner's Bigtable funding (owner-decisions-2026-10-25 decision 5; R12-DATA-10035's reopening ADR with a monthly ceiling under ADR 0101 C4), then a client dependency ADR under ADR 0109, then the owner's tfvars flip.",
+   "reclassified": "2026-12-05, wave 1204 lane A13 (b59c110), after a build pass and two readers"
   },
   {
    "id": "R12-DATA-1033",
@@ -1662,14 +1678,16 @@
   },
   {
    "id": "R12-DATA-2015",
-   "class": "BUILD",
-   "reason": "Platform::discovery_targets feeds targets_from_strategies with strategy_coverage. The register says the kernel test is not mutation-verified (2026-10-18 and 2026-11-14 notes), and the doc comment states a motivation, not a fired mutation. Kernel-level spike-versus-strategy-gap ordering is untested. Deployed running also waits on the owner's discovery cadence (ADR 0180 d2), which is null in every environment.",
-   "work": "Mutation-verify a_registered_strategy_whose_instrument_no_source_covers_becomes_a_target_naming_it by deleting the strategy_coverage feed. Add and mutation-verify a kernel test that a forecast-error spike outranks a strategy gap. After that the row waits on the owner's discovery cadence.",
+   "class": "OWNER",
+   "reason": "The kernel feed is now mutation-verified and a new kernel test holds the spike-over-strategy-gap order. Discovery runs only under the deep brain's cadence, which is null in every environment and is the owner's to set.",
+   "work": "Nothing in code that this lane found.",
    "size": "S",
    "code": "backend/crates/runtime/qip-kernel/src/source_discovery.rs::Platform::discovery_targets, strategy_coverage; backend/crates/services/qip-data-finder/src/discovery_targets.rs::targets_from_strategies",
    "caller": "qip-deepbrain main.rs DiscoveryDesk (cadence null in all environments)",
    "tests": "qip-kernel/tests/source_discovery.rs::a_registered_strategy_whose_instrument_no_source_covers_becomes_a_target_naming_it; qip-data-finder/tests/discovery_targets.rs::a_strategy_whose_instrument_no_source_covers_yields_a_target_naming_it; qip-deepbrain discovery.rs::a_forecast_error_spike_on_an_uncovered_entity_is_the_pass_s_target_and_its_candidate_goes_first",
-   "mutation_evidence": "Finder-level mutations were recorded on 2026-10-18 (treat every strategy instrument as uncovered; skip the strategy loop). There is none for the kernel test."
+   "mutation_evidence": "Finder-level mutations were recorded on 2026-10-18 (treat every strategy instrument as uncovered; skip the strategy loop). There is none for the kernel test.",
+   "waits_on": "the owner's discovery cadence (deepbrain_discover_every, ADR 0180 decision 2). It is not a value in the deploy brief's package, so decision 29 does not let this be DEPLOY-READY.",
+   "reclassified": "2026-12-05, wave 1204 lane A14 (864df0a), after a build pass and two readers"
   },
   {
    "id": "R12-DATA-2018",
@@ -1679,13 +1697,15 @@
   },
   {
    "id": "R12-DATA-2019",
-   "class": "BUILD",
-   "reason": "The 2026-10-31 decision 36 ruling on R12-DATA-2019 says to add a cross-probe signal, provisionally refusing a candidate whose records are dated after the probe by even 1 second, with no tolerance. qip-data-finder/src/manipulation.rs still has CLOCK_SKEW_TOLERANCE = Duration::from_mins(5) and no cross-probe signal (its 'ponytail' comment defers one). This restrictive change needs no owner decision. Deployment then waits on the discovery cadence (owner).",
-   "work": "Apply the ruling: set the future-dating tolerance to zero (1 s refuses), and add the cross-probe signal comparing a registered source's earlier evidence. Add tests (1 s ahead is refused; uniqueness falls for a duplicate) and mutation-verify them.",
+   "class": "OWNER",
+   "reason": "The 2026-10-31 ruling is applied: the future-dating tolerance is zero and a cross-probe signal refuses a registered source whose records move backwards. Discovery, the only caller, runs under a cadence that is null in every environment.",
+   "work": "Nothing in code that this lane found.",
    "size": "S",
    "code": "backend/crates/services/qip-data-finder/src/manipulation.rs::ManipulationRisk::inspect, CLOCK_SKEW_TOLERANCE",
    "caller": "DataFinder::assess via Platform::assess_sources (discovery cadence null everywhere)",
-   "tests": "qip-data-finder/tests/lifecycle_policy.rs::a_candidate_whose_records_are_dated_after_the_probe_is_refused_on_manipulation_risk"
+   "tests": "qip-data-finder/tests/lifecycle_policy.rs::a_candidate_whose_records_are_dated_after_the_probe_is_refused_on_manipulation_risk",
+   "waits_on": "the owner's discovery cadence. The ruling itself says enabling deepbrain_discover_every stays a separate egress decision.",
+   "reclassified": "2026-12-05, wave 1204 lane A14 (864df0a), after a build pass and two readers"
   },
   {
    "id": "R12-DATA-2021",
@@ -1792,9 +1812,11 @@
   {
    "id": "R12-DATA-8013",
    "class": "BUILD",
-   "reason": "V2 is on the connector path: qip-market-ingestion/src/connector/digest.rs FetchDigest::source_manifest, called from connector_feed.rs. ConnectorFeed::with_document_manifests is set in qip-deepbrain/src/connectors.rs and drained in evolution.rs:1038. SourceManifest::generated writes v2. The ruling (owner-decisions-2026-11-29.md R12-DATA-8013) also says v1 is decode-only. qip-financial/src/manifest.rs still has pub fn of and from_hash, which build a v1 record without the six fields. So the check 'constructing a manifest without any of the nine fields is refused' is not met.",
-   "work": "Make v1 construction decode-only: SourceManifest::of and from_hash may not yield a sealable record without ManifestV2. Add a mutation-verified test that a manifest missing any of the nine fields is refused, and correct the stale register gap. The live connector arm then waits on a licensed vendor (EXTERNAL).",
-   "size": "S"
+   "reason": "Changed from COMPLETE after the readers' pass. The constructor half holds and is now fully mutation-verified, including a new refusal of an entitlement that grants nothing. The coverage half, 'each ingested source', does not: two connector arms attach no manifest, the deep brain's version-2 manifests are built and never persisted, and on committed configuration only news carries a manifest.",
+   "work": "Not fixed, each from the readers' file. (1) Manifest terms on every connector feed: qip-fastbrain src/feed.rs and qip-api src/feed.rs do not call with_document_manifests. Not made structural in ConnectorFeed, because the feed is not told a usage and a guessed licence would be a right nobody granted; the two arms hold a licensing decision that could supply one, and they are other lanes' crates. (2) A production consumer that seals the connector fetches' version-2 manifests, or one manifest type with DataReference carrying a version-2 SourceManifest. Until then the persisted record can lack the nine fields and the record that holds them is not persisted. This is larger than the row's size and was not started. (3) Manifests for the non-news synthetic records emitted on committed configuration (fundamentals, macro, alternative data, ticks, bars), or a ruling that excludes them from 'each ingested source'. (4) ManifestV2 derives Deserialize, so a decoded record skips ManifestV2::new's checks and a field can be present and blank; deliberate for a sealed record, and not changed. (5) The narrative arm's only non-test caller is qip-cli demo. The register's gap text for this row is stale; this lane did not edit the register.",
+   "size": "S",
+   "waits_on": "code in three other crates (qip-fastbrain, qip-api, qip-data-finder's DataReference) for items 1 and 2, and an owner ruling for item 3; a live connector then waits on a licensed vendor.",
+   "reclassified": "2026-12-05, wave 1204 lane A14 (864df0a), after a build pass and two readers"
   },
   {
    "id": "R12-DATA-8014",
@@ -1948,10 +1970,12 @@
   },
   {
    "id": "R12-DATA-9187",
-   "class": "BUILD",
-   "reason": "qip-edge-node main.rs wires LakeSink::with_batching(LakeBatching::deployed()), so the seal-time batching is reached. Two of the four refutations from 2026-11-23 can be fixed in code and are still open. First, drain.rs LakeSink::seal_due compares held.bytes, summed across partitions, against max_bytes while seal writes one object per partition, so each object is about 1 MiB/N. Second, no test fails when the main.rs .with_batching wiring is removed; tests/lake_batching.rs builds its own sink.",
-   "work": "Make the size bound apply per partition object, or seal per partition, with a many-instrument test that each object reaches the bound. Add a test that pins the deployed LakeSink construction in main.rs to LakeBatching::deployed(). Mutation-verify both.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "The two code-fixable refutations of 2026-11-23 are closed: the seal's size bound is read against the object a seal writes (the largest held partition), and the node's own sink is built by a library function a test drives. The row is not claimed DEPLOY-READY because no committed configuration writes a Cloud Storage object, so a post-deploy check on GCS objects could not pass on the configuration the deployment will have.",
+   "work": "(0) The source guard reads main.rs as text: it counts LakeSink and deployed_lake_sink, requires the construction on the line after the call, and refuses LakeBatching, with_batching, a glob import and an alias. A shape it does not hold: a second function in the library that builds an unbatched sink, called from main.rs under another name. (1) startup.sh.tftpl sets QIP_STORAGE_TARGET=engine and no execution node is enabled, so the lake writes to the node's local store and no Cloud Storage object exists; the statement says GCS objects. (2) The check's clause 'compaction merges small objects off the write path' is met only in ADR 0181 decision 3's reading (segments sized at the seal on the drain thread, never merged); Compactor::compact keeps no lake caller by that ADR. (3) A partition quieter than the size bound within the 60 s age bound still seals a small object; that is the age bound's stated trade, not a defect, and it is said here so a reader does not find it. (4) Central outcome-lake segments are not size-batched (outside this lane's crates).",
+   "size": "S",
+   "waits_on": "The owner: an execution node enabled with a storage target that is a bucket (protected tfvars and template), and either a reading of the compaction clause against ADR 0181 or a rewording of the requirement.",
+   "reclassified": "2026-12-05, wave 1204 lane A07 (c2dae7e), after a build pass"
   },
   {
    "id": "R12-EVENT-1170",
@@ -2351,9 +2375,11 @@
   {
    "id": "R12-EXPAND-6038",
    "class": "BUILD",
-   "reason": "Cell::record_episode records four episode kinds. Under ADR 0207 they ride CellStateDelta and CellReport into CentralPlane::store_episodes. The acceptance and api mesh tests record their mutations in ADR 0207's Verification section. The cell-side producer tests in backend/crates/edge/qip-edge/tests/regional_episodes.rs record no mutation of a recording site, and the check asks that deleting the producing call fails the test. The node pass and mesh then need the execution node, but these tests come first.",
-   "work": "Mutation-verify qip-edge tests/regional_episodes.rs, for example an_order_completing_past_the_threshold_records_one_latency_spike_naming_the_cell_and_region and a_buy_filled_above_its_limit_is_recorded_as_adverse_slippage. Delete each record_episode call site in cell.rs, record the failure, and restore.",
-   "size": "S"
+   "reason": "The classification's work is done and went further: two of the cell's eight recording sites had no test at all, now have one each, and every one of the eight sites was deleted in turn and failed a test. The check's other clauses are not met by the code and the classification did not see that.",
+   "work": "(1) 'validated': RegionalEpisode::new takes any strings and nothing validates an episode at the cell, on the wire or in CentralPlane::store_episodes, which also does not check that an episode names the reporting cell. (2) 'carries lineage': the record has a cell, a region and two instants and no lineage field; qip-contracts regional_episode.rs says the episodes are not journaled. A journal-position lineage (the cell journal's sequence and digest when recorded) is the natural shape and needs a defaulted wire field across qip-contracts, qip-mesh and the centre. (3) 'ReflexDelta': no such type exists, on purpose (the contract's module doc: nothing in the cell decides from an episode, and a type nobody constructs would read as a control). (4) 'lessons propagate globally': the centre holds the episodes and, by ADR 0207, nothing decides or learns from the store. (5) Drift, queue behaviour and fee or latency-profile changes are named kinds nothing records, by ADR 0612. The classification's size S covered only the mutations.",
+   "size": "S",
+   "waits_on": "A build pass for (1) and (2), which cross qip-contracts, qip-mesh and qip-kernel and so belong to one lane with those crates; an owner or ADR decision for (3) and (4), since a ReflexDelta the cell acts on and a centre that learns from cell-classified episodes are both new controls (ADR 0207 'What would make this wrong' says a deciding reader needs a signed, sequenced carriage).",
+   "reclassified": "2026-12-05, wave 1204 lane A07 (c2dae7e), after a build pass"
   },
   {
    "id": "R12-EXPAND-6039",
@@ -2927,10 +2953,12 @@
   },
   {
    "id": "R12-FINOPS-9189",
-   "class": "BUILD",
-   "reason": "Decision 12 of owner-decisions-2026-11-29.md gives the figure: sandbox.max_concurrent_lanes = 5. It also orders the work: claim and write the ADR, then a protected patch. Grep shows no max_concurrent_lanes in scripts/agent-policy.json or scripts/agent-lanes.mjs; lane_limits holds only minutes, usd and tokens. Nothing is built.",
-   "work": "Claim and write the ADR titled in the 2026-10-31 ruling. Then write a protected patch under docs/blueprint/lanes/ adding sandbox.max_concurrent_lanes = 5 to scripts/agent-policy.json, a refusal in agent-lanes.mjs validate, and two mutation-verified agent-lanes.test.mjs cases: round-3.json admitted, a six-lane wave refused. The owner applies the patch, since both files are protected.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "Built as the two owner rulings order, and not in force: both files the cap lives in are protected, so it ships as a patch the owner applies, with the ADR drafted for the orchestrator to number. Until the patch is applied the tree holds no concurrency quota, so the row cannot be claimed complete.",
+   "work": "The owner applies the patch (scripts/agent-policy.json and scripts/agent-lanes.mjs are protected paths) and the orchestrator numbers the ADR. Then `node --test scripts/agent-lanes.test.mjs` and CI's validate step are the check. The cap bounds one committed manifest's sandbox lanes; cloud sessions an orchestrator starts outside the manifest are not counted, and the ADR draft says so.",
+   "size": "S",
+   "waits_on": "The owner's approval and application of the protected patch; the orchestrator's ADR number.",
+   "reclassified": "2026-12-05, wave 1204 lane A13 (b59c110), after a build pass and two readers"
   },
   {
    "id": "R12-GCP-10001",
@@ -2977,10 +3005,12 @@
   },
   {
    "id": "R12-GCP-10060",
-   "class": "BUILD",
-   "reason": "modules/connectivity-tests is built and tested (mutation recorded 2026-10-24). Grep finds no module \"connectivity_tests\" in infrastructure/terraform/*.tf, so no root instantiates it. The ruling's closure names the code: a root instance whose tests derive from module outputs and stay empty while no node exists. main.tf is not protected, so this can be written now.",
-   "work": "Add module \"connectivity_tests\" to infrastructure/terraform/main.tf, with its map derived from existing module outputs: node to venue reachable, node to internet unreachable, API to ledger, broker to archive. The map is empty while no node or broker exists. Add a mutation-verified root tftest that declares a node and asserts one intended and one forbidden path are planned.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "The root now instantiates modules/connectivity-tests from module outputs with no new root variable, as the owner's ruling of 2026-10-31 orders, and the map is empty while no machine exists. Built for the two machines whose names Terraform knows at plan, the fabric broker and the ledger machine. Not complete: no committed environment declares either, so no committed configuration plans a test, and two of the four paths the ruling names (execution node, API) have no source this configuration can name.",
+   "work": "(1) A committed environment declaring event_fabric_broker or ledgerd (protected tfvars, an owner change), then the dev plan that shows the tests, recorded in the row. (2) Execution node to venue and node to internet: the node is a managed instance group, its machine's name is not known at plan, and its firewall rules apply by network tag, so a test from an address in its subnet would analyse a path no rule governs. It needs the instance named after the group is up (a data source read, or a per-instance config). In shadow mode the node-to-venue path is forbidden by design, so its intent must follow module.execution_node[*].shadow_mode. (3) API to ledger: the API is a Cloud Run service the GitOps manifests own, so its revision is not a module output, and the module takes no Cloud Run source. (4) Whether Google's analysis agrees with each stated intent is known only after an apply.",
+   "size": "S",
+   "waits_on": "The owner declaring a broker or ledger in dev's tfvars and dispatching an infra.yml plan (billing resumed). The node and API paths wait on a design choice for naming their source.",
+   "reclassified": "2026-12-05, wave 1204 lane A13 (b59c110), after a build pass and two readers"
   },
   {
    "id": "R12-GCP-10165",
@@ -3184,14 +3214,16 @@
   },
   {
    "id": "R12-GCP-8060",
-   "class": "BUILD",
-   "reason": "The route is in code. Every subnet resource sets private_ip_google_access = true: network console_egress, trust-zones zone, execution-node node and standby, image-bake builder. The three googleapis zones answer the restricted VIP 199.36.153.4/30. The dev RunService manifests (infrastructure/gitops/envs/dev/api.yaml, fastbrain.yaml, deepbrain.yaml) egress ALL_TRAFFIC through the service VPC's trust-zone subnets. Only the zone subnet, the console subnet and the DNS records are under test. No test asserts Private Google Access on execution-node's google_compute_subnetwork.node or .standby, or on image-bake's google_compute_subnetwork.builder, and both modules are in the recommended first tranche. The register's recorded mutations do not cover the console_egress assertion. A dev plan from infra.yml is the deployment half.",
-   "work": "Add tftest runs asserting private_ip_google_access == true on execution-node's node and standby subnets and image-bake's builder subnet. Mutation-verify them and the console_egress assertion in every_googleapis_zone_resolves_to_the_restricted_vip, and record each mutation. Then the row can go DEPLOY-READY on the base tranche, checked by a dev infra.yml plan.",
+   "class": "OWNER",
+   "reason": "Second pass, after the readers refuted DEPLOY-READY. Their six surviving mutations now fail, the post-deploy check is rewritten as commands that read the deployment, and the fleet root's false comment is corrected. One finding cannot be closed in code: a sixth subnet and a fourth googleapis zone, in infrastructure/fleet, resolve Google APIs to the private VIP 199.36.153.8/30 under ADR 0102's amendment, and the row's check says the restricted VIP. Whether that root is inside this row is a ruling (decision 29 condition 5), so the claim is STILL-PARTIAL until it is made; with it made as recommended the row is DEPLOY-READY on the platform root.",
+   "work": "The ruling above, then the dev apply and the three reads. Archiver and fabric Cloud Storage calls reaching 199.36.153.4/30 are proven only once those machines are deployed.",
    "size": "S",
    "code": "infrastructure/terraform/modules/network/main.tf google_dns_record_set.restricted_vip, data_restricted_vip, engineering_restricted_vip, *_googleapis_wildcard; modules/trust-zones/main.tf google_compute_subnetwork.zone; modules/execution-node/main.tf google_compute_subnetwork.node/.standby; modules/image-bake/main.tf google_compute_subnetwork.builder",
    "caller": "infrastructure/terraform/main.tf module \"network\", module \"trust_zones\", module \"execution_node\", module \"image_bake\"",
    "tests": "modules/network/tests/data-and-engineering-vpcs.tftest.hcl::every_googleapis_zone_resolves_to_the_restricted_vip; modules/trust-zones/tests/zone-model.tftest.hcl::every_zone_subnet_has_private_google_access",
-   "mutation_evidence": "R12-G1.json notes, lane L6-platform 2026-10-31. Data record on the private VIP and wildcard to private.googleapis.com each failed every_googleapis_zone_resolves_to_the_restricted_vip. Zone subnet private_ip_google_access = false failed every_zone_subnet_has_private_google_access. No commit message or test doc comment records them."
+   "mutation_evidence": "R12-G1.json notes, lane L6-platform 2026-10-31. Data record on the private VIP and wildcard to private.googleapis.com each failed every_googleapis_zone_resolves_to_the_restricted_vip. Zone subnet private_ip_google_access = false failed every_zone_subnet_has_private_google_access. No commit message or test doc comment records them.",
+   "waits_on": "One ruling (the orchestrator may make it under the owner's delegation: option A changes no code and eases nothing), then the owner's infra.yml up for dev.",
+   "reclassified": "2026-12-05, wave 1204 lane A13 (b59c110), after a build pass and two readers"
   },
   {
    "id": "R12-GCP-8104",
@@ -3208,9 +3240,9 @@
   },
   {
    "id": "R12-GCP-8106",
-   "class": "BUILD",
-   "reason": "The register gap is stale. The deep brain's composition now lives in qip-deepbrain/src/assembly.rs::assemble, and main.rs calls it. Two tests drive that function: one runs a held book through SIMULATE and asserts the stress report, and one asserts the central policy envelope main reads. ADR 0114 Amendment 1 scores placement against the Cloud Run equivalent, and only the plan or a running service can show it. Risk: lane b53-9 said a granted envelope needs a human Approval through CentralPlane::issue. This row counts the central policy envelope config as the 'risk envelope'. The skeptic should test that reading.",
-   "work": "1. Pick an envelope the risk brain actually produces. Prove it is produced from a shipped root with a test that asserts its premise, and record a mutation for it. Option a: re-point to the policy-frame RiskEnvelopeSnapshot (qip-api mesh.rs:964, tests/mesh.rs:857), then record the mutation and change deploy_step to the node tranche. Option b: build the operator-authenticated qip-api route that CentralPlane::issue's doc names as its missing caller. Before building it, confirm it eases no control, or send it to the owner. 2. Add a mocked-provider tftest plan run. It asserts deepbrain plans as a Cloud Run service in var.region with min_instances = max_instances = 1. Mutation-verify it, for example by changing the region or setting min to 0. 3. Correct the register's stale gap text.",
+   "class": "OWNER",
+   "reason": "Two of three clauses are now held: the plan check (the risk brain plans as one warm Cloud Run service in the stated region, and each environment's manifest agrees) and the stress half (already built). The third, 'and risk envelopes', is stopped for a decision: no warm service produces a risk envelope that anything enforces.",
+   "work": "The 'risk envelopes' clause. What the tree holds, corrected against the classification: (1) RiskEnvelopeSnapshot, which the classification's option a points at, is produced by qip-api's mesh and read by nothing: qip-edge cell.rs says of PAYLOAD_READS that 'regime_state and risk_envelope are absent because nothing in this crate reads them', and a grep of backend/crates/edge and qip-edge-node/src finds no reader. qip-api is also not warm (catalogue min_instances = 0). Re-pointing the row at it would claim an envelope no cell enforces, so it was not done and no test was added for it. (2) The capital envelope a cell does enforce is CentralPlane::issue's, whose doc says it has no production caller and names the missing one: an operator-authenticated qip-api route. (3) The central policy config the deep brain reads is an input, not a product, as the earlier reader found. Terraform 1.9.8 is not installed in this container; the pinned release was fetched from releases.hashicorp.com, its sha256 checked against the published SHA256SUMS, and used from the scratchpad for the three terraform gates. The tftest asserts on local.cloud_run_catalogue and on the planned uri; the Cloud Run service resource itself is Config Connector's, so the manifest half is the acceptance suite's. The harness as first pushed (c3ef031) held only admitting runs, and qip-acceptance's terraform_plan::every_plan_harness_proves_a_refusal_and_an_admission failed on it in the full acceptance gate ('test result: FAILED. 12 passed; 1 failed'). A refusing run was added (an environment declaring no cognition zone stops the plan at the catalogue's and the identities' preconditions) and mutation-verified; the gate then passed.",
    "code": "backend/crates/apps/qip-deepbrain/src/assembly.rs::assemble, ::central_config",
    "caller": "backend/crates/apps/qip-deepbrain/src/main.rs:313 qip_deepbrain::assembly::assemble",
    "tests": "backend/crates/apps/qip-deepbrain/tests/assembly.rs::the_assembled_node_stresses_the_book_it_holds; ::the_assembled_node_runs_under_the_central_policy_envelope_main_read",
@@ -3218,7 +3250,9 @@
    "deploy_step": "Base services tranche (qip-deepbrain on Cloud Run), first tranche: infra.yml up for dev, then deploy.yml and infra.yml apps (brief steps 5 and 7)",
    "post_deploy_check": "Read the dev infra.yml up plan and confirm the deepbrain Cloud Run service sits in the catalogue.tf region. After infra.yml apps, deepbrain is Ready, and its /metrics shows SIMULATE stage runs recorded.",
    "verified": "REFUTED",
-   "verify_reason": "Two clauses fail. (1) The 'risk envelopes' clause. The second named test checks the CentralConfig the plane is given, plus the horizon gate arming. That config is an input main reads from QIP_CENTRAL_HORIZONS_PATH, not an envelope the brain produces, so the classifier's reading does not hold. The tree has two real envelope products. The first is CentralPlane::issue. Its doc in qip-kernel/src/central/plane.rs says 'This has no production caller', names the missing caller as an operator-authenticated qip-api route, and says a cycle stage must not be that caller (lane b53-9 agrees). The second is RiskEnvelopeSnapshot, produced in qip-api/src/mesh.rs:964 into each cell's policy frame and tested at qip-api/tests/mesh.rs:857. That one is qip-api, not qip-deepbrain, and it reaches only a connected cell, which is the node tranche, not the base tranche. Neither is cited. (2) The verification check 'Plan places the workload' is not deployment-only. A mocked-provider terraform test can assert it now: desk-risk-tolerance.tftest.hcl already plans output.cloud_run_services[\"deepbrain\"] offline. No plan assertion pins deepbrain's Cloud Run region, so this clause needs a test, not a deployment. Met: the stress half (assemble is called from main.rs:313, SIMULATE runs through run_cycle, and the Universe::new() mutation is in b52-35.json) and the base-tranche deploy step."
+   "verify_reason": "Two clauses fail. (1) The 'risk envelopes' clause. The second named test checks the CentralConfig the plane is given, plus the horizon gate arming. That config is an input main reads from QIP_CENTRAL_HORIZONS_PATH, not an envelope the brain produces, so the classifier's reading does not hold. The tree has two real envelope products. The first is CentralPlane::issue. Its doc in qip-kernel/src/central/plane.rs says 'This has no production caller', names the missing caller as an operator-authenticated qip-api route, and says a cycle stage must not be that caller (lane b53-9 agrees). The second is RiskEnvelopeSnapshot, produced in qip-api/src/mesh.rs:964 into each cell's policy frame and tested at qip-api/tests/mesh.rs:857. That one is qip-api, not qip-deepbrain, and it reaches only a connected cell, which is the node tranche, not the base tranche. Neither is cited. (2) The verification check 'Plan places the workload' is not deployment-only. A mocked-provider terraform test can assert it now: desk-risk-tolerance.tftest.hcl already plans output.cloud_run_services[\"deepbrain\"] offline. No plan assertion pins deepbrain's Cloud Run region, so this clause needs a test, not a deployment. Met: the stress half (assemble is called from main.rs:313, SIMULATE runs through run_cycle, and the Universe::new() mutation is in b52-35.json) and the base-tranche deploy step.",
+   "waits_on": "A decision on which object is the risk envelope this row counts. Option 1: RiskEnvelopeSnapshot from qip-api; I recommend against it, because no cell reads the slot. Option 2 (recommended): the capital envelope from CentralPlane::issue, by building the operator-authenticated grant route its doc names, as a row of its own with a security review. That route is how capital is granted to a cell (paper only, dual approval already enforced by issue), so it is the owner's to start and not a lane's; and its producer would be qip-api, which scales to zero, so 'warm' for the envelope half would then need the api's floor raised to one (billed; owner decision 5) or the row read as 'stress on the warm deep brain, envelopes on the api'. Option 3: have the warm deep brain derive and publish an envelope from its own stress report; a new design that needs an ADR.",
+   "reclassified": "2026-12-05, wave 1204 lane A09 (09ba5d3), after a build pass and two readers"
   },
   {
    "id": "R12-GCP-8115",
@@ -3992,9 +4026,11 @@
   {
    "id": "R12-MODEL-4024",
    "class": "BUILD",
-   "reason": "The export chain is built and mutation-documented: Platform::model_manifest feeds qip-api mesh.rs into trained_models, and Cell::check_models_promoted enforces it (doc comments in qip-edge tests/model_release.rs and qip-kernel tests/release_packs.rs). The stale cell.rs doc is fixed. But no promoted distillate exists on committed configuration: per R12-MODEL-4021, no synthetic-arm fit clears the skill bar. So no pack can name one, and the deployed check would be vacuous. That build comes first.",
-   "work": "Land R12-MODEL-4021 so the deep brain promotes and distils a model on committed configuration. The row then waits on the dev node and one two-person model-pack-publish.yml release carrying inline_model, which the deploy brief does not list. Close on the node journal showing check_models_promoted admitting that digest.",
-   "size": "S"
+   "reason": "The verification check is now one integration test across the seam: the payload qip-api's mesh producer really builds names a promoted distillate, a cell that verified and applied it installs a plan carrying the model, and a model the manifest does not name is refused. The row stays partial because nothing promotes a distillate on committed configuration (R12-MODEL-4021 is unbuilt and in no lane of this wave), so the chain carries nothing in any process that runs.",
+   "work": "A first attempt at the fifth mutation was built wrongly (its pattern still matched, so check_releases still ran) and both tests passed under it; it was rebuilt and fired, and the result recorded above is the rebuilt one. The tests stage the promotion themselves, through the seams the deep brain uses (register_fit, the promotion tests with the student, the paper trial rounds, Platform::promote_model); no shipped root reaches promote_model with a distillate on committed configuration. The suite lives in qip-acceptance, not qip-api: building a Cell needs qip-feature-dag, which qip-api does not depend on, and the join is cross-cutting. The first test runs a shared-key cell; the second runs the trust bundle a deployed node holds.",
+   "size": "S",
+   "waits_on": "Code first: R12-MODEL-4021 (the deep brain promoting and distilling a model on committed configuration; classified BUILD, size L, in no lane of wave 1204). Then the owner: the dev node switch and one two-person model-pack-publish release carrying inline_model (owner ruling 2026-10-31, STAY_PARTIAL_DEPLOY), closing on the node journal showing Cell::check_models_promoted admitting that digest.",
+   "reclassified": "2026-12-05, wave 1204 lane A09 (09ba5d3), after a build pass and two readers"
   },
   {
    "id": "R12-MODEL-4025",
@@ -4072,10 +4108,12 @@
   },
   {
    "id": "R12-MODEL-9009",
-   "class": "BUILD",
-   "reason": "The code clauses are met. distill.rs gives bounded students. StrategyCompiler refuses a worst-case cost over budget (model_reflex_evaluation.rs, mutation recorded in its doc comment). The cell refuses an unnamed digest, and under a Bundle root VerifiedPolicy::verify_with calls check_releases (qip-edge policy.rs; model_release.rs tests carry mutation doc comments). The remaining clause waits on the KMS tranche. But two tests the row rests on have no recorded mutation: qip-edge tests/model_manifest.rs::a_plan_is_admitted_only_when_the_manifest_names_its_model_at_its_own_digest (no mutation note in the file) and qip-training tests/training.rs::a_distilled_tree_is_bounded_and_evaluable_everywhere.",
-   "work": "mutation-verify model_manifest.rs::a_plan_is_admitted_only_when_the_manifest_names_its_model_at_its_own_digest and training.rs::a_distilled_tree_is_bounded_and_evaluable_everywhere. The row can then be DEPLOY-READY on the KMS HSM signing tranche plus model-pack-publish.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "The code clauses are now mutation-verified, and one mutation survived and was closed: the tree student's depth bound was not held by any test. The row is not claimed DEPLOY-READY because its last clause needs inputs the deployment's committed configuration does not carry, so a post-deploy check could not run there.",
+   "work": "The clause 'its digest appears in a signed manifest the cell verifies' on a deployed cell. Three inputs are absent on committed configuration: the model-pack signing keys (artefact_signing in dev tfvars, protected, applied with the deploy per the 2026-10-31 ruling); a pack published by model-pack-publish with a second approver; and a strategy plan carrying an inline model on the node, since the committed template writes QIP_STRATEGY_PLAN empty and a cell with no plan never reaches check_models_promoted. Not mutated here: model_release.rs and the compile-time cost refusal, which carry their own recorded mutations.",
+   "size": "S",
+   "waits_on": "The owner: the signing tranche and the publish dispatch, and a strategy plan with a model for the node. Once all three exist the check is: the node's health body reports strategies >= 1 for a plan whose model the published pack names, and a plan carrying the same model with one coefficient altered is refused at Cell::deploy with 'does not name it'.",
+   "reclassified": "2026-12-05, wave 1204 lane A07 (c2dae7e), after a build pass"
   },
   {
    "id": "R12-MODEL-9030",
@@ -4110,10 +4148,12 @@
   },
   {
    "id": "R12-OBS-1172",
-   "class": "BUILD",
-   "reason": "All seven scope items now map to code reached from a root. The stale gap's deployment-verification item is served by GET /release/:plane in qip-api routes.rs -> Platform::release_standing, which the Kargo releasetask.yaml asks (wave1128-small-code-evidence.md). But the refusal tests the item rests on have no recorded mutation. b52-33.json lists release_routes.rs::a_spent_budget_refuses_its_own_planes_release_and_no_other_planes with mutations []. Only the mirror test has recorded mutations (M1/M2).",
-   "work": "mutation-verify release_routes.rs::a_spent_budget_refuses_its_own_planes_release_and_no_other_planes and a_spent_kernel_budget_refuses_the_kernel_release_and_leaves_edge_proceeding. Confirm recorded mutations for the self-observation, SLO, anomaly and remediation tests in t50-17-obs-1172-scope-map.md.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "Last pass after the readers' refutation. All five surviving deep-brain mutations now fail a named test in operations_objectives.rs. The claim is withdrawn on the callers' finding, which is right: nothing committed asks GET /release/:plane, and if asked the shipped qip-api cannot refuse because the objectives it reads are fed only through a mesh no environment configures. Six of the seven scope items are reached from the deep brain's root; deployment verification is not met on committed configuration.",
+   "work": "Not fixed, each for a stated reason. (1) Deployment verification has no committed caller and cannot refuse in the shipped API: FED_OBJECTIVES are observed only inside ingest_cell_report, reached in qip-api only through the mesh, built only when QIP_MESH_CELLS is set, which no environment does; release_routes.rs reaches the refusal by calling ingest_cell_report directly. The route therefore answers 200 with observed_objectives 0 in any process that runs. (2) The run-loop test holds the anomaly half of the facts only. The model-drift half (drifted_references reaching the graph through node::run_with) needs a learning round with a registered, drifting model, which no fixture here stages; a mutation that only emptied `drifted` would survive, and the test's doc says so. (3) The readers' owner-selection mutation (implicated.last()) fires only in qip-observability's library test, not in a deep-brain test; no deep-brain test presents two implicated entities. (4) signals_of_all_five_classes in research.rs still has no premise and still calls observe_fills by hand; it was left unedited to avoid colliding with other lanes in that file, and the new file's tests carry the premises instead. (5) Still true from the first pass: one runbook only; alert policies gated off; nothing shown to scrape.",
+   "size": "S",
+   "waits_on": "A deployment and two things only the owner starts, which is why this is STILL-PARTIAL and not DEPLOY-READY (decision 29 item 2 excludes a change that needs another owner decision). (a) The Kargo control plane is suspended under ADR 0093; resuming it is the owner's. With it: a non-empty releaseStandingURL for the stage (the deployed qip-api address) and the qip-release-standing Secret. (b) For the route to be able to refuse: QIP_MESH_CELLS on qip-api and at least one deployed cell reporting, which waits on the owner's execution-node switch. If the orchestrator regrades this DEPLOY-READY regardless, the deploy step is: resume Kargo, set releaseStandingURL in infrastructure/gitops/kargo for the stage, seed the Secret, set QIP_MESH_CELLS and enable one node. The post-deploy check is: GET /api/v1/release/kernel answers with observed_objectives >= 1; then spend a budget on a test plane and see the Kargo promotion step refuse with the objective named.",
+   "reclassified": "2026-12-05, wave 1204 lane A09 (09ba5d3), after a build pass and two readers"
   },
   {
    "id": "R12-OBS-3118",
@@ -4150,10 +4190,12 @@
   },
   {
    "id": "R12-OBS-7127",
-   "class": "BUILD",
-   "reason": "critical_paths.rs still declares the 'reconciliation' objective with SourceRule::NotCountable (line ~228), so it is always unmeasured. Owner-decisions-2026-11-29 decision 13 (wave1129-decisions.json, REVISE) designs a clean/break counter and it is not built. The register says the 2026-11-14 slo.rs test was not mutation-verified.",
-   "work": "Add a reconciliation clean/break counter recorded at each ObjectiveLedger observation in Platform::ingest_cell_report (refused report = break) and after a Judged reconcile_wallet from the fabric Reconcile record, then switch NotCountable to CounterOutcome. Test that deleting either site reads unmeasured, and mutation-verify that test and slo.rs::the_reconciliation_objective_is_declared_once_with_a_daily_window_and_a_zero_tolerance_target.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "Changed from COMPLETE after the readers' pass. The objective is declared, the counter and its three sites are built, and every arm is now held by a test, including the journal-error arm and the deep brain's evaluation. But no process both records and evaluates it on any configuration: only qip-api is handed a statement or a cell report, and only qip-deepbrain evaluates the path, against its own registry. Decision 23 does not rescue it: the evaluating process's input is empty by construction.",
+   "work": "Not fixed, each from the readers' file. (1) The path evaluated in a process whose registry can hold the counter: an evaluation in qip-api, or a statement or report channel into qip-deepbrain. Not built: qip-api is another lane's crate and has no objective loop today. (2) A configuration under which a recording site is reached: wallet_statement_file is commented out in dev tfvars and absent elsewhere, and neither it nor a served mesh is in the deploy brief's package, so the row is not DEPLOY-READY either. (3) The two choices under decisions_proposed are not ruled. The journal-error arm is now driven through the cycle by a faulted event log, which replaces the 'by inspection' statement this record made. The deep brain test hands a platform a statement directly; no deployed deep brain receives one. The series is named for the observability rule file in docs/blueprint/lanes/wave1204-A14-R12-OBS-7127-protected.patch, a protected path the owner applies.",
+   "size": "S",
+   "waits_on": "code in qip-api (evaluate the path where it is recorded) and an owner choice to mount a wallet statement or serve a mesh; then the two rulings under decisions_proposed.",
+   "reclassified": "2026-12-05, wave 1204 lane A14 (864df0a), after a build pass and two readers"
   },
   {
    "id": "R12-OBS-8082",
@@ -4236,9 +4278,9 @@
   },
   {
    "id": "R12-OBS-9159",
-   "class": "BUILD",
-   "reason": "All six reflex objectives are declared with targets and bound to recorded series. The recording sites are reached from qip-edge-node main.rs through the scheduler's run_pass with PassMeter (main.rs:1531), under the committed QIP_VENUE_FEED=simulated template line (startup.sh.tftpl:236). Deleting each site fires the 'unmeasured' assertion, which is recorded. The 2026-11-29 readers refuted MET only because no node is enabled, which is a deployment clause. On the simulated feed the stale-book and dropped-feed readings are truly zero.",
-   "work": "Wire a committed market source for the simulated venue into qip-edge-node main.rs under QIP_VENUE_FEED=simulated, for example TapeDriver::parse/seed from a committed, licensed tape, so the deployed book holds depth and EDGE_FEED_MESSAGES delivered increments. Add a node test that assembles the cell exactly as main.rs and cell_configuration do on the committed template values. It must use no test strategy, no test-signed grant and no seed_touch. Assert each of the six reflex objectives reads at least one observation after N passes, or assert which ones stay unmeasured. Mutation-verify it. Optionally anchor decision latency to the event's receive instant rather than the pass start. Then reclassify: if venue-round-trip and risk-gate still need orders, they wait on OWNER values the brief does not carry. Those are a chosen QIP_DEFAULT_PRICING and strategy plan, a centre link (QIP_MESH_PEER) to deliver a capital grant, and the region_allocation figure.",
+   "class": "OWNER",
+   "reason": "A node test now states what a node started from the committed template measures: three of the six reflex objectives (decision-latency p99 and p99.9, stale-book-age-max) and not the other three, which read zero observations because no order is placed and the venue publishes no message. Three objectives with no input on committed configuration cannot be claimed, and no market source was wired because that needs choices the brief does not carry.",
+   "work": "(1) venue-round-trip-time-p99 and risk-gate-latency-p99 need an order: a strategy plan, a pricing choice, a centre link delivering a capital grant and the region allocation, all owner values. (2) dropped-feed-messages-zero needs a market source for the simulated venue wired into main.rs; the classification suggests a committed, licensed tape, and which tape is a data-licensing choice no record makes. (3) stale-book-age-max is measured but reads zero age on every pass, because the simulated feed stamps the heartbeat at the pass instant: measured, not informative. (4) The test assembles through cell_configuration and assemble, not main.rs's own gateway and scheduler construction, so a change inside main.rs's run that stopped metering would be caught by pass.rs's scheduler tests, not this one. (5) Ingestion is unproven and workload_metrics_exist stays false.",
    "code": "backend/crates/libs/qip-observability/src/critical_paths.rs::reflex_objectives; backend/crates/apps/qip-edge-node/src/pass.rs::PassMeter::measure (EDGE_DECISION_LATENCY_MS); backend/crates/edge/qip-edge/src/cell.rs venue_ack_latency, book_age, risk_admit (risk_gate_latency), absorb_sequenced (feed_messages); backend/crates/edge/qip-edge/src/telemetry.rs risk_gate_latency, feed_messages",
    "caller": "backend/crates/apps/qip-edge-node/src/main.rs (PassMeter::new at :1531 into the scheduler, which calls pass::run_pass); objectives evaluated at every /metrics scrape on the node's health port; infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl:236 writes QIP_VENUE_FEED=simulated",
    "tests": "backend/crates/apps/qip-edge-node/tests/pass.rs::the_decision_latency_reflex_objectives_are_measured_by_a_metered_pass, the_venue_round_trip_reflex_objective_is_measured_when_a_venue_answers_an_order, the_stale_book_reflex_objective_is_measured_from_the_age_of_the_book, the_risk_gate_reflex_objective_is_measured_when_the_gate_decides_an_order, the_dropped_feed_reflex_objective_is_measured_from_the_messages_the_sequencer_released; backend/crates/edge/qip-edge/tests/venue_failure.rs::an_abandoned_sequence_gap_counts_the_messages_it_lost_as_dropped; backend/crates/libs/qip-observability/tests/critical_paths.rs::every_declared_reflex_objective_is_bound_to_a_series_the_node_records",
@@ -4246,7 +4288,9 @@
    "deploy_step": "Recommended first tranche: execution node newyork-1 in shadow mode. Node patch to dev tfvars boot_image :265, region_allocation :270, execution_nodes_enabled :305, bake subnet :327, after the CA Service private pool and an image.yml bake of an attested qip-edge-node image (brief steps 9-10).",
    "post_deploy_check": "Once the node runs passes, read its /metrics on the health port and confirm qip_slo_observations is above zero for decision-latency p99/p99.9, venue-round-trip-time-p99, stale-book-age-max, risk-gate-latency-p99 and dropped-feed-messages-zero. Confirm Cloud Monitoring shows the Ops Agent's prometheus.googleapis.com/qip_edge_decision_latency_ms, qip_edge_venue_ack_latency_ms, qip_edge_book_age_ms, qip_edge_risk_gate_latency_ms and qip_edge_feed_messages_total series for that node.",
    "verified": "REFUTED",
-   "verify_reason": "Three of the six objectives would read zero observations on the deployed node, so the post_deploy_check would fail. What is missing is code and configuration, not a running deployment. (1) Every reflex test in qip-edge-node/tests/pass.rs builds its own conditions through reflex_observations_after and unfunded_node_with_feed. It deploys a test-only firing_strategy with deploy_with_pricing under a grant() signed with a test key, applies a test share_policy, and seeds depth with gateway.seed_touch. No shipped root does any of this. TapeDriver (tape.rs), the only non-test caller of seed_touch, has no caller outside tape.rs; main.rs never calls it. So the deployed simulated venue's book is empty, as main.rs's own missing-requirements list admits ('holds only what this process rested there'). (2) Committed node config deploys no strategy and funds no cell. dev tfvars newyork-1 has default_pricing = \"\" and strategy_plan_path = \"\" (:271-272), which per strategies.rs:407 'deploys nothing'. peer_mesh = null. startup.sh.tftpl writes neither QIP_MESH_PEER nor QIP_FABRIC_URL. The template comment also says the arbitrage desk needs a centre whitelist and grant that 'this runtime has neither a producer for... nor a mesh path'. So no intent reaches Cell::risk_admit (cell.rs:7709), which leaves risk-gate-latency-p99 unmeasured. No order is acked (cell.rs:8986), which leaves venue-round-trip-time-p99 unmeasured. (3) An empty book publishes no messages. telemetry.rs feed_messages increments only when count > 0, and dropped-feed-messages-zero is a CounterOutcome on EDGE_FEED_MESSAGES. So it reads 0 observations, which means unmeasured, not 'truly zero' as the claim says. Only decision-latency (PassMeter::measure, main.rs:1531, on every Ran pass) and stale-book-age (feed_heartbeat stamps every pass, so age 0) would be measured on the deployment. Decision 29 clause 2 fails: under the configuration the deployment will run, a shipped root does not reach the code behind three objectives. Clause 3 is also weakened: the mutations are recorded, but they were verified on fixtures the deployment never builds. Secondary points: market-event-to-decision is measured as pass wall time from the start of the pass, so it excludes up to PASS_INTERVAL = 1 s (outbox.rs:52) between an event arriving and the pass reading it. And region_allocation (:270) is a figure 'a person chooses' that no record or brief entry states, which meets decision 29 clause 5's 'figure no record gives'. Confirmed accurate: main.rs:1531, startup.sh.tftpl:236, tfvars :265/:270/:305/:327, all named tests exist, and the mutation table is in wave1128-already-met-evidence.md."
+   "verify_reason": "Three of the six objectives would read zero observations on the deployed node, so the post_deploy_check would fail. What is missing is code and configuration, not a running deployment. (1) Every reflex test in qip-edge-node/tests/pass.rs builds its own conditions through reflex_observations_after and unfunded_node_with_feed. It deploys a test-only firing_strategy with deploy_with_pricing under a grant() signed with a test key, applies a test share_policy, and seeds depth with gateway.seed_touch. No shipped root does any of this. TapeDriver (tape.rs), the only non-test caller of seed_touch, has no caller outside tape.rs; main.rs never calls it. So the deployed simulated venue's book is empty, as main.rs's own missing-requirements list admits ('holds only what this process rested there'). (2) Committed node config deploys no strategy and funds no cell. dev tfvars newyork-1 has default_pricing = \"\" and strategy_plan_path = \"\" (:271-272), which per strategies.rs:407 'deploys nothing'. peer_mesh = null. startup.sh.tftpl writes neither QIP_MESH_PEER nor QIP_FABRIC_URL. The template comment also says the arbitrage desk needs a centre whitelist and grant that 'this runtime has neither a producer for... nor a mesh path'. So no intent reaches Cell::risk_admit (cell.rs:7709), which leaves risk-gate-latency-p99 unmeasured. No order is acked (cell.rs:8986), which leaves venue-round-trip-time-p99 unmeasured. (3) An empty book publishes no messages. telemetry.rs feed_messages increments only when count > 0, and dropped-feed-messages-zero is a CounterOutcome on EDGE_FEED_MESSAGES. So it reads 0 observations, which means unmeasured, not 'truly zero' as the claim says. Only decision-latency (PassMeter::measure, main.rs:1531, on every Ran pass) and stale-book-age (feed_heartbeat stamps every pass, so age 0) would be measured on the deployment. Decision 29 clause 2 fails: under the configuration the deployment will run, a shipped root does not reach the code behind three objectives. Clause 3 is also weakened: the mutations are recorded, but they were verified on fixtures the deployment never builds. Secondary points: market-event-to-decision is measured as pass wall time from the start of the pass, so it excludes up to PASS_INTERVAL = 1 s (outbox.rs:52) between an event arriving and the pass reading it. And region_allocation (:270) is a figure 'a person chooses' that no record or brief entry states, which meets decision 29 clause 5's 'figure no record gives'. Confirmed accurate: main.rs:1531, startup.sh.tftpl:236, tfvars :265/:270/:305/:327, all named tests exist, and the mutation table is in wave1128-already-met-evidence.md.",
+   "waits_on": "The owner: a strategy plan and pricing for the node, the centre link, and a licensed market source for the simulated venue (ADR 0157 licence record if it is not the platform's own simulated depth). Then a build pass wires the source, and this test's lists move in that change.",
+   "reclassified": "2026-12-05, wave 1204 lane A07 (c2dae7e), after a build pass"
   },
   {
    "id": "R12-OBS-9160",
@@ -4549,10 +4593,12 @@
   },
   {
    "id": "R12-QUANT-4058",
-   "class": "BUILD",
-   "reason": "Decision 12 (owner-decisions-2026-11-29.md:137) orders the same A2 measurement as R12-QUANT-4056. Count one binary per tradable edge of the ArbitrageGraph a qip-edge Cell builds on the edge node's committed simulated configuration, and commit the note either way. No cycle family is written before it. No such note is committed. Outside the window, the row stays MISSING and the netedge and plan refusals stand.",
-   "work": "Count the tradable edges of the ArbitrageGraph a qip-edge Cell builds on the edge node's committed simulated configuration. Commit the A2 benefit note against the (22, 24] window. Land no cycle family unless the count falls inside it.",
-   "size": "S"
+   "class": "NOT-CLOSABLE",
+   "reason": "The A2 measurement decision 12 ordered is taken and committed, held by an acceptance test: the arbitrage graph on committed configuration has 0 tradable edges, outside the (22, 24] window. Under ADR 0150 A2 and ADR 0190 no cycle family is written, so the requirement itself stays unbuilt (register status MISSING); the lane's task for the row, the note, is done.",
+   "work": "The requirement's check (a selected cycle with negative executable edge or infeasible saga is refused by a quantum family's classical check) is not built and may not be under A2. The test scans infrastructure/ for the policy variable as a whole word; a policy mounted by a route that never names the variable in that tree (for example a value set by hand on a running service) is outside what a committed-configuration measurement can see.",
+   "size": "S",
+   "waits_on": "ADR 0190's three exits: a committed measurement inside the window (an operator policy of exactly twelve markets, which A3 refuses if chosen to land there), a wider qubit ceiling (billed, the owner's), or the owner rewording the requirement.",
+   "reclassified": "2026-12-05, wave 1204 lane A07 (c2dae7e), after a build pass"
   },
   {
    "id": "R12-QUANT-4059",
@@ -5115,8 +5161,8 @@
   {
    "id": "R12-RES-7099",
    "class": "BUILD",
-   "reason": "The register gap is stale. Commit 863a937 gave custody a producer: qip_edge_node::cell_configuration arms the cell's watch through pass::arm_custody_watch, and run_pass feeds the simulated venue's per-pass statement through Cell::observe_custody_statement. The custody multiplier only narrows pass sizing, which is the owner's 2026-10-31 ADR_THEN_IMPLEMENT closure (ADR 0242). That ruling adds no TransferGate input. The remaining clause is reading it on a running node.",
-   "work": "1. Derive the simulated venue's custody statement from something that can stop. Examples: the gateway's own custody answer or holdings, or a declared simulated-venue silence or fault mode. Then a venue that stops stating leaves the newest statement to age, while passes keep running. 2. Add a node test that drives run_pass then work with the venue's statements stopped across passes. It must assert that the pass sizes at 0.75 past two periods and at 0.5 past four. Mutate: report Fresh, and synthesize the statement unconditionally again. Each mutation must fail the test. 3. Carry the custody reading or statement in the replay pass marker, so a replayed pass sizes the same way. 4. Settle the decide_fabric custody veto that the recorded decision names. Either build it, with the named test and mutation, or record an owner ruling that ADR 0242's 'no TransferGate input' supersedes it. 5. Make the post-deploy game day executable: name the operator action that stops the simulated venue's statements on a running node.",
+   "reason": "No code change. The classification is right that the register gap is stale (the node arms the custody watch and run_pass feeds it), and reading the code confirms the defect decision 23 names: pass.rs builds the venue's custody statement unconditionally at the pass instant, so on a running node custody reads Fresh on every pass that sizes and the narrowing can never fire. Closing it is one design across the gateway, main.rs, the replay marker and the template, larger than the row's size and with one choice that is not this lane's.",
+   "work": "All five of the classification's items: (1) a statement source that can stop, (2) a node test that runs passes with statements stopped and asserts sizing at 0.75 and 0.5, with the two mutations named, (3) the custody reading in the replay pass marker, (4) the decide_fabric custody veto, (5) an executable game day. Items 1, 2, 3 and 5 are one change and must land together: a statement that depends on an operator flag without item 3 makes a replayed pass size differently from the recorded one.",
    "code": "backend/crates/edge/qip-edge/src/custody.rs::CustodyWatch::freshness; backend/crates/edge/qip-edge/src/cell.rs::CellConfig::with_custody_watch, Cell::observe_custody_statement (custody multiplier in pass sizing); backend/crates/apps/qip-edge-node/src/pass.rs::arm_custody_watch, run_pass",
    "caller": "backend/crates/apps/qip-edge-node/src/main.rs::cell_configuration calls backend/crates/apps/qip-edge-node/src/lib.rs::cell_configuration, which calls pass::arm_custody_watch. run_pass is called from main.rs under QIP_VENUE_FEED=simulated.",
    "tests": "backend/crates/apps/qip-edge-node/tests/custody_watch.rs::a_node_armed_for_custody_reads_it_from_the_venues_statement_and_ages_it_when_the_venue_goes_quiet; ::a_node_not_armed_for_custody_records_no_custody_row; backend/crates/edge/qip-edge/tests/journal_pressure.rs::with_custody_statements_stopped_the_cell_sizes_at_the_unavailable_multiplier; ::custody_reads_stale_past_two_statement_periods_and_unavailable_past_four_or_none; backend/crates/apps/qip-edge-node/tests/degradation_envelope.rs (custody row armed by the node)",
@@ -5124,7 +5170,9 @@
    "deploy_step": "Execution node newyork-1, shadow mode (recommended first tranche, with the CA pool, KMS signing and baseline). Dev tfvars patch: boot_image :265, region_allocation :270, execution_nodes_enabled :305, bake subnet :327.",
    "post_deploy_check": "On the running node, confirm the journal carries a Decision::CustodyStatement every pass and that custody reads Fresh. Then run a game day that stops the simulated venue's statements: custody must read Stale past two pass intervals and Unavailable past four, and qip_edge_sizing_multiplier must fall by the custody row's 0.75/0.5.",
    "verified": "REFUTED",
-   "verify_reason": "The custody narrowing cannot fire on a running node, because the code builds the reading so that it is always Fresh. This is not a clause that waits on the deployment. In qip-edge-node/src/pass.rs:438-443, decide_act_reconcile builds `CustodyStatement { venue: gateway.simulated().venue(), as_of: now }` on every pass whenever keeps_custody_watch() is true, just before cell.work(now). The statement comes from the pass running, not from anything the venue answers (custody_holdings, venue_account, the drop copy). So custody reads Fresh at every instant a pass sizes, and the 0.75/0.5 multiplier in cell.rs:6053 never applies on a node. Decision 23 names this defect: a degradation reading whose input cannot change. It must be wired so the input can change. The tests miss it. custody_watch.rs reads narrowing() between passes, at t(13) and t(15), when nothing sizes. The journal_pressure.rs tests hand in a reading through with_custody_statements and observe_custody, not the node's watch path. No test drives run_pass and work through stale custody and asserts a smaller size. The post_deploy_check's game day, which 'stops the simulated venue's statements', has no mechanism in the binary: there is no knob for it under QIP_VENUE_FEED=simulated, so the check cannot run without new code. Two more open points. (a) The final recorded decision in wave1031-owner-rulings-2026-10-31.json, written after the skeptic, requires a Platform::decide_fabric custody veto. It names the test 'a gate assessment refused under stale custody' and the mutation 'drop the decide_fabric custody veto'. The R12-CAPITAL-4084 ruling cites that veto too. platform.rs:11687 decide_fabric checks only ledger_lagging, and ADR 0242's text omits the veto, so the records disagree on the 'no new transfer dependence' clause. (b) Commit 863a937 itself says the reading is not carried in the replay pass marker, and that is still true."
+   "verify_reason": "The custody narrowing cannot fire on a running node, because the code builds the reading so that it is always Fresh. This is not a clause that waits on the deployment. In qip-edge-node/src/pass.rs:438-443, decide_act_reconcile builds `CustodyStatement { venue: gateway.simulated().venue(), as_of: now }` on every pass whenever keeps_custody_watch() is true, just before cell.work(now). The statement comes from the pass running, not from anything the venue answers (custody_holdings, venue_account, the drop copy). So custody reads Fresh at every instant a pass sizes, and the 0.75/0.5 multiplier in cell.rs:6053 never applies on a node. Decision 23 names this defect: a degradation reading whose input cannot change. It must be wired so the input can change. The tests miss it. custody_watch.rs reads narrowing() between passes, at t(13) and t(15), when nothing sizes. The journal_pressure.rs tests hand in a reading through with_custody_statements and observe_custody, not the node's watch path. No test drives run_pass and work through stale custody and asserts a smaller size. The post_deploy_check's game day, which 'stops the simulated venue's statements', has no mechanism in the binary: there is no knob for it under QIP_VENUE_FEED=simulated, so the check cannot run without new code. Two more open points. (a) The final recorded decision in wave1031-owner-rulings-2026-10-31.json, written after the skeptic, requires a Platform::decide_fabric custody veto. It names the test 'a gate assessment refused under stale custody' and the mutation 'drop the decide_fabric custody veto'. The R12-CAPITAL-4084 ruling cites that veto too. platform.rs:11687 decide_fabric checks only ledger_lagging, and ADR 0242's text omits the veto, so the records disagree on the 'no new transfer dependence' clause. (b) Commit 863a937 itself says the reading is not carried in the replay pass marker, and that is still true.",
+   "waits_on": "A build pass of size M for items 1, 2, 3 and 5, which adds one line to startup.sh.tftpl and a flag path variable. Item 4 is a decision: either build the decide_fabric custody veto the recorded decision names, or record that ADR 0242's 'no TransferGate input' supersedes it. I recommend the second, because ADR 0242 is the later, owner-ruled record (2026-10-31, ADR_THEN_IMPLEMENT) and a veto would be a second control on the same reading; it relaxes nothing that exists today, since no veto is built.",
+   "reclassified": "2026-12-05, wave 1204 lane A07 (c2dae7e), after a build pass"
   },
   {
    "id": "R12-RES-7102",
@@ -5272,9 +5320,11 @@
   {
    "id": "R12-RES-9173",
    "class": "BUILD",
-   "reason": "The gauge exists. CentralPlane::record_outcome_backlog (central/plane.rs) writes qip_central_outcome_backlog_orders, and tests/attribution.rs::the_outcome_backlog_rises_while_an_order_is_unfilled_and_returns_to_zero_when_it_fills covers it. That test records no mutation. The alert policy google_monitoring_alert_policy.outcome_backlog in modules/observability/main.tf still uses the PromQL name qip_central_outcome_backlog_orders. The process push in qip-observability cloud_monitoring.rs writes METRIC_TYPE_PREFIX custom.googleapis.com/qip/. The lanes/wave580-triage-l56 closure and R12-OBS-9143's gap both require re-pointing the policy to the pushed type, which is in-repo work. Spanner is declined (decision 5, ADR 0707), so the leader-move clause has no ledger store to act on.",
-   "work": "Re-point outcome_backlog's query to the pushed custom.googleapis.com/qip/ type with R12-OBS-9143, and teach the alert-metric acceptance check the prefix. Mutation-verify the_outcome_backlog_rises_while_an_order_is_unfilled_and_returns_to_zero_when_it_fills.",
-   "size": "S"
+   "reason": "The gauge is recorded and its test is now mutation-verified, and the alert policy is re-pointed from a name nothing delivers to the pushed metric type. The alert cannot exist until a pushed series has been read back and workload_metrics_exist is flipped, and no committed Terraform sets the exporter's project; the Spanner leader-move clause has no store to act on.",
+   "work": "The other central alert policies still name bare Prometheus names (R12-OBS-9143, not in this wave). A ninth mutation (the gauge not written at all) was malformed, did not compile and is not counted. The requirement's Spanner leader-move clause is untouched.",
+   "size": "S",
+   "waits_on": "R12-OBS-9143's deploy side (a committed value for QIP_METRICS_EXPORT_PROJECT, which is not in the deploy brief's package), then a pushed series read back in dev before workload_metrics_exist is flipped; and decision 5, which declines Spanner.",
+   "reclassified": "2026-12-05, wave 1204 lane A14 (864df0a), after a build pass and two readers"
   },
   {
    "id": "R12-RES-9174",
@@ -5298,9 +5348,11 @@
   {
    "id": "R12-RISK-1043",
    "class": "BUILD",
-   "reason": "The ruling in owner-decisions-2026-11-29.md decision 13 and lanes/wave1129-decisions.json (REVISE) reads ADR 0021 as follows. Money movement reaches Platform::decide_fabric only as an operator-declared FabricCommand::Gate, and a default root needs no fabricated declaration. Its after-step is an acceptance test that nothing outside qip-api's FabricFeed constructs GateCommand or FabricCommand::Gate. No such test exists: a grep of backend/crates/tests for GateCommand or FabricCommand::Gate finds nothing. The cap check itself is mutation-recorded in qip-api tests/fabric.rs (register notes, 2026-10-31).",
-   "work": "Add a qip-acceptance test that no production crate constructs a TransferIntent-bearing GateCommand or FabricCommand::Gate except qip-api's FabricFeed decode. Mutation-verify it.",
-   "size": "S"
+   "reason": "The production path was upheld by two reads; the source-scan test was refuted by two reads and cannot be made airtight.",
+   "work": "Seal GateCommand and the fabric's Gate variant so nothing outside the gate's module can construct them (decision 26), with a derivation test and a backstop test on the declared FabricFeed path.",
+   "size": "M",
+   "waits_on": "",
+   "reclassified": "2026-12-05, wave 1204 lane A09 (09ba5d3), after two build passes and two reads"
   },
   {
    "id": "R12-RISK-3022",
@@ -5479,10 +5531,12 @@
   },
   {
    "id": "R12-SEC-10053",
-   "class": "BUILD",
-   "reason": "The owner ruled the split (D12, ADR 0110 Amendment 1; owner-decisions-2026-11-29.md PROTECTED_PATCH R12-SEC-10053). docs/blueprint/lanes/l6-sec-10053-kms-split-protected.patch does not exist. No signing_key_protection_level or cmek_protection_level is in infrastructure/terraform (grep finds none), and kms-protection.tftest.hcl lacks the refusal and admission runs. The brief's readiness item 5 calls the patch 'not written yet'.",
-   "work": "Write l6-sec-10053-kms-split-protected.patch. It splits signing_key_protection_level (HSM only) from cmek_protection_level (SOFTWARE in dev and test only) and wires the seven sites (main.tf x5, build-pool.tf, audit-logs.tf). It adds a new HSM attestor key and dev/test SOFTWARE CMEK tfvars. Extend kms-protection.tftest.hcl with refusal and admission runs, mutation-verified.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "The classification is stale: docs/blueprint/lanes/l6-sec-10053-kms-split-protected.patch was written in commit 0df4ef1 (2026-11-29), after the classifier's read. This lane wrote no code for the row. It re-verified the patch on today's tree, with this lane's own changes to main.tf under it: it applies, the patched root plans and tests green, and three mutations fail their runs. The tree still holds one kms_protection_level that admits SOFTWARE for every key, so the row is not met until the owner applies the patch, and applying it bills an HSM key version in dev.",
+   "work": "The owner applies the patch (variables.tf, the tfvars, deploy.yml and vendor.yml are protected), then plans and applies dev. The apply creates qip-dev-attestor-hsm on a billed HSM key version; dev's SOFTWARE attestor key is retained and signs nothing. Check after apply: `gcloud kms keys describe qip-dev-attestor-hsm --keyring qip-dev --location us-east4 --format='value(versionTemplate.protectionLevel)'` prints HSM, and a deploy signs with it.",
+   "size": "S",
+   "waits_on": "The owner's application of the existing protected patch, then an owner apply when billing returns (owner-decisions-2026-11-29.md, R12-SEC-10053: 'Apply later').",
+   "reclassified": "2026-12-05, wave 1204 lane A13 (b59c110), after a build pass and two readers"
   },
   {
    "id": "R12-SEC-10054",
@@ -6279,9 +6333,11 @@
   {
    "id": "R12-WORLD-3082",
    "class": "BUILD",
-   "reason": "The central rows emit LATTICE_BRIER per horizon. The microsecond series is defined at owner-decisions-2026-11-29.md:363 as the centre's score of node-issued ReflexForecasts, and that waits on 3084's central re-scoring. No central code names a ReflexForecast: only qip-contracts and qip-edge do, and reflex_forecast_boundary.rs READERS has no central scorer.",
-   "work": "After R12-WORLD-3084's central scorer lands, emit LATTICE_BRIER{horizon=microseconds_ms} from it, outside the Calibrator's routing weights. Add a mutation-verified test that each of the five horizons has a registered population and a Brier series.",
-   "size": "S"
+   "reason": "All five rows have a registered population and each of the four central rows emits its own Brier series, now held by one mutation-verified kernel test. The microsecond row has no calibration series: it is defined as the centre's score of node-issued reflex forecasts, and no central scorer exists.",
+   "work": "LATTICE_BRIER{horizon=microseconds_ms} from a central scorer of node-issued ReflexForecasts, kept out of the Calibrator's routing weights (owner decisions 2026-11-29, R12-WORLD-3082). Nothing was built towards it: the scorer file must join reflex_forecast_boundary's READERS under R12-WORLD-3084's design, which is larger than this row's size. The new test takes about 17 seconds, because the one-year row is answered after 365 daily cycles.",
+   "size": "S",
+   "waits_on": "R12-WORLD-3084 (the central scorer and the node's issuer wiring), which no lane of wave 1204 holds, and then a deployed execution node.",
+   "reclassified": "2026-12-05, wave 1204 lane A14 (864df0a), after a build pass and two readers"
   },
   {
    "id": "R12-WORLD-3084",

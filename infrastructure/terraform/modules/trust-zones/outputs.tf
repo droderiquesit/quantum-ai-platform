@@ -66,3 +66,8 @@ output "nat_names" {
   description = "The Cloud NAT translating for each zone that declared external egress, keyed by zone. One gateway and one reserved address per zone, so no two zones leave from the same address. Empty when no zone declared external egress and none was created."
   value       = { for zone, nat in google_compute_router_nat.egress : zone => nat.name }
 }
+
+output "google_apis_range" {
+  description = "The one range every zone's Google-API egress rule admits, as the module was given it. The root's connectivity tests take their intended destination from here, so the path they check is the path the rule opens and not a second copy of the range."
+  value       = var.google_apis_range
+}

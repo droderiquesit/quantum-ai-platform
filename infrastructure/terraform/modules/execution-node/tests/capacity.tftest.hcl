@@ -165,3 +165,30 @@ run "the_template_a_node_boots_from_is_shielded_even_while_the_group_is_held_at_
     error_message = "the node's template does not enable secure boot, the vTPM and integrity monitoring together, so a tampered image can boot on the hot path"
   }
 }
+
+# R12-GCP-8060. The node's route to Google APIs is two settings that only
+# work together: Private Google Access on the subnet, and one egress rule to
+# the restricted VIP, 199.36.153.4/30, which is the range every googleapis
+# zone in modules/network answers with. This harness sets no
+# `google_apis_range`, so what is asserted is the module's own default. A
+# default on the private VIP (199.36.153.8/30) once sat in two of those
+# zones, and a workload there resolved Google APIs to addresses no rule let
+# it reach.
+run "a_node_reaches_google_apis_privately_on_the_restricted_vip_by_default" {
+  command = plan
+
+  assert {
+    condition     = google_compute_subnetwork.node.private_ip_google_access == true
+    error_message = "The node's subnet must set private_ip_google_access; the node has no external address."
+  }
+
+  assert {
+    condition     = tolist(google_compute_firewall.google_apis.destination_ranges) == tolist(["199.36.153.4/30"]) && google_compute_firewall.google_apis.direction == "EGRESS"
+    error_message = "By default the node's Google-API egress rule must admit exactly the restricted VIP, 199.36.153.4/30."
+  }
+
+  assert {
+    condition     = length(google_compute_firewall.google_apis.allow) == 1 && alltrue([for rule in google_compute_firewall.google_apis.allow : rule.protocol == "tcp" && tolist(rule.ports) == tolist(["443"])])
+    error_message = "The node's Google-API egress rule must allow TCP 443 and nothing else."
+  }
+}

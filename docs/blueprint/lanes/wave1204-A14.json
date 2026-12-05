@@ -1,0 +1,765 @@
+{
+ "lane": "A14",
+ "branch": "wave1204-A14",
+ "base": "e695778975a9aff7ccdd32cb26f28c9960d4ea06",
+ "rows": [
+  {
+   "id": "R12-CAPITAL-1100",
+   "claim": "STILL-PARTIAL",
+   "reason": "Changed from DEPLOY-READY after the readers' pass. The clause 'a crate owns the Settlement Brain' is unmet by code, not by a deployment: it is two modules in two crates with the shared type in a third, and the 2026-10-31 ruling keeps that without saying the clause is met. The contract tests now pin every wire form and every accepted spelling.",
+   "code": [
+    "backend/crates/libs/qip-contracts/src/settlement.rs: SettlementConvention (unchanged)",
+    "backend/crates/services/qip-capital-fabric/src/settlement.rs (unchanged)",
+    "backend/crates/edge/qip-edge/src/settlement.rs, cell.rs: Cell::admit_settlement (unchanged)"
+   ],
+   "caller": "centre: Platform::new (SettlementBook, REASON settlement member); cell: qip-edge-node main.rs feed.attach_settling under QIP_VENUE_FEED=simulated. Not re-traced by this lane: taken from wave1128-already-met-evidence.md and the classification.",
+   "tests": [
+    "qip-contracts::settlement::every_spelling_the_convention_writes_parses_back_to_itself",
+    "qip-contracts::settlement::a_convention_nobody_defined_is_refused_rather_than_defaulted",
+    "qip-contracts::settlement::the_wire_form_is_snake_case_so_the_centre_and_a_cell_read_the_same_value",
+    "qip-contracts::settlement::every_convention_has_its_own_snake_case_wire_form_and_reads_back_from_it (new, second pass)",
+    "qip-contracts::settlement::every_accepted_spelling_parses_to_its_convention_with_or_without_surrounding_space (new, second pass)",
+    "qip-contracts::settlement::each_convention_counts_its_own_settlement_days_and_spells_itself_distinctly (the readers' days() mutation fired here)"
+   ],
+   "mutations": [
+    {
+     "change": "parse: the \"T+1\" arm returns T0",
+     "failed": "every_spelling_the_convention_writes_parses_back_to_itself panicked at tests/settlement.rs:24:9, left: T0, right: T1",
+     "restored": true
+    },
+    {
+     "change": "parse: \"T+3\" admitted to the T2 arm",
+     "failed": "a_convention_nobody_defined_is_refused_rather_than_defaulted panicked at tests/settlement.rs:31:9",
+     "restored": true
+    },
+    {
+     "change": "parse: \"\" admitted to the T0 arm",
+     "failed": "a_convention_nobody_defined_is_refused_rather_than_defaulted panicked at tests/settlement.rs:31:9",
+     "restored": true
+    },
+    {
+     "change": "enum: rename_all = \"UPPERCASE\"",
+     "failed": "the_wire_form_is_snake_case_so_the_centre_and_a_cell_read_the_same_value panicked at tests/settlement.rs:38:5, left: \"\\\"T2\\\"\", right: \"\\\"t2\\\"\"",
+     "restored": true
+    },
+    {
+     "change": "second pass, readers' survivor: #[serde(rename = \"T+1\")] on variant T1",
+     "failed": "every_convention_has_its_own_snake_case_wire_form_and_reads_back_from_it panicked at tests/settlement.rs:61:5, left: [\"\\\"t0\\\"\", \"\\\"T+1\\\"\", \"\\\"t2\\\"\"], right: [\"\\\"t0\\\"\", \"\\\"t1\\\"\", \"\\\"t2\\\"\"]",
+     "restored": true
+    },
+    {
+     "change": "second pass, readers' survivor: parse's T1 arm reduced to \"T+1\"",
+     "failed": "every_accepted_spelling_parses_to_its_convention_with_or_without_surrounding_space panicked at tests/settlement.rs:86:51",
+     "restored": true
+    },
+    {
+     "change": "second pass, readers' survivor: match text.trim() changed to match text",
+     "failed": "same test panicked at tests/settlement.rs:92:54",
+     "restored": true
+    },
+    {
+     "change": "second pass, readers' survivor: parse's T0 arm reduced to \"T+0\"",
+     "failed": "same test panicked at tests/settlement.rs:86:51",
+     "restored": true
+    },
+    {
+     "change": "second pass: parse's T2 arm reduced to \"T+2\"",
+     "failed": "same test panicked at tests/settlement.rs:86:51",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-contracts --test settlement",
+     "result": "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Not fixed, each from the readers' file. (1) One crate owning the Settlement Brain, or an owner ruling that ADR 0127's two-module boundary meets 'a crate owns'. (2) The node holds no convention on the deployment's configuration: QIP_VENUE_SETTLEMENT is set nowhere under infrastructure/, so the node installs SettlementTerms::instant(). (3) Cell::admit_settlement journals only refusals and Cell::install_settlement journals nothing, so there is no record or series of an admission to read; the post-deploy check this lane first wrote could not have passed and is withdrawn. (4) The node's venue is simulated-1 and the centre's SettlementBook names simulated-venue, and no deployed process exposes the book. (5) admit_settlement is reached only on the arbitrage path, which needs a desk installed by a mesh grant, and the node template writes no QIP_MESH_PEER. (6) brain_closure.rs's check that both halves use the one convention is a text match on 'enum SettlementConvention' and was not mutated by this lane. (7) The edge and capital-fabric behaviour tests were not recorded or mutated as this row's tests. Items 2 to 5 touch qip-edge, qip-edge-node and the execution-node template, which are other lanes' crates and a protected Terraform path; none was built here.",
+   "waits_on": "the owner: a ruling on 'a crate owns' against ADR 0127, and ADR 0045 (still Proposed) for the node's region_allocation. Then the code in items 2 to 5, then a deployed execution node."
+  },
+  {
+   "id": "R12-CONTRACT-7063",
+   "claim": "STILL-PARTIAL",
+   "reason": "The unit check is met and both tests are now mutation-verified. The production constructor, BeliefIssue::derive, is called only from qip-api's mesh dispatch, and no committed configuration serves a mesh; that is not a deployment switch.",
+   "code": [
+    "backend/crates/libs/qip-contracts/src/policy.rs: BeliefState, BeliefState::validate (unchanged)",
+    "backend/crates/runtime/qip-kernel/src/central/belief.rs: belief_state, BeliefIssue::derive (unchanged)"
+   ],
+   "caller": "qip-api src/mesh.rs -> Platform::issue_belief_priors -> BeliefIssue::derive -> belief_state / BeliefState::validate. Reached only when QIP_MESH_CELLS is set; it is unset in every environment.",
+   "tests": [
+    "qip-contracts::section27_partial_contracts::a_belief_state_missing_any_of_its_six_fields_is_refused_on_decode",
+    "qip-contracts::section27_partial_contracts::a_belief_state_with_an_empty_proposition_evidence_or_causal_path_is_refused"
+   ],
+   "mutations": [
+    {
+     "change": "validate: the causal_path guard replaced by `if false`",
+     "failed": "a_belief_state_with_an_empty_proposition_evidence_or_causal_path_is_refused panicked at tests/section27_partial_contracts.rs:330:44",
+     "restored": true
+    },
+    {
+     "change": "validate: the proposition guard replaced by `if false`",
+     "failed": "same test panicked at tests/section27_partial_contracts.rs:330:44",
+     "restored": true
+    },
+    {
+     "change": "validate: the evidence_set guard replaced by `if false`",
+     "failed": "same test panicked at tests/section27_partial_contracts.rs:330:44",
+     "restored": true
+    },
+    {
+     "change": "#[serde(default)] on causal_path",
+     "failed": "a_belief_state_missing_any_of_its_six_fields_is_refused_on_decode panicked at tests/section27_partial_contracts.rs:265:14",
+     "restored": true
+    },
+    {
+     "change": "#[serde(default)] on expires_at",
+     "failed": "same test panicked at tests/section27_partial_contracts.rs:265:14",
+     "restored": true
+    },
+    {
+     "change": "#[serde(skip_serializing, default)] on confidence",
+     "failed": "same test panicked at tests/section27_partial_contracts.rs:258:5, assertion `left == right` failed: a round trip changed a field",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-contracts --test section27_partial_contracts",
+     "result": "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "A production path that builds a BeliefState on committed configuration. Not built: calling Platform::issue_belief_priors from a cycle stage would journal a record every cycle with no cell to send it to, and the fast brain's per-cycle growth is already readiness item 1 of the deploy brief.",
+   "waits_on": "the centre-to-node mesh path. infrastructure/terraform/catalogue.tf's header says a Cloud Run service exposes one port and the in-tree mesh binds one listener per cell, so QIP_MESH_CELLS cannot simply be set; that work is ADR 0024's."
+  },
+  {
+   "id": "R12-DATA-2015",
+   "claim": "STILL-PARTIAL",
+   "reason": "The kernel feed is now mutation-verified and a new kernel test holds the spike-over-strategy-gap order. Discovery runs only under the deep brain's cadence, which is null in every environment and is the owner's to set.",
+   "code": [
+    "backend/crates/runtime/qip-kernel/src/source_discovery.rs: Platform::discovery_targets, strategy_coverage, forecast_errors (unchanged)",
+    "backend/crates/services/qip-data-finder/src/discovery_targets.rs: targets_from_strategies, rank (unchanged)"
+   ],
+   "caller": "qip-deepbrain main.rs DiscoveryDesk -> Platform::assess_sources -> Platform::assess_sources_scouted -> Platform::discovery_targets -> targets_from_strategies. Runs only when QIP_DEEPBRAIN_DISCOVER_EVERY is above zero.",
+   "tests": [
+    "qip-kernel::source_discovery::a_forecast_error_spike_is_ranked_above_a_registered_strategy_s_uncovered_instrument (new)",
+    "qip-kernel::source_discovery::a_registered_strategy_whose_instrument_no_source_covers_becomes_a_target_naming_it",
+    "qip-kernel::source_discovery::a_forecast_error_spike_on_an_entity_no_source_covers_becomes_a_discovery_target_naming_it",
+    "qip-deepbrain::discovery::tests::a_forecast_error_spike_on_an_uncovered_entity_is_the_pass_s_target_and_its_candidate_goes_first (run, not mutated by this lane)"
+   ],
+   "mutations": [
+    {
+     "change": "discovery_targets hands the finder an empty strategy list",
+     "failed": "a_registered_strategy_whose_instrument_no_source_covers_becomes_a_target_naming_it panicked at tests/source_discovery.rs:336:5, left: 0, right: 1; the new test panicked at :404:5, left: [\"zed-northwind\"]",
+     "restored": true
+    },
+    {
+     "change": "discovery_targets hands the finder no forecast errors",
+     "failed": "the new test panicked at tests/source_discovery.rs:404:5, left: [\"obj-strat-alpha\"], right: [\"zed-northwind\", \"obj-strat-alpha\"]",
+     "restored": true
+    },
+    {
+     "change": "rank: StrategyGap => f64::INFINITY",
+     "failed": "the new test panicked at tests/source_discovery.rs:404:5, left: [\"obj-strat-alpha\", \"zed-northwind\"]",
+     "restored": true
+    },
+    {
+     "change": "targets sorted by entity instead of rank",
+     "failed": "the new test panicked at tests/source_discovery.rs:404:5, left: [\"obj-strat-alpha\", \"zed-northwind\"]",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-kernel --test source_discovery",
+     "result": "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    },
+    {
+     "run": "cargo test -p qip-deepbrain --lib discovery",
+     "result": "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 260 filtered out"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Nothing in code that this lane found.",
+   "waits_on": "the owner's discovery cadence (deepbrain_discover_every, ADR 0180 decision 2). It is not a value in the deploy brief's package, so decision 29 does not let this be DEPLOY-READY."
+  },
+  {
+   "id": "R12-DATA-2019",
+   "claim": "STILL-PARTIAL",
+   "reason": "The 2026-10-31 ruling is applied: the future-dating tolerance is zero and a cross-probe signal refuses a registered source whose records move backwards. Discovery, the only caller, runs under a cadence that is null in every environment.",
+   "code": [
+    "backend/crates/services/qip-data-finder/src/manipulation.rs: CLOCK_SKEW_TOLERANCE, ManipulationRisk::inspect_against",
+    "backend/crates/services/qip-data-finder/src/finder.rs: DataFinder::assess_one (passes the standing registration's evidence)"
+   ],
+   "caller": "qip-deepbrain main.rs DiscoveryDesk -> Platform::assess_sources -> DataFinder::assess -> assess_held -> assess_one -> ManipulationRisk::inspect_against",
+   "tests": [
+    "qip-data-finder::lifecycle_policy::a_record_dated_one_second_after_the_probe_is_refused_and_one_dated_at_the_probe_is_not (new)",
+    "qip-data-finder::lifecycle_policy::a_registered_source_whose_newest_record_moves_backwards_between_probes_is_quarantined (new)",
+    "qip-data-finder::lifecycle_policy::a_candidate_whose_records_are_dated_after_the_probe_is_refused_on_manipulation_risk",
+    "qip-data-finder::scoring_and_routing::a_duplicate_of_a_registered_source_scores_no_uniqueness"
+   ],
+   "mutations": [
+    {
+     "change": "CLOCK_SKEW_TOLERANCE back to Duration::from_mins(5)",
+     "failed": "a_record_dated_one_second_after_the_probe_is_refused_and_one_dated_at_the_probe_is_not FAILED: Error: Invalid(\"a source dating its records one second ahead was registered\")",
+     "restored": true
+    },
+    {
+     "change": "assess_one passes None for the earlier evidence",
+     "failed": "a_registered_source_whose_newest_record_moves_backwards_between_probes_is_quarantined FAILED: Error: Invalid(\"a source whose records moved backwards was registered\")",
+     "restored": true
+    },
+    {
+     "change": "the regression arm disabled (`&& false`)",
+     "failed": "same test FAILED: Error: Invalid(\"a source whose records moved backwards was registered\")",
+     "restored": true
+    },
+    {
+     "change": "the single-probe future-dating arm disabled (`&& false`)",
+     "failed": "a_candidate_whose_records_are_dated_after_the_probe_is_refused_on_manipulation_risk FAILED: Error: Invalid(\"a source dating its records tomorrow was registered\"); two further tests failed with it",
+     "restored": true
+    },
+    {
+     "change": "the earlier last-modified time read as None",
+     "failed": "a_registered_source_whose_newest_record_moves_backwards_between_probes_is_quarantined panicked at tests/lifecycle_policy.rs:603:5",
+     "restored": true
+    },
+    {
+     "change": "uniqueness folded with f64::min instead of f64::max",
+     "failed": "a_duplicate_of_a_registered_source_scores_no_uniqueness panicked at tests/scoring_and_routing.rs:128:5",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-data-finder --test lifecycle_policy",
+     "result": "test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    },
+    {
+     "run": "cargo test -p qip-data-finder --no-fail-fast",
+     "result": "every binary reported ok; no FAILED line"
+    }
+   ],
+   "decisions_proposed": [
+    "The cross-probe signal is: a registered source whose newest record, or whose last-modified time, is dated before what the earlier probing saw is flagged, and the existing lifecycle policy quarantines it. Adds a refusal only. Derives from the 2026-10-31 ruling on R12-DATA-2019 ('Add a cross-probe signal') and the note in manipulation.rs that deferred one.",
+    "A date present at the earlier probing and absent now is not flagged: a missing date is no evidence about the date. Flagging it would be stricter; the owner may want it.",
+    "One existing test case changed with the rule: the plaintext source in a_candidate_whose_records_are_dated_after_the_probe_is_refused_on_manipulation_risk was dated two minutes ahead to show the old tolerance and is now dated at the probe's instant. The one-second boundary has its own test."
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Nothing in code that this lane found.",
+   "waits_on": "the owner's discovery cadence. The ruling itself says enabling deepbrain_discover_every stays a separate egress decision."
+  },
+  {
+   "id": "R12-DATA-8013",
+   "claim": "STILL-PARTIAL",
+   "reason": "Changed from COMPLETE after the readers' pass. The constructor half holds and is now fully mutation-verified, including a new refusal of an entitlement that grants nothing. The coverage half, 'each ingested source', does not: two connector arms attach no manifest, the deep brain's version-2 manifests are built and never persisted, and on committed configuration only news carries a manifest.",
+   "code": [
+    "backend/crates/libs/qip-financial/src/manifest.rs: SourceManifest::of, SourceManifest::from_hash, ManifestWire, present, NEVER_STALE",
+    "backend/crates/libs/qip-financial/src/manifest.rs: ManifestV2::new (second pass: refuses a denial and a grant over no dataset)",
+    "backend/crates/services/qip-market-ingestion/src/connector/digest.rs: FetchDigest::source_manifest",
+    "backend/crates/services/qip-market-ingestion/src/connector_feed.rs: ConnectorFeed::poll_referencing_identified",
+    "backend/crates/services/qip-market-ingestion/src/narrative.rs: NarrativeAdapter::manifest_for",
+    "backend/crates/services/qip-market-ingestion/src/synthetic/narrative.rs: SourceManifest::generated call sites (unchanged)"
+   ],
+   "caller": "committed configuration: the cycle's SENSE stage -> the synthetic generator (qip-market-ingestion synthetic/mod.rs) -> synthetic/narrative.rs -> SourceManifest::generated. Connector arm: qip-deepbrain main.rs ConnectorArm::open -> ConnectorFeed::with_document_manifests -> poll_referencing_identified -> FetchDigest::source_manifest -> SourceManifest::from_hash (deepbrain_connector is commented out in dev tfvars; a live vendor is EXTERNAL). Narrative arm: NarrativeAdapter::manifest_for -> SourceManifest::of (qip-cli demo --live). Second pass, from the readers: qip-fastbrain src/feed.rs and qip-api src/feed.rs open a ConnectorFeed and poll without with_document_manifests, so those arms attach no manifest; the deep brain drains its manifests into a bounded in-memory deque whose reader, EvolutionEngine::document_manifests, has no caller, and what is sealed is qip_data_finder::reference::DataReference, whose etag, cursor, entitlement, expiry, re-fetch and parser are all optional.",
+   "tests": [
+    "qip-financial::manifest::tests::every_constructor_yields_the_nine_fields_and_refuses_each_one_given_empty (new)",
+    "qip-financial::manifest::tests::a_version_two_manifest_missing_any_one_of_its_fields_is_refused_on_decode (new)",
+    "qip-financial::manifest::tests::a_manifest_whose_stated_version_and_fields_disagree_is_refused_on_decode (new)",
+    "qip-financial::manifest::tests::a_version_two_manifest_round_trips_with_every_one_of_its_six_fields",
+    "qip-financial::manifest::tests::a_sealed_version_one_manifest_still_decodes_reads_the_six_as_not_recorded_and_re_encodes_identically",
+    "qip-market-ingestion::connector_feed::tests::a_fetch_whose_manifest_cannot_be_built_is_refused_and_references_nothing (new)",
+    "qip-market-ingestion::connector_feed::tests::a_feed_with_an_entitlement_records_a_version_two_manifest_for_each_accepted_fetch",
+    "qip-financial::manifest::tests::a_version_two_field_that_would_read_as_recorded_and_say_nothing_is_refused (second pass: listed, extended with the entitlement cases, mutation-verified)",
+    "qip-financial::manifest::tests::a_generated_manifest_is_version_two_and_records_the_full_descriptor (second pass: reads the grant)",
+    "qip-financial::manifest::tests::a_manifest_from_a_digest_keeps_the_hash_and_refuses_a_malformed_one (second pass: 64 characters that are not hex)"
+   ],
+   "mutations": [
+    {
+     "change": "of builds schema_version 1, v2 None",
+     "failed": "every_constructor_yields_the_nine_fields_and_refuses_each_one_given_empty panicked at src/manifest.rs:862:13, left: 1, right: 2",
+     "restored": true
+    },
+    {
+     "change": "from_hash builds schema_version 1, v2 None",
+     "failed": "same test panicked at src/manifest.rs:862:13, left: 1, right: 2",
+     "restored": true
+    },
+    {
+     "change": "of: the fresh_at check removed",
+     "failed": "same test panicked at src/manifest.rs:937:32",
+     "restored": true
+    },
+    {
+     "change": "from_hash: the fresh_at check removed",
+     "failed": "same test panicked at src/manifest.rs:937:32",
+     "restored": true
+    },
+    {
+     "change": "etag: deserialize_with = \"present\" removed",
+     "failed": "a_version_two_manifest_missing_any_one_of_its_fields_is_refused_on_decode panicked at src/manifest.rs:988:22",
+     "restored": true
+    },
+    {
+     "change": "cursor: deserialize_with = \"present\" removed",
+     "failed": "same test panicked at src/manifest.rs:988:22",
+     "restored": true
+    },
+    {
+     "change": "refetch given a serde default",
+     "failed": "same test panicked at src/manifest.rs:993:22",
+     "restored": true
+    },
+    {
+     "change": "TryFrom<ManifestWire> admits (2, false)",
+     "failed": "a_manifest_whose_stated_version_and_fields_disagree_is_refused_on_decode panicked at src/manifest.rs:1027:22",
+     "restored": true
+    },
+    {
+     "change": "TryFrom<ManifestWire> admits (1, true)",
+     "failed": "same test panicked at src/manifest.rs:1027:22",
+     "restored": true
+    },
+    {
+     "change": "NEVER_STALE = Timestamp::MAX",
+     "failed": "every_constructor_yields_the_nine_fields_and_refuses_each_one_given_empty panicked at src/manifest.rs:879:13, a round trip changed a field",
+     "restored": true
+    },
+    {
+     "change": "connector feed: a manifest failure is counted and the fetch carries on",
+     "failed": "a_fetch_whose_manifest_cannot_be_built_is_refused_and_references_nothing panicked at src/connector_feed.rs:1257:30",
+     "restored": true
+    },
+    {
+     "change": "connector feed: the manifest is not kept",
+     "failed": "same test panicked at src/connector_feed.rs:1249:9, left: 0, right: 1",
+     "restored": true
+    },
+    {
+     "change": "connector feed: the refused fetch is still referenced",
+     "failed": "same test panicked at src/connector_feed.rs:1262:9, a refused fetch was referenced in the ledger, left: 1, right: 0",
+     "restored": true
+    },
+    {
+     "change": "digest: source_manifest passes None for the etag",
+     "failed": "same test panicked at src/connector_feed.rs:1250:9, left: None, right: Some(\"W/\\\"v7\\\"\")",
+     "restored": true
+    },
+    {
+     "change": "second pass, readers' survivor: ManifestV2::generated's entitlement a denial with a blank dataset",
+     "failed": "a_generated_manifest_is_version_two_and_records_the_full_descriptor panicked at src/manifest.rs:867:13",
+     "restored": true
+    },
+    {
+     "change": "second pass, readers' survivor: the connector feed's entitlement a denial",
+     "failed": "a_feed_with_an_entitlement_records_a_version_two_manifest_for_each_accepted_fetch panicked at src/connector_feed.rs:1185:14; a_fetch_whose_manifest_cannot_be_built_is_refused_and_references_nothing panicked at :1286:25",
+     "restored": true
+    },
+    {
+     "change": "second pass: ManifestV2::new's entitlement match admits everything",
+     "failed": "a_version_two_field_that_would_read_as_recorded_and_say_nothing_is_refused panicked at src/manifest.rs:827:10",
+     "restored": true
+    },
+    {
+     "change": "second pass, readers' survivor: connector fresh_until = retrieval + 1 ms",
+     "failed": "a_feed_with_an_entitlement_records_a_version_two_manifest_for_each_accepted_fetch panicked at src/connector_feed.rs:1214:9, left: Timestamp(2026-08-27T00:00:00.001Z), right: Timestamp(2026-08-31T00:00:00.000Z)",
+     "restored": true
+    },
+    {
+     "change": "second pass, readers' survivor: digest's cursor always None and refetch always Locator",
+     "failed": "same test panicked at src/connector_feed.rs:1234:34",
+     "restored": true
+    },
+    {
+     "change": "second pass, readers' survivor: digest's parser name and version the literal \"x\"",
+     "failed": "same test panicked at src/connector_feed.rs:1227:9, left: (\"x\", \"x\"), right: (\"qip-market-ingestion::connector::frankfurter-ecb-reference-rates\", \"0.1.0\")",
+     "restored": true
+    },
+    {
+     "change": "second pass, readers' survivor: from_hash's hex check removed, length kept",
+     "failed": "a_manifest_from_a_digest_keeps_the_hash_and_refuses_a_malformed_one panicked at src/manifest.rs:898:13",
+     "restored": true
+    },
+    {
+     "change": "second pass: ManifestV2::new admits a blank etag",
+     "failed": "a_version_two_field_that_would_read_as_recorded_and_say_nothing_is_refused panicked at src/manifest.rs:782:9",
+     "restored": true
+    },
+    {
+     "change": "second pass: ManifestV2::new admits a blank cursor",
+     "failed": "same test panicked at src/manifest.rs:786:9",
+     "restored": true
+    },
+    {
+     "change": "second pass: ManifestV2::new admits an empty parser name or version",
+     "failed": "same test panicked at src/manifest.rs:790:9",
+     "restored": true
+    },
+    {
+     "change": "second pass: ManifestV2::new admits FromCursor with no cursor",
+     "failed": "same test panicked at src/manifest.rs:798:9",
+     "restored": true
+    },
+    {
+     "change": "second pass: ManifestV2::new admits a NotRefetchable with no reason",
+     "failed": "same test panicked at src/manifest.rs:802:9",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-financial --lib manifest",
+     "result": "test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 70 filtered out"
+    },
+    {
+     "run": "cargo test -p qip-market-ingestion --lib",
+     "result": "test result: ok. 67 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    },
+    {
+     "run": "cargo test -p qip-kernel --test absorption --test source_lifecycle --test now_state",
+     "result": "test result: ok. 9 passed; test result: ok. 10 passed; test result: ok. 10 passed (0 failed each)"
+    },
+    {
+     "run": "cargo test -p qip-deepbrain --lib scout",
+     "result": "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 262 filtered out"
+    }
+   ],
+   "decisions_proposed": [
+    "Decoding refuses a manifest whose stated version and fields disagree, and a version-2 record missing its etag or cursor key. Adds refusals only; derives from the 2026-11-29 ruling that version 1 is decode-only.",
+    "A connector fetch whose manifest cannot be built is refused whole, before it is referenced. It was counted in a field nothing read and the records were released. Adds a refusal only; a backstop, since the HTTP transport reads a blank etag as none and the registry refuses a manifest with no freshness bound.",
+    "A generated manifest's freshness bound and grant expiry are Timestamp::MAX floored to the millisecond. Timestamp::MAX did not survive the log's millisecond wire form, so a generated manifest did not read back equal to itself. The new value encodes to the same bytes.",
+    "Second pass: ManifestV2::new refuses an entitlement that is a denial, or a grant naming no dataset. Adds a refusal only. It follows the readers' finding that the construction clause was not held for the entitlement on any path; the alternative they name is an owner ruling that the typed value alone meets the clause."
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Not fixed, each from the readers' file. (1) Manifest terms on every connector feed: qip-fastbrain src/feed.rs and qip-api src/feed.rs do not call with_document_manifests. Not made structural in ConnectorFeed, because the feed is not told a usage and a guessed licence would be a right nobody granted; the two arms hold a licensing decision that could supply one, and they are other lanes' crates. (2) A production consumer that seals the connector fetches' version-2 manifests, or one manifest type with DataReference carrying a version-2 SourceManifest. Until then the persisted record can lack the nine fields and the record that holds them is not persisted. This is larger than the row's size and was not started. (3) Manifests for the non-news synthetic records emitted on committed configuration (fundamentals, macro, alternative data, ticks, bars), or a ruling that excludes them from 'each ingested source'. (4) ManifestV2 derives Deserialize, so a decoded record skips ManifestV2::new's checks and a field can be present and blank; deliberate for a sealed record, and not changed. (5) The narrative arm's only non-test caller is qip-cli demo. The register's gap text for this row is stale; this lane did not edit the register.",
+   "waits_on": "code in three other crates (qip-fastbrain, qip-api, qip-data-finder's DataReference) for items 1 and 2, and an owner ruling for item 3; a live connector then waits on a licensed vendor."
+  },
+  {
+   "id": "R12-OBS-7127",
+   "claim": "STILL-PARTIAL",
+   "reason": "Changed from COMPLETE after the readers' pass. The objective is declared, the counter and its three sites are built, and every arm is now held by a test, including the journal-error arm and the deep brain's evaluation. But no process both records and evaluates it on any configuration: only qip-api is handed a statement or a cell report, and only qip-deepbrain evaluates the path, against its own registry. Decision 23 does not rescue it: the evaluating process's input is empty by construction.",
+   "code": [
+    "backend/crates/libs/qip-observability/src/metrics.rs: names::CENTRAL_RECONCILIATIONS",
+    "backend/crates/libs/qip-observability/src/critical_paths.rs: critical_path_slos ('reconciliation' -> CounterOutcome { good: \"clean\" })",
+    "backend/crates/libs/qip-observability/src/slo.rs: blueprint_slos ('reconciliation-breaks-zero-unexplained', unchanged)",
+    "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::count_reconciliation, WalletJudgement::Judged { clean }, WalletJudgement::reconciliation_outcome, Platform::ingest_cell_report, Platform::stage_learn, Platform::reconcile_wallet"
+   ],
+   "caller": "Recording: Platform::run_cycle -> stage_learn -> reconcile_wallet -> count_reconciliation, which counts only once a statement is held; Platform::observe_statement's only production caller is qip-api src/statement.rs under QIP_WALLET_STATEMENT_PATH, and the cell-report sites are reached only from qip-api src/mesh.rs under QIP_MESH_CELLS. Neither input is set on committed configuration. Evaluation: qip-deepbrain main.rs -> node.rs -> Operations::observe -> critical_paths::evaluate_where -> critical_paths::record, against the deep brain's own registry. qip-api and qip-fastbrain evaluate no critical path.",
+   "tests": [
+    "qip-kernel::blueprint_objectives::every_cell_report_is_counted_clean_or_break_and_the_critical_path_agrees_with_the_ledger (new)",
+    "qip-kernel::ledger::the_learn_stage_counts_a_judged_wallet_clean_or_break_and_a_cycle_with_no_statement_not_at_all (new)",
+    "qip-kernel::platform::decide_tests::a_wallet_the_journal_refused_counts_as_a_break_and_an_unobserved_one_as_nothing (new)",
+    "qip-observability::critical_paths::reconciliations_counted_clean_or_break_become_a_measured_objective_and_breaks_alone_do_not (new)",
+    "qip-acceptance::slo::the_reconciliation_objective_is_declared_once_with_a_daily_window_and_a_zero_tolerance_target",
+    "qip-kernel::ledger::a_wallet_whose_record_the_log_refuses_is_counted_as_a_break_in_the_cycle (new, second pass)",
+    "qip-deepbrain::research::a_round_reports_a_halted_wallet_as_a_missed_reconciliation_objective_and_a_cold_one_as_unmeasured (new, second pass)"
+   ],
+   "mutations": [
+    {
+     "change": "ingest_cell_report: the absorbed-arm count deleted",
+     "failed": "every_cell_report_is_counted_clean_or_break_and_the_critical_path_agrees_with_the_ledger panicked at tests/blueprint_objectives.rs:540:5",
+     "restored": true
+    },
+    {
+     "change": "ingest_cell_report: the refused-arm count deleted",
+     "failed": "same test panicked at tests/blueprint_objectives.rs:565:5, one halted, one refused, left: 1, right: 2",
+     "restored": true
+    },
+    {
+     "change": "ingest_cell_report: a halted report counted clean",
+     "failed": "same test panicked at tests/blueprint_objectives.rs:564:5, one report reconciled, left: 2, right: 1",
+     "restored": true
+    },
+    {
+     "change": "stage_learn: the count deleted",
+     "failed": "the_learn_stage_counts_a_judged_wallet_clean_or_break_and_a_cycle_with_no_statement_not_at_all panicked at tests/ledger.rs:4386:9, delta 9, left: (0, 0), right: (1, 0)",
+     "restored": true
+    },
+    {
+     "change": "reconcile_wallet: every judged wallet read clean",
+     "failed": "same test panicked at tests/ledger.rs:4386:9, delta 11, left: (1, 0), right: (0, 1)",
+     "restored": true
+    },
+    {
+     "change": "reconcile_wallet: a refused record read clean",
+     "failed": "same test panicked at tests/ledger.rs:4411:5, a refused reconciliation is a break, left: (1, 0), right: (0, 1)",
+     "restored": true
+    },
+    {
+     "change": "reconciliation_outcome: NothingObserved counted clean",
+     "failed": "same test panicked at tests/ledger.rs:4362:5, a cold start is not a clean book, left: (1, 0), right: (0, 0)",
+     "restored": true
+    },
+    {
+     "change": "reconciliation_outcome: an error read as None",
+     "failed": "a_wallet_the_journal_refused_counts_as_a_break_and_an_unobserved_one_as_nothing panicked at src/platform.rs:36973:9, left: None, right: Some(false)",
+     "restored": true
+    },
+    {
+     "change": "critical path back to SourceRule::NotCountable",
+     "failed": "the kernel test panicked at tests/blueprint_objectives.rs:540:5; the observability test panicked at tests/critical_paths.rs:72:5",
+     "restored": true
+    },
+    {
+     "change": "the reconciliation path removed from critical_path_slos",
+     "failed": "reconciliations_counted_clean_or_break_become_a_measured_objective_and_breaks_alone_do_not panicked at tests/critical_paths.rs:24:28",
+     "restored": true
+    },
+    {
+     "change": "blueprint_slos: the reconciliation objective removed",
+     "failed": "the_reconciliation_objective_is_declared_once_with_a_daily_window_and_a_zero_tolerance_target panicked at tests/slo.rs:574:5, left: 0, right: 1",
+     "restored": true
+    },
+    {
+     "change": "blueprint_slos: the reconciliation objective declared twice",
+     "failed": "same test panicked at tests/slo.rs:574:5, left: 2, right: 1",
+     "restored": true
+    },
+    {
+     "change": "blueprint_slos: its window set to SloWindow::Month",
+     "failed": "same test panicked at tests/slo.rs:585:5, left: Month, right: Day",
+     "restored": true
+    },
+    {
+     "change": "blueprint_slos: its target set to 0.99",
+     "failed": "same test panicked at tests/slo.rs:581:5",
+     "restored": true
+    },
+    {
+     "change": "second pass, readers' survivor: stage_learn counts only Ok(Judged { clean }), so a journal error counts nothing",
+     "failed": "a_wallet_whose_record_the_log_refuses_is_counted_as_a_break_in_the_cycle panicked at tests/ledger.rs:4484:5, left: (0, 0), right: (0, 1)",
+     "restored": true
+    },
+    {
+     "change": "second pass, readers' survivor: Operations::observe's evaluate_where filter also skips the path named reconciliation",
+     "failed": "a_round_reports_a_halted_wallet_as_a_missed_reconciliation_objective_and_a_cold_one_as_unmeasured panicked at tests/research.rs:3416:5, left: None, right: Some(0.0)",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-kernel --test blueprint_objectives --test ledger",
+     "result": "test result: ok. 11 passed; 0 failed; test result: ok. 46 passed; 0 failed"
+    },
+    {
+     "run": "cargo test -p qip-acceptance --test slo",
+     "result": "test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    },
+    {
+     "run": "cargo test -p qip-kernel --lib a_wallet_the",
+     "result": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 563 filtered out"
+    },
+    {
+     "run": "cargo test -p qip-kernel --test ledger",
+     "result": "test result: ok. 47 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    },
+    {
+     "run": "cargo test -p qip-deepbrain --test research",
+     "result": "test result: ok. 49 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    },
+    {
+     "run": "git apply --check docs/blueprint/lanes/wave1204-A14-R12-OBS-7127-protected.patch",
+     "result": "exit 0"
+    }
+   ],
+   "decisions_proposed": [
+    "A wallet delta inside its tolerance counts clean on the new series; a halt, a refused record and a journal error count as a break. The objective reads 'zero unexplained' and the within-tolerance record carries the evaluated tolerance that explains it. Counting it as a break would be stricter and would miss a target of one on every tolerated rounding; the owner may prefer that. Derives from decision 13 of 2026-11-29.",
+    "The section 49.1 ledger objective is not fed by the wallet: decision 13 names the counter only, and the ledger's own module says it is fed by cell reports. The test of agreement between the two readings is therefore on cell reports.",
+    "A wallet halt now appears among the deep brain's missed objectives each iteration, because the path is measured. More is reported, nothing is eased."
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Not fixed, each from the readers' file. (1) The path evaluated in a process whose registry can hold the counter: an evaluation in qip-api, or a statement or report channel into qip-deepbrain. Not built: qip-api is another lane's crate and has no objective loop today. (2) A configuration under which a recording site is reached: wallet_statement_file is commented out in dev tfvars and absent elsewhere, and neither it nor a served mesh is in the deploy brief's package, so the row is not DEPLOY-READY either. (3) The two choices under decisions_proposed are not ruled. The journal-error arm is now driven through the cycle by a faulted event log, which replaces the 'by inspection' statement this record made. The deep brain test hands a platform a statement directly; no deployed deep brain receives one. The series is named for the observability rule file in docs/blueprint/lanes/wave1204-A14-R12-OBS-7127-protected.patch, a protected path the owner applies.",
+   "waits_on": "code in qip-api (evaluate the path where it is recorded) and an owner choice to mount a wallet statement or serve a mesh; then the two rulings under decisions_proposed."
+  },
+  {
+   "id": "R12-RES-9173",
+   "claim": "STILL-PARTIAL",
+   "reason": "The gauge is recorded and its test is now mutation-verified, and the alert policy is re-pointed from a name nothing delivers to the pushed metric type. The alert cannot exist until a pushed series has been read back and workload_metrics_exist is flipped, and no committed Terraform sets the exporter's project; the Spanner leader-move clause has no store to act on.",
+   "code": [
+    "backend/crates/runtime/qip-kernel/src/central/plane.rs: CentralPlane::record_outcome_backlog (unchanged)",
+    "backend/crates/libs/qip-observability/src/cloud_monitoring.rs: promql_name (new)",
+    "infrastructure/terraform/modules/observability/main.tf: google_monitoring_alert_policy.outcome_backlog (query)"
+   ],
+   "caller": "gauge: qip-api src/mesh.rs -> Platform::ingest_cell_report -> CentralPlane::ingest -> settle -> record_outcome_backlog (waits on a mesh). Delivery: each central binary's exporter thread -> cloud_monitoring encoding under METRIC_TYPE_PREFIX, only when QIP_METRICS_EXPORT_PROJECT names a project.",
+   "tests": [
+    "qip-kernel::attribution::the_outcome_backlog_rises_while_an_order_is_unfilled_and_returns_to_zero_when_it_fills",
+    "qip-observability::cloud_monitoring::a_pushed_series_is_queried_by_the_promql_spelling_of_the_type_it_is_pushed_as (new)",
+    "qip-acceptance::manifest_wiring::the_outcome_backlog_alert_queries_the_series_the_central_binaries_push (new)",
+    "qip-acceptance::manifest_wiring::every_metric_an_alert_policy_queries_is_one_the_platform_emits (taught the pushed prefix)"
+   ],
+   "mutations": [
+    {
+     "change": "the policy's query put back to the bare registry name",
+     "failed": "the_outcome_backlog_alert_queries_the_series_the_central_binaries_push panicked at tests/manifest_wiring.rs:3710:5",
+     "restored": true
+    },
+    {
+     "change": "the policy's monitored_resource matcher replaced",
+     "failed": "same test panicked at tests/manifest_wiring.rs:3722:5",
+     "restored": true
+    },
+    {
+     "change": "the policy names a pushed series nothing declares",
+     "failed": "same test panicked at tests/manifest_wiring.rs:3710:5; every_metric_an_alert_policy_queries_is_one_the_platform_emits panicked at tests/manifest_wiring.rs:3653:9",
+     "restored": true
+    },
+    {
+     "change": "the policy's workload_metrics_exist gate removed",
+     "failed": "same test panicked at tests/manifest_wiring.rs:3729:5",
+     "restored": true
+    },
+    {
+     "change": "promql_name maps every slash to a colon",
+     "failed": "a_pushed_series_is_queried_by_the_promql_spelling_of_the_type_it_is_pushed_as panicked at tests/cloud_monitoring.rs:246:5, left: \"custom_googleapis_com:qip:qip_central_outcome_backlog_orders\"",
+     "restored": true
+    },
+    {
+     "change": "promql_name leaves the domain's dots in place",
+     "failed": "same test panicked at tests/cloud_monitoring.rs:246:5, left: \"custom.googleapis.com:qip/qip_central_outcome_backlog_orders\"",
+     "restored": true
+    },
+    {
+     "change": "record_outcome_backlog writes zero whatever the register holds",
+     "failed": "the_outcome_backlog_rises_while_an_order_is_unfilled_and_returns_to_zero_when_it_fills panicked at tests/attribution.rs:732:5, left: Some(0.0), right: Some(1.0)",
+     "restored": true
+    },
+    {
+     "change": "record_outcome_backlog floors the gauge at one",
+     "failed": "same test panicked at tests/attribution.rs:749:5, left: Some(1.0), right: Some(0.0)",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-kernel --test attribution",
+     "result": "test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    },
+    {
+     "run": "cargo test -p qip-observability --test cloud_monitoring",
+     "result": "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    },
+    {
+     "run": "cargo test -p qip-acceptance --test manifest_wiring -- every_metric_an_alert the_outcome_backlog_alert",
+     "result": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 26 filtered out"
+    },
+    {
+     "run": "cargo test -p qip-acceptance --test infrastructure",
+     "result": "test result: ok. 170 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    },
+    {
+     "run": "terraform fmt -check; terraform validate; terraform test",
+     "result": "not run: terraform is not installed in this container. The module change is one query string and a comment."
+    }
+   ],
+   "decisions_proposed": [
+    "The pushed series is queried as custom_googleapis_com:qip_<registry name> with monitored_resource=\"generic_task\". This is Google's documented mapping from a metric type to a PromQL name (first slash to a colon, other disallowed characters to underscores). It has not been read back from a project: nothing is deployed. Derives from ADR 0121 decision 3."
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "The other central alert policies still name bare Prometheus names (R12-OBS-9143, not in this wave). A ninth mutation (the gauge not written at all) was malformed, did not compile and is not counted. The requirement's Spanner leader-move clause is untouched.",
+   "waits_on": "R12-OBS-9143's deploy side (a committed value for QIP_METRICS_EXPORT_PROJECT, which is not in the deploy brief's package), then a pushed series read back in dev before workload_metrics_exist is flipped; and decision 5, which declines Spanner."
+  },
+  {
+   "id": "R12-WORLD-3082",
+   "claim": "STILL-PARTIAL",
+   "reason": "All five rows have a registered population and each of the four central rows emits its own Brier series, now held by one mutation-verified kernel test. The microsecond row has no calibration series: it is defined as the centre's score of node-issued reflex forecasts, and no central scorer exists.",
+   "code": [
+    "backend/crates/runtime/qip-kernel/src/platform.rs: the UNDERSTAND lattice block writing lattice_stage::LATTICE_BRIER per horizon (unchanged)",
+    "backend/crates/services/qip-world-model/src/lattice.rs: Population::standard (unchanged)"
+   ],
+   "caller": "qip-fastbrain / qip-deepbrain / qip-api main.rs -> Platform::run_cycle -> the UNDERSTAND stage -> LatticeStage::run, then the per-horizon gauges",
+   "tests": [
+    "qip-kernel::now_lattice::every_row_has_a_registered_population_and_each_central_row_emits_its_own_brier_series (new)"
+   ],
+   "mutations": [
+    {
+     "change": "the gauges written under one fixed horizon label, hours_days",
+     "failed": "the new test panicked at tests/now_lattice.rs:1012:5, left: {HoursDays}, right: {SecondsMinutes}",
+     "restored": true
+    },
+    {
+     "change": "the Brier gauge not written",
+     "failed": "the new test panicked at tests/now_lattice.rs:1012:5, left: {}, right: {SecondsMinutes}",
+     "restored": true
+    },
+    {
+     "change": "Population::standard skips the microsecond row",
+     "failed": "the new test panicked at tests/now_lattice.rs:961:9",
+     "restored": true
+    },
+    {
+     "change": "Population::standard admits one generic member per row",
+     "failed": "the new test panicked at tests/now_lattice.rs:961:9",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-kernel --test now_lattice",
+     "result": "test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 16.99s"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "LATTICE_BRIER{horizon=microseconds_ms} from a central scorer of node-issued ReflexForecasts, kept out of the Calibrator's routing weights (owner decisions 2026-11-29, R12-WORLD-3082). Nothing was built towards it: the scorer file must join reflex_forecast_boundary's READERS under R12-WORLD-3084's design, which is larger than this row's size. The new test takes about 17 seconds, because the one-year row is answered after 365 daily cycles.",
+   "waits_on": "R12-WORLD-3084 (the central scorer and the node's issuer wiring), which no lane of wave 1204 holds, and then a deployed execution node."
+  }
+ ],
+ "gates": [
+  {
+   "run": "cd backend && cargo fmt --all --check",
+   "result": "exit 0, no diff"
+  },
+  {
+   "run": "cd backend && cargo clippy -p qip-contracts -p qip-data-finder -p qip-financial -p qip-storage -p qip-market-ingestion -p qip-observability -p qip-kernel -p qip-deepbrain -p qip-acceptance --all-targets -- -D warnings",
+   "result": "Finished `dev` profile [unoptimized] target(s) in 1m 01s; exit 0, no warning"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-contracts -p qip-data-finder -p qip-financial -p qip-storage -p qip-market-ingestion -p qip-observability -p qip-kernel -p qip-deepbrain --no-fail-fast",
+   "result": "exit 0; 252 `test result: ok` lines, no FAILED line; 3733 passed, 0 failed, 0 ignored in total"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast",
+   "result": "exit 0; 260 `test result: ok` lines, no FAILED line; 1788 passed, 0 failed, 0 ignored in total"
+  },
+  {
+   "run": "./scripts/check-secrets.sh",
+   "result": "secret scan: nothing found"
+  },
+  {
+   "run": "./scripts/check-dependencies.sh",
+   "result": "dependency policy: 42 third-party package(s), all permitted"
+  },
+  {
+   "run": "terraform fmt -check; terraform validate; terraform test",
+   "result": "not run: terraform is not installed in this container (R12-RES-9173 touched one module file)"
+  },
+  {
+   "run": "note",
+   "result": "These are the second run, at commit 2dceb16, after the readers' pass. The first run, at edf7716, read 3729 and 1788 passed with none failed. After this record was rewritten only ./scripts/check-secrets.sh was run again. All cargo runs used CARGO_PROFILE_DEV_DEBUG=0 to fit the disk."
+  }
+ ],
+ "notes": [
+  "Line numbers in a mutation's failing line are those of the file when the mutation ran; later edits in the same file moved some of them.",
+  "Every mutation was applied by exact string replacement to a copy-backed file, the test run, the file restored from the copy and cmp run; each reported identical.",
+  "The build directory filled the disk at 57 GB part-way through. It was cleaned and every later cargo run used CARGO_PROFILE_DEV_DEBUG=0, which changes no test.",
+  "Rows were worked in this order: 1100, 2019, 7063, 2015, 8013, 7127, 9173, 3082. 2019 was taken before 7063 and 2015 while the first build finished.",
+  "This lane edited outside its four crates where a row needed it: qip-financial (8013), qip-kernel (2015, 7127, 3082 tests; 7127 platform.rs), qip-storage and qip-deepbrain tests (8013 call sites), qip-acceptance (7127, 9173) and one Terraform module file (9173)."
+ ],
+ "second_pass": {
+  "readers": "docs/blueprint/lanes/wave1204-A14-readers.json on branch wave1204-A14-read, read at ec43a7d",
+  "outcome": "All three claims were refuted and all three are now STILL-PARTIAL. Every one of the readers' twelve surviving mutations was re-run and fires. No finding about callers was forced: each is listed under the row's remaining with what it waits on. The R12-DATA-2019 test change was upheld and nothing changed there.",
+  "commit": "2dceb16"
+ }
+}

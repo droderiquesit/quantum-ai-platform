@@ -109,6 +109,7 @@ locals {
     # its private endpoint through: the fleet it is registered to, and the
     # Connect gateway that proxies a kubectl call to it as an authenticated
     # Google API request rather than a route into the VPC.
+    var.enable_connectivity_tests ? { "networkmanagement.googleapis.com" = "the connectivity tests in modules/connectivity-tests" } : {},
     var.enable_gitops ? {
       "container.googleapis.com"      = "the control-plane cluster in modules/gitops-control-plane"
       "gkehub.googleapis.com"         = "the fleet membership the cluster registers with, in modules/gitops-control-plane"

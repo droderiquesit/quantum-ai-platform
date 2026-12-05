@@ -1,0 +1,586 @@
+{
+ "lane": "A09",
+ "branch": "wave1204-A09",
+ "base": "e695778975a9aff7ccdd32cb26f28c9960d4ea06",
+ "rows": [
+  {
+   "id": "R12-ASSET-4067",
+   "claim": "STILL-PARTIAL",
+   "reason": "Last pass after the readers' refutation. The tests are fixed: both surviving mutations now fail, the served hypothesis and confidence are asserted against sources independent of the code under test, and the review-date boundary is asserted on both sides. The claim is withdrawn on the callers' finding, which is right: no production path can put a private asset into the universe, so valuation confidence below one, the stale-mark refusal and the lockup forecast have an input that is empty on every configuration by construction, which decision 23 excludes.",
+   "code": [
+    "backend/crates/apps/qip-api/src/routes.rs: portfolio_holdings",
+    "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::position_holdings, Platform::position_holding, Platform::sizing_confidence, exit_days_with_forecast"
+   ],
+   "caller": "qip-api main.rs builds Api over ROUTES; Api::handle dispatches (Get, \"/portfolio/holdings\") to portfolio_holdings -> Platform::position_holdings -> position_holding -> sizing_confidence. Stale refusal of sizing: cycle DECIDE -> construct_from -> sizeable_theses -> sizing_confidence, every construction.",
+   "tests": [
+    "qip-api::tests/holdings.rs::a_book_of_two_positions_serves_the_sized_fund_its_own_three_figures_and_the_desk_bought_name_its_refusal",
+    "qip-api::tests/holdings.rs::a_held_fund_whose_mark_passes_its_review_date_is_served_as_refused_with_the_date_named",
+    "qip-api::tests/holdings.rs::a_held_fund_inside_its_lockup_is_served_the_lockups_return_date_as_its_expected_exit",
+    "qip-api::tests/holdings.rs::a_held_position_is_served_with_its_confidence_horizon_and_expected_liquidity (strengthened: exit days == 1.0, confidence == \"1\" with the no-mark premise, horizon == the approved prediction's)",
+    "qip-kernel::tests/valuation_seam.rs::a_cycle_whose_thesis_rests_on_a_mark_past_its_review_date_sizes_nothing_and_says_when_it_fell_due (existing; rerun, not changed)"
+   ],
+   "mutations": [
+    {
+     "change": "routes.rs portfolio_holdings: json::number(holding.expected_exit_days()) -> json::number(1.0)",
+     "failed": "holdings.rs:537 'the fund is served 1 day(s) to exit, not its catalogue's 90'; holdings.rs:684 'the fund is served 1 day(s) to exit; its lockup returns capital in 9.62962962962963 and its catalogue says 5'",
+     "restored": true
+    },
+    {
+     "change": "routes.rs portfolio_holdings: valuation_confidence served as json::string(\"1\")",
+     "failed": "holdings.rs:529 'the fund's served confidence is not a fraction below one: 1'",
+     "restored": true
+    },
+    {
+     "change": "routes.rs portfolio_holdings: .take(1) on position_holdings",
+     "failed": "holdings.rs:397 'premise: exactly the two held positions are served, in object order' left: [\"obj-BBB\"] right: [\"obj-BBB\", \"obj-PRIV\"]",
+     "restored": true
+    },
+    {
+     "change": "routes.rs portfolio_holdings: Err arm rendered with \"stated\":true",
+     "failed": "holdings.rs:554 'a position no construction sized was stated'; holdings.rs:613 'a stale mark was stated'",
+     "restored": true
+    },
+    {
+     "change": "qip-kernel platform.rs sizing_confidence: 'if mark.is_stale(now)' -> 'if false && mark.is_stale(now)'",
+     "failed": "holdings.rs:613 'a stale mark was stated: {..\"stated\":true,\"valuation_confidence\":\"0.097715997\"}'",
+     "restored": true
+    },
+    {
+     "change": "qip-kernel platform.rs exit_days_with_forecast: return stated_days always",
+     "failed": "holdings.rs:684 'the fund is served 5 day(s) to exit; its lockup returns capital in 9.62962962962963 and its catalogue says 5'",
+     "restored": true
+    },
+    {
+     "change": "qip-kernel platform.rs position_holding: horizon refusal replaced by a default (\"hyp-default\", one day)",
+     "failed": "holdings.rs:554 'a position no construction sized was stated: {..\"hypothesis\":\"hyp-default\"..\"stated\":true..}'",
+     "restored": true
+    },
+    {
+     "change": "reader's survivor: qip-kernel platform.rs position_holding hands PositionHolding::new String::from(\"hyp-somebody-elses\")",
+     "failed": "holdings.rs: 'the fund's served hypothesis is not the approved thesis's: {..\"hypothesis\":\"hyp-somebody-elses\"..}' and 'the served hypothesis is not the approved thesis's' (4 passed; 2 failed)",
+     "restored": true
+    },
+    {
+     "change": "reader's survivor: qip-kernel platform.rs sizing_confidence 'mark.confidence_at(now)? * 0.5'",
+     "failed": "holdings.rs: 'the fund's served confidence is not its mark's confidence at the instant read' (5 passed; 1 failed)",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -p qip-api --test holdings",
+     "result": "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-kernel --test valuation_seam a_cycle_whose_thesis_rests_on_a_mark_past",
+     "result": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.42s"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Not fixed, each for a stated reason. (1) The callers' finding: qip-financial catalogue.rs RawRecord is deny_unknown_fields with no extension field, both roots assemble through catalogue::load, and the only Extension::PrivateAsset constructions are test fixtures. In every shipped process the served valuation_confidence is therefore the counterfactual sizing multiplier (one by default). I called this a committed-configuration reading in the first pass; it is structural, and the reader is right. Closing it means extending the catalogue format to carry a private asset's details (vintage, commitment, residual, lockup, the administrator's report date), a change to a committed contract in qip-financial outside this lane's crate that needs a decision record first. It was not attempted in a last pass. (2) Two stated positions in one book is still not shown: REASON approves at most one opportunity per pass and the same subject wins every pass over these tapes, so the two-position book remains one cycle-sized fund and one desk-bought name. (3) The record's earlier '0.4' is now asserted, from the mark's own confidence_at and as a literal. (4) The review-date boundary is asserted at the review instant (stated) and one nanosecond past it (refused); no mutation was run on the comparison operator itself.",
+   "waits_on": "Either code with a decision record: a catalogue format (or an ingestion path) by which a private or illiquid asset with a mark, a review date and a lockup reaches the Platform universe, with a test that loads one through catalogue::load. Or the owner: a ruling that a listed-only universe's valuation confidence is one and that the counterfactual sizing multiplier is the figure the requirement means."
+  },
+  {
+   "id": "R12-CAPITAL-4087",
+   "claim": "STILL-PARTIAL",
+   "reason": "The closure the classification names is built and mutation-verified: one POST /cycle against a ledgerd reading states all nine figures, each asserted against the reading and the platform's own ledgers, with a no-ledger control. The row stays partial on one clause: on every committed configuration QIP_LEDGERD_URL is unset and qip-ledgerd is deployed nowhere, so collateral and the ledger's settlement accruals read zero in any process that runs.",
+   "code": [
+    "backend/crates/apps/qip-api/src/routes.rs: Api::handle POST /cycle (reader.read -> Platform::observe_ledger_obligations)",
+    "backend/crates/apps/qip-api/src/ledger_obligations.rs: LedgerObligationsReader::read",
+    "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::observe_ledger_obligations, survival_figures, size_survival",
+    "backend/crates/services/qip-survival/src/survival.rs: CombinedObligations, LedgerFigures::with_obligations, SurvivalGovernor::budget (the reconciliation refusal)"
+   ],
+   "caller": "qip-api main.rs: LedgerObligationsReader::from_lookup -> Api::with_ledger_obligations; POST /cycle -> reader.read(now) -> Platform::observe_ledger_obligations -> Platform::run_cycle -> DECIDE construct_from -> survival_figures -> size_survival -> SurvivalGovernor::size -> budget.",
+   "tests": [
+    "qip-api::tests/ledger_obligations.rs::in_one_cycle_all_nine_survival_figures_derive_from_the_ledgerd_reading_and_the_platforms_own_ledgers",
+    "qip-api::tests/ledger_obligations.rs::a_ledger_reading_the_book_cannot_cover_refuses_the_cycles_sizing",
+    "qip-survival::survival::tests::a_waterfall_that_disagrees_with_the_ledger_is_refused (existing; mutation re-run)"
+   ],
+   "mutations": [
+    {
+     "change": "qip-survival survival.rs CombinedObligations::settlement_due: the ledger's owed accruals read as zero",
+     "failed": "in_one_cycle_all_nine_...: ledger_obligations.rs:473 assertion `left == right` failed left: Decimal(0) right: Decimal(40000)",
+     "restored": true
+    },
+    {
+     "change": "qip-survival survival.rs SurvivalGovernor::budget: .with_collateral_posted(figures.collateral)? removed, so the waterfall disagrees with the ledger's deployable figure",
+     "failed": "in_one_cycle_all_nine_...: ledger_obligations.rs:447 'premise: the cycle ran a construction and recorded its budget; a waterfall that disagrees with the ledger is refused and records none'",
+     "restored": true
+    },
+    {
+     "change": "qip-survival survival.rs CombinedObligations::margin_required: the ledger's margin ignored (reviewed only)",
+     "failed": "in_one_cycle_all_nine_...: ledger_obligations.rs:469 assertion `left == right` failed left: Decimal(0) right: Decimal(100000)",
+     "restored": true
+    },
+    {
+     "change": "qip-api routes.rs POST /cycle: the observe_ledger_obligations call replaced by a no-op",
+     "failed": "in_one_cycle_all_nine_...: ledger_obligations.rs:469 left: Decimal(0) right: Decimal(100000); a_ledger_reading_the_book_cannot_cover_...: ledger_obligations.rs:548 'premise: the reading was installed' left: None",
+     "restored": true
+    },
+    {
+     "change": "qip-survival survival.rs SurvivalGovernor::budget: 'if reconciled != figures.deployable' -> 'if false && ...'",
+     "failed": "survival::tests::a_waterfall_that_disagrees_with_the_ledger_is_refused: survival.rs:1140 called `Result::unwrap_err()` on an `Ok` value",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -p qip-api --test ledger_obligations",
+     "result": "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.34s"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-survival a_waterfall_that_disagrees",
+     "result": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 25 filtered out; finished in 0.00s"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Three things. (1) Deployment: QIP_LEDGERD_URL is set by no environment (qip-acceptance manifest_wiring.rs lists it under NO_LEDGERD_IS_DEPLOYED), so a shipped root prints 'ledger obligations: NOT READ' and the collateral tier and the ledger's settlement accruals are zero because nothing was read. Collateral also has no producer on paper: no venue states a margin requirement (ADR 0153 d3). (2) Reserved cash is asserted against the reservation ledger and is a true zero in a route-driven cycle: a paper cycle releases a proposal's hold when its order fills, so no hold is active at the next construction. I found no route-reachable way to hold one across a construction. (3) The mismatch refusal (the waterfall and the ledger's deployable figure disagree) cannot be reached through the route under a correct implementation; it is shown through the route by mutation, and driven with hand-built figures by the existing qip-survival unit test. The test installs SurvivalPolicy::shipped() with Platform::set_survival_policy because main.rs's apply_survival_policy is private to the binary.",
+   "waits_on": "Owner: the store decision for a deployed qip-ledgerd (decision 5 and the 2026-10-31 STAY_PARTIAL_DEPLOY ruling hold the Spanner instance), then QIP_LEDGERD_URL in the environment's tfvars, a protected path. This is why the claim is not DEPLOY-READY: decision 29 item 2 excludes a change that needs another owner decision."
+  },
+  {
+   "id": "R12-MODEL-4024",
+   "claim": "STILL-PARTIAL",
+   "reason": "The verification check is now one integration test across the seam: the payload qip-api's mesh producer really builds names a promoted distillate, a cell that verified and applied it installs a plan carrying the model, and a model the manifest does not name is refused. The row stays partial because nothing promotes a distillate on committed configuration (R12-MODEL-4021 is unbuilt and in no lane of this wave), so the chain carries nothing in any process that runs.",
+   "code": [
+    "backend/crates/apps/qip-api/src/mesh.rs: pending_policy (payload.trained_models)",
+    "backend/crates/runtime/qip-kernel/src/model_serving.rs: Platform::promote_model, Platform::model_manifest, model_manifest_targeted",
+    "backend/crates/edge/qip-edge/src/policy.rs: VerifiedPolicy::verify, verify_with (check_releases)",
+    "backend/crates/edge/qip-edge/src/cell.rs: Cell::apply_policy, Cell::install -> check_models_promoted"
+   ],
+   "caller": "Centre: qip-api main.rs -> Api POST /cycle -> crate::mesh::pending_policy -> Platform::model_manifest / model_manifest_targeted -> MeshBackbone::dispatch_policy. Release packs: qip-api signing.rs -> Platform::admit_model_packs. Cell: qip-edge-node main.rs -> PolicyDownlink::poll -> VerifiedPolicy -> Cell::apply_policy; strategies.rs install -> Cell::deploy_with_pricing -> Cell::install -> check_models_promoted.",
+   "tests": [
+    "qip-acceptance::tests/reflex_model_distribution.rs::a_promoted_distillate_the_api_ships_is_installed_by_a_cell_and_a_model_the_manifest_does_not_name_is_refused",
+    "qip-acceptance::tests/reflex_model_distribution.rs::a_bundle_cell_installs_the_shipped_distillate_only_once_its_two_person_release_is_admitted"
+   ],
+   "mutations": [
+    {
+     "change": "qip-api mesh.rs pending_policy: the trained_models slot shipped unproduced instead of models.clone()",
+     "failed": "both tests: Error: Invalid(\"the slot shipped unproduced after a promotion\")",
+     "restored": true
+    },
+    {
+     "change": "qip-edge cell.rs check_models_promoted: the name-and-digest comparison skipped ('if false && ...')",
+     "failed": "a_promoted_distillate_...: reflex_model_distribution.rs:389 'a model the manifest does not name was installed: ()'",
+     "restored": true
+    },
+    {
+     "change": "qip-edge cell.rs check_models_promoted: 'continue' where the cell holds no manifest",
+     "failed": "a_promoted_distillate_...: reflex_model_distribution.rs:328 'a cell holding no manifest installed a plan carrying a model: ()'",
+     "restored": true
+    },
+    {
+     "change": "qip-kernel model_serving.rs: the promotion record names the artifact's digest instead of DistilledModel::digest()",
+     "failed": "a_promoted_distillate_...: reflex_model_distribution.rs:354 assertion `left == right` failed left: Some(\"be9d48f7...\") right: Some(\"bar-linear-reflex|linear|...\"); the bundle test at :448 likewise",
+     "restored": true
+    },
+    {
+     "change": "qip-edge policy.rs VerifiedPolicy::verify_with: the check_releases block made unreachable",
+     "failed": "a_bundle_cell_...: reflex_model_distribution.rs:459 'a bundle cell admitted a model with no release pack'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --test reflex_model_distribution",
+     "result": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "A first attempt at the fifth mutation was built wrongly (its pattern still matched, so check_releases still ran) and both tests passed under it; it was rebuilt and fired, and the result recorded above is the rebuilt one. The tests stage the promotion themselves, through the seams the deep brain uses (register_fit, the promotion tests with the student, the paper trial rounds, Platform::promote_model); no shipped root reaches promote_model with a distillate on committed configuration. The suite lives in qip-acceptance, not qip-api: building a Cell needs qip-feature-dag, which qip-api does not depend on, and the join is cross-cutting. The first test runs a shared-key cell; the second runs the trust bundle a deployed node holds.",
+   "waits_on": "Code first: R12-MODEL-4021 (the deep brain promoting and distilling a model on committed configuration; classified BUILD, size L, in no lane of wave 1204). Then the owner: the dev node switch and one two-person model-pack-publish release carrying inline_model (owner ruling 2026-10-31, STAY_PARTIAL_DEPLOY), closing on the node journal showing Cell::check_models_promoted admitting that digest."
+  },
+  {
+   "id": "R12-OBS-1172",
+   "claim": "STILL-PARTIAL",
+   "reason": "Last pass after the readers' refutation. All five surviving deep-brain mutations now fail a named test in operations_objectives.rs. The claim is withdrawn on the callers' finding, which is right: nothing committed asks GET /release/:plane, and if asked the shipped qip-api cannot refuse because the objectives it reads are fed only through a mesh no environment configures. Six of the seven scope items are reached from the deep brain's root; deployment verification is not met on committed configuration.",
+   "code": [
+    "backend/crates/apps/qip-deepbrain/src/operations.rs: Operations::observe (signals, critical_paths evaluate and record, detect_level_shift, open_incident, check_fixtures)",
+    "backend/crates/libs/qip-observability/src/aiops.rs: EntityGraph, detect_level_shift, triage, Remediator, release_gate",
+    "backend/crates/runtime/qip-kernel/src/blueprint_objectives.rs: fold, release_standing, release_decision",
+    "backend/crates/apps/qip-api/src/routes.rs: GET /release/:plane"
+   ],
+   "caller": "Six items: qip-deepbrain main.rs (Operations::journalled, Loops { operations: Some }) -> node::run_with -> Operations::observe, every iteration. Deployment verification: the route is served (qip-api Api::handle GET /release/:plane -> Platform::release_standing -> aiops::release_gate) and has NO committed caller: infrastructure/gitops/kargo/base/stages.yaml sets releaseStandingURL to \"\", and releasetask.yaml's `fail` step on an empty URL precedes its `http` step. My first-pass caller line ('asked by releasetask.yaml before promotion') was false as committed.",
+   "tests": [
+    "self-observation: qip-deepbrain::tests/research.rs::signals_of_all_five_classes_attach_to_the_shared_deployment_entity; ::the_run_loop_sweeps_research_and_observes_operations_every_cycle",
+    "SLOs: qip-deepbrain::tests/operations_objectives.rs::an_iteration_records_each_of_the_nodes_objectives_as_a_series (new); ::an_objective_missed_when_an_incident_opens_makes_it_critical_and_is_named (new); qip-kernel::tests/self_observation.rs::a_plane_whose_error_budget_is_spent_refuses_a_release_and_other_planes_proceed",
+    "anomaly detection: qip-deepbrain::tests/research.rs::a_level_shift_in_iteration_time_opens_one_incident_and_the_runbook_sheds_research",
+    "incident triage: qip-deepbrain::tests/research.rs::a_venue_misbehaving_in_the_window_makes_the_incident_critical_and_owns_it",
+    "auto-remediation: qip-deepbrain::tests/research.rs::an_incident_journals_the_authorising_record_before_the_effect_and_the_outcome_after; ::a_detected_anomaly_yields_a_journaled_incident_a_runbook_action_and_nothing_else_all_audited",
+    "deployment verification: qip-api::tests/release_routes.rs::a_spent_budget_refuses_its_own_planes_release_and_no_other_planes; ::a_spent_kernel_budget_refuses_the_kernel_release_and_leaves_edge_proceeding",
+    "autonomous test loop: qip-deepbrain::tests/research.rs::the_test_loop_re_runs_each_fixture_and_reports_whether_its_shift_has_cleared",
+    "qip-deepbrain::tests/operations_objectives.rs::an_iteration_charts_every_critical_path_and_every_ai_objective_the_node_evaluates (new, pass 2)",
+    "qip-deepbrain::tests/operations_objectives.rs::a_fill_the_platform_scored_reaches_the_graph_through_the_iteration_itself (new, pass 2)",
+    "qip-deepbrain::tests/operations_objectives.rs::a_venue_that_misbehaved_before_the_lookback_is_not_implicated_in_the_incident (new, pass 2)",
+    "qip-deepbrain::tests/operations_objectives.rs::an_incident_with_no_replay_fixture_withholds_the_runbook_and_counts_it (new, pass 2)",
+    "qip-deepbrain::tests/operations_objectives.rs::the_run_loop_hands_the_sweeps_anomaly_count_to_the_operations_loop (new, pass 2)"
+   ],
+   "mutations": [
+    {
+     "change": "deployment verification: aiops.rs release_gate threshold 'budget_consumed >= 1.0' -> '>= 1.0e12' (never refuses)",
+     "failed": "release_routes.rs:236 'a spent budget refuses its plane's release' left: 200 right: 409; release_routes.rs:327 left: 200 right: 409",
+     "restored": true
+    },
+    {
+     "change": "deployment verification: aiops.rs release_gate plane filter made always true",
+     "failed": "release_routes.rs:256 '`kernel` is not refused by `edge`'s budget' left: 409 right: 200; release_routes.rs:337 '`edge` is not refused by `kernel`'s budget' left: 409 right: 200",
+     "restored": true
+    },
+    {
+     "change": "deployment verification: qip-api routes.rs GET /release/:plane answers 200 for ReleaseDecision::Refused",
+     "failed": "release_routes.rs:236 left: 200 right: 409; release_routes.rs:327 left: 200 right: 409",
+     "restored": true
+    },
+    {
+     "change": "self-observation: operations.rs observe, the data-quality signal never recorded",
+     "failed": "research.rs:493 signals_of_all_five_classes_...: '{Infrastructure, Application, ModelHealth, TradingBehaviour}' left: 4 right: 5",
+     "restored": true
+    },
+    {
+     "change": "self-observation at the root: node.rs run loop drops the operations round ('Ok(_round) => {}')",
+     "failed": "research.rs:420 the_run_loop_sweeps_research_and_observes_operations_every_cycle: left: (2, 0) right: (2, 2)",
+     "restored": true
+    },
+    {
+     "change": "SLOs: operations.rs observe, both critical_paths::record calls deleted",
+     "failed": "SURVIVED research.rs first ('test result: ok. 48 passed; 0 failed'), which is the hole. After the new file: operations_objectives.rs:118 'an unmeasured objective is charted at zero observations, not left absent' left: None right: Some(0.0)",
+     "restored": true
+    },
+    {
+     "change": "SLOs: operations.rs observe, round.objectives_missed collected from nothing",
+     "failed": "operations_objectives.rs:181 'the stale package's objective is not reported missed: [[], [], ...]'",
+     "restored": true
+    },
+    {
+     "change": "SLOs into triage: aiops.rs triage, the objectives_missed term dropped from the severity",
+     "failed": "operations_objectives.rs:188 'Triage { severity: Minor, ... reasons: [\"committed objective(s) missed: model-package-freshness\"] }' left: Minor right: Critical",
+     "restored": true
+    },
+    {
+     "change": "SLOs in the cycle: qip-kernel platform.rs LEARN, the blueprint_objectives::fold call deleted",
+     "failed": "self_observation.rs:100 'LEARN must say which release is blocked: []' (qip-kernel tests/blueprint_objectives.rs did not fail: 'test result: ok. 10 passed')",
+     "restored": true
+    },
+    {
+     "change": "anomaly detection: operations.rs observe, detect_level_shift's result discarded",
+     "failed": "research.rs:466 'one shift is one incident: []' left: 0 right: 1 (and seven further tests on their one-shift premise)",
+     "restored": true
+    },
+    {
+     "change": "incident triage: aiops.rs triage, the trading-behaviour term dropped from the severity",
+     "failed": "research.rs:3037 a_venue_misbehaving_...: left: Minor right: Critical",
+     "restored": true
+    },
+    {
+     "change": "auto-remediation: operations.rs open_incident, no proposal counted as a runbook's",
+     "failed": "research.rs:551 an_incident_journals_...: 'premise: the runbook ran'; research.rs:741 'authorisation then outcome of one action: []' left: 0 right: 2; research.rs:472 a_level_shift_...",
+     "restored": true
+    },
+    {
+     "change": "autonomous test loop: operations.rs observe, check_fixtures never called",
+     "failed": "research.rs:3082 'premise: the loop ran on the fixture: []'",
+     "restored": true
+    },
+    {
+     "change": "reader's survivor: operations.rs observe, self.observe_fills(&fresh, at)? replaced by a no-op",
+     "failed": "operations_objectives.rs a_fill_the_platform_scored_...: 'the scored fill did not reach the graph: {}'",
+     "restored": true
+    },
+    {
+     "change": "reader's survivor: operations.rs observe, the second critical_paths::record (evaluate_ai) deleted",
+     "failed": "operations_objectives.rs an_iteration_charts_every_...: 'the AI objective calibration-drift is not charted after an iteration'",
+     "restored": true
+    },
+    {
+     "change": "reader's survivor: operations.rs open_incident, triage window widened to Timestamp::from_secs(0)..Timestamp::MAX",
+     "failed": "operations_objectives.rs a_venue_that_misbehaved_before_the_lookback_...: 'a fill three lookbacks old is implicated: Triage { severity: Critical, owner: venue XLON ..'",
+     "restored": true
+    },
+    {
+     "change": "reader's survivor: operations.rs open_incident, the 'withheld: no replay fixture' gate made unreachable",
+     "failed": "operations_objectives.rs an_incident_with_no_replay_fixture_...: 'the runbook acted with no replay fixture drafted'",
+     "restored": true
+    },
+    {
+     "change": "reader's survivor: node.rs run_with, facts built with anomalies: None, drifted: &[]",
+     "failed": "operations_objectives.rs the_run_loop_hands_the_sweeps_anomaly_count_...: 'the sweep's anomaly count did not reach the operations loop: {Infrastructure, Application}'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -p qip-deepbrain --test operations_objectives",
+     "result": "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-api --test release_routes",
+     "result": "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-deepbrain --test research",
+     "result": "test result: ok. 48 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.60s"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Not fixed, each for a stated reason. (1) Deployment verification has no committed caller and cannot refuse in the shipped API: FED_OBJECTIVES are observed only inside ingest_cell_report, reached in qip-api only through the mesh, built only when QIP_MESH_CELLS is set, which no environment does; release_routes.rs reaches the refusal by calling ingest_cell_report directly. The route therefore answers 200 with observed_objectives 0 in any process that runs. (2) The run-loop test holds the anomaly half of the facts only. The model-drift half (drifted_references reaching the graph through node::run_with) needs a learning round with a registered, drifting model, which no fixture here stages; a mutation that only emptied `drifted` would survive, and the test's doc says so. (3) The readers' owner-selection mutation (implicated.last()) fires only in qip-observability's library test, not in a deep-brain test; no deep-brain test presents two implicated entities. (4) signals_of_all_five_classes in research.rs still has no premise and still calls observe_fills by hand; it was left unedited to avoid colliding with other lanes in that file, and the new file's tests carry the premises instead. (5) Still true from the first pass: one runbook only; alert policies gated off; nothing shown to scrape.",
+   "waits_on": "A deployment and two things only the owner starts, which is why this is STILL-PARTIAL and not DEPLOY-READY (decision 29 item 2 excludes a change that needs another owner decision). (a) The Kargo control plane is suspended under ADR 0093; resuming it is the owner's. With it: a non-empty releaseStandingURL for the stage (the deployed qip-api address) and the qip-release-standing Secret. (b) For the route to be able to refuse: QIP_MESH_CELLS on qip-api and at least one deployed cell reporting, which waits on the owner's execution-node switch. If the orchestrator regrades this DEPLOY-READY regardless, the deploy step is: resume Kargo, set releaseStandingURL in infrastructure/gitops/kargo for the stage, seed the Secret, set QIP_MESH_CELLS and enable one node. The post-deploy check is: GET /api/v1/release/kernel answers with observed_objectives >= 1; then spend a budget on a test plane and see the Kargo promotion step refuse with the objective named."
+  },
+  {
+   "id": "R12-RISK-1043",
+   "claim": "COMPLETE",
+   "reason": "Last pass after the readers' review: callers upheld, tests refuted. The scan is rewritten. It now lexes strings, character literals and comments, reads every production file to its end (and fails by name if it cannot), pins each gate type and entry point by file and by count, and refuses all eight shapes the readers walked past the first version, on the real files. Each of the gate's checks three to seven now fails a test through the declared path in qip-api when deleted.",
+   "code": [
+    "backend/crates/services/qip-capital-fabric/src/gate.rs: TransferGate::assess (the seven checks; no model in the path)",
+    "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::decide_fabric (re-derives the stated corridor ruling)",
+    "backend/crates/runtime/qip-kernel/src/fabric_declaration.rs: Declaration::parse, apply_counting",
+    "backend/crates/apps/qip-api/src/fabric.rs: FabricFeed::open, apply_pending, FabricRefresh"
+   ],
+   "caller": "qip-api main.rs -> FabricFeed::from_env (QIP_CAPITAL_FABRIC_PATH) -> Declaration::parse (serde decode, the only producer of a FabricCommand::Gate value) -> FabricFeed::apply_pending -> Declaration::apply_counting -> Platform::decide_fabric -> fabric journal execute_gate -> TransferGate::assess.",
+   "tests": [
+    "qip-acceptance::tests/money_movement_gate.rs::no_production_code_builds_a_gate_command_or_reaches_the_gate_around_the_declaration (rewritten)",
+    "qip-acceptance::tests/money_movement_gate.rs::the_scan_refuses_every_shape_the_first_review_walked_past_it (new; 19 shapes added to the real tree in memory, plus the four composition roots)",
+    "qip-acceptance::tests/money_movement_gate.rs::the_reader_keeps_code_and_drops_literals_comments_and_test_items (new; the lexer's own premise)",
+    "qip-api::tests/fabric.rs::a_declared_transfer_is_vetoed_by_each_of_the_gates_later_checks_when_only_that_checks_input_fails (new)",
+    "qip-api::tests/fabric.rs::for_generated_declared_transfers_every_one_over_a_cap_is_vetoed_whole_and_every_one_under_all_of_them_is_admitted_at_the_amount_asked (existing)"
+   ],
+   "mutations": [
+    {
+     "change": "qip-kernel pre_positioning.rs: appended a function returning FabricCommand::Gate(command)",
+     "failed": "money_movement_gate.rs:329 'production code makes a `FabricCommand::Gate` value ... runtime/qip-kernel/src/pre_positioning.rs:270: qip_capital_fabric::journal::FabricCommand::Gate(command)'",
+     "restored": true
+    },
+    {
+     "change": "qip-kernel pre_positioning.rs: appended a function holding a GateCommand { now: template.now, ..template } literal",
+     "failed": "money_movement_gate.rs:304 'production code builds a `GateCommand` ... runtime/qip-kernel/src/pre_positioning.rs:270: qip_capital_fabric::journal::GateCommand {'",
+     "restored": true
+    },
+    {
+     "change": "qip-kernel pre_positioning.rs: appended a function calling platform.decide_fabric(command, now)",
+     "failed": "money_movement_gate.rs:393 '`decide_fabric` has a production caller that is neither the declaration's apply loop nor a wallet command built at the call ... pre_positioning.rs:272'",
+     "restored": true
+    },
+    {
+     "change": "qip-deepbrain reference.rs: appended a second caller of Declaration::parse",
+     "failed": "money_movement_gate.rs:431 'premise: exactly one production site decodes the declaration: [\"apps/qip-api/src/fabric.rs:326\", \"apps/qip-deepbrain/src/reference.rs:612\"]' left: 2 right: 1",
+     "restored": true
+    },
+    {
+     "change": "qip-capital-fabric gate.rs TransferGate::assess: 'if amount > caps.max_per_transfer()' -> 'if false && ...' (the check deleted)",
+     "failed": "qip-api tests/fabric.rs:1225 '367 is over the per-transfer cap and was admitted'",
+     "restored": true
+    },
+    {
+     "change": "readers' eight shapes, each appended to the real file they named and run against the built test binary (not compiled; the scan is textual): alias in pre_positioning.rs; variant as function in pre_positioning.rs; second serde decoder in qip-deepbrain reference.rs; path-call decide_fabric in pre_positioning.rs; direct TransferGate::assess in rebalance.rs; the builder's two shapes after qip-api main.rs's test module; direct self.fabric.decide in platform.rs; typed GateCommand decode in qip-fabricd mirror.rs",
+     "failed": "each: 'test result: FAILED. 1 passed; 2 failed' (the tree test and the shapes test, whose clean-tree premise fails); the seventh fails on the pinned count of fabric.decide (3 against 2)",
+     "restored": true
+    },
+    {
+     "change": "the scan's own rules, one dropped at a time in money_movement_gate.rs: the alias rule; the whole Gate-variant rule; the decide_fabric rule; the typed-decode rule; the journal-decide rule; the assess rule",
+     "failed": "each: 'the scan did not refuse <the matching case>, appended to <file>: []' (2 passed; 1 failed). Dropping only the 'not followed by a parenthesis' half of the Gate-variant rule survived, because the 'makes a value' half also catches that shape; the two halves are one rule and were dropped together.",
+     "restored": true
+    },
+    {
+     "change": "the lexer: character literals not lexed (the first version's behaviour)",
+     "failed": "all three tests: 'the scan cannot read these files to their end ... apps/qip-api/src/routes.rs: the `#[cfg(test)]` item opened at line 4221 never closes' (0 passed; 3 failed)",
+     "restored": true
+    },
+    {
+     "change": "qip-capital-fabric gate.rs TransferGate::assess, one check deleted at a time, run against cargo test -p qip-api --test fabric: minimum interval (`?` -> `.ok()`); stated purpose; source balance; velocity breaker; anomaly flag; kill switch",
+     "failed": "each: 'test result: FAILED. 18 passed; 1 failed', fabric.rs a_declared_transfer_is_vetoed_by_each_...: '<case>: the declared transfer was not vetoed by that input's check' (the two the readers found surviving, source balance and kill switch, among them)",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --test money_movement_gate",
+     "result": "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.93s"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-api --test fabric",
+     "result": "test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.70s"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "What a source scan still cannot see, as asked. (1) A macro that assembles the names from pieces (identifier pasting), so that neither `FabricCommand`, `GateCommand` nor `decide_fabric` appears as a token. (2) A generic helper that decodes `T` and is instantiated by inference at a call that names none of the pinned types and reaches none of the pinned entry points; it could produce a gate command value and hold it, but it cannot act on the gate without `decide_fabric` or the journal's `decide`, which are pinned by count. (3) A `FabricRecord` (which carries a command) decoded somewhere and held without being acted on. (4) Code outside backend/crates/{libs,services,runtime,apps,edge,agents,quant}/*/src: build scripts, a new crate group. (5) The scan's shapes are tied to how the code is written today (for example `self.decide_fabric(FabricCommand::Wallet(`, `platform.decide_fabric(command.clone(),now)`); a reformatting or rename that changes a pinned shape fails the count premise loudly and has to be re-read, which is the intended failure. The structural alternative the readers name first (a sealed constructor on GateCommand with decode confined to one module) changes qip-capital-fabric's public type and its replay; it was not attempted in a last pass and would be the stronger guarantee. Unchanged from the first pass: no committed environment mounts a declaration, so on a default root the gate runs on nothing, which decision 13 rules is the truthful state; corridor authority (check 1) and the caps (check 2) are held by the two older tests in fabric.rs; paper orders and capital grants are bounded by other controls. For the owner, from the callers lens: decision 13's 'After:' line names TransferIntent as well as FabricCommand::Gate, while its body and 'Test:' line permit TransferIntent; the suite follows the body.",
+   "waits_on": ""
+  },
+  {
+   "id": "R12-GCP-8106",
+   "claim": "STILL-PARTIAL",
+   "reason": "Two of three clauses are now held: the plan check (the risk brain plans as one warm Cloud Run service in the stated region, and each environment's manifest agrees) and the stress half (already built). The third, 'and risk envelopes', is stopped for a decision: no warm service produces a risk envelope that anything enforces.",
+   "code": [
+    "infrastructure/terraform/catalogue.tf: local.cloud_run_catalogue[\"deepbrain\"] (min_instances = max_instances = 1), module.cloud_run (region = var.region)",
+    "infrastructure/gitops/envs/{dev,test,stage,prod}/deepbrain.yaml: RunService location and scaling",
+    "backend/crates/apps/qip-deepbrain/src/assembly.rs: assemble"
+   ],
+   "caller": "Placement: infra.yml plans infrastructure/terraform with the environment's tfvars; Config Connector applies infrastructure/gitops/envs/<env>/deepbrain.yaml. Stress: qip-deepbrain main.rs -> qip_deepbrain::assembly::assemble -> node run loop -> Platform::run_cycle -> SIMULATE.",
+   "tests": [
+    "infrastructure/terraform/tests/risk-brain-placement.tftest.hcl: run the_risk_brain_plans_as_one_warm_cloud_run_service_in_the_stated_region; run another_stated_region_moves_the_plan_with_it; run an_environment_with_no_cognition_zone_has_nowhere_to_place_the_risk_brain (new)",
+    "qip-acceptance::tests/risk_brain_placement.rs::every_environments_risk_brain_manifest_is_one_warm_instance_in_the_environments_region (new)",
+    "qip-acceptance::tests/risk_brain_placement.rs::the_readers_match_whole_keys_and_not_substrings_or_nested_ones (new)",
+    "qip-deepbrain::tests/assembly.rs::the_assembled_node_stresses_the_book_it_holds (existing; mutation re-run)"
+   ],
+   "mutations": [
+    {
+     "change": "catalogue.tf deepbrain entry: min_instances = 0",
+     "failed": "risk-brain-placement.tftest.hcl line 84: 'local.cloud_run_catalogue[\"deepbrain\"].min_instances is 0 ... deepbrain's floor is not one instance'; Failure! 1 passed, 1 failed.",
+     "restored": true
+    },
+    {
+     "change": "catalogue.tf module.cloud_run: region = \"us-east4\" in place of var.region",
+     "failed": "risk-brain-placement.tftest.hcl line 134: 'output.cloud_run_services[\"deepbrain\"].uri is \"https://qip-dev-deepbrain-123456789012.us-east4.run.app\" ... with region europe-west2 stated, deepbrain still plans somewhere else'; Failure! 1 passed, 1 failed.",
+     "restored": true
+    },
+    {
+     "change": "infrastructure/gitops/envs/dev/deepbrain.yaml: location: europe-west2",
+     "failed": "risk_brain_placement.rs:97 'dev's deepbrain manifest is not placed in the region its tfvars state (us-east4)' left: [\"europe-west2\"] right: [\"us-east4\"]",
+     "restored": true
+    },
+    {
+     "change": "infrastructure/gitops/envs/dev/deepbrain.yaml: minInstanceCount: 0",
+     "failed": "risk_brain_placement.rs:103 'dev's deepbrain manifest is not exactly one warm instance' left: ([\"0\"], [\"1\"]) right: ([\"1\"], [\"1\"])",
+     "restored": true
+    },
+    {
+     "change": "qip-deepbrain assembly.rs assemble: Universe::new() in place of inputs.universe",
+     "failed": "the_assembled_node_stresses_the_book_it_holds ... FAILED; 'test result: FAILED. 2 passed; 1 failed'. The test returned an error rather than panicking and its message was not captured in this run.",
+     "restored": true
+    },
+    {
+     "change": "catalogue.tf terraform_data.catalogue_is_placed: the zone precondition made always true",
+     "failed": "risk-brain-placement.tftest.hcl line 161: 'Missing expected failure ... terraform_data.catalogue_is_placed, was expected to report an error but did not'; Failure! 2 passed, 1 failed.",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd infrastructure/terraform && terraform fmt -check -recursive",
+     "result": "exit 0, no output"
+    },
+    {
+     "run": "cd infrastructure/terraform && terraform validate",
+     "result": "Success! The configuration is valid."
+    },
+    {
+     "run": "cd infrastructure/terraform && terraform test",
+     "result": "Success! 136 passed, 0 failed."
+    },
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --test risk_brain_placement",
+     "result": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-deepbrain --test assembly",
+     "result": "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "The 'risk envelopes' clause. What the tree holds, corrected against the classification: (1) RiskEnvelopeSnapshot, which the classification's option a points at, is produced by qip-api's mesh and read by nothing: qip-edge cell.rs says of PAYLOAD_READS that 'regime_state and risk_envelope are absent because nothing in this crate reads them', and a grep of backend/crates/edge and qip-edge-node/src finds no reader. qip-api is also not warm (catalogue min_instances = 0). Re-pointing the row at it would claim an envelope no cell enforces, so it was not done and no test was added for it. (2) The capital envelope a cell does enforce is CentralPlane::issue's, whose doc says it has no production caller and names the missing one: an operator-authenticated qip-api route. (3) The central policy config the deep brain reads is an input, not a product, as the earlier reader found. Terraform 1.9.8 is not installed in this container; the pinned release was fetched from releases.hashicorp.com, its sha256 checked against the published SHA256SUMS, and used from the scratchpad for the three terraform gates. The tftest asserts on local.cloud_run_catalogue and on the planned uri; the Cloud Run service resource itself is Config Connector's, so the manifest half is the acceptance suite's. The harness as first pushed (c3ef031) held only admitting runs, and qip-acceptance's terraform_plan::every_plan_harness_proves_a_refusal_and_an_admission failed on it in the full acceptance gate ('test result: FAILED. 12 passed; 1 failed'). A refusing run was added (an environment declaring no cognition zone stops the plan at the catalogue's and the identities' preconditions) and mutation-verified; the gate then passed.",
+   "waits_on": "A decision on which object is the risk envelope this row counts. Option 1: RiskEnvelopeSnapshot from qip-api; I recommend against it, because no cell reads the slot. Option 2 (recommended): the capital envelope from CentralPlane::issue, by building the operator-authenticated grant route its doc names, as a row of its own with a security review. That route is how capital is granted to a cell (paper only, dual approval already enforced by issue), so it is the owner's to start and not a lane's; and its producer would be qip-api, which scales to zero, so 'warm' for the envelope half would then need the api's floor raised to one (billed; owner decision 5) or the row read as 'stress on the warm deep brain, envelopes on the api'. Option 3: have the warm deep brain derive and publish an envelope from its own stress report; a new design that needs an ADR."
+  }
+ ],
+ "readers": "docs/blueprint/lanes/wave1204-A09-readers.json on branch wave1204-A09-read, read at 21e5e2c. Three COMPLETE claims refuted; this record's rows R12-ASSET-4067, R12-OBS-1172 and R12-RISK-1043 carry the last pass.",
+ "gates_first_pass": [
+  {
+   "run": "cd backend && cargo fmt --all --check",
+   "result": "exit 0, no output"
+  },
+  {
+   "run": "cd backend && cargo clippy -p qip-api --all-targets -- -D warnings",
+   "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 06s (no warning)"
+  },
+  {
+   "run": "cd backend && cargo clippy -p qip-acceptance --all-targets -- -D warnings",
+   "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 8.24s (no warning; re-run on the final tree)"
+  },
+  {
+   "run": "cd backend && cargo clippy -p qip-deepbrain --all-targets -- -D warnings",
+   "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 7.16s (no warning)"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-api --no-fail-fast",
+   "result": "23 test binaries, every 'test result: ok', 301 passed, 0 failed"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-deepbrain --no-fail-fast",
+   "result": "34 test binaries, every 'test result: ok', 504 passed, 0 failed"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast",
+   "result": "263 test binaries, every 'test result: ok', 1794 passed, 0 failed. Third attempt: the first failed to link four binaries because the disk allowance was spent by mutation rebuilds (stale test executables were deleted from backend/target); the second ran whole and failed one test, terraform_plan::every_plan_harness_proves_a_refusal_and_an_admission, on this lane's own harness, fixed before the third."
+  },
+  {
+   "run": "./scripts/check-secrets.sh",
+   "result": "secret scan: nothing found"
+  },
+  {
+   "run": "./scripts/check-dependencies.sh",
+   "result": "dependency policy: 42 third-party package(s), all permitted"
+  },
+  {
+   "run": "cd infrastructure/terraform && terraform fmt -check -recursive && terraform validate && terraform test",
+   "result": "fmt exit 0; Success! The configuration is valid.; Success! 136 passed, 0 failed."
+  },
+  {
+   "run": "cargo test --workspace --no-fail-fast; npm run lint; npm run build; terraform fmt -check on infrastructure/environments",
+   "result": "not run: the brief's gates are per touched crate, no frontend file changed, and no tfvars changed"
+  }
+ ],
+ "gates": [
+  {
+   "run": "cd backend && cargo fmt --all --check",
+   "result": "exit 0, no output"
+  },
+  {
+   "run": "cd backend && cargo clippy -p qip-api --all-targets -- -D warnings",
+   "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 26.05s (no warning)"
+  },
+  {
+   "run": "cd backend && cargo clippy -p qip-acceptance --all-targets -- -D warnings",
+   "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 10.34s (no warning)"
+  },
+  {
+   "run": "cd backend && cargo clippy -p qip-deepbrain --all-targets -- -D warnings",
+   "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.11s (no warning)"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-api --no-fail-fast",
+   "result": "23 test binaries, every 'test result: ok', 302 passed, 0 failed"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-deepbrain --no-fail-fast",
+   "result": "34 test binaries, every 'test result: ok', 509 passed, 0 failed. Second attempt: the first stopped on 'No space left on device' while linking; stale test executables were deleted from backend/target and it was re-run alone."
+  },
+  {
+   "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast",
+   "result": "263 test binaries, every 'test result: ok', 1794 passed, 0 failed. Second attempt, for the same disk reason."
+  },
+  {
+   "run": "./scripts/check-secrets.sh",
+   "result": "secret scan: nothing found"
+  },
+  {
+   "run": "./scripts/check-dependencies.sh",
+   "result": "dependency policy: 42 third-party package(s), all permitted"
+  },
+  {
+   "run": "terraform fmt -check, validate, test",
+   "result": "not re-run in the last pass: no file under infrastructure/ changed since 21e5e2c, where terraform test read 'Success! 136 passed, 0 failed.'"
+  },
+  {
+   "run": "cargo test --workspace --no-fail-fast; cargo test -p qip-kernel; npm run lint; npm run build",
+   "result": "not run: the brief's gates are per touched crate; qip-kernel and qip-capital-fabric were mutated and restored byte-identical (cmp) but not changed, and no frontend file changed"
+  }
+ ]
+}

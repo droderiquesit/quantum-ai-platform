@@ -68,6 +68,42 @@ run "bigtable_has_two_clusters_in_different_zones_and_a_profile_per_workload" {
     error_message = "The serve profile must use multi-cluster routing so lag-tolerant reads survive a zonal outage (R12-DATA-8126)."
   }
 
+  # Which cluster each pinned profile names, not only that it names one
+  # (R12-DATA-10206, owner decision 15 of 2026-11-29). The assertions above
+  # pass with batch pinned to the primary: it would still be single-cluster
+  # and still name a declared cluster, and a training-set scan would then
+  # take the sink's CPU on the day volume peaks. They also pass with ingest
+  # pinned to the secondary, where a replay reads through one cluster while
+  # the profile's own comment promises the other. So each pin is held to its
+  # cluster by name, and the two clusters to different zones.
+  assert {
+    condition     = [for r in google_bigtable_app_profile.timeseries["ingest"].single_cluster_routing : r.cluster_id] == ["qip-test-timeseries-primary"]
+    error_message = "The ingest profile must route single-cluster to the primary cluster: the sink's writes and the replay's read-your-writes go through one named cluster."
+  }
+
+  assert {
+    condition     = google_bigtable_app_profile.timeseries["batch"].multi_cluster_routing_use_any != true && [for r in google_bigtable_app_profile.timeseries["batch"].single_cluster_routing : r.cluster_id] == ["qip-test-timeseries-secondary"]
+    error_message = "The batch profile must route single-cluster to the secondary cluster, so a bulk scan never competes with the sink for the primary."
+  }
+
+  assert {
+    condition = length(distinct([
+      for c in google_bigtable_instance.timeseries[0].cluster : c.zone
+      if contains(concat(
+        [for r in google_bigtable_app_profile.timeseries["ingest"].single_cluster_routing : r.cluster_id],
+        [for r in google_bigtable_app_profile.timeseries["batch"].single_cluster_routing : r.cluster_id],
+      ), c.cluster_id)
+    ])) == 2
+    error_message = "The ingest and batch profiles must pin to two different clusters of the instance, in different zones."
+  }
+
+  # The pin keeps a scan off the sink's cluster; the priority keeps it from
+  # crowding out what little it shares.
+  assert {
+    condition     = one(google_bigtable_app_profile.timeseries["ingest"].standard_isolation).priority == "PRIORITY_HIGH" && one(google_bigtable_app_profile.timeseries["batch"].standard_isolation).priority == "PRIORITY_LOW"
+    error_message = "The ingest profile must run at PRIORITY_HIGH and the batch profile at PRIORITY_LOW."
+  }
+
   # Every single-cluster profile names a cluster the instance declares.
   assert {
     condition = alltrue(flatten([

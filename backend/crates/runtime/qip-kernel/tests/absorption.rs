@@ -203,6 +203,7 @@ fn a_news_item_lands_in_the_evidence_index_rather_than_vanishing() -> Result<()>
             "http://vendor.test/docs#news-1",
             start(),
             b"Acme Corporation raised full-year revenue guidance.",
+            test_v2(),
         )?,
         source: NewsSource::CompanyAnnouncement,
         published_at,
@@ -260,6 +261,7 @@ fn acme_news(item_id: &str, headline: String) -> Result<NewsItem> {
             format!("http://vendor.test/docs#{item_id}"),
             start(),
             b"Acme Corporation raised full-year revenue guidance.",
+            test_v2(),
         )?,
         source: NewsSource::CompanyAnnouncement,
         published_at,
@@ -693,6 +695,7 @@ fn both_world_stream_and_tick_stream_are_required_and_fused() -> Result<()> {
             "http://vendor.test/docs#fusion",
             start(),
             b"Acme Corporation reported record earnings, surprising analysts.",
+            test_v2(),
         )?,
         source: NewsSource::Newswire,
         published_at,
@@ -796,4 +799,25 @@ fn both_world_stream_and_tick_stream_are_required_and_fused() -> Result<()> {
     );
 
     Ok(())
+}
+
+/// The six version-2 fields for a test manifest: no etag or cursor, a
+/// research grant and freshness that do not lapse, and a re-read of the
+/// locator. `SourceManifest::of` takes them since version 1 became
+/// decode-only (R12-DATA-8013).
+fn test_v2() -> qip_financial::manifest::ManifestV2 {
+    qip_financial::manifest::ManifestV2::new(
+        None,
+        qip_contracts::governance::Entitlement::Granted {
+            dataset: "test".to_string(),
+            usage: qip_contracts::governance::Usage::Research,
+            expires_at: qip_core::Timestamp::from_secs(4_000_000_000),
+        },
+        None,
+        qip_core::Timestamp::from_secs(4_000_000_000),
+        "test-parser",
+        "1",
+        qip_financial::manifest::Refetch::Locator,
+    )
+    .expect("six well-formed fields")
 }

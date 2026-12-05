@@ -3372,3 +3372,85 @@ fn a_succeeded_quantum_routing_is_read_against_its_classical_baseline_and_the_de
     assert_eq!(delta.observations, 2);
     assert!((delta.achieved - 0.5).abs() < 1e-12, "{}", delta.achieved);
 }
+
+/// R12-OBS-7127: the operations round evaluates the `reconciliation` critical
+/// path against the platform's own registry, and a wallet the LEARN stage
+/// halted is among the objectives the round reports missed. The readers
+/// removed the path from this round's evaluation and no test failed: every
+/// test of the path called `critical_paths::evaluate` itself.
+///
+/// What this does not show, and the record says so: no deployed deep brain
+/// is handed a statement, so on every committed configuration the reading
+/// here is the cold one below.
+///
+/// Mutation: make the round's `evaluate_where` filter skip the path named
+/// `reconciliation`.
+#[test]
+fn a_round_reports_a_halted_wallet_as_a_missed_reconciliation_objective_and_a_cold_one_as_unmeasured()
+ {
+    let observed = |platform: &Platform| {
+        platform.telemetry().metrics.snapshot().gauge(
+            names::SLO_OBSERVATIONS,
+            &labels([("objective", "reconciliation")]),
+        )
+    };
+    let round = |platform: &Platform| {
+        let mut ops = Operations::new(start()).unwrap_or_else(|e| panic!("{e}"));
+        ops.observe(platform, &facts(start(), 10.0, &[]))
+            .unwrap_or_else(|e| panic!("{e}"))
+    };
+
+    // Cold: a cycle with no statement judged nothing, and the round reads the
+    // path unmeasured rather than met or missed.
+    let mut cold = platform();
+    cold.run_cycle(start().saturating_add(Duration::from_secs(60)));
+    let cold_round = round(&cold);
+    assert!(
+        !cold_round
+            .objectives_missed
+            .iter()
+            .any(|name| name == "reconciliation"),
+        "a cold start missed the reconciliation objective: {:?}",
+        cold_round.objectives_missed
+    );
+    assert_eq!(
+        observed(&cold),
+        Some(0.0),
+        "the round evaluated the path and found nothing observed"
+    );
+
+    // A statement eleven dollars from the book against a ten-dollar floor:
+    // the LEARN stage halts the venue-asset.
+    let mut halted = platform();
+    let equity = halted.config().initial_equity;
+    halted
+        .observe_statement(
+            qip_contracts::venue::VenueId::new("simulated-venue"),
+            "USD",
+            equity + Decimal::from_int(11),
+            Decimal::from_int(10),
+            start(),
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+    halted.run_cycle(start().saturating_add(Duration::from_secs(60)));
+    // Premise: the cycle counted one break, so the round has something to
+    // read.
+    assert_eq!(
+        halted.telemetry().metrics.snapshot().counter(
+            names::CENTRAL_RECONCILIATIONS,
+            &labels([("outcome", "break")])
+        ),
+        1,
+        "premise: the LEARN stage counted the halt"
+    );
+    let halted_round = round(&halted);
+    assert!(
+        halted_round
+            .objectives_missed
+            .iter()
+            .any(|name| name == "reconciliation"),
+        "the round did not report the halted wallet: {:?}",
+        halted_round.objectives_missed
+    );
+    assert_eq!(observed(&halted), Some(1.0));
+}

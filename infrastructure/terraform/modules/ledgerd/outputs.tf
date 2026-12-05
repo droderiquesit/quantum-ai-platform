@@ -17,3 +17,8 @@ output "instance_name" {
   description = "The ledger machine's name."
   value       = google_compute_instance.ledgerd.name
 }
+
+output "instance_self_link" {
+  description = "The ledger machine's self-link, which a connectivity test names as its source (R12-GCP-10060)."
+  value       = google_compute_instance.ledgerd.self_link
+}

@@ -553,31 +553,52 @@ impl ConnectorFeed {
                 Some(topic) => digest.with_topic(*topic),
                 None => digest,
             };
+            // The manifest is built before the fetch is referenced and before
+            // anything is released (R12-DATA-8013): a fetch whose manifest
+            // cannot be built is refused whole. Until 2026-12-04 the failure
+            // was counted in a field nothing read and the records went out
+            // anyway, so a payload could be ingested with no manifest at all
+            // on exactly the fetches whose descriptor was wrong. Before the
+            // reference, so a refused fetch leaves no ledger entry behind.
+            let manifest = match self.manifest_terms.clone() {
+                Some((dataset, usage)) => {
+                    let fresh_until =
+                        digest
+                            .retrieved_at()
+                            .saturating_add(qip_core::Duration::from_millis(
+                                self.runtime.manifest().freshness_sla_ms,
+                            ));
+                    let entitlement = qip_contracts::governance::Entitlement::Granted {
+                        dataset,
+                        usage,
+                        expires_at: fresh_until,
+                    };
+                    match digest.source_manifest(entitlement, fresh_until) {
+                        Ok(manifest) => Some(manifest),
+                        Err(refusal) => {
+                            self.manifest_failures += 1;
+                            self.runtime.unwind(before);
+                            return Err(Error::invalid(format!(
+                                "the fetch from `{}` is refused because no source manifest \
+                                 could be built for it ({}); a payload is not ingested without \
+                                 the descriptor that says how to read it again",
+                                self.runtime.manifest().source_id,
+                                refusal.message()
+                            )));
+                        }
+                    }
+                }
+                None => None,
+            };
             if let Err(refusal) = reference(&digest) {
                 self.runtime.unwind(before);
                 return Err(refusal);
             }
-            if let Some((dataset, usage)) = self.manifest_terms.clone() {
-                let fresh_until =
-                    digest
-                        .retrieved_at()
-                        .saturating_add(qip_core::Duration::from_millis(
-                            self.runtime.manifest().freshness_sla_ms,
-                        ));
-                let entitlement = qip_contracts::governance::Entitlement::Granted {
-                    dataset,
-                    usage,
-                    expires_at: fresh_until,
-                };
-                match digest.source_manifest(entitlement, fresh_until) {
-                    Ok(manifest) => {
-                        if self.pending_manifests.len() == PENDING_MANIFEST_CAPACITY {
-                            self.pending_manifests.pop_front();
-                        }
-                        self.pending_manifests.push_back(manifest);
-                    }
-                    Err(_) => self.manifest_failures += 1,
+            if let Some(manifest) = manifest {
+                if self.pending_manifests.len() == PENDING_MANIFEST_CAPACITY {
+                    self.pending_manifests.pop_front();
                 }
+                self.pending_manifests.push_back(manifest);
             }
         }
         // The poll and the position it produced are written before the
@@ -1109,13 +1130,30 @@ mod tests {
         opened: Timestamp,
         table: &str,
     ) -> ConnectorFeed {
+        journaled_frankfurter_serving_with(store, opened, table, None)
+    }
+
+    /// As [`journaled_frankfurter_serving`], the source sending `etag` with
+    /// its answer where one is given.
+    fn journaled_frankfurter_serving_with(
+        store: Arc<dyn qip_core::kv::KeyValueStore>,
+        opened: Timestamp,
+        table: &str,
+        etag: Option<&str>,
+    ) -> ConnectorFeed {
         let mut manifest =
             FrankfurterRatesConnector::shipped_manifest().expect("the shipped manifest parses");
         manifest.endpoint.base_url = Some("http://127.0.0.1:1".to_string());
-        let transport = Box::new(SourceEmulator::serving(
-            manifest.endpoint.path.clone(),
-            table,
-        ));
+        let mut answer = crate::connector::emulator::RecordedAnswer::json(200, table);
+        if let Some(etag) = etag {
+            answer = answer.with_etag(etag);
+        }
+        let transport = Box::new(SourceEmulator::new(vec![
+            crate::connector::emulator::RecordedExchange::always(
+                manifest.endpoint.path.clone(),
+                answer,
+            ),
+        ]));
         let connector = Box::new(
             FrankfurterRatesConnector::new(manifest.clone()).expect("the connector builds"),
         );
@@ -1159,6 +1197,46 @@ mod tests {
         assert!(v2.fresh_until() > manifest.retrieved_at());
         assert_eq!(feed.manifest_failures(), 0);
 
+        // The exact values the ruling of 2026-11-29 states for a connector
+        // payload. The readers showed each could be falsified with this test
+        // green, because it asserted only "non-empty" and "after".
+        let shipped =
+            FrankfurterRatesConnector::shipped_manifest().expect("the shipped manifest parses");
+        assert_eq!(manifest.source(), shipped.source_id);
+        assert_eq!(manifest.retrieved_at(), opened);
+        // Freshness: retrieval time plus the source's own SLA.
+        assert!(
+            shipped.freshness_sla_ms > 1,
+            "premise: an SLA longer than 1 ms"
+        );
+        let fresh_until =
+            opened.saturating_add(qip_core::Duration::from_millis(shipped.freshness_sla_ms));
+        assert_eq!(v2.fresh_until(), fresh_until);
+        // Entitlement: the dataset and usage the feed was told, lapsing with
+        // the bytes.
+        assert_eq!(
+            v2.entitlement(),
+            &qip_contracts::governance::Entitlement::Granted {
+                dataset: "ecb-reference-rates".to_string(),
+                usage: qip_contracts::governance::Usage::Research,
+                expires_at: fresh_until,
+            }
+        );
+        // Parser lineage: the adapter's name and the schema version it read.
+        let lineage = crate::connector::evidence::ParserLineage::of(&shipped);
+        assert_eq!(
+            v2.parser(),
+            (lineage.parser.as_str(), lineage.parser_version.as_str())
+        );
+        assert_ne!(v2.parser().0, v2.parser().1);
+        // Cursor and re-fetch: the runtime's resume position, and a resume
+        // from it rather than a re-read of the locator.
+        let cursor = v2.cursor().expect("the fetch left a resume position");
+        assert!(!cursor.trim().is_empty());
+        assert_eq!(v2.refetch(), &qip_financial::manifest::Refetch::FromCursor);
+        // No version tag was served, so none is recorded.
+        assert_eq!(v2.etag(), None);
+
         let mut bare = journaled_frankfurter_serving(
             Arc::new(qip_storage::MemoryKeyValueStore::default()),
             opened,
@@ -1167,6 +1245,65 @@ mod tests {
         bare.poll_referencing(opened, &mut |_| Ok(()))
             .expect("the poll delivers");
         assert!(bare.drain_document_manifests().is_empty());
+    }
+
+    /// R12-DATA-8013: a fetch whose manifest cannot be built is refused, not
+    /// ingested. Until 2026-12-04 the failure was counted in a field nothing
+    /// read and the records were released, so "every ingested payload carries
+    /// a manifest" failed on exactly the fetches whose descriptor was wrong.
+    ///
+    /// The refusal is a backstop, and the test drives it with an input the
+    /// shipped paths cannot produce: a blank version tag. The HTTP transport
+    /// reads a blank `etag` header as no tag, and the registry refuses a
+    /// manifest with no freshness bound, so on a real fetch the manifest
+    /// builds. The emulator hands the blank tag through as a transport that
+    /// did not filter it would.
+    /// Mutation: on the manifest error, count it and carry on with `None` —
+    /// the poll returns `Ok` and the `expect_err` panics.
+    #[test]
+    fn a_fetch_whose_manifest_cannot_be_built_is_refused_and_references_nothing() {
+        let opened = instant("2026-08-27T00:00:00Z");
+        let table = r#"{"amount":1.0,"base":"EUR","date":"2026-08-26","rates":{"GBP":0.85898,"JPY":181.59,"USD":1.1622}}"#;
+        let serving = |etag: Option<&str>| {
+            let store: Arc<dyn qip_core::kv::KeyValueStore> =
+                Arc::new(qip_storage::MemoryKeyValueStore::default());
+            let mut feed = journaled_frankfurter_serving_with(store, opened, table, etag)
+                .with_document_manifests(
+                    "ecb-reference-rates",
+                    qip_contracts::governance::Usage::Research,
+                );
+            let mut referenced = 0usize;
+            let polled = feed.poll_referencing(opened, &mut |_| {
+                referenced += 1;
+                Ok(())
+            });
+            (polled, referenced, feed)
+        };
+
+        // Premise: the same fetch under a real version tag delivers, is
+        // referenced once and leaves one manifest carrying the tag.
+        let (polled, referenced, mut feed) = serving(Some("W/\"v7\""));
+        assert!(!polled.expect("premise: the fetch delivers").is_empty());
+        assert_eq!(referenced, 1);
+        let manifests = feed.drain_document_manifests();
+        assert_eq!(manifests.len(), 1);
+        assert_eq!(manifests[0].v2().and_then(|v2| v2.etag()), Some("W/\"v7\""));
+
+        let (polled, referenced, mut feed) = serving(Some(" "));
+        let refusal = polled.expect_err("a fetch with no manifest was ingested");
+        assert!(
+            refusal
+                .message()
+                .contains("no source manifest could be built")
+                && refusal.message().contains("etag"),
+            "the refusal does not say why: {refusal}"
+        );
+        assert_eq!(
+            referenced, 0,
+            "a refused fetch was referenced in the ledger"
+        );
+        assert!(feed.drain_document_manifests().is_empty());
+        assert_eq!(feed.manifest_failures(), 1);
     }
 
     /// R12-EVID-1200. Each released record is paired with the id of the claim

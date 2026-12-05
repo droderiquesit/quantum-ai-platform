@@ -688,6 +688,20 @@ mod tests {
                 "http://vendor.test/docs#item-1",
                 at,
                 article,
+                crate::manifest::ManifestV2::new(
+                    None,
+                    qip_contracts::governance::Entitlement::Granted {
+                        dataset: "test-newswire".to_string(),
+                        usage: qip_contracts::governance::Usage::Research,
+                        expires_at: Timestamp::from_secs(4_000_000_000),
+                    },
+                    None,
+                    Timestamp::from_secs(4_000_000_000),
+                    "test-parser",
+                    "1",
+                    crate::manifest::Refetch::Locator,
+                )
+                .expect("six well-formed fields"),
             )
             .expect("a manifest of a non-empty read"),
             source: NewsSource::Newswire,

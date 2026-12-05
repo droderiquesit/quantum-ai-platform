@@ -25,6 +25,7 @@ use qip_core::lineage::Lineage;
 use qip_core::{Clock, Decimal, Duration, EventId, ManualClock, ObjectId, Timestamp};
 use qip_edge_node::event_fabric::drain::{
     Drain, DrainConfig, DrainedTo, LakeBatching, LakeSink, Sink, default_retention,
+    deployed_lake_sink,
 };
 use qip_edge_node::event_fabric::pressure::{PressureGauge, Thresholds};
 use qip_edge_node::event_fabric::telemetry::OutboxTelemetry;
@@ -63,8 +64,12 @@ fn instrument(sequence: u64) -> &'static str {
 }
 
 fn record(sequence: u64) -> Result<Record> {
+    record_of(sequence, instrument(sequence))
+}
+
+fn record_of(sequence: u64, instrument: &str) -> Result<Record> {
     let message = MarketMessage::new(
-        ObjectId::from_string(instrument(sequence)),
+        ObjectId::from_string(instrument),
         Origin::new(VenueId::new("XLON"), "itch-a", 0, sequence),
         MessageBody::LevelSet {
             side: BookSide::Bid,
@@ -113,6 +118,21 @@ static DIR_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 /// A spool holding [`BATCHES`] one-tick market batches, sequences 1..=40.
 fn spool(label: &str) -> Arc<SegmentLog> {
+    spool_of(
+        label,
+        (1..=BATCHES)
+            .map(|sequence| vec![record(sequence).unwrap()])
+            .collect(),
+    )
+}
+
+/// The name of the `index`th of many instruments.
+fn many(index: u64) -> String {
+    format!("obj-I{index:03}")
+}
+
+/// A spool holding `batches`, one spool offset each, in order.
+fn spool_of(label: &str, batches: Vec<Vec<Record>>) -> Arc<SegmentLog> {
     let unique = DIR_COUNTER.fetch_add(1, Ordering::Relaxed);
     let dir: PathBuf = std::env::temp_dir().join(format!(
         "qip-lake-batching-{label}-{}-{unique}",
@@ -122,14 +142,14 @@ fn spool(label: &str) -> Arc<SegmentLog> {
     std::fs::create_dir_all(&dir).unwrap();
     let clock: Arc<dyn Clock> = Arc::new(ManualClock::new(at(0)));
     let log = Arc::new(SegmentLog::open(dir, SegmentLogConfig::new(clock)).unwrap());
-    for sequence in 1..=BATCHES {
+    for records in batches {
         log.append(
             &Batch::new(
                 MessageType::Data,
                 QosClass::P2MarketJournal.batch_schema_id(),
                 1,
                 PayloadCodec::CanonicalJson,
-                vec![record(sequence).unwrap()],
+                records,
             )
             .unwrap(),
         )
@@ -327,7 +347,7 @@ fn many_small_spool_batches_seal_as_one_segment_per_partition_and_read_back_ever
 /// The size bound cuts a long run of small batches into several segments
 /// per partition before the drain-out, each read back once.
 ///
-/// Mutation: drop `held.bytes >= batching.max_bytes ||` from
+/// Mutation: drop `held.largest >= batching.max_bytes ||` from
 /// `LakeSink::seal_due`. Nothing seals until the drain-out, which seals two
 /// segments, and the more-than-two assertion fails.
 #[test]
@@ -528,4 +548,262 @@ fn a_zero_seal_bound_is_refused() {
     let error = LakeBatching::new(1 << 20, std::time::Duration::ZERO).unwrap_err();
     assert_eq!(error.code(), "invalid");
     assert!(error.message().contains("age of zero"), "{error}");
+}
+
+/// The largest line the lake holds for `log`, measured from the unbatched
+/// sink rather than assumed, and how many lines that was.
+fn largest_line(log: &Arc<SegmentLog>) -> (usize, usize) {
+    let probe: Arc<dyn BlobStore> = Arc::new(MemoryBlobStore::new());
+    drain(log, sink(&probe, None)).drain_to_tail(64).unwrap();
+    let mut largest = 0;
+    let mut lines = 0;
+    for key in segments(probe.as_ref()) {
+        for line in probe
+            .get(&key)
+            .unwrap()
+            .unwrap()
+            .split(|byte| *byte == b'\n')
+        {
+            if !line.is_empty() {
+                largest = largest.max(line.len() + 1);
+                lines += 1;
+            }
+        }
+    }
+    (largest, lines)
+}
+
+/// The size bound sizes the object a seal writes. A seal writes one object
+/// per partition, so with eight instruments fed evenly every object of the
+/// first seal is within a line of the bound, and the busiest reaches it.
+///
+/// This has already failed once: until 2026-12-04 `LakeSink::seal_due` read
+/// the bound against the bytes held over every partition together, so a cell
+/// capturing N instruments sealed N objects of a mebibyte over N each, and
+/// the tests could not see it because they fed two instruments and never
+/// looked at an object's size (the 2026-11-23 readers' third refutation of
+/// R12-DATA-9187).
+///
+/// Mutation: read the bound against the sum again (`held.largest >=
+/// batching.max_bytes` to `held.bytes >= batching.max_bytes`). The first
+/// seal fires at six lines over eight partitions, an object is one line, and
+/// the within-a-line-of-the-bound assertion fails.
+#[test]
+fn with_many_instruments_each_sealed_object_is_sized_by_the_bound_not_by_a_share_of_it() {
+    const INSTRUMENTS: u64 = 8;
+    const TICKS: u64 = 64;
+    let batches = || -> Vec<Vec<Record>> {
+        (1..=TICKS)
+            .map(|sequence| vec![record_of(sequence, &many(sequence % INSTRUMENTS)).unwrap()])
+            .collect()
+    };
+    let (line, lines) = largest_line(&spool_of("many-probe", batches()));
+    assert_eq!(lines, TICKS as usize, "premise: every tick is one line");
+    assert!(line > 0, "premise: lines have a size");
+
+    let bound = line * 6;
+    let store: Arc<dyn BlobStore> = Arc::new(MemoryBlobStore::new());
+    let log = spool_of("many", batches());
+    let batching = LakeBatching::new(bound, std::time::Duration::from_secs(3600)).unwrap();
+    let mut drain = drain(&log, sink(&store, Some(batching)));
+    assert_eq!(
+        drain.step().unwrap().delivered,
+        TICKS as usize,
+        "premise: every batch taken in one step"
+    );
+    // The first seal's objects: the ones whose range starts at offset zero.
+    let sealed: Vec<String> = segments(store.as_ref())
+        .into_iter()
+        .filter(|key| key.contains(&format!("/{CELL}-o{:020}-", 0)))
+        .collect();
+    assert_eq!(
+        sealed.len(),
+        INSTRUMENTS as usize,
+        "premise: the first seal wrote one object per instrument"
+    );
+    let sizes: Vec<usize> = sealed
+        .iter()
+        .map(|key| store.get(key).unwrap().unwrap().len())
+        .collect();
+    for size in &sizes {
+        assert!(
+            size + line >= bound,
+            "an object of the first seal is {size} bytes, more than a line short of the \
+             {bound}-byte bound: the bound was met by the sum over partitions, not by the \
+             object ({sizes:?})"
+        );
+    }
+    assert!(
+        sizes.iter().any(|size| *size >= bound),
+        "the busiest partition's object reached the {bound}-byte bound: {sizes:?}"
+    );
+    let outcome = drain.drain_to_tail(8).unwrap();
+    assert!(matches!(outcome, DrainedTo::Tail { .. }), "{outcome:?}");
+    assert_eq!(
+        tally(&sequences_read_back(store.as_ref())),
+        (1..=TICKS).map(|sequence| (sequence, 1)).collect()
+    );
+}
+
+/// What the sink holds is bounded in total, not only per object: fed more
+/// partitions than one feed may carry, none of which reaches the size bound,
+/// it seals at `LakeBatching::max_held_bytes` instead of holding until one
+/// does. Without the ceiling a per-partition bound lets the held bytes — in
+/// memory and unretired on the spool — grow with the number of partitions.
+///
+/// Mutation: drop `held.bytes >= batching.max_held_bytes() ||` from
+/// `LakeSink::seal_due`. The first seal waits for a partition to reach the
+/// bound, its objects are at the bound, and the under-the-bound assertion
+/// fails.
+#[test]
+fn partitions_that_each_stay_under_the_size_bound_are_sealed_at_the_held_ceiling() {
+    let instruments = qip_edge_node::feed::MAX_FEED_INSTRUMENTS as u64 + 16;
+    const ROUNDS: u64 = 26;
+    let batches = || -> Vec<Vec<Record>> {
+        (0..ROUNDS)
+            .map(|round| {
+                (0..instruments)
+                    .map(|index| record_of(round * instruments + index + 1, &many(index)).unwrap())
+                    .collect()
+            })
+            .collect()
+    };
+    let (line, lines) = largest_line(&spool_of("ceiling-probe", batches()));
+    assert_eq!(
+        lines as u64,
+        ROUNDS * instruments,
+        "premise: one line a tick"
+    );
+
+    let bound = line * 20;
+    let batching = LakeBatching::new(bound, std::time::Duration::from_secs(3600)).unwrap();
+    assert!(
+        (ROUNDS as usize) * line > bound,
+        "premise: fed long enough for a partition to reach the bound, so a sink with no \
+         ceiling would seal too, later and larger"
+    );
+    assert!(
+        batching.max_held_bytes() < 19 * line * instruments as usize,
+        "premise: the ceiling is reached while every partition is still under the bound"
+    );
+    let store: Arc<dyn BlobStore> = Arc::new(MemoryBlobStore::new());
+    let log = spool_of("ceiling", batches());
+    let mut drain = drain(&log, sink(&store, Some(batching)));
+    drain.step().unwrap();
+    let sealed = segments(store.as_ref());
+    assert!(
+        sealed.len() >= instruments as usize,
+        "premise: the step sealed every partition at least once: {}",
+        sealed.len()
+    );
+    let first_seal: Vec<&String> = sealed
+        .iter()
+        .filter(|key| key.contains(&format!("/{CELL}-o{:020}-", 0)))
+        .collect();
+    assert_eq!(
+        first_seal.len(),
+        instruments as usize,
+        "premise: the first seal wrote one object per partition"
+    );
+    for key in first_seal {
+        let size = store.get(key).unwrap().unwrap().len();
+        assert!(
+            size < bound,
+            "{key} is {size} bytes, at the {bound}-byte bound: the first seal waited for a \
+             partition to fill instead of sealing at the held ceiling"
+        );
+    }
+}
+
+/// `main.rs` with comments removed, so a call named in a comment is not
+/// read as a call.
+fn main_source() -> String {
+    std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/main.rs"))
+        .unwrap()
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("//"))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The node's own lake sink batches at the deployed bounds. `main.rs` cannot
+/// be run by a test, so the sink it deploys is finished by
+/// `deployed_lake_sink`, driven here, and `main.rs` is read for one
+/// construction, passed straight to that call, and nothing else.
+///
+/// This gap was found, not imagined: the batching was a builder call inside
+/// `main.rs`, every test here built its own sink, and deleting the call
+/// failed nothing (the 2026-11-23 readers' second refutation of
+/// R12-DATA-9187).
+///
+/// Mutations: delete `.with_batching(LakeBatching::deployed())` from
+/// `deployed_lake_sink` (the bounds read `None` and the first assertion
+/// fails); deploy the bare `LakeSink::new(..)` in `main.rs` without the call,
+/// or through an alias (a source assertion fails).
+#[test]
+fn the_sink_the_node_deploys_batches_at_the_deployed_bounds_and_main_builds_no_other() {
+    let store: Arc<dyn BlobStore> = Arc::new(MemoryBlobStore::new());
+    let deployed = deployed_lake_sink(sink(&store, None), Arc::new(Metrics::new("qip-edge-node")));
+    assert_eq!(
+        deployed.batching(),
+        Some(LakeBatching::deployed()),
+        "the deployed sink seals at the deployed size and age bounds"
+    );
+    assert_eq!(
+        sink(&store, None).batching(),
+        None,
+        "premise: a sink reports no bounds unless it was given them"
+    );
+    // And it behaves so: forty small batches are held, not sealed one each.
+    let log = spool("deployed-sink");
+    let mut drain = drain(&log, deployed);
+    assert_eq!(drain.step().unwrap().delivered, BATCHES as usize);
+    assert!(
+        segments(store.as_ref()).is_empty(),
+        "the deployed sink holds forty small batches under its bounds"
+    );
+
+    // main.rs opens its one sink as the argument of `deployed_lake_sink`
+    // and names the type nowhere else. Checked by position and by count,
+    // not by one spelling: a sink built on its own line, through an alias
+    // (`LakeSink as S`) or a glob import, or re-bounded with a second
+    // `.with_batching(..)` on the returned value would each deploy other
+    // bounds, and source scans in earlier lanes were refuted for exactly
+    // those shapes.
+    let main = main_source();
+    let lines: Vec<&str> = main
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect();
+    let built: Vec<usize> = lines
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| line.contains("LakeSink::new("))
+        .map(|(index, _)| index)
+        .collect();
+    assert_eq!(built.len(), 1, "main.rs builds exactly one lake sink");
+    assert!(
+        built[0] > 0 && lines[built[0] - 1].ends_with("deployed_lake_sink("),
+        "main.rs builds its lake sink as the argument of deployed_lake_sink: the line before \
+         is {:?}",
+        lines[built[0].saturating_sub(1)]
+    );
+    assert_eq!(
+        main.matches("LakeSink").count(),
+        2,
+        "main.rs names LakeSink twice, its import and the one construction"
+    );
+    assert_eq!(
+        main.matches("deployed_lake_sink").count(),
+        2,
+        "main.rs names deployed_lake_sink twice, its import and its one call"
+    );
+    for other in ["LakeBatching", "with_batching", "drain::*", "LakeSink as"] {
+        assert!(
+            !main.contains(other),
+            "main.rs names {other} — a lake sink re-bounded or aliased outside \
+             deployed_lake_sink carries whatever bounds that site gave it"
+        );
+    }
 }

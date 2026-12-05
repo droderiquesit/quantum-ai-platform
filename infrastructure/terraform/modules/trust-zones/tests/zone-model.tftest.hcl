@@ -602,4 +602,19 @@ run "every_zone_subnet_has_private_google_access" {
     condition     = length(google_compute_subnetwork.zone) > 0 && alltrue([for subnet in values(google_compute_subnetwork.zone) : subnet.private_ip_google_access == true])
     error_message = "every trust-zone subnet must have Private Google Access"
   }
+
+  # And each zone's one Google-API egress rule admits the restricted VIP and
+  # nothing beside it, by default. Unasserted until the wave 1204 readers
+  # added 0.0.0.0/0 to it and every run stayed green: a zone that could reach
+  # the internet on 443 while its subnet flag read correctly.
+  assert {
+    condition = toset(keys(google_compute_firewall.google_apis)) == toset(["cognition", "control-fabric", "execution"]) && alltrue([
+      for rule in values(google_compute_firewall.google_apis) :
+      tolist(rule.destination_ranges) == tolist(["199.36.153.4/30"])
+      && rule.direction == "EGRESS"
+      && length(rule.allow) == 1
+      && alltrue([for allow in rule.allow : allow.protocol == "tcp" && tolist(allow.ports) == tolist(["443"])])
+    ])
+    error_message = "every zone's Google-API egress rule must admit exactly 199.36.153.4/30 on TCP 443"
+  }
 }

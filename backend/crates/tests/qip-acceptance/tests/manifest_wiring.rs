@@ -3619,6 +3619,18 @@ fn every_metric_an_alert_policy_queries_is_one_the_platform_emits() {
     // disagree, and the louder one will be wrong. This is the test that makes
     // them agree, in both directions.
     let policies = read("infrastructure/terraform/modules/observability/main.tf");
+    // A policy on a series the central binaries push names it by the PromQL
+    // spelling of the pushed type (ADR 0121 decision 3), which is a prefix in
+    // front of the registry name. The prefix is taken off before the names
+    // are read, so the name left behind is checked like any other; without
+    // this the scan read `qip_qip_central_...` out of the prefix and refused
+    // the first policy that was pointed at a series something delivers.
+    let pushed_prefix = qip_observability::cloud_monitoring::promql_name("");
+    assert_eq!(
+        pushed_prefix, "custom_googleapis_com:qip_",
+        "premise: the prefix a pushed series is queried under"
+    );
+    let policies = policies.replace(&pushed_prefix, "");
 
     let queried: BTreeSet<String> = policies
         .match_indices("qip_")
@@ -3663,6 +3675,61 @@ fn every_metric_an_alert_policy_queries_is_one_the_platform_emits() {
              reads in the console as a project being watched."
         );
     }
+}
+
+/// R12-RES-9173: the outcome-to-ledger backlog is alerted on the series the
+/// platform delivers. The gauge is written by the central plane and reaches
+/// Cloud Monitoring only through the process's own push, as
+/// `custom.googleapis.com/qip/<name>`; a policy naming the bare registry
+/// name queries a domain only a managed-Prometheus scrape fills, and the
+/// collector that would scrape a Cloud Run service is refused. Such a policy
+/// is created, stored and never evaluated, which reads in the console as a
+/// backlog being watched.
+///
+/// Mutation: put the bare name back in the policy's query, and both
+/// assertions on the query fail.
+#[test]
+fn the_outcome_backlog_alert_queries_the_series_the_central_binaries_push() {
+    let module = read("infrastructure/terraform/modules/observability/main.tf");
+    let start = module
+        .find("resource \"google_monitoring_alert_policy\" \"outcome_backlog\"")
+        .expect("premise: the outcome backlog policy is declared");
+    let block = &module[start..];
+    let end = block[1..]
+        .find("\nresource \"")
+        .map_or(block.len(), |index| index + 1);
+    let block = &block[..end];
+    let query = block
+        .lines()
+        .find(|line| line.trim_start().starts_with("query "))
+        .expect("premise: the policy has a query");
+
+    let series = qip_observability::metrics::names::CENTRAL_OUTCOME_BACKLOG;
+    assert_eq!(series, "qip_central_outcome_backlog_orders");
+    let pushed = qip_observability::cloud_monitoring::promql_name(series);
+    assert!(
+        query.contains(&format!("{pushed}{{")),
+        "the policy does not query the pushed series {pushed}: {query}"
+    );
+    // The bare name is a suffix of the pushed one, so "contains the bare
+    // name" proves nothing; what must not be there is the bare name with no
+    // prefix in front of it.
+    assert_eq!(
+        query.matches(series).count(),
+        query.matches(pushed.as_str()).count(),
+        "the policy also queries the bare Prometheus name, which nothing delivers: {query}"
+    );
+    assert!(
+        query.contains(&format!(
+            "monitored_resource=\\\"{}\\\"",
+            qip_observability::cloud_monitoring::RESOURCE_TYPE
+        )),
+        "the policy does not name the resource the push writes against: {query}"
+    );
+    assert!(
+        block.contains("var.workload_metrics_exist ? 1 : 0"),
+        "the policy is not gated on a series having been ingested"
+    );
 }
 
 /// The series a person must be woken for, and why.
