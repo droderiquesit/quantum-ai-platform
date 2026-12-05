@@ -363,7 +363,7 @@
    ],
    "caller": "Placement: infra.yml plans infrastructure/terraform with the environment's tfvars; Config Connector applies infrastructure/gitops/envs/<env>/deepbrain.yaml. Stress: qip-deepbrain main.rs -> qip_deepbrain::assembly::assemble -> node run loop -> Platform::run_cycle -> SIMULATE.",
    "tests": [
-    "infrastructure/terraform/tests/risk-brain-placement.tftest.hcl: run the_risk_brain_plans_as_one_warm_cloud_run_service_in_the_stated_region; run another_stated_region_moves_the_plan_with_it (new)",
+    "infrastructure/terraform/tests/risk-brain-placement.tftest.hcl: run the_risk_brain_plans_as_one_warm_cloud_run_service_in_the_stated_region; run another_stated_region_moves_the_plan_with_it; run an_environment_with_no_cognition_zone_has_nowhere_to_place_the_risk_brain (new)",
     "qip-acceptance::tests/risk_brain_placement.rs::every_environments_risk_brain_manifest_is_one_warm_instance_in_the_environments_region (new)",
     "qip-acceptance::tests/risk_brain_placement.rs::the_readers_match_whole_keys_and_not_substrings_or_nested_ones (new)",
     "qip-deepbrain::tests/assembly.rs::the_assembled_node_stresses_the_book_it_holds (existing; mutation re-run)"
@@ -393,6 +393,11 @@
      "change": "qip-deepbrain assembly.rs assemble: Universe::new() in place of inputs.universe",
      "failed": "the_assembled_node_stresses_the_book_it_holds ... FAILED; 'test result: FAILED. 2 passed; 1 failed'. The test returned an error rather than panicking and its message was not captured in this run.",
      "restored": true
+    },
+    {
+     "change": "catalogue.tf terraform_data.catalogue_is_placed: the zone precondition made always true",
+     "failed": "risk-brain-placement.tftest.hcl line 161: 'Missing expected failure ... terraform_data.catalogue_is_placed, was expected to report an error but did not'; Failure! 2 passed, 1 failed.",
+     "restored": true
     }
    ],
    "commands": [
@@ -406,7 +411,7 @@
     },
     {
      "run": "cd infrastructure/terraform && terraform test",
-     "result": "Success! 135 passed, 0 failed."
+     "result": "Success! 136 passed, 0 failed."
     },
     {
      "run": "cd backend && cargo test -p qip-acceptance --test risk_brain_placement",
@@ -420,8 +425,54 @@
    "decisions_proposed": [],
    "deploy_step": "",
    "post_deploy_check": "",
-   "remaining": "The 'risk envelopes' clause. What the tree holds, corrected against the classification: (1) RiskEnvelopeSnapshot, which the classification's option a points at, is produced by qip-api's mesh and read by nothing: qip-edge cell.rs says of PAYLOAD_READS that 'regime_state and risk_envelope are absent because nothing in this crate reads them', and a grep of backend/crates/edge and qip-edge-node/src finds no reader. qip-api is also not warm (catalogue min_instances = 0). Re-pointing the row at it would claim an envelope no cell enforces, so it was not done and no test was added for it. (2) The capital envelope a cell does enforce is CentralPlane::issue's, whose doc says it has no production caller and names the missing one: an operator-authenticated qip-api route. (3) The central policy config the deep brain reads is an input, not a product, as the earlier reader found. Terraform 1.9.8 is not installed in this container; the pinned release was fetched from releases.hashicorp.com, its sha256 checked against the published SHA256SUMS, and used from the scratchpad for the three terraform gates. The tftest asserts on local.cloud_run_catalogue and on the planned uri; the Cloud Run service resource itself is Config Connector's, so the manifest half is the acceptance suite's.",
+   "remaining": "The 'risk envelopes' clause. What the tree holds, corrected against the classification: (1) RiskEnvelopeSnapshot, which the classification's option a points at, is produced by qip-api's mesh and read by nothing: qip-edge cell.rs says of PAYLOAD_READS that 'regime_state and risk_envelope are absent because nothing in this crate reads them', and a grep of backend/crates/edge and qip-edge-node/src finds no reader. qip-api is also not warm (catalogue min_instances = 0). Re-pointing the row at it would claim an envelope no cell enforces, so it was not done and no test was added for it. (2) The capital envelope a cell does enforce is CentralPlane::issue's, whose doc says it has no production caller and names the missing one: an operator-authenticated qip-api route. (3) The central policy config the deep brain reads is an input, not a product, as the earlier reader found. Terraform 1.9.8 is not installed in this container; the pinned release was fetched from releases.hashicorp.com, its sha256 checked against the published SHA256SUMS, and used from the scratchpad for the three terraform gates. The tftest asserts on local.cloud_run_catalogue and on the planned uri; the Cloud Run service resource itself is Config Connector's, so the manifest half is the acceptance suite's. The harness as first pushed (c3ef031) held only admitting runs, and qip-acceptance's terraform_plan::every_plan_harness_proves_a_refusal_and_an_admission failed on it in the full acceptance gate ('test result: FAILED. 12 passed; 1 failed'). A refusing run was added (an environment declaring no cognition zone stops the plan at the catalogue's and the identities' preconditions) and mutation-verified; the gate then passed.",
    "waits_on": "A decision on which object is the risk envelope this row counts. Option 1: RiskEnvelopeSnapshot from qip-api; I recommend against it, because no cell reads the slot. Option 2 (recommended): the capital envelope from CentralPlane::issue, by building the operator-authenticated grant route its doc names, as a row of its own with a security review. That route is how capital is granted to a cell (paper only, dual approval already enforced by issue), so it is the owner's to start and not a lane's; and its producer would be qip-api, which scales to zero, so 'warm' for the envelope half would then need the api's floor raised to one (billed; owner decision 5) or the row read as 'stress on the warm deep brain, envelopes on the api'. Option 3: have the warm deep brain derive and publish an envelope from its own stress report; a new design that needs an ADR."
+  }
+ ],
+ "gates": [
+  {
+   "run": "cd backend && cargo fmt --all --check",
+   "result": "exit 0, no output"
+  },
+  {
+   "run": "cd backend && cargo clippy -p qip-api --all-targets -- -D warnings",
+   "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 06s (no warning)"
+  },
+  {
+   "run": "cd backend && cargo clippy -p qip-acceptance --all-targets -- -D warnings",
+   "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 8.24s (no warning; re-run on the final tree)"
+  },
+  {
+   "run": "cd backend && cargo clippy -p qip-deepbrain --all-targets -- -D warnings",
+   "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 7.16s (no warning)"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-api --no-fail-fast",
+   "result": "23 test binaries, every 'test result: ok', 301 passed, 0 failed"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-deepbrain --no-fail-fast",
+   "result": "34 test binaries, every 'test result: ok', 504 passed, 0 failed"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast",
+   "result": "263 test binaries, every 'test result: ok', 1794 passed, 0 failed. Third attempt: the first failed to link four binaries because the disk allowance was spent by mutation rebuilds (stale test executables were deleted from backend/target); the second ran whole and failed one test, terraform_plan::every_plan_harness_proves_a_refusal_and_an_admission, on this lane's own harness, fixed before the third."
+  },
+  {
+   "run": "./scripts/check-secrets.sh",
+   "result": "secret scan: nothing found"
+  },
+  {
+   "run": "./scripts/check-dependencies.sh",
+   "result": "dependency policy: 42 third-party package(s), all permitted"
+  },
+  {
+   "run": "cd infrastructure/terraform && terraform fmt -check -recursive && terraform validate && terraform test",
+   "result": "fmt exit 0; Success! The configuration is valid.; Success! 136 passed, 0 failed."
+  },
+  {
+   "run": "cargo test --workspace --no-fail-fast; npm run lint; npm run build; terraform fmt -check on infrastructure/environments",
+   "result": "not run: the brief's gates are per touched crate, no frontend file changed, and no tfvars changed"
   }
  ]
 }

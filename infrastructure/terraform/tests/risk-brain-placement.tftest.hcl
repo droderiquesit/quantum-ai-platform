@@ -13,10 +13,13 @@
 # runs again) or a module call handed a literal region planned exactly as
 # before. These runs plan both facts.
 #
-# Both halves, as every harness here must show (ADR 0069): the first run
-# plans the brain in the stated region with the floor and ceiling at one;
-# the second states another region and the same plan follows it, so the
-# first is reading the variable and not a constant that happens to agree.
+# Both halves, as every harness here must show (ADR 0069). Admitting: the
+# first run plans the brain in the stated region with the floor and ceiling
+# at one; the second states another region and the same plan follows it, so
+# the first is reading the variable and not a constant that happens to
+# agree. Refusing: an environment that declares no `cognition` zone has
+# nowhere to place the brain, and the last run shows the plan stops there
+# rather than planning a workload with no subnet, no tag and no rule.
 # The scale-to-zero workload beside it (`api`) is asserted as the contrast,
 # so "one" is a fact about this entry and not about every entry.
 #
@@ -134,4 +137,28 @@ run "another_stated_region_moves_the_plan_with_it" {
     condition     = output.cloud_run_services["deepbrain"].uri == "https://qip-dev-deepbrain-123456789012.europe-west2.run.app"
     error_message = "with region europe-west2 stated, deepbrain still plans somewhere else; the plan is not reading the region the environment states"
   }
+}
+
+# --- the refusing half -------------------------------------------------------
+
+run "an_environment_with_no_cognition_zone_has_nowhere_to_place_the_risk_brain" {
+  command = plan
+
+  variables {
+    trust_zones = {
+      "application-identity" = { region = "us-east4", subnet_cidr = "10.0.32.0/24" }
+      "intelligence"         = { region = "us-east4", subnet_cidr = "10.0.34.0/24" }
+      "management"           = { region = "us-east4", subnet_cidr = "10.0.35.0/24" }
+    }
+  }
+
+  # Two refusals of one mistake, both expected, for the reason
+  # `zone-identities.tftest.hcl` gives: the catalogue's guard refuses the
+  # workload whose zone is undeclared, and the identity guard refuses the
+  # brain's service account, which would otherwise sit in no zone's grant
+  # list. Listing one alone reports the other as an unexpected error.
+  expect_failures = [
+    terraform_data.catalogue_is_placed,
+    terraform_data.identities_are_placed,
+  ]
 }
