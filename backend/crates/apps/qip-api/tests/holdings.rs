@@ -263,7 +263,11 @@ fn a_held_position_is_served_with_its_confidence_horizon_and_expected_liquidity(
             Some(kernel.valuation_confidence().to_string().as_str()),
             "{holding}"
         );
-        assert_eq!(holding["hypothesis"].as_str(), Some(kernel.hypothesis()));
+        assert_eq!(
+            holding["hypothesis"].as_str(),
+            Some(approved_hypothesis(&platform, object).as_str()),
+            "the served hypothesis is not the approved thesis's: {holding}"
+        );
         assert_eq!(
             holding["horizon_secs"].as_i64(),
             Some(kernel.horizon().as_nanos() / 1_000_000_000),
@@ -473,6 +477,25 @@ fn approved_horizon_secs(platform: &Platform, object: &str) -> i64 {
     claim.resolves_at.since(claim.formed_at).as_nanos() / 1_000_000_000
 }
 
+/// The hypothesis the latest approved thesis on `object` was recorded under,
+/// read from the platform's own prediction and not from the holding record
+/// under test. The latest, because each cycle that sizes the position again
+/// records a new thesis and the holding carries the one it was last sized on.
+fn approved_hypothesis(platform: &Platform, object: &str) -> String {
+    platform
+        .predictions()
+        .iter()
+        .rev()
+        .find(|prediction| {
+            prediction
+                .claim
+                .as_ref()
+                .is_some_and(|claim| claim.subject == object)
+        })
+        .map(|prediction| prediction.hypothesis.clone())
+        .unwrap_or_else(|| panic!("premise: an approved thesis on {object} recorded a prediction"))
+}
+
 /// A book of two positions serves two records, each its own: the sized
 /// fund's confidence is its decayed mark and below one, its horizon is its
 /// approved thesis's and its expected exit is its catalogue's ninety days;
@@ -491,7 +514,10 @@ fn approved_horizon_secs(platform: &Platform, object: &str) -> i64 {
 /// fails; render the `Err` arm with `"stated":true` — the desk-bought
 /// name's refusal fails. And in `Platform::position_holding` (qip-kernel
 /// `platform.rs`) replace the horizon refusal with a default of one day —
-/// the desk-bought name is served stated and the same assertion fails.
+/// the desk-bought name is served stated and the same assertion fails; hand
+/// `PositionHolding::new` some other hypothesis — the served hypothesis is
+/// not the approved prediction's; and in `Platform::sizing_confidence` halve
+/// the mark's confidence — the served figure is 0.2 against the mark's 0.4.
 #[test]
 fn a_book_of_two_positions_serves_the_sized_fund_its_own_three_figures_and_the_desk_bought_name_its_refusal()
 -> Result<()> {
@@ -530,7 +556,24 @@ fn a_book_of_two_positions_serves_the_sized_fund_its_own_three_figures_and_the_d
         confidence > Decimal::ZERO && confidence < Decimal::ONE,
         "the fund's served confidence is not a fraction below one: {confidence}"
     );
-    assert_eq!(confidence, platform.sizing_confidence(FUND, start())?);
+    // The figure, stated from the fixture's own mark and not read back from
+    // the function that serves it: the last-round mark struck on the
+    // administrator's report dated `start()`, undecayed at `start()`, with no
+    // counterfactual record to narrow it further. A served confidence that
+    // was half or twice the mark's would pass a comparison with
+    // `sizing_confidence`, which is the code under test.
+    assert_eq!(
+        mark.as_of(),
+        start(),
+        "premise: the mark is struck at the start"
+    );
+    let from_the_mark = Decimal::from_f64(mark.confidence_at(start())?)
+        .expect("the mark's confidence is a decimal");
+    assert_eq!(from_the_mark, dec!("0.4"), "premise: the fixture's mark");
+    assert_eq!(
+        confidence, from_the_mark,
+        "the fund's served confidence is not its mark's confidence at the instant read"
+    );
     let exit_days = fund["expected_exit_days"]
         .as_f64()
         .unwrap_or_else(|| panic!("the fund serves no exit days: {fund}"));
@@ -545,9 +588,15 @@ fn a_book_of_two_positions_serves_the_sized_fund_its_own_three_figures_and_the_d
         Some(approved),
         "the fund's served horizon is not its approved thesis's: {fund}"
     );
-    let kernel = platform.position_holding(FUND, start())?;
-    assert!(!kernel.hypothesis().is_empty());
-    assert_eq!(fund["hypothesis"].as_str(), Some(kernel.hypothesis()));
+    // The hypothesis, from the approved prediction: a record carrying some
+    // other thesis's name would agree with the kernel's own answer.
+    let approved_as = approved_hypothesis(&platform, FUND);
+    assert!(approved_as.contains(FUND), "premise: {approved_as}");
+    assert_eq!(
+        fund["hypothesis"].as_str(),
+        Some(approved_as.as_str()),
+        "the fund's served hypothesis is not the approved thesis's: {fund}"
+    );
 
     // The desk-bought name: held, and refused for the horizon nobody approved.
     let bought = &served[DESK_BOUGHT];
@@ -605,6 +654,27 @@ fn a_held_fund_whose_mark_passes_its_review_date_is_served_as_refused_with_the_d
         next_review > start(),
         "premise: the mark is in date at the start"
     );
+
+    // The boundary, both sides. At the review instant itself the mark is
+    // still in date and the record is stated; one nanosecond past it the
+    // record is refused. A refusal that began a day late, or a day early,
+    // would pass a test that only looked a day past the date.
+    rig.clock.set(next_review);
+    let at_the_date = holdings(&rig);
+    assert_eq!(
+        at_the_date[FUND]["stated"], true,
+        "a mark read at its review instant is still in date: {}",
+        at_the_date[FUND]
+    );
+    rig.clock
+        .set(Timestamp::from_nanos(next_review.as_nanos() + 1));
+    let just_past = holdings(&rig);
+    assert_eq!(
+        just_past[FUND]["stated"], false,
+        "a mark one nanosecond past its review date was stated: {}",
+        just_past[FUND]
+    );
+
     rig.clock
         .set(next_review.saturating_add(Duration::from_days(1)));
 

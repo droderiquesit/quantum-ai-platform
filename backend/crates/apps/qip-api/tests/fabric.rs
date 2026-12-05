@@ -505,8 +505,8 @@ use qip_capital_fabric::destination::{
     ACTIVATION_DELAY, Approver, Asset, DestinationKey, SignatureRecord,
 };
 use qip_capital_fabric::gate::{
-    CarriedTransfer, FundingStanding, GateCheck, KillSwitchState, SourceBalances, StatedPurpose,
-    TransferHistory, TransferIntent, VelocityState,
+    AnomalyFlag, CarriedTransfer, FundingStanding, GateCheck, KillSwitchState, SourceBalances,
+    StatedPurpose, TransferHistory, TransferIntent, VelocityBreaker, VelocityState,
 };
 use qip_capital_fabric::journal::{
     CorridorAction, CorridorStep, DestinationAction, FabricCommand, GateCommand, GateVerdict,
@@ -887,6 +887,30 @@ fn gate_command(
     amount: Decimal,
     history: TransferHistory,
 ) -> Result<String> {
+    gate_command_stating(
+        platform,
+        corridor,
+        source,
+        destination,
+        amount,
+        history,
+        |_| Ok(()),
+    )
+}
+
+/// [`gate_command`], with one thing about the declared command changed by
+/// `state` before it is written: the balance the operator read at the
+/// source, the breaker, the kill switch, the purpose. Everything else stays
+/// satisfied, so a veto is the changed input's and no other check's.
+fn gate_command_stating(
+    platform: &Platform,
+    corridor: &CorridorId,
+    source: CapitalLocation,
+    destination: DestinationKey,
+    amount: Decimal,
+    history: TransferHistory,
+    state: impl FnOnce(&mut GateCommand) -> Result<()>,
+) -> Result<String> {
     let now = gate_time();
     let custody = CustodyPolicy::blueprint();
     let mut points = EnforcementPoints::new();
@@ -914,7 +938,7 @@ fn gate_command(
             start(),
         )?)?;
     }
-    Ok(json_of(&FabricCommand::Gate(GateCommand {
+    let mut command = GateCommand {
         intent: TransferIntent::new(
             source,
             destination,
@@ -930,7 +954,9 @@ fn gate_command(
         velocity: VelocityState::CLEAR,
         kill_switch: KillSwitchState::Armed,
         now,
-    })))
+    };
+    state(&mut command)?;
+    Ok(json_of(&FabricCommand::Gate(command)))
 }
 
 /// A process serving over a declaration that states the policy and the
@@ -1323,6 +1349,147 @@ fn for_generated_declared_transfers_every_one_over_a_cap_is_vetoed_whole_and_eve
     // Premise: some amounts sat between the two bounds, where only the
     // ceiling refuses.
     assert!(between > 2, "{between}");
+    Ok(())
+}
+
+/// Checks three to seven of the gate, each through the declared path a
+/// deployment runs: one declared transfer that every check admits, then the
+/// same transfer with exactly one input changed, vetoed by that input's
+/// check and no other.
+///
+/// The failure prevented: the generated-transfer test above reaches the gate
+/// through the same path and proves the caps, and nothing else. With the
+/// source-balance check or the kill-switch check deleted from
+/// `TransferGate::assess`, every test in this file still passed (found by
+/// the independent review of 2026-12-05); the fabric crate's own suite
+/// caught each deletion, and no test through `FabricFeed` and
+/// `Platform::decide_fabric` did. A check proven only beside the code is not
+/// proven on the path the operator's declaration takes.
+///
+/// Mutations, each in `TransferGate::assess` (qip-capital-fabric `gate.rs`):
+/// delete any one of the minimum-interval, stated-purpose, source-balance,
+/// velocity-breaker, anomaly or kill-switch checks — the matching case here
+/// reads admitted and its assertion fails.
+#[test]
+fn a_declared_transfer_is_vetoed_by_each_of_the_gates_later_checks_when_only_that_checks_input_fails()
+-> Result<()> {
+    let mut desk = ServingDesk::open("later-checks")?;
+    let signed = signed_corridor()?;
+    let amount = dec!("200");
+    let declare = |desk: &ServingDesk,
+                   history: TransferHistory,
+                   state: &dyn Fn(&mut GateCommand) -> Result<()>|
+     -> Result<String> {
+        gate_command_stating(
+            &desk.platform,
+            &signed,
+            corridor_source("simulated-venue"),
+            treasury_account()?,
+            amount,
+            history,
+            state,
+        )
+    };
+
+    // Premise: the unchanged transfer is admitted, at the amount asked.
+    let from = desk.platform.fabric_state().assessments().len();
+    let admitted = declare(&desk, TransferHistory::empty(), &|_| Ok(()))?;
+    assert_eq!(desk.append(vec![admitted])?, 1);
+    assert_eq!(
+        desk.verdicts_since(from),
+        vec![None],
+        "premise: with every input satisfied the declared transfer is admitted"
+    );
+
+    // One changed input per case. The interval case carries a transfer of
+    // ten made five minutes ago: far inside every cap, and inside the
+    // corridor's fifteen-minute minimum interval.
+    let recent = TransferHistory::new(vec![CarriedTransfer {
+        at: gate_time().saturating_sub(Duration::from_mins(5)),
+        amount: dec!("10"),
+    }])?;
+    type State = Box<dyn Fn(&mut GateCommand) -> Result<()>>;
+    let cases: Vec<(&str, GateCheck, TransferHistory, State)> = vec![
+        (
+            "a transfer five minutes after the last",
+            GateCheck::MinimumInterval,
+            recent,
+            Box::new(|_| Ok(())),
+        ),
+        (
+            "a purpose that brings the book no closer to target",
+            GateCheck::StatedPurpose,
+            TransferHistory::empty(),
+            Box::new(|command| {
+                command.intent = TransferIntent::new(
+                    command.intent.source().clone(),
+                    command.intent.destination().clone(),
+                    command.intent.amount(),
+                    StatedPurpose::new(dec!("500"), dec!("500"))?,
+                )?;
+                Ok(())
+            }),
+        ),
+        (
+            "a source holding less free than the transfer",
+            GateCheck::SourceBalance,
+            TransferHistory::empty(),
+            Box::new(|command| {
+                // 250 held, 100 already reserved: 150 free against 200 asked.
+                command.balances =
+                    SourceBalances::new(dec!("250"), dec!("100"), dec!("0"), dec!("0"))?;
+                Ok(())
+            }),
+        ),
+        (
+            "a tripped velocity breaker",
+            GateCheck::VelocityAndAnomaly,
+            TransferHistory::empty(),
+            Box::new(|command| {
+                command.velocity.breaker = VelocityBreaker::Tripped;
+                Ok(())
+            }),
+        ),
+        (
+            "a raised anomaly flag",
+            GateCheck::VelocityAndAnomaly,
+            TransferHistory::empty(),
+            Box::new(|command| {
+                command.velocity.anomaly = AnomalyFlag::Raised;
+                Ok(())
+            }),
+        ),
+        (
+            "a tripped kill switch",
+            GateCheck::KillSwitch,
+            TransferHistory::empty(),
+            Box::new(|command| {
+                command.kill_switch = KillSwitchState::Tripped;
+                Ok(())
+            }),
+        ),
+    ];
+    for (case, check, history, state) in cases {
+        let from = desk.platform.fabric_state().assessments().len();
+        let declared = declare(&desk, history, state.as_ref())?;
+        assert_eq!(
+            desk.append(vec![declared])?,
+            1,
+            "{case}: the command was journalled"
+        );
+        assert_eq!(
+            desk.verdicts_since(from),
+            vec![Some(check)],
+            "{case}: the declared transfer was not vetoed by that input's check"
+        );
+    }
+
+    // And the unchanged transfer is still admitted afterwards, so no veto
+    // above was a state the earlier cases left behind.
+    let from = desk.platform.fabric_state().assessments().len();
+    let again = declare(&desk, TransferHistory::empty(), &|_| Ok(()))?;
+    assert_eq!(desk.append(vec![again])?, 1);
+    assert_eq!(desk.verdicts_since(from), vec![None]);
     Ok(())
 }
 

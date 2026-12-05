@@ -5,8 +5,8 @@
  "rows": [
   {
    "id": "R12-ASSET-4067",
-   "claim": "COMPLETE",
-   "reason": "The record and its refusals were already served by GET /portfolio/holdings; what the readers refuted was the tests. holdings.rs now asserts the served figures against the fixtures' own records, over a book of two positions, and drives both refusing arms and the lockup forecast through the route. No production code changed.",
+   "claim": "STILL-PARTIAL",
+   "reason": "Last pass after the readers' refutation. The tests are fixed: both surviving mutations now fail, the served hypothesis and confidence are asserted against sources independent of the code under test, and the review-date boundary is asserted on both sides. The claim is withdrawn on the callers' finding, which is right: no production path can put a private asset into the universe, so valuation confidence below one, the stale-mark refusal and the lockup forecast have an input that is empty on every configuration by construction, which decision 23 excludes.",
    "code": [
     "backend/crates/apps/qip-api/src/routes.rs: portfolio_holdings",
     "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::position_holdings, Platform::position_holding, Platform::sizing_confidence, exit_days_with_forecast"
@@ -54,12 +54,22 @@
      "change": "qip-kernel platform.rs position_holding: horizon refusal replaced by a default (\"hyp-default\", one day)",
      "failed": "holdings.rs:554 'a position no construction sized was stated: {..\"hypothesis\":\"hyp-default\"..\"stated\":true..}'",
      "restored": true
+    },
+    {
+     "change": "reader's survivor: qip-kernel platform.rs position_holding hands PositionHolding::new String::from(\"hyp-somebody-elses\")",
+     "failed": "holdings.rs: 'the fund's served hypothesis is not the approved thesis's: {..\"hypothesis\":\"hyp-somebody-elses\"..}' and 'the served hypothesis is not the approved thesis's' (4 passed; 2 failed)",
+     "restored": true
+    },
+    {
+     "change": "reader's survivor: qip-kernel platform.rs sizing_confidence 'mark.confidence_at(now)? * 0.5'",
+     "failed": "holdings.rs: 'the fund's served confidence is not its mark's confidence at the instant read' (5 passed; 1 failed)",
+     "restored": true
     }
    ],
    "commands": [
     {
      "run": "cd backend && cargo test -p qip-api --test holdings",
-     "result": "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s"
+     "result": "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s"
     },
     {
      "run": "cd backend && cargo test -p qip-kernel --test valuation_seam a_cycle_whose_thesis_rests_on_a_mark_past",
@@ -69,8 +79,8 @@
    "decisions_proposed": [],
    "deploy_step": "",
    "post_deploy_check": "",
-   "remaining": "Three things a reader should know. (1) The two-position book is one cycle-sized fund and one desk-bought listed name, not two cycle-sized positions: over these tapes the review approves one thesis a cycle and the same subject wins every cycle, so a second position was not sized by a cycle in a route test. Two stated records are shown across two books (the listed book: confidence 1, 1 day; the fund book: 0.4, 90 days). (2) The exit_days_with_forecast call inside position_holding is redundant with the same call at assembly for any read at or after the assembly instant, so a mutation of that call site alone would survive; the mutation recorded is on the function body, which both call sites share. (3) On committed configuration the universe holds no private asset, so no mark exists and nothing is stale: the stale refusal is a decision-23 fault guard, evaluated on every construction, driven through the fault here and in valuation_seam.rs. position_record.rs (qip-kernel) was not edited: it is outside this lane's crate and the route tests now cover the arms the classifier listed.",
-   "waits_on": ""
+   "remaining": "Not fixed, each for a stated reason. (1) The callers' finding: qip-financial catalogue.rs RawRecord is deny_unknown_fields with no extension field, both roots assemble through catalogue::load, and the only Extension::PrivateAsset constructions are test fixtures. In every shipped process the served valuation_confidence is therefore the counterfactual sizing multiplier (one by default). I called this a committed-configuration reading in the first pass; it is structural, and the reader is right. Closing it means extending the catalogue format to carry a private asset's details (vintage, commitment, residual, lockup, the administrator's report date), a change to a committed contract in qip-financial outside this lane's crate that needs a decision record first. It was not attempted in a last pass. (2) Two stated positions in one book is still not shown: REASON approves at most one opportunity per pass and the same subject wins every pass over these tapes, so the two-position book remains one cycle-sized fund and one desk-bought name. (3) The record's earlier '0.4' is now asserted, from the mark's own confidence_at and as a literal. (4) The review-date boundary is asserted at the review instant (stated) and one nanosecond past it (refused); no mutation was run on the comparison operator itself.",
+   "waits_on": "Either code with a decision record: a catalogue format (or an ingestion path) by which a private or illiquid asset with a mark, a review date and a lockup reaches the Platform universe, with a test that loads one through catalogue::load. Or the owner: a ruling that a listed-only universe's valuation confidence is one and that the counterfactual sizing multiplier is the figure the requirement means."
   },
   {
    "id": "R12-CAPITAL-4087",
@@ -187,15 +197,15 @@
   },
   {
    "id": "R12-OBS-1172",
-   "claim": "COMPLETE",
-   "reason": "All seven scope items map to code reached from a composition root with a named test, and each named test now has a mutation that fails it. One hole was found by mutation and closed: the deep brain's per-iteration SLO evaluation in Operations::observe had no test (deleting its recording passed all 48 research.rs tests), so a new test file holds it.",
+   "claim": "STILL-PARTIAL",
+   "reason": "Last pass after the readers' refutation. All five surviving deep-brain mutations now fail a named test in operations_objectives.rs. The claim is withdrawn on the callers' finding, which is right: nothing committed asks GET /release/:plane, and if asked the shipped qip-api cannot refuse because the objectives it reads are fed only through a mesh no environment configures. Six of the seven scope items are reached from the deep brain's root; deployment verification is not met on committed configuration.",
    "code": [
     "backend/crates/apps/qip-deepbrain/src/operations.rs: Operations::observe (signals, critical_paths evaluate and record, detect_level_shift, open_incident, check_fixtures)",
     "backend/crates/libs/qip-observability/src/aiops.rs: EntityGraph, detect_level_shift, triage, Remediator, release_gate",
     "backend/crates/runtime/qip-kernel/src/blueprint_objectives.rs: fold, release_standing, release_decision",
     "backend/crates/apps/qip-api/src/routes.rs: GET /release/:plane"
    ],
-   "caller": "Six items: qip-deepbrain main.rs (Operations::journalled, Loops { operations: Some }) -> node::run_with -> Operations::observe, every iteration. SLOs also: kernel cycle LEARN -> blueprint_objectives::fold. Deployment verification: qip-api main.rs -> Api::handle GET /release/:plane -> Platform::release_standing -> release_decision -> aiops::release_gate; asked by infrastructure/gitops/kargo/base/releasetask.yaml before promotion.",
+   "caller": "Six items: qip-deepbrain main.rs (Operations::journalled, Loops { operations: Some }) -> node::run_with -> Operations::observe, every iteration. Deployment verification: the route is served (qip-api Api::handle GET /release/:plane -> Platform::release_standing -> aiops::release_gate) and has NO committed caller: infrastructure/gitops/kargo/base/stages.yaml sets releaseStandingURL to \"\", and releasetask.yaml's `fail` step on an empty URL precedes its `http` step. My first-pass caller line ('asked by releasetask.yaml before promotion') was false as committed.",
    "tests": [
     "self-observation: qip-deepbrain::tests/research.rs::signals_of_all_five_classes_attach_to_the_shared_deployment_entity; ::the_run_loop_sweeps_research_and_observes_operations_every_cycle",
     "SLOs: qip-deepbrain::tests/operations_objectives.rs::an_iteration_records_each_of_the_nodes_objectives_as_a_series (new); ::an_objective_missed_when_an_incident_opens_makes_it_critical_and_is_named (new); qip-kernel::tests/self_observation.rs::a_plane_whose_error_budget_is_spent_refuses_a_release_and_other_planes_proceed",
@@ -203,7 +213,12 @@
     "incident triage: qip-deepbrain::tests/research.rs::a_venue_misbehaving_in_the_window_makes_the_incident_critical_and_owns_it",
     "auto-remediation: qip-deepbrain::tests/research.rs::an_incident_journals_the_authorising_record_before_the_effect_and_the_outcome_after; ::a_detected_anomaly_yields_a_journaled_incident_a_runbook_action_and_nothing_else_all_audited",
     "deployment verification: qip-api::tests/release_routes.rs::a_spent_budget_refuses_its_own_planes_release_and_no_other_planes; ::a_spent_kernel_budget_refuses_the_kernel_release_and_leaves_edge_proceeding",
-    "autonomous test loop: qip-deepbrain::tests/research.rs::the_test_loop_re_runs_each_fixture_and_reports_whether_its_shift_has_cleared"
+    "autonomous test loop: qip-deepbrain::tests/research.rs::the_test_loop_re_runs_each_fixture_and_reports_whether_its_shift_has_cleared",
+    "qip-deepbrain::tests/operations_objectives.rs::an_iteration_charts_every_critical_path_and_every_ai_objective_the_node_evaluates (new, pass 2)",
+    "qip-deepbrain::tests/operations_objectives.rs::a_fill_the_platform_scored_reaches_the_graph_through_the_iteration_itself (new, pass 2)",
+    "qip-deepbrain::tests/operations_objectives.rs::a_venue_that_misbehaved_before_the_lookback_is_not_implicated_in_the_incident (new, pass 2)",
+    "qip-deepbrain::tests/operations_objectives.rs::an_incident_with_no_replay_fixture_withholds_the_runbook_and_counts_it (new, pass 2)",
+    "qip-deepbrain::tests/operations_objectives.rs::the_run_loop_hands_the_sweeps_anomaly_count_to_the_operations_loop (new, pass 2)"
    ],
    "mutations": [
     {
@@ -270,12 +285,37 @@
      "change": "autonomous test loop: operations.rs observe, check_fixtures never called",
      "failed": "research.rs:3082 'premise: the loop ran on the fixture: []'",
      "restored": true
+    },
+    {
+     "change": "reader's survivor: operations.rs observe, self.observe_fills(&fresh, at)? replaced by a no-op",
+     "failed": "operations_objectives.rs a_fill_the_platform_scored_...: 'the scored fill did not reach the graph: {}'",
+     "restored": true
+    },
+    {
+     "change": "reader's survivor: operations.rs observe, the second critical_paths::record (evaluate_ai) deleted",
+     "failed": "operations_objectives.rs an_iteration_charts_every_...: 'the AI objective calibration-drift is not charted after an iteration'",
+     "restored": true
+    },
+    {
+     "change": "reader's survivor: operations.rs open_incident, triage window widened to Timestamp::from_secs(0)..Timestamp::MAX",
+     "failed": "operations_objectives.rs a_venue_that_misbehaved_before_the_lookback_...: 'a fill three lookbacks old is implicated: Triage { severity: Critical, owner: venue XLON ..'",
+     "restored": true
+    },
+    {
+     "change": "reader's survivor: operations.rs open_incident, the 'withheld: no replay fixture' gate made unreachable",
+     "failed": "operations_objectives.rs an_incident_with_no_replay_fixture_...: 'the runbook acted with no replay fixture drafted'",
+     "restored": true
+    },
+    {
+     "change": "reader's survivor: node.rs run_with, facts built with anomalies: None, drifted: &[]",
+     "failed": "operations_objectives.rs the_run_loop_hands_the_sweeps_anomaly_count_...: 'the sweep's anomaly count did not reach the operations loop: {Infrastructure, Application}'",
+     "restored": true
     }
    ],
    "commands": [
     {
      "run": "cd backend && cargo test -p qip-deepbrain --test operations_objectives",
-     "result": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s"
+     "result": "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s"
     },
     {
      "run": "cd backend && cargo test -p qip-api --test release_routes",
@@ -289,13 +329,13 @@
    "decisions_proposed": [],
    "deploy_step": "",
    "post_deploy_check": "",
-   "remaining": "Nothing the row's inspection check needs. Stated so a reader does not find it first: (1) the new test file is in qip-deepbrain, outside this lane's crate; it is a new file so it cannot collide with another lane's edits, and the hole it closes is this row's. (2) Auto-remediation is one runbook, shedding this node's own research (ADR 0213); every other proposed action is written down for a person. (3) Alert policies stay gated off (workload_metrics_exist = false) and nothing has been shown to scrape any process, so none of this pages anyone; the row's check is inspection of code and tests, not ingestion. (4) Kargo's promotion step asks the release route; no Kargo stage has run, and deploy.yml (a protected path) does not ask it. (5) The kernel's LEARN-fold mutation is caught by self_observation.rs and not by tests/blueprint_objectives.rs.",
-   "waits_on": ""
+   "remaining": "Not fixed, each for a stated reason. (1) Deployment verification has no committed caller and cannot refuse in the shipped API: FED_OBJECTIVES are observed only inside ingest_cell_report, reached in qip-api only through the mesh, built only when QIP_MESH_CELLS is set, which no environment does; release_routes.rs reaches the refusal by calling ingest_cell_report directly. The route therefore answers 200 with observed_objectives 0 in any process that runs. (2) The run-loop test holds the anomaly half of the facts only. The model-drift half (drifted_references reaching the graph through node::run_with) needs a learning round with a registered, drifting model, which no fixture here stages; a mutation that only emptied `drifted` would survive, and the test's doc says so. (3) The readers' owner-selection mutation (implicated.last()) fires only in qip-observability's library test, not in a deep-brain test; no deep-brain test presents two implicated entities. (4) signals_of_all_five_classes in research.rs still has no premise and still calls observe_fills by hand; it was left unedited to avoid colliding with other lanes in that file, and the new file's tests carry the premises instead. (5) Still true from the first pass: one runbook only; alert policies gated off; nothing shown to scrape.",
+   "waits_on": "A deployment and two things only the owner starts, which is why this is STILL-PARTIAL and not DEPLOY-READY (decision 29 item 2 excludes a change that needs another owner decision). (a) The Kargo control plane is suspended under ADR 0093; resuming it is the owner's. With it: a non-empty releaseStandingURL for the stage (the deployed qip-api address) and the qip-release-standing Secret. (b) For the route to be able to refuse: QIP_MESH_CELLS on qip-api and at least one deployed cell reporting, which waits on the owner's execution-node switch. If the orchestrator regrades this DEPLOY-READY regardless, the deploy step is: resume Kargo, set releaseStandingURL in infrastructure/gitops/kargo for the stage, seed the Secret, set QIP_MESH_CELLS and enable one node. The post-deploy check is: GET /api/v1/release/kernel answers with observed_objectives >= 1; then spend a budget on a test plane and see the Kargo promotion step refuse with the objective named."
   },
   {
    "id": "R12-RISK-1043",
    "claim": "COMPLETE",
-   "reason": "Owner decision 13 (2026-11-29) reads ADR 0021: money movement reaches the gate's seven deterministic checks only as an operator-declared FabricCommand::Gate, and its after-step is a test that no production code builds one outside FabricFeed's decode. That test now exists and is mutation-verified, beside the existing cap test whose deleted check fails a named test.",
+   "reason": "Last pass after the readers' review: callers upheld, tests refuted. The scan is rewritten. It now lexes strings, character literals and comments, reads every production file to its end (and fails by name if it cannot), pins each gate type and entry point by file and by count, and refuses all eight shapes the readers walked past the first version, on the real files. Each of the gate's checks three to seven now fails a test through the declared path in qip-api when deleted.",
    "code": [
     "backend/crates/services/qip-capital-fabric/src/gate.rs: TransferGate::assess (the seven checks; no model in the path)",
     "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::decide_fabric (re-derives the stated corridor ruling)",
@@ -304,10 +344,11 @@
    ],
    "caller": "qip-api main.rs -> FabricFeed::from_env (QIP_CAPITAL_FABRIC_PATH) -> Declaration::parse (serde decode, the only producer of a FabricCommand::Gate value) -> FabricFeed::apply_pending -> Declaration::apply_counting -> Platform::decide_fabric -> fabric journal execute_gate -> TransferGate::assess.",
    "tests": [
-    "qip-acceptance::tests/money_movement_gate.rs::no_production_code_builds_a_gate_command (new)",
-    "qip-acceptance::tests/money_movement_gate.rs::the_gate_is_reached_only_through_the_declared_command_file (new)",
-    "qip-acceptance::tests/money_movement_gate.rs::the_scan_tells_a_gate_command_being_built_from_one_being_read (new; the scanner's own premise)",
-    "qip-api::tests/fabric.rs::for_generated_declared_transfers_every_one_over_a_cap_is_vetoed_whole_and_every_one_under_all_of_them_is_admitted_at_the_amount_asked (existing; mutation re-run)"
+    "qip-acceptance::tests/money_movement_gate.rs::no_production_code_builds_a_gate_command_or_reaches_the_gate_around_the_declaration (rewritten)",
+    "qip-acceptance::tests/money_movement_gate.rs::the_scan_refuses_every_shape_the_first_review_walked_past_it (new; 19 shapes added to the real tree in memory, plus the four composition roots)",
+    "qip-acceptance::tests/money_movement_gate.rs::the_reader_keeps_code_and_drops_literals_comments_and_test_items (new; the lexer's own premise)",
+    "qip-api::tests/fabric.rs::a_declared_transfer_is_vetoed_by_each_of_the_gates_later_checks_when_only_that_checks_input_fails (new)",
+    "qip-api::tests/fabric.rs::for_generated_declared_transfers_every_one_over_a_cap_is_vetoed_whole_and_every_one_under_all_of_them_is_admitted_at_the_amount_asked (existing)"
    ],
    "mutations": [
     {
@@ -334,22 +375,42 @@
      "change": "qip-capital-fabric gate.rs TransferGate::assess: 'if amount > caps.max_per_transfer()' -> 'if false && ...' (the check deleted)",
      "failed": "qip-api tests/fabric.rs:1225 '367 is over the per-transfer cap and was admitted'",
      "restored": true
+    },
+    {
+     "change": "readers' eight shapes, each appended to the real file they named and run against the built test binary (not compiled; the scan is textual): alias in pre_positioning.rs; variant as function in pre_positioning.rs; second serde decoder in qip-deepbrain reference.rs; path-call decide_fabric in pre_positioning.rs; direct TransferGate::assess in rebalance.rs; the builder's two shapes after qip-api main.rs's test module; direct self.fabric.decide in platform.rs; typed GateCommand decode in qip-fabricd mirror.rs",
+     "failed": "each: 'test result: FAILED. 1 passed; 2 failed' (the tree test and the shapes test, whose clean-tree premise fails); the seventh fails on the pinned count of fabric.decide (3 against 2)",
+     "restored": true
+    },
+    {
+     "change": "the scan's own rules, one dropped at a time in money_movement_gate.rs: the alias rule; the whole Gate-variant rule; the decide_fabric rule; the typed-decode rule; the journal-decide rule; the assess rule",
+     "failed": "each: 'the scan did not refuse <the matching case>, appended to <file>: []' (2 passed; 1 failed). Dropping only the 'not followed by a parenthesis' half of the Gate-variant rule survived, because the 'makes a value' half also catches that shape; the two halves are one rule and were dropped together.",
+     "restored": true
+    },
+    {
+     "change": "the lexer: character literals not lexed (the first version's behaviour)",
+     "failed": "all three tests: 'the scan cannot read these files to their end ... apps/qip-api/src/routes.rs: the `#[cfg(test)]` item opened at line 4221 never closes' (0 passed; 3 failed)",
+     "restored": true
+    },
+    {
+     "change": "qip-capital-fabric gate.rs TransferGate::assess, one check deleted at a time, run against cargo test -p qip-api --test fabric: minimum interval (`?` -> `.ok()`); stated purpose; source balance; velocity breaker; anomaly flag; kill switch",
+     "failed": "each: 'test result: FAILED. 18 passed; 1 failed', fabric.rs a_declared_transfer_is_vetoed_by_each_...: '<case>: the declared transfer was not vetoed by that input's check' (the two the readers found surviving, source balance and kill switch, among them)",
+     "restored": true
     }
    ],
    "commands": [
     {
      "run": "cd backend && cargo test -p qip-acceptance --test money_movement_gate",
-     "result": "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.21s"
+     "result": "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.93s"
     },
     {
      "run": "cd backend && cargo test -p qip-api --test fabric",
-     "result": "test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.80s"
+     "result": "test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.70s"
     }
    ],
    "decisions_proposed": [],
    "deploy_step": "",
    "post_deploy_check": "",
-   "remaining": "What a reader will press on, stated first. (1) No committed environment mounts a declaration (capital_fabric_file is null in every tfvars), so on every default root the gate runs on nothing; decision 13 rules that a fabricated declaration is not required and that the truthful state is no declared corridor. The bound on a default root is therefore structural: no gate command can come to exist there, which is what the new suite holds. (2) The guard is a source scan, not a type-level guarantee: GateCommand's fields are public because the declaration and the replay decode it. It reads comments-stripped production lines, and it would miss a gate command built through a macro or a re-export under another name; the suite's module doc says so. (3) It also pins the decode and apply to qip-api's FabricFeed, and decide_fabric's other callers to wallet commands built at the call. That is one step past the ruling's wording and only adds a refusal. (4) TransferIntent records built by qip-capital-fabric's rebalance.rs are permitted by the ruling and are not flagged; they reach the gate only if wrapped in a GateCommand, which is flagged. (5) Paper orders and capital grants are money-like movements bounded by other controls (pre-trade limits, CentralPlane::issue's dual approval); this row's gate does not cover them, as the 2026-10-31 skeptic noted.",
+   "remaining": "What a source scan still cannot see, as asked. (1) A macro that assembles the names from pieces (identifier pasting), so that neither `FabricCommand`, `GateCommand` nor `decide_fabric` appears as a token. (2) A generic helper that decodes `T` and is instantiated by inference at a call that names none of the pinned types and reaches none of the pinned entry points; it could produce a gate command value and hold it, but it cannot act on the gate without `decide_fabric` or the journal's `decide`, which are pinned by count. (3) A `FabricRecord` (which carries a command) decoded somewhere and held without being acted on. (4) Code outside backend/crates/{libs,services,runtime,apps,edge,agents,quant}/*/src: build scripts, a new crate group. (5) The scan's shapes are tied to how the code is written today (for example `self.decide_fabric(FabricCommand::Wallet(`, `platform.decide_fabric(command.clone(),now)`); a reformatting or rename that changes a pinned shape fails the count premise loudly and has to be re-read, which is the intended failure. The structural alternative the readers name first (a sealed constructor on GateCommand with decode confined to one module) changes qip-capital-fabric's public type and its replay; it was not attempted in a last pass and would be the stronger guarantee. Unchanged from the first pass: no committed environment mounts a declaration, so on a default root the gate runs on nothing, which decision 13 rules is the truthful state; corridor authority (check 1) and the caps (check 2) are held by the two older tests in fabric.rs; paper orders and capital grants are bounded by other controls. For the owner, from the callers lens: decision 13's 'After:' line names TransferIntent as well as FabricCommand::Gate, while its body and 'Test:' line permit TransferIntent; the suite follows the body.",
    "waits_on": ""
   },
   {
@@ -429,7 +490,8 @@
    "waits_on": "A decision on which object is the risk envelope this row counts. Option 1: RiskEnvelopeSnapshot from qip-api; I recommend against it, because no cell reads the slot. Option 2 (recommended): the capital envelope from CentralPlane::issue, by building the operator-authenticated grant route its doc names, as a row of its own with a security review. That route is how capital is granted to a cell (paper only, dual approval already enforced by issue), so it is the owner's to start and not a lane's; and its producer would be qip-api, which scales to zero, so 'warm' for the envelope half would then need the api's floor raised to one (billed; owner decision 5) or the row read as 'stress on the warm deep brain, envelopes on the api'. Option 3: have the warm deep brain derive and publish an envelope from its own stress report; a new design that needs an ADR."
   }
  ],
- "gates": [
+ "readers": "docs/blueprint/lanes/wave1204-A09-readers.json on branch wave1204-A09-read, read at 21e5e2c. Three COMPLETE claims refuted; this record's rows R12-ASSET-4067, R12-OBS-1172 and R12-RISK-1043 carry the last pass.",
+ "gates_first_pass": [
   {
    "run": "cd backend && cargo fmt --all --check",
    "result": "exit 0, no output"
@@ -473,6 +535,52 @@
   {
    "run": "cargo test --workspace --no-fail-fast; npm run lint; npm run build; terraform fmt -check on infrastructure/environments",
    "result": "not run: the brief's gates are per touched crate, no frontend file changed, and no tfvars changed"
+  }
+ ],
+ "gates": [
+  {
+   "run": "cd backend && cargo fmt --all --check",
+   "result": "exit 0, no output"
+  },
+  {
+   "run": "cd backend && cargo clippy -p qip-api --all-targets -- -D warnings",
+   "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 26.05s (no warning)"
+  },
+  {
+   "run": "cd backend && cargo clippy -p qip-acceptance --all-targets -- -D warnings",
+   "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 10.34s (no warning)"
+  },
+  {
+   "run": "cd backend && cargo clippy -p qip-deepbrain --all-targets -- -D warnings",
+   "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.11s (no warning)"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-api --no-fail-fast",
+   "result": "23 test binaries, every 'test result: ok', 302 passed, 0 failed"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-deepbrain --no-fail-fast",
+   "result": "34 test binaries, every 'test result: ok', 509 passed, 0 failed. Second attempt: the first stopped on 'No space left on device' while linking; stale test executables were deleted from backend/target and it was re-run alone."
+  },
+  {
+   "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast",
+   "result": "263 test binaries, every 'test result: ok', 1794 passed, 0 failed. Second attempt, for the same disk reason."
+  },
+  {
+   "run": "./scripts/check-secrets.sh",
+   "result": "secret scan: nothing found"
+  },
+  {
+   "run": "./scripts/check-dependencies.sh",
+   "result": "dependency policy: 42 third-party package(s), all permitted"
+  },
+  {
+   "run": "terraform fmt -check, validate, test",
+   "result": "not re-run in the last pass: no file under infrastructure/ changed since 21e5e2c, where terraform test read 'Success! 136 passed, 0 failed.'"
+  },
+  {
+   "run": "cargo test --workspace --no-fail-fast; cargo test -p qip-kernel; npm run lint; npm run build",
+   "result": "not run: the brief's gates are per touched crate; qip-kernel and qip-capital-fabric were mutated and restored byte-identical (cmp) but not changed, and no frontend file changed"
   }
  ]
 }
