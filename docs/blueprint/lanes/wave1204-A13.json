@@ -620,6 +620,63 @@
    "post_deploy_check": "In that run's plan or state: every google_compute_subnetwork shows private_ip_google_access = true (`terraform show -json | jq '[.. | objects | select(.type==\"google_compute_subnetwork\") | {address, pga: .values.private_ip_google_access}]'`), and each googleapis.com zone's A record for restricted.googleapis.com holds 199.36.153.4 to .7 with *.googleapis.com a CNAME to it. Cite the run URL in the row. Once a node or broker is deployed, `dig +short storage.googleapis.com` on it answers inside 199.36.153.4/30.",
    "remaining": "The recorded dev plan. Archiver and fabric Cloud Storage calls reaching 199.36.153.4/30 are proven only once those machines are deployed.",
    "waits_on": "An owner-dispatched dev plan (billing resumed)."
+  },
+  {
+   "id": "R12-SEC-10053",
+   "claim": "STILL-PARTIAL",
+   "reason": "The classification is stale: docs/blueprint/lanes/l6-sec-10053-kms-split-protected.patch was written in commit 0df4ef1 (2026-11-29), after the classifier's read. This lane wrote no code for the row. It re-verified the patch on today's tree, with this lane's own changes to main.tf under it: it applies, the patched root plans and tests green, and three mutations fail their runs. The tree still holds one kms_protection_level that admits SOFTWARE for every key, so the row is not met until the owner applies the patch, and applying it bills an HSM key version in dev.",
+   "code": [
+    "docs/blueprint/lanes/l6-sec-10053-kms-split-protected.patch (existing, commit 0df4ef1): infrastructure/terraform/variables.tf signing_key_protection_level (HSM only) and cmek_protection_level (HSM by default, SOFTWARE in dev and test only); main.tf, build-pool.tf, audit-logs.tf, artefact-signing.tf, outputs.tf; modules/binaryauthorization (google_kms_crypto_key.attestor_hsm beside dev's retained SOFTWARE key); environments/dev and test tfvars; deploy.yml and vendor.yml key_version; tests/kms-protection.tftest.hcl; qip-acceptance infrastructure.rs",
+    "In the tree today: infrastructure/terraform/variables.tf:1137 variable \"kms_protection_level\" (unchanged)"
+   ],
+   "caller": "Once applied: the root main.tf passes var.signing_key_protection_level to module.binary_authorization and var.cmek_protection_level to the CMEK modules; deploy.yml and vendor.yml sign with the qip-<env>-attestor-hsm key. Today: none, the patch is not applied.",
+   "tests": [
+    "tests/kms-protection.tftest.hcl (in the patch, 12 runs): dev_plans_software_cmek_and_an_hsm_signing_key_beside_its_retained_software_one, stage_plans_hsm_cmek_by_default_and_no_software_signing_key, test_admits_software_cmek, software_cmek_in_stage_stops_the_plan, software_cmek_in_prod_stops_the_plan, a_software_signing_key_in_dev_stops_the_plan, a_software_signing_key_in_prod_stops_the_plan, and five format refusals"
+   ],
+   "mutations": [
+    {
+     "change": "patched scratch copy, variables.tf: signing_key_protection_level's validation widened to admit SOFTWARE",
+     "failed": "a_software_signing_key_in_dev_stops_the_plan: 'Error: Missing expected failure'; 'Failure! 9 passed, 1 failed, 2 skipped.'",
+     "restored": true
+    },
+    {
+     "change": "patched scratch copy, variables.tf: SOFTWARE CMEK admitted in stage",
+     "failed": "software_cmek_in_stage_stops_the_plan: 'Error: Missing expected failure'; 'Failure! 7 passed, 1 failed, 4 skipped.'",
+     "restored": true
+    },
+    {
+     "change": "patched scratch copy, modules/binaryauthorization/main.tf: the HSM attestor key's protection_level -> \"SOFTWARE\"",
+     "failed": "dev_plans_software_cmek_and_an_hsm_signing_key_beside_its_retained_software_one (kms-protection.tftest.hcl lines 113, 120) and stage_plans_hsm_cmek_by_default_and_no_software_signing_key (lines 164, 168)",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "git apply --check docs/blueprint/lanes/l6-sec-10053-kms-split-protected.patch (on this branch, rows 6 and 7 included)",
+     "result": "exit 0, no output"
+    },
+    {
+     "run": "scratch copy with the patch's infrastructure/ hunks applied, Terraform v1.9.8: terraform validate; terraform test",
+     "result": "Success! The configuration is valid. / Success! 142 passed, 0 failed."
+    },
+    {
+     "run": "same: terraform test -filter=tests/kms-protection.tftest.hcl",
+     "result": "Success! 12 passed, 0 failed."
+    },
+    {
+     "run": "same: terraform fmt -check -recursive on terraform/ and environments/",
+     "result": "no output, exit 0 for both"
+    },
+    {
+     "run": "patch applied to the working tree, cargo test -p qip-acceptance --test infrastructure --test terraform_contract --test terraform_plan --test gitops, then git apply -R",
+     "result": "test result: ok. 54 passed (gitops) / 170 passed (infrastructure) / 12 passed (terraform_contract) / 13 passed (terraform_plan); 0 failed in each; git status afterwards showed no file of the patch"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "The owner applies the patch (variables.tf, the tfvars, deploy.yml and vendor.yml are protected), then plans and applies dev. The apply creates qip-dev-attestor-hsm on a billed HSM key version; dev's SOFTWARE attestor key is retained and signs nothing. Check after apply: `gcloud kms keys describe qip-dev-attestor-hsm --keyring qip-dev --location us-east4 --format='value(versionTemplate.protectionLevel)'` prints HSM, and a deploy signs with it.",
+   "waits_on": "The owner's application of the existing protected patch, then an owner apply when billing returns (owner-decisions-2026-11-29.md, R12-SEC-10053: 'Apply later')."
   }
  ]
 }
