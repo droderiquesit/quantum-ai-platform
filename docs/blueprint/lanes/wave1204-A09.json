@@ -130,6 +130,60 @@
    "post_deploy_check": "",
    "remaining": "Three things. (1) Deployment: QIP_LEDGERD_URL is set by no environment (qip-acceptance manifest_wiring.rs lists it under NO_LEDGERD_IS_DEPLOYED), so a shipped root prints 'ledger obligations: NOT READ' and the collateral tier and the ledger's settlement accruals are zero because nothing was read. Collateral also has no producer on paper: no venue states a margin requirement (ADR 0153 d3). (2) Reserved cash is asserted against the reservation ledger and is a true zero in a route-driven cycle: a paper cycle releases a proposal's hold when its order fills, so no hold is active at the next construction. I found no route-reachable way to hold one across a construction. (3) The mismatch refusal (the waterfall and the ledger's deployable figure disagree) cannot be reached through the route under a correct implementation; it is shown through the route by mutation, and driven with hand-built figures by the existing qip-survival unit test. The test installs SurvivalPolicy::shipped() with Platform::set_survival_policy because main.rs's apply_survival_policy is private to the binary.",
    "waits_on": "Owner: the store decision for a deployed qip-ledgerd (decision 5 and the 2026-10-31 STAY_PARTIAL_DEPLOY ruling hold the Spanner instance), then QIP_LEDGERD_URL in the environment's tfvars, a protected path. This is why the claim is not DEPLOY-READY: decision 29 item 2 excludes a change that needs another owner decision."
+  },
+  {
+   "id": "R12-MODEL-4024",
+   "claim": "STILL-PARTIAL",
+   "reason": "The verification check is now one integration test across the seam: the payload qip-api's mesh producer really builds names a promoted distillate, a cell that verified and applied it installs a plan carrying the model, and a model the manifest does not name is refused. The row stays partial because nothing promotes a distillate on committed configuration (R12-MODEL-4021 is unbuilt and in no lane of this wave), so the chain carries nothing in any process that runs.",
+   "code": [
+    "backend/crates/apps/qip-api/src/mesh.rs: pending_policy (payload.trained_models)",
+    "backend/crates/runtime/qip-kernel/src/model_serving.rs: Platform::promote_model, Platform::model_manifest, model_manifest_targeted",
+    "backend/crates/edge/qip-edge/src/policy.rs: VerifiedPolicy::verify, verify_with (check_releases)",
+    "backend/crates/edge/qip-edge/src/cell.rs: Cell::apply_policy, Cell::install -> check_models_promoted"
+   ],
+   "caller": "Centre: qip-api main.rs -> Api POST /cycle -> crate::mesh::pending_policy -> Platform::model_manifest / model_manifest_targeted -> MeshBackbone::dispatch_policy. Release packs: qip-api signing.rs -> Platform::admit_model_packs. Cell: qip-edge-node main.rs -> PolicyDownlink::poll -> VerifiedPolicy -> Cell::apply_policy; strategies.rs install -> Cell::deploy_with_pricing -> Cell::install -> check_models_promoted.",
+   "tests": [
+    "qip-acceptance::tests/reflex_model_distribution.rs::a_promoted_distillate_the_api_ships_is_installed_by_a_cell_and_a_model_the_manifest_does_not_name_is_refused",
+    "qip-acceptance::tests/reflex_model_distribution.rs::a_bundle_cell_installs_the_shipped_distillate_only_once_its_two_person_release_is_admitted"
+   ],
+   "mutations": [
+    {
+     "change": "qip-api mesh.rs pending_policy: the trained_models slot shipped unproduced instead of models.clone()",
+     "failed": "both tests: Error: Invalid(\"the slot shipped unproduced after a promotion\")",
+     "restored": true
+    },
+    {
+     "change": "qip-edge cell.rs check_models_promoted: the name-and-digest comparison skipped ('if false && ...')",
+     "failed": "a_promoted_distillate_...: reflex_model_distribution.rs:389 'a model the manifest does not name was installed: ()'",
+     "restored": true
+    },
+    {
+     "change": "qip-edge cell.rs check_models_promoted: 'continue' where the cell holds no manifest",
+     "failed": "a_promoted_distillate_...: reflex_model_distribution.rs:328 'a cell holding no manifest installed a plan carrying a model: ()'",
+     "restored": true
+    },
+    {
+     "change": "qip-kernel model_serving.rs: the promotion record names the artifact's digest instead of DistilledModel::digest()",
+     "failed": "a_promoted_distillate_...: reflex_model_distribution.rs:354 assertion `left == right` failed left: Some(\"be9d48f7...\") right: Some(\"bar-linear-reflex|linear|...\"); the bundle test at :448 likewise",
+     "restored": true
+    },
+    {
+     "change": "qip-edge policy.rs VerifiedPolicy::verify_with: the check_releases block made unreachable",
+     "failed": "a_bundle_cell_...: reflex_model_distribution.rs:459 'a bundle cell admitted a model with no release pack'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --test reflex_model_distribution",
+     "result": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "A first attempt at the fifth mutation was built wrongly (its pattern still matched, so check_releases still ran) and both tests passed under it; it was rebuilt and fired, and the result recorded above is the rebuilt one. The tests stage the promotion themselves, through the seams the deep brain uses (register_fit, the promotion tests with the student, the paper trial rounds, Platform::promote_model); no shipped root reaches promote_model with a distillate on committed configuration. The suite lives in qip-acceptance, not qip-api: building a Cell needs qip-feature-dag, which qip-api does not depend on, and the join is cross-cutting. The first test runs a shared-key cell; the second runs the trust bundle a deployed node holds.",
+   "waits_on": "Code first: R12-MODEL-4021 (the deep brain promoting and distilling a model on committed configuration; classified BUILD, size L, in no lane of wave 1204). Then the owner: the dev node switch and one two-person model-pack-publish release carrying inline_model (owner ruling 2026-10-31, STAY_PARTIAL_DEPLOY), closing on the node journal showing Cell::check_models_promoted admitting that digest."
   }
  ]
 }
