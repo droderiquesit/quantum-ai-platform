@@ -67,6 +67,12 @@ variable "enable_cloud_build_private_pool" {
   default     = false
 }
 
+variable "enable_connectivity_tests" {
+  description = "True where the root declares a Network Intelligence Center connectivity test, which is wherever a fabric broker or a ledger machine is declared. Enables networkmanagement.googleapis.com, which modules/connectivity-tests needs (R12-GCP-10060)."
+  type        = bool
+  default     = false
+}
+
 variable "disable_services_on_destroy" {
   description = <<-EOT
     Whether `terraform destroy` turns these APIs back off.

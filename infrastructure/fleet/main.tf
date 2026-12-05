@@ -172,7 +172,11 @@ resource "google_storage_bucket_iam_member" "worker_writes" {
 # its own at a lower priority than the one allow. No custom route is declared:
 # the network's default route reaches the Private Google Access range, and the
 # acceptance suite refuses a custom route here. `googleapis.com` resolves to
-# the restricted range from a private zone on this network only.
+# the private range, 199.36.153.8/30 (`private.googleapis.com`), from a
+# private zone on this network only. That is not the restricted VIP the
+# platform root's zones answer with (199.36.153.4/30): this root follows ADR
+# 0102's amendment, and until 2026-12-05 this comment said "restricted range"
+# while the records below said otherwise.
 resource "google_compute_network" "fleet" {
   name                    = "fleet"
   auto_create_subnetworks = false

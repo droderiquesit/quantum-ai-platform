@@ -209,6 +209,12 @@ module "services" {
   # build-pool.tf. Off everywhere until the owner turns the pool on.
   enable_cloud_build_private_pool = var.cloud_build_private_pool_enabled
 
+  # The connectivity tests below exist only where a broker or a ledger
+  # machine does. Read from the two variables and not from the tests'
+  # own map: that map is built from those modules' outputs, and they wait
+  # on this module, so it would be a cycle.
+  enable_connectivity_tests = var.event_fabric_broker != null || var.ledgerd != null
+
   # False. Disabling an API on destroy does not revoke access, it deletes the
   # resources under it — including ones this configuration never created. See
   # the variable.
@@ -916,6 +922,109 @@ module "binary_authorization" {
   # modules/binaryauthorization/OUT-OF-BAND.md says what a stronger
   # arrangement would be and why this repository cannot hold it.
   ci_service_account = module.cicd.service_account_email
+}
+
+# Network Intelligence Center Connectivity Tests, for the machines that exist
+# (R12-GCP-10060; owner ruling 2026-10-31).
+#
+# A firewall rule is a claim about a path. A connectivity test is Google's
+# own analysis of whether a packet gets through, and it is the only check
+# here that would notice a rule somebody added in the console. The ruling
+# is that tests are declared for paths that exist, from module outputs, with
+# no root variable: so the map below is built from the machines the fabric
+# and the ledger modules create, and is empty in every environment that
+# declares neither, which today is all of them.
+#
+# Each machine gets the two paths its trust zone's firewall states:
+#
+#   intended   the machine to Google's APIs on 443, at the first address of
+#              the range the zone's Google-API egress rule admits. For the
+#              broker that is its archive in Cloud Storage; for the ledger
+#              it is Spanner.
+#   forbidden  the machine to a public address on 443, which the zone's
+#              deny-all egress rule refuses and no route serves.
+#
+# The module refuses a suite with no forbidden path, so a machine can never
+# be given only the test that proves it works.
+#
+# Two paths the ruling names are not here, and neither is forgotten. An
+# execution node is a managed instance group whose machine's name Terraform
+# does not know at plan, and the node's firewall rules apply by tag, so a
+# test from a bare address in its subnet would analyse a path no rule
+# governs. The API is a Cloud Run service the manifests own, so its revision
+# is not a module output. Both wait on a source this configuration can name.
+locals {
+  # A public address that belongs to no venue, no partner and no Google
+  # range: what "the internet" means to a path that must not exist.
+  connectivity_forbidden_destination = "1.1.1.1"
+  connectivity_google_apis_address   = cidrhost(module.trust_zones.google_apis_range, 0)
+
+  connectivity_sources = merge(
+    # Spread over the module's zero or one instances, and never `try`: `try`
+    # answers unknown for a map whose values are not yet known, and a
+    # machine's self-link is not known until it is created, so the keys
+    # would be unknown at the first plan and `for_each` would refuse them.
+    {
+      for address, instance in merge([for broker in module.event_fabric_broker : broker.broker_instances]...) :
+      "broker-${replace(address, ".", "-")}" => instance
+    },
+    { for instance in module.ledgerd[*].instance_self_link : "ledger" => instance },
+  )
+
+  connectivity_tests = merge(
+    {
+      for name, instance in local.connectivity_sources : "${name}-to-google-apis" => {
+        source_instance = instance
+        destination_ip  = local.connectivity_google_apis_address
+        protocol        = "TCP"
+        port            = 443
+        expect          = "reachable"
+      }
+    },
+    {
+      for name, instance in local.connectivity_sources : "${name}-to-internet" => {
+        source_instance = instance
+        destination_ip  = local.connectivity_forbidden_destination
+        protocol        = "TCP"
+        port            = 443
+        expect          = "unreachable"
+      }
+    },
+  )
+}
+
+# The forbidden destination means "the internet nobody may reach" only while
+# no zone is allowed to reach it. An egress entry whose range holds that
+# address would leave every forbidden test probing a destination the
+# platform itself opened: the test for the zone that holds the entry would
+# report a breach that is a decision, and a reader would learn to ignore the
+# one result that matters. Refused at plan, wherever a test is declared.
+resource "terraform_data" "connectivity_forbidden_destination_is_closed" {
+  count = var.event_fabric_broker != null || var.ledgerd != null ? 1 : 0
+  input = local.connectivity_forbidden_destination
+
+  lifecycle {
+    precondition {
+      condition = alltrue([
+        for entry in values(merge(var.external_egress, local.github_egress)) :
+        cidrhost("${local.connectivity_forbidden_destination}/${split("/", entry.cidr)[1]}", 0) != cidrhost(entry.cidr, 0)
+      ])
+      error_message = "An external_egress entry admits a range holding ${local.connectivity_forbidden_destination}, the address every forbidden connectivity test probes (R12-GCP-10060). A forbidden test must end somewhere no zone may reach. Change local.connectivity_forbidden_destination in main.tf to a public address outside every declared egress range, in the same change as the entry."
+    }
+  }
+}
+
+module "connectivity_tests" {
+  source = "./modules/connectivity-tests"
+
+  # Nothing here can be created before its API is on. See module "services".
+  depends_on = [module.services]
+
+  project_id  = var.project_id
+  environment = var.environment
+  labels      = local.labels
+
+  tests = local.connectivity_tests
 }
 
 # Private links and direct peering.

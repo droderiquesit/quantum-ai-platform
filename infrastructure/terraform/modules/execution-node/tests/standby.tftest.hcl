@@ -131,6 +131,31 @@ run "a_standby_node_is_provisioned_in_a_different_zone" {
   }
 }
 
+# R12-GCP-8060. Neither node subnet was under test for Private Google
+# Access. A node has no external address, so the flag is its whole route to
+# Secret Manager and Cloud Storage: with it off the machine boots, cannot
+# fetch its envelope key and never serves. The range its one Google-API
+# egress rule admits by default is held in capacity.tftest.hcl, whose
+# harness leaves that range unset; this one sets it.
+run "both_node_subnets_have_private_google_access" {
+  command = plan
+
+  variables {
+    standby_enabled = true
+  }
+
+  assert {
+    condition     = google_compute_subnetwork.node.private_ip_google_access == true
+    error_message = "The primary node's subnet must set private_ip_google_access; the node has no external address."
+  }
+
+  assert {
+    condition     = length(google_compute_subnetwork.standby) == 1 && alltrue([for subnet in google_compute_subnetwork.standby : subnet.private_ip_google_access == true])
+    error_message = "The standby node's subnet must exist in this run and set private_ip_google_access."
+  }
+
+}
+
 run "standby_is_not_created_when_flag_is_off" {
   command = plan
 

@@ -27,3 +27,8 @@ output "broker_zones" {
   description = "The zone each broker machine is planned in, keyed by its internal address (FABRIC-008)."
   value       = { for address, machine in google_compute_instance_from_template.event_fabric_broker : address => machine.zone }
 }
+
+output "broker_instances" {
+  description = "Each broker machine's self-link, keyed by its internal address. A machine with a fixed name, so a connectivity test can name it as a source (R12-GCP-10060); empty while no broker is declared."
+  value       = { for address, machine in google_compute_instance_from_template.event_fabric_broker : address => machine.self_link }
+}

@@ -636,6 +636,43 @@ fn the_console_egress_subnet_and_its_rules_attach_to_the_service_network() {
 }
 
 #[test]
+fn each_googleapis_zone_is_bound_to_its_own_network() {
+    // R12-GCP-8060. Three private googleapis.com zones answer with the
+    // restricted VIP, one per network family. A zone answers only the
+    // networks it is bound to, and the binding is a network id no plan
+    // knows, so the plan harness can count a zone's bindings and cannot say
+    // which network they name. The Data zone bound to the Engineering VPC
+    // would plan and apply, and the Data VPC would resolve Google's public
+    // addresses, which its egress rule refuses. Held here on the text.
+    let module = without_comments(&read(NETWORK));
+    for (zone, network) in [
+        ("data_googleapis", "google_compute_network.data_vpc.id"),
+        (
+            "engineering_googleapis",
+            "google_compute_network.engineering_vpc.id",
+        ),
+        ("googleapis", "google_compute_network.vpc[networks.key].id"),
+    ] {
+        let block = top_level_block(
+            &module,
+            &format!("resource \"google_dns_managed_zone\" \"{zone}\" {{"),
+        );
+        // Premise: the block was found and is the zone it is taken for.
+        assert_eq!(
+            assigned(&block, "dns_name"),
+            vec!["\"googleapis.com.\"".to_string()],
+            "{NETWORK}: `google_dns_managed_zone.{zone}` was not found, or is not the \
+             googleapis.com zone"
+        );
+        assert_eq!(
+            assigned(&block, "network_url"),
+            vec![network.to_string()],
+            "{NETWORK}: `google_dns_managed_zone.{zone}` is not bound to `{network}` alone"
+        );
+    }
+}
+
+#[test]
 fn each_network_id_output_names_the_network_it_is_called_after() {
     // Moved from `modules/network/tests/three-networks.tftest.hcl` (four
     // comparisons of an output to a network's `id`). The root hands these
