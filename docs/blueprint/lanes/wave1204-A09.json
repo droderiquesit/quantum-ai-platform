@@ -291,6 +291,66 @@
    "post_deploy_check": "",
    "remaining": "Nothing the row's inspection check needs. Stated so a reader does not find it first: (1) the new test file is in qip-deepbrain, outside this lane's crate; it is a new file so it cannot collide with another lane's edits, and the hole it closes is this row's. (2) Auto-remediation is one runbook, shedding this node's own research (ADR 0213); every other proposed action is written down for a person. (3) Alert policies stay gated off (workload_metrics_exist = false) and nothing has been shown to scrape any process, so none of this pages anyone; the row's check is inspection of code and tests, not ingestion. (4) Kargo's promotion step asks the release route; no Kargo stage has run, and deploy.yml (a protected path) does not ask it. (5) The kernel's LEARN-fold mutation is caught by self_observation.rs and not by tests/blueprint_objectives.rs.",
    "waits_on": ""
+  },
+  {
+   "id": "R12-RISK-1043",
+   "claim": "COMPLETE",
+   "reason": "Owner decision 13 (2026-11-29) reads ADR 0021: money movement reaches the gate's seven deterministic checks only as an operator-declared FabricCommand::Gate, and its after-step is a test that no production code builds one outside FabricFeed's decode. That test now exists and is mutation-verified, beside the existing cap test whose deleted check fails a named test.",
+   "code": [
+    "backend/crates/services/qip-capital-fabric/src/gate.rs: TransferGate::assess (the seven checks; no model in the path)",
+    "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::decide_fabric (re-derives the stated corridor ruling)",
+    "backend/crates/runtime/qip-kernel/src/fabric_declaration.rs: Declaration::parse, apply_counting",
+    "backend/crates/apps/qip-api/src/fabric.rs: FabricFeed::open, apply_pending, FabricRefresh"
+   ],
+   "caller": "qip-api main.rs -> FabricFeed::from_env (QIP_CAPITAL_FABRIC_PATH) -> Declaration::parse (serde decode, the only producer of a FabricCommand::Gate value) -> FabricFeed::apply_pending -> Declaration::apply_counting -> Platform::decide_fabric -> fabric journal execute_gate -> TransferGate::assess.",
+   "tests": [
+    "qip-acceptance::tests/money_movement_gate.rs::no_production_code_builds_a_gate_command (new)",
+    "qip-acceptance::tests/money_movement_gate.rs::the_gate_is_reached_only_through_the_declared_command_file (new)",
+    "qip-acceptance::tests/money_movement_gate.rs::the_scan_tells_a_gate_command_being_built_from_one_being_read (new; the scanner's own premise)",
+    "qip-api::tests/fabric.rs::for_generated_declared_transfers_every_one_over_a_cap_is_vetoed_whole_and_every_one_under_all_of_them_is_admitted_at_the_amount_asked (existing; mutation re-run)"
+   ],
+   "mutations": [
+    {
+     "change": "qip-kernel pre_positioning.rs: appended a function returning FabricCommand::Gate(command)",
+     "failed": "money_movement_gate.rs:329 'production code makes a `FabricCommand::Gate` value ... runtime/qip-kernel/src/pre_positioning.rs:270: qip_capital_fabric::journal::FabricCommand::Gate(command)'",
+     "restored": true
+    },
+    {
+     "change": "qip-kernel pre_positioning.rs: appended a function holding a GateCommand { now: template.now, ..template } literal",
+     "failed": "money_movement_gate.rs:304 'production code builds a `GateCommand` ... runtime/qip-kernel/src/pre_positioning.rs:270: qip_capital_fabric::journal::GateCommand {'",
+     "restored": true
+    },
+    {
+     "change": "qip-kernel pre_positioning.rs: appended a function calling platform.decide_fabric(command, now)",
+     "failed": "money_movement_gate.rs:393 '`decide_fabric` has a production caller that is neither the declaration's apply loop nor a wallet command built at the call ... pre_positioning.rs:272'",
+     "restored": true
+    },
+    {
+     "change": "qip-deepbrain reference.rs: appended a second caller of Declaration::parse",
+     "failed": "money_movement_gate.rs:431 'premise: exactly one production site decodes the declaration: [\"apps/qip-api/src/fabric.rs:326\", \"apps/qip-deepbrain/src/reference.rs:612\"]' left: 2 right: 1",
+     "restored": true
+    },
+    {
+     "change": "qip-capital-fabric gate.rs TransferGate::assess: 'if amount > caps.max_per_transfer()' -> 'if false && ...' (the check deleted)",
+     "failed": "qip-api tests/fabric.rs:1225 '367 is over the per-transfer cap and was admitted'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --test money_movement_gate",
+     "result": "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.21s"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-api --test fabric",
+     "result": "test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.80s"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "What a reader will press on, stated first. (1) No committed environment mounts a declaration (capital_fabric_file is null in every tfvars), so on every default root the gate runs on nothing; decision 13 rules that a fabricated declaration is not required and that the truthful state is no declared corridor. The bound on a default root is therefore structural: no gate command can come to exist there, which is what the new suite holds. (2) The guard is a source scan, not a type-level guarantee: GateCommand's fields are public because the declaration and the replay decode it. It reads comments-stripped production lines, and it would miss a gate command built through a macro or a re-export under another name; the suite's module doc says so. (3) It also pins the decode and apply to qip-api's FabricFeed, and decide_fabric's other callers to wallet commands built at the call. That is one step past the ruling's wording and only adds a refusal. (4) TransferIntent records built by qip-capital-fabric's rebalance.rs are permitted by the ruling and are not flagged; they reach the gate only if wrapped in a GateCommand, which is flagged. (5) Paper orders and capital grants are money-like movements bounded by other controls (pre-trade limits, CentralPlane::issue's dual approval); this row's gate does not cover them, as the 2026-10-31 skeptic noted.",
+   "waits_on": ""
   }
  ]
 }
