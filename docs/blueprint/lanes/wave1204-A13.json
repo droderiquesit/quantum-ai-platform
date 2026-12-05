@@ -502,6 +502,91 @@
    "post_deploy_check": "",
    "remaining": "(1) A committed environment declaring event_fabric_broker or ledgerd (protected tfvars, an owner change), then the dev plan that shows the tests, recorded in the row. (2) Execution node to venue and node to internet: the node is a managed instance group, its machine's name is not known at plan, and its firewall rules apply by network tag, so a test from an address in its subnet would analyse a path no rule governs. It needs the instance named after the group is up (a data source read, or a per-instance config). In shadow mode the node-to-venue path is forbidden by design, so its intent must follow module.execution_node[*].shadow_mode. (3) API to ledger: the API is a Cloud Run service the GitOps manifests own, so its revision is not a module output, and the module takes no Cloud Run source. (4) Whether Google's analysis agrees with each stated intent is known only after an apply.",
    "waits_on": "The owner declaring a broker or ledger in dev's tfvars and dispatching an infra.yml plan (billing resumed). The node and API paths wait on a design choice for naming their source."
+  },
+  {
+   "id": "R12-GCP-8060",
+   "claim": "DEPLOY-READY",
+   "reason": "Every subnet resource in the tree now has a plan test for private_ip_google_access, and each Google-API egress rule outside the trust zones is held to the restricted VIP. The three subnets that were held only by a comment (the node's, the standby's, the image bake's) are under test, and every assertion old and new is mutation-verified. The last clause is a recorded dev plan showing the subnets and the googleapis zones, which only the owner can dispatch.",
+   "code": [
+    "infrastructure/terraform/modules/network/main.tf: google_compute_subnetwork.console_egress; google_dns_record_set restricted_vip, data_restricted_vip, engineering_restricted_vip and the three wildcard records",
+    "infrastructure/terraform/modules/trust-zones/main.tf: google_compute_subnetwork.zone, google_compute_firewall.google_apis",
+    "infrastructure/terraform/modules/execution-node/main.tf: google_compute_subnetwork.node, .standby, google_compute_firewall.google_apis; variables.tf google_apis_range",
+    "infrastructure/terraform/modules/image-bake/main.tf: google_compute_subnetwork.builder, google_compute_firewall.builder_google_apis, builder_deny_egress",
+    "infrastructure/terraform/modules/image-bake/tests/private-google-access.tftest.hcl (new)",
+    "infrastructure/terraform/modules/execution-node/tests/capacity.tftest.hcl, standby.tftest.hcl (one run added to each)"
+   ],
+   "caller": "infrastructure/terraform/main.tf: module \"network\" and module \"trust_zones\" (planned in every environment), module \"execution_node\" (for_each over execution_nodes where execution_nodes_enabled), module \"image_bake\" (count on image_bake_subnet_cidr). `grep -rn 'resource \"google_compute_subnetwork\"' infrastructure/terraform` lists five resources and each is now asserted.",
+   "tests": [
+    "modules/image-bake/tests/private-google-access.tftest.hcl::the_builder_subnet_has_private_google_access_and_its_one_allow_is_the_restricted_vip (new)",
+    "modules/execution-node/tests/capacity.tftest.hcl::a_node_reaches_google_apis_privately_on_the_restricted_vip_by_default (new)",
+    "modules/execution-node/tests/standby.tftest.hcl::both_node_subnets_have_private_google_access (new)",
+    "modules/network/tests/data-and-engineering-vpcs.tftest.hcl::every_googleapis_zone_resolves_to_the_restricted_vip",
+    "modules/trust-zones/tests/zone-model.tftest.hcl::every_zone_subnet_has_private_google_access"
+   ],
+   "mutations": [
+    {
+     "change": "modules/image-bake/main.tf (scratch copy): private_ip_google_access = false",
+     "failed": "the_builder_subnet_has_private_google_access_and_its_one_allow_is_the_restricted_vip, private-google-access.tftest.hcl line 30; 'Failure! 0 passed, 1 failed.'",
+     "restored": true
+    },
+    {
+     "change": "modules/image-bake/main.tf: restricted_vip_range -> 0.0.0.0/0",
+     "failed": "same run, line 41; 'Failure! 0 passed, 1 failed.'",
+     "restored": true
+    },
+    {
+     "change": "modules/execution-node/main.tf: the primary subnet's private_ip_google_access = false",
+     "failed": "a_node_reaches_google_apis_privately_on_the_restricted_vip_by_default, capacity.tftest.hcl line 181, 'Failure! 6 passed, 1 failed.'; and both_node_subnets_have_private_google_access, standby.tftest.hcl line 148, 'Failure! 12 passed, 1 failed.'",
+     "restored": true
+    },
+    {
+     "change": "modules/execution-node/main.tf: the standby subnet's private_ip_google_access = false",
+     "failed": "both_node_subnets_have_private_google_access, standby.tftest.hcl line 153; 'Failure! 12 passed, 1 failed.'",
+     "restored": true
+    },
+    {
+     "change": "modules/execution-node/variables.tf: google_apis_range default -> the private VIP 199.36.153.8/30",
+     "failed": "a_node_reaches_google_apis_privately_on_the_restricted_vip_by_default, capacity.tftest.hcl line 186; 'Failure! 6 passed, 1 failed.'",
+     "restored": true
+    },
+    {
+     "change": "modules/network/main.tf: console_egress private_ip_google_access = false (the mutation the classification said was unrecorded)",
+     "failed": "every_googleapis_zone_resolves_to_the_restricted_vip, data-and-engineering-vpcs.tftest.hcl line 205; 'Failure! 7 passed, 1 failed.'",
+     "restored": true
+    },
+    {
+     "change": "modules/trust-zones/main.tf: the zone subnet's private_ip_google_access = false",
+     "failed": "every_zone_subnet_has_private_google_access, zone-model.tftest.hcl line 602; 'Failure! 21 passed, 1 failed.'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "scratch copy, Terraform v1.9.8: cd modules/image-bake && terraform init -backend=false && terraform test",
+     "result": "Success! 1 passed, 0 failed."
+    },
+    {
+     "run": "same: modules/execution-node",
+     "result": "Success! 43 passed, 0 failed. (41 at the base)"
+    },
+    {
+     "run": "same: modules/network, modules/trust-zones",
+     "result": "Success! 24 passed, 0 failed. / Success! 32 passed, 0 failed."
+    },
+    {
+     "run": "terraform fmt -check -recursive infrastructure/terraform",
+     "result": "no output, exit 0"
+    },
+    {
+     "run": "a dev plan from infra.yml",
+     "result": "not run: an agent may not dispatch infra.yml, and billing on dev is paused"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "The owner dispatches infra.yml (action plan, environment dev), or drift.yml for dev, once billing is resumed.",
+   "post_deploy_check": "In that run's plan or state: every google_compute_subnetwork shows private_ip_google_access = true (`terraform show -json | jq '[.. | objects | select(.type==\"google_compute_subnetwork\") | {address, pga: .values.private_ip_google_access}]'`), and each googleapis.com zone's A record for restricted.googleapis.com holds 199.36.153.4 to .7 with *.googleapis.com a CNAME to it. Cite the run URL in the row. Once a node or broker is deployed, `dig +short storage.googleapis.com` on it answers inside 199.36.153.4/30.",
+   "remaining": "The recorded dev plan. Archiver and fabric Cloud Storage calls reaching 199.36.153.4/30 are proven only once those machines are deployed.",
+   "waits_on": "An owner-dispatched dev plan (billing resumed)."
   }
  ]
 }
