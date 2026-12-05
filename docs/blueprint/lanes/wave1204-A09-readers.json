@@ -1,0 +1,174 @@
+{
+ "lane": "A09",
+ "read_at": "21e5e2cd0916d3f945dd86281d2cd426340a4762",
+ "method": "Two readers per row, run as separate subagents that saw neither each other's reasoning nor the other lens's result. Callers lenses read the tree at the head and ran no cargo command. Tests lenses ran in their own git worktrees detached at the head; each restored every mutated file with cp, confirmed cmp identical, and ended with empty `git status --porcelain` and `git diff --stat`. The coordinating reader re-checked the callers lenses' deciding facts by grep (stages.yaml releaseStandingURL, releasetask.yaml step order, FED_OBJECTIVES, catalogue.rs RawRecord, the PrivateAsset construction sites) and did not re-run the tests lenses' mutations. Not run by any reader: the builder's own listed mutations (except two reproduced as a control on R12-RISK-1043), the whole workspace, clippy, fmt, the dependency and secret scripts.",
+ "rows": [
+  {
+   "id": "R12-ASSET-4067",
+   "callers": {
+    "verdict": "REFUTED",
+    "evidence": "The route path exists: qip-api main.rs:282 Platform::new_serving -> routes.rs:1288 (Get, /portfolio/holdings) -> routes.rs:2864 portfolio_holdings -> platform.rs:22784 position_holdings -> :22733 position_holding -> :21855 sizing_confidence; and DECIDE -> construct_from (platform.rs:24504) -> sizeable_theses -> sizing_confidence (:21766). Horizon and catalogue liquidity are maintained for every position. Valuation confidence is not: sizing_confidence reads illiquid_marks, illiquid_unmarkable and private_forecasts, filled only by private_holdings_of (platform.rs:3028), which skips every object whose extension is not Extension::PrivateAsset (:3042). No production code can make such an object: qip-financial catalogue.rs RawRecord is #[serde(deny_unknown_fields)] and has no extension field (catalogue.rs:96-119), both roots assemble through catalogue::load, and the only `.extension(Extension::PrivateAsset(` sites are test fixtures at platform.rs:37025, :43796 and :46116. So in every shipped process the served valuation_confidence is counterfactual_sizing_multiplier (a regret-based sizing discount, Decimal::ONE by default), the stale-mark refusal's input is empty on every configuration by construction, and the lockup branch of exit_days_with_forecast is unreachable. Decision 23 excludes exactly that case ('a control whose input is empty on every configuration by construction ... is still a defect and must be wired so its input can change'). The builder's record calls it a committed-configuration reading; it is structural, because no catalogue file the loader accepts can carry a private asset. Not checked: the fastbrain root's universe source; an exhaustive search for a post-assembly universe mutation (none found in platform.rs outside tests); whether any committed caller invokes POST /cycle."
+   },
+   "tests": {
+    "verdict": "REFUTED",
+    "mutations": [
+     {
+      "change": "qip-kernel platform.rs position_holding: PositionHolding::new given String::from(\"hyp-somebody-elses\") instead of the recorded hypothesis",
+      "fired": false
+     },
+     {
+      "change": "qip-kernel platform.rs sizing_confidence: `mark.confidence_at(now)? * 0.5` (served and sizing confidence both halved)",
+      "fired": false
+     },
+     {
+      "change": "qip-kernel platform.rs sizeable_theses: the Err arm records the refusal and still pushes the thesis into retained",
+      "fired": true
+     }
+    ],
+    "evidence": "Baseline at the head: holdings `test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.43s`; valuation_seam named test `test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.22s`. All four holdings tests drive Api::handle and assert their premises. Two mutations survived. Hypothesis: holdings.rs:266 and :550 compare the served hypothesis with kernel.hypothesis(), the code under test; under the mutation holdings stayed `6 passed; 0 failed`. Confidence: holdings.rs:533 compares the served confidence with platform.sizing_confidence(FUND, start()), a tautology, and the only independent bound is 0 < c < 1 (:529); with the figure halved, holdings stayed `6 passed; 0 failed` and all of valuation_seam `11 passed; 0 failed`. The record's '0.4' for the fund is asserted by nothing. Third mutation fired at valuation_seam.rs:1123:5 'a mark 400 days past its review date was sized into anyway'. Also: only one position per book is ever stated (builder disclosed), and the review-date boundary instant is untested (not mutated). platform.rs sha256 identical before and after; tree clean; both files green again on the restored tree. The halved-confidence mutation may be caught by a kernel suite the row does not name (valuation_plane.rs, position_record.rs); not run."
+   },
+   "missing": [
+    "A production path by which a private or illiquid asset with a mark, review date and lockup reaches the Platform universe (the catalogue format or an ingestion path carrying PrivateAsset details), with a test that loads one through catalogue::load; or an owner ruling that a listed-only universe's valuation confidence is 1 and that counterfactual_sizing_multiplier is the figure the statement means.",
+    "An expected value for the fund's served valuation_confidence stated from the fixture's mark, not read back from sizing_confidence.",
+    "An expected value for the served hypothesis taken from the approved prediction, not from the kernel's own answer.",
+    "Two stated positions in one book, so a record carrying another position's figures fails.",
+    "A review-date boundary case (now == next_review and just past it)."
+   ]
+  },
+  {
+   "id": "R12-OBS-1172",
+   "callers": {
+    "verdict": "REFUTED",
+    "evidence": "Six of seven items are reached unconditionally from the deep brain's root: main.rs:1034-1039 Operations::journalled, main.rs:1113 `operations: Some(&mut operations)` with no env gate, node.rs:966-987 operations.observe every iteration on measured facts; signals operations.rs:1055-1135, objectives :1188-1196, detect_level_shift :1198-1209, triage :1391-1407, the CapabilitySwitch effector :585-614 honoured at node.rs:836-840, check_fixtures :1216-1229 over fixtures drafted in open_incident. Deployment verification is not met on committed configuration. GET /release/:plane is served (routes.rs:2005-2033 -> blueprint_objectives.rs:496 release_standing -> aiops::release_gate) but nothing committed asks it: infrastructure/gitops/kargo/base/stages.yaml:151-152 sets releaseStandingURL to \"\", no overlay sets it, and releasetask.yaml:52-53 is a `fail` step on `vars.releaseStandingURL == \"\"` ahead of the `http` step at :56-60, so the record's caller line ('asked by ... releasetask.yaml before promotion') is false as committed; the bearer Secret does not exist, the Kargo control plane is suspended (ADR 0093), and deploy.yml does not ask the route. If asked, the gate cannot refuse in the shipped qip-api: FED_OBJECTIVES (blueprint_objectives.rs:67) are observed only inside ingest_cell_report, reached in qip-api only through the mesh (mesh.rs:1819), which is built only when MeshSettings::from_env() is Some (main.rs:471-500); QIP_MESH_CELLS is unset (dev terraform.tfvars:569, variables.tf:928) and no execution node is deployed, so the route answers 200 with observed_objectives 0 and release_routes.rs reaches the refusal only by calling ingest_cell_report directly. Decision 23 condition 1 is not met: nothing evaluates the arm on committed configuration. Closing it needs a deployment and configuration, so COMPLETE is wrong under decision 29, and the record's deploy_step and post_deploy_check are empty. The same dead feed leaves the LEARN fold reporting every objective unobserved; the deep brain's critical_paths half carries the SLO item. Not checked: test bodies; whether Argo CD applies kargo/overlays; the portfolio plane's objectives individually."
+   },
+   "tests": {
+    "verdict": "REFUTED",
+    "mutations": [
+     {
+      "change": "qip-deepbrain operations.rs observe: `self.observe_fills(&fresh, at)?` replaced by a no-op (scored fills never reach the graph)",
+      "fired": false
+     },
+     {
+      "change": "qip-deepbrain operations.rs observe: the second critical_paths::record (evaluate_ai) deleted, so the AI objectives are never charted",
+      "fired": false
+     },
+     {
+      "change": "qip-deepbrain operations.rs open_incident: triage window widened to Timestamp::from_secs(0)..=Timestamp::MAX",
+      "fired": false
+     },
+     {
+      "change": "qip-deepbrain operations.rs open_incident: the 'withheld: no replay fixture' gate made unreachable, so the runbook acts with no fixture",
+      "fired": false
+     },
+     {
+      "change": "qip-deepbrain node.rs run_with: facts built with `anomalies: None, drifted: &[]`",
+      "fired": false
+     },
+     {
+      "change": "qip-observability aiops.rs triage: owner from implicated.last() instead of .first()",
+      "fired": true
+     },
+     {
+      "change": "qip-deepbrain operations.rs check_fixture: AwaitingSamples returned as Cleared (control)",
+      "fired": true
+     }
+    ],
+    "evidence": "Baseline at the head: operations_objectives `test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s`; release_routes `test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s`; research `test result: ok. 48 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.69s`. Five mutations survived. The fills no-op and the run-loop facts mutation each left the whole of `cargo test -p qip-deepbrain --no-fail-fast` green (lib `268 passed; 0 failed`, research `48 passed; 0 failed`, operations_objectives `2 passed; 0 failed`); the other three left research, operations_objectives and deployment_key green (48 / 2 / 2 passed; the deepbrain lib tests were not run under those three). Why: signals_of_all_five_classes (research.rs:483) has no premise, calls observe with hand-built facts and calls ops.observe_fills itself for the fifth class; the_run_loop_sweeps (research.rs:360), the only test through node::run_with, asserts counts and the Infrastructure class only; an_iteration_records_each_of_the_nodes_objectives asserts one objective despite its name; the triage test never presents an out-of-window fill and feeds venue fills by hand; no test names withheld_no_fixture. The owner-selection mutation fired only in the library test (qip-observability/tests/aiops.rs:382), not in the named deepbrain test. The control fired at research.rs:3082. Deployment verification, anomaly detection and the test loop held under reading; no mutation was run on blueprint_objectives.rs, routes.rs, detect_level_shift or the Remediator, and qip-kernel self_observation was read, not run. All three files cmp identical; tree clean; the three test files green again on the restored tree."
+   },
+   "missing": [
+    "A committed caller that reaches GET /release/:plane (a non-empty releaseStandingURL and the qip-release-standing Secret, or a deploy.yml step), and a committed qip-api configuration that feeds the kernel or edge objectives (QIP_MESH_CELLS and deployed cells); since both wait on a deployment, a DEPLOY-READY claim with deploy_step and post_deploy_check named, and possibly an owner decision on resuming Kargo (ADR 0093).",
+    "A test where scored fills reach the graph through Operations::observe (ideally run_with) without the test calling observe_fills.",
+    "A run-loop test asserting data-quality and model-health signals reach the graph from node::run_with's own facts.",
+    "An assertion that an iteration writes the AI objectives' series.",
+    "A triage test with an abnormal venue fill outside the lookback that is not implicated.",
+    "A test that an incident with no drafted fixture applies no runbook action and counts withheld_no_fixture.",
+    "A premise assertion in signals_of_all_five_classes (no classes before the iteration)."
+   ]
+  },
+  {
+   "id": "R12-RISK-1043",
+   "callers": {
+    "verdict": "UPHELD",
+    "evidence": "No existing production path builds a gate command or reaches the gate around the declaration. TransferGate::assess (qip-capital-fabric gate.rs:737-865) holds the seven checks in order: corridor authority :763, caps :768, minimum interval :772, stated purpose :777, source balance :795-820, velocity and anomaly :823-847, kill switch :850; the crate depends on no model or cost-router crate and decide_fabric (platform.rs:11687-11740) calls none. Path read hop by hop: qip-api main.rs:1312-1319 -> FabricFeed::from_env (fabric.rs:184) -> Declaration::parse (:326, serde decode at fabric_declaration.rs:207-208) -> apply_pending (:224) -> apply_counting (:228) -> decide_fabric (fabric_declaration.rs:382) -> FabricJournal::decide (journal.rs:955) -> execute (:646-655) -> execute_gate (:831-839) -> assess. assess has one non-test caller (journal.rs:839); execute_gate is private; FabricJournal::decide has two production callers, both in platform.rs (:11598 replay of what decide_fabric wrote, :11740); decide_fabric has three (the declaration loop, and wallet Assemble and Reconcile at platform.rs:12073 and :12082). No route or other binary accepts a FabricCommand body; qip-cli uses only replay_from; no alias, glob import, second FabricCommand decoder or GateCommand constructor exists in the tree. TransferIntent (rebalance.rs:156) and PrePositioningPlan are records ADR 0021 permits; capital grants and the ADR 0039 region share are allocation limits under other controls. QIP_CAPITAL_FABRIC_PATH is unset in every committed environment (variables.tf:625 null; dev terraform.tfvars:483 commented), which decision 13 rules is the truthful state; the bound on a default root is structural (decision 26) and the check is a unit check, so decision 29 has no clause to apply. For the owner: decision 13's 'After:' line names TransferIntent as well as FabricCommand::Gate while its body and 'Test:' line permit TransferIntent; the builder followed the body. Not checked: no test or mutation run; transfer-like names searched by term over the fabric, ledgerd, brokers, execution, capital, region-share and grant paths, not every hit read; decisions 23, 28 and 29 not read in full by this lens."
+   },
+   "tests": {
+    "verdict": "REFUTED",
+    "mutations": [
+     {
+      "change": "qip-kernel pre_positioning.rs: `use ...::FabricCommand as Command;` then `Command::Gate(gate)`",
+      "fired": false
+     },
+     {
+      "change": "qip-kernel pre_positioning.rs: `gates.into_iter().map(qip_capital_fabric::journal::FabricCommand::Gate).collect()`",
+      "fired": false
+     },
+     {
+      "change": "qip-deepbrain reference.rs: `serde_json::from_str::<...::FabricCommand>(text)`, a second decoder",
+      "fired": false
+     },
+     {
+      "change": "qip-kernel pre_positioning.rs: `crate::platform::Platform::decide_fabric(platform, command, now)` (path call, no leading dot)",
+      "fired": false
+     },
+     {
+      "change": "qip-capital-fabric rebalance.rs: a direct `crate::gate::TransferGate::assess(...)` with KillSwitchState::Clear hard-coded",
+      "fired": false
+     },
+     {
+      "change": "qip-api src/main.rs (appended after its test module): `FabricCommand::Gate(GateCommand { now, ..template })` then `platform.decide_fabric(command, now)?` -- the builder's own two shapes",
+      "fired": false
+     },
+     {
+      "change": "qip-kernel platform.rs: new `impl Platform { pub fn journal_fabric(..) { self.fabric.decide(command) } }`, skipping decide_fabric's corridor re-derivation and ledger-lag overwrite",
+      "fired": false
+     },
+     {
+      "change": "qip-fabricd mirror.rs: `let command: ...::GateCommand = serde_json::from_str(text)?;`",
+      "fired": false
+     },
+     {
+      "change": "control: the qip-api main.rs snippet appended to qip-kernel pre_positioning.rs instead",
+      "fired": true
+     },
+     {
+      "change": "qip-capital-fabric gate.rs: stated-purpose check disabled (run: cargo test -p qip-capital-fabric --no-fail-fast)",
+      "fired": true
+     },
+     {
+      "change": "qip-capital-fabric gate.rs: velocity breaker disabled (same run)",
+      "fired": true
+     },
+     {
+      "change": "qip-capital-fabric gate.rs: ledger-lagging arm disabled (same run)",
+      "fired": true
+     },
+     {
+      "change": "qip-capital-fabric gate.rs: minimum-interval `?` replaced by `.ok()` (same run)",
+      "fired": true
+     },
+     {
+      "change": "qip-capital-fabric gate.rs: source-balance check disabled, run against the test the record names (cargo test -p qip-api --test fabric)",
+      "fired": false
+     },
+     {
+      "change": "qip-capital-fabric gate.rs: kill-switch check disabled, run against cargo test -p qip-api --test fabric",
+      "fired": false
+     }
+    ],
+    "evidence": "Baseline at the head: money_movement_gate `test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.06s`; qip-api fabric `test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.46s`. The scan walks src/ of every crate group but tests and its premises are sound (file count > 100, one struct GateCommand, one declared decide_fabric call, one Declaration::parse caller). It matches literal text only: `GateCommand {`, `impl GateCommand`, `GateCommand::`, `FabricCommand::Gate(`, `Self::Gate(` in journal.rs, `.decide_fabric(`, `Declaration::parse(`, `.apply_counting(`, `.apply_into(`. It does not read TransferGate::assess, execute_gate, FabricJournal::decide/execute, any serde decode of FabricCommand or GateCommand, an alias, or the variant used as a function. Eight appended shapes left it at `3 passed`; none is exotic formatting (the `.map(FabricCommand::Gate)` form is what clippy's redundant_closure suggests; `use .. as` is already a habit in platform.rs). The test-module skip counts braces per line with no string or char awareness and never closes in apps/qip-api/src/main.rs (from line 1412), apps/qip-fastbrain/src/main.rs (841), apps/qip-deepbrain/src/main.rs (1851) and apps/qip-deepbrain/src/attestation.rs (241), so anything appended to three composition roots is unread and no premise notices; the builder's own shapes placed in qip-api main.rs passed, and the same snippet in pre_positioning.rs fired at money_movement_gate.rs:307:5 and :396:5. Scan mutations ran against the built test binary; the snippets were not compiled (the scan is textual). Gate checks: every check deleted fails a named test in qip-capital-fabric's own suite, so the requirement's 'deleting the check makes a named test fail' holds there; the production-path test the record cites stayed `18 passed; 0 failed` with the source-balance check and with the kill-switch check deleted. Corridor authority was not mutated; qip-api fabric was not run for checks 3, 4 and 6. All files cmp identical; tree clean; both test files green again. The claim that the test proves no production code builds a gate command outside FabricFeed's decode holds for four textual shapes in files whose braces balance, and for nothing else."
+   },
+   "missing": [
+    "A structural guarantee in place of the scan: a private field or sealed constructor on GateCommand with decode confined to one module. Failing that, the scan must:",
+    "match FabricCommand::Gate without a parenthesis and in any non-pattern position, and refuse or follow aliases (`FabricCommand as X`, `use ..::FabricCommand::Gate`, `type X = GateCommand`);",
+    "catch any serde decode into FabricCommand or GateCommand outside fabric_declaration.rs (simplest: allow-list the files that may name either type);",
+    "match decide_fabric( without the leading dot; pin self.fabric.decide( / .execute( to one site inside decide_fabric and TransferGate::assess( to one site inside execute_gate, each with a count premise;",
+    "skip test modules with string and char awareness, or assert as a premise that every skipped region closes before end of file (it does not in the three composition roots today).",
+    "Production-path tests in qip-api tests/fabric.rs that fail when the source-balance and kill-switch checks are deleted."
+   ]
+  }
+ ],
+ "notes": [
+  "The three tests-lens worktrees were created at 4bb35bed, not at the head; each reader detached to 21e5e2cd0916d3f945dd86281d2cd426340a4762 before running anything, and every result above is at that commit.",
+  "Outside the repository: the readers' first cargo calls raced on rustup's automatic install of the pinned 1.94.1 toolchain under /root/.rustup; one reader reports clippy and rustfmt missing from that toolchain's bin afterwards. No reader ran clippy or fmt, and no result above depends on them."
+ ]
+}
