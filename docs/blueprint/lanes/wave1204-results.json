@@ -176,8 +176,9 @@
      "lane": "A09",
      "first_claim": "COMPLETE",
      "first_read": "REFUTED",
-     "final_claim": "COMPLETE",
-     "class_after": "pending second read"
+     "final_claim": "STILL-PARTIAL",
+     "class_after": "BUILD",
+     "second_read": "callers UPHELD, tests REFUTED"
     },
     {
      "id": "R12-SEC-10053",
@@ -200,10 +201,12 @@
     "rows": 22,
     "first_claims": 9,
     "first_claims_refuted": 9,
-    "final_complete_pending_second_read": 1,
-    "final_still_partial": 21,
+    "second_reads": 1,
+    "second_reads_refuted": 1,
+    "closed": 0,
+    "final_still_partial": 22,
     "reclassified_owner": 17,
-    "still_build": 4
+    "still_build": 5
    }
   }
  ]

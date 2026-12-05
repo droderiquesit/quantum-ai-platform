@@ -5336,9 +5336,11 @@
   {
    "id": "R12-RISK-1043",
    "class": "BUILD",
-   "reason": "The ruling in owner-decisions-2026-11-29.md decision 13 and lanes/wave1129-decisions.json (REVISE) reads ADR 0021 as follows. Money movement reaches Platform::decide_fabric only as an operator-declared FabricCommand::Gate, and a default root needs no fabricated declaration. Its after-step is an acceptance test that nothing outside qip-api's FabricFeed constructs GateCommand or FabricCommand::Gate. No such test exists: a grep of backend/crates/tests for GateCommand or FabricCommand::Gate finds nothing. The cap check itself is mutation-recorded in qip-api tests/fabric.rs (register notes, 2026-10-31).",
-   "work": "Add a qip-acceptance test that no production crate constructs a TransferIntent-bearing GateCommand or FabricCommand::Gate except qip-api's FabricFeed decode. Mutation-verify it.",
-   "size": "S"
+   "reason": "The production path was upheld by two reads; the source-scan test was refuted by two reads and cannot be made airtight.",
+   "work": "Seal GateCommand and the fabric's Gate variant so nothing outside the gate's module can construct them (decision 26), with a derivation test and a backstop test on the declared FabricFeed path.",
+   "size": "M",
+   "waits_on": "",
+   "reclassified": "2026-12-05, wave 1204 lane A09 (09ba5d3), after two build passes and two reads"
   },
   {
    "id": "R12-RISK-3022",

@@ -88,14 +88,18 @@ The per-row result is `docs/blueprint/lanes/wave1204-results.json`.
 | Rows built by the three lanes | 22 |
 | Claimed COMPLETE or DEPLOY-READY on the first pass | 9 |
 | Of those, refuted by the readers | 9 |
-| Still claimed COMPLETE after the fix pass (R12-RISK-1043, second read pending) | 1 |
-| STILL-PARTIAL after both passes | 21 |
+| Still claimed COMPLETE after the fix pass, and refuted again on a second read (R12-RISK-1043) | 1 |
+| Rows closed | 0 |
+| STILL-PARTIAL after both passes | 22 |
 | Of those, now classed OWNER | 17 |
-| Of those, still BUILD, waiting on another row's code | 4 |
+| Of those, still BUILD, waiting on more code | 5 |
 
 These were the rows sized smallest. Each one now has stronger tests, and
-every mutation the readers found alive fails a named test. But 17 of the 21
-stop at something code cannot supply: a ruling, a deployment, funding, a
+every mutation the readers found alive on the first read fails a named test.
+R12-RISK-1043 is the one row whose production path the readers upheld, on
+both reads; its test is a source scan, which was refuted twice and cannot be
+made airtight, so the row needs a structural guarantee in the type (decision
+26) and stays BUILD. Of the other 21, 17 stop at something code cannot supply: a ruling, a deployment, funding, a
 protected patch or a Proposed ADR. The classification of 2026-11-30 called
 them BUILD from a read of the tree; building them showed otherwise, and
 `wave1130-classification.json` is corrected for these rows.
