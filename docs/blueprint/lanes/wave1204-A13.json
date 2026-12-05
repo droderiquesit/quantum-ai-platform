@@ -678,5 +678,60 @@
    "remaining": "The owner applies the patch (variables.tf, the tfvars, deploy.yml and vendor.yml are protected), then plans and applies dev. The apply creates qip-dev-attestor-hsm on a billed HSM key version; dev's SOFTWARE attestor key is retained and signs nothing. Check after apply: `gcloud kms keys describe qip-dev-attestor-hsm --keyring qip-dev --location us-east4 --format='value(versionTemplate.protectionLevel)'` prints HSM, and a deploy signs with it.",
    "waits_on": "The owner's application of the existing protected patch, then an owner apply when billing returns (owner-decisions-2026-11-29.md, R12-SEC-10053: 'Apply later')."
   }
+ ],
+ "gates": [
+  {
+   "run": "cd backend && cargo fmt --all --check",
+   "result": "no output, exit 0"
+  },
+  {
+   "run": "cd backend && cargo clippy -p qip-acceptance --all-targets -- -D warnings",
+   "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 58.82s; exit 0, no warning (qip-acceptance is the only crate this lane touched)"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (on 1eb0b9e's tree)",
+   "result": "260 test binaries, every line 'test result: ok'; summed 1789 passed, 0 failed, 0 ignored. The run before the harness fix was 1788 passed, 1 failed (terraform_plan::every_plan_harness_proves_a_refusal_and_an_admission); 1eb0b9e fixes it."
+  },
+  {
+   "run": "./scripts/check-secrets.sh",
+   "result": "secret scan: nothing found"
+  },
+  {
+   "run": "./scripts/check-dependencies.sh",
+   "result": "dependency policy: 42 third-party package(s), all permitted"
+  },
+  {
+   "run": "terraform fmt -check -recursive infrastructure/terraform and infrastructure/environments (Terraform v1.9.8)",
+   "result": "no output, exit 0 for both"
+  },
+  {
+   "run": "scratch copy of infrastructure/ and data/datasets: terraform init -backend=false && terraform validate",
+   "result": "Success! The configuration is valid."
+  },
+  {
+   "run": "same: the root's terraform test",
+   "result": "Success! 138 passed, 0 failed. (133 at the base)"
+  },
+  {
+   "run": "same, per touched module: data, connectivity-tests, trust-zones, event-fabric-broker, ledgerd, execution-node, image-bake, network",
+   "result": "37 / 4 / 32 / 25 / 8 / 43 / 2 / 24 passed, 0 failed in each"
+  },
+  {
+   "run": "node --test scripts/agent-lanes.test.mjs (the tree as committed, patch not applied)",
+   "result": "# tests 17 / # pass 17 / # fail 0"
+  },
+  {
+   "run": "cargo test --workspace --no-fail-fast, cargo clippy --workspace, npm run lint, npm run build",
+   "result": "not run: the brief's gates are per touched crate, and this lane touched no crate but qip-acceptance and nothing under frontend/"
+  },
+  {
+   "run": "terraform plan against any project; any workflow dispatch",
+   "result": "not run, by rule: no lane plans against a cloud, applies or dispatches"
+  }
+ ],
+ "notes": [
+  "Terraform is not installed in the lane's container. Terraform 1.9.8 was downloaded from releases.hashicorp.com and its sha256 checked against the published SHA256SUMS (186e0145...b10df8). Every terraform test ran in a scratch copy outside the repository so no .terraform directory or lock file entered the tree.",
+  "Mutations of protected files (.github/workflows/deploy.yml) and of the manifests were made in the working tree, restored from a copy and cmp-checked each time; mutations of Terraform were made in the scratch copy only. No protected path is changed in any commit of this branch: `git diff --stat e695778..HEAD -- .github scripts infrastructure/environments infrastructure/terraform/variables.tf` is empty.",
+  "Two classifications were wrong and are corrected in the rows: R12-CICD-9108 is not buildable before a dev registry exists, and R12-SEC-10053's patch already existed."
  ]
 }
