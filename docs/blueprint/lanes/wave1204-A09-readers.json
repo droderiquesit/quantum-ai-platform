@@ -164,7 +164,119 @@
     "match decide_fabric( without the leading dot; pin self.fabric.decide( / .execute( to one site inside decide_fabric and TransferGate::assess( to one site inside execute_gate, each with a count premise;",
     "skip test modules with string and char awareness, or assert as a premise that every skipped region closes before end of file (it does not in the three composition roots today).",
     "Production-path tests in qip-api tests/fabric.rs that fail when the source-balance and kill-switch checks are deleted."
-   ]
+   ],
+   "second_read": {
+    "read_at": "09ba5d35d346ed7a7bcca49d82e814ee96ab41ef",
+    "scope": "R12-RISK-1043 only; the builder withdrew R12-ASSET-4067 and R12-OBS-1172 to STILL-PARTIAL at this head. Two fresh readers as separate subagents. The coordinating reader checked the refusal_seam.rs premise by reading the file and re-ran no mutation.",
+    "callers": {
+     "verdict": "UPHELD",
+     "evidence": "`git diff --stat 21e5e2c..09ba5d3` ends '5 files changed, 1678 insertions(+), 326 deletions(-)': qip-api tests/fabric.rs and tests/holdings.rs, qip-deepbrain tests/operations_objectives.rs, qip-acceptance tests/money_movement_gate.rs and the lane record. No production code changed since the first read. Path re-read: qip-api main.rs:1313 FabricFeed::from_env, :1319 apply_pending (fabric.rs:224), fabric.rs:326 the only production Declaration::parse, fabric_declaration.rs:207-208 the only production decode of FabricCommand, :382 decide_fabric (platform.rs:11687; lag override :11698-11705, corridor ruling re-derived :11722-11735), :11740 self.fabric.decide, journal.rs:958 execute, :655 dispatch to the private execute_gate (:831), :839 TransferGate::assess (gate.rs:749), its only production caller. FabricJournal::decide has two production callers (platform.rs:11598 replay, :11740); decide_fabric has the declaration loop and wallet Assemble/Reconcile (platform.rs:12073, :12082), which build and reconcile a Wallet record (journal.rs:748-793) and move nothing. No model, cost-router or agent call is inside assess. The four limits the builder names are limits of scanning only on the tree as it stands: (a) the five production macro_rules! (qip-financial setter; qip-core binop, dec, id_kind; qip-fabricd attempt) name no fabric type, and the allow-list has no paste or concat_idents; (b) the only trait-generic decode reaching a fabric type is qip-events envelope.rs:123 decode<T: EventBody>, instantiated for FabricRecord only at platform.rs:11590; (c) FabricRecord is decoded only in resume_fabric and replay.rs via replay_from, replay re-runs the gate (replay.rs:268 state.execute) and the only production writer of fabric records is decide_fabric's append (platform.rs:11749); (d) no build.rs, no src/bin, no #[path, no include!( in the workspace. Residual, not a path: the fabric log is a local JSONL file with an unkeyed sha256 chain, and on resume fabric.decide is called directly, so decide_fabric's ruling re-derivation and lag override do not run on replayed records; a forged record must still state inputs the seven checks pass, and an Approved outcome 'carries no way to execute' (gate.rs:644-665) and is read only by read-only views (ledger_views.rs:1696, :1850, :2036; qip-cli replay.rs:406). Not checked: who holds write access to the log under committed configuration; no test or mutation run by this lens; the other simulated allocations (fund_capital_grant, fund_treasury) are outside decision 13's definition and the controls on them were not verified."
+    },
+    "tests": {
+     "verdict": "REFUTED",
+     "mutations": [
+      {
+       "change": "control: `FabricCommand::Gate(gate)` appended to qip-kernel pre_positioning.rs",
+       "fired": true
+      },
+      {
+       "change": "qip-kernel platform.rs, new impl Platform method: `let journal = &mut self.fabric; journal.decide(serde_json::from_value(value)?)`",
+       "fired": false
+      },
+      {
+       "change": "qip-kernel platform.rs: `(self.fabric).decide(command)`",
+       "fired": false
+      },
+      {
+       "change": "qip-kernel platform.rs: `pub type Movement = qip_capital_fabric::journal::FabricCommand;` then `Movement::Gate(serde_json::from_value(v)?)`",
+       "fired": false
+      },
+      {
+       "change": "qip-kernel platform.rs: `<FabricCommand>::Gate(serde_json::from_value(v)?)`",
+       "fired": false
+      },
+      {
+       "change": "qip-kernel pre_positioning.rs: `#[cfg(test)]` on a match arm, then the builder's own two shapes (FabricCommand::Gate(gate); platform.decide_fabric(command, now))",
+       "fired": false
+      },
+      {
+       "change": "qip-kernel pre_positioning.rs: `pub const SEPARATOR: &std::ffi::CStr = cr\"\\\";` then the same two shapes",
+       "fired": false
+      },
+      {
+       "change": "qip-kernel platform.rs: `<FabricJournal>::decide(&mut self.fabric, command)`",
+       "fired": false
+      },
+      {
+       "change": "qip-kernel fabric_declaration.rs apply loop: clone the command and zero gate.balances.reserved and .commitments before the unchanged pinned call (scan run)",
+       "fired": false
+      },
+      {
+       "change": "the same balances rewrite, run against cargo test -p qip-api --test fabric",
+       "fired": true
+      },
+      {
+       "change": "qip-kernel platform.rs: decode a FabricRecord from text and self.event_log.append it under FABRIC_PRODUCER",
+       "fired": false
+      },
+      {
+       "change": "qip-api fabric.rs read: text.replace of the kill-switch value before Declaration::parse(&text)",
+       "fired": false
+      },
+      {
+       "change": "qip-kernel refusal_seam.rs: the builder's two shapes as a method placed first in impl RefusedBookDecisions, nothing else added",
+       "fired": false
+      },
+      {
+       "change": "qip-capital-fabric gate.rs: SourceBalances::free ignores in_flight_settlement and commitments (run: qip-api --test fabric)",
+       "fired": false
+      },
+      {
+       "change": "gate.rs: balances.well_formed() re-check deleted (same run)",
+       "fired": false
+      },
+      {
+       "change": "gate.rs: AnomalyFlag::LedgerLagging veto deleted (same run)",
+       "fired": false
+      },
+      {
+       "change": "gate.rs: daily cap deleted (same run)",
+       "fired": false
+      },
+      {
+       "change": "gate.rs: cumulative cap deleted (same run)",
+       "fired": false
+      },
+      {
+       "change": "gate.rs: permitted-hours check deleted (same run)",
+       "fired": false
+      },
+      {
+       "change": "gate.rs check 1: FundingStanding::Suspended veto deleted (same run)",
+       "fired": false
+      },
+      {
+       "change": "qip-kernel platform.rs decide_fabric: stated ruling not compared (`if false && gate.funding != derived`) (run: qip-api --test fabric)",
+       "fired": false
+      },
+      {
+       "change": "qip-kernel platform.rs decide_fabric: ledger-lag overwrite removed (same run)",
+       "fired": false
+      },
+      {
+       "change": "qip-kernel fabric_declaration.rs apply_counting: every command journalled twice (run: qip-api --test fabric)",
+       "fired": true
+      }
+     ],
+     "evidence": "At the head: money_movement_gate `test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.28s`; qip-api fabric `test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.75s` (first run after the restores, not before). The control fired (`test result: FAILED. 1 passed; 2 failed`). Eleven shapes the rewritten scan does not list left it at `3 passed`; ten of them were applied together and compiled (the qip-api fabric test binary built and ran with them in place, the scan still printing `test result: ok. 3 passed; 0 failed`). The pins are literal text: the journal entry is the substring `fabric.decide(`, so a bound, parenthesised or UFCS receiver reaches FabricJournal::decide around decide_fabric's ruling re-derivation and lag overwrite; the alias rule matches only `=FabricCommand;` with no path in front; the variant rule matches only `::Gate` directly after the name. FabricRecord and the append under FABRIC_PRODUCER are not pinned, so a record appended to the log is decided by resume_fabric at the next start (read from resume_fabric, not demonstrated at run time). The test-item skip assumes `#[cfg(test)]` sits on an item: on a struct field, match arm or statement it runs past the closing brace and drops the code that follows without tripping the 'never closes' guard. This is so on the tree today: qip-kernel refusal_seam.rs:29-30 carries `#[cfg(test)]` on a struct field (confirmed by reading the file), and the builder's own two original shapes placed first in the impl below it are not seen (that one and the control were not compiled). The lexer reads `cr\"..\"` as an escaped plain string. A rewrite of the operator's text before the one decode, or of a decoded command inside a pinned file, is not seen by the scan; the balances rewrite was caught by behaviour at fabric.rs:1480 'the declared transfer was not vetoed by that input's check', and rewrites of authority, custody or funding were not tried. On the builder's four disclosed limits: no identifier-pasting macro, no generic decode instantiated on a fabric type, no rogue FabricRecord decode and no code outside the seven groups' src/ exists today, so each is a limit of scanning and not a path on the tree as it stands; but the record's argument that a generically decoded value 'cannot act without decide_fabric or the journal's decide, which are pinned by count' does not hold, because the pin is a text shape three receiver forms avoid. The new fabric test asserts its premise (control admitted before and after), asserts which check vetoed, and changes one input per case; it has one point per check. Nine gate and path weakenings left `cargo test -p qip-api --test fabric` at `19 passed; 0 failed` (seven gate mutations as one batch, two decide_fabric mutations as another); all are caught beside the code (qip-capital-fabric corridor_and_gate `test result: FAILED. 35 passed; 8 failed`; qip-kernel --test ledger `test result: FAILED. 43 passed; 2 failed`; batch runs, attribution by test name), so the requirement's 'deleting the check makes a named test fail' holds in the workspace, but not on the declared path by the new test's own stated standard, and that includes decide_fabric's ruling re-derivation, which the record lists under code. The journalled-twice mutation fired (8 of 19 failed, fabric.rs:1246 `left: 120 right: 60`). Every edit restored and cmp identical; `git status --porcelain` and `git diff --stat` empty; HEAD 09ba5d3; both files green again. Not run: each gate mutation in isolation; minimum-interval, hourly, reordering and reduced-amount weakenings; qip-kernel suites other than tests/ledger.rs; the workspace, clippy, fmt, dependency and secret scripts."
+    },
+    "missing": [
+     "A structural guarantee in place of the scan (a sealed constructor on GateCommand with decode confined to one module, and the journal reachable through one private function). The record itself names this as the stronger guarantee and did not attempt it; each scan fix so far has left the next shape open.",
+     "If the scan stays: a test-item skip that handles `#[cfg(test)]` on fields, match arms, statements and expressions or fails on brace underflow (it drops production code in runtime/qip-kernel/src/refusal_seam.rs today); a lexer that reads cr\"..\" strings; the journal entry pinned by method and any receiver, not the text `fabric.decide(`; alias and variant rules that catch `type X = path::FabricCommand;`, `<FabricCommand>::Gate` and any `::Gate(` expression; FabricRecord and the append under FABRIC_PRODUCER pinned.",
+     "A test that the command journalled equals the command declared, so a rewrite between the file and decide_fabric fails.",
+     "Declared-path cases in qip-api tests/fabric.rs for: source balance with in-flight or commitment claims, a negative claim, the daily, cumulative and permitted-hours caps, a suspended corridor, a stated ruling the policy did not derive, and a lagging ledger."
+    ]
+   }
   }
  ],
  "notes": [
