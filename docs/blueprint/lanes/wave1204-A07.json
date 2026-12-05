@@ -1,0 +1,332 @@
+{
+ "lane": "A07",
+ "branch": "wave1204-A07",
+ "base": "e695778975a9aff7ccdd32cb26f28c9960d4ea06",
+ "paper_boundary": "Intact, all three layers, none touched by this lane: (1) Terraform, infrastructure/terraform/variables.tf refusing the three live autonomy values at plan time; (2) the composition roots, AutonomyLevel::deployable refusing them at start-up in qip-api, qip-fastbrain and qip-deepbrain; (3) the type system, qip-edge's Cell having no constructor that takes a ceiling other than paper trading and qip-cost-router's Determinism::Required arm. The one production change (the lake sink's seal bound and its constructor) is on the drain thread and touches no order, gateway, autonomy or venue code. The paper_boundary acceptance suite ran in the gates below.",
+ "notes": [
+  "Every claim is STILL-PARTIAL. After the orchestrator's four lessons each DEPLOY-READY candidate was checked against the configuration the deployment will really have, and none has a post-deploy check that could run there.",
+  "A mutation helper restored files with their old modification time, so cargo once reused a mutated test binary and reported a failure on restored sources. The helper now touches the restored file; every result quoted here was taken after that fix or re-run on restored sources.",
+  "qip-training and qip-acceptance are outside this lane's two crates; each received one test file change that a row required (R12-MODEL-9009, R12-QUANT-4058)."
+ ],
+ "gates": [
+  {
+   "run": "cd backend && cargo fmt --all --check",
+   "result": "no output; exit 0"
+  },
+  {
+   "run": "cd backend && cargo clippy -p qip-edge -p qip-edge-node -p qip-training -p qip-acceptance --all-targets -- -D warnings",
+   "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 20.41s; exit 0, no warning"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-edge -p qip-edge-node -p qip-training --no-fail-fast",
+   "result": "exit 0; 120 'test result:' lines, every one 'ok'; summed 1066 passed; 0 failed"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast",
+   "result": "exit 0; 261 'test result:' lines, every one 'ok'; summed 1788 passed; 0 failed. The first full run, at 4ed3539, failed one test: architecture::no_edge_cell_can_hold_a_handle_to_the_warehouse_or_the_wide_column_store at architecture.rs:1208, 'main.rs:1365 opens a blob store outside the drain's LakeSink'. Fixed in 1aa42ba by opening the blob store in main.rs again; the protected guard was not touched. Commits 620cf5e through 4ed3539 on this branch are red on that one test."
+  },
+  {
+   "run": "./scripts/check-secrets.sh",
+   "result": "secret scan: nothing found"
+  },
+  {
+   "run": "./scripts/check-dependencies.sh",
+   "result": "dependency policy: 42 third-party package(s), all permitted"
+  },
+  {
+   "run": "terraform fmt -check / validate / test, npm run lint / build",
+   "result": "not run: no infrastructure or frontend file was changed"
+  }
+ ],
+ "rows": [
+  {
+   "id": "R12-DATA-9187",
+   "claim": "STILL-PARTIAL",
+   "reason": "The two code-fixable refutations of 2026-11-23 are closed: the seal's size bound is read against the object a seal writes (the largest held partition), and the node's own sink is built by a library function a test drives. The row is not claimed DEPLOY-READY because no committed configuration writes a Cloud Storage object, so a post-deploy check on GCS objects could not pass on the configuration the deployment will have.",
+   "code": [
+    "backend/crates/apps/qip-edge-node/src/event_fabric/drain.rs: LakeSink::seal_due (held.largest), LakeBatching::max_held_bytes, deployed_lake_sink, LakeSink::batching",
+    "backend/crates/apps/qip-edge-node/src/main.rs: deployed_lake_sink(LakeSink::new(config.storage.blobs(..), ..)?, metrics), the one construction"
+   ],
+   "caller": "qip-edge-node main.rs run -> deployed_lake_sink(LakeSink::new(..)) boxed into the drain's sinks -> Drain::step -> LakeSink::deliver / seal_due / seal, on the qip-spool-drain thread",
+   "tests": [
+    "qip-edge-node::lake_batching::with_many_instruments_each_sealed_object_is_sized_by_the_bound_not_by_a_share_of_it",
+    "qip-edge-node::lake_batching::partitions_that_each_stay_under_the_size_bound_are_sealed_at_the_held_ceiling",
+    "qip-edge-node::lake_batching::the_sink_the_node_deploys_batches_at_the_deployed_bounds_and_main_builds_no_other"
+   ],
+   "mutations": [
+    {
+     "change": "seal_due reads the bound against the sum again (held.largest -> held.bytes)",
+     "failed": "with_many_instruments_... at lake_batching.rs:629: an object of the first seal is 2336 bytes, more than a line short of the 14796-byte bound",
+     "restored": true
+    },
+    {
+     "change": "the held-ceiling arm removed from seal_due",
+     "failed": "partitions_that_each_stay_under_... at lake_batching.rs:696: is 333403 bytes, at the 333340-byte bound",
+     "restored": true
+    },
+    {
+     "change": ".with_batching(LakeBatching::deployed()) removed from deployed_lake_sink",
+     "failed": "the_sink_the_node_deploys_... at lake_batching.rs:747: left: None, right: Some(LakeBatching { max_bytes: 1048576, max_age: 60s })",
+     "restored": true
+    },
+    {
+     "change": "main.rs deploys the bare LakeSink::new(..) without the deployed_lake_sink call",
+     "failed": "the_sink_the_node_deploys_... at lake_batching.rs:786: main.rs builds its lake sink as the argument of deployed_lake_sink",
+     "restored": true
+    },
+    {
+     "change": "main.rs builds a second sink through an alias (use ..::LakeSink as Lk; Lk::new(..)) and deploys that one",
+     "failed": "the_sink_the_node_deploys_... at lake_batching.rs:792: main.rs names LakeSink twice, its import and the one construction; left: 3, right: 2",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -p qip-edge-node --test lake_batching",
+     "result": "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    }
+   ],
+   "decisions_proposed": [
+    "LakeBatching::max_held_bytes = max_bytes x MAX_FEED_INSTRUMENTS (64 MiB as deployed): a derived ceiling on the bytes held over all partitions, needed once the size bound is per partition. It adds a seal and relaxes neither the 1 MiB nor the 60 s bound of owner-decisions-2026-11-23.md. Derived from LAKE_SEAL_MAX_BYTES and feed.rs MAX_FEED_INSTRUMENTS; no new figure."
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "(0) The source guard reads main.rs as text: it counts LakeSink and deployed_lake_sink, requires the construction on the line after the call, and refuses LakeBatching, with_batching, a glob import and an alias. A shape it does not hold: a second function in the library that builds an unbatched sink, called from main.rs under another name. (1) startup.sh.tftpl sets QIP_STORAGE_TARGET=engine and no execution node is enabled, so the lake writes to the node's local store and no Cloud Storage object exists; the statement says GCS objects. (2) The check's clause 'compaction merges small objects off the write path' is met only in ADR 0181 decision 3's reading (segments sized at the seal on the drain thread, never merged); Compactor::compact keeps no lake caller by that ADR. (3) A partition quieter than the size bound within the 60 s age bound still seals a small object; that is the age bound's stated trade, not a defect, and it is said here so a reader does not find it. (4) Central outcome-lake segments are not size-batched (outside this lane's crates).",
+   "waits_on": "The owner: an execution node enabled with a storage target that is a bucket (protected tfvars and template), and either a reading of the compaction clause against ADR 0181 or a rewording of the requirement."
+  },
+  {
+   "id": "R12-EXPAND-6038",
+   "claim": "STILL-PARTIAL",
+   "reason": "The classification's work is done and went further: two of the cell's eight recording sites had no test at all, now have one each, and every one of the eight sites was deleted in turn and failed a test. The check's other clauses are not met by the code and the classification did not see that.",
+   "code": [
+    "backend/crates/edge/qip-edge/src/cell.rs: Cell::record_episode and its eight call sites (no change)"
+   ],
+   "caller": "qip-edge-node main.rs -> scheduler -> pass::run_pass -> Cell::confirm_execution_reports / Cell::work -> record_episode; Cell::state_delta carries the episodes to CentralPlane::store_episodes (ADR 0207)",
+   "tests": [
+    "qip-edge::regional_episodes::a_report_of_a_fill_with_no_quantity_records_an_anomaly_then_one_failure (new)",
+    "qip-edge::regional_episodes::a_report_from_a_venue_the_order_was_not_sent_to_records_an_anomaly_then_one_failure (new)",
+    "qip-edge::regional_episodes (seven existing)",
+    "qip-edge::venue_failure::a_book_left_crossed_records_one_microstructure_episode_...",
+    "qip-edge::venue_failure::a_venue_entering_quarantine_records_one_venue_behaviour_episode_..."
+   ],
+   "mutations": [
+    {
+     "change": "record_episode(VenueBehaviour) deleted (quarantine entry)",
+     "failed": "venue_failure.rs:2168: left: 0, right: 1",
+     "restored": true
+    },
+    {
+     "change": "record_episode(Microstructure) deleted (crossed book)",
+     "failed": "venue_failure.rs:2132: left: 0, right: 1",
+     "restored": true
+    },
+    {
+     "change": "record_episode(Anomaly) deleted, non-positive report arm",
+     "failed": "regional_episodes.rs:368: left: [Failure], right: [Anomaly, Failure]",
+     "restored": true
+    },
+    {
+     "change": "record_episode(Anomaly) deleted, unknown-order arm",
+     "failed": "regional_episodes.rs:333: left: [Failure], right: [Anomaly, Failure]",
+     "restored": true
+    },
+    {
+     "change": "record_episode(Anomaly) deleted, wrong-venue arm",
+     "failed": "regional_episodes.rs:404: left: [Failure], right: [Anomaly, Failure]",
+     "restored": true
+    },
+    {
+     "change": "record_episode(LatencySpike) deleted",
+     "failed": "regional_episodes.rs:257: left: [], right: [LatencySpike]",
+     "restored": true
+    },
+    {
+     "change": "record_episode(FillSlippage) deleted",
+     "failed": "regional_episodes.rs:287 and :310: left: [], right: [FillSlippage]",
+     "restored": true
+    },
+    {
+     "change": "record_episode(Failure) deleted in break_on",
+     "failed": "regional_episodes.rs:436: left: [], right: [Failure] (and four more tests)",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -p qip-edge --test regional_episodes --test venue_failure",
+     "result": "test result: ok. 9 passed; 0 failed; 0 ignored / test result: ok. 30 passed; 0 failed; 0 ignored"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "(1) 'validated': RegionalEpisode::new takes any strings and nothing validates an episode at the cell, on the wire or in CentralPlane::store_episodes, which also does not check that an episode names the reporting cell. (2) 'carries lineage': the record has a cell, a region and two instants and no lineage field; qip-contracts regional_episode.rs says the episodes are not journaled. A journal-position lineage (the cell journal's sequence and digest when recorded) is the natural shape and needs a defaulted wire field across qip-contracts, qip-mesh and the centre. (3) 'ReflexDelta': no such type exists, on purpose (the contract's module doc: nothing in the cell decides from an episode, and a type nobody constructs would read as a control). (4) 'lessons propagate globally': the centre holds the episodes and, by ADR 0207, nothing decides or learns from the store. (5) Drift, queue behaviour and fee or latency-profile changes are named kinds nothing records, by ADR 0612. The classification's size S covered only the mutations.",
+   "waits_on": "A build pass for (1) and (2), which cross qip-contracts, qip-mesh and qip-kernel and so belong to one lane with those crates; an owner or ADR decision for (3) and (4), since a ReflexDelta the cell acts on and a centre that learns from cell-classified episodes are both new controls (ADR 0207 'What would make this wrong' says a deciding reader needs a signed, sequenced carriage)."
+  },
+  {
+   "id": "R12-MODEL-9009",
+   "claim": "STILL-PARTIAL",
+   "reason": "The code clauses are now mutation-verified, and one mutation survived and was closed: the tree student's depth bound was not held by any test. The row is not claimed DEPLOY-READY because its last clause needs inputs the deployment's committed configuration does not carry, so a post-deploy check could not run there.",
+   "code": [
+    "backend/crates/edge/qip-edge/src/cell.rs: Cell::check_models_promoted, called from Cell::deploy (no change)",
+    "backend/crates/services/qip-training/src/distill.rs: grow, fit_tree_student (no change)"
+   ],
+   "caller": "qip-edge-node main.rs -> StrategyInstaller -> Cell::deploy -> check_models_promoted against the policy frame's trained_models slot; distil is reached from the deep brain's training path",
+   "tests": [
+    "qip-training::training::a_tree_students_depth_bounds_its_cost_on_data_that_would_grow_past_it (new)",
+    "qip-training::training::a_distilled_tree_is_bounded_and_evaluable_everywhere",
+    "qip-edge::model_manifest::a_plan_is_admitted_only_when_the_manifest_names_its_model_at_its_own_digest"
+   ],
+   "mutations": [
+    {
+     "change": "depth test removed from distill.rs grow, against the existing a_distilled_tree_is_bounded_and_evaluable_everywhere",
+     "failed": "SURVIVED: test result: ok. 1 passed. The existing test does not hold the depth bound; the new test below does.",
+     "restored": true
+    },
+    {
+     "change": "depth test removed from distill.rs grow, against the new test",
+     "failed": "a_tree_students_depth_bounds_its_cost_... at training.rs:1239: a depth-three tree costs at most fifteen nodes: cost 249",
+     "restored": true
+    },
+    {
+     "change": "grow never splits",
+     "failed": "a_distilled_tree_is_bounded_and_evaluable_everywhere at training.rs:1195: assertion failed: distillation.fidelity().agreement_r2 > 0.5",
+     "restored": true
+    },
+    {
+     "change": "check_models_promoted matches the model's name only",
+     "failed": "model_manifest.rs:174: a model at an unpromoted digest deployed",
+     "restored": true
+    },
+    {
+     "change": "check_models_promoted matches the digest only",
+     "failed": "model_manifest.rs:196: a digest promoted under another name admitted the model",
+     "restored": true
+    },
+    {
+     "change": "check_models_promoted call deleted from Cell::deploy",
+     "failed": "model_manifest.rs:174 and :143",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -p qip-training --test training",
+     "result": "test result: ok. 63 passed; 0 failed; 0 ignored"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-edge --test model_manifest",
+     "result": "test result: ok. 4 passed; 0 failed; 0 ignored"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "The clause 'its digest appears in a signed manifest the cell verifies' on a deployed cell. Three inputs are absent on committed configuration: the model-pack signing keys (artefact_signing in dev tfvars, protected, applied with the deploy per the 2026-10-31 ruling); a pack published by model-pack-publish with a second approver; and a strategy plan carrying an inline model on the node, since the committed template writes QIP_STRATEGY_PLAN empty and a cell with no plan never reaches check_models_promoted. Not mutated here: model_release.rs and the compile-time cost refusal, which carry their own recorded mutations.",
+   "waits_on": "The owner: the signing tranche and the publish dispatch, and a strategy plan with a model for the node. Once all three exist the check is: the node's health body reports strategies >= 1 for a plan whose model the published pack names, and a plan carrying the same model with one coefficient altered is refused at Cell::deploy with 'does not name it'."
+  },
+  {
+   "id": "R12-QUANT-4058",
+   "claim": "STILL-PARTIAL",
+   "reason": "The A2 measurement decision 12 ordered is taken and committed, held by an acceptance test: the arbitrage graph on committed configuration has 0 tradable edges, outside the (22, 24] window. Under ADR 0150 A2 and ADR 0190 no cycle family is written, so the requirement itself stays unbuilt (register status MISSING); the lane's task for the row, the note, is done.",
+   "code": [
+    "docs/blueprint/lanes/wave1204-A07-a2-benefit-note-arbitrage-cycles.md",
+    "backend/crates/tests/qip-acceptance/tests/quant_4058_arbitrage_benefit_window.rs"
+   ],
+   "caller": "Not applicable: no production code is added. The measured path is qip-api main.rs load_arbitrage_policy -> CentralPlane::cycle_whitelist_for -> qip-edge-node arbitrage.rs graph_from_whitelist_in.",
+   "tests": [
+    "qip-acceptance::quant_4058_arbitrage_benefit_window::the_arbitrage_graph_on_committed_configuration_has_no_edge_so_it_is_below_the_benefit_window"
+   ],
+   "mutations": [
+    {
+     "change": "QIP_ARBITRAGE_POLICY_PATH added to infrastructure/gitops/envs/dev/fastbrain.yaml",
+     "failed": "line 111: a committed deployment file names QIP_ARBITRAGE_POLICY_PATH, so the centre holds an arbitrage policy and the graph is no longer empty",
+     "restored": true
+    },
+    {
+     "change": "the empty-whitelist refusal removed from graph_from_whitelist_in",
+     "failed": "line 135: a graph was built from a whitelist with no conversion",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --test quant_4058_arbitrage_benefit_window",
+     "result": "test result: ok. 1 passed; 0 failed; 0 ignored"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "The requirement's check (a selected cycle with negative executable edge or infeasible saga is refused by a quantum family's classical check) is not built and may not be under A2. The test scans infrastructure/ for the policy variable as a whole word; a policy mounted by a route that never names the variable in that tree (for example a value set by hand on a running service) is outside what a committed-configuration measurement can see.",
+   "waits_on": "ADR 0190's three exits: a committed measurement inside the window (an operator policy of exactly twelve markets, which A3 refuses if chosen to land there), a wider qubit ceiling (billed, the owner's), or the owner rewording the requirement."
+  },
+  {
+   "id": "R12-OBS-9159",
+   "claim": "STILL-PARTIAL",
+   "reason": "A node test now states what a node started from the committed template measures: three of the six reflex objectives (decision-latency p99 and p99.9, stale-book-age-max) and not the other three, which read zero observations because no order is placed and the venue publishes no message. Three objectives with no input on committed configuration cannot be claimed, and no market source was wired because that needs choices the brief does not carry.",
+   "code": [
+    "backend/crates/apps/qip-edge-node/tests/reflex_objectives_deployed.rs (new; no production change)"
+   ],
+   "caller": "qip-edge-node main.rs -> scheduler (PassMeter::measure around pass::run_pass) -> Cell::work; objectives evaluated at each /metrics scrape by qip_edge_node::telemetry::respond on the same registry",
+   "tests": [
+    "qip-edge-node::reflex_objectives_deployed::a_node_started_from_the_template_measures_three_reflex_objectives_and_leaves_three_unmeasured"
+   ],
+   "mutations": [
+    {
+     "change": "decision-latency recording disabled in PassMeter::measure",
+     "failed": "line 164: decision-latency-p99 read 0 observation(s) after 5 metered passes",
+     "restored": true
+    },
+    {
+     "change": "book_age call removed from Cell::work",
+     "failed": "line 164: stale-book-age-max read 0 observation(s) after 5 metered passes",
+     "restored": true
+    },
+    {
+     "change": "a feed_messages record added on every pass",
+     "failed": "line 175: dropped-feed-messages-zero read 5 observation(s) on a node with no market and no strategy",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -p qip-edge-node --test reflex_objectives_deployed",
+     "result": "test result: ok. 1 passed; 0 failed; 0 ignored"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "(1) venue-round-trip-time-p99 and risk-gate-latency-p99 need an order: a strategy plan, a pricing choice, a centre link delivering a capital grant and the region allocation, all owner values. (2) dropped-feed-messages-zero needs a market source for the simulated venue wired into main.rs; the classification suggests a committed, licensed tape, and which tape is a data-licensing choice no record makes. (3) stale-book-age-max is measured but reads zero age on every pass, because the simulated feed stamps the heartbeat at the pass instant: measured, not informative. (4) The test assembles through cell_configuration and assemble, not main.rs's own gateway and scheduler construction, so a change inside main.rs's run that stopped metering would be caught by pass.rs's scheduler tests, not this one. (5) Ingestion is unproven and workload_metrics_exist stays false.",
+   "waits_on": "The owner: a strategy plan and pricing for the node, the centre link, and a licensed market source for the simulated venue (ADR 0157 licence record if it is not the platform's own simulated depth). Then a build pass wires the source, and this test's lists move in that change."
+  },
+  {
+   "id": "R12-RES-7099",
+   "claim": "STILL-PARTIAL",
+   "reason": "No code change. The classification is right that the register gap is stale (the node arms the custody watch and run_pass feeds it), and reading the code confirms the defect decision 23 names: pass.rs builds the venue's custody statement unconditionally at the pass instant, so on a running node custody reads Fresh on every pass that sizes and the narrowing can never fire. Closing it is one design across the gateway, main.rs, the replay marker and the template, larger than the row's size and with one choice that is not this lane's.",
+   "code": [
+    "backend/crates/apps/qip-edge-node/src/pass.rs: run_pass (the CustodyStatement built at `now` under cell.keeps_custody_watch()), arm_custody_watch",
+    "backend/crates/edge/qip-edge/src/cell.rs: Cell::observe_custody_statement; backend/crates/edge/qip-edge/src/custody.rs: CustodyWatch"
+   ],
+   "caller": "qip-edge-node main.rs cell_configuration -> qip_edge_node::cell_configuration -> pass::arm_custody_watch; scheduler -> pass::run_pass -> Cell::observe_custody_statement",
+   "tests": [
+    "qip-edge-node::custody_watch (existing, unchanged; it ages the reading only by running no pass, which a running node never does)"
+   ],
+   "mutations": [],
+   "commands": [
+    {
+     "run": "none for this row",
+     "result": "not run: no change was made to the row's code or tests"
+    }
+   ],
+   "decisions_proposed": [
+    "Recommended design, restrictive and adding only a narrowing: the simulated gateway owns the statement (SimulatedGateway::custody_statement(now) -> Option), silent while a custody-silence flag is engaged; main.rs polls a flag file beside the halt flag (the same directory and polling thread as QIP_HALT_FLAG_PATH) and sets it; run_pass hands the cell only a statement the venue made; the pass marker records whether one was made so a replay sizes the same; the game day is 'write the flag file, watch qip_edge_capability_freshness{capability=\"custody\"} go stale past two pass intervals and unavailable past four, and qip_edge_sizing_multiplier fall by 0.75 then 0.5'. Derives from ADR 0242 and decision 23."
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "All five of the classification's items: (1) a statement source that can stop, (2) a node test that runs passes with statements stopped and asserts sizing at 0.75 and 0.5, with the two mutations named, (3) the custody reading in the replay pass marker, (4) the decide_fabric custody veto, (5) an executable game day. Items 1, 2, 3 and 5 are one change and must land together: a statement that depends on an operator flag without item 3 makes a replayed pass size differently from the recorded one.",
+   "waits_on": "A build pass of size M for items 1, 2, 3 and 5, which adds one line to startup.sh.tftpl and a flag path variable. Item 4 is a decision: either build the decide_fabric custody veto the recorded decision names, or record that ADR 0242's 'no TransferGate input' supersedes it. I recommend the second, because ADR 0242 is the later, owner-ruled record (2026-10-31, ADR_THEN_IMPLEMENT) and a veto would be a second control on the same reading; it relaxes nothing that exists today, since no veto is built."
+  }
+ ]
+}
