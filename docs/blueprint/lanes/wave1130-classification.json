@@ -3,11 +3,11 @@
  "date": "2026-11-30",
  "open_rows": 918,
  "counts": {
-  "BUILD": 333,
+  "BUILD": 327,
   "DEPLOY-READY": 2,
   "EXTERNAL": 128,
   "NOT-CLOSABLE": 123,
-  "OWNER": 332
+  "OWNER": 338
  },
  "deploy_ready_claims_refuted": 20,
  "method": "One classifier per batch of twenty rows read the register row, its assessment and the tree. Every DEPLOY-READY claim went to an independent skeptic who tried to show a clause needed code or a decision rather than the deployment; a refuted claim took the skeptic's class. Three rows the batches missed were classified by the orchestrator from the register and wave1129-decisions.json.",
@@ -3310,10 +3310,12 @@
   },
   {
    "id": "R12-GCP-8119",
-   "class": "BUILD",
-   "reason": "The no-mesh scan (no_service_mesh.rs) and the gateway breaker (breaker.ts, gateway-breaker.spec.ts) are built, with mutations recorded. The mTLS clause is met by the IAM-invocation substitute (ADR 0112 Amendment 1, D3). The SSE route frontend/portal/src/app/api/stream/[channel]/route.ts still has no circuit breaker. The browser Playwright specs have not run in this environment.",
+   "class": "OWNER",
+   "reason": "The SSE stream route now shares the gateway's per-upstream circuit breaker and times the wait for response headers; an open circuit refuses 503 without touching the network. The mTLS and no-mesh clauses were already met per the register. Readers REFUTED the COMPLETE claim (callers and tests lenses). Fix pass added tests for the header timeout (504 timeout), a stream that outlives the timeout, and the retry-after bound; mutations timer-noop, both clearTimeout removed and retry-after-in-ms now fail (Expected 504 Received 200; 3 passed/1 failed; Expected <= 4 Received 3987). Playwright breaker project: 19 passed. Remaining, not code in this lane: register row still says no breaker (orchestrator regrades); mTLS rests on ADR 0112 Amendment 1 substitute; non-portal HTTP clients (huggingface, bigquery, market-ingestion transport) have no breaker; portal manifest exists for dev only; QIP_API_BREAKER_* unset in portal.yaml so defaults apply.",
    "work": "Add the per-upstream breaker (src/lib/server/breaker.ts) to the SSE stream route, with a Playwright test that is mutation-verified. Then run the browser Playwright specs and quote their output.",
-   "size": "S"
+   "size": "S",
+   "waits_on": "orchestrator regrade, an owner ruling on whether outbound non-portal clients and the mTLS substitute are in scope of the clause",
+   "reclassified": "2026-12-06, wave 1204 lane B10 (9fe8091)"
   },
   {
    "id": "R12-GCP-9015",
@@ -4816,8 +4818,8 @@
   {
    "id": "R12-REASON-3054",
    "class": "BUILD",
-   "reason": "Every clause is met by code on the kernel cycle. The Ontology closes typed entities and relationships: is-a, domain/range, inverse and transitive. Hypothesis and financial lifecycles exist, and ADR 0688's outlived_by_knowledge hard-stop veto is kept, as decision 13 says. The physical-lifecycle stage classes and transitions were built in b5b6830: proven on a fixture, and declared absent on the default cycle by PHYSICAL_STAGE_ABSENT. The versioned in-code vocabulary counts as the ontology (decision 13). The verification is unit-level and needs no deployment. The row records a deployment step only because its REASON stage reaches users through the shipped fast brain.",
-   "work": "No deployment is needed. (a) Rewrite the R12-REASON-3054 'current', 'gap' and 'notes' in docs/blueprint/assessment/R12-M3.json and the matching row of docs/blueprint/traceability-matrix.md to match the code. That covers the ADR 0688 veto in SymbolicDerivation::veto (the only entailment that stops a hypothesis, with every other one advisory per decision 13), b5b6830's physical_lifecycle and KNOWLEDGE_GRAPH_VERSION 2, and the in-code vocabulary counted as the ontology. (b) Either make decision 13's 'declared absent' declaration reach the record, or say on the row that it lives only in source. The first option means carrying PHYSICAL_STAGE_ABSENT, or a physical_stage_absent reading, on the journaled KnowledgeDerivation, checked by verify. It also needs a test asserting it on the journaled_derivation() cycle in symbolic_federation.rs, and a mutation that drops it and fails that test. (c) Record each fw-j-01 ontology mutation with its failing line, or re-run them. (d) Send the row to two independent readers for COMPLETE. It needs no deploy step or post-deploy check.",
+   "reason": "Every clause was already met on the kernel cycle; the one open item the classification named, decision 13's 'physical stage declared absent', now reaches the journaled KnowledgeDerivation and is checked by verify, and the fw-j-01 ontology mutations were re-run with their failing lines. Readers REFUTED the first COMPLETE claim. Fix pass: verify now also refuses a record holding no physical stage whose declaration was stripped (None), and the test forges an InstanceOf stage and a stripped declaration (mutations InstanceOf arm -> false, (None,_) -> false each fail at symbolic_federation.rs:887); qip-kernel 1465 passed, 0 failed. The refuting lenses were NOT re-run after the fix, so the claim is withdrawn. Open: the financial-lifecycle arm's input (contract_expiries) is empty on the committed universe (common_stock only), a decision 23 question; the row text on why entailments stay advisory is the orchestrator's register edit; journals written before the field no longer replay.",
+   "work": "The register row (assessment/R12-M3.json, traceability-matrix.md) still describes the entailments as advisory and the graph as v1; the orchestrator regrades it. Not edited here.",
    "code": "backend/crates/services/qip-reasoning-engine/src/ontology.rs::Ontology::infer; backend/crates/runtime/qip-kernel/src/symbolic_stage.rs::{platform_knowledge_graph, knowledge_facts, physical_lifecycle, physical_lifecycle_facts, PHYSICAL_STAGE_ABSENT, outlived_by_knowledge (in SymbolicDerivation veto), verify}",
    "caller": "qip-fastbrain node.rs platform.run_cycle -> qip-kernel platform.rs stage_reason -> reason_symbolically -> symbolic_stage::derive_under (platform.rs:20745) -> knowledge_facts / close_knowledge (platform_knowledge_graph)",
    "tests": "qip-kernel symbolic_stage.rs tests::a_physical_unit_moves_from_contracted_to_delivered_and_never_back_out_of_delivered, tests::the_default_cycle_asserts_no_physical_stage_because_no_delivery_state_source_is_held, tests::a_dated_contract_that_expires_before_the_deadline_is_entailed_to_be_outlived_by_the_claim; qip-reasoning-engine tests/reasoners.rs instance_typing_is_closed_under_is_a_exactly_as_reachability_in_the_hierarchy_says, a_transitive_relation_closes_to_reachability_and_its_inverse_mirrors_every_pair, a_relation_is_typed_against_the_closed_hierarchy_and_an_untyped_end_is_named_not_retyped; qip-kernel tests/symbolic_federation.rs a_journaled_derivation_carries_its_subject_as_a_closed_knowledge_graph_and_replay_refuses_an_edited_closure",
@@ -4825,7 +4827,9 @@
    "deploy_step": "Recommended first tranche, base-services component: qip-fastbrain (and qip-deepbrain) on Cloud Run, deploy.yml dev then infra.yml apps dev. Needs no protected change.",
    "post_deploy_check": "Confirm qip-fastbrain reaches Ready. Then confirm that its /metrics shows REASON stage runs and formed hypotheses increasing. Each formed hypothesis's journaled SymbolicDerivation should carry a knowledge closure at KNOWLEDGE_GRAPH_VERSION 2. Check this with `qip replay --journal <exported cycle journal>`: the symbolic section must exit 0.",
    "verified": "REFUTED",
-   "verify_reason": "The row waits on no deployment, so it is not DEPLOY-READY. Decision 29 defines DEPLOY-READY as a developed row that needs only a deployment, and it classes a row by the first thing it waits on. The classifier itself says no clause needs a deployment: the check is unit-level, and the deploy step is recorded only because REASON reaches users through the fast brain. In this register COMPLETE does not need a deployment: 489 COMPLETE rows carry deployable=false and e2e=false. The in-process cycle already proves the deployed path. symbolic_federation.rs a_journaled_derivation_carries_its_subject_as_a_closed_knowledge_graph_and_replay_refuses_an_edited_closure drives Platform's cycle and reads the journaled closure, and platform.rs:20745 derive_under is the same code qip-fastbrain node.rs:186 run_cycle reaches. The proposed post-deploy check (replay exits 0, closure at KNOWLEDGE_GRAPH_VERSION 2) adds nothing those tests do not show. It also cannot exercise either lifecycle clause: data/datasets/universe.json holds only common_stock, so contract_expiries (platform.rs:6747) is empty and no commodity subject exists. The deployment would switch nothing on for this row. What the row really waits on is repo work. (1) The register row is stale and contradicts the code. assessment/R12-M3.json and traceability-matrix.md:882 still say 'no rule, veto or sizing input reads outlived_by_claim', but SymbolicDerivation::veto reads outlived_by_knowledge (symbolic_stage.rs:588, ADR 0688, accepted in owner-decisions-2026-11-16). They still say the physical lifecycle is 'a typing only' and the graph is v1, but b5b6830 built the stages and moves and set v2. (2) Decision 13 says the physical stage is 'declared absent on the default cycle'. That declaration exists only as PHYSICAL_STAGE_ABSENT, a pub const that no code reads, that is never journaled on KnowledgeDerivation or SymbolicDerivation, and that no test references. Rustdoc links are not gated in the Makefile, Cargo.toml or ci.yml, so deleting it fails nothing, and a reader replaying the journal cannot see the declared absence. physical_lifecycle() and physical_lifecycle_facts() have no non-test caller. That is acceptable for the fixture check under decision 13, but it confirms the deployment adds nothing for this clause. Mutation evidence and the named tests otherwise hold up. All seven tests exist. b5b6830 and wave1129-batch1-evidence.md quote two fired mutations. The register notes list fw-j-01's nine mutations by name only, without failing lines."
+   "verify_reason": "The row waits on no deployment, so it is not DEPLOY-READY. Decision 29 defines DEPLOY-READY as a developed row that needs only a deployment, and it classes a row by the first thing it waits on. The classifier itself says no clause needs a deployment: the check is unit-level, and the deploy step is recorded only because REASON reaches users through the fast brain. In this register COMPLETE does not need a deployment: 489 COMPLETE rows carry deployable=false and e2e=false. The in-process cycle already proves the deployed path. symbolic_federation.rs a_journaled_derivation_carries_its_subject_as_a_closed_knowledge_graph_and_replay_refuses_an_edited_closure drives Platform's cycle and reads the journaled closure, and platform.rs:20745 derive_under is the same code qip-fastbrain node.rs:186 run_cycle reaches. The proposed post-deploy check (replay exits 0, closure at KNOWLEDGE_GRAPH_VERSION 2) adds nothing those tests do not show. It also cannot exercise either lifecycle clause: data/datasets/universe.json holds only common_stock, so contract_expiries (platform.rs:6747) is empty and no commodity subject exists. The deployment would switch nothing on for this row. What the row really waits on is repo work. (1) The register row is stale and contradicts the code. assessment/R12-M3.json and traceability-matrix.md:882 still say 'no rule, veto or sizing input reads outlived_by_claim', but SymbolicDerivation::veto reads outlived_by_knowledge (symbolic_stage.rs:588, ADR 0688, accepted in owner-decisions-2026-11-16). They still say the physical lifecycle is 'a typing only' and the graph is v1, but b5b6830 built the stages and moves and set v2. (2) Decision 13 says the physical stage is 'declared absent on the default cycle'. That declaration exists only as PHYSICAL_STAGE_ABSENT, a pub const that no code reads, that is never journaled on KnowledgeDerivation or SymbolicDerivation, and that no test references. Rustdoc links are not gated in the Makefile, Cargo.toml or ci.yml, so deleting it fails nothing, and a reader replaying the journal cannot see the declared absence. physical_lifecycle() and physical_lifecycle_facts() have no non-test caller. That is acceptable for the fixture check under decision 13, but it confirms the deployment adds nothing for this clause. Mutation evidence and the named tests otherwise hold up. All seven tests exist. b5b6830 and wave1129-batch1-evidence.md quote two fired mutations. The register notes list fw-j-01's nine mutations by name only, without failing lines.",
+   "waits_on": "reader re-run on the fix; owner/orchestrator ruling that decision 13's fixture proof meets the financial-lifecycle clause",
+   "reclassified": "2026-12-06, wave 1204 lane B10 (9fe8091)"
   },
   {
    "id": "R12-REASON-3055",
@@ -5653,10 +5657,12 @@
   },
   {
    "id": "R12-SEC-9068",
-   "class": "BUILD",
-   "reason": "Decision 17 (owner-decisions-2026-11-29.md:644) says write the ruled patch. docs/blueprint/lanes has no l6-sec-9068 patch. scripts/agent-policy.json dispatch_refused_for_agents still omits model-pack-publish.yml, which grants id-token: write at :94 and has no agent-guard step. The register says the three agent_sandbox_credentials.rs tests are not mutation-verified.",
-   "work": "Write docs/blueprint/lanes/l6-sec-9068-credential-workflows-protected.patch. It adds model-pack-publish.yml to dispatch_refused_for_agents, adds a guard step before auth, and adds an agent-guard test that every id-token: write workflow is listed. Mutation-verify that test and the three agent_sandbox_credentials.rs tests.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "The ruled patch is written and git apply --check passes, but every file it changes is a protected path, so model-pack-publish.yml stays outside dispatch_refused_for_agents until a person applies it.",
+   "work": "A person applies the patch and runs node --test scripts/agent-guard.test.mjs. The register also says the row waits on R12-SEC-10201's federation change and a hosted refusal.",
+   "size": "S",
+   "waits_on": "owner applying the protected patch (decision 17)",
+   "reclassified": "2026-12-06, wave 1204 lane B10 (9fe8091)"
   },
   {
    "id": "R12-SEC-9077",
@@ -5682,10 +5688,12 @@
   },
   {
    "id": "R12-SEC-9122",
-   "class": "BUILD",
-   "reason": "Decision 17 (owner-decisions-2026-11-29.md:650) and R12-SEC-10002's ruling settle group-only access. No l6-sec-10002 patch exists in docs/blueprint/lanes. iap-run and gitops-gateway validations still admit user: (variables.tf:110, :75). OpenObserve access_principals still admits user: and domain: (modules/openobserve/variables.tf:103).",
-   "work": "Write docs/blueprint/lanes/l6-sec-10002-group-only-protected.patch for variables.tf gitops_iap_members and infra.yml's grant member_pattern. Land the unprotected module and OpenObserve ^group: edits with an acceptance test refusing user: in any IAP list, mutation-verified by admitting user: again.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "iap-run, gitops-gateway and OpenObserve access lists are group-only and pinned by tests. The root gitops_iap_members list and infra.yml's grant pattern are protected paths; their group-only form is a patch, so user: is still admitted at the root until it is applied.",
+   "work": "A person applies the SEC-9122 patch (root variables.tf gitops_iap_members, infra.yml grant pattern and messages). The root and infra.yml pins in identity_separation.rs and infrastructure.rs accept either form until then and need no change after.",
+   "size": "S",
+   "waits_on": "owner applying the protected patch (decision 17 / 36)",
+   "reclassified": "2026-12-06, wave 1204 lane B10 (9fe8091)"
   },
   {
    "id": "R12-SEC-9123",
@@ -5695,10 +5703,12 @@
   },
   {
    "id": "R12-SEC-9127",
-   "class": "BUILD",
-   "reason": "Decision 17 (owner-decisions-2026-11-29.md:640) says write l6-sec-10053-kms-split-protected.patch so the attestation root is HSM. That patch is not in this tree's docs/blueprint/lanes; it exists only in commit 0df4ef1 on origin/wave1129-deploy-readiness. dev tfvars:301 already sets artefact_signing. every_key_rotates_and_the_ones_that_hold_data_cannot_be_destroyed (infrastructure.rs:4832) has its mutation recorded in the register notes.",
-   "work": "Land l6-sec-10053-kms-split-protected.patch from commit 0df4ef1 in this tree, with its kms-protection.tftest.hcl refusal and admission runs. Then regrade against the KMS signing component.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "The ruled kms-split patch (signing keys HSM-only, CMEK SOFTWARE only in dev and test) is landed from 0df4ef1 byte for byte and proven in a full scratch worktree, but it edits protected paths (variables.tf, tfvars, workflows), so a person must apply it, and the owner must then plan and apply artefact_signing.",
+   "work": "Apply the patch; owner plan and apply; commit the rendered artefact trust bundle; regrade against the KMS signing component.",
+   "size": "S",
+   "waits_on": "owner applying the protected patch and the artefact-signing apply (decisions 17, 39)",
+   "reclassified": "2026-12-06, wave 1204 lane B10 (9fe8091)"
   },
   {
    "id": "R12-SEC-9128",
@@ -6051,10 +6061,12 @@
   },
   {
    "id": "R12-TICK-2069",
-   "class": "BUILD",
-   "reason": "Decision 11 (owner-decisions-2026-11-29.md:80) orders code now: only benchmark_fill_model exists (qip-training/src/microstructure.rs:669); there is no per-cell benchmark for the volatility model train_volatility_model produces. Verifier in wave1129-decisions.json confirms it is code, not EXTERNAL.",
-   "work": "Add a per venue x asset x regime x horizon BenchmarkReport for the volatility model in qip-training microstructure.rs, with a unit test and an aggregation mutation recorded.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "The volatility model is now benchmarked one row per venue x asset x regime x horizon beside the training-mean baseline, and TickRound carries it. The tick desk that calls it is off in every committed configuration (QIP_DEEPBRAIN_TICK_EVERY is set nowhere in infrastructure/ or .github/), so no deployed binary produces the report.",
+   "work": "Nothing in code. The desk must run in a deployment for the report to exist.",
+   "size": "S",
+   "waits_on": "owner enabling the tick desk (QIP_DEEPBRAIN_TICK_EVERY and a licensed entitlement grant)",
+   "reclassified": "2026-12-06, wave 1204 lane B10 (9fe8091)"
   },
   {
    "id": "R12-TICK-2070",
@@ -6113,10 +6125,12 @@
   },
   {
    "id": "R12-TICK-2083",
-   "class": "BUILD",
-   "reason": "Decision 14 (owner-decisions-2026-11-29.md:349): the 'computed and dropped' gap is stale; node.rs:727 calls set_outside_priors and hand_posteriors calls set_priors. The verifier notes set_outside_priors has no test.",
-   "work": "Add a test that a recorded reaction's belief update reaches both set_outside_priors and set_priors, with deletion of each hand-off as a recorded mutation. The desk then waits on licensed data.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "The belief hand-offs are proven: after a cycle the platform holds the desk's outside priors and the engine its posteriors, each hand-off a separate mutation-verified call. The tick desk is off in every committed configuration and refuses to start without an entitlement grant, so nothing here runs in a deployed binary; the classification says the desk then waits on licensed data.",
+   "work": "None in code.",
+   "size": "S",
+   "waits_on": "owner enabling the tick desk (QIP_DEEPBRAIN_TICK_EVERY and an entitlement grant) and licensed tick data",
+   "reclassified": "2026-12-06, wave 1204 lane B10 (9fe8091)"
   },
   {
    "id": "R12-TICK-2084",

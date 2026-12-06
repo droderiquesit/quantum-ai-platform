@@ -1661,7 +1661,7 @@
       "the_agent_sandbox_workflow_names_no_secret_oidc_token_or_environment",
       "every_checkout_in_the_agent_sandbox_drops_the_repository_token"
     ],
-    "gap": "2026-11-14 (after the drafted change landed; what its author said remains): Rust-side second gate on the sandbox workflow now exists (no secrets, id-token, environment, extra permissions; checkouts drop the token). Still open: owner decision O18 (agent identity pool, per-run credentials) and the coder agent's own working session, which gets no sandboxed credential from this repo. Tests not mutation-verified or run.",
+    "gap": "2026-12-06 (wave 1204, lane B10, 9fe8091). Remaining: A person applies the patch and runs node --test scripts/agent-guard.test.mjs. The register also says the row waits on R12-SEC-10201's federation change and a hosted refusal. Waits on: owner applying the protected patch (decision 17) Earlier gap text, which may be stale: 2026-11-14 (after the drafted change landed; what its author said remains): Rust-side second gate on the sandbox workflow now exists (no secrets, id-token, environment, extra permissions; checkouts drop the token). Still open: owner decision O18 (agent identity pool, per-run credentials) and the coder agent's own working session, which gets no sandboxed credential from this repo. Tests not mutation-verified or run.",
     "implemented": true,
     "tested": false,
     "integrated": false,
@@ -1672,7 +1672,7 @@
     "verification": "inspection / cargo test -p qip-acceptance",
     "work_item": "",
     "size": "M",
-    "notes": "Round-2 independent audit, 2026-10-11: A real gate refuses agent dispatch of deploying workflows, but it is marker-based, not credential-based. ADR lane 2026-10-18: gap re-graded against decision O18; gap before it: The coder agent's own working environment (the session that writes code and pushes) gets no sandboxed credential from this repository. Only CI acceptance runs are sandboxed. Agent identity is recognised by markers (author, co-author trailer, branch prefix, actor glob; scripts/agent-policy.json:4-11), and the policy admits that an agent pushing as its user without markers is invisible to every check. No per-run credential is issued. Owner ruling 2026-10-31, second pass (WRITE_PATCH): O18 is decided once, under R12-SEC-10201's record: no agent identity pool and no per-run cloud credential. Handed to lane L6 (docs/blueprint/lanes/wave1031-handoff-2-2026-10-31.json); status stays PARTIAL until the lane closes it. Protected patch docs/blueprint/lanes/l6-sec-9068-credential-workflows-protected.patch: the lane writes it (not present on 2026-10-31) and the orchestrator applies it as far as the session permission layer allows. Verbatim ruling, closure and skeptic: docs/blueprint/lanes/wave1031-owner-rulings-2-2026-10-31.json (owner-decisions-2026-10-31.md decision 14). 2026-11-14: a change for this row was drafted without compiling and kept because a batched local build (clippy -D warnings, the crate tests) passed with it. Its new tests have NOT been mutation-verified, so they are evidence the code runs, not yet proof they can fail; status unchanged."
+    "notes": "Round-2 independent audit, 2026-10-11: A real gate refuses agent dispatch of deploying workflows, but it is marker-based, not credential-based. ADR lane 2026-10-18: gap re-graded against decision O18; gap before it: The coder agent's own working environment (the session that writes code and pushes) gets no sandboxed credential from this repository. Only CI acceptance runs are sandboxed. Agent identity is recognised by markers (author, co-author trailer, branch prefix, actor glob; scripts/agent-policy.json:4-11), and the policy admits that an agent pushing as its user without markers is invisible to every check. No per-run credential is issued. Owner ruling 2026-10-31, second pass (WRITE_PATCH): O18 is decided once, under R12-SEC-10201's record: no agent identity pool and no per-run cloud credential. Handed to lane L6 (docs/blueprint/lanes/wave1031-handoff-2-2026-10-31.json); status stays PARTIAL until the lane closes it. Protected patch docs/blueprint/lanes/l6-sec-9068-credential-workflows-protected.patch: the lane writes it (not present on 2026-10-31) and the orchestrator applies it as far as the session permission layer allows. Verbatim ruling, closure and skeptic: docs/blueprint/lanes/wave1031-owner-rulings-2-2026-10-31.json (owner-decisions-2026-10-31.md decision 14). 2026-11-14: a change for this row was drafted without compiling and kept because a batched local build (clippy -D warnings, the crate tests) passed with it. Its new tests have NOT been mutation-verified, so they are evidence the code runs, not yet proof they can fail; status unchanged. 2026-12-06 (wave 1204, lane B10, 9fe8091): The ruled patch is written and git apply --check passes, but every file it changes is a protected path, so model-pack-publish.yml stays outside dispatch_refused_for_agents until a person applies it."
   },
   {
     "id": "R12-CICD-9069",
@@ -2897,7 +2897,7 @@
       "infrastructure/terraform/modules/cloudrun/main.tf:204",
       "backend/crates/tests/qip-acceptance/tests/infrastructure.rs:2354 no_workload_runs_as_the_projects_default_compute_identity"
     ],
-    "gap": "Human access lists admit user: as well as group: (variables.tf:1645, modules/iap-run, modules/gitops-gateway, PAM requesters at variables.tf:1838). Group-only access needs an owner decision because no-org mode has no Cloud Identity groups, and variables.tf is a protected path; see R12-SEC-10002's notes for the patch.",
+    "gap": "2026-12-06 (wave 1204, lane B10, 9fe8091). Remaining: A person applies the SEC-9122 patch (root variables.tf gitops_iap_members, infra.yml grant pattern and messages). The root and infra.yml pins in identity_separation.rs and infrastructure.rs accept either form until then and need no change after. Waits on: owner applying the protected patch (decision 17 / 36) Earlier gap text, which may be stale: Human access lists admit user: as well as group: (variables.tf:1645, modules/iap-run, modules/gitops-gateway, PAM requesters at variables.tf:1838). Group-only access needs an owner decision because no-org mode has no Cloud Identity groups, and variables.tf is a protected path; see R12-SEC-10002's notes for the patch.",
     "implemented": true,
     "tested": true,
     "integrated": false,
@@ -2908,7 +2908,7 @@
     "verification": "cargo test -p qip-acceptance --test security_controls --test infrastructure",
     "work_item": "",
     "size": "S",
-    "notes": "2026-10-18 (lane L13): same seam as R12-SEC-10002; not changed, for the reason recorded there."
+    "notes": "2026-10-18 (lane L13): same seam as R12-SEC-10002; not changed, for the reason recorded there. 2026-12-06 (wave 1204, lane B10, 9fe8091): iap-run, gitops-gateway and OpenObserve access lists are group-only and pinned by tests. The root gitops_iap_members list and infra.yml's grant pattern are protected paths; their group-only form is a patch, so user: is still admitted at the root until it is applied."
   },
   {
     "id": "R12-SEC-9123",
@@ -3005,7 +3005,7 @@
       "backend/crates/tests/qip-acceptance/tests/infrastructure.rs:4796 every_key_rotates_and_the_ones_that_hold_data_cannot_be_destroyed",
       "infrastructure/terraform/tests/artefact-signing.tftest.hcl:97"
     ],
-    "gap": "artefact_signing is null in every committed environment (owner switch), so no committed plan holds a package-signing key, and the attestation root is not HSM (kms_protection_level, R12-SEC-10053).",
+    "gap": "2026-12-06 (wave 1204, lane B10, 9fe8091). Remaining: Apply the patch; owner plan and apply; commit the rendered artefact trust bundle; regrade against the KMS signing component. Waits on: owner applying the protected patch and the artefact-signing apply (decisions 17, 39) Earlier gap text, which may be stale: artefact_signing is null in every committed environment (owner switch), so no committed plan holds a package-signing key, and the attestation root is not HSM (kms_protection_level, R12-SEC-10053).",
     "implemented": true,
     "tested": true,
     "integrated": false,
@@ -3016,7 +3016,7 @@
     "verification": "cargo test -p qip-acceptance --test infrastructure every_key_rotates_and_the_ones_that_hold_data_cannot_be_destroyed; cd infrastructure/terraform && terraform test -filter=tests/artefact-signing.tftest.hcl",
     "work_item": "",
     "size": "M",
-    "notes": "2026-10-18 (lane L13): every_key_rotates_and_the_ones_that_hold_data_cannot_be_destroyed now reads google_kms_crypto_key.artefact for ASYMMETRIC_SIGN, the HSM protection level and prevent_destroy. Mutation: prevent_destroy = false on that key failed it ('lacks `prevent_destroy = true`'); restored byte-for-byte. Kept PARTIAL on the gating."
+    "notes": "2026-10-18 (lane L13): every_key_rotates_and_the_ones_that_hold_data_cannot_be_destroyed now reads google_kms_crypto_key.artefact for ASYMMETRIC_SIGN, the HSM protection level and prevent_destroy. Mutation: prevent_destroy = false on that key failed it ('lacks `prevent_destroy = true`'); restored byte-for-byte. Kept PARTIAL on the gating. 2026-12-06 (wave 1204, lane B10, 9fe8091): The ruled kms-split patch (signing keys HSM-only, CMEK SOFTWARE only in dev and test) is landed from 0df4ef1 byte for byte and proven in a full scratch worktree, but it edits protected paths (variables.tf, tfvars, workflows), so a person must apply it, and the owner must then plan and apply artefact_signing."
   },
   {
     "id": "R12-SEC-9128",

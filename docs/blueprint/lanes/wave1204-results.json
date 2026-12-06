@@ -773,6 +773,57 @@
     "rows": 8,
     "complete": 0
    }
+  },
+  {
+   "round": 13,
+   "finished": "2026-12-06",
+   "lanes": [
+    {
+     "lane": "B10",
+     "head": "9fe8091",
+     "model": "sonnet"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-GCP-8119",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-SEC-9068",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-SEC-9122",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-SEC-9127",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-TICK-2069",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-REASON-3054",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-TICK-2083",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [
+    "R12-MODEL-3090",
+    "R12-QUANT-4050",
+    "R12-QUANT-4060",
+    "R12-RISK-4095"
+   ],
+   "counts": {
+    "rows": 7,
+    "complete": 0
+   }
   }
  ]
 }
