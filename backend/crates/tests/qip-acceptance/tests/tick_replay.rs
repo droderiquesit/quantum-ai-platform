@@ -28,6 +28,9 @@ use qip_orderbook::{Sweep, VenueCheckpoint, VenueState};
 use qip_protocols::decoder::Diagnostics;
 use qip_protocols::{Decoder, InstrumentPartitions, ItchDecoder};
 use qip_sequencing::{ReorderPolicy, SequenceEvent, Sequencer, StreamStats};
+use qip_simulation_engine::tick_replay::{
+    ExecutionModel, ExecutionStatus, OrderSide, ReplayOrder, ReplayRun, ReplaySession, ReplayTick,
+};
 use qip_strategy::model::DistilledModel;
 use qip_training::dataset::TrainingDataset;
 use qip_training::distill::{StudentForm, distil};
@@ -713,6 +716,165 @@ fn a_mutated_distillation_stage_changes_the_digest_of_the_replay_it_learned_from
     assert_eq!(
         digest, DISTILLED_DIGEST,
         "the distilled digest moved; see the constant"
+    );
+    Ok(())
+}
+// --- the fabric's replay/simulation engine, over the same recorded session -----
+//
+// R12-TICK-1125. `RECORDED_DIGEST` above covers `qip_orderbook::replay` and
+// `sweep_cost` over in-memory events: the book and a hypothetical sweep. It
+// says nothing about `qip_simulation_engine::tick_replay::ReplaySession`, the
+// engine `qip simulate --set` runs (`qip-cli/src/simulate.rs`, `run`), which
+// adds knowable-time ordering, order arrival after latency, queue position,
+// impact, fees and the unreliable-span ledger. Run-to-run equality of that
+// engine was the only check; two runs that agree on a wrong answer pass it.
+//
+// **In-memory, and said so.** The ticks here are the decoder's and
+// sequencer's output held in memory, stamped knowable at their capture time.
+// They have not been through the lake. Moving this digest to the lake-read
+// session waits on R12-TICK-1121 showing the lake round trip keeps
+// nanoseconds. `ReplayRun::digest` folds `knowable_at` in nanoseconds; the
+// serialised run below carries timestamps to the millisecond.
+
+/// Each released message becomes knowable when the sequencer let it go, which
+/// is the latest capture instant seen so far in release order. Its own capture
+/// time is earlier for a packet that was held behind a gap: stamping it with
+/// that would sort it ahead of the packets released before it, and the engine
+/// would read a message the sequencer had already put right as arriving
+/// behind one applied.
+const INSTRUMENT: &str = "obj-aapl";
+
+fn replay_ticks(record: &ReplayRecord) -> Vec<ReplayTick> {
+    let mut released = Timestamp::from_civil(1970, 1, 1);
+    record
+        .events
+        .iter()
+        .map(|message| {
+            released = released.max(message.capture_time);
+            // The decoder stamps every message with an id of its own, and the
+            // engine keys one book per `object_id`; a recorded set names the
+            // instrument there, as `fresh_book` does for the book replay.
+            let mut message = message.clone();
+            message.object_id = ObjectId::from_string(INSTRUMENT);
+            ReplayTick {
+                message,
+                knowable_at: released,
+            }
+        })
+        .collect()
+}
+
+fn engine_model() -> ExecutionModel {
+    ExecutionModel {
+        latency: Duration::from_micros(5),
+        fee_bps: 1.0,
+        impact_bps_at_full_depth: 20.0,
+        limit_ttl: Duration::from_micros(500),
+        message_budget: None,
+    }
+}
+
+fn engine_orders(instrument: &str) -> Vec<ReplayOrder> {
+    let order = |id: &str, side, quantity: i64, at_micros: i64| ReplayOrder {
+        id: id.to_string(),
+        instrument: instrument.to_string(),
+        side,
+        quantity: Decimal::from_int(quantity),
+        limit: None,
+        decided_at: captured(at_micros),
+    };
+    vec![
+        // Walks the ask: 400 at the touch, then into the next level.
+        order("buy-sweep", OrderSide::Buy, 450, 45),
+        order("sell-sweep", OrderSide::Sell, 450, 55),
+        // Decided while the venue is halted (packets 9 and 10): the engine
+        // must reject it, not fill it against a book that was not trading.
+        order("buy-in-halt", OrderSide::Buy, 100, 92),
+    ]
+}
+
+fn run_the_engine(session: &[Packet]) -> Result<ReplayRun> {
+    let record = decode_and_sequence(session)?;
+    ReplaySession::new(
+        engine_model(),
+        replay_ticks(&record),
+        engine_orders(INSTRUMENT),
+        Vec::new(),
+    )?
+    .run_to_end()
+}
+
+fn engine_digest(run: &ReplayRun) -> String {
+    sha256_hex(&serde_json::to_vec(run).expect("a replay run serialises"))
+}
+
+/// Pinned over the whole `ReplayRun`: step digest, input digest, executions,
+/// spans and final books. A change to the engine, the sequencer, the decoder
+/// or the book that moves it is a decision to state in the commit, not a
+/// number to paste.
+const ENGINE_DIGEST: &str = "b3aa560ee6a7cd97d2531095505755897a5700ffe1cbae6ab8e5b2afde9e378f";
+
+#[test]
+fn the_fabric_replay_engine_over_the_recorded_session_reproduces_and_pins_one_digest() -> Result<()>
+{
+    let first = run_the_engine(&recorded_session())?;
+
+    // --- premises: the run exercised what the digest is meant to cover -------
+    assert!(first.steps > 10, "premise: {} step(s)", first.steps);
+    assert!(
+        first.spans.len() == 1 && !first.unreliable_steps.is_empty(),
+        "premise: the abandoned hole produced no unreliable span: {:?}",
+        first.spans
+    );
+    let named = |id: &str| {
+        first
+            .executions
+            .iter()
+            .find(|execution| execution.order_id == id)
+            .unwrap_or_else(|| panic!("premise: no execution for {id}"))
+    };
+    for id in ["buy-sweep", "sell-sweep"] {
+        let execution = named(id);
+        assert!(
+            execution.filled.is_positive(),
+            "premise: {id} filled nothing: {:?}",
+            execution.status
+        );
+        assert!(
+            !execution.fees.is_zero() && !execution.impact_cost.is_zero(),
+            "premise: {id} paid no fee or impact"
+        );
+    }
+    assert_eq!(first.executions.len(), 3, "premise: every order resolved");
+    assert!(
+        matches!(
+            named("buy-in-halt").status,
+            ExecutionStatus::Rejected { .. }
+        ),
+        "premise: an order met a halted book and was not rejected"
+    );
+
+    // --- reproducible ----------------------------------------------------------
+    let second = run_the_engine(&recorded_session())?;
+    assert_eq!(first, second);
+    assert_eq!(engine_digest(&first), engine_digest(&second));
+
+    // --- sensitive: a different tape is a different digest -----------------------
+    let shorter: Vec<Packet> = recorded_session()
+        .into_iter()
+        .filter(|packet| packet.sequence <= 5)
+        .collect();
+    assert_ne!(
+        engine_digest(&run_the_engine(&shorter)?),
+        engine_digest(&first),
+        "the digest ignores the tape"
+    );
+
+    // --- on any host -------------------------------------------------------------
+    assert_eq!(
+        engine_digest(&first),
+        ENGINE_DIGEST,
+        "the fabric replay digest moved; see the constant's comment"
     );
     Ok(())
 }

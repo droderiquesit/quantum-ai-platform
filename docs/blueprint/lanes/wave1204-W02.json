@@ -1,0 +1,45 @@
+{
+  "lane": "W02",
+  "branch": "wave1204-W02",
+  "base": "c2ceda0",
+  "rows": [
+    {
+      "id": "R12-TICK-1125",
+      "claim": "COMPLETE",
+      "reason": "A digest is now pinned over the whole ReplayRun that qip_simulation_engine::tick_replay::ReplaySession produces on the recorded session, which carries an out-of-order packet, a duplicate, a halt and resume, and an abandoned hole. It is pinned over the in-memory session and says so, as owner-decisions-2026-11-29.md directs until R12-TICK-1121 shows the lake round trip keeps nanoseconds. Two engine mutations move it.",
+      "code": [
+        "backend/crates/tests/qip-acceptance/tests/tick_replay.rs: ENGINE_DIGEST, engine_digest, run_the_engine, replay_ticks, engine_model, engine_orders",
+        "backend/crates/services/qip-simulation-engine/src/tick_replay.rs: ReplaySession::new, ReplaySession::run_to_end (unchanged)"
+      ],
+      "caller": "qip simulate --set (backend/crates/apps/qip-cli/src/simulate.rs, run_with_participants: ReplaySession::new(part.model, part.ticks, part.orders, part.plans)?.run_to_end()) is the composition root. The test makes the identical two calls on ticks built from the decoder and sequencer output of the recorded session. It does not parse a --set file. The tick_desk path in qip-deepbrain is off and is not relied on.",
+      "tests": [
+        "qip-acceptance::tick_replay::the_fabric_replay_engine_over_the_recorded_session_reproduces_and_pins_one_digest"
+      ],
+      "mutations": [
+        {
+          "change": "ReplaySession::step: `if !(unreliable && is_book_edit(..))` changed to `if !(false && unreliable && is_book_edit(..))`, so book edits inside the unreliable span are applied",
+          "failed": "the_fabric_replay_engine_over_the_recorded_session_reproduces_and_pins_one_digest panicked at tick_replay.rs:874: left: \"78692dabaf0dba7eb1c170d21ef4b650105b570c11168fde421bcb5349051675\" right: \"b3aa560ee6a7cd97d2531095505755897a5700ffe1cbae6ab8e5b2afde9e378f\"; test result: FAILED. 0 passed; 1 failed",
+          "restored": true
+        },
+        {
+          "change": "ReplaySession impact: `impact_bps_at_full_depth * share` changed to `* share * 0.5`",
+          "failed": "same test panicked at tick_replay.rs:874: left: \"c7bee6d17ac8c5cd7564f00495768faec094dcb084dcf740199cefc72186b771\"; test result: FAILED. 0 passed; 1 failed",
+          "restored": true
+        }
+      ],
+      "commands": [
+        {"run": "cargo test -p qip-acceptance --test tick_replay (after restore, cmp identical)", "result": "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"},
+        {"run": "cargo fmt --all --check", "result": "FMT_OK (no output, exit 0)"},
+        {"run": "cargo clippy -p qip-acceptance --all-targets -- -D warnings", "result": "Finished `dev` profile [unoptimized] target(s) in 1m 02s"},
+        {"run": "./scripts/check-secrets.sh", "result": "secret scan: nothing found"},
+        {"run": "./scripts/check-dependencies.sh", "result": "dependency policy: 42 third-party package(s), all permitted"},
+        {"run": "cargo test -p qip-acceptance --no-fail-fast", "result": "266 test binaries: 1810 passed, 2 failed (test result: FAILED. 2 passed; 1 failed in blueprint_rules; test result: FAILED. 9 passed; 1 failed in pipeline_scripts). Both fail on files this lane did not touch: blueprint_rules::the_non_rust_tooling_outside_the_browser_layer_is_exactly_the_accepted_set (New: scripts/game-day/gitops-plane-loss.mjs and .test.mjs) and pipeline_scripts::every_test_file_under_scripts_is_run_by_the_pipelines_scripts_job (scripts/game-day/gitops-plane-loss.test.mjs is not run by ci.yml's scripts job). Not fixed here: they belong to the lane that added the game-day script."}
+      ],
+      "decisions_proposed": [],
+      "deploy_step": "",
+      "post_deploy_check": "",
+      "remaining": "Moving the pin to the lake-read recorded_session() waits on R12-TICK-1121 showing the lake round trip keeps nanosecond instants. No engine or production code was changed: only qip-acceptance/tests/tick_replay.rs. The decoder stamps each message with its own object id and the engine keys one book per object_id, so the test rewrites object_id to the instrument; a recorded set must carry the instrument there. The register gap text should cite qip simulate, not tick_desk, as the root (register files not edited here).",
+      "waits_on": "R12-TICK-1121 for the lake-read variant only; the row's own check needs nothing further"
+    }
+  ]
+}
