@@ -3,11 +3,11 @@
  "date": "2026-11-30",
  "open_rows": 918,
  "counts": {
-  "BUILD": 340,
+  "BUILD": 333,
   "DEPLOY-READY": 2,
   "EXTERNAL": 128,
   "NOT-CLOSABLE": 123,
-  "OWNER": 325
+  "OWNER": 332
  },
  "deploy_ready_claims_refuted": 20,
  "method": "One classifier per batch of twenty rows read the register row, its assessment and the tree. Every DEPLOY-READY claim went to an independent skeptic who tried to show a clause needed code or a decision rather than the deployment; a refuted claim took the skeptic's class. Three rows the batches missed were classified by the orchestrator from the register and wave1129-decisions.json.",
@@ -755,15 +755,15 @@
   },
   {
    "id": "R12-CICD-10118",
-   "class": "BUILD",
-   "reason": "Both readers refuted COMPLETE: no Kargo runs (ADR 0093 suspension, README says none running), test/stage/prod hold TO-PIN, the warehouse test's criterion and tag-regex checks are substring/any only.",
-   "work": "a running Kargo and Argo CD control plane and one real promotion writing digests into test and stage; warehouse test to assert the exact criterion and allowTagsRegexes",
+   "class": "OWNER",
+   "reason": "Warehouse test now asserts the exact freight criterion (chain of tag equalities over the subscriptions) and exactly one allowTagsRegexes entry; five mutations fired. The running-Kargo clause remains a deployment step.",
+   "work": "a running Kargo and Argo CD control plane and one real promotion writing digests into test and stage",
    "size": "S",
    "code": "infrastructure/gitops/kargo/base/stages.yaml; infrastructure/gitops/kargo/base/warehouse.yaml",
    "caller": "Kargo on the ADR 0036 GitOps control plane",
    "tests": "backend/crates/tests/qip-acceptance/tests/gitops.rs::the_kargo_stages_chain_dev_test_replay_paper_stage_prod_from_one_warehouse; gitops.rs::the_warehouse_subscribes_to_every_catalogue_binary_and_never_selects_by_semver",
-   "waits_on": "a running Kargo and Argo CD control plane and one real promotion writing digests into test and stage; warehouse test to assert the exact criterion and allowTagsRegexes",
-   "reclassified": "2026-12-06, wave 1204 lane B08 (b219d4a)"
+   "waits_on": "a running Kargo control plane (ADR 0093 suspension)",
+   "reclassified": "2026-12-06, wave 1204 lane B12 (f4f5d2b)"
   },
   {
    "id": "R12-CICD-10150",
@@ -848,14 +848,14 @@
   {
    "id": "R12-CICD-8030",
    "class": "BUILD",
-   "reason": "Callers lens upheld; tests lens refuted twice. After the fix pass (5c5dd85) a second pass found the script skips indented `  - name:` image lists (a tag-only image passes), TO-PIN near-misses and the deploy.yml signing-step and Binary Authorization exemption-list mutations survive.",
-   "work": "handle indented image lists in validate-attestations.sh with a fixture; refuse TO-PIN near-misses; anchor the signing test inside the sign step and strip inline comments; assert admission_whitelist_patterns stays bound to var.exempt_image_patterns",
+   "reason": "Findings of lane B08 closed (indented and flow lists, find-based discovery, repeated keys, TO-PIN near-misses, signing assertions anchored in the sign step with comments stripped, exemption block pinned to one dynamic block). Readers refuted the 6d7612a state; fixes at 791af68 were not re-read.",
+   "work": "re-run both reader lenses on 791af68; deploy.yml sign-step mutation not run (protected path)",
    "size": "S",
    "code": "infrastructure/terraform/modules/binaryauthorization/main.tf; .github/workflows/deploy.yml digest resolution",
    "caller": "deploy.yml; Binary Authorization policy",
    "tests": "backend/crates/tests/qip-acceptance/tests/cicd_102_attestation_check.rs (vacuous); gitops.rs::every_image_under_gitops_is_pinned_by_digest_and_is_either_attested_by_the_pipeline_or_vendored; infrastructure.rs::the_control_plane_binary_authorization_policy_requires_attestation_and_enforces_block",
-   "waits_on": "handle indented image lists in validate-attestations.sh with a fixture; refuse TO-PIN near-misses; anchor the signing test inside the sign step and strip inline comments; assert admission_whitelist_patterns stays bound to var.exempt_image_patterns",
-   "reclassified": "2026-12-06, wave 1204 lane B08 (b219d4a)"
+   "waits_on": "a second reader pass",
+   "reclassified": "2026-12-06, wave 1204 lane B12 (f4f5d2b)"
   },
   {
    "id": "R12-CICD-8031",
@@ -889,16 +889,16 @@
   },
   {
    "id": "R12-CICD-9066",
-   "class": "BUILD",
-   "reason": "Callers lens refuted: workflow_dispatch has no ref guard and the WIF condition pins no workflow ref, so a non-default branch's own deploy.yml can obtain the signing identity. Both fixes are in protected paths (.github/**, cicd module is not, but the workflow guard is). Tests-lens report not returned.",
-   "work": "a protected patch adding a default-branch guard to deploy.yml dispatch and job_workflow_ref in the provider condition; a test that fails if a non-default-branch dispatch reaches signing",
+   "class": "OWNER",
+   "reason": "Patch docs/blueprint/lanes/wave1204-B12-R12-CICD-9066-protected.patch (git apply --check clean; patched tree passes terraform fmt -check and validate) adds a default-branch dispatch guard to deploy.yml and pins deploy.yml's job_workflow_ref to the default branch in the provider condition. Tests apply the patch to a scratch copy and run the guard under 8 refs.",
+   "work": "a person applies the patch (.github/** is protected); then WIF provider apply",
    "size": "S",
    "code": ".github/workflows/infra.yml:281; .github/workflows/deploy.yml step 'the triggering ci run is this repository's own'",
    "caller": "infra.yml up/apps; deploy.yml",
    "tests": "deploy_provenance.rs::an_infrastructure_apply_of_a_commit_ci_has_not_passed_is_refused; deploy_provenance.rs::a_ci_run_started_by_a_pull_request_or_from_a_fork_cannot_start_a_deployment; deploy_provenance.rs::only_a_branch_of_this_repository_can_obtain_the_signing_identity",
    "mutation_evidence": "Only for an_infrastructure_apply_of_a_commit_ci_has_not_passed_is_refused: docs/blueprint/assessment/R12-G2.json R12-CICD-9066 notes",
-   "waits_on": "a protected patch adding a default-branch guard to deploy.yml dispatch and job_workflow_ref in the provider condition; a test that fails if a non-default-branch dispatch reaches signing",
-   "reclassified": "2026-12-06, wave 1204 lane B08 (b219d4a)"
+   "waits_on": "owner applying the protected patch",
+   "reclassified": "2026-12-06, wave 1204 lane B12 (f4f5d2b)"
   },
   {
    "id": "R12-CICD-9072",
@@ -2911,10 +2911,12 @@
   },
   {
    "id": "R12-FINOPS-10028",
-   "class": "BUILD",
-   "reason": "The execution-node reservations exist. Ruling IMPLEMENT (owner-decisions-2026-10-31.md:793; wave1031-handoff-2-2026-10-31.json) requires a specific reservation per broker and a widened scan. grep finds no google_compute_reservation in modules/event-fabric-broker. every_fabric_machine_built_from_a_template_outside_a_group_consumes_a_specific_reservation_in_its_own_zone is absent. gcp_placement.rs:373 filters only instance_group_manager.",
-   "work": "Add google_compute_reservation.event_fabric_broker per broker, required and zonal, with SPECIFIC_RESERVATION affinity on each instance_from_template, plus a machine.tftest.hcl run. Add the gcp_placement scan for template-built Fabric machines, and mutation-verify both by deleting a broker's affinity.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "One zonal specific reservation per Fabric broker, consumed by name through an affinity on the instance; harness and scan added and cross-broker mutations pinned. Callers reader refuted DEPLOY-READY: event_fabric_broker is null in every committed tfvars; ledgerd (google_compute_instance) is a machine outside the scan and has no reservation; provider acceptance of the affinity on an instance_from_template and reservation matching unproven without a plan.",
+   "work": "decide whether ledgerd falls under GCP-015 and reserve it; a real plan with event_fabric_broker set",
+   "size": "S",
+   "waits_on": "an owner ruling on ledgerd; event_fabric_broker enabled in a tfvars (protected)",
+   "reclassified": "2026-12-06, wave 1204 lane B12 (f4f5d2b)"
   },
   {
    "id": "R12-FINOPS-10134",
@@ -2964,12 +2966,12 @@
   },
   {
    "id": "R12-FINOPS-8040",
-   "class": "BUILD",
-   "reason": "Both lenses refuted: node template boots pd-balanced which C4 refuses (callers lens, from outside knowledge, unverified here); a wrong reservation_affinity key survives both suites.",
-   "work": "hyperdisk boot disk for C4 and a machine/disk validation; assert the affinity key and target_size in the tftest; tranche-1 node patch",
+   "class": "OWNER",
+   "reason": "boot_disk_type defaults to hyperdisk-balanced with a C4/C4D validation; affinity key, target_size, standby reservation and C4D boundary asserted. Callers reader refuted DEPLOY-READY: image bake declares no NVME guest-os feature (patch written), nothing instantiated under committed config, Hyperdisk vs backup schedule unchecked. Fixes after the tests reader not re-read.",
+   "work": "apply docs/blueprint/lanes/wave1204-B12-R12-FINOPS-8040-protected.patch (image.yml NVME); rebake; prove Hyperdisk boot and backup schedule on a real node",
    "size": "S",
-   "waits_on": "hyperdisk boot disk for C4 and a machine/disk validation; assert the affinity key and target_size in the tftest; tranche-1 node patch",
-   "reclassified": "2026-12-06, wave 1204 lane B08 (b219d4a)"
+   "waits_on": "execution_nodes_enabled true with a boot image; owner applying the patch",
+   "reclassified": "2026-12-06, wave 1204 lane B12 (f4f5d2b)"
   },
   {
    "id": "R12-FINOPS-8041",
@@ -4306,10 +4308,12 @@
   },
   {
    "id": "R12-OBS-9155",
-   "class": "BUILD",
-   "reason": "Flow logs are declared on the execution-node, standby, image-bake and console-egress subnets (modules/execution-node/main.tf, modules/network/main.tf) and tested in security_controls.rs. The statement also names Connectivity Tests, and no google_network_management_connectivity_test exists. The register note says it can be declared beside the node, keyed on node count.",
-   "work": "Declare a google_network_management_connectivity_test in modules/execution-node keyed on the node count, for a path with instance or IP endpoints, with an acceptance test pinning it. Confirm flow logs on the event-fabric subnet, mutation-verified.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "Not built. A connectivity-tests module and root wiring already exist for brokers and ledgerd; the execution node is a managed instance group whose instances have no plan-time address, and no node is deployed (execution_nodes_enabled false).",
+   "work": "declare a node-sourced test once a node instance is addressable",
+   "size": "S",
+   "waits_on": "a deployed execution node",
+   "reclassified": "2026-12-06, wave 1204 lane B12 (f4f5d2b)"
   },
   {
    "id": "R12-OBS-9156",
@@ -5505,10 +5509,12 @@
   },
   {
    "id": "R12-SEC-10002",
-   "class": "BUILD",
-   "reason": "The owner ruled group-only workforce IAP (owner-decisions-2026-10-31 decision 14; owner-decisions-2026-11-29.md PROTECTED_PATCH entry). Nothing is landed yet. modules/iap-run/variables.tf:108 and modules/gitops-gateway/variables.tf:73 still admit ^(user|group):. modules/openobserve/variables.tf:102 still admits user: and domain:. docs/blueprint/lanes/l6-sec-10002-group-only-protected.patch does not exist.",
-   "work": "Land the unprotected edits: iap-run, gitops-gateway and openobserve regexes to group-only, outputs.tf and README hints, the iap-run.tftest user: run as expect_failures, and identity_separation.rs covering all four lists. Write l6-sec-10002-group-only-protected.patch for variables.tf:1721 and the dev tfvars instruction. Mutation-verify the user: refusal.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "iap-run, gitops-gateway and openobserve are group-only (iap-run harness: Success! 12 passed, 0 failed; identity_separation 6 passed, with five mutations). The root list is in protected variables.tf: patch wave1204-B12-R12-SEC-10002-protected.patch, applied-or-scratch tested. dev gitops_iap_members is empty so no tfvars change is needed.",
+   "work": "a person applies the patch",
+   "size": "S",
+   "waits_on": "owner applying the protected patch",
+   "reclassified": "2026-12-06, wave 1204 lane B12 (f4f5d2b)"
   },
   {
    "id": "R12-SEC-10003",
@@ -5734,10 +5740,12 @@
   },
   {
    "id": "R12-SEC-9137",
-   "class": "BUILD",
-   "reason": "dev tfvars:301 still reads bundle_not_after = \"2027-10-31T00:00:00Z\". Decisions 17 and 15 order the KMS apply after the R12-SEC-7014 date patch and R12-SEC-10053's patch. Neither patch file is in this tree's docs/blueprint/lanes; both exist only in commit 0df4ef1 on origin/wave1129-deploy-readiness. The disjointness test no_principal_holds_a_grant_on_keys_of_two_classes (infrastructure.rs:14292) has its mutations recorded in the register notes.",
-   "work": "Land l6-sec-7014-bundle-date-protected.patch and l6-sec-10053-kms-split-protected.patch from commit 0df4ef1 in this tree, so the KMS signing component's protected patches exist for the owner. Then regrade as DEPLOY-READY on KMS HSM signing.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "No code to build: l6-sec-7014-bundle-date-protected.patch and l6-sec-10053-kms-split-protected.patch already exist in docs/blueprint/lanes and git apply --check passes for both together (the classification's claim that they were absent is stale). Not regraded DEPLOY-READY: patches unapplied.",
+   "work": "a person applies both patches, then plans and applies the KMS signing component",
+   "size": "S",
+   "waits_on": "owner applying protected patches and funding the HSM keys",
+   "reclassified": "2026-12-06, wave 1204 lane B12 (f4f5d2b)"
   },
   {
    "id": "R12-TICK-1002",
