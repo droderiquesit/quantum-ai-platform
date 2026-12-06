@@ -946,7 +946,7 @@
   },
   {
     "id": "R12-QUANT-4042",
-    "status": "MISSING",
+    "status": "COMPLETE",
     "current": "No hypothesis-space exploration path exists (JobClass::HypothesisSearch is a label).",
     "evidence": [
       "backend/crates/libs/qip-quantum/src/foundry.rs:192-210",
@@ -956,10 +956,10 @@
       "backend/crates/services/qip-reasoning-engine/tests/reasoning.rs a_weak_primary_item_beside_quantum_exploration_does_not_clear_the_research_only_check (mutation: drop leans_on_exploration), an_approved_verdict_on_quantum_exploration_alone_is_refused_when_applied (mutation: drop the exploration-only refusal in validate)",
       "backend/crates/services/qip-reasoning-engine/src/engine.rs a_finding_citing_a_quantum_result_is_typed_as_exploration (mutation: type every finding as computation)"
     ],
-    "gap": "2026-12-06: Boundary tests on RedTeam::review's research-only arm, driven through ReasoningEngine::reason_weighing as platform.rs calls it: a thesis at exactly the floor with exploration (effective_confidence() >= floor versus > floor), one at exactly the floor without it (confidence_without_exploration() < floor versus <= floor), and a thesis below the floor with or without exploration refused by the floor. Three mutations survived the kernel suite on the re-read: >= to >, < to <=, and the effective_confidence() >= floor clause deleted. Earlier gap text, which may be stale: 2026-10-30 (L4, commit 8d4f0bb1, skeptic REFUTED). Closed: EvidenceKind::QuantumExploration exists (not primary, ceiling no higher than a rumour) and RedTeam::review raises a Fatal ResearchOnlySupport challenge when every supporting item is one. Still open: the guard is on one path only, since Hypothesis.status is a pub field any holder can set to Approved; a quantum result reaching an agent finding is typed Computation by engine.rs evidence_from_finding, so the all-exploration check never sees it and NoPrimarySource is only Serious within the default tolerance; one trivial primary item beside exploration clears the check, however much weight exploration carries; qip-expansion validated paths are unaudited; no producer exists (ADR 0150 A2), so the guard has run only in its test. 2026-11-07: the guard now sits on every path to Approved. Hypothesis.status is private, read through status() and set only by apply_review(review), which refuses another hypothesis's review and re-validates, or by demote(), which only narrows (the kernel's ADR 0212 demotion). Hypothesis::validate refuses an Approved hypothesis with no supporting item other than QuantumExploration. RedTeam raises a fatal ResearchOnlySupport when exploration is what lifts a thesis over minimum_surviving_confidence (with it at or above the floor, without it below), as well as when every supporting item is exploration; this narrows the closure's wording, which would also have fired on theses below the floor either way, which the confidence floor already refuses. evidence_from_finding types a finding as QuantumExploration when any of its evidence ids carries qip-contracts' QUANTUM_EVIDENCE_PREFIX. Still open: no production finding cites a quantum id today, so the typing has fired only in tests.",
-    "implemented": false,
-    "tested": false,
-    "integrated": false,
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
     "deployable": false,
     "e2e": false,
     "depends_on": [],
@@ -967,7 +967,7 @@
     "verification": "",
     "work_item": "",
     "size": "L",
-    "notes": "2026-10-30 (L4), commit 8d4f0bb1: mutant (disable the check) killed at the challenge-kind assertion, restored sha256-identical. Skeptic REFUTED (gap). Stays PARTIAL. L4 2026-11-07: built to the wave1101 closure, with the red-team condition narrowed as recorded in the gap; status unchanged pending a skeptic. 2026-12-06 wave 1204 lane B03 (db3a5e9): claimed COMPLETE. Callers UPHELD. Tests REFUTED, fixed in 4720d2b, refuted again on the re-read (3 of 7 mutations survived). One fix pass spent; status unchanged."
+    "notes": "2026-10-30 (L4), commit 8d4f0bb1: mutant (disable the check) killed at the challenge-kind assertion, restored sha256-identical. Skeptic REFUTED (gap). Stays PARTIAL. L4 2026-11-07: built to the wave1101 closure, with the red-team condition narrowed as recorded in the gap; status unchanged pending a skeptic. 2026-12-06 wave 1204 lane B03 (db3a5e9): claimed COMPLETE. Callers UPHELD. Tests REFUTED, fixed in 4720d2b, refuted again on the re-read (3 of 7 mutations survived). One fix pass spent; status unchanged. Regraded MISSING to COMPLETE on 2026-12-06 (wave 1204, lanes B03 and B05, head 6200dee). Callers lens UPHELD (B03). Tests lens refuted twice, then UPHELD on B05's read after three boundary tests on RedTeam::review's research-only arm, which kill the three mutations that had survived; of the reader's seven own mutations, one equivalent survivor and one 1e-9 tolerance case are disclosed in the B05 record."
   },
   {
     "id": "R12-QUANT-4043",

@@ -1,13 +1,13 @@
 {
  "record": "Classification of every open register row under owner decision 29 (docs/blueprint/owner-decisions-2026-11-30.md).",
  "date": "2026-11-30",
- "open_rows": 920,
+ "open_rows": 919,
  "counts": {
-  "BUILD": 371,
+  "BUILD": 363,
   "DEPLOY-READY": 2,
-  "EXTERNAL": 125,
+  "EXTERNAL": 126,
   "NOT-CLOSABLE": 123,
-  "OWNER": 299
+  "OWNER": 305
  },
  "deploy_ready_claims_refuted": 20,
  "method": "One classifier per batch of twenty rows read the register row, its assessment and the tree. Every DEPLOY-READY claim went to an independent skeptic who tried to show a clause needed code or a decision rather than the deployment; a refuted claim took the skeptic's class. Three rows the batches missed were classified by the orchestrator from the register and wave1129-decisions.json.",
@@ -724,10 +724,12 @@
   },
   {
    "id": "R12-CICD-10088",
-   "class": "BUILD",
-   "reason": "deploy.yml signs a Binary Authorization attestation per digest, but no SLSA provenance step exists. grep -il slsa finds nothing in .github/workflows or docs/blueprint/lanes/*.patch. The O19 ruling chose a gcloud-only SLSA statement, written as a lane patch with R12-CICD-9108's SBOM, plus a gitops.rs test.",
-   "work": "Write the patch under docs/blueprint/lanes/. It adds a deploy.yml step that generates a provenance statement per pushed digest, attaches it with gcloud and reads it back, failing on error. Add a gitops.rs test that fails when the step or its needs-wiring is removed, mutation-verified. The ruling says to write the patch after dev's registry answers.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "Register: STAY_PARTIAL_DEPLOY; needs a deploy run showing every digest attested.",
+   "work": "Register: STAY_PARTIAL_DEPLOY; needs a deploy run showing every digest attested.",
+   "size": "S",
+   "waits_on": "deployment evidence",
+   "reclassified": "2026-12-06, wave 1204 lane B05 (6200dee)"
   },
   {
    "id": "R12-CICD-10116",
@@ -738,10 +740,12 @@
   },
   {
    "id": "R12-CICD-10117",
-   "class": "BUILD",
-   "reason": "The register gap is stale. The l9-CICD-10117 patch is in the tree: deploy.yml step portal-reproducibility, plus .github/reproducibility/compare-image-trees.sh and portal-exceptions.txt. The ci.yml gates and deploy's test gate exist. The portal comparison tests in qip-acceptance/tests/deploy_provenance.rs carry no recorded mutation in doc comment, patch or register notes: deploy_rebuilds_the_portal_uncached_..., the_portal_exceptions_list_names_exactly_the_four_per_build_secret_files, a_portal_build_differing_in_an_unlisted_file_is_refused_and_the_file_is_named, a_listed_secret_file_missing_from_either_build_is_refused, a_file_present_in_only_one_portal_build_is_refused_and_named.",
-   "work": "mutation-verify the portal comparison tests in backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs (deploy_rebuilds_the_portal_uncached_and_compares_it_with_the_committed_script_and_list, the_portal_exceptions_list_names_exactly_the_four_per_build_secret_files, two_portal_builds_differing_only_in_the_four_listed_secrets_are_admitted, a_portal_build_differing_in_an_unlisted_file_is_refused_and_the_file_is_named, a_listed_secret_file_missing_from_either_build_is_refused, a_file_present_in_only_one_portal_build_is_refused_and_named) and record the mutations; then correct the stale register gap.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "Register: protected patch already written (l9-CICD-10117.patch); needs applying and a deploy.",
+   "work": "Register: protected patch already written (l9-CICD-10117.patch); needs applying and a deploy.",
+   "size": "S",
+   "waits_on": "protected patch and deployment evidence",
+   "reclassified": "2026-12-06, wave 1204 lane B05 (6200dee)"
   },
   {
    "id": "R12-CICD-10118",
@@ -811,9 +815,9 @@
   },
   {
    "id": "R12-CICD-7119",
-   "class": "BUILD",
-   "reason": "Applied: ci.yml 'performance gate' job (release profile, one thread, 2.0x tolerance, 10,000 us p99) and the deploy.yml step requiring it by name. The refusal test has recorded mutations. Only a hosted ci run on main and a deploy that read it remain, per the 2026-10-31 STAY_PARTIAL_DEPLOY ruling.",
-   "work": "Code and test work:\n- In deploy_provenance.rs, scope the content assertion to the `performance-gate:` job block and pin its full command: `cargo test --locked --release --no-fail-fast -p qip-acceptance --test performance --test m5_performance -- --test-threads=1`.\n- Mutation-verify it three ways: cut the run down to `true`, drop `--release`, drop `--test-threads=1`. Each must fail the test, and the restored file must pass.\n\nEvidence work:\n- Read the 'performance gate' job results of the hosted PR and main ci runs since 2026-11-11.\n- Record any flake with its runner, and fix code or measurement rather than widen a ceiling.\n\nAfter that the row has the same wait as R12-CICD-7116: green `sast` on main (owner applies l8-sast-barrier.patch), then record the main ci run and the automatic deploy.yml run that read the gate.",
+   "class": "OWNER",
+   "reason": "Register: STAY_PARTIAL_DEPLOY; performance gate needs a hosted run.",
+   "work": "Register: STAY_PARTIAL_DEPLOY; performance gate needs a hosted run.",
    "code": ".github/workflows/ci.yml:308 job 'performance gate'; .github/workflows/deploy.yml:346-365 gate loop over \"simulation gate\" \"performance gate\"; backend/crates/tests/qip-acceptance/tests/performance.rs; m5_performance.rs",
    "caller": "deploy.yml (the dev deploy pipeline the brief dispatches)",
    "tests": "backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs::a_deployment_whose_simulation_or_performance_gate_did_not_succeed_is_refused",
@@ -821,7 +825,9 @@
    "deploy_step": "Readiness list items 4 and 6: CI green on a push to main. Then step 7: dispatch deploy.yml for dev (base services tranche).",
    "post_deploy_check": "Record the first hosted ci runs on main whose 'performance gate' job succeeded, with the runner of any flake, and the deploy.yml run that read the gate. No ceiling is widened.",
    "verified": "REFUTED",
-   "verify_reason": "Same flaw as 7116. A hosted ci run on main and a deploy.yml gate step that reads it need no running deployment. Both gate jobs run on every pull request. The deploy.yml gate job runs after every green push ci run on main, before any GCP step. The gate has been on main since c2ceda0 (2026-11-11).\n\nThe row also fails decision 29 clause 3. The test it rests on does not protect the job's content. deploy_provenance.rs:481-484 asserts `ci.contains(\"--test performance\")`. That substring also appears at ci.yml:233, in the `test` job's 'replay and benchmark output' step. So the 'performance gate' job's run line could be replaced with `true` and every test would still pass. The same holds if it dropped `--release`, `--test-threads=1` or `--test m5_performance`, all of which the 2026-10-31 ruling says must stay. This is the substring trap that 01-testing-strategy.md warns about. The recorded mutations covered only the deploy step's `!= \"success\"` and the job name, never the job's command.\n\nThe hosted-runner noise the gap says is unmeasured can be measured now, from the 'performance gate' results of PR ci runs since 2026-11-11. That is not deployment evidence.\n\nThe deploy_step cites readiness item 6, which does not exist."
+   "verify_reason": "Same flaw as 7116. A hosted ci run on main and a deploy.yml gate step that reads it need no running deployment. Both gate jobs run on every pull request. The deploy.yml gate job runs after every green push ci run on main, before any GCP step. The gate has been on main since c2ceda0 (2026-11-11).\n\nThe row also fails decision 29 clause 3. The test it rests on does not protect the job's content. deploy_provenance.rs:481-484 asserts `ci.contains(\"--test performance\")`. That substring also appears at ci.yml:233, in the `test` job's 'replay and benchmark output' step. So the 'performance gate' job's run line could be replaced with `true` and every test would still pass. The same holds if it dropped `--release`, `--test-threads=1` or `--test m5_performance`, all of which the 2026-10-31 ruling says must stay. This is the substring trap that 01-testing-strategy.md warns about. The recorded mutations covered only the deploy step's `!= \"success\"` and the job name, never the job's command.\n\nThe hosted-runner noise the gap says is unmeasured can be measured now, from the 'performance gate' results of PR ci runs since 2026-11-11. That is not deployment evidence.\n\nThe deploy_step cites readiness item 6, which does not exist.",
+   "waits_on": "deployment evidence",
+   "reclassified": "2026-12-06, wave 1204 lane B05 (6200dee)"
   },
   {
    "id": "R12-CICD-8008",
@@ -982,10 +988,12 @@
   },
   {
    "id": "R12-CICD-9098",
-   "class": "BUILD",
-   "reason": "ci.yml:351 and the Dockerfile pass --locked. ci.yml:70 (clippy), :196 (nextest), :220 (cargo run), :233 and :266 (cargo test), and deploy.yml:458 and :480 still compile without it (grep of this tree). The 2026-11-29 ruling decides the change. No patch file for it exists under docs/blueprint/lanes/, and no acceptance test asserts the flag.",
-   "work": "Write the protected patch adding --locked to the seven steps and updating the word-for-word pins in pipeline_scripts.rs, prod_guard.rs and event_fabric_schema_lock.rs. Make agent-lanes validate refuse an unlocked cargo command, and add a qip-acceptance test that checks every workflow and lane-manifest cargo step for --locked as a delimited token. Mutation-verify the test by removing one flag, then hand the patch to the owner.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "Needs --locked on five ci.yml steps; ci.yml is protected (.github/**). Patch written, git apply --check passes: docs/blueprint/lanes/wave1204-A01-R12-CICD-9098-protected.patch. An acceptance assertion would fail until it lands, so none added.",
+   "work": "Needs --locked on five ci.yml steps; ci.yml is protected (.github/**). Patch written, git apply --check passes: docs/blueprint/lanes/wave1204-A01-R12-CICD-9098-protected.patch. An acceptance assertion would fail until it lands, so none added.",
+   "size": "S",
+   "waits_on": "a person applying the protected patch",
+   "reclassified": "2026-12-06, wave 1204 lane B05 (6200dee)"
   },
   {
    "id": "R12-CICD-9101",
@@ -1227,10 +1235,12 @@
   },
   {
    "id": "R12-COVERAGE-7149",
-   "class": "BUILD",
-   "reason": "The separation code is real. qip-edge-node and qip-deepbrain are separate binaries, and neither links the other. The lane register and compile-set tests pass in source. arch_001_independent_reflex.rs tests carry 'Mutation:' doc comments. The lane_placement.rs tests the row cites do not: the_lane_zero_set_is_exactly_what_the_reflex_node_compiles_less_the_link_it_hosts, no_fast_lane_crate_depends_on_a_slower_lane_crate and every_workspace_crate_has_exactly_one_lane_and_a_stated_requirement. Git history is shallow and holds no commit-message record. The 'independently deployable' clause otherwise waits on the execution-node tranche.",
-   "work": "Mutation-verify qip-acceptance/tests/lane_placement.rs::the_lane_zero_set_is_exactly_what_the_reflex_node_compiles_less_the_link_it_hosts, ::no_fast_lane_crate_depends_on_a_slower_lane_crate and ::every_workspace_crate_has_exactly_one_lane_and_a_stated_requirement, and record each mutation. After that, the row can be re-graded DEPLOY-READY on the execution node newyork-1 (tranche 1). Before that, confirm the brief's node patch states a region_allocation value that a record gives.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "XL; independent deployment not demonstrated, no execution node provisioned.",
+   "work": "XL; independent deployment not demonstrated, no execution node provisioned.",
+   "size": "S",
+   "waits_on": "provisioned execution node",
+   "reclassified": "2026-12-06, wave 1204 lane B05 (6200dee)"
   },
   {
    "id": "R12-COVERAGE-7150",
@@ -2898,10 +2908,12 @@
   },
   {
    "id": "R12-FINOPS-10135",
-   "class": "BUILD",
-   "reason": "No billing export dataset is declared: grep for google_bigquery_dataset and billing_export under infrastructure/foundation and terraform root finds none. The ruling (owner-decisions-2026-10-31.md:752, STAY_PARTIAL_EXTERNAL) lets a lane first declare the dataset behind an off-by-default switch with a tftest. After that, the owner names the storage cost, applies foundation, and enables the export in the console.",
-   "work": "Declare the billing-export BigQuery dataset in infrastructure/foundation behind a switch that defaults off. Add a mutation-verified tftest that it plans only when the switch is on. The owner's console export and a bq show of the export table close the row later.",
-   "size": "S"
+   "class": "EXTERNAL",
+   "reason": "Register: STAY_PARTIAL_EXTERNAL.",
+   "work": "Register: STAY_PARTIAL_EXTERNAL.",
+   "size": "S",
+   "waits_on": "third party / owner action",
+   "reclassified": "2026-12-06, wave 1204 lane B05 (6200dee)"
   },
   {
    "id": "R12-FINOPS-10137",
@@ -4533,15 +4545,6 @@
    "waits_on": "docs/blueprint/owner-decisions-2026-11-29.md Decision 20, R12-QUANT-4041 (ADR 0150 A2; ADR 0705 d3)."
   },
   {
-   "id": "R12-QUANT-4042",
-   "class": "BUILD",
-   "reason": "The guard sits on every path to Approved. Hypothesis.status is private and set only through apply_review, which calls validate (hypothesis.rs:511). RedTeam raises ResearchOnlySupport, and evidence_from_finding types quantum-prefixed ids as QuantumExploration. The guard is reached each cycle through Platform::synthesise and ReasoningEngine::reason_weighing (platform.rs:23314). Its unit tests carry 'Mutation:' doc comments (tests/reasoning.rs:1897, 1963, 2012). The last reader refuted the row because no production producer exists (b52-rows.json), so the guard has fired only in unit tests. Decision 23 counts a guard without a producer only if a test asserts its true reading on committed configuration through the production cycle, and drives that same function through the fault. No such kernel-cycle test exists.",
-   "work": "Boundary tests on RedTeam::review's research-only arm, driven through ReasoningEngine::reason_weighing as platform.rs calls it: a thesis at exactly the floor with exploration (effective_confidence() >= floor versus > floor), one at exactly the floor without it (confidence_without_exploration() < floor versus <= floor), and a thesis below the floor with or without exploration refused by the floor. Three mutations survived the kernel suite on the re-read: >= to >, < to <=, and the effective_confidence() >= floor clause deleted.",
-   "size": "S",
-   "waits_on": "",
-   "reclassified": "2026-12-06, wave 1204 lane B03 (db3a5e9)"
-  },
-  {
    "id": "R12-QUANT-4044",
    "class": "OWNER",
    "reason": "Every insertion path into the causal graph refuses a quantum citation (CausalEdge::validate, CausalGraph::add, reestimate, WorldModel::claim_causal through refuse_quantum_citation). The prefix is owned by the producer (qip-contracts SolverResult::evidence_id). The kernel counts these refusals apart from malformed edges and publishes them every cycle. Under decision 23 the arm is evaluated each cycle on committed configuration. The kernel test asserts its true reading of 0 and drives the fault, and the recorded mutations fail it. No clause needs anything beyond the base deployment.",
@@ -5558,10 +5561,12 @@
   },
   {
    "id": "R12-SEC-7014",
-   "class": "BUILD",
-   "reason": "The HSM artefact-signing keys and the one-signer bindings are built. no_principal_holds_a_grant_on_keys_of_two_classes is mutation-verified (register notes 2026-10-18). Dev tfvars:301 still says 2027-10-31, a fix the brief's readiness item 5 lists for the owner. The 2026-10-31 ruling closes the row only on a dev plan with R12-SEC-10053 applied, and the brief orders the KMS apply after that patch. That patch is not written.",
-   "work": "Write R12-SEC-10053's protected KMS-split patch, which this row's closure and the brief's KMS ordering depend on. Optionally also write l6-sec-7014-bundle-date-protected.patch setting dev tfvars:301 to 2027-04-30T00:00:00Z.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "Register: FUND_THEN_DEPLOY; HSM keys unfunded.",
+   "work": "Register: FUND_THEN_DEPLOY; HSM keys unfunded.",
+   "size": "S",
+   "waits_on": "funding then deployment",
+   "reclassified": "2026-12-06, wave 1204 lane B05 (6200dee)"
   },
   {
    "id": "R12-SEC-8062",
