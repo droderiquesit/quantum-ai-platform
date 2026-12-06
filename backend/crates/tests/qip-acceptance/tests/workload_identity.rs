@@ -335,6 +335,10 @@ fn infra_roles() -> BTreeSet<String> {
     ])
 }
 
+/// Mutation-verified 2026-12-06: binding `roles/run.admin` to the CI account in
+/// `modules/cicd/main.tf` failed this at the CI-roles `assert_eq!` ("the CI
+/// account's roles changed"); the scan matching `zzci` instead of `ci`, and
+/// the scan no longer collecting roles, each failed it too. Restored, green.
 #[test]
 fn the_ci_identity_holds_only_its_own_roles_and_the_infra_identity_only_its_own() {
     let text = read(CICD);
@@ -356,6 +360,9 @@ fn the_ci_identity_holds_only_its_own_roles_and_the_infra_identity_only_its_own(
     );
 }
 
+/// Mutation-verified 2026-12-06: matching the needle `zzci` instead of `ci`,
+/// and dropping the `held.extend` in `roles_held_by`, each failed the
+/// "premise: the CI account still binds roles" assertion. Restored, green.
 #[test]
 fn an_admin_role_bound_to_the_ci_account_is_found_by_the_per_account_scan() {
     let mutated = format!(
