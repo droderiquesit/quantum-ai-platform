@@ -666,6 +666,10 @@ fn every_cloud_run_service_is_internal_and_mounts_secrets_as_files_never_as_envi
 
 #[test]
 fn the_execution_node_has_no_external_address_and_no_container_runtime() {
+    // Mutation-verified 2026-12-06 (wave 1204 lane B08), each restored with
+    // `cmp` identical: the runtime loop's `fail "` made `echo "` failed at
+    // "finds a container runtime and continues"; `crio` dropped from the loop
+    // failed at "no longer checks for a container runtime".
     // Blueprint §41.4, the two lines the module can hold: a machine with no
     // external address cannot be reached from the internet, which is a
     // stronger statement than any firewall rule; and an image with a
@@ -845,6 +849,12 @@ fn binaries_the_bake_installs() -> Vec<(String, String)> {
 
 #[test]
 fn the_boot_image_bake_installs_exactly_what_the_node_refuses_to_start_without() {
+    // Mutation-verified 2026-12-06 (wave 1204 lane B08), each restored with
+    // `cmp` identical: deleting the qip-fetch-secret install line failed at
+    // "refuses to start without /usr/local/bin/qip-fetch-secret"; envoy's
+    // mode 0755 made 0775 failed at "0755 is the only mode"; the Ops Agent's
+    // `systemctl enable` made `true` failed at "does not install and enable
+    // the Ops Agent".
     // Both directions, because each is a different failure.
     //
     // A binary the node checks for and the bake does not install is a node
