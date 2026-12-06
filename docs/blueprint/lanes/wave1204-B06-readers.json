@@ -27,8 +27,8 @@
   {
    "id": "R12-RES-9176",
    "callers": {
-    "verdict": "NOT RETURNED",
-    "evidence": "reader had not reported when the record was written"
+    "verdict": "REFUTED",
+    "evidence": "No runtime coupling found in RunService manifests or cloudrun main.tf. But the scan skips catalogue.tf and the other service modules, and no game-day spec, post-deploy check or recreate-from-Git procedure is committed (prevent_destroy on the cluster, abandoned RunServices to re-adopt)."
    },
    "tests": {
     "verdict": "REFUTED",
@@ -67,7 +67,9 @@
    "missing": [
     "structural check of catalogue.tf cloud_run inputs",
     "scan of all cloudrun module file types",
-    "block-scalar comment handling"
+    "block-scalar comment handling",
+    "committed game-day spec with external probe and pass criteria",
+    "committed recreate-from-Git procedure or test"
    ]
   }
  ]
