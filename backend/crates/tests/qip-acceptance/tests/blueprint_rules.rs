@@ -127,7 +127,7 @@ fn every_source_file_in_the_backend_workspace_is_written_in_rust() {
 /// Sorted, repository-relative, and exactly what the walk reports, so that a
 /// diff to this array is a diff a reviewer can read against the failure
 /// message.
-const ACCEPTED_NON_RUST_TOOLING: [&str; 44] = [
+const ACCEPTED_NON_RUST_TOOLING: [&str; 46] = [
     ".claude/hooks/format-rust-after-edit.py",
     ".claude/hooks/guard-dangerous-command.py",
     // Tests the guard above, the hook the harness runs before every Bash
@@ -182,6 +182,14 @@ const ACCEPTED_NON_RUST_TOOLING: [&str; 44] = [
     // them and could not import the functions it is testing.
     "scripts/game-day/agent-escalation.mjs",
     "scripts/game-day/fixtures/fake-service.mjs",
+    // The GitOps plane-loss post-deploy check and drill-record validator
+    // (R12-RES-9176). It belongs beside `harness.mjs` and for the same
+    // reason: game-day tooling that shells to `gcloud` read-only and probes
+    // over HTTPS; the in-tree HTTP client speaks plaintext HTTP/1.1 by
+    // design, so a Cloud Run URL needs a client the tree does not carry. Not on a workflow path. Its tests are imported by
+    // `harness.test.mjs` so ci.yml's scripts job runs them.
+    "scripts/game-day/gitops-plane-loss.mjs",
+    "scripts/game-day/gitops-plane-loss.spec.mjs",
     "scripts/game-day/harness.mjs",
     "scripts/game-day/harness.test.mjs",
     "scripts/model-gateway.mjs",

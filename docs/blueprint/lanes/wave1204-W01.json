@@ -1,0 +1,296 @@
+{
+ "lane": "W01",
+ "branch": "wave1204-W01",
+ "base": "6db58e194f7fc86af0239a737b3683026699017e",
+ "rows": [
+  {
+   "id": "R12-RES-9176",
+   "claim": "DEPLOY-READY",
+   "reason": "Rework of B06. The independence scan is now structural (YAML read for comment versus value, documents classified by kind, HCL lexed with the plane's modules derived from `source` and locals followed, every file of a Cloud Run module read whatever its extension), each evasion the readers named plus eight more was tried and is caught, and the game-day spec, the post-deploy check that reads the deployed Cloud Run configuration, a drill-record validator and a recreate-from-Git procedure are committed. Every clause but the Argo-to-zero drill is met; that clause needs a deployed environment.",
+   "code": [
+    "backend/crates/tests/qip-acceptance/tests/gitops_independence.rs: plane_word, yaml_live_text, yaml_documents, manifest_findings, lex, chains, blocks, attributes, attribute_findings, root_instantiation_findings, module_directory_findings",
+    "scripts/game-day/gitops-plane-loss.mjs: planeWord, planeReferences, declaredIn, declaredServices, judgeDeployed, validateRecord, config and probe modes",
+    "scripts/game-day/gitops-plane-loss.spec.mjs (imported by harness.test.mjs, which ci.yml's scripts job runs)",
+    "scripts/game-day/fixtures/plane-words.json (the word rule's shared list, read by both implementations)",
+    "docs/ops/game-days/gitops-plane-loss.md (spec: Scenario A controllers at zero, Scenario B cluster recreated from Git, record format)",
+    "backend/crates/tests/qip-acceptance/tests/blueprint_rules.rs: two entries added to ACCEPTED_NON_RUST_TOOLING, with the reason beside them"
+   ],
+   "caller": "No production code. The Rust suite is reached by cargo test -p qip-acceptance (ci.yml's test job). It reads infrastructure/gitops/envs/*/ (14 RunService documents across dev, test, stage, prod, and the four Kustomizations), infrastructure/terraform/*.tf (module \"cloud_run\" in catalogue.tf and every local it reads), and every file under infrastructure/terraform/modules/cloudrun and any module declaring a Cloud Run service or job. The Node check is run by an operator after an infra.yml `up`, and its tests by ci.yml's scripts job through harness.test.mjs.",
+   "tests": [
+    "qip-acceptance::gitops_independence::no_cloud_run_manifest_names_the_gitops_management_plane",
+    "qip-acceptance::gitops_independence::every_run_service_is_abandoned_not_deleted_when_its_object_goes",
+    "qip-acceptance::gitops_independence::no_terraform_cloud_run_module_or_its_instantiation_reaches_the_plane",
+    "qip-acceptance::gitops_independence::the_manifest_scan_sees_every_evasion_and_ignores_a_comment",
+    "qip-acceptance::gitops_independence::the_terraform_scan_sees_every_way_a_module_can_reach_the_plane",
+    "qip-acceptance::gitops_independence::a_module_file_is_read_whatever_its_extension_and_a_comment_is_not_a_value",
+    "qip-acceptance::gitops_independence::the_plane_word_rule_matches_word_starts_and_nothing_inside_a_word",
+    "scripts/game-day/gitops-plane-loss.spec.mjs: eight tests (word rule parity, clean and leaking deployed service, missing and not-Ready, declared services per environment, RunService in a later document, drill record accepted and every overstatement refused, recreate procedure's steps exist)"
+   ],
+   "mutations": [
+    {
+     "change": "dev/api.yaml, test/api.yaml, stage/api.yaml, prod/api.yaml: `leak: |` block scalar with a `# argo sync` line (one per environment)",
+     "failed": "no_cloud_run_manifest_names_the_gitops_management_plane: .../envs/<env>/api.yaml (RunService) names `argo` (all four fired)",
+     "restored": true
+    },
+    {
+     "change": "prod/api.yaml `gw: gitops-gateway`",
+     "failed": "no_cloud_run_manifest_names_the_gitops_management_plane: prod/api.yaml (RunService) names `gitops`",
+     "restored": true
+    },
+    {
+     "change": "stage/fastbrain.yaml kind quoted with a trailing comment plus an argocd label",
+     "failed": "no_cloud_run_manifest_names_the_gitops_management_plane (still read as RunService)",
+     "restored": true
+    },
+    {
+     "change": "test/kustomization.yaml `commonLabels: argocd.argoproj.io/instance`",
+     "failed": "no_cloud_run_manifest_names_the_gitops_management_plane",
+     "restored": true
+    },
+    {
+     "change": "dev/portal.yaml deletion-policy abandon -> delete",
+     "failed": "every_run_service_is_abandoned_not_deleted_when_its_object_goes: dev/portal.yaml has deletion-policy Some(\"delete\")",
+     "restored": true
+    },
+    {
+     "change": "dev/deepbrain.yaml `kind: RunService` -> `kind: Noop`",
+     "failed": "no_cloud_run_manifest_names_the_gitops_management_plane: would pass over a service it never read",
+     "restored": true
+    },
+    {
+     "change": "catalogue.tf module cloud_run depends_on += module.gitops_control_plane",
+     "failed": "no_terraform_cloud_run_module_or_its_instantiation_reaches_the_plane: attribute `depends_on`: reference `module.gitops_control_plane` names `control_plane`",
+     "restored": true
+    },
+    {
+     "change": "catalogue.tf module cloud_run input extra = var.gitops_portal_hostname",
+     "failed": "no_terraform_cloud_run_module_or_its_instantiation_reaches_the_plane: attribute `extra`: reference `var.gitops_portal_hostname` names `gitops`",
+     "restored": true
+    },
+    {
+     "change": "catalogue.tf new local laundered_plane = module.gitops_control_plane[0].argocd_service_account_email, fed into the module's env",
+     "failed": "no_terraform_cloud_run_module_or_its_instantiation_reaches_the_plane: attribute `env`: reference `module.gitops_control_plane.argocd_service_account_email` names `control_plane`",
+     "restored": true
+    },
+    {
+     "change": "modules/cloudrun/startup.sh.tpl added containing `# kargo sync`",
+     "failed": "no_terraform_cloud_run_module_or_its_instantiation_reaches_the_plane: modules/cloudrun/startup.sh.tpl: raw text names `kargo`",
+     "restored": true
+    },
+    {
+     "change": "modules/cloudrun/main.tf string \"gitops-gateway\"; depends_on google_container_cluster; tests/plane.tftest.hcl run with \"argocd\"; x.yaml block scalar `# argo`; x.json \"gitops\"",
+     "failed": "no_terraform_cloud_run_module_or_its_instantiation_reaches_the_plane (five separate runs, each fired)",
+     "restored": true
+    },
+    {
+     "change": "impl: plane_word without the gitops stem",
+     "failed": "5 of 7 tests fail, including the_plane_word_rule_matches_word_starts_and_nothing_inside_a_word and the real-tree stale-exemption assert",
+     "restored": true
+    },
+    {
+     "change": "impl: yaml_live_text drops block-scalar content like a comment",
+     "failed": "the_manifest_scan_sees_every_evasion_and_ignores_a_comment; a_module_file_is_read_whatever_its_extension_and_a_comment_is_not_a_value",
+     "restored": true
+    },
+    {
+     "change": "impl: locals not followed",
+     "failed": "the_terraform_scan_sees_every_way_a_module_can_reach_the_plane: a local that reads the plane was not seen",
+     "restored": true
+    },
+    {
+     "change": "impl: plane modules matched by name instead of derived from source",
+     "failed": "the_terraform_scan_sees_every_way_a_module_can_reach_the_plane: depends_on on a renamed plane module was not seen",
+     "restored": true
+    },
+    {
+     "change": "impl: depends_on attribute skipped",
+     "failed": "the_terraform_scan_sees_every_way_a_module_can_reach_the_plane: depends_on was not seen",
+     "restored": true
+    },
+    {
+     "change": "impl: module directory files other than .tf skipped",
+     "failed": "no_terraform_cloud_run_module_or_its_instantiation_reaches_the_plane: only N module files were read",
+     "restored": true
+    },
+    {
+     "change": "node: planeWord without gitops stem; AUDIT_KEYS widened to all annotations and labels; walk skips arrays; missing service passes; not-Ready ignored; empty declaration passes; declaredIn reads first document only; hold floor 600 -> 0; five probes -> one per service; span check removed; pause proof removed; restarts allowed; non-200 allowed; prod allowed; Scenario B heading renamed",
+     "failed": "fifteen of sixteen fired in both runs, each in the test that names it; the sixteenth (dropping the `control-plane` fragment) did not fire in the first run and fired in the second in an unrelated harness test, and is treated as an equivalent mutant because the word rule still splits `control` and `plane`",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd backend && cargo +1.94.1 fmt --all --check",
+     "result": "fmt_exit=0 (no output)"
+    },
+    {
+     "run": "cd backend && cargo +1.94.1 clippy -p qip-acceptance --all-targets -- -D warnings",
+     "result": "Finished `dev` profile [unoptimized] target(s) in 7.34s"
+    },
+    {
+     "run": "cd backend && cargo +1.94.1 test -p qip-acceptance --test gitops_independence",
+     "result": "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s"
+    },
+    {
+     "run": "node --test scripts/game-day/harness.test.mjs",
+     "result": "# tests 38 / # pass 38 / # fail 0"
+    },
+    {
+     "run": "./scripts/check-secrets.sh",
+     "result": "secret scan: nothing found"
+    },
+    {
+     "run": "./scripts/check-dependencies.sh",
+     "result": "dependency policy: 42 third-party package(s), all permitted"
+    },
+    {
+     "run": "cd backend && cargo +1.94.1 test -p qip-acceptance --no-fail-fast",
+     "result": "exit=0; 266 `test result: ok` lines and none FAILED, summing to 1811 passed; 0 failed (the last line of the final target: `test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s`, Doc-tests). An earlier full run failed three targets: blueprint_rules and pipeline_scripts (this lane's new Node files, fixed in this change) and performance (a timing test, passed on the rerun)"
+    },
+    {
+     "run": "terraform fmt/validate/test",
+     "result": "not run: no Terraform file was touched"
+    }
+   ],
+   "decisions_proposed": [
+    "Two Node files added to the accepted non-Rust tooling set (blueprint_rules.rs), beside harness.mjs, rather than a Rust CLI subcommand: derives from the existing accepted game-day Node tooling and adds no dependency. Restrictive in effect: it only adds a check.",
+    "The word rule treats any word starting argo, kargo, gitops, kcc, gke or cnrm as the plane, and refuses on a match: fails closed, derived from nothing but the plane's own names."
+   ],
+   "deploy_step": "An owner dispatch of infra.yml `up` (and `apps`) for dev, so that the RunServices exist in Cloud Run. Then the drill in docs/ops/game-days/gitops-plane-loss.md, Scenario A, and Scenario B after it; Scenario B uses infra.yml `suspend`, which only the owner dispatches.",
+   "post_deploy_check": "node scripts/game-day/gitops-plane-loss.mjs config --project <project> --env dev  (reads `gcloud run services describe` for every declared RunService; prints `ok: N deployed service(s) are Ready and name nothing of the GitOps plane`, else one FAIL line per service). Then the drill's `probe` and a record under docs/ops/game-days/gitops-plane-loss/ checked by `node scripts/game-day/gitops-plane-loss.mjs validate <file>`.",
+   "remaining": "(1) The Argo-to-zero game day and the cluster-recreate drill have not been run and cannot be without a deployment (no Cloud Run service exists in dev, ADR 0093); the spec's pass criteria are committed. (2) Open contradiction for the drill to settle: infra.yml's `suspend` step comment says the Cloud Run services 'do not exist while it cannot start', while every RunService carries deletion-policy abandon, which says a cluster destroy leaves them. infra.yml is a protected path so the comment is not edited here (a patch is committed: wave1204-W01-R12-RES-9176-protected.patch); if the drill shows the services are deleted, the requirement is not met and this is a defect. (3) infrastructure/terraform/modules/iap-run (the portal's IAP door, declaring only an IAM binding on a service) is outside the Cloud Run module set by design, and `module \"portal_iap_run\"` is toggled by var.gitops_portal_hostname; that is a door selector, not the service's configuration, and is not scanned. (4) Kargo promotions queued during the hold are not drilled separately. (5) The unrelated performance suite test feature_evaluation_costs_the_same_per_message_however_many_the_engine_has_already_seen failed once on a loaded shared host (2.20x against a 2.0x tolerance) in the first full run and passed in the second; it is a timing measurement of code this change does not touch.",
+   "waits_on": "A deployed dev environment (owner-dispatched infra.yml up and apps) for the game day and the post-deploy check, which has never run on a real Cloud Run document; the owner's dispatch of `suspend` for Scenario B; a person applying wave1204-W01-R12-RES-9176-protected.patch to .github/workflows/infra.yml.",
+   "fix_pass": {
+    "read_at": "e5a492f92bddefbf28dfd216bf62ff73f4d630c9",
+    "findings": [
+     {
+      "finding": "tests: a .json RunService listed under a Kustomization's resources was never read (env_documents opened only .yaml/.yml)",
+      "done": "env_files lists every file under envs/<env> whatever its extension; unreadable_env_files refuses any that is not .yaml/.yml; resource_findings refuses any Kustomization resource that is not a sibling .yaml/.yml (directory, ../, remote, .json). Both run in no_cloud_run_manifest_names_the_gitops_management_plane; fixtures in a_file_kustomize_loads_but_no_scan_reads_is_refused_and_a_decoy_policy_is_not_the_policy.",
+      "real_tree_evasion": "reader's exact zz.json + resources entry applied to infrastructure/gitops/envs/dev: no_cloud_run_manifest_names_the_gitops_management_plane FAILED with 'envs/dev/zz.json is not a .yaml or .yml file, so no scan here reads it'; restored, cmp identical (kustomization.yaml compared with its backup)."
+     },
+     {
+      "finding": "tests: deletion-policy read as the first matching text line anywhere, so a decoy block scalar masked a real `delete`",
+      "done": "metadata_annotation reads metadata.annotations by indentation (entries at the annotations' own child indent only) and returns every value; the test requires exactly [\"abandon\"]. Six decoy shapes plus a duplicated key are fixtures with their exact expected reading.",
+      "real_tree_evasion": "reader's exact dev/api.yaml mutation (real policy delete, top-level `decoy: |` holding an abandon line): every_run_service_is_abandoned_not_deleted_when_its_object_goes FAILED 'api.yaml has deletion-policy [\"delete\"] in metadata.annotations'; restored, cmp identical."
+     },
+     {
+      "finding": "callers: gitops-plane-loss.mjs config would false-fail a healthy Config Connector service on its managed-by-cnrm label",
+      "done": "RECONCILER_MARKER exempts exactly the pair managed-by-cnrm: \"true\" (a who-manages record, not a dependency); any other value, any other cnrm label and any cnrm env value is still refused. Spec test added with the label on the control service. The label is from knowledge of Config Connector, not observed: the check has still never run against a deployment, so a first real run may show another reconciler-written field; each such field needs its own reasoned exemption, not a widened one.",
+      "unresolved": "no deployment exists to observe the real label set"
+     },
+     {
+      "finding": "callers: probe asked every service for /healthz; most do not serve it",
+      "done": "Confirmed from the manifests: api's /healthz on 9900 is its envoy sidecar, fastbrain serves /health, portal /sign-in, api /api/v1, deepbrain and openobserve /healthz. declaredProbes reads each RunService's ingress-container (first container with containerPort) startupProbe path and spec.location; probe requests that path. A manifest with neither throws. Spec covers all 14 services, a sidecar-first and a liveness-before-startup fixture. That the binaries answer those paths is what each service's own committed startupProbe already requires of Cloud Run; not run."
+     },
+     {
+      "finding": "callers: drill record path differed between script header and spec; region hardcoded us-east4",
+      "done": "Header now names docs/ops/game-days/gitops-plane-loss/<date>-<env>.json, as the spec and README do. Region is each manifest's spec.location (all us-east4 today); --region is an explicit override only."
+     },
+     {
+      "finding": "callers+tests: infra.yml suspend comment says the services do not exist while the cluster cannot start; every RunService abandons",
+      "done": "docs/blueprint/lanes/wave1204-W01-R12-RES-9176-protected.patch (git apply --check clean) rewords the comment to the design as the tree holds it (services stay, unreconciled) and says it is unproven until Scenario B runs and that a deleted service would mean the row is not met. infra.yml is protected (.github/**) so a person applies it. docs/ops/game-days/gitops-plane-loss.md points at the patch.",
+      "waits_on": "a person applying the patch; Scenario B on a deployment for the fact itself"
+     },
+     {
+      "finding": "callers: the Argo-to-zero game day itself",
+      "done": "not done: needs a deployed environment (decision 29); spec, check and validator committed."
+     },
+     {
+      "finding": "tests: mutation records for both new tests",
+      "done": "below"
+     }
+    ],
+    "mutations": [
+     {
+      "change": "unreadable_env_files filter -> never matches",
+      "failed": "a_file_kustomize_loads_but_no_scan_reads_is_refused_and_a_decoy_policy_is_not_the_policy: zz.json was not refused",
+      "restored": true
+     },
+     {
+      "change": "resource_findings filter -> false",
+      "failed": "same test: resource zz.json was not refused",
+      "restored": true
+     },
+     {
+      "change": "metadata_annotation first text match anywhere in the document",
+      "failed": "same test: top-level block scalar: read as [\"abandon\"]",
+      "restored": true
+     },
+     {
+      "change": "metadata_annotation entry-indent check removed (survived the first assertion, which only said != abandon; assertion tightened to the exact reading)",
+      "failed": "same test: deeper block scalar inside annotations: read as [\"abandon\", \"delete\"], wanted [\"delete\"]",
+      "restored": true
+     },
+     {
+      "change": "metadata_annotation keeps only the first duplicate",
+      "failed": "same test: duplicated key: read as [\"abandon\"], wanted [\"abandon\", \"delete\"]",
+      "restored": true
+     },
+     {
+      "change": "node: RECONCILER_MARKER branch deleted / exempt whatever the value / exempt any key containing cnrm",
+      "failed": "not ok - Config Connector's own management label does not fail a healthy deployed service, and nothing else cnrm passes (three runs)",
+      "restored": true
+     },
+     {
+      "change": "node: startupProbe path regex loosened to the first `path:` after containerPort (first survived; added liveness-before-startup fixture)",
+      "failed": "not ok - each service is probed on its own ingress container's health path, in its own region",
+      "restored": true
+     },
+     {
+      "change": "node: probe path taken from the whole document, not after the ingress containerPort (first run fired only in an unrelated test; added sidecar-before-ingress fixture)",
+      "failed": "not ok - each service is probed on its own ingress container's health path, in its own region",
+      "restored": true
+     },
+     {
+      "change": "node: main() region ignores the manifest location",
+      "failed": "NOT fired: main() needs gcloud and is not unit tested; the location itself is asserted by declaredProbes in the spec",
+      "restored": true
+     }
+    ],
+    "commands": [
+     {
+      "run": "cd backend && cargo +1.94.1 fmt --all --check",
+      "result": "fmt exit=0, no output"
+     },
+     {
+      "run": "cargo +1.94.1 clippy -p qip-acceptance --all-targets -- -D warnings",
+      "result": "Finished `dev` profile [unoptimized] target(s) in 12.09s (after fixing three clippy errors in the new helpers)"
+     },
+     {
+      "run": "cargo +1.94.1 test -p qip-acceptance --test gitops_independence",
+      "result": "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s"
+     },
+     {
+      "run": "node --test scripts/game-day/harness.test.mjs",
+      "result": "# tests 40 / # pass 40 / # fail 0"
+     },
+     {
+      "run": "./scripts/check-secrets.sh",
+      "result": "secret scan: nothing found"
+     },
+     {
+      "run": "./scripts/check-dependencies.sh",
+      "result": "dependency policy: 42 third-party package(s), all permitted"
+     },
+     {
+      "run": "git apply --check docs/blueprint/lanes/wave1204-W01-R12-RES-9176-protected.patch",
+      "result": "exit 0"
+     },
+     {
+      "run": "cargo +1.94.1 test -p qip-acceptance --no-fail-fast (full, host shared with another lane)",
+      "result": "265 `test result: ok` lines; one FAILED line, in performance.rs: tick_to_order_p99_latency_on_the_reflex_cell (p99 16.5ms, host load average about 7). Timing measurement of code this change does not touch."
+     },
+     {
+      "run": "cargo +1.94.1 test -p qip-acceptance --test performance (rerun under load)",
+      "result": "test result: FAILED. 35 passed; 1 failed (applying_a_policy_payload_costs_the_same_per_payload_however_many_the_cell_has_applied, a different timing test)"
+     },
+     {
+      "run": "cargo +1.94.1 test -p qip-acceptance --test performance -- --test-threads=1 (twice)",
+      "result": "test result: ok. 36 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 22.01s, then finished in 18.72s"
+     }
+    ],
+    "claim_after": "DEPLOY-READY, held narrower than before: the repository scans now catch every evasion the readers found. Not met and not claimed met: the Argo-to-zero and cluster-recreate drills, the real behaviour of abandon on cluster destroy, and the post-deploy check against a real Cloud Run document."
+   }
+  }
+ ]
+}
