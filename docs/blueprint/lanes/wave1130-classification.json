@@ -3,11 +3,11 @@
  "date": "2026-11-30",
  "open_rows": 918,
  "counts": {
-  "BUILD": 344,
+  "BUILD": 340,
   "DEPLOY-READY": 2,
   "EXTERNAL": 128,
   "NOT-CLOSABLE": 123,
-  "OWNER": 321
+  "OWNER": 325
  },
  "deploy_ready_claims_refuted": 20,
  "method": "One classifier per batch of twenty rows read the register row, its assessment and the tree. Every DEPLOY-READY claim went to an independent skeptic who tried to show a clause needed code or a decision rather than the deployment; a refuted claim took the skeptic's class. Three rows the batches missed were classified by the orchestrator from the register and wave1129-decisions.json.",
@@ -395,8 +395,8 @@
   {
    "id": "R12-ARCH-9014",
    "class": "BUILD",
-   "reason": "Both check clauses are met in code reached from the node's composition root. A cell told nothing reads CausalGraph, EpisodicMemory and BeliefState as Unavailable, sizes below 1 and still sends an order sized by the multiplier. Making BeliefState required for a pass failed the test. Decision 19 (owner-decisions-2026-10-31.md) says these pass-time rows close on a deployed node running passes and a game day with the centre unreachable, and that is deployment only. The pauses() behaviour for SituationalRecognition strategies is a declared pause, which decision 28 treats as met.",
-   "work": "Mutation-verify the CausalGraph and EpisodicMemory arms. For each one, make that capability required for a pass, for example by returning Ok(report) from Cell::work when it reads Unavailable. Confirm unevaluated.rs::a_cell_that_has_been_told_nothing_sizes_at_the_floor_rather_than_in_full and qip-edge-node tests/pass.rs fail for the right reason. Restore byte-for-byte and record the result on the register row.\n\nRecord on the row that pauses() cannot fire in production: Cell::classify has no non-test caller, so every deployed strategy is PriceOnly.\n\nThen write a post-deploy check that does not rest on a detached cell. That needs a centre-to-node delivery path for the policy payload, the plan and the grant: the control fabric ADR 0024 names, or an owner decision. The game day should start from a connected cell that holds a strategy, cut the centre, and show qip_edge_work_passes_total rising and an order sized below full by qip_edge_sizing_multiplier. Once the mutations are recorded, classify the row again: if that delivery path needs an owner decision, the row becomes OWNER.",
+   "reason": "CausalGraph and EpisodicMemory arms are mutation-verified (no code change), but readers refuted DEPLOY-READY: committed dev config deploys no strategy, the multiplier's CausalGraph clause is unpinned by any test, and the SituationalRecognition pause has no declaration.",
+   "work": "Pin the CausalGraph multiplier clause with a test; committed strategy/pricing on the node; decision-28 declaration for the pause.",
    "code": "backend/crates/libs/qip-contracts/src/degradation.rs (freshness, sizing_multiplier); backend/crates/edge/qip-edge/src/cell.rs Cell::narrowing / Cell::work",
    "caller": "qip-edge-node src/scheduler.rs -> pass.rs::run_pass -> Cell::work, under QIP_VENUE_FEED=simulated written by modules/execution-node/templates/startup.sh.tftpl",
    "tests": "backend/crates/edge/qip-edge/tests/unevaluated.rs::a_cell_that_has_been_told_nothing_sizes_at_the_floor_rather_than_in_full; backend/crates/apps/qip-edge-node/tests/pass.rs",
@@ -404,7 +404,9 @@
    "deploy_step": "First tranche. Execution node newyork-1 in shadow mode: node patch (boot_image :265, region_allocation :270, execution_nodes_enabled :305, bake subnet :327), image.yml bake of an attested qip-edge-node image, CA Service pool and base services first.",
    "post_deploy_check": "Game day on dev: make the centre (qip-api mesh / policy feed) unreachable from newyork-1. On the node's /metrics, qip_edge_work_passes_total keeps rising, qip_edge_capability_freshness{capability} reads unavailable for the policy-fed rows, and qip_edge_sizing_multiplier stays below 1 and above 0. Record the game day against the row.",
    "verified": "REFUTED",
-   "verify_reason": "(1) The row's own register gap (assessment/R12-G2.json) lists work that needs no deployment: 'Also open: only the BeliefState capability was mutated'. execution-tracker-2026-11-11.json marks the remainder CODE: 'Mutate remaining capabilities'. The only recorded mutation is the 2026-10-31 L2-INTEL BeliefState early return. unevaluated.rs has no mutation notes. No record shows CausalGraph or EpisodicMemory made required for a pass. Both mutations can be run now, and the classifier left this item out.\n\n(2) Decision 28 does not settle the pauses() note as the classifier says. Decision 28 rules on a declaring requirement (R12-RES-8026), and this row is an invariant. The note is moot in production for another reason: Cell::classify has no non-test caller, so every deployed strategy is PriceOnly (cell.rs:4570), and DegradationState::pauses(PriceOnly) is false. That reading still has to be recorded on the row.\n\n(3) The recorded game day is vacuous with the package. The node starts detached. ADR 0024 keeps QIP_MESH_PEER unset on the node, manifest_wiring.rs::the_centre_declares_no_mesh_listener_because_cloud_run_publishes_one_port refuses it, and startup.sh.tftpl writes no QIP_MESH_PEER or QIP_FABRIC_URL. Strategies are deployed only after a verified policy payload and a grant arrive from the centre (qip-edge-node/src/strategies.rs module doc), and dev has strategy_plan_path = \"\". So the deployed cell holds no strategy and sizes no order. 'Make the centre unreachable' changes nothing, and 'reduced sizing' would show on a gauge, never on an order. Decision 23 restates the readers' rule that a path vacuous under committed configuration does not count. A non-vacuous game day needs a centre-to-node delivery path, which the brief does not contain.\n\nThe first thing the row waits on is the mutation work in (1)."
+   "verify_reason": "(1) The row's own register gap (assessment/R12-G2.json) lists work that needs no deployment: 'Also open: only the BeliefState capability was mutated'. execution-tracker-2026-11-11.json marks the remainder CODE: 'Mutate remaining capabilities'. The only recorded mutation is the 2026-10-31 L2-INTEL BeliefState early return. unevaluated.rs has no mutation notes. No record shows CausalGraph or EpisodicMemory made required for a pass. Both mutations can be run now, and the classifier left this item out.\n\n(2) Decision 28 does not settle the pauses() note as the classifier says. Decision 28 rules on a declaring requirement (R12-RES-8026), and this row is an invariant. The note is moot in production for another reason: Cell::classify has no non-test caller, so every deployed strategy is PriceOnly (cell.rs:4570), and DegradationState::pauses(PriceOnly) is false. That reading still has to be recorded on the row.\n\n(3) The recorded game day is vacuous with the package. The node starts detached. ADR 0024 keeps QIP_MESH_PEER unset on the node, manifest_wiring.rs::the_centre_declares_no_mesh_listener_because_cloud_run_publishes_one_port refuses it, and startup.sh.tftpl writes no QIP_MESH_PEER or QIP_FABRIC_URL. Strategies are deployed only after a verified policy payload and a grant arrive from the centre (qip-edge-node/src/strategies.rs module doc), and dev has strategy_plan_path = \"\". So the deployed cell holds no strategy and sizes no order. 'Make the centre unreachable' changes nothing, and 'reduced sizing' would show on a gauge, never on an order. Decision 23 restates the readers' rule that a path vacuous under committed configuration does not count. A non-vacuous game day needs a centre-to-node delivery path, which the brief does not contain.\n\nThe first thing the row waits on is the mutation work in (1).",
+   "waits_on": "owner choice of a committed strategy and pricing for the node; deployment of newyork-1",
+   "reclassified": "2026-12-06, wave 1204 lane B11 (828093f)"
   },
   {
    "id": "R12-ARCH-9028",
@@ -2537,10 +2539,12 @@
   },
   {
    "id": "R12-FABRIC-10016",
-   "class": "BUILD",
-   "reason": "The gap text is stale. qip-edge-node/src/fabric_discovery.rs (FabricDiscovery::read, resolve, record_source) is called from qip-edge-node main.rs around :1385, with the configured URL as the last rung. tests/fabric_discovery.rs has 4 tests. a_partial_resolver_configuration_is_refused_and_none_is_no_discovery and the_rung_in_force_is_one_and_the_others_zero_on_the_address_source_gauge carry no recorded mutation. No committed infrastructure sets QIP_FABRIC_SRV_*.",
-   "work": "Mutation-verify a_partial_resolver_configuration_is_refused_and_none_is_no_discovery and the_rung_in_force_is_one_and_the_others_zero_on_the_address_source_gauge. Commit the QIP_FABRIC_SRV_RESOLVER/ZONE/TIMEOUT_MS/ATTEMPTS settings into the execution node's configuration, and add the reader to fabric_087's expected list.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "The two tests the row names are mutation-verified (four mutations fired, file restored cmp-identical). Committing QIP_FABRIC_SRV_RESOLVER/ZONE/TIMEOUT_MS/ATTEMPTS into the execution node needs a resolver address, zone, timeout and attempt count that no record states, and a partial set stops the node.",
+   "work": "settings in startup.sh.tftpl and the reader in fabric_087's expected list",
+   "size": "S",
+   "waits_on": "owner figures for the resolver address, SRV zone, timeout and attempts",
+   "reclassified": "2026-12-06, wave 1204 lane B11 (828093f)"
   },
   {
    "id": "R12-FABRIC-10027",
@@ -3326,12 +3330,12 @@
   },
   {
    "id": "R12-GCP-9120",
-   "class": "BUILD",
-   "reason": "Withdrawn after readers refuted DEPLOY-READY. The up path is judged by the change-window step and pinned by a hardened test (comment lines stripped, whole-line match, set -euo pipefail, cd backend, exact --plan/--policy); five reader mutations that survived the first version now fire. But suspend, down and teardown apply tfplan-destroy with no change-window step, and a destroy deletes core resources.",
-   "work": "Run `qip change-window` on tfplan-destroy before each destroy apply in infra.yml (suspend, down, teardown), or an owner ruling exempting destroy; then a test that every apply in infra.yml is preceded by the window step on the same plan.",
+   "class": "OWNER",
+   "reason": "The destroy-window change is written as a protected patch that git apply --check accepts, and an unprotected test pins every apply in infra.yml behind a change-window judgement of its own plan. infra.yml itself is protected and is unchanged, so suspend, down and teardown still apply a destroy plan unjudged until a person lands the patch.",
+   "work": "A person applies the patch to .github/workflows/infra.yml. teardown's gcloud service deletions and `tf state rm` run before its plan exists, so they are not covered by a plan judgement; the window judges only the terraform destroy.",
    "size": "S",
-   "waits_on": "infra.yml is a protected path (.github/**): needs a reviewed patch or owner ruling. No patch written this pass.",
-   "reclassified": "2026-12-06, wave 1204 lane B09 (956ee58)"
+   "waits_on": "review and landing of a protected-path patch (.github/**)",
+   "reclassified": "2026-12-06, wave 1204 lane B11 (828093f)"
   },
   {
    "id": "R12-GCP-9183",
@@ -5663,10 +5667,12 @@
   },
   {
    "id": "R12-SEC-9109",
-   "class": "BUILD",
-   "reason": "Decision 15 (owner-decisions-2026-11-29.md:410) needs R12-SEC-10053's attestor-HSM patch before the apply. The verifier says the release attestor takes kms_protection_level (SOFTWARE by default, variables.tf:1137). That patch is not in this tree's docs/blueprint/lanes. It exists only in commit 0df4ef1 on origin/wave1129-deploy-readiness. The kms.rs tests do record mutations (tests/kms.rs:137,151,161).",
-   "work": "Land l6-sec-10053-kms-split-protected.patch and l6-sec-7014-bundle-date-protected.patch (commit 0df4ef1, origin/wave1129-deploy-readiness) in this tree, so the release attestor's move to HSM is a protected patch in the deployment package. Then regrade against the KMS signing component.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "Both protected patches its work named, l6-sec-10053-kms-split-protected.patch and l6-sec-7014-bundle-date-protected.patch, are in docs/blueprint/lanes and pass git apply --check on this tree (checked 2026-12-06). What remains is a person landing them and the KMS signing apply, then the regrade against that component.",
+   "work": "Land the two patches; apply KMS signing (artefact_signing) in dev; regrade.",
+   "size": "S",
+   "waits_on": "a person landing two protected patches, then the KMS apply (decision 39)",
+   "reclassified": "2026-12-06, wave 1204 orchestrator after lane B11 (828093f) found the patches already in the tree"
   },
   {
    "id": "R12-SEC-9122",
@@ -5884,10 +5890,12 @@
   },
   {
    "id": "R12-TICK-2042",
-   "class": "BUILD",
-   "reason": "qip-storage lake_history.rs:311 writes raw_sha256: None, so the pinned manifest carries no raw hash. The register says the 2026-11-14 tests are not mutation-verified. Ruling owner-decisions-2026-11-29.md:351. A durable lake (enable_cloud_storage) is DEPLOY_LATER after this.",
-   "work": "Carry each segment's raw_sha256 from list_market_history into the pinned manifest, with a mutation-verified test. Mutation-verify the 2026-11-14 lake raw tests. The durable store then waits on enable_cloud_storage in the deployment.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "list_market_history now pins each segment's raw hash and key, tested and mutation-verified (tests lens UPHELD), but Lake::read_raw has no production caller and the durable lake is off, so the callers lens refuted DEPLOY-READY.",
+   "work": "A production raw-replay path that reads through the pinned manifest; durable lake.",
+   "size": "S",
+   "waits_on": "a raw-replay consumer (design choice) and enable_cloud_storage",
+   "reclassified": "2026-12-06, wave 1204 lane B11 (828093f)"
   },
   {
    "id": "R12-TICK-2043",
