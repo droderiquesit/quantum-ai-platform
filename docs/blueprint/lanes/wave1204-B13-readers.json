@@ -1,0 +1,78 @@
+{
+ "lane": "B13",
+ "read_at": "05970c1aa6d0227017d1a3eed30d236a5762675f",
+ "passes": "pass 1 at 89868fd, one fix pass at 05970c1, refuting lenses re-run at 05970c1",
+ "rows": [
+  {
+   "id": "R12-SEC-9128",
+   "callers": {
+    "verdict": "UPHELD",
+    "evidence": "dev tfvars:303 commits certificate_authority; security.tf pool/template/requesters feed fabric.tf, main.tf execution nodes and QIP_TLS_MODE=cas templates; caveat: committed dev declares no broker/ledger/node so requester grants are proven by test inputs only"
+   },
+   "tests": {
+    "verdict": "REFUTED",
+    "evidence": "pass 1 (head 89868fd): RSA min 3072->1024, client_auth off, lifetime lower bound, no assertion on key types; fixed in 05970c1. pass 2 (05970c1): publish_crl true->false, pool tier ENTERPRISE->DEVOPS, template key_encipherment off applied together, none fired (18 passed)",
+    "mutations": [
+     {
+      "change": "RSA min_modulus_size 3072->1024 (pass 1)",
+      "fired": false
+     },
+     {
+      "change": "client_auth off (pass 1)",
+      "fired": false
+     },
+     {
+      "change": "lifetime lower bound >=1 -> >=-100 (pass 1)",
+      "fired": false
+     },
+     {
+      "change": "requester SAN clause removed (pass 1, security filter only)",
+      "fired": false
+     },
+     {
+      "change": "publish_crl false + tier DEVOPS + key_encipherment off together (pass 2)",
+      "fired": false
+     }
+    ]
+   },
+   "missing": [
+    "assertions on publish_crl/publish_ca_cert, pool tier, template key_encipherment, pool baseline key usage, root CA key_spec"
+   ]
+  },
+  {
+   "id": "R12-DATA-8123",
+   "callers": {
+    "verdict": "REFUTED",
+    "evidence": "pass 1: DOCUMENT_COLUMNS enforced only in insert(), which no shipped path calls (fixed in 05970c1: refuse_document_columns called by ship() before upload). pass 2: guard is reached from deepbrain main.rs:1014 -> OutcomeSink::ship, but committed config never reaches it: enable_cloud_storage=false in every environment and catalogue.tf:66 leaves deepbrain_warehouse null, so the sink is off; no deploy-brief value or protected patch names the change (decision 29 clause 2). Denylist, not allowlist."
+   },
+   "tests": {
+    "verdict": "REFUTED",
+    "evidence": "pass 1: compact/multi-line/spaced column and key variants and a truncated premise survived (fixed in 05970c1). pass 2: guard result discarded in ship() survived; guard on first row only survived; a .tf.json table with a body column survived; case-sensitive guard fired",
+    "mutations": [
+     {
+      "change": "refuse_document_columns case-sensitive",
+      "fired": true
+     },
+     {
+      "change": "ship() discards guard Result",
+      "fired": false
+     },
+     {
+      "change": "ship() guards first row only",
+      "fired": false
+     },
+     {
+      "change": ".tf.json table with body column",
+      "fired": false
+     }
+    ]
+   },
+   "missing": [
+    "a deploy-brief value or protected patch naming enable_cloud_storage/enable_bigquery for dev",
+    "a behavioural test of ship() propagating the refusal (needs a seam to inject a row)",
+    "terraform scan of *.tf.json",
+    "a structural check that the guard Result is propagated"
+   ]
+  }
+ ]
+}
