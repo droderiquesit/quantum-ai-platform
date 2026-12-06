@@ -1,19 +1,194 @@
-{"lane": "B10", "branch": "wave1204-B10", "base": "3702c89",
+{
+ "lane": "B10",
+ "branch": "wave1204-B10",
+ "base": "3702c89",
  "rows": [
-  {"id": "R12-GCP-8119", "claim": "COMPLETE",
+  {
+   "id": "R12-GCP-8119",
+   "claim": "COMPLETE",
    "reason": "The SSE stream route now shares the gateway's per-upstream circuit breaker and times the wait for response headers; an open circuit refuses 503 without touching the network. The mTLS and no-mesh clauses were already met per the register.",
-   "code": ["frontend/portal/src/app/api/stream/[channel]/route.ts: GET", "frontend/portal/src/lib/server/breaker.ts: CircuitBreakers.abandoned"],
+   "code": [
+    "frontend/portal/src/app/api/stream/[channel]/route.ts: GET",
+    "frontend/portal/src/lib/server/breaker.ts: CircuitBreakers.abandoned"
+   ],
    "caller": "next start (frontend/portal, Dockerfile entry) serves /api/stream/[channel]; every EventSource the portal opens reaches GET, which calls gatewayBreakers.admit/succeeded/failed/abandoned with upstream().breaker from QIP_API_BREAKER_* (defaults 5 / 30000ms).",
-   "tests": ["frontend/portal/tests/gateway-breaker.spec.ts: the SSE stream route shares the breaker", "same: a stream trial whose reader leaves before the platform answers does not strand the circuit half-open", "same: a trial whose reader left before any answer does not strand the circuit half-open (unit)"],
+   "tests": [
+    "frontend/portal/tests/gateway-breaker.spec.ts: the SSE stream route shares the breaker",
+    "same: a stream trial whose reader leaves before the platform answers does not strand the circuit half-open",
+    "same: a trial whose reader left before any answer does not strand the circuit half-open (unit)"
+   ],
    "mutations": [
-    {"change": "stream route: admit() bypassed", "failed": "Expected 503, Received 200", "restored": true},
-    {"change": "stream route: failed() removed from catch", "failed": "Expected 503, Received 200", "restored": true},
-    {"change": "breaker.abandoned neutered", "failed": "Expected \"open\", Received \"half-open\"", "restored": true},
-    {"change": "stream route: abandoned() call removed", "failed": "Expected 200, Received 503", "restored": true}],
+    {
+     "change": "stream route: admit() bypassed",
+     "failed": "Expected 503, Received 200",
+     "restored": true
+    },
+    {
+     "change": "stream route: failed() removed from catch",
+     "failed": "Expected 503, Received 200",
+     "restored": true
+    },
+    {
+     "change": "breaker.abandoned neutered",
+     "failed": "Expected \"open\", Received \"half-open\"",
+     "restored": true
+    },
+    {
+     "change": "stream route: abandoned() call removed",
+     "failed": "Expected 200, Received 503",
+     "restored": true
+    }
+   ],
    "commands": [
-    {"run": "npx playwright test --project=breaker-chromium --trace off", "result": "18 passed (19.0s)"},
-    {"run": "npm run lint; npm run typecheck", "result": "eslint and tsc exited 0, no output"},
-    {"run": "npm run build", "result": "exit 0 (first run stopped on a Next.js security-advisory notice; same command passed on retry; no upgrade made)"},
-    {"run": "other Playwright projects (full browser suite)", "result": "not run: only the breaker project exercises the changed code; remaining specs unaffected by this route"}],
-   "decisions_proposed": [], "deploy_step": "", "post_deploy_check": "", "remaining": "", "waits_on": ""}
- ]}
+    {
+     "run": "npx playwright test --project=breaker-chromium --trace off",
+     "result": "18 passed (19.0s)"
+    },
+    {
+     "run": "npm run lint; npm run typecheck",
+     "result": "eslint and tsc exited 0, no output"
+    },
+    {
+     "run": "npm run build",
+     "result": "exit 0 (first run stopped on a Next.js security-advisory notice; same command passed on retry; no upgrade made)"
+    },
+    {
+     "run": "other Playwright projects (full browser suite)",
+     "result": "not run: only the breaker project exercises the changed code; remaining specs unaffected by this route"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "",
+   "waits_on": ""
+  },
+  {
+   "id": "R12-SEC-9068",
+   "claim": "STILL-PARTIAL",
+   "reason": "The ruled patch is written and git apply --check passes, but every file it changes is a protected path, so model-pack-publish.yml stays outside dispatch_refused_for_agents until a person applies it.",
+   "code": [
+    "docs/blueprint/lanes/l6-sec-9068-credential-workflows-protected.patch: policy list entry, guard step in model-pack-publish.yml, agent-guard test over every id-token: write workflow"
+   ],
+   "caller": "CI runs node --test scripts/agent-guard.test.mjs; the guard step runs at the top of model-pack-publish.yml on dispatch (after the patch is applied).",
+   "tests": [
+    "scripts/agent-guard.test.mjs: every workflow that can request an OIDC token is refused to agents (in the patch)",
+    "qip-acceptance::agent_sandbox_credentials (3 tests)"
+   ],
+   "mutations": [
+    {
+     "change": "scratch copy: model-pack-publish.yml dropped from policy list",
+     "failed": "model-pack-publish.yml requests an OIDC token and is not in dispatch_refused_for_agents",
+     "restored": true
+    },
+    {
+     "change": "scratch copy: vendor.yml dropped from the list and its id-token line respaced",
+     "failed": "vendor.yml requests an OIDC token and is not in dispatch_refused_for_agents",
+     "restored": true
+    },
+    {
+     "change": "scratch copy: guard names vendor.yml instead of itself",
+     "failed": "model-pack-publish.yml does not run agent-guard.mjs dispatch on itself",
+     "restored": true
+    },
+    {
+     "change": "agent-sandbox.yml permissions contents: write",
+     "failed": "the sandbox may hold contents: read and no other permission, found `contents: write`",
+     "restored": true
+    },
+    {
+     "change": "agent-sandbox.yml adds id-token: write",
+     "failed": "agent-sandbox.yml:61 requests an OIDC token: id-token: write",
+     "restored": true
+    },
+    {
+     "change": "agent-sandbox.yml persist-credentials: true",
+     "failed": "the checkout at agent-sandbox.yml:77 keeps the token, so lane code could push",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "git apply --check docs/blueprint/lanes/l6-sec-9068-credential-workflows-protected.patch",
+     "result": "CHECK_OK (no output, exit 0)"
+    },
+    {
+     "run": "node --test scripts/agent-guard.test.mjs in a scratch copy with the patch",
+     "result": "# pass 40 / # fail 1 (test 9, which fails identically in the unpatched copy)"
+    },
+    {
+     "run": "cargo test -p qip-acceptance --test agent_sandbox_credentials",
+     "result": "test result: ok. 3 passed; 0 failed"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "A person applies the patch and runs node --test scripts/agent-guard.test.mjs. The register also says the row waits on R12-SEC-10201's federation change and a hosted refusal.",
+   "waits_on": "owner applying the protected patch (decision 17)"
+  },
+  {
+   "id": "R12-SEC-9122",
+   "claim": "STILL-PARTIAL",
+   "reason": "iap-run, gitops-gateway and OpenObserve access lists are group-only and pinned by tests. The root gitops_iap_members list and infra.yml's grant pattern are protected paths; their group-only form is a patch, so user: is still admitted at the root until it is applied.",
+   "code": [
+    "infrastructure/terraform/modules/iap-run/variables.tf: iap_members",
+    "infrastructure/terraform/modules/gitops-gateway/variables.tf: iap_members",
+    "infrastructure/terraform/modules/openobserve/variables.tf: access_principals",
+    "docs/blueprint/lanes/wave1204-B10-SEC-9122-protected.patch"
+   ],
+   "caller": "module.iap_run, module.gitops_gateway and module.openobserve in infrastructure/terraform/main.tf and catalogue.tf; their validations run at every plan of infra.yml.",
+   "tests": [
+    "modules/iap-run tftest: a_single_user_is_refused_on_the_access_list, a_named_managed_group_is_admitted_on_the_access_list",
+    "qip-acceptance::identity_separation::every_workforce_access_list_admits_only_managed_cloud_identity_users_and_groups",
+    "qip-acceptance::infrastructure (openobserve access_principals pin)"
+   ],
+   "mutations": [
+    {
+     "change": "iap-run regex admits user: again",
+     "failed": "tftest Missing expected failure (line 216); identity_separation: iap_members does not require every member to be a Cloud Identity group: principal",
+     "restored": true
+    },
+    {
+     "change": "gitops-gateway regex admits user: again",
+     "failed": "identity_separation: gitops-gateway iap_members does not require every member to be a Cloud Identity group",
+     "restored": true
+    },
+    {
+     "change": "openobserve regex admits user: again",
+     "failed": "infrastructure.rs: the structural refusal no longer requires an IAM member prefix ... ^(user|group|serviceAccount):",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "terraform test in modules/iap-run (1.9.8)",
+     "result": "Success! 12 passed, 0 failed."
+    },
+    {
+     "run": "terraform fmt -check -recursive in infrastructure/terraform",
+     "result": "exit 0, no output"
+    },
+    {
+     "run": "cargo test -p qip-acceptance --test identity_separation --test infrastructure",
+     "result": "test result: ok. 5 passed / test result: ok. 170 passed"
+    },
+    {
+     "run": "git apply --check docs/blueprint/lanes/wave1204-B10-SEC-9122-protected.patch",
+     "result": "CHECK_OK"
+    },
+    {
+     "run": "terraform test for gitops-gateway and openobserve modules",
+     "result": "not run: neither module has a tests/ directory"
+    }
+   ],
+   "decisions_proposed": [
+    "OpenObserve access_principals admits group: and serviceAccount: only, taken from R12-SEC-10002's ruling (owner-decisions-2026-11-29.md:652); it only removes user:, domain:, principal: and principalSet: members. No committed environment names any principal."
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "A person applies the SEC-9122 patch (root variables.tf gitops_iap_members, infra.yml grant pattern and messages). The root and infra.yml pins in identity_separation.rs and infrastructure.rs accept either form until then and need no change after.",
+   "waits_on": "owner applying the protected patch (decision 17 / 36)"
+  }
+ ]
+}

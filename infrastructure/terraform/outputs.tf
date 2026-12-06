@@ -488,7 +488,7 @@ output "console_front_door" {
     } : length(module.portal_edge) > 0 ? {
     mode  = "load-balancer-iap"
     url   = module.portal_edge[0].url
-    grant = "gcloud projects add-iam-policy-binding ${var.project_id} --role=roles/iap.httpsResourceAccessor --member='user:YOU@example.com'"
+    grant = "gcloud projects add-iam-policy-binding ${var.project_id} --role=roles/iap.httpsResourceAccessor --member='group:YOUR-GROUP@example.com'"
   } : null
 }
 

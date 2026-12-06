@@ -65,7 +65,7 @@ variable "iap_members" {
   type        = list(string)
   description = <<-EOT
     Exactly who may pass Identity-Aware Proxy and reach this service, as IAM
-    members (`user:someone@example.com`, `group:...`).
+    members, written `group:<address>` (a `user:` is refused).
 
     **Per service, which is the thing ADR 0094 could not have.** The
     load-balancer door's list had to be granted at the project level — a GKE
@@ -96,8 +96,10 @@ variable "iap_members" {
     error_message = "iap_members may not contain allUsers or allAuthenticatedUsers. The first admits the public internet to the console and the second admits every Google account in existence; neither is ever the right answer for a surface that renders the platform's book."
   }
 
-  # Workforce access is a Cloud Identity user or group, and nothing else
-  # (R12-SEC-10002). `domain:` admits every account a domain will ever mint,
+  # Workforce access is a Cloud Identity group, and nothing else
+  # (R12-SEC-10002, R12-SEC-9122). A `user:` is refused too: a person's access
+  # is a membership of a group someone reviews, never a grant on one account
+  # that outlives the person's role. `domain:` admits every account a domain will ever mint,
   # `serviceAccount:` is a workload rather than a person, and a bare address
   # is a member IAM would read as whatever it guessed. The prefix is checked
   # rather than the account because the account is a managed identity this
@@ -105,8 +107,8 @@ variable "iap_members" {
   validation {
     condition = alltrue([
       for member in var.iap_members :
-      can(regex("^(user|group):[^@:[:space:]]+@[^@:[:space:]]+$", member))
+      can(regex("^group:[^@:[:space:]]+@[^@:[:space:]]+$", member))
     ])
-    error_message = "iap_members admits only Cloud Identity principals written user:<address> or group:<address>. A domain:, serviceAccount:, allUsers or bare address is refused: workforce access to the console is a managed person or a managed group, never a domain-wide or shared grant."
+    error_message = "iap_members admits only Cloud Identity groups written group:<address>. A user:, domain:, serviceAccount:, allUsers or bare address is refused: workforce access to the console is a managed person or a managed group, never a domain-wide or shared grant."
   }
 }

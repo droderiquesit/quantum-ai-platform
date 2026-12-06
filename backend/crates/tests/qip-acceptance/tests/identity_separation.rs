@@ -522,6 +522,11 @@ fn every_workforce_access_list_admits_only_managed_cloud_identity_users_and_grou
         ),
     ];
     for (path, name) in lists {
+        // The two modules are group-only (R12-SEC-9122). The root list is a
+        // protected path (variables.tf) whose group-only form waits on
+        // docs/blueprint/lanes/wave1204-B10-SEC-9122-protected.patch, so it
+        // may still be the user-or-group form until a person applies it.
+        let root = path == "infrastructure/terraform/variables.tf";
         let text = &tree
             .iter()
             .find(|(file, _)| file == path)
@@ -530,12 +535,16 @@ fn every_workforce_access_list_admits_only_managed_cloud_identity_users_and_grou
         let body = variable_body(text, name)
             .unwrap_or_else(|| panic!("premise: {path} declares no variable {name}"));
         let compact: String = body.split_whitespace().collect();
+        let group_only = format!(
+            "formemberinvar.{name}:can(regex(\"^group:[^@:[:space:]]+@[^@:[:space:]]+$\",member))"
+        );
+        let user_or_group = format!(
+            "formemberinvar.{name}:can(regex(\"^(user|group):[^@:[:space:]]+@[^@:[:space:]]+$\",member))"
+        );
         assert!(
-            compact.contains(&format!(
-                "formemberinvar.{name}:can(regex(\"^(user|group):[^@:[:space:]]+@[^@:[:space:]]+$\",member))"
-            )),
-            "{path}: {name} does not require every member to be a Cloud Identity user: or \
-             group: principal, so a domain-wide or service-account grant would plan"
+            compact.contains(&group_only) || (root && compact.contains(&user_or_group)),
+            "{path}: {name} does not require every member to be a Cloud Identity group: \
+             principal, so a single account, a domain-wide or a service-account grant would plan"
         );
     }
 

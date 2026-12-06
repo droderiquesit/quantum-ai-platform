@@ -1,0 +1,66 @@
+diff --git a/infrastructure/terraform/variables.tf b/infrastructure/terraform/variables.tf
+--- a/infrastructure/terraform/variables.tf
++++ b/infrastructure/terraform/variables.tf
+@@ -1709,8 +1709,8 @@
+   EOT
+   default     = []
+ 
+-  # Workforce access is a Cloud Identity user or group, and nothing else
+-  # (R12-SEC-10002). `domain:` admits every account a domain will ever mint,
++  # Workforce access is a Cloud Identity group, and nothing else
++  # (R12-SEC-10002, R12-SEC-9122). `domain:` admits every account a domain will ever mint,
+   # `serviceAccount:` is a workload rather than a person, and a bare address
+   # is a member IAM would read as whatever it guessed. The prefix is checked
+   # rather than the account because the account is a managed identity this
+@@ -1718,9 +1718,9 @@
+   validation {
+     condition = alltrue([
+       for member in var.gitops_iap_members :
+-      can(regex("^(user|group):[^@:[:space:]]+@[^@:[:space:]]+$", member))
++      can(regex("^group:[^@:[:space:]]+@[^@:[:space:]]+$", member))
+     ])
+-    error_message = "gitops_iap_members admits only Cloud Identity principals written user:<address> or group:<address>; a domain:, serviceAccount:, allUsers or bare address is refused at the root, before the module is reached."
++    error_message = "gitops_iap_members admits only Cloud Identity groups written group:<address>; a user:, domain:, serviceAccount:, allUsers or bare address is refused at the root, before the module is reached."
+   }
+ }
+ 
+diff --git a/.github/workflows/infra.yml b/.github/workflows/infra.yml
+--- a/.github/workflows/infra.yml
++++ b/.github/workflows/infra.yml
+@@ -169,7 +169,7 @@
+         default: false
+         type: boolean
+       iap_member:
+-        description: "Only for grant: the Google identity to admit through IAP, as user:<address> or group:<address>. It is never written to the repository."
++        description: "Only for grant: the Google identity to admit through IAP, as group:<address>. It is never written to the repository."
+         required: false
+         default: ""
+         type: string
+@@ -2991,7 +2991,7 @@
+           # shape, as a whole-string match.
+           case "${IAP_MEMBER}" in
+             "")
+-              echo "::error title=no member::grant needs iap_member: the Google identity to admit, as user:<address> or group:<address>. Nothing was granted." >&2
++              echo "::error title=no member::grant needs iap_member: the Google identity to admit, as group:<address>. Nothing was granted." >&2
+               exit 1 ;;
+             *[!A-Za-z0-9.@_:+-]*)
+               echo "::error title=member refused::iap_member holds a character outside A-Z, a-z, 0-9, . @ _ : + and - — most likely a quote, a space or a trailing newline from a paste. Nothing was granted; re-dispatch with the bare user:<address> or group:<address>." >&2
+@@ -3000,15 +3000,15 @@
+               echo "::error title=not a person::iap_member names a service account, and the console is for people. A workload that needs the portal is a different design, not a grant here. Nothing was granted." >&2
+               exit 1 ;;
+             domain:*)
+-              echo "::error title=not a person::iap_member names a whole domain, which admits every account in it, including the ones that do not exist yet. Name the person (user:) or the group (group:). Nothing was granted." >&2
++              echo "::error title=not a person::iap_member names a whole domain, which admits every account in it, including the ones that do not exist yet. Name the group (group:). Nothing was granted." >&2
+               exit 1 ;;
+             allUsers|allAuthenticatedUsers)
+               echo "::error title=not a person::iap_member is ${IAP_MEMBER}, which is the public internet, or every Google account on it, and the one thing IAP is in front of the console to refuse. Nothing was granted." >&2
+               exit 1 ;;
+           esac
+-          member_pattern='^(user|group):[^@[:space:]]+@[^@[:space:]]+$'
++          member_pattern='^group:[^@[:space:]]+@[^@[:space:]]+$'
+           if ! [[ "${IAP_MEMBER}" =~ ${member_pattern} ]]; then
+-            echo "::error title=not a person::iap_member is '${IAP_MEMBER}', which is not user:<address> or group:<address>. Nothing was granted." >&2
++            echo "::error title=not a person::iap_member is '${IAP_MEMBER}', which is not group:<address>. Nothing was granted." >&2
+             exit 1
+           fi
+           tfvars="infrastructure/environments/${ENVIRONMENT}/terraform.tfvars"
