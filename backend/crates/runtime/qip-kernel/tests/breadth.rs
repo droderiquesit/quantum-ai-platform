@@ -2117,6 +2117,72 @@ fn a_plan_that_both_insures_and_declines_insurance_is_refused() -> Result<()> {
     Ok(())
 }
 
+/// R12-COMMERCE-5095 at the seam a binary reaches: `install_breadth` is what
+/// `qip-deepbrain`'s `breadth::install` calls with the mounted plan, and a
+/// plan whose logistics leave a part unstated is refused there, by that
+/// part's name, before a cycle runs. The library test proves
+/// `LogisticsPlanDraft::into_plan` refuses; nothing showed the refusal
+/// reaching the installer, so an installer that built its own plan around
+/// the draft would have passed every test and shipped a blank carrier.
+///
+/// The premise comes first: the base plan installs, so each refusal below is
+/// of the one field changed.
+///
+/// Mutation: delete the `missing` refusal in `LogisticsPlanDraft::into_plan`
+/// (`if !missing.is_empty() { .. }`) and the first `expect_err` fails; the
+/// install went through.
+#[test]
+fn a_commerce_plan_whose_logistics_leave_a_part_unstated_is_refused_at_install_by_that_parts_name()
+-> Result<()> {
+    let install = |plan: CommercePlan| -> Result<()> {
+        let mut platform = platform()?;
+        platform
+            .install_breadth(
+                &BreadthPlan {
+                    commerce: Some(plan),
+                    ..BreadthPlan::default()
+                },
+                start(),
+            )
+            .map(|_| ())
+    };
+    install(commerce_plan()?)?;
+
+    let refusal = |part: &str| {
+        format!(
+            "the logistics plan is missing: {part}; state each rather than executing a partial \
+             plan"
+        )
+    };
+    let mut no_route = commerce_plan()?;
+    no_route.terms.route.clear();
+    let mut blank_carrier = commerce_plan()?;
+    blank_carrier.logistics.carrier = " ".to_string();
+    let mut blank_warehouse = commerce_plan()?;
+    blank_warehouse.logistics.warehouse = String::new();
+    let mut no_insurance_decision = commerce_plan()?;
+    no_insurance_decision.logistics.decline_reason = None;
+    for (plan, part) in [
+        (no_route, "route"),
+        (blank_carrier, "carrier"),
+        (blank_warehouse, "warehouse"),
+        (no_insurance_decision, "insurance decision"),
+    ] {
+        let refused = install(plan).expect_err("a partial logistics plan installed");
+        assert_eq!(refused.message(), refusal(part));
+    }
+
+    let mut certain_loss = commerce_plan()?;
+    certain_loss.logistics.delivery_risk = dec!("1.5");
+    assert_eq!(
+        install(certain_loss)
+            .expect_err("a delivery risk above one installed")
+            .message(),
+        "a delivery risk is a probability in [0, 1]"
+    );
+    Ok(())
+}
+
 /// R12-COMMERCE-5096: the plane's own inventory ledger survives a restart.
 /// Before it was journalled the restarted plane opened a fresh ledger and
 /// issued `{product}-{purchase}-{index}` ids the first process had already

@@ -40,6 +40,7 @@ use serde::{Deserialize, Serialize};
 /// down rather than looked up so a replay does not re-decide a transfer under
 /// a policy that did not exist at the time.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "GateCommandWire")]
 pub struct GateCommand {
     intent: TransferIntent,
     corridor: CorridorId,
@@ -51,6 +52,44 @@ pub struct GateCommand {
     velocity: VelocityState,
     kill_switch: KillSwitchState,
     now: Timestamp,
+}
+
+/// The fields as they travel. Private, so the only way into a `GateCommand`
+/// from serialized form is `TryFrom`, which checks that a decode door is open.
+#[derive(Deserialize)]
+struct GateCommandWire {
+    intent: TransferIntent,
+    corridor: CorridorId,
+    custody: CustodyPolicy,
+    authority: TransferAuthority,
+    funding: CorridorFunding,
+    history: TransferHistory,
+    balances: SourceBalances,
+    velocity: VelocityState,
+    kill_switch: KillSwitchState,
+    now: Timestamp,
+}
+
+impl TryFrom<GateCommandWire> for GateCommand {
+    type Error = String;
+
+    fn try_from(wire: GateCommandWire) -> std::result::Result<Self, String> {
+        if !crate::decode_door::is_open() {
+            return Err(crate::decode_door::refusal("a gate command"));
+        }
+        Ok(Self {
+            intent: wire.intent,
+            corridor: wire.corridor,
+            custody: wire.custody,
+            authority: wire.authority,
+            funding: wire.funding,
+            history: wire.history,
+            balances: wire.balances,
+            velocity: wire.velocity,
+            kill_switch: wire.kill_switch,
+            now: wire.now,
+        })
+    }
 }
 
 impl GateCommand {

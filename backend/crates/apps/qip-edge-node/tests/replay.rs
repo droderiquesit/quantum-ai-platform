@@ -284,12 +284,12 @@ const PASSES: u64 = 6;
 /// Run the node for six passes over a real spool, with the control frames
 /// arriving at fabric positions, and hand back the spool and the frames.
 fn record() -> Result<Recorded> {
-    record_with(None)
+    record_with(None, None)
 }
 
 /// [`record`], with the custody-silence flag raised from pass `silence_from`
 /// on: the poller thread reads a real file, as the node's does.
-fn record_with(silence_from: Option<u64>) -> Result<Recorded> {
+fn record_with(silence_from: Option<u64>, lower_from: Option<u64>) -> Result<Recorded> {
     let flag_dir = temp_dir("custody-flag");
     let flag_path = flag_dir.join("custody-silence");
     let custody_poller = qip_edge_node::control::CustodyPoller::spawn(
@@ -415,6 +415,17 @@ fn record_with(silence_from: Option<u64>) -> Result<Recorded> {
                 assert!(
                     waited.elapsed() < PATIENCE,
                     "the custody poller never saw the flag"
+                );
+                std::thread::sleep(std::time::Duration::from_millis(2));
+            }
+        }
+        if lower_from == Some(pass) {
+            std::fs::remove_file(&flag_path)?;
+            let waited = std::time::Instant::now();
+            while decisions.custody_silenced_reading() {
+                assert!(
+                    waited.elapsed() < PATIENCE,
+                    "the custody poller never saw the flag lowered"
                 );
                 std::thread::sleep(std::time::Duration::from_millis(2));
             }
@@ -928,7 +939,7 @@ fn the_host_tuning_is_read_whole_word_from_the_kernel_command_line() {
 /// sized narrowed, and the journal would diverge.
 #[test]
 fn a_session_recorded_with_custody_silenced_replays_with_custody_silenced() -> Result<()> {
-    let recorded = record_with(Some(3))?;
+    let recorded = record_with(Some(3), None)?;
     let session = RecordedSession::from_spool(&recorded.spool)?;
     let states: Vec<Option<String>> = session
         .passes()
@@ -957,5 +968,53 @@ fn a_session_recorded_with_custody_silenced_replays_with_custody_silenced() -> R
         &clock,
     )?;
     assert_eq!(report.verdict, Verdict::Reproduced, "{}", report.describe());
+    Ok(())
+}
+
+/// R12-RES-7099: a flag raised and then lowered must give the venue its voice
+/// back. A scheduler that only silenced the gateway when the flag stood, and
+/// never restored it, passed every other test here: the marker said "stated"
+/// while the venue stayed mute, so custody aged to unavailable and sizing
+/// stayed halved on a node whose operator had cleared the flag.
+#[test]
+fn a_flag_raised_then_lowered_restores_the_venues_statement_and_sizing() -> Result<()> {
+    use qip_contracts::degradation::{Capability, Freshness};
+    let recorded = record_with(Some(3), Some(5))?;
+    let session = RecordedSession::from_spool(&recorded.spool)?;
+    let states: Vec<Option<String>> = session
+        .passes()
+        .iter()
+        .map(|pass| {
+            pass.marker
+                .readings
+                .custody_statement
+                .as_ref()
+                .map(|record| record.state.clone())
+        })
+        .collect();
+    let expected: Vec<Option<String>> =
+        ["stated", "stated", "silent", "silent", "stated", "stated"]
+            .iter()
+            .map(|state| Some((*state).to_string()))
+            .collect();
+    assert_eq!(
+        states, expected,
+        "premise: raised at pass 3, lowered at pass 5"
+    );
+
+    // The cell's own reading at the last pass: it was handed a statement on
+    // pass 6, so custody is fresh and the custody multiplier is one. A venue
+    // left mute would leave the newest statement at pass 2, sixty seconds old.
+    let narrowing = recorded._decisions.cell().narrowing(t(10 * PASSES as i64));
+    assert_eq!(
+        narrowing.observed(Capability::Custody),
+        Some(Freshness::Fresh),
+        "the venue was not restored when the flag was lowered"
+    );
+    assert_eq!(
+        narrowing.dependency_row_multiplier(Capability::Custody),
+        Decimal::ONE,
+        "sizing did not recover when the flag was lowered"
+    );
     Ok(())
 }

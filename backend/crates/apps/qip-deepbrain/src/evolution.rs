@@ -47,7 +47,9 @@ use qip_evolution::grammar::Grammar;
 use qip_evolution::palette::FeaturePalette;
 use qip_financial::history::UniverseHistory;
 use qip_financial::universe::Universe;
-use qip_kernel::campaign_results::{CandidateResult, CandidateVerdict, ResearchCampaignResults};
+use qip_kernel::campaign_results::{
+    CandidateResult, CandidateVerdict, HoldoutStatistics, ResearchCampaignResults,
+};
 use qip_kernel::central::factory::AlphaFamily;
 use qip_kernel::central::foundry::{HoldoutInputs, StrategyFoundry, recorded_manifest};
 use qip_kernel::platform::Platform;
@@ -1443,17 +1445,30 @@ impl EvolutionEngine {
                                     strategy_id: id.to_string(),
                                     window: scored_window,
                                     verdict: CandidateVerdict::HeldBack,
+                                    // The gate was not asked, so no trial was
+                                    // charged: observed figures, no deflation.
+                                    statistics: HoldoutStatistics::read(
+                                        platform.central().factory(),
+                                        &id,
+                                        false,
+                                    ),
                                 });
                                 admitted.push(candidate);
                                 continue;
                             };
                             match verdict {
                                 Ok(_) => {
+                                    let statistics = HoldoutStatistics::read(
+                                        platform.central().factory(),
+                                        &id,
+                                        true,
+                                    );
                                     summary.promoted += 1;
                                     candidates.push(CandidateResult {
                                         strategy_id: id.to_string(),
                                         window: scored_window,
                                         verdict: CandidateVerdict::Promoted,
+                                        statistics,
                                     });
                                 }
                                 // A refused gate is an outcome, not an error,
@@ -1467,11 +1482,17 @@ impl EvolutionEngine {
                                 // record) and is returned rather than counted
                                 // as a verdict nobody reached.
                                 Err(qip_core::Error::Guard(why)) => {
+                                    let statistics = HoldoutStatistics::read(
+                                        platform.central().factory(),
+                                        &id,
+                                        true,
+                                    );
                                     summary.gate_refused += 1;
                                     candidates.push(CandidateResult {
                                         strategy_id: id.to_string(),
                                         window: scored_window,
                                         verdict: CandidateVerdict::GateRefused,
+                                        statistics,
                                     });
                                     // The reason travels with the count. A
                                     // round that says two candidates were
@@ -2248,6 +2269,122 @@ mod tests {
             start(),
         )
         .expect("the demo environment yields a reference universe")
+    }
+
+    /// The longest array anywhere in `value`.
+    fn longest_array(value: &serde_json::Value) -> usize {
+        match value {
+            serde_json::Value::Array(items) => items
+                .iter()
+                .map(longest_array)
+                .max()
+                .unwrap_or(0)
+                .max(items.len()),
+            serde_json::Value::Object(fields) => {
+                fields.values().map(longest_array).max().unwrap_or(0)
+            }
+            _ => 0,
+        }
+    }
+
+    /// The closed campaign record keeps the manifest and not the cache. An
+    /// extract of the window is a per-bar array, so none may reach
+    /// `MIN_EXTRACT` elements. An earlier version asserted a `cache` field
+    /// was absent, which no type here has, so it could not fail.
+    fn assert_no_window_extract(persisted: &serde_json::Value) {
+        const MIN_EXTRACT: usize = 8;
+        assert_eq!(
+            longest_array(&serde_json::json!({"x": [0, 1, 2, 3, 4, 5, 6, 7]})),
+            MIN_EXTRACT,
+            "premise: the detector sees an extract of that length"
+        );
+        let longest = longest_array(persisted);
+        assert!(
+            longest < MIN_EXTRACT,
+            "the closed record carries an array of {longest} elements, an extract of the window the cache held: {persisted}"
+        );
+    }
+
+    /// The statistics the gate read ride every candidate (§22.4). Each is
+    /// checked against the evidence the factory holds and the gate's own
+    /// arithmetic, so a record that invented or dropped a figure disagrees.
+    /// Returns how many candidates carried a deflation.
+    // The equalities compare figures the gate computed twice over one series,
+    // which must agree exactly, not approximately.
+    #[allow(clippy::float_cmp)]
+    fn assert_statistics_are_the_gates(
+        platform: &Platform,
+        record: &ResearchCampaignResults,
+    ) -> Result<usize> {
+        use qip_kernel::campaign_results::CandidateVerdict;
+        for candidate in &record.candidates {
+            let stats = candidate.statistics.as_ref().ok_or_else(|| {
+                Error::not_found(format!("statistics on {}", candidate.strategy_id))
+            })?;
+            let id = qip_contracts::signal::StrategyId::new(candidate.strategy_id.clone());
+            let evidence = platform
+                .central()
+                .factory()
+                .candidate(&id)
+                .ok_or_else(|| Error::not_found("the registered candidate"))?
+                .evidence();
+            let returns = &evidence
+                .holdout
+                .as_ref()
+                .ok_or_else(|| Error::not_found("holdout evidence"))?
+                .holdout_returns;
+            assert!(
+                !returns.is_empty(),
+                "premise: the candidate has a holdout series"
+            );
+            assert_eq!(stats.observations, returns.len());
+            let growth: f64 = returns.iter().fold(1.0, |g, r| g * (1.0 + r));
+            assert!((stats.cumulative_return - (growth - 1.0)).abs() < 1e-12);
+            let observed = qip_simulation_engine::validation::deflated_sharpe(
+                returns,
+                1,
+                evidence
+                    .holdout
+                    .as_ref()
+                    .map_or(1.0, |h| h.periods_per_year),
+            )?;
+            assert_eq!(stats.observed_sharpe, observed.observed);
+            // Held back before the gate: nothing was charged, so no deflation.
+            // Otherwise the deflation is the gate's own, over the lifetime
+            // count the ledger holds, never fewer than this round's.
+            assert_eq!(
+                stats.deflation.is_some(),
+                candidate.verdict != CandidateVerdict::HeldBack,
+                "a deflation was quoted for a candidate the gate never saw, or withheld from one it judged"
+            );
+            if let Some(deflation) = stats.deflation {
+                assert!(
+                    deflation.trials >= record.trials,
+                    "the deflating count is the lifetime one"
+                );
+                let gate = qip_simulation_engine::validation::deflated_sharpe(
+                    returns,
+                    deflation.trials,
+                    evidence
+                        .holdout
+                        .as_ref()
+                        .map_or(1.0, |h| h.periods_per_year),
+                )?;
+                assert_eq!(deflation.expected_maximum, gate.expected_maximum);
+                assert_eq!(
+                    deflation.probability.is_some(),
+                    gate.observed > gate.expected_maximum
+                );
+                if let Some(probability) = deflation.probability {
+                    assert_eq!(probability, gate.probability);
+                }
+            }
+        }
+        Ok(record
+            .candidates
+            .iter()
+            .filter(|c| c.statistics.is_some_and(|s| s.deflation.is_some()))
+            .count())
     }
 
     /// Sense enough minutes that a subject crosses the minimum-history bar,
@@ -3150,10 +3287,7 @@ mod tests {
         // and it holds none of the window the cache held. A record carrying
         // the extract would be a second history beside the event log.
         let persisted = serde_json::to_value(&closed)?;
-        assert!(
-            persisted.get("cache").is_none() && persisted["manifest"].get("cache").is_none(),
-            "the closed record must not carry the campaign's cache: {persisted}"
-        );
+        assert_no_window_extract(&persisted);
         let persisted_bytes = serde_json::to_vec(&closed)?;
         let window_bytes = serde_json::to_vec(history)?;
         assert!(
@@ -3284,10 +3418,7 @@ mod tests {
         // The TTL cache is deleted: the record that persists is the manifest,
         // and it holds none of the window the cache held.
         let persisted = serde_json::to_value(&closed)?;
-        assert!(
-            persisted.get("cache").is_none() && persisted["manifest"].get("cache").is_none(),
-            "the closed record must not carry the campaign's cache: {persisted}"
-        );
+        assert_no_window_extract(&persisted);
         Ok(())
     }
 
@@ -3365,6 +3496,11 @@ mod tests {
                 candidate.strategy_id
             );
         }
+        // On the committed single-stream arm every candidate is held back by
+        // rule 31 before the gate, so none carries a deflation; the arm where
+        // the gate speaks is the next test.
+        assert_eq!(assert_statistics_are_the_gates(&platform, record)?, 0);
+        assert_eq!(record.candidates.len(), round.held_back);
         let tally = |verdict: CandidateVerdict| {
             record
                 .candidates
@@ -3384,6 +3520,47 @@ mod tests {
             distinct.len(),
             record.candidates.len(),
             "a candidate listed twice"
+        );
+        Ok(())
+    }
+
+    /// R12-REASON-3003, "emit results, statistics". Where the data class is
+    /// backed by two admitted sources the gate speaks, and each candidate's
+    /// record then carries the deflation it read: the family's lifetime trial
+    /// count, the Sharpe expected by chance, and the probability only when the
+    /// observed Sharpe clears the selection threshold.
+    ///
+    /// Mutation: in `HoldoutStatistics::read`, replace `lifetime.unwrap_or(1)`
+    /// by `1` — the deflation then uses one trial, not the lifetime count, and
+    /// this fails on "the deflating count is the lifetime one" or the
+    /// expected-maximum equality.
+    #[test]
+    fn a_gated_strategy_rounds_results_carry_the_deflated_statistics_the_gate_read() -> Result<()> {
+        let mut platform = platform()?;
+        let mut engine = engine(1);
+        let mut now = start();
+        let minutes = (engine.config.minimum_bars as i64 + 60) * 2;
+        for _ in 0..minutes {
+            now = now.saturating_add(Duration::from_mins(1));
+            engine.sense(&mut platform, now)?;
+        }
+        for subject in engine.history.keys().cloned().collect::<Vec<_>>() {
+            back_with_two_admitted_sources(&mut platform, &subject, now)?;
+        }
+        let round = engine
+            .maybe_turn(&mut platform, 1, now)?
+            .ok_or_else(|| Error::not_found("a round on a cadence of every cycle"))?;
+        assert!(
+            round.promoted + round.gate_refused >= 1,
+            "premise: the gate judged a candidate: {round:?}"
+        );
+        let results = platform.campaign_results()?;
+        assert_eq!(results.len(), 1, "premise: one results record");
+        let gated = assert_statistics_are_the_gates(&platform, &results[0])?;
+        assert_eq!(
+            gated,
+            round.promoted + round.gate_refused,
+            "every candidate the gate judged carries its deflation"
         );
         Ok(())
     }

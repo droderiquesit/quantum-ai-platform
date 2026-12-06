@@ -111,6 +111,18 @@ fn production_files() -> Vec<PathBuf> {
             rust_files(&member.path().join("src"), &mut files);
         }
     }
+    // `qip-capital-fabric/src/gate_tests/` holds the suites that call the
+    // crate-private `TransferGate::assess`. They are a test module: lib.rs
+    // declares it under `#[cfg(test)]`, which is asserted here so that the
+    // exemption cannot outlive the declaration and hide shipped code.
+    let fabric_lib = std::fs::read_to_string(root.join("services/qip-capital-fabric/src/lib.rs"))
+        .expect("the fabric crate's lib.rs is readable");
+    assert!(
+        fabric_lib.contains("#[cfg(test)]\nmod gate_tests {"),
+        "premise: gate_tests is declared under #[cfg(test)], so the scan may skip its files"
+    );
+    let test_module = root.join("services/qip-capital-fabric/src/gate_tests");
+    files.retain(|file| !file.starts_with(&test_module));
     files.sort();
     files
 }
@@ -553,14 +565,15 @@ fn findings(sources: &[Source]) -> Vec<String> {
         // A decoder in the declaration: exactly the one it has.
         if file == DECLARATION {
             let decodes = flat
-                .matches("let command:FabricCommand=serde_json::from_value(")
+                .matches("let command:FabricCommand=FabricCommand::from_declaration(")
                 .count();
             let any = identifier(flat, "FabricCommand")
                 .into_iter()
                 .filter(|at| {
                     let after = &flat[at + "FabricCommand".len()..];
                     let before = &flat[..*at];
-                    after.starts_with("=serde_json::from")
+                    after.starts_with("=FabricCommand::from_declaration")
+                        || after.starts_with("=serde_json::from")
                         || after.starts_with(">=serde_json::from")
                         || before.ends_with("::<")
                         || before.ends_with("::<Vec<")
@@ -610,13 +623,27 @@ fn findings(sources: &[Source]) -> Vec<String> {
         for (at, _) in flat.match_indices("fabric.decide(") {
             let function = enclosing_fn(flat, at);
             let known = file == PLATFORM
-                && ((function == "decide_fabric"
-                    && flat[at..].starts_with("fabric.decide(command)"))
-                    || flat[at..].starts_with("fabric.decide(record.command)"));
+                && function == "decide_fabric"
+                && flat[at..].starts_with("fabric.decide(command)");
             if !known {
                 note(
                     file,
                     "journals a fabric command without `decide_fabric`'s ruling check",
+                    flat,
+                    at,
+                );
+            }
+        }
+        // The gate arm of `decide_fabric` is the one caller of `decide_gate`,
+        // which holds the ruling comparison and the ledger-lag raise.
+        for (at, _) in flat.match_indices("fabric.decide_gate(") {
+            let known = file == PLATFORM
+                && enclosing_fn(flat, at) == "decide_fabric"
+                && flat[at..].starts_with("fabric.decide_gate(command,&reading)");
+            if !known {
+                note(
+                    file,
+                    "journals a gate command without `decide_fabric`'s reading",
                     flat,
                     at,
                 );
@@ -709,6 +736,10 @@ fn sightings(sources: &[Source]) -> BTreeMap<&'static str, usize> {
             );
             count("fabric.decide", flat.matches("fabric.decide(").count());
             count(
+                "fabric.decide_gate",
+                flat.matches("fabric.decide_gate(").count(),
+            );
+            count(
                 "fn decide_fabric",
                 flat.matches("pub fn decide_fabric(").count(),
             );
@@ -716,7 +747,7 @@ fn sightings(sources: &[Source]) -> BTreeMap<&'static str, usize> {
         if file == DECLARATION {
             count(
                 "the declaration's decode",
-                flat.matches("let command:FabricCommand=serde_json::from_value(")
+                flat.matches("let command:FabricCommand=FabricCommand::from_declaration(")
                     .count(),
             );
             count(
@@ -817,10 +848,11 @@ fn no_production_code_builds_a_gate_command_or_reaches_the_gate_around_the_decla
         ("execute_gate hands the command to its own assess", 1),
         ("Gate(GateCommand)", 1),
         ("FabricCommand::Gate read by the journal", 1),
-        ("FabricCommand::Gate read by the kernel", 2),
+        ("FabricCommand::Gate read by the kernel", 1),
         ("TransferGate::assess", 1),
         ("decide_fabric with a wallet command", 2),
-        ("fabric.decide", 2),
+        ("fabric.decide", 1),
+        ("fabric.decide_gate", 1),
         ("fn decide_fabric", 1),
         ("the declaration's decode", 1),
         ("the declaration's apply loop", 1),

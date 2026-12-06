@@ -11612,36 +11612,7 @@ impl Platform {
     /// and is not.
     fn resume_fabric(log: &EventLog, seed: u64) -> Result<FabricJournal> {
         let correlation = CorrelationId::from_string(FABRIC_CORRELATION);
-        let mut fabric = FabricJournal::new(seed, correlation);
-        let fabric_records: Vec<FabricRecord> = log
-            .records()
-            .iter()
-            .filter(|record| Self::is_fabric_record(record))
-            .map(|record| record.event.decode::<FabricRecord>().map(|e| e.body))
-            .collect::<Result<_>>()?;
-        if fabric_records.is_empty() {
-            return Ok(fabric);
-        }
-        let replayed =
-            qip_capital_fabric::replay::replay_from(log.records(), &log.retained_anchor())?;
-        for record in fabric_records {
-            fabric.decide(record.command)?;
-        }
-        if *fabric.state() != replayed.state {
-            return Err(Error::invalid(
-                "the fabric journal decided the log's commands again and arrived at a state the \
-                 log's replay does not hold; the log was written by something other than this \
-                 kernel's controls",
-            ));
-        }
-        Ok(fabric)
-    }
-
-    /// Whether a log record is one of the fabric's, by the same rule the
-    /// replay uses: the fabric topic and the fabric producer, both.
-    fn is_fabric_record(record: &qip_events::log::LogRecord) -> bool {
-        record.event.topic == FabricRecord::TOPIC
-            && record.event.lineage.producer == FABRIC_PRODUCER
+        FabricJournal::rebuild_from(log, seed, correlation)
     }
 
     /// Route one fabric command through the journal and the platform's log.
@@ -11720,53 +11691,33 @@ impl Platform {
         now: Timestamp,
     ) -> Result<FabricRecord> {
         let at = command.at();
-        // The ledger-lag flag is the platform's own reading, so it is set
-        // here rather than trusted from the caller: a command stating a
-        // clear anomaly flag is assessed, and journaled, as lagging. Only a
-        // clear flag is overwritten; a caller's own raised flag already vetoes.
-        let mut command = command;
-        if let FabricCommand::Gate(gate) = &mut command
-            && self.ledger_lagging()
-        {
-            gate.raise_ledger_lag();
-        }
         // A gate command *states* the Intelligence layer's ruling on the
-        // corridor, and this is the seam where that statement is checked
-        // against the layer that makes it. Without this, the caller — an
-        // operator, a composition root, anything holding a `Platform` — would
-        // be free to hand the gate a ruling of its own invention, and the
-        // control would be measuring a corridor against a number the layer
-        // that sets corridor policy never derived.
-        //
-        // The ruling is re-derived and compared rather than substituted. A
-        // platform that silently replaced the caller's figures would leave a
-        // caller believing a stale policy, and would be correcting an input
-        // instead of refusing it; the refusal names both figures and the
-        // method that produces the right one.
+        // corridor, and the ledger-lag flag is the platform's own reading.
+        // Both are checked inside the journal (`FabricJournal::decide_gate`),
+        // which refuses a gate command without this reading, so no caller
+        // holding a journal can skip the check; this seam supplies the
+        // reading. The ruling is re-derived and compared there rather than
+        // substituted: a platform that silently replaced the caller's
+        // figures would leave a caller believing a stale policy.
         //
         // A command naming a corridor no record has proposed is deliberately
         // left alone: the journal refuses it as a *record*, with the control's
         // own words, and pre-empting that with an error here would delete the
         // only evidence the attempt was made.
-        if let FabricCommand::Gate(gate) = &command
-            && self.fabric.state().corridor(gate.corridor()).is_some()
-        {
-            let derived = self.corridor_funding(gate.corridor())?;
-            if *gate.funding() != derived {
-                return Err(Error::denied(format!(
-                    "the gate command for corridor {} states the corridor is {} at {} and the \
-                     layer that sets corridor policy derives {} at {}; take the ruling from \
-                     Platform::corridor_funding rather than stating one, because a corridor \
-                     assessed against a ruling nobody derived is a control measuring itself",
-                    gate.corridor(),
-                    gate.funding().standing(),
-                    gate.funding().permitted(),
-                    derived.standing(),
-                    derived.permitted()
-                )));
-            }
-        }
-        let record = self.fabric.decide(command)?;
+        let record = if let FabricCommand::Gate(gate) = &command {
+            let derived_funding = if self.fabric.state().corridor(gate.corridor()).is_some() {
+                Some(self.corridor_funding(gate.corridor())?)
+            } else {
+                None
+            };
+            let reading = qip_capital_fabric::journal::GateReading {
+                ledger_lagging: self.ledger_lagging(),
+                derived_funding,
+            };
+            self.fabric.decide_gate(command, &reading)?
+        } else {
+            self.fabric.decide(command)?
+        };
         let correlation_id = self
             .context
             .ids()
