@@ -633,17 +633,12 @@ fn the_fabric_journal_replays_from_the_platforms_event_log_to_the_live_state_aft
         .iter()
         .filter(|record| {
             record.event.topic == Topic::ComplianceEvaluated
-                && record
-                    .event
-                    .decode::<qip_capital_fabric::journal::FabricRecord>()
-                    .is_ok_and(|envelope| {
-                        matches!(
-                            envelope.body.outcome,
-                            qip_capital_fabric::journal::FabricOutcome::Corridor(Outcome::Refused(
-                                _
-                            ))
-                        )
-                    })
+                && qip_capital_fabric::replay::decode_record(record).is_ok_and(|envelope| {
+                    matches!(
+                        envelope.body.outcome,
+                        qip_capital_fabric::journal::FabricOutcome::Corridor(Outcome::Refused(_))
+                    )
+                })
         })
         .count();
     assert_eq!(refused_records, 1);
@@ -796,7 +791,7 @@ fn gate_command(
     now: Timestamp,
 ) -> Result<FabricCommand> {
     // `GateCommand` is sealed (R12-RISK-1043): decode it, as a declaration does.
-    Ok(serde_json::from_value(serde_json::json!({
+    Ok(FabricCommand::from_declaration(serde_json::json!({
         "subject": "gate",
         "intent": TransferIntent::new(
             transfer_source(),

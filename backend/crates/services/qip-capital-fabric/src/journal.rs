@@ -55,13 +55,13 @@ use crate::custody::{CorridorKind, CustodyClass};
 use crate::destination::{
     Approver, DestinationKey, DestinationRegistry, DestinationStatus, SignatureRecord,
 };
-use crate::gate::{Approved, Vetoed};
+use crate::gate::{Approved, CorridorFunding, Vetoed};
 use crate::location::CapitalLocation;
 use crate::tolerance::ToleranceSchedule;
 use crate::wallet::{
     Divergence, HoldingObservation, LedgerView, ReconciliationOutcome, VenueAsset, Wallet,
 };
-use qip_core::error::Result;
+use qip_core::error::{Error, Result};
 use qip_core::ids::IdGenerator;
 use qip_core::{CorrelationId, Duration, EventId, Lineage, Timestamp};
 use qip_events::log::LogRecord;
@@ -373,6 +373,15 @@ pub enum FabricCommand {
 }
 
 impl FabricCommand {
+    /// Decode a command an operator declared as JSON. The declaration's door:
+    /// `GateCommand` decodes nowhere else outside the log's replay, so a gate
+    /// command cannot be built from JSON by a caller that is not the
+    /// declaration (R12-RISK-1043).
+    pub fn from_declaration(value: serde_json::Value) -> serde_json::Result<Self> {
+        let _door = crate::decode_door::Door::open();
+        serde_json::from_value(value)
+    }
+
     /// When the command was issued, on the caller's clock.
     pub fn at(&self) -> Timestamp {
         match self {
@@ -600,13 +609,20 @@ impl FabricState {
         &self.assessments
     }
 
+    /// Run a wallet command against this state. The one public door into
+    /// `execute`: a gate command run here would be assessed without being
+    /// journaled, so it is not offered.
+    pub fn apply_wallet(&mut self, command: WalletCommand) -> FabricRecord {
+        self.execute(FabricCommand::Wallet(command))
+    }
+
     /// Run a command against this state and produce the record of it.
     ///
     /// Infallible by design: a command the control refuses is an
     /// [`Outcome::Refused`] in the returned record, not an error, because
     /// the refusal is a decision and belongs in the log. The state changes
     /// only when the outcome is applied.
-    pub fn execute(&mut self, command: FabricCommand) -> FabricRecord {
+    pub(crate) fn execute(&mut self, command: FabricCommand) -> FabricRecord {
         let outcome = match &command {
             FabricCommand::Destination(action) => {
                 FabricOutcome::Destination(self.execute_destination(action))
@@ -808,6 +824,16 @@ impl FabricState {
     }
 }
 
+/// The platform's own reading, handed to [`FabricJournal::decide_gate`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GateReading {
+    /// Whether the platform's ledger reads as lagging.
+    pub ledger_lagging: bool,
+    /// The corridor's ruling as the layer that sets corridor policy derives
+    /// it, for a corridor the journal knows.
+    pub derived_funding: Option<CorridorFunding>,
+}
+
 /// The journal: a [`FabricState`] and the [`EventLog`] that is its only
 /// record.
 #[derive(Debug)]
@@ -901,6 +927,99 @@ impl FabricJournal {
     /// hold a decision the log does not, which is the seam at which
     /// "bill what ran" breaks.
     pub fn decide(&mut self, command: FabricCommand) -> Result<FabricRecord> {
+        if let FabricCommand::Gate(_) = &command {
+            return Err(Error::denied(
+                "a gate command is journaled through FabricJournal::decide_gate, which takes the \
+                 platform's own reading of the corridor ruling and the ledger; FabricJournal::decide \
+                 takes every other command, because a gate command decided here would be assessed \
+                 against a ruling nobody derived",
+            ));
+        }
+        self.decide_unchecked(command)
+    }
+
+    /// Journal a gate command (R12-RISK-1043).
+    ///
+    /// Applies what `Platform::decide_fabric` used to apply before calling a
+    /// public `decide`, so a caller holding the journal cannot skip it: the
+    /// ledger-lag flag is the platform's reading and is raised here, and the
+    /// ruling the command states on a corridor the journal knows is compared
+    /// with `reading.derived_funding` and refused when they differ. A known
+    /// corridor with no derived ruling is refused too, rather than assessed
+    /// against whatever the command states.
+    pub fn decide_gate(
+        &mut self,
+        mut command: FabricCommand,
+        reading: &GateReading,
+    ) -> Result<FabricRecord> {
+        let FabricCommand::Gate(gate) = &mut command else {
+            return Err(Error::invalid(
+                "decide_gate takes a gate command; every other command goes through decide",
+            ));
+        };
+        if reading.ledger_lagging {
+            gate.raise_ledger_lag();
+        }
+        let gate = &*gate;
+        if self.state.corridor(gate.corridor()).is_some() {
+            let Some(derived) = &reading.derived_funding else {
+                return Err(Error::denied(format!(
+                    "corridor {} is known to the journal and the reading carries no derived \
+                     ruling for it; take the ruling from Platform::corridor_funding",
+                    gate.corridor()
+                )));
+            };
+            if gate.funding() != derived {
+                return Err(Error::denied(format!(
+                    "the gate command for corridor {} states the corridor is {} at {} and the \
+                     layer that sets corridor policy derives {} at {}; take the ruling from \
+                     Platform::corridor_funding rather than stating one, because a corridor \
+                     assessed against a ruling nobody derived is a control measuring itself",
+                    gate.corridor(),
+                    gate.funding().standing(),
+                    gate.funding().permitted(),
+                    derived.standing(),
+                    derived.permitted()
+                )));
+            }
+        }
+        self.decide_unchecked(command)
+    }
+
+    /// Rebuild a journal from the fabric records in `log`, deciding each
+    /// recorded command again and refusing when the state reached is not the
+    /// one the log's own replay holds. The kernel's resume: a recorded gate
+    /// command was checked when it was written, and its funding was written
+    /// down so that a policy that has since changed does not re-decide it, so
+    /// it is not checked against today's ruling here.
+    pub fn rebuild_from(log: &EventLog, seed: u64, correlation: CorrelationId) -> Result<Self> {
+        let mut fabric = Self::new(seed, correlation);
+        let mut recorded = Vec::new();
+        for record in log.records() {
+            if record.event.topic == FabricRecord::TOPIC
+                && record.event.lineage.producer == PRODUCER
+            {
+                recorded.push(crate::replay::decode_record(record)?.body);
+            }
+        }
+        if recorded.is_empty() {
+            return Ok(fabric);
+        }
+        let replayed = crate::replay::replay_from(log.records(), &log.retained_anchor())?;
+        for record in recorded {
+            fabric.decide_unchecked(record.command)?;
+        }
+        if *fabric.state() != replayed.state {
+            return Err(Error::invalid(
+                "the fabric journal decided the log's commands again and arrived at a state the \
+                 log's replay does not hold; the log was written by something other than this \
+                 kernel's controls",
+            ));
+        }
+        Ok(fabric)
+    }
+
+    fn decide_unchecked(&mut self, command: FabricCommand) -> Result<FabricRecord> {
         let at = command.at();
         let mut next = self.state.clone();
         let record = next.execute(command);

@@ -1,0 +1,45 @@
+{
+ "lane": "B02",
+ "read_at": "2883329",
+ "rows": [
+  {
+   "id": "R12-RES-7099",
+   "callers": {
+    "verdict": "UPHELD",
+    "evidence": "Upheld by lane B01's callers read; not re-run for B02 per the brief."
+   },
+   "tests": {
+    "verdict": "UPHELD",
+    "mutations": [
+     {
+      "change": "CustodySilenceFlag::beside joins \"custody_silence\" instead of the constant",
+      "fired": true
+     },
+     {
+      "change": "Scheduler::turn silences the venue for turns 4-6 regardless of the flag (never restored on lowering)",
+      "fired": true
+     },
+     {
+      "change": "qip-contracts degradation: (Custody, Fresh) sized at 0.5",
+      "fired": true
+     }
+    ],
+    "evidence": "Premises asserted (flag false with mount and no file; marker sequence stated,stated,silent,silent,stated,stated). Replay test drives a real CustodyPoller, flag file on disk, DecisionLoop::turn and run_pass. Tree restored (cmp), git status empty."
+   },
+   "missing": []
+  },
+  {
+   "id": "R12-RISK-1043",
+   "callers": {
+    "verdict": "UPHELD",
+    "evidence": "Traced qip-api FabricFeed -> from_declaration -> Platform::decide_fabric -> decide_gate/decide -> decide_unchecked -> FabricState::execute (pub(crate)) -> GateCommand::assess -> TransferGate::assess (pub(crate)). No caller of assess/execute outside the crate; decode only through two doors; decide refuses Gate. Disclosed residuals: both doors are pub fns (from_declaration result can only reach decide_gate; decode_record yields an Approved with no consumer), and FabricJournal::rebuild_from is pub because the kernel calls it, so a caller with a self-built EventLog could skip decide_gate; production feeds it only the platform's own hash-chained log."
+   },
+   "tests": {
+    "verdict": "UPHELD",
+    "mutations": [],
+    "evidence": "Earlier tests lens still holds: cargo test -p qip-capital-fabric --test journal 30 passed 0 failed; cargo test -p qip-api --test fabric 21 passed 0 failed."
+   },
+   "missing": []
+  }
+ ]
+}

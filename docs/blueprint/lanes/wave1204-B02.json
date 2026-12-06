@@ -1,0 +1,132 @@
+{
+ "lane": "B02",
+ "branch": "wave1204-B02",
+ "base": "01ab70a",
+ "rows": [
+  {
+   "id": "R12-RES-7099",
+   "claim": "COMPLETE",
+   "reason": "Two tests added in qip-edge-node pin the literal custody-silence file name and the raised-then-lowered recovery through DecisionLoop::turn; callers were already UPHELD.",
+   "code": [
+    "backend/crates/apps/qip-edge-node/src/control.rs: CustodySilenceFlag, CUSTODY_SILENCE_FILE",
+    "backend/crates/apps/qip-edge-node/src/scheduler.rs: Scheduler::turn custody restore"
+   ],
+   "caller": "main.rs CustodySilenceFlag::beside -> CustodyPoller -> DecisionLoop::turn -> SimulatedGateway::silence_custody -> run_pass",
+   "tests": [
+    "qip-edge-node::custody_watch::the_flag_beside_the_halt_flag_is_the_file_named_custody_silence",
+    "qip-edge-node::replay::a_flag_raised_then_lowered_restores_the_venues_statement_and_sizing"
+   ],
+   "mutations": [
+    {
+     "change": "CUSTODY_SILENCE_FILE \"custody-silence\" -> \"custody-quiet\"",
+     "failed": "custody_watch: a file named custody-silence beside the halt flag did not silence custody",
+     "restored": true
+    },
+    {
+     "change": "Scheduler::turn silences the gateway only when silent (restore removed)",
+     "failed": "replay: the venue was not restored when the flag was lowered",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo +1.94.1 clippy -p qip-edge-node --all-targets -- -D warnings",
+     "result": "Finished `dev` profile, no warnings"
+    },
+    {
+     "run": "cargo test -p qip-edge-node --no-fail-fast",
+     "result": "every binary 'test result: ok', none failed"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "",
+   "waits_on": ""
+  },
+  {
+   "id": "R12-RISK-1043",
+   "claim": "COMPLETE",
+   "reason": "assess and FabricState::execute are pub(crate); GateCommand and Approved decode only through crate-private doors; FabricJournal::decide refuses gate commands and decide_gate holds the ruling comparison and ledger-lag raise.",
+   "code": [
+    "qip-capital-fabric/src/decode_door.rs",
+    "qip-capital-fabric/src/gate.rs: Approved try_from, pub(crate) assess",
+    "qip-capital-fabric/src/gate_command.rs: GateCommand try_from",
+    "qip-capital-fabric/src/journal.rs: decide, decide_gate, GateReading, rebuild_from, from_declaration, apply_wallet",
+    "qip-capital-fabric/src/replay.rs: decode_record",
+    "qip-kernel/src/platform.rs: decide_fabric, resume_fabric"
+   ],
+   "caller": "qip-api FabricFeed -> fabric_declaration (FabricCommand::from_declaration) -> Platform::decide_fabric -> FabricJournal::decide_gate -> FabricState::execute -> GateCommand::assess -> TransferGate::assess; resume: Platform::resume_fabric -> FabricJournal::rebuild_from",
+   "tests": [
+    "qip-capital-fabric::journal::a_gate_command_or_an_approval_decoded_outside_the_fabrics_doors_is_refused",
+    "qip-capital-fabric::journal::the_plain_decide_refuses_a_gate_command_and_writes_nothing",
+    "qip-capital-fabric::journal::decide_gate_refuses_a_ruling_nobody_derived_and_takes_the_ledger_lag_from_the_reading",
+    "qip-acceptance::money_movement_gate (updated scan)"
+   ],
+   "mutations": [
+    {
+     "change": "decode_door::is_open always true",
+     "failed": "journal: a_gate_command_or_an_approval_decoded_outside_the_fabrics_doors_is_refused",
+     "restored": true
+    },
+    {
+     "change": "decide: Gate refusal condition made unreachable",
+     "failed": "journal: the_plain_decide_refuses_a_gate_command_and_writes_nothing",
+     "restored": true
+    },
+    {
+     "change": "decide_gate: ledger-lag raise disabled",
+     "failed": "journal: decide_gate_refuses_a_ruling_nobody_derived_and_takes_the_ledger_lag_from_the_reading",
+     "restored": true
+    },
+    {
+     "change": "decide_gate: ruling comparison disabled",
+     "failed": "same test",
+     "restored": true
+    }
+   ],
+   "commands": [],
+   "decisions_proposed": [
+    "Moved four suites that call the now crate-private assess into qip-capital-fabric/src/gate_tests (cfg(test)); money_movement_gate asserts the cfg(test) declaration before skipping that directory."
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "",
+   "waits_on": ""
+  }
+ ],
+ "gates": [
+  {
+   "run": "cargo +1.94.1 fmt --all --check",
+   "result": "no output (clean)"
+  },
+  {
+   "run": "cargo +1.94.1 clippy -p qip-edge-node --all-targets -- -D warnings",
+   "result": "Finished `dev` profile, no warnings"
+  },
+  {
+   "run": "cargo +1.94.1 clippy -p qip-capital-fabric -p qip-kernel -p qip-acceptance -p qip-api --all-targets -- -D warnings",
+   "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 11s"
+  },
+  {
+   "run": "cargo +1.94.1 test -p qip-edge-node --no-fail-fast",
+   "result": "every binary 'test result: ok', zero failed"
+  },
+  {
+   "run": "cargo +1.94.1 test -p qip-capital-fabric -p qip-kernel -p qip-api --no-fail-fast",
+   "result": "summed test result lines: 1938 passed, 0 failed"
+  },
+  {
+   "run": "cargo +1.94.1 test -p qip-acceptance --no-fail-fast",
+   "result": "264 'test result: ok' lines, 0 FAILED, 0 errors (an earlier attempt hit a disk-full link Bus error on vertical_slice_ship and was rerun whole)"
+  },
+  {
+   "run": "./scripts/check-secrets.sh",
+   "result": "secret scan: nothing found"
+  },
+  {
+   "run": "./scripts/check-dependencies.sh",
+   "result": "dependency policy: 42 third-party package(s), all permitted"
+  }
+ ]
+}
