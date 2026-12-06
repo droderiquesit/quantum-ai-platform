@@ -407,3 +407,65 @@ fn ci_runs_the_attestation_check_on_every_push() {
         "ci.yml no longer runs scripts/validate-attestations.sh, so the check guards nothing"
     );
 }
+
+/// A fixture root with one kustomization at `relative`.
+fn fixture_at(tag: &str, relative: &str, body: &str) -> PathBuf {
+    let root = std::env::temp_dir().join(format!("qip-cicd102-{}-{tag}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    let file = root.join(relative);
+    fs::create_dir_all(file.parent().unwrap_or_else(|| panic!("a parent")))
+        .unwrap_or_else(|error| panic!("fixture dir: {error}"));
+    fs::write(&file, body).unwrap_or_else(|error| panic!("fixture file: {error}"));
+    root
+}
+
+#[test]
+fn a_tag_only_image_in_any_gitops_kustomization_is_refused_wherever_it_sits() {
+    // A fixed glob left kargo/, argocd/ and bootstrap/*/base unread.
+    for dir in [
+        "infrastructure/gitops/kargo/base",
+        "infrastructure/gitops/kargo/overlays/dev",
+        "infrastructure/gitops/bootstrap/argocd/base",
+        "infrastructure/gitops/bootstrap/argocd/upstream",
+    ] {
+        let body = format!("images:\n{}", entry("  newTag: v1\n"));
+        let root = fixture_at("anywhere", &format!("{dir}/kustomization.yaml"), &body);
+        let (ok, text) = run_script(&root);
+        assert!(!ok, "a tag-only image in {dir} passed:\n{text}");
+        assert!(text.contains("names a tag"), "{dir}: {text}");
+    }
+}
+
+#[test]
+fn a_flow_style_images_list_is_refused_and_an_empty_one_is_not() {
+    let root = fixture_at(
+        "flowlist",
+        "infrastructure/gitops/envs/dev/kustomization.yaml",
+        "images: [{name: a, newTag: v1}]\n",
+    );
+    let (ok, text) = run_script(&root);
+    assert!(!ok, "an inline images list passed:\n{text}");
+    assert!(text.contains("written inline"), "{text}");
+    let root = fixture_at(
+        "flowempty",
+        "infrastructure/gitops/envs/dev/kustomization.yaml",
+        "images: []\n",
+    );
+    let (ok, text) = run_script(&root);
+    assert!(ok, "premise: an empty list has nothing to refuse:\n{text}");
+}
+
+#[test]
+fn a_repeated_digest_or_tag_key_in_one_entry_is_refused() {
+    let (ok, text) = run_script(&fixture(
+        "dupdigest",
+        &entry(&format!("  digest: {DIGEST}\n  digest: TO-PIN\n")),
+    ));
+    assert!(!ok, "a valid digest followed by TO-PIN passed:\n{text}");
+    assert!(text.contains("repeats digest"), "{text}");
+    let (ok, text) = run_script(&fixture(
+        "duptag",
+        &entry(&format!("  digest: {DIGEST}\n  newTag: a\n  newTag: b\n")),
+    ));
+    assert!(!ok && text.contains("repeats newTag"), "{text}");
+}
