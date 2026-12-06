@@ -1844,6 +1844,14 @@ fn the_warehouse_subscribes_to_every_catalogue_binary_and_never_selects_by_semve
     // read as "no new freight". And freight that mixes commits — three
     // images from two shas because a matrix job was slow — is refused at
     // creation by a criterion naming every binary's tag.
+    //
+    // Mutation-verified 2026-12-06 (wave 1204 lane B08), each restored with
+    // `cmp` identical: `imageSelectionStrategy: SemVer` on the first
+    // subscription failed at "selects ... by `SemVer`"; a `semverConstraint`
+    // beside `NewestBuild` failed at "constrains ... by semver; no version
+    // tag exists"; deleting the qip-deepbrain subscription failed at "dev's
+    // Warehouse subscribes to {qip-api, qip-fastbrain} and the catalogue
+    // deploys {qip-api, qip-deepbrain, qip-fastbrain}".
     let catalogue: BTreeSet<String> = catalogue_workloads()
         .iter()
         .map(|(_, body)| catalogue_field(body, "binary"))
@@ -1983,6 +1991,13 @@ fn the_kargo_stages_chain_dev_test_replay_paper_stage_prod_from_one_warehouse() 
     // different link approved — `stage` reading from `test` would skip both
     // gates while every name in the file still looked right. The same chain
     // on every control plane, because each renders the one base.
+    //
+    // Mutation-verified 2026-12-06 (wave 1204 lane B08), each restored with
+    // `cmp` identical: `stage` requesting from `test` instead of `paper`
+    // failed at "takes freight from [\"test\"]; the chain is dev → test → ...";
+    // `test` made `direct: true` failed at "takes freight directly from the
+    // Warehouse, skipping every environment before it"; `prod` requesting
+    // from `dev` failed at the same chain assertion.
     for environment in ENVIRONMENTS {
         let rendered = kargo_rendered(environment);
         let warehouse = of_kind(&rendered, "Warehouse")
