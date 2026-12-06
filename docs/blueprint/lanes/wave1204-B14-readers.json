@@ -1,14 +1,44 @@
-{"lane": "B14", "read_at": "33a58b6",
- "rows": [{
-  "id": "R12-WORLD-9025",
-  "callers": {"verdict": "NOT RUN", "evidence": "The callers lens returned no verdict; the tests lens refuted twice, so the claim was regraded STILL-PARTIAL."},
-  "tests": {"verdict": "REFUTED",
-   "mutations": [
-    {"change": "main.rs call commented out (first read, 0225710)", "fired": false},
-    {"change": "lattice_stage.rs hosted check ignores a lowered flag", "fired": true},
-    {"change": "main.rs call wrapped in `if false {}` (re-read, 33a58b6)", "fired": false},
-    {"change": "main.rs call wrapped in an env-flag condition (re-read, 33a58b6)", "fired": false},
-    {"change": "lattice_stage.rs declines every strategic horizon but the last", "fired": true}],
-   "evidence": "The root-call test is a text check on main.rs: a commented-out call was fixed, a dead or conditional call still passes. Kernel behaviour is covered."},
-  "missing": ["decline moved into a function or constructor that main always calls and tests also call, or a guard against any if/match/closure around the call", "a test that stops a running strategic service"]
- }]}
+{
+ "lane": "B14",
+ "read_at": "33a58b6",
+ "rows": [
+  {
+   "id": "R12-WORLD-9025",
+   "callers": {
+    "verdict": "REFUTED",
+    "evidence": "Wiring traced and holds: main.rs calls assemble_lattice after Platform::new; LatticeStage::run continues before the backlog insert when not hosted. But strategic_rows.rs a_declined_lattice_holds_no_backlog_even_when_the_service_flag_is_lowered failed on 2 of 16 runs of the same tree at strategic_rows.rs:171 (declined.reviews.iter().all(|r| r.backlog == 0)); cause not found (test isolation or a real repopulation), so it cannot be quoted as passing evidence."
+   },
+   "tests": {
+    "verdict": "REFUTED",
+    "mutations": [
+     {
+      "change": "main.rs call commented out (first read, 0225710)",
+      "fired": false
+     },
+     {
+      "change": "lattice_stage.rs hosted check ignores a lowered flag",
+      "fired": true
+     },
+     {
+      "change": "main.rs call wrapped in `if false {}` (re-read, 33a58b6)",
+      "fired": false
+     },
+     {
+      "change": "main.rs call wrapped in an env-flag condition (re-read, 33a58b6)",
+      "fired": false
+     },
+     {
+      "change": "lattice_stage.rs declines every strategic horizon but the last",
+      "fired": true
+     }
+    ],
+    "evidence": "The root-call test is a text check on main.rs: a commented-out call was fixed, a dead or conditional call still passes. Kernel behaviour is covered."
+   },
+   "missing": [
+    "root cause of the intermittent backlog != 0 on the declined run, and a deterministic test",
+    "decline moved into a function or constructor that main always calls and tests also call, or a guard against any if/match/closure around the call",
+    "a test that stops a running strategic service"
+   ]
+  }
+ ]
+}
