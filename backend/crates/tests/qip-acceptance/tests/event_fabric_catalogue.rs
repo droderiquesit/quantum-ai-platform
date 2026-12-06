@@ -647,10 +647,11 @@ fn journal_throughput_default(text: &str, optional_form: bool) -> u128 {
             } else if line.trim_start().starts_with("variable") {
                 in_block = true;
             }
-        } else if in_block && line.trim_start().starts_with("default") {
-            if let Some(value) = line.split('=').nth(1).and_then(|v| v.trim().parse().ok()) {
-                return value;
-            }
+        } else if in_block
+            && line.trim_start().starts_with("default")
+            && let Some(value) = line.split('=').nth(1).and_then(|v| v.trim().parse().ok())
+        {
+            return value;
         }
     }
     panic!("no numeric default for journal_provisioned_throughput_mibps found");
