@@ -347,6 +347,33 @@
     "complete": 0,
     "still_partial": 4
    }
+  },
+  {
+   "round": 4,
+   "finished": "2026-12-06",
+   "lanes": [
+    {
+     "lane": "B02",
+     "head": "46f7fba",
+     "model": "sonnet"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-RES-7099",
+     "final_claim": "COMPLETE",
+     "register": "COMPLETE"
+    },
+    {
+     "id": "R12-RISK-1043",
+     "final_claim": "COMPLETE",
+     "register": "COMPLETE"
+    }
+   ],
+   "counts": {
+    "rows": 2,
+    "complete": 2
+   }
   }
  ]
 }
