@@ -1,0 +1,83 @@
+{
+ "lane": "B09",
+ "read_at": "a6eb6c7",
+ "note": "Readers were run by the builder lane's own orchestration; fixes in fd73b6e.",
+ "rows": [
+  {
+   "id": "R12-GCP-9120",
+   "callers": {
+    "verdict": "REFUTED",
+    "evidence": "suspend/down/teardown apply tfplan-destroy with no change-window step (infra.yml ~2557, 2586, 2677); destroy deletes core resources."
+   },
+   "tests": {
+    "verdict": "REFUTED",
+    "mutations": [
+     {
+      "change": "remove set -euo pipefail",
+      "fired": false
+     },
+     {
+      "change": "--policy ...json.bak",
+      "fired": false
+     },
+     {
+      "change": "--plan old.json with trailing comment",
+      "fired": false
+     },
+     {
+      "change": "show -json tfplan-x with trailing comment",
+      "fired": false
+     },
+     {
+      "change": "if: ... || true",
+      "fired": true
+     }
+    ],
+    "evidence": "substring assertions over raw YAML; fixed in fd73b6e, all five now fire."
+   },
+   "missing": [
+    "window step before every destroy apply, or owner exemption (infra.yml is protected)",
+    "test that every apply is preceded by the window step"
+   ],
+   "outcome": "claim withdrawn to STILL-PARTIAL; tests hardened, callers gap not closable in-tree"
+  },
+  {
+   "id": "R12-TICK-2050",
+   "callers": {
+    "verdict": "REFUTED",
+    "evidence": "QIP_TICK_RETENTION is set nowhere committed, so default_retention (simulated canonical+raw) runs and no partition is hash-only; hash-only half reached only from the test."
+   },
+   "tests": {
+    "verdict": "UPHELD",
+    "mutations": [
+     {
+      "change": "wire native_hash Some(\"00\")",
+      "fired": true
+     },
+     {
+      "change": "hash dropped on some lines",
+      "fired": true
+     },
+     {
+      "change": "empty canonical segment",
+      "fired": true
+     },
+     {
+      "change": "raw slot written for canonical-only",
+      "fired": true
+     },
+     {
+      "change": "feed hashes wrong bytes",
+      "fired": false
+     }
+    ],
+    "evidence": "survivor is caught by the sibling raw test; test compares lake hash to the feed's own hash, not sha256 of the frame."
+   },
+   "missing": [
+    "committed config or producer putting a canonical-only dataset through LakeSink on the node",
+    "post-deploy check covering the hash-only half"
+   ],
+   "outcome": "claim withdrawn to STILL-PARTIAL; no re-run of the refuting lens on a fix since no code fix is possible"
+  }
+ ]
+}

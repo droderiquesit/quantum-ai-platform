@@ -2301,6 +2301,9 @@ struct FillsFirstThenRests {
     placed: Vec<(String, VenueId, BookSide, Decimal)>,
     cancels: Vec<(String, VenueId)>,
     pending: Vec<ExecutionReport>,
+    /// A venue that refuses every order from now on; orders it already holds
+    /// still rest and still cancel.
+    down: Option<VenueId>,
 }
 
 impl Placer for FillsFirstThenRests {
@@ -2320,6 +2323,12 @@ impl Placer for FillsFirstThenRests {
     ) -> Result<()> {
         self.placed
             .push((order_id.to_string(), venue.clone(), side, quantity));
+        if self.down.as_ref() == Some(venue) {
+            return Err(Error::unavailable(format!(
+                "{} is not accepting orders",
+                venue.as_str()
+            )));
+        }
         if !self.filled_one && self.filling.as_ref() == Some(venue) {
             self.filled_one = true;
             self.pending.push(ExecutionReport {
@@ -2507,6 +2516,153 @@ fn a_silent_feed_with_a_position_and_a_resting_order_does_exactly_what_its_rows_
             .count(),
         placed_at_xlon,
         "an order reached the silent venue"
+    );
+    Ok(())
+}
+
+/// R12-RES-8026: a venue skewed past `max_clock_skew` while an order rests
+/// there does exactly what the Clock row declares — withdraws what rests at
+/// that venue, leaves the level venue's orders alone, and halts nothing.
+///
+/// The skew test above holds no resting order, so a Clock row could declare
+/// `WithdrawResting` and the cell never do it, or the reverse, and pass.
+///
+/// Mutations: drop `WithdrawResting` from the Clock row in
+/// `declared_actions`; make `venue_withheld` return `None` for a skewed
+/// venue; each fails here.
+#[test]
+fn a_skewed_venue_holding_a_resting_order_has_it_withdrawn_as_its_clock_row_declares() -> Result<()>
+{
+    use qip_edge::degradation::Action;
+    let mut cell = fed_cell(&[(XLON, "obj-ACME"), (XPAR, "obj-BETA")])?;
+    let declared: BTreeSet<Action> = cell
+        .degradation_envelope()
+        .row(Capability::Clock)
+        .expect("a clock row")
+        .actions
+        .iter()
+        .copied()
+        .collect();
+    assert!(
+        !declared.is_empty(),
+        "premise: the clock row declares an action"
+    );
+    let mut gateway = FillsFirstThenRests::default();
+    feed(
+        &mut cell,
+        XLON,
+        "1\tobj-ACME\tB\t99\t500\n2\tobj-ACME\tA\t101\t400",
+        t(10),
+    )?;
+    feed(
+        &mut cell,
+        XPAR,
+        "1\tobj-BETA\tB\t49\t500\n2\tobj-BETA\tA\t51\t400",
+        t(10),
+    )?;
+    cell.work(t(10), &mut gateway)?;
+    assert!(
+        gateway.resting_at(XLON) >= 1 && gateway.resting_at(XPAR) >= 1,
+        "premise: an order rests at each venue: {:?}",
+        gateway.placed
+    );
+    assert!(
+        gateway.cancels.is_empty() && !cell.is_halted(),
+        "premise: the cell has acted before the skew"
+    );
+    let at_xpar = gateway.resting_at(XPAR);
+
+    // XLON now leads by two seconds, past the 500 ms tolerated.
+    feed(&mut cell, XLON, "3\tobj-ACME\tB\t99\t510\t2000", t(11))?;
+    cell.feed_heartbeat(&venue(XPAR), t(11));
+    cell.work(t(11), &mut gateway)?;
+
+    assert_eq!(
+        clock_skews(&cell),
+        vec![("XLON".to_string(), true)],
+        "premise: the venue was found skewed"
+    );
+    let withdrew = !gateway.cancels.is_empty()
+        && gateway.cancels.iter().all(|(_, at)| at.as_str() == XLON)
+        && gateway.resting_at(XLON) == 0;
+    assert!(
+        gateway.resting_at(XPAR) >= at_xpar
+            && gateway.cancels.iter().all(|(_, at)| at.as_str() == XLON),
+        "the level venue lost an order to another venue's skew"
+    );
+    assert_eq!(
+        actions_taken(&cell, withdrew),
+        declared,
+        "the skew made the cell act differently from what the clock row declares \
+         (cancels {:?}, still resting at XLON {})",
+        gateway.cancels,
+        gateway.resting_at(XLON)
+    );
+    Ok(())
+}
+
+/// R12-RES-8026: a quarantined venue holding a resting order has it
+/// withdrawn as the VenueSession row declares, and the other venue's order
+/// is left alone.
+///
+/// Mutations: drop `WithdrawResting` from the VenueSession row in
+/// `declared_actions`; make `venue_withheld` ignore quarantine; each fails
+/// here.
+#[test]
+fn a_quarantined_venue_holding_a_resting_order_has_it_withdrawn_as_its_session_row_declares()
+-> Result<()> {
+    use qip_edge::degradation::Action;
+    let mut cell = quarantining_cell(&[XLON, XPAR])?;
+    let declared: BTreeSet<Action> = cell
+        .degradation_envelope()
+        .row(Capability::VenueSession)
+        .expect("a venue-session row")
+        .actions
+        .iter()
+        .copied()
+        .collect();
+    assert!(
+        !declared.is_empty(),
+        "premise: the venue-session row declares an action"
+    );
+    let mut gateway = FillsFirstThenRests::default();
+    cell.work(t(10), &mut gateway)?;
+    assert!(
+        gateway.resting_at(XLON) >= 1,
+        "premise: an order rests at XLON: {:?}",
+        gateway.placed
+    );
+    assert!(
+        gateway.cancels.is_empty() && quarantine_entries(&cell).is_empty(),
+        "premise: nothing withdrawn or quarantined yet"
+    );
+
+    // XLON now refuses every order: three rejections quarantine it.
+    gateway.down = Some(venue(XLON));
+    // The first accepted order counts as a sample, so two rejections of
+    // three are the half the policy quarantines at.
+    for now in [11, 12] {
+        assert!(
+            cell.work(t(now), &mut gateway).is_err(),
+            "premise: a pass sending to a venue that is down did not fail"
+        );
+    }
+    cell.work(t(13), &mut gateway)?;
+    assert_eq!(
+        quarantine_entries(&cell).len(),
+        1,
+        "premise: XLON was quarantined"
+    );
+    let withdrew = !gateway.cancels.is_empty()
+        && gateway.cancels.iter().all(|(_, at)| at.as_str() == XLON)
+        && gateway.resting_at(XLON) == 0;
+    assert_eq!(
+        actions_taken(&cell, withdrew),
+        declared,
+        "the quarantine made the cell act differently from what the venue-session row \
+         declares (cancels {:?}, still resting at XLON {})",
+        gateway.cancels,
+        gateway.resting_at(XLON)
     );
     Ok(())
 }

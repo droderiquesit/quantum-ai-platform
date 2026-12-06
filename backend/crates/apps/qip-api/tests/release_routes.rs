@@ -314,6 +314,13 @@ fn the_release_route_refuses_an_unauthenticated_caller() -> Result<()> {
 
 /// The plane Kargo gates: a spent reconciliation budget refuses `kernel`'s
 /// promotion, and leaves `edge` — whose budget is untouched — proceeding.
+///
+/// Mutations (R12-OBS-9156), each restored byte for byte: pinning
+/// `release_standing`'s decision to the `kernel` plane regardless of the
+/// request fails here at the `edge` 200 assertion; dropping the plane filter in
+/// `qip_observability::aiops::release_gate` fails here the same way; and
+/// loosening its `>= 1.0` to `> 1.0` fails here, so a budget spent exactly to
+/// its limit is refused, not waved through.
 #[test]
 fn a_spent_kernel_budget_refuses_the_kernel_release_and_leaves_edge_proceeding() -> Result<()> {
     let rig = rig()?;
