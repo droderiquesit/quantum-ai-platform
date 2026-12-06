@@ -1,0 +1,294 @@
+{
+ "lane": "B09",
+ "branch": "wave1204-B09",
+ "base": "3702c89",
+ "rows": [
+  {
+   "id": "R12-GCP-9120",
+   "claim": "DEPLOY-READY",
+   "reason": "The change-window step sits in infra.yml between 'plan for up' and 'up' on the saved tfplan, and an acceptance test now pins that order, the same plan, the action condition and the absence of a swallowed failure. The 2026-10-31 ruling closes the row on the first dispatched infra.yml {dev, up} showing the step's verdict, which only a deployment can give.",
+   "code": [
+    ".github/workflows/infra.yml: step 'a core change lands only inside its change window'",
+    "backend/crates/apps/qip-cli/src/change_window.rs: the `qip change-window` command"
+   ],
+   "caller": "infra.yml job step 'plan for up' -> 'a core change lands only inside its change window' (cargo run -p qip-cli -- change-window --plan plan.json --policy infrastructure/change-windows.json) -> 'up' applies the same tfplan",
+   "tests": [
+    "qip-acceptance::cicd_governance::the_change_window_step_judges_the_saved_plan_between_plan_and_apply",
+    "qip-acceptance::cicd_governance::terraform_apply_and_destroy_consume_saved_plans_not_auto_approve"
+   ],
+   "mutations": [
+    {
+     "change": "step moved after 'up'",
+     "failed": "cicd_governance.rs:147 the change-window step must run after `plan for up` and before `up`",
+     "restored": true
+    },
+    {
+     "change": "`show -json tfplan-x` (first assertion used a substring and survived; tightened)",
+     "failed": "cicd_governance.rs:166 the window step must judge the saved tfplan, not another plan",
+     "restored": true
+    },
+    {
+     "change": "step `if: always()`",
+     "failed": "cicd_governance.rs:157 the window step must run on exactly the action that applies",
+     "restored": true
+    },
+    {
+     "change": "`|| true` after the policy argument",
+     "failed": "cicd_governance.rs:161 a refusal from the window step must stop the job",
+     "restored": true
+    },
+    {
+     "change": "up applies with -auto-approve instead of tfplan",
+     "failed": "terraform_apply_and_destroy_consume_saved_plans_not_auto_approve: terraform apply must not use -auto-approve",
+     "restored": true
+    },
+    {
+     "change": "first -auto-approve apply of tfplan-destroy",
+     "failed": "same test, line 54",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo +1.94.1 test -p qip-acceptance --test cicd_governance",
+     "result": "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "Owner approves the rolling PR head and dispatches infra.yml {dev, up}.",
+   "post_deploy_check": "In that run's log, the step 'a core change lands only inside its change window' ran after 'plan for up' and before 'up' and printed its verdict (exit 0 inside a window or no core change, exit 3 outside). It runs on the dispatched workflow itself, not a detached copy.",
+   "remaining": "",
+   "waits_on": "owner dispatch"
+  },
+  {
+   "id": "R12-TICK-2050",
+   "claim": "DEPLOY-READY",
+   "reason": "The hash-only half is now proven by a driven test: under a canonical-only right the lake writes no raw slot and every kept line carries the native_hash the feed published. The raw-slot half is proven by the existing lake_raw test. Decision 15 closes the row on a deployed node (newyork-1 shadow mode).",
+   "code": [
+    "backend/crates/apps/qip-edge-node/src/event_fabric/drain.rs: LakeSink::deliver, write_partitions",
+    "backend/crates/libs/qip-contracts/src/market_event.rs: MarketEvent native_hash wire form"
+   ],
+   "caller": "qip-edge-node main.rs retention = parse_retention(...) -> LakeSink::new -> Sink::deliver -> write_partitions -> Lake::write_segment",
+   "tests": [
+    "qip-edge-node::lake_raw::a_canonical_only_dataset_keeps_no_raw_slot_and_keeps_every_native_hash",
+    "qip-edge-node::lake_raw::every_passs_frame_re_materialises_byte_for_byte_from_the_lakes_raw_slot"
+   ],
+   "mutations": [
+    {
+     "change": "MarketEvent wire form passes native_hash as None",
+     "failed": "lake_raw.rs:279 a lake line lost its native_hash",
+     "restored": true
+    },
+    {
+     "change": "canonical right collects raw bytes in deliver and in write_partitions raw_retention_permitted (single-site mutation survived because the lake has two layers)",
+     "failed": "lake_raw.rs:263 a canonical-only right must not write a raw slot",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo +1.94.1 test -p qip-edge-node --test lake_raw",
+     "result": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "Run newyork-1 in shadow mode, first tranche (decision 15).",
+   "post_deploy_check": "On committed config no partition denies raw, so the deployed check is limited to the raw-slot re-materialisation on newyork-1; the hash-only half is proven by the test above, which builds LakeSink with a canonical-only right.",
+   "remaining": "",
+   "waits_on": "deployed node"
+  },
+  {
+   "id": "R12-OBS-9156",
+   "claim": "STILL-PARTIAL",
+   "reason": "The kernel-budget test is now mutation-verified and its doc comment records it. The dev Stage's releaseStandingURL (the deployed qip-api address) and the qip-release-standing Secret source are not stated by any record and need a served service; neither was invented.",
+   "code": [
+    "backend/crates/apps/qip-api/tests/release_routes.rs: a_spent_kernel_budget_refuses_the_kernel_release_and_leaves_edge_proceeding"
+   ],
+   "caller": "",
+   "tests": [
+    "qip-api::release_routes::a_spent_kernel_budget_refuses_the_kernel_release_and_leaves_edge_proceeding"
+   ],
+   "mutations": [
+    {
+     "change": "release_standing decision pinned to plane kernel",
+     "failed": "release_routes: a_spent_kernel_budget... FAILED (3 tests)",
+     "restored": true
+    },
+    {
+     "change": "release_gate drops the plane filter",
+     "failed": "release_routes.rs:256 `kernel` is not refused by `edge`'s budget",
+     "restored": true
+    },
+    {
+     "change": "release_gate `>= 1.0` loosened to `> 1.0`",
+     "failed": "release_routes: 3 tests FAILED",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo +1.94.1 test -p qip-api --test release_routes",
+     "result": "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "releaseStandingURL in the dev Stage; source of the qip-release-standing Secret.",
+   "waits_on": "a served qip-api address and the Secret's owner"
+  },
+  {
+   "id": "R12-RES-8026",
+   "claim": "STILL-PARTIAL",
+   "reason": "Part 1 built: driven tests for a skewed and a quarantined venue each holding a resting order, mutation-verified. Part 2 (Ledger row for an exhausted journal that mass-cancels) and part 3 (Custody row reachable on the node) are not built.",
+   "code": [
+    "backend/crates/edge/qip-edge/tests/venue_failure.rs"
+   ],
+   "caller": "",
+   "tests": [
+    "qip-edge::venue_failure::a_skewed_venue_holding_a_resting_order_has_it_withdrawn_as_its_clock_row_declares",
+    "qip-edge::venue_failure::a_quarantined_venue_holding_a_resting_order_has_it_withdrawn_as_its_session_row_declares"
+   ],
+   "mutations": [
+    {
+     "change": "Clock row drops WithdrawResting",
+     "failed": "skew test FAILED",
+     "restored": true
+    },
+    {
+     "change": "VenueSession row drops WithdrawResting",
+     "failed": "quarantine test FAILED",
+     "restored": true
+    },
+    {
+     "change": "venue_withheld skew arm disabled",
+     "failed": "skew test FAILED",
+     "restored": true
+    },
+    {
+     "change": "venue_withheld quarantine arm returns None",
+     "failed": "quarantine test FAILED",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo +1.94.1 test -p qip-edge --test venue_failure",
+     "result": "test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Ledger row declaration and driven test; Custody row reachable on qip-edge-node.",
+   "waits_on": "further build work"
+  },
+  {
+   "id": "R12-ARCH-9014",
+   "claim": "STILL-PARTIAL",
+   "reason": "Not attempted: budget.",
+   "code": [],
+   "caller": "",
+   "tests": [],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "all",
+   "waits_on": "a later pass"
+  },
+  {
+   "id": "R12-RISK-5044",
+   "claim": "STILL-PARTIAL",
+   "reason": "Not attempted: budget.",
+   "code": [],
+   "caller": "",
+   "tests": [],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "all",
+   "waits_on": "a later pass"
+  },
+  {
+   "id": "R12-DATA-8123",
+   "claim": "STILL-PARTIAL",
+   "reason": "Not attempted: budget.",
+   "code": [],
+   "caller": "",
+   "tests": [],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "all",
+   "waits_on": "a later pass"
+  },
+  {
+   "id": "R12-FABRIC-10016",
+   "claim": "STILL-PARTIAL",
+   "reason": "Not attempted: budget.",
+   "code": [],
+   "caller": "",
+   "tests": [],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "all",
+   "waits_on": "a later pass"
+  },
+  {
+   "id": "R12-FABRIC-7042",
+   "claim": "STILL-PARTIAL",
+   "reason": "Not attempted: budget (also waits on R12-FABRIC-7038's mirror checkpoint).",
+   "code": [],
+   "caller": "",
+   "tests": [],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "all",
+   "waits_on": "R12-FABRIC-7038"
+  },
+  {
+   "id": "R12-CICD-8032",
+   "claim": "STILL-PARTIAL",
+   "reason": "Not attempted: budget.",
+   "code": [],
+   "caller": "",
+   "tests": [],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "all",
+   "waits_on": "a later pass"
+  },
+  {
+   "id": "R12-GCP-7005",
+   "claim": "STILL-PARTIAL",
+   "reason": "Not attempted: budget.",
+   "code": [],
+   "caller": "",
+   "tests": [],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "all",
+   "waits_on": "a later pass"
+  }
+ ],
+ "paper_boundary": "Untouched: no edge production line changed. Only test files and one test double (a venue that rejects new orders in a simulated gateway) were edited; Terraform variables.tf, AutonomyLevel::deployable and qip-edge Cell's constructor are unchanged.",
+ "gates": "pending"
+}
