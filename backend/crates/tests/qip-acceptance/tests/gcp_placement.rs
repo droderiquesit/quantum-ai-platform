@@ -372,6 +372,11 @@ fn no_machine_the_repository_defines_sits_behind_a_load_balancer_or_inside_a_mes
 #[test]
 fn every_machine_group_the_repository_defines_consumes_a_specific_reservation_sized_to_its_target()
 {
+    // Mutation-verified 2026-12-06 (wave 1204 lane B08), each restored with
+    // `cmp` identical: deleting the node template's `reservation_affinity`
+    // block failed at "carries no reservation_affinity ... takes on-demand
+    // capacity"; the reservation's `count = var.node_count + 1` failed at
+    // "is not sized to ... target_size `var.node_count`".
     // GCP-015: hot capacity is held, not hoped for. The execution node's plan
     // harness proves its own reservation is sized and consumed. It says
     // nothing about the next group written: a Fabric broker group with no
