@@ -285,6 +285,24 @@ run "a_workload_certificate_living_longer_than_a_day_is_refused" {
   expect_failures = [var.certificate_authority]
 }
 
+# The bound itself, not just a value far beyond it: 720 hours is refused by a
+# limit of 24 and by a limit of 25 alike, so the run above would pass a
+# validation one hour too wide. 24 is admitted by the default in
+# every_security_service_plans_when_named_soundly; this pins the hour above it.
+run "a_workload_certificate_living_one_hour_over_a_day_is_refused" {
+  command = plan
+
+  variables {
+    certificate_authority = {
+      location                       = "us-east4"
+      organization                   = "Algorik"
+      max_certificate_lifetime_hours = 25
+    }
+  }
+
+  expect_failures = [var.certificate_authority]
+}
+
 run "a_workload_certificate_lifetime_of_hours_is_admitted" {
   command = plan
 
