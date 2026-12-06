@@ -256,3 +256,62 @@ run "the_template_affinity_names_the_reservation_by_the_key_compute_reads" {
     error_message = "the reservation holds a different number of machines from the group's target_size"
   }
 }
+
+# The standby holds its own reservation: same shape, the node's target, its own zone.
+run "the_standby_reserves_the_same_machine_in_its_own_zone_and_consumes_it" {
+  command = plan
+
+  variables {
+    node_count          = 2
+    standby_enabled     = true
+    standby_zone        = "us-east4-c"
+    standby_subnet_cidr = "10.0.49.0/24"
+    fencing_lease_path  = "/var/lib/qip/fencing/lease.json"
+  }
+
+  assert {
+    condition     = google_compute_reservation.standby[0].specific_reservation[0].count == 2
+    error_message = "the standby reservation is not sized to node_count"
+  }
+
+  assert {
+    condition     = google_compute_reservation.standby[0].specific_reservation[0].instance_properties[0].machine_type == "c4-highcpu-8"
+    error_message = "the standby reservation holds a different machine from the template"
+  }
+
+  assert {
+    condition     = google_compute_reservation.standby[0].zone == "us-east4-c"
+    error_message = "the standby reservation is not in the standby zone"
+  }
+
+  assert {
+    condition     = contains(google_compute_instance_template.standby[0].reservation_affinity[0].specific_reservation[0].values, google_compute_reservation.standby[0].name)
+    error_message = "the standby template consumes a different reservation"
+  }
+}
+
+# The C4D branch of the boot-disk rule: every permitted C4/C4D shape refuses a
+# persistent boot disk and admits a Hyperdisk.
+run "a_c4d_node_with_a_persistent_disk_boot_is_refused" {
+  command = plan
+
+  variables {
+    machine_type   = "c4d-highcpu-8"
+    boot_disk_type = "pd-balanced"
+  }
+
+  expect_failures = [var.boot_disk_type]
+}
+
+run "a_c4d_sixteen_node_boots_from_a_hyperdisk" {
+  command = plan
+
+  variables {
+    machine_type = "c4d-highcpu-16"
+  }
+
+  assert {
+    condition     = google_compute_instance_template.node.disk[0].disk_type == "hyperdisk-balanced"
+    error_message = "a c4d node does not boot from hyperdisk-balanced"
+  }
+}
