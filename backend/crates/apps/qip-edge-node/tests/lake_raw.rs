@@ -26,7 +26,8 @@ use qip_core::{Duration, EventId, SystemClock, dec};
 use qip_edge::cell::CellConfig;
 use qip_edge_node::allocation::RegionCapital;
 use qip_edge_node::assemble;
-use qip_edge_node::event_fabric::drain::{LakeSink, Sink, default_retention};
+use qip_edge_node::event_fabric::drain::{LakeSink, Sink, default_retention, parse_retention};
+use qip_edge_node::feed::SIMULATED_DATASET;
 use qip_edge_node::feed::SimulatedFeed;
 use qip_edge_node::gateway::SimulatedGateway;
 use qip_events::AnyEvent;
@@ -180,5 +181,113 @@ fn every_passs_frame_re_materialises_byte_for_byte_from_the_lakes_raw_slot() -> 
             "pass {pass}: the lake's raw bytes are not the frame the venue published"
         );
     }
+    Ok(())
+}
+
+/// R12-TICK-2050: where a dataset's right is canonical-only the lake keeps no
+/// venue bytes, and still keeps what proves which bytes the venue sent: each
+/// decoded line's `native_hash`, the SHA-256 of its wire line.
+///
+/// The failure this prevents: a lake that withholds the raw slot under a
+/// licence and also drops the hash leaves nothing to check a later
+/// re-materialisation against, so "the venue sent this" becomes an assertion
+/// the lake cannot back. The raw half of the row is the test above.
+///
+/// Mutation: in `LakeSink::deliver` or `tick_line`, drop `native_hash` from
+/// the line (or from the wire form of `MarketEvent`); or let a
+/// canonical-only dataset write a raw slot.
+#[test]
+fn a_canonical_only_dataset_keeps_no_raw_slot_and_keeps_every_native_hash() -> Result<()> {
+    let venue = VenueId::new("XLON");
+    let config = CellConfig::new("raw-2", "europe-west2").with_venue(venue.clone());
+    let features = FeatureEngine::new(MarketState::default(), Duration::from_secs(5));
+    let allocation = RegionCapital::read(Some("1000000000"))?;
+    let mut node = assemble(config, features, Arc::new(SystemClock), allocation, None)?;
+    let object = ObjectId::from_string("obj-BOOK");
+    let mut gateway =
+        permitting_to_seed(SimulatedGateway::new(venue.clone(), 7, t(0))?, &[&object])?;
+    let mut feed = SimulatedFeed::new(venue);
+    feed.attach(&mut node.cell)?;
+
+    let lake = Arc::new(MemoryBlobStore::new());
+    let canonical_only = parse_retention(Some(&format!("{SIMULATED_DATASET}=canonical")))?;
+    assert!(
+        canonical_only
+            .get(SIMULATED_DATASET)
+            .is_some_and(|right| right.canonical && !right.raw),
+        "premise: the right under test keeps decoded lines and no raw bytes"
+    );
+    let mut sink = LakeSink::new(
+        Arc::clone(&lake) as Arc<dyn BlobStore>,
+        "raw-2",
+        "europe-west2",
+        canonical_only,
+        SegmentCodec::Identity,
+    )?;
+
+    let mut published: Vec<String> = Vec::new();
+    for pass in 1..=6u64 {
+        let at = t(pass as i64);
+        gateway.advance_to(at)?;
+        let bid = dec!("99") - qip_core::Decimal::from((pass % 3) as i64);
+        gateway.seed_touch(&object, Side::Buy, bid, dec!("500"), at)?;
+        feed.publish(&gateway, &mut node.cell, at)?;
+        let events = feed.take_captured();
+        for event in &events {
+            published.push(
+                event
+                    .native_hash()
+                    .expect("premise: the feed names the wire line of every tick")
+                    .to_string(),
+            );
+        }
+        if !events.is_empty() {
+            sink.deliver(pass, QosClass::P2MarketJournal, &batch_of(&events, pass)?)?;
+        }
+    }
+    assert!(
+        published.len() > 3,
+        "premise: ticks were published ({})",
+        published.len()
+    );
+
+    let keys = lake.list("lake/class=market/")?;
+    let canonical_keys: Vec<&String> = keys
+        .iter()
+        .filter(|key| key.ends_with(".canonical"))
+        .collect();
+    assert!(
+        !canonical_keys.is_empty(),
+        "premise: segments were sealed: {keys:?}"
+    );
+    assert!(
+        !keys.iter().any(|key| key.ends_with(".raw")),
+        "a canonical-only right must not write a raw slot: {keys:?}"
+    );
+
+    let mut kept = 0usize;
+    for key in canonical_keys {
+        let bytes = lake.get(key)?.expect("a listed segment is readable");
+        for line in String::from_utf8(bytes)
+            .expect("canonical lines are text")
+            .lines()
+        {
+            let value: serde_json::Value = serde_json::from_str(line)?;
+            let hash = value
+                .pointer("/event/native_hash")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or_else(|| panic!("a lake line lost its native_hash: {line}"));
+            assert!(
+                published.iter().any(|p| p == hash),
+                "a lake line's native_hash is not one the feed published: {hash}"
+            );
+            kept += 1;
+        }
+    }
+    assert_eq!(
+        kept,
+        published.len(),
+        "every published tick was kept with its hash"
+    );
     Ok(())
 }

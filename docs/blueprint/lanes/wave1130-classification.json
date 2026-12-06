@@ -3,11 +3,11 @@
  "date": "2026-11-30",
  "open_rows": 918,
  "counts": {
-  "BUILD": 353,
+  "BUILD": 346,
   "DEPLOY-READY": 2,
   "EXTERNAL": 128,
   "NOT-CLOSABLE": 123,
-  "OWNER": 312
+  "OWNER": 319
  },
  "deploy_ready_claims_refuted": 20,
  "method": "One classifier per batch of twenty rows read the register row, its assessment and the tree. Every DEPLOY-READY claim went to an independent skeptic who tried to show a clause needed code or a decision rather than the deployment; a refuted claim took the skeptic's class. Three rows the batches missed were classified by the orchestrator from the register and wave1129-decisions.json.",
@@ -1926,10 +1926,12 @@
   },
   {
    "id": "R12-DATA-8127",
-   "class": "BUILD",
-   "reason": "The batch-load path is built. Its callers: qip-deepbrain main.rs OutcomeSink::from_lookup -> warehouse.rs OutcomeSink::ship -> qip-mesh BigQueryWarehouse::load. Its guards: acceptance derived_copies::no_shipped_path_streams_rows_into_the_warehouse and the architecture no_edge_cell_can_hold_a_handle_to_the_warehouse_or_the_wide_column_store guard. catalogue.tf wires it only when enable_bigquery and enable_cloud_storage are both true. The gap: load uses CREATE_NEVER, and no google_bigquery_table resolved_outcomes is declared anywhere in infrastructure. A deployed load would therefore fail and the warehouse would not be fed.",
-   "work": "Declare the resolved_outcomes table, with a schema matching warehouse.rs row(), as a google_bigquery_table in modules/data behind enable_bigquery. Add a mutation-verified plan test that the table exists in the research dataset whenever the deep brain's warehouse target is wired.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "google_bigquery_table.resolved_outcomes declared in modules/data behind enable_bigquery; acceptance test pins it to row().",
+   "work": "a real plan, apply and a completed load of resolved_outcomes; enable_cloud_storage is false everywhere",
+   "size": "S",
+   "waits_on": "dev apply (protected, billed)",
+   "reclassified": "2026-12-06, wave 1204 lane B07 (eb64c41)"
   },
   {
    "id": "R12-DATA-8128",
@@ -2314,10 +2316,12 @@
   },
   {
    "id": "R12-EXPAND-6011",
-   "class": "BUILD",
-   "reason": "ResearchLoop::sweep_over runs all six detectors on the default path. Mutations are recorded for contested_evidence, missing_causal_links and unexplained_anomalies (register notes; loop.rs doc comment at :140). Four tests in backend/crates/services/qip-expansion/tests/loop.rs have no recorded mutation in a doc comment, the register or git log: low confidence (:53), no competent specialist (:73), unexplained residual (:82) and unsupported asset class (:227). Separately, the contested-evidence input comes only from ConnectorArm::poll behind QIP_CONNECTOR_SOURCE. deepbrain_connector is commented out in dev tfvars, and the deployment brief does not include it. Once the tests are verified, the row becomes an owner question about the connector.",
-   "work": "Mutation-verify qip-expansion tests/loop.rs a_belief_class_resolving_below_the_floor_is_a_low_confidence_model_gap, an_agent_below_the_floor_is_a_capability_with_no_competent_specialist, a_twin_missing_fills_past_its_threshold_is_an_unexplained_residual and an_asset_class_with_no_history_is_raised_as_unsupported_and_a_covered_one_is_not. For each, delete the detector call and record the failure.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "Four detector tests mutation-verified; three boundary mutations survived and boundary assertions were added, then all fired.",
+   "work": "contested-evidence input comes only from ConnectorArm::poll behind QIP_CONNECTOR_SOURCE; deepbrain_connector is off in committed tfvars (decision 23)",
+   "size": "S",
+   "waits_on": "owner decision on enabling the connector",
+   "reclassified": "2026-12-06, wave 1204 lane B07 (eb64c41)"
   },
   {
    "id": "R12-EXPAND-6023",
@@ -2348,10 +2352,12 @@
   },
   {
    "id": "R12-EXPAND-6029",
-   "class": "BUILD",
-   "reason": "OntologyPatch is produced by ResearchLoop::propose_type and registered, with mutations recorded on 2026-10-30. The 2026-11-14 change added a_candidate_types_schema_names_the_subject_it_was_derived_from, and the register notes say its tests 'have NOT been mutation-verified'. The reference-data input is behind connectors no committed environment enables. That becomes an owner question once the test is verified.",
-   "work": "Mutation-verify qip-deepbrain tests/expansion_rows.rs a_candidate_types_schema_names_the_subject_it_was_derived_from: drop the derived_from subject from the schema in propose_type, record the failure, then restore.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "Candidate-schema subject test mutation-verified.",
+   "work": "reference-data input sits behind connectors no committed environment enables",
+   "size": "S",
+   "waits_on": "owner decision on connectors",
+   "reclassified": "2026-12-06, wave 1204 lane B07 (eb64c41)"
   },
   {
    "id": "R12-EXPAND-6030",
@@ -3309,9 +3315,11 @@
   {
    "id": "R12-GCP-9120",
    "class": "BUILD",
-   "reason": "The change-window step is in infra.yml ('a core change lands only inside its change window'). qip-cli change_window tests have recorded mutations. The 2026-10-31 ruling's closure also asks for a cicd_governance.rs assertion that the step sits between 'plan for up' and 'up' and judges the same tfplan. No acceptance test references change-window. The saved-plan test also has no recorded mutation.",
-   "work": "Add a cicd_governance.rs assertion that the change-window step runs between 'plan for up' and 'up' on the same plan JSON, and mutation-verify it. Also mutation-verify terraform_apply_and_destroy_consume_saved_plans_not_auto_approve.",
-   "size": "S"
+   "reason": "Withdrawn after readers refuted DEPLOY-READY. The up path is judged by the change-window step and pinned by a hardened test (comment lines stripped, whole-line match, set -euo pipefail, cd backend, exact --plan/--policy); five reader mutations that survived the first version now fire. But suspend, down and teardown apply tfplan-destroy with no change-window step, and a destroy deletes core resources.",
+   "work": "Run `qip change-window` on tfplan-destroy before each destroy apply in infra.yml (suspend, down, teardown), or an owner ruling exempting destroy; then a test that every apply in infra.yml is preceded by the window step on the same plan.",
+   "size": "S",
+   "waits_on": "infra.yml is a protected path (.github/**): needs a reviewed patch or owner ruling. No patch written this pass.",
+   "reclassified": "2026-12-06, wave 1204 lane B09 (956ee58)"
   },
   {
    "id": "R12-GCP-9183",
@@ -4289,10 +4297,12 @@
   },
   {
    "id": "R12-OBS-9156",
-   "class": "BUILD",
-   "reason": "The in-tree half is built: qip-api GET /api/v1/release/:plane, Kargo verify-release-standing (ADR 0504 Accepted), tests in release_routes.rs and gitops.rs. a_spent_kernel_budget_refuses_the_kernel_release_and_leaves_edge_proceeding, added 2026-11-14, has no recorded mutation in its doc comment or the register. releaseStandingURL is empty in every Stage and the qip-release-standing Secret does not exist; neither is in the brief's package.",
-   "work": "Mutation-verify release_routes.rs::a_spent_kernel_budget_refuses_the_kernel_release_and_leaves_edge_proceeding (for example, ignore the plane argument) and record it. Commit the dev Stage's releaseStandingURL and the source of the qip-release-standing Secret so a deployed Kargo can read the standing.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "The kernel-budget test is now mutation-verified and its doc comment records it. The dev Stage's releaseStandingURL (the deployed qip-api address) and the qip-release-standing Secret source are not stated by any record and need a served service; neither was invented.",
+   "work": "releaseStandingURL in the dev Stage; source of the qip-release-standing Secret.",
+   "size": "S",
+   "waits_on": "a served qip-api address and the Secret's owner",
+   "reclassified": "2026-12-06, wave 1204 lane B09 (956ee58)"
   },
   {
    "id": "R12-OBS-9158",
@@ -4699,10 +4709,12 @@
   },
   {
    "id": "R12-REASON-10099",
-   "class": "BUILD",
-   "reason": "Decision 14 of 2026-11-29 (ADR_READING, KEEP) reads 'signed' under ADR 0535 as the two-person model-pack publish signing the deep brain's draft. Under that reading, the unit check needs a signing test plus a replay-determinism test. qip-deepbrain tests/research_market.rs signs a draft under model-pack. No test compiles the same discovery twice and compares draft digests: qip-reasoning-engine tests/compiler.rs has no such test. Production signing then waits on the protected t5-04 patch and the model-pack key apply.",
-   "work": "Add a test that compiling the same Discovery twice through CognitiveCompiler gives a byte-identical draft digest and the same evaluation, then mutation-verify it, for example by injecting a nondeterministic field into the digest.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "Replay-determinism test added and mutation-verified. Production signing still needs the model-pack key.",
+   "work": "KMS PackageSigner installed in qip-deepbrain main.rs",
+   "size": "S",
+   "waits_on": "protected t5-04 patch and model-pack key apply",
+   "reclassified": "2026-12-06, wave 1204 lane B07 (eb64c41)"
   },
   {
    "id": "R12-REASON-1024",
@@ -5236,8 +5248,8 @@
   {
    "id": "R12-RES-8026",
    "class": "BUILD",
-   "reason": "DegradationEnvelope is built in Cell::new from the same CellConfig as the dependency set. qip-edge-node's shipped cell_configuration arms every row (journal heartbeat, drop copy, custody), and the envelope refuses a missing, extra, zero-bound or out-of-range row. Decisions 26 and 28 (owner-decisions-2026-11-29) rule that the structural refusal and the truthful ingestion-pause declaration meet the row. The owner-applied observability patch is in .claude/rules/domains/observability.md. The ingestion observation is a separate owner control question and does not belong to this row (decision 28).",
-   "work": "1. In venue_failure.rs, add a driven test for each case: a venue skewed past max_clock_skew, and a quarantined venue, each holding a resting order. Each must assert that actions_taken equals the row's declared_actions. Mutate: drop WithdrawResting from the Clock row and from the VenueSession row in declared_actions, and disable venue_withheld's withdrawal for skew and for quarantine. Each mutation must fail. 2. Make the Ledger row state what an exhausted journal wire does to resting orders, which is a self-releasing halt that mass-cancels them. Add a vocabulary entry if Action::Halt, which is released by a person, does not fit. Drive a cell with a resting order to Exhausted, compare the result with the row, and mutate. 3. Make the Custody row's declared behaviour reachable on the node, through the R12-RES-7099 fix. 4. Then send the row to readers for COMPLETE, not DEPLOY-READY. Its unit check needs no deployment.",
+   "reason": "Part 1 built: driven tests for a skewed and a quarantined venue each holding a resting order, mutation-verified. Part 2 (Ledger row for an exhausted journal that mass-cancels) and part 3 (Custody row reachable on the node) are not built.",
+   "work": "Ledger row declaration and driven test; Custody row reachable on qip-edge-node.",
    "code": "backend/crates/edge/qip-edge/src/degradation.rs::DegradationEnvelope, dependencies_of, rows_for, declared_pauses, declared_actions; backend/crates/libs/qip-contracts/src/degradation.rs::Capability (incl. DropCopy), dependency_row_multiplier; backend/crates/edge/qip-edge/src/cell.rs::Cell::new, Cell::narrowing",
    "caller": "backend/crates/apps/qip-edge-node/src/main.rs::cell_configuration (called at main.rs:715 and :894) calls backend/crates/apps/qip-edge-node/src/lib.rs::cell_configuration, which feeds Cell::new.",
    "tests": "backend/crates/edge/qip-edge/tests/degradation_envelope.rs; backend/crates/apps/qip-edge-node/tests/degradation_envelope.rs::the_binary_builds_its_spool_gauge_through_the_function_the_bound_is_read_from; backend/crates/edge/qip-edge/tests/venue_failure.rs::the_ingestion_rows_declared_gates_and_silence_bound_are_the_refusals_a_driven_cell_makes, ::a_silent_feed_with_a_position_and_a_resting_order_does_exactly_what_its_rows_declare, ::a_cell_whose_drop_copy_channel_is_lost_halts_on_its_first_confirmed_fill_as_its_row_declares; backend/crates/edge/qip-edge/tests/telemetry.rs feed/clock/venue_session row tests; backend/crates/libs/qip-contracts/tests/degradation_dependencies.rs",
@@ -5245,7 +5257,9 @@
    "deploy_step": "Execution node newyork-1, shadow mode (recommended first tranche). Dev tfvars patch: boot_image :265, region_allocation :270, execution_nodes_enabled :305, bake subnet :327. Needs an attested qip-edge-node image and an image.yml bake.",
    "post_deploy_check": "On the started node, confirm Cell::new admitted the envelope: the process stays up and the written-out dependency list names every row. Through the Ops Agent Prometheus receiver on the health port, confirm qip_edge_capability_freshness carries the policy-fed rows and, once observed, feed, venue_session and clock.",
    "verified": "REFUTED",
-   "verify_reason": "The requirement's verification is a unit check, so no clause can need a running deployment. The classifier's post_deploy_check covers process liveness and a Prometheus scrape. The 2026-10-31 owner ruling already calls those 'deploy evidence, not a hold'. What remains is code and tests that can be done now. Decision 28 counts a declaration as met because 'a test fails if the two ever differ'. That holds only for the Feed, DropCopy and Ingestion rows. First, round nine in wave1128-already-met-evidence.md says the Clock and VenueSession WithdrawResting declarations are 'Not driven' (degradation.rs:219). The only caller of actions_taken in venue_failure.rs is the Feed test and the drop-copy test, and git log shows no later commit. Second, the Ledger (journal-wire) row declares actions &[] (degradation.rs:227) and pauses &[] (:275). But an exhausted spool makes is_halted() true (cell.rs:3280-3282), and withdraw_expired then mass-cancels every resting order (cell.rs:8320-8321). So the row omits an action the cell takes against exposure it already holds, and no test compares the two. Third, on the node the Custody row's declared narrowing can never be reached at a pass, because pass.rs:438-443 hands a statement as_of now on every pass (see R12-RES-7099). Decision 29 condition 3 therefore fails for these rows: no test, and so no mutation, holds them."
+   "verify_reason": "The requirement's verification is a unit check, so no clause can need a running deployment. The classifier's post_deploy_check covers process liveness and a Prometheus scrape. The 2026-10-31 owner ruling already calls those 'deploy evidence, not a hold'. What remains is code and tests that can be done now. Decision 28 counts a declaration as met because 'a test fails if the two ever differ'. That holds only for the Feed, DropCopy and Ingestion rows. First, round nine in wave1128-already-met-evidence.md says the Clock and VenueSession WithdrawResting declarations are 'Not driven' (degradation.rs:219). The only caller of actions_taken in venue_failure.rs is the Feed test and the drop-copy test, and git log shows no later commit. Second, the Ledger (journal-wire) row declares actions &[] (degradation.rs:227) and pauses &[] (:275). But an exhausted spool makes is_halted() true (cell.rs:3280-3282), and withdraw_expired then mass-cancels every resting order (cell.rs:8320-8321). So the row omits an action the cell takes against exposure it already holds, and no test compares the two. Third, on the node the Custody row's declared narrowing can never be reached at a pass, because pass.rs:438-443 hands a statement as_of now on every pass (see R12-RES-7099). Decision 29 condition 3 therefore fails for these rows: no test, and so no mutation, holds them.",
+   "waits_on": "further build work",
+   "reclassified": "2026-12-06, wave 1204 lane B09 (956ee58)"
   },
   {
    "id": "R12-RES-8038",
@@ -5520,10 +5534,12 @@
   },
   {
    "id": "R12-SEC-10050",
-   "class": "BUILD",
-   "reason": "Per-workload identity and allow-list tests are mutation-verified, except the two 2026-11-14 tests. The register notes say they 'have NOT been mutation-verified', and no doc comment records one (workload_identity.rs:339, :360). wave1129-decisions.json R12-SEC-10050 orders mutation-verifying them now. The usage measurement follows deployment.",
-   "work": "Mutation-verify workload_identity.rs::the_ci_identity_holds_only_its_own_roles_and_the_infra_identity_only_its_own and an_admin_role_bound_to_the_ci_account_is_found_by_the_per_account_scan. Then, after deploy, commit IAM Recommender or audit-log findings per account and remove unused roles.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "Both 2026-11-14 per-account tests mutation-verified; usage measurement follows deployment.",
+   "work": "IAM Recommender or audit-log usage per account, then remove unused roles",
+   "size": "S",
+   "waits_on": "deployment",
+   "reclassified": "2026-12-06, wave 1204 lane B07 (eb64c41)"
   },
   {
    "id": "R12-SEC-10053",
@@ -5891,9 +5907,9 @@
   },
   {
    "id": "R12-TICK-2050",
-   "class": "BUILD",
-   "reason": "The unit clause is met by production code. Lake::write_segment keeps raw bytes only under raw_retention_permitted and records raw_sha256 either way. LakeSink keeps simulated-depth frames per ADR 0181, and the edge-node root wires it. The decision 15 ruling (owner-decisions-2026-11-29.md:450) says the code is done and the row closes on a deployed node. No licence, figure or owner ruling remains for the clause.",
-   "work": "1) Add a qip-edge-node test, e.g. in tests/lake_retention.rs. Build LakeSink with parse_retention(Some(\"qip-simulated-depth=canonical\")) and drive SimulatedFeed passes through LakeSink::deliver. Assert the premise: segments sealed and events carrying native_hash. Then assert no .raw key under lake/class=market/ and that the payload hash is kept. Either assert the per-line event.native_hash read back through the lake reader, or change LakeSink::write_partitions to pass the re-encoded frame, or its hash, to write_segment under a canonical-only right so that SegmentRecord.raw_sha256 is set while raw_key stays None. Mutation-verify: drop native_hash from the wire or line, or drop the hash pass-through, and the test must fail. Restore and the test must pass. Record the mutation. 2) Rewrite the post_deploy_check. On committed config no partition denies raw, so limit the deployed check to the raw-slot re-materialisation on newyork-1, and state that the hash-only half is proven by the test. 3) Correct the stale register gap text, which still says LakeSink passes None for raw bytes, to cite ADR 0181, as decision 15 says. Then reclassify. The deployment step (newyork-1 in shadow mode, first tranche) stands.",
+   "class": "OWNER",
+   "reason": "Withdrawn after the callers reader refuted DEPLOY-READY. The hash-only half is proven only by a test that builds LakeSink with a canonical-only right: QIP_TICK_RETENTION is set nowhere in committed infrastructure, so the shipped node runs default_retention (simulated dataset canonical+raw) and no partition is ever hash-only. Decision 15's ADR 0181 gap-text correction is a register edit, not done here.",
+   "work": "A committed configuration or shipped producer that puts a canonical-only dataset through LakeSink on the node, with a post-deploy check naming it (decision 29 item 2).",
    "code": "backend/crates/libs/qip-storage/src/lake.rs::Lake::write_segment (raw_key gated on partition.entitlement.raw_retention_permitted, hash kept either way); backend/crates/apps/qip-edge-node/src/event_fabric/drain.rs::LakeSink::deliver, default_retention (simulated dataset canonical+raw), parse_retention",
    "caller": "backend/crates/apps/qip-edge-node/src/main.rs: parse_retention (:1339) and LakeSink::new (:1362) on the node's drain",
    "tests": "backend/crates/libs/qip-storage/tests/lake.rs::raw_bytes_are_kept_only_where_the_entitlement_permits_and_the_hash_is_kept_either_way; backend/crates/libs/qip-storage/tests/tick_capture.rs::raw_bytes_are_kept_only_where_the_right_permits_and_their_hash_either_way; backend/crates/apps/qip-edge-node/tests/lake_raw.rs::every_passs_frame_re_materialises_byte_for_byte_from_the_lakes_raw_slot; backend/crates/apps/qip-edge-node/tests/lake_retention.rs::a_licensed_dataset_with_no_retention_right_is_used_live_and_not_kept",
@@ -5901,7 +5917,9 @@
    "deploy_step": "Execution node newyork-1 in shadow mode, first tranche (deploy-brief-2026-11-29.md), after the CA Service pool and KMS signing. Needs dev tfvars boot_image :265, region_allocation :270 and execution_nodes_enabled :305, plus an image.yml bake of qip-edge-node.",
    "post_deploy_check": "On the running newyork-1 node, list the lake's class=market partitions. Check that a simulated-depth segment has a .raw slot whose SHA-256 equals its recorded raw_sha256 and re-materialises the published frame. Check that a partition whose entitlement denies raw has raw_sha256 set and no .raw object.",
    "verified": "REFUTED",
-   "verify_reason": "The clause 'keeps the payload hash where rights do not allow raw' is not met on the composition-root path, and the recorded post-deploy check would fail. In backend/crates/apps/qip-edge-node/src/event_fabric/drain.rs, LakeSink::deliver builds raw_by_partition only when the dataset's right allows raw (`.is_some_and(|right| right.raw)`). write_partitions takes raw_retention_permitted from the same right. So Lake::write_segment never gets Some(raw) for a partition that is not permitted. It gets None, and raw_sha256 is None. The cited 'hash kept either way' branch of write_segment cannot be reached from the node. The tests cited for that half (qip-storage lake.rs and tick_capture.rs) drive Lake::write_segment and TickLakeWriter directly, and TickLakeWriter's only production callers are deepbrain connector arms the claim does not cite. On the node the hash survives only as event.native_hash inside each canonical line (MarketEventWire). No qip-edge-node test sends a raw-denied, re-encodable dataset through LakeSink and asserts no .raw object plus a kept hash, and no mutation for that is recorded. lake_retention.rs::a_licensed_dataset_with_no_retention_right_is_used_live_and_not_kept covers canonical retention only. The post_deploy_check expects 'a partition whose entitlement denies raw has raw_sha256 set and no .raw object'. The code writes raw_sha256=None there. The committed node config also produces no raw-denied partition: startup.sh.tftpl sets QIP_VENUE_FEED=simulated and no QIP_TICK_RETENTION, and default_retention() grants the simulated dataset canonical and raw. Producing one needs a retention value outside the deploy brief's package. This half is code and test work that can be done now, not deployment work. The raw half holds: it is wired from main.rs (parse_retention :1339, LakeSink::new :1362), stored on the engine disk store, tested by lake_raw.rs, and mutation-recorded in R12-TICK-2042's notes, audit-5 R12-DATA-7021 and docs/ops/mutation/round-2-a.md C14."
+   "verify_reason": "The clause 'keeps the payload hash where rights do not allow raw' is not met on the composition-root path, and the recorded post-deploy check would fail. In backend/crates/apps/qip-edge-node/src/event_fabric/drain.rs, LakeSink::deliver builds raw_by_partition only when the dataset's right allows raw (`.is_some_and(|right| right.raw)`). write_partitions takes raw_retention_permitted from the same right. So Lake::write_segment never gets Some(raw) for a partition that is not permitted. It gets None, and raw_sha256 is None. The cited 'hash kept either way' branch of write_segment cannot be reached from the node. The tests cited for that half (qip-storage lake.rs and tick_capture.rs) drive Lake::write_segment and TickLakeWriter directly, and TickLakeWriter's only production callers are deepbrain connector arms the claim does not cite. On the node the hash survives only as event.native_hash inside each canonical line (MarketEventWire). No qip-edge-node test sends a raw-denied, re-encodable dataset through LakeSink and asserts no .raw object plus a kept hash, and no mutation for that is recorded. lake_retention.rs::a_licensed_dataset_with_no_retention_right_is_used_live_and_not_kept covers canonical retention only. The post_deploy_check expects 'a partition whose entitlement denies raw has raw_sha256 set and no .raw object'. The code writes raw_sha256=None there. The committed node config also produces no raw-denied partition: startup.sh.tftpl sets QIP_VENUE_FEED=simulated and no QIP_TICK_RETENTION, and default_retention() grants the simulated dataset canonical and raw. Producing one needs a retention value outside the deploy brief's package. This half is code and test work that can be done now, not deployment work. The raw half holds: it is wired from main.rs (parse_retention :1339, LakeSink::new :1362), stored on the engine disk store, tested by lake_raw.rs, and mutation-recorded in R12-TICK-2042's notes, audit-5 R12-DATA-7021 and docs/ops/mutation/round-2-a.md C14.",
+   "waits_on": "owner choice of retention config (tfvars/startup template are protected or owner-controlled)",
+   "reclassified": "2026-12-06, wave 1204 lane B09 (956ee58)"
   },
   {
    "id": "R12-TICK-2052",

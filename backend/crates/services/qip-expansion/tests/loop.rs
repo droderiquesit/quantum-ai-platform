@@ -49,6 +49,10 @@ fn origin_of(observation: &Observation) -> &str {
 
 // --- the six gap kinds of EXPAND-011 ----------------------------------------
 
+/// Mutation-verified 2026-12-06 (R12-EXPAND-6011): dropping the
+/// `min_evaluated` guard, `<` to `<=` on the floor or on `min_evaluated`, and
+/// `Wanting::Model` to `Source` each fail this; the first two boundary
+/// mutations survived until the two boundary assertions were added.
 #[test]
 fn a_belief_class_resolving_below_the_floor_is_a_low_confidence_model_gap() {
     let read = rates(&[("momentum", 0.30), ("carry", 0.70)]);
@@ -67,8 +71,24 @@ fn a_belief_class_resolving_below_the_floor_is_a_low_confidence_model_gap() {
             .unwrap_or_default()
             .is_empty()
     );
+    // Boundaries: a rate exactly at the floor is not below it, and exactly
+    // `min_evaluated` resolutions is enough to speak.
+    let at_floor = rates(&[("momentum", 0.50)]);
+    assert!(
+        low_confidence(&at_floor, 40, 20, 0.5)
+            .unwrap_or_default()
+            .is_empty(),
+        "a class exactly at the floor is not below it"
+    );
+    assert_eq!(
+        low_confidence(&read, 20, 20, 0.5).unwrap_or_default().len(),
+        1,
+        "exactly min_evaluated resolutions is enough"
+    );
 }
 
+/// Mutation-verified 2026-12-06 (R12-EXPAND-6011): `Wanting::Specialist` to
+/// `Model` and `<` to `<=` on the floor each fail this.
 #[test]
 fn an_agent_below_the_floor_is_a_capability_with_no_competent_specialist() {
     let read = rates(&[("macro-agent", 0.20), ("value-agent", 0.80)]);
@@ -76,8 +96,23 @@ fn an_agent_below_the_floor_is_a_capability_with_no_competent_specialist() {
     assert_eq!(raised.len(), 1, "{raised:?}");
     assert_eq!(class_of(&raised[0]), GapClass::Specialist);
     assert!(raised[0].observation.contains("`macro-agent`"));
+    // Boundaries, as for belief classes.
+    let at_floor = rates(&[("macro-agent", 0.50)]);
+    assert!(
+        incompetent_specialists(&at_floor, 50, 20, 0.5)
+            .unwrap_or_default()
+            .is_empty()
+    );
+    assert_eq!(
+        incompetent_specialists(&read, 20, 20, 0.5)
+            .unwrap_or_default()
+            .len(),
+        1
+    );
 }
 
+/// Mutation-verified 2026-12-06 (R12-EXPAND-6011): summing signed rather than
+/// absolute misses, and `>` to `>=` on the threshold, each fail this.
 #[test]
 fn a_twin_missing_fills_past_its_threshold_is_an_unexplained_residual() {
     let residuals = vec![
@@ -102,6 +137,16 @@ fn a_twin_missing_fills_past_its_threshold_is_an_unexplained_residual() {
     );
     assert_eq!(raised[0].trigger, GapTrigger::UnexplainedPnl);
     assert!(raised[0].observation.contains("`XNYS`"));
+    // Boundary: a mean miss exactly at the threshold is not past it.
+    let at_threshold = vec![Residual {
+        subject: "XLON".into(),
+        error_bps: -25.0,
+    }];
+    assert!(
+        unexplained_residuals(&at_threshold, 25.0)
+            .unwrap_or_default()
+            .is_empty()
+    );
 }
 
 #[test]
@@ -223,6 +268,8 @@ fn a_contested_claim_raises_a_contradiction_gap_distinct_from_a_missing_causal_l
     assert!(contested_evidence(&[]).is_empty());
 }
 
+/// Mutation-verified 2026-12-06 (R12-EXPAND-6011): skipping a class with no
+/// covered instrument, and `<` to `<=` on the floor, each fail this.
 #[test]
 fn an_asset_class_with_no_history_is_raised_as_unsupported_and_a_covered_one_is_not() {
     let universe: BTreeMap<String, BTreeSet<String>> = BTreeMap::from([
@@ -235,6 +282,9 @@ fn an_asset_class_with_no_history_is_raised_as_unsupported_and_a_covered_one_is_
     assert!(raised[0].observation.contains("`rates` is unsupported"));
     assert_eq!(class_of(&raised[0]), GapClass::Data);
     assert!((raised[0].severity - 1.0).abs() < 1e-12);
+    // Boundary: a class whose covered share equals the floor is not below it.
+    let half = coverage(&universe, &set(&["A", "B", "R1"]), 0.5).unwrap_or_default();
+    assert!(half.is_empty(), "half covered at a 0.5 floor: {half:?}");
 }
 
 /// R12-EXPAND-6065: coverage is measured per venue and geography too, not

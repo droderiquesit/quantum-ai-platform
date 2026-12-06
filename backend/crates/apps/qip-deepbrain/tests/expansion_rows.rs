@@ -1794,7 +1794,10 @@ fn an_anomalous_subject_the_causal_graph_explains_raises_no_causal_link_gap() {
 /// A candidate type's schema carries the subject the observation was about
 /// and is valid JSON, so a registry reader sees what it was proposed for
 /// rather than an empty object shell. Mutation: restore the constant shell
-/// schema and the `derived_from` assertion fails.
+/// schema and the `derived_from` assertion fails. Mutation-verified
+/// 2026-12-06 (R12-EXPAND-6029): in `propose_type`, dropping the `subject`
+/// field, filling it with the observation text, and renaming `derived_from`
+/// each fail the assertion; restored by `cmp`, green.
 #[test]
 fn a_candidate_types_schema_names_the_subject_it_was_derived_from() {
     let platform = reference_surprised();

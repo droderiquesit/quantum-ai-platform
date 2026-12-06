@@ -1164,3 +1164,80 @@ fn every_resource_label_set_names_an_owner_and_region_each_environment_states() 
     }
     assert_eq!(seen, 4, "not every environment was checked");
 }
+
+/// R12-DATA-8127: the deep brain's batch load runs `CREATE_NEVER`, so a
+/// dataset that holds no `resolved_outcomes` table refuses every load and the
+/// warehouse is never fed, with nothing failing before the first real load.
+/// The table is declared in `modules/data` behind `enable_bigquery`, in the
+/// research dataset, with exactly the columns `row()` writes.
+///
+/// Mutation (2026-12-06): remove one schema column from the table, rename the
+/// table id, or drop the `count` gate, and this fails; restored by `cmp`.
+#[test]
+fn the_resolved_outcomes_table_exists_in_the_research_dataset_with_the_columns_the_load_writes() {
+    let root = repository_root();
+    let tf = std::fs::read_to_string(root.join("infrastructure/terraform/modules/data/main.tf"))
+        .expect("modules/data/main.tf readable");
+    let rs =
+        std::fs::read_to_string(root.join("backend/crates/apps/qip-deepbrain/src/warehouse.rs"))
+            .expect("warehouse.rs readable");
+
+    // The columns and the table name the Rust side loads.
+    let row_fn = rs
+        .split_once("fn row(")
+        .and_then(|(_, rest)| rest.split_once("\n}\n"))
+        .map(|(body, _)| body)
+        .expect("premise: warehouse.rs has a row()");
+    let written: BTreeSet<String> = row_fn
+        .lines()
+        .filter_map(|l| {
+            let l = l.trim();
+            let rest = l.strip_prefix('"')?;
+            let (key, after) = rest.split_once('"')?;
+            after.starts_with(':').then(|| key.to_string())
+        })
+        .collect();
+    assert_eq!(
+        written.len(),
+        11,
+        "premise: row() writes 11 columns: {written:?}"
+    );
+    let table_const = rs
+        .lines()
+        .find(|l| l.starts_with("pub const OUTCOMES_TABLE"))
+        .and_then(|l| l.split('"').nth(1))
+        .expect("premise: OUTCOMES_TABLE is declared");
+
+    // The Terraform side: one table resource, gated, in the research dataset.
+    let header = "resource \"google_bigquery_table\" \"resolved_outcomes\" {";
+    let block = tf
+        .split_once(header)
+        .and_then(|(_, rest)| rest.split_once("\n}\n"))
+        .map(|(body, _)| body)
+        .expect("modules/data declares google_bigquery_table.resolved_outcomes");
+    assert!(
+        block.contains("count = var.enable_bigquery ? 1 : 0"),
+        "the table is gated on enable_bigquery, as the dataset is"
+    );
+    assert!(
+        block.contains("dataset_id = google_bigquery_dataset.research[0].dataset_id"),
+        "the table lives in the research dataset"
+    );
+    assert!(
+        block.contains(&format!("table_id   = \"{table_const}\"")),
+        "the table id is the one the load targets: {table_const}"
+    );
+    let declared: BTreeSet<String> = block
+        .lines()
+        .filter_map(|l| {
+            l.trim()
+                .strip_prefix("{ name = \"")
+                .and_then(|r| r.split_once('"'))
+                .map(|(k, _)| k.to_string())
+        })
+        .collect();
+    assert_eq!(
+        declared, written,
+        "the table's columns differ from the columns row() writes"
+    );
+}
