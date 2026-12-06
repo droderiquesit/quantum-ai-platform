@@ -57,5 +57,22 @@
     "The lake-read variant is deferred to R12-TICK-1121, as decided."
    ]
   }
+ ],
+ "rereads": [
+  {
+   "read_at": "e568edfb7c672bd517f524cf3ed34efd3054e787",
+   "after": "the lane's one fix pass",
+   "id": "R12-TICK-1125",
+   "tests": {
+    "verdict": "REFUTED",
+    "evidence": "Head e568edfb checked out. Baseline: cargo test -p qip-acceptance --test tick_replay gave \"test result: ok. 6 passed; 0 failed\". Round-1 items are closed. The set now has limit orders, a queue, a 2-leg plan with unwind, an arrival-edge order, a message budget run, and the pin goes through run_with_participants. The digest now folds nanosecond stamps of every execution, leg and unwind. The round-1 survivors are caught by premise asserts, per the builder's list. My own mutations found two engine behaviours that move no assertion, in tick_replay.rs in qip-simulation-engine. (1) Resting-limit expiry later by 400us: expires_at changed to arrived + limit_ttl + 400us. The test stayed green (6 passed). The test's own comment says the queued order expires \"long before\" packet 16, and only the status Expired is pinned; the expiry instant is never stamped or asserted. A wrong TTL inside that window passes. (2) UnreliableSpan.from shifted by +1ns at both construction sites (gap and out_of_order). The test stayed green (6 passed). Spans reach the digest only through the millisecond serialisation, and engine_digest's stamped_nanos covers executions, legs and unwinds only, so a sub-millisecond change to a span boundary is invisible. The README tests lens and decision 23 want nanosecond fidelity, and the code comment claims \"every nanosecond stamp on it\", which is not true for span from and until, or for any expiry time. Both mutations were restored from a saved copy; cmp reported identical and git status --short printed nothing. The worktree sits at e568edfb, clean. Unsure under the brief, so REFUTED."
+   },
+   "missing": [
+    "Stamp the nanoseconds of every UnreliableSpan (from, until) into engine_digest, or assert the span boundaries exactly, so a 1ns change to a span edge moves the digest",
+    "Make the resting-limit expiry instant observable: record it in the digest or assert it. For example, add a print between arrived+ttl and arrived+ttl+400us that a longer TTL would let the order fill, or stamp the expiry time on the execution",
+    "Correct the claim and the comment 'every nanosecond stamp on it' to match what is actually stamped, if the two gaps are not closed",
+    "Not driven, as stated in the record: simulate_command argument parsing and the nanosecond content of a set file (R12-TICK-1121). That is acceptable only if the two gaps above are closed or narrowed in the claim"
+   ]
+  }
  ]
 }

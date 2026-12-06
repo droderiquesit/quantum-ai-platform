@@ -3682,7 +3682,7 @@
       "backend/crates/libs/qip-events/tests/schema_compat.rs:54",
       "backend/crates/tests/qip-acceptance/tests/event_fabric_schema_lock.rs:527"
     ],
-    "gap": "Deployment + drill.",
+    "gap": "2026-12-06 (wave 1204, lane B13, 7754bb9). Remaining: egress proxy beside the broker and its QIP_GCP_ENDPOINT/QIP_GCP_METADATA_SERVER lines; archive bucket render with null refusal and writer grant; a workflow that builds fabricd Waits on: an egress-proxy decision for the broker (ADR 0024 gives the fast brain none; the broker is unaddressed) and enable_cloud_storage Earlier gap text, which may be stale: Deployment + drill.",
     "implemented": true,
     "tested": true,
     "integrated": true,
@@ -3693,7 +3693,7 @@
     "verification": "cargo test -p qip-fabricd --test broker; cargo test -p qip-events --test schema_compat",
     "work_item": "",
     "size": "S",
-    "notes": " 2026-10-31 lane L1-MONEY (decision 14 regrade to COMPLETE attempted): one skeptic REFUTED. Bar 1 holds (unregistered produce refused before append; incompatible re-registration refused; CI lock). Bar 2 fails: qip-fabricd is built by no workflow and event_fabric_broker is null everywhere. Bar 4: at runtime the broker admits by (topic, version) and never checks body shape; body schemas come only from the lock compiled in, and the CI schema gate runs on pull requests only. Kept PARTIAL."
+    "notes": " 2026-10-31 lane L1-MONEY (decision 14 regrade to COMPLETE attempted): one skeptic REFUTED. Bar 1 holds (unregistered produce refused before append; incompatible re-registration refused; CI lock). Bar 2 fails: qip-fabricd is built by no workflow and event_fabric_broker is null everywhere. Bar 4: at runtime the broker admits by (topic, version) and never checks body shape; body schemas come only from the lock compiled in, and the CI schema gate runs on pull requests only. Kept PARTIAL. 2026-12-06 (wave 1204, lane B13, 7754bb9): Not built. Rendering QIP_EVENT_FABRIC_ARCHIVE_BUCKET alone would not let a deployed broker start: qip-fabricd's gcp_access (config.rs:209-240) also requires QIP_GCP_ENDPOINT (the http:// address of a TLS-terminating egress proxy) and exactly one of QIP_GCP_METADATA_SERVER / token file, and neither the broker template nor any module places an egress proxy beside the broker. The managed-log arm has the same gap. Also no workflow builds fabricd, and enable_cloud_storage is false in every environment."
   },
   {
     "id": "R12-SEC-10157",

@@ -2840,7 +2840,7 @@
       "backend/crates/services/qip-mesh/tests/bigquery.rs:391 a_bigquery_row_carrying_a_document_body_column_is_refused_before_any_connection",
       "infrastructure/terraform/modules/data/main.tf:85 google_bigquery_dataset.research behind enable_bigquery"
     ],
-    "gap": "The schema guard holds at the adapter; what remains is that nothing writes: no binary constructs BigQueryWarehouse or calls insert, and enable_bigquery (an owner switch) is false, so the K3 tier does not exist to hold rows.",
+    "gap": "2026-12-06 (wave 1204, lane B13, 7754bb9). Remaining: Deploy step: enable_cloud_storage and enable_bigquery in dev with the deepbrain warehouse variables (owner tfvars, held by decision 14); a behavioural ship() test with an injectable row; scan *.tf.json; assert the guard Result is propagated. Waits on: owner ruling on enable_cloud_storage (decision 14) and a further builder pass Earlier gap text, which may be stale: The schema guard holds at the adapter; what remains is that nothing writes: no binary constructs BigQueryWarehouse or calls insert, and enable_bigquery (an owner switch) is false, so the K3 tier does not exist to hold rows.",
     "implemented": true,
     "tested": true,
     "integrated": false,
@@ -2851,7 +2851,7 @@
     "verification": "cargo test -p qip-mesh --test bigquery a_bigquery_row_carrying_a_document_body_column_is_refused_before_any_connection",
     "work_item": "",
     "size": "S",
-    "notes": "Lane L24 2026-10-18: schema guard added and mutation-verified (making the column match always false lets a body column through and the test fails at the not-refused arm); restored, passes. Kept PARTIAL because the clause is not met on a running path: the warehouse has no production caller and the dataset is gated off."
+    "notes": "Lane L24 2026-10-18: schema guard added and mutation-verified (making the column match always false lets a body column through and the test fails at the not-refused arm); restored, passes. Kept PARTIAL because the clause is not met on a running path: the warehouse has no production caller and the dataset is gated off. 2026-12-06 (wave 1204, lane B13, 7754bb9): Built: refuse_document_columns (qip-mesh) is called by OutcomeSink::ship on every staged row before upload, insert uses it, and an acceptance test holds the Terraform schema, row() and the guard's ordering. Readers refuted twice: committed configuration never reaches the sink (enable_cloud_storage=false everywhere, deepbrain_warehouse null), and ship() propagation is asserted textually only."
   },
   {
     "id": "R12-DATA-8124",
