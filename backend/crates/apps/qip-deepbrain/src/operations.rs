@@ -146,8 +146,8 @@ pub fn verified_runbooks(set: Vec<Runbook>, reviewed: &str) -> Result<Vec<Runboo
 
 /// The runbooks this process runs: [`runbooks`], refused unless they are the
 /// reviewed set.
-fn reviewed_runbooks() -> Result<Vec<Runbook>> {
-    verified_runbooks(runbooks(), REVIEWED_RUNBOOK_SET_DIGEST)
+fn reviewed_runbooks(reviewed: &str) -> Result<Vec<Runbook>> {
+    verified_runbooks(runbooks(), reviewed)
 }
 
 /// The producer every remediation record carries.
@@ -940,7 +940,12 @@ impl Operations {
     /// Samples, incident records and drafts go to an in-memory journal and
     /// outbox; the remediator keeps its in-process trail only.
     pub fn new(started: Timestamp) -> Result<Self> {
-        Self::build(started, None, in_memory_book()?)
+        Self::build(
+            started,
+            None,
+            in_memory_book()?,
+            REVIEWED_RUNBOOK_SET_DIGEST,
+        )
     }
 
     /// As [`Self::new`], with every remediation's audit record written to
@@ -949,13 +954,31 @@ impl Operations {
     /// (ADR 0213). A deployed node is built this way: an in-process trail
     /// does not survive the restart a disabled capability is waiting for.
     pub fn journalled(started: Timestamp, journal: RemediationJournal) -> Result<Self> {
-        Self::build(started, Some(Box::new(journal.clone())), journal)
+        Self::build(
+            started,
+            Some(Box::new(journal.clone())),
+            journal,
+            REVIEWED_RUNBOOK_SET_DIGEST,
+        )
+    }
+
+    /// [`Self::new`] against `reviewed` instead of the shipped digest, so a
+    /// test can prove the build refuses a set that digests otherwise. It can
+    /// only refuse: a digest that matches builds exactly what [`Self::new`]
+    /// builds.
+    pub fn new_against_reviewed(started: Timestamp, reviewed: &str) -> Result<Self> {
+        Self::build(started, None, in_memory_book()?, reviewed)
     }
 
     /// As [`Self::journalled`], to any sink: for a test that must make the
     /// journal fail at a chosen record. The book is in memory.
     pub fn journalled_to(started: Timestamp, sink: Box<dyn AuditSink>) -> Result<Self> {
-        Self::build(started, Some(sink), in_memory_book()?)
+        Self::build(
+            started,
+            Some(sink),
+            in_memory_book()?,
+            REVIEWED_RUNBOOK_SET_DIGEST,
+        )
     }
 
     /// Key this process's signals on `key` instead of the default literal
@@ -989,6 +1012,7 @@ impl Operations {
         started: Timestamp,
         journal: Option<Box<dyn AuditSink>>,
         book: RemediationJournal,
+        reviewed: &str,
     ) -> Result<Self> {
         // A restarted node numbers on from the incidents its journal holds,
         // so an incident id names one incident and one fixture.
@@ -1005,10 +1029,12 @@ impl Operations {
             iterations: VecDeque::new(),
             timeline,
             remediator: match journal {
-                Some(sink) => {
-                    Remediator::journalled(reviewed_runbooks()?, CapabilitySwitch::default(), sink)?
-                }
-                None => Remediator::new(reviewed_runbooks()?, CapabilitySwitch::default())?,
+                Some(sink) => Remediator::journalled(
+                    reviewed_runbooks(reviewed)?,
+                    CapabilitySwitch::default(),
+                    sink,
+                )?,
+                None => Remediator::new(reviewed_runbooks(reviewed)?, CapabilitySwitch::default())?,
             },
             book,
             incidents,
