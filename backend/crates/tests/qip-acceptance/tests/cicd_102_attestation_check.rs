@@ -14,7 +14,7 @@ fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .ancestors()
         .nth(4)
-        .expect("repository root four levels above the crate")
+        .unwrap_or_else(|| panic!("repository root four levels above the crate"))
         .to_path_buf()
 }
 
@@ -26,7 +26,7 @@ fn run_script(root: &Path) -> (bool, String) {
         .arg(repo_root().join("scripts/validate-attestations.sh"))
         .current_dir(root)
         .output()
-        .expect("bash runs the script");
+        .unwrap_or_else(|error| panic!("bash runs the script: {error}"));
     let text = format!(
         "{}{}",
         String::from_utf8_lossy(&out.stdout),
@@ -40,12 +40,12 @@ fn fixture(tag: &str, images: &str) -> PathBuf {
     let root = std::env::temp_dir().join(format!("qip-cicd102-{}-{tag}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     let dir = root.join("infrastructure/gitops/envs/dev");
-    fs::create_dir_all(&dir).expect("fixture dir");
+    fs::create_dir_all(&dir).unwrap_or_else(|error| panic!("fixture dir: {error}"));
     fs::write(
         dir.join("kustomization.yaml"),
         format!("resources:\n- api.yaml\nimages:\n{images}"),
     )
-    .expect("fixture file");
+    .unwrap_or_else(|error| panic!("fixture file: {error}"));
     root
 }
 
