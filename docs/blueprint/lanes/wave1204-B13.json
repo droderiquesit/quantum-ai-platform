@@ -175,5 +175,38 @@
   "R12-TICK-2074",
   "R12-OBS-7123"
  ],
- "gates": []
+ "gates": [
+  {
+   "run": "cd backend && cargo +1.94.1 fmt --all --check",
+   "result": "exit 0, no output"
+  },
+  {
+   "run": "cargo +1.94.1 clippy -p qip-edge -p qip-mesh -p qip-deepbrain -p qip-acceptance --all-targets -- -D warnings",
+   "result": "Finished `dev` profile [unoptimized] target(s) in 1m 14s"
+  },
+  {
+   "run": "cargo +1.94.1 test -p qip-edge -p qip-mesh -p qip-deepbrain --no-fail-fast",
+   "result": "95 binaries, 1189 passed, 0 failed (summed test result lines)"
+  },
+  {
+   "run": "cargo +1.94.1 test -p qip-acceptance --no-fail-fast",
+   "result": "267 binaries, 1817 passed, 0 failed (summed test result lines), run after the last code change at 05970c1"
+  },
+  {
+   "run": "./scripts/check-secrets.sh",
+   "result": "secret scan: nothing found"
+  },
+  {
+   "run": "./scripts/check-dependencies.sh",
+   "result": "dependency policy: 42 third-party package(s), all permitted"
+  },
+  {
+   "run": "terraform test -filter=tests/security.tftest.hcl (scratch root copy, 1.9.8)",
+   "result": "Success! 18 passed, 0 failed."
+  },
+  {
+   "run": "terraform fmt -check infrastructure/terraform/tests",
+   "result": "exit 0, no output"
+  }
+ ]
 }
