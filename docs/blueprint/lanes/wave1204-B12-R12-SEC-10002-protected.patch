@@ -1,0 +1,25 @@
+diff --git a/infrastructure/terraform/variables.tf b/infrastructure/terraform/variables.tf
+index 5e7389b..75c414a 100644
+--- a/infrastructure/terraform/variables.tf
++++ b/infrastructure/terraform/variables.tf
+@@ -1709,7 +1709,7 @@ variable "gitops_iap_members" {
+   EOT
+   default     = []
+ 
+-  # Workforce access is a Cloud Identity user or group, and nothing else
++  # Workforce access is a Cloud Identity group, and nothing else (owner decision 14)
+   # (R12-SEC-10002). `domain:` admits every account a domain will ever mint,
+   # `serviceAccount:` is a workload rather than a person, and a bare address
+   # is a member IAM would read as whatever it guessed. The prefix is checked
+@@ -1718,9 +1718,9 @@ variable "gitops_iap_members" {
+   validation {
+     condition = alltrue([
+       for member in var.gitops_iap_members :
+-      can(regex("^(user|group):[^@:[:space:]]+@[^@:[:space:]]+$", member))
++      can(regex("^group:[^@:[:space:]]+@[^@:[:space:]]+$", member))
+     ])
+-    error_message = "gitops_iap_members admits only Cloud Identity principals written user:<address> or group:<address>; a domain:, serviceAccount:, allUsers or bare address is refused at the root, before the module is reached."
++    error_message = "gitops_iap_members admits only Cloud Identity groups written group:<address>; a user:, domain:, serviceAccount:, allUsers or bare address is refused at the root, before the module is reached."
+   }
+ }
+ 

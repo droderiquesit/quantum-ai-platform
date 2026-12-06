@@ -99,8 +99,8 @@ variable "access_principals" {
     # Structural: every IAM member form that names a principal carries a
     # prefix, and the two that name everybody carry none. A member that
     # matches this cannot be either of them.
-    condition     = alltrue([for member in var.access_principals : can(regex("^(user|group|serviceAccount|domain|principal|principalSet):.+$", member))])
-    error_message = "An OpenObserve access principal is an IAM member with its prefix: user:, group:, serviceAccount:, domain:, principal: or principalSet:. A bare token is refused, because the two bare tokens IAM accepts are the ones that name everybody."
+    condition     = alltrue([for member in var.access_principals : can(regex("^(group|serviceAccount|principal|principalSet):.+$", member))])
+    error_message = "An OpenObserve access principal is an IAM member with its prefix: group:, serviceAccount:, principal: or principalSet:. A user: or domain: is refused: a person who leaves keeps a user grant nobody reviews, and a domain admits every account it will ever mint; name the group. A bare token is refused, because the two bare tokens IAM accepts are the ones that name everybody."
   }
 
   validation {

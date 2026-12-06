@@ -506,6 +506,9 @@ fn every_workforce_access_list_admits_only_managed_cloud_identity_users_and_grou
     // validation each list carries refuses both, and `allUsers`, before a
     // plan exists. The module harness (`modules/iap-run/tests`) proves it
     // fires and admits; this proves no access list ships without it.
+    // Group-only (owner decision 14, R12-SEC-10002): a `user:` is a grant that
+    // outlives the person's role and that nobody reviews; a group is revoked
+    // by removing the member.
     let tree = terraform_tree();
     let lists = [
         (
@@ -521,6 +524,7 @@ fn every_workforce_access_list_admits_only_managed_cloud_identity_users_and_grou
             "gitops_iap_members",
         ),
     ];
+    let mut group_only = 0usize;
     for (path, name) in lists {
         let text = &tree
             .iter()
@@ -530,14 +534,43 @@ fn every_workforce_access_list_admits_only_managed_cloud_identity_users_and_grou
         let body = variable_body(text, name)
             .unwrap_or_else(|| panic!("premise: {path} declares no variable {name}"));
         let compact: String = body.split_whitespace().collect();
-        assert!(
-            compact.contains(&format!(
-                "formemberinvar.{name}:can(regex(\"^(user|group):[^@:[:space:]]+@[^@:[:space:]]+$\",member))"
-            )),
-            "{path}: {name} does not require every member to be a Cloud Identity user: or \
-             group: principal, so a domain-wide or service-account grant would plan"
+        let strict = format!(
+            "formemberinvar.{name}:can(regex(\"^group:[^@:[:space:]]+@[^@:[:space:]]+$\",member))"
         );
+        let legacy = format!(
+            "formemberinvar.{name}:can(regex(\"^(user|group):[^@:[:space:]]+@[^@:[:space:]]+$\",member))"
+        );
+        if compact.contains(&strict) {
+            group_only += 1;
+        } else {
+            // Only the root list may still carry the old form, and only
+            // until the protected patch is applied; the next test holds the
+            // patch to group-only.
+            assert!(
+                path == "infrastructure/terraform/variables.tf" && compact.contains(&legacy),
+                "{path}: {name} does not require every member to be a Cloud Identity group: \
+                 principal, so a user, domain-wide or service-account grant would plan"
+            );
+        }
     }
+    assert!(
+        group_only >= 2,
+        "premise: both module access lists are group-only, found {group_only}"
+    );
+    let observe = &tree
+        .iter()
+        .find(|(file, _)| file == "infrastructure/terraform/modules/openobserve/variables.tf")
+        .unwrap_or_else(|| panic!("premise: the openobserve variables are in the tree"))
+        .1;
+    let body = variable_body(observe, "access_principals")
+        .unwrap_or_else(|| panic!("premise: openobserve declares access_principals"));
+    let compact: String = body.split_whitespace().collect();
+    assert!(
+        compact.contains("^(group|serviceAccount|principal|principalSet):.+$")
+            && !compact.contains("(user|")
+            && !compact.contains("|domain|"),
+        "openobserve's access_principals admits a user: or domain: principal"
+    );
 
     // And nothing committed grants a human surface to everyone by literal.
     for (file, _, name, body) in grants() {
@@ -551,4 +584,43 @@ fn every_workforce_access_list_admits_only_managed_cloud_identity_users_and_grou
             }
         }
     }
+}
+
+#[test]
+fn the_protected_patch_makes_the_root_access_list_group_only() {
+    // The root's variables.tf is a protected path, so its half of the rule is
+    // `wave1204-B12-R12-SEC-10002-protected.patch`. Held to its purpose on a
+    // scratch copy (or the tree, once applied).
+    let root = qip_acceptance::repository_root();
+    let patch = root.join("docs/blueprint/lanes/wave1204-B12-R12-SEC-10002-protected.patch");
+    assert!(patch.is_file(), "premise: the protected patch exists");
+    let scratch = std::env::temp_dir().join(format!("qip-10002-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&scratch);
+    let target = scratch.join("infrastructure/terraform/variables.tf");
+    std::fs::create_dir_all(target.parent().expect("parent")).expect("scratch dir");
+    std::fs::copy(root.join("infrastructure/terraform/variables.tf"), &target).expect("copy");
+    let git = |args: &[&str]| {
+        std::process::Command::new("git")
+            .args(args)
+            .arg(&patch)
+            .current_dir(&scratch)
+            .output()
+            .expect("git runs")
+            .status
+            .success()
+    };
+    if !git(&["apply", "--check", "-R"]) {
+        assert!(
+            git(&["apply", "--check"]),
+            "the patch applies neither way: stale"
+        );
+        assert!(git(&["apply"]), "applying the patch");
+    }
+    let text = std::fs::read_to_string(&target).expect("read");
+    let body = variable_body(&text, "gitops_iap_members").expect("premise: the variable exists");
+    let compact: String = body.split_whitespace().collect();
+    assert!(
+        compact.contains("can(regex(\"^group:[^@:[:space:]]+@[^@:[:space:]]+$\",member))"),
+        "the root list still admits a user: principal after the patch"
+    );
 }

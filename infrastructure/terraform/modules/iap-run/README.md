@@ -117,7 +117,7 @@ gcloud iap web add-iam-policy-binding \
   --region=us-east4 \
   --service=qip-dev-portal \
   --role=roles/iap.httpsResourceAccessor \
-  --member='user:YOU@example.com'
+  --member='group:YOU@example.com'
 ```
 
 `terraform output console_front_door` prints this command filled in, because

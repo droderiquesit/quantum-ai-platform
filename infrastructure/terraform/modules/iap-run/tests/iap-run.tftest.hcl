@@ -101,7 +101,7 @@ run "an_empty_access_list_plans_cleanly_and_grants_nobody" {
       "--region=us-east4",
       "--service=qip-dev-portal",
       "--role=roles/iap.httpsResourceAccessor",
-      "--member='user:YOU@example.com'",
+      "--member='group:YOU@example.com'",
     ])
     error_message = "the printed grant command is not the invocation that admits a person to this one Cloud Run service; without --resource-type=cloud-run it edits the project's IAP policy instead, and with the wrong --region it binds in a region the service is not in — both succeed and neither opens the console"
   }
@@ -204,19 +204,31 @@ run "a_service_account_is_refused_on_a_workforce_access_list" {
   expect_failures = [var.iap_members]
 }
 
-# The admitting half for the other prefix: a named managed user plans and is
-# bound, so the refusal above is not a rule that refuses every member.
-run "a_named_managed_user_is_admitted_on_the_access_list" {
+# The admitting half: a named managed group plans and is bound, so the
+# refusals around it are not rules that refuse every member.
+run "a_named_managed_group_is_admitted_on_the_access_list" {
+  command = plan
+
+  variables {
+    iap_members = ["group:operators@example.com"]
+  }
+
+  assert {
+    condition     = length(google_iap_web_cloud_run_service_iam_member.console) == 1
+    error_message = "a group: principal was not bound; the managed-principal rule refuses the very members it exists to admit"
+  }
+}
+
+# R12-SEC-10002: group-only. A named user is a grant that outlives the
+# person's role and is reviewed by nobody; the group is revoked by membership.
+run "a_named_user_is_refused_on_the_access_list" {
   command = plan
 
   variables {
     iap_members = ["user:operator@example.com"]
   }
 
-  assert {
-    condition     = length(google_iap_web_cloud_run_service_iam_member.console) == 1
-    error_message = "a user: principal was not bound; the managed-principal rule refuses the very members it exists to admit"
-  }
+  expect_failures = [var.iap_members]
 }
 
 # --- the trust zone ------------------------------------------------------------
