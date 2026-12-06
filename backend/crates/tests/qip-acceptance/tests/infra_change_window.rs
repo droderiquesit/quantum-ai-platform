@@ -85,7 +85,9 @@ fn every_terraform_apply_in_infra_yml_follows_a_change_window_judgement_of_its_p
         let name = step.lines().next().unwrap_or_default().to_string();
         let lines = live_lines(step);
         for (i, line) in lines.iter().enumerate() {
-            let Some(plan) = apply_plan(line) else { continue };
+            let Some(plan) = apply_plan(line) else {
+                continue;
+            };
             seen.push((name.clone(), plan.clone()));
             assert!(
                 !lines.iter().any(|l| l.contains("-auto-approve")),
@@ -108,9 +110,7 @@ fn every_terraform_apply_in_infra_yml_follows_a_change_window_judgement_of_its_p
                 .position(|l| {
                     (l.starts_with("terraform -chdir=infrastructure/terraform show -json ")
                         || l.starts_with("tf show -json "))
-                        && l.ends_with(&format!(
-                            "{plan} > \"$RUNNER_TEMP/plan-destroy.json\""
-                        ))
+                        && l.ends_with(&format!("{plan} > \"$RUNNER_TEMP/plan-destroy.json\""))
                 })
                 .unwrap_or_else(|| panic!("{name}: no `show -json {plan}` before the apply"));
             let run = before
@@ -138,8 +138,9 @@ fn every_terraform_apply_in_infra_yml_follows_a_change_window_judgement_of_its_p
                 "{name}: a refused window must stop the step"
             );
             assert!(
-                !before[show..].iter().any(|l| l.contains("|| true")
-                    || l.contains("continue-on-error")),
+                !before[show..]
+                    .iter()
+                    .any(|l| l.contains("|| true") || l.contains("continue-on-error")),
                 "{name}: a refusal must not be swallowed"
             );
             assert!(
@@ -154,7 +155,10 @@ fn every_terraform_apply_in_infra_yml_follows_a_change_window_judgement_of_its_p
     // parser that stopped seeing them cannot pass by seeing none.
     let names: Vec<&str> = seen.iter().map(|(n, _)| n.as_str()).collect();
     for expected in ["up", "suspend", "down", "teardown"] {
-        assert!(names.contains(&expected), "apply in `{expected}` not found: {names:?}");
+        assert!(
+            names.contains(&expected),
+            "apply in `{expected}` not found: {names:?}"
+        );
     }
     assert_eq!(seen.len(), 4, "an apply nobody gated: {seen:?}");
 }

@@ -345,7 +345,10 @@ fn a_pinned_manifest_carries_the_raw_hash_and_read_raw_refuses_a_swapped_object(
     let kept = lake.write_market_segment(&partition("full", true)?, &[capture(1, "full")])?;
     lake.write_market_segment(&partition("derived", false)?, &[capture(2, "derived")])?;
     // Premise: the writer sealed a raw hash and a raw object for `full`.
-    let sealed = kept.raw_sha256.clone().expect("the writer hashed the raw bytes");
+    let sealed = kept
+        .raw_sha256
+        .clone()
+        .expect("the writer hashed the raw bytes");
     assert!(kept.raw_key.is_some(), "retention was permitted");
 
     let granted = ["full", "derived"];
@@ -359,7 +362,11 @@ fn a_pinned_manifest_carries_the_raw_hash_and_read_raw_refuses_a_swapped_object(
             .expect("segment listed")
     };
     let full = pinned("full");
-    assert_eq!(full.raw_sha256, Some(sealed), "the manifest carries the sealed raw hash");
+    assert_eq!(
+        full.raw_sha256,
+        Some(sealed),
+        "the manifest carries the sealed raw hash"
+    );
     assert_eq!(full.raw_key, kept.raw_key);
     assert_eq!(lake.read_raw(&full)?, b"5\nraw-1\n".to_vec());
     let derived = pinned("derived");
@@ -369,11 +376,19 @@ fn a_pinned_manifest_carries_the_raw_hash_and_read_raw_refuses_a_swapped_object(
     );
     // The manifest on disk is the listing, not a recomputation.
     let materialized = lake.materialize("raw-pin", &granted)?;
-    assert!(materialized.segments.iter().any(|(r, _)| r.raw_sha256 == full.raw_sha256));
+    assert!(
+        materialized
+            .segments
+            .iter()
+            .any(|(r, _)| r.raw_sha256 == full.raw_sha256)
+    );
 
     // A raw object swapped after the pin is refused by its checksum.
     let raw_key = full.raw_key.clone().expect("raw key");
     store.put(&raw_key, b"swapped".to_vec())?;
-    assert!(lake.read_raw(&full).is_err(), "a swapped raw object must not read as the capture");
+    assert!(
+        lake.read_raw(&full).is_err(),
+        "a swapped raw object must not read as the capture"
+    );
     Ok(())
 }
