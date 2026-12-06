@@ -149,40 +149,69 @@ fn the_change_window_step_judges_the_saved_plan_between_plan_and_apply() {
         "the change-window step must run after `plan for up` and before `up`"
     );
 
-    // The step's own text: from its marker to the next step.
-    let step = workflow[window_at..]
-        .split("\n      - name: ")
-        .next()
-        .unwrap_or_default();
+    // The step's own text, comment lines removed: a `#` suffix or a comment
+    // line must not be able to satisfy an assertion the command does not.
+    let live = |text: &str| -> Vec<String> {
+        text.split("\n      - name: ")
+            .next()
+            .unwrap_or_default()
+            .lines()
+            .map(|line| {
+                line.split(" #")
+                    .next()
+                    .unwrap_or_default()
+                    .trim()
+                    .to_string()
+            })
+            .filter(|line| !line.starts_with('#') && !line.is_empty())
+            .collect()
+    };
+    let step = live(&workflow[window_at..]);
+    let has = |line: &str| step.iter().any(|l| l == line);
     assert!(
-        step.contains("if: inputs.action == 'up'"),
-        "the window step must run on exactly the action that applies"
+        has("if: inputs.action == 'up'"),
+        "the window step must run on exactly the action that applies: {step:?}"
     );
     assert!(
-        !step.contains("continue-on-error") && !step.contains("|| true"),
+        has("set -euo pipefail"),
+        "a failed `terraform show` must stop the window step, not be swallowed"
+    );
+    assert!(
+        step.iter()
+            .all(|l| !l.contains("continue-on-error") && !l.contains("|| true")),
         "a refusal from the window step must stop the job, not be swallowed"
     );
-    // Same plan: the JSON is rendered from tfplan, the very file `up` applies.
     assert!(
-        step.contains("show -json tfplan > \"$RUNNER_TEMP/plan.json\""),
+        has(
+            "terraform -chdir=infrastructure/terraform show -json tfplan > \"$RUNNER_TEMP/plan.json\""
+        ),
         "the window step must judge the saved tfplan, not another plan"
     );
-    let up_step = workflow[up_at..]
-        .split("\n      - name: ")
-        .next()
+    let cd_at = step.iter().position(|l| l == "cd backend");
+    let run_at = step.iter().position(|l| {
+        l.starts_with("cargo run --locked --quiet -p qip-cli --bin qip -- change-window")
+    });
+    assert!(
+        matches!((cd_at, run_at), (Some(c), Some(r)) if c < r),
+        "the window step must run `qip change-window` from backend/: {step:?}"
+    );
+    let invocation = step
+        .iter()
+        .position(|l| l.starts_with("cargo run"))
+        .and_then(|i| step.get(i + 1))
+        .cloned()
         .unwrap_or_default();
+    assert_eq!(
+        invocation,
+        "--plan \"$RUNNER_TEMP/plan.json\" --policy ../infrastructure/change-windows.json",
+        "the window step must pass exactly the rendered plan and the committed policy"
+    );
+    let up_step = live(&workflow[up_at..]);
     assert!(
-        up_step.contains("apply -input=false tfplan\n"),
+        up_step
+            .iter()
+            .any(|l| l == "terraform -chdir=infrastructure/terraform apply -input=false tfplan"),
         "`up` must apply the same tfplan the window step judged"
-    );
-    assert!(
-        step.contains("-p qip-cli") && step.contains("change-window"),
-        "the window step must run the `qip change-window` command"
-    );
-    assert!(
-        step.contains("--plan \"$RUNNER_TEMP/plan.json\"")
-            && step.contains("--policy ../infrastructure/change-windows.json"),
-        "the window step must pass the rendered plan and the committed policy"
     );
     let policy = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../../../infrastructure/change-windows.json");

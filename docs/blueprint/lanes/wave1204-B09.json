@@ -5,8 +5,8 @@
  "rows": [
   {
    "id": "R12-GCP-9120",
-   "claim": "DEPLOY-READY",
-   "reason": "The change-window step sits in infra.yml between 'plan for up' and 'up' on the saved tfplan, and an acceptance test now pins that order, the same plan, the action condition and the absence of a swallowed failure. The 2026-10-31 ruling closes the row on the first dispatched infra.yml {dev, up} showing the step's verdict, which only a deployment can give.",
+   "claim": "STILL-PARTIAL",
+   "reason": "Withdrawn after readers refuted DEPLOY-READY. The up path is judged by the change-window step and pinned by a hardened test (comment lines stripped, whole-line match, set -euo pipefail, cd backend, exact --plan/--policy); five reader mutations that survived the first version now fire. But suspend, down and teardown apply tfplan-destroy with no change-window step, and a destroy deletes core resources.",
    "code": [
     ".github/workflows/infra.yml: step 'a core change lands only inside its change window'",
     "backend/crates/apps/qip-cli/src/change_window.rs: the `qip change-window` command"
@@ -55,15 +55,15 @@
     }
    ],
    "decisions_proposed": [],
-   "deploy_step": "Owner approves the rolling PR head and dispatches infra.yml {dev, up}.",
-   "post_deploy_check": "In that run's log, the step 'a core change lands only inside its change window' ran after 'plan for up' and before 'up' and printed its verdict (exit 0 inside a window or no core change, exit 3 outside). It runs on the dispatched workflow itself, not a detached copy.",
-   "remaining": "",
-   "waits_on": "owner dispatch"
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Run `qip change-window` on tfplan-destroy before each destroy apply in infra.yml (suspend, down, teardown), or an owner ruling exempting destroy; then a test that every apply in infra.yml is preceded by the window step on the same plan.",
+   "waits_on": "infra.yml is a protected path (.github/**): needs a reviewed patch or owner ruling. No patch written this pass."
   },
   {
    "id": "R12-TICK-2050",
-   "claim": "DEPLOY-READY",
-   "reason": "The hash-only half is now proven by a driven test: under a canonical-only right the lake writes no raw slot and every kept line carries the native_hash the feed published. The raw-slot half is proven by the existing lake_raw test. Decision 15 closes the row on a deployed node (newyork-1 shadow mode).",
+   "claim": "STILL-PARTIAL",
+   "reason": "Withdrawn after the callers reader refuted DEPLOY-READY. The hash-only half is proven only by a test that builds LakeSink with a canonical-only right: QIP_TICK_RETENTION is set nowhere in committed infrastructure, so the shipped node runs default_retention (simulated dataset canonical+raw) and no partition is ever hash-only. Decision 15's ADR 0181 gap-text correction is a register edit, not done here.",
    "code": [
     "backend/crates/apps/qip-edge-node/src/event_fabric/drain.rs: LakeSink::deliver, write_partitions",
     "backend/crates/libs/qip-contracts/src/market_event.rs: MarketEvent native_hash wire form"
@@ -92,10 +92,10 @@
     }
    ],
    "decisions_proposed": [],
-   "deploy_step": "Run newyork-1 in shadow mode, first tranche (decision 15).",
-   "post_deploy_check": "On committed config no partition denies raw, so the deployed check is limited to the raw-slot re-materialisation on newyork-1; the hash-only half is proven by the test above, which builds LakeSink with a canonical-only right.",
-   "remaining": "",
-   "waits_on": "deployed node"
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "A committed configuration or shipped producer that puts a canonical-only dataset through LakeSink on the node, with a post-deploy check naming it (decision 29 item 2).",
+   "waits_on": "owner choice of retention config (tfvars/startup template are protected or owner-controlled)"
   },
   {
    "id": "R12-OBS-9156",
