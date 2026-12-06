@@ -1251,3 +1251,44 @@ mod tests {
         assert!(region_of(4, &WireRecord::new("unreadable", "the wire failed")).is_err());
     }
 }
+
+#[cfg(test)]
+mod custody_reading_tests {
+    use super::*;
+    use qip_contracts::replay::WireRecord;
+
+    fn marker_with(state: Option<&str>) -> PassMarker {
+        let mut marker: PassMarker = serde_json::from_value(serde_json::json!({
+            "cell": "c", "session": "s", "pass": 1, "now_ns": 0, "tape_digest": "",
+            "tape_from": 0, "tape_to": 0, "control": [],
+            "readings": {"journal_pressure": null, "halt_flag": null, "region_wire": null},
+            "config_digest": "", "plan_digest": "", "gateway_seed": 0, "binary_version": ""
+        }))
+        .expect("a marker");
+        marker.readings.custody_statement = state.map(|state| WireRecord::new(state, "d"));
+        marker
+    }
+
+    #[test]
+    fn a_recorded_custody_state_is_inverted_and_an_unknown_one_is_refused() {
+        assert_eq!(
+            readings_of(&marker_with(None))
+                .expect("none")
+                .custody_silent,
+            None
+        );
+        assert_eq!(
+            readings_of(&marker_with(Some("stated")))
+                .expect("stated")
+                .custody_silent,
+            Some(false)
+        );
+        assert_eq!(
+            readings_of(&marker_with(Some("silent")))
+                .expect("silent")
+                .custody_silent,
+            Some(true)
+        );
+        assert!(readings_of(&marker_with(Some("mumble"))).is_err());
+    }
+}

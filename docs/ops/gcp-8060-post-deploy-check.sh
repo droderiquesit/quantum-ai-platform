@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # R12-GCP-8060 post-deploy check, platform root only (owner decision 32 item 1).
 # Run AFTER the owner's infra.yml `up` for dev. Reads the live deployment with
-# read-only gcloud calls; exits non-zero on the first failure. The fleet root
+# read-only gcloud calls; reports every failure and exits non-zero if any. The fleet root
 # (infrastructure/fleet) is out of scope: it answers 199.36.153.8/30 on purpose
 # under ADR 0102. Not run by the builder: it needs a deployed dev project.
 set -euo pipefail
@@ -23,6 +23,11 @@ done <<<"$rows"
 for z in qip-dev-googleapis qip-dev-data-googleapis qip-dev-engineering-googleapis; do
   vis=$(gcloud dns managed-zones describe "$z" --project "$P" --format='value(visibility)')
   [ "$vis" = "private" ] || { echo "FAIL: $z visibility=$vis"; fail=1; }
+  # A private zone bound to no network answers nobody; the plan-level test
+  # holds *which* network, this holds that one is attached at all.
+  nets=$(gcloud dns managed-zones describe "$z" --project "$P" \
+    --format='value(privateVisibilityConfig.networks[].networkUrl)')
+  [ -n "$nets" ] || { echo "FAIL: $z is bound to no network"; fail=1; }
   recs=$(gcloud dns record-sets list --zone "$z" --project "$P" \
     --format='csv[no-heading](name,type,rrdatas.list())')
   for ip in 199.36.153.4 199.36.153.5 199.36.153.6 199.36.153.7; do
