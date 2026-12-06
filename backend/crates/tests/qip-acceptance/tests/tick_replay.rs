@@ -19,6 +19,7 @@
 #![allow(clippy::panic_in_result_fn)]
 #![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
 
+use qip_cli::simulate::{ReplaySet, Shard, run_with_participants};
 use qip_contracts::{BookSide, MarketMessage, VenueId, VenueStatus};
 use qip_core::error::Result;
 use qip_core::hash::sha256_hex;
@@ -28,14 +29,17 @@ use qip_orderbook::{Sweep, VenueCheckpoint, VenueState};
 use qip_protocols::decoder::Diagnostics;
 use qip_protocols::{Decoder, InstrumentPartitions, ItchDecoder};
 use qip_sequencing::{ReorderPolicy, SequenceEvent, Sequencer, StreamStats};
+use qip_simulation_engine::conditions::MessageBudget;
 use qip_simulation_engine::tick_replay::{
-    ExecutionModel, ExecutionStatus, OrderSide, ReplayOrder, ReplayRun, ReplaySession, ReplayTick,
+    ExecutionModel, ExecutionStatus, LegPlan, MultiLegPlan, OrderSide, ReplayOrder, ReplayRun,
+    ReplayTick,
 };
 use qip_strategy::model::DistilledModel;
 use qip_training::dataset::TrainingDataset;
 use qip_training::distill::{StudentForm, distil};
 use qip_training::{LocalTrainer, ModelFamily, TrainingSpec};
 use serde::Serialize;
+use std::collections::BTreeMap;
 
 // --- the recorded session: ITCH 5.0 bytes as MoldUDP would have carried them -
 
@@ -774,45 +778,164 @@ fn engine_model() -> ExecutionModel {
     }
 }
 
+/// The same venue with a message budget of two per 100 microseconds, so the
+/// throttle path runs: the orders below arrive in bursts of more than two.
+fn throttled_model() -> ExecutionModel {
+    ExecutionModel {
+        message_budget: Some(MessageBudget {
+            per_window: 2,
+            window: Duration::from_micros(100),
+        }),
+        ..engine_model()
+    }
+}
+
+fn price(text: &str) -> Decimal {
+    Decimal::parse(text).expect("a literal price parses")
+}
+
 fn engine_orders(instrument: &str) -> Vec<ReplayOrder> {
-    let order = |id: &str, side, quantity: i64, at_micros: i64| ReplayOrder {
-        id: id.to_string(),
-        instrument: instrument.to_string(),
-        side,
-        quantity: Decimal::from_int(quantity),
-        limit: None,
-        decided_at: captured(at_micros),
+    let order = |id: &str, side, quantity: i64, limit: Option<Decimal>, decided_at: Timestamp| {
+        ReplayOrder {
+            id: id.to_string(),
+            instrument: instrument.to_string(),
+            side,
+            quantity: Decimal::from_int(quantity),
+            limit,
+            decided_at,
+        }
     };
     vec![
         // Walks the ask: 400 at the touch, then into the next level.
-        order("buy-sweep", OrderSide::Buy, 450, 45),
-        order("sell-sweep", OrderSide::Sell, 450, 55),
+        order("buy-sweep", OrderSide::Buy, 450, None, captured(45)),
+        order("sell-sweep", OrderSide::Sell, 450, None, captured(55)),
         // Decided while the venue is halted (packets 9 and 10): the engine
         // must reject it, not fill it against a book that was not trading.
-        order("buy-in-halt", OrderSide::Buy, 100, 92),
+        order("buy-in-halt", OrderSide::Buy, 100, None, captured(92)),
+        // Arrives at 50us exactly, the instant the 200-share print (packet 5)
+        // becomes knowable, so it meets the bid as it stood before the print:
+        // 500 at the touch. One nanosecond more latency, or three
+        // microseconds, and it meets 300 and fills less. A latency that moved
+        // by less than the next tick would otherwise be invisible.
+        order(
+            "sell-before-the-print",
+            OrderSide::Sell,
+            600,
+            None,
+            captured(45),
+        ),
+        // A limit above the ask side's nothing-to-take: it rests with no queue
+        // ahead of it (no bid level at its price) and the print at 100.25,
+        // below its limit, fills it. Withdrawn at arrival (a time to live of
+        // zero) it would expire at the next tick and never see the print.
+        order(
+            "buy-limit-through",
+            OrderSide::Buy,
+            50,
+            Some(price("100.26")),
+            captured(20),
+        ),
+        // Rests at the bid behind the 500 already there. The 200-share print
+        // at that price eats into the queue and never reaches this order, so
+        // nothing fills until the print at 100.23 trades through its limit at
+        // packet 16, 2.0 milliseconds on, which is long after its time to live
+        // ran out. Queue position forced to zero fills 200 at the first
+        // print; a time to live that never ran out fills the rest at packet 16.
+        order(
+            "buy-behind-the-queue",
+            OrderSide::Buy,
+            600,
+            Some(price("100.25")),
+            captured(20),
+        ),
     ]
 }
 
-fn run_the_engine(session: &[Packet]) -> Result<ReplayRun> {
+/// A two-leg plan whose second leg is a limit that the ask cannot fill in
+/// full: 400 at the touch against 500 asked. The leg is immediate-or-cancel,
+/// so it fills what it can and the plan unwinds the first leg and the part
+/// of the second that did fill. A leg that rested instead would leave nothing
+/// to unwind.
+fn engine_plans(instrument: &str) -> Vec<MultiLegPlan> {
+    let leg = |quantity: i64, limit: Option<Decimal>| LegPlan {
+        instrument: instrument.to_string(),
+        side: OrderSide::Buy,
+        quantity: Decimal::from_int(quantity),
+        limit,
+        region: "us-east".to_string(),
+    };
+    vec![MultiLegPlan {
+        id: "plan-unwinds".to_string(),
+        decided_at: captured(30),
+        legs: vec![leg(100, None), leg(500, Some(price("100.30")))],
+        leg_interval: Duration::from_micros(10),
+        max_path_decay_bps: None,
+        region_reservations: BTreeMap::new(),
+    }]
+}
+
+/// The set `qip simulate --set` would read, built from the recorded session.
+fn engine_set(session: &[Packet], model: ExecutionModel) -> Result<ReplaySet> {
     let record = decode_and_sequence(session)?;
-    ReplaySession::new(
-        engine_model(),
-        replay_ticks(&record),
-        engine_orders(INSTRUMENT),
-        Vec::new(),
-    )?
-    .run_to_end()
+    Ok(ReplaySet {
+        model,
+        ticks: replay_ticks(&record),
+        orders: engine_orders(INSTRUMENT),
+        plans: engine_plans(INSTRUMENT),
+    })
+}
+
+/// The call `qip simulate --set` makes after it has read the file
+/// (`qip-cli/src/main.rs`, `simulate_command`): `run_with_participants`
+/// itself, not a copy of the two calls inside it, so a change in how the CLI
+/// splits the set or builds the session moves the digest.
+fn run_the_engine(session: &[Packet]) -> Result<ReplayRun> {
+    let set = engine_set(session, engine_model())?;
+    Ok(run_with_participants(&set, Shard::WHOLE, None)?.run)
+}
+
+fn run_the_throttled_engine(session: &[Packet]) -> Result<ReplayRun> {
+    let set = engine_set(session, throttled_model())?;
+    Ok(run_with_participants(&set, Shard::WHOLE, None)?.run)
+}
+
+/// Every instant the engine stamped on an execution, in whole nanoseconds.
+/// `ReplayRun` serialises a timestamp to the millisecond, so a run whose
+/// orders arrived a microsecond, or a nanosecond, later would digest the same
+/// without this: decision 23 wants nanosecond fidelity.
+#[derive(Serialize)]
+struct EngineRecord<'a> {
+    run: &'a ReplayRun,
+    stamped_nanos: Vec<(String, i64, Option<i64>)>,
 }
 
 fn engine_digest(run: &ReplayRun) -> String {
-    sha256_hex(&serde_json::to_vec(run).expect("a replay run serialises"))
+    let stamp = |execution: &qip_simulation_engine::tick_replay::ReplayExecution| {
+        (
+            execution.order_id.clone(),
+            execution.decided_at.as_nanos(),
+            execution.arrived_at.map(|at| at.as_nanos()),
+        )
+    };
+    let mut stamped_nanos: Vec<_> = run.executions.iter().map(stamp).collect();
+    for plan in &run.plans {
+        stamped_nanos.extend(plan.legs.iter().map(stamp));
+        stamped_nanos.extend(plan.unwinds.iter().map(stamp));
+    }
+    sha256_hex(
+        &serde_json::to_vec(&EngineRecord { run, stamped_nanos }).expect("a replay run serialises"),
+    )
 }
 
-/// Pinned over the whole `ReplayRun`: step digest, input digest, executions,
-/// spans and final books. A change to the engine, the sequencer, the decoder
-/// or the book that moves it is a decision to state in the commit, not a
-/// number to paste.
-const ENGINE_DIGEST: &str = "b3aa560ee6a7cd97d2531095505755897a5700ffe1cbae6ab8e5b2afde9e378f";
+/// Pinned over the whole `ReplayRun` and every nanosecond stamp on it: step
+/// digest, input digest, executions, plans, spans and final books. A change to
+/// the engine, the sequencer, the decoder or the book that moves it is a
+/// decision to state in the commit, not a number to paste.
+const ENGINE_DIGEST: &str = "741be713257e4f4df03b96a65f68a2b04cd6d864453c21ada16684218fb5c1d9";
+
+/// The same session under a two-per-100-microseconds message budget.
+const THROTTLED_ENGINE_DIGEST: &str =
+    "7dbb889f682406f2f96d48214792ea1128563e09d62cf61969260122e94d84fb";
 
 #[test]
 fn the_fabric_replay_engine_over_the_recorded_session_reproduces_and_pins_one_digest() -> Result<()>
@@ -845,13 +968,53 @@ fn the_fabric_replay_engine_over_the_recorded_session_reproduces_and_pins_one_di
             "premise: {id} paid no fee or impact"
         );
     }
-    assert_eq!(first.executions.len(), 3, "premise: every order resolved");
+    assert_eq!(first.executions.len(), 6, "premise: every order resolved");
     assert!(
         matches!(
             named("buy-in-halt").status,
             ExecutionStatus::Rejected { .. }
         ),
         "premise: an order met a halted book and was not rejected"
+    );
+    // The resting limits: one filled by a print through its limit, one stuck
+    // behind a queue it has to see drain.
+    let through = named("buy-limit-through");
+    assert_eq!(
+        (through.status.clone(), through.filled),
+        (ExecutionStatus::Filled, Decimal::from_int(50)),
+        "premise: the limit through the print did not fill: {through:?}"
+    );
+    let queued = named("buy-behind-the-queue");
+    assert_eq!(
+        queued.queue_ahead_on_arrival,
+        Some(Decimal::from_int(500)),
+        "premise: the order did not rest behind the 500 at its price: {queued:?}"
+    );
+    // The print at packet 16 trades through the limit, so a live order fills
+    // there; this one's time to live ended first and it never fills.
+    assert_eq!(
+        (queued.status.clone(), queued.filled),
+        (ExecutionStatus::Expired, Decimal::ZERO),
+        "premise: the queued order should expire unfilled: {queued:?}"
+    );
+    // Arrived at the print's own instant, so it saw the bid before the print.
+    let edge = named("sell-before-the-print");
+    assert_eq!(
+        (edge.arrived_at, edge.filled),
+        (Some(captured(50)), Decimal::from_int(600)),
+        "premise: the order should meet the 500 and 300 behind it: {edge:?}"
+    );
+    // The plan: its second leg filled in part, so the plan failed and flattened.
+    assert_eq!(first.plans.len(), 1, "premise: one plan");
+    let plan = &first.plans[0];
+    assert!(
+        !plan.completed && plan.failed_leg == Some(1) && !plan.unwinds.is_empty(),
+        "premise: the plan should fail on leg 1 and unwind: {plan:?}"
+    );
+    assert_eq!(
+        plan.legs[1].status,
+        ExecutionStatus::PartiallyFilled,
+        "premise: leg 1 should be cut short, not rested"
     );
 
     // --- reproducible ----------------------------------------------------------
@@ -870,11 +1033,101 @@ fn the_fabric_replay_engine_over_the_recorded_session_reproduces_and_pins_one_di
         "the digest ignores the tape"
     );
 
+    // --- nanosecond fidelity: a different arrival is a different digest --------
+    // `ReplayRun` serialises to the millisecond; the digest adds the stamps.
+    let mut later = first.clone();
+    let arrived = later.executions[0]
+        .arrived_at
+        .expect("premise: the first execution arrived");
+    later.executions[0].arrived_at = Some(arrived.saturating_add(Duration::from_nanos(1)));
+    assert_ne!(
+        engine_digest(&later),
+        engine_digest(&first),
+        "the digest ignores a one-nanosecond shift of an arrival"
+    );
+
+    // --- the throttle path ------------------------------------------------------
+    let throttled = run_the_throttled_engine(&recorded_session())?;
+    assert!(
+        throttled.executions.iter().any(|execution| matches!(
+            &execution.status,
+            ExecutionStatus::Rejected { reason } if reason.starts_with("throttled")
+        )),
+        "premise: the budget refused nothing: {:?}",
+        throttled.executions
+    );
+    assert_eq!(
+        engine_digest(&throttled),
+        engine_digest(&run_the_throttled_engine(&recorded_session())?),
+        "the throttled run does not reproduce"
+    );
+    assert_ne!(engine_digest(&throttled), engine_digest(&first));
+    assert_eq!(
+        engine_digest(&throttled),
+        THROTTLED_ENGINE_DIGEST,
+        "the throttled replay digest moved; see the constant"
+    );
+
     // --- on any host -------------------------------------------------------------
     assert_eq!(
         engine_digest(&first),
         ENGINE_DIGEST,
         "the fabric replay digest moved; see the constant's comment"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_replay_set_read_from_a_file_runs_through_the_cli_and_agrees_on_what_it_can_hold() -> Result<()>
+{
+    // `qip simulate --set <path>` reads a JSON file with `ReplaySet::read`.
+    // The set is written and read back here. **Its timestamps cross the file
+    // at millisecond resolution** (the limit R12-TICK-1121 is measuring), so
+    // this session, stamped in microseconds, does not keep its instants and
+    // is not asserted to match the in-memory digest. What is asserted is
+    // what a file must preserve whatever its resolution: the tick count, the
+    // orders and plans, and that the run is a real one over them.
+    let set = engine_set(&recorded_session(), engine_model())?;
+    assert!(
+        set.ticks.len() > 10 && !set.orders.is_empty() && !set.plans.is_empty(),
+        "premise: the set is empty"
+    );
+    let dir = std::env::temp_dir().join(format!("qip-tick-replay-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a scratch directory");
+    let path = dir.join("set.json");
+    std::fs::write(&path, serde_json::to_vec(&set).expect("a set serialises"))
+        .expect("the set is written");
+    let read = ReplaySet::read(&path);
+    std::fs::remove_dir_all(&dir).ok();
+    let read = read?;
+    assert_eq!(read.ticks.len(), set.ticks.len(), "the file lost ticks");
+    let shape = |orders: &[ReplayOrder]| {
+        orders
+            .iter()
+            .map(|o| (o.id.clone(), o.side, o.quantity, o.limit))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        shape(&read.orders),
+        shape(&set.orders),
+        "the file lost or changed orders"
+    );
+    assert_eq!(
+        read.plans
+            .iter()
+            .map(|p| (&p.id, &p.legs))
+            .collect::<Vec<_>>(),
+        set.plans
+            .iter()
+            .map(|p| (&p.id, &p.legs))
+            .collect::<Vec<_>>(),
+        "the file lost or changed plans"
+    );
+    let run = run_with_participants(&read, Shard::WHOLE, None)?;
+    assert_eq!(run.run.steps as usize, set.ticks.len());
+    assert!(
+        !run.run.executions.is_empty() && !run.run.plans.is_empty(),
+        "the run over the file replayed no order"
     );
     Ok(())
 }

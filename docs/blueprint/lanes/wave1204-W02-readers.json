@@ -1,0 +1,61 @@
+{
+ "lane": "W02",
+ "read_at": "df2d30adc3a1cb932ec38f3357ec4117e3792ca5",
+ "rows": [
+  {
+   "id": "R12-TICK-1125",
+   "callers": {
+    "verdict": "UPHELD",
+    "evidence": "Head df2d30ad checked out. Root: `qip simulate --set` (qip-cli main.rs:71, simulate_command at :718) calls `simulate::run_with_participants` (simulate.rs:267), which does `ReplaySession::new(part.model, part.ticks, part.orders, part.plans)?.run_to_end()`. The acceptance test makes the same two calls over the decoder and sequencer output of the recorded session (tick_replay.rs run_the_engine), then pins `ENGINE_DIGEST` over the whole serialised `ReplayRun`. Owner decision (owner-decisions-2026-11-29.md line 220) names `qip simulate --set` as the root, so the desk (tick_desk) being off does not block this row. It also allows pinning over the in-memory session until R12-TICK-1121 lands, and the test's comment says it is in-memory. The row's check is an integration test with no deployment-only clause, so DEPLOY-READY and decision 29 do not apply. Claimed COMPLETE is consistent. I ran `cargo +1.94.1 test -p qip-acceptance --test tick_replay`: \"test result: ok. 5 passed; 0 failed\". The builder's code claim holds: only tests/tick_replay.rs changed."
+   },
+   "tests": {
+    "verdict": "REFUTED",
+    "mutations": [
+     {
+      "change": "arrival latency raised by 3us",
+      "fired": false
+     },
+     {
+      "change": "arrival latency raised by 1ns",
+      "fired": false
+     },
+     {
+      "change": "resting-limit expiry set to expires_at: arrived instead of arrived + limit_ttl",
+      "fired": false
+     },
+     {
+      "change": "resting-limit queue_ahead forced to zero",
+      "fired": false
+     },
+     {
+      "change": "multi-leg immediate: true changed to false at plan creation",
+      "fired": false
+     },
+     {
+      "change": "fee_on halved",
+      "fired": true
+     },
+     {
+      "change": "reversed sequence tie-break in sequence_ticks",
+      "fired": true
+     },
+     {
+      "change": "halt-rejection branch in meet_book disabled",
+      "fired": true
+     }
+    ],
+    "evidence": "Head df2d30a. Test ran green: 5 passed. Test file is tests/tick_replay.rs only; it drives the same two calls as `qip simulate` (ReplaySession::new then run_to_end), and its premises are asserted before the pin. Four of my mutations were caught: fee_on halved (fires at tick_replay.rs:874), reversed sequence tie-break in sequence_ticks (fires at :824), halt-rejection branch in meet_book disabled (fires at :849), plus the builder's two. Four did not fire, and the digest stayed green. (1) Arrival latency raised by 3us: engine arrival computed as decided_at + latency + 3us, test ok. (2) Arrival latency raised by 1ns: test ok. (3) Resting-limit expiry set to expires_at: arrived instead of arrived + limit_ttl: test ok. (4) Resting-limit queue_ahead forced to zero: test ok. A fifth, the multi-leg `immediate: true` flag changed to false at plan creation, also survived. Cause: all three orders are market orders (limit: None) and plans is passed as Vec::new(). So limit rest, queue position, TTL expiry, message-budget throttle and multi-leg plans and unwinds are never exercised by the pinned run. The test's own comment says queue position is covered, and the check says a mutation of that stage changes the replay digest. That does not hold for queue and expiry, and latency is not pinned either. Also, ENGINE_DIGEST is a sha256 of serde_json of ReplayRun, and the builder's comment says timestamps serialise to the millisecond, so a nanosecond change in engine timing is invisible, while decision 23 expects ns fidelity. Composition-root claim (qip simulate --set) is only mirrored, not driven: no --set file is parsed. The tree is restored: cmp identical and git status is clean (0 lines)."
+   },
+   "missing": [
+    "A limit order that rests behind queue_ahead and expires by limit_ttl, so the digest moves when queue position or TTL is mutated",
+    "An order set sensitive to latency: a packet landing between decided_at+latency and decided_at+latency+3us, or the digest taken over ReplayRun::digest at ns resolution",
+    "At least one MultiLegPlan (with an unwind) in the pinned run, or an explicit narrowing of the claim to market orders only",
+    "A message_budget Some(..) case, so the throttle path is covered, or an explicit narrowing",
+    "Either drive qip simulate --set end to end on a small set file, or state that only the engine calls are mirrored",
+    "Weakness, not a refutation. qip-acceptance already depends on qip-cli, yet the test calls ReplaySession directly instead of qip_cli::simulate::run_with_participants. A mutation inside simulate.rs (for example dropping orders or plans in split) would not move the digest. A ReplaySet JSON round trip of the ticks would be untested. The tests reader should weigh this.",
+    "The register gap text still cites tick_desk. The builder says it did not edit the register, which is correct, so the orchestrator must correct the gap to cite qip simulate.",
+    "The lake-read variant is deferred to R12-TICK-1121, as decided."
+   ]
+  }
+ ]
+}
