@@ -170,7 +170,7 @@ fn reality_reweights_toward_the_branch_it_resembles_and_prunes_the_implausible()
         .clone();
     let prior = target.probability;
     let report = tree.observe(&ObservedMoves {
-        at: at(260),
+        at: at(259),
         moves_bps: target.impact_bps.clone(),
     })?;
     let posterior = tree.branches[&target.id].probability;
@@ -258,7 +258,7 @@ fn live_branch_weights_sum_to_one_within_each_family_after_pruning() -> Result<(
         .impact_bps
         .clone();
     let report = tree.observe(&ObservedMoves {
-        at: at(260),
+        at: at(259),
         moves_bps: target,
     })?;
     assert!(
@@ -288,7 +288,7 @@ fn live_branch_weights_sum_to_one_within_each_family_after_pruning() -> Result<(
         ]),
     };
     let split = tree
-        .observe(&far(320, 1.0))?
+        .observe(&far(250, 1.0))?
         .split
         .expect("premise: a split");
     let parent = tree.branches[&split]
@@ -297,14 +297,21 @@ fn live_branch_weights_sum_to_one_within_each_family_after_pruning() -> Result<(
         .expect("a nearest parent");
     assert_eq!(tree.branches[&split].family, tree.branches[&parent].family);
     sum_to_one(&tree)?;
+    // The pruned branches hold no mass and no longer count toward the
+    // bound, so the room they left admits a second split; the bound itself is
+    // held by the live count (see the test of the bound below).
     assert!(
-        tree.observe(&far(380, -1.0))?.split.is_none(),
-        "split past the bound"
+        tree.live().count() < bound,
+        "premise: pruning left room under the bound"
     );
     assert!(
-        tree.branches.len() <= bound,
-        "{} branches",
-        tree.branches.len()
+        tree.observe(&far(259, -1.0))?.split.is_some(),
+        "room left by pruned branches admits a split"
+    );
+    assert!(
+        tree.live().count() <= bound,
+        "{} live branches",
+        tree.live().count()
     );
     sum_to_one(&tree)?;
 
@@ -359,7 +366,7 @@ fn reality_outside_every_branch_splits_a_new_one_and_an_observation_before_the_f
         "reality from the fork's own instant does not test a future"
     );
     let report = tree.observe(&ObservedMoves {
-        at: at(300),
+        at: at(259),
         moves_bps: BTreeMap::from([
             ("obj-ACME".to_string(), 50_000.0),
             ("obj-BETA".to_string(), -50_000.0),
@@ -471,7 +478,7 @@ fn a_scenario_world_yields_a_portfolio_outcome_distribution_whose_weights_sum_to
 
     // After reality prunes branches the survivors still carry all the mass.
     let report = tree.observe(&ObservedMoves {
-        at: at(260),
+        at: at(259),
         moves_bps: shocked.impact_bps.clone(),
     })?;
     assert!(!report.pruned.is_empty(), "premise: branches were pruned");
@@ -916,7 +923,7 @@ fn an_observation_impossible_under_every_branch_leaves_the_tree_alive_and_splits
         "premise: some branch is above the floor"
     );
     let report = tree.observe(&ObservedMoves {
-        at: at(300),
+        at: at(259),
         moves_bps: BTreeMap::from([("obj-ACME".to_string(), 1.0e9)]),
     })?;
     assert!(report.live > 0, "the tree was pruned to nothing");
@@ -940,5 +947,99 @@ fn an_observation_impossible_under_every_branch_leaves_the_tree_alive_and_splits
     }
     let mass: f64 = tree.live().map(|b| b.probability).sum();
     assert!((mass - 1.0).abs() < 1e-9, "live mass {mass}");
+    Ok(())
+}
+
+/// R12-WORLD-9035: the split bound counts live branches, a tree at its bound
+/// refuses a split, and a horizon-late observation is refused.
+///
+/// The failure this prevents: the bound counted pruned branches too, so a tree
+/// that had pruned most of its mass was refused a split it had room for, and
+/// an observation measured past the horizon charged every branch for time it
+/// never claimed.
+///
+/// Mutations: count `branches.len()` instead of `live().count()` in the split
+/// bound (the room test fails); drop the horizon refusal (the late
+/// observation is accepted); evict live branches (the eviction test fails).
+#[test]
+fn the_split_bound_counts_live_branches_and_an_observation_past_the_horizon_is_refused()
+-> Result<()> {
+    let state = TwinState::fit(&series(200), at(199))?;
+    let probe = FutureTree::grow(&state, &[driver()], config())?;
+    let size = probe.branches.len();
+    let far = |at_s: i64| ObservedMoves {
+        at: at(at_s),
+        moves_bps: BTreeMap::from([
+            ("obj-ACME".to_string(), 300.0),
+            ("obj-BETA".to_string(), -300.0),
+        ]),
+    };
+    // No branch is pruned (floor near zero), so live == branches == the bound.
+    let mut full = FutureTree::grow(
+        &state,
+        &[driver()],
+        TreeConfig {
+            max_branches: size,
+            prune_below: 1e-300,
+            ..config()
+        },
+    )?;
+    assert_eq!(
+        full.live().count(),
+        size,
+        "premise: the tree is at its bound"
+    );
+    assert!(
+        full.observe(&far(250))?.split.is_none(),
+        "a tree at its bound splits nothing"
+    );
+    let mut roomy = FutureTree::grow(
+        &state,
+        &[driver()],
+        TreeConfig {
+            max_branches: size + 1,
+            prune_below: 1e-300,
+            ..config()
+        },
+    )?;
+    assert!(
+        roomy.observe(&far(250))?.split.is_some(),
+        "one branch of room admits the split"
+    );
+
+    // Past the horizon (grown at 199, horizon 60 s): refused, and the tree is
+    // untouched.
+    let before = roomy.clone();
+    let late = roomy.observe(&far(260));
+    assert!(
+        late.is_err(),
+        "an observation past the horizon scores nothing"
+    );
+    assert_eq!(roomy, before, "a refused observation changes nothing");
+    assert!(
+        roomy.observe(&far(259)).is_ok(),
+        "the horizon's own instant is within it"
+    );
+
+    // Eviction hands back exactly the pruned branches and leaves live ones.
+    let mut pruning = FutureTree::grow(&state, &[driver()], config())?;
+    pruning.observe(&ObservedMoves {
+        at: at(259),
+        moves_bps: BTreeMap::from([("obj-ACME".to_string(), 1.0)]),
+    })?;
+    let live_before: Vec<String> = pruning.live().map(|b| b.id.clone()).collect();
+    let pruned_before = pruning.branches.len() - live_before.len();
+    assert!(
+        pruned_before > 0,
+        "premise: the observation pruned something"
+    );
+    let gone = pruning.evict_pruned();
+    assert_eq!(gone.len(), pruned_before);
+    assert!(gone.iter().all(|b| b.status != BranchStatus::Live));
+    assert_eq!(
+        pruning.live().map(|b| b.id.clone()).collect::<Vec<_>>(),
+        live_before
+    );
+    assert_eq!(pruning.branches.len(), live_before.len());
     Ok(())
 }
