@@ -264,6 +264,11 @@ run "the_simulation_bucket_bounds_outputs_and_keeps_campaigns_and_manifests" {
   }
 }
 
+# Mutation-verified 2026-12-06 (wave 1204 lane B08), each restored with cmp
+# identical, each failing this run with "Test assertion failed": the retention
+# period 30 * ... made 29 * ...; is_locked made true; the SetStorageClass rule's
+# action made Delete; the lifecycle rule deleted; a second lifecycle rule with
+# a Delete action added.
 run "the_model_artifact_bucket_holds_a_retention_and_never_deletes" {
   command = plan
 
