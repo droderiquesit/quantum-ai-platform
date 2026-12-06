@@ -597,7 +597,8 @@ fn the_protected_patch_makes_the_root_access_list_group_only() {
     let scratch = std::env::temp_dir().join(format!("qip-10002-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&scratch);
     let target = scratch.join("infrastructure/terraform/variables.tf");
-    std::fs::create_dir_all(target.parent().expect("parent")).expect("scratch dir");
+    std::fs::create_dir_all(target.parent().unwrap_or_else(|| panic!("a parent")))
+        .expect("scratch dir");
     std::fs::copy(root.join("infrastructure/terraform/variables.tf"), &target).expect("copy");
     let git = |args: &[&str]| {
         std::process::Command::new("git")

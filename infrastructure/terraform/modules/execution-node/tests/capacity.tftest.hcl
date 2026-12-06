@@ -204,7 +204,7 @@ run "a_c4_node_boots_from_a_hyperdisk_on_both_templates" {
   command = plan
 
   variables {
-    node_count      = 1
+    node_count          = 1
     standby_enabled     = true
     standby_zone        = "us-east4-c"
     standby_subnet_cidr = "10.0.49.0/24"

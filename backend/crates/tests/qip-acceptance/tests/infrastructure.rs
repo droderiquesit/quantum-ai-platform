@@ -10807,7 +10807,7 @@ fn the_default_openobserve_posture_names_no_anonymous_invoker() {
     // mistake they made.
     let (structural, _) = openobserve_validation("access_principals", &["can(regex("]);
     assert!(
-        structural.contains("^(user|group|serviceAccount|domain|principal|principalSet):"),
+        structural.contains("^(group|serviceAccount|principal|principalSet):"),
         "the structural refusal no longer requires an IAM member prefix, and the two members \
          that name everybody carry none: {structural}"
     );

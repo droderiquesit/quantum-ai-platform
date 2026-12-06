@@ -1307,7 +1307,7 @@ fn guarded_files_with_patch() -> Vec<(String, String)> {
     let _ = std::fs::remove_dir_all(&scratch);
     for file in GUARDED_FILES {
         let to = scratch.join(file);
-        std::fs::create_dir_all(to.parent().expect("parent"))
+        std::fs::create_dir_all(to.parent().unwrap_or_else(|| panic!("a parent")))
             .unwrap_or_else(|error| panic!("scratch dir: {error}"));
         std::fs::copy(root.join(file), &to).unwrap_or_else(|error| panic!("copy {file}: {error}"));
     }

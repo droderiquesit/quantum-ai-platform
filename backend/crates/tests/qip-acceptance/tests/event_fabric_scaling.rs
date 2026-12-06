@@ -1202,10 +1202,13 @@ fn fabric_093_gap_no_orchestration_upgrades_brokers_one_at_a_time() {
     let main = broker_module("main.tf");
     let declared: BTreeSet<(String, String)> = resources(&main).into_iter().collect();
     // The address reservation (FABRIC-8099) holds an IP and neither rolls
-    // nor drains anything, so it joins the set without moving this pin.
+    // nor drains anything, so it joins the set without moving this pin. So
+    // does the zonal capacity reservation per broker (R12-FINOPS-10028): it
+    // holds a place for the machine and starts, stops and replaces nothing.
     let expected: BTreeSet<(String, String)> = [
         ("google_compute_address", "event_fabric_broker"),
         ("google_compute_instance_template", "event_fabric_broker"),
+        ("google_compute_reservation", "event_fabric_broker"),
         (
             "google_compute_instance_from_template",
             "event_fabric_broker",
