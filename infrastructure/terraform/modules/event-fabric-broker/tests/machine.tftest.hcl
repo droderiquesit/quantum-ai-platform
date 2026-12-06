@@ -398,3 +398,88 @@ run "a_local_ssd_journal_is_refused" {
 
   expect_failures = [var.disk_type]
 }
+
+# R12-FINOPS-10028: each broker holds a specific reservation in its own zone and
+# consumes it by name. A reservation nothing consumes is billed for nothing and
+# an instance that names none takes on-demand capacity a stockout can refuse.
+run "each_broker_holds_a_specific_reservation_in_its_zone_and_consumes_it" {
+  command = plan
+
+  assert {
+    condition     = length(google_compute_reservation.event_fabric_broker) == 1
+    error_message = "one broker address plans no single capacity reservation"
+  }
+
+  assert {
+    condition     = google_compute_reservation.event_fabric_broker["10.0.20.10"].zone == "us-east4-a"
+    error_message = "the reservation is not in the broker's zone, so it holds capacity nothing can use"
+  }
+
+  assert {
+    condition     = google_compute_reservation.event_fabric_broker["10.0.20.10"].specific_reservation_required == true
+    error_message = "the reservation admits any matching instance in the project"
+  }
+
+  assert {
+    condition     = google_compute_reservation.event_fabric_broker["10.0.20.10"].specific_reservation[0].count == 1
+    error_message = "the reservation does not hold exactly the one machine the address names"
+  }
+
+  assert {
+    condition     = google_compute_reservation.event_fabric_broker["10.0.20.10"].specific_reservation[0].instance_properties[0].machine_type == "c4-standard-4"
+    error_message = "the reservation holds a different machine type from the one the template boots"
+  }
+
+  assert {
+    condition     = google_compute_instance_from_template.event_fabric_broker["10.0.20.10"].reservation_affinity[0].type == "SPECIFIC_RESERVATION"
+    error_message = "the broker's affinity is not SPECIFIC_RESERVATION"
+  }
+
+  assert {
+    condition     = google_compute_instance_from_template.event_fabric_broker["10.0.20.10"].reservation_affinity[0].specific_reservation[0].key == "compute.googleapis.com/reservation-name"
+    error_message = "the affinity key is not the one Compute reads, so the reservation is never consumed"
+  }
+
+  assert {
+    condition     = contains(google_compute_instance_from_template.event_fabric_broker["10.0.20.10"].reservation_affinity[0].specific_reservation[0].values, google_compute_reservation.event_fabric_broker["10.0.20.10"].name)
+    error_message = "the broker's affinity names a reservation other than the one declared for it"
+  }
+}
+
+run "a_broker_with_two_addresses_in_two_zones_holds_one_reservation_in_each_zone" {
+  command = plan
+
+  variables {
+    managed_log = {
+      spanner_database = "projects/test-project/instances/qip-dev/databases/fabric"
+    }
+    broker_internal_addresses = ["10.0.20.10", "10.0.20.11"]
+    broker_zones              = { "10.0.20.10" = "us-east4-a", "10.0.20.11" = "us-east4-b" }
+  }
+
+  assert {
+    condition     = length(google_compute_reservation.event_fabric_broker) == 2
+    error_message = "two brokers do not plan two reservations"
+  }
+
+  assert {
+    condition = (
+      google_compute_reservation.event_fabric_broker["10.0.20.10"].zone == "us-east4-a"
+      && google_compute_reservation.event_fabric_broker["10.0.20.11"].zone == "us-east4-b"
+    )
+    error_message = "a reservation is not in its own broker's zone"
+  }
+}
+
+run "a_disabled_module_plans_no_reservation" {
+  command = plan
+
+  variables {
+    enabled = false
+  }
+
+  assert {
+    condition     = length(google_compute_reservation.event_fabric_broker) == 0
+    error_message = "a disabled fabric reserves capacity for no machine"
+  }
+}

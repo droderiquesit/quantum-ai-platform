@@ -173,6 +173,30 @@ resource "google_compute_address" "event_fabric_broker" {
 # managed log the region's two or three instances contend for one Spanner
 # lease and only its holder writes (ADR 0111). Each in a zone of its own
 # (FABRIC-008), refused at plan when two share one.
+# R12-FINOPS-10028 (GCP-015): a broker's capacity is held, not hoped for. A
+# specific reservation per broker, in that broker's own zone, so a zonal
+# stockout cannot refuse the replacement of the one machine that is the sole
+# writer of its chain. `specific_reservation_required` keeps any other workload
+# in the project from spending it. One per address, not one sized to the set:
+# the brokers are in distinct zones and a reservation is zonal.
+resource "google_compute_reservation" "event_fabric_broker" {
+  for_each = local.brokers
+
+  project = var.project_id
+  name    = "qip-event-fabric-broker-${replace(each.value, ".", "-")}-capacity"
+  zone    = local.broker_zone[each.value]
+
+  specific_reservation_required = true
+
+  specific_reservation {
+    count = 1
+
+    instance_properties {
+      machine_type = var.machine_type
+    }
+  }
+}
+
 resource "google_compute_instance_from_template" "event_fabric_broker" {
   for_each = local.brokers
 
@@ -181,6 +205,18 @@ resource "google_compute_instance_from_template" "event_fabric_broker" {
   zone    = local.broker_zone[each.value]
 
   source_instance_template = google_compute_instance_template.event_fabric_broker[0].self_link_unique
+
+  # Consume this broker's own reservation by name. The reservation is zonal and
+  # the template is not, so the affinity is set on the instance, where the zone
+  # is known.
+  reservation_affinity {
+    type = "SPECIFIC_RESERVATION"
+
+    specific_reservation {
+      key    = "compute.googleapis.com/reservation-name"
+      values = [google_compute_reservation.event_fabric_broker[each.value].name]
+    }
+  }
 
   network_interface {
     network    = var.network_id
