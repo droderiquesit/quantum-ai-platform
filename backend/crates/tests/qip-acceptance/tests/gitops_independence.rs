@@ -20,10 +20,8 @@ const CLOUDRUN_MODULE: &str = "infrastructure/terraform/modules/cloudrun";
 
 /// Names of the management plane. A Cloud Run service has no business
 /// carrying any of them in a value it runs with.
-const MANAGEMENT_PLANE: [&str; 8] = [
-    "argocd",
-    "argo-cd",
-    "argoproj",
+const MANAGEMENT_PLANE: [&str; 6] = [
+    "argo",
     "kargo",
     "gitops-control-plane",
     "control_plane",
@@ -56,14 +54,21 @@ fn cloud_run_configuration() -> Vec<(String, String)> {
         for path in files_with_extension(&directory, "yaml") {
             let text = std::fs::read_to_string(&path)
                 .unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()));
-            if text.lines().any(|line| line == "kind: RunService") {
+            if text
+                .lines()
+                .any(|line| line.trim_end() == "kind: RunService")
+            {
                 found.push((path.display().to_string(), text));
             }
         }
     }
-    for path in files_with_extension(CLOUDRUN_MODULE, "tf") {
-        let relative = path.display().to_string();
-        found.push((relative.clone(), read_absolute(&relative)));
+    // Every file kind the module can hold, tests and workflows included: a
+    // service pinned to the plane from a `.tftest.hcl` is still pinned.
+    for extension in ["tf", "hcl", "yml", "yaml", "json", "sh"] {
+        for path in files_with_extension(CLOUDRUN_MODULE, extension) {
+            let relative = path.display().to_string();
+            found.push((relative.clone(), read_absolute(&relative)));
+        }
     }
     found
 }
@@ -81,10 +86,13 @@ fn no_cloud_run_service_configuration_names_the_gitops_management_plane() {
     let configuration = cloud_run_configuration();
     let manifests = configuration
         .iter()
-        .filter(|(_, text)| text.lines().any(|line| line == "kind: RunService"))
+        .filter(|(_, text)| {
+            text.lines()
+                .any(|line| line.trim_end() == "kind: RunService")
+        })
         .count();
     assert!(
-        manifests >= 14,
+        manifests == 14,
         "found {manifests} RunService manifests; the scan would pass over a service it never read"
     );
     assert!(
@@ -109,7 +117,7 @@ fn no_cloud_run_service_configuration_names_the_gitops_management_plane() {
 fn the_management_plane_scan_sees_a_value_and_ignores_a_comment() {
     assert_eq!(
         management_plane_names("env:\n  - name: ARGOCD_SERVER\n"),
-        vec!["argocd"]
+        vec!["argo"]
     );
     assert!(
         management_plane_names(

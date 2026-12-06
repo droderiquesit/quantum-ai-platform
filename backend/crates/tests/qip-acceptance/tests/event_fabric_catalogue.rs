@@ -632,29 +632,36 @@ const BYTES_PER_MIB: u128 = 1_048_576;
 /// read from the first line that names the variable and carries a number: the
 /// module's `default = N`, or the root object's `optional(number, N)`.
 fn journal_throughput_default(text: &str, optional_form: bool) -> u128 {
+    const NAME: &str = "journal_provisioned_throughput_mibps";
     let mut in_block = false;
-    for line in text.lines() {
-        if line.contains("journal_provisioned_throughput_mibps") {
-            if optional_form {
-                let digits = line
+    for line in text.lines().map(str::trim_start) {
+        if line.starts_with('#') {
+            continue;
+        }
+        if optional_form {
+            // `journal_provisioned_throughput_mibps = optional(number, N)`
+            let mut head = line.split_whitespace();
+            if head.next() == Some(NAME)
+                && let Some(value) = line
                     .split("optional(number,")
                     .nth(1)
                     .and_then(|rest| rest.split(')').next())
-                    .map(str::trim);
-                if let Some(value) = digits.and_then(|d| d.parse().ok()) {
-                    return value;
-                }
-            } else if line.trim_start().starts_with("variable") {
-                in_block = true;
+                    .and_then(|digits| digits.trim().parse().ok())
+            {
+                return value;
             }
+        } else if line.starts_with(&format!("variable \"{NAME}\"")) {
+            in_block = true;
+        } else if line.starts_with("variable ") {
+            in_block = false;
         } else if in_block
-            && line.trim_start().starts_with("default")
+            && line.split_whitespace().next() == Some("default")
             && let Some(value) = line.split('=').nth(1).and_then(|v| v.trim().parse().ok())
         {
             return value;
         }
     }
-    panic!("no numeric default for journal_provisioned_throughput_mibps found");
+    panic!("no numeric default for {NAME} found");
 }
 
 /// R12-FABRIC-8097, owner ruling 2026-10-31 ("sized for sustained append/read
