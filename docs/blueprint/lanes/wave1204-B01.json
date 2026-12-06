@@ -1,0 +1,214 @@
+{
+ "lane": "B01",
+ "branch": "wave1204-B01",
+ "base": "7e064b5",
+ "rows": [
+  {
+   "id": "R12-RISK-1043",
+   "claim": "STILL-PARTIAL",
+   "reason": "Built and tested, but the callers reader refuted: the seal blocks struct-literal construction only. TransferGate::assess is still pub (the crate's integration tests call it), GateCommand and Approved still derive Deserialize so a value decoded from JSON can be built anywhere, and FabricJournal::decide is pub so a holder of the journal can skip decide_fabric's ledger-lag overwrite and ruling re-derivation. The source scan (kept) is still the only guard for those three. Tests lens upheld. Not re-read after the fix pass; no fix inside budget for the three items.",
+   "code": [
+    "backend/crates/services/qip-capital-fabric/src/gate_command.rs: GateCommand (private fields, accessors, raise_ledger_lag, crate-private assess)",
+    "qip-capital-fabric/src/journal.rs: re-export, execute_gate",
+    "qip-kernel/src/platform.rs: decide_fabric uses accessors"
+   ],
+   "caller": "qip-api main.rs -> FabricFeed::from_env -> Declaration::parse (decode) -> apply_pending -> Platform::decide_fabric -> FabricJournal::decide -> execute_gate -> GateCommand::assess -> TransferGate::assess",
+   "tests": [
+    "qip-capital-fabric::journal::a_gate_command_decodes_from_exactly_its_ten_inputs_and_from_nothing_less",
+    "qip-capital-fabric::journal::the_only_edit_a_gate_command_allows_raises_the_anomaly_flag_and_never_clears_it",
+    "qip-api::fabric::a_declared_gate_command_stating_a_ruling_the_layer_did_not_derive_stops_the_feed",
+    "qip-api::fabric::a_declared_transfer_is_vetoed_while_the_ledger_lags_and_admitted_when_it_has_caught_up",
+    "qip-acceptance::money_movement_gate (scan kept; pinned shapes moved with the code: GATE_COMMAND file, assess sighting; nothing it refused is now admitted)"
+   ],
+   "mutations": [
+    {
+     "change": "gate.rs LedgerLagging arm disabled",
+     "failed": "qip-api fabric::a_declared_transfer_is_vetoed_while_the_ledger_lags_and_admitted_when_it_has_caught_up (survived before the new test)",
+     "restored": true
+    },
+    {
+     "change": "decide_fabric funding re-derivation disabled",
+     "failed": "qip-api fabric::a_declared_gate_command_stating_a_ruling_the_layer_did_not_derive_stops_the_feed (survived before)",
+     "restored": true
+    },
+    {
+     "change": "decide_fabric ledger-lag overwrite disabled",
+     "failed": "the ledger-lag test (survived before)",
+     "restored": true
+    },
+    {
+     "change": "raise_ledger_lag condition made `if true`",
+     "failed": "the_only_edit_a_gate_command_allows_raises_the_anomaly_flag_and_never_clears_it",
+     "restored": true
+    },
+    {
+     "change": "#[serde(default)] on velocity",
+     "failed": "a_gate_command_decodes_from_exactly_its_ten_inputs_and_from_nothing_less",
+     "restored": true
+    },
+    {
+     "change": "purpose, balance, breaker, anomaly, kill-switch, caps, min-interval checks each disabled",
+     "failed": "qip-api fabric a_declared_transfer_is_vetoed_by_each_of_the_gates_later_checks... / for_generated_declared_transfers... (all fired)",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo +1.94.1 test -p qip-api --test fabric",
+     "result": "test result: ok. 21 passed; 0 failed (before the final gate run)"
+    },
+    {
+     "run": "cargo +1.94.1 test -p qip-acceptance --test money_movement_gate",
+     "result": "test result: ok. 3 passed; 0 failed"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Make TransferGate::assess crate-private (move the crate's integration tests that call it into unit tests), drop or privatise Deserialize on GateCommand/Approved, and make FabricJournal::decide for Gate commands reachable only through Platform::decide_fabric (or move the ledger-lag and ruling checks into the journal). Also no production caller issues a Gate from a cycle stage: the gate is fed only by an operator declaration.",
+   "waits_on": "A design pass larger than this lane's budget; touches the crate's public test surface."
+  },
+  {
+   "id": "R12-RES-7099",
+   "claim": "COMPLETE (conditional on reader re-read)",
+   "reason": "Decision 32 item 2 followed: no decide_fabric custody veto. Custody statement now stops (custody-silence file beside the halt flag, poller thread, gateway returns none), narrows sizing to 0.75 then 0.5 on passes that keep running, is recorded in the pass marker and re-applied by replay; game day written. Callers lens UPHELD, tests lens REFUTED on three unguarded fail-closed arms; the fix pass added unit tests and each of the survivors now fails a named test. The fix was not re-read by a reader. The effect is reachable only on a node nobody has deployed (execution_nodes empty or disabled everywhere); the callers reader notes the register's wording 'settled capital only' is met as ADR 0242's narrowing, not literally.",
+   "code": [
+    "qip-edge-node/src/gateway.rs: SimulatedGateway::custody_statement, silence_custody",
+    "qip-edge-node/src/pass.rs: decide_act_reconcile",
+    "qip-edge-node/src/control.rs: CustodySilenceFlag, CustodyPoller",
+    "qip-edge-node/src/scheduler.rs: turn, marker",
+    "qip-edge-node/src/replay.rs: readings_of, replay",
+    "qip-edge-node/src/main.rs: custody poller start",
+    "qip-contracts/src/replay.rs: AppliedReadings.custody_statement",
+    "docs/ops/custody-silence-game-day.md"
+   ],
+   "caller": "qip-edge-node main.rs (halt flag from QIP_HALT_FLAG_PATH in the execution-node template) -> CustodySilenceFlag::beside -> CustodyPoller::spawn -> DecisionLoop::with_custody_poller -> turn -> SimulatedGateway::silence_custody -> run_pass -> custody_statement -> Cell::observe_custody_statement -> narrowing",
+   "tests": [
+    "qip-edge-node::custody_watch::a_node_that_keeps_running_passes_narrows_sizing_when_the_venue_stops_stating_custody",
+    "qip-edge-node::replay::a_session_recorded_with_custody_silenced_replays_with_custody_silenced",
+    "qip-edge-node lib control::custody_silence_tests (3), replay::custody_reading_tests"
+   ],
+   "mutations": [
+    {
+     "change": "replay does not apply the recorded reading",
+     "failed": "replay::a_session_recorded_with_custody_silenced_replays_with_custody_silenced",
+     "restored": true
+    },
+    {
+     "change": "gateway ignores silence",
+     "failed": "custody_watch narrowing test",
+     "restored": true
+    },
+    {
+     "change": "marker does not record",
+     "failed": "replay test premise",
+     "restored": true
+    },
+    {
+     "change": "scheduler does not silence",
+     "failed": "replay test",
+     "restored": true
+    },
+    {
+     "change": "CustodySilenceFlag::read Err(_) => false",
+     "failed": "control::custody_silence_tests::the_flag_reads_silenced_unless_its_directory_is_there_and_the_file_is_not",
+     "restored": true
+    },
+    {
+     "change": "CustodyPoller::silenced map_or(true) -> map_or(false)",
+     "failed": "control::custody_silence_tests::the_poller_fails_closed_on_a_reading_that_is_missing_stale_or_poisoned",
+     "restored": true
+    },
+    {
+     "change": "readings_of silent => Some(false)",
+     "failed": "replay::custody_reading_tests::a_recorded_custody_state_is_inverted_and_an_unknown_one_is_refused",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo +1.94.1 test -p qip-edge-node --lib",
+     "result": "test result: ok. 45 passed; 0 failed"
+    },
+    {
+     "run": "cargo +1.94.1 test -p qip-edge-node --test custody_watch --test replay",
+     "result": "custody_watch 3 passed; replay 9 passed (earlier runs); the 2796-test touched-crate run above is the final one"
+    }
+   ],
+   "decisions_proposed": [
+    "The custody-silence flag is the file `custody-silence` beside the halt flag, so no new variable or template line exists; derives from the halt flag's own design (region wire). An unreadable or stale flag reads silenced, which only narrows (restrictive)."
+   ],
+   "deploy_step": "A node deployment (execution_nodes_enabled) is the only place this runs; no tfvars were touched.",
+   "post_deploy_check": "docs/ops/custody-silence-game-day.md",
+   "remaining": "Paper layers intact: no ceiling, venue or autonomy code changed (Terraform variables untouched; AutonomyLevel::deployable and qip-edge Cell constructors untouched). Not proven on a deployed node.",
+   "waits_on": "A deployed execution node for the game day."
+  },
+  {
+   "id": "R12-GCP-8060",
+   "claim": "STILL-PARTIAL (restated as DEPLOY-READY on the platform root, tests reader REFUTED)",
+   "reason": "Scoped to infrastructure/terraform per decision 32 item 1; the fleet root stays on 199.36.153.8/30. Callers lens UPHELD. Tests lens REFUTED because terraform is not installed in this environment, so the tftests guarding three of its mutations never ran; only the Rust text test ran. Fix pass: the script now also checks each zone is bound to a network. The claim stands as DEPLOY-READY only once terraform test is run elsewhere and the dev apply happens.",
+   "code": [
+    "docs/ops/gcp-8060-post-deploy-check.sh"
+   ],
+   "caller": "owner's infra.yml up for dev, then the script reads the deployed project",
+   "tests": [
+    "qip-acceptance::terraform_plan (14 passed in the reader's run)",
+    "module tftests: not run, terraform not installed"
+   ],
+   "mutations": [],
+   "commands": [
+    {
+     "run": "bash -n docs/ops/gcp-8060-post-deploy-check.sh",
+     "result": "syntax ok; the reader shimmed gcloud over eight scenarios (correct exit 0; a False subnet, missing .7, public zone, wrong CNAME, private-VIP answer each exit 1); not run against a deployment"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "infra.yml up for dev (owner dispatch)",
+   "post_deploy_check": "PROJECT=algorik-qip-dev docs/ops/gcp-8060-post-deploy-check.sh must print the success line and exit 0",
+   "remaining": "Run `terraform test` for modules network, trust-zones, execution-node, image-bake where terraform is available; dev apply; run the script.",
+   "waits_on": "terraform binary for the tftests; owner's dev apply"
+  },
+  {
+   "id": "R12-DATA-8013",
+   "claim": "STILL-PARTIAL",
+   "reason": "Not built. Decision 32 item 3 asks for version-2 manifests on every synthetic record SENSE ingests, the wiring in qip-fastbrain and qip-api feed.rs and a persisted manifest. The wiring needs a Usage for each feed, and a guessed licence would be a right nobody granted (A14's finding); the budget went to rows 1-3.",
+   "code": [],
+   "caller": "",
+   "tests": [],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "(1) with_document_manifests on the qip-fastbrain and qip-api connector feeds with a licensing-decided Usage; (2) a production consumer that seals the version-2 manifest and a persisted record carrying the nine fields; (3) manifests for fundamentals, macro, alternative data, ticks and bars.",
+   "waits_on": "a build lane with budget, and a source of Usage per feed from the licensing decision"
+  }
+ ],
+ "gates": [
+  {
+   "run": "cd backend && cargo +1.94.1 fmt --all --check",
+   "result": "exit 0, no output"
+  },
+  {
+   "run": "cargo +1.94.1 clippy -p qip-capital-fabric -p qip-kernel -p qip-api -p qip-edge-node -p qip-contracts -p qip-acceptance --all-targets -- -D warnings",
+   "result": "Finished `dev` profile [unoptimized] target(s) in 59.02s (no warnings)"
+  },
+  {
+   "run": "cargo +1.94.1 test -p qip-capital-fabric -p qip-kernel -p qip-api -p qip-edge-node -p qip-contracts --no-fail-fast",
+   "result": "summed over every `test result:` line: passed 2796, failed 0"
+  },
+  {
+   "run": "cargo +1.94.1 test -p qip-acceptance --no-fail-fast",
+   "result": "summed: passed 1799, failed 1: architecture::no_shipped_source_can_obtain_a_liquidity_profile_nobody_stated, caused by the untracked graphify-out directory under backend/crates (a gitignored output of the graph tool, not a repository change). With it moved away: `cargo test -p qip-acceptance --test architecture` -> test result: ok. 59 passed; 0 failed. The other acceptance binaries had no failure in the full run."
+  },
+  {
+   "run": "./scripts/check-secrets.sh",
+   "result": "secret scan: nothing found"
+  },
+  {
+   "run": "./scripts/check-dependencies.sh",
+   "result": "dependency policy: 42 third-party package(s), all permitted"
+  }
+ ],
+ "notes": "Reader worktrees under .claude/worktrees shared the cargo target dir, and an acceptance binary built from a reader's path was reused by my runs until cleaned (found by strings on the binary); every gate result above comes from a rebuild after removing the worktrees and cleaning the touched crates."
+}
