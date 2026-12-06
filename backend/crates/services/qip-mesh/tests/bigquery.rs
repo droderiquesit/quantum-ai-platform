@@ -848,3 +848,41 @@ fn a_load_with_no_dataset_location_is_refused_before_it_is_sent() {
     );
     assert_eq!(server.served(), 0, "nothing was sent");
 }
+
+/// R12-DATA-8123. The shipped writer stages a file and loads it (ADR 0240) and
+/// so never reaches `insert`; `refuse_document_columns` is the guard it calls.
+/// Every listed name is refused whatever its case, a derived fact about a
+/// document (`body_hash`) is admitted, and a non-object row is not this
+/// guard's business.
+#[test]
+fn a_row_carrying_a_document_column_is_refused_on_any_case_and_a_hash_of_one_is_not() {
+    use qip_mesh::bigquery::refuse_document_columns;
+    for name in [
+        "body",
+        "TEXT",
+        "Html",
+        "content",
+        "document",
+        "article",
+        "raw",
+        "raw_payload",
+        "full_text",
+        "document_text",
+        "article_text",
+        "Transcript",
+    ] {
+        let row = serde_json::json!({ "hypothesis_id": "h", name: "x" });
+        let refusal = refuse_document_columns(3, &row)
+            .expect_err("a document column must be refused")
+            .to_string();
+        assert!(refusal.contains("row 3"), "{name}: {refusal}");
+    }
+    assert!(
+        refuse_document_columns(
+            0,
+            &serde_json::json!({ "hypothesis_id": "h", "body_hash": "ab" })
+        )
+        .is_ok(),
+        "a hash of a document is a derived fact and must pass"
+    );
+}

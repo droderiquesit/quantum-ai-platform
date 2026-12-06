@@ -39,7 +39,7 @@
 use qip_core::Timestamp;
 use qip_core::error::{Error, Result};
 use qip_learning_engine::evaluation::Evaluation;
-use qip_mesh::bigquery::{BigQueryConfig, BigQueryWarehouse, LoadState};
+use qip_mesh::bigquery::{BigQueryConfig, BigQueryWarehouse, LoadState, refuse_document_columns};
 use qip_storage::gcp::{
     CloudStorageBlobStore, CloudStorageConfig, DATASET_VARIABLE, PROJECT_VARIABLE,
 };
@@ -277,8 +277,12 @@ impl OutcomeSink {
                 .unwrap_or(0);
             let job = job_id(&ids, attempt);
             let mut body = Vec::new();
-            for evaluation in &fresh {
-                serde_json::to_writer(&mut body, &row(evaluation, now))?;
+            for (index, evaluation) in fresh.iter().enumerate() {
+                let staged = row(evaluation, now);
+                // The load path never reaches `insert`'s guard, so the staged
+                // row is held to the same list here, before the upload.
+                refuse_document_columns(index, &staged)?;
+                serde_json::to_writer(&mut body, &staged)?;
                 body.push(b'\n');
             }
             let key = format!("{STAGING_PREFIX}{OUTCOMES_TABLE}/{job}.ndjson");

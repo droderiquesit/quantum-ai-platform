@@ -93,6 +93,28 @@ const DOCUMENT_COLUMNS: [&str; 12] = [
     "transcript",
 ];
 
+/// Refuse a row that carries a `DOCUMENT_COLUMNS` name. Public because the
+/// shipped writer stages a file and runs a load job (ADR 0240), which never
+/// reaches `insert`: it calls this on every row before the file is uploaded,
+/// so the guard holds on the path that runs and not only on the one that does
+/// not.
+pub fn refuse_document_columns(index: usize, row: &serde_json::Value) -> Result<()> {
+    if let Some(column) = row.as_object().and_then(|columns| {
+        columns.keys().find(|name| {
+            DOCUMENT_COLUMNS
+                .iter()
+                .any(|refused| name.eq_ignore_ascii_case(refused))
+        })
+    }) {
+        return Err(Error::invalid(format!(
+            "row {index} carries a `{column}` column: the research warehouse holds facts \
+             derived from a document, never the document. Persist the source's manifest \
+             (locator and content hash) and the facts distilled from it instead"
+        )));
+    }
+    Ok(())
+}
+
 /// Everything a deployment must decide before the warehouse can be used.
 #[derive(Clone, Debug)]
 pub struct BigQueryConfig {
@@ -600,19 +622,7 @@ impl BigQueryWarehouse {
                      value, and an array or a scalar has no columns to match against the schema"
                 )));
             }
-            if let Some(column) = row.json.as_object().and_then(|columns| {
-                columns.keys().find(|name| {
-                    DOCUMENT_COLUMNS
-                        .iter()
-                        .any(|refused| name.eq_ignore_ascii_case(refused))
-                })
-            }) {
-                return Err(Error::invalid(format!(
-                    "row {index} carries a `{column}` column: the research warehouse holds facts \
-                     derived from a document, never the document. Persist the source's manifest \
-                     (locator and content hash) and the facts distilled from it instead"
-                )));
-            }
+            refuse_document_columns(index, &row.json)?;
             if let Some(id) = &row.insert_id
                 && id.trim().is_empty()
             {
