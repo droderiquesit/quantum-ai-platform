@@ -192,6 +192,7 @@ fn pass_marker_sample() -> PassMarker {
             journal_pressure: Some(PressureRecord::new("nominal", "spool at 12%")),
             halt_flag: Some(WireRecord::new("clear", "no halt flag set")),
             region_wire: Some(WireRecord::new("healthy", "all regions lit")),
+            custody_statement: None,
         },
         config_digest: "config-digest-1".to_string(),
         plan_digest: "plan-digest-1".to_string(),

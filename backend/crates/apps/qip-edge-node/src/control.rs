@@ -857,3 +857,109 @@ mod tests {
         assert_eq!(barrier.state(), Barrier::CaughtUp);
     }
 }
+
+// --- custody silence (R12-RES-7099) ----------------------------------------
+
+/// The file name, beside the halt flag.
+pub const CUSTODY_SILENCE_FILE: &str = "custody-silence";
+
+/// A file whose presence says the venue's custody statement is withheld.
+///
+/// ADR 0242 reads custody's freshness from the newest statement the venue
+/// made. Until a node could stop stating, a running node stated every pass
+/// and the narrowing (0.75 at two periods, 0.5 at four) could never fire. The
+/// flag is the operator's way to say the custody source went quiet, and the
+/// game day's lever.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CustodySilenceFlag {
+    path: PathBuf,
+}
+
+impl CustodySilenceFlag {
+    /// Name the flag. Refuses an empty or relative path for the reason the
+    /// halt flag does: a relative path names a different file per supervisor.
+    pub fn at(path: impl Into<PathBuf>) -> Result<Self> {
+        let path: PathBuf = path.into();
+        if path.as_os_str().is_empty() || !path.is_absolute() {
+            return Err(Error::invalid(
+                "configuration: the custody-silence flag must name an absolute path",
+            ));
+        }
+        Ok(Self { path })
+    }
+
+    /// The flag beside the halt flag: the file `custody-silence` in the same
+    /// directory, so one mount and one operator's hand carry both and no
+    /// second variable can be set inconsistently with the first.
+    pub fn beside(halt_flag: &Path) -> Option<Self> {
+        halt_flag.parent().map(|dir| Self {
+            path: dir.join(CUSTODY_SILENCE_FILE),
+        })
+    }
+
+    /// Whether custody is silenced. Present means silenced. A missing mount or
+    /// an unreadable file also reads silenced: a flag whose state is unknown
+    /// narrows sizing, which only restricts.
+    pub fn read(&self) -> bool {
+        match std::fs::metadata(&self.path) {
+            Ok(_) => true,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                matches!(self.path.parent(), Some(parent) if !parent.as_os_str().is_empty() && !parent.is_dir())
+            }
+            Err(_) => true,
+        }
+    }
+}
+
+/// The thread that reads the custody-silence flag, so the decision thread
+/// never opens the file (the halt wire's rule, red-team M5).
+#[derive(Debug)]
+pub struct CustodyPoller {
+    slot: Slot<bool>,
+    bound: StdDuration,
+    stop: Arc<AtomicBool>,
+}
+
+impl CustodyPoller {
+    /// Start reading `flag` every `interval`, trusting a reading for `bound`.
+    pub fn spawn(
+        flag: CustodySilenceFlag,
+        interval: StdDuration,
+        bound: StdDuration,
+        clock: Arc<dyn Clock>,
+    ) -> Result<Self> {
+        if interval.is_zero() || bound <= interval {
+            return Err(Error::invalid(
+                "the custody poller needs a non-zero interval and a bound longer than it",
+            ));
+        }
+        let stop = Arc::new(AtomicBool::new(false));
+        let slot: Slot<bool> = Arc::new(Mutex::new(None));
+        spawn_reader(
+            "qip-custody-poller",
+            move || flag.read(),
+            Arc::clone(&slot),
+            clock,
+            interval,
+            Arc::clone(&stop),
+        )?;
+        Ok(Self { slot, bound, stop })
+    }
+
+    /// Whether custody is silenced, as last read. A reading older than the
+    /// bound, never published, or from a panicked reader reads silenced.
+    pub fn silenced(&self) -> bool {
+        fresh(&self.slot, self.bound, "custody silence flag").map_or(true, |p| p.value)
+    }
+
+    /// Whether the reader has published at least once.
+    pub fn has_read(&self) -> bool {
+        self.slot.lock().is_ok_and(|guard| guard.is_some())
+    }
+}
+
+impl Drop for CustodyPoller {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Release);
+    }
+}

@@ -113,3 +113,68 @@ fn a_node_not_armed_for_custody_records_no_custody_row() -> Result<()> {
     );
     Ok(())
 }
+
+fn pass_at(
+    node: &mut NodeAssembly,
+    gateway: &mut SimulatedGateway,
+    feed: &mut SimulatedFeed,
+    stats: &mut PassStats,
+    secs: i64,
+) -> Result<()> {
+    run_pass(&mut node.cell, gateway, feed, None, stats, t(secs))?;
+    Ok(())
+}
+
+/// R12-RES-7099. The node used to state custody unconditionally on every
+/// pass, so the narrowing read fresh on any pass that sized and could never
+/// fire; the test above ages custody only by running no pass, which a running
+/// node never does. Here passes keep running every second while the venue is
+/// silenced, and sizing narrows by 0.75 then 0.5 as ADR 0242 states.
+#[test]
+fn a_node_that_keeps_running_passes_narrows_sizing_when_the_venue_stops_stating_custody()
+-> Result<()> {
+    use qip_core::{Decimal, dec};
+    let config =
+        arm_custody_watch(CellConfig::new("london-1", "europe-west2").with_venue(venue()))?;
+    let (mut node, mut gateway, mut feed) = node(config)?;
+    let mut stats = PassStats::default();
+    let row = |node: &NodeAssembly, secs: i64| -> Decimal {
+        node.cell
+            .narrowing(t(secs))
+            .dependency_row_multiplier(Capability::Custody)
+    };
+
+    pass_at(&mut node, &mut gateway, &mut feed, &mut stats, 10)?;
+    assert_eq!(custody(&node, 10), Some(Freshness::Fresh), "premise");
+    assert_eq!(
+        row(&node, 10),
+        dec!("1"),
+        "premise: a stating venue does not narrow"
+    );
+
+    gateway.silence_custody(true);
+    for secs in 11..=15 {
+        pass_at(&mut node, &mut gateway, &mut feed, &mut stats, secs)?;
+    }
+    assert_eq!(custody(&node, 13), Some(Freshness::Stale));
+    assert_eq!(
+        row(&node, 13),
+        dec!("0.75"),
+        "stale custody did not narrow to 0.75"
+    );
+    assert_eq!(custody(&node, 15), Some(Freshness::Unavailable));
+    assert_eq!(
+        row(&node, 15),
+        dec!("0.5"),
+        "unavailable custody did not narrow to 0.5"
+    );
+
+    gateway.silence_custody(false);
+    pass_at(&mut node, &mut gateway, &mut feed, &mut stats, 16)?;
+    assert_eq!(
+        row(&node, 16),
+        dec!("1"),
+        "a venue that states again restores sizing"
+    );
+    Ok(())
+}

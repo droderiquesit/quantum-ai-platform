@@ -775,6 +775,9 @@ pub fn replay(
                 sender.send(Delivery::policy(position.clone(), payload))?;
             }
         }
+        if let Some(silent) = readings.custody_silent {
+            rebuilt.gateway.silence_custody(silent);
+        }
         let boundary = handoff.boundary(&mut rebuilt.cell, rebuilt.strategies.as_mut(), now);
         if boundary.producers_gone {
             return Err(Error::invalid(
@@ -885,10 +888,30 @@ struct Readings {
     pressure: Option<JournalPressure>,
     halt: Option<PolledHalt>,
     region: Option<RegionOutlook>,
+    /// Whether the venue withheld custody on the pass (R12-RES-7099).
+    custody_silent: Option<bool>,
 }
 
 fn readings_of(marker: &PassMarker) -> Result<Readings> {
+    let custody_silent = match marker
+        .readings
+        .custody_statement
+        .as_ref()
+        .map(|r| r.state.as_str())
+    {
+        None => None,
+        Some("silent") => Some(true),
+        Some("stated") => Some(false),
+        Some(other) => {
+            return Err(Error::invalid(format!(
+                "pass {} recorded a custody statement state `{other}` this replay cannot \
+                 invert; it knows `stated` and `silent`",
+                marker.pass
+            )));
+        }
+    };
     Ok(Readings {
+        custody_silent,
         pressure: marker
             .readings
             .journal_pressure

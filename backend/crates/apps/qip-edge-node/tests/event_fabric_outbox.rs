@@ -776,6 +776,7 @@ fn a_pass_marker_and_its_readings_survive_the_spool_byte_for_byte() {
         journal_pressure: Some(PressureRecord::new("narrow", "half")),
         halt_flag: Some(WireRecord::new("engaged", "operator drill")),
         region_wire: Some(WireRecord::new("dark", "eu-west")),
+        custody_statement: None,
     };
     assert_ne!(
         original.readings,

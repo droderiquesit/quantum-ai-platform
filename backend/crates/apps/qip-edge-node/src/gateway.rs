@@ -249,6 +249,11 @@ pub struct SimulatedGateway {
     held: BTreeMap<Timestamp, Vec<HeldOrder>>,
     /// See [`DEFAULT_RELEASE_TOLERANCE`].
     release_tolerance: Duration,
+    /// Whether the venue is withholding its custody statement (R12-RES-7099).
+    /// Set by the node from its custody-silence flag before each pass and
+    /// recorded in the pass marker, so a replay withholds it on the same
+    /// passes. False on a venue nobody has silenced: it states every pass.
+    custody_silenced: bool,
     /// What every listing, placement and seed is admitted against, at the
     /// moment it is made. `None` until [`Self::permit_listings`] supplied
     /// it, and while it is `None` every one of them is refused. Boxed so the
@@ -410,6 +415,7 @@ impl SimulatedGateway {
             now: at,
             held: BTreeMap::new(),
             release_tolerance: DEFAULT_RELEASE_TOLERANCE,
+            custody_silenced: false,
             listing: None,
             notices: Box::default(),
         })
@@ -1923,4 +1929,26 @@ pub fn assumptions_of(settings: &ExchangeSettings) -> ReplayAssumptions {
 /// section 16). A value, not a schema: the pass marker is untouched.
 pub fn widen_config_digest(cell_digest: &str, settings: &ExchangeSettings) -> String {
     qip_core::sha256_hex(format!("{cell_digest}|gateway:{settings:?}").as_bytes())
+}
+
+impl SimulatedGateway {
+    /// Withhold, or resume, this venue's custody statement.
+    pub fn silence_custody(&mut self, silent: bool) {
+        self.custody_silenced = silent;
+    }
+
+    /// The venue's custody statement as of `now`, or nothing while it is
+    /// silenced. Nothing, and not a statement dated earlier: the cell reads
+    /// custody's freshness from the newest statement it was handed, and a
+    /// venue that stops answering has to be able to leave that statement to
+    /// age (ADR 0242, R12-RES-7099).
+    pub fn custody_statement(&self, now: Timestamp) -> Option<qip_edge::custody::CustodyStatement> {
+        if self.custody_silenced {
+            return None;
+        }
+        Some(qip_edge::custody::CustodyStatement {
+            venue: self.venue.clone(),
+            as_of: now,
+        })
+    }
 }
