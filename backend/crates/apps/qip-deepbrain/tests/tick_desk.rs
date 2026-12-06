@@ -330,6 +330,19 @@ fn a_round_replays_the_lake_trains_on_its_labels_and_ships_the_map_only_where_th
         model.baseline_brier
     );
     assert!(round.benchmark.as_ref().is_some_and(|b| !b.rows.is_empty()));
+    // R12-TICK-2069: the volatility model is benchmarked per cell too, on the
+    // same holdout, and the round carries it.
+    assert!(
+        round.volatility_model.is_some(),
+        "premise: a volatility model was trained"
+    );
+    assert!(
+        round
+            .volatility_benchmark
+            .as_ref()
+            .is_some_and(|b| !b.rows.is_empty()),
+        "the round dropped the volatility benchmark"
+    );
 
     let card = round.model_card.as_ref().expect("a card was issued");
     assert_eq!(

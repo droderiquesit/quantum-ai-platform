@@ -245,6 +245,64 @@
    "post_deploy_check": "terraform plan shows the four artefact keys at protection_level HSM, each bound to one signer, and no CMEK key replaced.",
    "remaining": "Apply the patch; owner plan and apply; commit the rendered artefact trust bundle; regrade against the KMS signing component.",
    "waits_on": "owner applying the protected patch and the artefact-signing apply (decisions 17, 39)"
+  },
+  {
+   "id": "R12-TICK-2069",
+   "claim": "STILL-PARTIAL",
+   "reason": "The volatility model is now benchmarked one row per venue x asset x regime x horizon beside the training-mean baseline, and TickRound carries it. The tick desk that calls it is off in every committed configuration (QIP_DEEPBRAIN_TICK_EVERY is set nowhere in infrastructure/ or .github/), so no deployed binary produces the report.",
+   "code": [
+    "backend/crates/services/qip-training/src/microstructure.rs: benchmark_volatility_model, VolatilityBenchmarkReport, VolatilityModel::predict, VolatilityModel::baseline_mean",
+    "backend/crates/apps/qip-deepbrain/src/tick_desk.rs: TickRound::volatility_benchmark"
+   ],
+   "caller": "qip-deepbrain main.rs reads QIP_DEEPBRAIN_TICK_EVERY -> TickDesk round -> train_volatility_model then benchmark_volatility_model on the 0.3 holdout (reached only when the owner sets the variable and an entitlement grant).",
+   "tests": [
+    "qip-training::microstructure::the_volatility_benchmark_scores_each_cell_beside_the_training_mean_and_names_a_loser",
+    "qip-training::microstructure::a_volatility_benchmark_refuses_an_example_without_the_trailing_feature",
+    "qip-training::microstructure::the_volatility_benchmark_has_one_row_per_venue_asset_regime_and_horizon",
+    "qip-deepbrain::tick_desk (round asserts volatility_benchmark non-empty)"
+   ],
+   "mutations": [
+    {
+     "change": "regime blanked in the cell key",
+     "failed": "the_volatility_benchmark_has_one_row_per_venue_asset_regime_and_horizon: left regime \"\" vs right regime \"calm\"",
+     "restored": true
+    },
+    {
+     "change": "baseline scored with intercept instead of baseline_mean",
+     "failed": "the_volatility_benchmark_scores_each_cell...: left: 10.0 right: 2.0",
+     "restored": true
+    },
+    {
+     "change": "losing_cells uses > so a tie wins",
+     "failed": "left: [] right: [\"XNYS\"]",
+     "restored": true
+    },
+    {
+     "change": "missing feature scored as 0.0 instead of refused",
+     "failed": "a_volatility_benchmark_refuses_an_example_without_the_trailing_feature panicked",
+     "restored": true
+    },
+    {
+     "change": "tick desk drops the benchmark (Ok(_report) => {})",
+     "failed": "the round dropped the volatility benchmark",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo clippy -p qip-training -p qip-deepbrain --all-targets -- -D warnings",
+     "result": "Finished `dev` profile [unoptimized] target(s) in 57.94s (no warnings)"
+    },
+    {
+     "run": "cargo test -p qip-training -p qip-deepbrain --no-fail-fast",
+     "result": "661 passed, 0 failed (summed over every `test result:` line)"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Nothing in code. The desk must run in a deployment for the report to exist.",
+   "waits_on": "owner enabling the tick desk (QIP_DEEPBRAIN_TICK_EVERY and a licensed entitlement grant)"
   }
  ]
 }

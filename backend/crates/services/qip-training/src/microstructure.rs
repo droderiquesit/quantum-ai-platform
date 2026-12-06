@@ -584,9 +584,25 @@ pub struct VolatilityModel {
     pub slope: f64,
     pub holdout_mse: f64,
     pub baseline_mse: f64,
+    /// The training-slice mean of the label: the constant the baseline
+    /// predicts. Kept so a per-cell benchmark scores the same baseline the
+    /// holdout figure did, rather than refitting one on the slice it grades.
+    pub baseline_mean: f64,
 }
 
 impl VolatilityModel {
+    /// The model's prediction of realised volatility for one example's
+    /// features (the trailing-volatility feature, index 2).
+    pub fn predict(&self, features: &[f64]) -> Result<f64> {
+        let trailing = features.get(2).copied().ok_or_else(|| {
+            Error::invalid(
+                "a volatility prediction needs the trailing-volatility feature at index 2; \
+                 the example carries fewer features",
+            )
+        })?;
+        Ok(self.intercept + self.slope * trailing)
+    }
+
     pub fn beats_baseline(&self) -> bool {
         self.holdout_mse < self.baseline_mse
     }
@@ -627,6 +643,7 @@ pub fn train_volatility_model(
         slope,
         holdout_mse,
         baseline_mse,
+        baseline_mean: my,
     })
 }
 
@@ -695,4 +712,74 @@ pub fn benchmark_fill_model(model: &FillModel, examples: &[MicroExample]) -> Ben
         })
         .collect();
     BenchmarkReport { rows }
+}
+
+/// A volatility model's score in one cell: mean squared error beside the
+/// training-mean baseline's.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct VolatilityBenchmarkRow {
+    pub examples: usize,
+    pub mse: f64,
+    pub baseline_mse: f64,
+}
+
+/// [`BenchmarkReport`] for the volatility model (R12-TICK-2069): one row per
+/// venue × asset × regime × horizon, never an average across them. A fit that
+/// beats its baseline overall can still lose on the venue whose regime it
+/// never saw, and the single holdout figure on [`VolatilityModel`] cannot say
+/// which.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct VolatilityBenchmarkReport {
+    pub rows: BTreeMap<BenchmarkKey, VolatilityBenchmarkRow>,
+}
+
+impl VolatilityBenchmarkReport {
+    /// Cells where the model did not beat the baseline.
+    pub fn losing_cells(&self) -> Vec<&BenchmarkKey> {
+        self.rows
+            .iter()
+            .filter(|(_, row)| row.mse >= row.baseline_mse)
+            .map(|(key, _)| key)
+            .collect()
+    }
+}
+
+/// Benchmark the volatility `model` on `examples` (normally its holdout),
+/// sliced. Refuses an example too short to carry the feature the model reads,
+/// rather than scoring it as zero.
+pub fn benchmark_volatility_model(
+    model: &VolatilityModel,
+    examples: &[MicroExample],
+) -> Result<VolatilityBenchmarkReport> {
+    let mut cells: BTreeMap<BenchmarkKey, Vec<&MicroExample>> = BTreeMap::new();
+    for example in examples {
+        cells
+            .entry(BenchmarkKey {
+                venue: example.venue.clone(),
+                asset: example.instrument.clone(),
+                regime: example.regime.clone(),
+                horizon_nanos: example.horizon.as_nanos(),
+            })
+            .or_default()
+            .push(example);
+    }
+    let mut rows = BTreeMap::new();
+    for (key, cell) in cells {
+        let mut squared = 0.0;
+        let mut baseline = 0.0;
+        for example in &cell {
+            squared += (model.predict(&example.features)? - example.realized_volatility).powi(2);
+            baseline += (model.baseline_mean - example.realized_volatility).powi(2);
+        }
+        let n = cell.len();
+        rows.insert(
+            key,
+            VolatilityBenchmarkRow {
+                examples: n,
+                mse: squared / n as f64,
+                baseline_mse: baseline / n as f64,
+            },
+        );
+    }
+    Ok(VolatilityBenchmarkReport { rows })
 }
