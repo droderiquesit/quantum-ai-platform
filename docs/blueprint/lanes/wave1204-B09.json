@@ -290,5 +290,12 @@
   }
  ],
  "paper_boundary": "Untouched: no edge production line changed. Only test files and one test double (a venue that rejects new orders in a simulated gateway) were edited; Terraform variables.tf, AutonomyLevel::deployable and qip-edge Cell's constructor are unchanged.",
- "gates": "pending"
+ "gates": {
+  "cargo fmt --all --check": "exit 0 (FMT_OK)",
+  "cargo clippy -p qip-acceptance|qip-edge|qip-edge-node|qip-api --all-targets -- -D warnings": "each ended `Finished dev profile`, no warnings",
+  "cargo test -p qip-edge, qip-edge-node, qip-api --no-fail-fast and cargo test -p qip-acceptance --no-fail-fast": "266 `test result: ok` lines, 0 lines containing FAILED or a non-zero failed count, run after the last code change (fd73b6e)",
+  "./scripts/check-secrets.sh": "secret scan: nothing found",
+  "./scripts/check-dependencies.sh": "dependency policy: 42 third-party package(s), all permitted"
+ },
+ "final_claims": "No row is claimed COMPLETE or DEPLOY-READY: R12-GCP-9120 and R12-TICK-2050 were withdrawn after readers refuted them. Ranges not attempted: R12-ARCH-9014, R12-RISK-5044, R12-DATA-8123, R12-FABRIC-10016, R12-FABRIC-7042, R12-CICD-8032, R12-GCP-7005."
 }
