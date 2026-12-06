@@ -457,6 +457,86 @@
    "post_deploy_check": "",
    "remaining": "None in code.",
    "waits_on": "owner enabling the tick desk (QIP_DEEPBRAIN_TICK_EVERY and an entitlement grant) and licensed tick data"
+  },
+  {
+   "id": "R12-MODEL-3090",
+   "claim": "STILL-PARTIAL",
+   "reason": "Not attempted. The row needs a run_cycle fixture that raises two detector anomaly classes repeatedly and promotes both detectors through ~24 resolved questions, then asserts a journaled consensus weight moves with the step counts. I read observe_reasoning (one `detector:<class>` entrant per hypothesis, cost and latency_steps = evidence.len()) and the existing promotion test, but did not build or run the fixture.",
+   "code": [],
+   "caller": "",
+   "tests": [],
+   "mutations": [],
+   "commands": [
+    {
+     "run": "(none)",
+     "result": "not run: row not attempted for lack of budget"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Not attempted. The row needs a run_cycle fixture that raises two detector anomaly classes repeatedly and promotes both detectors through ~24 resolved questions, then asserts a journaled consensus weight moves with the step counts. I read observe_reasoning (one `detector:<class>` entrant per hypothesis, cost and latency_steps = evidence.len()) and the existing promotion test, but did not build or run the fixture.",
+   "waits_on": "a builder with budget for the two-class fixture, or a finding that no committed configuration promotes two detectors"
+  },
+  {
+   "id": "R12-RISK-4095",
+   "claim": "STILL-PARTIAL",
+   "reason": "Not attempted: needs a recorded mutation of limit_fixtures.rs a_book_inside/beyond_the_volatility_limit (the volatility clause) and a register rewrite, which this lane may not edit.",
+   "code": [],
+   "caller": "",
+   "tests": [],
+   "mutations": [],
+   "commands": [
+    {
+     "run": "(none)",
+     "result": "not run: row not attempted for lack of budget"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Not attempted: needs a recorded mutation of limit_fixtures.rs a_book_inside/beyond_the_volatility_limit (the volatility clause) and a register rewrite, which this lane may not edit.",
+   "waits_on": "a builder with budget"
+  },
+  {
+   "id": "R12-QUANT-4060",
+   "claim": "STILL-PARTIAL",
+   "reason": "Not attempted: needs the count of candidate states qip-simulation-engine selects among per cycle on committed configuration and the ADR 0150 A2 benefit note.",
+   "code": [],
+   "caller": "",
+   "tests": [],
+   "mutations": [],
+   "commands": [
+    {
+     "run": "(none)",
+     "result": "not run: row not attempted for lack of budget"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Not attempted: needs the count of candidate states qip-simulation-engine selects among per cycle on committed configuration and the ADR 0150 A2 benefit note.",
+   "waits_on": "a builder with budget"
+  },
+  {
+   "id": "R12-QUANT-4050",
+   "claim": "STILL-PARTIAL",
+   "reason": "Not attempted: classification says built in fd99a1d and b76b5b5; remaining is evidence, and the evidence file notes committed configuration never compiles a discrete task, so the declined QUBO records are reached only in tests.",
+   "code": [],
+   "caller": "",
+   "tests": [],
+   "mutations": [],
+   "commands": [
+    {
+     "run": "(none)",
+     "result": "not run: row not attempted for lack of budget"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Not attempted: classification says built in fd99a1d and b76b5b5; remaining is evidence, and the evidence file notes committed configuration never compiles a discrete task, so the declined QUBO records are reached only in tests.",
+   "waits_on": "a builder with budget; a decision-23 finding on the empty-input arm"
   }
  ]
 }
