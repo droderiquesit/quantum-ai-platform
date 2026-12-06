@@ -857,3 +857,217 @@ mod tests {
         assert_eq!(barrier.state(), Barrier::CaughtUp);
     }
 }
+
+// --- custody silence (R12-RES-7099) ----------------------------------------
+
+/// The file name, beside the halt flag.
+pub const CUSTODY_SILENCE_FILE: &str = "custody-silence";
+
+/// A file whose presence says the venue's custody statement is withheld.
+///
+/// ADR 0242 reads custody's freshness from the newest statement the venue
+/// made. Until a node could stop stating, a running node stated every pass
+/// and the narrowing (0.75 at two periods, 0.5 at four) could never fire. The
+/// flag is the operator's way to say the custody source went quiet, and the
+/// game day's lever.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CustodySilenceFlag {
+    path: PathBuf,
+}
+
+impl CustodySilenceFlag {
+    /// Name the flag. Refuses an empty or relative path for the reason the
+    /// halt flag does: a relative path names a different file per supervisor.
+    pub fn at(path: impl Into<PathBuf>) -> Result<Self> {
+        let path: PathBuf = path.into();
+        if path.as_os_str().is_empty() || !path.is_absolute() {
+            return Err(Error::invalid(
+                "configuration: the custody-silence flag must name an absolute path",
+            ));
+        }
+        Ok(Self { path })
+    }
+
+    /// The flag beside the halt flag: the file `custody-silence` in the same
+    /// directory, so one mount and one operator's hand carry both and no
+    /// second variable can be set inconsistently with the first.
+    pub fn beside(halt_flag: &Path) -> Option<Self> {
+        halt_flag.parent().map(|dir| Self {
+            path: dir.join(CUSTODY_SILENCE_FILE),
+        })
+    }
+
+    /// Whether custody is silenced. Present means silenced. A missing mount or
+    /// an unreadable file also reads silenced: a flag whose state is unknown
+    /// narrows sizing, which only restricts.
+    pub fn read(&self) -> bool {
+        match std::fs::metadata(&self.path) {
+            Ok(_) => true,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                matches!(self.path.parent(), Some(parent) if !parent.as_os_str().is_empty() && !parent.is_dir())
+            }
+            Err(_) => true,
+        }
+    }
+}
+
+/// The thread that reads the custody-silence flag, so the decision thread
+/// never opens the file (the halt wire's rule, red-team M5).
+#[derive(Debug)]
+pub struct CustodyPoller {
+    slot: Slot<bool>,
+    bound: StdDuration,
+    stop: Arc<AtomicBool>,
+}
+
+impl CustodyPoller {
+    /// Start reading `flag` every `interval`, trusting a reading for `bound`.
+    pub fn spawn(
+        flag: CustodySilenceFlag,
+        interval: StdDuration,
+        bound: StdDuration,
+        clock: Arc<dyn Clock>,
+    ) -> Result<Self> {
+        if interval.is_zero() || bound <= interval {
+            return Err(Error::invalid(
+                "the custody poller needs a non-zero interval and a bound longer than it",
+            ));
+        }
+        let stop = Arc::new(AtomicBool::new(false));
+        let slot: Slot<bool> = Arc::new(Mutex::new(None));
+        spawn_reader(
+            "qip-custody-poller",
+            move || flag.read(),
+            Arc::clone(&slot),
+            clock,
+            interval,
+            Arc::clone(&stop),
+        )?;
+        Ok(Self { slot, bound, stop })
+    }
+
+    /// Whether custody is silenced, as last read. A reading older than the
+    /// bound, never published, or from a panicked reader reads silenced.
+    pub fn silenced(&self) -> bool {
+        fresh(&self.slot, self.bound, "custody silence flag").map_or(true, |p| p.value)
+    }
+
+    /// Whether the reader has published at least once.
+    pub fn has_read(&self) -> bool {
+        self.slot.lock().is_ok_and(|guard| guard.is_some())
+    }
+}
+
+impl Drop for CustodyPoller {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Release);
+    }
+}
+
+#[cfg(test)]
+mod custody_silence_tests {
+    use super::*;
+
+    fn dir(label: &str) -> PathBuf {
+        let path = std::env::temp_dir().join(format!("qip-custody-{label}-{}", std::process::id()));
+        std::fs::create_dir_all(&path).expect("a scratch directory");
+        path
+    }
+
+    /// Fail closed: every way the flag's state can be unknown reads silenced,
+    /// and only a present directory with no file reads stated.
+    #[test]
+    fn the_flag_reads_silenced_unless_its_directory_is_there_and_the_file_is_not() {
+        let present = dir("present");
+        let flag = CustodySilenceFlag::beside(&present.join("engaged")).expect("a parent");
+        assert!(
+            !flag.read(),
+            "premise: directory present, file absent, reads stated"
+        );
+        std::fs::write(present.join(CUSTODY_SILENCE_FILE), b"").expect("write");
+        assert!(flag.read(), "a present file reads silenced");
+        std::fs::remove_file(present.join(CUSTODY_SILENCE_FILE)).expect("remove");
+
+        let gone = present.join("not-mounted").join("engaged");
+        let unmounted = CustodySilenceFlag::beside(&gone).expect("a parent");
+        assert!(
+            unmounted.read(),
+            "a missing mount reads silenced, not stated"
+        );
+
+        // A path that is not NotFound but cannot be read (a file where the
+        // directory should be) is unknown too, and reads silenced.
+        std::fs::write(present.join("blocker"), b"").expect("write");
+        let blocked =
+            CustodySilenceFlag::beside(&present.join("blocker").join("engaged")).expect("a parent");
+        assert!(blocked.read(), "an unreadable flag path reads silenced");
+    }
+
+    #[test]
+    fn the_flag_refuses_an_empty_or_relative_path() {
+        assert!(CustodySilenceFlag::at("").is_err());
+        assert!(CustodySilenceFlag::at("relative/custody-silence").is_err());
+        assert!(CustodySilenceFlag::at("/abs/custody-silence").is_ok());
+    }
+
+    /// A reading never published, one older than the bound, and one a panicked
+    /// reader poisoned all read silenced; a fresh one reads what it says.
+    #[test]
+    fn the_poller_fails_closed_on_a_reading_that_is_missing_stale_or_poisoned() {
+        let bound = StdDuration::from_secs(5);
+        let poller = |slot: Slot<bool>| CustodyPoller {
+            slot,
+            bound,
+            stop: Arc::new(AtomicBool::new(false)),
+        };
+        let published = |value: bool, age: StdDuration| Published {
+            value,
+            read_at: Timestamp::from_secs(1),
+            at: Instant::now()
+                .checked_sub(age)
+                .expect("an instant in the past"),
+        };
+        let never: Slot<bool> = Arc::new(Mutex::new(None));
+        assert!(poller(never).silenced(), "never published reads silenced");
+
+        let fresh_stated: Slot<bool> =
+            Arc::new(Mutex::new(Some(published(false, StdDuration::ZERO))));
+        assert!(
+            !poller(fresh_stated).silenced(),
+            "premise: a fresh reading is believed"
+        );
+
+        let stale: Slot<bool> = Arc::new(Mutex::new(Some(published(
+            false,
+            StdDuration::from_secs(60),
+        ))));
+        assert!(
+            poller(stale).silenced(),
+            "a stale 'stated' reading reads silenced"
+        );
+
+        let poisoned: Slot<bool> = Arc::new(Mutex::new(Some(published(false, StdDuration::ZERO))));
+        let clone = Arc::clone(&poisoned);
+        let _ = std::thread::spawn(move || {
+            let _guard = clone.lock().expect("lock");
+            panic!("poison the slot");
+        })
+        .join();
+        assert!(
+            poller(poisoned).silenced(),
+            "a panicked reader reads silenced"
+        );
+    }
+
+    #[test]
+    fn the_poller_refuses_a_zero_interval_and_a_bound_no_longer_than_it() {
+        let flag = CustodySilenceFlag::at("/abs/custody-silence").expect("absolute");
+        let clock: Arc<dyn Clock> = Arc::new(qip_core::SystemClock);
+        let second = StdDuration::from_secs(1);
+        assert!(
+            CustodyPoller::spawn(flag.clone(), StdDuration::ZERO, second, Arc::clone(&clock))
+                .is_err()
+        );
+        assert!(CustodyPoller::spawn(flag, second, second, clock).is_err());
+    }
+}

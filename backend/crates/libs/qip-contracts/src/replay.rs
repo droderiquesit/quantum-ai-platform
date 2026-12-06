@@ -101,6 +101,14 @@ pub struct AppliedReadings {
     pub journal_pressure: Option<PressureRecord>,
     pub halt_flag: Option<WireRecord>,
     pub region_wire: Option<WireRecord>,
+    /// Whether the venue stated its custody on the pass: `stated`, or
+    /// `silent` while the custody-silence flag stood (R12-RES-7099). Recorded
+    /// because a replay that always stated custody would size at full
+    /// strength on a pass the live node sized narrowed. `None` on a node that
+    /// reads no such flag, and absent from the wire form then, so every marker
+    /// written before this field existed hashes as it did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custody_statement: Option<WireRecord>,
 }
 
 /// What one edge pass sized against, as one bounded P2 record per pass

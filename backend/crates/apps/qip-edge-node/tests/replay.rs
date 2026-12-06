@@ -230,8 +230,10 @@ struct Node {
 /// replay. Every step here is what `main.rs` does with the same inputs, so
 /// the recorded `config_digest` is the rebuilt one.
 fn node(clock: Arc<dyn Clock>) -> Result<Node> {
-    let config = CellConfig::new(CELL, REGION)
-        .with_venue(venue())
+    let config = CellConfig::new(CELL, REGION).with_venue(venue());
+    // Armed for custody (ADR 0242) so a silenced venue can narrow sizing on
+    // the recorded run and the replay alike.
+    let config = qip_edge_node::pass::arm_custody_watch(config)?
         .with_journal_trimmed_on_ship()
         .with_journal_heartbeat(qip_edge_node::event_fabric::pressure::HEARTBEAT_BOUND)
         .expect("a positive heartbeat bound");
@@ -282,6 +284,20 @@ const PASSES: u64 = 6;
 /// Run the node for six passes over a real spool, with the control frames
 /// arriving at fabric positions, and hand back the spool and the frames.
 fn record() -> Result<Recorded> {
+    record_with(None)
+}
+
+/// [`record`], with the custody-silence flag raised from pass `silence_from`
+/// on: the poller thread reads a real file, as the node's does.
+fn record_with(silence_from: Option<u64>) -> Result<Recorded> {
+    let flag_dir = temp_dir("custody-flag");
+    let flag_path = flag_dir.join("custody-silence");
+    let custody_poller = qip_edge_node::control::CustodyPoller::spawn(
+        qip_edge_node::control::CustodySilenceFlag::at(&flag_path)?,
+        std::time::Duration::from_millis(5),
+        std::time::Duration::from_secs(5),
+        Arc::new(qip_core::SystemClock),
+    )?;
     let mut node = node(Arc::new(ManualClock::new(t(0))))?;
     let metrics = Arc::new(qip_observability::metrics::Metrics::new("qip-edge-node"));
     let telemetry = Arc::new(OutboxTelemetry::new(metrics));
@@ -353,7 +369,8 @@ fn record() -> Result<Recorded> {
         StrategyInstaller::new(None, None),
         Some((None, control_handoff)),
     )
-    .with_threads(Some(relay), None);
+    .with_threads(Some(relay), None)
+    .with_custody_poller(custody_poller);
 
     // The frames, as the fabric control consumer would deliver them: verified
     // once here for the recorded run, and held as the frames the replay must
@@ -389,6 +406,19 @@ fn record() -> Result<Recorded> {
         // A pass that errs is tolerated, as the node tolerates it: the journal
         // holds the refusal and the loop keeps turning. What the recording
         // must show is that the inputs reached the spool on every turn.
+        if silence_from == Some(pass) {
+            std::fs::write(&flag_path, b"silent")?;
+            // The poller thread publishes on its own interval; the turn
+            // must see the flag, so wait for the reading to change.
+            let waited = std::time::Instant::now();
+            while !decisions.custody_silenced_reading() {
+                assert!(
+                    waited.elapsed() < PATIENCE,
+                    "the custody poller never saw the flag"
+                );
+                std::thread::sleep(std::time::Duration::from_millis(2));
+            }
+        }
         let turn = decisions.turn(now)?;
         assert!(
             turn.recorded.is_some(),
@@ -890,4 +920,42 @@ fn the_host_tuning_is_read_whole_word_from_the_kernel_command_line() {
         untuned.iter().all(|(_, value)| value == "unset"),
         "{untuned:?}"
     );
+}
+
+/// R12-RES-7099: the replay must withhold custody on the passes the live
+/// node withheld it. A marker that did not record the reading would send the
+/// replay down the stated path, sizing at full strength on passes the node
+/// sized narrowed, and the journal would diverge.
+#[test]
+fn a_session_recorded_with_custody_silenced_replays_with_custody_silenced() -> Result<()> {
+    let recorded = record_with(Some(3))?;
+    let session = RecordedSession::from_spool(&recorded.spool)?;
+    let states: Vec<Option<String>> = session
+        .passes()
+        .iter()
+        .map(|pass| {
+            pass.marker
+                .readings
+                .custody_statement
+                .as_ref()
+                .map(|record| record.state.clone())
+        })
+        .collect();
+    let expected: Vec<Option<String>> =
+        ["stated", "stated", "silent", "silent", "silent", "silent"]
+            .iter()
+            .map(|state| Some((*state).to_string()))
+            .collect();
+    assert_eq!(states, expected, "premise: the markers record the reading");
+
+    let clock = Arc::new(ManualClock::new(t(0)));
+    let report = replay(
+        &session,
+        rebuilt(Arc::clone(&clock), &session)?,
+        &recorded.control,
+        &trust()?,
+        &clock,
+    )?;
+    assert_eq!(report.verdict, Verdict::Reproduced, "{}", report.describe());
+    Ok(())
 }

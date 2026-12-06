@@ -35,8 +35,8 @@ use qip_capital_fabric::gate::{
     TransferHistory, TransferIntent, VelocityState,
 };
 use qip_capital_fabric::journal::{
-    CorridorAction, CorridorStep, DestinationAction, FabricCommand, FabricOutcome, GateCommand,
-    GateVerdict, Outcome,
+    CorridorAction, CorridorStep, DestinationAction, FabricCommand, FabricOutcome, GateVerdict,
+    Outcome,
 };
 use qip_capital_fabric::tolerance::{RateLookup, ToleranceClass};
 use qip_capital_fabric::wallet::{Divergence, ReconciliationOutcome};
@@ -795,23 +795,25 @@ fn gate_command(
     funding: CorridorFunding,
     now: Timestamp,
 ) -> Result<FabricCommand> {
-    Ok(FabricCommand::Gate(GateCommand {
-        intent: TransferIntent::new(
+    // `GateCommand` is sealed (R12-RISK-1043): decode it, as a declaration does.
+    Ok(serde_json::from_value(serde_json::json!({
+        "subject": "gate",
+        "intent": TransferIntent::new(
             transfer_source(),
             transfer_destination()?,
             dec!("500"),
             StatedPurpose::new(dec!("1000"), dec!("500"))?,
         )?,
-        authority: transfer_authority(&corridor, now)?,
-        corridor,
-        custody: CustodyPolicy::blueprint(),
-        funding,
-        history: TransferHistory::empty(),
-        balances: SourceBalances::new(dec!("10000"), dec!("1000"), dec!("1000"), dec!("1000"))?,
-        velocity: VelocityState::CLEAR,
-        kill_switch: KillSwitchState::Armed,
-        now,
-    }))
+        "authority": transfer_authority(&corridor, now)?,
+        "corridor": corridor,
+        "custody": CustodyPolicy::blueprint(),
+        "funding": funding,
+        "history": TransferHistory::empty(),
+        "balances": SourceBalances::new(dec!("10000"), dec!("1000"), dec!("1000"), dec!("1000"))?,
+        "velocity": VelocityState::CLEAR,
+        "kill_switch": KillSwitchState::Armed,
+        "now": now,
+    }))?)
 }
 
 /// The corridor's subject: the strategy it funds and the two ceilings the
@@ -939,7 +941,7 @@ fn a_gate_command_is_assessed_as_lagging_once_the_ledger_trails_the_cells_past_t
     platform.declare_corridors(vec![subject("alpha-1")?], start())?;
     let funding = platform.corridor_funding(&corridor)?;
     let anomaly_of = |record: &qip_capital_fabric::journal::FabricRecord| match &record.command {
-        FabricCommand::Gate(gate) => gate.velocity.anomaly,
+        FabricCommand::Gate(gate) => gate.velocity().anomaly,
         other => panic!("not a gate command: {other:?}"),
     };
 

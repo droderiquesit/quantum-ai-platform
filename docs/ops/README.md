@@ -1,6 +1,7 @@
 # Operations, security and policy
 
 * [Operator runbook](RUNBOOK.md) — what runs where (and what does not), a local start, the halt procedures, CI/CD, Terraform, secrets, cost, backup, known gaps; with [per-binary pages](runbooks/binaries.md) and [incident playbooks](runbooks/incidents.md)
+* [Custody-silence game day](custody-silence-game-day.md) — withhold the simulated venue's custody statement and watch sizing narrow to 0.75 then 0.5 (R12-RES-7099); paper only. Its sibling `gcp-8060-post-deploy-check.sh` reads the deployed dev project for R12-GCP-8060.
 * [Security](security/README.md) — threat model, controls, what is not covered
 * [Policies](policies/README.md) — model, agent and data governance; change management
 * [Observability](observability/README.md) — what is instrumented and what to watch

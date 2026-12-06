@@ -70,6 +70,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+/// The sealed home of `GateCommand` and the one `TransferGate::assess` call.
+const GATE_COMMAND: &str = "services/qip-capital-fabric/src/gate_command.rs";
 const FABRIC_JOURNAL: &str = "services/qip-capital-fabric/src/journal.rs";
 const DECLARATION: &str = "runtime/qip-kernel/src/fabric_declaration.rs";
 const PLATFORM: &str = "runtime/qip-kernel/src/platform.rs";
@@ -463,10 +465,11 @@ fn findings(sources: &[Source]) -> Vec<String> {
         for at in identifier(flat, "GateCommand") {
             let before = &flat[..at];
             let after = &flat[at + "GateCommand".len()..];
-            let known = file == FABRIC_JOURNAL
-                && ((before.ends_with("pub struct ") && after.starts_with('{'))
-                    || (before.ends_with("Gate(") && after.starts_with("),"))
-                    || (before.ends_with("command:&") && after.starts_with(")->")));
+            let known = file == GATE_COMMAND
+                || (file == FABRIC_JOURNAL
+                    && ((before.ends_with("Gate(") && after.starts_with("),"))
+                        || (before.ends_with("command:&") && after.starts_with(")->"))
+                        || (before.ends_with("gate_command::") && after.starts_with(';'))));
             if !known {
                 note(
                     file,
@@ -631,11 +634,11 @@ fn findings(sources: &[Source]) -> Vec<String> {
                 continue;
             }
             if after.starts_with("::assess")
-                && !(file == FABRIC_JOURNAL && enclosing_fn(flat, at) == "execute_gate")
+                && !(file == GATE_COMMAND && enclosing_fn(flat, at) == "assess")
             {
                 note(
                     file,
-                    "assesses a transfer outside the journal's `execute_gate`",
+                    "assesses a transfer outside `GateCommand::assess`",
                     flat,
                     at,
                 );
@@ -669,10 +672,21 @@ fn sightings(sources: &[Source]) -> BTreeMap<&'static str, usize> {
     let mut count = |key: &'static str, n: usize| *seen.entry(key).or_insert(0) += n;
     for source in sources {
         let (file, flat) = (source.file.as_str(), source.flat.as_str());
-        if file == FABRIC_JOURNAL {
+        if file == GATE_COMMAND {
             count(
                 "struct GateCommand",
                 flat.matches("pub struct GateCommand{").count(),
+            );
+            count(
+                "TransferGate::assess",
+                flat.matches("TransferGate::assess(").count(),
+            );
+        }
+        if file == FABRIC_JOURNAL {
+            count(
+                "execute_gate hands the command to its own assess",
+                flat.matches("command.assess(corridor,&self.destinations)")
+                    .count(),
             );
             count(
                 "Gate(GateCommand)",
@@ -681,10 +695,6 @@ fn sightings(sources: &[Source]) -> BTreeMap<&'static str, usize> {
             count(
                 "FabricCommand::Gate read by the journal",
                 flat.matches("FabricCommand::Gate(gate)=>").count(),
-            );
-            count(
-                "TransferGate::assess",
-                flat.matches("TransferGate::assess(").count(),
             );
         }
         if file == PLATFORM {
@@ -804,6 +814,7 @@ fn no_production_code_builds_a_gate_command_or_reaches_the_gate_around_the_decla
     let seen = sightings(&sources);
     let expected: BTreeMap<&'static str, usize> = [
         ("struct GateCommand", 1),
+        ("execute_gate hands the command to its own assess", 1),
         ("Gate(GateCommand)", 1),
         ("FabricCommand::Gate read by the journal", 1),
         ("FabricCommand::Gate read by the kernel", 2),

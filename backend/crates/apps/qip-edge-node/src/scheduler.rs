@@ -55,7 +55,7 @@
 //! by new exposure.
 
 use crate::arbitrage::ArbitrageInstaller;
-use crate::control::{Handoff as ControlHandoff, PlanCompiler, Poller, Readings};
+use crate::control::{CustodyPoller, Handoff as ControlHandoff, PlanCompiler, Poller, Readings};
 use crate::edge_quotes::cell_offer;
 use crate::event_fabric::drain::DrainThread;
 use crate::event_fabric::inputs::{Recorded, RecordedInputs};
@@ -274,6 +274,10 @@ pub struct DecisionLoop {
     telemetry: Arc<OutboxTelemetry>,
     marker: MarkerFacts,
     poller: Option<Poller>,
+    /// The custody-silence flag reader, when the node has one (R12-RES-7099).
+    custody_poller: Option<CustodyPoller>,
+    /// What the last turn applied from it, for the pass marker.
+    last_custody_silent: Option<bool>,
     rollback: Option<RollbackWire>,
     mesh: Option<MeshWorker>,
     /// Polls whose capital and policy the loop is holding because the
@@ -361,6 +365,8 @@ impl DecisionLoop {
             telemetry,
             marker,
             poller: None,
+            custody_poller: None,
+            last_custody_silent: None,
             rollback: None,
             mesh: None,
             held_control: std::collections::VecDeque::new(),
@@ -415,6 +421,20 @@ impl DecisionLoop {
     ) -> Self {
         self.strategies = Some(strategies);
         self.plans = plans;
+        self
+    }
+
+    /// What the custody-silence poller currently reads, for a test that must
+    /// wait for the poller thread to see a flag it just wrote.
+    pub fn custody_silenced_reading(&self) -> bool {
+        self.custody_poller
+            .as_ref()
+            .is_some_and(CustodyPoller::silenced)
+    }
+
+    #[must_use]
+    pub fn with_custody_poller(mut self, poller: CustodyPoller) -> Self {
+        self.custody_poller = Some(poller);
         self
     }
 
@@ -540,6 +560,14 @@ impl DecisionLoop {
         self.apply_mesh(now);
         self.apply_plan(now);
         let pressure = self.apply_pressure(now)?;
+        // Before the pass, so the pass states or withholds custody as the
+        // flag stood this turn, and the marker records which.
+        self.last_custody_silent = self.custody_poller.as_ref().map(CustodyPoller::silenced);
+        if let Some(silent) = self.last_custody_silent
+            && let Some(simulated) = self.gateway.simulated_mut()
+        {
+            simulated.silence_custody(silent);
+        }
 
         let mut ran_pass = false;
         let mut recorded = None;
@@ -947,6 +975,13 @@ impl DecisionLoop {
                     .map(|region| {
                         WireRecord::new(region_word(&region.value), region.value.describe())
                     }),
+                custody_statement: self.last_custody_silent.map(|silent| {
+                    if silent {
+                        WireRecord::new("silent", "the custody-silence flag stood")
+                    } else {
+                        WireRecord::new("stated", "the venue stated its custody")
+                    }
+                }),
             },
             config_digest: self.marker.config_digest.clone(),
             plan_digest: self

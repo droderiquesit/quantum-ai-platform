@@ -57,7 +57,9 @@ use qip_edge_node::allocation::RegionCapital;
 use qip_edge_node::arbitrage::{
     ArbitrageInstaller, MAX_LEGS_VARIABLE, STRATEGY_VARIABLE, parse_max_legs,
 };
-use qip_edge_node::control::{Handoff as ControlHandoff, PlanCompiler, Poller};
+use qip_edge_node::control::{
+    CustodyPoller, CustodySilenceFlag, Handoff as ControlHandoff, PlanCompiler, Poller,
+};
 use qip_edge_node::cross_region::{CrossRegionMirror, MIRROR_VARIABLE, no_declaration_line};
 use qip_edge_node::dark::DarkRegionWire;
 use qip_edge_node::event_fabric::drain::{Drain, DrainConfig, LakeSink, Sink, deployed_lake_sink};
@@ -239,6 +241,8 @@ struct NodeConfig {
     /// production requirements rather than silently accepted — see
     /// `qip_edge_node::halt`.
     halt_flag: Option<HaltFlag>,
+    /// The custody-silence flag beside the halt flag (R12-RES-7099).
+    custody_silence: Option<CustodySilenceFlag>,
     /// §36.3's region wire, beside the halt flag and under no variable of its
     /// own — see `qip_edge_node::dark` for why the same mount carries both.
     /// `None` is a node with no halt flag either, which can never be told
@@ -423,6 +427,9 @@ impl NodeConfig {
         let region_wire = halt_flag
             .as_ref()
             .and_then(|flag| DarkRegionWire::beside(flag.path()));
+        let custody_silence = halt_flag
+            .as_ref()
+            .and_then(|flag| CustodySilenceFlag::beside(flag.path()));
         // Set but unusable is refused, as the halt flag is; unset is a node
         // with no rollback control, which is how every node ran before it.
         let rollback = match std::env::var(ROLLBACK_VARIABLE) {
@@ -531,6 +538,7 @@ impl NodeConfig {
             storage,
             mesh,
             halt_flag,
+            custody_silence,
             region_wire,
             rollback,
             arbitrage_strategy,
@@ -1590,6 +1598,17 @@ fn run() -> Result<()> {
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
         decisions = decisions.with_poller(poller);
+    }
+    if let Some(flag) = config.custody_silence.clone() {
+        let custody = CustodyPoller::spawn(flag, POLL_INTERVAL, POLL_BOUND, Arc::clone(&clock))?;
+        // As for the halt flag: one interval for the first reading, so the
+        // first turn records what the flag said rather than "not yet read",
+        // which reads as silenced.
+        let waited = std::time::Instant::now();
+        while !custody.has_read() && waited.elapsed() < POLL_BOUND {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        decisions = decisions.with_custody_poller(custody);
     }
     match config.rollback.clone() {
         Some(request) => {

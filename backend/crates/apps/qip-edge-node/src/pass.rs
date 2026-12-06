@@ -46,7 +46,6 @@ use qip_contracts::venue::VenueId;
 use qip_core::error::{Error, Result};
 use qip_core::time::{Duration, Timestamp};
 use qip_edge::cell::{Cell, CellConfig, ConfirmedFill, WorkReport};
-use qip_edge::custody::CustodyStatement;
 use qip_observability::golden::{GoldenSignals, Outcome};
 use qip_observability::metrics::Metrics;
 use qip_observability::sampling::LineSampler;
@@ -433,13 +432,13 @@ fn decide_act_reconcile(
     // ADR 0242: the venue states its custody every pass it answers, and the
     // cell reads custody's freshness from the newest statement. Recorded
     // before the halt check and before `work`, so the pass that sizes reads
-    // the statement made on this pass; a venue that stopped answering leaves
-    // the last one to age instead of being papered over here.
-    if cell.keeps_custody_watch() {
-        cell.observe_custody_statement(&CustodyStatement {
-            venue: VenueId::new(gateway.simulated().venue()),
-            as_of: now,
-        })?;
+    // the statement made on this pass; a venue that stopped answering (the
+    // gateway returns none while the custody-silence flag stands, R12-RES-7099)
+    // leaves the last one to age instead of being papered over here.
+    if cell.keeps_custody_watch()
+        && let Some(statement) = gateway.simulated().custody_statement(now)
+    {
+        cell.observe_custody_statement(&statement)?;
     }
     // The venue's answers about orders already out, before the halt check:
     // a halted node sends nothing and still has to book what filled, or the
