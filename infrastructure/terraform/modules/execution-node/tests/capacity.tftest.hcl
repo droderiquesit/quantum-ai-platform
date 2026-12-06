@@ -196,3 +196,122 @@ run "a_node_reaches_google_apis_privately_on_the_restricted_vip_by_default" {
     error_message = "The node's Google-API egress rule must allow TCP 443 and nothing else."
   }
 }
+
+# R12-FINOPS-8040: a C4 machine boots from a Hyperdisk. Compute refuses
+# pd-balanced for the C4 family at apply, so the node would plan, reserve and
+# bill, then fail to create. The refusal and the admission are both planned.
+run "a_c4_node_boots_from_a_hyperdisk_on_both_templates" {
+  command = plan
+
+  variables {
+    node_count          = 1
+    standby_enabled     = true
+    standby_zone        = "us-east4-c"
+    standby_subnet_cidr = "10.0.49.0/24"
+    fencing_lease_path  = "/var/lib/qip/fencing/lease.json"
+  }
+
+  assert {
+    condition     = google_compute_instance_template.node.disk[0].disk_type == "hyperdisk-balanced"
+    error_message = "the node template does not boot from hyperdisk-balanced, which is the only boot disk a C4 machine admits"
+  }
+
+  assert {
+    condition     = google_compute_instance_template.standby[0].disk[0].disk_type == "hyperdisk-balanced"
+    error_message = "the standby template does not boot from hyperdisk-balanced"
+  }
+}
+
+run "a_c4_node_with_a_persistent_disk_boot_is_refused_at_plan" {
+  command = plan
+
+  variables {
+    boot_disk_type = "pd-balanced"
+  }
+
+  expect_failures = [var.boot_disk_type]
+}
+
+# The reservation affinity key is what makes Compute draw from the named
+# reservation: a truncated or misspelt key plans cleanly and consumes nothing.
+run "the_template_affinity_names_the_reservation_by_the_key_compute_reads" {
+  command = plan
+
+  variables {
+    node_count = 2
+  }
+
+  assert {
+    condition     = google_compute_instance_template.node.reservation_affinity[0].specific_reservation[0].key == "compute.googleapis.com/reservation-name"
+    error_message = "the affinity key is not compute.googleapis.com/reservation-name, so the reservation is billed and never consumed"
+  }
+
+  assert {
+    condition     = google_compute_instance_group_manager.node.target_size == 2
+    error_message = "the group's target_size is not node_count"
+  }
+
+  assert {
+    condition     = google_compute_reservation.node[0].specific_reservation[0].count == google_compute_instance_group_manager.node.target_size
+    error_message = "the reservation holds a different number of machines from the group's target_size"
+  }
+}
+
+# The standby holds its own reservation: same shape, the node's target, its own zone.
+run "the_standby_reserves_the_same_machine_in_its_own_zone_and_consumes_it" {
+  command = plan
+
+  variables {
+    node_count          = 2
+    standby_enabled     = true
+    standby_zone        = "us-east4-c"
+    standby_subnet_cidr = "10.0.49.0/24"
+    fencing_lease_path  = "/var/lib/qip/fencing/lease.json"
+  }
+
+  assert {
+    condition     = google_compute_reservation.standby[0].specific_reservation[0].count == 2
+    error_message = "the standby reservation is not sized to node_count"
+  }
+
+  assert {
+    condition     = google_compute_reservation.standby[0].specific_reservation[0].instance_properties[0].machine_type == "c4-highcpu-8"
+    error_message = "the standby reservation holds a different machine from the template"
+  }
+
+  assert {
+    condition     = google_compute_reservation.standby[0].zone == "us-east4-c"
+    error_message = "the standby reservation is not in the standby zone"
+  }
+
+  assert {
+    condition     = contains(google_compute_instance_template.standby[0].reservation_affinity[0].specific_reservation[0].values, google_compute_reservation.standby[0].name)
+    error_message = "the standby template consumes a different reservation"
+  }
+}
+
+# The C4D branch of the boot-disk rule: every permitted C4/C4D shape refuses a
+# persistent boot disk and admits a Hyperdisk.
+run "a_c4d_node_with_a_persistent_disk_boot_is_refused" {
+  command = plan
+
+  variables {
+    machine_type   = "c4d-highcpu-8"
+    boot_disk_type = "pd-balanced"
+  }
+
+  expect_failures = [var.boot_disk_type]
+}
+
+run "a_c4d_sixteen_node_boots_from_a_hyperdisk" {
+  command = plan
+
+  variables {
+    machine_type = "c4d-highcpu-16"
+  }
+
+  assert {
+    condition     = google_compute_instance_template.node.disk[0].disk_type == "hyperdisk-balanced"
+    error_message = "a c4d node does not boot from hyperdisk-balanced"
+  }
+}

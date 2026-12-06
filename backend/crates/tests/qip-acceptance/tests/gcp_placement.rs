@@ -462,6 +462,103 @@ fn every_machine_group_the_repository_defines_consumes_a_specific_reservation_si
 }
 
 #[test]
+fn every_fabric_machine_built_from_a_template_outside_a_group_consumes_a_specific_reservation_in_its_own_zone()
+ {
+    // R12-FINOPS-10028 (GCP-015). The group-manager scan above filters on
+    // `instance_group_manager`; a Fabric broker is deliberately not a group
+    // (each is a sole writer), so it is a `google_compute_instance_from_template`
+    // and that scan never opened it. A broker with no reservation planned
+    // cleanly and found the zonal stockout on the day it had to be replaced.
+    let all = resources();
+    let machines: Vec<&Resource> = all
+        .iter()
+        .filter(|r| r.kind == "google_compute_instance_from_template")
+        .collect();
+    assert!(
+        !machines.is_empty(),
+        "premise: no template-built machine was read; the walk is not reaching the Fabric broker"
+    );
+    for machine in machines {
+        let at = machine.at();
+        let affinity = machine.block("reservation_affinity").unwrap_or_else(|| {
+            panic!("{at} carries no reservation_affinity, so it takes on-demand capacity")
+        });
+        assert_eq!(
+            assignment(&affinity, "type").as_deref(),
+            Some("\"SPECIFIC_RESERVATION\""),
+            "{at} does not consume a SPECIFIC_RESERVATION"
+        );
+        let specific = braces(&affinity, "specific_reservation {").unwrap_or_default();
+        assert_eq!(
+            assignment(&specific, "key").as_deref(),
+            Some("\"compute.googleapis.com/reservation-name\""),
+            "{at}'s affinity key is not the one Compute reads, so nothing is consumed"
+        );
+        let reservation = reference(&affinity, "google_compute_reservation")
+            .and_then(|name| {
+                all.iter().find(|r| {
+                    r.kind == "google_compute_reservation"
+                        && r.name == name
+                        && r.file == machine.file
+                })
+            })
+            .unwrap_or_else(|| {
+                panic!("{at} names no google_compute_reservation its own module declares")
+            });
+        assert_eq!(
+            reservation
+                .setting("specific_reservation_required")
+                .as_deref(),
+            Some("true"),
+            "{} admits any matching instance in the project",
+            reservation.at()
+        );
+        assert_eq!(
+            reservation.setting("zone"),
+            machine.setting("zone"),
+            "{} is not in {at}'s zone, so it holds capacity the machine cannot use",
+            reservation.at()
+        );
+        assert!(
+            assignment(&affinity, "values")
+                .or_else(|| braces(&affinity, "specific_reservation {")
+                    .and_then(|b| assignment(&b, "values")))
+                .is_some_and(|v| v.contains("[each.value]")),
+            "{at}'s affinity does not index its reservation by each.value, so brokers may name each other's"
+        );
+        assert_eq!(
+            {
+                let held = reservation
+                    .block("specific_reservation")
+                    .unwrap_or_default();
+                let props = braces(&held, "instance_properties {").unwrap_or_default();
+                assignment(&props, "machine_type")
+            },
+            all.iter()
+                .find(|r| r.kind == "google_compute_instance_template" && r.file == machine.file)
+                .and_then(|t| t.setting("machine_type")),
+            "{} holds a different machine type from the template {at} boots",
+            reservation.at()
+        );
+        assert_eq!(
+            reservation.setting("for_each"),
+            machine.setting("for_each"),
+            "{} is not one per {at}",
+            reservation.at()
+        );
+        let held = reservation
+            .block("specific_reservation")
+            .unwrap_or_default();
+        assert_eq!(
+            assignment(&held, "count").as_deref(),
+            Some("1"),
+            "{} does not hold exactly one machine",
+            reservation.at()
+        );
+    }
+}
+
+#[test]
 fn every_machine_the_repository_defines_boots_with_secure_boot_a_vtpm_and_integrity_monitoring() {
     // Mutation-verified 2026-12-06 (wave 1204 lane B08), each restored with
     // `cmp` identical, each failing at gcp_placement.rs:500: `enable_vtpm`

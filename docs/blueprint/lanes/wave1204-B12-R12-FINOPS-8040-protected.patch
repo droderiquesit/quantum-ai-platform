@@ -1,0 +1,13 @@
+diff --git a/.github/workflows/image.yml b/.github/workflows/image.yml
+index ede17be..7fec0af 100644
+--- a/.github/workflows/image.yml
++++ b/.github/workflows/image.yml
+@@ -1014,7 +1014,7 @@ jobs:
+           gcloud compute images create "${name}" \
+             --project "${GCP_PROJECT}" \
+             --source-disk "${DISK}" --source-disk-zone "${ZONE}" \
+-            --guest-os-features "UEFI_COMPATIBLE,GVNIC,VIRTIO_SCSI_MULTIQUEUE" \
++            --guest-os-features "UEFI_COMPATIBLE,GVNIC,VIRTIO_SCSI_MULTIQUEUE,NVME" \
+             --description "qip execution node. commit=${BAKE_SHA} run=${GITHUB_RUN_ID} base=${BASE_IMAGE} qip-edge-node=${NODE_DIGEST} envoy=${ENVOY_DIGEST} ops-agent=${OPS_AGENT_VERSION} isolcpus=${ISOLCPUS} hugepages_gb=${HUGEPAGES_GB} reviewed-source=${REVIEWED_COMMIT}" \
+             --labels "qip-environment=${TARGET_ENVIRONMENT},qip-machine-type=${MACHINE_TYPE},qip-commit=${short},qip-isolcpus=${ISOLCPUS},qip-hugepages-gb=${HUGEPAGES_GB},qip-run=${GITHUB_RUN_ID}" \
+             --quiet

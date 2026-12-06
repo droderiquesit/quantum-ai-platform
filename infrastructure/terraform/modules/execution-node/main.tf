@@ -386,7 +386,7 @@ resource "google_compute_instance_template" "node" {
     source_image = var.boot_image
     auto_delete  = true
     boot         = true
-    disk_type    = "pd-balanced"
+    disk_type    = var.boot_disk_type
     disk_size_gb = 100
 
     # The journal lives on this disk, and `modules/backup`'s snapshot schedule
@@ -917,7 +917,7 @@ resource "google_compute_instance_template" "standby" {
     source_image = var.boot_image
     auto_delete  = true
     boot         = true
-    disk_type    = "pd-balanced"
+    disk_type    = var.boot_disk_type
     disk_size_gb = 100
 
     labels = merge(var.labels, { qip_journal = "true" })

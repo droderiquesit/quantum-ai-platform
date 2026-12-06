@@ -57,5 +57,5 @@ output "grant_command" {
     IAP policy instead, which is the wide grant ADR 0095 narrowed away from.
   EOT
 
-  value = "gcloud iap web add-iam-policy-binding --project=${var.project_id} --resource-type=cloud-run --region=${var.region} --service=${var.service_name} --role=roles/iap.httpsResourceAccessor --member='user:YOU@example.com'"
+  value = "gcloud iap web add-iam-policy-binding --project=${var.project_id} --resource-type=cloud-run --region=${var.region} --service=${var.service_name} --role=roles/iap.httpsResourceAccessor --member='group:YOU@example.com'"
 }
