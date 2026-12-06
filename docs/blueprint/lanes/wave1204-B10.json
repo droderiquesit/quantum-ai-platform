@@ -538,5 +538,35 @@
    "remaining": "Not attempted: classification says built in fd99a1d and b76b5b5; remaining is evidence, and the evidence file notes committed configuration never compiles a discrete task, so the declined QUBO records are reached only in tests.",
    "waits_on": "a builder with budget; a decision-23 finding on the empty-input arm"
   }
+ ],
+ "final_gates": [
+  {
+   "run": "cargo fmt --all --check",
+   "result": "exit 0, no output"
+  },
+  {
+   "run": "cargo clippy -p qip-training -p qip-deepbrain -p qip-kernel --all-targets -- -D warnings",
+   "result": "Finished `dev` profile, no warnings (kernel re-run after last change)"
+  },
+  {
+   "run": "cargo test -p qip-kernel / qip-deepbrain / qip-training --no-fail-fast",
+   "result": "1465 / 517 / (661 with deepbrain) passed, 0 failed"
+  },
+  {
+   "run": "cargo test -p qip-acceptance --no-fail-fast (after last change)",
+   "result": "passed 1805 failed 0"
+  },
+  {
+   "run": "./scripts/check-secrets.sh",
+   "result": "secret scan: nothing found"
+  },
+  {
+   "run": "./scripts/check-dependencies.sh",
+   "result": "dependency policy: 42 third-party package(s), all permitted"
+  },
+  {
+   "run": "npm run lint (frontend/portal); playwright breaker project",
+   "result": "eslint clean; 19 passed"
+  }
  ]
 }
