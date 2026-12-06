@@ -108,5 +108,85 @@
    ],
    "note": "Builder fix pass at 252945c: the script now checks each zone is bound to a network. terraform remains unavailable here, so the tftests stay unrun in this lane; claim stands as the reader left it: not DEPLOY-READY until terraform test is run."
   }
+ ],
+ "second_read": [
+  {
+   "id": "R12-RES-7099",
+   "read_at": "03fd491",
+   "reader": "orchestrator subagent, tests lens only (callers UPHELD on the first read)",
+   "tests": {
+    "verdict": "REFUTED",
+    "mutations": [
+     {
+      "change": "CUSTODY_STALE_MULTIPLIER 0.75 to 0.80",
+      "fired": true
+     },
+     {
+      "change": "CUSTODY_UNAVAILABLE_MULTIPLIER 0.5 to 0",
+      "fired": true
+     },
+     {
+      "change": "CustodySilenceFlag::read NotFound arm to false",
+      "fired": true
+     },
+     {
+      "change": "scheduler marker silent recorded as stated",
+      "fired": true
+     },
+     {
+      "change": "CUSTODY_SILENCE_FILE renamed",
+      "fired": false
+     },
+     {
+      "change": "scheduler restores the venue only when silent",
+      "fired": false
+     }
+    ],
+    "evidence": "The unit test writes the file through the same constant, and the replay test builds the poller from a hand-made path, so CustodySilenceFlag::beside(halt_flag) and the literal name operators are told to touch are never driven. No test lowers the flag through turn, so a lowered flag that leaves sizing narrowed passes."
+   },
+   "missing": [
+    "a test that drives CustodySilenceFlag::beside(halt_path), or main.rs wiring, with the literal custody-silence",
+    "a test where turn sees the flag raised then lowered and sizing recovers"
+   ]
+  },
+  {
+   "id": "R12-GCP-8060",
+   "read_at": "03fd491",
+   "reader": "orchestrator subagent, tests lens only (callers UPHELD on the first read)",
+   "tests": {
+    "verdict": "UPHELD",
+    "mutations": [
+     {
+      "change": "restricted A record to 199.36.153.8-11",
+      "fired": true
+     },
+     {
+      "change": "private_visibility_config dropped from the data zone",
+      "fired": true
+     },
+     {
+      "change": "console egress widened with 0.0.0.0/0",
+      "fired": true
+     },
+     {
+      "change": "private_visibility_config dropped from the main zone",
+      "fired": true
+     },
+     {
+      "change": "main zone bound to one network",
+      "fired": true
+     },
+     {
+      "change": "Private Google Access off on a trust-zones subnet",
+      "fired": true
+     },
+     {
+      "change": "Private Google Access off on the console egress subnet",
+      "fired": true
+     }
+    ],
+    "evidence": "Terraform 1.9.8, mocked providers: network module 24 passed at baseline, each mutation failed a test. Root 141, dns-zone 17, fleet 15 passed. The post-deploy script would pass on a correct deployment and fail on a wrong one; two minor weaknesses (unanchored address match; zone networks not named) were noted, and the first was fixed after the read."
+   }
+  }
  ]
 }

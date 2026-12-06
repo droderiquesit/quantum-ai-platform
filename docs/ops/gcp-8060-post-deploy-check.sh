@@ -30,12 +30,16 @@ for z in qip-dev-googleapis qip-dev-data-googleapis qip-dev-engineering-googleap
   [ -n "$nets" ] || { echo "FAIL: $z is bound to no network"; fail=1; }
   recs=$(gcloud dns record-sets list --zone "$z" --project "$P" \
     --format='csv[no-heading](name,type,rrdatas.list())')
+  # Each address is matched whole, between the field comma or a list
+  # semicolon and the next one or the line's end: an unanchored match let
+  # 199.36.153.40 stand in for 199.36.153.4.
   for ip in 199.36.153.4 199.36.153.5 199.36.153.6 199.36.153.7; do
-    grep -q "restricted.googleapis.com.,A,.*$ip" <<<"$recs" || { echo "FAIL: $z lacks $ip"; fail=1; }
+    grep -Eq "^restricted\.googleapis\.com\.,A,(.*;)?${ip//./\\.}(;|$)" <<<"$recs" \
+      || { echo "FAIL: $z lacks $ip"; fail=1; }
   done
   grep -q '^\*.googleapis.com.,CNAME,restricted.googleapis.com.' <<<"$recs" \
     || { echo "FAIL: $z wildcard is not a CNAME to restricted.googleapis.com."; fail=1; }
-  if grep -q '199.36.153.\(8\|9\|10\|11\)' <<<"$recs"; then
+  if grep -Eq '(,|;)199\.36\.153\.(8|9|10|11)(;|$)' <<<"$recs"; then
     echo "FAIL: $z answers the private VIP"; fail=1
   fi
 done

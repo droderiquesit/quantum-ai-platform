@@ -3,7 +3,8 @@
  "date": "2026-11-30",
  "open_rows": 922,
  "counts": {
-  "BUILD": 375,
+  "BUILD": 374,
+  "DEPLOY-READY": 1,
   "EXTERNAL": 125,
   "NOT-CLOSABLE": 123,
   "OWNER": 299
@@ -1813,10 +1814,10 @@
    "id": "R12-DATA-8013",
    "class": "BUILD",
    "reason": "Changed from COMPLETE after the readers' pass. The constructor half holds and is now fully mutation-verified, including a new refusal of an entitlement that grants nothing. The coverage half, 'each ingested source', does not: two connector arms attach no manifest, the deep brain's version-2 manifests are built and never persisted, and on committed configuration only news carries a manifest.",
-   "work": "Manifests for every synthetic record SENSE ingests (decision 32), with_document_manifests in qip-fastbrain and qip-api feed.rs, and a persisted version-2 manifest on DataReference.",
+   "work": "Decision 32 item 3: manifests for every synthetic record SENSE ingests, with_document_manifests in qip-fastbrain and qip-api feed.rs, a persisted version-2 manifest. Each feed's Usage comes from its licensing record (qip-data-finder).",
    "size": "L",
    "waits_on": "",
-   "reclassified": "2026-12-06, owner decision 32"
+   "reclassified": "2026-12-06, wave 1204 lane B01 (03fd491)"
   },
   {
    "id": "R12-DATA-8014",
@@ -3214,7 +3215,7 @@
   },
   {
    "id": "R12-GCP-8060",
-   "class": "BUILD",
+   "class": "DEPLOY-READY",
    "reason": "Second pass, after the readers refuted DEPLOY-READY. Their six surviving mutations now fail, the post-deploy check is rewritten as commands that read the deployment, and the fleet root's false comment is corrected. One finding cannot be closed in code: a sixth subnet and a fourth googleapis zone, in infrastructure/fleet, resolve Google APIs to the private VIP 199.36.153.8/30 under ADR 0102's amendment, and the row's check says the restricted VIP. Whether that root is inside this row is a ruling (decision 29 condition 5), so the claim is STILL-PARTIAL until it is made; with it made as recommended the row is DEPLOY-READY on the platform root.",
    "work": "No code. Restate the DEPLOY-READY claim on the platform-root scope (decision 32) and send it to an independent reader.",
    "size": "S",
@@ -3222,8 +3223,10 @@
    "caller": "infrastructure/terraform/main.tf module \"network\", module \"trust_zones\", module \"execution_node\", module \"image_bake\"",
    "tests": "modules/network/tests/data-and-engineering-vpcs.tftest.hcl::every_googleapis_zone_resolves_to_the_restricted_vip; modules/trust-zones/tests/zone-model.tftest.hcl::every_zone_subnet_has_private_google_access",
    "mutation_evidence": "R12-G1.json notes, lane L6-platform 2026-10-31. Data record on the private VIP and wildcard to private.googleapis.com each failed every_googleapis_zone_resolves_to_the_restricted_vip. Zone subnet private_ip_google_access = false failed every_zone_subnet_has_private_google_access. No commit message or test doc comment records them.",
-   "waits_on": "",
-   "reclassified": "2026-12-06, owner decision 32"
+   "waits_on": "the dev deployment",
+   "reclassified": "2026-12-06, wave 1204 lane B01 (03fd491)",
+   "deploy_step": "infra.yml up for dev (deploy brief, Tranche 1)",
+   "post_deploy_check": "docs/ops/gcp-8060-post-deploy-check.sh against the dev project"
   },
   {
    "id": "R12-GCP-8104",
@@ -5162,7 +5165,7 @@
    "id": "R12-RES-7099",
    "class": "BUILD",
    "reason": "No code change. The classification is right that the register gap is stale (the node arms the custody watch and run_pass feeds it), and reading the code confirms the defect decision 23 names: pass.rs builds the venue's custody statement unconditionally at the pass instant, so on a running node custody reads Fresh on every pass that sizes and the narrowing can never fire. Closing it is one design across the gateway, main.rs, the replay marker and the template, larger than the row's size and with one choice that is not this lane's.",
-   "work": "One code change (lane A07's items 1, 2, 3 and 5, landing together with the replay marker): make the node's custody statement conditional so the narrowing can fire. No decide_fabric custody veto (decision 32).",
+   "work": "Two tests, then a read: one that drives CustodySilenceFlag::beside(halt_path) or main.rs's wiring with the literal file name custody-silence, and one where turn sees the flag raised then lowered and sizing recovers.",
    "code": "backend/crates/edge/qip-edge/src/custody.rs::CustodyWatch::freshness; backend/crates/edge/qip-edge/src/cell.rs::CellConfig::with_custody_watch, Cell::observe_custody_statement (custody multiplier in pass sizing); backend/crates/apps/qip-edge-node/src/pass.rs::arm_custody_watch, run_pass",
    "caller": "backend/crates/apps/qip-edge-node/src/main.rs::cell_configuration calls backend/crates/apps/qip-edge-node/src/lib.rs::cell_configuration, which calls pass::arm_custody_watch. run_pass is called from main.rs under QIP_VENUE_FEED=simulated.",
    "tests": "backend/crates/apps/qip-edge-node/tests/custody_watch.rs::a_node_armed_for_custody_reads_it_from_the_venues_statement_and_ages_it_when_the_venue_goes_quiet; ::a_node_not_armed_for_custody_records_no_custody_row; backend/crates/edge/qip-edge/tests/journal_pressure.rs::with_custody_statements_stopped_the_cell_sizes_at_the_unavailable_multiplier; ::custody_reads_stale_past_two_statement_periods_and_unavailable_past_four_or_none; backend/crates/apps/qip-edge-node/tests/degradation_envelope.rs (custody row armed by the node)",
@@ -5172,7 +5175,7 @@
    "verified": "REFUTED",
    "verify_reason": "The custody narrowing cannot fire on a running node, because the code builds the reading so that it is always Fresh. This is not a clause that waits on the deployment. In qip-edge-node/src/pass.rs:438-443, decide_act_reconcile builds `CustodyStatement { venue: gateway.simulated().venue(), as_of: now }` on every pass whenever keeps_custody_watch() is true, just before cell.work(now). The statement comes from the pass running, not from anything the venue answers (custody_holdings, venue_account, the drop copy). So custody reads Fresh at every instant a pass sizes, and the 0.75/0.5 multiplier in cell.rs:6053 never applies on a node. Decision 23 names this defect: a degradation reading whose input cannot change. It must be wired so the input can change. The tests miss it. custody_watch.rs reads narrowing() between passes, at t(13) and t(15), when nothing sizes. The journal_pressure.rs tests hand in a reading through with_custody_statements and observe_custody, not the node's watch path. No test drives run_pass and work through stale custody and asserts a smaller size. The post_deploy_check's game day, which 'stops the simulated venue's statements', has no mechanism in the binary: there is no knob for it under QIP_VENUE_FEED=simulated, so the check cannot run without new code. Two more open points. (a) The final recorded decision in wave1031-owner-rulings-2026-10-31.json, written after the skeptic, requires a Platform::decide_fabric custody veto. It names the test 'a gate assessment refused under stale custody' and the mutation 'drop the decide_fabric custody veto'. The R12-CAPITAL-4084 ruling cites that veto too. platform.rs:11687 decide_fabric checks only ledger_lagging, and ADR 0242's text omits the veto, so the records disagree on the 'no new transfer dependence' clause. (b) Commit 863a937 itself says the reading is not carried in the replay pass marker, and that is still true.",
    "waits_on": "",
-   "reclassified": "2026-12-06, owner decision 32",
+   "reclassified": "2026-12-06, wave 1204 lane B01 (03fd491)",
    "size": "M"
   },
   {
@@ -5350,10 +5353,10 @@
    "id": "R12-RISK-1043",
    "class": "BUILD",
    "reason": "The production path was upheld by two reads; the source-scan test was refuted by two reads and cannot be made airtight.",
-   "work": "Seal GateCommand and the fabric's Gate variant so nothing outside the gate's module can construct them (decision 26), with a derivation test and a backstop test on the declared FabricFeed path.",
+   "work": "Close the three paths the callers lens found: TransferGate::assess is still pub, GateCommand and Approved still decode from JSON anywhere, and FabricJournal::decide is pub so a caller can skip decide_fabric. Make each crate-private or route it through one sealed entry, keeping the crate's own integration tests working.",
    "size": "M",
    "waits_on": "",
-   "reclassified": "2026-12-05, wave 1204 lane A09 (09ba5d3), after two build passes and two reads"
+   "reclassified": "2026-12-06, wave 1204 lane B01 (03fd491)"
   },
   {
    "id": "R12-RISK-3022",

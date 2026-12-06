@@ -261,6 +261,47 @@
     "still_build": 7,
     "reclassified_not_closable": 1
    }
+  },
+  {
+   "round": 2,
+   "finished": "2026-12-06",
+   "lanes": [
+    {
+     "lane": "B01",
+     "head": "03fd491",
+     "model": "sonnet"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-RISK-1043",
+     "final_claim": "STILL-PARTIAL",
+     "reads": "callers REFUTED, tests UPHELD"
+    },
+    {
+     "id": "R12-RES-7099",
+     "final_claim": "STILL-PARTIAL",
+     "reads": "callers UPHELD; tests REFUTED twice"
+    },
+    {
+     "id": "R12-GCP-8060",
+     "final_claim": "DEPLOY-READY",
+     "reads": "callers UPHELD; tests UPHELD on second read",
+     "register": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-DATA-8013",
+     "final_claim": "STILL-PARTIAL",
+     "reads": "not built"
+    }
+   ],
+   "counts": {
+    "rows": 4,
+    "deploy_ready": 1,
+    "complete": 0,
+    "still_partial": 3
+   },
+   "cost_note": "B01 ran on Sonnet with in-session reader subagents and graphify for code location: about USD 7 for three rows built and read, against about USD 8.6 for two rows in one Fable lane of round one."
   }
  ]
 }
