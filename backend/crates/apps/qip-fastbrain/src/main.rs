@@ -243,6 +243,8 @@ fn run() -> Result<()> {
         catalogue.universe,
         limits,
     )?;
+    // The deep brain serves the strategic rows (ADR 0714 d3, R12-WORLD-9025).
+    qip_fastbrain::node::assemble_lattice(&mut platform);
 
     // The byte ceiling on the in-memory log, before the first cycle (owner
     // decision 3 of 2026-11-28, ADR 0748). On the committed `memory` store
