@@ -37,7 +37,14 @@ for f in "${files[@]}"; do
     function val(s) { sub(/^[^:]*:[ \t]*/, "", s); sub(/[ \t]+#.*$/, "", s); gsub(/["\047]/, "", s); sub(/[ \t]+$/, "", s); return s }
     /^images:/ { inimages=1; next }
     inimages && /^[A-Za-z]/ { finish(); inimages=0 }
-    inimages && /^-[ \t]/ { finish(); inentry=1; line=$0; sub(/^-[ \t]+/, "  ", line); $0=line }
+    inimages && /^[ \t]*-[ \t]/ {
+      # An entry may be indented under `images:` (valid YAML, and what a
+      # formatter produces); matching only a dash in column zero left such a
+      # list unread, so a tag-only image under it passed.
+      finish(); inentry=1; line=$0; sub(/^[ \t]*-[ \t]+/, "  ", line)
+      if (line ~ /^[ \t]*[{]/) { printf "✗ %s: flow-style image entry %s cannot be checked; write it as a block mapping\n", file, line; bad=1; inentry=0; next }
+      $0=line
+    }
     inimages && inentry && /^[ \t]+name:/ { name=val($0) }
     inimages && inentry && /^[ \t]+newTag:/ { tag=val($0) }
     inimages && inentry && /^[ \t]+digest:/ { digest=val($0) }
