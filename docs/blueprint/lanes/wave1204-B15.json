@@ -132,6 +132,42 @@
    "post_deploy_check": "",
    "remaining": "A run_cycle test asserting two Active detectors' weights in TournamentReview.influence differ by step counts (needs a tape that makes price_move resolve correctly about a dozen times without volatility_shift taking the question), plus the two mutations the classification names.",
    "waits_on": "a builder with budget; the classification's premise (consensus weight formed from two detectors) is wrong for the shipped stage and should be restated against review.influence, or recorded as vacuous"
+  },
+  {
+   "id": "R12-RES-10186",
+   "claim": "STILL-PARTIAL",
+   "reason": "Documented reasons added for the four components with no drill (qip-api, qip-fastbrain, qip-deepbrain, venue adapter) and a harness test that refuses a table missing one or lacking a reason. No scenario or measured RTO/RPO exists for any of the four, so the row's 'exercised in scheduled game days' clause is not met.",
+   "code": [
+    "docs/ops/game-days/README.md: Critical components with no drill yet",
+    "scripts/game-day/harness.test.mjs: every critical component the README lists without a drill states its reason"
+   ],
+   "caller": "",
+   "tests": [
+    "scripts/game-day/harness.test.mjs: every critical component the README lists without a drill states its reason"
+   ],
+   "mutations": [
+    {
+     "change": "README: venue adapter row removed",
+     "failed": "'venue adapter is missing from the component table: qip-api, qip-fastbrain, qip-deepbrain'",
+     "restored": true
+    },
+    {
+     "change": "README: qip-deepbrain reason replaced by TBD",
+     "failed": "'`qip-deepbrain` lists no reason an exact RTO/RPO cannot be promised'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "node --test scripts/game-day/harness.test.mjs (restored, cmp identical)",
+     "result": "# pass 31 / # fail 0"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Game-day scenarios and results for qip-api, qip-fastbrain, qip-deepbrain; a venue-adapter drill is refused by the harness by design (paper only).",
+   "waits_on": "a deployment to measure (nothing applied), or the owner accepting documented reasons as meeting the clause"
   }
  ],
  "not_attempted": [],

@@ -485,3 +485,20 @@ test("a load's RESULT line is read back, and a load that printed none reports nu
   assert.equal(loadResult("PRODUCE x\n"), null);
   assert.equal(loadResult("RESULT {not json"), null);
 });
+
+test("every critical component the README lists without a drill states its reason", () => {
+  const readme = readFileForDrill(new URL("../../docs/ops/game-days/README.md", import.meta.url), "utf8");
+  const section = readme.split("## Critical components with no drill yet")[1]?.split("\n## ")[0] ?? "";
+  const rows = section.split("\n").filter((l) => /^\| `?[a-z]/.test(l) && !/^\| Component/.test(l));
+  // Premise first: the four components the row names are all listed, so a
+  // table that lost a row cannot pass by being short.
+  const names = rows.map((l) => l.split("|")[1].trim().replaceAll("`", ""));
+  for (const must of ["qip-api", "qip-fastbrain", "qip-deepbrain", "venue adapter"]) {
+    assert.ok(names.includes(must), `${must} is missing from the component table: ${names.join(", ")}`);
+  }
+  for (const row of rows) {
+    const [, name, drill, reason] = row.split("|").map((c) => c.trim());
+    assert.ok(drill === "none", `${name}: a drilled component belongs in the scenarios table, not here`);
+    assert.ok(reason && reason.length >= 40, `${name} lists no reason an exact RTO/RPO cannot be promised`);
+  }
+});
