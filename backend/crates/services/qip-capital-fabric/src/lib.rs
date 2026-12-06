@@ -176,6 +176,7 @@ pub mod destination;
 pub mod evaluate;
 pub mod forecast;
 pub mod gate;
+pub mod gate_command;
 pub mod journal;
 pub mod location;
 pub mod plan;

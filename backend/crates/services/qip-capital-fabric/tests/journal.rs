@@ -29,8 +29,8 @@ use qip_capital_fabric::gate::{
 };
 use qip_capital_fabric::journal::{
     CorridorAction, CorridorStep, DestinationAction, DriftStreak, FabricCommand, FabricJournal,
-    FabricOutcome, FabricRecord, FabricState, GateCommand, GateVerdict, Outcome, PRODUCER,
-    WalletCommand, WalletOutcome,
+    FabricOutcome, FabricRecord, FabricState, GateVerdict, Outcome, PRODUCER, WalletCommand,
+    WalletOutcome,
 };
 use qip_capital_fabric::location::{CapitalLocation, Region};
 use qip_capital_fabric::replay::{Replayed, chain_hash, replay, replay_from};
@@ -178,23 +178,34 @@ fn gate(
     corridor: CorridorId,
     at: Timestamp,
 ) -> Result<FabricCommand> {
-    Ok(FabricCommand::Gate(GateCommand {
-        intent: TransferIntent::new(
+    // `GateCommand` has no constructor and no public field (R12-RISK-1043):
+    // a test builds one the way an operator's declaration does, by decoding.
+    Ok(serde_json::from_value(serde_json::json!({
+        "subject": "gate",
+        "intent": TransferIntent::new(
             treasury(),
             destination()?,
             dec!("500"),
             StatedPurpose::new(dec!("1000"), dec!("500"))?,
         )?,
-        corridor: corridor.clone(),
-        custody: CustodyPolicy::blueprint(),
-        authority: authority(&corridor, at)?,
-        funding: funding()?,
-        history: TransferHistory::empty(),
-        balances: SourceBalances::new(dec!("10000"), dec!("1000"), dec!("1000"), dec!("1000"))?,
-        velocity: VelocityState::CLEAR,
-        kill_switch,
-        now: at,
-    }))
+        "corridor": corridor,
+        "custody": CustodyPolicy::blueprint(),
+        "authority": authority(&corridor, at)?,
+        "funding": funding()?,
+        "history": TransferHistory::empty(),
+        "balances": SourceBalances::new(dec!("10000"), dec!("1000"), dec!("1000"), dec!("1000"))?,
+        "velocity": VelocityState::CLEAR,
+        "kill_switch": kill_switch,
+        "now": at,
+    }))?)
+}
+
+/// A gate command with one field replaced, decoded again: the only edit a
+/// test has, because the type seals its fields.
+fn restate(command: &FabricCommand, field: &str, value: impl Serialize) -> Result<FabricCommand> {
+    let mut json = serde_json::to_value(command)?;
+    json[field] = serde_json::to_value(value)?;
+    Ok(serde_json::from_value(json)?)
 }
 
 /// The mixed sequence every test replays: an allowlist walked to signed, a
@@ -724,7 +735,7 @@ fn a_gate_command_whose_enforcement_points_are_not_independent_is_journalled_as_
     // command: two points under one identity are one point.
     let mut collapsed = 0usize;
     for command in &mut commands {
-        if let FabricCommand::Gate(gate) = command {
+        if matches!(command, FabricCommand::Gate(_)) {
             let mut points = EnforcementPoints::new();
             for (point, identity) in [
                 (EnforcementPoint::TransferGate, "gate-svc"),
@@ -738,7 +749,11 @@ fn a_gate_command_whose_enforcement_points_are_not_independent_is_journalled_as_
                     signed_at(),
                 )?)?;
             }
-            gate.authority = TransferAuthority::new(points, Identity::new("trading-svc")?);
+            *command = restate(
+                command,
+                "authority",
+                TransferAuthority::new(points, Identity::new("trading-svc")?),
+            )?;
             collapsed += 1;
         }
     }
@@ -1239,8 +1254,8 @@ fn a_gate_command_whose_custody_table_contradicts_the_blueprint_is_journalled_as
 
     let mut swapped = 0usize;
     for command in &mut commands {
-        if let FabricCommand::Gate(gate) = command {
-            gate.custody = tampered.clone();
+        if matches!(command, FabricCommand::Gate(_)) {
+            *command = restate(command, "custody", tampered.clone())?;
             swapped += 1;
         }
     }
@@ -1284,7 +1299,7 @@ fn a_gate_command_whose_custody_table_contradicts_the_blueprint_is_journalled_as
     // what was submitted, not what the control wished had been — and the
     // replay reaches the same verdict from the log alone.
     let commanded = bodies.iter().find_map(|record| match &record.command {
-        FabricCommand::Gate(gate) => Some(gate.custody.clone()),
+        FabricCommand::Gate(gate) => Some(gate.custody().clone()),
         _ => None,
     });
     assert_eq!(
@@ -2001,5 +2016,91 @@ fn a_journal_resumed_on_the_same_seed_never_re_mints_an_id_the_log_already_holds
             "the resumed journal re-minted {minted}, an id the log already held"
         );
     }
+    Ok(())
+}
+
+/// R12-RISK-1043, decision 26 (a guarantee the code makes structural counts).
+///
+/// The seal on `GateCommand` has one door that builds a value outside the
+/// gate's module: decoding, which an operator's declaration and the log's
+/// replay both use. This proves the door builds the command from exactly the
+/// ten inputs the seven checks read, and from nothing less: a record that
+/// leaves any of them out is refused instead of assessed against a default
+/// the operator never wrote. A `#[serde(default)]` on any field would let a
+/// declared transfer omit its kill switch or its velocity state and be
+/// assessed as if they were clear.
+#[test]
+fn a_gate_command_decodes_from_exactly_its_ten_inputs_and_from_nothing_less() -> Result<()> {
+    let command = gate(KillSwitchState::Armed, corridor_id()?, now())?;
+    let json = serde_json::to_value(&command)?;
+    let object = json.as_object().expect("a gate command is an object");
+    let mut keys: Vec<&str> = object.keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    let mut expected = vec![
+        "authority",
+        "balances",
+        "corridor",
+        "custody",
+        "funding",
+        "history",
+        "intent",
+        "kill_switch",
+        "now",
+        "subject",
+        "velocity",
+    ];
+    expected.sort_unstable();
+    assert_eq!(
+        keys, expected,
+        "premise: the record carries the ten inputs and the subject tag"
+    );
+    assert!(
+        serde_json::from_value::<FabricCommand>(json.clone()).is_ok(),
+        "premise: the complete record decodes"
+    );
+    for field in expected.iter().filter(|field| **field != "subject") {
+        let mut partial = json.clone();
+        partial.as_object_mut().expect("an object").remove(*field);
+        assert!(
+            serde_json::from_value::<FabricCommand>(partial).is_err(),
+            "a gate command without `{field}` decoded: the gate would assess a default nobody wrote"
+        );
+    }
+    Ok(())
+}
+
+/// `with_ledger_lag` is the one edit the sealed type offers, and it only ever
+/// makes the gate stricter: a clear flag is raised, a flag the caller already
+/// raised is left alone.
+#[test]
+fn the_only_edit_a_gate_command_allows_raises_the_anomaly_flag_and_never_clears_it() -> Result<()> {
+    use qip_capital_fabric::gate::AnomalyFlag;
+    let FabricCommand::Gate(mut clear) = gate(KillSwitchState::Armed, corridor_id()?, now())?
+    else {
+        panic!("gate() builds a gate command");
+    };
+    assert_eq!(
+        clear.velocity().anomaly,
+        AnomalyFlag::Clear,
+        "premise: the fixture's flag is clear"
+    );
+    clear.raise_ledger_lag();
+    let lagging = clear;
+    assert_eq!(lagging.velocity().anomaly, AnomalyFlag::LedgerLagging);
+    let raised: qip_capital_fabric::journal::GateCommand = {
+        let mut json = serde_json::to_value(FabricCommand::Gate(lagging.clone()))?;
+        json["velocity"]["anomaly"] = serde_json::to_value(AnomalyFlag::Raised)?;
+        match serde_json::from_value(json)? {
+            FabricCommand::Gate(gate) => gate,
+            other => panic!("not a gate command: {other:?}"),
+        }
+    };
+    let mut raised = raised;
+    raised.raise_ledger_lag();
+    assert_eq!(
+        raised.velocity().anomaly,
+        AnomalyFlag::Raised,
+        "a flag the caller already raised is not downgraded to lagging"
+    );
     Ok(())
 }

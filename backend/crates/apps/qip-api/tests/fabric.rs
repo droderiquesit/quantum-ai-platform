@@ -509,7 +509,7 @@ use qip_capital_fabric::gate::{
     StatedPurpose, TransferHistory, TransferIntent, VelocityBreaker, VelocityState,
 };
 use qip_capital_fabric::journal::{
-    CorridorAction, CorridorStep, DestinationAction, FabricCommand, GateCommand, GateVerdict,
+    CorridorAction, CorridorStep, DestinationAction, FabricCommand, GateVerdict,
 };
 use qip_capital_fabric::location::{CapitalLocation, Region};
 use qip_contracts::capital::{CapitalEnvelope, Utilisation};
@@ -909,7 +909,7 @@ fn gate_command_stating(
     destination: DestinationKey,
     amount: Decimal,
     history: TransferHistory,
-    state: impl FnOnce(&mut GateCommand) -> Result<()>,
+    state: impl FnOnce(&mut serde_json::Value) -> Result<()>,
 ) -> Result<String> {
     let now = gate_time();
     let custody = CustodyPolicy::blueprint();
@@ -938,25 +938,28 @@ fn gate_command_stating(
             start(),
         )?)?;
     }
-    let mut command = GateCommand {
-        intent: TransferIntent::new(
+    // `GateCommand` is sealed (R12-RISK-1043): the declared command is the JSON
+    // an operator writes, and `state` edits that text-level record.
+    let mut command = serde_json::json!({
+        "subject": "gate",
+        "intent": TransferIntent::new(
             source,
             destination,
             amount,
             StatedPurpose::new(dec!("1000"), dec!("500"))?,
         )?,
-        corridor: corridor.clone(),
-        custody,
-        authority: TransferAuthority::new(points, Identity::new("trading-svc")?),
-        funding: platform.corridor_funding(corridor)?,
-        history,
-        balances: SourceBalances::new(dec!("10000"), dec!("0"), dec!("0"), dec!("0"))?,
-        velocity: VelocityState::CLEAR,
-        kill_switch: KillSwitchState::Armed,
-        now,
-    };
+        "corridor": corridor,
+        "custody": custody,
+        "authority": TransferAuthority::new(points, Identity::new("trading-svc")?),
+        "funding": platform.corridor_funding(corridor)?,
+        "history": history,
+        "balances": SourceBalances::new(dec!("10000"), dec!("0"), dec!("0"), dec!("0"))?,
+        "velocity": VelocityState::CLEAR,
+        "kill_switch": KillSwitchState::Armed,
+        "now": now,
+    });
     state(&mut command)?;
-    Ok(json_of(&FabricCommand::Gate(command)))
+    Ok(command.to_string())
 }
 
 /// A process serving over a declaration that states the policy and the
@@ -1378,7 +1381,7 @@ fn a_declared_transfer_is_vetoed_by_each_of_the_gates_later_checks_when_only_tha
     let amount = dec!("200");
     let declare = |desk: &ServingDesk,
                    history: TransferHistory,
-                   state: &dyn Fn(&mut GateCommand) -> Result<()>|
+                   state: &dyn Fn(&mut serde_json::Value) -> Result<()>|
      -> Result<String> {
         gate_command_stating(
             &desk.platform,
@@ -1408,7 +1411,7 @@ fn a_declared_transfer_is_vetoed_by_each_of_the_gates_later_checks_when_only_tha
         at: gate_time().saturating_sub(Duration::from_mins(5)),
         amount: dec!("10"),
     }])?;
-    type State = Box<dyn Fn(&mut GateCommand) -> Result<()>>;
+    type State = Box<dyn Fn(&mut serde_json::Value) -> Result<()>>;
     let cases: Vec<(&str, GateCheck, TransferHistory, State)> = vec![
         (
             "a transfer five minutes after the last",
@@ -1421,12 +1424,13 @@ fn a_declared_transfer_is_vetoed_by_each_of_the_gates_later_checks_when_only_tha
             GateCheck::StatedPurpose,
             TransferHistory::empty(),
             Box::new(|command| {
-                command.intent = TransferIntent::new(
-                    command.intent.source().clone(),
-                    command.intent.destination().clone(),
-                    command.intent.amount(),
+                let intent: TransferIntent = serde_json::from_value(command["intent"].clone())?;
+                command["intent"] = serde_json::to_value(TransferIntent::new(
+                    intent.source().clone(),
+                    intent.destination().clone(),
+                    intent.amount(),
                     StatedPurpose::new(dec!("500"), dec!("500"))?,
-                )?;
+                )?)?;
                 Ok(())
             }),
         ),
@@ -1436,8 +1440,12 @@ fn a_declared_transfer_is_vetoed_by_each_of_the_gates_later_checks_when_only_tha
             TransferHistory::empty(),
             Box::new(|command| {
                 // 250 held, 100 already reserved: 150 free against 200 asked.
-                command.balances =
-                    SourceBalances::new(dec!("250"), dec!("100"), dec!("0"), dec!("0"))?;
+                command["balances"] = serde_json::to_value(SourceBalances::new(
+                    dec!("250"),
+                    dec!("100"),
+                    dec!("0"),
+                    dec!("0"),
+                )?)?;
                 Ok(())
             }),
         ),
@@ -1446,7 +1454,7 @@ fn a_declared_transfer_is_vetoed_by_each_of_the_gates_later_checks_when_only_tha
             GateCheck::VelocityAndAnomaly,
             TransferHistory::empty(),
             Box::new(|command| {
-                command.velocity.breaker = VelocityBreaker::Tripped;
+                command["velocity"]["breaker"] = serde_json::to_value(VelocityBreaker::Tripped)?;
                 Ok(())
             }),
         ),
@@ -1455,7 +1463,7 @@ fn a_declared_transfer_is_vetoed_by_each_of_the_gates_later_checks_when_only_tha
             GateCheck::VelocityAndAnomaly,
             TransferHistory::empty(),
             Box::new(|command| {
-                command.velocity.anomaly = AnomalyFlag::Raised;
+                command["velocity"]["anomaly"] = serde_json::to_value(AnomalyFlag::Raised)?;
                 Ok(())
             }),
         ),
@@ -1464,7 +1472,7 @@ fn a_declared_transfer_is_vetoed_by_each_of_the_gates_later_checks_when_only_tha
             GateCheck::KillSwitch,
             TransferHistory::empty(),
             Box::new(|command| {
-                command.kill_switch = KillSwitchState::Tripped;
+                command["kill_switch"] = serde_json::to_value(KillSwitchState::Tripped)?;
                 Ok(())
             }),
         ),
@@ -1665,5 +1673,140 @@ fn a_restated_corridor_ceiling_reaches_the_platform_on_the_next_admitted_cycle_w
     let platform = platform.lock().expect("the platform lock is not poisoned");
     assert_eq!(platform.fabric_records(), records);
     assert_eq!(applied, commands.len());
+    Ok(())
+}
+
+/// R12-RISK-1043 backstop, on the declared path. The seal on `GateCommand`
+/// holds who may build one; this holds that what an operator declares is still
+/// measured against the ruling the layer that sets corridor policy derives,
+/// not the one the command states. Weakening `Platform::decide_fabric`'s
+/// re-derivation used to leave this suite green, because the refusal was
+/// proved only at the kernel's seam and never from the declaration an
+/// operator writes.
+#[test]
+fn a_declared_gate_command_stating_a_ruling_the_layer_did_not_derive_stops_the_feed() -> Result<()>
+{
+    let mut desk = ServingDesk::open("stated-ruling")?;
+    let signed = signed_corridor()?;
+    let declare = |desk: &ServingDesk,
+                   state: &dyn Fn(&mut serde_json::Value) -> Result<()>|
+     -> Result<String> {
+        gate_command_stating(
+            &desk.platform,
+            &signed,
+            corridor_source("simulated-venue"),
+            treasury_account()?,
+            dec!("200"),
+            TransferHistory::empty(),
+            state,
+        )
+    };
+    let from = desk.platform.fabric_state().assessments().len();
+    let honest = declare(&desk, &|_| Ok(()))?;
+    assert_eq!(desk.append(vec![honest])?, 1);
+    assert_eq!(
+        desk.verdicts_since(from),
+        vec![None],
+        "premise: the command stating the derived ruling is admitted"
+    );
+
+    let from = desk.platform.fabric_state().assessments().len();
+    let invented = declare(&desk, &|command| {
+        // The only change: a permitted figure the layer never derived.
+        command["funding"]["permitted"] = serde_json::to_value(dec!("1"))?;
+        Ok(())
+    })?;
+    let refusal = desk
+        .append(vec![invented])
+        .expect_err("a ruling nobody derived is refused, not assessed");
+    assert!(
+        refusal.to_string().contains("(denied)")
+            && refusal.to_string().contains("Platform::corridor_funding"),
+        "the refusal is the kernel's denial and names the derived ruling: {refusal}"
+    );
+    assert_eq!(
+        desk.platform.fabric_state().assessments().len(),
+        from,
+        "no assessment was journalled against the invented ruling"
+    );
+    Ok(())
+}
+
+/// R12-RISK-1043 backstop, on the declared path: a declared transfer whose
+/// command states a clear anomaly flag is assessed as lagging, and so vetoed,
+/// once the central ledger trails the cells' outcomes past its threshold. The
+/// platform's own reading overwrites the operator's statement; if the
+/// overwrite were lost, or the lagging arm of check 6 deleted, the transfer
+/// below would be admitted while the ledger it spends against is behind.
+#[test]
+fn a_declared_transfer_is_vetoed_while_the_ledger_lags_and_admitted_when_it_has_caught_up()
+-> Result<()> {
+    use qip_contracts::intent::Contributor;
+    use qip_contracts::message::BookSide;
+    use qip_contracts::signal::StrategyId;
+    use qip_contracts::venue::VenueId;
+    use qip_core::ObjectId;
+    use qip_kernel::central::CellReport;
+    use qip_mesh::delta::DeltaOrder;
+
+    let mut desk = ServingDesk::open("ledger-lag")?;
+    let signed = signed_corridor()?;
+    let declare = |desk: &ServingDesk| -> Result<String> {
+        gate_command_stating(
+            &desk.platform,
+            &signed,
+            corridor_source("simulated-venue"),
+            treasury_account()?,
+            dec!("200"),
+            TransferHistory::empty(),
+            |_| Ok(()),
+        )
+    };
+    let from = desk.platform.fabric_state().assessments().len();
+    let calm = declare(&desk)?;
+    assert_eq!(desk.append(vec![calm])?, 1);
+    assert_eq!(
+        desk.verdicts_since(from),
+        vec![None],
+        "premise: with a caught-up ledger the declared transfer is admitted"
+    );
+    assert!(
+        !desk.platform.ledger_lagging(),
+        "premise: the ledger has not lagged yet"
+    );
+
+    let orders = (0..=qip_kernel::platform::LEDGER_LAG_THRESHOLD)
+        .map(|n| DeltaOrder {
+            order_id: format!("lag-{n}"),
+            strategy: StrategyId::new("alpha"),
+            object_id: ObjectId::from_string("obj-AAA"),
+            venue: VenueId::new("XNYS"),
+            side: BookSide::Bid,
+            quantity: dec!("1"),
+            price: dec!("100"),
+            simulated: true,
+            contributors: vec![Contributor {
+                strategy: StrategyId::new("alpha"),
+                signed_size: dec!("1"),
+                inputs: vec![("alpha-feature".to_string(), 1)],
+            }],
+        })
+        .collect();
+    let now = gate_time();
+    desk.platform
+        .ingest_cell_report(CellReport::new("cell-lon-1", now).with_orders(orders), now)?;
+    assert!(
+        desk.platform.ledger_lagging(),
+        "premise: the backlog is past the threshold"
+    );
+
+    let from = desk.platform.fabric_state().assessments().len();
+    let lagging = declare(&desk)?;
+    assert_eq!(desk.append(vec![lagging])?, 1);
+    assert_eq!(
+        desk.verdicts_since(from),
+        vec![Some(GateCheck::VelocityAndAnomaly)],
+        "a declared transfer stating a clear flag was not vetoed while the ledger lags"
+    );
     Ok(())
 }

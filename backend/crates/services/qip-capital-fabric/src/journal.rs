@@ -51,14 +51,11 @@
 //! records.
 
 use crate::corridor::{Corridor, CorridorCaps, CorridorId, CorridorStage};
-use crate::custody::{CorridorKind, CustodyClass, CustodyPolicy, TransferAuthority};
+use crate::custody::{CorridorKind, CustodyClass};
 use crate::destination::{
     Approver, DestinationKey, DestinationRegistry, DestinationStatus, SignatureRecord,
 };
-use crate::gate::{
-    Approved, CorridorFunding, KillSwitchState, SourceBalances, TransferGate, TransferHistory,
-    TransferIntent, VelocityState, Vetoed,
-};
+use crate::gate::{Approved, Vetoed};
 use crate::location::CapitalLocation;
 use crate::tolerance::ToleranceSchedule;
 use crate::wallet::{
@@ -338,41 +335,7 @@ pub enum WalletOutcome {
     },
 }
 
-/// One gate assessment (§37.3), as its inputs.
-///
-/// The corridor and the destination allowlist are named rather than carried,
-/// because the replay has rebuilt both from the records before this one and
-/// a copy inside the record would be a second claim about them. Everything
-/// else the gate reads — the custody table, §37.4's three attestations and
-/// the identity that trades, the carried history, the source balances, the
-/// breaker and the kill switch — is carried, because the fabric holds none of
-/// it and the log is the only place it is written down.
-///
-/// `authority` and `funding` are carried rather than validated on the way in:
-/// the replay re-runs the gate over them, so a record naming three
-/// attestations that are not independent, or a funding ruling that suspends a
-/// corridor and gives it a ceiling in the same breath, is refused by the
-/// control rather than trusted because its chain verified.
-///
-/// `funding` is the Intelligence layer's ruling as it stood when the intent
-/// was assessed, and it is written down rather than looked up on replay for
-/// the reason the whole record exists: the rungs the corridor's strategies
-/// stand on today are not the ones they stood on then, and a replay that
-/// re-derived the ruling would re-decide the transfer under a policy that did
-/// not exist at the time.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct GateCommand {
-    pub intent: TransferIntent,
-    pub corridor: CorridorId,
-    pub custody: CustodyPolicy,
-    pub authority: TransferAuthority,
-    pub funding: CorridorFunding,
-    pub history: TransferHistory,
-    pub balances: SourceBalances,
-    pub velocity: VelocityState,
-    pub kill_switch: KillSwitchState,
-    pub now: Timestamp,
-}
+pub use crate::gate_command::GateCommand;
 
 /// What the gate said.
 ///
@@ -416,7 +379,7 @@ impl FabricCommand {
             Self::Destination(action) => action.at(),
             Self::Corridor(action) => action.at(),
             Self::Wallet(command) => command.at(),
-            Self::Gate(command) => command.now,
+            Self::Gate(command) => command.now(),
         }
     }
 }
@@ -829,31 +792,16 @@ impl FabricState {
     }
 
     fn execute_gate(&mut self, command: &GateCommand) -> Outcome<GateVerdict> {
-        let Some(corridor) = self.corridors.get(&command.corridor) else {
+        let Some(corridor) = self.corridors.get(command.corridor()) else {
             return Outcome::Refused(format!(
                 "corridor {} has never been proposed, so there is nothing to assess the intent \
                  against; an intent is assessed only against a corridor the log knows",
-                command.corridor
+                command.corridor()
             ));
         };
-        let verdict = match TransferGate::assess(
-            &command.intent,
-            corridor,
-            &self.destinations,
-            &command.custody,
-            &command.authority,
-            &command.funding,
-            &command.history,
-            &command.balances,
-            command.velocity,
-            command.kill_switch,
-            command.now,
-        ) {
-            Ok(approved) => GateVerdict::Admitted(Box::new(approved)),
-            Err(vetoed) => GateVerdict::Vetoed(vetoed),
-        };
+        let verdict = command.assess(corridor, &self.destinations);
         self.assessments.push(GateAssessment {
-            corridor: command.corridor.clone(),
+            corridor: command.corridor().clone(),
             verdict: verdict.clone(),
         });
         Outcome::Applied(verdict)

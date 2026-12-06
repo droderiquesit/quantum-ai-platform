@@ -11727,9 +11727,8 @@ impl Platform {
         let mut command = command;
         if let FabricCommand::Gate(gate) = &mut command
             && self.ledger_lagging()
-            && gate.velocity.anomaly == qip_capital_fabric::gate::AnomalyFlag::Clear
         {
-            gate.velocity.anomaly = qip_capital_fabric::gate::AnomalyFlag::LedgerLagging;
+            gate.raise_ledger_lag();
         }
         // A gate command *states* the Intelligence layer's ruling on the
         // corridor, and this is the seam where that statement is checked
@@ -11750,18 +11749,18 @@ impl Platform {
         // own words, and pre-empting that with an error here would delete the
         // only evidence the attempt was made.
         if let FabricCommand::Gate(gate) = &command
-            && self.fabric.state().corridor(&gate.corridor).is_some()
+            && self.fabric.state().corridor(gate.corridor()).is_some()
         {
-            let derived = self.corridor_funding(&gate.corridor)?;
-            if gate.funding != derived {
+            let derived = self.corridor_funding(gate.corridor())?;
+            if *gate.funding() != derived {
                 return Err(Error::denied(format!(
                     "the gate command for corridor {} states the corridor is {} at {} and the \
                      layer that sets corridor policy derives {} at {}; take the ruling from \
                      Platform::corridor_funding rather than stating one, because a corridor \
                      assessed against a ruling nobody derived is a control measuring itself",
-                    gate.corridor,
-                    gate.funding.standing(),
-                    gate.funding.permitted(),
+                    gate.corridor(),
+                    gate.funding().standing(),
+                    gate.funding().permitted(),
                     derived.standing(),
                     derived.permitted()
                 )));
