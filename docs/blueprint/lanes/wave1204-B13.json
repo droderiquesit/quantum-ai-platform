@@ -1,0 +1,152 @@
+{
+ "lane": "B13",
+ "branch": "wave1204-B13",
+ "base": "150cb97",
+ "rows": [
+  {
+   "id": "R12-ARCH-9014",
+   "claim": "STILL-PARTIAL",
+   "reason": "The CausalGraph multiplier clause is now pinned at the cell by its own test; the committed-strategy clause is an owner choice and stays recorded as B11 left it (no committed strategy/pricing on the node, decision-28 declaration for the SituationalRecognition pause).",
+   "code": [
+    "backend/crates/libs/qip-contracts/src/degradation.rs: DegradationState::sizing_multiplier"
+   ],
+   "caller": "qip-edge-node pass.rs::run_pass -> Cell::work -> Cell::narrowing -> sizing_multiplier (unchanged from B11)",
+   "tests": [
+    "qip-edge::unevaluated::a_cell_missing_only_the_causal_graph_sizes_at_three_quarters_not_in_full_and_not_at_the_belief_floor"
+   ],
+   "mutations": [
+    {
+     "change": "sizing_multiplier CausalGraph clause gated by `if false &&`",
+     "failed": "unevaluated.rs:444 assertion left Decimal(1), right Decimal(0.75)",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo +1.94.1 test -p qip-edge --test unevaluated",
+     "result": "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    }
+   ],
+   "decisions_proposed": [],
+   "remaining": "committed strategy and pricing on the node; decision-28 declaration for the SituationalRecognition pause",
+   "waits_on": "owner choice of a committed strategy and pricing; deployment of newyork-1"
+  },
+  {
+   "id": "R12-SEC-9128",
+   "claim": "COMPLETE",
+   "reason": "The CA pool, workload template, derived requesters and the 24 h lifetime bound exist in Terraform and are asserted by security.tftest.hcl plans; the check is a plan check. Mutations recorded and one surviving boundary closed with a new run.",
+   "code": [
+    "infrastructure/terraform/security.tf: google_privateca_ca_pool.internal, google_privateca_certificate_template.workload, local.cas_maximum_lifetime",
+    "infrastructure/terraform/variables.tf: var.certificate_authority validations"
+   ],
+   "caller": "dev tfvars certificate_authority -> security.tf -> modules/event-fabric-broker startup.sh.tftpl QIP_TLS_MODE=cas -> qip-fabricd",
+   "tests": [
+    "security.tftest.hcl::every_security_service_plans_when_named_soundly",
+    "::a_listed_certificate_requester_is_refused",
+    "::a_workload_certificate_living_longer_than_a_day_is_refused",
+    "::a_workload_certificate_living_one_hour_over_a_day_is_refused (new)",
+    "::a_workload_certificate_lifetime_of_hours_is_admitted"
+   ],
+   "mutations": [
+    {
+     "change": "pool baseline is_ca=true",
+     "failed": "every_security_service_plans_when_named_soundly: Test assertion failed",
+     "restored": true
+    },
+    {
+     "change": "template is_ca=true",
+     "failed": "every_security_service_plans_when_named_soundly",
+     "restored": true
+    },
+    {
+     "change": "lifetime x30",
+     "failed": "every_security_service_plans_when_named_soundly and a_workload_certificate_lifetime_of_hours_is_admitted",
+     "restored": true
+    },
+    {
+     "change": "requesters validation `|| true`",
+     "failed": "a_listed_certificate_requester_is_refused: Missing expected failure",
+     "restored": true
+    },
+    {
+     "change": "upper bound 24->720",
+     "failed": "a_workload_certificate_living_longer_than_a_day_is_refused: Missing expected failure",
+     "restored": true
+    },
+    {
+     "change": "upper bound 24->25 (survived the old tests)",
+     "failed": "a_workload_certificate_living_one_hour_over_a_day_is_refused: Missing expected failure",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "terraform test -filter=tests/security.tftest.hcl (scratch root copy, 1.9.8)",
+     "result": "Success! 15 passed, 0 failed."
+    },
+    {
+     "run": "terraform fmt -check -recursive infrastructure/terraform/tests",
+     "result": "no output, exit 0"
+    }
+   ],
+   "decisions_proposed": []
+  },
+  {
+   "id": "R12-DATA-8123",
+   "claim": "COMPLETE",
+   "reason": "The resolved_outcomes schema is declared in modules/data (landed by R12-DATA-8127); the missing half was a check that no declared warehouse column or staged row key is a DOCUMENT_COLUMNS name, now an acceptance test reading the library's own list.",
+   "code": [
+    "infrastructure/terraform/modules/data/main.tf: google_bigquery_table.resolved_outcomes",
+    "backend/crates/apps/qip-deepbrain/src/warehouse.rs: row",
+    "backend/crates/services/qip-mesh/src/bigquery.rs: DOCUMENT_COLUMNS"
+   ],
+   "caller": "qip-deepbrain OutcomeSink::ship -> row() -> BigQueryWarehouse::load into the declared table (ADR 0240)",
+   "tests": [
+    "qip-acceptance::terraform_contract::no_warehouse_table_or_staged_row_carries_a_document_column"
+   ],
+   "mutations": [
+    {
+     "change": "table column subject -> raw_payload",
+     "failed": "terraform_contract.rs:1315 a warehouse table declares document column(s) [\"raw_payload\"]",
+     "restored": true
+    },
+    {
+     "change": "row() key subject -> body",
+     "failed": "terraform_contract.rs:1339 the staged row carries document column(s) [\"body\"]",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-acceptance --test terraform_contract no_warehouse",
+     "result": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 13 filtered out"
+    }
+   ],
+   "decisions_proposed": []
+  },
+  {
+   "id": "R12-FABRIC-10156",
+   "claim": "STILL-PARTIAL",
+   "reason": "Not built. Rendering QIP_EVENT_FABRIC_ARCHIVE_BUCKET alone would not let a deployed broker start: qip-fabricd's gcp_access (config.rs:209-240) also requires QIP_GCP_ENDPOINT (the http:// address of a TLS-terminating egress proxy) and exactly one of QIP_GCP_METADATA_SERVER / token file, and neither the broker template nor any module places an egress proxy beside the broker. The managed-log arm has the same gap. Also no workflow builds fabricd, and enable_cloud_storage is false in every environment.",
+   "code": [],
+   "caller": "",
+   "tests": [],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [],
+   "remaining": "egress proxy beside the broker and its QIP_GCP_ENDPOINT/QIP_GCP_METADATA_SERVER lines; archive bucket render with null refusal and writer grant; a workflow that builds fabricd",
+   "waits_on": "an egress-proxy decision for the broker (ADR 0024 gives the fast brain none; the broker is unaddressed) and enable_cloud_storage"
+  }
+ ],
+ "not_attempted": [
+  "R12-WORLD-3036",
+  "R12-RISK-5044",
+  "R12-CICD-8032",
+  "R12-GCP-7005",
+  "R12-FABRIC-7038",
+  "R12-FABRIC-7042",
+  "R12-TICK-2074",
+  "R12-OBS-7123"
+ ],
+ "gates": []
+}
