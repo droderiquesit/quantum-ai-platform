@@ -1,0 +1,49 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 818ec14..8e78d75 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -67,7 +67,7 @@ jobs:
+       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+         with:
+           workspaces: backend
+-      - run: cargo clippy --workspace --all-targets --all-features
++      - run: cargo clippy --locked --workspace --all-targets --all-features
+ 
+   # Four runners, each compiling a share of the test binaries. Run 953
+   # measured the whole suite on one runner: 13m05s to compile — 96
+@@ -193,7 +193,7 @@ jobs:
+       # vetoing fixture regressed is invisible if an earlier binary aborted
+       # the run before reaching it.
+       - name: this partition's tests, in parallel
+-        run: cargo nextest run ${{ matrix.packages }} --all-features --no-fail-fast
++        run: cargo nextest run --locked ${{ matrix.packages }} --all-features --no-fail-fast
+       # The schema compatibility gate (CICD-070). The suite above proves each
+       # fabric-bound body still has the shape its row in schemas.lock.json
+       # records, and that is a comparison of the tree with itself: a row
+@@ -217,7 +217,7 @@ jobs:
+         run: |
+           git fetch --no-tags --depth=1 origin "$BASE_SHA"
+           git show "$BASE_SHA:backend/crates/libs/qip-events/schemas.lock.json" > "$RUNNER_TEMP/base.lock.json"
+-          cargo run --quiet -p qip-cli --bin qip -- event-fabric schema-gate \
++          cargo run --locked --quiet -p qip-cli --bin qip -- event-fabric schema-gate \
+             --base "$RUNNER_TEMP/base.lock.json" \
+             --head crates/libs/qip-events/schemas.lock.json
+       # The tick replay and the performance suites' output, kept for 90 days
+@@ -230,7 +230,7 @@ jobs:
+       - name: replay and benchmark output
+         if: matrix.partition == 'acceptance'
+         shell: bash
+-        run: cargo test -p qip-acceptance --test tick_replay --test performance -- --nocapture 2>&1 | tee replay-bench.txt
++        run: cargo test --locked -p qip-acceptance --test tick_replay --test performance -- --nocapture 2>&1 | tee replay-bench.txt
+       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+         if: ${{ !cancelled() && matrix.partition == 'acceptance' }}
+         with:
+@@ -263,7 +263,7 @@ jobs:
+         with:
+           workspaces: backend
+           cache-on-failure: true
+-      - run: cargo test --workspace --all-features --doc --no-fail-fast
++      - run: cargo test --locked --workspace --all-features --doc --no-fail-fast
+ 
+   # The simulation and performance gates (R12-CICD-7116, R12-CICD-7119),
+   # as jobs of their own so deploy.yml can require each by name. Both suites
