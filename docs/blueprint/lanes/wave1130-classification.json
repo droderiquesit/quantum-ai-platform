@@ -3,11 +3,11 @@
  "date": "2026-11-30",
  "open_rows": 919,
  "counts": {
-  "BUILD": 363,
+  "BUILD": 356,
   "DEPLOY-READY": 2,
-  "EXTERNAL": 126,
+  "EXTERNAL": 128,
   "NOT-CLOSABLE": 123,
-  "OWNER": 305
+  "OWNER": 310
  },
  "deploy_ready_claims_refuted": 20,
  "method": "One classifier per batch of twenty rows read the register row, its assessment and the tree. Every DEPLOY-READY claim went to an independent skeptic who tried to show a clause needed code or a decision rather than the deployment; a refuted claim took the skeptic's class. Three rows the batches missed were classified by the orchestrator from the register and wave1129-decisions.json.",
@@ -57,10 +57,12 @@
   },
   {
    "id": "R12-AGENCY-3028",
-   "class": "BUILD",
-   "reason": "The owner's IMPLEMENT ruling (wave1031-owner-rulings-2026-10-31.json decisions[92], lane L2b) grades the row on ADR 0146 decision 3's registry pin. The code is reached: qip-deepbrain/src/assembly.rs:82 calls brains::standard, which calls require_coverage (brains.rs:349). The test tests/brains.rs::a_registry_without_the_causal_agency_brain_is_refused_naming_its_scope exists. It lacks two assertions the closure names: that CAUSAL_AGENCY is absent from organisation().roster(), and that coverage::Scope::ALL names no intervention-planning scope. Its doc comment proposes a mutation but records none as fired, and the register says the 2026-11-14 tests were not mutation-verified.",
-   "work": "Add the two assertions the L2b closure names to a_registry_without_the_causal_agency_brain_is_refused_naming_its_scope. Then mutation-verify the test: drop INTERVENTION_PLANNING from REQUIRED_SCOPES, confirm the test fails, restore the code, and record the result.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "Registry pin and its refusal are built and mutation-verified through standard_from. Two readers refuted COMPLETE: the check asks for findings and a coverage drop that no coverage reader provides, and the pin is not tied to AmbientAgency construction.",
+   "work": "An agency finding composer, an AmbientScope::InterventionPlanning variant with its coverage reader (ADR 0725 decision 6, Proposed), a test that standard/assemble itself refuses, a two-scope-missing test, and a link between the registry entry and AmbientAgency::open in main.rs.",
+   "size": "S",
+   "waits_on": "ADR 0725 acceptance, or an owner statement waiving the emits-findings and coverage clauses",
+   "reclassified": "2026-12-06, wave 1204 lane B04 (9b880ea)"
   },
   {
    "id": "R12-AGENCY-6078",
@@ -240,10 +242,12 @@
   },
   {
    "id": "R12-AMBIENT-9033",
-   "class": "BUILD",
-   "reason": "Launched requests become ScoutRequests in rank order and reach DiscoveryDesk::hand_off, and the lib/test mutations are recorded in the register. The node seam (node.rs:329 desk.hand_off) has no test: deleting it fails nothing (r63-r65-readers.json). curiosity_rank_committed.rs now shows a committed node run launching requests, so a fixture exists to test it. Draining the queue later needs the owner's cadence. The decision 22 verifier withdrew the cadence proposal (owner-decisions-2026-11-29.md).",
-   "work": "Add a node::run_with test on the committed-configuration fixture asserting that a launched request lands in DiscoveryDesk::scout_queue, and mutation-verify that deleting node.rs's desk.hand_off fails it. After that the row waits on the owner enabling the discovery cadence (ADR 0157).",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "The node's hand_off line is now proven through a committed-configuration node run (queue holds exactly the launched requests in launch order). A pass that drains the queue needs the discovery cadence, which no committed environment sets.",
+   "work": "queue filled, never drained on any committed config",
+   "size": "S",
+   "waits_on": "owner enabling QIP_DEEPBRAIN_DISCOVER_EVERY with recorded sources (decision 22, owner-decisions-2026-11-29.md:917)",
+   "reclassified": "2026-12-06, wave 1204 lane B04 (9b880ea)"
   },
   {
    "id": "R12-AMBIENT-9034",
@@ -4195,10 +4199,12 @@
   },
   {
    "id": "R12-OBS-7115",
-   "class": "BUILD",
-   "reason": "operations.rs::deployment_entity_key and Operations::with_deployment exist, and tests/deployment_key.rs tests them. qip-deepbrain main.rs never calls either, so the shipped process still uses the literal EntityKey::new(\"deployment\", \"qip-deepbrain\") (operations.rs:965). The register records that the 2026-11-14 tests were not mutation-verified. After this, the row closes only on the funded collector (R12-OBS-10089, owner ruling 2026-10-31 decision 14).",
-   "work": "Build the deployment key in qip-deepbrain main.rs from the configured service, region and cell, refusing a blank value, and pass it via with_deployment. Then mutation-verify deployment_key.rs::the_deployment_entity_key_carries_service_region_and_cell_and_a_blank_value_is_refused and an_operations_loop_given_a_deployment_key_attaches_its_signals_to_that_key, including restoring the literal.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "The deployment key is now built from the configured region and cell at the composition root, set by catalogue.tf and the four gitops manifests. The row closes on a billed, attested collector with proven ingestion.",
+   "work": "ingestion proof",
+   "size": "S",
+   "waits_on": "billed attested collector (ADR 0156 5.4/5.6, R12-OBS-10089)",
+   "reclassified": "2026-12-06, wave 1204 lane B04 (9b880ea)"
   },
   {
    "id": "R12-OBS-7123",
@@ -4225,10 +4231,12 @@
   },
   {
    "id": "R12-OBS-9074",
-   "class": "BUILD",
-   "reason": "The digest check is built and reached from the composition root: operations.rs REVIEWED_RUNBOOK_SET_DIGEST and verified_runbooks are called by reviewed_runbooks in Remediator construction (operations.rs:971-973). The doc comment of qip-deepbrain/tests/runbook_set.rs says 'Every test here: mutation not run (nothing was compiled)'. ADR 0683, which records the ruling, is still Proposed.",
-   "work": "Mutation-verify qip-deepbrain/tests/runbook_set.rs (the_shipped_runbook_set_is_the_reviewed_one, a_widened_added_or_removed_runbook_is_refused_by_the_reviewed_digest, the_digest_ignores_listing_order_and_is_not_fooled_by_a_separator_in_a_name) and record the results. Confirm the useDefault Binary Authorization pin covers deepbrain in every environment.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "Runbook-set digest check is now mutation-verified and the build refuses a wrong digest (it survived deletion before). The signature is the Binary Authorization attestation of the image; ADR 0683 recording that ruling is still Proposed.",
+   "work": "Binary Authorization pin on catalogue services rests on the gitops parity test (useDefault: true); attestation exists only after a deploy.",
+   "size": "S",
+   "waits_on": "acceptance of ADR 0683 (owner) and a deployed attested image",
+   "reclassified": "2026-12-06, wave 1204 lane B04 (9b880ea)"
   },
   {
    "id": "R12-OBS-9140",
@@ -5262,9 +5270,9 @@
   },
   {
    "id": "R12-RES-9087",
-   "class": "BUILD",
-   "reason": "The 2026-10-31 owner ruling (REGRADE_TEXT) holds that the drafted replay fixture is the test. Operations::draft_fixture drafts a ReplayFixture only when replay_fixture reproduces the shift, IncidentRecord::fixture links it, and with no fixture every action is withheld. qip-deepbrain main.rs builds Operations::journalled unconditionally. Only the ruling's deployment condition remains: a deployed deep brain journalling an incident with its fixture link.",
-   "work": "1. Add a test that makes the fixture draft fail. Either use Operations::journalled_to with an AuditSink that refuses OperationsDraft::Fixture, or use a window that does not replay. It must assert AIOPS_REMEDIATIONS{action=disable_capability,outcome=withheld_no_fixture} == 1, that research is not disabled, that record.fixture is Err, and that the remediator was never called. Mutate: delete the `if let Err(why) = &fixture` arm. The test must fail, and the restored code must pass. 2. Give the deployed deep brain a readable incident record. Either serve incident records with their FixtureLink, and the drafted ReplayFixture by digest, from its health server, or name a durable journal destination. The second needs an owner storage decision beyond the deployment package. 3. Name the game-day step that produces an iteration-time level shift on a running deep brain, so the recorded check can run.",
+   "class": "OWNER",
+   "reason": "The withheld_no_fixture gate is mutation-verified (gate made unreachable fails operations_objectives.rs:540). The deployed deep brain exposes no readable incident record; the health server serves none and a durable destination needs an owner storage decision.",
+   "work": "serve incident records with FixtureLink, name the game-day step for an iteration-time level shift",
    "code": "backend/crates/apps/qip-deepbrain/src/operations.rs::Operations::draft_fixture, replay_fixture, ReplayFixture, FixtureLink, IncidentRecord::fixture (withheld_no_fixture outcome)",
    "caller": "backend/crates/apps/qip-deepbrain/src/main.rs builds Operations::journalled unconditionally",
    "tests": "backend/crates/apps/qip-deepbrain/tests/research.rs::each_incident_record_links_a_drafted_replay_fixture_that_reproduces_it",
@@ -5272,7 +5280,9 @@
    "deploy_step": "Base services tranche: qip-deepbrain on Cloud Run (api, fastbrain and deepbrain, with the GKE control plane), recommended first tranche. Dispatch deploy.yml for dev, then infra.yml apps; deepbrain must reach Ready.",
    "post_deploy_check": "Once the deployed deep brain has journalled an incident (a measured level shift in qip_deepbrain_iteration_ms), read its operations outbox and journal. The IncidentRecord must carry a FixtureLink whose ReplayFixture digest and outbox sequence resolve, and no automated action may be taken before the fixture.",
    "verified": "REFUTED",
-   "verify_reason": "The 'before proposing a fix' guarantee for the failure case has no test. In operations.rs:1346-1355, open_incident skips each automated action with outcome withheld_no_fixture when draft_fixture fails. grep finds 'withheld_no_fixture' and 'no replay fixture could be drafted' only in src/operations.rs. The single AIOPS_REMEDIATIONS assertion in tests/research.rs:652 covers the applied path. Deleting that arm would let the runbook switch off research with no fixture drafted, and no test would fail. That breaks decision 29 condition 3 for a clause the classifier itself counts as met ('with no fixture every action is withheld'). The post_deploy_check also cannot run as written. infrastructure/gitops/envs/dev/deepbrain.yaml:84-85 sets QIP_STORAGE_TARGET=memory, and no QIP_DEEPBRAIN_EVENT_LOG is set anywhere in infrastructure/. So config.rs:398-411 event_log_destination returns InMemory, and RemediationJournal::beside (operations.rs:410-421) opens the journal and outbox with open_pair(None, None). On the deployed deep brain there is no outbox or journal to read and no way to resolve a FixtureLink digest and outbox sequence. Only the stdout line 'replay fixture drafted (<digest>)' reaches logs. An incident also needs a level shift in iteration time, which a healthy deployment may never produce, and no committed way to induce one exists."
+   "verify_reason": "The 'before proposing a fix' guarantee for the failure case has no test. In operations.rs:1346-1355, open_incident skips each automated action with outcome withheld_no_fixture when draft_fixture fails. grep finds 'withheld_no_fixture' and 'no replay fixture could be drafted' only in src/operations.rs. The single AIOPS_REMEDIATIONS assertion in tests/research.rs:652 covers the applied path. Deleting that arm would let the runbook switch off research with no fixture drafted, and no test would fail. That breaks decision 29 condition 3 for a clause the classifier itself counts as met ('with no fixture every action is withheld'). The post_deploy_check also cannot run as written. infrastructure/gitops/envs/dev/deepbrain.yaml:84-85 sets QIP_STORAGE_TARGET=memory, and no QIP_DEEPBRAIN_EVENT_LOG is set anywhere in infrastructure/. So config.rs:398-411 event_log_destination returns InMemory, and RemediationJournal::beside (operations.rs:410-421) opens the journal and outbox with open_pair(None, None). On the deployed deep brain there is no outbox or journal to read and no way to resolve a FixtureLink digest and outbox sequence. Only the stdout line 'replay fixture drafted (<digest>)' reaches logs. An incident also needs a level shift in iteration time, which a healthy deployment may never produce, and no committed way to induce one exists.",
+   "waits_on": "owner storage or serving decision; deployed deep brain",
+   "reclassified": "2026-12-06, wave 1204 lane B04 (9b880ea)"
   },
   {
    "id": "R12-RES-9166",
@@ -5749,17 +5759,21 @@
   },
   {
    "id": "R12-TICK-1050",
-   "class": "BUILD",
-   "reason": "wave1129 classes this CODE_NOW, and its verifier says EXTERNAL misfiles it. learning.rs::fit carries no per-row venue lineage, and a grep for training_venue finds nothing in crates. Ruling owner-decisions-2026-11-29.md:96.",
-   "work": "Carry Bar.venue on every row's lineage entry in learning.rs::fit, refuse an empty or second venue, and record training_venue on the card. Add a mutation-verified qip-deepbrain test. Then the row waits on an ADR 0157 licence.",
-   "size": "S"
+   "class": "EXTERNAL",
+   "reason": "Every fitted card now records training_venue; a fit over zero, blank or more than one venue is refused. The tick desk stays off until an ADR 0157 licensed dataset.",
+   "work": "",
+   "size": "S",
+   "waits_on": "ADR 0157 licensed dataset turning the desk on",
+   "reclassified": "2026-12-06, wave 1204 lane B04 (9b880ea)"
   },
   {
    "id": "R12-TICK-1051",
-   "class": "BUILD",
-   "reason": "wave1129 classes this CODE_NOW. A grep for training_entitlement finds nothing in qip-deepbrain. Ruling owner-decisions-2026-11-29.md:98: entitlement per row, a round with none fits nothing, synthetic provenance derived from the entitlement.",
-   "work": "Put the round's entitlement on each replayed-bar row, fit nothing in a round with none, and record training_entitlement on the card. Derive decision 4's synthetic provenance from it and test that the two agree. Mutation-verify. Then the row waits on an ADR 0157 licence.",
-   "size": "S"
+   "class": "EXTERNAL",
+   "reason": "Not built. No committed configuration supplies a round entitlement for replayed bars; a rule that a round with none fits nothing would stop every committed learning round, and the synthetic arm's entitlement has no record to derive it from.",
+   "work": "entitlement per row, refuse a round with none, training_entitlement on the card, synthetic provenance derived from it",
+   "size": "S",
+   "waits_on": "an ADR 0157 licence record as the entitlement source (decision 23: empty input on every committed configuration)",
+   "reclassified": "2026-12-06, wave 1204 lane B04 (9b880ea)"
   },
   {
    "id": "R12-TICK-1053",

@@ -1187,7 +1187,7 @@
       "backend/crates/libs/qip-storage/src/lake.rs:8 partition keys include venue and entitlement",
       "backend/crates/services/qip-training/src/microstructure.rs::MicroExample"
     ],
-    "gap": "None for the requirement; not deployed (desk off unless configured).",
+    "gap": "2026-12-06 (wave 1204, lane B04, 9b880ea). Remaining: Every fitted card now records training_venue; a fit over zero, blank or more than one venue is refused. The tick desk stays off until an ADR 0157 licensed dataset. Waits on: ADR 0157 licensed dataset turning the desk on Earlier gap text, which may be stale: None for the requirement; not deployed (desk off unless configured).",
     "implemented": true,
     "tested": true,
     "integrated": false,
@@ -1198,7 +1198,7 @@
     "verification": "cargo test -p qip-acceptance --test temporal_correctness --test truth_loop; cargo test -p qip-training",
     "work_item": "",
     "size": "M",
-    "notes": " Text corrected 2026-10-18 by an independent grader reading code and tests (ran nothing): the previous text was older than the code. Owner ruling 2026-10-31, second pass (IMPLEMENT): As on R12-TICK-1049: no simulated depth is granted to the tick desk, and it waits for a market dataset admitted under ADR 0157. Handed to lane L3b (docs/blueprint/lanes/wave1031-handoff-2-2026-10-31.json); status stays PARTIAL until the lane closes it. Verbatim ruling, closure and skeptic: docs/blueprint/lanes/wave1031-owner-rulings-2-2026-10-31.json (owner-decisions-2026-10-31.md decision 14)."
+    "notes": "Text corrected 2026-10-18 by an independent grader reading code and tests (ran nothing): the previous text was older than the code. Owner ruling 2026-10-31, second pass (IMPLEMENT): As on R12-TICK-1049: no simulated depth is granted to the tick desk, and it waits for a market dataset admitted under ADR 0157. Handed to lane L3b (docs/blueprint/lanes/wave1031-handoff-2-2026-10-31.json); status stays PARTIAL until the lane closes it. Verbatim ruling, closure and skeptic: docs/blueprint/lanes/wave1031-owner-rulings-2-2026-10-31.json (owner-decisions-2026-10-31.md decision 14). 2026-12-06 wave 1204 lane B04 (9b880ea): Every fitted card now records training_venue; a fit over zero, blank or more than one venue is refused. The tick desk stays off until an ADR 0157 licensed dataset. Status unchanged."
   },
   {
     "id": "R12-TICK-1051",
@@ -1209,7 +1209,7 @@
       "backend/crates/tests/qip-acceptance/tests/truth_loop.rs:784 research-licensed dataset cannot be spent on a trade",
       "backend/crates/services/qip-training/src/microstructure.rs::MicroExample"
     ],
-    "gap": "None for the requirement; not deployed (desk off unless configured).",
+    "gap": "2026-12-06 (wave 1204, lane B04, 9b880ea). Remaining: entitlement per row, refuse a round with none, training_entitlement on the card, synthetic provenance derived from it Waits on: an ADR 0157 licence record as the entitlement source (decision 23: empty input on every committed configuration) Earlier gap text, which may be stale: None for the requirement; not deployed (desk off unless configured).",
     "implemented": true,
     "tested": true,
     "integrated": false,
@@ -1220,7 +1220,7 @@
     "verification": "cargo test -p qip-acceptance --test temporal_correctness --test truth_loop; cargo test -p qip-training",
     "work_item": "",
     "size": "M",
-    "notes": " Text corrected 2026-10-18 by an independent grader reading code and tests (ran nothing): the previous text was older than the code. Owner ruling 2026-10-31, second pass (IMPLEMENT): As on R12-TICK-1049: qip-simulated-depth is not granted, and the tick desk's entitlement waits for a licence record under ADR 0157. Handed to lane L3b (docs/blueprint/lanes/wave1031-handoff-2-2026-10-31.json); status stays PARTIAL until the lane closes it. Verbatim ruling, closure and skeptic: docs/blueprint/lanes/wave1031-owner-rulings-2-2026-10-31.json (owner-decisions-2026-10-31.md decision 14)."
+    "notes": "Text corrected 2026-10-18 by an independent grader reading code and tests (ran nothing): the previous text was older than the code. Owner ruling 2026-10-31, second pass (IMPLEMENT): As on R12-TICK-1049: qip-simulated-depth is not granted, and the tick desk's entitlement waits for a licence record under ADR 0157. Handed to lane L3b (docs/blueprint/lanes/wave1031-handoff-2-2026-10-31.json); status stays PARTIAL until the lane closes it. Verbatim ruling, closure and skeptic: docs/blueprint/lanes/wave1031-owner-rulings-2-2026-10-31.json (owner-decisions-2026-10-31.md decision 14). 2026-12-06 wave 1204 lane B04 (9b880ea): Not built. No committed configuration supplies a round entitlement for replayed bars; a rule that a round with none fits nothing would stop every committed learning round, and the synthetic arm's entitlement has no record to derive it from. Status unchanged."
   },
   {
     "id": "R12-TICK-1052",
