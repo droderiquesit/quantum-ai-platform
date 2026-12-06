@@ -304,12 +304,32 @@ impl Lake<'_> {
                 continue;
             };
             let canonical = codec.decode(&stored)?;
+            // The raw object sits beside the canonical one (`write_segment`
+            // names it `<segment>.raw`) and exists only where the entitlement
+            // permitted retention. Pinning its hash is what lets a replay
+            // that later reads the raw bytes tell them from a swapped object
+            // (R12-TICK-2042): a manifest that carried `None` here made
+            // `read_raw` refuse every pinned segment, so the raw capture could
+            // never be replayed from the manifest that was meant to seal it.
+            // Where no raw object exists the hash is not knowable from the
+            // lake — the per-line hashes inside the canonical bytes are the
+            // only trace — and `None` says so rather than inventing one.
+            let raw_key = key
+                .strip_suffix(codec.suffix())
+                .map(|stem| format!("{stem}.raw"));
+            let (raw_sha256, raw_key) = match raw_key {
+                Some(raw_key) => match self.store.get(&raw_key)? {
+                    Some(bytes) => (Some(sha256_hex(&bytes)), Some(raw_key)),
+                    None => (None, None),
+                },
+                None => (None, None),
+            };
             listing.segments.push(SegmentRecord {
                 partition,
                 key,
                 canonical_sha256: sha256_hex(&canonical),
-                raw_sha256: None,
-                raw_key: None,
+                raw_sha256,
+                raw_key,
                 codec,
             });
         }
