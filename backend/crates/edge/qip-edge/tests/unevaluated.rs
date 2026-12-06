@@ -408,3 +408,46 @@ fn a_cell_that_has_been_told_nothing_sizes_at_the_floor_rather_than_in_full() ->
     );
     Ok(())
 }
+
+#[test]
+fn a_cell_missing_only_the_causal_graph_sizes_at_three_quarters_not_in_full_and_not_at_the_belief_floor()
+-> Result<()> {
+    // R12-ARCH-9014. The test above leaves all three slots unproduced, so the
+    // belief-state clause alone already narrows and it asserts against the
+    // multiplier the table reports: dropping the CausalGraph clause from
+    // `sizing_multiplier` left it green (lane B11's reader ran that mutation).
+    // Here only the causal digest is withheld, so the order's size is the
+    // CausalGraph clause and nothing else, pinned to its figure.
+    let config = CellConfig::new(CELL, REGION).with_venue(venue());
+    let features = FeatureEngine::new(MarketState::default(), Duration::from_secs(5));
+    let mut cell = Cell::new(config, features)?;
+    let mut payload = fresh_payload(1, t(5));
+    payload.causal_digest = Slot::unproduced();
+    let signed = payload.signed(POLICY_KEY)?;
+    cell.apply_policy(
+        VerifiedPolicy::verify(signed, POLICY_KEY, CELL, t(5))?,
+        t(5),
+    )?;
+    cell.track(book(VenueStatus::Open)?);
+    let (compiled, program) = firing_strategy("alpha")?;
+    cell.deploy_with_pricing(
+        compiled,
+        program,
+        signed_envelope("alpha")?,
+        PricingPolicy::Marketable,
+    )?;
+
+    // Premise: exactly one capability is not fresh.
+    let narrowing = cell.narrowing(t(10));
+    assert!(!narrowing.freshness(Capability::CausalGraph).is_fresh());
+    assert!(narrowing.freshness(Capability::BeliefState).is_fresh());
+    assert_eq!(narrowing.sizing_multiplier(), dec!("0.75"));
+
+    let report = work(&mut cell)?;
+    assert_eq!(report.orders.len(), 1, "the cell stopped: {report:?}");
+    assert_eq!(
+        report.orders[0].quantity,
+        d(ASK).checked_mul(dec!("0.75")).expect("size")
+    );
+    Ok(())
+}
