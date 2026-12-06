@@ -1242,18 +1242,61 @@ fn the_resolved_outcomes_table_exists_in_the_research_dataset_with_the_columns_t
     );
 }
 
+/// Every `name = "x"` in a Terraform block, whatever the spacing or line
+/// breaks around the `=`; a name that is the tail of another identifier
+/// (`table_name`) is not one.
+fn terraform_names(block: &str) -> BTreeSet<String> {
+    let bytes = block.as_bytes();
+    let mut found = BTreeSet::new();
+    for (at, _) in block.match_indices("name") {
+        if at > 0 && (bytes[at - 1].is_ascii_alphanumeric() || bytes[at - 1] == b'_') {
+            continue;
+        }
+        let rest = block[at + 4..].trim_start();
+        let Some(rest) = rest.strip_prefix('=') else {
+            continue;
+        };
+        if let Some((name, _)) = rest
+            .trim_start()
+            .strip_prefix('"')
+            .and_then(|r| r.split_once('"'))
+        {
+            found.insert(name.to_ascii_lowercase());
+        }
+    }
+    found
+}
+
+/// Every `"key"` followed by a colon (spaces allowed) in a Rust block.
+fn quoted_keys(block: &str) -> BTreeSet<String> {
+    let mut found = BTreeSet::new();
+    let mut rest = block;
+    while let Some((_, after)) = rest.split_once('"') {
+        let Some((key, tail)) = after.split_once('"') else {
+            break;
+        };
+        if tail.trim_start().starts_with(':') {
+            found.insert(key.to_ascii_lowercase());
+        }
+        rest = tail;
+    }
+    found
+}
+
 /// R12-DATA-8123: tier K3 holds facts derived from a document, never the
-/// document. `BigQueryWarehouse::insert` refuses a `DOCUMENT_COLUMNS` name, but
-/// ADR 0240's shipped path is `load` of a staged file, which never reaches
-/// that check, so the guard that holds on the shipped path is the committed
-/// schema: no BigQuery table declared anywhere in the Terraform tree may name
-/// such a column, and neither may the row the deep brain stages for it. The
-/// list is read from the library's own constant, so a name added there
-/// reaches this test and a second copy cannot drift.
+/// document. The runtime guard is `qip_mesh::bigquery::refuse_document_columns`,
+/// which `OutcomeSink::ship` calls on every staged row before the upload (the
+/// load path never reaches `insert`). This test holds the other two things
+/// that decide what reaches the table: no BigQuery table declared anywhere in
+/// the Terraform tree names a refused column, and `row()` stages no such key
+/// and exactly the declared schema. The list is read from the library, with
+/// its full length asserted so that emptying it cannot pass.
 ///
-/// Mutation (2026-12-06): rename `subject` to `raw_payload` in the table and
-/// in `row()`, or add a `body` column to either, and this fails; restored by
-/// `cmp`.
+/// Mutation (2026-12-06): rename `subject` to `raw_payload`, or add a `body`
+/// column, in the table (compact, spaced or multi-line); put a refused key in
+/// `row()` (with or without a space before the colon); delete a name from
+/// `DOCUMENT_COLUMNS`; or drop the `refuse_document_columns` call from
+/// `ship`; each fails this; restored by `cmp`.
 #[test]
 fn no_warehouse_table_or_staged_row_carries_a_document_column() {
     let root = repository_root();
@@ -1270,13 +1313,31 @@ fn no_warehouse_table_or_staged_row_carries_a_document_column() {
                 .collect()
         })
         .expect("premise: bigquery.rs declares DOCUMENT_COLUMNS");
-    assert!(
-        refused.contains("body") && refused.contains("raw_payload"),
-        "premise: the refused list was read: {refused:?}"
+    let expected: BTreeSet<String> = [
+        "body",
+        "text",
+        "html",
+        "content",
+        "document",
+        "article",
+        "raw",
+        "raw_payload",
+        "full_text",
+        "document_text",
+        "article_text",
+        "transcript",
+    ]
+    .iter()
+    .map(|s| (*s).to_string())
+    .collect();
+    assert_eq!(
+        refused, expected,
+        "premise: the refused list changed; widening it is fine, but update this premise \
+         deliberately, because narrowing it silently is the failure this guards"
     );
 
-    let mut declared = BTreeSet::new();
     let mut tables = 0;
+    let mut outcomes = BTreeSet::new();
     let mut stack = vec![root.join("infrastructure/terraform")];
     while let Some(dir) = stack.pop() {
         for entry in std::fs::read_dir(&dir)
@@ -1290,17 +1351,26 @@ fn no_warehouse_table_or_staged_row_carries_a_document_column() {
                 }
             } else if path.extension().is_some_and(|e| e == "tf") {
                 let text = std::fs::read_to_string(&path).expect("tf readable");
-                for block in text.split("resource \"google_bigquery_table\"").skip(1) {
+                for block in text.split("resource \"google_bigquery_table\" ").skip(1) {
                     tables += 1;
+                    let is_outcomes = block.starts_with("\"resolved_outcomes\"");
                     let block = block.split("\n}\n").next().unwrap_or("");
-                    for line in block.lines() {
-                        if let Some(name) = line
-                            .trim()
-                            .strip_prefix("{ name = \"")
-                            .and_then(|r| r.split_once('"'))
-                        {
-                            declared.insert(name.0.to_ascii_lowercase());
-                        }
+                    let columns = terraform_names(block);
+                    assert!(
+                        !columns.is_empty(),
+                        "a BigQuery table in {} declares no column this test can read \
+                         (a schema from file() or a variable hides it from the guard)",
+                        path.display()
+                    );
+                    let clash: Vec<_> = columns.intersection(&refused).collect();
+                    assert!(
+                        clash.is_empty(),
+                        "a warehouse table in {} declares document column(s) {clash:?}: tier K3 \
+                         holds derived facts, never the document",
+                        path.display()
+                    );
+                    if is_outcomes {
+                        outcomes = columns;
                     }
                 }
             }
@@ -1308,14 +1378,8 @@ fn no_warehouse_table_or_staged_row_carries_a_document_column() {
     }
     assert!(tables >= 1, "premise: a BigQuery table is declared");
     assert!(
-        declared.contains("hypothesis_id"),
-        "premise: the resolved_outcomes schema was read: {declared:?}"
-    );
-    let clash: Vec<_> = declared.intersection(&refused).collect();
-    assert!(
-        clash.is_empty(),
-        "a warehouse table declares document column(s) {clash:?}: tier K3 holds derived facts, \
-         never the document"
+        outcomes.contains("hypothesis_id"),
+        "premise: the resolved_outcomes schema was read: {outcomes:?}"
     );
 
     let rs =
@@ -1326,18 +1390,27 @@ fn no_warehouse_table_or_staged_row_carries_a_document_column() {
         .and_then(|(_, rest)| rest.split_once("\n}\n"))
         .map(|(body, _)| body)
         .expect("premise: warehouse.rs has a row()");
-    let staged: BTreeSet<String> = row_fn
-        .lines()
-        .filter_map(|l| {
-            let rest = l.trim().strip_prefix('"')?;
-            let (key, after) = rest.split_once('"')?;
-            after.starts_with(':').then(|| key.to_ascii_lowercase())
-        })
-        .collect();
-    assert!(staged.contains("hypothesis_id"), "premise: row() was read");
+    let staged = quoted_keys(row_fn);
+    assert_eq!(
+        staged, outcomes,
+        "row() stages different columns from the declared resolved_outcomes schema"
+    );
     let clash: Vec<_> = staged.intersection(&refused).collect();
     assert!(
         clash.is_empty(),
         "the staged row carries document column(s) {clash:?}"
     );
+
+    // The runtime guard sits on the path that runs: before the upload.
+    let ship = rs
+        .split_once("pub fn ship(")
+        .map(|(_, rest)| rest)
+        .expect("premise: warehouse.rs has ship()");
+    let guard = ship
+        .find("refuse_document_columns(")
+        .expect("ship() must call refuse_document_columns on each staged row");
+    let upload = ship
+        .find("self.staging.put(")
+        .expect("premise: ship() uploads the staged file");
+    assert!(guard < upload, "the guard runs after the upload");
 }
