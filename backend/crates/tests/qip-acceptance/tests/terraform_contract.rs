@@ -1241,3 +1241,103 @@ fn the_resolved_outcomes_table_exists_in_the_research_dataset_with_the_columns_t
         "the table's columns differ from the columns row() writes"
     );
 }
+
+/// R12-DATA-8123: tier K3 holds facts derived from a document, never the
+/// document. `BigQueryWarehouse::insert` refuses a `DOCUMENT_COLUMNS` name, but
+/// ADR 0240's shipped path is `load` of a staged file, which never reaches
+/// that check, so the guard that holds on the shipped path is the committed
+/// schema: no BigQuery table declared anywhere in the Terraform tree may name
+/// such a column, and neither may the row the deep brain stages for it. The
+/// list is read from the library's own constant, so a name added there
+/// reaches this test and a second copy cannot drift.
+///
+/// Mutation (2026-12-06): rename `subject` to `raw_payload` in the table and
+/// in `row()`, or add a `body` column to either, and this fails; restored by
+/// `cmp`.
+#[test]
+fn no_warehouse_table_or_staged_row_carries_a_document_column() {
+    let root = repository_root();
+    let mesh =
+        std::fs::read_to_string(root.join("backend/crates/services/qip-mesh/src/bigquery.rs"))
+            .expect("bigquery.rs readable");
+    let refused: BTreeSet<String> = mesh
+        .split_once("const DOCUMENT_COLUMNS")
+        .and_then(|(_, rest)| rest.split_once("];"))
+        .map(|(list, _)| {
+            list.lines()
+                .filter_map(|l| l.trim().strip_prefix('"')?.split_once('"'))
+                .map(|(name, _)| name.to_ascii_lowercase())
+                .collect()
+        })
+        .expect("premise: bigquery.rs declares DOCUMENT_COLUMNS");
+    assert!(
+        refused.contains("body") && refused.contains("raw_payload"),
+        "premise: the refused list was read: {refused:?}"
+    );
+
+    let mut declared = BTreeSet::new();
+    let mut tables = 0;
+    let mut stack = vec![root.join("infrastructure/terraform")];
+    while let Some(dir) = stack.pop() {
+        for entry in std::fs::read_dir(&dir)
+            .expect("terraform tree readable")
+            .flatten()
+        {
+            let path = entry.path();
+            if path.is_dir() {
+                if path.file_name().is_none_or(|n| n != ".terraform") {
+                    stack.push(path);
+                }
+            } else if path.extension().is_some_and(|e| e == "tf") {
+                let text = std::fs::read_to_string(&path).expect("tf readable");
+                for block in text.split("resource \"google_bigquery_table\"").skip(1) {
+                    tables += 1;
+                    let block = block.split("\n}\n").next().unwrap_or("");
+                    for line in block.lines() {
+                        if let Some(name) = line
+                            .trim()
+                            .strip_prefix("{ name = \"")
+                            .and_then(|r| r.split_once('"'))
+                        {
+                            declared.insert(name.0.to_ascii_lowercase());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(tables >= 1, "premise: a BigQuery table is declared");
+    assert!(
+        declared.contains("hypothesis_id"),
+        "premise: the resolved_outcomes schema was read: {declared:?}"
+    );
+    let clash: Vec<_> = declared.intersection(&refused).collect();
+    assert!(
+        clash.is_empty(),
+        "a warehouse table declares document column(s) {clash:?}: tier K3 holds derived facts, \
+         never the document"
+    );
+
+    let rs =
+        std::fs::read_to_string(root.join("backend/crates/apps/qip-deepbrain/src/warehouse.rs"))
+            .expect("warehouse.rs readable");
+    let row_fn = rs
+        .split_once("fn row(")
+        .and_then(|(_, rest)| rest.split_once("\n}\n"))
+        .map(|(body, _)| body)
+        .expect("premise: warehouse.rs has a row()");
+    let staged: BTreeSet<String> = row_fn
+        .lines()
+        .filter_map(|l| {
+            let rest = l.trim().strip_prefix('"')?;
+            let (key, after) = rest.split_once('"')?;
+            after.starts_with(':').then(|| key.to_ascii_lowercase())
+        })
+        .collect();
+    assert!(staged.contains("hypothesis_id"), "premise: row() was read");
+    let clash: Vec<_> = staged.intersection(&refused).collect();
+    assert!(
+        clash.is_empty(),
+        "the staged row carries document column(s) {clash:?}"
+    );
+}
