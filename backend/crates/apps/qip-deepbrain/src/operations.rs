@@ -146,8 +146,8 @@ pub fn verified_runbooks(set: Vec<Runbook>, reviewed: &str) -> Result<Vec<Runboo
 
 /// The runbooks this process runs: [`runbooks`], refused unless they are the
 /// reviewed set.
-fn reviewed_runbooks() -> Result<Vec<Runbook>> {
-    verified_runbooks(runbooks(), REVIEWED_RUNBOOK_SET_DIGEST)
+fn reviewed_runbooks(reviewed: &str) -> Result<Vec<Runbook>> {
+    verified_runbooks(runbooks(), reviewed)
 }
 
 /// The producer every remediation record carries.
@@ -864,6 +864,32 @@ fn in_memory_book() -> Result<RemediationJournal> {
     RemediationJournal::open_pair(None, None, Arc::new(qip_core::SystemClock))
 }
 
+/// The environment variable naming the region this deep brain runs in.
+pub const DEPLOYMENT_REGION_VARIABLE: &str = "QIP_DEEPBRAIN_REGION";
+/// The environment variable naming the cell this deep brain belongs to.
+pub const DEPLOYMENT_CELL_VARIABLE: &str = "QIP_DEEPBRAIN_CELL";
+
+/// The deployment key the composition root configured, or `None` when it
+/// configured neither part (the in-process literal then stands). Naming only
+/// one of region and cell is refused: a half-named deployment would key its
+/// signals on a default the operator believed they had replaced.
+pub fn deployment_from_lookup(
+    lookup: &dyn Fn(&str) -> Option<String>,
+) -> Result<Option<EntityKey>> {
+    match (
+        lookup(DEPLOYMENT_REGION_VARIABLE),
+        lookup(DEPLOYMENT_CELL_VARIABLE),
+    ) {
+        (None, None) => Ok(None),
+        (Some(region), Some(cell)) => {
+            deployment_entity_key("qip-deepbrain", &region, &cell).map(Some)
+        }
+        _ => Err(Error::invalid(format!(
+            "{DEPLOYMENT_REGION_VARIABLE} and {DEPLOYMENT_CELL_VARIABLE} are set together or not at all"
+        ))),
+    }
+}
+
 /// The deployment entity key from the service, region and cell this process
 /// was configured with (ADR 0156 5.6). A blank part is refused, not
 /// defaulted: a key built from an empty region would join signals from every
@@ -914,7 +940,12 @@ impl Operations {
     /// Samples, incident records and drafts go to an in-memory journal and
     /// outbox; the remediator keeps its in-process trail only.
     pub fn new(started: Timestamp) -> Result<Self> {
-        Self::build(started, None, in_memory_book()?)
+        Self::build(
+            started,
+            None,
+            in_memory_book()?,
+            REVIEWED_RUNBOOK_SET_DIGEST,
+        )
     }
 
     /// As [`Self::new`], with every remediation's audit record written to
@@ -923,13 +954,31 @@ impl Operations {
     /// (ADR 0213). A deployed node is built this way: an in-process trail
     /// does not survive the restart a disabled capability is waiting for.
     pub fn journalled(started: Timestamp, journal: RemediationJournal) -> Result<Self> {
-        Self::build(started, Some(Box::new(journal.clone())), journal)
+        Self::build(
+            started,
+            Some(Box::new(journal.clone())),
+            journal,
+            REVIEWED_RUNBOOK_SET_DIGEST,
+        )
+    }
+
+    /// [`Self::new`] against `reviewed` instead of the shipped digest, so a
+    /// test can prove the build refuses a set that digests otherwise. It can
+    /// only refuse: a digest that matches builds exactly what [`Self::new`]
+    /// builds.
+    pub fn new_against_reviewed(started: Timestamp, reviewed: &str) -> Result<Self> {
+        Self::build(started, None, in_memory_book()?, reviewed)
     }
 
     /// As [`Self::journalled`], to any sink: for a test that must make the
     /// journal fail at a chosen record. The book is in memory.
     pub fn journalled_to(started: Timestamp, sink: Box<dyn AuditSink>) -> Result<Self> {
-        Self::build(started, Some(sink), in_memory_book()?)
+        Self::build(
+            started,
+            Some(sink),
+            in_memory_book()?,
+            REVIEWED_RUNBOOK_SET_DIGEST,
+        )
     }
 
     /// Key this process's signals on `key` instead of the default literal
@@ -939,6 +988,18 @@ impl Operations {
     pub fn with_deployment(mut self, key: EntityKey) -> Self {
         self.deployment = key;
         self
+    }
+
+    /// [`Self::with_deployment`] from the composition root's configuration
+    /// ([`deployment_from_lookup`]); unchanged when neither part is set.
+    pub fn with_configured_deployment(
+        self,
+        lookup: &dyn Fn(&str) -> Option<String>,
+    ) -> Result<Self> {
+        Ok(match deployment_from_lookup(lookup)? {
+            Some(key) => self.with_deployment(key),
+            None => self,
+        })
     }
 
     /// The journal and outbox this loop writes samples, incident records and
@@ -951,6 +1012,7 @@ impl Operations {
         started: Timestamp,
         journal: Option<Box<dyn AuditSink>>,
         book: RemediationJournal,
+        reviewed: &str,
     ) -> Result<Self> {
         // A restarted node numbers on from the incidents its journal holds,
         // so an incident id names one incident and one fixture.
@@ -967,10 +1029,12 @@ impl Operations {
             iterations: VecDeque::new(),
             timeline,
             remediator: match journal {
-                Some(sink) => {
-                    Remediator::journalled(reviewed_runbooks()?, CapabilitySwitch::default(), sink)?
-                }
-                None => Remediator::new(reviewed_runbooks()?, CapabilitySwitch::default())?,
+                Some(sink) => Remediator::journalled(
+                    reviewed_runbooks(reviewed)?,
+                    CapabilitySwitch::default(),
+                    sink,
+                )?,
+                None => Remediator::new(reviewed_runbooks(reviewed)?, CapabilitySwitch::default())?,
             },
             book,
             incidents,

@@ -1,0 +1,37 @@
+{
+ "lane": "A05",
+ "read_at": "c93fd55",
+ "rows": [
+  {
+   "id": "R12-AGENCY-3028",
+   "callers": {
+    "verdict": "REFUTED",
+    "evidence": "Trace main.rs:313 -> assembly.rs:82 -> brains::standard -> standard_from -> require_coverage holds. But no finding composer exists for the agency (only ambient/attention has one), AmbientScope::ALL has no intervention-planning variant, and removing the agency changes only the registry (ADR 0725 d1: a registry entry is a record, not coverage). Deleting AmbientAgency::open from main.rs leaves the pin satisfied."
+   },
+   "tests": {
+    "verdict": "REFUTED",
+    "mutations": [
+     {
+      "change": "standard swallows standard_from errors",
+      "fired": false
+     },
+     {
+      "change": "first require_coverage in standard_from deleted",
+      "fired": false
+     },
+     {
+      "change": "require_coverage reports only the first missing scope",
+      "fired": false
+     }
+    ],
+    "evidence": "The refusal is driven through standard_from; the production wrapper standard and assembly::assemble are never driven into the agency refusal. Only one scope is ever missing."
+   },
+   "missing": [
+    "agency finding composer and AmbientScope variant with coverage reader",
+    "test where standard/assemble itself returns Err without the agency",
+    "test with two scopes missing",
+    "link between the registry entry and AmbientAgency construction"
+   ]
+  }
+ ]
+}

@@ -150,6 +150,7 @@ at the bottom rung and never promote themselves". It reaches no venue
 | Key | Meaning | Default |
 |---|---|---|
 | `QIP_DEEPBRAIN_HEALTH_ADDRESS` | health and metrics bind | `0.0.0.0:8080` (**ran** with `127.0.0.1:8082`) |
+| `QIP_DEEPBRAIN_REGION`, `QIP_DEEPBRAIN_CELL` | region and cell of the deployment entity key (ADR 0156 5.6); both or neither | unset in a bare run; the deployment sets the environment's region and `central` |
 | `QIP_DEEPBRAIN_CYCLE_INTERVAL_SECS` (also `QIP_CYCLE_INTERVAL_SECONDS`) | cadence | 300 s |
 | `QIP_DEEPBRAIN_FAILURE_TOLERANCE` | consecutive failures before unready | 3 |
 | `QIP_DEEPBRAIN_ARCHIVE_EVERY` | cycles between archive hand-overs | 1 |

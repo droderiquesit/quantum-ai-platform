@@ -2947,7 +2947,7 @@ impl LearningDesk {
         require_calibrated_baseline(&self.registry, &baseline_registration.reference)?;
         // Every card this round registers names the source window and the
         // code its features came from (MODEL-029).
-        let lineage = FeatureLineage::of(bars, now).audited(audited_rows);
+        let lineage = FeatureLineage::of(bars, now)?.audited(audited_rows);
         let provenance = self.provenance.clone();
         if self
             .registry
@@ -6555,6 +6555,45 @@ mod tests {
             .find(|line| line.starts_with(&reference))
             .ok_or_else(|| Error::invalid(format!("not listed: {:?}", stressed.ineligible)))?;
         assert!(line.contains("never scored in reversal/stressed"), "{line}");
+        Ok(())
+    }
+
+    /// R12-TICK-1050: every fitted card names the one venue its bars came
+    /// from, and a fit over bars from two venues, or one naming none, is
+    /// refused rather than labelled. Premise first: the fixture's bars name
+    /// one non-blank venue.
+    /// Mutation: drop the `training_venue` insert in `FeatureLineage::
+    /// record_on`, and the card assertion fails; delete the single-venue
+    /// refusal in `FeatureLineage::of`, and the refusals fail.
+    #[test]
+    fn a_fitted_card_names_its_one_venue_and_a_blended_or_unnamed_fit_is_refused() -> Result<()> {
+        let mut desk = learning_desk();
+        let bars = super::tests_support::learnable(400);
+        let venue = bars[0].venue.clone();
+        assert!(!venue.trim().is_empty());
+        assert!(bars.iter().all(|bar| bar.venue == venue));
+        let reference = desk
+            .maybe_learn(&subject(), &bars, REGIME, 1, at())?
+            .and_then(|round| round.registration)
+            .ok_or_else(|| Error::not_found("a registration"))?
+            .reference;
+        let card = desk
+            .registry()
+            .get(&reference)
+            .ok_or_else(|| Error::not_found("the card"))?;
+        assert_eq!(
+            card.parameters.get("training_venue").map(String::as_str),
+            Some(venue.as_str())
+        );
+        let mut blended = bars.clone();
+        blended[7].venue = format!("{venue}-other");
+        assert!(crate::features::FeatureLineage::of(&blended, at()).is_err());
+        let mut unnamed = bars.clone();
+        for bar in &mut unnamed {
+            bar.venue = " ".to_string();
+        }
+        assert!(crate::features::FeatureLineage::of(&unnamed, at()).is_err());
+        assert!(crate::features::FeatureLineage::of(&[], at()).is_err());
         Ok(())
     }
 

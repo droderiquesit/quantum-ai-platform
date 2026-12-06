@@ -690,7 +690,7 @@
       "backend/crates/apps/qip-deepbrain/tests/brains.rs::a_registry_without_the_causal_agency_brain_is_refused_naming_its_scope",
       "a_registry_without_the_causal_agency_brain_is_refused_naming_its_scope"
     ],
-    "gap": "2026-11-14 (after the drafted change landed; what its author said remains): Test proves the registry refuses to start without the Causal Agency Brain (ADR 0146 decision 3). Still open: the agency is not an Organisation agent emitting Findings, so coverage::covered_scopes cannot count it. Needs an AgencyRound-to-Finding wrapper or an ambient coverage::Scope with an ADR. Owner ruling keeps it PARTIAL until lane L2b closes.",
+    "gap": "2026-12-06 (wave 1204, lane B04, 9b880ea). Remaining: An agency finding composer, an AmbientScope::InterventionPlanning variant with its coverage reader (ADR 0725 decision 6, Proposed), a test that standard/assemble itself refuses, a two-scope-missing test, and a link between the registry entry and AmbientAgency::open in main.rs. Waits on: ADR 0725 acceptance, or an owner statement waiving the emits-findings and coverage clauses Earlier gap text, which may be stale: 2026-11-14 (after the drafted change landed; what its author said remains): Test proves the registry refuses to start without the Causal Agency Brain (ADR 0146 decision 3). Still open: the agency is not an Organisation agent emitting Findings, so coverage::covered_scopes cannot count it. Needs an AgencyRound-to-Finding wrapper or an ambient coverage::Scope with an ADR. Owner ruling keeps it PARTIAL until lane L2b closes.",
     "implemented": true,
     "tested": true,
     "integrated": false,
@@ -701,7 +701,7 @@
     "verification": "cargo test -p qip-investment-agents --test organisation",
     "work_item": "",
     "size": "L",
-    "notes": "Re-read 2026-10-18 by lane L04; no code changed. Owner ruling 2026-10-31 (IMPLEMENT): ADR 0146 decision 3 stands: the Causal Agency Brain is registered by its BrainSpec in the deep brain's registry, which refuses to start without it. Handed to lane L2b (wave1031-handoff-2026-10-31.json); stays PARTIAL until the lane closes it. 2026-11-14: a change for this row was drafted without compiling and kept because a batched local build (clippy -D warnings, the crate tests) passed with it. Its new tests have NOT been mutation-verified, so they are evidence the code runs, not yet proof they can fail; status unchanged."
+    "notes": "Re-read 2026-10-18 by lane L04; no code changed. Owner ruling 2026-10-31 (IMPLEMENT): ADR 0146 decision 3 stands: the Causal Agency Brain is registered by its BrainSpec in the deep brain's registry, which refuses to start without it. Handed to lane L2b (wave1031-handoff-2026-10-31.json); stays PARTIAL until the lane closes it. 2026-11-14: a change for this row was drafted without compiling and kept because a batched local build (clippy -D warnings, the crate tests) passed with it. Its new tests have NOT been mutation-verified, so they are evidence the code runs, not yet proof they can fail; status unchanged. 2026-12-06 wave 1204 lane B04 (9b880ea): Registry pin and its refusal are built and mutation-verified through standard_from. Two readers refuted COMPLETE: the check asks for findings and a coverage drop that no coverage reader provides, and the pin is not tied to AmbientAgency construction. Status unchanged."
   },
   {
     "id": "R12-GOV-3029",

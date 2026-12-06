@@ -324,6 +324,24 @@ pub fn ambient_specs() -> Vec<BrainSpec> {
 /// did not run. A required scope only an unbuilt agent covers now stops the
 /// node at start-up.
 pub fn standard(organisation: &Organisation) -> Result<BrainRegistry> {
+    standard_from(organisation, ambient_specs())
+}
+
+/// [`standard`] over a stated set of ambient brains.
+///
+/// The failure it prevents (R12-AGENCY-3028, ADR 0146 decision 3): the pin
+/// "the node refuses to start without the Causal Agency Brain" was proven
+/// only on `BrainRegistry::require_coverage` called by a test, because
+/// `standard` took its ambient entries from a list no caller could vary. A
+/// `standard` that stopped ending on the coverage check would have passed
+/// every test and started a node whose record omits a brain it runs. The
+/// ambient set is a parameter so that the start-up path itself can be driven
+/// without one of them; `standard` is the only production caller and always
+/// passes [`ambient_specs`].
+pub fn standard_from(
+    organisation: &Organisation,
+    ambient: Vec<BrainSpec>,
+) -> Result<BrainRegistry> {
     let mut registry = BrainRegistry::new();
     let mut unbuilt = Vec::new();
     for manifest in organisation.roster().iter() {
@@ -343,7 +361,7 @@ pub fn standard(organisation: &Organisation) -> Result<BrainRegistry> {
     for (_, spec) in crate::now::specialist_registry()? {
         registry.register(spec)?;
     }
-    for spec in ambient_specs() {
+    for spec in ambient {
         registry.register(spec)?;
     }
     registry.require_coverage()?;
