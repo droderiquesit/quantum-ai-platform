@@ -53,8 +53,8 @@
   },
   {
    "id": "R12-TICK-2042",
-   "claim": "DEPLOY-READY",
-   "reason": "list_market_history now pins each segment's raw hash and raw key from the raw object beside the canonical one, so read_raw verifies a pinned manifest and refuses a swapped object. A segment with no raw object keeps None. The durable lake itself waits on enable_cloud_storage.",
+   "claim": "STILL-PARTIAL",
+   "reason": "list_market_history now pins each segment's raw hash and key, tested and mutation-verified (tests lens UPHELD), but Lake::read_raw has no production caller and the durable lake is off, so the callers lens refuted DEPLOY-READY.",
    "code": [
     "backend/crates/libs/qip-storage/src/lake_history.rs: Lake::list_market_history"
    ],
@@ -96,15 +96,15 @@
     }
    ],
    "decisions_proposed": [],
-   "deploy_step": "enable_cloud_storage in the deployment (durable lake)",
-   "post_deploy_check": "pin a manifest over a day with a raw-retaining entitlement and confirm read_raw returns the bytes; overwrite the raw object and confirm it is refused",
-   "remaining": "",
-   "waits_on": ""
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "A production raw-replay path that reads through the pinned manifest; durable lake.",
+   "waits_on": "a raw-replay consumer (design choice) and enable_cloud_storage"
   },
   {
    "id": "R12-ARCH-9014",
-   "claim": "DEPLOY-READY",
-   "reason": "The two unmutated arms are now mutation-verified. Returning Ok(()) from Cell::work_into when CausalGraph, or when EpisodicMemory, reads Unavailable fails unevaluated.rs and the qip-edge-node pass tests; no code changed. The game day on a running node waits on the first-tranche deployment.",
+   "claim": "STILL-PARTIAL",
+   "reason": "CausalGraph and EpisodicMemory arms are mutation-verified (no code change), but readers refuted DEPLOY-READY: committed dev config deploys no strategy, the multiplier's CausalGraph clause is unpinned by any test, and the SituationalRecognition pause has no declaration.",
    "code": [
     "backend/crates/edge/qip-edge/src/cell.rs: Cell::narrowing, Cell::work_into",
     "backend/crates/libs/qip-contracts/src/degradation.rs"
@@ -133,10 +133,10 @@
     }
    ],
    "decisions_proposed": [],
-   "deploy_step": "first tranche: execution node newyork-1 in shadow mode",
-   "post_deploy_check": "game day: centre unreachable from newyork-1; qip_edge_work_passes_total keeps rising, qip_edge_capability_freshness reads unavailable for policy-fed rows, qip_edge_sizing_multiplier stays in (0,1)",
-   "remaining": "",
-   "waits_on": ""
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Pin the CausalGraph multiplier clause with a test; committed strategy/pricing on the node; decision-28 declaration for the pause.",
+   "waits_on": "owner choice of a committed strategy and pricing for the node; deployment of newyork-1"
   },
   {
    "id": "R12-FABRIC-10016",

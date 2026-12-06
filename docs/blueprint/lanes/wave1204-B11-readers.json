@@ -1,0 +1,62 @@
+{
+ "lane": "B11",
+ "read_at": "5a24344ef7204d9acb5e0b8abe43cd09779f68bf",
+ "rows": [
+  {
+   "id": "R12-TICK-2042",
+   "callers": {
+    "verdict": "REFUTED",
+    "evidence": "Lake::read_raw has no production caller (only qip-storage tests); the pinned raw hash is verified by nothing shipped. Hash is taken from the store at pin time, so a swap before pinning is undetected. enable_cloud_storage=false everywhere."
+   },
+   "tests": {
+    "verdict": "UPHELD",
+    "mutations": [
+     {
+      "change": "manifest written with raw_sha256 stripped",
+      "fired": true
+     },
+     {
+      "change": "segment with no raw object gets Some(canonical hash)",
+      "fired": true
+     },
+     {
+      "change": "read_raw accepts any pinned hash",
+      "fired": true
+     }
+    ],
+    "evidence": "premise asserted, production path driven, restored cmp-identical"
+   },
+   "missing": [
+    "a production raw-replay caller that reads through the pinned manifest",
+    "a durable lake (enable_cloud_storage)"
+   ]
+  },
+  {
+   "id": "R12-ARCH-9014",
+   "callers": {
+    "verdict": "REFUTED",
+    "evidence": "Committed dev tfvars set default_pricing and strategy_plan_path empty, so a shipped node sizes nothing; reduced sizing is exercised only by tests. degradation.rs pauses SituationalRecognition strategies when EpisodicMemory is not fresh (open gap, no decision-28 declaration). Row listed no deployment step for execution_nodes_enabled=false."
+   },
+   "tests": {
+    "verdict": "REFUTED",
+    "mutations": [
+     {
+      "change": "sizing_multiplier ignores the CausalGraph clause",
+      "fired": false
+     },
+     {
+      "change": "freshness() default Unavailable -> Fresh",
+      "fired": true
+     }
+    ],
+    "evidence": "no test pins a multiplier value; BeliefState alone narrows, so CausalGraph's arm of the multiplier is unguarded"
+   },
+   "missing": [
+    "a committed strategy and pricing on the node configuration",
+    "a test with only CausalGraph degraded or an exact expected multiplier",
+    "a decision-28 declaration for the SituationalRecognition pause"
+   ]
+  }
+ ],
+ "outcome": "both claims withdrawn to STILL-PARTIAL; no fix pass: each needs a deployment configuration or a production consumer this lane may not choose"
+}
