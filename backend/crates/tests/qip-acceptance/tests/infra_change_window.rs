@@ -9,6 +9,8 @@
 //! patch has landed, the file with the patch applied to a scratch copy before
 //! that. Either way a new `apply` that nobody gated fails here.
 
+#![allow(clippy::expect_used)]
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 

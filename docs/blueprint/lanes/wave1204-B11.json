@@ -190,5 +190,38 @@
   "R12-GCP-7005",
   "R12-FABRIC-7042 (waits on R12-FABRIC-7038)"
  ],
- "gates": "pending"
+ "gates": [
+  {
+   "run": "cargo +1.94.1 fmt --all --check",
+   "result": "no output, exit 0"
+  },
+  {
+   "run": "cargo +1.94.1 clippy -p qip-storage -p qip-acceptance --all-targets -- -D warnings",
+   "result": "Finished `dev` profile [unoptimized] target(s) in 0.47s (after allowing expect in the new test; the first run failed on 5 expect_used errors)"
+  },
+  {
+   "run": "cargo +1.94.1 test -p qip-storage --no-fail-fast",
+   "result": "every test binary 'test result: ok.'; none FAILED"
+  },
+  {
+   "run": "cargo +1.94.1 test -p qip-acceptance --no-fail-fast (to completion, before the lint attribute was added)",
+   "result": "267 'test result:' lines, 0 not ok, 0 FAILED"
+  },
+  {
+   "run": "cargo +1.94.1 test -p qip-acceptance --test infra_change_window (after the attribute)",
+   "result": "test result: ok. 1 passed; 0 failed"
+  },
+  {
+   "run": "./scripts/check-secrets.sh",
+   "result": "secret scan: nothing found"
+  },
+  {
+   "run": "./scripts/check-dependencies.sh",
+   "result": "dependency policy: 42 third-party package(s), all permitted"
+  },
+  {
+   "run": "cargo clippy / test for qip-edge, qip-edge-node",
+   "result": "not run as gates: no code changed in those crates (mutations restored cmp-identical)"
+  }
+ ]
 }
