@@ -1,0 +1,88 @@
+{
+ "lane": "B10",
+ "read_at": "4483bb3",
+ "rows": [
+  {
+   "id": "R12-GCP-8119",
+   "callers": {
+    "verdict": "REFUTED",
+    "evidence": "Portal chain Dockerfile->portal.yaml->upstream.ts defaults reaches the breaker, but QIP_API_BREAKER_* are unset in committed config; register row still PARTIAL; mTLS clause not shown met (ADR 0112 lists it as unblocked); no breaker in huggingface/bigquery/market-ingestion transport; dev manifest only."
+   },
+   "tests": {
+    "verdict": "REFUTED",
+    "mutations": [
+     {
+      "change": "header timer made no-op",
+      "fired": false
+     },
+     {
+      "change": "clearTimeout calls removed",
+      "fired": false
+     },
+     {
+      "change": "retry-after in ms",
+      "fired": false
+     },
+     {
+      "change": "failures >= threshold -> >",
+      "fired": true
+     },
+     {
+      "change": "reader-gone calls failed() not abandoned()",
+      "fired": true
+     }
+    ],
+    "evidence": "Header timeout, stream surviving the timeout and retry-after bound were untested. Fixed afterwards by the builder; not re-read."
+   },
+   "missing": [
+    "timeout test",
+    "stream-outlives-timeout test",
+    "retry-after bound",
+    "register update",
+    "mTLS/non-portal client scope"
+   ]
+  },
+  {
+   "id": "R12-REASON-3054",
+   "callers": {
+    "verdict": "REFUTED",
+    "evidence": "Path qip-fastbrain run_cycle->derive_under->knowledge_of->journal, replay via qip-cli->verify holds; but a stripped declaration (None) was accepted, row text lacks why entailments stay advisory, and contract-stage arm unshown on committed universe."
+   },
+   "tests": {
+    "verdict": "REFUTED",
+    "mutations": [
+     {
+      "change": "InstanceOf arm of asserts_physical_stage -> false",
+      "fired": false
+     },
+     {
+      "change": "verify drops asserts check",
+      "fired": true
+     },
+     {
+      "change": "verify drops declared != const",
+      "fired": true
+     },
+     {
+      "change": "Related arm never true",
+      "fired": true
+     },
+     {
+      "change": "declare only when closure Derived",
+      "fired": false
+     },
+     {
+      "change": "always declare",
+      "fired": false
+     }
+    ],
+    "evidence": "InstanceOf forgery untested; last two equivalent on the default cycle. Fixed afterwards by the builder (InstanceOf and stripped forgeries added); not re-read."
+   },
+   "missing": [
+    "InstanceOf forgery test",
+    "stripped declaration refusal",
+    "contract arm on committed config"
+   ]
+  }
+ ]
+}

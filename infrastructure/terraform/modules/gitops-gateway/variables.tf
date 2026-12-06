@@ -39,7 +39,7 @@ variable "iap_members" {
   type        = list(string)
   description = <<-EOT
     Exactly who may pass Identity-Aware Proxy and reach the GitOps control
-    plane, as IAM members (`user:someone@example.com`, `group:...`).
+    plane, as IAM members written `group:<address>` (a `user:` is refused).
 
     This is the entire access list for a controller that can reconcile
     arbitrary manifests into the cluster, so it is enumerated rather than
@@ -62,7 +62,9 @@ variable "iap_members" {
   }
 
   # Workforce access is a Cloud Identity group, and nothing else
-  # (R12-SEC-10002). `domain:` admits every account a domain will ever mint,
+  # (R12-SEC-10002, R12-SEC-9122). A `user:` is refused too: a person's access
+  # is a membership of a group someone reviews, never a grant on one account
+  # that outlives the person's role. `domain:` admits every account a domain will ever mint,
   # `serviceAccount:` is a workload rather than a person, and a bare address
   # is a member IAM would read as whatever it guessed. The prefix is checked
   # rather than the account because the account is a managed identity this
@@ -72,6 +74,6 @@ variable "iap_members" {
       for member in var.iap_members :
       can(regex("^group:[^@:[:space:]]+@[^@:[:space:]]+$", member))
     ])
-    error_message = "iap_members admits only Cloud Identity groups written group:<address>; a user: is refused because a person who leaves keeps a grant nobody reviews, where a group is revoked by removing the member. A domain:, serviceAccount:, allUsers or bare address is refused: workforce access to Argo CD and Kargo is a managed person or a managed group, never a domain-wide or shared grant."
+    error_message = "iap_members admits only Cloud Identity groups written group:<address>. A user:, domain:, serviceAccount:, allUsers or bare address is refused: workforce access to Argo CD and Kargo is a managed person or a managed group, never a domain-wide or shared grant."
   }
 }

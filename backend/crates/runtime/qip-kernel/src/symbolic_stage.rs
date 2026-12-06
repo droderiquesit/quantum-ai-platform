@@ -437,6 +437,17 @@ pub struct SymbolicDerivation {
 pub struct KnowledgeDerivation {
     pub asserted: Vec<Fact>,
     pub inference: Step<Inference>,
+    /// Owner decision 13 (2026-11-29): the physical lifecycle's stages are
+    /// declared and proven on a fixture, and on the default cycle declared
+    /// absent. Carried here so a reader of the journal sees the absence
+    /// rather than inferring it from missing facts, and so [`verify`] can
+    /// refuse a record that declares absence beside an asserted stage. `Some`
+    /// holds [`PHYSICAL_STAGE_ABSENT`] when no physical stage is asserted;
+    /// `None` only on a record that
+    /// asserts a stage. [`verify`] refuses a record holding no stage whose
+    /// declaration is `None`, so stripping it is detected.
+    #[serde(default)]
+    pub physical_stage_absent: Option<String>,
 }
 
 impl SymbolicDerivation {
@@ -1124,6 +1135,27 @@ fn close_knowledge(asserted: &[Fact]) -> Step<Inference> {
     Step::of(platform_knowledge_graph().and_then(|graph| graph.infer(asserted)))
 }
 
+/// Whether `asserted` puts any subject in a physical stage.
+fn asserts_physical_stage(asserted: &[Fact]) -> bool {
+    asserted.iter().any(|fact| match fact {
+        Fact::Related {
+            relation, object, ..
+        } => relation == "in_stage" && object.starts_with("physical/"),
+        Fact::InstanceOf { class, .. } => class.starts_with("physical/"),
+    })
+}
+
+/// The knowledge part for `asserted`: its closure and, where no physical
+/// stage is asserted, the declaration that none is.
+fn knowledge_of(asserted: Vec<Fact>) -> KnowledgeDerivation {
+    KnowledgeDerivation {
+        inference: close_knowledge(&asserted),
+        physical_stage_absent: (!asserts_physical_stage(&asserted))
+            .then(|| PHYSICAL_STAGE_ABSENT.to_string()),
+        asserted,
+    }
+}
+
 /// The rule pack's facts for `input`.
 ///
 /// Confidence crosses from a statistic to an integer here, in basis points,
@@ -1562,10 +1594,7 @@ pub fn derive_under(
     let violated_assumptions = violated_assumptions(&rules, &temporal, &acting);
     let uncertainty = uncertainty_of(&posterior);
     let feasibility = feasibility_of(pack, &input.hypothesis_id, &rules, &acting);
-    let knowledge = KnowledgeDerivation {
-        inference: close_knowledge(&asserted),
-        asserted,
-    };
+    let knowledge = knowledge_of(asserted);
     SymbolicDerivation {
         cycle: input.cycle,
         hypothesis_id: input.hypothesis_id,
@@ -1702,6 +1731,26 @@ pub fn verify(derivation: &SymbolicDerivation, causal: &CausalGraph) -> Result<(
             "derivation for {id}: re-closing its asserted facts under this build's knowledge \
              graph ({KNOWLEDGE_GRAPH} v{KNOWLEDGE_GRAPH_VERSION}) does not give the journaled \
              closure; the knowledge graph is not reproducible"
+        )));
+    }
+    // The declaration and the asserted facts must agree both ways: absence
+    // declared beside an asserted stage, a reason that is not this build's,
+    // and absence asserted by silence (the declaration stripped from a record
+    // that holds no stage) are each refused. A journal written before the
+    // field existed therefore does not replay under this build.
+    if let Some(knowledge) = &derivation.knowledge
+        && match (
+            &knowledge.physical_stage_absent,
+            asserts_physical_stage(&knowledge.asserted),
+        ) {
+            (Some(declared), asserted) => declared != PHYSICAL_STAGE_ABSENT || asserted,
+            (None, asserted) => !asserted,
+        }
+    {
+        return Err(Error::invalid(format!(
+            "derivation for {id}: it declares no physical stage is asserted, but either the \
+             declaration is not this build's or the record asserts a physical stage; the \
+             declared absence of the physical lifecycle is not reproducible"
         )));
     }
     let pack = rule_pack();
@@ -1886,10 +1935,7 @@ mod tests {
             i.subject_class = Some(class.to_string());
             i.contract_expiry_margin_days = margin;
             let asserted = knowledge_facts(&i);
-            KnowledgeDerivation {
-                inference: close_knowledge(&asserted),
-                asserted,
-            }
+            knowledge_of(asserted)
         };
         let short = with("commodity", Some(-1));
         assert!(short.outlived_by_claim("hyp-3-AAA", "AAA"));

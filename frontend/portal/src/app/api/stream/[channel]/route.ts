@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { STREAM_CHANNELS, type StreamChannel } from "@/lib/api/endpoints";
 import { authRequired } from "@/lib/server/auth-gate";
 import { sessionForRequest } from "@/lib/server/auth-http";
+import { gatewayBreakers } from "@/lib/server/breaker";
 import { API_VERSION_PREFIX, upstream, upstreamHeaders, type Upstream } from "@/lib/server/upstream";
 
 /**
@@ -16,6 +17,12 @@ import { API_VERSION_PREFIX, upstream, upstreamHeaders, type Upstream } from "@/
  * because a proxy held it is indistinguishable, downstream, from an event the
  * platform sent late, and a stale-data indicator that cannot tell those apart
  * is worthless.
+ *
+ * It shares the REST gateway's per-upstream circuit breaker and timeout
+ * (R12-GCP-8119). Only the wait for the response *headers* is timed: a stream
+ * that has begun is meant to last, and the breaker learns from the opening
+ * handshake alone. An open circuit refuses with 503 before touching the
+ * network, so a dead platform is not asked once per reconnecting EventSource.
  */
 
 export const runtime = "nodejs";
@@ -76,13 +83,42 @@ export async function GET(request: NextRequest, context: RouteContext): Promise<
   const lastEventId = request.headers.get("last-event-id");
   if (lastEventId) headers.set("last-event-id", lastEventId);
 
+  // After the headers are built, as in the gateway: an identity-minting
+  // failure past this line would strand an admitted trial.
+  const breakerKey = target.baseUrl;
+  const admission = gatewayBreakers.admit(breakerKey, target.breaker);
+  if (!admission.admitted) {
+    return NextResponse.json(
+      { error: admission.reason, gateway: "open", upstream: `${API_VERSION_PREFIX}/stream/${channel}` },
+      {
+        status: 503,
+        headers: {
+          "x-qip-gateway": "open",
+          "cache-control": "no-store",
+          "retry-after": String(Math.max(1, Math.ceil(admission.retryAfterMs / 1000))),
+        },
+      },
+    );
+  }
+
+  const controller = new AbortController();
+  const onReaderGone = () => controller.abort();
+  request.signal.addEventListener("abort", onReaderGone, { once: true });
+  const timer = setTimeout(() => controller.abort(), target.timeoutMs);
+  let reported = false;
+
   try {
     const response = await fetch(url, {
       headers,
-      signal: request.signal,
+      signal: controller.signal,
       cache: "no-store",
       redirect: "manual",
     });
+    // Headers arrived: the platform answered, whatever the status. The timer
+    // stops here so that a healthy long-lived stream is not cut at the timeout.
+    clearTimeout(timer);
+    gatewayBreakers.succeeded(breakerKey);
+    reported = true;
 
     if (!response.ok || !response.body) {
       const text = await response.text().catch(() => "");
@@ -115,12 +151,29 @@ export async function GET(request: NextRequest, context: RouteContext): Promise<
   } catch (cause) {
     if (request.signal.aborted) {
       // The reader went away. Not an error, and nothing left to answer.
+      if (!reported) gatewayBreakers.abandoned(breakerKey, target.breaker);
       return new Response(null, { status: 499, headers: { "x-qip-gateway": "upstream" } });
     }
-    const detail = cause instanceof Error ? cause.message : "unknown error";
+    if (!reported) gatewayBreakers.failed(breakerKey, target.breaker);
+    const timedOut = controller.signal.aborted;
+    // The path, never the resolved URL: see the gateway route.
+    const path = `${API_VERSION_PREFIX}/stream/${channel}`;
+    const detail = timedOut
+      ? `the platform did not answer ${path} within ${target.timeoutMs}ms`
+      : `${path} could not be reached: ${cause instanceof Error ? cause.message : "unknown error"}`;
     return NextResponse.json(
-      { error: `${url} could not be reached: ${detail}`, gateway: "unreachable", upstream: url },
-      { status: 502, headers: { "x-qip-gateway": "unreachable", "cache-control": "no-store" } },
+      { error: detail, gateway: timedOut ? "timeout" : "unreachable", upstream: path },
+      {
+        status: timedOut ? 504 : 502,
+        headers: {
+          "x-qip-gateway": timedOut ? "timeout" : "unreachable",
+          "cache-control": "no-store",
+        },
+      },
     );
+  } finally {
+    // Only the header wait is timed. The reader-gone listener stays: it is
+    // what ends the upstream body when the browser closes the stream.
+    clearTimeout(timer);
   }
 }

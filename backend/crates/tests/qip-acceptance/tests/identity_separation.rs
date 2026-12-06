@@ -526,6 +526,11 @@ fn every_workforce_access_list_admits_only_managed_cloud_identity_users_and_grou
     ];
     let mut group_only = 0usize;
     for (path, name) in lists {
+        // The two modules are group-only (R12-SEC-9122). The root list is a
+        // protected path (variables.tf) whose group-only form waits on
+        // docs/blueprint/lanes/wave1204-B10-SEC-9122-protected.patch, so it
+        // may still be the user-or-group form until a person applies it.
+        let root = path == "infrastructure/terraform/variables.tf";
         let text = &tree
             .iter()
             .find(|(file, _)| file == path)
@@ -547,7 +552,7 @@ fn every_workforce_access_list_admits_only_managed_cloud_identity_users_and_grou
             // until the protected patch is applied; the next test holds the
             // patch to group-only.
             assert!(
-                path == "infrastructure/terraform/variables.tf" && compact.contains(&legacy),
+                root && compact.contains(&legacy),
                 "{path}: {name} does not require every member to be a Cloud Identity group: \
                  principal, so a user, domain-wide or service-account grant would plan"
             );
@@ -566,10 +571,10 @@ fn every_workforce_access_list_admits_only_managed_cloud_identity_users_and_grou
         .unwrap_or_else(|| panic!("premise: openobserve declares access_principals"));
     let compact: String = body.split_whitespace().collect();
     assert!(
-        compact.contains("^(group|serviceAccount|principal|principalSet):.+$")
+        compact.contains("^(group|serviceAccount):.+$")
             && !compact.contains("(user|")
             && !compact.contains("|domain|"),
-        "openobserve's access_principals admits a user: or domain: principal"
+        "openobserve's access_principals admits a user:, domain:, principal: or principalSet: member"
     );
 
     // And nothing committed grants a human surface to everyone by literal.
