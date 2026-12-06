@@ -124,6 +124,41 @@ resource "google_bigquery_dataset" "research" {
   depends_on = [google_kms_crypto_key_iam_member.warehouse_bigquery_agent]
 }
 
+# The table the deep brain's batch load writes (ADR 0240). The load job uses
+# CREATE_NEVER, so a dataset without this table refuses every load and the
+# warehouse is never fed; the columns are the keys `row()` writes in
+# qip-deepbrain/src/warehouse.rs, and an acceptance test holds the two lists
+# equal. Deletion protection stays on: research history is source of truth.
+resource "google_bigquery_table" "resolved_outcomes" {
+  count = var.enable_bigquery ? 1 : 0
+
+  project    = var.project_id
+  dataset_id = google_bigquery_dataset.research[0].dataset_id
+  table_id   = "resolved_outcomes"
+  labels     = var.labels
+
+  deletion_protection = true
+
+  time_partitioning {
+    type  = "DAY"
+    field = "evaluated_at"
+  }
+
+  schema = jsonencode([
+    { name = "hypothesis_id", type = "STRING", mode = "REQUIRED" },
+    { name = "class", type = "STRING", mode = "REQUIRED" },
+    { name = "subject", type = "STRING", mode = "REQUIRED" },
+    { name = "verdict", type = "STRING", mode = "REQUIRED" },
+    { name = "expected_move_bps", type = "FLOAT", mode = "REQUIRED" },
+    { name = "realised_move_bps", type = "FLOAT", mode = "REQUIRED" },
+    { name = "magnitude_ratio", type = "FLOAT", mode = "REQUIRED" },
+    { name = "confidence", type = "FLOAT", mode = "REQUIRED" },
+    { name = "realised_pnl", type = "FLOAT", mode = "REQUIRED" },
+    { name = "evaluated_at", type = "TIMESTAMP", mode = "REQUIRED" },
+    { name = "shipped_at", type = "TIMESTAMP", mode = "REQUIRED" },
+  ])
+}
+
 # BigQuery encrypts a CMEK dataset as its per-project encryption service
 # account (`bq-<number>@bigquery-encryption.iam.gserviceaccount.com`), the
 # same arrangement as Cloud Storage's service agent in modules/evidence.
