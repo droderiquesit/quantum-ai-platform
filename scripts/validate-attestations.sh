@@ -2,43 +2,48 @@
 
 set -euo pipefail
 
-# Validate that all digests in kustomization.yaml files have Binary Authorization attestations.
-# Implements CICD-102: "Desired state is updated only with attested artifacts"
+# CICD-102: desired state names bytes, never a tag. Every `images:` entry of
+# every kustomization the GitOps tree ships must carry a `digest:` of the form
+# sha256:<64 hex> (or the TO-PIN placeholder for an unbuilt image) and must not
+# carry a `newTag:` — a tag is mutable, and Binary Authorization looks for an
+# attestation of the digest a revision asks for, so a tag-only reference is
+# either unattested or attested for different bytes than were tested.
+# The attestation itself is required by the policy in
+# infrastructure/terraform/modules/binaryauthorization (REQUIRE_ATTESTATION).
+#
+# An earlier version only matched lines that already looked like a good
+# digest, so an entry with a tag and no digest, or a quoted digest, was never
+# seen and passed. This one reads entry by entry and refuses what is absent.
+#
+# Run from the repository root (CI does); the tests run it from a fixture root.
 
 failed=0
+shopt -s nullglob
+files=(infrastructure/gitops/envs/*/kustomization.yaml
+       infrastructure/gitops/bootstrap/*/overlays/*/kustomization.yaml)
 
-# Find all kustomization.yaml files in infrastructure/gitops/envs/*/
-for kustomization_file in infrastructure/gitops/envs/*/kustomization.yaml; do
-  if [ ! -f "$kustomization_file" ]; then
-    continue
-  fi
-
-  env_name=$(basename "$(dirname "$kustomization_file")")
-
-  # Extract digest values from the kustomization file
-  # Digests appear as "digest: sha256:..." or "digest: TO-PIN"
-  while IFS= read -r line; do
-    if [[ $line =~ digest:[[:space:]]*(sha256:[a-f0-9]+|TO-PIN) ]]; then
-      digest="${BASH_REMATCH[1]}"
-
-      # TO-PIN is allowed as a placeholder for unbuilt images
-      if [ "$digest" = "TO-PIN" ]; then
-        echo "✓ $env_name: TO-PIN marker allowed (unbuilt image)"
-        continue
-      fi
-
-      # Validate digest format
-      if ! [[ $digest =~ ^sha256:[a-f0-9]{64}$ ]]; then
-        echo "✗ $env_name: Invalid digest format: $digest"
-        failed=1
-        continue
-      fi
-
-      # In a real implementation, this would check Binary Authorization attestations
-      # For now, we validate the digest format and structure
-      echo "✓ $env_name: Digest $digest has valid format"
-    fi
-  done < "$kustomization_file"
+for f in "${files[@]}"; do
+  out=$(awk -v file="$f" '
+    function finish() {
+      if (inentry) {
+        if (tag != "") { printf "✗ %s: image %s names a tag (newTag: %s); a tag is mutable, pin a digest\n", file, name, tag; bad=1 }
+        if (digest == "") { printf "✗ %s: image %s has no digest; a tag-only reference is refused\n", file, name; bad=1 }
+        else if (digest == "TO-PIN") { printf "✓ %s: %s TO-PIN marker allowed (unbuilt image)\n", file, name }
+        else if (digest !~ /^sha256:[a-f0-9]{64}$/) { printf "✗ %s: image %s has invalid digest %s\n", file, name, digest; bad=1 }
+        else { printf "✓ %s: %s digest has valid format\n", file, name }
+      }
+      inentry=0; name=""; tag=""; digest=""
+    }
+    function val(s) { sub(/^[^:]*:[ \t]*/, "", s); sub(/[ \t]+#.*$/, "", s); gsub(/["\047]/, "", s); sub(/[ \t]+$/, "", s); return s }
+    /^images:/ { inimages=1; next }
+    inimages && /^[A-Za-z]/ { finish(); inimages=0 }
+    inimages && /^-[ \t]/ { finish(); inentry=1; line=$0; sub(/^-[ \t]+/, "  ", line); $0=line }
+    inimages && inentry && /^[ \t]+name:/ { name=val($0) }
+    inimages && inentry && /^[ \t]+newTag:/ { tag=val($0) }
+    inimages && inentry && /^[ \t]+digest:/ { digest=val($0) }
+    END { finish(); exit bad }
+  ' "$f") || failed=1
+  [ -n "$out" ] && echo "$out"
 done
 
 if [ $failed -ne 0 ]; then
