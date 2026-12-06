@@ -285,3 +285,51 @@ fn a_thesis_supported_only_by_findings_citing_a_quantum_result_is_not_approved()
     assert_ne!(alone.hypothesis.status(), HypothesisStatus::Approved);
     Ok(())
 }
+
+/// The mixed case, through the same call: one weak observed item beside many
+/// findings citing quantum results. Exploration is what lifts the thesis over
+/// the surviving floor, so the research-only gate must be the refusal, not
+/// the confidence floor by accident. The control is the same weak item with
+/// the same number of findings citing ordinary records, which must not raise
+/// it.
+///
+/// Mutation: drop `leans_on_exploration` from the research-only condition in
+/// `RedTeam::review`.
+#[test]
+fn exploration_that_lifts_a_weak_observed_thesis_over_the_floor_is_refused_as_research_only()
+-> Result<()> {
+    let policy = PlatformConfig::default().review;
+    let many = |prefix: &str| -> Vec<AgentFinding> {
+        (0..8)
+            .map(|i| finding(&format!("agent{i}"), ids(&format!("{prefix}r{i}-"), 2)))
+            .collect()
+    };
+    let run = |prefix: &str| {
+        ReasoningEngine::new(policy).reason_weighing(
+            input(many(prefix), observed(0.7)),
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+        )
+    };
+    let control = run("rec-")?;
+    assert!(
+        !control
+            .review
+            .kinds()
+            .contains(&ChallengeKind::ResearchOnlySupport),
+        "premise: ordinary ids must not raise the research-only gate: {:?}",
+        control.review.kinds()
+    );
+    let explored = run(QUANTUM_EVIDENCE_PREFIX)?;
+    assert!(
+        explored
+            .review
+            .kinds()
+            .contains(&ChallengeKind::ResearchOnlySupport),
+        "exploration lifting a weak observed thesis was not refused as research-only: {:?}",
+        explored.review.kinds()
+    );
+    assert_ne!(explored.hypothesis.status(), HypothesisStatus::Approved);
+    Ok(())
+}
