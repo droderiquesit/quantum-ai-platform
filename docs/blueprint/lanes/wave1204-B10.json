@@ -303,6 +303,110 @@
    "post_deploy_check": "",
    "remaining": "Nothing in code. The desk must run in a deployment for the report to exist.",
    "waits_on": "owner enabling the tick desk (QIP_DEEPBRAIN_TICK_EVERY and a licensed entitlement grant)"
+  },
+  {
+   "id": "R12-REASON-3054",
+   "claim": "COMPLETE",
+   "reason": "Every clause was already met on the kernel cycle; the one open item the classification named, decision 13's 'physical stage declared absent', now reaches the journaled KnowledgeDerivation and is checked by verify, and the fw-j-01 ontology mutations were re-run with their failing lines.",
+   "code": [
+    "backend/crates/runtime/qip-kernel/src/symbolic_stage.rs: KnowledgeDerivation::physical_stage_absent, knowledge_of, asserts_physical_stage, verify",
+    "backend/crates/services/qip-reasoning-engine/src/ontology.rs: Ontology::infer (unchanged)"
+   ],
+   "caller": "qip-fastbrain node.rs run_cycle -> Platform::run_cycle -> stage_reason -> reason_symbolically -> symbolic_stage::derive_under -> knowledge_of (journals physical_stage_absent beside the closure); qip replay -> symbolic_stage::verify.",
+   "tests": [
+    "qip-kernel::symbolic_federation::the_default_cycle_journals_that_no_physical_stage_is_held_and_replay_refuses_a_forged_one",
+    "qip-kernel::symbolic_federation::a_journaled_derivation_carries_its_subject_as_a_closed_knowledge_graph_and_replay_refuses_an_edited_closure",
+    "qip-reasoning-engine::reasoners (is-a, transitive/inverse, typing, vocabulary tests)",
+    "qip-kernel lib symbolic_stage::tests (physical lifecycle, expiry)"
+   ],
+   "mutations": [
+    {
+     "change": "knowledge_of writes physical_stage_absent: None",
+     "failed": "symbolic_federation.rs:2206 left: None, right: Some(\"no delivery-state source ...\")",
+     "restored": true
+    },
+    {
+     "change": "verify drops the asserts_physical_stage refusal",
+     "failed": "assert_refused_for: expect_err 'a corrupted derivation was accepted as reproducible' (symbolic_federation.rs:887)",
+     "restored": true
+    },
+    {
+     "change": "verify drops the declared != PHYSICAL_STAGE_ABSENT refusal",
+     "failed": "same expect_err at symbolic_federation.rs:887",
+     "restored": true
+    },
+    {
+     "change": "asserts_physical_stage prefix physical/ -> physical_",
+     "failed": "same expect_err at symbolic_federation.rs:887",
+     "restored": true
+    },
+    {
+     "change": "fw-j-01 1: is-a loop emptied (.take(0))",
+     "failed": "instance_typing_is_closed_under_is_a_exactly_as_reachability_in_the_hierarchy_says FAILED; a_relation_is_typed_against_the_closed_hierarchy_and_an_untyped_end_is_named_not_retyped FAILED",
+     "restored": true
+    },
+    {
+     "change": "fw-j-01 2: transitivity off",
+     "failed": "reasoners.rs:994 a_transitive_relation_closes_to_reachability_and_its_inverse_mirrors_every_pair",
+     "restored": true
+    },
+    {
+     "change": "fw-j-01 3: inverse filtered out",
+     "failed": "reasoners.rs:999 same test",
+     "restored": true
+    },
+    {
+     "change": "fw-j-01 4: domain/range typing check off",
+     "failed": "reasoners.rs:1053 a_relation_is_typed_against_the_closed_hierarchy_and_an_untyped_end_is_named_not_retyped",
+     "restored": true
+    },
+    {
+     "change": "fw-j-01 5: undeclared-inverse refusal off",
+     "failed": "reasoners.rs:1088 a_word_the_vocabulary_does_not_hold_is_refused_and_the_closure_does_not_depend_on_assertion_order",
+     "restored": true
+    },
+    {
+     "change": "fw-j-01 6: verify skips re-closing the knowledge graph",
+     "failed": "symbolic_federation.rs:887 a_journaled_derivation_carries_..._replay_refuses_an_edited_closure",
+     "restored": true
+    },
+    {
+     "change": "fw-j-01 7: grounded_in(hypothesis, anomaly) fact dropped from knowledge_facts",
+     "failed": "symbolic_federation.rs:2158 same test",
+     "restored": true
+    },
+    {
+     "change": "fw-j-01 8: physical classes lose the physical_asset parent",
+     "failed": "a_physical_unit_moves_from_contracted_to_delivered_and_never_back_out_of_delivered FAILED; a_dated_contract_that_expires_... FAILED. (First attempt removed physical_asset's own instrument parent and survived: an equivalent mutation, because every physical class also lists instrument.)",
+     "restored": true
+    },
+    {
+     "change": "fw-j-01 9: expiry boundary margin < 0 -> <= 0",
+     "failed": "symbolic_stage.rs:1941 a_dated_contract_that_expires_before_the_deadline_is_entailed_to_be_outlived_by_the_claim",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo fmt --all --check",
+     "result": "exit 0, no output"
+    },
+    {
+     "run": "cargo clippy -p qip-kernel --all-targets -- -D warnings",
+     "result": "Finished `dev` profile [unoptimized] target(s) in 24.27s"
+    },
+    {
+     "run": "cargo test -p qip-kernel --no-fail-fast",
+     "result": "1465 passed, 0 failed (summed over every `test result:` line)"
+    }
+   ],
+   "decisions_proposed": [
+    "physical_stage_absent is Option<String> with serde default so records journaled before it replay; verify therefore cannot detect the declaration being stripped from a new record, only a false or rewritten one. Taken to keep old journals replayable (restrictive: adds a refusal, relaxes none)."
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "The register row (assessment/R12-M3.json, traceability-matrix.md) still describes the entailments as advisory and the graph as v1; the orchestrator regrades it. Not edited here.",
+   "waits_on": ""
   }
  ]
 }
