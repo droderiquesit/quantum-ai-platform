@@ -1,0 +1,34 @@
+{
+ "lane": "B12-reread",
+ "read_at": "f4f5d2b12cee81bb2cdb1b69f7a58ce5c92599c5",
+ "by": "orchestrator workflow wf_6fd0d20b-8cd (two independent readers, model sonnet), the second read after lane B12's fixes",
+ "rows": [
+  {
+   "id": "R12-CICD-8030",
+   "callers": {
+    "verdict": "REFUTED",
+    "evidence": "Callers lens at f4f5d2b. CI path: ci.yml job attestation-check runs `bash scripts/validate-attestations.sh`. On the committed tree it exits 0: 50 ✓ lines, no ✗, \"All digests in kustomization.yaml files passed attestation checks\". The script is the 9052a67 version. It reads indented, flow-style and inline images, repeated keys, and finds every kustomization under infrastructure/gitops by `find`. This closes the B08 and 6d7612a findings in the script itself. Deploy path: deploy.yml signs `binary@digest`, reading the digest back from the registry (sign step, about lines 1166-1221). The Binary Authorization module sets REQUIRE_ATTESTATION with ENFORCED_BLOCK_AND_AUDIT_LOG, and `exempt_image_patterns` feeds a dynamic admission_whitelist_patterns block. Not met: (1) B12's own record (wave1204-B12.json) says STILL-PARTIAL, \"Readers refuted the 6d7612a state; fixes at 791af68 were not re-read\" and \"deploy.yml sign-step mutation not run (protected path)\". No evidence at this head shows the earlier sign-step and exemption-list findings closed; the only evidence is a builder-run test with 22 passing. (2) The check says \"a tag-only reference must be refused\" by Binary Authorization. The only proof is a text/script check on kustomization files. The assessment still reads e2e=false and its verification is \"deploy.yml run with an unattested image showing refusal\"; none exists. The control plane and Cloud Run services are described as unverified or suspended (infrastructure/CLAUDE.md, deploy 403s), and no policy plan was run here. (3) The committed test, stage and prod kustomizations hold `digest: TO-PIN` for qip-api, qip-fastbrain and qip-deepbrain (9 entries). The validator accepts TO-PIN as a pass, so under committed configuration those three environments pin no digest at all. The claim \"no mutable tags are deployed\" is met only for dev, where the digests are real but name a registry that may no longer hold them. (4) The validator reads only the `images:` blocks. A manifest that carries a literal `image: repo:tag` is never read, and no check ties each logical manifest image name to a kustomization entry. I checked dev and test by eye and they line up; nothing enforces it. (5) The 24 TO-PIN/newTag assertions in cicd_102_attestation_check.rs exercise fixtures; I did not run them or any mutation. Owner decisions 23, 26, 28 and 29: I could not establish that the clause \"deploys by signed digest only\" is met on a running path rather than in a fixture. When unsure the verdict is REFUTED."
+   },
+   "tests": {
+    "verdict": "REFUTED",
+    "mutations": [],
+    "evidence": "Head f4f5d2b. Baseline: cicd_102_attestation_check \"test result: ok. 22 passed; 0 failed\". B12's own record still says STILL-PARTIAL and that fixes after 6d7612a were not re-read.\n\nScript evasions (validate-attestations.sh run on fixture roots). Tag-only images exit 0 in all of these, and no test covers any of them:\n- Quoted key `\"images\":` or `'images':` is never read.\n- `images :` (space before colon) is never read.\n- Bare `-` on its own line, with `name:` and `newTag:` on the next lines, passes.\n- A UTF-8 BOM before `images:` passes.\n- Quoted key `\"newTag\": v1` beside a valid digest passes. Lower severity.\n\nThese evasions were refused, so they are fine:\n- CRLF\n- uppercase-hex digest\n- anchor on `images:`\n- tab indent\n- digest as a block scalar\n- multi-document files\n- an entry after `---`\n\nTest-side mutations. Each was applied in the tree, the suite was run, and the file was restored with cmp. None fired, so the weakest assertions are text checks that accept a broken tree:\n- M1: after `image=\"${prefix}/${{ matrix.binary }}@${digest}\"` in the deploy.yml sign step, I added `image=\"${prefix}/${{ matrix.binary }}:${DEPLOY_SHA}\"`. The step then signs a tag. 22 passed. The signing test only checks that some line equals the digest form.\n- M2: in the binaryauthorization variables.tf, the validation became `true || !contains([...])`. The match-all refusal no longer fires. 22 passed. The test uses a substring match on the validation text.\n- M3: I added `if: false` to the ci.yml `attestation-check` job. The check never runs in CI. 22 passed. The test only checks that the `- run:` line exists.\n\ngit status was clean after restore.\n\nBoth earlier findings that depended on assertion anchoring are only partly closed. The reading of the digest from the registry and the comment stripping are covered. Whether the sign step signs the digest is not. Whether the CI job runs is not.\n\nDecision 29: a row with open test gaps cannot be COMPLETE. The statement requires a tag-only reference to be refused, and the script has evasions that let one through."
+   },
+   "missing": [
+    "A second independent reader pass (both lenses) on the current head, since 791af68 and 9052a67 were never re-read",
+    "A run of the deploy.yml sign-step and exempt_image_patterns mutations; deploy.yml is a protected path so a person must run them",
+    "End-to-end proof (run URL or plan) that an image without an attestation, or a tag-only reference, is refused at admission under committed config",
+    "Real digests in the test, stage and prod kustomizations, or an explicit ruling that TO-PIN is a refusal rather than a pass",
+    "A check that every manifest image has a digest-pinned kustomization entry and no manifest carries a literal tag",
+    "A verified live deploy target; the registry digests and the control plane are unverified",
+    "Script must read quoted/spaced `images` keys, a bare `-` entry start, a BOM, and quoted newTag/name/digest keys, or refuse any images-like key it cannot parse",
+    "Tests for each of those evasion shapes (quoted key, `images :`, bare dash, BOM, quoted newTag key)",
+    "Sign-step test must assert the signed `image` variable is not reassigned after the digest form, or that --artifact-url is exactly the digest-derived variable, rather than that one line exists",
+    "Validation test must parse the condition expression, or use a terraform test with a `*` input that must be refused, instead of substring-matching text",
+    "CI test must check the job has no `if:` or `continue-on-error` and that the step is not reached only conditionally",
+    "A second reader pass on the final head (B12 states fixes after 6d7612a were not re-read)",
+    "deploy.yml mutation was run here, but B12 recorded it as not run (protected path); the sign step needs a mutation-verified behavioural test"
+   ]
+  }
+ ]
+}

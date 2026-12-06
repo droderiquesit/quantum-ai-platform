@@ -848,14 +848,14 @@
   {
    "id": "R12-CICD-8030",
    "class": "BUILD",
-   "reason": "Findings of lane B08 closed (indented and flow lists, find-based discovery, repeated keys, TO-PIN near-misses, signing assertions anchored in the sign step with comments stripped, exemption block pinned to one dynamic block). Readers refuted the 6d7612a state; fixes at 791af68 were not re-read.",
-   "work": "re-run both reader lenses on 791af68; deploy.yml sign-step mutation not run (protected path)",
+   "reason": "Second read at f4f5d2b refuted both lenses after B12's fix pass. Script evasions still pass a tag-only image: a quoted or spaced images key, a bare list dash, a BOM, a quoted newTag key. Three tests are text checks that survived mutation: deploy.yml signing a tag after the digest form, a 'true ||' validation, and if: false on the ci.yml attestation job. test, stage and prod pin TO-PIN, which the validator passes (needs a ruling), and admission refusal has no end-to-end proof (needs a deployment).",
+   "work": "Parse quoted/spaced images keys, bare-dash entries, a BOM and quoted newTag keys (or refuse any images-like key the parser cannot read), with a fixture each; make the sign-step, validation and CI-job tests behavioural; then a ruling on TO-PIN and an end-to-end admission refusal after deployment.",
    "size": "S",
    "code": "infrastructure/terraform/modules/binaryauthorization/main.tf; .github/workflows/deploy.yml digest resolution",
    "caller": "deploy.yml; Binary Authorization policy",
    "tests": "backend/crates/tests/qip-acceptance/tests/cicd_102_attestation_check.rs (vacuous); gitops.rs::every_image_under_gitops_is_pinned_by_digest_and_is_either_attested_by_the_pipeline_or_vendored; infrastructure.rs::the_control_plane_binary_authorization_policy_requires_attestation_and_enforces_block",
-   "waits_on": "a second reader pass",
-   "reclassified": "2026-12-06, wave 1204 lane B12 (f4f5d2b)"
+   "waits_on": "build work above, then an owner ruling on TO-PIN and a deployment",
+   "reclassified": "2026-12-06, wave 1204 orchestrator second read (wf_6fd0d20b-8cd)"
   },
   {
    "id": "R12-CICD-8031",
