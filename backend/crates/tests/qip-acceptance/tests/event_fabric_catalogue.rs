@@ -623,3 +623,91 @@ fn p1_and_p2_are_archive_required_and_p4_is_the_only_sheddable_class() {
         "P4 telemetry is the one class whose records may be sampled or shed without a Gap"
     );
 }
+
+const BROKER_VARIABLES: &str = "infrastructure/terraform/modules/event-fabric-broker/variables.tf";
+const ROOT_VARIABLES: &str = "infrastructure/terraform/variables.tf";
+const BYTES_PER_MIB: u128 = 1_048_576;
+
+/// The default a Terraform text gives `journal_provisioned_throughput_mibps`,
+/// read from the first line that names the variable and carries a number: the
+/// module's `default = N`, or the root object's `optional(number, N)`.
+fn journal_throughput_default(text: &str, optional_form: bool) -> u128 {
+    const NAME: &str = "journal_provisioned_throughput_mibps";
+    let mut in_block = false;
+    for line in text.lines().map(str::trim_start) {
+        if line.starts_with('#') {
+            continue;
+        }
+        if optional_form {
+            // `journal_provisioned_throughput_mibps = optional(number, N)`
+            let mut head = line.split_whitespace();
+            if head.next() == Some(NAME)
+                && let Some(value) = line
+                    .split("optional(number,")
+                    .nth(1)
+                    .and_then(|rest| rest.split(')').next())
+                    .and_then(|digits| digits.trim().parse().ok())
+            {
+                return value;
+            }
+        } else if line.starts_with(&format!("variable \"{NAME}\"")) {
+            in_block = true;
+        } else if line.starts_with("variable ") {
+            in_block = false;
+        } else if in_block
+            && line.split_whitespace().next() == Some("default")
+            && let Some(value) = line.split('=').nth(1).and_then(|v| v.trim().parse().ok())
+        {
+            return value;
+        }
+    }
+    panic!("no numeric default for {NAME} found");
+}
+
+/// R12-FABRIC-8097, owner ruling 2026-10-31 ("sized for sustained append/read
+/// throughput" becomes a refusal): the broker's journal disk must provision at
+/// least twice what the catalogues' streams can append at peak. Without it a
+/// catalogue stream raised past the disk's throughput passes plan and every
+/// test, and the journal falls behind the first sustained burst.
+///
+/// Mutation: raise one stream's `peak_bytes_per_second` in
+/// `streams.managed.json` to 83886080 (80 MiB/s) — fails at "twice". Mutation:
+/// lower either default below 3 — fails at "twice".
+#[test]
+fn the_broker_journal_throughput_covers_twice_the_catalogues_summed_peak() {
+    let mut larger_sum: u128 = 0;
+    for path in [CATALOGUE, MANAGED_CATALOGUE] {
+        let parsed = Catalogue::parse(read(path).as_bytes())
+            .unwrap_or_else(|error| panic!("{path} is refused by Catalogue::parse: {error}"));
+        assert!(
+            !parsed.streams().is_empty(),
+            "{path} declares no stream, so its summed peak would be zero and the floor vacuous"
+        );
+        let sum: u128 = parsed
+            .streams()
+            .values()
+            .map(|stream| u128::from(stream.policy.peak_bytes_per_second()))
+            .sum();
+        assert!(sum > 0, "{path} sums to a zero peak");
+        larger_sum = larger_sum.max(sum);
+    }
+
+    let defaults = [
+        (
+            BROKER_VARIABLES,
+            journal_throughput_default(&read(BROKER_VARIABLES), false),
+        ),
+        (
+            ROOT_VARIABLES,
+            journal_throughput_default(&read(ROOT_VARIABLES), true),
+        ),
+    ];
+    for (path, mibps) in defaults {
+        assert!(mibps > 0, "{path} defaults the journal throughput to zero");
+        assert!(
+            mibps * BYTES_PER_MIB >= 2 * larger_sum,
+            "{path} provisions {mibps} MiB/s, below twice the catalogues' larger summed peak \
+             of {larger_sum} bytes/s"
+        );
+    }
+}
