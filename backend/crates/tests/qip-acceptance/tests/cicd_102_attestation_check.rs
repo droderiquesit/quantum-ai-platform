@@ -469,3 +469,53 @@ fn a_repeated_digest_or_tag_key_in_one_entry_is_refused() {
     ));
     assert!(!ok && text.contains("repeats newTag"), "{text}");
 }
+
+#[test]
+fn the_policy_module_declares_exactly_one_exemption_block_and_no_static_pattern() {
+    // A second, literal `admission_whitelist_patterns` block bypasses the
+    // variable's match-all refusal entirely; the dynamic block's `for_each`
+    // being right says nothing about a sibling.
+    let main = fs::read_to_string(
+        repo_root().join("infrastructure/terraform/modules/binaryauthorization/main.tf"),
+    )
+    .unwrap_or_else(|e| panic!("policy module: {e}"));
+    let code: Vec<&str> = main
+        .lines()
+        .filter(|l| !l.trim_start().starts_with('#'))
+        .collect();
+    let blocks = code
+        .iter()
+        .filter(|l| l.contains("admission_whitelist_patterns") && l.contains('{'))
+        .count();
+    assert_eq!(
+        blocks, 1,
+        "premise: exactly the one dynamic exemption block"
+    );
+    assert!(
+        code.iter()
+            .all(|l| !l.trim_start().starts_with("name_pattern")
+                || l.contains("admission_whitelist_patterns.value")),
+        "a static name_pattern exempts an image the variable's validation never saw"
+    );
+}
+
+#[test]
+fn a_key_after_images_ends_the_image_section() {
+    // The section reset: a later top-level `patches:` entry with a `name:`
+    // must not be read as an image, and an image before it still is.
+    let body = format!(
+        "images:\n{}patches:\n- name: not-an-image\n  newTag: x\n",
+        entry(&format!("  digest: {DIGEST}\n"))
+    );
+    let root = fixture_at(
+        "reset",
+        "infrastructure/gitops/envs/dev/kustomization.yaml",
+        &body,
+    );
+    let (ok, text) = run_script(&root);
+    assert!(ok, "a patches entry was read as an image:\n{text}");
+    assert!(
+        text.contains("digest has valid format"),
+        "premise: the image was read: {text}"
+    );
+}
