@@ -80,6 +80,38 @@
    "post_deploy_check": "",
    "remaining": "QUBO-eligible arm unreachable on committed configuration; owner question on Mandate.maximum_holdings",
    "waits_on": "owner decision only if the vacuous arm is held to count against the row"
+  },
+  {
+   "id": "R12-QUANT-4060",
+   "claim": "STILL-PARTIAL",
+   "reason": "A2 measurement taken and the benefit note committed: n = 0 on the shipped cycle, 24 (inside 22<n<=24) only with a fixture book, where the stage evaluates every world and selects among none. No scenario family landed.",
+   "code": [
+    "backend/crates/runtime/qip-kernel/tests/quant_4060_simulation_benefit_window.rs",
+    "docs/blueprint/lanes/wave1204-B15-a2-benefit-note-simulation-states.md"
+   ],
+   "caller": "",
+   "tests": [
+    "qip-kernel::quant_4060_simulation_benefit_window::the_shipped_cycle_selects_among_no_simulation_states_so_the_family_is_outside_the_window",
+    "qip-kernel::quant_4060_simulation_benefit_window::a_book_that_fails_a_library_world_is_stressed_in_twenty_four_worlds"
+   ],
+   "mutations": [
+    {
+     "change": "scenario.rs standard_library drops one scenario",
+     "failed": "quant_4060...:219 'the stressed book's world count moved' left: 23 right: 24",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo +1.94.1 test -p qip-kernel --test quant_4060_simulation_benefit_window",
+     "result": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "The scenario family and its classical verification and bias analysis are not built.",
+   "waits_on": "owner: whether the 24 stressed worlds on a fixture book count as states the stage selects among (ADR 0150 A2/A3/A4, ADR 0190)"
   }
  ],
  "not_attempted": [],
