@@ -39,6 +39,47 @@
    "post_deploy_check": "",
    "remaining": "",
    "waits_on": ""
+  },
+  {
+   "id": "R12-QUANT-4050",
+   "claim": "COMPLETE",
+   "reason": "Shipped DECIDE cycle journals the compiled task: classical form present and not quantum, quantum None, Kernel and VariationalCircuit declined by name with the NotBuilt reason. Eligible-QUBO arm is empty on every committed configuration (Mandate::default has no maximum_holdings, so the task is continuous): decision 23 excludes it; whether that counts is an owner question on Mandate.maximum_holdings (ADR 0190, ADR 0150 A3), which this lane does not decide.",
+   "code": [
+    "backend/crates/services/qip-optimization-engine/src/compute.rs: TaskSpec::compile (decline loop, QUBO eligibility)",
+    "backend/crates/runtime/qip-kernel/src/platform.rs: SolverRoutingJournal::of (compute)"
+   ],
+   "caller": "qip-api/fastbrain main -> Platform::run_cycle DECIDE -> PortfolioConstructor / ComputeRouter::solve -> TaskSpec::compile -> SolverRoutingJournal::of -> CycleJournalEntry.solver_routing.compute",
+   "tests": [
+    "qip-kernel::solver_routing::a_shipped_cycle_journals_a_compiled_task_with_a_classical_form_and_every_declined_quantum_form_named"
+   ],
+   "mutations": [
+    {
+     "change": "compute.rs: decline loop iterates an empty array",
+     "failed": "solver_routing.rs:573 'exactly the kernel and variational forms are declined on the shipped path' left: [] right: [Kernel, VariationalCircuit]",
+     "restored": true
+    },
+    {
+     "change": "platform.rs SolverRoutingJournal::of: compute: None",
+     "failed": "solver_routing.rs:555 'a sized proposal journaled no compute decision'",
+     "restored": true
+    },
+    {
+     "change": "compute.rs: QUBO eligibility test replaced by `if true`",
+     "failed": "SURVIVED: the task is continuous on committed configuration, so the QUBO arm is unreachable there (the vacuous arm named above)",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo +1.94.1 test -p qip-kernel --test solver_routing a_shipped_cycle (restored, cmp identical)",
+     "result": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "QUBO-eligible arm unreachable on committed configuration; owner question on Mandate.maximum_holdings",
+   "waits_on": "owner decision only if the vacuous arm is held to count against the row"
   }
  ],
  "not_attempted": [],
