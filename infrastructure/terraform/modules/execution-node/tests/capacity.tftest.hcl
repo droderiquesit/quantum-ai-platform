@@ -37,6 +37,10 @@ variables {
   machine_type      = "c4-highcpu-8"
 }
 
+# Mutation-verified 2026-12-06 (wave 1204 lane B08), each restored with cmp
+# identical: deleting the node template's reservation_affinity block failed
+# this run ("Test assertion failed", then "Invalid index"); making the
+# reservation's count var.node_count + 1 failed it with "Test assertion failed".
 run "a_node_with_an_instance_holds_a_reservation_sized_to_its_target_and_consumes_it" {
   command = plan
 

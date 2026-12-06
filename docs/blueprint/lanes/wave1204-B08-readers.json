@@ -1,0 +1,312 @@
+{
+ "lane": "B08",
+ "read_at": "db772e9c42e8703007a753c813864fd8f4bae789",
+ "rows": [
+  {
+   "id": "R12-CICD-10118",
+   "callers": {
+    "verdict": "REFUTED",
+    "evidence": "no running Kargo; TO-PIN in test/stage/prod; qip-portal outside freight"
+   },
+   "tests": {
+    "verdict": "REFUTED",
+    "mutations": [
+     {
+      "change": "first .Tag == to !=",
+      "fired": false
+     },
+     {
+      "change": "extra .* in allowTagsRegexes",
+      "fired": false
+     },
+     {
+      "change": "replay upstream test->dev",
+      "fired": true
+     }
+    ],
+    "evidence": "criterion check substring-only; regex check any()"
+   },
+   "missing": [
+    "running Kargo",
+    "exact criterion and regex assertions"
+   ]
+  },
+  {
+   "id": "R12-CICD-8030",
+   "callers": {
+    "verdict": "UPHELD",
+    "evidence": "ci.yml attestation-check runs the script; BinAuthz REQUIRE_ATTESTATION; deploy signs binary@digest"
+   },
+   "tests": {
+    "verdict": "REFUTED",
+    "mutations": [
+     {
+      "change": "bootstrap glob deleted",
+      "fired": false
+     },
+     {
+      "change": "digest regex end anchor dropped",
+      "fired": false
+     },
+     {
+      "change": "ci.yml step removed",
+      "fired": false
+     },
+     {
+      "change": "|| failed=1 -> || true",
+      "fired": true
+     }
+    ],
+    "evidence": "fixed in 5c5dd85; second pass launched, result to be appended"
+   },
+   "missing": [
+    "second pass verdict"
+   ],
+   "second_pass": {
+    "read_at": "5c5dd8566e70b344233b31eec6135686fcd9cb75",
+    "verdict": "REFUTED",
+    "mutations": [
+     {
+      "change": "newTag handler emptied",
+      "fired": true
+     },
+     {
+      "change": "TO-PIN loosened to prefix match",
+      "fired": false
+     },
+     {
+      "change": "inline-comment strip removed",
+      "fired": false
+     },
+     {
+      "change": "deploy.yml sign step digest format changed",
+      "fired": false
+     },
+     {
+      "change": "deploy.yml sign step signs a tag with trailing comment",
+      "fired": false
+     },
+     {
+      "change": "BinAuthz exempt_image_patterns for_each set to wildcard",
+      "fired": false
+     }
+    ],
+    "evidence": "indented list entries are never read, so a tag-only image passes"
+   }
+  },
+  {
+   "id": "R12-CICD-9066",
+   "callers": {
+    "verdict": "REFUTED",
+    "evidence": "dispatch on any branch can obtain signing; no ref guard; WIF pins no workflow ref"
+   },
+   "tests": {
+    "verdict": "REFUTED",
+    "mutations": [
+     {
+      "change": "TRIGGER_REPOSITORY env mapped to github.repository",
+      "fired": false
+     },
+     {
+      "change": "event=push dropped from the simulation/performance gates ci query",
+      "fired": false
+     },
+     {
+      "change": "attribute_condition commented out and replaced by \"true\"",
+      "fired": false
+     }
+    ],
+    "evidence": "env mapping unchecked; step-by-name query list; contains() on text sees comments"
+   },
+   "missing": [
+    "default-branch guard",
+    "job_workflow_ref pin"
+   ]
+  },
+  {
+   "id": "R12-CICD-9111",
+   "callers": {
+    "verdict": "REFUTED",
+    "evidence": "Config Sync clause unmet (ADR 0713 Proposed); post-deploy check does not prove digest"
+   },
+   "tests": {
+    "verdict": "UPHELD",
+    "mutations": [
+     {
+      "change": "gatetask [skip ci] removed",
+      "fired": true
+     },
+     {
+      "change": "git-push->git-noop",
+      "fired": true
+     },
+     {
+      "change": "argocd-update->argocd-noop",
+      "fired": true
+     },
+     {
+      "change": "[skip ci] moved to body",
+      "fired": true
+     },
+     {
+      "change": "stage newName registry changed",
+      "fired": true
+     },
+     {
+      "change": "stage warehouseRegistry changed",
+      "fired": true
+     },
+     {
+      "change": "RootSync kind in bootstrap",
+      "fired": true
+     },
+     {
+      "change": "Rollout kind in bootstrap",
+      "fired": true
+     },
+     {
+      "change": "infra.yml Synced/Healthy wait target changed",
+      "fired": false
+     }
+    ],
+    "evidence": "listed tests fail under mutation; row stays STILL-PARTIAL on the callers lens"
+   },
+   "missing": [
+    "Config Sync ruling",
+    "digest-proving check"
+   ]
+  },
+  {
+   "id": "R12-FINOPS-8040",
+   "callers": {
+    "verdict": "REFUTED",
+    "evidence": "pd-balanced boot disk on C4 template; waits_on incomplete"
+   },
+   "tests": {
+    "verdict": "REFUTED",
+    "mutations": [
+     {
+      "change": "affinity key truncated",
+      "fired": false
+     },
+     {
+      "change": "target_size +1",
+      "fired": true
+     },
+     {
+      "change": "node reservation zone changed",
+      "fired": true
+     },
+     {
+      "change": "standby count +1",
+      "fired": true
+     },
+     {
+      "change": "reservation machine_type changed",
+      "fired": true
+     }
+    ],
+    "evidence": "key unasserted by both suites"
+   },
+   "missing": [
+    "hyperdisk",
+    "key assertion"
+   ]
+  },
+  {
+   "id": "R12-REFLEX-8064",
+   "callers": {
+    "verdict": "REFUTED",
+    "evidence": "region_allocation needs owner figure (ADR 0045 Proposed); post-deploy check prose"
+   },
+   "tests": {
+    "verdict": "REFUTED",
+    "mutations": [
+     {
+      "change": "command -v \"$runtime-never\"",
+      "fired": false
+     },
+     {
+      "change": "envoy [ -x ] || true",
+      "fired": false
+     },
+     {
+      "change": "envoy install owner nobody",
+      "fired": false
+     }
+    ],
+    "evidence": "text checks, no behaviour"
+   },
+   "missing": [
+    "behavioural startup test",
+    "owner/group assertions"
+   ]
+  },
+  {
+   "id": "R12-DATA-7013",
+   "callers": {
+    "verdict": "REFUTED",
+    "evidence": "enable_cloud_storage false everywhere; storage_target memory"
+   },
+   "tests": {
+    "verdict": "REFUTED",
+    "mutations": [
+     {
+      "change": "versioning false",
+      "fired": false
+     },
+     {
+      "change": "SetStorageClass STANDARD age 1",
+      "fired": false
+     },
+     {
+      "change": "retention_policy deleted",
+      "fired": true
+     },
+     {
+      "change": "extra Delete rule",
+      "fired": true
+     },
+     {
+      "change": "bucket renamed",
+      "fired": false
+     }
+    ],
+    "evidence": "versioning and class/age unasserted"
+   },
+   "missing": [
+    "versioning, class, age assertions",
+    "storage_target change"
+   ]
+  },
+  {
+   "id": "R12-SEC-10013",
+   "callers": {
+    "verdict": "REFUTED",
+    "evidence": "sidecar half missing from waits_on; check not runnable"
+   },
+   "tests": {
+    "verdict": "UPHELD",
+    "mutations": [
+     {
+      "change": "deny log_config removed",
+      "fired": true
+     },
+     {
+      "change": "allow metadata EXCLUDE_ALL",
+      "fired": true
+     },
+     {
+      "change": "third unlogged egress rule added",
+      "fired": false
+     }
+    ],
+    "evidence": "asserts both named rules; a third unlogged rule passes"
+   },
+   "missing": [
+    "sidecar apply",
+    "runnable probe"
+   ]
+  }
+ ]
+}
