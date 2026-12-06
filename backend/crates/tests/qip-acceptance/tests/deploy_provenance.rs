@@ -76,6 +76,15 @@ fn run(script: &str, env: &[(&str, &str)]) -> i32 {
 
 #[test]
 fn a_ci_run_started_by_a_pull_request_or_from_a_fork_cannot_start_a_deployment() {
+    // Mutation-verified 2026-12-06 (wave 1204 lane B08), each restored with
+    // `cmp` identical: the event test `!= "push"` made `!= "pull_request"`
+    // failed at the admitting half ("a push to this repository was refused");
+    // `exit 1` turned `exit 0` in the two refusal arms failed at the
+    // per-case refusal ("a pull request ... reached the images job");
+    // the repository test inverted to `==`, and weakened to `!= ""`, failed
+    // the same way. Not a mutation that fires: dropping the `''|` empty-event
+    // arm passes, because the later `!= "push"` refuses an empty event too;
+    // the arm is redundant defence, not the control.
     let workflow = read(DEPLOY);
     let script = step_script(&workflow, "the triggering ci run is this repository's own");
     let this = "droderiquesit/quantum-ai-platform";
@@ -171,6 +180,10 @@ fn a_dispatched_deployment_trusts_only_a_ci_run_started_by_a_push() {
 
 #[test]
 fn only_a_branch_of_this_repository_can_obtain_the_signing_identity() {
+    // Mutation-verified 2026-12-06 (wave 1204 lane B08), each restored with
+    // `cmp` identical, each failing the assertion below: dropping the
+    // `startsWith('refs/heads/')` clause; widening it to `refs/`; dropping
+    // the `attribute.repository ==` clause.
     // The workflow's checks are the first line; the identity federation is
     // the second, and holds even against an edited workflow. A pull request
     // authenticates as `refs/pull/<n>/merge` and a tag as `refs/tags/<t>`;

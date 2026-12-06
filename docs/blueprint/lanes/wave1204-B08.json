@@ -1,0 +1,476 @@
+{
+ "lane": "B08",
+ "branch": "wave1204-B08",
+ "base": "8865341",
+ "rows": [
+  {
+   "id": "R12-CICD-10118",
+   "claim": "STILL-PARTIAL",
+   "reason": "Both readers refuted COMPLETE: no Kargo runs (ADR 0093 suspension, README says none running), test/stage/prod hold TO-PIN, the warehouse test's criterion and tag-regex checks are substring/any only.",
+   "code": [
+    "infrastructure/gitops/kargo/base/stages.yaml",
+    "infrastructure/gitops/kargo/base/warehouse.yaml"
+   ],
+   "caller": "Argo CD/Kargo render infrastructure/gitops/kargo base+overlays per env; gitops.rs kargo_rendered renders the same per ENVIRONMENTS",
+   "tests": [
+    "qip-acceptance::gitops::the_kargo_stages_chain_dev_test_replay_paper_stage_prod_from_one_warehouse",
+    "qip-acceptance::gitops::the_warehouse_subscribes_to_every_catalogue_binary_and_never_selects_by_semver"
+   ],
+   "mutations": [
+    {
+     "change": "stage upstream paper->test",
+     "failed": "see test doc comment",
+     "restored": true
+    },
+    {
+     "change": "test direct:true",
+     "failed": "see test doc comment",
+     "restored": true
+    },
+    {
+     "change": "prod upstream dev",
+     "failed": "see test doc comment",
+     "restored": true
+    },
+    {
+     "change": "SemVer strategy",
+     "failed": "see test doc comment",
+     "restored": true
+    },
+    {
+     "change": "semverConstraint added",
+     "failed": "see test doc comment",
+     "restored": true
+    },
+    {
+     "change": "deepbrain subscription deleted",
+     "failed": "see test doc comment",
+     "restored": true
+    }
+   ],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "a running Kargo and Argo CD control plane and one real promotion writing digests into test and stage; warehouse test to assert the exact criterion and allowTagsRegexes",
+   "waits_on": "a running Kargo and Argo CD control plane and one real promotion writing digests into test and stage; warehouse test to assert the exact criterion and allowTagsRegexes",
+   "claim_before_readers": "COMPLETE"
+  },
+  {
+   "id": "R12-CICD-8030",
+   "claim": "STILL-PARTIAL",
+   "reason": "Callers lens upheld; tests lens refuted twice. After the fix pass (5c5dd85) a second pass found the script skips indented `  - name:` image lists (a tag-only image passes), TO-PIN near-misses and the deploy.yml signing-step and Binary Authorization exemption-list mutations survive.",
+   "code": [
+    "scripts/validate-attestations.sh",
+    "backend/crates/tests/qip-acceptance/tests/cicd_102_attestation_check.rs"
+   ],
+   "caller": "ci.yml runs bash scripts/validate-attestations.sh on every push; Binary Authorization policy module binaryauthorization default rule REQUIRE_ATTESTATION; deploy.yml sign step signs binary@digest",
+   "tests": [
+    "qip-acceptance::cicd_102_attestation_check (9 tests)"
+   ],
+   "mutations": [
+    {
+     "change": "tag branch off",
+     "failed": "see test doc comment",
+     "restored": true
+    },
+    {
+     "change": "no-digest branch off",
+     "failed": "see test doc comment",
+     "restored": true
+    },
+    {
+     "change": "64->63 hex",
+     "failed": "see test doc comment",
+     "restored": true
+    },
+    {
+     "change": "env glob narrowed",
+     "failed": "see test doc comment",
+     "restored": true
+    },
+    {
+     "change": "REQUIRE_ATTESTATION->ALWAYS_ALLOW",
+     "failed": "see test doc comment",
+     "restored": true
+    },
+    {
+     "change": "ENFORCED->DRYRUN",
+     "failed": "see test doc comment",
+     "restored": true
+    },
+    {
+     "change": "signing ref digest->tag",
+     "failed": "see test doc comment",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-acceptance --test cicd_102_attestation_check",
+     "result": "test result: ok. 9 passed; 0 failed"
+    },
+    {
+     "run": "cargo test -p qip-acceptance --test cicd_102_attestation_check",
+     "result": "test result: ok. 11 passed; 0 failed"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "handle indented image lists in validate-attestations.sh with a fixture; refuse TO-PIN near-misses; anchor the signing test inside the sign step and strip inline comments; assert admission_whitelist_patterns stays bound to var.exempt_image_patterns",
+   "waits_on": "handle indented image lists in validate-attestations.sh with a fixture; refuse TO-PIN near-misses; anchor the signing test inside the sign step and strip inline comments; assert admission_whitelist_patterns stays bound to var.exempt_image_patterns",
+   "claim_before_readers": "COMPLETE"
+  },
+  {
+   "id": "R12-CICD-9066",
+   "claim": "STILL-PARTIAL",
+   "reason": "Callers lens refuted: workflow_dispatch has no ref guard and the WIF condition pins no workflow ref, so a non-default branch's own deploy.yml can obtain the signing identity. Both fixes are in protected paths (.github/**, cicd module is not, but the workflow guard is). Tests-lens report not returned.",
+   "code": [
+    ".github/workflows/deploy.yml (unchanged)",
+    "infrastructure/terraform/modules/cicd/main.tf (unchanged)"
+   ],
+   "caller": "workflow_run -> deploy.yml provenance step; WIF provider attribute_condition",
+   "tests": [
+    "qip-acceptance::deploy_provenance::a_ci_run_started_by_a_pull_request_or_from_a_fork_cannot_start_a_deployment",
+    "qip-acceptance::deploy_provenance::only_a_branch_of_this_repository_can_obtain_the_signing_identity"
+   ],
+   "mutations": [
+    {
+     "change": "event != push inverted",
+     "failed": "see test doc comment",
+     "restored": true
+    },
+    {
+     "change": "exit 1 -> exit 0",
+     "failed": "see test doc comment",
+     "restored": true
+    },
+    {
+     "change": "repo compare inverted/weakened",
+     "failed": "see test doc comment",
+     "restored": true
+    },
+    {
+     "change": "event=push dispatch query",
+     "failed": "see test doc comment",
+     "restored": true
+    },
+    {
+     "change": "attribute_condition clauses x3",
+     "failed": "see test doc comment",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-acceptance --test deploy_provenance",
+     "result": "test result: ok. 18 passed; 0 failed"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "a protected patch adding a default-branch guard to deploy.yml dispatch and job_workflow_ref in the provider condition; a test that fails if a non-default-branch dispatch reaches signing",
+   "waits_on": "a protected patch adding a default-branch guard to deploy.yml dispatch and job_workflow_ref in the provider condition; a test that fails if a non-default-branch dispatch reaches signing",
+   "claim_before_readers": "COMPLETE"
+  },
+  {
+   "id": "R12-CICD-9111",
+   "claim": "STILL-PARTIAL",
+   "reason": "Both-lens evidence incomplete; callers lens refuted: Config Sync clause cannot be met (ADR 0713 Proposed, Config Connector substituted), post-deploy check does not prove the digest, prod/stage promotion paths not met under committed config.",
+   "code": [
+    "gitops.rs tests (comments only)"
+   ],
+   "caller": "Kargo promotiontask.yaml kustomize-set-image/git-commit/git-push/argocd-update; infra.yml apps waits Application Synced and Healthy",
+   "tests": [
+    "qip-acceptance::gitops::every_link_promotes_the_digest_built_once_in_the_one_registry",
+    "qip-acceptance::gitops::the_promotion_commit_skips_ci_so_an_auto_promoted_stage_cannot_feed_itself",
+    "qip-acceptance::gitops::the_control_plane_bootstrap_installs_only_the_controllers_adr_0114_names"
+   ],
+   "mutations": [
+    {
+     "change": "no [skip ci]",
+     "failed": "see test doc comment",
+     "restored": true
+    },
+    {
+     "change": "registry vars changed",
+     "failed": "see test doc comment",
+     "restored": true
+    },
+    {
+     "change": "digest->tag",
+     "failed": "see test doc comment",
+     "restored": true
+    },
+    {
+     "change": "fifth reconciler overlay",
+     "failed": "see test doc comment",
+     "restored": true
+    },
+    {
+     "change": "kargo prod overlay removed",
+     "failed": "see test doc comment",
+     "restored": true
+    }
+   ],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "infra.yml up then apps for the environment, then a Kargo promotion",
+   "post_deploy_check": "kubectl -n argocd get application qip-<env> shows Synced and Healthy at the promoted digest",
+   "remaining": "owner ruling or accepted ADR on Config Sync; digest-proving post-deploy check; Kargo GitHub App secret and releaseStandingURL",
+   "waits_on": "owner ruling or accepted ADR on Config Sync; digest-proving post-deploy check; Kargo GitHub App secret and releaseStandingURL",
+   "claim_before_readers": "DEPLOY-READY"
+  },
+  {
+   "id": "R12-FINOPS-8040",
+   "claim": "STILL-PARTIAL",
+   "reason": "Both lenses refuted: node template boots pd-balanced which C4 refuses (callers lens, from outside knowledge, unverified here); a wrong reservation_affinity key survives both suites.",
+   "code": [
+    "infrastructure/terraform/modules/execution-node/main.tf (unchanged)"
+   ],
+   "caller": "root module instantiates execution-node while execution_nodes_enabled",
+   "tests": [
+    "qip-acceptance::gcp_placement::every_machine_group_the_repository_defines_consumes_a_specific_reservation_sized_to_its_target",
+    "execution-node/tests/capacity.tftest.hcl::a_node_with_an_instance_holds_a_reservation_sized_to_its_target_and_consumes_it"
+   ],
+   "mutations": [
+    {
+     "change": "reservation_affinity block deleted",
+     "failed": "see test doc comment",
+     "restored": true
+    },
+    {
+     "change": "reservation count node_count+1",
+     "failed": "see test doc comment",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "terraform test (execution-node)",
+     "result": "Success! 43 passed, 0 failed."
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "gcloud compute reservations list shows <name>-capacity in use by the node",
+   "remaining": "hyperdisk boot disk for C4 and a machine/disk validation; assert the affinity key and target_size in the tftest; tranche-1 node patch",
+   "waits_on": "hyperdisk boot disk for C4 and a machine/disk validation; assert the affinity key and target_size in the tftest; tranche-1 node patch",
+   "claim_before_readers": "DEPLOY-READY"
+  },
+  {
+   "id": "R12-REFLEX-8064",
+   "claim": "STILL-PARTIAL",
+   "reason": "Both lenses refuted: needs an owner-chosen region_allocation (ADR 0045 Proposed), post-deploy check is prose; runtime/bake guards are text checks and three behaviour mutations survived.",
+   "code": [
+    "infrastructure.rs, gcp_placement.rs (comments only)"
+   ],
+   "caller": "execution-node startup.sh.tftpl runs at boot; image.yml bakes provision.sh",
+   "tests": [
+    "qip-acceptance::infrastructure::the_execution_node_has_no_external_address_and_no_container_runtime",
+    "qip-acceptance::infrastructure::the_boot_image_bake_installs_exactly_what_the_node_refuses_to_start_without",
+    "qip-acceptance::gcp_placement::every_machine_the_repository_defines_boots_with_secure_boot_a_vtpm_and_integrity_monitoring"
+   ],
+   "mutations": [
+    {
+     "change": "fail->echo",
+     "failed": "see test doc comment",
+     "restored": true
+    },
+    {
+     "change": "crio dropped",
+     "failed": "see test doc comment",
+     "restored": true
+    },
+    {
+     "change": "install line deleted",
+     "failed": "see test doc comment",
+     "restored": true
+    },
+    {
+     "change": "mode 0775",
+     "failed": "see test doc comment",
+     "restored": true
+    },
+    {
+     "change": "ops agent enable removed",
+     "failed": "see test doc comment",
+     "restored": true
+    },
+    {
+     "change": "vtpm off node",
+     "failed": "see test doc comment",
+     "restored": true
+    },
+    {
+     "change": "vtpm off standby",
+     "failed": "see test doc comment",
+     "restored": true
+    },
+    {
+     "change": "secure boot deleted",
+     "failed": "see test doc comment",
+     "restored": true
+    }
+   ],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "node boots, startup script reports no runtime, shielded VM config read from instance",
+   "remaining": "region_allocation figure; behavioural test of the startup script; per-binary '|| fail' and owner/group assertions; runnable post-deploy check",
+   "waits_on": "region_allocation figure; behavioural test of the startup script; per-binary '|| fail' and owner/group assertions; runnable post-deploy check",
+   "claim_before_readers": "DEPLOY-READY"
+  },
+  {
+   "id": "R12-DATA-7013",
+   "claim": "STILL-PARTIAL",
+   "reason": "Both lenses refuted: enable_cloud_storage is false in every tfvars and storage_target stays memory so nothing writes the bucket; versioning and storage class/age are unasserted.",
+   "code": [
+    "infrastructure/terraform/modules/data/main.tf (unchanged)"
+   ],
+   "caller": "root module instantiates modules/data",
+   "tests": [
+    "modules/data/tests/retention_classes.tftest.hcl::the_model_artifact_bucket_holds_a_retention_and_never_deletes"
+   ],
+   "mutations": [
+    {
+     "change": "retention 30->29",
+     "failed": "see test doc comment",
+     "restored": true
+    },
+    {
+     "change": "is_locked true",
+     "failed": "see test doc comment",
+     "restored": true
+    },
+    {
+     "change": "SetStorageClass->Delete",
+     "failed": "see test doc comment",
+     "restored": true
+    },
+    {
+     "change": "lifecycle rule deleted",
+     "failed": "see test doc comment",
+     "restored": true
+    },
+    {
+     "change": "extra Delete rule",
+     "failed": "see test doc comment",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "terraform test (modules/data)",
+     "result": "Success! 37 passed, 0 failed."
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "gcloud storage buckets describe shows retentionPolicy 2592000 and no Delete lifecycle rule",
+   "remaining": "owner ruling decision 14 plus enable_cloud_storage and storage_target in protected tfvars; assert versioning, class and age",
+   "waits_on": "owner ruling decision 14 plus enable_cloud_storage and storage_target in protected tfvars; assert versioning, class and age",
+   "claim_before_readers": "DEPLOY-READY"
+  },
+  {
+   "id": "R12-SEC-10013",
+   "claim": "STILL-PARTIAL",
+   "reason": "Callers lens refuted: waits_on omitted the Envoy sidecar half and the post-deploy check is not runnable; tests lens upheld.",
+   "code": [
+    "infrastructure/fleet/main.tf: allow_google_apis_egress, deny_all_egress"
+   ],
+   "caller": "fleet root applied by owner",
+   "tests": [
+    "infrastructure/fleet/tests/fleet.tftest.hcl::both_fleet_egress_rules_write_firewall_logs"
+   ],
+   "mutations": [
+    {
+     "change": "allow log_config removed",
+     "failed": "see test doc comment",
+     "restored": true
+    },
+    {
+     "change": "deny metadata changed",
+     "failed": "see test doc comment",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "terraform test (infrastructure/fleet)",
+     "result": "Success! 16 passed, 0 failed."
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "firewall log entries exist for fleet-deny-all-egress",
+   "remaining": "apply of the egress sidecar (infra.yml) and the fleet with run URLs; a runnable probe showing an allowed host passing and a direct route refused",
+   "waits_on": "apply of the egress sidecar (infra.yml) and the fleet with run URLs; a runnable probe showing an allowed host passing and a direct route refused",
+   "claim_before_readers": "DEPLOY-READY"
+  },
+  {
+   "id": "R12-FINOPS-10028",
+   "claim": "STILL-PARTIAL",
+   "reason": "Not attempted this lane: needs a new google_compute_reservation per broker plus a widened placement scan; not attempted, budget",
+   "remaining": "needs a new google_compute_reservation per broker plus a widened placement scan; not attempted, budget",
+   "waits_on": "a later lane"
+  },
+  {
+   "id": "R12-OBS-9155",
+   "claim": "STILL-PARTIAL",
+   "reason": "Not attempted this lane: needs a connectivity test resource and acceptance test; not attempted, budget",
+   "remaining": "needs a connectivity test resource and acceptance test; not attempted, budget",
+   "waits_on": "a later lane"
+  },
+  {
+   "id": "R12-SEC-10002",
+   "claim": "STILL-PARTIAL",
+   "reason": "Not attempted this lane: touches protected variables.tf/tfvars paths, needs patch file; not attempted, budget",
+   "remaining": "touches protected variables.tf/tfvars paths, needs patch file; not attempted, budget",
+   "waits_on": "a later lane"
+  },
+  {
+   "id": "R12-SEC-9137",
+   "claim": "STILL-PARTIAL",
+   "reason": "Not attempted this lane: needs two protected patch files not in tree; not attempted, budget",
+   "remaining": "needs two protected patch files not in tree; not attempted, budget",
+   "waits_on": "a later lane"
+  }
+ ],
+ "gates": [
+  {
+   "run": "cargo fmt --all --check",
+   "result": "clean (no output)"
+  },
+  {
+   "run": "cargo clippy -p qip-acceptance --all-targets -- -D warnings",
+   "result": "Finished `dev` profile; zero warnings"
+  },
+  {
+   "run": "cargo test -p qip-acceptance --no-fail-fast",
+   "result": "265 suites, passed 1808, failed 0, ignored 0 (summed test result lines, head 49f4abd)"
+  },
+  {
+   "run": "terraform fmt -check -recursive infrastructure",
+   "result": "clean"
+  },
+  {
+   "run": "terraform test: execution-node / modules/data / infrastructure/fleet",
+   "result": "Success! 43 passed / 37 passed / 16 passed, 0 failed"
+  },
+  {
+   "run": "./scripts/check-secrets.sh",
+   "result": "secret scan: nothing found"
+  },
+  {
+   "run": "./scripts/check-dependencies.sh",
+   "result": "dependency policy: 42 third-party package(s), all permitted"
+  }
+ ],
+ "not_run": "terraform validate and the root's terraform test not run; only module-level tests for touched modules",
+ "head_sha_at_readers": "db772e9c42e8703007a753c813864fd8f4bae789",
+ "fix_pass_head": "5c5dd8566e70b344233b31eec6135686fcd9cb75",
+ "fix_pass": "one pass used (5c5dd85); second tests-lens pass on CICD-8030 refuted"
+}
