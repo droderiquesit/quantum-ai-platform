@@ -1,0 +1,262 @@
+{
+ "lane": "B06",
+ "branch": "wave1204-B06",
+ "base": "5c017df5a52e3f66d02e7ab71edaff746c768ee7",
+ "rows": [
+  {
+   "id": "R12-FABRIC-8097",
+   "claim": "COMPLETE",
+   "reason": "Journal disk was already a separate hyperdisk-only disk with provisioned IOPS/throughput; the owner ruling's missing refusal (throughput >= 2x catalogues' summed peak) is now an acceptance test.",
+   "code": [
+    "backend/crates/tests/qip-acceptance/tests/event_fabric_catalogue.rs: the_broker_journal_throughput_covers_twice_the_catalogues_summed_peak",
+    "infrastructure/terraform/modules/event-fabric-broker/main.tf: journal disk",
+    "infrastructure/terraform/fabric.tf: module event_fabric_broker"
+   ],
+   "caller": "infrastructure/terraform/variables.tf event_fabric_broker -> fabric.tf module.event_fabric_broker -> modules/event-fabric-broker/main.tf journal disk; broker null in every env, plan-level check per decision 29",
+   "tests": [
+    "qip-acceptance::event_fabric_catalogue::the_broker_journal_throughput_covers_twice_the_catalogues_summed_peak"
+   ],
+   "mutations": [
+    {
+     "change": "managed stream peak to 83886080",
+     "failed": "provisions 140 MiB/s, below twice the catalogues' larger summed peak of 84475904 bytes/s",
+     "restored": true
+    },
+    {
+     "change": "module default 3",
+     "failed": "provisions 3 MiB/s, below twice ... 1638400 bytes/s",
+     "restored": true
+    },
+    {
+     "change": "root default 3",
+     "failed": "infrastructure/terraform/variables.tf provisions 3 MiB/s",
+     "restored": true
+    },
+    {
+     "change": "decoy variable / default_x / commented decoy before a default of 3 (after parser tightening)",
+     "failed": "provisions 3 MiB/s",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-acceptance --test event_fabric_catalogue",
+     "result": "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "A broker bake path under infrastructure/images is needed before the broker can deploy; not part of this row's plan check.",
+   "waits_on": ""
+  },
+  {
+   "id": "R12-RES-9176",
+   "claim": "STILL-PARTIAL",
+   "reason": "Added gitops_independence.rs (no RunService manifest or cloudrun module file names the GitOps plane). Two reader passes refuted DEPLOY-READY: the scan is a token list and misses leaks it does not name.",
+   "code": [
+    "backend/crates/tests/qip-acceptance/tests/gitops_independence.rs"
+   ],
+   "caller": "scan of infrastructure/gitops/envs/*/ RunService manifests and modules/cloudrun/*",
+   "tests": [
+    "qip-acceptance::gitops_independence::no_cloud_run_service_configuration_names_the_gitops_management_plane",
+    "qip-acceptance::gitops_independence::the_management_plane_scan_sees_a_value_and_ignores_a_comment"
+   ],
+   "mutations": [
+    {
+     "change": "argo label in prod/api.yaml",
+     "failed": "names the management plane",
+     "restored": true
+    },
+    {
+     "change": "cluster ref in cloudrun main.tf",
+     "failed": "names the management plane",
+     "restored": true
+    },
+    {
+     "change": "kind line removed",
+     "failed": "found 13 RunService manifests",
+     "restored": true
+    },
+    {
+     "change": "argo.example in stage/api.yaml; argocd in cloudrun tests/*.tftest.hcl",
+     "failed": "names the management plane",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-acceptance --test gitops_independence",
+     "result": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Scan misses: other gitops-* spellings (gitops-gateway), a '#'-leading value inside a YAML block scalar, extensions outside the list (.tpl), and infrastructure/terraform/catalogue.tf where module cloud_run is wired (a depends_on on the control-plane module passes). Needs a structural check of catalogue.tf's cloud_run module inputs, not a token list. The Argo-to-zero game day still needs a deployment.",
+   "waits_on": "a further build pass on the scan, then the base-services game day"
+  },
+  {
+   "id": "R12-GCP-9086",
+   "claim": "STILL-PARTIAL",
+   "reason": "Mutation-verified terraform_apply_and_destroy_consume_saved_plans_not_auto_approve (-auto-approve on apply and on destroy each fail). Not claimed: needs a scheduled drift.yml run against an applied dev; SCC disabled in dev.",
+   "code": [],
+   "caller": "",
+   "tests": [
+    "qip-acceptance::cicd_governance::terraform_apply_and_destroy_consume_saved_plans_not_auto_approve"
+   ],
+   "mutations": [
+    {
+     "change": "infra.yml line 1227 apply uses -auto-approve",
+     "failed": "cicd_governance.rs:54",
+     "restored": true
+    },
+    {
+     "change": "infra.yml destroy step uses -auto-approve",
+     "failed": "cicd_governance.rs:59",
+     "restored": true
+    }
+   ],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "drift.yml run on applied dev",
+   "waits_on": "deployment"
+  },
+  {
+   "id": "R12-FINOPS-10137",
+   "claim": "STILL-PARTIAL",
+   "reason": "Mutation-verified nothing_in_the_terraform_autoscales_the_execution_node_group and reflex_capacity_is_never_scaled_by_a_reactive_autoscaler (google_compute_autoscaler in execution-node main.tf fails both). No benchmark sizing record exists.",
+   "code": [],
+   "caller": "",
+   "tests": [
+    "qip-acceptance::infrastructure::nothing_in_the_terraform_autoscales_the_execution_node_group",
+    "qip-acceptance::infrastructure::reflex_capacity_is_never_scaled_by_a_reactive_autoscaler"
+   ],
+   "mutations": [
+    {
+     "change": "google_compute_autoscaler appended to modules/execution-node/main.tf",
+     "failed": "infrastructure.rs:1856 and :6668",
+     "restored": true
+    }
+   ],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "benchmark sizing record",
+   "waits_on": "a measured figure no record states"
+  },
+  {
+   "id": "R12-CICD-10118",
+   "claim": "STILL-PARTIAL",
+   "reason": "Not attempted: budget. Terraform binary is not installed in this session, so tftest-based work could not be verified.",
+   "remaining": "see wave1130-classification work field",
+   "waits_on": "a later lane"
+  },
+  {
+   "id": "R12-CICD-8030",
+   "claim": "STILL-PARTIAL",
+   "reason": "Not attempted: budget. Terraform binary is not installed in this session, so tftest-based work could not be verified.",
+   "remaining": "see wave1130-classification work field",
+   "waits_on": "a later lane"
+  },
+  {
+   "id": "R12-CICD-9066",
+   "claim": "STILL-PARTIAL",
+   "reason": "Not attempted: budget. Terraform binary is not installed in this session, so tftest-based work could not be verified.",
+   "remaining": "see wave1130-classification work field",
+   "waits_on": "a later lane"
+  },
+  {
+   "id": "R12-CICD-9111",
+   "claim": "STILL-PARTIAL",
+   "reason": "Not attempted: budget. Terraform binary is not installed in this session, so tftest-based work could not be verified.",
+   "remaining": "see wave1130-classification work field",
+   "waits_on": "a later lane"
+  },
+  {
+   "id": "R12-FINOPS-8040",
+   "claim": "STILL-PARTIAL",
+   "reason": "Not attempted: budget. Terraform binary is not installed in this session, so tftest-based work could not be verified.",
+   "remaining": "see wave1130-classification work field",
+   "waits_on": "a later lane"
+  },
+  {
+   "id": "R12-REFLEX-8064",
+   "claim": "STILL-PARTIAL",
+   "reason": "Not attempted: budget. Terraform binary is not installed in this session, so tftest-based work could not be verified.",
+   "remaining": "see wave1130-classification work field",
+   "waits_on": "a later lane"
+  },
+  {
+   "id": "R12-DATA-7013",
+   "claim": "STILL-PARTIAL",
+   "reason": "Not attempted: budget. Terraform binary is not installed in this session, so tftest-based work could not be verified.",
+   "remaining": "see wave1130-classification work field",
+   "waits_on": "a later lane"
+  },
+  {
+   "id": "R12-FINOPS-10028",
+   "claim": "STILL-PARTIAL",
+   "reason": "Not attempted: budget. Terraform binary is not installed in this session, so tftest-based work could not be verified.",
+   "remaining": "see wave1130-classification work field",
+   "waits_on": "a later lane"
+  },
+  {
+   "id": "R12-OBS-9155",
+   "claim": "STILL-PARTIAL",
+   "reason": "Not attempted: budget. Terraform binary is not installed in this session, so tftest-based work could not be verified.",
+   "remaining": "see wave1130-classification work field",
+   "waits_on": "a later lane"
+  },
+  {
+   "id": "R12-SEC-10002",
+   "claim": "STILL-PARTIAL",
+   "reason": "Not attempted: budget. Terraform binary is not installed in this session, so tftest-based work could not be verified.",
+   "remaining": "see wave1130-classification work field",
+   "waits_on": "a later lane"
+  },
+  {
+   "id": "R12-SEC-10013",
+   "claim": "STILL-PARTIAL",
+   "reason": "Not attempted: budget. Terraform binary is not installed in this session, so tftest-based work could not be verified.",
+   "remaining": "see wave1130-classification work field",
+   "waits_on": "a later lane"
+  },
+  {
+   "id": "R12-SEC-9137",
+   "claim": "STILL-PARTIAL",
+   "reason": "Not attempted: budget. Terraform binary is not installed in this session, so tftest-based work could not be verified.",
+   "remaining": "see wave1130-classification work field",
+   "waits_on": "a later lane"
+  }
+ ],
+ "gates": [
+  {
+   "run": "cargo fmt --all --check",
+   "result": "no output (clean)"
+  },
+  {
+   "run": "cargo clippy -p qip-acceptance --all-targets -- -D warnings",
+   "result": "Finished `dev` profile [unoptimized + debuginfo] target(s)"
+  },
+  {
+   "run": "cargo test -p qip-acceptance --no-fail-fast (at 195099792e5c, before parser tightening)",
+   "result": "266 suites, 1805 passed, 0 failed"
+  },
+  {
+   "run": "re-run after tightening: event_fabric_catalogue and gitops_independence",
+   "result": "7 passed; 0 failed / 2 passed; 0 failed. Full acceptance NOT re-run after eb7396d"
+  },
+  {
+   "run": "./scripts/check-secrets.sh",
+   "result": "secret scan: nothing found"
+  },
+  {
+   "run": "./scripts/check-dependencies.sh",
+   "result": "dependency policy: 42 third-party package(s), all permitted"
+  }
+ ]
+}

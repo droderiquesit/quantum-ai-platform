@@ -1,0 +1,74 @@
+{
+ "lane": "B06",
+ "read_at": "195099792e5c (RES rerun at eb7396d9f9d9)",
+ "rows": [
+  {
+   "id": "R12-FABRIC-8097",
+   "callers": {
+    "verdict": "UPHELD",
+    "evidence": "Root variables.tf -> fabric.tf -> broker module main.tf traced; hyperdisk-only, auto_delete false, throughput 140..2400; broker null in every env."
+   },
+   "tests": {
+    "verdict": "UPHELD",
+    "mutations": [
+     {
+      "change": "M1-M6 peak/default/boundary",
+      "fired": true
+     },
+     {
+      "change": "decoy variable, comment decoy, default_x",
+      "fired": false
+     }
+    ],
+    "evidence": "Parser decoys survived at 195099792e5c; builder tightened parser at eb7396d and re-fired decoy mutations (own check, not re-read by a reader)."
+   },
+   "missing": []
+  },
+  {
+   "id": "R12-RES-9176",
+   "callers": {
+    "verdict": "NOT RETURNED",
+    "evidence": "reader had not reported when the record was written"
+   },
+   "tests": {
+    "verdict": "REFUTED",
+    "mutations": [
+     {
+      "change": "argo.example host in stage/api.yaml",
+      "fired": false
+     },
+     {
+      "change": "argocd in cloudrun tests .tftest.hcl",
+      "fired": false
+     },
+     {
+      "change": "second pass: GITOPS_ENDPOINT gitops-gateway",
+      "fired": false
+     },
+     {
+      "change": "second pass: #-led block-scalar value",
+      "fired": false
+     },
+     {
+      "change": "second pass: .tpl file",
+      "fired": false
+     },
+     {
+      "change": "second pass: depends_on control plane in catalogue.tf",
+      "fired": false
+     },
+     {
+      "change": "second pass: 15th manifest",
+      "fired": true
+     }
+    ],
+    "evidence": "Refuted twice; claim withdrawn to STILL-PARTIAL."
+   },
+   "missing": [
+    "structural check of catalogue.tf cloud_run inputs",
+    "scan of all cloudrun module file types",
+    "block-scalar comment handling"
+   ]
+  }
+ ]
+}
