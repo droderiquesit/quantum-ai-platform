@@ -1,0 +1,46 @@
+{
+ "lane": "B15",
+ "branch": "wave1204-B15",
+ "base": "d0220caecf82f33e58eee49ed1d74f8f9f5aabbe",
+ "rows": [
+  {
+   "id": "R12-RISK-4095",
+   "claim": "COMPLETE",
+   "reason": "The one clause B10 left open, a recorded mutation of the volatility fixtures, is now recorded. Price, factor/causal, Greeks, basis and gap rest on earlier recorded mutations and on hedge::market_exposure_findings sealed from Platform::discover_risk (commit 842c3b5).",
+   "code": [
+    "backend/crates/libs/qip-risk/src/limits.rs: LimitKind::MaxVolatility arm of the limit check; RiskState::with_tail_risk fills volatility",
+    "backend/crates/runtime/qip-kernel/src/hedge.rs: market_exposure_findings"
+   ],
+   "caller": "qip-api/fastbrain main -> Platform::run_cycle -> risk_state (platform.rs, RiskState::from_figures(..).with_tail_risk(self.monitor.limits(), &returns)) -> default LimitSet 'volatility' MaxVolatility{0.25} (qip-risk limits.rs default set); findings: Platform::discover_risk -> hedge::market_exposure_findings",
+   "tests": [
+    "qip-risk::limit_fixtures::a_book_beyond_the_volatility_limit_is_vetoed",
+    "qip-risk::limit_fixtures::a_book_inside_the_volatility_limit_passes"
+   ],
+   "mutations": [
+    {
+     "change": "limits.rs MaxVolatility arm: observed state.volatility replaced by 0.0",
+     "failed": "a_book_beyond_the_volatility_limit_is_vetoed: limit_fixtures.rs:178 'the rule admitted a breaching state'; a_book_inside...: :153 'premise failed: the rule did not read the state'",
+     "restored": true
+    },
+    {
+     "change": "limits.rs MaxVolatility arm: bound *bound replaced by *bound * 100.0",
+     "failed": "same two tests, same two lines (:178, :153)",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo +1.94.1 test -p qip-risk --test limit_fixtures volatility_limit (restored, cmp identical)",
+     "result": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 59 filtered out"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "",
+   "waits_on": ""
+  }
+ ],
+ "not_attempted": [],
+ "final_gates": []
+}
