@@ -123,6 +123,59 @@ fn a_verified_discovery_compiles_into_a_bounded_package_a_cell_loads_and_applies
     assert!(loaded.evaluate(&venue("ELSEWHERE")).is_empty());
 }
 
+/// R12-REASON-10099: a distilled package is deterministic in replay. Two
+/// compilers started afresh, given the same discovery and the same instant,
+/// produce the same derivation, the same package, the same draft digest and
+/// the same signed bytes. The failure prevented: a clock, a counter that
+/// survives a restart, or an unordered map in the digest, so that a replay of
+/// the log produced a package whose signature matched nothing the first run
+/// published. Mutation (2026-12-06): put the wall-clock nanoseconds into
+/// `package_id` or into the derivation's `solver` text and the digest
+/// assertion fails; restored by `cmp`, green.
+#[test]
+fn replaying_the_same_discovery_through_a_fresh_compiler_gives_a_byte_identical_package() {
+    let first = compiler().compile(&discovery(-40), now()).unwrap();
+    let second = compiler().compile(&discovery(-40), now()).unwrap();
+    // Premise: the digest is a real digest and moves with the content, so
+    // equality below cannot be two empty strings or a constant.
+    let digest = first.package.digest().unwrap();
+    assert_eq!(digest.len(), 64, "premise: a sha-256 hex digest: {digest}");
+    let other = compiler().compile(&discovery(-41), now()).unwrap();
+    assert_ne!(
+        digest,
+        other.package.digest().unwrap(),
+        "premise: a different discovery digests differently"
+    );
+
+    assert_eq!(
+        first.package.digest().unwrap(),
+        second.package.digest().unwrap()
+    );
+    assert_eq!(
+        first.package.encode().unwrap(),
+        second.package.encode().unwrap()
+    );
+    assert_eq!(first, second, "the derivation and evaluation replay too");
+    assert!(
+        first
+            .derivation
+            .evidence
+            .contains(&"evaluation:fill-bias".to_string()),
+        "premise: the evaluation is in what was compared"
+    );
+    let signed_first = compiler()
+        .sign(first.package, &TestKey)
+        .unwrap()
+        .encode()
+        .unwrap();
+    let signed_second = compiler()
+        .sign(second.package, &TestKey)
+        .unwrap()
+        .encode()
+        .unwrap();
+    assert_eq!(signed_first, signed_second);
+}
+
 /// The formalisation is a derivation the contract can re-check: it cites
 /// the evidence each finding rests on and reaches the conclusion. Mutation:
 /// omit the findings' evidence from `evidence` in `formalise` — the

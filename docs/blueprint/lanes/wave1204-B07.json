@@ -1,0 +1,192 @@
+{
+ "lane": "B07",
+ "branch": "wave1204-B07",
+ "base": "8865341",
+ "rows": [
+  {
+   "id": "R12-SEC-10050",
+   "claim": "STILL-PARTIAL",
+   "reason": "Both 2026-11-14 per-account tests mutation-verified; usage measurement follows deployment.",
+   "code": [
+    "backend/crates/tests/qip-acceptance/tests/workload_identity.rs"
+   ],
+   "caller": "unchanged; no new production caller",
+   "tests": [
+    "qip-acceptance::workload_identity::the_ci_identity_holds_only_its_own_roles_and_the_infra_identity_only_its_own",
+    "qip-acceptance::workload_identity::an_admin_role_bound_to_the_ci_account_is_found_by_the_per_account_scan"
+   ],
+   "mutations": [
+    {
+     "change": "bind roles/run.admin to ci in modules/cicd/main.tf",
+     "failed": "workload_identity.rs:347 the CI account's roles changed",
+     "restored": true
+    },
+    {
+     "change": "needle zzci in roles_held_by",
+     "failed": "both tests, premise lines 343/366",
+     "restored": true
+    },
+    {
+     "change": "drop held.extend",
+     "failed": "both tests",
+     "restored": true
+    }
+   ],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "IAM Recommender or audit-log usage per account, then remove unused roles",
+   "waits_on": "deployment"
+  },
+  {
+   "id": "R12-EXPAND-6011",
+   "claim": "STILL-PARTIAL",
+   "reason": "Four detector tests mutation-verified; three boundary mutations survived and boundary assertions were added, then all fired.",
+   "code": [
+    "backend/crates/services/qip-expansion/src/detectors.rs"
+   ],
+   "caller": "unchanged; no new production caller",
+   "tests": [
+    "qip-expansion::loop (4 tests)"
+   ],
+   "mutations": [
+    {
+     "change": "< to <= on hit-rate floor (belief and agent), > to >= on residual threshold, < to <= on coverage floor, min_evaluated off-by-one, wanting swaps, signed residual sum, skip zero-history class",
+     "failed": "each fired in loop.rs after boundary asserts added",
+     "restored": true
+    }
+   ],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "contested-evidence input comes only from ConnectorArm::poll behind QIP_CONNECTOR_SOURCE; deepbrain_connector is off in committed tfvars (decision 23)",
+   "waits_on": "owner decision on enabling the connector"
+  },
+  {
+   "id": "R12-EXPAND-6029",
+   "claim": "STILL-PARTIAL",
+   "reason": "Candidate-schema subject test mutation-verified.",
+   "code": [
+    "backend/crates/apps/qip-deepbrain/src/research.rs: propose_type"
+   ],
+   "caller": "unchanged; no new production caller",
+   "tests": [
+    "qip-deepbrain::expansion_rows::a_candidate_types_schema_names_the_subject_it_was_derived_from"
+   ],
+   "mutations": [
+    {
+     "change": "drop subject / subject=observation / rename derived_from",
+     "failed": "expansion_rows.rs:1815 assertion left==right",
+     "restored": true
+    }
+   ],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "reference-data input sits behind connectors no committed environment enables",
+   "waits_on": "owner decision on connectors"
+  },
+  {
+   "id": "R12-REASON-10099",
+   "claim": "STILL-PARTIAL",
+   "reason": "Replay-determinism test added and mutation-verified. Production signing still needs the model-pack key.",
+   "code": [
+    "backend/crates/services/qip-reasoning-engine/src/compiler.rs: compile"
+   ],
+   "caller": "unchanged; no new production caller",
+   "tests": [
+    "qip-reasoning-engine::compiler::replaying_the_same_discovery_through_a_fresh_compiler_gives_a_byte_identical_package"
+   ],
+   "mutations": [
+    {
+     "change": "wall-clock nanos in package_id",
+     "failed": "compiler.rs:150 digest left!=right",
+     "restored": true
+    },
+    {
+     "change": "wall-clock nanos in solver text",
+     "failed": "compiler.rs:158 Compiled left!=right",
+     "restored": true
+    }
+   ],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "KMS PackageSigner installed in qip-deepbrain main.rs",
+   "waits_on": "protected t5-04 patch and model-pack key apply"
+  },
+  {
+   "id": "R12-DATA-8127",
+   "claim": "STILL-PARTIAL",
+   "reason": "google_bigquery_table.resolved_outcomes declared in modules/data behind enable_bigquery; acceptance test pins it to row().",
+   "code": [
+    "infrastructure/terraform/modules/data/main.tf: google_bigquery_table.resolved_outcomes"
+   ],
+   "caller": "unchanged; no new production caller",
+   "tests": [
+    "qip-acceptance::terraform_contract::the_resolved_outcomes_table_exists_in_the_research_dataset_with_the_columns_the_load_writes"
+   ],
+   "mutations": [
+    {
+     "change": "drop schema column",
+     "failed": "terraform_contract.rs:1239 columns differ",
+     "restored": true
+    },
+    {
+     "change": "rename table id",
+     "failed": "table id assertion",
+     "restored": true
+    },
+    {
+     "change": "drop count gate",
+     "failed": "gate assertion",
+     "restored": true
+    },
+    {
+     "change": "drop shipped_at key from row()",
+     "failed": "premise: row() writes 11 columns",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "terraform fmt -check modules/data",
+     "result": "exit 0"
+    },
+    {
+     "run": "terraform validate",
+     "result": "Success! The configuration is valid."
+    },
+    {
+     "run": "terraform test (root)",
+     "result": "Success! 141 passed, 0 failed."
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "a real plan, apply and a completed load of resolved_outcomes; enable_cloud_storage is false everywhere",
+   "waits_on": "dev apply (protected, billed)"
+  }
+ ],
+ "not_attempted": [
+  "R12-GCP-8119",
+  "R12-SEC-9068",
+  "R12-SEC-9122",
+  "R12-SEC-9127",
+  "R12-TICK-2069",
+  "R12-REASON-3054"
+ ],
+ "gates": [
+  "cargo fmt --all --check: FMT-OK",
+  "clippy -D warnings on qip-expansion, qip-reasoning-engine, qip-deepbrain, qip-acceptance: Finished, no warnings",
+  "cargo test -p qip-expansion/qip-reasoning-engine/qip-deepbrain/qip-acceptance --no-fail-fast: 309 result lines, 1803 passed, 0 failed",
+  "./scripts/check-secrets.sh: secret scan: nothing found",
+  "./scripts/check-dependencies.sh: 42 third-party package(s), all permitted"
+ ],
+ "readers": "none: no row claims COMPLETE or DEPLOY-READY"
+}
