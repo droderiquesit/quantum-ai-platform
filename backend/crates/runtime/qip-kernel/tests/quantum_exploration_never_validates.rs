@@ -7,7 +7,7 @@
 //! configuration is stated, and the same production function the cycle calls
 //! is driven through the fault. Part one states the reading; part two drives
 //! `ReasoningEngine::reason_weighing`, the call `Platform::synthesise` makes.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic_in_result_fn)]
 
 use qip_agents::finding::{AgentFinding, Direction};
 use qip_contracts::quantum::QUANTUM_EVIDENCE_PREFIX;
