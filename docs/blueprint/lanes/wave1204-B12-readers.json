@@ -1,0 +1,99 @@
+{
+ "lane": "B12",
+ "read_at": "6d7612a561cce5db67179256cfa52713410fc935",
+ "rows": [
+  {
+   "id": "R12-CICD-8030",
+   "read_at": "6d7612a561cce5db67179256cfa52713410fc935",
+   "callers": {
+    "verdict": "REFUTED",
+    "evidence": "flow-style `images: [..]` and kustomizations outside the two globs passed; duplicate digest key resolved to the last. Fixed in 9052a67."
+   },
+   "tests": {
+    "verdict": "REFUTED",
+    "mutations": [
+     {
+      "change": "section-reset line deleted",
+      "fired": true
+     },
+     {
+      "change": "literal wildcard admission_whitelist_patterns block",
+      "fired": false
+     }
+    ],
+    "evidence": "exemption test passed with a sibling wildcard block. Fixed in 791af68."
+   },
+   "missing": [
+    "re-read of fixes"
+   ]
+  },
+  {
+   "id": "R12-FINOPS-8040",
+   "read_at": "6d7612a561cce5db67179256cfa52713410fc935",
+   "callers": {
+    "verdict": "REFUTED",
+    "evidence": "image bake has no NVME feature; nothing instantiated under committed config; Hyperdisk vs backup unchecked"
+   },
+   "tests": {
+    "verdict": "REFUTED",
+    "mutations": [
+     {
+      "change": "standby reservation machine_type",
+      "fired": false
+     },
+     {
+      "change": "standby count +1",
+      "fired": false
+     },
+     {
+      "change": "regex ^c4d?- to ^c4-",
+      "fired": false
+     },
+     {
+      "change": "standby disk_type pd-balanced",
+      "fired": true
+     },
+     {
+      "change": "node reservation count >= 0",
+      "fired": true
+     }
+    ],
+    "evidence": "standby and c4d unasserted; fixed in the commit after 2e50942"
+   },
+   "missing": [
+    "NVME patch applied",
+    "deployed node"
+   ]
+  },
+  {
+   "id": "R12-FINOPS-10028",
+   "read_at": "6d7612a561cce5db67179256cfa52713410fc935",
+   "callers": {
+    "verdict": "REFUTED",
+    "evidence": "event_fabric_broker null everywhere; ledgerd machine outside scan; provider matching unproven"
+   },
+   "tests": {
+    "verdict": "REFUTED",
+    "mutations": [
+     {
+      "change": "affinity points at first broker's reservation",
+      "fired": false
+     },
+     {
+      "change": "reservation name drops per-address part",
+      "fired": false
+     },
+     {
+      "change": "reservation machine_type hardcoded",
+      "fired": true
+     }
+    ],
+    "evidence": "single-broker only; fixed in 2e50942"
+   },
+   "missing": [
+    "ledgerd ruling",
+    "real plan"
+   ]
+  }
+ ]
+}
