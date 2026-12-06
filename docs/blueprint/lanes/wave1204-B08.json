@@ -58,8 +58,8 @@
   },
   {
    "id": "R12-CICD-8030",
-   "claim": "COMPLETE",
-   "reason": "validate-attestations.sh rewritten to refuse newTag, missing and malformed digests across envs and bootstrap overlays; vacuous tests replaced by tests that run it. Tests reader found three surviving mutations (bootstrap glob, end anchor, ci.yml step); fixed in 5c5dd85, mutation-verified, second tests-lens pass pending.",
+   "claim": "STILL-PARTIAL",
+   "reason": "Callers lens upheld; tests lens refuted twice. After the fix pass (5c5dd85) a second pass found the script skips indented `  - name:` image lists (a tag-only image passes), TO-PIN near-misses and the deploy.yml signing-step and Binary Authorization exemption-list mutations survive.",
    "code": [
     "scripts/validate-attestations.sh",
     "backend/crates/tests/qip-acceptance/tests/cicd_102_attestation_check.rs"
@@ -118,8 +118,9 @@
    "decisions_proposed": [],
    "deploy_step": "",
    "post_deploy_check": "",
-   "remaining": "",
-   "waits_on": ""
+   "remaining": "handle indented image lists in validate-attestations.sh with a fixture; refuse TO-PIN near-misses; anchor the signing test inside the sign step and strip inline comments; assert admission_whitelist_patterns stays bound to var.exempt_image_patterns",
+   "waits_on": "handle indented image lists in validate-attestations.sh with a fixture; refuse TO-PIN near-misses; anchor the signing test inside the sign step and strip inline comments; assert admission_whitelist_patterns stays bound to var.exempt_image_patterns",
+   "claim_before_readers": "COMPLETE"
   },
   {
    "id": "R12-CICD-9066",
@@ -470,5 +471,6 @@
  ],
  "not_run": "terraform validate and the root's terraform test not run; only module-level tests for touched modules",
  "head_sha_at_readers": "db772e9c42e8703007a753c813864fd8f4bae789",
- "fix_pass_head": "5c5dd8566e70b344233b31eec6135686fcd9cb75"
+ "fix_pass_head": "5c5dd8566e70b344233b31eec6135686fcd9cb75",
+ "fix_pass": "one pass used (5c5dd85); second tests-lens pass on CICD-8030 refuted"
 }

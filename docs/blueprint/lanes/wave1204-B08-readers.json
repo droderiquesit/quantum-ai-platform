@@ -61,7 +61,38 @@
    },
    "missing": [
     "second pass verdict"
-   ]
+   ],
+   "second_pass": {
+    "read_at": "5c5dd8566e70b344233b31eec6135686fcd9cb75",
+    "verdict": "REFUTED",
+    "mutations": [
+     {
+      "change": "newTag handler emptied",
+      "fired": true
+     },
+     {
+      "change": "TO-PIN loosened to prefix match",
+      "fired": false
+     },
+     {
+      "change": "inline-comment strip removed",
+      "fired": false
+     },
+     {
+      "change": "deploy.yml sign step digest format changed",
+      "fired": false
+     },
+     {
+      "change": "deploy.yml sign step signs a tag with trailing comment",
+      "fired": false
+     },
+     {
+      "change": "BinAuthz exempt_image_patterns for_each set to wildcard",
+      "fired": false
+     }
+    ],
+    "evidence": "indented list entries are never read, so a tag-only image passes"
+   }
   },
   {
    "id": "R12-CICD-9066",
