@@ -303,3 +303,77 @@ fn a_tick_captured_under_a_degraded_clock_reads_back_with_its_widened_uncertaint
     );
     Ok(())
 }
+
+/// R12-TICK-2042: a pinned manifest carries each segment's raw hash and raw
+/// key, so `read_raw` verifies the bytes against what was sealed.
+///
+/// Mutation: put `raw_sha256: None` back in `list_market_history` — the
+/// manifest assertion fails. Mutation: hash `canonical` instead of the raw
+/// object — `read_raw` refuses the untouched raw bytes.
+#[test]
+fn a_pinned_manifest_carries_the_raw_hash_and_read_raw_refuses_a_swapped_object() -> Result<()> {
+    let store = MemoryBlobStore::default();
+    let lake = Lake::new(&store);
+    let partition = |dataset: &str, retained: bool| {
+        Partition::new(
+            RecordClass::Market,
+            "XNAS",
+            "2026-10-11",
+            "obj-ACME",
+            Entitlement {
+                id: dataset.into(),
+                raw_retention_permitted: retained,
+            },
+        )
+    };
+    let capture = |sequence: u64, dataset: &str| CapturedMarketEvent {
+        venue: "XNAS".into(),
+        feed: "itch".into(),
+        instrument: "obj-ACME".into(),
+        sequence: Some(sequence),
+        event_time: at(sequence as i64 * 1_000),
+        receive_time: at(sequence as i64 * 1_000 + 400),
+        normalized_time: at(sequence as i64 * 1_000),
+        uncertainty: Duration::ZERO,
+        corrections: Vec::new(),
+        arrival_order: None,
+        entitlement: dataset.into(),
+        canonical: serde_json::json!({ "seq": sequence }),
+        raw_sha256: None,
+        raw: Some(format!("raw-{sequence}").into_bytes()),
+    };
+    let kept = lake.write_market_segment(&partition("full", true)?, &[capture(1, "full")])?;
+    lake.write_market_segment(&partition("derived", false)?, &[capture(2, "derived")])?;
+    // Premise: the writer sealed a raw hash and a raw object for `full`.
+    let sealed = kept.raw_sha256.clone().expect("the writer hashed the raw bytes");
+    assert!(kept.raw_key.is_some(), "retention was permitted");
+
+    let granted = ["full", "derived"];
+    let listing = lake.pin_market_history("raw-pin", &query(&granted, 100))?;
+    let pinned = |dataset: &str| {
+        listing
+            .segments
+            .iter()
+            .find(|s| s.partition.entitlement.id == dataset)
+            .cloned()
+            .expect("segment listed")
+    };
+    let full = pinned("full");
+    assert_eq!(full.raw_sha256, Some(sealed), "the manifest carries the sealed raw hash");
+    assert_eq!(full.raw_key, kept.raw_key);
+    assert_eq!(lake.read_raw(&full)?, b"5\nraw-1\n".to_vec());
+    let derived = pinned("derived");
+    assert!(
+        derived.raw_sha256.is_none() && derived.raw_key.is_none(),
+        "no raw object, no invented hash"
+    );
+    // The manifest on disk is the listing, not a recomputation.
+    let materialized = lake.materialize("raw-pin", &granted)?;
+    assert!(materialized.segments.iter().any(|(r, _)| r.raw_sha256 == full.raw_sha256));
+
+    // A raw object swapped after the pin is refused by its checksum.
+    let raw_key = full.raw_key.clone().expect("raw key");
+    store.put(&raw_key, b"swapped".to_vec())?;
+    assert!(lake.read_raw(&full).is_err(), "a swapped raw object must not read as the capture");
+    Ok(())
+}
