@@ -2077,7 +2077,7 @@
       "infrastructure/terraform/modules/scc/main.tf:41,80",
       "infrastructure/environments/dev/terraform.tfvars:294"
     ],
-    "gap": "2026-10-31 owner ruling (STAY_PARTIAL_DEPLOY), missing: deployment evidence. The drift route is the one I take: drift.yml's daily plan of dev, which fails on any difference, is applied. The SCC Premium route stays declined under decision 5 of 2026-10-25. The row closes on the first scheduled run seen against an applied dev after the rolling pull request reaches main. Closes on: Restate current to cite drift.yml and its test. It closes when the owner merges to main and a scheduled drift run against a live dev is seen, with its exit status quoted. Earlier: Drift detection enabled.",
+    "gap": "2026-12-06 (wave 1204, lane B06, a93fa1c). Remaining: drift.yml run on applied dev Waits on: deployment Earlier gap text, which may be stale: 2026-10-31 owner ruling (STAY_PARTIAL_DEPLOY), missing: deployment evidence. The drift route is the one I take: drift.yml's daily plan of dev, which fails on any difference, is applied. The SCC Premium route stays declined under decision 5 of 2026-10-25. The row closes on the first scheduled run seen against an applied dev after the rolling pull request reaches main. Closes on: Restate current to cite drift.yml and its test. It closes when the owner merges to main and a scheduled drift run against a live dev is seen, with its exit status quoted. Earlier: Drift detection enabled.",
     "implemented": true,
     "tested": true,
     "integrated": false,
@@ -2088,7 +2088,7 @@
     "verification": "cargo test -p qip-acceptance --test cicd_governance",
     "work_item": "",
     "size": "S",
-    "notes": "2026-10-25 lane L9: taken by the drift route, docs/blueprint/lanes/l9-CICD-8032.patch (shared with R12-CICD-8032), a scheduled plan of dev that fails on drift. The SCC Premium route is paid and was not taken (owner decision 5 of 2026-10-25). PARTIAL until the patch is applied and a scheduled run is seen. Owner ruling 2026-10-31 (STAY_PARTIAL_DEPLOY): The drift route is the one I take: drift.yml's daily plan of dev, which fails on any difference, is applied."
+    "notes": "2026-10-25 lane L9: taken by the drift route, docs/blueprint/lanes/l9-CICD-8032.patch (shared with R12-CICD-8032), a scheduled plan of dev that fails on drift. The SCC Premium route is paid and was not taken (owner decision 5 of 2026-10-25). PARTIAL until the patch is applied and a scheduled run is seen. Owner ruling 2026-10-31 (STAY_PARTIAL_DEPLOY): The drift route is the one I take: drift.yml's daily plan of dev, which fails on any difference, is applied. 2026-12-06 wave 1204 lane B06 (a93fa1c): Mutation-verified terraform_apply_and_destroy_consume_saved_plans_not_auto_approve (-auto-approve on apply and on destroy each fail). Not claimed: needs a scheduled drift.yml run against an applied dev; SCC disabled in dev. Status unchanged."
   },
   {
     "id": "R12-RES-9087",
@@ -4129,7 +4129,7 @@
       "infrastructure/terraform/modules/gitops-control-plane/main.tf:131",
       "infrastructure/terraform/modules/cloudrun/main.tf:1-40"
     ],
-    "gap": "2026-10-24: a game day needs a deployed environment; no Cloud Run service exists in dev (ADR 0093).",
+    "gap": "2026-12-06 (wave 1204, lane B06, a93fa1c). Remaining: Scan misses: other gitops-* spellings (gitops-gateway), a '#'-leading value inside a YAML block scalar, extensions outside the list (.tpl), and infrastructure/terraform/catalogue.tf where module cloud_run is wired (a depends_on on the control-plane module passes). Needs a structural check of catalogue.tf's cloud_run module inputs, not a token list. The Argo-to-zero game day still needs a deployment. Waits on: a further build pass on the scan, then the base-services game day Earlier gap text, which may be stale: 2026-10-24: a game day needs a deployed environment; no Cloud Run service exists in dev (ADR 0093).",
     "implemented": true,
     "tested": false,
     "integrated": false,
@@ -4140,7 +4140,7 @@
     "verification": "game day",
     "work_item": "",
     "size": "S",
-    "notes": ""
+    "notes": "2026-12-06 wave 1204 lane B06 (a93fa1c): Added gitops_independence.rs (no RunService manifest or cloudrun module file names the GitOps plane). Two reader passes refuted DEPLOY-READY: the scan is a token list and misses leaks it does not name. Status unchanged."
   },
   {
     "id": "R12-RES-9177",

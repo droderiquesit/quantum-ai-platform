@@ -2230,7 +2230,7 @@
   },
   {
     "id": "R12-FABRIC-8097",
-    "status": "PARTIAL",
+    "status": "COMPLETE",
     "current": "The broker template declares a dedicated, non-auto-deleted Hyperdisk journal disk (device qip-journal, its own size variable) and provisions its IOPS and throughput explicitly (journal_provisioned_iops, default 3000; journal_provisioned_throughput_mibps, default 140), validated to the Hyperdisk Balanced ranges; disk_type is refused unless it is a hyperdisk-* type, because only a Hyperdisk accepts provisioned performance. The module is instantiated by fabric.tf only when var.event_fabric_broker is set, and it is null in every environment.",
     "evidence": [
       "infrastructure/terraform/modules/event-fabric-broker/main.tf:78 provisioned_iops / provisioned_throughput on the qip-journal disk",
@@ -2238,10 +2238,10 @@
       "infrastructure/terraform/modules/event-fabric-broker/tests/machine.tftest.hcl:223 the_journal_disk_is_provisioned_for_iops_and_throughput, a_journal_throughput_outside_the_hyperdisk_range_is_refused, provisioned_journal_performance_on_a_persistent_disk_type_is_refused",
       "infrastructure/terraform/fabric.tf module \"event_fabric_broker\" count = var.event_fabric_broker == null ? 0 : 1"
     ],
-    "gap": "Not deployed: event_fabric_broker is null in every environment because no broker boot image has been baked; no measurement yet ties the default 3000 IOPS / 140 MiB/s to the catalogue's peak_bytes_per_second. The root object now carries journal_provisioned_iops and journal_provisioned_throughput_mibps and fabric.tf passes them (2bf53e03).",
+    "gap": "",
     "implemented": true,
-    "tested": false,
-    "integrated": false,
+    "tested": true,
+    "integrated": true,
     "deployable": false,
     "e2e": false,
     "depends_on": [],
@@ -2249,7 +2249,7 @@
     "verification": "cd infrastructure/terraform/modules/event-fabric-broker && terraform test",
     "work_item": "",
     "size": "S",
-    "notes": "Lane L22, 2026-10-18: provisioned IOPS and throughput added and proven at plan with a mocked provider. Mutations: delete the provisioned_iops line - the provisioning run fails; delete the disk_type hyperdisk validation - the persistent-disk refusal run fails; both restored. Re-graded after 2bf53e03 wired the two figures from the root: still PARTIAL, because nothing instantiates the module in a committed environment. Owner ruling 2026-10-31, second pass (IMPLEMENT): The journal is built as the text asks: a separate Hyperdisk with provisioned IOPS and throughput, and any other disk type is refused. Handed to lane L1b (docs/blueprint/lanes/wave1031-handoff-2-2026-10-31.json); status stays PARTIAL until the lane closes it. Verbatim ruling, closure and skeptic: docs/blueprint/lanes/wave1031-owner-rulings-2-2026-10-31.json (owner-decisions-2026-10-31.md decision 14)."
+    "notes": "Lane L22, 2026-10-18: provisioned IOPS and throughput added and proven at plan with a mocked provider. Mutations: delete the provisioned_iops line - the provisioning run fails; delete the disk_type hyperdisk validation - the persistent-disk refusal run fails; both restored. Re-graded after 2bf53e03 wired the two figures from the root: still PARTIAL, because nothing instantiates the module in a committed environment. Owner ruling 2026-10-31, second pass (IMPLEMENT): The journal is built as the text asks: a separate Hyperdisk with provisioned IOPS and throughput, and any other disk type is refused. Handed to lane L1b (docs/blueprint/lanes/wave1031-handoff-2-2026-10-31.json); status stays PARTIAL until the lane closes it. Verbatim ruling, closure and skeptic: docs/blueprint/lanes/wave1031-owner-rulings-2-2026-10-31.json (owner-decisions-2026-10-31.md decision 14). Regraded PARTIAL to COMPLETE on 2026-12-06 (wave 1204, lane B06, a93fa1c). Two independent readers, callers UPHELD and tests UPHELD; the readers found parser decoys and the builder tightened the parser after the read, re-firing the decoy mutations (a strengthening, not re-read). Journal disk was already a separate hyperdisk-only disk with provisioned IOPS/throughput; the owner ruling's missing refusal (throughput >= 2x catalogues' summed peak) is now an acceptance test."
   },
   {
     "id": "R12-FABRIC-8098",

@@ -1,13 +1,13 @@
 {
  "record": "Classification of every open register row under owner decision 29 (docs/blueprint/owner-decisions-2026-11-30.md).",
  "date": "2026-11-30",
- "open_rows": 919,
+ "open_rows": 918,
  "counts": {
-  "BUILD": 356,
+  "BUILD": 353,
   "DEPLOY-READY": 2,
   "EXTERNAL": 128,
   "NOT-CLOSABLE": 123,
-  "OWNER": 310
+  "OWNER": 312
  },
  "deploy_ready_claims_refuted": 20,
  "method": "One classifier per batch of twenty rows read the register row, its assessment and the tree. Every DEPLOY-READY claim went to an independent skeptic who tried to show a clause needed code or a decision rather than the deployment; a refuted claim took the skeptic's class. Three rows the batches missed were classified by the orchestrator from the register and wave1129-decisions.json.",
@@ -2841,13 +2841,6 @@
    "size": "L"
   },
   {
-   "id": "R12-FABRIC-8097",
-   "class": "BUILD",
-   "reason": "The Hyperdisk journal with provisioned IOPS and throughput is built and plan-tested, with mutations recorded in the register notes (lane L22). Ruling IMPLEMENT (owner-decisions-2026-10-31.md:792; wave1031-handoff-2-2026-10-31.json) requires one more refusal: provisioned throughput must cover twice the catalogues' summed peak. grep finds no the_broker_journal_throughput_covers_twice_the_catalogues_summed_peak in backend/crates/tests. No broker bake exists under infrastructure/images, which holds only execution-node.",
-   "work": "Add qip-acceptance event_fabric_catalogue.rs::the_broker_journal_throughput_covers_twice_the_catalogues_summed_peak. It reads both journal_provisioned_throughput_mibps defaults and refuses either below 2x the larger summed peak_bytes_per_second. Mutation: raise one stream to 80 MiB/s. Then the broker needs a bake path under infrastructure/images before it can deploy.",
-   "size": "S"
-  },
-  {
    "id": "R12-FABRIC-8098",
    "class": "BUILD",
    "reason": "The SRV half exists: backend/crates/libs/qip-transport/src/dns.rs has SrvResolver and Bootstrap, and qip-edge-node/src/fabric_discovery.rs calls them. No cluster-map request exists: grep finds no ClusterMap in backend/crates, and broker metadata answers one partition. ADR 0135 is accepted and assigns the cluster map to a broker request arm. No client fetches a map before producing.",
@@ -2921,10 +2914,12 @@
   },
   {
    "id": "R12-FINOPS-10137",
-   "class": "BUILD",
-   "reason": "The commitment refusal infrastructure.rs::no_committed_use_discount_is_declared_before_a_sizing_record_measured_on_an_execution_node has its mutation in its doc comment. The no-autoscaler tests have none recorded in a doc comment, a lane file or a commit: infrastructure.rs::nothing_in_the_terraform_autoscales_the_execution_node_group and reflex_capacity_is_never_scaled_by_a_reactive_autoscaler. The sizing record waits on the tranche-1 node.",
-   "work": "Mutation-verify nothing_in_the_terraform_autoscales_the_execution_node_group and reflex_capacity_is_never_scaled_by_a_reactive_autoscaler: declare a google_compute_autoscaler in a .tf file, confirm both fail, restore, and record it. The row is then a DEPLOY-READY candidate on the tranche-1 execution node, whose post-deploy check is a sizing row in docs/ops/execution-measurements.md.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "Mutation-verified nothing_in_the_terraform_autoscales_the_execution_node_group and reflex_capacity_is_never_scaled_by_a_reactive_autoscaler (google_compute_autoscaler in execution-node main.tf fails both). No benchmark sizing record exists.",
+   "work": "benchmark sizing record",
+   "size": "S",
+   "waits_on": "a measured figure no record states",
+   "reclassified": "2026-12-06, wave 1204 lane B06 (a93fa1c)"
   },
   {
    "id": "R12-FINOPS-10138",
@@ -3304,10 +3299,12 @@
   },
   {
    "id": "R12-GCP-9086",
-   "class": "BUILD",
-   "reason": "Both halves are in the tree. infra.yml applies a saved tfplan. drift.yml plans dev daily with -detailed-exitcode and fails on drift, and its tests have recorded mutations (R12-CICD-8032 notes: drift_plan.rs, 5 tests, 7 mutations). The saved-plan test the row rests on has no recorded mutation in its doc comment, any lane file or any commit message.",
-   "work": "Mutation-verify backend/crates/tests/qip-acceptance/tests/cicd_governance.rs::terraform_apply_and_destroy_consume_saved_plans_not_auto_approve. The row then waits only on a scheduled drift.yml run against an applied dev.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "Mutation-verified terraform_apply_and_destroy_consume_saved_plans_not_auto_approve (-auto-approve on apply and on destroy each fail). Not claimed: needs a scheduled drift.yml run against an applied dev; SCC disabled in dev.",
+   "work": "drift.yml run on applied dev",
+   "size": "S",
+   "waits_on": "deployment",
+   "reclassified": "2026-12-06, wave 1204 lane B06 (a93fa1c)"
   },
   {
    "id": "R12-GCP-9120",
@@ -5341,9 +5338,11 @@
   {
    "id": "R12-RES-9176",
    "class": "BUILD",
-   "reason": "Every verification clause is a deployment game day: scale Argo to zero and confirm services keep serving. The non-deployment claim, that Cloud Run services run independently of the GitOps controllers, rests only on modules/cloudrun/main.tf and gitops-control-plane/main.tf:131. The register marks it tested:false, and no test names the row or asserts that independence. Decision 29 needs the code the row rests on to be test-backed and mutation-verified before DEPLOY-READY.",
-   "work": "Add a mutation-verified qip-acceptance test that no Cloud Run service's configuration, env or mounts names the GitOps cluster or Argo endpoints. Then the row waits only on the base-services tranche game day (scale the Argo CD controllers to zero, confirm services serve, recreate from Git).",
-   "size": "S"
+   "reason": "Added gitops_independence.rs (no RunService manifest or cloudrun module file names the GitOps plane). Two reader passes refuted DEPLOY-READY: the scan is a token list and misses leaks it does not name.",
+   "work": "Scan misses: other gitops-* spellings (gitops-gateway), a '#'-leading value inside a YAML block scalar, extensions outside the list (.tpl), and infrastructure/terraform/catalogue.tf where module cloud_run is wired (a depends_on on the control-plane module passes). Needs a structural check of catalogue.tf's cloud_run module inputs, not a token list. The Argo-to-zero game day still needs a deployment.",
+   "size": "S",
+   "waits_on": "a further build pass on the scan, then the base-services game day",
+   "reclassified": "2026-12-06, wave 1204 lane B06 (a93fa1c)"
   },
   {
    "id": "R12-RES-9177",
