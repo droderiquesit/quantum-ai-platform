@@ -864,6 +864,32 @@ fn in_memory_book() -> Result<RemediationJournal> {
     RemediationJournal::open_pair(None, None, Arc::new(qip_core::SystemClock))
 }
 
+/// The environment variable naming the region this deep brain runs in.
+pub const DEPLOYMENT_REGION_VARIABLE: &str = "QIP_DEEPBRAIN_REGION";
+/// The environment variable naming the cell this deep brain belongs to.
+pub const DEPLOYMENT_CELL_VARIABLE: &str = "QIP_DEEPBRAIN_CELL";
+
+/// The deployment key the composition root configured, or `None` when it
+/// configured neither part (the in-process literal then stands). Naming only
+/// one of region and cell is refused: a half-named deployment would key its
+/// signals on a default the operator believed they had replaced.
+pub fn deployment_from_lookup(
+    lookup: &dyn Fn(&str) -> Option<String>,
+) -> Result<Option<EntityKey>> {
+    match (
+        lookup(DEPLOYMENT_REGION_VARIABLE),
+        lookup(DEPLOYMENT_CELL_VARIABLE),
+    ) {
+        (None, None) => Ok(None),
+        (Some(region), Some(cell)) => {
+            deployment_entity_key("qip-deepbrain", &region, &cell).map(Some)
+        }
+        _ => Err(Error::invalid(format!(
+            "{DEPLOYMENT_REGION_VARIABLE} and {DEPLOYMENT_CELL_VARIABLE} are set together or not at all"
+        ))),
+    }
+}
+
 /// The deployment entity key from the service, region and cell this process
 /// was configured with (ADR 0156 5.6). A blank part is refused, not
 /// defaulted: a key built from an empty region would join signals from every
@@ -939,6 +965,18 @@ impl Operations {
     pub fn with_deployment(mut self, key: EntityKey) -> Self {
         self.deployment = key;
         self
+    }
+
+    /// [`Self::with_deployment`] from the composition root's configuration
+    /// ([`deployment_from_lookup`]); unchanged when neither part is set.
+    pub fn with_configured_deployment(
+        self,
+        lookup: &dyn Fn(&str) -> Option<String>,
+    ) -> Result<Self> {
+        Ok(match deployment_from_lookup(lookup)? {
+            Some(key) => self.with_deployment(key),
+            None => self,
+        })
     }
 
     /// The journal and outbox this loop writes samples, incident records and
