@@ -1,0 +1,69 @@
+{
+ "lane": "W01",
+ "branch": "wave1204-W01",
+ "base": "6db58e194f7fc86af0239a737b3683026699017e",
+ "rows": [
+  {
+   "id": "R12-RES-9176",
+   "claim": "DEPLOY-READY",
+   "reason": "Rework of B06. The independence scan is now structural (YAML read for comment versus value, documents classified by kind, HCL lexed with the plane's modules derived from `source` and locals followed, every file of a Cloud Run module read whatever its extension), each evasion the readers named plus eight more was tried and is caught, and the game-day spec, the post-deploy check that reads the deployed Cloud Run configuration, a drill-record validator and a recreate-from-Git procedure are committed. Every clause but the Argo-to-zero drill is met; that clause needs a deployed environment.",
+   "code": [
+    "backend/crates/tests/qip-acceptance/tests/gitops_independence.rs: plane_word, yaml_live_text, yaml_documents, manifest_findings, lex, chains, blocks, attributes, attribute_findings, root_instantiation_findings, module_directory_findings",
+    "scripts/game-day/gitops-plane-loss.mjs: planeWord, planeReferences, declaredIn, declaredServices, judgeDeployed, validateRecord, config and probe modes",
+    "scripts/game-day/gitops-plane-loss.spec.mjs (imported by harness.test.mjs, which ci.yml's scripts job runs)",
+    "scripts/game-day/fixtures/plane-words.json (the word rule's shared list, read by both implementations)",
+    "docs/ops/game-days/gitops-plane-loss.md (spec: Scenario A controllers at zero, Scenario B cluster recreated from Git, record format)",
+    "backend/crates/tests/qip-acceptance/tests/blueprint_rules.rs: two entries added to ACCEPTED_NON_RUST_TOOLING, with the reason beside them"
+   ],
+   "caller": "No production code. The Rust suite is reached by cargo test -p qip-acceptance (ci.yml's test job). It reads infrastructure/gitops/envs/*/ (14 RunService documents across dev, test, stage, prod, and the four Kustomizations), infrastructure/terraform/*.tf (module \"cloud_run\" in catalogue.tf and every local it reads), and every file under infrastructure/terraform/modules/cloudrun and any module declaring a Cloud Run service or job. The Node check is run by an operator after an infra.yml `up`, and its tests by ci.yml's scripts job through harness.test.mjs.",
+   "tests": [
+    "qip-acceptance::gitops_independence::no_cloud_run_manifest_names_the_gitops_management_plane",
+    "qip-acceptance::gitops_independence::every_run_service_is_abandoned_not_deleted_when_its_object_goes",
+    "qip-acceptance::gitops_independence::no_terraform_cloud_run_module_or_its_instantiation_reaches_the_plane",
+    "qip-acceptance::gitops_independence::the_manifest_scan_sees_every_evasion_and_ignores_a_comment",
+    "qip-acceptance::gitops_independence::the_terraform_scan_sees_every_way_a_module_can_reach_the_plane",
+    "qip-acceptance::gitops_independence::a_module_file_is_read_whatever_its_extension_and_a_comment_is_not_a_value",
+    "qip-acceptance::gitops_independence::the_plane_word_rule_matches_word_starts_and_nothing_inside_a_word",
+    "scripts/game-day/gitops-plane-loss.spec.mjs: eight tests (word rule parity, clean and leaking deployed service, missing and not-Ready, declared services per environment, RunService in a later document, drill record accepted and every overstatement refused, recreate procedure's steps exist)"
+   ],
+   "mutations": [
+    {"change": "dev/api.yaml, test/api.yaml, stage/api.yaml, prod/api.yaml: `leak: |` block scalar with a `# argo sync` line (one per environment)", "failed": "no_cloud_run_manifest_names_the_gitops_management_plane: .../envs/<env>/api.yaml (RunService) names `argo` (all four fired)", "restored": true},
+    {"change": "prod/api.yaml `gw: gitops-gateway`", "failed": "no_cloud_run_manifest_names_the_gitops_management_plane: prod/api.yaml (RunService) names `gitops`", "restored": true},
+    {"change": "stage/fastbrain.yaml kind quoted with a trailing comment plus an argocd label", "failed": "no_cloud_run_manifest_names_the_gitops_management_plane (still read as RunService)", "restored": true},
+    {"change": "test/kustomization.yaml `commonLabels: argocd.argoproj.io/instance`", "failed": "no_cloud_run_manifest_names_the_gitops_management_plane", "restored": true},
+    {"change": "dev/portal.yaml deletion-policy abandon -> delete", "failed": "every_run_service_is_abandoned_not_deleted_when_its_object_goes: dev/portal.yaml has deletion-policy Some(\"delete\")", "restored": true},
+    {"change": "dev/deepbrain.yaml `kind: RunService` -> `kind: Noop`", "failed": "no_cloud_run_manifest_names_the_gitops_management_plane: would pass over a service it never read", "restored": true},
+    {"change": "catalogue.tf module cloud_run depends_on += module.gitops_control_plane", "failed": "no_terraform_cloud_run_module_or_its_instantiation_reaches_the_plane: attribute `depends_on`: reference `module.gitops_control_plane` names `control_plane`", "restored": true},
+    {"change": "catalogue.tf module cloud_run input extra = var.gitops_portal_hostname", "failed": "no_terraform_cloud_run_module_or_its_instantiation_reaches_the_plane: attribute `extra`: reference `var.gitops_portal_hostname` names `gitops`", "restored": true},
+    {"change": "catalogue.tf new local laundered_plane = module.gitops_control_plane[0].argocd_service_account_email, fed into the module's env", "failed": "no_terraform_cloud_run_module_or_its_instantiation_reaches_the_plane: attribute `env`: reference `module.gitops_control_plane.argocd_service_account_email` names `control_plane`", "restored": true},
+    {"change": "modules/cloudrun/startup.sh.tpl added containing `# kargo sync`", "failed": "no_terraform_cloud_run_module_or_its_instantiation_reaches_the_plane: modules/cloudrun/startup.sh.tpl: raw text names `kargo`", "restored": true},
+    {"change": "modules/cloudrun/main.tf string \"gitops-gateway\"; depends_on google_container_cluster; tests/plane.tftest.hcl run with \"argocd\"; x.yaml block scalar `# argo`; x.json \"gitops\"", "failed": "no_terraform_cloud_run_module_or_its_instantiation_reaches_the_plane (five separate runs, each fired)", "restored": true},
+    {"change": "impl: plane_word without the gitops stem", "failed": "5 of 7 tests fail, including the_plane_word_rule_matches_word_starts_and_nothing_inside_a_word and the real-tree stale-exemption assert", "restored": true},
+    {"change": "impl: yaml_live_text drops block-scalar content like a comment", "failed": "the_manifest_scan_sees_every_evasion_and_ignores_a_comment; a_module_file_is_read_whatever_its_extension_and_a_comment_is_not_a_value", "restored": true},
+    {"change": "impl: locals not followed", "failed": "the_terraform_scan_sees_every_way_a_module_can_reach_the_plane: a local that reads the plane was not seen", "restored": true},
+    {"change": "impl: plane modules matched by name instead of derived from source", "failed": "the_terraform_scan_sees_every_way_a_module_can_reach_the_plane: depends_on on a renamed plane module was not seen", "restored": true},
+    {"change": "impl: depends_on attribute skipped", "failed": "the_terraform_scan_sees_every_way_a_module_can_reach_the_plane: depends_on was not seen", "restored": true},
+    {"change": "impl: module directory files other than .tf skipped", "failed": "no_terraform_cloud_run_module_or_its_instantiation_reaches_the_plane: only N module files were read", "restored": true},
+    {"change": "node: planeWord without gitops stem; AUDIT_KEYS widened to all annotations and labels; walk skips arrays; missing service passes; not-Ready ignored; empty declaration passes; declaredIn reads first document only; hold floor 600 -> 0; five probes -> one per service; span check removed; pause proof removed; restarts allowed; non-200 allowed; prod allowed; Scenario B heading renamed", "failed": "fifteen of sixteen fired in both runs, each in the test that names it; the sixteenth (dropping the `control-plane` fragment) did not fire in the first run and fired in the second in an unrelated harness test, and is treated as an equivalent mutant because the word rule still splits `control` and `plane`", "restored": true}
+   ],
+   "commands": [
+    {"run": "cd backend && cargo +1.94.1 fmt --all --check", "result": "fmt_exit=0 (no output)"},
+    {"run": "cd backend && cargo +1.94.1 clippy -p qip-acceptance --all-targets -- -D warnings", "result": "Finished `dev` profile [unoptimized] target(s) in 7.34s"},
+    {"run": "cd backend && cargo +1.94.1 test -p qip-acceptance --test gitops_independence", "result": "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s"},
+    {"run": "node --test scripts/game-day/harness.test.mjs", "result": "# tests 38 / # pass 38 / # fail 0"},
+    {"run": "./scripts/check-secrets.sh", "result": "secret scan: nothing found"},
+    {"run": "./scripts/check-dependencies.sh", "result": "dependency policy: 42 third-party package(s), all permitted"},
+    {"run": "cd backend && cargo +1.94.1 test -p qip-acceptance --no-fail-fast", "result": "exit=0; 266 `test result: ok` lines and none FAILED, summing to 1811 passed; 0 failed (the last line of the final target: `test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s`, Doc-tests). An earlier full run failed three targets: blueprint_rules and pipeline_scripts (this lane's new Node files, fixed in this change) and performance (a timing test, passed on the rerun)"},
+    {"run": "terraform fmt/validate/test", "result": "not run: no Terraform file was touched"}
+   ],
+   "decisions_proposed": [
+    "Two Node files added to the accepted non-Rust tooling set (blueprint_rules.rs), beside harness.mjs, rather than a Rust CLI subcommand: derives from the existing accepted game-day Node tooling and adds no dependency. Restrictive in effect: it only adds a check.",
+    "The word rule treats any word starting argo, kargo, gitops, kcc, gke or cnrm as the plane, and refuses on a match: fails closed, derived from nothing but the plane's own names."
+   ],
+   "deploy_step": "An owner dispatch of infra.yml `up` (and `apps`) for dev, so that the RunServices exist in Cloud Run. Then the drill in docs/ops/game-days/gitops-plane-loss.md, Scenario A, and Scenario B after it; Scenario B uses infra.yml `suspend`, which only the owner dispatches.",
+   "post_deploy_check": "node scripts/game-day/gitops-plane-loss.mjs config --project <project> --env dev  (reads `gcloud run services describe` for every declared RunService; prints `ok: N deployed service(s) are Ready and name nothing of the GitOps plane`, else one FAIL line per service). Then the drill's `probe` and a record under docs/ops/game-days/gitops-plane-loss/ checked by `node scripts/game-day/gitops-plane-loss.mjs validate <file>`.",
+   "remaining": "(1) The Argo-to-zero game day and the cluster-recreate drill have not been run and cannot be without a deployment (no Cloud Run service exists in dev, ADR 0093); the spec's pass criteria are committed. (2) Open contradiction for the drill to settle: infra.yml's `suspend` step comment says the Cloud Run services 'do not exist while it cannot start', while every RunService carries deletion-policy abandon, which says a cluster destroy leaves them. infra.yml is a protected path so the comment is not edited here; if the drill shows the services are deleted, the requirement is not met and this is a defect. (3) infrastructure/terraform/modules/iap-run (the portal's IAP door, declaring only an IAM binding on a service) is outside the Cloud Run module set by design, and `module \"portal_iap_run\"` is toggled by var.gitops_portal_hostname; that is a door selector, not the service's configuration, and is not scanned. (4) Kargo promotions queued during the hold are not drilled separately. (5) The unrelated performance suite test feature_evaluation_costs_the_same_per_message_however_many_the_engine_has_already_seen failed once on a loaded shared host (2.20x against a 2.0x tolerance) in the first full run and passed in the second; it is a timing measurement of code this change does not touch.",
+   "waits_on": "A deployed dev environment (owner-dispatched infra.yml up and apps) for the game day and the post-deploy check; the owner's dispatch of `suspend` for Scenario B."
+  }
+ ]
+}
