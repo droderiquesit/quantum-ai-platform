@@ -463,6 +463,27 @@ run "a_broker_with_two_addresses_in_two_zones_holds_one_reservation_in_each_zone
   }
 
   assert {
+    condition     = google_compute_reservation.event_fabric_broker["10.0.20.10"].name != google_compute_reservation.event_fabric_broker["10.0.20.11"].name
+    error_message = "two brokers' reservations share a name"
+  }
+
+  assert {
+    condition = alltrue([
+      for address in ["10.0.20.10", "10.0.20.11"] :
+      contains(google_compute_instance_from_template.event_fabric_broker[address].reservation_affinity[0].specific_reservation[0].values, google_compute_reservation.event_fabric_broker[address].name)
+    ])
+    error_message = "a broker's affinity names a reservation other than its own"
+  }
+
+  assert {
+    condition = alltrue([
+      for address in ["10.0.20.10", "10.0.20.11"] :
+      google_compute_instance_from_template.event_fabric_broker[address].zone == google_compute_reservation.event_fabric_broker[address].zone
+    ])
+    error_message = "a broker runs in a different zone from its own reservation"
+  }
+
+  assert {
     condition = (
       google_compute_reservation.event_fabric_broker["10.0.20.10"].zone == "us-east4-a"
       && google_compute_reservation.event_fabric_broker["10.0.20.11"].zone == "us-east4-b"

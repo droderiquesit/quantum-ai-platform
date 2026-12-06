@@ -519,6 +519,27 @@ fn every_fabric_machine_built_from_a_template_outside_a_group_consumes_a_specifi
             "{} is not in {at}'s zone, so it holds capacity the machine cannot use",
             reservation.at()
         );
+        assert!(
+            assignment(&affinity, "values")
+                .or_else(|| braces(&affinity, "specific_reservation {")
+                    .and_then(|b| assignment(&b, "values")))
+                .is_some_and(|v| v.contains("[each.value]")),
+            "{at}'s affinity does not index its reservation by each.value, so brokers may name each other's"
+        );
+        assert_eq!(
+            {
+                let held = reservation
+                    .block("specific_reservation")
+                    .unwrap_or_default();
+                let props = braces(&held, "instance_properties {").unwrap_or_default();
+                assignment(&props, "machine_type")
+            },
+            all.iter()
+                .find(|r| r.kind == "google_compute_instance_template" && r.file == machine.file)
+                .and_then(|t| t.setting("machine_type")),
+            "{} holds a different machine type from the template {at} boots",
+            reservation.at()
+        );
         assert_eq!(
             reservation.setting("for_each"),
             machine.setting("for_each"),
