@@ -3,11 +3,11 @@
  "date": "2026-11-30",
  "open_rows": 918,
  "counts": {
-  "BUILD": 346,
+  "BUILD": 344,
   "DEPLOY-READY": 2,
   "EXTERNAL": 128,
   "NOT-CLOSABLE": 123,
-  "OWNER": 319
+  "OWNER": 321
  },
  "deploy_ready_claims_refuted": 20,
  "method": "One classifier per batch of twenty rows read the register row, its assessment and the tree. Every DEPLOY-READY claim went to an independent skeptic who tried to show a clause needed code or a decision rather than the deployment; a refuted claim took the skeptic's class. Three rows the batches missed were classified by the orchestrator from the register and wave1129-decisions.json.",
@@ -754,12 +754,14 @@
   {
    "id": "R12-CICD-10118",
    "class": "BUILD",
-   "reason": "The Kargo chain and warehouse code exists and the gitops tests cover it. But no doc comment, lane file or recoverable commit message records a mutation for either test (gitops.rs has no 'Mutation' note near :1837 or :1977, and the clone is shallow).",
-   "work": "Mutation-verify the_kargo_stages_chain_dev_test_replay_paper_stage_prod_from_one_warehouse (reorder or drop a Stage's upstream) and the_warehouse_subscribes_to_every_catalogue_binary_and_never_selects_by_semver (add a semver selector). Record both in the doc comments, then regrade the row.",
+   "reason": "Both readers refuted COMPLETE: no Kargo runs (ADR 0093 suspension, README says none running), test/stage/prod hold TO-PIN, the warehouse test's criterion and tag-regex checks are substring/any only.",
+   "work": "a running Kargo and Argo CD control plane and one real promotion writing digests into test and stage; warehouse test to assert the exact criterion and allowTagsRegexes",
    "size": "S",
    "code": "infrastructure/gitops/kargo/base/stages.yaml; infrastructure/gitops/kargo/base/warehouse.yaml",
    "caller": "Kargo on the ADR 0036 GitOps control plane",
-   "tests": "backend/crates/tests/qip-acceptance/tests/gitops.rs::the_kargo_stages_chain_dev_test_replay_paper_stage_prod_from_one_warehouse; gitops.rs::the_warehouse_subscribes_to_every_catalogue_binary_and_never_selects_by_semver"
+   "tests": "backend/crates/tests/qip-acceptance/tests/gitops.rs::the_kargo_stages_chain_dev_test_replay_paper_stage_prod_from_one_warehouse; gitops.rs::the_warehouse_subscribes_to_every_catalogue_binary_and_never_selects_by_semver",
+   "waits_on": "a running Kargo and Argo CD control plane and one real promotion writing digests into test and stage; warehouse test to assert the exact criterion and allowTagsRegexes",
+   "reclassified": "2026-12-06, wave 1204 lane B08 (b219d4a)"
   },
   {
    "id": "R12-CICD-10150",
@@ -844,12 +846,14 @@
   {
    "id": "R12-CICD-8030",
    "class": "BUILD",
-   "reason": "cicd_102_attestation_check.rs is vacuous: each test asserts contains() on a string literal it just wrote and exercises no deploy step or policy. The real digest and BinAuthz tests record no mutation. Nothing tested shows a tag-only reference refused.",
-   "work": "Replace the cicd_102 literal tests with a test that runs deploy.yml's digest step, or reads the BinAuthz policy, and asserts a tag-only reference is refused. Mutation-verify it and the two existing digest/attestation tests.",
+   "reason": "Callers lens upheld; tests lens refuted twice. After the fix pass (5c5dd85) a second pass found the script skips indented `  - name:` image lists (a tag-only image passes), TO-PIN near-misses and the deploy.yml signing-step and Binary Authorization exemption-list mutations survive.",
+   "work": "handle indented image lists in validate-attestations.sh with a fixture; refuse TO-PIN near-misses; anchor the signing test inside the sign step and strip inline comments; assert admission_whitelist_patterns stays bound to var.exempt_image_patterns",
    "size": "S",
    "code": "infrastructure/terraform/modules/binaryauthorization/main.tf; .github/workflows/deploy.yml digest resolution",
    "caller": "deploy.yml; Binary Authorization policy",
-   "tests": "backend/crates/tests/qip-acceptance/tests/cicd_102_attestation_check.rs (vacuous); gitops.rs::every_image_under_gitops_is_pinned_by_digest_and_is_either_attested_by_the_pipeline_or_vendored; infrastructure.rs::the_control_plane_binary_authorization_policy_requires_attestation_and_enforces_block"
+   "tests": "backend/crates/tests/qip-acceptance/tests/cicd_102_attestation_check.rs (vacuous); gitops.rs::every_image_under_gitops_is_pinned_by_digest_and_is_either_attested_by_the_pipeline_or_vendored; infrastructure.rs::the_control_plane_binary_authorization_policy_requires_attestation_and_enforces_block",
+   "waits_on": "handle indented image lists in validate-attestations.sh with a fixture; refuse TO-PIN near-misses; anchor the signing test inside the sign step and strip inline comments; assert admission_whitelist_patterns stays bound to var.exempt_image_patterns",
+   "reclassified": "2026-12-06, wave 1204 lane B08 (b219d4a)"
   },
   {
    "id": "R12-CICD-8031",
@@ -884,13 +888,15 @@
   {
    "id": "R12-CICD-9066",
    "class": "BUILD",
-   "reason": "The gate is applied: infra.yml:281 'ci succeeded for this commit' and deploy.yml's PR/fork refusal. The new infra test has a recorded mutation ('-lt 1' to '-lt 0'). But the tests the verification rests on for 'a fork/PR commit cannot be signed' have no recorded mutation in any doc comment or lane file.",
-   "work": "Mutation-verify a_ci_run_started_by_a_pull_request_or_from_a_fork_cannot_start_a_deployment and only_a_branch_of_this_repository_can_obtain_the_signing_identity. Record the mutations in their doc comments.",
+   "reason": "Callers lens refuted: workflow_dispatch has no ref guard and the WIF condition pins no workflow ref, so a non-default branch's own deploy.yml can obtain the signing identity. Both fixes are in protected paths (.github/**, cicd module is not, but the workflow guard is). Tests-lens report not returned.",
+   "work": "a protected patch adding a default-branch guard to deploy.yml dispatch and job_workflow_ref in the provider condition; a test that fails if a non-default-branch dispatch reaches signing",
    "size": "S",
    "code": ".github/workflows/infra.yml:281; .github/workflows/deploy.yml step 'the triggering ci run is this repository's own'",
    "caller": "infra.yml up/apps; deploy.yml",
    "tests": "deploy_provenance.rs::an_infrastructure_apply_of_a_commit_ci_has_not_passed_is_refused; deploy_provenance.rs::a_ci_run_started_by_a_pull_request_or_from_a_fork_cannot_start_a_deployment; deploy_provenance.rs::only_a_branch_of_this_repository_can_obtain_the_signing_identity",
-   "mutation_evidence": "Only for an_infrastructure_apply_of_a_commit_ci_has_not_passed_is_refused: docs/blueprint/assessment/R12-G2.json R12-CICD-9066 notes"
+   "mutation_evidence": "Only for an_infrastructure_apply_of_a_commit_ci_has_not_passed_is_refused: docs/blueprint/assessment/R12-G2.json R12-CICD-9066 notes",
+   "waits_on": "a protected patch adding a default-branch guard to deploy.yml dispatch and job_workflow_ref in the provider condition; a test that fails if a non-default-branch dispatch reaches signing",
+   "reclassified": "2026-12-06, wave 1204 lane B08 (b219d4a)"
   },
   {
    "id": "R12-CICD-9072",
@@ -1030,10 +1036,12 @@
   },
   {
    "id": "R12-CICD-9111",
-   "class": "BUILD",
-   "reason": "ADR 0114 makes Config Connector reconcile the baseline, and the Kargo promotiontask.yaml commits digests (kustomize-set-image, git-commit, git-push, argocd-update). The remaining clause, reconciliation observed after a promotion, needs the deployment. But no recorded mutation evidence exists in a test doc comment, an evidence file or a commit message for gitops.rs::the_control_plane_bootstrap_installs_only_the_controllers_adr_0114_names or for the promotion-is-a-digest-commit tests. The only record is a register note (lane L08, a RootSync mutation), and history is squashed.",
-   "work": "Mutation-verify gitops.rs::the_control_plane_bootstrap_installs_only_the_controllers_adr_0114_names, gitops.rs::every_link_promotes_the_digest_built_once_in_the_one_registry and gitops.rs::the_promotion_commit_skips_ci_so_an_auto_promoted_stage_cannot_feed_itself. Record each mutation in the test's doc comment or an evidence file.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "Both-lens evidence incomplete; callers lens refuted: Config Sync clause cannot be met (ADR 0713 Proposed, Config Connector substituted), post-deploy check does not prove the digest, prod/stage promotion paths not met under committed config.",
+   "work": "owner ruling or accepted ADR on Config Sync; digest-proving post-deploy check; Kargo GitHub App secret and releaseStandingURL",
+   "size": "S",
+   "waits_on": "owner ruling or accepted ADR on Config Sync; digest-proving post-deploy check; Kargo GitHub App secret and releaseStandingURL",
+   "reclassified": "2026-12-06, wave 1204 lane B08 (b219d4a)"
   },
   {
    "id": "R12-CICD-9112",
@@ -1811,10 +1819,12 @@
   },
   {
    "id": "R12-DATA-7013",
-   "class": "BUILD",
-   "reason": "modules/data declares the simulation, artifacts and archive buckets with retention, and modules/ai declares the training bucket. The simulation-bucket tests have recorded mutations (register notes, lane L13 2026-10-18). The model-artifact test the 2026-10-31 IMPLEMENT ruling added, retention_classes.tftest.hcl run the_model_artifact_bucket_holds_a_retention_and_never_deletes, has no recorded mutation: the register notes say it is 'NOT been mutation-verified'. Otherwise it waits only on the brief's Cloud Storage buckets component (dev tfvars :377).",
-   "work": "mutation-verify infrastructure/terraform/modules/data/tests/retention_classes.tftest.hcl::the_model_artifact_bucket_holds_a_retention_and_never_deletes. Break the retention period, the lock, the SetStorageClass rule and add a Delete rule in turn. Record each failure, then restore byte for byte.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "Both lenses refuted: enable_cloud_storage is false in every tfvars and storage_target stays memory so nothing writes the bucket; versioning and storage class/age are unasserted.",
+   "work": "owner ruling decision 14 plus enable_cloud_storage and storage_target in protected tfvars; assert versioning, class and age",
+   "size": "S",
+   "waits_on": "owner ruling decision 14 plus enable_cloud_storage and storage_target in protected tfvars; assert versioning, class and age",
+   "reclassified": "2026-12-06, wave 1204 lane B08 (b219d4a)"
   },
   {
    "id": "R12-DATA-7021",
@@ -2951,9 +2961,11 @@
   {
    "id": "R12-FINOPS-8040",
    "class": "BUILD",
-   "reason": "modules/execution-node/main.tf has a specific reservation and SPECIFIC_RESERVATION affinity on both templates. It is enforced by qip-acceptance gcp_placement.rs::every_machine_group_the_repository_defines_consumes_a_specific_reservation_sized_to_its_target and execution-node/tests/capacity.tftest.hcl. Neither test has a recorded mutation in a doc comment, a lane file or a commit. The ruling only asserts that removing the affinity fails the scan. The remaining clause is the tranche-1 node plan.",
-   "work": "Mutation-verify gcp_placement.rs::every_machine_group_the_repository_defines_consumes_a_specific_reservation_sized_to_its_target and capacity.tftest.hcl a_node_with_an_instance_holds_a_reservation_sized_to_its_target_and_consumes_it: delete reservation_affinity, confirm both fail, restore, and record it. Then it is DEPLOY-READY on the tranche-1 execution node patch (boot_image, region_allocation, execution_nodes_enabled).",
-   "size": "S"
+   "reason": "Both lenses refuted: node template boots pd-balanced which C4 refuses (callers lens, from outside knowledge, unverified here); a wrong reservation_affinity key survives both suites.",
+   "work": "hyperdisk boot disk for C4 and a machine/disk validation; assert the affinity key and target_size in the tftest; tranche-1 node patch",
+   "size": "S",
+   "waits_on": "hyperdisk boot disk for C4 and a machine/disk validation; assert the affinity key and target_size in the tftest; tranche-1 node patch",
+   "reclassified": "2026-12-06, wave 1204 lane B08 (b219d4a)"
   },
   {
    "id": "R12-FINOPS-8041",
@@ -5008,9 +5020,11 @@
   {
    "id": "R12-REFLEX-8064",
    "class": "BUILD",
-   "reason": "The systemd unit, the container-runtime refusal, the exact bake and shielded boot are asserted by infrastructure.rs::the_execution_node_has_no_external_address_and_no_container_runtime, ::the_boot_image_bake_installs_exactly_what_the_node_refuses_to_start_without, and gcp_placement.rs::every_machine_the_repository_defines_boots_with_secure_boot_a_vtpm_and_integrity_monitoring. The only recorded mutation is the 2026-10-24 c3 machine-type one. None is recorded for the container-runtime, bake or shielded-boot arms, in doc comments, lanes or commit messages.",
-   "work": "Mutation-verify the_execution_node_has_no_external_address_and_no_container_runtime (container-runtime loop), the_boot_image_bake_installs_exactly_what_the_node_refuses_to_start_without, and every_machine_the_repository_defines_boots_with_secure_boot_a_vtpm_and_integrity_monitoring, and record each. After that, the row waits only on the image.yml bake and the newyork-1 enable.",
-   "size": "S"
+   "reason": "Both lenses refuted: needs an owner-chosen region_allocation (ADR 0045 Proposed), post-deploy check is prose; runtime/bake guards are text checks and three behaviour mutations survived.",
+   "work": "region_allocation figure; behavioural test of the startup script; per-binary '|| fail' and owner/group assertions; runnable post-deploy check",
+   "size": "S",
+   "waits_on": "region_allocation figure; behavioural test of the startup script; per-binary '|| fail' and owner/group assertions; runnable post-deploy check",
+   "reclassified": "2026-12-06, wave 1204 lane B08 (b219d4a)"
   },
   {
    "id": "R12-REFLEX-8065",
@@ -5509,9 +5523,11 @@
   {
    "id": "R12-SEC-10013",
    "class": "BUILD",
-   "reason": "The Envoy egress sidecar is built and tested (egress.rs, venue-refusal.tftest.hcl). owner-decisions-2026-11-29.md (R12-SEC-10013) orders code now: add log_config to both fleet egress rules with a tftest. infrastructure/fleet/main.tf's allow_google_apis_egress and deny_all_egress carry no log_config (grep finds none), so fleet egress is not audited.",
-   "work": "Add log_config to google_compute_firewall.allow_google_apis_egress and deny_all_egress in infrastructure/fleet/main.tf, with a tftest asserting it. Mutation-verify by removing it. Then the row waits on applying the sidecar and the fleet, with run URLs.",
-   "size": "S"
+   "reason": "Callers lens refuted: waits_on omitted the Envoy sidecar half and the post-deploy check is not runnable; tests lens upheld.",
+   "work": "apply of the egress sidecar (infra.yml) and the fleet with run URLs; a runnable probe showing an allowed host passing and a direct route refused",
+   "size": "S",
+   "waits_on": "apply of the egress sidecar (infra.yml) and the fleet with run URLs; a runnable probe showing an allowed host passing and a direct route refused",
+   "reclassified": "2026-12-06, wave 1204 lane B08 (b219d4a)"
   },
   {
    "id": "R12-SEC-10019",

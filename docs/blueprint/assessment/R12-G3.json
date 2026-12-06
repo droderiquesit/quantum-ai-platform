@@ -288,7 +288,7 @@
       "backend/crates/tests/qip-acceptance/tests/egress.rs (egress suite)",
       "infrastructure/terraform/modules/egress-proxy/tests/venue-refusal.tftest.hcl"
     ],
-    "gap": "No deployed proxy: nothing is applied with real egress, so the Envoy sidecar is unproven in a deployment (a run URL and terminal status are the evidence), and the agent workers under scripts/fleet, a protected path, run outside it. Corrected 2026-10-24.",
+    "gap": "2026-12-06 (wave 1204, lane B08, b219d4a). Remaining: apply of the egress sidecar (infra.yml) and the fleet with run URLs; a runnable probe showing an allowed host passing and a direct route refused Waits on: apply of the egress sidecar (infra.yml) and the fleet with run URLs; a runnable probe showing an allowed host passing and a direct route refused Earlier gap text, which may be stale: No deployed proxy: nothing is applied with real egress, so the Envoy sidecar is unproven in a deployment (a run URL and terminal status are the evidence), and the agent workers under scripts/fleet, a protected path, run outside it. Corrected 2026-10-24.",
     "implemented": true,
     "tested": true,
     "integrated": false,
@@ -299,7 +299,7 @@
     "verification": "cargo test -p qip-acceptance --test egress",
     "work_item": "",
     "size": "M",
-    "notes": "Equivalent control by a different product; acceptable under ADR 0024 if the proxy is proven in a deployment. Lane N1-KERNEL-ACCEPT 2026-10-24: classed DEPLOY_DEPENDENT; no code changed."
+    "notes": "Equivalent control by a different product; acceptable under ADR 0024 if the proxy is proven in a deployment. Lane N1-KERNEL-ACCEPT 2026-10-24: classed DEPLOY_DEPENDENT; no code changed. 2026-12-06 (wave 1204, lane B08, b219d4a): Callers lens refuted: waits_on omitted the Envoy sidecar half and the post-deploy check is not runnable; tests lens upheld."
   },
   {
     "id": "R12-GCP-10014",
@@ -2768,7 +2768,7 @@
       "backend/crates/tests/qip-acceptance/tests/gitops.rs:1959 the_kargo_stages_chain_dev_to_test_to_stage_to_prod_from_one_warehouse",
       "backend/crates/tests/qip-acceptance/tests/gitops.rs:1823 the_warehouse_subscribes_to_every_catalogue_binary_and_never_selects_by_semver"
     ],
-    "gap": "Promotion beyond dev never exercised. Corrected 2026-10-24: gitops suite passes (47 passed) and proves the chain's shape; exercising dev->test->stage needs a Kargo run on the GitOps control plane, which is deployment evidence, not code.",
+    "gap": "2026-12-06 (wave 1204, lane B08, b219d4a). Remaining: a running Kargo and Argo CD control plane and one real promotion writing digests into test and stage; warehouse test to assert the exact criterion and allowTagsRegexes Waits on: a running Kargo and Argo CD control plane and one real promotion writing digests into test and stage; warehouse test to assert the exact criterion and allowTagsRegexes Earlier gap text, which may be stale: Promotion beyond dev never exercised. Corrected 2026-10-24: gitops suite passes (47 passed) and proves the chain's shape; exercising dev->test->stage needs a Kargo run on the GitOps control plane, which is deployment evidence, not code.",
     "implemented": true,
     "tested": true,
     "integrated": true,
@@ -2779,7 +2779,7 @@
     "verification": "cargo test -p qip-acceptance --test gitops",
     "work_item": "",
     "size": "S",
-    "notes": ""
+    "notes": "2026-12-06 (wave 1204, lane B08, b219d4a): Both readers refuted COMPLETE: no Kargo runs (ADR 0093 suspension, README says none running), test/stage/prod hold TO-PIN, the warehouse test's criterion and tag-regex checks are substring/any only."
   },
   {
     "id": "R12-RES-10119",
