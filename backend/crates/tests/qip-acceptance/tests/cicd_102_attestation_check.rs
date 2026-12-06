@@ -49,6 +49,20 @@ fn fixture(tag: &str, images: &str) -> PathBuf {
     root
 }
 
+/// A fixture root holding one bootstrap overlay kustomization with `images`.
+fn bootstrap_fixture(tag: &str, images: &str) -> PathBuf {
+    let root = std::env::temp_dir().join(format!("qip-cicd102-{}-{tag}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    let dir = root.join("infrastructure/gitops/bootstrap/argocd/overlays/dev");
+    fs::create_dir_all(&dir).unwrap_or_else(|error| panic!("fixture dir: {error}"));
+    fs::write(
+        dir.join("kustomization.yaml"),
+        format!("resources:\n- ../../base\nimages:\n{images}"),
+    )
+    .unwrap_or_else(|error| panic!("fixture file: {error}"));
+    root
+}
+
 fn entry(extra: &str) -> String {
     format!("- name: qip-api\n  newName: us-east4-docker.pkg.dev/p/r/qip-api\n{extra}")
 }
@@ -127,6 +141,14 @@ fn an_entry_with_no_digest_line_at_all_is_refused() {
 fn a_malformed_or_quoted_malformed_digest_is_refused() {
     for (tag, digest) in [
         ("short", "sha256:abc123"),
+        (
+            "longer",
+            "sha256:14fd83be4ed0357212723e9248edec0a4e7d105623ccece040014e454ae391750",
+        ),
+        (
+            "suffix",
+            "sha256:14fd83be4ed0357212723e9248edec0a4e7d105623ccece040014e454ae39175garbage",
+        ),
         ("quoted", "\"invalid-digest\""),
         (
             "upper",
@@ -200,5 +222,38 @@ fn the_signing_step_attests_a_digest_read_back_from_the_registry_never_a_tag() {
     assert!(
         code.contains("image=\"${prefix}/${{ matrix.binary }}@${digest}\""),
         "the signing step no longer names the image by `@${{digest}}`"
+    );
+}
+
+#[test]
+fn a_tag_only_image_in_a_bootstrap_overlay_is_refused_and_a_pinned_one_passes() {
+    // The bootstrap overlays pin the controllers the control plane runs; a
+    // scan of the environments alone left them unread.
+    let (ok, text) = run_script(&bootstrap_fixture(
+        "bs-ok",
+        &entry(&format!("  digest: {DIGEST}\n")),
+    ));
+    assert!(ok, "premise: a pinned bootstrap image must pass:\n{text}");
+    assert!(
+        text.contains("bootstrap/argocd/overlays/dev"),
+        "premise: the overlay was read: {text}"
+    );
+    let (ok, text) = run_script(&bootstrap_fixture("bs-tag", &entry("  newTag: v3\n")));
+    assert!(!ok, "a tag-only bootstrap image passed:\n{text}");
+    assert!(text.contains("names a tag"), "{text}");
+}
+
+#[test]
+fn ci_runs_the_attestation_check_on_every_push() {
+    let ci = fs::read_to_string(repo_root().join(".github/workflows/ci.yml"))
+        .unwrap_or_else(|e| panic!("ci.yml: {e}"));
+    let code: Vec<&str> = ci
+        .lines()
+        .filter(|l| !l.trim_start().starts_with('#'))
+        .collect();
+    assert!(
+        code.iter()
+            .any(|l| l.trim() == "- run: bash scripts/validate-attestations.sh"),
+        "ci.yml no longer runs scripts/validate-attestations.sh, so the check guards nothing"
     );
 }
