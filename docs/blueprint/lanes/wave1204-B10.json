@@ -189,6 +189,62 @@
    "post_deploy_check": "",
    "remaining": "A person applies the SEC-9122 patch (root variables.tf gitops_iap_members, infra.yml grant pattern and messages). The root and infra.yml pins in identity_separation.rs and infrastructure.rs accept either form until then and need no change after.",
    "waits_on": "owner applying the protected patch (decision 17 / 36)"
+  },
+  {
+   "id": "R12-SEC-9127",
+   "claim": "STILL-PARTIAL",
+   "reason": "The ruled kms-split patch (signing keys HSM-only, CMEK SOFTWARE only in dev and test) is landed from 0df4ef1 byte for byte and proven in a full scratch worktree, but it edits protected paths (variables.tf, tfvars, workflows), so a person must apply it, and the owner must then plan and apply artefact_signing.",
+   "code": [
+    "docs/blueprint/lanes/l6-sec-10053-kms-split-protected.patch: variables.tf signing_key_protection_level and cmek_protection_level; infrastructure/terraform/tests/kms-protection.tftest.hcl"
+   ],
+   "caller": "infra.yml plan/up for dev..stage evaluates the root variables.tf validations and module.kms/artefact-signing.tf key resources (after the patch is applied).",
+   "tests": [
+    "infrastructure/terraform/tests/kms-protection.tftest.hcl: a_software_signing_key_in_dev_stops_the_plan, software_cmek_in_stage_stops_the_plan, a_lower_case_hsm_stops_the_plan, test_admits_software_cmek (and the rest of its 12 runs)"
+   ],
+   "mutations": [
+    {
+     "change": "scratch worktree with patch: signing_key_protection_level also admits SOFTWARE",
+     "failed": "run a_software_signing_key_in_dev_stops_the_plan... fail",
+     "restored": true
+    },
+    {
+     "change": "same: stage added to the environments that may use SOFTWARE CMEK",
+     "failed": "run software_cmek_in_stage_stops_the_plan... fail",
+     "restored": true
+    },
+    {
+     "change": "same: cmek_protection_level admits lower-case hsm",
+     "failed": "run a_lower_case_hsm_stops_the_plan... fail",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "git apply --check docs/blueprint/lanes/l6-sec-10053-kms-split-protected.patch",
+     "result": "CHECK_OK on this tree"
+    },
+    {
+     "run": "terraform validate (patched scratch worktree, 1.9.8)",
+     "result": "Success! The configuration is valid."
+    },
+    {
+     "run": "terraform test -filter=tests/kms-protection.tftest.hcl -filter=tests/artefact-signing.tftest.hcl (patched)",
+     "result": "Success! 22 passed, 0 failed."
+    },
+    {
+     "run": "cargo test -p qip-acceptance --test infrastructure --test terraform_contract --test paper_boundary --test identity_separation --test pipeline_scripts (patched)",
+     "result": "ok. 170 passed; ok. 12 passed; ok. 5 passed; ok. 5 passed; ok. 10 passed"
+    },
+    {
+     "run": "terraform fmt -check -recursive (patched)",
+     "result": "exit 0, no output"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "A person applies the patch, then the owner plans and applies artefact_signing for dev per decision 39.",
+   "post_deploy_check": "terraform plan shows the four artefact keys at protection_level HSM, each bound to one signer, and no CMEK key replaced.",
+   "remaining": "Apply the patch; owner plan and apply; commit the rendered artefact trust bundle; regrade against the KMS signing component.",
+   "waits_on": "owner applying the protected patch and the artefact-signing apply (decisions 17, 39)"
   }
  ]
 }
