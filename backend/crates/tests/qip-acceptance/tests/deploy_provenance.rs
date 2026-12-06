@@ -1265,3 +1265,168 @@ fn a_file_present_in_only_one_portal_build_is_refused_and_named() {
     );
     let _ = std::fs::remove_dir_all(&scratch);
 }
+
+// ---- R12-CICD-9066: a non-default-branch dispatch cannot sign ----------
+//
+// `.github/**` is a protected path, so the guard is committed as
+// `docs/blueprint/lanes/wave1204-B12-R12-CICD-9066-protected.patch` for a
+// person to apply. This test holds the patch to its purpose in both states:
+// before it is applied the patch is applied to a scratch copy of the files it
+// touches; after, the committed files are read directly. Either way the guard
+// step is extracted and executed under each ref, so a patch that reads right
+// and admits every ref fails here.
+
+const GUARD_PATCH: &str = "docs/blueprint/lanes/wave1204-B12-R12-CICD-9066-protected.patch";
+const GUARD_STEP: &str = "a dispatch runs only from the default branch";
+const GUARDED_FILES: [&str; 4] = [
+    ".github/workflows/deploy.yml",
+    "infrastructure/terraform/modules/cicd/main.tf",
+    "infrastructure/terraform/modules/cicd/variables.tf",
+    "backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs",
+];
+
+/// The guarded files as they read once the patch is applied: the committed
+/// text when it already is, a scratch application otherwise.
+fn guarded_files_with_patch() -> Vec<(String, String)> {
+    let root = qip_acceptance::repository_root();
+    let patch = root.join(GUARD_PATCH);
+    assert!(
+        patch.is_file(),
+        "premise: the protected patch exists at {GUARD_PATCH}"
+    );
+    let git = |dir: &std::path::Path, args: &[&str]| {
+        Command::new("git")
+            .args(args)
+            .current_dir(dir)
+            .output()
+            .unwrap_or_else(|error| panic!("git runs: {error}"))
+            .status
+            .success()
+    };
+    let scratch = std::env::temp_dir().join(format!("qip-9066-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&scratch);
+    for file in GUARDED_FILES {
+        let to = scratch.join(file);
+        std::fs::create_dir_all(to.parent().expect("parent"))
+            .unwrap_or_else(|error| panic!("scratch dir: {error}"));
+        std::fs::copy(root.join(file), &to).unwrap_or_else(|error| panic!("copy {file}: {error}"));
+    }
+    let patch_arg = patch.to_string_lossy().into_owned();
+    if git(&scratch, &["apply", "--check", "-R", &patch_arg]) {
+        // Already applied: the scratch copy is the committed text.
+    } else {
+        assert!(
+            git(&scratch, &["apply", "--check", &patch_arg]),
+            "the protected patch applies neither forwards nor backwards to the tree: it has gone stale"
+        );
+        assert!(git(&scratch, &["apply", &patch_arg]), "applying the patch");
+    }
+    GUARDED_FILES
+        .iter()
+        .map(|file| {
+            let text = std::fs::read_to_string(scratch.join(file))
+                .unwrap_or_else(|error| panic!("read {file}: {error}"));
+            ((*file).to_string(), text)
+        })
+        .collect()
+}
+
+#[test]
+fn a_dispatch_from_any_branch_but_the_default_is_refused_before_signing_once_the_patch_is_applied()
+{
+    let files = guarded_files_with_patch();
+    let workflow = &files[0].1;
+    let script = step_script(workflow, GUARD_STEP);
+    assert!(
+        script.contains("exit 1"),
+        "premise: the guard step refuses something:\n{script}"
+    );
+    let step = step_text(workflow, GUARD_STEP);
+    assert!(
+        step.contains("if: github.event_name == 'workflow_dispatch'"),
+        "the guard must run on a dispatch, the only trigger that names its own ref:\n{step}"
+    );
+    for mapping in [
+        "DISPATCH_REF: ${{ github.ref }}",
+        "DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}",
+    ] {
+        assert!(
+            step.lines().any(|l| l.trim() == mapping),
+            "the guard's input `{mapping}` is not read from the event:\n{step}"
+        );
+    }
+    let on = |reference: &str, default: &str| {
+        run(
+            &script,
+            &[("DISPATCH_REF", reference), ("DEFAULT_BRANCH", default)],
+        )
+    };
+    assert_eq!(
+        on("refs/heads/main", "main"),
+        0,
+        "premise: the default branch is admitted"
+    );
+    for reference in [
+        "refs/heads/feature",
+        "refs/heads/main2",
+        "refs/heads/xmain",
+        "refs/heads/main/x",
+        "refs/pull/7/merge",
+        "refs/tags/main",
+        "main",
+        "",
+    ] {
+        assert_ne!(
+            on(reference, "main"),
+            0,
+            "a dispatch from `{reference}` was admitted"
+        );
+    }
+    assert_ne!(
+        on("refs/heads/main", ""),
+        0,
+        "an empty default branch name was admitted"
+    );
+    // Equal to the ref, so only the character check refuses it.
+    assert_ne!(
+        on("refs/heads/main$(id)", "main$(id)"),
+        0,
+        "a default branch name carrying a substitution was admitted"
+    );
+    // The guard is in the gate job every other job needs, so nothing is
+    // signed past a refusal.
+    let gate = gate_job(workflow);
+    assert!(
+        gate.contains(GUARD_STEP),
+        "the guard is not in the gate job every job needs"
+    );
+}
+
+#[test]
+fn the_provider_binds_deploy_yml_to_the_default_branch_once_the_patch_is_applied() {
+    let files = guarded_files_with_patch();
+    let main: String = files[1].1.split_whitespace().collect();
+    assert!(
+        main.contains("\"attribute.job_workflow_ref\"=\"assertion.job_workflow_ref\""),
+        "the provider does not map job_workflow_ref, so a condition naming it is rejected at apply"
+    );
+    assert!(
+        main.contains(
+            "attribute.job_workflow_ref=='${var.github_repository}/.github/workflows/deploy.yml@refs/heads/${var.default_branch}'"
+        ),
+        "deploy.yml is not pinned to the default branch in the provider condition"
+    );
+    assert!(
+        main.contains("!attribute.job_workflow_ref.startsWith('${var.github_repository}/.github/workflows/deploy.yml@')"),
+        "the pin must be conditional on the workflow being deploy.yml, or infra.yml is locked out"
+    );
+    assert!(
+        main.contains("refs/heads/${var.default_branch}')\""),
+        "the deploy.yml pin is not the last term of the condition: a trailing `|| ...` would void it"
+    );
+    let variables = &files[2].1;
+    assert!(
+        variables.contains("variable \"default_branch\""),
+        "default_branch is undeclared"
+    );
+}

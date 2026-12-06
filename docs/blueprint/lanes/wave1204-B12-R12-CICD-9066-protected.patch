@@ -1,0 +1,93 @@
+diff --git a/.github/workflows/deploy.yml b/.github/workflows/deploy.yml
+index 4fa8efc..cb9c20a 100644
+--- a/.github/workflows/deploy.yml
++++ b/.github/workflows/deploy.yml
+@@ -133,6 +133,31 @@ jobs:
+               --actor "$who" --workflow deploy.yml
+           done
+ 
++      # A dispatch names its own ref, and GitHub runs the workflow file as it
++      # stands on that ref. A branch's copy of this file can omit this step, so
++      # this is the first line of defence and the provider condition in
++      # modules/cicd (job_workflow_ref) is the second; the second is the one
++      # an edited workflow cannot remove (R12-CICD-9066).
++      - name: a dispatch runs only from the default branch
++        if: github.event_name == 'workflow_dispatch'
++        env:
++          DISPATCH_REF: ${{ github.ref }}
++          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
++        run: |
++          set -euo pipefail
++          case "$DEFAULT_BRANCH" in
++            ''|*[!A-Za-z0-9._/-]*)
++              echo "the repository's default branch is not a branch name." >&2
++              exit 1
++              ;;
++          esac
++          if [ "$DISPATCH_REF" != "refs/heads/${DEFAULT_BRANCH}" ]; then
++            echo "dispatched from ${DISPATCH_REF}; only ${DEFAULT_BRANCH} may deploy, because this workflow signs what it builds." >&2
++            echo "Merge the change, then dispatch from ${DEFAULT_BRANCH}." >&2
++            exit 1
++          fi
++          echo "dispatched from the default branch ${DEFAULT_BRANCH}"
++
+       # The two values every job below is built from, checked before anything
+       # is believed about either. This job gates the rest — `images` needs it
+       # and `deploy` needs `images` — so a refusal here is a refusal for the
+diff --git a/backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs b/backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs
+index 7393518..addd4b1 100644
+--- a/backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs
++++ b/backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs
+@@ -193,7 +193,7 @@ fn only_a_branch_of_this_repository_can_obtain_the_signing_identity() {
+         .collect();
+     assert!(
+         cicd.contains(
+-            "attribute_condition=\"attribute.repository=='${var.github_repository}'&&attribute.ref.startsWith('refs/heads/')\""
++            "attribute_condition=\"attribute.repository=='${var.github_repository}'&&attribute.ref.startsWith('refs/heads/')&&(!attribute.job_workflow_ref.startsWith('${var.github_repository}/.github/workflows/deploy.yml@')||attribute.job_workflow_ref=='${var.github_repository}/.github/workflows/deploy.yml@refs/heads/${var.default_branch}')\""
+         ),
+         "the GitHub provider admits a token from a pull-request or tag ref, so a run that is \
+          not a branch of this repository can impersonate the account that signs"
+diff --git a/infrastructure/terraform/modules/cicd/main.tf b/infrastructure/terraform/modules/cicd/main.tf
+index 4ce13a3..0ee275e 100644
+--- a/infrastructure/terraform/modules/cicd/main.tf
++++ b/infrastructure/terraform/modules/cicd/main.tf
+@@ -65,12 +65,13 @@ resource "google_iam_workload_identity_pool_provider" "github" {
+   #
+   # `attribute.ref` must stay in `attribute_mapping` below; a condition naming
+   # an attribute the provider does not map is rejected at apply time.
+-  attribute_condition = "attribute.repository == '${var.github_repository}' && attribute.ref.startsWith('refs/heads/')"
++  attribute_condition = "attribute.repository == '${var.github_repository}' && attribute.ref.startsWith('refs/heads/') && (!attribute.job_workflow_ref.startsWith('${var.github_repository}/.github/workflows/deploy.yml@') || attribute.job_workflow_ref == '${var.github_repository}/.github/workflows/deploy.yml@refs/heads/${var.default_branch}')"
+ 
+   attribute_mapping = {
+     "google.subject"       = "assertion.sub"
+     "attribute.repository" = "assertion.repository"
+     "attribute.ref"        = "assertion.ref"
++    "attribute.job_workflow_ref" = "assertion.job_workflow_ref"
+     "attribute.workflow"   = "assertion.workflow"
+   }
+ 
+diff --git a/infrastructure/terraform/modules/cicd/variables.tf b/infrastructure/terraform/modules/cicd/variables.tf
+index 6208c99..7ab11d6 100644
+--- a/infrastructure/terraform/modules/cicd/variables.tf
++++ b/infrastructure/terraform/modules/cicd/variables.tf
+@@ -23,3 +23,20 @@ variable "github_repository" {
+     error_message = "The repository is owner/name, with no scheme and no trailing path."
+   }
+ }
++
++variable "default_branch" {
++  description = <<-EOT
++    The branch `deploy.yml` may obtain the signing identity from. The provider
++    refuses a token whose `job_workflow_ref` names deploy.yml at any other ref,
++    so a branch's own copy of the workflow cannot sign (R12-CICD-9066). Other
++    workflows are not bound: infra.yml is dispatched from the branch whose
++    change it applies.
++  EOT
++  type        = string
++  default     = "main"
++
++  validation {
++    condition     = can(regex("^[A-Za-z0-9._/-]+$", var.default_branch))
++    error_message = "The default branch is a branch name, not a ref and not a pattern."
++  }
++}
