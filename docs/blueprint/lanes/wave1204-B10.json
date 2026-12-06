@@ -1,0 +1,19 @@
+{"lane": "B10", "branch": "wave1204-B10", "base": "3702c89",
+ "rows": [
+  {"id": "R12-GCP-8119", "claim": "COMPLETE",
+   "reason": "The SSE stream route now shares the gateway's per-upstream circuit breaker and times the wait for response headers; an open circuit refuses 503 without touching the network. The mTLS and no-mesh clauses were already met per the register.",
+   "code": ["frontend/portal/src/app/api/stream/[channel]/route.ts: GET", "frontend/portal/src/lib/server/breaker.ts: CircuitBreakers.abandoned"],
+   "caller": "next start (frontend/portal, Dockerfile entry) serves /api/stream/[channel]; every EventSource the portal opens reaches GET, which calls gatewayBreakers.admit/succeeded/failed/abandoned with upstream().breaker from QIP_API_BREAKER_* (defaults 5 / 30000ms).",
+   "tests": ["frontend/portal/tests/gateway-breaker.spec.ts: the SSE stream route shares the breaker", "same: a stream trial whose reader leaves before the platform answers does not strand the circuit half-open", "same: a trial whose reader left before any answer does not strand the circuit half-open (unit)"],
+   "mutations": [
+    {"change": "stream route: admit() bypassed", "failed": "Expected 503, Received 200", "restored": true},
+    {"change": "stream route: failed() removed from catch", "failed": "Expected 503, Received 200", "restored": true},
+    {"change": "breaker.abandoned neutered", "failed": "Expected \"open\", Received \"half-open\"", "restored": true},
+    {"change": "stream route: abandoned() call removed", "failed": "Expected 200, Received 503", "restored": true}],
+   "commands": [
+    {"run": "npx playwright test --project=breaker-chromium --trace off", "result": "18 passed (19.0s)"},
+    {"run": "npm run lint; npm run typecheck", "result": "eslint and tsc exited 0, no output"},
+    {"run": "npm run build", "result": "exit 0 (first run stopped on a Next.js security-advisory notice; same command passed on retry; no upgrade made)"},
+    {"run": "other Playwright projects (full browser suite)", "result": "not run: only the breaker project exercises the changed code; remaining specs unaffected by this route"}],
+   "decisions_proposed": [], "deploy_step": "", "post_deploy_check": "", "remaining": "", "waits_on": ""}
+ ]}
