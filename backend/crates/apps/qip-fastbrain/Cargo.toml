@@ -69,6 +69,10 @@ qip-events.workspace = true
 qip-desk-ship.workspace = true
 
 [dev-dependencies]
+# The lattice review's decoder and horizon type, for the strategic-rows test
+# (R12-WORLD-9025); workspace crates already in the graph through qip-kernel.
+qip-streaming.workspace = true
+qip-world-model.workspace = true
 # The tournament's open-question bound, read by the decision 27 test.
 qip-learning-engine.workspace = true
 # `Side`, for the unit tests that build a booked fill by hand.
