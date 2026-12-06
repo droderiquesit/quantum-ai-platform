@@ -499,6 +499,118 @@ fn the_run_loop_runs_the_tick_desk_on_its_cadence() -> Result<()> {
     Ok(())
 }
 
+/// R12-TICK-2083. A recorded reaction's belief update is not computed and
+/// dropped: after a cycle the platform holds the desk's outside priors (which
+/// narrow REASON), and the engine holds its posteriors (which size its
+/// search). Each hand-off is a separate call in the run loop.
+///
+/// Mutation: delete the `hand_outside_priors` call in `node::run_with`, or the
+/// `set_outside_priors` call inside it, and the platform holds no prior; delete
+/// the `set_priors` call in `hand_posteriors` and the engine holds none.
+#[test]
+fn a_recorded_reactions_belief_reaches_the_platform_and_the_engine_through_the_run_loop()
+-> Result<()> {
+    let start = at(400_000);
+    let clock: Arc<dyn Clock> = Arc::new(ManualClock::new(start));
+    let platform_config = PlatformConfig::default();
+    let context = Context::new(clock.clone(), platform_config.seed);
+    let mut platform = Platform::new(
+        platform_config,
+        context,
+        Telemetry::silent(),
+        Universe::new(),
+        LimitSet::conservative_default(),
+    )?;
+    let node_config = DeepBrainConfig {
+        cycle_interval: Duration::from_millis(1),
+        max_cycles: Some(1),
+        ..DeepBrainConfig::default()
+    };
+    let roster = qip_deepbrain::roster::clear(start)?;
+    let status = Arc::new(Mutex::new(NodeStatus::opening(
+        &roster,
+        &node_config,
+        start,
+    )));
+    let archive = ChainArchive::open(Arc::new(MemoryKeyValueStore::default()))?;
+    let lake = Arc::new(MemoryBlobStore::new());
+    seal_session(&lake, "vendor-depth")?;
+    // The desk's round is on a cadence the run never reaches, so the belief it
+    // holds is the one this test gave it and the loop's own round cannot
+    // replace it with one grown from the platform's empty world.
+    let mut quiet = config();
+    quiet.every_cycles = u64::MAX;
+    let mut desk = TickDesk::new(
+        quiet,
+        lake as Arc<dyn BlobStore>,
+        Arc::new(MemoryBlobStore::new()),
+    );
+    desk.round(&graph()?, start, Vec::new())?;
+    let mut engine = qip_deepbrain::evolution::EvolutionEngine::new(
+        qip_deepbrain::evolution::EvolutionConfig::default(),
+        Box::new(qip_market_ingestion::synthetic::SyntheticEnvironment::demo(
+            start,
+            qip_market_ingestion::synthetic::EnvironmentConfig::default(),
+        )),
+        7,
+        Universe::new(),
+    )?;
+    // Premise: the desk holds a belief; neither side has been handed it yet.
+    assert!(
+        !desk.outside_priors().is_empty() && !desk.posteriors().is_empty(),
+        "the desk's round fused no belief to hand over"
+    );
+    assert_eq!(platform.outside_priors().count(), 0);
+    assert!(engine.priors().is_empty());
+    node::run_with(
+        &mut platform,
+        &archive,
+        &node_config,
+        &status,
+        &Arc::new(AtomicBool::new(false)),
+        &clock,
+        0,
+        Some(&mut engine),
+        Loops {
+            desk: None,
+            research: None,
+            operations: None,
+            tick: Some(&mut desk),
+            permissions: None,
+            ambient: None,
+            agency: None,
+            warehouse: None,
+            backlog: None,
+        },
+        |outcome| {
+            assert!(
+                outcome.side_failures.is_empty(),
+                "{:?}",
+                outcome.side_failures
+            );
+        },
+    )?;
+    let held: BTreeSet<String> = platform
+        .outside_priors()
+        .map(|prior| prior.subject().to_string())
+        .collect();
+    let offered: BTreeSet<String> = desk
+        .outside_priors()
+        .iter()
+        .map(|prior| prior.subject().to_string())
+        .collect();
+    assert_eq!(
+        held, offered,
+        "the platform holds the desk's outside priors"
+    );
+    assert_eq!(
+        engine.priors(),
+        desk.posteriors(),
+        "the engine holds the desk's posteriors"
+    );
+    Ok(())
+}
+
 /// R12-TICK-1049, 1050, 1051: every training row the desk builds from
 /// replayed history carries the venue, the venue's own sequence and the
 /// entitlement of the message it was drawn at.

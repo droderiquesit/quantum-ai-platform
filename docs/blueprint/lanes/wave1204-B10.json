@@ -407,6 +407,56 @@
    "post_deploy_check": "",
    "remaining": "The register row (assessment/R12-M3.json, traceability-matrix.md) still describes the entailments as advisory and the graph as v1; the orchestrator regrades it. Not edited here.",
    "waits_on": ""
+  },
+  {
+   "id": "R12-TICK-2083",
+   "claim": "STILL-PARTIAL",
+   "reason": "The belief hand-offs are proven: after a cycle the platform holds the desk's outside priors and the engine its posteriors, each hand-off a separate mutation-verified call. The tick desk is off in every committed configuration and refuses to start without an entitlement grant, so nothing here runs in a deployed binary; the classification says the desk then waits on licensed data.",
+   "code": [
+    "backend/crates/apps/qip-deepbrain/src/node.rs: hand_outside_priors (new, pulled out of run_with), hand_posteriors",
+    "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::outside_priors (read-only)"
+   ],
+   "caller": "qip-deepbrain main -> node::run_with -> hand_outside_priors (cycle start) -> Platform::set_outside_priors -> REASON narrowing; run_with -> hand_posteriors -> EvolutionEngine::set_priors. Reached only when QIP_DEEPBRAIN_TICK_EVERY is set.",
+   "tests": [
+    "qip-deepbrain::tick_desk::a_recorded_reactions_belief_reaches_the_platform_and_the_engine_through_the_run_loop"
+   ],
+   "mutations": [
+    {
+     "change": "delete the hand_outside_priors call in run_with",
+     "failed": "tick_desk.rs:602 the platform holds the desk's outside priors",
+     "restored": true
+    },
+    {
+     "change": "delete set_outside_priors inside hand_outside_priors",
+     "failed": "tick_desk.rs:602 same assertion",
+     "restored": true
+    },
+    {
+     "change": "delete the hand_posteriors call in run_with",
+     "failed": "tick_desk.rs:606 the engine holds the desk's posteriors",
+     "restored": true
+    },
+    {
+     "change": "delete set_priors inside hand_posteriors",
+     "failed": "tick_desk.rs:606 same assertion",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo clippy -p qip-deepbrain -p qip-kernel --all-targets -- -D warnings",
+     "result": "Finished `dev` profile [unoptimized] target(s) in 26.74s"
+    },
+    {
+     "run": "cargo test -p qip-deepbrain --no-fail-fast",
+     "result": "517 passed, 0 failed (summed over every `test result:` line)"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "None in code.",
+   "waits_on": "owner enabling the tick desk (QIP_DEEPBRAIN_TICK_EVERY and an entitlement grant) and licensed tick data"
   }
  ]
 }
