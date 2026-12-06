@@ -101,9 +101,22 @@
     "evidence": "dispatch on any branch can obtain signing; no ref guard; WIF pins no workflow ref"
    },
    "tests": {
-    "verdict": "NOT RETURNED",
-    "mutations": [],
-    "evidence": "reader had not reported when this file was written"
+    "verdict": "REFUTED",
+    "mutations": [
+     {
+      "change": "TRIGGER_REPOSITORY env mapped to github.repository",
+      "fired": false
+     },
+     {
+      "change": "event=push dropped from the simulation/performance gates ci query",
+      "fired": false
+     },
+     {
+      "change": "attribute_condition commented out and replaced by \"true\"",
+      "fired": false
+     }
+    ],
+    "evidence": "env mapping unchecked; step-by-name query list; contains() on text sees comments"
    },
    "missing": [
     "default-branch guard",
@@ -117,9 +130,46 @@
     "evidence": "Config Sync clause unmet (ADR 0713 Proposed); post-deploy check does not prove digest"
    },
    "tests": {
-    "verdict": "NOT RETURNED",
-    "mutations": [],
-    "evidence": "reader had not reported"
+    "verdict": "UPHELD",
+    "mutations": [
+     {
+      "change": "gatetask [skip ci] removed",
+      "fired": true
+     },
+     {
+      "change": "git-push->git-noop",
+      "fired": true
+     },
+     {
+      "change": "argocd-update->argocd-noop",
+      "fired": true
+     },
+     {
+      "change": "[skip ci] moved to body",
+      "fired": true
+     },
+     {
+      "change": "stage newName registry changed",
+      "fired": true
+     },
+     {
+      "change": "stage warehouseRegistry changed",
+      "fired": true
+     },
+     {
+      "change": "RootSync kind in bootstrap",
+      "fired": true
+     },
+     {
+      "change": "Rollout kind in bootstrap",
+      "fired": true
+     },
+     {
+      "change": "infra.yml Synced/Healthy wait target changed",
+      "fired": false
+     }
+    ],
+    "evidence": "listed tests fail under mutation; row stays STILL-PARTIAL on the callers lens"
    },
    "missing": [
     "Config Sync ruling",
