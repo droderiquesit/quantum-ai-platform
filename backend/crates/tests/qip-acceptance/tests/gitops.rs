@@ -2074,6 +2074,13 @@ fn stage_var(stage: &Manifest, name: &str) -> Option<String> {
 
 #[test]
 fn every_link_promotes_the_digest_built_once_in_the_one_registry() {
+    // Mutation-verified 2026-12-06 (wave 1204 lane B08), each restored with
+    // `cmp` identical: the second stage's `registry` var changed to
+    // `qip-test`, and its `warehouseRegistry` var changed likewise, each
+    // failed here ("the one build registry"); the promotion's digest
+    // expression `.Digest` changed to `.Tag`, and `warehouseRegistry`
+    // swapped for `registry` in it, each failed
+    // `every_promotion_writes_the_freight_digest_and_a_gate_records_the_same_one`.
     // R12 CICD-9112: the same immutable artifact through every link, and a
     // per-environment rebuild prohibited. Until this held, each stage's
     // `registry` named its own environment's repository and `deploy.yml`
@@ -2532,6 +2539,10 @@ fn the_replay_and_paper_gates_are_promoted_by_a_person_and_record_what_passed() 
 
 #[test]
 fn the_promotion_commit_skips_ci_so_an_auto_promoted_stage_cannot_feed_itself() {
+    // Mutation-verified 2026-12-06 (wave 1204 lane B08), restored with `cmp`
+    // identical: removing ` [skip ci]` from promotiontask.yaml's commit
+    // subject failed at "promotion commit subject is `Promote freight ...`;
+    // without `[skip ci]` the push re-runs ci".
     // Dev promotes automatically (projectconfig.yaml), the promotion pushes
     // to the default branch, `ci.yml` runs on every push there with no path
     // filter, and `deploy.yml` follows ci and tags each image with the
@@ -7989,6 +8000,11 @@ fn subdirectories(relative: &str) -> Vec<String> {
 
 #[test]
 fn the_control_plane_bootstrap_installs_only_the_controllers_adr_0114_names() {
+    // Mutation-verified 2026-12-06 (wave 1204 lane B08), each restored (the
+    // added directory removed; the moved one moved back; `git status` clean):
+    // a fifth component `bootstrap/config-sync/overlays/dev` failed at "is not
+    // a controller ADR 0114 names"; moving `kargo/overlays/prod` away failed
+    // at "carries overlays for [dev, test, stage]".
     // The failure: a fifth reconciler — Config Sync, Argo Rollouts, anything
     // with a `Deployment` — lands under `bootstrap/` with an overlay, and
     // `infra.yml`'s bootstrap step applies whatever has one. The register
