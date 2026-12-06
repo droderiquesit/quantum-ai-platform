@@ -216,7 +216,10 @@ fn a_book_that_fails_a_library_world_is_stressed_in_twenty_four_worlds() -> Resu
     print_every_name(&mut platform, &universe, start());
     let _report = platform.run_cycle(start().saturating_add(Duration::from_days(1)));
     let n = worlds(&platform).expect("the book was stressed");
-    assert_eq!(n, 24, "the stressed book's world count moved: retake the note");
+    assert_eq!(
+        n, 24,
+        "the stressed book's world count moved: retake the note"
+    );
     assert!(
         n > floor && n <= ceiling,
         "premise of the note: this reading is the one inside ({floor}, {ceiling}]"

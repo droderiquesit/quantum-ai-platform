@@ -5,8 +5,8 @@
  "rows": [
   {
    "id": "R12-RISK-4095",
-   "claim": "COMPLETE",
-   "reason": "The one clause B10 left open, a recorded mutation of the volatility fixtures, is now recorded. Price, factor/causal, Greeks, basis and gap rest on earlier recorded mutations and on hedge::market_exposure_findings sealed from Platform::discover_risk (commit 842c3b5).",
+   "claim": "STILL-PARTIAL",
+   "reason": "Volatility mutation recorded, but both readers refuted COMPLETE: callers lens found with_tail_risk leaves volatility at the default 0.0 on a book with fewer than two returns (limits.rs:1182), so MaxVolatility passes on an invented zero; tests lens found bound drift (*bound + 0.05) and zeroed gamma/vega findings survive.",
    "code": [
     "backend/crates/libs/qip-risk/src/limits.rs: LimitKind::MaxVolatility arm of the limit check; RiskState::with_tail_risk fills volatility",
     "backend/crates/runtime/qip-kernel/src/hedge.rs: market_exposure_findings"
@@ -37,13 +37,13 @@
    "decisions_proposed": [],
    "deploy_step": "",
    "post_deploy_check": "",
-   "remaining": "",
-   "waits_on": ""
+   "remaining": "Cold-start volatility must be filed unevaluated rather than read as 0.0, with a cycle-level test and a boundary fixture; a non-linear book must give a nonzero gamma/vega finding in a test; price/factor/causal mutations must be cited by file:line.",
+   "waits_on": "a builder (code change in qip-risk limits.rs with a re-read); no owner decision"
   },
   {
    "id": "R12-QUANT-4050",
-   "claim": "COMPLETE",
-   "reason": "Shipped DECIDE cycle journals the compiled task: classical form present and not quantum, quantum None, Kernel and VariationalCircuit declined by name with the NotBuilt reason. Eligible-QUBO arm is empty on every committed configuration (Mandate::default has no maximum_holdings, so the task is continuous): decision 23 excludes it; whether that counts is an owner question on Mandate.maximum_holdings (ADR 0190, ADR 0150 A3), which this lane does not decide.",
+   "claim": "STILL-PARTIAL",
+   "reason": "Test built and mutation-verified (tests lens UPHELD), but callers lens REFUTED COMPLETE: on committed configuration no quantum formulation is ever generated (task always continuous), kernel/variational are NotBuilt, and the eligible-QUBO arm is empty; decision 23 covers fault guards, not a feature arm.",
    "code": [
     "backend/crates/services/qip-optimization-engine/src/compute.rs: TaskSpec::compile (decline loop, QUBO eligibility)",
     "backend/crates/runtime/qip-kernel/src/platform.rs: SolverRoutingJournal::of (compute)"
@@ -78,8 +78,8 @@
    "decisions_proposed": [],
    "deploy_step": "",
    "post_deploy_check": "",
-   "remaining": "QUBO-eligible arm unreachable on committed configuration; owner question on Mandate.maximum_holdings",
-   "waits_on": "owner decision only if the vacuous arm is held to count against the row"
+   "remaining": "A committed configuration or cycle test where the task is discrete and compiles to quantum=Some(Qubo), or an owner ruling that the empty arm counts.",
+   "waits_on": "owner: Mandate.maximum_holdings / ADR 0150 A3, ADR 0190"
   },
   {
    "id": "R12-QUANT-4060",
@@ -170,6 +170,49 @@
    "waits_on": "a deployment to measure (nothing applied), or the owner accepting documented reasons as meeting the clause"
   }
  ],
- "not_attempted": [],
- "final_gates": []
+ "not_attempted": [
+  "R12-GCP-10011",
+  "R12-CICD-9103",
+  "R12-CICD-9097",
+  "R12-DATA-8125",
+  "R12-SEC-9078",
+  "R12-CICD-9082",
+  "R12-MODEL-10084",
+  "R12-DATA-8131",
+  "R12-FINOPS-10134"
+ ],
+ "final_gates": [
+  {
+   "run": "cargo +1.94.1 fmt --all --check",
+   "result": "re-run after formatting my two test files: exit 0"
+  },
+  {
+   "run": "cargo +1.94.1 clippy -p qip-kernel --all-targets -- -D warnings",
+   "result": "Finished `dev` profile [unoptimized] target(s) in 56.79s (no warnings)"
+  },
+  {
+   "run": "cargo +1.94.1 test -p qip-kernel --no-fail-fast (before fmt)",
+   "result": "96 test binaries, every `test result:` line 0 failed; last: test result: ok. 564 passed; 0 failed"
+  },
+  {
+   "run": "cargo +1.94.1 test -p qip-acceptance --no-fail-fast (before fmt) (re-run after fmt, last change)",
+   "result": "passed 1831 failed 0 (sum of every `test result:` line, rc=0)"
+  },
+  {
+   "run": "./scripts/check-secrets.sh",
+   "result": "secret scan: nothing found"
+  },
+  {
+   "run": "./scripts/check-dependencies.sh",
+   "result": "dependency policy: 42 third-party package(s), all permitted"
+  },
+  {
+   "run": "node --test scripts/game-day/harness.test.mjs",
+   "result": "# pass 31 / # fail 0"
+  },
+  {
+   "run": "terraform fmt/validate/test",
+   "result": "not run: no Terraform file touched"
+  }
+ ]
 }

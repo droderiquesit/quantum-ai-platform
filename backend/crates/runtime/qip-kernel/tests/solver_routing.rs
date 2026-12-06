@@ -578,9 +578,9 @@ fn a_shipped_cycle_journals_a_compiled_task_with_a_classical_form_and_every_decl
     for declined in &task.declined {
         assert_eq!(declined.family, "KernelsAndVariationalModels");
         assert!(
-            declined.reason.starts_with(
-                "KernelsAndVariationalModels is NotBuilt in the Quantum Foundry: "
-            ),
+            declined
+                .reason
+                .starts_with("KernelsAndVariationalModels is NotBuilt in the Quantum Foundry: "),
             "{}",
             declined.reason
         );
