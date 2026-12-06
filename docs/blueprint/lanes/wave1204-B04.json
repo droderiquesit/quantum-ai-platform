@@ -275,6 +275,10 @@
   {
    "run": "./scripts/check-dependencies.sh",
    "result": "dependency policy: 42 third-party package(s), all permitted"
+  },
+  {
+   "run": "cargo +1.94.1 test -p qip-acceptance --no-fail-fast",
+   "result": "First full run: 1797 passed, 3 failed (gitops x2, manifest_wiring x1), all from the new QIP_DEEPBRAIN_REGION/CELL variables missing from the gitops manifests and docs. After the fix: gitops 'test result: ok. 54 passed', infrastructure 'ok. 170 passed', manifest_wiring 'test result: ok. 28 passed'. A second full run was stopped at its time limit (1238 passed, 0 failed, incomplete); the full suite was not re-run to completion after the fix."
   }
  ]
 }
