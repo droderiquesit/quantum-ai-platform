@@ -1,0 +1,112 @@
+{
+ "lane": "B01",
+ "read_at": "dbf0d5e (R12-RISK-1043), efd0e44 (R12-RES-7099), 4b0e863 (R12-GCP-8060)",
+ "rows": [
+  {
+   "id": "R12-RISK-1043",
+   "callers": {
+    "verdict": "REFUTED",
+    "evidence": "TransferGate::assess is still pub (integration tests call it); GateCommand and Approved still derive Deserialize so a decoded GateCommand/FabricCommand::Gate can be built anywhere from JSON; FabricJournal::decide is pub so a holder of the journal can skip Platform::decide_fabric's ledger-lag overwrite and ruling re-derivation. Only the source scan guards those. Production path (declared file -> FabricFeed -> decide_fabric -> journal -> assess) not disputed; no cycle stage issues a Gate command."
+   },
+   "tests": {
+    "verdict": "UPHELD",
+    "mutations": [
+     {
+      "change": "gate.rs caps per-transfer cap disabled",
+      "fired": true
+     },
+     {
+      "change": "gate.rs derived funding ceiling disabled",
+      "fired": true
+     },
+     {
+      "change": "corridor_authority stage-Active refusal disabled",
+      "fired": true
+     },
+     {
+      "change": "decide_fabric funding re-derivation disabled",
+      "fired": true
+     },
+     {
+      "change": "decide_fabric raise_ledger_lag removed",
+      "fired": true
+     }
+    ],
+    "evidence": "fabric 21 passed baseline; each mutation fails a named test; tree restored (cmp)."
+   },
+   "missing": [
+    "TransferGate::assess crate-private (breaks the crate's own integration tests, not done)",
+    "a private decode path for GateCommand/Approved",
+    "FabricJournal::decide for Gate reachable only through decide_fabric"
+   ],
+   "note": "Builder fix pass: none possible inside budget for the three items; claim left STILL-PARTIAL."
+  },
+  {
+   "id": "R12-RES-7099",
+   "callers": {
+    "verdict": "UPHELD",
+    "evidence": "Template sets QIP_HALT_FLAG_PATH and QIP_VENUE_FEED=simulated; main.rs derives CustodySilenceFlag::beside, spawns CustodyPoller, scheduler silences the gateway each turn, run_pass states custody only when the gateway returns a statement, marker and replay carry the reading. No node deployed anywhere."
+   },
+   "tests": {
+    "verdict": "REFUTED",
+    "mutations": [
+     {
+      "change": "CustodySilenceFlag::read Err(_) => false",
+      "fired": false
+     },
+     {
+      "change": "CustodyPoller::silenced map_or(true) => map_or(false)",
+      "fired": false
+     },
+     {
+      "change": "readings_of silent => Some(false)",
+      "fired": true
+     },
+     {
+      "change": "CUSTODY_STALE_MULTIPLIER 0.75 => 0.85",
+      "fired": true
+     }
+    ],
+    "evidence": "Fail-closed arms of the flag read and poller, and readings_of's unknown-state refusal, had no test."
+   },
+   "missing": [
+    "unit tests for those arms"
+   ],
+   "note": "Builder fix pass at 252945c: unit tests added in control.rs and replay.rs; builder re-ran the two surviving mutations and the inversion mutation, each now fails a named test. Not re-read by a reader."
+  },
+  {
+   "id": "R12-GCP-8060",
+   "callers": {
+    "verdict": "UPHELD",
+    "evidence": "All platform subnets set private_ip_google_access; platform zones answer 199.36.153.4-7 with wildcard CNAME to restricted.googleapis.com; script names match dev; script csv/grep mechanics checked."
+   },
+   "tests": {
+    "verdict": "REFUTED",
+    "mutations": [
+     {
+      "change": "data googleapis zone network_url -> engineering vpc",
+      "fired": true
+     },
+     {
+      "change": "data zone A record -> 199.36.153.8..11",
+      "fired": false
+     },
+     {
+      "change": "trust-zones subnet private_ip_google_access false",
+      "fired": false
+     },
+     {
+      "change": "console egress destination 0.0.0.0/0",
+      "fired": false
+     }
+    ],
+    "evidence": "terraform is not installed in this environment, so the tftests that guard mutations 2-4 never ran; only terraform_plan (14 passed) ran. Script logic correct on seven shimmed scenarios. Script did not check zone-to-network binding."
+   },
+   "missing": [
+    "executed terraform test output",
+    "zone binding check in the script"
+   ],
+   "note": "Builder fix pass at 252945c: the script now checks each zone is bound to a network. terraform remains unavailable here, so the tftests stay unrun in this lane; claim stands as the reader left it: not DEPLOY-READY until terraform test is run."
+  }
+ ]
+}
