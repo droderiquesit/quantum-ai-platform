@@ -43,7 +43,7 @@
   {
    "id": "R12-QUANT-4042",
    "claim": "COMPLETE",
-   "reason": "Decision 23: the cycle's true reading on committed configuration is asserted (REASON forms a hypothesis; no journaled agent finding cites a quantum id), and ReasoningEngine::reason_weighing, the call Platform::synthesise makes, is driven through the fault: findings with ordinary ids are approved, the same findings citing quantum ids are not, and exploration alone is a fatal ResearchOnlySupport.",
+   "reason": "Decision 23: the cycle's true reading on committed configuration is asserted (REASON forms a hypothesis; no journaled agent finding cites a quantum id), and ReasoningEngine::reason_weighing, the call Platform::synthesise makes, is driven through the fault: findings with ordinary ids are approved, the same findings citing quantum ids are not, and exploration alone is a fatal ResearchOnlySupport. Fix pass 4720d2b added the mixed-support test the tests reader found missing.",
    "code": [
     "backend/crates/services/qip-reasoning-engine/src/engine.rs: evidence_from_finding",
     "backend/crates/services/qip-reasoning-engine/src/redteam.rs: ResearchOnlySupport",
@@ -52,7 +52,8 @@
    "caller": "Platform::run_cycle -> stage_reason -> Platform::synthesise -> ReasoningEngine::reason_weighing -> evidence_from_finding -> RedTeam::review -> Hypothesis::apply_review",
    "tests": [
     "qip-kernel::quantum_exploration_never_validates::on_committed_configuration_the_cycle_weighs_no_quantum_finding",
-    "qip-kernel::quantum_exploration_never_validates::a_thesis_supported_only_by_findings_citing_a_quantum_result_is_not_approved"
+    "qip-kernel::quantum_exploration_never_validates::a_thesis_supported_only_by_findings_citing_a_quantum_result_is_not_approved",
+    "qip-kernel::quantum_exploration_never_validates::exploration_that_lifts_a_weak_observed_thesis_over_the_floor_is_refused_as_research_only"
    ],
    "mutations": [
     {
@@ -63,6 +64,11 @@
     {
      "change": "RedTeam research-only raise disabled (if false && ...)",
      "failed": "quantum_exploration_never_validates.rs:268 exploration alone was refused by another gate, if at all: [NoPrimarySource]",
+     "restored": true
+    },
+    {
+     "change": "RedTeam::review condition reduced to exploration_only (fix pass after tests reader)",
+     "failed": "exploration lifting a weak observed thesis was not refused as research-only: []",
      "restored": true
     }
    ],
@@ -111,8 +117,8 @@
   },
   {
    "id": "R12-REASON-3003",
-   "claim": "DEPLOY-READY",
-   "reason": "CandidateResult now carries the holdout statistics the gate read (observations, compounded return, observed Sharpe, and a Deflation with expected maximum, lifetime trial count and the deflated probability only above the selection threshold). The three test-strength findings are fixed: registered>=1 and a window differing from raw history were already asserted, and the cache assertion that could not fail is replaced by one that can. Waits on deployment: every committed deepbrain.yaml sets QIP_STORAGE_TARGET=memory, so results reach only an in-process log.",
+   "claim": "STILL-PARTIAL",
+   "reason": "CandidateResult now carries the holdout statistics the gate read (observations, compounded return, observed Sharpe, and a Deflation with expected maximum, lifetime trial count and the deflated probability only above the selection threshold). The three test-strength findings are fixed: registered>=1 and a window differing from raw history were already asserted, and the cache assertion that could not fail is replaced by one that can. Waits on deployment: every committed deepbrain.yaml sets QIP_STORAGE_TARGET=memory, so results reach only an in-process log. Callers reader REFUTED DEPLOY-READY: on the committed single-stream arm every candidate is held back before the gate, so the deflation reaches the log only with two admitted sources, and that is licensing, not only deployment.",
    "code": [
     "backend/crates/runtime/qip-kernel/src/campaign_results.rs: HoldoutStatistics, Deflation, CandidateResult.statistics",
     "backend/crates/apps/qip-deepbrain/src/evolution.rs: maybe_turn candidate loop"
@@ -147,10 +153,10 @@
     }
    ],
    "decisions_proposed": [],
-   "deploy_step": "a deepbrain deployment whose QIP_STORAGE_TARGET is durable (owner, decision 39)",
-   "post_deploy_check": "after a strategy round the durable log holds a ResearchCampaignResults record under Topic::StrategyCreated whose candidates carry statistics",
+   "deploy_step": "",
+   "post_deploy_check": "",
    "remaining": "On the committed single-stream arm every candidate is held back before the gate (rule 31), so the deflation reaches the log only where two admitted sources back the data class; the gated arm is driven in test.",
-   "waits_on": "durable storage target in the deployment; two admitted sources for a deflation to reach the log"
+   "waits_on": "two admitted sources backing the data class (licensing) and a durable QIP_STORAGE_TARGET in the deployment"
   },
   {
    "id": "R12-TICK-1177",
@@ -199,5 +205,13 @@
    "waits_on": "an ADR 0157 depth licence (R12-MODEL-4007); owner enabling QIP_DEEPBRAIN_TICK_EVERY and entitlements"
   }
  ],
- "gates": "pending"
+ "gates": {
+  "fmt": "cargo fmt --all --check: clean",
+  "clippy": "cargo clippy -p qip-kernel -p qip-deepbrain -p qip-acceptance -p qip-financial --all-targets -- -D warnings: Finished, no warnings",
+  "tests_financial_kernel": "passed 1784 failed 0 (qip-financial, qip-kernel, before the fix-pass test; kernel test file re-run: test result: ok. 3 passed)",
+  "tests_deepbrain": "passed 511 failed 0",
+  "acceptance": "cargo test -p qip-acceptance --no-fail-fast: passed 1802 failed 0",
+  "secrets": "secret scan: nothing found",
+  "dependencies": "dependency policy: 42 third-party package(s), all permitted"
+ }
 }
