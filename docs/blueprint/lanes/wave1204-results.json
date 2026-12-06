@@ -302,6 +302,51 @@
     "still_partial": 3
    },
    "cost_note": "B01 ran on Sonnet with in-session reader subagents and graphify for code location: about USD 7 for three rows built and read, against about USD 8.6 for two rows in one Fable lane of round one."
+  },
+  {
+   "round": 3,
+   "finished": "2026-12-06",
+   "lanes": [
+    {
+     "lane": "B03",
+     "head": "db3a5e9",
+     "model": "sonnet"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-COMMERCE-5095",
+     "final_claim": "DEPLOY-READY",
+     "reads": "callers UPHELD, tests UPHELD",
+     "register": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-QUANT-4042",
+     "final_claim": "STILL-PARTIAL",
+     "reads": "callers UPHELD; tests REFUTED twice"
+    },
+    {
+     "id": "R12-QUANT-4056",
+     "final_claim": "STILL-PARTIAL",
+     "reads": "not read"
+    },
+    {
+     "id": "R12-REASON-3003",
+     "final_claim": "STILL-PARTIAL",
+     "reads": "callers REFUTED its DEPLOY-READY claim"
+    },
+    {
+     "id": "R12-TICK-1177",
+     "final_claim": "STILL-PARTIAL",
+     "reads": "not read"
+    }
+   ],
+   "counts": {
+    "rows": 5,
+    "deploy_ready": 1,
+    "complete": 0,
+    "still_partial": 4
+   }
   }
  ]
 }

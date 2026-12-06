@@ -4536,8 +4536,10 @@
    "id": "R12-QUANT-4042",
    "class": "BUILD",
    "reason": "The guard sits on every path to Approved. Hypothesis.status is private and set only through apply_review, which calls validate (hypothesis.rs:511). RedTeam raises ResearchOnlySupport, and evidence_from_finding types quantum-prefixed ids as QuantumExploration. The guard is reached each cycle through Platform::synthesise and ReasoningEngine::reason_weighing (platform.rs:23314). Its unit tests carry 'Mutation:' doc comments (tests/reasoning.rs:1897, 1963, 2012). The last reader refuted the row because no production producer exists (b52-rows.json), so the guard has fired only in unit tests. Decision 23 counts a guard without a producer only if a test asserts its true reading on committed configuration through the production cycle, and drives that same function through the fault. No such kernel-cycle test exists.",
-   "work": "Write a qip-kernel cycle test, per decision 23 parts 1-3. On committed configuration, assert REASON's true reading: no finding is typed QuantumExploration and no hypothesis is approved on it. Then feed a finding carrying QUANTUM_EVIDENCE_PREFIX through the same reason_weighing path and assert the thesis is not Approved. Mutation-verify it by dropping the exploration-only refusal in Hypothesis::validate.",
-   "size": "S"
+   "work": "Boundary tests on RedTeam::review's research-only arm, driven through ReasoningEngine::reason_weighing as platform.rs calls it: a thesis at exactly the floor with exploration (effective_confidence() >= floor versus > floor), one at exactly the floor without it (confidence_without_exploration() < floor versus <= floor), and a thesis below the floor with or without exploration refused by the floor. Three mutations survived the kernel suite on the re-read: >= to >, < to <=, and the effective_confidence() >= floor clause deleted.",
+   "size": "S",
+   "waits_on": "",
+   "reclassified": "2026-12-06, wave 1204 lane B03 (db3a5e9)"
   },
   {
    "id": "R12-QUANT-4044",
