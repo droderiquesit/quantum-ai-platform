@@ -177,12 +177,23 @@ fn a_declined_lattice_holds_no_backlog_even_when_the_service_flag_is_lowered() -
 fn the_fast_brains_root_makes_the_call() {
     let main =
         std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/main.rs")).unwrap();
-    let built = main
+    // Code only: a call commented out, or quoted in a comment or a string
+    // literal's line comment, is not a call. Mutation: comment the call out.
+    let code: String = main
+        .lines()
+        .map(|line| line.split("//").next().unwrap_or(""))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let built = code
         .find("let mut platform = Platform::new(")
         .expect("main builds the platform");
-    let called = main
-        .find("qip_fastbrain::node::assemble_lattice(&mut platform)")
-        .expect("main.rs no longer declines the strategic rows");
+    let call = "qip_fastbrain::node::assemble_lattice(&mut platform);";
+    assert_eq!(
+        code.matches(call).count(),
+        1,
+        "main.rs must make the call exactly once, outside any comment"
+    );
+    let called = code.find(call).unwrap();
     assert!(
         called > built,
         "the call precedes the platform it configures"
