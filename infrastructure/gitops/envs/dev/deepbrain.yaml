@@ -71,8 +71,12 @@ spec:
       # data/breadth/dev-commerce-paper.json and refuses a stale literal.
       - name: QIP_DEEPBRAIN_BREADTH_PLAN_PATH
         value: /etc/qip/8395d55079b248df/dev-commerce-paper.json
+      - name: QIP_DEEPBRAIN_CELL
+        value: central
       - name: QIP_DEEPBRAIN_HEALTH_ADDRESS
         value: 0.0.0.0:8080
+      - name: QIP_DEEPBRAIN_REGION
+        value: us-east4
       - name: QIP_DEPLOYMENT
         value: dev
       - name: QIP_DESK_RISK_TOLERANCE

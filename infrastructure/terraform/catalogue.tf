@@ -640,6 +640,11 @@ locals {
           # refuse the seed-derived signing key everywhere but a developer's
           # machine. The binary refuses to start without it.
           QIP_DEPLOYMENT = var.environment
+          # ADR 0156 5.6: the deployment entity key's region and cell. The
+          # deep brain is the one central singleton, so its cell is named
+          # "central"; the binary refuses one of the two without the other.
+          QIP_DEEPBRAIN_REGION = var.region
+          QIP_DEEPBRAIN_CELL   = "central"
         },
         # The source-discovery cadence `DiscoveryConfig::from_lookup` reads.
         # Unset, the desk runs its own default of zero — no pass at all,

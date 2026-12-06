@@ -1,7 +1,7 @@
 //! R12-OBS-9074 (ADR 0683): the deep brain refuses a runbook set whose
 //! digest is not the reviewed one, and the shipped set is the reviewed one.
 //!
-//! Every test here: mutation not run (nothing was compiled).
+//! Mutation-verified 2026-12-06 (R12-OBS-9074 lane B04).
 
 use qip_core::Timestamp;
 use qip_deepbrain::operations::{
@@ -92,6 +92,34 @@ fn the_digest_ignores_listing_order_and_is_not_fooled_by_a_separator_in_a_name()
         targets: BTreeSet::from(["x".to_string()]),
     };
     assert_ne!(runbook_set_digest(&[tricky]), runbook_set_digest(&[a, b]));
+    // Two sets whose canonical text is identical once the length prefixes
+    // are dropped: a target `x` on action `restart`, against one action
+    // that spells the target in. Premise first: they are different sets.
+    let with_target = Runbook {
+        name: "a".to_string(),
+        action: "restart".to_string(),
+        targets: BTreeSet::from(["x".to_string()]),
+    };
+    let spelled_in = Runbook {
+        name: "a".to_string(),
+        action: "restart|target|x".to_string(),
+        targets: BTreeSet::new(),
+    };
+    assert_ne!(with_target, spelled_in);
+    assert_ne!(
+        runbook_set_digest(&[with_target]),
+        runbook_set_digest(&[spelled_in])
+    );
+}
+
+/// The build itself refuses a digest the shipped set does not have.
+/// Mutation: make `reviewed_runbooks` return `runbooks()` unchecked.
+#[test]
+fn the_node_refuses_to_build_against_a_digest_the_shipped_set_does_not_have() {
+    let at = Timestamp::from_secs(1_760_000_000);
+    assert!(Operations::new_against_reviewed(at, REVIEWED_RUNBOOK_SET_DIGEST).is_ok());
+    let refused = Operations::new_against_reviewed(at, &"0".repeat(64));
+    assert!(refused.is_err(), "a set nobody reviewed must not build");
 }
 
 /// The node builds only on the reviewed set: `Operations::new` succeeds on

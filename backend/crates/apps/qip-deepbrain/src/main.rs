@@ -1037,6 +1037,10 @@ fn run() -> Result<()> {
     )?;
     let mut operations =
         qip_deepbrain::operations::Operations::journalled(started, remediation_journal)?;
+    // ADR 0156 5.6: signals attach to the deployment's own key when the
+    // service, region and cell are configured, never to a literal two
+    // deployments of this binary would share.
+    operations = operations.with_configured_deployment(&|name| std::env::var(name).ok())?;
     println!(
         "  operations:       level shifts in iteration time open an incident; the one runbook \
          may switch off research until restart, and its audit record is journalled first"

@@ -183,12 +183,30 @@ pub struct FeatureLineage {
     pub decision_through: Option<Timestamp>,
     /// Rows the as-of audit recomputed, zero until [`Self::audited`] says.
     pub audited_rows: usize,
+    /// The one venue every bar the fit read came from (R12-TICK-1050).
+    pub venue: String,
 }
 
 impl FeatureLineage {
     /// The lineage of a fit over `bars` at `now`, computed by this code.
-    pub fn of(bars: &[Bar], now: Timestamp) -> Self {
-        Self {
+    ///
+    /// Refused when a bar names no venue or the bars name more than one: a
+    /// row of one venue's microstructure labelled with another's would be a
+    /// model whose lineage a reviewer could not trust, and a fit over a
+    /// blended window has no single venue to record.
+    pub fn of(bars: &[Bar], now: Timestamp) -> qip_core::Result<Self> {
+        let venues: std::collections::BTreeSet<&str> =
+            bars.iter().map(|bar| bar.venue.as_str()).collect();
+        let venue = match venues.iter().next() {
+            Some(venue) if venues.len() == 1 && !venue.trim().is_empty() => (*venue).to_string(),
+            _ => {
+                return Err(qip_core::Error::invalid(format!(
+                    "a fit needs bars from exactly one named venue, found {venues:?}; \
+                     fit one venue's bars at a time"
+                )));
+            }
+        };
+        Ok(Self {
             features: FEATURES.iter().map(|name| (*name).to_string()).collect(),
             code_digest: code_digest(),
             source_digest: source_digest(bars),
@@ -201,7 +219,8 @@ impl FeatureLineage {
                 .filter(|at| *at >= LOOKBACK)
                 .map(|at| bars[at].close_time()),
             audited_rows: 0,
-        }
+            venue,
+        })
     }
 
     /// Record how many rows the as-of audit examined.
@@ -219,6 +238,8 @@ impl FeatureLineage {
             "feature_source_digest".to_string(),
             self.source_digest.clone(),
         );
+        card.parameters
+            .insert("training_venue".to_string(), self.venue.clone());
         card.parameters.insert(
             "feature_computed_at".to_string(),
             self.computed_at.to_rfc3339(),
