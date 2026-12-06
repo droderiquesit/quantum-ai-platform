@@ -4,7 +4,10 @@
  *
  *   node scripts/game-day/gitops-plane-loss.mjs config  --project P --env dev [--region R]
  *   node scripts/game-day/gitops-plane-loss.mjs probe   --project P --env dev --token-file F [--region R]
- *   node scripts/game-day/gitops-plane-loss.mjs validate docs/ops/game-days/results/*-gitops-plane-loss.json
+ *   node scripts/game-day/gitops-plane-loss.mjs validate docs/ops/game-days/gitops-plane-loss/<date>-<env>.json
+ *
+ * The region is each service's own `spec.location`, read from the committed
+ * manifest; `--region` overrides it and nothing else supplies one.
  *
  * `config` is the post-deploy check. It reads the DEPLOYED Cloud Run
  * configuration (`gcloud run services describe`, read-only) of every
@@ -15,7 +18,10 @@
  * actually holds, which is the thing that has to survive the plane's loss.
  *
  * `probe` is the external probe the drill takes before, during and after the
- * fault: one authenticated GET of each service's `/healthz`. The token is
+ * fault: one authenticated GET of each service's own health path, the
+ * `startupProbe` path of its ingress container as the manifest declares it
+ * (`/api/v1`, `/health`, `/sign-in`, `/healthz`; the services do not share one,
+ * and the envoy sidecar's `/healthz` on port 9900 is not the service). The token is
  * read from a file (an operator's `gcloud auth print-identity-token`), never
  * from the environment or an argument. Ingress is internal-only for the
  * services (see the manifests), so the probe must run from a host in the
@@ -67,6 +73,16 @@ export function planeWord(text) {
  */
 const AUDIT_KEYS = new Set(["serving.knative.dev/creator", "serving.knative.dev/lastModifier", "creator", "lastModifier"]);
 
+/**
+ * Config Connector marks every resource it manages with the label
+ * `managed-by-cnrm: "true"`. It records who manages the object and is no
+ * dependency of the running service, so the exact pair is exempt; any other
+ * value under that key, and any other `cnrm` word, is still refused. The
+ * exemption is needed because `planeWord` reads `cnrm` as the plane, and a
+ * healthy Config Connector-created service would otherwise always fail.
+ */
+const RECONCILER_MARKER = { "managed-by-cnrm": "true" };
+
 /** Every place in a deployed service document that names the plane: `[path, word]`. */
 export function planeReferences(document) {
   const found = [];
@@ -75,6 +91,7 @@ export function planeReferences(document) {
     if (typeof value === "object") {
       for (const [key, child] of Object.entries(value)) {
         if (AUDIT_KEYS.has(key)) continue;
+        if (RECONCILER_MARKER[key] !== undefined && child === RECONCILER_MARKER[key]) continue;
         const word = planeWord(key);
         if (word) found.push([`${path}.${key}`, word]);
         walk(child, `${path}.${key}`);
@@ -100,13 +117,42 @@ export function declaredIn(text) {
   return names;
 }
 
+/**
+ * `{name, path, location}` of each RunService in one file's text: the health
+ * path is the `startupProbe` of the first container that publishes a port (the
+ * service's ingress container, ahead of any sidecar), and the location is the
+ * manifest's own `spec.location`. A service whose manifest gives neither is
+ * thrown on, not defaulted: a probe of a guessed path reports a healthy
+ * service as down, or a path that answers for the wrong container as up.
+ */
+export function declaredProbesIn(text) {
+  const found = [];
+  for (const document of text.split(/^---\s*$/m)) {
+    if (/^kind:\s*["']?RunService["']?/m.exec(document) === null) continue;
+    const name = declaredIn(document)[0];
+    const afterPort = document.slice(Math.max(0, document.search(/containerPort:/)));
+    const path = /startupProbe:[\s\S]*?\bpath:\s*["']?(\/[^\s"']*)["']?/.exec(afterPort)?.[1];
+    const location = /^  location:\s*["']?([a-z0-9-]+)["']?/m.exec(document)?.[1];
+    if (!name || !path || !location || !document.includes("containerPort:")) {
+      throw new Error(`RunService ${name ?? "(unnamed)"}: no ingress container startupProbe path or no spec.location in the manifest`);
+    }
+    found.push({ name, path, location });
+  }
+  return found;
+}
+
 /** Names of the RunService documents under `infrastructure/gitops/envs/<env>/`. */
 export function declaredServices(environment, root = REPOSITORY) {
+  return declaredProbes(environment, root).map((d) => d.name);
+}
+
+/** `{name, path, location}` of every RunService under `infrastructure/gitops/envs/<env>/`. */
+export function declaredProbes(environment, root = REPOSITORY) {
   const directory = join(root, "infrastructure", "gitops", "envs", environment);
   return readdirSync(directory)
     .filter((f) => /\.ya?ml$/.test(f))
     .sort()
-    .flatMap((file) => declaredIn(readFileSync(join(directory, file), "utf8")));
+    .flatMap((file) => declaredProbesIn(readFileSync(join(directory, file), "utf8")));
 }
 
 /** Is a deployed service Ready? Knative v1 `status.conditions` or v2 `terminalCondition`. */
@@ -219,15 +265,16 @@ async function main(argv) {
   }
   const project = option(rest, "project");
   const environment = option(rest, "env");
-  const region = option(rest, "region", "us-east4");
+  const regionOverride = option(rest, "region");
   if (!project || !environment) {
     console.error("usage: gitops-plane-loss.mjs config|probe --project P --env dev [--region R] [--token-file F] | validate FILE...");
     return 2;
   }
-  const declared = declaredServices(environment);
+  const probes = declaredProbes(environment);
+  const declared = probes.map((d) => d.name);
   if (mode === "config") {
     const deployed = {};
-    for (const name of declared) deployed[name] = describeService(project, region, name);
+    for (const { name, location } of probes) deployed[name] = describeService(project, regionOverride ?? location, name);
     const failures = judgeDeployed(declared, deployed);
     for (const failure of failures) console.error(`FAIL: ${failure}`);
     if (failures.length === 0) console.log(`ok: ${declared.length} deployed service(s) are Ready and name nothing of the GitOps plane`);
@@ -241,13 +288,13 @@ async function main(argv) {
     }
     const token = readFileSync(tokenFile, "utf8").trim();
     const rows = [];
-    for (const name of declared) {
-      const document = describeService(project, region, name);
+    for (const { name, path, location } of probes) {
+      const document = describeService(project, regionOverride ?? location, name);
       const url = document?.status?.url ?? document?.uri;
       let status = 0;
       if (url) {
         try {
-          const response = await fetch(`${url}/healthz`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) });
+          const response = await fetch(`${url}${path}`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) });
           status = response.status;
         } catch {
           status = 0;

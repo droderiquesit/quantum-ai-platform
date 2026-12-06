@@ -215,6 +215,7 @@ const CLUSTER_KINDS: [&str; 6] = [
     "IAMPolicyMember",
 ];
 const CLOUD_RUN_KINDS: [&str; 2] = ["RunService", "RunJob"];
+const DELETION_POLICY: &str = "cnrm.cloud.google.com/deletion-policy";
 
 struct Manifest {
     path: String,
@@ -266,6 +267,139 @@ fn kustomization_without_resources(document: &str) -> String {
     out.join("\n")
 }
 
+/// Every file under `gitops/envs/<env>/`, whatever its extension, relative to
+/// the repository. `files_with_extension` cannot be used to enumerate: a
+/// reader put a `.json` RunService in the directory, listed it under the
+/// Kustomization's `resources` (kustomize loads JSON), and every scan here
+/// passed because only `.yaml` and `.yml` were ever opened.
+fn env_files(environment: &str) -> Vec<String> {
+    let root = repository_root();
+    let mut found = Vec::new();
+    let mut stack = vec![root.join(format!("infrastructure/gitops/envs/{environment}"))];
+    while let Some(directory) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&directory) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                stack.push(path);
+            } else {
+                found.push(
+                    path.strip_prefix(&root)
+                        .unwrap_or(&path)
+                        .display()
+                        .to_string(),
+                );
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+/// Files this suite cannot read as YAML. An environment directory holds
+/// manifests only; a file of any other kind is refused rather than skipped,
+/// because a skipped file is a document no scan here ever saw.
+fn unreadable_env_files(files: &[String]) -> Vec<String> {
+    files
+        .iter()
+        .filter(|f| !(f.ends_with(".yaml") || f.ends_with(".yml")))
+        .map(|f| format!("{f} is not a .yaml or .yml file, so no scan here reads it"))
+        .collect()
+}
+
+/// The `resources:` entries of a Kustomization document.
+fn kustomization_resources(document: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut in_resources = false;
+    for line in document.lines() {
+        if line.starts_with("resources:") {
+            in_resources = true;
+            continue;
+        }
+        if in_resources {
+            if let Some(entry) = line.trim_start().strip_prefix('-') {
+                found.push(unquote(entry));
+                continue;
+            }
+            if line.starts_with(' ') || line.trim().is_empty() {
+                continue;
+            }
+            in_resources = false;
+        }
+    }
+    found
+}
+
+/// A Kustomization may list only sibling YAML files. A directory, a remote
+/// base, a `../` path or a non-YAML file would pull in documents this suite
+/// never opened.
+fn resource_findings(manifest: &Manifest) -> Vec<String> {
+    kustomization_resources(&manifest.document)
+        .into_iter()
+        .filter(|r| {
+            r.contains('/') || r.contains(':') || !(r.ends_with(".yaml") || r.ends_with(".yml"))
+        })
+        .map(|r| {
+            format!(
+                "{} lists resource `{r}`, which is not a sibling .yaml/.yml file this suite reads",
+                manifest.path
+            )
+        })
+        .collect()
+}
+
+/// The values of annotation `key` under the document's own
+/// `metadata.annotations`, read by indentation. A text search for the line
+/// cannot tell the real annotation from a block scalar, another key or a
+/// second copy that merely contains it; a reader masked a real `delete`
+/// behind a decoy `abandon` that way. More than one value is returned as
+/// more than one, so a duplicated key is not read as its first copy.
+fn metadata_annotation(document: &str, key: &str) -> Vec<String> {
+    let lines: Vec<&str> = document.lines().collect();
+    let mut found = Vec::new();
+    let Some(metadata) = lines.iter().position(|l| l.trim_end() == "metadata:") else {
+        return found;
+    };
+    let mut at = metadata + 1;
+    let mut annotations_indent = None;
+    while at < lines.len() {
+        let line = lines[at];
+        if !line.trim().is_empty() && indent_of(line) == 0 {
+            break;
+        }
+        if annotations_indent.is_none() && line.trim() == "annotations:" {
+            annotations_indent = Some((indent_of(line), at));
+            break;
+        }
+        at += 1;
+    }
+    let Some((parent, start)) = annotations_indent else {
+        return found;
+    };
+    let mut entry_indent = None;
+    for line in &lines[start + 1..] {
+        if line.trim().is_empty() {
+            continue;
+        }
+        let indent = indent_of(line);
+        if indent <= parent {
+            break;
+        }
+        let entry = *entry_indent.get_or_insert(indent);
+        if indent != entry {
+            continue;
+        }
+        if let Some((name, value)) = line.trim().split_once(':')
+            && unquote(name) == key
+        {
+            found.push(unquote(value));
+        }
+    }
+    found
+}
+
 /// Findings in one environment document, by its kind.
 fn manifest_findings(manifest: &Manifest) -> Vec<String> {
     if CLOUD_RUN_KINDS.contains(&manifest.kind.as_str()) {
@@ -280,10 +414,12 @@ fn manifest_findings(manifest: &Manifest) -> Vec<String> {
         // RunService it builds. Only `resources` names the hook files, which
         // are the plane's by design.
         let rest = kustomization_without_resources(&manifest.document);
-        return plane_word(&rest)
+        let mut findings: Vec<String> = plane_word(&rest)
             .map(|word| format!("{} (Kustomization) names `{word}`", manifest.path))
             .into_iter()
             .collect();
+        findings.extend(resource_findings(manifest));
+        return findings;
     }
     if CLUSTER_KINDS.contains(&manifest.kind.as_str()) {
         return Vec::new();
@@ -939,6 +1075,15 @@ fn no_cloud_run_manifest_names_the_gitops_management_plane() {
         kustomizations == ENVIRONMENTS.len(),
         "found {kustomizations} Kustomizations"
     );
+    for environment in ENVIRONMENTS {
+        let files = env_files(environment);
+        assert!(
+            files.iter().any(|f| f.ends_with("/kustomization.yaml")),
+            "premise: envs/{environment} was listed ({files:?})"
+        );
+        let unread = unreadable_env_files(&files);
+        assert!(unread.is_empty(), "{unread:#?}");
+    }
     let findings: Vec<String> = documents.iter().flat_map(manifest_findings).collect();
     assert!(
         findings.is_empty(),
@@ -950,7 +1095,8 @@ fn no_cloud_run_manifest_names_the_gitops_management_plane() {
 /// `abandon`, so deleting its Config Connector object (the cluster, Argo, a
 /// namespace) leaves the Cloud Run service in place instead of deleting it.
 ///
-/// Mutation: change one manifest's `deletion-policy` to `delete`.
+/// Mutation: change one manifest's `deletion-policy` to `delete`; or change
+/// it and add a top-level block scalar that contains an `abandon` line.
 #[test]
 fn every_run_service_is_abandoned_not_deleted_when_its_object_goes() {
     assert_this_checkout_is_the_one_read();
@@ -961,14 +1107,10 @@ fn every_run_service_is_abandoned_not_deleted_when_its_object_goes() {
         .collect();
     assert!(!run_services.is_empty());
     for manifest in run_services {
-        let policy = manifest.document.lines().find_map(|l| {
-            l.trim()
-                .strip_prefix("cnrm.cloud.google.com/deletion-policy:")
-                .map(unquote)
-        });
+        let policy = metadata_annotation(&manifest.document, DELETION_POLICY);
         assert!(
-            policy.as_deref() == Some("abandon"),
-            "{} has deletion-policy {policy:?}; losing the plane's object would delete the service",
+            policy == ["abandon"],
+            "{} has deletion-policy {policy:?} in metadata.annotations; losing the plane's object would delete the service",
             manifest.path
         );
     }
@@ -1318,4 +1460,96 @@ fn a_module_file_is_read_whatever_its_extension_and_a_comment_is_not_a_value() {
         )
         .is_empty()
     );
+}
+
+/// A reader's two evasions, each of which passed all seven tests: a `.json`
+/// RunService listed under `resources`, and a real `delete` hidden behind a
+/// decoy `abandon` inside a block scalar. Both are now seen.
+#[test]
+fn a_file_kustomize_loads_but_no_scan_reads_is_refused_and_a_decoy_policy_is_not_the_policy() {
+    // Premise: the clean listing and the clean annotation are accepted.
+    let clean_files = vec![
+        "infrastructure/gitops/envs/dev/api.yaml".to_string(),
+        "infrastructure/gitops/envs/dev/kustomization.yml".to_string(),
+    ];
+    assert!(unreadable_env_files(&clean_files).is_empty());
+    let clean = fixture_manifest("kind: Kustomization\nresources:\n- api.yaml\n- 'b.yml'\n");
+    assert!(
+        kustomization_resources(&clean.document) == ["api.yaml", "b.yml"],
+        "premise: resources read as {:?}",
+        kustomization_resources(&clean.document)
+    );
+    assert!(manifest_findings(&clean).is_empty());
+    let head = "kind: RunService\nmetadata:\n  name: x\n  annotations:\n    cnrm.cloud.google.com/deletion-policy: abandon\n    other: y\nspec:\n  a: b\n";
+    assert!(
+        metadata_annotation(&fixture_manifest(head).document, DELETION_POLICY) == ["abandon"],
+        "premise: the real annotation is read"
+    );
+
+    // A file of another kind in an environment directory.
+    for extra in ["zz.json", "x.yaml.bak", "sub/y.tpl", "README.md"] {
+        let mut files = clean_files.clone();
+        files.push(format!("infrastructure/gitops/envs/dev/{extra}"));
+        assert!(
+            !unreadable_env_files(&files).is_empty(),
+            "{extra} was not refused"
+        );
+    }
+    // A resource the suite would never open.
+    for entry in [
+        "zz.json",
+        "../base",
+        "https://example.invalid/x.yaml",
+        "sub/y.yaml",
+        "dir",
+    ] {
+        let manifest = fixture_manifest(&format!(
+            "kind: Kustomization\nresources:\n- api.yaml\n- {entry}\n"
+        ));
+        assert!(
+            !manifest_findings(&manifest).is_empty(),
+            "resource {entry} was not refused"
+        );
+    }
+
+    // The real policy is `delete`; a decoy says `abandon` elsewhere.
+    for (what, body) in [
+        (
+            "top-level block scalar",
+            "kind: RunService\ndecoy: |\n  cnrm.cloud.google.com/deletion-policy: abandon\nmetadata:\n  annotations:\n    cnrm.cloud.google.com/deletion-policy: delete\n",
+        ),
+        (
+            "deeper block scalar inside annotations",
+            "kind: RunService\nmetadata:\n  annotations:\n    note: |\n      cnrm.cloud.google.com/deletion-policy: abandon\n    cnrm.cloud.google.com/deletion-policy: delete\n",
+        ),
+        (
+            "label instead of annotation",
+            "kind: RunService\nmetadata:\n  labels:\n    cnrm.cloud.google.com/deletion-policy: abandon\n  annotations:\n    cnrm.cloud.google.com/deletion-policy: delete\n",
+        ),
+        (
+            "spec copy before the real one",
+            "kind: RunService\nspec:\n  cnrm.cloud.google.com/deletion-policy: abandon\nmetadata:\n  annotations:\n    cnrm.cloud.google.com/deletion-policy: delete\n",
+        ),
+        (
+            "duplicated key",
+            "kind: RunService\nmetadata:\n  annotations:\n    cnrm.cloud.google.com/deletion-policy: abandon\n    cnrm.cloud.google.com/deletion-policy: delete\n",
+        ),
+        (
+            "no annotation at all",
+            "kind: RunService\nmetadata:\n  name: x\nnote: cnrm.cloud.google.com/deletion-policy: abandon\n",
+        ),
+    ] {
+        let policy = metadata_annotation(&fixture_manifest(body).document, DELETION_POLICY);
+        let real: &[&str] = if what == "no annotation at all" {
+            &[]
+        } else if what == "duplicated key" {
+            &["abandon", "delete"]
+        } else {
+            &["delete"]
+        };
+        assert!(
+            policy == real,
+            "{what}: read as {policy:?}, wanted {real:?}"
+        );
+    }
 }

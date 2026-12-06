@@ -1,0 +1,22 @@
+--- a/.github/workflows/infra.yml	2026-12-06 20:37:17.730812804 +0000
++++ b/.github/workflows/infra.yml	2026-12-06 20:37:17.748584704 +0000
+@@ -2527,10 +2527,15 @@
+           #
+           # It is the one resource in this estate that bills while idle. A
+           # regional Autopilot control plane is charged whether or not a Pod
+-          # runs; `execution_nodes = {}` everywhere so `down` reaches nothing;
+-          # and the Cloud Run services are manifests this cluster reconciles,
+-          # so they do not exist while it cannot start. What is left after
+-          # this step — KMS key versions, fourteen secret versions, one DNS
++          # runs; `execution_nodes = {}` everywhere so `down` reaches nothing.
++          # The Cloud Run services are manifests this cluster reconciles, and
++          # each carries `cnrm.cloud.google.com/deletion-policy: abandon`
++          # (held by the acceptance suite gitops_independence), so the design
++          # is that they stay in place and keep serving, unreconciled, while
++          # the cluster is gone. That is the design, not a measurement: it is
++          # proven only by Scenario B of docs/ops/game-days/gitops-plane-loss.md,
++          # which has not run, and a service deleted by this step would mean
++          # R12-RES-9176 is not met. What is left after this step — KMS key versions, fourteen secret versions, one DNS
+           # zone, a small registry, a few buckets, a NAT with no instances
+           # behind it — is single-digit dollars a month at list price.
+           #

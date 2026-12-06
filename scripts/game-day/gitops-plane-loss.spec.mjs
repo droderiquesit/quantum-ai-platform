@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { RECORD_SCHEMA, declaredIn, declaredServices, isReady, judgeDeployed, planeReferences, planeWord, validateRecord } from "./gitops-plane-loss.mjs";
+import { RECORD_SCHEMA, declaredIn, declaredProbes, declaredProbesIn, declaredServices, isReady, judgeDeployed, planeReferences, planeWord, validateRecord } from "./gitops-plane-loss.mjs";
 
 const REPOSITORY = join(fileURLToPath(new URL(".", import.meta.url)), "..", "..");
 
@@ -169,4 +169,47 @@ test("the recreate-from-Git procedure's every step exists in the repository", ()
   for (const phrase of ["action: suspend", "action: apps", "deletion-policy", "probes.during", "gitops-plane-loss.mjs config", "gitops-plane-loss.mjs validate"]) {
     assert.ok(spec.includes(phrase), `the game-day spec lacks "${phrase}"`);
   }
+});
+
+test("Config Connector's own management label does not fail a healthy deployed service, and nothing else cnrm passes", () => {
+  // Mutation: delete RECONCILER_MARKER, or exempt the key whatever its value.
+  const document = deployed();
+  document.metadata.labels["managed-by-cnrm"] = "true";
+  assert.ok(isReady(document), "premise: the control is Ready");
+  assert.deepEqual(planeReferences(document), [], "the label alone was refused");
+  assert.deepEqual(judgeDeployed(["qip-dev-api"], { "qip-dev-api": document }), []);
+  for (const [what, mutate] of Object.entries({
+    "another value under the key": (d) => (d.metadata.labels["managed-by-cnrm"] = "argocd"),
+    "another cnrm label": (d) => (d.metadata.labels["cnrm-note"] = "x"),
+    "a cnrm env value": (d) => d.spec.template.spec.containers[0].env.push({ name: "X", value: "managed-by-cnrm" }),
+  })) {
+    const leaking = deployed();
+    leaking.metadata.labels["managed-by-cnrm"] = "true";
+    mutate(leaking);
+    assert.ok(planeReferences(leaking).length > 0, `${what} was not seen`);
+  }
+});
+
+test("each service is probed on its own ingress container's health path, in its own region", () => {
+  // Mutation: probe `/healthz` for all; take the first probe in the file (the sidecar's on api); default the region.
+  const expected = { "qip-dev-api": "/api/v1", "qip-dev-fastbrain": "/health", "qip-dev-portal": "/sign-in", "qip-dev-openobserve": "/healthz" };
+  const dev = Object.fromEntries(declaredProbes("dev").map((d) => [d.name, d]));
+  assert.ok(Object.keys(dev).length >= 4, "premise: dev declares its services");
+  for (const [name, path] of Object.entries(expected)) assert.equal(dev[name]?.path, path, name);
+  assert.notEqual(dev["qip-dev-api"].path, "/healthz", "the api's /healthz is its envoy sidecar's");
+  let total = 0;
+  for (const environment of ["dev", "test", "stage", "prod"]) {
+    for (const d of declaredProbes(environment)) {
+      total += 1;
+      assert.match(d.path, /^\/[A-Za-z0-9/_.-]*$/, `${d.name}: ${d.path}`);
+      assert.match(d.location, /^[a-z]+-[a-z]+[0-9]$/, `${d.name}: ${d.location}`);
+    }
+  }
+  assert.equal(total, 14);
+  assert.throws(() => declaredProbesIn("kind: RunService\nmetadata:\n  name: qip-dev-x\nspec:\n  location: us-east4\n"), /no ingress container/);
+  const sidecarFirst = "kind: RunService\nmetadata:\n  name: qip-dev-x\nspec:\n  location: us-east1\n  template:\n    containers:\n    - name: app\n      ports:\n      - containerPort: 8080\n      startupProbe:\n        httpGet:\n          path: /ready\n    - name: side\n      startupProbe:\n        httpGet:\n          path: /healthz\n";
+  assert.deepEqual(declaredProbesIn(sidecarFirst), [{ name: "qip-dev-x", path: "/ready", location: "us-east1" }]);
+  // A sidecar that precedes the ingress container and has no port, and a liveness path ahead of the startup path.
+  const sidecarBefore = "kind: RunService\nmetadata:\n  name: qip-dev-y\nspec:\n  location: us-east4\n  template:\n    containers:\n    - name: side\n      startupProbe:\n        httpGet:\n          path: /decoy\n    - name: app\n      ports:\n      - containerPort: 8080\n      livenessProbe:\n        httpGet:\n          path: /live\n      startupProbe:\n        httpGet:\n          path: /ready\n";
+  assert.deepEqual(declaredProbesIn(sidecarBefore), [{ name: "qip-dev-y", path: "/ready", location: "us-east4" }]);
 });

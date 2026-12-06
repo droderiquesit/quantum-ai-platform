@@ -30,8 +30,11 @@ manifests this cluster reconciles, so they do not exist while it cannot
 start." Every RunService carries `cnrm.cloud.google.com/deletion-policy:
 abandon`, which says the opposite: destroying the cluster stops the
 reconciler and leaves the services in place. Both cannot be true. Scenario B
-is what decides, and the comment (a protected path, so not edited here) must
-be corrected to whatever the drill finds. If the services are deleted by a
+is what decides. The comment is in a protected path, so it is not edited
+here: `docs/blueprint/lanes/wave1204-W01-R12-RES-9176-protected.patch`
+(`git apply --check` clean) rewords it to say what the tree holds, a design
+that is unproven until this drill runs, and a person applies it. The drill's
+finding then replaces that wording. If the services are deleted by a
 cluster destroy, **the requirement is not met** and the row is a defect, not
 a paperwork gap.
 
@@ -46,7 +49,10 @@ a paperwork gap.
   per service otherwise). Run it first and again after each scenario.
 - A host inside the environment's VPC to probe from (the services take
   `INGRESS_TRAFFIC_INTERNAL_ONLY`) and an identity token in a file, read with
-  `--token-file`, never from the environment.
+  `--token-file`, never from the environment. `probe` requests each service's
+  own health path (the ingress container's `startupProbe` path in its
+  manifest: `/api/v1`, `/health`, `/sign-in` or `/healthz`) in the region its
+  manifest declares in `spec.location`.
 - The operator holds the cluster through the fleet gateway
   (`infrastructure/gitops/README.md`).
 
