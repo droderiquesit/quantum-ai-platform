@@ -3,8 +3,8 @@
  "date": "2026-11-30",
  "open_rows": 922,
  "counts": {
-  "BUILD": 374,
-  "DEPLOY-READY": 1,
+  "BUILD": 373,
+  "DEPLOY-READY": 2,
   "EXTERNAL": 125,
   "NOT-CLOSABLE": 123,
   "OWNER": 299
@@ -1075,10 +1075,14 @@
   },
   {
    "id": "R12-COMMERCE-5095",
-   "class": "BUILD",
+   "class": "DEPLOY-READY",
    "reason": "The code is built and reached from qip-deepbrain main via breadth::install. The plan is committed: dev tfvars:449 deepbrain_breadth_plan_file, gitops/envs/dev/deepbrain.yaml:72-73 mount 8395d55079b248df. The readers' code-fixable findings on 8304591 were closed by 5d5f78f and f419c65: premium at 1% of declared value, lost_in_delivery, and claim_for_loss with recorded mutations. One test the row rests on has no recorded mutation: qip-financial tests/commerce.rs::a_logistics_plan_missing_any_of_the_seven_parts_is_refused, which holds the route, carrier, warehouse, customs and delivery-risk clauses. The register gap (2026-11-23) also asks for a re-read against the plan as it now stands.",
    "work": "Mutation-verify backend/crates/libs/qip-financial/tests/commerce.rs::a_logistics_plan_missing_any_of_the_seven_parts_is_refused: delete each part's need() check in LogisticsPlanDraft::into_plan in turn and record which case fires. Then send the row to two readers against the plan as it stands after f419c65. If it holds, it is DEPLOY-READY on the base-services tranche (qip-deepbrain on Cloud Run).",
-   "size": "S"
+   "size": "S",
+   "deploy_step": "dev apply carrying prefix 8395d55079b248df with the deepbrain.yaml plan mount (owner decision 39)",
+   "post_deploy_check": "deepbrain starts with QIP_DEEPBRAIN_BREADTH_PLAN mounted and journals the commerce plan's per-unit consolidation and insurance decisions; a plan with a blank carrier stops the process",
+   "waits_on": "the dev deployment",
+   "reclassified": "2026-12-06, wave 1204 lane B03 (db3a5e9)"
   },
   {
    "id": "R12-COMMERCE-5096",
