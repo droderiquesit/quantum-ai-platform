@@ -653,6 +653,7 @@ impl fmt::Display for Vetoed {
 /// refuses, and `no_signing_or_withdrawal_path_exists_for_capital_to_leave_the_platform`
 /// in the acceptance suite is the test that will notice.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "ApprovedWire")]
 pub struct Approved {
     intent: TransferIntent,
     corridor: crate::corridor::CorridorId,
@@ -662,6 +663,39 @@ pub struct Approved {
     checks_passed: [GateCheck; 7],
     authority: Agreement,
     funding: CorridorFunding,
+}
+
+/// An approval as it travels. Private: see `decode_door`.
+#[derive(Deserialize)]
+struct ApprovedWire {
+    intent: TransferIntent,
+    corridor: crate::corridor::CorridorId,
+    signature_reference: String,
+    assessment: AssessmentId,
+    assessed_at: Timestamp,
+    checks_passed: [GateCheck; 7],
+    authority: Agreement,
+    funding: CorridorFunding,
+}
+
+impl TryFrom<ApprovedWire> for Approved {
+    type Error = String;
+
+    fn try_from(wire: ApprovedWire) -> std::result::Result<Self, String> {
+        if !crate::decode_door::is_open() {
+            return Err(crate::decode_door::refusal("an approval"));
+        }
+        Ok(Self {
+            intent: wire.intent,
+            corridor: wire.corridor,
+            signature_reference: wire.signature_reference,
+            assessment: wire.assessment,
+            assessed_at: wire.assessed_at,
+            checks_passed: wire.checks_passed,
+            authority: wire.authority,
+            funding: wire.funding,
+        })
+    }
 }
 
 impl Approved {
@@ -746,7 +780,7 @@ impl TransferGate {
     /// Every argument is supplied by the caller. The gate reads nothing on
     /// its own.
     #[allow(clippy::too_many_arguments)]
-    pub fn assess(
+    pub(crate) fn assess(
         intent: &TransferIntent,
         corridor: &Corridor,
         registry: &DestinationRegistry,

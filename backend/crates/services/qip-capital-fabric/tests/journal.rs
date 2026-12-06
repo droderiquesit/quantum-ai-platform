@@ -180,7 +180,7 @@ fn gate(
 ) -> Result<FabricCommand> {
     // `GateCommand` has no constructor and no public field (R12-RISK-1043):
     // a test builds one the way an operator's declaration does, by decoding.
-    Ok(serde_json::from_value(serde_json::json!({
+    Ok(FabricCommand::from_declaration(serde_json::json!({
         "subject": "gate",
         "intent": TransferIntent::new(
             treasury(),
@@ -205,7 +205,7 @@ fn gate(
 fn restate(command: &FabricCommand, field: &str, value: impl Serialize) -> Result<FabricCommand> {
     let mut json = serde_json::to_value(command)?;
     json[field] = serde_json::to_value(value)?;
-    Ok(serde_json::from_value(json)?)
+    Ok(FabricCommand::from_declaration(json)?)
 }
 
 /// The mixed sequence every test replays: an allowlist walked to signed, a
@@ -375,7 +375,7 @@ fn mixed_sequence() -> Result<Vec<FabricCommand>> {
 fn journal_of(seed: u64, commands: Vec<FabricCommand>) -> Result<FabricJournal> {
     let mut journal = FabricJournal::new(seed, correlation());
     for command in commands {
-        journal.decide(command)?;
+        decide_via(&mut journal, command)?;
     }
     Ok(journal)
 }
@@ -383,7 +383,7 @@ fn journal_of(seed: u64, commands: Vec<FabricCommand>) -> Result<FabricJournal> 
 fn decoded(records: &[LogRecord]) -> Result<Vec<FabricRecord>> {
     records
         .iter()
-        .map(|record| Ok(record.event.decode::<FabricRecord>()?.body))
+        .map(|record| Ok(qip_capital_fabric::replay::decode_record(record)?.body))
         .collect()
 }
 
@@ -851,13 +851,13 @@ fn a_journal_resumed_from_a_shared_log_rebuilds_its_state_and_chain_verifies_for
     log.append(&foreign_event(proposed_at(), "somebody-else")?)?;
     let mut journal = FabricJournal::resume(log, 7, correlation())?;
     for command in mixed_sequence()? {
-        journal.decide(command)?;
+        decide_via(&mut journal, command)?;
     }
     let bodies: Result<Vec<FabricRecord>> = journal
         .records()
         .iter()
         .skip(1)
-        .map(|record| Ok(record.event.decode::<FabricRecord>()?.body))
+        .map(|record| Ok(qip_capital_fabric::replay::decode_record(record)?.body))
         .collect();
     assert_mixed(&bodies?);
 
@@ -870,14 +870,17 @@ fn a_journal_resumed_from_a_shared_log_rebuilds_its_state_and_chain_verifies_for
     let live = journal.state().clone();
     let mut resumed = FabricJournal::resume(journal.into_log(), 7, correlation())?;
     assert_eq!(resumed.state(), &live);
-    let record = resumed.decide(step(
-        &corridor_id()?,
-        CorridorStep::Revoke {
-            by: alice()?,
-            reason: "closing the corridor".to_string(),
-            at: now().saturating_add(Duration::from_hours(1)),
-        },
-    ))?;
+    let record = decide_via(
+        &mut resumed,
+        step(
+            &corridor_id()?,
+            CorridorStep::Revoke {
+                by: alice()?,
+                reason: "closing the corridor".to_string(),
+                at: now().saturating_add(Duration::from_hours(1)),
+            },
+        ),
+    )?;
     assert!(matches!(
         record.outcome,
         FabricOutcome::Corridor(Outcome::Applied(ref standing))
@@ -991,7 +994,7 @@ fn a_fabric_record_written_under_the_old_schema_is_refused_by_name() -> Result<(
     // this assertion ever fails, the schema check below is the only thing
     // still refusing, and it is refusing for the stated reason.
     assert!(
-        records[index].event.decode::<FabricRecord>().is_err(),
+        qip_capital_fabric::replay::decode_record(&records[index]).is_err(),
         "serde must not build a gate command with no funding ruling"
     );
 
@@ -1080,7 +1083,7 @@ fn a_reconciliation_recorded_under_the_old_tolerance_rule_is_refused_by_version_
     // Half one: the record still decodes, so the version check is the only
     // refusal between it and being re-judged.
     assert!(
-        records[index].event.decode::<FabricRecord>().is_ok(),
+        qip_capital_fabric::replay::decode_record(&records[index]).is_ok(),
         "premise: the payload is untouched and still decodes"
     );
 
@@ -1137,7 +1140,7 @@ fn a_version_two_record_is_refused_by_version_rather_than_re_judged() -> Result<
     // decodes, so a build without the version check would run the control over
     // it and file whatever verdict came out.
     assert!(
-        records[index].event.decode::<FabricRecord>().is_ok(),
+        qip_capital_fabric::replay::decode_record(&records[index]).is_ok(),
         "premise: a version 2 record still decodes, so the version check is the only refusal \
          between it and being re-judged"
     );
@@ -1180,16 +1183,14 @@ fn the_journal_adopts_a_decision_only_after_the_log_has_it() -> Result<()> {
     let mut commands = mixed_sequence()?.into_iter();
     let first = commands.next().expect("the fixture has a first command");
     let second = commands.next().expect("the fixture has a second command");
-    journal.decide(first)?;
+    decide_via(&mut journal, first)?;
     let before = journal.state().clone();
     // Premise: the first record is in, and it is audit-class, so the second
     // append has nothing to evict.
     assert_eq!(journal.records().len(), 1);
     assert!(FabricRecord::TOPIC.requires_permanent_retention());
 
-    let err = journal
-        .decide(second)
-        .expect_err("a full log must refuse the decision");
+    let err = decide_via(&mut journal, second).expect_err("a full log must refuse the decision");
     assert!(
         err.message().contains("will not discard an audit record"),
         "the refusal is the log's own: {}",
@@ -1327,7 +1328,7 @@ fn drifting_key() -> Result<VenueAsset> {
 /// accrual, assembled at [`now`].
 fn observe_into(state: &mut FabricState, observed: qip_core::Decimal) -> Result<()> {
     let usd = wallet::Asset::new("USD")?;
-    let assembled = state.execute(FabricCommand::Wallet(WalletCommand::Assemble {
+    let assembled = state.apply_wallet(WalletCommand::Assemble {
         observations: vec![HoldingObservation::new(
             VenueId::new("XNYS"),
             usd.clone(),
@@ -1344,7 +1345,7 @@ fn observe_into(state: &mut FabricState, observed: qip_core::Decimal) -> Result<
         )?],
         freshness: Duration::from_mins(5),
         now: now(),
-    }));
+    });
     assert!(
         !assembled.outcome.is_refused(),
         "premise: the wallet assembles: {assembled:?}"
@@ -1363,10 +1364,10 @@ fn state_observing(observed: qip_core::Decimal) -> Result<(FabricState, Toleranc
 }
 
 fn reconcile_at(state: &mut FabricState, schedule: &ToleranceSchedule, at: Timestamp) {
-    let record = state.execute(FabricCommand::Wallet(WalletCommand::Reconcile {
+    let record = state.apply_wallet(WalletCommand::Reconcile {
         tolerances: schedule.clone(),
         at,
-    }));
+    });
     assert!(
         !record.outcome.is_refused(),
         "premise: the reconciliation applies: {record:?}"
@@ -1753,8 +1754,8 @@ fn a_rolled_log_and_its_unrolled_twin_resume_into_journals_that_mint_the_same_ne
     );
     let mut from_rolled = FabricJournal::resume(rolled.log, 7, correlation())?;
     let mut from_twin = FabricJournal::resume(rolled.unrolled_log, 7, correlation())?;
-    from_rolled.decide(next.clone())?;
-    from_twin.decide(next)?;
+    decide_via(&mut from_rolled, next.clone())?;
+    decide_via(&mut from_twin, next)?;
 
     let minted = |journal: &FabricJournal| -> Option<String> {
         journal
@@ -1968,7 +1969,7 @@ fn a_journal_resumed_on_the_same_seed_never_re_mints_an_id_the_log_already_holds
     let written = || -> Result<EventLog> {
         let mut journal = FabricJournal::new(7, correlation());
         for command in mixed_sequence()? {
-            journal.decide(command)?;
+            decide_via(&mut journal, command)?;
         }
         Ok(journal.into_log())
     };
@@ -1990,14 +1991,17 @@ fn a_journal_resumed_on_the_same_seed_never_re_mints_an_id_the_log_already_holds
 
     for at in instants {
         let mut resumed = FabricJournal::resume(written()?, 7, correlation())?;
-        let decided = resumed.decide(step(
-            &corridor_id()?,
-            CorridorStep::Revoke {
-                by: alice()?,
-                reason: "closing the corridor".to_string(),
-                at,
-            },
-        ));
+        let decided = decide_via(
+            &mut resumed,
+            step(
+                &corridor_id()?,
+                CorridorStep::Revoke {
+                    by: alice()?,
+                    reason: "closing the corridor".to_string(),
+                    at,
+                },
+            ),
+        );
         assert!(
             decided.is_ok(),
             "a journal resumed on the same seed could not write a record stamped {at:?}: {}",
@@ -2055,14 +2059,14 @@ fn a_gate_command_decodes_from_exactly_its_ten_inputs_and_from_nothing_less() ->
         "premise: the record carries the ten inputs and the subject tag"
     );
     assert!(
-        serde_json::from_value::<FabricCommand>(json.clone()).is_ok(),
+        FabricCommand::from_declaration(json.clone()).is_ok(),
         "premise: the complete record decodes"
     );
     for field in expected.iter().filter(|field| **field != "subject") {
         let mut partial = json.clone();
         partial.as_object_mut().expect("an object").remove(*field);
         assert!(
-            serde_json::from_value::<FabricCommand>(partial).is_err(),
+            FabricCommand::from_declaration(partial).is_err(),
             "a gate command without `{field}` decoded: the gate would assess a default nobody wrote"
         );
     }
@@ -2090,7 +2094,7 @@ fn the_only_edit_a_gate_command_allows_raises_the_anomaly_flag_and_never_clears_
     let raised: qip_capital_fabric::journal::GateCommand = {
         let mut json = serde_json::to_value(FabricCommand::Gate(lagging.clone()))?;
         json["velocity"]["anomaly"] = serde_json::to_value(AnomalyFlag::Raised)?;
-        match serde_json::from_value(json)? {
+        match FabricCommand::from_declaration(json)? {
             FabricCommand::Gate(gate) => gate,
             other => panic!("not a gate command: {other:?}"),
         }
@@ -2101,6 +2105,185 @@ fn the_only_edit_a_gate_command_allows_raises_the_anomaly_flag_and_never_clears_
         raised.velocity().anomaly,
         AnomalyFlag::Raised,
         "a flag the caller already raised is not downgraded to lagging"
+    );
+    Ok(())
+}
+
+/// Journal any command, as the platform does: a gate command goes through
+/// `decide_gate` with a reading that agrees with what the command states, so
+/// these suites exercise the control and not the ruling comparison, which has
+/// its own tests in `qip-api`'s fabric suite and the kernel's ledger suite.
+fn decide_via(journal: &mut FabricJournal, command: FabricCommand) -> Result<FabricRecord> {
+    match command {
+        FabricCommand::Gate(gate) => {
+            let reading = qip_capital_fabric::journal::GateReading {
+                ledger_lagging: false,
+                derived_funding: Some(gate.funding().clone()),
+            };
+            journal.decide_gate(FabricCommand::Gate(gate), &reading)
+        }
+        other => journal.decide(other),
+    }
+}
+
+/// A journal holding every command of the mixed sequence before its first
+/// gate command, so the corridor the gate names is known to the journal, and
+/// the gate command that follows.
+fn journal_before_its_first_gate()
+-> Result<(FabricJournal, qip_capital_fabric::journal::GateCommand)> {
+    let commands = mixed_sequence()?;
+    let at = commands
+        .iter()
+        .position(|command| matches!(command, FabricCommand::Gate(_)))
+        .ok_or_else(|| {
+            qip_core::error::Error::invalid("premise: the mixed sequence holds a gate command")
+        })?;
+    let FabricCommand::Gate(gate) = commands[at].clone() else {
+        panic!("position found a gate command");
+    };
+    let journal = journal_of(3, commands[..at].to_vec())?;
+    assert!(
+        journal.state().corridor(gate.corridor()).is_some(),
+        "premise: the corridor the gate names is one the journal knows"
+    );
+    Ok((journal, gate))
+}
+
+/// R12-RISK-1043. `GateCommand` and `Approved` decode through the fabric's
+/// doors and nowhere else. A public `Deserialize` is a public constructor:
+/// without this refusal any caller could decode a gate command it wrote, or an
+/// approval for a transfer nobody assessed.
+#[test]
+fn a_gate_command_or_an_approval_decoded_outside_the_fabrics_doors_is_refused() -> Result<()> {
+    let admitted = mixed_sequence()?
+        .into_iter()
+        .find(|command| matches!(command, FabricCommand::Gate(_)))
+        .ok_or_else(|| {
+            qip_core::error::Error::invalid("premise: the sequence holds a gate command")
+        })?;
+    let json = serde_json::to_value(&admitted)?;
+    assert!(
+        FabricCommand::from_declaration(json.clone()).is_ok(),
+        "premise: the declaration's door decodes the same document"
+    );
+    let refused = serde_json::from_value::<FabricCommand>(json)
+        .expect_err("a gate command decoded outside a door");
+    assert!(
+        refused.to_string().contains("the fabric's own doors"),
+        "refused for the wrong reason: {refused}"
+    );
+
+    let journal = journal_of(5, mixed_sequence()?)?;
+    let records = decoded(journal.records())?;
+    let approved = records
+        .iter()
+        .find_map(|record| match &record.outcome {
+            FabricOutcome::Gate(Outcome::Applied(GateVerdict::Admitted(approved))) => {
+                Some(approved.clone())
+            }
+            _ => None,
+        })
+        .ok_or_else(|| {
+            qip_core::error::Error::invalid("premise: the sequence admits a transfer")
+        })?;
+    let refused = serde_json::from_value::<qip_capital_fabric::gate::Approved>(
+        serde_json::to_value(&*approved)?,
+    )
+    .expect_err("an approval decoded outside a door");
+    assert!(
+        refused.to_string().contains("the fabric's own doors"),
+        "refused for the wrong reason: {refused}"
+    );
+    Ok(())
+}
+
+/// R12-RISK-1043. The journal's `decide` does not take a gate command: one
+/// journaled there would be assessed against whatever ruling it states, which
+/// is the check `Platform::decide_fabric` exists to make.
+#[test]
+fn the_plain_decide_refuses_a_gate_command_and_writes_nothing() -> Result<()> {
+    let (mut journal, gate) = journal_before_its_first_gate()?;
+    let before = journal.records().len();
+    let refused = journal
+        .decide(FabricCommand::Gate(gate))
+        .expect_err("a gate command went through the plain decide");
+    assert!(
+        refused.message().contains("decide_gate"),
+        "refused for the wrong reason: {}",
+        refused.message()
+    );
+    assert_eq!(journal.records().len(), before, "a refusal wrote a record");
+    Ok(())
+}
+
+/// R12-RISK-1043. `decide_gate` holds what `decide_fabric` used to hold in
+/// front of a public `decide`: a known corridor with no derived ruling, or a
+/// ruling that differs from the one the command states, is refused; the
+/// ledger-lag flag is the reading's, not the command's.
+#[test]
+fn decide_gate_refuses_a_ruling_nobody_derived_and_takes_the_ledger_lag_from_the_reading()
+-> Result<()> {
+    use qip_capital_fabric::gate::AnomalyFlag;
+    use qip_capital_fabric::journal::GateReading;
+    let (mut journal, gate) = journal_before_its_first_gate()?;
+    let before = journal.records().len();
+
+    let missing = journal
+        .decide_gate(
+            FabricCommand::Gate(gate.clone()),
+            &GateReading {
+                ledger_lagging: false,
+                derived_funding: None,
+            },
+        )
+        .expect_err("a known corridor was assessed with no derived ruling");
+    assert!(
+        missing.message().contains("no derived"),
+        "{}",
+        missing.message()
+    );
+
+    let other = CorridorFunding::new(
+        FundingStanding::Permitted,
+        dec!("1"),
+        "a ruling the layer derived differently",
+    )?;
+    assert_ne!(&other, gate.funding(), "premise: the rulings differ");
+    let differs = journal
+        .decide_gate(
+            FabricCommand::Gate(gate.clone()),
+            &GateReading {
+                ledger_lagging: false,
+                derived_funding: Some(other),
+            },
+        )
+        .expect_err("a stated ruling the layer did not derive was journaled");
+    assert!(
+        differs.message().contains("rather than stating one"),
+        "{}",
+        differs.message()
+    );
+    assert_eq!(journal.records().len(), before, "a refusal wrote a record");
+
+    assert_eq!(
+        gate.velocity().anomaly,
+        AnomalyFlag::Clear,
+        "premise: the command states a clear flag"
+    );
+    let record = journal.decide_gate(
+        FabricCommand::Gate(gate.clone()),
+        &GateReading {
+            ledger_lagging: true,
+            derived_funding: Some(gate.funding().clone()),
+        },
+    )?;
+    let FabricCommand::Gate(journaled) = record.command else {
+        panic!("a gate record carries a gate command");
+    };
+    assert_eq!(
+        journaled.velocity().anomaly,
+        AnomalyFlag::LedgerLagging,
+        "the reading's ledger lag did not reach the journaled command"
     );
     Ok(())
 }

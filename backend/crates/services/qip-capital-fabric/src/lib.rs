@@ -172,6 +172,7 @@
 pub mod assessment;
 pub mod corridor;
 pub mod custody;
+pub(crate) mod decode_door;
 pub mod destination;
 pub mod evaluate;
 pub mod forecast;
@@ -199,3 +200,17 @@ pub use settlement::{
     UndecidableReason,
 };
 pub use transfer::{FundingCurve, FxRates, ShortfallAsymmetry, TransferCost, TransferCostModel};
+
+// The three suites below call `TransferGate::assess`, which is crate-private so
+// the only way to the seven checks outside this crate is the journal
+// (R12-RISK-1043). They moved here from `tests/` unchanged; `extern crate self`
+// lets their `qip_capital_fabric::` paths resolve to this crate.
+#[cfg(test)]
+extern crate self as qip_capital_fabric;
+#[cfg(test)]
+mod gate_tests {
+    mod attestation_binding;
+    mod corridor_and_gate;
+    mod custody_mirror;
+    mod rebalance;
+}

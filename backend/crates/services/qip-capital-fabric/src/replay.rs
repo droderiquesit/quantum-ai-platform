@@ -256,7 +256,7 @@ pub fn replay_from(records: &[LogRecord], anchor: &RetainedAnchor) -> Result<Rep
                 FabricRecord::SCHEMA_VERSION,
             )));
         }
-        let envelope = record.event.decode::<FabricRecord>().map_err(|err| {
+        let envelope = decode_record(record).map_err(|err| {
             Error::invalid(format!(
                 "record at position {position} (sequence {}) is a fabric record that cannot be \
                  decoded: {}",
@@ -284,4 +284,15 @@ pub fn replay_from(records: &[LogRecord], anchor: &RetainedAnchor) -> Result<Rep
         passed_over,
         re_anchored: missing,
     })
+}
+
+/// Decode one fabric record out of a log record. The log's door: a record that
+/// carries a gate command or an approval decodes only here and in the replay,
+/// because [`crate::gate_command::GateCommand`] and [`crate::gate::Approved`]
+/// refuse to decode anywhere else (see `decode_door`).
+pub fn decode_record(
+    record: &qip_events::log::LogRecord,
+) -> qip_core::error::Result<qip_events::Envelope<FabricRecord>> {
+    let _door = crate::decode_door::Door::open();
+    record.event.decode::<FabricRecord>()
 }

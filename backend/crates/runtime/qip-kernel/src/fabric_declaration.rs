@@ -205,7 +205,7 @@ impl Declaration {
             // is restated by position: serde's message quotes the field it
             // stopped on and can carry the value with it.
             let command: FabricCommand =
-                serde_json::from_value(value.clone()).map_err(|error| {
+                FabricCommand::from_declaration(value.clone()).map_err(|error| {
                     Error::invalid(format!(
                         "commands[{index}] is not a fabric command: {}. A command names its \
                          subject (destination, corridor, wallet or gate) and the action within \
