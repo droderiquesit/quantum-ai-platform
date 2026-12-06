@@ -1,0 +1,88 @@
+{
+ "lane": "B03",
+ "read_at": "4720d2b (callers lens read d80fb6e)",
+ "rows": [
+  {
+   "id": "R12-COMMERCE-5095",
+   "callers": {
+    "verdict": "UPHELD",
+    "evidence": "main.rs:390 breadth::install -> Platform::install_breadth -> CommerceResearch -> LogisticsPlanDraft::into_plan; committed dev plan mount prefix 8395d55079b248df recomputed and matches; only dev apply open."
+   },
+   "tests": {
+    "verdict": "UPHELD",
+    "mutations": [
+     {
+      "change": "risk bound > ONE to >= ONE",
+      "fired": true
+     },
+     {
+      "change": "carrier arm names warehouse",
+      "fired": true
+     },
+     {
+      "change": "blank check allows whitespace",
+      "fired": true
+     },
+     {
+      "change": "installer hardcodes carrier",
+      "fired": true
+     },
+     {
+      "change": "installer hardcodes delivery risk zero",
+      "fired": true
+     }
+    ],
+    "evidence": "commerce 26 passed, breadth 29 passed; install test covers 4 of 7 parts, customs and consolidation only by the library test."
+   },
+   "missing": []
+  },
+  {
+   "id": "R12-QUANT-4042",
+   "callers": {
+    "verdict": "UPHELD",
+    "evidence": "run_cycle -> stage_reason -> synthesise -> reason_weighing -> evidence_from_finding -> RedTeam::review -> apply_review/validate; decision 23 met."
+   },
+   "tests": {
+    "verdict": "REFUTED",
+    "mutations": [
+     {
+      "change": "leans_on_exploration arm dropped",
+      "fired": false
+     },
+     {
+      "change": "apply_review demotion guard replaced (arm does not exist in the code)",
+      "fired": false
+     },
+     {
+      "change": "whole ResearchOnlySupport raise disabled",
+      "fired": true
+     },
+     {
+      "change": "evidence_from_finding quantum branch returns Computation",
+      "fired": true
+     }
+    ],
+    "evidence": "Mixed-support arm untested. Builder fix pass 4720d2b added a test through reason_weighing; mutation of that arm now fires. Not re-read by a reader."
+   },
+   "missing": [
+    "a re-read of the fix pass"
+   ]
+  },
+  {
+   "id": "R12-REASON-3003",
+   "callers": {
+    "verdict": "REFUTED",
+    "evidence": "Deflation reaches the log only where two admitted sources back the data class, which no committed configuration has; logs are memory-only. Not DEPLOY-READY."
+   },
+   "tests": {
+    "verdict": "NOT RUN",
+    "mutations": [],
+    "evidence": "Claim regraded to STILL-PARTIAL by the builder, so no tests-lens run."
+   },
+   "missing": [
+    "two admitted sources in committed configuration",
+    "durable QIP_STORAGE_TARGET"
+   ]
+  }
+ ]
+}

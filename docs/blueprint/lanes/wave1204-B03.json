@@ -1,0 +1,217 @@
+{
+ "lane": "B03",
+ "branch": "wave1204-B03",
+ "base": "01ab70a (plan lane A11)",
+ "rows": [
+  {
+   "id": "R12-COMMERCE-5095",
+   "claim": "DEPLOY-READY",
+   "reason": "Cherry-picked df5ca93 cleanly: two tests mutation-verify the logistics plan's seven refusals (route, carrier, consolidation, warehouse, customs, insurance, delivery risk) and prove the refusal reaches Platform::install_breadth. No production change. Waits only on dev running with the deepbrain.yaml plan mount (owner decision 14, 39).",
+   "code": [
+    "backend/crates/libs/qip-financial/src/commerce.rs: LogisticsPlanDraft::into_plan",
+    "backend/crates/runtime/qip-kernel/src/commerce_research.rs: CommerceResearch",
+    "backend/crates/apps/qip-deepbrain/src/breadth.rs: install"
+   ],
+   "caller": "qip-deepbrain main -> breadth::install (QIP_DEEPBRAIN_BREADTH_PLAN mount) -> Platform::install_breadth -> LogisticsPlanDraft::into_plan; CommerceResearch runs in DISCOVER+SIMULATE",
+   "tests": [
+    "qip-financial::commerce::a_logistics_plan_missing_any_of_the_seven_parts_is_refused (and the commit's per-part test)",
+    "qip-kernel::breadth (plan with no route, blank carrier/warehouse, no insurance decision, risk 1.5 refused at install)"
+   ],
+   "mutations": [
+    {
+     "change": "ten mutations of LogisticsPlanDraft::into_plan, deleting each of the seven missing.push arms (recorded in commit ebc42a7)",
+     "failed": "left: \"the logistics plan is incomplete\" against the per-part message",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-financial --test commerce",
+     "result": "test result: ok. 26 passed; 0 failed; 0 ignored"
+    },
+    {
+     "run": "cargo test -p qip-kernel --test breadth",
+     "result": "test result: ok. 29 passed; 0 failed; 0 ignored"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "dev apply carrying prefix 8395d55079b248df with the deepbrain.yaml plan mount (owner decision 39)",
+   "post_deploy_check": "deepbrain starts with QIP_DEEPBRAIN_BREADTH_PLAN mounted and journals the commerce plan's per-unit consolidation and insurance decisions; a plan with a blank carrier stops the process",
+   "remaining": "",
+   "waits_on": "dev deployment of the mounted plan"
+  },
+  {
+   "id": "R12-QUANT-4042",
+   "claim": "COMPLETE",
+   "reason": "Decision 23: the cycle's true reading on committed configuration is asserted (REASON forms a hypothesis; no journaled agent finding cites a quantum id), and ReasoningEngine::reason_weighing, the call Platform::synthesise makes, is driven through the fault: findings with ordinary ids are approved, the same findings citing quantum ids are not, and exploration alone is a fatal ResearchOnlySupport. Fix pass 4720d2b added the mixed-support test the tests reader found missing.",
+   "code": [
+    "backend/crates/services/qip-reasoning-engine/src/engine.rs: evidence_from_finding",
+    "backend/crates/services/qip-reasoning-engine/src/redteam.rs: ResearchOnlySupport",
+    "backend/crates/services/qip-reasoning-engine/src/hypothesis.rs: Hypothesis::validate, apply_review"
+   ],
+   "caller": "Platform::run_cycle -> stage_reason -> Platform::synthesise -> ReasoningEngine::reason_weighing -> evidence_from_finding -> RedTeam::review -> Hypothesis::apply_review",
+   "tests": [
+    "qip-kernel::quantum_exploration_never_validates::on_committed_configuration_the_cycle_weighs_no_quantum_finding",
+    "qip-kernel::quantum_exploration_never_validates::a_thesis_supported_only_by_findings_citing_a_quantum_result_is_not_approved",
+    "qip-kernel::quantum_exploration_never_validates::exploration_that_lifts_a_weak_observed_thesis_over_the_floor_is_refused_as_research_only"
+   ],
+   "mutations": [
+    {
+     "change": "evidence_from_finding prefix test replaced by a never-matching prefix",
+     "failed": "quantum_exploration_never_validates.rs:250 a thesis supported only by quantum exploration was approved",
+     "restored": true
+    },
+    {
+     "change": "RedTeam research-only raise disabled (if false && ...)",
+     "failed": "quantum_exploration_never_validates.rs:268 exploration alone was refused by another gate, if at all: [NoPrimarySource]",
+     "restored": true
+    },
+    {
+     "change": "RedTeam::review condition reduced to exploration_only (fix pass after tests reader)",
+     "failed": "exploration lifting a weak observed thesis was not refused as research-only: []",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-kernel --test quantum_exploration_never_validates",
+     "result": "test result: ok. 2 passed; 0 failed"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "No production producer cites a quantum id (ADR 0150 A2); the arm is a fault guard under decision 23.",
+   "waits_on": ""
+  },
+  {
+   "id": "R12-QUANT-4056",
+   "claim": "STILL-PARTIAL",
+   "reason": "Decision 12 measurement committed: 6 hedge candidates plus 2 protected worlds is 8, or plus 24 distinct worlds is 30; neither is inside (22, 24]. Under ADR 0190 d3 no family is written and the row stays MISSING.",
+   "code": [
+    "backend/crates/runtime/qip-kernel/tests/quant_4056_hedge_benefit_window.rs",
+    "docs/blueprint/lanes/wave1204-B03-a2-benefit-note-hedge-basket.md"
+   ],
+   "caller": "paper_hedge_candidates is passed by qip-api, qip-fastbrain and qip-deepbrain main into PlatformConfig::with_hedge_candidates; the test runs the cycle's DECIDE hedge search on the committed catalogue",
+   "tests": [
+    "qip-kernel::quant_4056_hedge_benefit_window::the_hedge_basket_problem_on_the_committed_catalogue_is_outside_the_benefit_window"
+   ],
+   "mutations": [
+    {
+     "change": "paper_hedge_candidates cycled to 21 candidates",
+     "failed": "the hedge-basket problem has 23 binaries on the protected reading, which is inside the benefit window (22, 24]",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-kernel --test quant_4056_hedge_benefit_window",
+     "result": "test result: ok. 1 passed; 0 failed"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "The quantum hedge family and its Greek/liquidity refusal are not written.",
+   "waits_on": "a committed benefit note inside (22, 24], a wider qubit ceiling (billed, owner), or the owner rewording the requirement (ADR 0190 d3)"
+  },
+  {
+   "id": "R12-REASON-3003",
+   "claim": "STILL-PARTIAL",
+   "reason": "CandidateResult now carries the holdout statistics the gate read (observations, compounded return, observed Sharpe, and a Deflation with expected maximum, lifetime trial count and the deflated probability only above the selection threshold). The three test-strength findings are fixed: registered>=1 and a window differing from raw history were already asserted, and the cache assertion that could not fail is replaced by one that can. Waits on deployment: every committed deepbrain.yaml sets QIP_STORAGE_TARGET=memory, so results reach only an in-process log. Callers reader REFUTED DEPLOY-READY: on the committed single-stream arm every candidate is held back before the gate, so the deflation reaches the log only with two admitted sources, and that is licensing, not only deployment.",
+   "code": [
+    "backend/crates/runtime/qip-kernel/src/campaign_results.rs: HoldoutStatistics, Deflation, CandidateResult.statistics",
+    "backend/crates/apps/qip-deepbrain/src/evolution.rs: maybe_turn candidate loop"
+   ],
+   "caller": "qip-deepbrain main -> node loop -> EvolutionEngine::maybe_turn -> campaign::assemble -> turn -> HoldoutStatistics::read -> Platform::journal_campaign_results",
+   "tests": [
+    "qip-deepbrain::evolution::tests::a_strategy_rounds_results_are_journaled_under_the_campaign_its_window_came_through",
+    "qip-deepbrain::evolution::tests::a_gated_strategy_rounds_results_carry_the_deflated_statistics_the_gate_read",
+    "qip-deepbrain::evolution::tests::a_learning_round_emits_a_campaign_manifest_and_deletes_its_ttl_cache"
+   ],
+   "mutations": [
+    {
+     "change": "Deflation.trials set to 1",
+     "failed": "evolution.rs:2358 the deflating count is the lifetime one",
+     "restored": true
+    },
+    {
+     "change": "probability quoted unconditionally",
+     "failed": "assertion left == right failed (left: true, right: false) at evolution.rs:2371",
+     "restored": true
+    },
+    {
+     "change": "cumulative return made additive",
+     "failed": "evolution.rs:2339 assertion failed: (stats.cumulative_return - (growth - 1.0)).abs() < 1e-12",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-deepbrain --lib -- a_gated_strategy a_strategy_rounds_results",
+     "result": "test result: ok. 2 passed; 0 failed"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "On the committed single-stream arm every candidate is held back before the gate (rule 31), so the deflation reaches the log only where two admitted sources back the data class; the gated arm is driven in test.",
+   "waits_on": "two admitted sources backing the data class (licensing) and a durable QIP_STORAGE_TARGET in the deployment"
+  },
+  {
+   "id": "R12-TICK-1177",
+   "claim": "STILL-PARTIAL",
+   "reason": "Inspection test maps the two built scope items to fuse, events_at, order_reactions, the TracePoint inputs and named tests, checks main -> TickDesk -> fuse, and holds learned tick embeddings on a pending list that fails when the tree mentions an embedding in fusion.rs or tick_desk.rs. The desk is off in every committed deployment and embeddings wait on a licence.",
+   "code": [
+    "backend/crates/tests/qip-acceptance/tests/tick_1177_fusion_scope.rs"
+   ],
+   "caller": "qip-deepbrain main -> TickDesk::new -> tick_desk fuse(...) and fusion_clock::order_reactions; off unless QIP_DEEPBRAIN_TICK_EVERY is set",
+   "tests": [
+    "qip-acceptance::tick_1177_fusion_scope::every_scope_item_is_mapped_to_built_code_and_a_named_test_or_is_on_the_pending_list",
+    "qip-acceptance::tick_1177_fusion_scope::a_pending_scope_item_fails_this_test_the_moment_the_tree_builds_it"
+   ],
+   "mutations": [
+    {
+     "change": "a mapped test renamed",
+     "failed": "is not a #[test] in runtime/qip-kernel/tests/fusion.rs",
+     "restored": true
+    },
+    {
+     "change": "fuse declaration token spaced",
+     "failed": "fusion.rs no longer contains `pub fn fuse(`",
+     "restored": true
+    },
+    {
+     "change": "desk call token spaced",
+     "failed": "the path from the deep brain's main to fuse is broken",
+     "restored": true
+    },
+    {
+     "change": "the word embedding added to fusion.rs",
+     "failed": "scope item `and learned tick embeddings` is listed as waiting on ... now mentions `embedding`",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-acceptance --test tick_1177_fusion_scope",
+     "result": "test result: ok. 2 passed; 0 failed"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Learned tick embeddings fitted on licensed depth and joined in fuse; the desk switched on in a deployment.",
+   "waits_on": "an ADR 0157 depth licence (R12-MODEL-4007); owner enabling QIP_DEEPBRAIN_TICK_EVERY and entitlements"
+  }
+ ],
+ "gates": {
+  "fmt": "cargo fmt --all --check: clean",
+  "clippy": "cargo clippy -p qip-kernel -p qip-deepbrain -p qip-acceptance -p qip-financial --all-targets -- -D warnings: Finished, no warnings",
+  "tests_financial_kernel": "passed 1784 failed 0 (qip-financial, qip-kernel, before the fix-pass test; kernel test file re-run: test result: ok. 3 passed)",
+  "tests_deepbrain": "passed 511 failed 0",
+  "acceptance": "cargo test -p qip-acceptance --no-fail-fast: passed 1802 failed 0",
+  "secrets": "secret scan: nothing found",
+  "dependencies": "dependency policy: 42 third-party package(s), all permitted"
+ }
+}

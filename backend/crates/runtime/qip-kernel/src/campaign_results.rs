@@ -52,6 +52,99 @@ pub enum CandidateVerdict {
     HeldBack,
 }
 
+/// The statistics the holdout gate read to reach a verdict (§22.4's "emit
+/// results, statistics", R12-REASON-3003).
+///
+/// A verdict with no figure behind it is a claim a reader must take on trust:
+/// "refused" does not say whether the holdout was thin, flat or merely one of
+/// many trials. Every figure here is the one `HoldoutGate::deflated` computes
+/// for the verdict, read from the registered evidence, so the record cannot
+/// disagree with the gate about what it saw.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct HoldoutStatistics {
+    /// How many held-out periods the returns cover.
+    pub observations: usize,
+    /// Compounded return over the held-out periods. `f64`: it is a statistic
+    /// of a return series, not money.
+    pub cumulative_return: f64,
+    /// The annualised Sharpe ratio as observed.
+    pub observed_sharpe: f64,
+    /// The correction for selection. Absent when the gate was never asked,
+    /// because no trial was charged and a count of zero is not a count.
+    pub deflation: Option<Deflation>,
+}
+
+/// The selection correction the holdout gate applies to the observed Sharpe.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Deflation {
+    /// The Sharpe the best of `trials` random strategies would show by chance.
+    pub expected_maximum: f64,
+    /// The family's lifetime trial count the Sharpe was deflated by, not this
+    /// round's count.
+    pub trials: usize,
+    /// The deflated probability, present only when the observed Sharpe clears
+    /// the selection threshold. Below it the probability rises with
+    /// uncertainty and is not a confidence, so it is withheld rather than
+    /// quoted (`DeflatedSharpe::clears_selection_threshold`).
+    pub probability: Option<f64>,
+}
+
+impl HoldoutStatistics {
+    /// Read the statistics behind `strategy`'s verdict. `gate_asked` says
+    /// whether `promote` charged this strategy's trials: only then is the
+    /// family's lifetime count known and the deflation present.
+    ///
+    /// The gate deflates against the lifetime count, which `promote` charges
+    /// on a copy of the evidence and does not keep on the registered
+    /// candidate, so the count is read back from the ledger's trial book,
+    /// where the charge was recorded, and the deflation is the same function
+    /// the gate calls over the same series. A candidate held back before the
+    /// gate keeps its observed figures and no deflation. `None` when the
+    /// strategy is unregistered or the figures cannot be computed.
+    pub fn read(
+        factory: &crate::central::factory::StrategyFactory,
+        strategy: &qip_contracts::signal::StrategyId,
+        gate_asked: bool,
+    ) -> Option<Self> {
+        let candidate = factory.candidate(strategy)?;
+        let holdout = candidate.evidence().holdout.as_ref()?;
+        let lifetime = if gate_asked {
+            let count = factory
+                .ledger()
+                .trial_book()?
+                .lifetime_trials(candidate.family())?;
+            Some(usize::try_from(count).ok()?)
+        } else {
+            None
+        };
+        // The observed Sharpe does not depend on the trial count, so a
+        // candidate the gate never saw is read with one trial and reports
+        // none of the deflation.
+        let deflated = qip_simulation_engine::validation::deflated_sharpe(
+            &holdout.holdout_returns,
+            lifetime.unwrap_or(1),
+            holdout.periods_per_year,
+        )
+        .ok()?;
+        Some(Self {
+            observations: holdout.holdout_returns.len(),
+            cumulative_return: holdout
+                .holdout_returns
+                .iter()
+                .fold(1.0, |growth, r| growth * (1.0 + r))
+                - 1.0,
+            observed_sharpe: deflated.observed,
+            deflation: lifetime.map(|trials| Deflation {
+                expected_maximum: deflated.expected_maximum,
+                trials,
+                probability: deflated
+                    .clears_selection_threshold()
+                    .then_some(deflated.probability),
+            }),
+        })
+    }
+}
+
 /// One candidate the round registered.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CandidateResult {
@@ -60,6 +153,9 @@ pub struct CandidateResult {
     /// evidence itself records them.
     pub window: DatasetManifest,
     pub verdict: CandidateVerdict,
+    /// What the gate read; absent on a record written before this field.
+    #[serde(default)]
+    pub statistics: Option<HoldoutStatistics>,
 }
 
 /// One strategy round's results, under the campaign its window came through.

@@ -561,6 +561,104 @@ fn a_logistics_plan_missing_any_of_the_seven_parts_is_refused() {
     assert!(bad.into_plan().is_err(), "a risk above one was clamped");
 }
 
+/// R12-COMMERCE-5095: each of the seven parts is refused **by its own name
+/// and no other's**, a blank carrier or warehouse is as missing as an absent
+/// one, and a delivery risk outside `[0, 1]` is refused on either side.
+///
+/// The test above matches a substring, so it would pass a refusal that named
+/// every part whichever one was missing, and it never tried a blank name or a
+/// negative risk: a plan file with `"carrier": " "` or `"delivery_risk":
+/// "-0.1"` was covered by no test. The whole message is compared here, and
+/// the plan's premise is asserted first: the full draft is a plan, and the
+/// risk's two bounds are admitted, so nothing below is a refusal of
+/// everything.
+///
+/// Mutations, each failing this test: delete any one `missing.push` arm in
+/// `LogisticsPlanDraft::into_plan`; make `blank` read `is_none()`; drop
+/// either side of the delivery-risk range check.
+#[test]
+fn each_missing_part_of_a_logistics_plan_is_refused_by_its_own_name_and_a_blank_or_out_of_range_part_is_not_a_plan()
+ {
+    let full = draft()
+        .into_plan()
+        .expect("premise: the full draft is a plan");
+    assert_eq!(full.route.len(), terms().route.len());
+    assert_eq!(full.warehouse, "Rotterdam-DC1");
+    for bound in [Decimal::ZERO, Decimal::ONE] {
+        let mut d = draft();
+        d.delivery_risk = Some(bound);
+        assert_eq!(
+            d.into_plan()
+                .expect("premise: a risk on the bound is a probability")
+                .delivery_risk,
+            bound
+        );
+    }
+
+    let refusal = |label: &str| {
+        format!(
+            "the logistics plan is missing: {label}; state each rather than executing a partial \
+             plan"
+        )
+    };
+    let without = |strip: &dyn Fn(&mut LogisticsPlanDraft)| {
+        let mut d = draft();
+        strip(&mut d);
+        d.into_plan()
+            .expect_err("a partial plan was accepted")
+            .message()
+            .to_string()
+    };
+    assert_eq!(without(&|d| d.route = Vec::new()), refusal("route"));
+    assert_eq!(without(&|d| d.carrier = None), refusal("carrier"));
+    assert_eq!(
+        without(&|d| d.consolidation = None),
+        refusal("consolidation decision")
+    );
+    assert_eq!(without(&|d| d.warehouse = None), refusal("warehouse"));
+    assert_eq!(without(&|d| d.customs = None), refusal("customs step"));
+    assert_eq!(
+        without(&|d| d.insurance = None),
+        refusal("insurance decision")
+    );
+    assert_eq!(
+        without(&|d| d.delivery_risk = None),
+        refusal("delivery-risk estimate")
+    );
+    // A name of spaces names nobody: it would be journalled as the carrier
+    // that moved the goods, or the warehouse that holds them.
+    assert_eq!(
+        without(&|d| d.carrier = Some("  ".into())),
+        refusal("carrier")
+    );
+    assert_eq!(
+        without(&|d| d.warehouse = Some(String::new())),
+        refusal("warehouse")
+    );
+    // An empty draft names all seven, in the order the requirement lists them.
+    assert_eq!(
+        LogisticsPlanDraft::default()
+            .into_plan()
+            .expect_err("an empty draft became a plan")
+            .message(),
+        refusal(
+            "route, carrier, consolidation decision, warehouse, customs step, insurance \
+             decision, delivery-risk estimate"
+        )
+    );
+    for outside in [dec!("-0.01"), dec!("1.01")] {
+        let mut d = draft();
+        d.delivery_risk = Some(outside);
+        assert_eq!(
+            d.into_plan()
+                .expect_err("a risk outside [0, 1] became a plan")
+                .message(),
+            "a delivery risk is a probability in [0, 1]",
+            "risk {outside}"
+        );
+    }
+}
+
 /// R12-COMMERCE-5095: a consolidation with no shipment to consolidate with,
 /// and an insurance policy that covers nothing or costs its whole cover,
 /// are refused rather than journalled as decisions. Before this any count
