@@ -5,8 +5,8 @@
  "rows": [
   {
    "id": "R12-GCP-8119",
-   "claim": "COMPLETE",
-   "reason": "The SSE stream route now shares the gateway's per-upstream circuit breaker and times the wait for response headers; an open circuit refuses 503 without touching the network. The mTLS and no-mesh clauses were already met per the register.",
+   "claim": "STILL-PARTIAL",
+   "reason": "The SSE stream route now shares the gateway's per-upstream circuit breaker and times the wait for response headers; an open circuit refuses 503 without touching the network. The mTLS and no-mesh clauses were already met per the register. Readers REFUTED the COMPLETE claim (callers and tests lenses). Fix pass added tests for the header timeout (504 timeout), a stream that outlives the timeout, and the retry-after bound; mutations timer-noop, both clearTimeout removed and retry-after-in-ms now fail (Expected 504 Received 200; 3 passed/1 failed; Expected <= 4 Received 3987). Playwright breaker project: 19 passed. Remaining, not code in this lane: register row still says no breaker (orchestrator regrades); mTLS rests on ADR 0112 Amendment 1 substitute; non-portal HTTP clients (huggingface, bigquery, market-ingestion transport) have no breaker; portal manifest exists for dev only; QIP_API_BREAKER_* unset in portal.yaml so defaults apply.",
    "code": [
     "frontend/portal/src/app/api/stream/[channel]/route.ts: GET",
     "frontend/portal/src/lib/server/breaker.ts: CircuitBreakers.abandoned"
@@ -61,7 +61,7 @@
    "deploy_step": "",
    "post_deploy_check": "",
    "remaining": "",
-   "waits_on": ""
+   "waits_on": "orchestrator regrade, an owner ruling on whether outbound non-portal clients and the mTLS substitute are in scope of the clause"
   },
   {
    "id": "R12-SEC-9068",
@@ -306,8 +306,8 @@
   },
   {
    "id": "R12-REASON-3054",
-   "claim": "COMPLETE",
-   "reason": "Every clause was already met on the kernel cycle; the one open item the classification named, decision 13's 'physical stage declared absent', now reaches the journaled KnowledgeDerivation and is checked by verify, and the fw-j-01 ontology mutations were re-run with their failing lines.",
+   "claim": "STILL-PARTIAL",
+   "reason": "Every clause was already met on the kernel cycle; the one open item the classification named, decision 13's 'physical stage declared absent', now reaches the journaled KnowledgeDerivation and is checked by verify, and the fw-j-01 ontology mutations were re-run with their failing lines. Readers REFUTED the first COMPLETE claim. Fix pass: verify now also refuses a record holding no physical stage whose declaration was stripped (None), and the test forges an InstanceOf stage and a stripped declaration (mutations InstanceOf arm -> false, (None,_) -> false each fail at symbolic_federation.rs:887); qip-kernel 1465 passed, 0 failed. The refuting lenses were NOT re-run after the fix, so the claim is withdrawn. Open: the financial-lifecycle arm's input (contract_expiries) is empty on the committed universe (common_stock only), a decision 23 question; the row text on why entailments stay advisory is the orchestrator's register edit; journals written before the field no longer replay.",
    "code": [
     "backend/crates/runtime/qip-kernel/src/symbolic_stage.rs: KnowledgeDerivation::physical_stage_absent, knowledge_of, asserts_physical_stage, verify",
     "backend/crates/services/qip-reasoning-engine/src/ontology.rs: Ontology::infer (unchanged)"
@@ -401,12 +401,12 @@
     }
    ],
    "decisions_proposed": [
-    "physical_stage_absent is Option<String> with serde default so records journaled before it replay; verify therefore cannot detect the declaration being stripped from a new record, only a false or rewritten one. Taken to keep old journals replayable (restrictive: adds a refusal, relaxes none)."
+    "verify refuses a record with no physical stage and no declaration, so journals written between b5b6830 and this change do not replay under this build (restrictive; a stripped declaration is otherwise undetectable)."
    ],
    "deploy_step": "",
    "post_deploy_check": "",
    "remaining": "The register row (assessment/R12-M3.json, traceability-matrix.md) still describes the entailments as advisory and the graph as v1; the orchestrator regrades it. Not edited here.",
-   "waits_on": ""
+   "waits_on": "reader re-run on the fix; owner/orchestrator ruling that decision 13's fixture proof meets the financial-lifecycle clause"
   },
   {
    "id": "R12-TICK-2083",

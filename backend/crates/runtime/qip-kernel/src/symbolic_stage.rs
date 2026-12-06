@@ -443,8 +443,9 @@ pub struct KnowledgeDerivation {
     /// rather than inferring it from missing facts, and so [`verify`] can
     /// refuse a record that declares absence beside an asserted stage. `Some`
     /// holds [`PHYSICAL_STAGE_ABSENT`] when no physical stage is asserted;
-    /// `None` on a record written before this field existed, or one that
-    /// asserts a stage.
+    /// `None` only on a record that
+    /// asserts a stage. [`verify`] refuses a record holding no stage whose
+    /// declaration is `None`, so stripping it is detected.
     #[serde(default)]
     pub physical_stage_absent: Option<String>,
 }
@@ -1732,9 +1733,19 @@ pub fn verify(derivation: &SymbolicDerivation, causal: &CausalGraph) -> Result<(
              closure; the knowledge graph is not reproducible"
         )));
     }
+    // The declaration and the asserted facts must agree both ways: absence
+    // declared beside an asserted stage, a reason that is not this build's,
+    // and absence asserted by silence (the declaration stripped from a record
+    // that holds no stage) are each refused. A journal written before the
+    // field existed therefore does not replay under this build.
     if let Some(knowledge) = &derivation.knowledge
-        && let Some(declared) = &knowledge.physical_stage_absent
-        && (declared != PHYSICAL_STAGE_ABSENT || asserts_physical_stage(&knowledge.asserted))
+        && match (
+            &knowledge.physical_stage_absent,
+            asserts_physical_stage(&knowledge.asserted),
+        ) {
+            (Some(declared), asserted) => declared != PHYSICAL_STAGE_ABSENT || asserted,
+            (None, asserted) => !asserted,
+        }
     {
         return Err(Error::invalid(format!(
             "derivation for {id}: it declares no physical stage is asserted, but either the \

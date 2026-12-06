@@ -34,12 +34,20 @@ interface Platform {
   hits: number;
   /** Delay before answering, so a trial can be held in flight. */
   delayMs: number;
+  /** When above zero: send headers at once, then the body after this long. */
+  streamMs: number;
 }
 
 async function openPlatform(): Promise<Platform> {
-  const platform: Platform = { server: createServer(), hits: 0, delayMs: 0 };
+  const platform: Platform = { server: createServer(), hits: 0, delayMs: 0, streamMs: 0 };
   platform.server.on("request", (_request, response) => {
     platform.hits += 1;
+    if (platform.streamMs > 0) {
+      response.writeHead(200, { "content-type": "text/event-stream" });
+      response.write(": open\n\n");
+      setTimeout(() => response.end("data: late\n\n"), platform.streamMs);
+      return;
+    }
     setTimeout(() => {
       response.writeHead(200, { "content-type": "application/json" });
       response.end(JSON.stringify({ status: "ok" }));
@@ -149,6 +157,10 @@ test("the SSE stream route shares the breaker: it opens after consecutive failur
     expect(((await refused.json()) as { error: string }).error).toContain(
       `open after ${THRESHOLD} consecutive failures`,
     );
+    // Seconds of cool-down left, never milliseconds mistaken for seconds.
+    const retryAfter = Number(refused.headers()["retry-after"]);
+    expect(retryAfter).toBeGreaterThanOrEqual(1);
+    expect(retryAfter).toBeLessThanOrEqual(Math.ceil(COOLDOWN_MS / 1000));
     expect(platform.hits, "an open circuit must not touch the network").toBe(0);
 
     // The REST gateway shares the circuit: the stream's failures refuse it too.
@@ -201,6 +213,31 @@ test("a stream trial whose reader leaves before the platform answers does not st
     expect(next.status()).toBe(200);
     expect(next.headers()["x-qip-gateway"]).toBe("upstream");
   } finally {
+    await closePlatform(platform);
+  }
+});
+
+test("the SSE stream route times the wait for headers but does not cut a stream that has begun", async ({
+  request,
+}) => {
+  test.setTimeout(30_000);
+  const platform = await openPlatform();
+  try {
+    // Headers withheld past the one-second timeout: a timeout, counted.
+    platform.delayMs = 2_500;
+    const slow = await request.get("/api/stream/orders");
+    expect(slow.status()).toBe(504);
+    expect(slow.headers()["x-qip-gateway"]).toBe("timeout");
+
+    // Headers at once, body after longer than the timeout: the stream is
+    // not aborted, and the answer closes the circuit the timeout touched.
+    platform.delayMs = 0;
+    platform.streamMs = 1_600;
+    const live = await request.get("/api/stream/orders");
+    expect(live.status()).toBe(200);
+    expect(await live.text()).toContain("data: late");
+  } finally {
+    platform.streamMs = 0;
     await closePlatform(platform);
   }
 });

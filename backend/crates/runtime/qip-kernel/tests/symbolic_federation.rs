@@ -2228,6 +2228,36 @@ fn the_default_cycle_journals_that_no_physical_stage_is_held_and_replay_refuses_
         &asserting,
         "declared absence of the physical lifecycle",
     );
+    // A stage asserted as a class instance, not a relation, is refused too.
+    let mut instanced = derivation.clone();
+    if let Some(k) = instanced.knowledge.as_mut() {
+        k.asserted.push(Fact::instance(
+            &format!("instrument:{}", derivation.subject),
+            symbolic_stage::PHYSICAL_IN_TRANSIT,
+        ));
+        // The graph declares no physical/* class, so it refuses this closure;
+        // the journaled refusal is what re-closing reproduces, which leaves
+        // only the declaration to refuse.
+        k.inference = match symbolic_stage::platform_knowledge_graph()?.infer(&k.asserted) {
+            Ok(closed) => symbolic_stage::Step::Derived(closed),
+            Err(refusal) => symbolic_stage::Step::Refused(refusal.message().to_string()),
+        };
+    }
+    assert_refused_for(
+        &platform,
+        &instanced,
+        "declared absence of the physical lifecycle",
+    );
+    // So is one with the declaration stripped.
+    let mut stripped = derivation.clone();
+    if let Some(k) = stripped.knowledge.as_mut() {
+        k.physical_stage_absent = None;
+    }
+    assert_refused_for(
+        &platform,
+        &stripped,
+        "declared absence of the physical lifecycle",
+    );
     // So is one whose reason is not this build's.
     let mut rewritten = derivation;
     if let Some(k) = rewritten.knowledge.as_mut() {
