@@ -116,6 +116,82 @@ fn terraform_apply_and_destroy_consume_saved_plans_not_auto_approve() {
     }
 }
 
+/// R12-GCP-9120: a core change is applied only inside its change window, and
+/// what is judged is what lands.
+///
+/// The step is worthless if it can drift out of line: moved before the plan it
+/// judges a stale or absent file, moved after `up` it judges a change already
+/// made, and pointed at a plan other than `tfplan` it judges something that is
+/// never applied. Each is a one-line edit a reviewer reads as a tidy-up, and
+/// `qip-cli`'s own tests cannot see any of them.
+#[test]
+fn the_change_window_step_judges_the_saved_plan_between_plan_and_apply() {
+    let workflow = infra_workflow();
+    let plan_marker = "- name: plan for up\n";
+    let window_marker = "- name: a core change lands only inside its change window\n";
+    let up_marker = "- name: up\n";
+
+    // Premise: each step exists exactly once, so a position means something
+    // and a second copy elsewhere cannot satisfy the order below.
+    for marker in [plan_marker, window_marker, up_marker] {
+        assert_eq!(
+            workflow.matches(marker).count(),
+            1,
+            "infra.yml must hold exactly one `{}` step",
+            marker.trim()
+        );
+    }
+    let plan_at = workflow.find(plan_marker).expect("plan step");
+    let window_at = workflow.find(window_marker).expect("change-window step");
+    let up_at = workflow.find(up_marker).expect("up step");
+    assert!(
+        plan_at < window_at && window_at < up_at,
+        "the change-window step must run after `plan for up` and before `up`"
+    );
+
+    // The step's own text: from its marker to the next step.
+    let step = workflow[window_at..]
+        .split("\n      - name: ")
+        .next()
+        .unwrap_or_default();
+    assert!(
+        step.contains("if: inputs.action == 'up'"),
+        "the window step must run on exactly the action that applies"
+    );
+    assert!(
+        !step.contains("continue-on-error") && !step.contains("|| true"),
+        "a refusal from the window step must stop the job, not be swallowed"
+    );
+    // Same plan: the JSON is rendered from tfplan, the very file `up` applies.
+    assert!(
+        step.contains("show -json tfplan > \"$RUNNER_TEMP/plan.json\""),
+        "the window step must judge the saved tfplan, not another plan"
+    );
+    let up_step = workflow[up_at..]
+        .split("\n      - name: ")
+        .next()
+        .unwrap_or_default();
+    assert!(
+        up_step.contains("apply -input=false tfplan\n"),
+        "`up` must apply the same tfplan the window step judged"
+    );
+    assert!(
+        step.contains("-p qip-cli") && step.contains("change-window"),
+        "the window step must run the `qip change-window` command"
+    );
+    assert!(
+        step.contains("--plan \"$RUNNER_TEMP/plan.json\"")
+            && step.contains("--policy ../infrastructure/change-windows.json"),
+        "the window step must pass the rendered plan and the committed policy"
+    );
+    let policy = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../../infrastructure/change-windows.json");
+    assert!(
+        policy.is_file(),
+        "the committed window policy the step names must exist"
+    );
+}
+
 /// R12-GOV-9080: an agent proposing an exception cites the rule it changes.
 ///
 /// The template carries the field and ci's `rule-citation` job refuses a pull
