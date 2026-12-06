@@ -1,0 +1,194 @@
+{
+ "lane": "B11",
+ "branch": "wave1204-B11",
+ "base": "4c5af35c9f37ac7ad8270cd69da85782511ee13f",
+ "rows": [
+  {
+   "id": "R12-GCP-9120",
+   "claim": "STILL-PARTIAL",
+   "reason": "The destroy-window change is written as a protected patch that git apply --check accepts, and an unprotected test pins every apply in infra.yml behind a change-window judgement of its own plan. infra.yml itself is protected and is unchanged, so suspend, down and teardown still apply a destroy plan unjudged until a person lands the patch.",
+   "code": [
+    "docs/blueprint/lanes/wave1204-B11-R12-GCP-9120-protected.patch",
+    "backend/crates/tests/qip-acceptance/tests/infra_change_window.rs"
+   ],
+   "caller": "infra.yml suspend/down/teardown steps -> show -json tfplan-destroy -> cargo run -p qip-cli --bin qip -- change-window -> apply tfplan-destroy (after the patch lands)",
+   "tests": [
+    "qip-acceptance::infra_change_window::every_terraform_apply_in_infra_yml_follows_a_change_window_judgement_of_its_plan"
+   ],
+   "mutations": [
+    {
+     "change": "teardown snippet removed from the patched workflow",
+     "failed": "infra_change_window.rs:115 no `show -json` before the apply",
+     "restored": true
+    },
+    {
+     "change": "tf show -json tfplan instead of tfplan-destroy",
+     "failed": "infra_change_window.rs:115",
+     "restored": true
+    },
+    {
+     "change": "|| true after the policy argument",
+     "failed": "infra_change_window.rs:140 a refusal must not be swallowed",
+     "restored": true
+    },
+    {
+     "change": "extra ungated `terraform apply -parallelism=1 tfplan2` step",
+     "failed": "infra_change_window.rs:115",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "git apply --check docs/blueprint/lanes/wave1204-B11-R12-GCP-9120-protected.patch",
+     "result": "exit 0 (CHECK_OK)"
+    },
+    {
+     "run": "cargo +1.94.1 test -p qip-acceptance --test infra_change_window (patch unlanded, and again with the patch applied to the tree then reverted)",
+     "result": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    }
+   ],
+   "decisions_proposed": [],
+   "remaining": "A person applies the patch to .github/workflows/infra.yml. teardown's gcloud service deletions and `tf state rm` run before its plan exists, so they are not covered by a plan judgement; the window judges only the terraform destroy.",
+   "waits_on": "review and landing of a protected-path patch (.github/**)"
+  },
+  {
+   "id": "R12-TICK-2042",
+   "claim": "DEPLOY-READY",
+   "reason": "list_market_history now pins each segment's raw hash and raw key from the raw object beside the canonical one, so read_raw verifies a pinned manifest and refuses a swapped object. A segment with no raw object keeps None. The durable lake itself waits on enable_cloud_storage.",
+   "code": [
+    "backend/crates/libs/qip-storage/src/lake_history.rs: Lake::list_market_history"
+   ],
+   "caller": "qip-deepbrain src/tick_desk.rs:783 lake.pin_market_history -> list_market_history -> manifest; Lake::read_raw checks the pinned hash",
+   "tests": [
+    "qip-storage::lake_history::a_pinned_manifest_carries_the_raw_hash_and_read_raw_refuses_a_swapped_object"
+   ],
+   "mutations": [
+    {
+     "change": "raw_sha256: None in list_market_history",
+     "failed": "lake_history.rs:362 the manifest carries the sealed raw hash",
+     "restored": true
+    },
+    {
+     "change": "hash canonical instead of raw bytes",
+     "failed": "lake_history.rs:362",
+     "restored": true
+    },
+    {
+     "change": "raw_key None",
+     "failed": "lake_history.rs:363",
+     "restored": true
+    },
+    {
+     "change": "read_raw accepts any hash (lake.rs, 2026-11-14 test)",
+     "failed": "the_lake_reads_back_the_raw_bytes_it_sealed_and_refuses_a_missing_or_altered_slot",
+     "restored": true
+    },
+    {
+     "change": "write_segment records no raw hash (lake.rs, 2026-11-14 test)",
+     "failed": "raw_bytes_are_kept_only_where_the_entitlement_permits_and_the_hash_is_kept_either_way",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo +1.94.1 test -p qip-storage --no-fail-fast",
+     "result": "every binary ok, e.g. test result: ok. 6 passed (lake_history)"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "enable_cloud_storage in the deployment (durable lake)",
+   "post_deploy_check": "pin a manifest over a day with a raw-retaining entitlement and confirm read_raw returns the bytes; overwrite the raw object and confirm it is refused",
+   "remaining": "",
+   "waits_on": ""
+  },
+  {
+   "id": "R12-ARCH-9014",
+   "claim": "DEPLOY-READY",
+   "reason": "The two unmutated arms are now mutation-verified. Returning Ok(()) from Cell::work_into when CausalGraph, or when EpisodicMemory, reads Unavailable fails unevaluated.rs and the qip-edge-node pass tests; no code changed. The game day on a running node waits on the first-tranche deployment.",
+   "code": [
+    "backend/crates/edge/qip-edge/src/cell.rs: Cell::narrowing, Cell::work_into",
+    "backend/crates/libs/qip-contracts/src/degradation.rs"
+   ],
+   "caller": "qip-edge-node scheduler -> pass.rs::run_pass -> Cell::work under QIP_VENUE_FEED=simulated written by modules/execution-node/templates/startup.sh.tftpl",
+   "tests": [
+    "qip-edge::unevaluated::a_cell_that_has_been_told_nothing_sizes_at_the_floor_rather_than_in_full",
+    "qip-edge-node::pass"
+   ],
+   "mutations": [
+    {
+     "change": "after `let narrowing = self.narrowing(now)`, return Ok(()) when CausalGraph is Unavailable",
+     "failed": "unevaluated.rs:391 the uninformed cell stopped rather than narrowed; qip-edge-node pass tests FAILED",
+     "restored": true
+    },
+    {
+     "change": "same with EpisodicMemory",
+     "failed": "unevaluated.rs:391; pass tests FAILED",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cmp /tmp/cell.orig cell.rs after each mutation",
+     "result": "identical"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "first tranche: execution node newyork-1 in shadow mode",
+   "post_deploy_check": "game day: centre unreachable from newyork-1; qip_edge_work_passes_total keeps rising, qip_edge_capability_freshness reads unavailable for policy-fed rows, qip_edge_sizing_multiplier stays in (0,1)",
+   "remaining": "",
+   "waits_on": ""
+  },
+  {
+   "id": "R12-FABRIC-10016",
+   "claim": "STILL-PARTIAL",
+   "reason": "The two tests the row names are mutation-verified (four mutations fired, file restored cmp-identical). Committing QIP_FABRIC_SRV_RESOLVER/ZONE/TIMEOUT_MS/ATTEMPTS into the execution node needs a resolver address, zone, timeout and attempt count that no record states, and a partial set stops the node.",
+   "code": [
+    "backend/crates/apps/qip-edge-node/src/fabric_discovery.rs: FabricDiscovery::read, record_source"
+   ],
+   "caller": "qip-edge-node main.rs -> FabricDiscovery::read -> resolve -> record_source",
+   "tests": [
+    "qip-edge-node::fabric_discovery::a_partial_resolver_configuration_is_refused_and_none_is_no_discovery",
+    "qip-edge-node::fabric_discovery::the_rung_in_force_is_one_and_the_others_zero_on_the_address_source_gauge"
+   ],
+   "mutations": [
+    {
+     "change": "none-check reduced to resolver.is_none()",
+     "failed": "fabric_discovery.rs:137 QIP_FABRIC_SRV_ZONE alone was accepted",
+     "restored": true
+    },
+    {
+     "change": "non-selected rungs recorded as 1.0",
+     "failed": "fabric_discovery.rs:152",
+     "restored": true
+    },
+    {
+     "change": "non-selected rungs not recorded",
+     "failed": "fabric_discovery.rs:152 left: None",
+     "restored": true
+    },
+    {
+     "change": "selected rung 0.0, others 1.0",
+     "failed": "fabric_discovery.rs:151",
+     "restored": true
+    }
+   ],
+   "commands": [],
+   "decisions_proposed": [],
+   "remaining": "settings in startup.sh.tftpl and the reader in fabric_087's expected list",
+   "waits_on": "owner figures for the resolver address, SRV zone, timeout and attempts"
+  }
+ ],
+ "not_attempted": [
+  "R12-FABRIC-10156",
+  "R12-OBS-7123 (waits on R12-TICK-2074)",
+  "R12-SEC-9109 (note: both patches named in its work are already in docs/blueprint/lanes and git apply --check clean; only regrading remains)",
+  "R12-SEC-9128",
+  "R12-WORLD-3036",
+  "R12-RISK-5044",
+  "R12-DATA-8123",
+  "R12-CICD-8032",
+  "R12-GCP-7005",
+  "R12-FABRIC-7042 (waits on R12-FABRIC-7038)"
+ ],
+ "gates": "pending"
+}
