@@ -35,7 +35,7 @@ index 4fa8efc..cb9c20a 100644
        # is believed about either. This job gates the rest — `images` needs it
        # and `deploy` needs `images` — so a refusal here is a refusal for the
 diff --git a/backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs b/backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs
-index 7393518..addd4b1 100644
+index e0475cc..57a47f8 100644
 --- a/backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs
 @@ -193,7 +193,7 @@ fn only_a_branch_of_this_repository_can_obtain_the_signing_identity() {
@@ -48,10 +48,10 @@ index 7393518..addd4b1 100644
          "the GitHub provider admits a token from a pull-request or tag ref, so a run that is \
           not a branch of this repository can impersonate the account that signs"
 diff --git a/infrastructure/terraform/modules/cicd/main.tf b/infrastructure/terraform/modules/cicd/main.tf
-index 4ce13a3..0ee275e 100644
+index 4ce13a3..de8d5f7 100644
 --- a/infrastructure/terraform/modules/cicd/main.tf
 +++ b/infrastructure/terraform/modules/cicd/main.tf
-@@ -65,12 +65,13 @@ resource "google_iam_workload_identity_pool_provider" "github" {
+@@ -65,13 +65,14 @@ resource "google_iam_workload_identity_pool_provider" "github" {
    #
    # `attribute.ref` must stay in `attribute_mapping` below; a condition naming
    # an attribute the provider does not map is rejected at apply time.
@@ -59,13 +59,18 @@ index 4ce13a3..0ee275e 100644
 +  attribute_condition = "attribute.repository == '${var.github_repository}' && attribute.ref.startsWith('refs/heads/') && (!attribute.job_workflow_ref.startsWith('${var.github_repository}/.github/workflows/deploy.yml@') || attribute.job_workflow_ref == '${var.github_repository}/.github/workflows/deploy.yml@refs/heads/${var.default_branch}')"
  
    attribute_mapping = {
-     "google.subject"       = "assertion.sub"
-     "attribute.repository" = "assertion.repository"
-     "attribute.ref"        = "assertion.ref"
+-    "google.subject"       = "assertion.sub"
+-    "attribute.repository" = "assertion.repository"
+-    "attribute.ref"        = "assertion.ref"
+-    "attribute.workflow"   = "assertion.workflow"
++    "google.subject"             = "assertion.sub"
++    "attribute.repository"       = "assertion.repository"
++    "attribute.ref"              = "assertion.ref"
 +    "attribute.job_workflow_ref" = "assertion.job_workflow_ref"
-     "attribute.workflow"   = "assertion.workflow"
++    "attribute.workflow"         = "assertion.workflow"
    }
  
+   oidc {
 diff --git a/infrastructure/terraform/modules/cicd/variables.tf b/infrastructure/terraform/modules/cicd/variables.tf
 index 6208c99..7ab11d6 100644
 --- a/infrastructure/terraform/modules/cicd/variables.tf
