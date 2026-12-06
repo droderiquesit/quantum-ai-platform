@@ -204,6 +204,12 @@ resource "google_compute_firewall" "allow_google_apis_egress" {
     protocol = "tcp"
     ports    = ["443"]
   }
+
+  # Audited, so an allowed call is a record and not an inference from the
+  # absence of a denial (R12-SEC-10013).
+  log_config {
+    metadata = "INCLUDE_ALL_METADATA"
+  }
 }
 
 resource "google_compute_firewall" "deny_all_egress" {
@@ -216,6 +222,13 @@ resource "google_compute_firewall" "deny_all_egress" {
 
   deny {
     protocol = "all"
+  }
+
+  # The denied attempts are the interesting half of the audit: a job that
+  # tried to leave and was stopped is a finding only if it was written down
+  # (R12-SEC-10013).
+  log_config {
+    metadata = "INCLUDE_ALL_METADATA"
   }
 }
 

@@ -295,3 +295,18 @@ run "the_job_is_held_to_the_projects_binary_authorization_policy" {
     error_message = "the fleet Job must not carry a breakglass justification"
   }
 }
+
+# R12-SEC-10013: both egress rules are audited, the allow and the deny.
+run "both_fleet_egress_rules_write_firewall_logs" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for rule in [
+        google_compute_firewall.allow_google_apis_egress,
+        google_compute_firewall.deny_all_egress,
+      ] : length(rule.log_config) == 1 && rule.log_config[0].metadata == "INCLUDE_ALL_METADATA"
+    ])
+    error_message = "Each fleet egress firewall rule must carry a log_config with INCLUDE_ALL_METADATA, so fleet egress is audited (R12-SEC-10013)."
+  }
+}
