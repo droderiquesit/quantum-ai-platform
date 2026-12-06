@@ -1132,7 +1132,7 @@
       "the_ci_identity_holds_only_its_own_roles_and_the_infra_identity_only_its_own",
       "an_admin_role_bound_to_the_ci_account_is_found_by_the_per_account_scan"
     ],
-    "gap": "2026-11-14 (after the drafted change landed; what its author said remains): Per-account ceilings for CI and infra now pinned. Still open: 'only the grants it uses' is unmeasured; needs IAM Recommender or audit-log findings from a deployed project, committed per account, and unused roles removed. The infra list stays admin-wide by design.",
+    "gap": "2026-12-06 (wave 1204, lane B07, eb64c41). Remaining: IAM Recommender or audit-log usage per account, then remove unused roles Waits on: deployment Earlier gap text, which may be stale: 2026-11-14 (after the drafted change landed; what its author said remains): Per-account ceilings for CI and infra now pinned. Still open: 'only the grants it uses' is unmeasured; needs IAM Recommender or audit-log findings from a deployed project, committed per account, and unused roles removed. The infra list stays admin-wide by design.",
     "implemented": true,
     "tested": true,
     "integrated": true,
@@ -1143,7 +1143,7 @@
     "verification": "cd backend && cargo test -p qip-acceptance --test workload_identity",
     "work_item": "",
     "size": "S",
-    "notes": "Mutations 2026-10-18, restored: a roles/editor binding appended to the ledgerd module failed the allow-list test naming the file; the scan is also run on mutated copies adding roles/owner and roles/storage.objectAdmin to each listed file. 2026-10-24 lane L6: six allow lists added. Mutation: a roles/iam.serviceAccountKeyAdmin binding appended to modules/cicd/main.tf failed every_workload_identity_holds_only_the_roles_its_allow_list_names naming the file and role; restored by cp and cmp, 'test result: ok. 4 passed'. Stays PARTIAL. Owner ruling 2026-10-31 (STAY_PARTIAL_DEPLOY): Split the cicd ceiling now so CI and infra are each bounded on their own; that is a tightening a lane can land today. 2026-11-14: a change for this row was drafted without compiling and kept because a batched local build (clippy -D warnings, the crate tests) passed with it. Its new tests have NOT been mutation-verified, so they are evidence the code runs, not yet proof they can fail; status unchanged."
+    "notes": "Mutations 2026-10-18, restored: a roles/editor binding appended to the ledgerd module failed the allow-list test naming the file; the scan is also run on mutated copies adding roles/owner and roles/storage.objectAdmin to each listed file. 2026-10-24 lane L6: six allow lists added. Mutation: a roles/iam.serviceAccountKeyAdmin binding appended to modules/cicd/main.tf failed every_workload_identity_holds_only_the_roles_its_allow_list_names naming the file and role; restored by cp and cmp, 'test result: ok. 4 passed'. Stays PARTIAL. Owner ruling 2026-10-31 (STAY_PARTIAL_DEPLOY): Split the cicd ceiling now so CI and infra are each bounded on their own; that is a tightening a lane can land today. 2026-11-14: a change for this row was drafted without compiling and kept because a batched local build (clippy -D warnings, the crate tests) passed with it. Its new tests have NOT been mutation-verified, so they are evidence the code runs, not yet proof they can fail; status unchanged. 2026-12-06 (wave 1204, lane B07, eb64c41): Both 2026-11-14 per-account tests mutation-verified; usage measurement follows deployment."
   },
   {
     "id": "R12-SEC-10051",
@@ -2282,7 +2282,7 @@
       "backend/crates/libs/qip-contracts/src/policy.rs:1392 DistilledModelContract",
       "backend/crates/services/qip-training/src/distill.rs"
     ],
-    "gap": "Decided by ADR 0131 (accepted 2026-10-18): Reflex packages sign under the existing model-pack class (ADR 0110 decision 1 already names Cognitive Compiler packages), two-person; promotion drafts the signable qip_contracts ModelPack with the kernel pack id as lineage; configuration becomes a fifth artefact class, two-person, verified by the central composition roots before they read configuration. Code left: a KMS PackageSigner under the model-pack key installed in qip-deepbrain main.rs, so ResearchLoop publishes instead of held_unsigned.",
+    "gap": "2026-12-06 (wave 1204, lane B07, eb64c41). Remaining: KMS PackageSigner installed in qip-deepbrain main.rs Waits on: protected t5-04 patch and model-pack key apply Earlier gap text, which may be stale: Decided by ADR 0131 (accepted 2026-10-18): Reflex packages sign under the existing model-pack class (ADR 0110 decision 1 already names Cognitive Compiler packages), two-person; promotion drafts the signable qip_contracts ModelPack with the kernel pack id as lineage; configuration becomes a fifth artefact class, two-person, verified by the central composition roots before they read configuration. Code left: a KMS PackageSigner under the model-pack key installed in qip-deepbrain main.rs, so ResearchLoop publishes instead of held_unsigned.",
     "implemented": true,
     "tested": true,
     "integrated": false,
@@ -2295,7 +2295,7 @@
     "verification": "cargo test -p qip-training",
     "work_item": "",
     "size": "XL",
-    "notes": " ADR lane 2026-10-18: gap re-graded against decision D07; gap before it: Signed package output and Reflex consumption."
+    "notes": " ADR lane 2026-10-18: gap re-graded against decision D07; gap before it: Signed package output and Reflex consumption. 2026-12-06 (wave 1204, lane B07, eb64c41): Replay-determinism test added and mutation-verified. Production signing still needs the model-pack key."
   },
   {
     "id": "R12-REFLEX-10100",

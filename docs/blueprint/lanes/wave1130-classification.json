@@ -3,11 +3,11 @@
  "date": "2026-11-30",
  "open_rows": 918,
  "counts": {
-  "BUILD": 353,
+  "BUILD": 348,
   "DEPLOY-READY": 2,
   "EXTERNAL": 128,
   "NOT-CLOSABLE": 123,
-  "OWNER": 312
+  "OWNER": 317
  },
  "deploy_ready_claims_refuted": 20,
  "method": "One classifier per batch of twenty rows read the register row, its assessment and the tree. Every DEPLOY-READY claim went to an independent skeptic who tried to show a clause needed code or a decision rather than the deployment; a refuted claim took the skeptic's class. Three rows the batches missed were classified by the orchestrator from the register and wave1129-decisions.json.",
@@ -1926,10 +1926,12 @@
   },
   {
    "id": "R12-DATA-8127",
-   "class": "BUILD",
-   "reason": "The batch-load path is built. Its callers: qip-deepbrain main.rs OutcomeSink::from_lookup -> warehouse.rs OutcomeSink::ship -> qip-mesh BigQueryWarehouse::load. Its guards: acceptance derived_copies::no_shipped_path_streams_rows_into_the_warehouse and the architecture no_edge_cell_can_hold_a_handle_to_the_warehouse_or_the_wide_column_store guard. catalogue.tf wires it only when enable_bigquery and enable_cloud_storage are both true. The gap: load uses CREATE_NEVER, and no google_bigquery_table resolved_outcomes is declared anywhere in infrastructure. A deployed load would therefore fail and the warehouse would not be fed.",
-   "work": "Declare the resolved_outcomes table, with a schema matching warehouse.rs row(), as a google_bigquery_table in modules/data behind enable_bigquery. Add a mutation-verified plan test that the table exists in the research dataset whenever the deep brain's warehouse target is wired.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "google_bigquery_table.resolved_outcomes declared in modules/data behind enable_bigquery; acceptance test pins it to row().",
+   "work": "a real plan, apply and a completed load of resolved_outcomes; enable_cloud_storage is false everywhere",
+   "size": "S",
+   "waits_on": "dev apply (protected, billed)",
+   "reclassified": "2026-12-06, wave 1204 lane B07 (eb64c41)"
   },
   {
    "id": "R12-DATA-8128",
@@ -2314,10 +2316,12 @@
   },
   {
    "id": "R12-EXPAND-6011",
-   "class": "BUILD",
-   "reason": "ResearchLoop::sweep_over runs all six detectors on the default path. Mutations are recorded for contested_evidence, missing_causal_links and unexplained_anomalies (register notes; loop.rs doc comment at :140). Four tests in backend/crates/services/qip-expansion/tests/loop.rs have no recorded mutation in a doc comment, the register or git log: low confidence (:53), no competent specialist (:73), unexplained residual (:82) and unsupported asset class (:227). Separately, the contested-evidence input comes only from ConnectorArm::poll behind QIP_CONNECTOR_SOURCE. deepbrain_connector is commented out in dev tfvars, and the deployment brief does not include it. Once the tests are verified, the row becomes an owner question about the connector.",
-   "work": "Mutation-verify qip-expansion tests/loop.rs a_belief_class_resolving_below_the_floor_is_a_low_confidence_model_gap, an_agent_below_the_floor_is_a_capability_with_no_competent_specialist, a_twin_missing_fills_past_its_threshold_is_an_unexplained_residual and an_asset_class_with_no_history_is_raised_as_unsupported_and_a_covered_one_is_not. For each, delete the detector call and record the failure.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "Four detector tests mutation-verified; three boundary mutations survived and boundary assertions were added, then all fired.",
+   "work": "contested-evidence input comes only from ConnectorArm::poll behind QIP_CONNECTOR_SOURCE; deepbrain_connector is off in committed tfvars (decision 23)",
+   "size": "S",
+   "waits_on": "owner decision on enabling the connector",
+   "reclassified": "2026-12-06, wave 1204 lane B07 (eb64c41)"
   },
   {
    "id": "R12-EXPAND-6023",
@@ -2348,10 +2352,12 @@
   },
   {
    "id": "R12-EXPAND-6029",
-   "class": "BUILD",
-   "reason": "OntologyPatch is produced by ResearchLoop::propose_type and registered, with mutations recorded on 2026-10-30. The 2026-11-14 change added a_candidate_types_schema_names_the_subject_it_was_derived_from, and the register notes say its tests 'have NOT been mutation-verified'. The reference-data input is behind connectors no committed environment enables. That becomes an owner question once the test is verified.",
-   "work": "Mutation-verify qip-deepbrain tests/expansion_rows.rs a_candidate_types_schema_names_the_subject_it_was_derived_from: drop the derived_from subject from the schema in propose_type, record the failure, then restore.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "Candidate-schema subject test mutation-verified.",
+   "work": "reference-data input sits behind connectors no committed environment enables",
+   "size": "S",
+   "waits_on": "owner decision on connectors",
+   "reclassified": "2026-12-06, wave 1204 lane B07 (eb64c41)"
   },
   {
    "id": "R12-EXPAND-6030",
@@ -4699,10 +4705,12 @@
   },
   {
    "id": "R12-REASON-10099",
-   "class": "BUILD",
-   "reason": "Decision 14 of 2026-11-29 (ADR_READING, KEEP) reads 'signed' under ADR 0535 as the two-person model-pack publish signing the deep brain's draft. Under that reading, the unit check needs a signing test plus a replay-determinism test. qip-deepbrain tests/research_market.rs signs a draft under model-pack. No test compiles the same discovery twice and compares draft digests: qip-reasoning-engine tests/compiler.rs has no such test. Production signing then waits on the protected t5-04 patch and the model-pack key apply.",
-   "work": "Add a test that compiling the same Discovery twice through CognitiveCompiler gives a byte-identical draft digest and the same evaluation, then mutation-verify it, for example by injecting a nondeterministic field into the digest.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "Replay-determinism test added and mutation-verified. Production signing still needs the model-pack key.",
+   "work": "KMS PackageSigner installed in qip-deepbrain main.rs",
+   "size": "S",
+   "waits_on": "protected t5-04 patch and model-pack key apply",
+   "reclassified": "2026-12-06, wave 1204 lane B07 (eb64c41)"
   },
   {
    "id": "R12-REASON-1024",
@@ -5520,10 +5528,12 @@
   },
   {
    "id": "R12-SEC-10050",
-   "class": "BUILD",
-   "reason": "Per-workload identity and allow-list tests are mutation-verified, except the two 2026-11-14 tests. The register notes say they 'have NOT been mutation-verified', and no doc comment records one (workload_identity.rs:339, :360). wave1129-decisions.json R12-SEC-10050 orders mutation-verifying them now. The usage measurement follows deployment.",
-   "work": "Mutation-verify workload_identity.rs::the_ci_identity_holds_only_its_own_roles_and_the_infra_identity_only_its_own and an_admin_role_bound_to_the_ci_account_is_found_by_the_per_account_scan. Then, after deploy, commit IAM Recommender or audit-log findings per account and remove unused roles.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "Both 2026-11-14 per-account tests mutation-verified; usage measurement follows deployment.",
+   "work": "IAM Recommender or audit-log usage per account, then remove unused roles",
+   "size": "S",
+   "waits_on": "deployment",
+   "reclassified": "2026-12-06, wave 1204 lane B07 (eb64c41)"
   },
   {
    "id": "R12-SEC-10053",
