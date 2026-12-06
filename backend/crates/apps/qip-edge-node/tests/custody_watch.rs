@@ -178,3 +178,31 @@ fn a_node_that_keeps_running_passes_narrows_sizing_when_the_venue_stops_stating_
     );
     Ok(())
 }
+
+/// R12-RES-7099. The operator raises the flag by creating a file whose name
+/// is written in the game day and in the node's template, not by importing a
+/// Rust constant. The unit tests in `control.rs` build the path from
+/// `CUSTODY_SILENCE_FILE` itself, so renaming the constant moved the test and
+/// the code together and passed while every operator's `touch custody-silence`
+/// stopped silencing custody. This test names the file as the operator does.
+#[test]
+fn the_flag_beside_the_halt_flag_is_the_file_named_custody_silence() {
+    use qip_edge_node::control::CustodySilenceFlag;
+    let dir = std::env::temp_dir().join(format!("qip-custody-name-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let flag = CustodySilenceFlag::beside(&dir.join("engaged")).expect("a halt flag has a parent");
+
+    assert!(
+        !flag.read(),
+        "premise: with the mount present and no file, custody is not silenced"
+    );
+    std::fs::write(dir.join("custody-silence"), b"").unwrap();
+    assert!(
+        flag.read(),
+        "a file named custody-silence beside the halt flag did not silence custody"
+    );
+    std::fs::remove_file(dir.join("custody-silence")).unwrap();
+    assert!(!flag.read(), "removing the file did not lower the flag");
+    let _ = std::fs::remove_dir_all(&dir);
+}
