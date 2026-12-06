@@ -10,6 +10,8 @@
 // assertion is the deliverable, and `?` is what keeps the setup readable.
 #![allow(clippy::panic_in_result_fn)]
 
+use std::collections::BTreeMap;
+
 use qip_agents::finding::{AgentFinding, Direction, NumericFact};
 use qip_core::error::Result;
 use qip_core::ids::{AgentRunId, ChallengeId, EvidenceId, HypothesisId, ObjectId};
@@ -2129,4 +2131,126 @@ fn a_stale_origin_is_held_down_and_a_second_report_cannot_raise_it_back() -> Res
     assert!(!hypothesis.downweight_origin("nobody", 0.5)?);
     assert!(hypothesis.downweight_origin("exchange", 1.5).is_err());
     Ok(())
+}
+
+// --- R12-QUANT-4042: the research-only arm's floor boundaries, driven through
+// `ReasoningEngine::reason_weighing` as the kernel's REASON stage calls it.
+//
+// The floor is a configured `ReviewPolicy` field, so each test measures the
+// thesis first and then sets the floor to exactly the measured confidence.
+// A thesis cannot otherwise be steered onto the floating-point boundary, and
+// without that the `>=`/`>` and `<`/`<=` comparisons were never distinguished
+// by anything (three mutations survived the kernel suite on that account).
+
+/// One weak market observation beside eight exploration items.
+fn explored_thesis() -> EvidenceSet {
+    let mut items = vec![evidence(
+        "m1",
+        EvidenceKind::MarketObservation,
+        Stance::Supports,
+        "xnys",
+        0.3,
+        0.5,
+    )];
+    for i in 0..8 {
+        items.push(evidence(
+            &format!("q{i}"),
+            EvidenceKind::QuantumExploration,
+            Stance::Supports,
+            &format!("qaoa-{i}"),
+            0.25,
+            0.9,
+        ));
+    }
+    EvidenceSet::from_items(items)
+}
+
+/// Reason over `explored_thesis` under a policy whose floor is `floor`, and
+/// return the outcome with the confidences it was judged on.
+fn reason_at_floor(
+    floor: Option<f64>,
+) -> Result<(qip_reasoning_engine::engine::ReasoningOutcome, f64, f64)> {
+    let mut input = synthesis(Vec::new(), Some(0.1));
+    input.direct_evidence = explored_thesis();
+    input.prior = 0.25;
+    let probe = Hypothesis::form(draft(explored_thesis(), sound_chain()))?;
+    let with = probe.effective_confidence();
+    let without = probe.confidence_without_exploration();
+    let mut policy = ReviewPolicy::default();
+    policy.minimum_surviving_confidence = floor.unwrap_or(policy.minimum_surviving_confidence);
+    let mut engine = ReasoningEngine::new(policy);
+    let outcome =
+        engine.reason_weighing(input, &BTreeMap::new(), &BTreeMap::new(), &BTreeMap::new())?;
+    Ok((outcome, with, without))
+}
+
+fn research_only(outcome: &qip_reasoning_engine::engine::ReasoningOutcome) -> bool {
+    outcome
+        .review
+        .kinds()
+        .contains(&ChallengeKind::ResearchOnlySupport)
+}
+
+/// Exactly at the floor with exploration, below it without: refused. Kills
+/// `effective_confidence() >= floor` becoming `> floor`.
+#[test]
+fn a_thesis_exactly_at_the_floor_only_because_of_exploration_is_refused_as_research_only() {
+    let (_, with, without) = reason_at_floor(None).unwrap();
+    let (outcome, ..) = reason_at_floor(Some(with)).unwrap();
+    assert!(
+        without < with,
+        "premise: exploration lifts the thesis ({without} without, {with} with)"
+    );
+    assert!(
+        (outcome.hypothesis.effective_confidence() - with).abs() == 0.0,
+        "premise: the engine judged the thesis the probe measured"
+    );
+    assert!(research_only(&outcome), "{:?}", outcome.review.kinds());
+    assert!(!outcome.is_actionable());
+}
+
+/// Exactly at the floor without exploration: the empirical evidence alone
+/// clears it, so exploration is not what lifts the thesis. Kills
+/// `confidence_without_exploration() < floor` becoming `<= floor`.
+#[test]
+fn a_thesis_whose_empirical_evidence_alone_sits_at_the_floor_is_not_refused_as_research_only() {
+    let (_, with, without) = reason_at_floor(None).unwrap();
+    let (outcome, ..) = reason_at_floor(Some(without)).unwrap();
+    assert!(
+        without < with,
+        "premise: exploration is present and lifts the thesis ({without} without, {with} with)"
+    );
+    assert!(
+        outcome.hypothesis.effective_confidence() >= without,
+        "premise: the thesis clears the floor with exploration"
+    );
+    assert!(
+        outcome
+            .hypothesis
+            .evidence
+            .iter()
+            .any(|e| e.kind == EvidenceKind::QuantumExploration),
+        "premise: exploration is among the supporting items"
+    );
+    assert!(!research_only(&outcome), "{:?}", outcome.review.kinds());
+}
+
+/// Below the floor with exploration (and so without it): the confidence
+/// floor's to refuse, not this check's. Kills deleting the
+/// `effective_confidence() >= floor` clause, which would blame exploration
+/// for a thesis that fails with or without it.
+#[test]
+fn a_thesis_below_the_floor_with_or_without_exploration_is_left_to_the_floor() {
+    let (_, with, without) = reason_at_floor(None).unwrap();
+    let above = f64::midpoint(with, 1.0);
+    let (outcome, ..) = reason_at_floor(Some(above)).unwrap();
+    assert!(
+        with < above && without < above,
+        "premise: the thesis is below the floor either way ({without}, {with} vs {above})"
+    );
+    assert!(!research_only(&outcome), "{:?}", outcome.review.kinds());
+    assert!(
+        !outcome.is_actionable(),
+        "premise: the floor itself still refuses it"
+    );
 }

@@ -374,6 +374,68 @@
     "rows": 2,
     "complete": 2
    }
+  },
+  {
+   "round": 5,
+   "finished": "2026-12-06",
+   "lanes": [
+    {
+     "lane": "B05",
+     "head": "6200dee",
+     "model": "sonnet"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-CICD-10088",
+     "final_claim": "STILL-PARTIAL",
+     "class_after": "OWNER"
+    },
+    {
+     "id": "R12-CICD-10117",
+     "final_claim": "STILL-PARTIAL",
+     "class_after": "OWNER"
+    },
+    {
+     "id": "R12-CICD-7119",
+     "final_claim": "STILL-PARTIAL",
+     "class_after": "OWNER"
+    },
+    {
+     "id": "R12-CICD-9098",
+     "final_claim": "STILL-PARTIAL",
+     "class_after": "OWNER"
+    },
+    {
+     "id": "R12-COVERAGE-7149",
+     "final_claim": "STILL-PARTIAL",
+     "class_after": "OWNER"
+    },
+    {
+     "id": "R12-FINOPS-10135",
+     "final_claim": "STILL-PARTIAL",
+     "class_after": "EXTERNAL"
+    },
+    {
+     "id": "R12-QUANT-4042",
+     "final_claim": "COMPLETE",
+     "class_after": "COMPLETE"
+    },
+    {
+     "id": "R12-SEC-7014",
+     "final_claim": "STILL-PARTIAL",
+     "class_after": "OWNER"
+    },
+    {
+     "id": "R12-TICK-1125",
+     "final_claim": "STILL-PARTIAL",
+     "class_after": "BUILD"
+    }
+   ],
+   "counts": {
+    "rows": 9,
+    "complete": 1
+   }
   }
  ]
 }

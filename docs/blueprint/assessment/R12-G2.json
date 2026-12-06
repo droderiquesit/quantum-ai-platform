@@ -2337,7 +2337,7 @@
       ".github/workflows/ci.yml:124",
       "infrastructure/docker/Dockerfile:68"
     ],
-    "gap": "The check needs every cargo build to pass `--locked`. The release build and the Dockerfile do. The clippy, nextest, `cargo run` and two `cargo test` steps of `.github/workflows/ci.yml` compile without it, and no acceptance test asserts the flag on every step. Earlier gap text: None.",
+    "gap": "2026-12-06 (wave 1204, lane B05, 6200dee). Remaining: Needs --locked on five ci.yml steps; ci.yml is protected (.github/**). Patch written, git apply --check passes: docs/blueprint/lanes/wave1204-A01-R12-CICD-9098-protected.patch. An acceptance assertion would fail until it lands, so none added. Waits on: a person applying the protected patch Earlier gap text, which may be stale: The check needs every cargo build to pass `--locked`. The release build and the Dockerfile do. The clippy, nextest, `cargo run` and two `cargo test` steps of `.github/workflows/ci.yml` compile without it, and no acceptance test asserts the flag on every step. Earlier gap text: None.",
     "implemented": true,
     "tested": true,
     "integrated": true,
@@ -2348,7 +2348,7 @@
     "verification": "inspection",
     "work_item": "",
     "size": "S",
-    "notes": "No acceptance test asserts --locked; evidence is the workflow/Dockerfile itself. Regraded COMPLETE to PARTIAL on 2026-11-14 by the full-register audit (owner decision 37): two independent read-only readers found the part named in the gap unmet."
+    "notes": "No acceptance test asserts --locked; evidence is the workflow/Dockerfile itself. Regraded COMPLETE to PARTIAL on 2026-11-14 by the full-register audit (owner decision 37): two independent read-only readers found the part named in the gap unmet. 2026-12-06 wave 1204 lane B05 (6200dee): Needs --locked on five ci.yml steps; ci.yml is protected (.github/**). Patch written, git apply --check passes: docs/blueprint/lanes/wave1204-A01-R12-CICD-9098-protected.patch. An acceptance assertion would fail until it lands, so none added. Status unchanged."
   },
   {
     "id": "R12-CICD-9099",

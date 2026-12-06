@@ -1,0 +1,189 @@
+{
+ "lane": "B05",
+ "branch": "wave1204-B05",
+ "base": "c2b7d717a3836620fff3d26309694e13ad6f0c3f",
+ "rows": [
+  {
+   "id": "R12-QUANT-4042",
+   "claim": "COMPLETE",
+   "reason": "Three boundary tests pin RedTeam::review's research-only arm at the floor, driven through ReasoningEngine::reason_weighing; floor set to the measured confidence so equality is exact.",
+   "code": [
+    "backend/crates/services/qip-reasoning-engine/src/redteam.rs: RedTeam::review (leans_on_exploration)"
+   ],
+   "caller": "qip-kernel platform.rs REASON stage -> ReasoningEngine::reason_weighing -> RedTeam::review (callers lens UPHELD earlier, B03)",
+   "tests": [
+    "qip-reasoning-engine::reasoning::a_thesis_exactly_at_the_floor_only_because_of_exploration_is_refused_as_research_only",
+    "qip-reasoning-engine::reasoning::a_thesis_whose_empirical_evidence_alone_sits_at_the_floor_is_not_refused_as_research_only",
+    "qip-reasoning-engine::reasoning::a_thesis_below_the_floor_with_or_without_exploration_is_left_to_the_floor"
+   ],
+   "mutations": [
+    {
+     "change": "effective_confidence() >= floor -> > floor",
+     "failed": "a_thesis_exactly_at_the_floor_only_because_of_exploration_is_refused_as_research_only",
+     "restored": true
+    },
+    {
+     "change": "confidence_without_exploration() < floor -> <= floor",
+     "failed": "a_thesis_whose_empirical_evidence_alone_sits_at_the_floor_is_not_refused_as_research_only",
+     "restored": true
+    },
+    {
+     "change": "delete the effective_confidence() >= floor clause",
+     "failed": "a_thesis_below_the_floor_with_or_without_exploration_is_left_to_the_floor (and a_hypothesis_whose_only_support_is_a_quantum_exploration_result_is_rejected_by_adversarial_review)",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo +1.94.1 fmt --all --check",
+     "result": "clean, no output"
+    },
+    {
+     "run": "cargo +1.94.1 clippy -p qip-reasoning-engine --all-targets -- -D warnings",
+     "result": "Finished dev profile [unoptimized] target(s) in 0.45s"
+    },
+    {
+     "run": "cargo +1.94.1 test -p qip-reasoning-engine --no-fail-fast",
+     "result": "test result: ok. 63 passed; 0 failed (reasoning); every binary ok"
+    },
+    {
+     "run": "cargo +1.94.1 test -p qip-acceptance --no-fail-fast",
+     "result": "1802 passed, 0 failed summed over all test result lines"
+    },
+    {
+     "run": "./scripts/check-secrets.sh",
+     "result": "secret scan: nothing found"
+    },
+    {
+     "run": "./scripts/check-dependencies.sh",
+     "result": "dependency policy: 42 third-party package(s), all permitted"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Reader: a floor a hair above effective_confidence() (+1e-9 tolerance) is untested; minor.",
+   "waits_on": ""
+  },
+  {
+   "id": "R12-CICD-9098",
+   "claim": "STILL-PARTIAL",
+   "reason": "Needs --locked on five ci.yml steps; ci.yml is protected (.github/**). Patch written, git apply --check passes: docs/blueprint/lanes/wave1204-A01-R12-CICD-9098-protected.patch. An acceptance assertion would fail until it lands, so none added.",
+   "code": [],
+   "caller": "",
+   "tests": [],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Needs --locked on five ci.yml steps; ci.yml is protected (.github/**). Patch written, git apply --check passes: docs/blueprint/lanes/wave1204-A01-R12-CICD-9098-protected.patch. An acceptance assertion would fail until it lands, so none added.",
+   "waits_on": "a person applying the protected patch"
+  },
+  {
+   "id": "R12-CICD-10088",
+   "claim": "STILL-PARTIAL",
+   "reason": "Register: STAY_PARTIAL_DEPLOY; needs a deploy run showing every digest attested.",
+   "code": [],
+   "caller": "",
+   "tests": [],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Register: STAY_PARTIAL_DEPLOY; needs a deploy run showing every digest attested.",
+   "waits_on": "deployment evidence"
+  },
+  {
+   "id": "R12-CICD-10117",
+   "claim": "STILL-PARTIAL",
+   "reason": "Register: protected patch already written (l9-CICD-10117.patch); needs applying and a deploy.",
+   "code": [],
+   "caller": "",
+   "tests": [],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Register: protected patch already written (l9-CICD-10117.patch); needs applying and a deploy.",
+   "waits_on": "protected patch and deployment evidence"
+  },
+  {
+   "id": "R12-COVERAGE-7149",
+   "claim": "STILL-PARTIAL",
+   "reason": "XL; independent deployment not demonstrated, no execution node provisioned.",
+   "code": [],
+   "caller": "",
+   "tests": [],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "XL; independent deployment not demonstrated, no execution node provisioned.",
+   "waits_on": "provisioned execution node"
+  },
+  {
+   "id": "R12-FINOPS-10135",
+   "claim": "STILL-PARTIAL",
+   "reason": "Register: STAY_PARTIAL_EXTERNAL.",
+   "code": [],
+   "caller": "",
+   "tests": [],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Register: STAY_PARTIAL_EXTERNAL.",
+   "waits_on": "third party / owner action"
+  },
+  {
+   "id": "R12-SEC-7014",
+   "claim": "STILL-PARTIAL",
+   "reason": "Register: FUND_THEN_DEPLOY; HSM keys unfunded.",
+   "code": [],
+   "caller": "",
+   "tests": [],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Register: FUND_THEN_DEPLOY; HSM keys unfunded.",
+   "waits_on": "funding then deployment"
+  },
+  {
+   "id": "R12-TICK-1125",
+   "claim": "STILL-PARTIAL",
+   "reason": "L; no digest pinned over the fabric replay/simulation engine. Not started, budget.",
+   "code": [],
+   "caller": "",
+   "tests": [],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "L; no digest pinned over the fabric replay/simulation engine. Not started, budget.",
+   "waits_on": "a dedicated lane"
+  },
+  {
+   "id": "R12-CICD-7119",
+   "claim": "STILL-PARTIAL",
+   "reason": "Register: STAY_PARTIAL_DEPLOY; performance gate needs a hosted run.",
+   "code": [],
+   "caller": "",
+   "tests": [],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Register: STAY_PARTIAL_DEPLOY; performance gate needs a hosted run.",
+   "waits_on": "deployment evidence"
+  }
+ ]
+}

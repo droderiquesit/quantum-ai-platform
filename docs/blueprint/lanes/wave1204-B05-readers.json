@@ -1,0 +1,62 @@
+{
+ "lane": "B05",
+ "read_at": "8c33117ff888b3b0fef4e4e06559d318ff610abb",
+ "rows": [
+  {
+   "id": "R12-QUANT-4042",
+   "callers": {
+    "verdict": "UPHELD",
+    "evidence": "Upheld before this lane per the brief; not re-run (tests lens only requested)."
+   },
+   "tests": {
+    "verdict": "UPHELD",
+    "mutations": [
+     {
+      "change": "brief: >= to >",
+      "fired": true
+     },
+     {
+      "change": "brief: < to <=",
+      "fired": true
+     },
+     {
+      "change": "brief: clause deleted",
+      "fired": true
+     },
+     {
+      "change": "own: leans never fires",
+      "fired": true
+     },
+     {
+      "change": "own: check fires unconditionally",
+      "fired": true
+     },
+     {
+      "change": "own: without-clause measures effective_confidence",
+      "fired": true
+     },
+     {
+      "change": "own: without-clause deleted",
+      "fired": true
+     },
+     {
+      "change": "own: without < floor + 1e-9",
+      "fired": true
+     },
+     {
+      "change": "own: .any(QuantumExploration) -> .any(true)",
+      "fired": false
+     },
+     {
+      "change": "own: effective >= floor - 1e-9",
+      "fired": false
+     }
+    ],
+    "evidence": "63 passed baseline; premises asserted; redteam.rs cmp-identical after, git status clean. The .any(true) survivor is an equivalent mutant (without==with absent exploration); the -1e-9 survivor is a minor gap."
+   },
+   "missing": [
+    "optional: a test with the floor just above effective_confidence()"
+   ]
+  }
+ ]
+}
