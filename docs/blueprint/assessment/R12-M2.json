@@ -1240,7 +1240,7 @@
       "backend/crates/apps/qip-edge-node/src/event_fabric/drain.rs:498 raw_retention_permitted: false",
       "backend/crates/apps/qip-edge-node/src/event_fabric/drain.rs::parse_retention"
     ],
-    "gap": "No raw-capture writer, by decision (ADR 0151 d8, ADR 0157): raw frames go to a separate raw-capture writer in the Transient class, only where a licence record permits raw retention. LakeSink::deliver (drain.rs) holds decoded events and passes None for raw bytes, and the MARKET_EVENT_APPLIED record is not extended to carry the frame.",
+    "gap": "2026-12-06 (wave 1204, lane B09, 956ee58). Remaining: A committed configuration or shipped producer that puts a canonical-only dataset through LakeSink on the node, with a post-deploy check naming it (decision 29 item 2). Waits on: owner choice of retention config (tfvars/startup template are protected or owner-controlled) Earlier gap text, which may be stale: No raw-capture writer, by decision (ADR 0151 d8, ADR 0157): raw frames go to a separate raw-capture writer in the Transient class, only where a licence record permits raw retention. LakeSink::deliver (drain.rs) holds decoded events and passes None for raw bytes, and the MARKET_EVENT_APPLIED record is not extended to carry the frame.",
     "implemented": true,
     "tested": true,
     "integrated": false,
@@ -1253,7 +1253,7 @@
     "verification": "cargo test -p qip-storage --test lake",
     "work_item": "",
     "size": "M",
-    "notes": "Corrected 2026-10-24 by lane M1-KERNEL-EDGE. Restated per ADR 0151 d8 (no-code-restate): no code change; closes when a licence record permitting raw retention exists and a feed-side writer is built."
+    "notes": "Corrected 2026-10-24 by lane M1-KERNEL-EDGE. Restated per ADR 0151 d8 (no-code-restate): no code change; closes when a licence record permitting raw retention exists and a feed-side writer is built. 2026-12-06 (wave 1204, lane B09, 956ee58): Withdrawn after the callers reader refuted DEPLOY-READY. The hash-only half is proven only by a test that builds LakeSink with a canonical-only right: QIP_TICK_RETENTION is set nowhere in committed infrastructure, so the shipped node runs default_retention (simulated dataset canonical+raw) and no partition is ever hash-only. Decision 15's ADR 0181 gap-text correction is a register edit, not done here."
   },
   {
     "id": "R12-TICK-2051",
