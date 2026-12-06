@@ -196,3 +196,63 @@ run "a_node_reaches_google_apis_privately_on_the_restricted_vip_by_default" {
     error_message = "The node's Google-API egress rule must allow TCP 443 and nothing else."
   }
 }
+
+# R12-FINOPS-8040: a C4 machine boots from a Hyperdisk. Compute refuses
+# pd-balanced for the C4 family at apply, so the node would plan, reserve and
+# bill, then fail to create. The refusal and the admission are both planned.
+run "a_c4_node_boots_from_a_hyperdisk_on_both_templates" {
+  command = plan
+
+  variables {
+    node_count      = 1
+    standby_enabled     = true
+    standby_zone        = "us-east4-c"
+    standby_subnet_cidr = "10.0.49.0/24"
+    fencing_lease_path  = "/var/lib/qip/fencing/lease.json"
+  }
+
+  assert {
+    condition     = google_compute_instance_template.node.disk[0].disk_type == "hyperdisk-balanced"
+    error_message = "the node template does not boot from hyperdisk-balanced, which is the only boot disk a C4 machine admits"
+  }
+
+  assert {
+    condition     = google_compute_instance_template.standby[0].disk[0].disk_type == "hyperdisk-balanced"
+    error_message = "the standby template does not boot from hyperdisk-balanced"
+  }
+}
+
+run "a_c4_node_with_a_persistent_disk_boot_is_refused_at_plan" {
+  command = plan
+
+  variables {
+    boot_disk_type = "pd-balanced"
+  }
+
+  expect_failures = [var.boot_disk_type]
+}
+
+# The reservation affinity key is what makes Compute draw from the named
+# reservation: a truncated or misspelt key plans cleanly and consumes nothing.
+run "the_template_affinity_names_the_reservation_by_the_key_compute_reads" {
+  command = plan
+
+  variables {
+    node_count = 2
+  }
+
+  assert {
+    condition     = google_compute_instance_template.node.reservation_affinity[0].specific_reservation[0].key == "compute.googleapis.com/reservation-name"
+    error_message = "the affinity key is not compute.googleapis.com/reservation-name, so the reservation is billed and never consumed"
+  }
+
+  assert {
+    condition     = google_compute_instance_group_manager.node.target_size == 2
+    error_message = "the group's target_size is not node_count"
+  }
+
+  assert {
+    condition     = google_compute_reservation.node[0].specific_reservation[0].count == google_compute_instance_group_manager.node.target_size
+    error_message = "the reservation holds a different number of machines from the group's target_size"
+  }
+}
