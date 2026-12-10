@@ -2224,17 +2224,40 @@ fn a_policy_held_while_the_spool_read_exhausted_is_applied_once_the_spool_reads_
     let _watchdog = Watchdog::arm("the policy being held, then released");
     let waited = std::time::Instant::now();
     let mut second = 10;
-    while decisions.held_control() == 0 {
+    // Wait for the policy itself to be handed to the loop, not for anything
+    // held. Every poll yields an inbound, empty or not, so `held_control`
+    // turns non-zero on the first frozen turn even when what it took was a
+    // poll answered before the offer. On a slow runner the policy then
+    // arrived after the spool recovered, the three release turns ran before
+    // the worker polled again, and the test failed in CI with the cell still
+    // on sequence 1 (reproduced locally by slowing the worker to 200 ms).
+    //
+    // The inbox's `served` counts every time the frame went out in a poll
+    // answer; nothing acknowledges it while the loop is frozen, so each read
+    // serves it again. The worker polls in sequence and hands one poll's
+    // inbound across before it starts the next, so once the frame has been
+    // served three times — more than one iteration's two reads — the first
+    // poll that carried it is already in the loop's channel or held.
+    while inbox.stats().served < 3 || decisions.held_control() == 0 {
         spool.beat()?;
         decisions.turn(t(second))?;
         second += 1;
         assert!(
             waited.elapsed() < PATIENCE / 2,
-            "premise: the exhausted loop never held the centre's policy (served {})",
+            "premise: the exhausted loop never held the centre's policy (frame served {}, requests {})",
+            inbox.stats().served,
             centre.served()
         );
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
+    // One more frozen turn takes whatever the worker handed across meanwhile.
+    spool.beat()?;
+    decisions.turn(t(second))?;
+    second += 1;
+    assert!(
+        decisions.held_control() > 0,
+        "premise: the policy is held while the spool reads exhausted"
+    );
     assert_eq!(
         decisions.cell().policy_sequence(),
         Some(1),
