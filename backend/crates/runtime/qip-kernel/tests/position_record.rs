@@ -1084,6 +1084,125 @@ fn a_cycle_whose_tape_makes_construction_target_a_zero_weight_on_a_long_held_at_
     Ok(())
 }
 
+/// R12-ASSET-1160, ADR 0756: on the default cycle a divestment reaches
+/// `Closed`.
+///
+/// The failure prevented: the simulated venue filled 60% of a sale to nine
+/// decimal places, so a sale of the whole long left a sub-lot residue that
+/// `stage_act_orders` then refused and the position stood `Unwinding` for
+/// ever. Under the whole-lot rule the immediate fill and the worked remainder
+/// are whole lots, and later cycles sell the residue down to flat.
+///
+/// Mutation: select `FillRule::Fractional` for the default settings in
+/// `SimulationSettings::default` — the residue is sub-lot and the position is
+/// still `Unwinding` after the last cycle.
+#[test]
+fn a_zero_target_sell_on_the_default_cycle_is_worked_down_to_flat_and_the_position_reaches_closed()
+-> Result<()> {
+    let aaa = object("AAA");
+    let mut platform = platform_over(&log_path("closes"), start())?;
+    platform.observe(tape("AAA"));
+    let report = platform.run_cycle(start());
+    assert!(report.traversed_every_stage(), "{}", report.summarise());
+    let (held, cost) = platform
+        .positions_at_cost()
+        .get(aaa.as_str())
+        .copied()
+        .expect("premise: the first cycle opened a long in obj-AAA");
+    assert!(held.is_positive(), "premise: a long: {held}");
+
+    let mut price = 92.0_f64;
+    let mut bars = Vec::new();
+    for i in 0..10 {
+        let open = price;
+        price *= if i == 9 { 1.15 } else { 1.002 };
+        bars.push(bar(
+            "AAA",
+            start().saturating_add(Duration::from_days(i + 1)),
+            open,
+            price,
+        ));
+    }
+    assert!(
+        Decimal::from_f64(price).expect("a price") > cost,
+        "premise: the position is at a gain"
+    );
+    platform.observe(bars);
+    // The divestment cycle: the sale is partly filled, so the position is
+    // `Unwinding` and what is left is a whole number of lots the next cycle
+    // can sell.
+    let at = start().saturating_add(Duration::from_days(11));
+    let report = platform.run_cycle(at);
+    assert!(report.traversed_every_stage(), "{}", report.summarise());
+    assert_eq!(
+        platform.position_lifecycle(aaa.as_str()),
+        Some(PositionLifecycle::Unwinding),
+        "premise: the divestment is under way, not yet complete"
+    );
+    let left = platform
+        .positions_at_cost()
+        .get(aaa.as_str())
+        .map(|(quantity, _)| *quantity)
+        .expect("premise: part of the long is still held");
+    assert!(
+        left.is_positive() && left < held,
+        "premise: {left} of {held} left"
+    );
+    assert_eq!(
+        left.raw() % Decimal::ONE.raw(),
+        0,
+        "the residue the divestment left is {left}, which is not a whole number of lots"
+    );
+
+    for cycle in 1..6 {
+        let at = start().saturating_add(Duration::from_days(11 + cycle));
+        let report = platform.run_cycle(at);
+        assert!(report.traversed_every_stage(), "{}", report.summarise());
+    }
+    assert_eq!(
+        platform.position_lifecycle(aaa.as_str()),
+        Some(PositionLifecycle::Closed),
+        "the divestment never reached Closed"
+    );
+    assert!(
+        !platform.positions_at_cost().contains_key(aaa.as_str()),
+        "a closed position still holds {:?}",
+        platform.positions_at_cost().get(aaa.as_str())
+    );
+    Ok(())
+}
+
+/// R12-ASSET-1160: the fill rule can be chosen only before the first order,
+/// because a venue whose arithmetic changed under open orders would fill them
+/// by a rule they were not accepted under.
+///
+/// Mutation: drop the `orders().next().is_some()` refusal in
+/// `Platform::use_fill_rule` and the second call succeeds.
+#[test]
+fn the_fill_rule_can_be_chosen_before_the_first_order_and_not_after() -> Result<()> {
+    use qip_execution_engine::broker::FillRule;
+    let mut platform = platform_over(&log_path("fill-rule-choice"), start())?;
+    platform
+        .use_fill_rule(FillRule::Fractional)
+        .expect("premise: no order exists yet");
+    platform.observe(tape("AAA"));
+    let report = platform.run_cycle(start());
+    assert!(report.traversed_every_stage(), "{}", report.summarise());
+    assert!(
+        platform.orders().orders().next().is_some(),
+        "premise: the cycle placed an order"
+    );
+    let refused = platform
+        .use_fill_rule(FillRule::WholeLots)
+        .expect_err("a rule change under open orders must be refused");
+    assert!(
+        refused.message().contains("before the first order"),
+        "{}",
+        refused.message()
+    );
+    Ok(())
+}
+
 /// R12-ASSET-1160, the refused divestment: a sell the construction targeted
 /// at zero weight that the wallet halt stops before an order exists leaves
 /// the position `Held` and the long whole.
