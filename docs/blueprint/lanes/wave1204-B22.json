@@ -371,6 +371,38 @@
    "post_deploy_check": "",
    "remaining": "The classification's work, unchanged: draft the ADR (the scout zone gets its own VPC with no peering, VPN or route; its project waits for the second region), build that network, its egress router and a Google API grant in modules/trust-zones (which still maps ingestion-discovery to var.service_network_id), and add mutation-verified peering, VPN and route checks to egress.rs; mutation-verify the 2026-11-14 tests.",
    "waits_on": "A builder; ADR numbering by the orchestrator."
+  },
+  {
+   "id": "R12-RISK-4095",
+   "claim": "STILL-PARTIAL",
+   "reason": "The cold-start fix the classification asks for is written and its unit test passes, but it refuses every order a fresh book places under the shipped conservative_default set until two equity returns exist, and 56 qip-kernel tests failed with it (first-cycle orders refused). That is a desk-wide behaviour change, not a lane's call, so it is parked as a patch and the tree is unchanged.",
+   "code": [
+    "docs/blueprint/lanes/wave1204-B22-R12-RISK-4095-cold-start.patch: qip-risk limits.rs RiskState::with_tail_risk files VOLATILITY_FIGURE, VALUE_AT_RISK_FIGURE and EXPECTED_SHORTFALL_FIGURE unevaluated for a series of fewer than two returns; risk.rs a_series_too_short_to_measure_files_every_tail_figure_unevaluated"
+   ],
+   "caller": "Platform::risk_state (qip-kernel platform.rs) calls RiskState::from_figures(..).with_tail_risk(self.monitor.limits(), &returns), read by PreTradeChecker::check on every order of the ACT stage and qip-api's order route.",
+   "tests": [
+    "qip-risk::risk::a_series_too_short_to_measure_files_every_tail_figure_unevaluated (in the patch)"
+   ],
+   "mutations": [],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -p qip-risk --test risk (patch applied)",
+     "result": "test result: ok. 65 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-kernel --no-fail-fast (patch applied; stopped once the count was clear)",
+     "result": "test result: FAILED. 557 passed; 7 failed (lib); 56 failed across the binaries that finished, e.g. platform::decide_tests::a_sized_proposal_is_signed_by_two_controls_and_released_as_orders"
+    },
+    {
+     "run": "git apply --check docs/blueprint/lanes/wave1204-B22-R12-RISK-4095-cold-start.patch",
+     "result": "(no output, exit 0)"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "The owner's choice of cold-start semantics: (a) refuse until two returns (the patch; the 56 kernel tests then need return histories seeded, not weakened); (b) seed the volatility figure from a stated prior instead of zero; or (c) exempt the tail limits until a stated warm-up and journal that exemption as a finding. Then the cycle-level test and boundary fixture, the nonzero gamma/vega finding on a non-linear book, and the price/factor/causal mutations cited by file:line, which were not attempted here.",
+   "waits_on": "An owner decision on cold-start tail-limit semantics (the patch implements the restrictive one); then a builder."
   }
  ]
 }
