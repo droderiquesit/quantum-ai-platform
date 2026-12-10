@@ -1278,11 +1278,18 @@ fn a_file_present_in_only_one_portal_build_is_refused_and_named() {
 
 const GUARD_PATCH: &str = "docs/blueprint/lanes/wave1204-B12-R12-CICD-9066-protected.patch";
 const GUARD_STEP: &str = "a dispatch runs only from the default branch";
-const GUARDED_FILES: [&str; 4] = [
+// Every file the patch touches, or `git apply` refuses the scratch copy. The
+// first two are read by position below; the root module passes the default
+// branch the cicd module no longer defaults, and the two test files pin the
+// provider condition the patch rewrites.
+const GUARDED_FILES: [&str; 7] = [
     ".github/workflows/deploy.yml",
     "infrastructure/terraform/modules/cicd/main.tf",
     "infrastructure/terraform/modules/cicd/variables.tf",
     "backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs",
+    "infrastructure/terraform/main.tf",
+    "infrastructure/terraform/modules/cicd/tests/plan-identity.tftest.hcl",
+    "infrastructure/terraform/tests/deploy-identity.tftest.hcl",
 ];
 
 /// The guarded files as they read once the patch is applied: the committed
