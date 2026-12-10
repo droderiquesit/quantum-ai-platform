@@ -306,6 +306,21 @@ impl ReplayScope {
                     .map(|instrument| instrument.subject.clone()),
             );
             if digest.applied > 0 {
+                // An inverted window on one digest is a corrupt record, and
+                // folding it into the union would let its `to` hide behind
+                // another digest's and widen the span with a lie.
+                if digest.applied_from_ns > digest.applied_to_ns {
+                    return Err(Error::invalid(format!(
+                        "the feature digest for pass {} of cell {} applied {} event(s) over a \
+                         window that runs backwards ({} to {}); a scope is not built over a \
+                         record that contradicts itself",
+                        digest.pass,
+                        digest.cell,
+                        digest.applied,
+                        digest.applied_from_ns,
+                        digest.applied_to_ns
+                    )));
+                }
                 window = Some(match window {
                     Some((from, to)) => (
                         from.min(digest.applied_from_ns),

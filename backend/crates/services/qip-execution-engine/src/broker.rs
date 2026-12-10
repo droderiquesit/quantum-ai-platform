@@ -53,6 +53,16 @@ pub trait Broker: Send + Sync + fmt::Debug {
     /// Whether the venue can be reached.
     fn is_available(&self) -> bool;
 
+    /// Whether this venue holds state a replacement venue would drop: books
+    /// listed or seeded on it, market statistics set, orders it has taken.
+    /// A caller that swaps the venue out (`Platform::use_fill_rule`) refuses
+    /// when this is true rather than silently dropping what rests here. The
+    /// default is `false`: a venue that keeps no such state has nothing to
+    /// drop.
+    fn holds_venue_state(&self) -> bool {
+        false
+    }
+
     fn capabilities(&self) -> VenueCapabilities;
 
     /// Submit an order. Returns the fills the venue produced.
@@ -184,9 +194,9 @@ pub enum FillRule {
 
 impl FillRule {
     /// `quantity`, one fill's share of an order with `remaining` still open,
-    /// as this rule fills it against a venue whose lot is `lot`. `None` when
-    /// the arithmetic overflows or the lot is not positive, so a caller
-    /// refuses rather than guesses.
+    /// as this rule fills it against a venue whose lot is `lot`. Refused when
+    /// the lot is not positive (the venue's own statement is broken) or the
+    /// arithmetic overflows, so a caller refuses rather than guesses.
     ///
     /// `WholeLots` floors to whole lots but never to nothing: a fill of at
     /// least one lot is made whenever one lot remains, so a one-lot order
@@ -196,22 +206,32 @@ impl FillRule {
     /// the quantities below a lot are instruments sized in fractions (fund
     /// units, event contracts), and rounding them to zero would make them
     /// untradeable.
-    fn applied(self, quantity: Decimal, remaining: Decimal, lot: Decimal) -> Option<Decimal> {
+    fn applied(self, quantity: Decimal, remaining: Decimal, lot: Decimal) -> Result<Decimal> {
         match self {
-            Self::Fractional => Some(quantity),
+            Self::Fractional => Ok(quantity),
             Self::WholeLots => {
                 if lot <= Decimal::ZERO {
-                    return None;
+                    return Err(Error::invalid(format!(
+                        "the venue states a lot of {lot}, which is not positive; a fill cannot \
+                         be floored to whole lots of nothing"
+                    )));
                 }
                 if remaining < lot {
-                    return Some(quantity);
+                    return Ok(quantity);
                 }
+                let overflow = || {
+                    Error::numeric(format!(
+                        "flooring {quantity} to whole lots of {lot} overflowed; the quantity is \
+                         beyond what this venue can model"
+                    ))
+                };
                 let whole = quantity
                     .raw()
-                    .checked_div(lot.raw())?
-                    .checked_mul(lot.raw())
-                    .map(Decimal::from_raw)?;
-                Some(whole.max(lot).min(remaining))
+                    .checked_div(lot.raw())
+                    .and_then(|lots| lots.checked_mul(lot.raw()))
+                    .map(Decimal::from_raw)
+                    .ok_or_else(overflow)?;
+                Ok(whole.max(lot).min(remaining))
             }
         }
     }
@@ -472,6 +492,9 @@ pub struct SimulatedBroker {
 }
 
 impl SimulatedBroker {
+    /// The venue's lot, which `capabilities` states and the fill rule floors to.
+    const LOT_SIZE: Decimal = Decimal::ONE;
+
     pub fn new(settings: SimulationSettings, seed: u64) -> Self {
         Self {
             settings,
@@ -569,9 +592,6 @@ impl SimulatedBroker {
     /// [`Broker::submit`]'s immediate fraction and [`Broker::work`]'s
     /// remainder so the two cannot price, charge or stamp a fill
     /// differently.
-    /// The venue's lot, which `capabilities` states and the fill rule floors to.
-    const LOT_SIZE: Decimal = Decimal::ONE;
-
     fn fill_now(&mut self, order: &Order, quantity: Decimal, at: Timestamp) -> Result<Vec<Fill>> {
         if quantity <= Decimal::ZERO {
             return Ok(Vec::new());
@@ -787,6 +807,13 @@ impl Broker for SimulatedBroker {
         "simulated-venue"
     }
 
+    fn holds_venue_state(&self) -> bool {
+        !self.books.is_empty()
+            || !self.daily_volumes.is_empty()
+            || !self.daily_volatility.is_empty()
+            || self.submitted > 0
+    }
+
     fn is_simulated(&self) -> bool {
         true
     }
@@ -870,16 +897,10 @@ impl Broker for SimulatedBroker {
             };
             quantity
         };
-        let Some(quantity) = self
+        let quantity = self
             .settings
             .fill_rule
-            .applied(quantity, remaining, Self::LOT_SIZE)
-        else {
-            return Err(Error::numeric(format!(
-                "flooring the {quantity} fill of order {} to whole lots overflowed",
-                order.order_id.as_str()
-            )));
-        };
+            .applied(quantity, remaining, Self::LOT_SIZE)?;
         self.fill_now(order, quantity, at)
     }
 
@@ -916,16 +937,10 @@ impl Broker for SimulatedBroker {
         // The ask is both the share and the bound: working a sale down to the
         // desk's long must never fill more than was asked, so a worked fill is
         // floored to whole lots and left alone below one.
-        let Some(quantity) = self
+        let quantity = self
             .settings
             .fill_rule
-            .applied(quantity, quantity, Self::LOT_SIZE)
-        else {
-            return Err(Error::numeric(format!(
-                "flooring the {quantity} worked on order {} to whole lots overflowed",
-                order.order_id.as_str()
-            )));
-        };
+            .applied(quantity, quantity, Self::LOT_SIZE)?;
         if quantity <= Decimal::ZERO {
             return Ok(Vec::new());
         }

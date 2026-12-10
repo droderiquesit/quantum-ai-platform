@@ -824,7 +824,7 @@ fn an_autonomy_ceiling_below_execution_refuses_the_order_and_a_live_one_cannot_b
 }
 
 #[test]
-fn a_fractional_fill_from_the_default_simulator_is_booked_exactly_and_queued_for_the_ledger()
+fn a_fractional_fill_under_the_sealed_fractional_rule_is_booked_exactly_and_queued_for_the_ledger()
 -> Result<()> {
     // The production finding in the module note, fixed at its source. The
     // simulated venue filled 60% of a whole-share order (1028.4 shares) at a
@@ -838,7 +838,7 @@ fn a_fractional_fill_from_the_default_simulator_is_booked_exactly_and_queued_for
             book: BOOK_WITH_FRACTIONAL_FILL,
             ..Spec::funded()
         },
-        // The whole-lot rule is the default since ADR 0749 and never emits a
+        // The whole-lot rule is the default since ADR 0756 and never emits a
         // fraction of an order of a lot or more, so this finding is now
         // reproduced under the rule every sealed journal was written under:
         // the ledger still has to book a fractional fill exactly.

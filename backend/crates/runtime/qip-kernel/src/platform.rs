@@ -12902,7 +12902,7 @@ impl Platform {
     }
 
     /// Run this desk's simulated venue under `rule` instead of the current
-    /// default (R12-ASSET-1160, ADR 0749). The way a journal sealed under
+    /// default (R12-ASSET-1160, ADR 0756). The way a journal sealed under
     /// [`FillRule::Fractional`] is replayed under the rule it was written
     /// under, and the way a test pins what one rule does.
     ///
@@ -12914,6 +12914,18 @@ impl Platform {
             return Err(Error::invalid(
                 "the simulated venue's fill rule can be chosen only before the first order; \
                  orders already accepted were accepted under the rule in force",
+            ));
+        }
+        // Replacing the broker replaces everything resting on it. After
+        // `install_breadth` the venue holds the Market Factory's listed and
+        // seeded books while the factory still believes they rest, and a
+        // swap would leave a factory journaling a market its venue no longer
+        // has. Refused rather than carried over: a venue's books are its
+        // own and a copy of them is a second source of truth.
+        if self.broker.holds_venue_state() {
+            return Err(Error::invalid(
+                "the simulated venue already holds books or market statistics, so its fill \
+                 rule can no longer be chosen; choose it before anything is listed on the venue",
             ));
         }
         self.broker = Box::new(SimulatedBroker::new(

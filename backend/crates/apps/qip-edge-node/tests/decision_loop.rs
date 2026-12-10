@@ -685,7 +685,7 @@ fn market_events_the_feed_applied_reach_the_tick_lake_with_exchange_time_capture
 /// inside a store write does not make a peer frame late. With the journal
 /// store stalled for the whole run, the decision loop's frames reach a live
 /// peer, the peer's frames reach the loop's port, and a clock probe is
-/// answered — each within a stated deadline rather than the watchdog's minute.
+/// answered — each within a stated deadline well inside the ten seconds the harness watchdog allows.
 ///
 /// Mutation: drop the `try_publish` call from `DecisionLoop::turn` and
 /// the peer never holds this cell's edge state (clock probes alone do not
@@ -699,10 +699,11 @@ fn a_peer_link_frame_is_offered_and_answered_within_its_deadline_while_the_fabri
     use qip_peer_link::{DEFAULT_CLOCK_BOUND, PeerSettings};
     use qip_transport::tls::LinkSecurity;
     use std::collections::BTreeMap;
-    /// Far inside the minute a saturated run is allowed, and far outside
-    /// what a loopback exchange needs; a link that waited on the stalled
-    /// store would not meet it at all.
-    const DEADLINE: std::time::Duration = std::time::Duration::from_secs(20);
+    /// Half the harness watchdog's ten seconds, so this assertion fires and
+    /// names what was missing before the watchdog aborts the binary; a loopback
+    /// exchange needs milliseconds and a link that waited on the stalled store
+    /// would not meet it at all.
+    const DEADLINE: std::time::Duration = std::time::Duration::from_secs(5);
     let free = || {
         std::net::TcpListener::bind("127.0.0.1:0")
             .and_then(|probe| probe.local_addr())
@@ -2314,19 +2315,29 @@ fn a_halt_the_centre_publishes_while_the_fabric_is_fenced_halts_the_cell_at_once
         "premise: the centre's inbox took the halt: {admission:?}"
     );
 
+    // A policy beside the halt, so the loop has something to hold: the halt
+    // must apply while control is being held, not while nothing is.
+    offer_policy(&inbox, 2)?;
+
     let _watchdog = Watchdog::arm("the halt reaching the fenced loop");
     let waited = std::time::Instant::now();
     let mut second = 10;
-    while source(&decisions, "policy") != Some(1.0) {
+    while source(&decisions, "policy") != Some(1.0) || decisions.held_control() == 0 {
         decisions.turn(t(second))?;
         second += 1;
         assert!(
             waited.elapsed() < PATIENCE / 2,
-            "the centre's halt never reached the fenced loop (served {})",
+            "the centre's halt never reached the fenced loop, or the loop never froze to hold \
+             the policy beside it (served {})",
             centre.served()
         );
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
+    assert_eq!(
+        decisions.cell().policy_sequence(),
+        Some(1),
+        "premise: the policy beside the halt was applied, so the loop was not frozen"
+    );
     Ok(())
 }
 

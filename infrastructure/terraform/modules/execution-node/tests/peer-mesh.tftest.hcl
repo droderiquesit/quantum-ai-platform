@@ -10,7 +10,17 @@
 # for the peers named alone — and that every value the binary would refuse at
 # start is refused at plan instead.
 
-mock_provider "google" {}
+mock_provider "google" {
+  # A reserved address's self_link is unknown at plan, and the binding
+  # assertion below compares it, so the one run that needs it applies against
+  # the mock and the mock hands the address a value.
+  mock_resource "google_compute_address" {
+    defaults = {
+      self_link = "projects/peer-mesh-plan-harness/regions/us-east4/addresses/mock-peer-ip"
+      address   = "10.0.48.10"
+    }
+  }
+}
 
 variables {
   project_id            = "peer-mesh-plan-harness"
@@ -210,12 +220,16 @@ run "a_mesh_on_a_remote_administration_port_is_refused_at_plan" {
   expect_failures = [var.peer_mesh]
 }
 
-# R12-MESH-1010 / R12-MESH-10112: a peer holds this node by address, and a
-# blue-green surge would otherwise move it. Mutation: delete the
-# `stateful_internal_ip` dynamic block or the `google_compute_address.peer_mesh`
-# resource and the second assertion / the length assertion fails.
-run "a_declared_peer_mesh_pins_the_node_to_one_reserved_internal_address_and_an_undeclared_one_reserves_none" {
-  command = plan
+# R12-MESH-1010 / R12-MESH-10112: a peer holds this node by address, and the
+# address must be the one the node actually has. Reserving it is not enough:
+# the per-instance configuration is what binds it to the machine's nic0, and
+# a stateful address on a group needs RECREATE with no surge.
+# Mutations: delete the per-instance configuration and the binding assertion
+# fails; delete the dynamic `stateful_internal_ip` block and the pin assertion
+# fails; leave the SUBSTITUTE/surge policy on a declared mesh and the policy
+# assertion fails.
+run "a_declared_peer_mesh_binds_one_reserved_internal_address_to_the_node_and_replaces_it_in_place_and_an_undeclared_one_does_neither" {
+  command = apply
 
   variables {
     peer_mesh = {
@@ -229,17 +243,63 @@ run "a_declared_peer_mesh_pins_the_node_to_one_reserved_internal_address_and_an_
     error_message = "a declared peer mesh does not reserve exactly one INTERNAL address"
   }
 
+  # The binding itself: the per-instance configuration carries nic0 and names
+  # the reserved address, not merely some address. The mock provider gives the
+  # address a computed self_link, so equality with the reserved resource's
+  # self_link is the claim that the two are one.
+  assert {
+    condition = (
+      length(google_compute_per_instance_config.peer_mesh) == 1
+      && one(google_compute_per_instance_config.peer_mesh[0].preserved_state).internal_ip != null
+      && one([for ip in one(google_compute_per_instance_config.peer_mesh[0].preserved_state).internal_ip : ip.interface_name]) == "nic0"
+      && one([for ip in one(google_compute_per_instance_config.peer_mesh[0].preserved_state).internal_ip : one(ip.ip_address).address]) == google_compute_address.peer_mesh[0].self_link
+    )
+    error_message = "the reserved internal address is not bound to the node's nic0 by a per-instance configuration"
+  }
+
   assert {
     condition     = length(google_compute_instance_group_manager.node.stateful_internal_ip) == 1 && one(google_compute_instance_group_manager.node.stateful_internal_ip).interface_name == "nic0" && one(google_compute_instance_group_manager.node.stateful_internal_ip).delete_rule == "NEVER"
     error_message = "the group does not pin the node's internal address with stateful_internal_ip delete_rule NEVER"
   }
+
+  assert {
+    condition = (
+      one(google_compute_instance_group_manager.node.update_policy).replacement_method == "RECREATE"
+      && one(google_compute_instance_group_manager.node.update_policy).max_surge_fixed == 0
+      && one(google_compute_instance_group_manager.node.update_policy).max_unavailable_fixed == 1
+    )
+    error_message = "a group with a stateful internal address must replace by RECREATE with no surge; Compute Engine refuses SUBSTITUTE with a surge"
+  }
 }
 
-run "an_undeclared_peer_mesh_reserves_no_address_and_pins_none" {
+run "an_undeclared_peer_mesh_reserves_no_address_binds_none_and_keeps_the_blue_green_surge" {
   command = plan
 
   assert {
-    condition     = length(google_compute_address.peer_mesh) == 0 && length(google_compute_instance_group_manager.node.stateful_internal_ip) == 0
-    error_message = "a node with no peer mesh reserves or pins an internal address"
+    condition     = length(google_compute_address.peer_mesh) == 0 && length(google_compute_per_instance_config.peer_mesh) == 0 && length(google_compute_instance_group_manager.node.stateful_internal_ip) == 0
+    error_message = "a node with no peer mesh reserves, binds or pins an internal address"
   }
+
+  assert {
+    condition = (
+      one(google_compute_instance_group_manager.node.update_policy).replacement_method == "SUBSTITUTE"
+      && one(google_compute_instance_group_manager.node.update_policy).max_surge_fixed == 1
+      && one(google_compute_instance_group_manager.node.update_policy).max_unavailable_fixed == 0
+    )
+    error_message = "a node with no peer mesh lost its blue-green surge"
+  }
+}
+
+run "a_peer_mesh_node_asked_to_hold_two_machines_is_refused_because_one_address_cannot_serve_two" {
+  command = plan
+
+  variables {
+    node_count = 2
+    peer_mesh = {
+      listen_port = 7441
+      peers       = { "london-1" = { address = "10.68.0.10", port = 7441 } }
+    }
+  }
+
+  expect_failures = [google_compute_per_instance_config.peer_mesh]
 }
