@@ -87,6 +87,103 @@
    "post_deploy_check": "Fleet half, runnable once the fleet root is applied: gcloud network-management connectivity-tests describe fleet-egress-to-internet --project=<fleet project> --format='value(reachabilityDetails.result)' prints UNREACHABLE, and the same for fleet-egress-to-google-apis prints REACHABLE. Crawler half: none runnable on committed configuration (see remaining).",
    "remaining": "A runnable probe for the crawler half: the scout workloads are Cloud Run revisions the manifests own, so no Terraform module can name them as a connectivity-test source (infrastructure/terraform/main.tf says so above local.connectivity_tests), and the zone rules apply by tag, so a test from a bare address in the zone subnet would analyse a path no rule governs. Apply of both roots and of the Envoy sidecar, with run URLs.",
    "waits_on": "Owner apply of infrastructure/fleet; infra.yml up of the platform root including the Envoy egress sidecar; a connectivity-test source for a Cloud Run revision that a committed configuration can name."
+  },
+  {
+   "id": "R12-GOV-10004",
+   "claim": "STILL-PARTIAL",
+   "reason": "The skeptic's corrections to the 2026-10-31 ruling are built: the workloads log bucket leaves `global` for the environment's region, a test refuses any data-bearing resource in `global` or outside the US/EU set, the folder test is mutation-verified, the ADR is drafted and the project-scope half is a checked patch. The folder policies are not planned or applied: the ruling keeps the row open until a plan shows them, and the foundation root is applied only by the owner.",
+   "code": [
+    "infrastructure/terraform/modules/observability/logging.tf: google_logging_project_bucket_config.workloads (location = var.log_bucket_location, id carries the location)",
+    "infrastructure/terraform/modules/observability/variables.tf: log_bucket_location (no default; validation refuses anything but us, eu, us-*, europe-*)",
+    "infrastructure/terraform/main.tf: module \"observability\" log_bucket_location = var.region",
+    "infrastructure/foundation/main.tf: google_org_policy_policy.resource_locations and local.boolean_policies compute.requireShieldedVm (existing, now mutation-verified)"
+   ],
+   "caller": "infra.yml up applies infrastructure/terraform, whose module \"observability\" is instantiated unconditionally in every environment; the foundation root is applied by the owner through scripts/bootstrap-foundation.sh.",
+   "tests": [
+    "qip-acceptance::infrastructure::no_data_bearing_resource_sits_in_global_or_outside_the_united_states_and_european_union",
+    "qip-acceptance::infrastructure::the_folder_holds_shielded_vms_and_the_us_and_eu_resource_locations",
+    "infrastructure/terraform/modules/observability/tests/logging.tftest.hcl::the_workload_log_bucket_sits_in_the_region_it_is_given",
+    "infrastructure/terraform/modules/observability/tests/logging.tftest.hcl::a_global_workload_log_bucket_is_refused",
+    "infrastructure/terraform/modules/observability/tests/logging.tftest.hcl::an_asian_workload_log_bucket_is_refused"
+   ],
+   "mutations": [
+    {
+     "change": "logging.tf: location back to \"global\" (the skeptic's named mutation)",
+     "failed": "infrastructure.rs: \"google_logging_project_bucket_config.workloads holds data in \\\"global\\\", which is outside the United States and European Union set (R12-GOV-10004)\"",
+     "restored": true
+    },
+    {
+     "change": "terraform/variables.tf: bucket_location default \"EU\" -> \"ASIA\"",
+     "failed": "infrastructure.rs: \"infrastructure/terraform/variables.tf default bucket_location = \\\"ASIA\\\": a location every data-bearing resource reading it would inherit is outside the United States and European Union set\"",
+     "restored": true
+    },
+    {
+     "change": "modules/data spanner_placements config nam3 -> nam-eur-asea",
+     "failed": "infrastructure.rs: \"modules/data spanner_placements names \\\"nam-eur-asea\\\", outside the US/EU set\"",
+     "restored": true
+    },
+    {
+     "change": "modules/data archive bucket location = local.anywhere",
+     "failed": "infrastructure.rs: \"google_storage_bucket.archive takes its location from `local.anywhere`, an expression this test has not reviewed\"",
+     "restored": true
+    },
+    {
+     "change": "root main.tf log_bucket_location = \"global\"",
+     "failed": "infrastructure.rs: \"the root must pass var.region as the workload log bucket's location\"",
+     "restored": true
+    },
+    {
+     "change": "new file with a one-line google_storage_bucket at location = \"global\"",
+     "failed": "infrastructure.rs: \"infrastructure/terraform/zz.tf: google_storage_bucket.x holds data in \\\"global\\\"\"",
+     "restored": true
+    },
+    {
+     "change": "foundation main.tf: rename the compute.requireShieldedVm boolean policy",
+     "failed": "the_folder_holds_shielded_vms_and_the_us_and_eu_resource_locations: \"boolean_policies must name compute.requireShieldedVm\"",
+     "restored": true
+    },
+    {
+     "change": "foundation variables.tf: add in:asia-locations to allowed_resource_locations",
+     "failed": "the_folder_holds_shielded_vms_and_the_us_and_eu_resource_locations: \"the default must be exactly the US and EU groups\"",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd infrastructure/terraform/modules/observability && terraform test",
+     "result": "Success! 15 passed, 0 failed."
+    },
+    {
+     "run": "cd infrastructure/terraform && terraform validate",
+     "result": "Success! The configuration is valid."
+    },
+    {
+     "run": "cd infrastructure/terraform && terraform test",
+     "result": "Success! 145 passed, 0 failed."
+    },
+    {
+     "run": "git apply --check docs/blueprint/lanes/wave1204-B22-R12-GOV-10004-protected.patch",
+     "result": "(no output, exit 0)"
+    },
+    {
+     "run": "cd infrastructure/foundation && terraform test",
+     "result": "not run: the foundation root was not changed by this row"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "decision": "The workloads log bucket's id carries its location, so the move replaces the `global` bucket under a new id rather than failing on Google's seven-day reservation of a deleted id. The first apply after this change replaces that bucket in each environment where it exists (dev), and its logs go with it once the deletion window passes.",
+     "derives_from": "owner ruling 2026-10-31 decision 14, skeptic text: 'the same change moves the workloads log bucket to a location inside the set'"
+    },
+    {
+     "decision": "The project-scope allowed_resource_locations defaults to the folder's own set, so an unset value narrows nothing and widens nothing.",
+     "derives_from": "the same ruling, closure step (5)"
+    }
+   ],
+   "deploy_step": "Owner: number and accept docs/blueprint/lanes/wave1204-B22-adr-us-eu-resource-locations.md; a person applies docs/blueprint/lanes/wave1204-B22-R12-GOV-10004-protected.patch; owner runs scripts/bootstrap-foundation.sh (the folder policies) and infra.yml up (the log bucket move).",
+   "post_deploy_check": "gcloud org-policies describe gcp.resourceLocations --folder=<platform folder> prints allowedValues in:us-locations and in:eu-locations; gcloud org-policies describe compute.requireShieldedVm --folder=<platform folder> prints enforce: true; gcloud logging buckets list --project=<project> shows qip-<env>-workloads-<region> in <region> and no global qip-<env>-workloads.",
+   "remaining": "A plan of the foundation root showing both folder policies (the ruling's closing condition); the ADR's number and acceptance; the protected patch applied.",
+   "waits_on": "The owner: ADR numbering, the protected patch, and an apply of infrastructure/foundation through scripts/bootstrap-foundation.sh."
   }
  ]
 }

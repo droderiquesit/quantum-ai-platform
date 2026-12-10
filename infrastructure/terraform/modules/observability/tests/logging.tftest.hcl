@@ -11,6 +11,7 @@ variables {
   environment           = "test"
   labels                = {}
   notification_channels = []
+  log_bucket_location   = "europe-west2"
 }
 
 run "the_default_retention_is_planned_on_the_dedicated_bucket" {
@@ -58,4 +59,37 @@ run "a_zero_retention_is_refused" {
   }
 
   expect_failures = [var.log_retention_days]
+}
+
+# R12-GOV-10004: the workload logs are data, so their bucket sits inside the
+# United States and European Union set. `global` is refused at plan, and a
+# region inside the set is admitted, so the gate is shown to tell the two
+# apart rather than to refuse everything.
+run "the_workload_log_bucket_sits_in_the_region_it_is_given" {
+  command = plan
+
+  assert {
+    condition     = google_logging_project_bucket_config.workloads.location == "europe-west2"
+    error_message = "the workload log bucket is not planned in the location it was given."
+  }
+}
+
+run "a_global_workload_log_bucket_is_refused" {
+  command = plan
+
+  variables {
+    log_bucket_location = "global"
+  }
+
+  expect_failures = [var.log_bucket_location]
+}
+
+run "an_asian_workload_log_bucket_is_refused" {
+  command = plan
+
+  variables {
+    log_bucket_location = "asia-east1"
+  }
+
+  expect_failures = [var.log_bucket_location]
 }

@@ -15961,3 +15961,290 @@ fn the_plan_accounts_custom_role_holds_exactly_the_five_permissions_it_was_writt
         "the plan account's custom role changed; a payload read here is a secrets read"
     );
 }
+
+/// A location this platform may put data in: the United States or the
+/// European Union (R12-GOV-10004; owner ruling of 2026-10-31, decision 14).
+/// `us`/`eu` multi-regions and `us-*`/`europe-*` regions only; `global`,
+/// `northamerica-*` (Canada) and `asia-*` are refused.
+fn is_us_or_eu_location(value: &str) -> bool {
+    let value = value.to_ascii_lowercase();
+    let region = |prefix: &str| {
+        value.strip_prefix(prefix).is_some_and(|rest| {
+            let (word, digits) = rest.split_at(
+                rest.find(|c: char| c.is_ascii_digit())
+                    .unwrap_or(rest.len()),
+            );
+            !word.is_empty()
+                && word.chars().all(|c| c.is_ascii_lowercase())
+                && !digits.is_empty()
+                && digits.chars().all(|c| c.is_ascii_digit())
+        })
+    };
+    value == "us" || value == "eu" || region("us-") || region("europe-")
+}
+
+/// A Spanner instance configuration inside the same set: `nam<N>`, `eur<N>`,
+/// or a regional `regional-us-*`/`regional-europe-*`. `nam-eur-asea`, which
+/// replicates into Asia, is refused.
+fn is_us_or_eu_spanner_config(value: &str) -> bool {
+    let numbered = |prefix: &str| {
+        value
+            .strip_prefix(prefix)
+            .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+    };
+    numbered("nam")
+        || numbered("eur")
+        || value
+            .strip_prefix("regional-")
+            .is_some_and(is_us_or_eu_location)
+}
+
+#[test]
+fn no_data_bearing_resource_sits_in_global_or_outside_the_united_states_and_european_union() {
+    // R12-GOV-10004, as the owner's skeptic corrected the 2026-10-31 ruling:
+    // the folder's gcp.resourceLocations admits `global` only because three
+    // committed resources use it, and `global` is in neither set. That is
+    // acceptable for configuration that cannot be regional (the PAM
+    // entitlement, the Certificate Manager map) and not for data. The
+    // workloads log bucket held every environment's logs in `global` until
+    // 2026-12-10. This test refuses a storage bucket, log bucket, BigQuery
+    // dataset, Spanner instance, Artifact Registry repository, Cloud SQL or
+    // Memorystore instance whose location is `global` or outside the US/EU
+    // set — written as a literal, or reaching one through a variable whose
+    // committed values are read below.
+    //
+    // Every `.tf` file under `infrastructure/` is read, and a block is found
+    // wherever `resource "<kind>"` appears, not only at the start of a line,
+    // so a one-line or indented declaration is still read.
+    const DATA_BEARING: [&str; 7] = [
+        "google_storage_bucket",
+        "google_logging_project_bucket_config",
+        "google_bigquery_dataset",
+        "google_spanner_instance",
+        "google_artifact_registry_repository",
+        "google_sql_database_instance",
+        "google_redis_instance",
+    ];
+    // Expressions a location may be written as, each standing for values
+    // this test reads and checks below. A new expression is refused until it
+    // is added here with the place its values come from.
+    const SPANNER_EXPRESSION: &str =
+        "local.spanner_placement == null ? \"\" : local.spanner_placement.config";
+    let reviewed = [
+        "var.region",
+        "var.bucket_location",
+        "var.secondary_region",
+        "var.log_bucket_location",
+        SPANNER_EXPRESSION,
+    ];
+
+    let mut read_blocks = 0usize;
+    let mut workloads_log_bucket = None;
+    for path in files_with_extension("infrastructure", "tf") {
+        if path
+            .components()
+            .any(|part| part.as_os_str() == ".terraform")
+        {
+            continue;
+        }
+        let text = without_comments(&std::fs::read_to_string(&path).unwrap_or_default());
+        let file = path.display().to_string();
+        let mut rest = text.as_str();
+        while let Some(start) = rest.find("resource \"") {
+            let header = &rest[start + "resource \"".len()..];
+            let kind = header.split('"').next().unwrap_or_default().to_string();
+            let name = header.splitn(4, '"').nth(2).unwrap_or_default().to_string();
+            let Some(open) = header.find('{') else { break };
+            let mut depth = 0usize;
+            let mut end = header.len();
+            for (index, character) in header[open..].char_indices() {
+                match character {
+                    '{' => depth += 1,
+                    '}' => {
+                        depth = depth.saturating_sub(1);
+                        if depth == 0 {
+                            end = open + index + 1;
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let body = &header[open + 1..end.saturating_sub(1)];
+            rest = &header[end..];
+            if !DATA_BEARING.contains(&kind.as_str()) {
+                continue;
+            }
+            read_blocks += 1;
+            // Top-level attributes only: a nested block's `location` (a
+            // replica, a lifecycle rule) is not where the resource lives.
+            let attribute = if kind == "google_spanner_instance" {
+                "config"
+            } else if kind == "google_redis_instance" || kind == "google_sql_database_instance" {
+                "region"
+            } else {
+                "location"
+            };
+            let mut level = 0usize;
+            let mut values = Vec::new();
+            for statement in body.split(['\n', ';']) {
+                if level == 0
+                    && let Some((key, value)) = statement.split_once('=')
+                    && key.trim() == attribute
+                {
+                    values.push(value.trim().to_string());
+                }
+                level = (level + statement.matches('{').count())
+                    .saturating_sub(statement.matches('}').count());
+            }
+            assert_eq!(
+                values.len(),
+                1,
+                "{file}: {kind}.{name} must state its {attribute} once at top level, found \
+                 {values:?}; a data-bearing resource with no stated location lands wherever \
+                 the provider defaults, which nobody reviewed"
+            );
+            let value = &values[0];
+            if kind == "google_logging_project_bucket_config" && name == "workloads" {
+                workloads_log_bucket = Some(value.clone());
+            }
+            if let Some(literal) = value.strip_prefix('"').and_then(|v| v.strip_suffix('"')) {
+                let admitted = if kind == "google_spanner_instance" {
+                    is_us_or_eu_spanner_config(literal)
+                } else {
+                    is_us_or_eu_location(literal)
+                };
+                assert!(
+                    admitted,
+                    "{file}: {kind}.{name} holds data in {literal:?}, which is outside the \
+                     United States and European Union set (R12-GOV-10004). `global` is \
+                     admitted only for configuration that cannot be regional."
+                );
+            } else {
+                assert!(
+                    reviewed.contains(&value.as_str()),
+                    "{file}: {kind}.{name} takes its {attribute} from `{value}`, an expression \
+                     this test has not reviewed. Add it to `reviewed` with the check of every \
+                     value it can take, or write a US/EU literal."
+                );
+            }
+        }
+    }
+    assert!(
+        read_blocks >= 20,
+        "premise: only {read_blocks} data-bearing resources were read under infrastructure/"
+    );
+    assert_eq!(
+        workloads_log_bucket.as_deref(),
+        Some("var.log_bucket_location"),
+        "premise: the workloads log bucket must be read, and take its location from the \
+         module variable"
+    );
+
+    // The values those expressions take. The root passes the environment's
+    // region to the log bucket, and every committed region, bucket location
+    // and secondary region — root defaults, the fleet root's default and
+    // every environment's tfvars — is inside the set.
+    let root = without_comments(&read("infrastructure/terraform/main.tf"));
+    assert!(
+        root.lines()
+            .any(|l| l.split_whitespace().collect::<String>() == "log_bucket_location=var.region"),
+        "the root must pass var.region as the workload log bucket's location"
+    );
+    let observability = without_comments(&read(
+        "infrastructure/terraform/modules/observability/variables.tf",
+    ));
+    let log_variable = observability
+        .split("variable \"log_bucket_location\" {")
+        .nth(1)
+        .expect("premise: the observability module declares log_bucket_location");
+    let log_variable = log_variable.split("\n}").next().unwrap_or_default();
+    assert!(
+        !log_variable
+            .lines()
+            .any(|l| l.trim().starts_with("default")),
+        "log_bucket_location must carry no default, so no caller inherits one"
+    );
+    let mut committed = Vec::new();
+    for (file, keys) in [
+        (
+            "infrastructure/terraform/variables.tf".to_string(),
+            vec!["region", "bucket_location", "secondary_region"],
+        ),
+        (
+            "infrastructure/fleet/variables.tf".to_string(),
+            vec!["region"],
+        ),
+    ] {
+        let text = without_comments(&read(&file));
+        for key in keys {
+            let block = text
+                .split(&format!("variable \"{key}\" {{"))
+                .nth(1)
+                .unwrap_or_else(|| panic!("premise: {file} declares {key}"));
+            let block = block.split("\n}").next().unwrap_or_default();
+            if let Some(default) = block
+                .lines()
+                .find_map(|l| l.trim().strip_prefix("default"))
+                .map(|d| d.trim_start().trim_start_matches('=').trim().to_string())
+            {
+                committed.push((format!("{file} default {key}"), default));
+            }
+        }
+    }
+    for path in files_with_extension("infrastructure/environments", "tfvars") {
+        let text = without_comments(&std::fs::read_to_string(&path).unwrap_or_default());
+        for line in text.lines() {
+            if let Some((key, value)) = line.split_once('=') {
+                let key = key.trim();
+                if ["region", "bucket_location", "secondary_region"].contains(&key) {
+                    committed.push((
+                        format!("{} {key}", path.display()),
+                        value.trim().to_string(),
+                    ));
+                }
+            }
+        }
+    }
+    assert!(
+        committed.len() >= 8,
+        "premise: only {} committed location values were read: {committed:?}",
+        committed.len()
+    );
+    for (source, value) in &committed {
+        if value == "null" {
+            continue;
+        }
+        let literal = value.trim_matches('"');
+        assert!(
+            is_us_or_eu_location(literal),
+            "{source} = {value}: a location every data-bearing resource reading it would \
+             inherit is outside the United States and European Union set (R12-GOV-10004)"
+        );
+    }
+
+    // The Spanner configurations the placement table can choose.
+    let data = without_comments(&read("infrastructure/terraform/modules/data/main.tf"));
+    let placements = data
+        .split("spanner_placements = {")
+        .nth(1)
+        .expect("premise: modules/data declares spanner_placements")
+        .split("\n  }")
+        .next()
+        .unwrap_or_default();
+    let configs: Vec<&str> = placements
+        .split("config = \"")
+        .skip(1)
+        .filter_map(|tail| tail.split('"').next())
+        .collect();
+    assert!(
+        !configs.is_empty(),
+        "premise: spanner_placements names a configuration"
+    );
+    for config in configs {
+        assert!(
+            is_us_or_eu_spanner_config(config),
+            "modules/data spanner_placements names {config:?}, outside the US/EU set"
+        );
+    }
+}
