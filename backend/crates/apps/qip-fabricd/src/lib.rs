@@ -195,6 +195,68 @@ fn open_archive(target: &ArchiveTarget, clock: Arc<dyn Clock>) -> Result<Arc<dyn
     }
 }
 
+/// Open the locked archive bucket, when one is configured, with the landing
+/// bucket's endpoint and credential (R12-DATA-8125). Proven writable by a
+/// write and read-back that **never deletes**: the bucket's retention lock
+/// refuses a delete, and a probe that tried would fail every start.
+fn open_locked_archive(
+    config: &Config,
+    clock: Arc<dyn Clock>,
+) -> Result<Option<Arc<dyn BlobStore>>> {
+    let Some(locked) = &config.locked_archive else {
+        return Ok(None);
+    };
+    let ArchiveTarget::CloudStorage {
+        prefix,
+        endpoint,
+        metadata_server,
+        token_file,
+        ..
+    } = &config.archive
+    else {
+        return Err(Error::invalid(
+            "a locked archive is configured with a directory archive; refusing to start",
+        ));
+    };
+    let metadata = metadata_server.then_some("1");
+    let access =
+        GcpAccess::from_values(Some(endpoint), metadata, token_file.as_deref(), None, clock)?;
+    let store = CloudStorageBlobStore::new(
+        CloudStorageConfig::new(locked.clone())
+            .with_prefix(
+                config
+                    .locked_archive_prefix
+                    .clone()
+                    .unwrap_or_else(|| prefix.clone()),
+            )
+            .with_access(access),
+    )?;
+    if !store.is_available() {
+        return Err(Error::unavailable(format!(
+            "the locked archive bucket {locked} cannot be reached: {}",
+            store.requirement()
+        )));
+    }
+    Ok(Some(Arc::new(store)))
+}
+
+/// The key the locked archive's start-up probe is written under. Rewritten on
+/// every start with the same body and never deleted.
+const LOCKED_PROBE_KEY: &str = "fabricd/startup-probe";
+
+/// Prove the locked archive takes a write and returns it, without deleting.
+fn prove_locked_archive_writable(store: &dyn BlobStore) -> Result<()> {
+    let probe = b"qip-fabricd locked archive probe".to_vec();
+    store.put(LOCKED_PROBE_KEY, probe.clone())?;
+    if store.get(LOCKED_PROBE_KEY)?.as_deref() != Some(probe.as_slice()) {
+        return Err(Error::io(
+            "the locked archive did not return the probe object it was just given; refusing to \
+             start on a locked archive that cannot be read back",
+        ));
+    }
+    Ok(())
+}
+
 /// Connection slots held back for callers the catalogue grants a P0 or P1
 /// stream (R12-FABRIC-8089): a quarter of the transport's default cap of 64.
 ///
@@ -608,7 +670,21 @@ pub fn start_with_seams(
     archive: Option<Arc<dyn BlobStore>>,
     managed: Option<Arc<dyn ManagedLog>>,
 ) -> Result<Running> {
-    start_composed(config, clock, archive, managed, None)
+    start_composed(config, clock, archive, None, managed, None)
+}
+
+/// [`start_with_archive`], with `locked` as the locked archive instead of the
+/// bucket the configuration names (R12-DATA-8125). The seam the archive
+/// suites read the locked copy back through; `main` passes none and the
+/// configuration's own bucket is opened. A locked store supplied to a
+/// configuration that names none is refused, as a managed log is.
+pub fn start_with_locked_archive(
+    config: &Config,
+    clock: Arc<dyn Clock>,
+    archive: Option<Arc<dyn BlobStore>>,
+    locked: Arc<dyn BlobStore>,
+) -> Result<Running> {
+    start_composed(config, clock, archive, Some(locked), None, None)
 }
 
 /// [`start`] for a listener whose certificate Certificate Authority Service
@@ -621,13 +697,14 @@ pub fn start_issued(
     clock: Arc<dyn Clock>,
     issued: CasIdentity,
 ) -> Result<Running> {
-    start_composed(config, clock, None, None, Some(issued))
+    start_composed(config, clock, None, None, None, Some(issued))
 }
 
 fn start_composed(
     config: &Config,
     clock: Arc<dyn Clock>,
     archive: Option<Arc<dyn BlobStore>>,
+    locked: Option<Arc<dyn BlobStore>>,
     managed: Option<Arc<dyn ManagedLog>>,
     issued: Option<CasIdentity>,
 ) -> Result<Running> {
@@ -642,6 +719,17 @@ fn start_composed(
     let archive_store: Arc<dyn BlobStore> = match archive {
         Some(store) => store,
         None => open_archive(&config.archive, clock.clone())?,
+    };
+    let locked_store: Option<Arc<dyn BlobStore>> = match (locked, &config.locked_archive) {
+        (Some(store), Some(_)) => Some(store),
+        (Some(_), None) => {
+            return Err(Error::invalid(
+                "a locked archive was supplied to a configuration that names none; set \
+                 QIP_EVENT_FABRIC_LOCKED_ARCHIVE_BUCKET",
+            ));
+        }
+        (None, Some(_)) => open_locked_archive(config, clock.clone())?,
+        (None, None) => None,
     };
     // The registry is built before the broker, and holds nothing yet: the
     // managed log the broker is seated at is wrapped in the quorum timer
@@ -694,6 +782,9 @@ fn start_composed(
     };
     let broker = Arc::new(broker);
     prove_archive_writable(archive_store.as_ref(), broker.leader_epoch())?;
+    if let Some(store) = &locked_store {
+        prove_locked_archive_writable(store.as_ref())?;
+    }
     let service = Arc::new(Service::new(
         broker.clone(),
         identities,
@@ -824,6 +915,10 @@ fn start_composed(
         // Indexed, so a segment can be read back once its local copy is
         // retained away or the disk holding it is gone (FABRIC-8079).
         let archiver = Archiver::new(archive_store).with_manifest_index();
+        let archiver = match locked_store {
+            Some(store) => archiver.with_locked_copy(store),
+            None => archiver,
+        };
         let hot_batches = config.hot_batches;
         std::thread::spawn(move || {
             let seals = archiver::SealCounts::default();

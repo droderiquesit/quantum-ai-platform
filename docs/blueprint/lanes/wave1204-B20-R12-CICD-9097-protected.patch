@@ -1,0 +1,85 @@
+diff --git a/.github/workflows/deploy.yml b/.github/workflows/deploy.yml
+index 4fa8efc..90af3b1 100644
+--- a/.github/workflows/deploy.yml
++++ b/.github/workflows/deploy.yml
+@@ -916,7 +916,11 @@ jobs:
+           if [ "${PRIVATE_POOL}" = "true" ]; then
+             echo "where=pool" >> "$GITHUB_OUTPUT"
+             reproducible=true
+-            [ -z "${dockerfile}" ] || reproducible=false
++            # An image with its own Dockerfile is the portal, whose two builds
++            # differ in four per-build secrets: the pool compares the two
++            # filesystems against portal-exceptions.txt instead of the image
++            # ids (build-image.yaml, ADR 0115 Amendment 1 item 2).
++            [ -z "${dockerfile}" ] || reproducible=tree
+             out="${POOL_OUTPUT}/${DEPLOY_SHA}/${BINARY}"
+             if ! gcloud builds submit . \
+                 --project "${POOL_PROJECT}" \
+@@ -1073,9 +1077,11 @@ jobs:
+       # `simulation-gate` ("simulation engine and twin acceptance") on the
+       # commit being deployed.
+       #
+-      # Runner builds only, like the step above. The private pool builds the
+-      # portal with `_REPRODUCIBLE=false` and does not run this comparison;
+-      # the build environment's tfvars do not select the pool today.
++      # Runner builds only, like the step above. The private pool runs the
++      # same comparison inside its own build (`_REPRODUCIBLE=tree` in
++      # infrastructure/cloudbuild/build-image.yaml) before it hands anything
++      # back, so a pool build of the portal is no longer exempt; the build
++      # environment's tfvars do not select the pool today.
+       - name: a second build of the portal differs only in its per-build secrets
+         id: portal-reproducibility
+         if: steps.build.outcome == 'success' && matrix.binary == 'qip-portal' && steps.build.outputs.where == 'runner'
+diff --git a/backend/crates/tests/qip-acceptance/tests/deploy_pool_portal.rs b/backend/crates/tests/qip-acceptance/tests/deploy_pool_portal.rs
+new file mode 100644
+index 0000000..30b8dc5
+--- /dev/null
++++ b/backend/crates/tests/qip-acceptance/tests/deploy_pool_portal.rs
+@@ -0,0 +1,47 @@
++//! R12-CICD-9097: deploy.yml asks the private pool for the portal's
++//! file-by-file comparison, not for no comparison.
++//!
++//! The exemption it closes: the portal was submitted with
++//! `_REPRODUCIBLE=false`, so a pool build of the one image with an operating
++//! system in it was built once and compared with nothing.
++
++use qip_acceptance::repository_root;
++
++fn deploy() -> String {
++    std::fs::read_to_string(repository_root().join(".github/workflows/deploy.yml"))
++        .unwrap_or_else(|error| panic!("cannot read deploy.yml: {error}"))
++}
++
++/// The line that decides `reproducible` for an image with its own Dockerfile.
++fn portal_rule(workflow: &str) -> Option<&str> {
++    workflow
++        .lines()
++        .map(str::trim)
++        .find(|l| l.starts_with("[ -z \"${dockerfile}\" ] || reproducible="))
++}
++
++#[test]
++fn the_pool_is_asked_for_the_tree_comparison_for_an_image_with_its_own_dockerfile() {
++    let workflow = deploy();
++    assert!(
++        workflow.contains("_REPRODUCIBLE=${reproducible}"),
++        "premise: the substitution carries the variable"
++    );
++    assert_eq!(
++        portal_rule(&workflow),
++        Some("[ -z \"${dockerfile}\" ] || reproducible=tree"),
++        "the portal is submitted to the pool without the file-by-file comparison"
++    );
++}
++
++#[test]
++fn the_pool_recipe_accepts_the_mode_deploy_asks_for() {
++    let recipe = std::fs::read_to_string(
++        repository_root().join("infrastructure/cloudbuild/build-image.yaml"),
++    )
++    .unwrap_or_else(|error| panic!("cannot read the pool recipe: {error}"));
++    assert!(
++        recipe.contains("true|false|tree"),
++        "deploy.yml asks for `tree` and the recipe refuses it"
++    );
++}

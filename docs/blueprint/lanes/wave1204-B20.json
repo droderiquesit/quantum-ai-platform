@@ -1,0 +1,409 @@
+{
+ "lane": "B20",
+ "branch": "wave1204-B20",
+ "base": "56d519f",
+ "rows": [
+  {
+   "id": "R12-GCP-10011",
+   "claim": "STILL-PARTIAL",
+   "reason": "Root wiring of the HA VPN fallback written as a protected patch; applies on HEAD and after the 12 earlier patches.",
+   "code": [
+    "docs/blueprint/lanes/wave1204-B20-R12-GCP-10011-protected.patch: enable_ha_vpn, ha_vpn_gateways (secret-id reference), data source, module wiring"
+   ],
+   "caller": "root main.tf module connectivity (after patch)",
+   "tests": [
+    "tests/ha-vpn-fallback.tftest.hcl (3 runs)"
+   ],
+   "mutations": [
+    {
+     "change": "main.tf stops passing ha_vpn_gateways",
+     "failed": "Resource precondition failed",
+     "restored": true
+    },
+    {
+     "change": "secret-id regex disabled",
+     "failed": "Missing expected failure",
+     "restored": true
+    },
+    {
+     "change": "cross-variable validation disabled",
+     "failed": "Resource precondition failed",
+     "restored": true
+    }
+   ],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Patch not applied (variables.tf protected); circuit stays external.",
+   "waits_on": "A person applying the patch"
+  },
+  {
+   "id": "R12-CICD-9103",
+   "claim": "STILL-PARTIAL",
+   "reason": "Plan-only identity qip-plan-<env> in modules/cicd, state-read grant in bootstrap script, ADR draft; plan.yml and its acceptance suite are a protected patch.",
+   "code": [
+    "modules/cicd/main.tf: google_service_account.plan",
+    "scripts/bootstrap-deploy.sh",
+    "docs/blueprint/lanes/wave1204-B20-adr-branch-push-plan.md",
+    "patch: .github/workflows/plan.yml, plan_workflow.rs"
+   ],
+   "caller": "push to a branch -> plan.yml -> qip-plan identity (after patch and apply)",
+   "tests": [
+    "modules/cicd tests/plan-identity.tftest.hcl (3 runs)",
+    "qip-acceptance plan_workflow (in patch, 6 passed)"
+   ],
+   "mutations": [
+    {
+     "change": "roles/editor added to plan roles",
+     "failed": "plan account holds a role that can change what a plan describes",
+     "restored": true
+    },
+    {
+     "change": "provider condition widened to refs/",
+     "failed": "provider's condition changed",
+     "restored": true
+    },
+    {
+     "change": "pull_request trigger check renamed / infra identity name check renamed",
+     "failed": "plan_workflow named tests",
+     "restored": true
+    }
+   ],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Owner applies identity, bootstrap grant and the plan.yml patch; ADR needs a number.",
+   "waits_on": "A person applying the patch and the apply"
+  },
+  {
+   "id": "R12-CICD-9097",
+   "claim": "STILL-PARTIAL",
+   "reason": "build-image.yaml gains _REPRODUCIBLE=tree (file-by-file portal comparison with the committed script and exceptions); deploy.yml asking for it is a protected patch.",
+   "code": [
+    "infrastructure/cloudbuild/build-image.yaml",
+    "patch: deploy.yml reproducible=tree, deploy_pool_portal.rs"
+   ],
+   "caller": "deploy.yml build step -> gcloud builds submit -> build-image.yaml (pool path, after patch)",
+   "tests": [
+    "qip-acceptance build_pool_portal (5 passed)",
+    "deploy_pool_portal (in patch, 2 passed)"
+   ],
+   "mutations": [
+    {
+     "change": "comparison replaced by true",
+     "failed": "unlisted-file and missing-secret tests",
+     "restored": true
+    },
+    {
+     "change": "rebuild branch not entered for tree",
+     "failed": "3 tests",
+     "restored": true
+    },
+    {
+     "change": "second tree taken from first image",
+     "failed": "2 tests",
+     "restored": true
+    },
+    {
+     "change": "deploy asks _REPRODUCIBLE=false",
+     "failed": "the_pool_is_asked_for_the_tree_comparison",
+     "restored": true
+    }
+   ],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Patch apply; owner applies modules/build-pool and flips cloud_build_private_pool_enabled (ADR 0115 Amendment 1). Cloud Build's docker builder was not run.",
+   "waits_on": "A person applying the patch and the pool apply"
+  },
+  {
+   "id": "R12-DATA-8125",
+   "claim": "STILL-PARTIAL",
+   "reason": "fabricd writes each sealed segment into a second, locked bucket from its own path with read-back before the archived mark; probe never deletes.",
+   "code": [
+    "qip-storage Archiver::with_locked_copy",
+    "qip-fabricd config LOCKED_ARCHIVE_BUCKET/PREFIX, open_locked_archive, start_composed"
+   ],
+   "caller": "main -> Config::from_environment -> start -> start_composed -> archiver thread",
+   "tests": [
+    "qip-storage segment_archive (3 new)",
+    "qip-fabricd tests/broker.rs every_sealed_segment_reaches_the_locked_archive_byte_for_byte_beside_the_landing",
+    "config::a_locked_archive_needs_a_bucket_landing_and_a_different_bucket"
+   ],
+   "mutations": [
+    {
+     "change": "locked put skipped",
+     "failed": "a_sealed_segment_reaches_the_locked_archive...",
+     "restored": true
+    },
+    {
+     "change": "read-back verification skipped",
+     "failed": "a_locked_archive_that_cannot_return_or_that_corrupts...",
+     "restored": true
+    },
+    {
+     "change": "archiver built without locked copy",
+     "failed": "every_sealed_segment_reaches_the_locked_archive (broker.rs)",
+     "restored": true
+    },
+    {
+     "change": "locked probe deletes",
+     "failed": "broker.rs probe premise",
+     "restored": true
+    },
+    {
+     "change": "same-bucket refusal disabled",
+     "failed": "config test",
+     "restored": true
+    }
+   ],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Terraform wiring of the archive bucket into fabricd's environment, enable_cloud_storage flip and a real plan. Open, not verified against real GCS: fabricd lib.rs prove_locked_archive_writable does an unconditional put of the fixed key fabricd/startup-probe on every start; a retention-locked bucket may refuse that overwrite and stop a restart (reviewers disagreed on versioned-bucket semantics).",
+   "waits_on": "Owner switch enable_cloud_storage and deployment"
+  },
+  {
+   "id": "R12-SEC-9078",
+   "claim": "STILL-PARTIAL",
+   "reason": "approved-models.json (vertex, no model id); chatCompletion and the worker refuse custom/unlisted pairs before sending. aiplatform.user to a gateway identity not done.",
+   "code": [
+    "scripts/fleet/approved-models.json",
+    "scripts/model-gateway.mjs unapprovedPair, chatCompletion",
+    "scripts/fleet/worker.mjs"
+   ],
+   "caller": "worker.mjs runTask / model-gateway CLI -> chatCompletion",
+   "tests": [
+    "scripts/model-gateway.test.mjs (3 new)",
+    "scripts/fleet/worker.test.mjs (1 new)"
+   ],
+   "mutations": [
+    {
+     "change": "custom refusal removed",
+     "failed": "custom base URL test",
+     "restored": true
+    },
+    {
+     "change": "model-list check removed",
+     "failed": "3 tests",
+     "restored": true
+    },
+    {
+     "change": "worker refusal removed",
+     "failed": "committed-list worker test",
+     "restored": true
+    },
+    {
+     "change": "throw in chatCompletion removed",
+     "failed": "committed-list test",
+     "restored": true
+    },
+    {
+     "change": "unreadable-list refusal removed",
+     "failed": "listed-pair test",
+     "restored": true
+    }
+   ],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Move aiplatform.user to a separate gateway identity (needs a gateway service); ADR draft needs a number.",
+   "waits_on": "Owner decision and a gateway service"
+  },
+  {
+   "id": "R12-CICD-9082",
+   "claim": "STILL-PARTIAL",
+   "reason": "Spend step for agent-sandbox.yml and no-billed-line refusal in judgeSpend as a protected patch; session's own spend stays unmetered.",
+   "code": [
+    "patch: .github/workflows/agent-sandbox.yml step, scripts/agent-lanes.mjs judgeSpend, tests"
+   ],
+   "caller": "agent-sandbox.yml accept job -> trusted agent-lanes.mjs spend (after patch)",
+   "tests": [
+    "scripts/agent-lanes.test.mjs (2 new, 19 pass with patch)"
+   ],
+   "mutations": [
+    {
+     "change": "billed===0 refusal disabled",
+     "failed": "no billed line test",
+     "restored": true
+    },
+    {
+     "change": "step runs lane's copy",
+     "failed": "workflow test",
+     "restored": true
+    },
+    {
+     "change": "billed counter frozen",
+     "failed": "4 tests",
+     "restored": true
+    },
+    {
+     "change": "ledger path replaced",
+     "failed": "workflow test",
+     "restored": true
+    }
+   ],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Patch apply; session's own spend.",
+   "waits_on": "A person applying the patch"
+  },
+  {
+   "id": "R12-MODEL-10084",
+   "claim": "STILL-PARTIAL",
+   "reason": "Registry grant (writer on qip-deployments only) landed; upload step and ordering suite are a protected patch against the post-9068 workflow.",
+   "code": [
+    "modules/registry pack_publisher_service_account, root main.tf",
+    "patch: model-pack-publish.yml upload step, model_pack_upload.rs"
+   ],
+   "caller": "model-pack-publish.yml after sign and verify -> gcloud artifacts generic upload (after patch)",
+   "tests": [
+    "modules/registry tests (18 pass)",
+    "model_pack_upload (in patch, 3 passed)"
+   ],
+   "mutations": [
+    {
+     "change": "writer->admin",
+     "failed": "named registry run",
+     "restored": true
+    },
+    {
+     "change": "grant bound to packages repo",
+     "failed": "bundles-repository run",
+     "restored": true
+    },
+    {
+     "change": "ordering check disabled / repo renamed in workflow",
+     "failed": "model_pack_upload tests",
+     "restored": true
+    }
+   ],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Patch apply; apply registry; deployment evidence.",
+   "waits_on": "A person applying the patch; R12-CICD-10046 PARTIAL"
+  }
+ ],
+ "not_attempted": [
+  "R12-DATA-8131",
+  "R12-FINOPS-10134"
+ ],
+ "gates": [
+  {
+   "run": "cargo +1.94.1 fmt --all --check",
+   "result": "exit 0, no diff"
+  },
+  {
+   "run": "cargo +1.94.1 clippy -p qip-storage -p qip-fabricd --all-targets -- -D warnings",
+   "result": "Finished `dev` profile; no warnings (qip-acceptance tests were not clippy-checked: not run)"
+  },
+  {
+   "run": "cargo +1.94.1 test -p qip-storage -p qip-fabricd --no-fail-fast",
+   "result": "33 test binaries, 284 passed, 0 failed"
+  },
+  {
+   "run": "cargo +1.94.1 test -p qip-acceptance --no-fail-fast (after the last change)",
+   "result": "268 test binaries, 1845 passed, 0 failed"
+  },
+  {
+   "run": "terraform test (root, full scratch copy at the commit before the final two acceptance-table commits)",
+   "result": "Success! 145 passed, 0 failed"
+  },
+  {
+   "run": "terraform test modules/cicd; modules/registry",
+   "result": "cicd 3 passed, 0 failed; registry 18 passed, 0 failed"
+  },
+  {
+   "run": "terraform fmt -check -recursive infrastructure/terraform; terraform validate (root)",
+   "result": "fmt exit 0; Success! The configuration is valid."
+  },
+  {
+   "run": "node --test scripts/model-gateway.test.mjs scripts/fleet/*.test.mjs",
+   "result": "pass 100, fail 0"
+  },
+  {
+   "run": "./scripts/check-secrets.sh",
+   "result": "secret scan: nothing found"
+  },
+  {
+   "run": "./scripts/check-dependencies.sh",
+   "result": "dependency policy: 42 third-party package(s), all permitted"
+  },
+  {
+   "run": "git apply --check of each B20 patch on HEAD and after the 12 earlier patches in the stated order",
+   "result": "mine OK for all five patches (GCP-10011, CICD-9103, CICD-9097, CICD-9082, MODEL-10084)"
+  },
+  {
+   "run": "patches applied to the working tree and tested",
+   "result": "plan_workflow 6, build_pool_portal 5, deploy_pool_portal 2, model_pack_upload 3 passed; agent-lanes node tests 19 passed. The full acceptance run was NOT repeated with the patches applied. Not run: root terraform test with the GCP-10011 patch beyond its own 3-run harness; root terraform test after the cicd harness/pin commits"
+  }
+ ],
+ "notes": "Rows reordered: cheaper rows before DATA-8125. No row claims COMPLETE or DEPLOY-READY, so no reader subagents were run. Draft ADRs: wave1204-B20-adr-branch-push-plan.md, wave1204-B20-adr-approved-models.md.",
+ "fix_pass": {
+  "head_before": "5014901",
+  "merged": "origin/main",
+  "findings_fixed": [
+   "run() unapproved pair audited unbilled, exit 78 (model-gateway test against committed list)",
+   "locked write put_if_absent, retry test with overwrite-refusing store",
+   "plan account: no basic role, viewer roles + custom read role, pins updated",
+   "cicd comment and ADR corrected (pool principal set also reaches ci/infra; state read exposes generated secrets)",
+   "plan harness deny regex widened, impersonation member pinned to CI's by an acceptance test",
+   "approved-models comment corrected",
+   "LOCKED_ARCHIVE_PREFIX without bucket refused"
+  ],
+  "gates": [
+   {
+    "run": "cargo +1.94.1 fmt --all --check",
+    "result": "exit 0"
+   },
+   {
+    "run": "clippy -p qip-storage -p qip-fabricd -p qip-acceptance --all-targets -D warnings",
+    "result": "Finished `dev` profile; no warnings"
+   },
+   {
+    "run": "cargo test -p qip-storage -p qip-fabricd --no-fail-fast",
+    "result": "33 binaries, 285 passed, 0 failed"
+   },
+   {
+    "run": "node --test scripts/fleet/*.test.mjs scripts/model-gateway.test.mjs",
+    "result": "pass 101, fail 0"
+   },
+   {
+    "run": "cargo test -p qip-acceptance --no-fail-fast",
+    "result": "269 binaries, 1852 passed, 0 failed (before the final commit, which changed no code beyond that run's tree)"
+   },
+   {
+    "run": "terraform test modules/cicd",
+    "result": "Success! 3 passed, 0 failed"
+   },
+   {
+    "run": "check-secrets / check-dependencies",
+    "result": "nothing found / 42 third-party package(s), all permitted"
+   },
+   {
+    "run": "git apply --check of the five B20 patches after the prior 12",
+    "result": "all mine OK"
+   }
+  ],
+  "not_run": "root terraform test after the merge; full acceptance with the protected patches applied"
+ },
+ "fix_pass2": {
+  "head_before": "5cc3ab2",
+  "done": [
+   "plan account added to PIPELINE_IDENTITIES; the one secretmanager.viewer exception is by name for plan_roles/plan account only, with both-direction test",
+   "plan_reads permission list pinned whole in infrastructure.rs (5 permissions; bigquery.jobs.create is a create, not a read)",
+   "comments corrected (cicd main.tf, ADR, infrastructure.rs three grants, test renamed ..._beyond_the_three_recorded)",
+   "test that put_if_absent already-present with different bytes is refused"
+  ],
+  "note": "plan_reads holds 5 permissions: 4 get/list reads and bigquery.jobs.create (a create)."
+ }
+}

@@ -1,0 +1,9 @@
+{
+  "comment": "The only provider-model pairs the model gateway will send to (R12-SEC-9078, owner decision 13 of 2026-11-29). The vertex preset is listed and no model id is: a model id enters this file by a reviewed commit after ADR 0102 gate 4 has observed it, and until then every pair is refused, so the fleet does not run. A provider that is not a key here (the custom base URL included, and the huggingface router) is refused before a task is sent: `run` and the fleet worker screen it, and `chatCompletion` refuses as a backstop. The gateway's `--check` and `--probe` commands are not screened by this list.",
+  "schema": 1,
+  "providers": {
+    "vertex": {
+      "models": []
+    }
+  }
+}

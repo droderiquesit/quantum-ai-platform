@@ -97,6 +97,25 @@ fn allow_lists() -> Vec<(&'static str, BTreeSet<String>)> {
                 "roles/logging.admin",
                 "roles/logging.viewer",
                 "roles/monitoring.admin",
+                // The plan-only account's read roles (R12-CICD-9103): the viewer
+                // side of the infra list above. Its own list is pinned in
+                // `plan_roles` below.
+                "roles/artifactregistry.reader",
+                "roles/binaryauthorization.attestorsViewer",
+                "roles/binaryauthorization.policyViewer",
+                "roles/cloudkms.viewer",
+                "roles/compute.viewer",
+                "roles/containeranalysis.notes.viewer",
+                "roles/dns.reader",
+                "roles/iam.roleViewer",
+                "roles/iam.securityReviewer",
+                "roles/iam.serviceAccountViewer",
+                "roles/iam.workloadIdentityPoolViewer",
+                "roles/monitoring.viewer",
+                "roles/pubsub.viewer",
+                "roles/run.viewer",
+                "roles/secretmanager.viewer",
+                "roles/bigquery.metadataViewer",
                 "roles/pubsub.admin",
                 "roles/resourcemanager.projectIamAdmin",
                 "roles/run.admin",
@@ -310,6 +329,32 @@ fn ci_roles() -> BTreeSet<String> {
     ])
 }
 
+/// The plan-only account (R12-CICD-9103, ADR 0231): the viewer side of the
+/// infra account's admin roles and nothing that writes. No basic role: a plan
+/// that needs a permission none of these carries gets it added one at a time.
+fn plan_roles() -> BTreeSet<String> {
+    set(&[
+        "roles/artifactregistry.reader",
+        "roles/bigquery.metadataViewer",
+        "roles/binaryauthorization.attestorsViewer",
+        "roles/binaryauthorization.policyViewer",
+        "roles/cloudkms.publicKeyViewer",
+        "roles/cloudkms.viewer",
+        "roles/compute.viewer",
+        "roles/containeranalysis.notes.viewer",
+        "roles/dns.reader",
+        "roles/iam.roleViewer",
+        "roles/iam.securityReviewer",
+        "roles/iam.serviceAccountViewer",
+        "roles/iam.workloadIdentityPoolViewer",
+        "roles/iam.workloadIdentityUser",
+        "roles/logging.viewer",
+        "roles/monitoring.viewer",
+        "roles/pubsub.viewer",
+        "roles/run.viewer",
+        "roles/secretmanager.viewer",
+    ])
+}
 fn infra_roles() -> BTreeSet<String> {
     set(&[
         "roles/artifactregistry.admin",
@@ -350,9 +395,19 @@ fn the_ci_identity_holds_only_its_own_roles_and_the_infra_identity_only_its_own(
     );
     assert_eq!(ci, ci_roles(), "the CI account's roles changed");
     assert_eq!(infra, infra_roles(), "the infra account's roles changed");
-    // The two lists together are exactly the file's list, so the per-account
+    let plan = roles_held_by(&text, "plan");
+    assert!(
+        !plan.is_empty(),
+        "premise: the plan account binds roles in {CICD}"
+    );
+    assert_eq!(plan, plan_roles(), "the plan account's roles changed");
+    // The three lists together are exactly the file's list, so the per-account
     // split cannot drift from the per-file ceiling above.
-    let union: BTreeSet<String> = ci.union(&infra).cloned().collect();
+    let union: BTreeSet<String> = ci
+        .union(&infra)
+        .cloned()
+        .chain(plan.iter().cloned())
+        .collect();
     assert_eq!(
         union,
         roles_in(&text),
@@ -377,5 +432,53 @@ fn an_admin_role_bound_to_the_ci_account_is_found_by_the_per_account_scan() {
     assert!(
         ci.contains("roles/run.admin") && ci != ci_roles(),
         "the per-account scan missed an admin role on the CI account"
+    );
+}
+
+/// The plan account is impersonated by exactly the principal set the CI account
+/// is: this repository's attribute on the pool, and no wider one (R12-CICD-9103).
+/// The member is built from the pool's name, which a plan cannot see, so the
+/// module's harness cannot hold it; this reads the two grants' text.
+///
+/// Mutation: change the plan grant's member to end in `/*`; the lines differ
+/// and this fails.
+#[test]
+fn the_plan_account_is_impersonated_by_the_same_principal_set_as_the_ci_account_and_no_wider() {
+    let text = read(CICD);
+    let body = |name: &str| -> Vec<String> {
+        let start = text
+            .find(&format!(
+                "resource \"google_service_account_iam_member\" \"{name}\""
+            ))
+            .unwrap_or_else(|| panic!("premise: {name} is declared in {CICD}"));
+        text[start..]
+            .lines()
+            .take_while(|l| *l != "}")
+            .map(|l| {
+                l.split('#')
+                    .next()
+                    .unwrap_or("")
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .filter(|l| l.starts_with("member =") || l.starts_with("role ="))
+            .collect()
+    };
+    let plan = body("plan_impersonation");
+    assert_eq!(
+        plan.len(),
+        2,
+        "premise: the grant names a role and a member: {plan:?}"
+    );
+    assert!(
+        plan.iter()
+            .any(|l| l.ends_with("/attribute.repository/${var.github_repository}\"")),
+        "the plan account's member is not this repository's principal set: {plan:?}"
+    );
+    assert_eq!(
+        plan,
+        body("github_impersonation"),
+        "the plan account is reached more widely than the CI account"
     );
 }

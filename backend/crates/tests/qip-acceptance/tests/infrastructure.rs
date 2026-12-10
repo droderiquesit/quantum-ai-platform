@@ -2360,6 +2360,9 @@ fn every_service_account_terraform_creates_runs_something_or_signs_something() {
         ("cicd".to_string(), "ci".to_string()),
         // The account infra.yml plans and applies as.
         ("cicd".to_string(), "infra".to_string()),
+        // The read-only account the branch-push plan workflow plans as
+        // (R12-CICD-9103, ADR 0231): read roles, no write.
+        ("cicd".to_string(), "plan".to_string()),
         // The portal, deployed by scripts/deploy-frontends.sh.
         ("secrets".to_string(), "console".to_string()),
         // The landing, deployed by the same script. It holds no grant; it
@@ -5063,16 +5066,18 @@ fn no_cloud_run_workload_is_given_the_venue_credential_by_mount_or_by_environmen
 }
 
 #[test]
-fn no_project_folder_or_organisation_grant_hands_out_secret_manager_beyond_the_two_recorded() {
+fn no_project_folder_or_organisation_grant_hands_out_secret_manager_beyond_the_three_recorded() {
     // R12-GCP-8114: a project-level `secretAccessor` reads every secret in the
     // project, the venue credential included, and no secret-level walk sees
-    // it. The tree holds exactly two grants above the secret that name Secret
+    // it. The tree holds exactly three grants above the secret that name Secret
     // Manager:
     // * the infra pipeline's `secretmanager.admin`, which creates the secrets
     //   and their IAM and is no workload's;
     // * Config Connector's `secretmanager.viewer`, which reads metadata and
-    //   never a payload.
-    // A third, for a Cloud Run workload or anyone else, fails here.
+    //   never a payload;
+    // * the plan-only account's `secretmanager.viewer` (R12-CICD-9103), the
+    //   same metadata-only role, pinned to its own account below.
+    // A fourth, for a Cloud Run workload or anyone else, fails here.
     //
     // Mutation: add a `google_project_iam_member` granting
     // `roles/secretmanager.secretAccessor` to the workload account in
@@ -5112,10 +5117,12 @@ fn no_project_folder_or_organisation_grant_hands_out_secret_manager_beyond_the_t
         located,
         [
             "infrastructure/terraform/modules/cicd/main.tf:infra_roles",
+            "infrastructure/terraform/modules/cicd/main.tf:plan_roles",
             "infrastructure/terraform/modules/gitops-control-plane/main.tf:kcc_sees_secrets",
         ],
-        "a grant above the secret names Secret Manager beyond the infra pipeline's admin and \
-         Config Connector's metadata read; one at the project reads the venue credential too"
+        "a grant above the secret names Secret Manager beyond the infra pipeline's admin, the \
+         plan account's and Config Connector's metadata reads; one at the project reads the \
+         venue credential too"
     );
     let block_of = |name: &str| {
         secret_manager
@@ -5130,6 +5137,26 @@ fn no_project_folder_or_organisation_grant_hands_out_secret_manager_beyond_the_t
             .any(|line| line == "member = \"serviceAccount:${google_service_account.infra.email}\""),
         "the infra pipeline's Secret Manager admin grant names an account other than the \
          pipeline's own"
+    );
+    // The plan account's list (R12-CICD-9103) names Secret Manager once, as
+    // the viewer role: it lists secrets and reads their metadata and holds no
+    // payload permission, the same as Config Connector's. Any other
+    // secretmanager role in that block, an accessor above all, fails here.
+    let plan = block_of("plan_roles");
+    assert!(
+        plan.iter()
+            .any(|line| line == "\"roles/secretmanager.viewer\",")
+            && plan
+                .iter()
+                .filter(|line| line.contains("secretmanager."))
+                .count()
+                == 1
+            && plan
+                .iter()
+                .any(|line| line
+                    == "member = \"serviceAccount:${google_service_account.plan.email}\""),
+        "the plan account's Secret Manager grant is no longer the metadata-only viewer for its \
+         own account: {plan:?}"
     );
     let kcc = block_of("kcc_sees_secrets");
     assert!(
@@ -15888,5 +15915,49 @@ fn the_folder_holds_shielded_vms_and_the_us_and_eu_resource_locations() {
     assert_eq!(
         compact, "default=[\"in:us-locations\",\"in:eu-locations\"]",
         "the default must be exactly the US and EU groups"
+    );
+}
+
+/// The plan-only account's custom role holds exactly the reads it was written
+/// for (R12-CICD-9103). It is bound by `google_project_iam_custom_role.….id`,
+/// which the role-name scans never see, and the module harness can only say a
+/// permission ends in `.get` or `.list`, which admits payload reads such as
+/// `storage.objects.get` or `logging.privateLogEntries.list`. So the set is
+/// pinned whole here, as a widening a reviewer reads.
+///
+/// `bigquery.jobs.create` is the one permission that is a create and not a
+/// read: it starts the job a dataset read runs under and writes no table.
+///
+/// Mutation: add `"storage.objects.get",` to the role and this fails naming it.
+#[test]
+fn the_plan_accounts_custom_role_holds_exactly_the_five_permissions_it_was_written_for() {
+    let cicd = read("infrastructure/terraform/modules/cicd/main.tf");
+    let at = cicd
+        .find("resource \"google_project_iam_custom_role\" \"plan_reads\"")
+        .expect("premise: modules/cicd declares the plan reads role");
+    let body = &cicd[at..];
+    let end = body.find("\n}\n").expect("the role block closes");
+    let mut held: Vec<&str> = body[..end]
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.starts_with('#'))
+        .filter_map(|line| line.strip_prefix('"'))
+        .filter_map(|line| line.strip_suffix("\","))
+        .collect();
+    held.sort_unstable();
+    assert!(
+        held.contains(&"bigquery.jobs.create"),
+        "premise: the walk read the role's permission list: {held:?}"
+    );
+    assert_eq!(
+        held,
+        [
+            "bigquery.jobs.create",
+            "cloudasset.feeds.get",
+            "cloudasset.feeds.list",
+            "storage.buckets.get",
+            "storage.buckets.list",
+        ],
+        "the plan account's custom role changed; a payload read here is a secrets read"
     );
 }

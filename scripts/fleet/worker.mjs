@@ -71,6 +71,8 @@ import {
   configure,
   metadataToken,
   screenPayload,
+  APPROVED_MODELS,
+  unapprovedPair,
 } from "../model-gateway.mjs";
 
 /** The committed price table. Every row is dated and sourced, or it is not a row. */
@@ -734,6 +736,7 @@ export async function runTask({
   log = console.error,
   random = Math.random,
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  approved = APPROVED_MODELS,
 } = {}) {
   const refuse = (code, message) => {
     log(`refused: ${message}`);
@@ -788,6 +791,11 @@ export async function runTask({
     ALGORIK_WORKER_MAX_TOKENS: String(packet.max_output_tokens),
   });
   if (config.problems.length > 0) return refuse(78, config.problems.join("; "));
+  // Before the packet is read into a reservation: a pair that is not on the
+  // approved list is refused here, so it writes no ledger object and the
+  // retry loop never sees it as a transport failure to bill at worst case.
+  const unapproved = unapprovedPair(config, approved);
+  if (unapproved) return refuse(78, unapproved);
 
   const payload = payloadOf(packet);
   const inputSha256 = sha256(payload);
@@ -816,7 +824,7 @@ export async function runTask({
     { role: "user", content: payload },
   ];
   const result = await callWithRetry({
-    send: (timeoutMs) => chatCompletion(config, messages, { fetchImpl, timeoutMs }),
+    send: (timeoutMs) => chatCompletion(config, messages, { fetchImpl, timeoutMs, approved }),
     halted: () => store.exists("HALT"),
     random,
     sleep,

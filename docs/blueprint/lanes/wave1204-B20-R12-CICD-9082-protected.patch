@@ -1,0 +1,121 @@
+diff --git a/.github/workflows/agent-sandbox.yml b/.github/workflows/agent-sandbox.yml
+index f9c5994..0ecbc42 100644
+--- a/.github/workflows/agent-sandbox.yml
++++ b/.github/workflows/agent-sandbox.yml
+@@ -195,6 +195,29 @@ jobs:
+             exit 0
+           }
+ 
++      # The lane's model spend, from the ledger the lane committed (R12-CICD-9082).
++      #
++      # `agent-lanes.mjs spend` judges the lane's own billed lines against its
++      # manifest budget. It runs from `trusted/`, the default branch's copy, so
++      # the lane cannot change the judge; it reads the lane's file as text and
++      # runs nothing from it. The step fails on an overrun, a line it cannot
++      # read, a missing ledger or a ledger with no billed line for the lane.
++      # The ledger must be tracked: the gateway writes `.worker-spend.jsonl`
++      # (ignored by default), so a lane commits it with `git add -f`. What it
++      # does not meter is the session's own spend, which no ledger here holds.
++      - name: the lane's model spend is within its budget
++        env:
++          MANIFEST: ${{ inputs.manifest }}
++          LANE: ${{ inputs.lane }}
++        run: |
++          set -euo pipefail
++          git -C lane ls-files --error-unmatch .worker-spend.jsonl >/dev/null || {
++            echo "the lane committed no .worker-spend.jsonl; its model spend cannot be known" >&2
++            exit 1
++          }
++          node trusted/scripts/agent-lanes.mjs spend --policy trusted/scripts/agent-policy.json \
++            --manifest "trusted/$MANIFEST" --lane "$LANE" --ledger lane/.worker-spend.jsonl
++
+       # The compromise drill's sandbox half (R12-SEC-10157): a process with
+       # the lane's identity tries what a hijacked agent would — read a
+       # secret, open a connection around the proxy, reach a host the policy
+diff --git a/scripts/agent-lanes.mjs b/scripts/agent-lanes.mjs
+index 01ca977..8857ccf 100644
+--- a/scripts/agent-lanes.mjs
++++ b/scripts/agent-lanes.mjs
+@@ -208,6 +208,7 @@ export function runAcceptance(lane, { cwd, spawn = spawnSync, now = Date.now, bu
+ export function judgeSpend(lane, ledgerText, { prices = PRICES } = {}) {
+   let tokens = 0;
+   let micro = 0;
++  let billed = 0;
+   const problems = [];
+   for (const [i, line] of String(ledgerText).split("\n").entries()) {
+     if (!line.trim()) continue;
+@@ -219,6 +220,7 @@ export function judgeSpend(lane, ledgerText, { prices = PRICES } = {}) {
+       continue;
+     }
+     if (entry.agent !== lane.id || entry.billed === false) continue;
++    billed += 1;
+     const tin = entry.prompt_tokens;
+     const tout = entry.completion_tokens;
+     if (!Number.isSafeInteger(tin) || !Number.isSafeInteger(tout) || tin < 0 || tout < 0) {
+@@ -239,10 +241,17 @@ export function judgeSpend(lane, ledgerText, { prices = PRICES } = {}) {
+     }
+     micro += costMicroUsd(row, tin, tout);
+   }
++  // A ledger that names the lane on no billed line is a lane that spent
++  // nothing it will admit to, or a ledger for another lane. Either way the
++  // spend is unknown, and unknown is refused rather than counted as zero
++  // (R12-CICD-9082): a lane that never writes its ledger would otherwise pass.
++  // Only when every line was readable: an unreadable line is already the
++  // refusal, and a second problem for the same fault would only repeat it.
++  if (billed === 0 && problems.length === 0) problems.push(`no billed ledger line names ${lane.id}, so the lane's spend cannot be known`);
+   if (tokens > lane.budget.tokens) problems.push(`${lane.id} spent ${tokens} model tokens; its budget is ${lane.budget.tokens}`);
+   const cap = usdToMicro(String(lane.budget.usd));
+   if (cap === null || micro > cap) problems.push(`${lane.id} spent ${usdText(micro)} USD on models; its budget is ${lane.budget.usd}`);
+-  return { tokens, micro, problems };
++  return { tokens, micro, problems, billed };
+ }
+ 
+ /** The files a lane's diff touches that it does not own. */
+diff --git a/scripts/agent-lanes.test.mjs b/scripts/agent-lanes.test.mjs
+index cf1df40..3afa991 100644
+--- a/scripts/agent-lanes.test.mjs
++++ b/scripts/agent-lanes.test.mjs
+@@ -201,6 +201,43 @@ test("a billed line whose spend cannot be read refuses the lane rather than coun
+   }
+ });
+ 
++// R12-CICD-9082: a ledger with no billed line for the lane is an unknown
++// spend, not a zero one. Mutation: delete the `billed === 0` problem and the
++// empty, other-agent and unbilled-only ledgers below pass; the admitting case
++// (one billed line) is the premise that the same lane is otherwise within budget.
++test("a ledger with no billed line for the lane is refused, and one billed line admits it", () => {
++  const owner = lane("x", ["scripts/x/**"], { budget: { minutes: 60, usd: 1, tokens: 5000 } });
++  assert.deepEqual(judgeSpend(owner, entry({})).problems, []);
++  for (const ledger of ["", "\n", entry({ agent: "someone-else" }), entry({ billed: false })]) {
++    const { problems, billed } = judgeSpend(owner, ledger);
++    assert.equal(billed, 0, JSON.stringify(ledger));
++    assert.equal(problems.length, 1, JSON.stringify(ledger));
++    assert.match(problems[0], /no billed ledger line names x/);
++  }
++});
++
++// The workflow runs the trusted spend command over the lane's own committed
++// ledger, after the acceptance step, and nothing in the step can be skipped
++// by the lane: it runs from `trusted/`, the default branch's copy.
++test("agent-sandbox.yml runs the trusted spend command over the lane's committed ledger", () => {
++  const workflow = readFileSync(new URL("../.github/workflows/agent-sandbox.yml", import.meta.url), "utf8");
++  const start = workflow.indexOf("      - name: the lane's model spend is within its budget");
++  assert.ok(start >= 0, "the sandbox has no spend step");
++  const step = workflow.slice(start, workflow.indexOf("\n      #", start) > 0 ? workflow.indexOf("\n      #", start) : undefined);
++  for (const needle of [
++    "node trusted/scripts/agent-lanes.mjs spend",
++    '--policy trusted/scripts/agent-policy.json',
++    '--manifest "trusted/$MANIFEST"',
++    '--lane "$LANE"',
++    "--ledger lane/.worker-spend.jsonl",
++    "git -C lane ls-files --error-unmatch .worker-spend.jsonl",
++  ]) {
++    assert.ok(step.includes(needle), `the spend step no longer carries ${needle}`);
++  }
++  assert.ok(!/continue-on-error|\|\| true/.test(step), "the spend step can be made to pass by failing");
++  assert.ok(!step.includes("lane/scripts"), "the spend step runs the lane's own copy of the judge");
++});
++
+ test("the spend command refuses an over-budget lane and a missing ledger", () => {
+   const dir = mkdtempSync(join(tmpdir(), "agent-lanes-spend-"));
+   try {
