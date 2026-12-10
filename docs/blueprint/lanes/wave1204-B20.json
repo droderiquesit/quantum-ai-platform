@@ -347,5 +347,53 @@
    "result": "plan_workflow 6, build_pool_portal 5, deploy_pool_portal 2, model_pack_upload 3 passed; agent-lanes node tests 19 passed. The full acceptance run was NOT repeated with the patches applied. Not run: root terraform test with the GCP-10011 patch beyond its own 3-run harness; root terraform test after the cicd harness/pin commits"
   }
  ],
- "notes": "Rows reordered: cheaper rows before DATA-8125. No row claims COMPLETE or DEPLOY-READY, so no reader subagents were run. Draft ADRs: wave1204-B20-adr-branch-push-plan.md, wave1204-B20-adr-approved-models.md."
+ "notes": "Rows reordered: cheaper rows before DATA-8125. No row claims COMPLETE or DEPLOY-READY, so no reader subagents were run. Draft ADRs: wave1204-B20-adr-branch-push-plan.md, wave1204-B20-adr-approved-models.md.",
+ "fix_pass": {
+  "head_before": "5014901",
+  "merged": "origin/main",
+  "findings_fixed": [
+   "run() unapproved pair audited unbilled, exit 78 (model-gateway test against committed list)",
+   "locked write put_if_absent, retry test with overwrite-refusing store",
+   "plan account: no basic role, viewer roles + custom read role, pins updated",
+   "cicd comment and ADR corrected (pool principal set also reaches ci/infra; state read exposes generated secrets)",
+   "plan harness deny regex widened, impersonation member pinned to CI's by an acceptance test",
+   "approved-models comment corrected",
+   "LOCKED_ARCHIVE_PREFIX without bucket refused"
+  ],
+  "gates": [
+   {
+    "run": "cargo +1.94.1 fmt --all --check",
+    "result": "exit 0"
+   },
+   {
+    "run": "clippy -p qip-storage -p qip-fabricd -p qip-acceptance --all-targets -D warnings",
+    "result": "Finished `dev` profile; no warnings"
+   },
+   {
+    "run": "cargo test -p qip-storage -p qip-fabricd --no-fail-fast",
+    "result": "33 binaries, 285 passed, 0 failed"
+   },
+   {
+    "run": "node --test scripts/fleet/*.test.mjs scripts/model-gateway.test.mjs",
+    "result": "pass 101, fail 0"
+   },
+   {
+    "run": "cargo test -p qip-acceptance --no-fail-fast",
+    "result": "269 binaries, 1852 passed, 0 failed (before the final commit, which changed no code beyond that run's tree)"
+   },
+   {
+    "run": "terraform test modules/cicd",
+    "result": "Success! 3 passed, 0 failed"
+   },
+   {
+    "run": "check-secrets / check-dependencies",
+    "result": "nothing found / 42 third-party package(s), all permitted"
+   },
+   {
+    "run": "git apply --check of the five B20 patches after the prior 12",
+    "result": "all mine OK"
+   }
+  ],
+  "not_run": "root terraform test after the merge; full acceptance with the protected patches applied"
+ }
 }
