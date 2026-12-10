@@ -268,8 +268,7 @@
    "lanes": [
     {
      "lane": "B01",
-     "head": "03fd491",
-     "model": "sonnet"
+     "head": "03fd491"
     }
    ],
    "rows": [
@@ -309,8 +308,7 @@
    "lanes": [
     {
      "lane": "B03",
-     "head": "db3a5e9",
-     "model": "sonnet"
+     "head": "db3a5e9"
     }
    ],
    "rows": [
@@ -354,8 +352,7 @@
    "lanes": [
     {
      "lane": "B02",
-     "head": "46f7fba",
-     "model": "sonnet"
+     "head": "46f7fba"
     }
    ],
    "rows": [
@@ -381,8 +378,7 @@
    "lanes": [
     {
      "lane": "B05",
-     "head": "6200dee",
-     "model": "sonnet"
+     "head": "6200dee"
     }
    ],
    "rows": [
@@ -443,8 +439,7 @@
    "lanes": [
     {
      "lane": "B04",
-     "head": "9b880ea",
-     "model": "sonnet"
+     "head": "9b880ea"
     }
    ],
    "rows": [
@@ -496,8 +491,7 @@
    "lanes": [
     {
      "lane": "B06",
-     "head": "a93fa1c",
-     "model": "sonnet"
+     "head": "a93fa1c"
     }
    ],
    "rows": [
@@ -543,8 +537,7 @@
    "lanes": [
     {
      "lane": "B07",
-     "head": "eb64c41",
-     "model": "sonnet"
+     "head": "eb64c41"
     }
    ],
    "rows": [
@@ -588,8 +581,7 @@
    "lanes": [
     {
      "lane": "B09",
-     "head": "956ee58",
-     "model": "sonnet"
+     "head": "956ee58"
     }
    ],
    "rows": [
@@ -630,8 +622,7 @@
    "lanes": [
     {
      "lane": "B08",
-     "head": "b219d4a",
-     "model": "sonnet"
+     "head": "b219d4a"
     }
    ],
    "rows": [
@@ -685,8 +676,7 @@
    "lanes": [
     {
      "lane": "B11",
-     "head": "828093f",
-     "model": "sonnet"
+     "head": "828093f"
     }
    ],
    "rows": [
@@ -730,8 +720,7 @@
    "lanes": [
     {
      "lane": "B12",
-     "head": "f4f5d2b",
-     "model": "sonnet"
+     "head": "f4f5d2b"
     }
    ],
    "rows": [
@@ -780,8 +769,7 @@
    "lanes": [
     {
      "lane": "B10",
-     "head": "9fe8091",
-     "model": "sonnet"
+     "head": "9fe8091"
     }
    ],
    "rows": [
@@ -831,8 +819,7 @@
    "lanes": [
     {
      "lane": "B13",
-     "head": "7754bb9",
-     "model": "sonnet"
+     "head": "7754bb9"
     }
    ],
    "rows": [
@@ -874,8 +861,7 @@
    "lanes": [
     {
      "lane": "W01",
-     "head": "1ca21c8",
-     "model": "sonnet"
+     "head": "1ca21c8"
     }
    ],
    "rows": [
@@ -896,8 +882,7 @@
    "lanes": [
     {
      "lane": "W02",
-     "head": "e568edf",
-     "model": "sonnet"
+     "head": "e568edf"
     }
    ],
    "rows": [
@@ -918,8 +903,7 @@
    "lanes": [
     {
      "lane": "B15",
-     "head": "06d569c",
-     "model": "sonnet"
+     "head": "06d569c"
     }
    ],
    "rows": [
@@ -966,8 +950,7 @@
    "lanes": [
     {
      "lane": "B16",
-     "head": "b17c1e1",
-     "model": "sonnet"
+     "head": "b17c1e1"
     }
    ],
    "rows": [
@@ -999,8 +982,7 @@
    "lanes": [
     {
      "lane": "B14",
-     "head": "552cdfa",
-     "model": "sonnet"
+     "head": "552cdfa"
     }
    ],
    "rows": [
@@ -1074,8 +1056,7 @@
    "lanes": [
     {
      "lane": "B20",
-     "head": "9c97a0b",
-     "model": "sonnet"
+     "head": "9c97a0b"
     }
    ],
    "rows": [
@@ -1123,8 +1104,7 @@
    "lanes": [
     {
      "lane": "B19",
-     "head": "46fb78c",
-     "model": "sonnet"
+     "head": "46fb78c"
     }
    ],
    "rows": [
@@ -1149,8 +1129,7 @@
    "lanes": [
     {
      "lane": "B21",
-     "head": "c66ed3b",
-     "model": "sonnet"
+     "head": "c66ed3b"
     }
    ],
    "rows": [
@@ -1189,6 +1168,51 @@
     "readers",
     "reprice"
    ],
+   "counts": {
+    "rows": 7,
+    "complete": 0
+   }
+  },
+  {
+   "round": 23,
+   "finished": "2026-12-10",
+   "lanes": [
+    {
+     "lane": "B22",
+     "head": "19c395e"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-SEC-10013",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-GOV-10004",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-SEC-10201",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-SEC-9131",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-SEC-9064",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-RISK-3022",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-RISK-4095",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [],
    "counts": {
     "rows": 7,
     "complete": 0

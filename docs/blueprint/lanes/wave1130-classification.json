@@ -4024,9 +4024,11 @@
   {
    "id": "R12-GOV-10004",
    "class": "BUILD",
-   "reason": "infrastructure/foundation/main.tf now declares gcp.resourceLocations and compute.requireShieldedVm at the folder, and infrastructure.rs::the_folder_holds_shielded_vms_and_the_us_and_eu_resource_locations asserts them. Three things are missing. No ADR text names the US/EU ruling (no docs/adr file matches). There is no test refusing a data-bearing resource in 'global', which the 2026-10-31 ruling's skeptic text requires. The 2026-11-14 note records that the new tests were not mutation-verified.",
-   "work": "Claim and write the ADR the 2026-10-31 decision 14 ruling names, following the skeptic's text. Add the test refusing a data-bearing resource in 'global' and move the workloads log bucket into the allowed set. Mutation-verify the_folder_holds_shielded_vms_and_the_us_and_eu_resource_locations and the new test.",
-   "size": "M"
+   "reason": "The skeptic's corrections to the 2026-10-31 ruling are built: the workloads log bucket leaves `global` for the environment's region, a test refuses any data-bearing resource in `global` or outside the US/EU set, the folder test is mutation-verified, the ADR is drafted and the project-scope half is a checked patch. The folder policies are not planned or applied: the ruling keeps the row open until a plan shows them, and the foundation root is applied only by the owner.",
+   "work": "A plan of the foundation root showing both folder policies (the ruling's closing condition); the ADR's number and acceptance; the protected patch applied.",
+   "size": "M",
+   "waits_on": "The owner: ADR numbering, the protected patch, and an apply of infrastructure/foundation through scripts/bootstrap-foundation.sh.",
+   "reclassified": "2026-12-10, wave 1204 lane B22 (19c395e)"
   },
   {
    "id": "R12-GOV-10005",
@@ -6501,9 +6503,11 @@
   {
    "id": "R12-RISK-3022",
    "class": "BUILD",
-   "reason": "Grounds (b), (c) and (e) are closed and mutation-verified (commits 5ba6b19 to 69f6585). Ground (a), the mesh halt, waits on a cell (owner-decisions-2026-11-28.md 'Not decided here'). The register's 2026-11-24 note and the doc comment on gated_kernel_functions in qip-acceptance order_route_risk_gate.rs both state code gaps that remain. The walks do not root Platform::submit_released or install_breadth, which mint their gate inline, so the order manager's pre-trade path is outside the advice, model and field scans. The field scan misses helper returns, collections, conditional assignment and &mut handoffs. The hand-impl scan covers only DeterministicGate and DeterministicRouting.",
-   "work": "Root the kernel walks at functions that mint a gate inline (Platform::submit_released, install_breadth), widen the field-taint scan to the listed flows, and extend the hand-impl scan to every witness type. Mutation-verify each.",
-   "size": "M"
+   "reason": "Two of the three code gaps the round-82 note and the classification name are closed: the kernel walks now root every function that mints its gate inline (Platform::submit_released and install_breadth among them), and the copy/decode scan reaches every production type holding a witness, found by what it holds. The field-taint scan is not widened, and ground (a), the mesh halt reached only through qip-api's mesh, still waits on a configured cell.",
+   "work": "Widen the field-taint scan to advice passed through a helper's return, a collection, a conditional assignment, a destructured self and a &mut handoff (not attempted in this lane). Ground (a): CentralPlane::ingest's gated halt is reached in production only through qip-api's mesh, which no committed environment configures.",
+   "size": "M",
+   "waits_on": "A builder for the field-taint widening; for ground (a), a configured cell (owner-decisions-2026-11-28.md, 'Not decided here').",
+   "reclassified": "2026-12-10, wave 1204 lane B22 (19c395e)"
   },
   {
    "id": "R12-RISK-4094",
@@ -6515,11 +6519,11 @@
   {
    "id": "R12-RISK-4095",
    "class": "BUILD",
-   "reason": "Volatility mutation recorded, but both readers refuted COMPLETE: callers lens found with_tail_risk leaves volatility at the default 0.0 on a book with fewer than two returns (limits.rs:1182), so MaxVolatility passes on an invented zero; tests lens found bound drift (*bound + 0.05) and zeroed gamma/vega findings survive.",
-   "work": "Cold-start volatility must be filed unevaluated rather than read as 0.0, with a cycle-level test and a boundary fixture; a non-linear book must give a nonzero gamma/vega finding in a test; price/factor/causal mutations must be cited by file:line.",
+   "reason": "The cold-start fix the classification asks for is written and its unit test passes, but it refuses every order a fresh book places under the shipped conservative_default set until two equity returns exist, and 56 qip-kernel tests failed with it (first-cycle orders refused). That is a desk-wide behaviour change, not a lane's call, so it is parked as a patch and the tree is unchanged.",
+   "work": "The owner's choice of cold-start semantics: (a) refuse until two returns (the patch; the 56 kernel tests then need return histories seeded, not weakened); (b) seed the volatility figure from a stated prior instead of zero; or (c) exempt the tail limits until a stated warm-up and journal that exemption as a finding. Then the cycle-level test and boundary fixture, the nonzero gamma/vega finding on a non-linear book, and the price/factor/causal mutations cited by file:line, which were not attempted here.",
    "size": "S",
-   "waits_on": "a builder (code change in qip-risk limits.rs with a re-read); no owner decision",
-   "reclassified": "2026-12-06, wave 1204 lane B15 (06d569c)"
+   "waits_on": "build lane (decision 33.286 settles the cold-start choice)",
+   "reclassified": "2026-12-10, wave 1204 lane B22 (19c395e)"
   },
   {
    "id": "R12-RISK-4096",
@@ -6665,11 +6669,11 @@
   {
    "id": "R12-SEC-10013",
    "class": "BUILD",
-   "reason": "Callers lens refuted: waits_on omitted the Envoy sidecar half and the post-deploy check is not runnable; tests lens upheld.",
-   "work": "apply of the egress sidecar (infra.yml) and the fleet with run URLs; a runnable probe showing an allowed host passing and a direct route refused",
+   "reason": "Every agent and crawler egress rule now writes a firewall log, allowed or denied, and a guard refuses an unlogged one in any form; the fleet declares a runnable probe (a needed path expected reachable, a direct route expected unreachable). Nothing is applied, and the crawler half has no probe a configuration can name, because the crawler runs as a Cloud Run revision the manifests own.",
+   "work": "A runnable probe for the crawler half: the scout workloads are Cloud Run revisions the manifests own, so no Terraform module can name them as a connectivity-test source (infrastructure/terraform/main.tf says so above local.connectivity_tests), and the zone rules apply by tag, so a test from a bare address in the zone subnet would analyse a path no rule governs. Apply of both roots and of the Envoy sidecar, with run URLs.",
    "size": "S",
-   "waits_on": "apply of the egress sidecar (infra.yml) and the fleet with run URLs; a runnable probe showing an allowed host passing and a direct route refused",
-   "reclassified": "2026-12-06, wave 1204 lane B08 (b219d4a)"
+   "waits_on": "Owner apply of infrastructure/fleet; infra.yml up of the platform root including the Envoy egress sidecar; a connectivity-test source for a Cloud Run revision that a committed configuration can name.",
+   "reclassified": "2026-12-10, wave 1204 lane B22 (19c395e)"
   },
   {
    "id": "R12-SEC-10019",
@@ -6752,9 +6756,11 @@
   {
    "id": "R12-SEC-10201",
    "class": "BUILD",
-   "reason": "owner-decisions-2026-11-29.md classes this row CODE_NOW under ADR 0718 decisions 2-4 (accepted). infrastructure/terraform/modules/cicd/main.tf:68 still admits every refs/heads/ ref and maps no attribute.actor. No agent-actor refusal or narrowed impersonation binding exists, and workload_identity.rs has no ADR 0718 test.",
-   "work": "Map attribute.actor and refuse agent actor_patterns in the cicd and model-pack provider conditions. Narrow both impersonation bindings to the named, dispatch-judged workflows. Tighten the deploy_provenance.rs and identity_separation.rs assertions without dropping the repository or refs/heads terms, and run both mutations.",
-   "size": "M"
+   "reason": "ADR 0718 decisions 2 to 4 are built: the pipeline's and the model-pack publish federation refuse a token whose actor matches an agent actor pattern, and the CI and infrastructure accounts are reachable only from named workflows that run the dispatch judge, held by the test the ADR names. ADR 0718 decision 5 keeps the row open: an agent pushing as its person carries no marker and cannot be refused, and no hosted run has yet shown an agent-actor token refused.",
+   "work": "ADR 0718 decision 5's residual: an agent pushing as its person, with no marker, is indistinguishable from that person; closing it needs agents to push under their own GitHub identity (owner). A hosted run showing an agent-actor token refused.",
+   "size": "M",
+   "waits_on": "The owner (an agent GitHub identity) and a dispatched hosted run after infra.yml up.",
+   "reclassified": "2026-12-10, wave 1204 lane B22 (19c395e)"
   },
   {
    "id": "R12-SEC-7014",
@@ -6794,9 +6800,11 @@
   {
    "id": "R12-SEC-9064",
    "class": "BUILD",
-   "reason": "Decision 11 (owner-decisions-2026-11-29.md:88) says build now. infrastructure/terraform/modules/trust-zones/main.tf still maps \"ingestion-discovery\" to var.service_network_id. docs/adr has no scout-network ADR. The 2026-11-14 tests are recorded as not mutation-verified.",
-   "work": "Claim and write the ADR: the scout zone gets its own VPC with no peering, VPN or route, and its project waits for the second region. Then build that network, its egress router and a Google API grant in trust-zones, and add mutation-verified peering, VPN and route checks to egress.rs.",
-   "size": "L"
+   "reason": "Not built in this lane (size L, ranked 27th of the plan). No code changed for this row.",
+   "work": "The classification's work, unchanged: draft the ADR (the scout zone gets its own VPC with no peering, VPN or route; its project waits for the second region), build that network, its egress router and a Google API grant in modules/trust-zones (which still maps ingestion-discovery to var.service_network_id), and add mutation-verified peering, VPN and route checks to egress.rs; mutation-verify the 2026-11-14 tests.",
+   "size": "L",
+   "waits_on": "A builder; ADR numbering by the orchestrator.",
+   "reclassified": "2026-12-10, wave 1204 lane B22 (19c395e)"
   },
   {
    "id": "R12-SEC-9065",
@@ -6903,9 +6911,11 @@
   {
    "id": "R12-SEC-9131",
    "class": "BUILD",
-   "reason": "Decision 13 (owner-decisions-2026-11-29.md:228) sets the design. infrastructure/foundation/main.tf google_compute_firewall_policy.platform still has ingress rules only. The verifier warns the egress list must carry the GitHub ranges and Cloud Run ALL_TRAFFIC paths.",
-   "work": "Add folder egress rules (goto_next for private ranges, Google API VIPs and a foundation copy of local.github_ranges, external_egress, venue and peer CIDRs; deny and log everything else) with foundation.tftest.hcl runs. Add an acceptance test holding the two allowlists equal, mutation-verified.",
-   "size": "M"
+   "reason": "Not built in this lane. The lane's budget went to rows ranked above it; no code changed for this row.",
+   "work": "The classification's work, unchanged: folder egress rules in infrastructure/foundation/main.tf google_compute_firewall_policy.platform (goto_next for private ranges, Google API VIPs, a foundation copy of local.github_ranges, external_egress, venue and peer CIDRs; deny and log the rest) with foundation.tftest.hcl runs, and an acceptance test holding the foundation and platform allowlists equal, mutation-verified. The foundation root is applied only by the owner (scripts/bootstrap-foundation.sh).",
+   "size": "M",
+   "waits_on": "A builder; then the owner's apply of infrastructure/foundation.",
+   "reclassified": "2026-12-10, wave 1204 lane B22 (19c395e)"
   },
   {
    "id": "R12-SEC-9132",
