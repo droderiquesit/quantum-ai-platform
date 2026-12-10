@@ -209,3 +209,37 @@ run "a_mesh_on_a_remote_administration_port_is_refused_at_plan" {
 
   expect_failures = [var.peer_mesh]
 }
+
+# R12-MESH-1010 / R12-MESH-10112: a peer holds this node by address, and a
+# blue-green surge would otherwise move it. Mutation: delete the
+# `stateful_internal_ip` dynamic block or the `google_compute_address.peer_mesh`
+# resource and the second assertion / the length assertion fails.
+run "a_declared_peer_mesh_pins_the_node_to_one_reserved_internal_address_and_an_undeclared_one_reserves_none" {
+  command = plan
+
+  variables {
+    peer_mesh = {
+      listen_port = 7441
+      peers       = { "london-1" = { address = "10.68.0.10", port = 7441 } }
+    }
+  }
+
+  assert {
+    condition     = length(google_compute_address.peer_mesh) == 1 && google_compute_address.peer_mesh[0].address_type == "INTERNAL"
+    error_message = "a declared peer mesh does not reserve exactly one INTERNAL address"
+  }
+
+  assert {
+    condition     = length(google_compute_instance_group_manager.node.stateful_internal_ip) == 1 && one(google_compute_instance_group_manager.node.stateful_internal_ip).interface_name == "nic0" && one(google_compute_instance_group_manager.node.stateful_internal_ip).delete_rule == "NEVER"
+    error_message = "the group does not pin the node's internal address with stateful_internal_ip delete_rule NEVER"
+  }
+}
+
+run "an_undeclared_peer_mesh_reserves_no_address_and_pins_none" {
+  command = plan
+
+  assert {
+    condition     = length(google_compute_address.peer_mesh) == 0 && length(google_compute_instance_group_manager.node.stateful_internal_ip) == 0
+    error_message = "a node with no peer mesh reserves or pins an internal address"
+  }
+}
