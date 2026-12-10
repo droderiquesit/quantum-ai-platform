@@ -4253,7 +4253,7 @@
     "evidence": [
       "backend/crates/runtime/qip-kernel/src/fusion.rs::fuse"
     ],
-    "gap": "2026-10-24 (re-read against the tree): fuse aligns knowledge-graph events (bitemporal by as_of) with TracePoint mid, spread, depth and imbalance; no learned tick embedding exists to align (see R12-TICK-2064) and it does not use qip_sequencing::align clock uncertainty; its only composition-root caller, qip-deepbrain tick_desk, is off in every committed deployment. Needs representation-learning code, the desk enabled in gitops with entitlement grants (owner decision), and a lake source.",
+    "gap": "2026-12-06 (wave 1204, lane B14, 552cdfa). Remaining: Learned tick embeddings; the tick desk enabled in gitops with entitlement grants. Waits on: R12-MODEL-4007 (ADR 0157 depth licence) and an owner decision to enable the desk Earlier gap text, which may be stale: 2026-10-24 (re-read against the tree): fuse aligns knowledge-graph events (bitemporal by as_of) with TracePoint mid, spread, depth and imbalance; no learned tick embedding exists to align (see R12-TICK-2064) and it does not use qip_sequencing::align clock uncertainty; its only composition-root caller, qip-deepbrain tick_desk, is off in every committed deployment. Needs representation-learning code, the desk enabled in gitops with entitlement grants (owner decision), and a lake source.",
     "implemented": true,
     "tested": false,
     "integrated": false,
@@ -4264,7 +4264,7 @@
     "verification": "inspection + crate tests per scope item",
     "work_item": "",
     "size": "XL",
-    "notes": "Text corrected 2026-10-18 by an independent grader reading code and tests (ran nothing): the previous text was older than the code. 2026-10-24 lane L3-DATA: gap rewritten from a read-only re-read of the tree against the requirement text; status unchanged."
+    "notes": "Text corrected 2026-10-18 by an independent grader reading code and tests (ran nothing): the previous text was older than the code. 2026-10-24 lane L3-DATA: gap rewritten from a read-only re-read of the tree against the requirement text; status unchanged. 2026-12-06 (wave 1204, lane B14, 552cdfa): Inspection test now maps each scope item to code, caller and named test and fails if any link goes; the learned tick embedding is on a pending list that fails when a production source outside qip-ai names StateEmbedder. Embeddings wait on R12-MODEL-4007 and the tick desk is off in every committed deployment."
   },
   {
     "id": "R12-WORLD-1178",
