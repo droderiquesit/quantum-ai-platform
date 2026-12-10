@@ -404,3 +404,35 @@ reviewer refused.
 - **33.283** Apply patch for enable_replay_pool. Yes. A builder writes the protected variables.tf and dev tfvars patch declaring enable_replay_pool (default false in variables.tf), with its tftest and a real plan. The dev tfvars hunk setting it true is applied in the release step, so spend begins only at the owner's deploy. Ceiling: USD 105/month. Protected patch at release. Review: upheld. Rows: R12-TICK-7020.
 - **33.284** Accept amendment of ADR 0444 decision 5. Accept: strategy templates, data adapters, playbooks and remediation patterns are stored only once a production writer and a named refuse-or-caveat reader exist on committed configuration. Remediation patterns are read by operations.rs's runbook gate; adapter-version refusal lands only with a committed writer, else that kind stays unbuilt. Protected patch at release. Review: upheld. Rows: R12-WORLD-3034.
 - **33.285** Committed paper rule naming promoted distillate as expected edge. Decline. No committed rule names a distillate as its expected edge, and ADR 0693's edgeless refusal and the 25 bp margin stay exactly as they are. ADR 0195 d3/Consequences calls shipping such a rule a desk decision and makes the forecast refuse-only. No standby execution node is designed: ADR 0195 d5 declines warm backup as a second node, and ADR 0024 provides one node per region. A standby needs its own ADR and a priced ceiling. The warm-backup clause stays open. Ceiling: ceiling to be priced in the deploy brief (standby node, default off). Protected patch at release. Review: revised by the reviewer. Rows: R12-WORLD-9023.
+
+### Decisions taken after the batch run
+
+- **33.286** R12-RISK-4095, a fresh book's tail figures. Lane B22 parked a
+  patch that files volatility, value at risk and expected shortfall as
+  unevaluated when a book has fewer than two returns, so the shipped
+  conservative limit set refuses its orders. Fifty-six `qip-kernel` tests
+  failed with it, because they place orders on a book's first cycle. The
+  lane offered three answers. *Refuse until measured* is chosen, because it
+  is the fail-closed option and principle 2 says refuse rather than guess.
+  *Seed volatility from a stated value* is declined: no record states the
+  figure, and decision 33 does not invent one. *Exempt tail-risk limits
+  during a warm-up* is declined because it eases a control. The kernel
+  tests that place first-cycle orders are given a measured warm-up history
+  in their fixtures. That changes a premise, not an assertion: no
+  expectation is loosened, and each changed test still asserts what it did.
+  A test whose subject is the first cycle keeps its fresh book and asserts
+  the refusal instead. Review: none needed; this tightens a limit that could
+  not fire before. Rows: R12-RISK-4095.
+- **33.287** Numbering the ADR drafts lanes write. Lanes may not claim a
+  number, and `docs/adr/README.md` is a protected file, so a draft is
+  numbered at the release step. Each draft takes the next number after the
+  highest number on `main` when the release patch is applied, in the order
+  the drafts were written. Each draft follows an owner ruling or a decision
+  33 choice, and is accepted under decision 33. Its `Status` line and its
+  index row go in the release patch, so a numbered draft does not hold its
+  row back from ready to release. The drafts on record today are
+  `wave1204-A13-adr-agent-sandbox-concurrent-lane-cap.md`,
+  `wave1204-B20-adr-approved-models.md`,
+  `wave1204-B20-adr-branch-push-plan.md` and
+  `wave1204-B22-adr-us-eu-resource-locations.md`. Rows: R12-GOV-10004 and
+  each draft's own rows.
