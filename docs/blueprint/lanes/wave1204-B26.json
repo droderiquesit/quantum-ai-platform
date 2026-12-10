@@ -1,4 +1,7 @@
-{"lane": "B26", "branch": "wave1204-B26", "base": "17fe7923ccb5154a2428b10d54634752f1e17bc2",
+{
+ "lane": "B26",
+ "branch": "wave1204-B26",
+ "base": "17fe7923ccb5154a2428b10d54634752f1e17bc2",
  "rows": [
   {
    "id": "R12-EXEC-5071",
@@ -15,21 +18,149 @@
     "qip-edge-node::pass::a_node_pass_reprices_a_stale_resting_child_after_draining_gateway_events_first (new assertion: rests_only(replacement) == Some(true); premise rests_only(cell order) == Some(false) in rest_one_order)"
    ],
    "mutations": [
-    {"change": "gateway.rs with_settings: drop .with_post_only() (remove the venue's extension)", "failed": "gateway::an_order_the_node_means_only_to_rest... Error: Denied(\"XLON does not declare the native extension post_only (it declares []); the order was not sent...\"); pass::a_node_pass_reprices... panicked at pass.rs:1045 \"the stale order was not cancelled and replaced\"", "restored": true},
-    {"change": "gateway.rs submit_now: `if false && resting_only` (send the resting-only order through the plain door)", "failed": "gateway::an_order_the_node_means_only_to_rest... panicked at gateway.rs:434 \"a post-only order that would take on arrival was accepted\"", "restored": true},
-    {"change": "reprice.rs Requoter::replace: venue.place_resting -> venue.place", "failed": "pass::a_node_pass_reprices... panicked at pass.rs:1082 \"the replacement was sent through the plain door, not the venue's post_only extension\" left: Some(false) right: Some(true)", "restored": true},
-    {"change": "adjacent, qip-brokers exchange.rs take_order: `if false && self.would_take(order, price)` (venue ignores the post_only rule)", "failed": "gateway::an_order_the_node_means_only_to_rest... panicked at gateway.rs:434 \"a post-only order that would take on arrival was accepted\"", "restored": true}
+    {
+     "change": "gateway.rs with_settings: drop .with_post_only() (remove the venue's extension)",
+     "failed": "gateway::an_order_the_node_means_only_to_rest... Error: Denied(\"XLON does not declare the native extension post_only (it declares []); the order was not sent...\"); pass::a_node_pass_reprices... panicked at pass.rs:1045 \"the stale order was not cancelled and replaced\"",
+     "restored": true
+    },
+    {
+     "change": "gateway.rs submit_now: `if false && resting_only` (send the resting-only order through the plain door)",
+     "failed": "gateway::an_order_the_node_means_only_to_rest... panicked at gateway.rs:434 \"a post-only order that would take on arrival was accepted\"",
+     "restored": true
+    },
+    {
+     "change": "reprice.rs Requoter::replace: venue.place_resting -> venue.place",
+     "failed": "pass::a_node_pass_reprices... panicked at pass.rs:1082 \"the replacement was sent through the plain door, not the venue's post_only extension\" left: Some(false) right: Some(true)",
+     "restored": true
+    },
+    {
+     "change": "adjacent, qip-brokers exchange.rs take_order: `if false && self.would_take(order, price)` (venue ignores the post_only rule)",
+     "failed": "gateway::an_order_the_node_means_only_to_rest... panicked at gateway.rs:434 \"a post-only order that would take on arrival was accepted\"",
+     "restored": true
+    }
    ],
    "commands": [
-    {"run": "cargo test -p qip-edge-node --no-fail-fast (summed over every binary)", "result": "passed 399 failed 0"},
-    {"run": "cargo clippy -p qip-edge-node -p qip-brokers --all-targets -- -D warnings", "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 27.58s"}
+    {
+     "run": "cargo test -p qip-edge-node --no-fail-fast (summed over every binary)",
+     "result": "passed 399 failed 0"
+    },
+    {
+     "run": "cargo clippy -p qip-edge-node -p qip-brokers --all-targets -- -D warnings",
+     "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 27.58s"
+    }
    ],
    "decisions_proposed": [
-    {"question": "Should a committed configuration set QIP_REPRICE on the execution node, so the native post_only path is reached?", "recommended": "No, not by this lane: enabling requotes adds order-sending behaviour and needs per-instrument tick and drift figures no record states; the restrictive choice is to leave it unset, and the row stays STILL-PARTIAL on that basis.", "record": "backend/crates/apps/qip-edge-node/src/reprice.rs REPRICE_VARIABLE (unset means resting orders stay until their time to live); infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl (no QIP_REPRICE line)"}
+    {
+     "question": "Should a committed configuration set QIP_REPRICE on the execution node, so the native post_only path is reached?",
+     "recommended": "No, not by this lane: enabling requotes adds order-sending behaviour and needs per-instrument tick and drift figures no record states; the restrictive choice is to leave it unset, and the row stays STILL-PARTIAL on that basis.",
+     "record": "backend/crates/apps/qip-edge-node/src/reprice.rs REPRICE_VARIABLE (unset means resting orders stay until their time to live); infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl (no QIP_REPRICE line)"
+    }
    ],
    "paper_boundary": "Intact. Terraform: variables.tf still refuses supervised_live, limited_autonomous_live and autonomous_live (not touched). Composition roots: AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain not touched. Type system: qip-edge Cell has no constructor taking a non-paper ceiling and qip-cost-router Determinism::Required untouched. The change only adds a refusal (a post-only order that would take is rejected) on the simulated venue; SimulatedExchange stays AdapterClass::Simulated.",
-   "deploy_step": "", "post_deploy_check": "",
+   "deploy_step": "",
+   "post_deploy_check": "",
    "remaining": "A committed configuration under which the requoter runs (QIP_REPRICE on the execution node), and the node itself enabled. RestOrderEntryAdapter truthfully declares no native extension; no DEX adapter exists.",
    "waits_on": "decision on QIP_REPRICE figures (recommended: stay unset), and the execution node being enabled"
+  },
+  {
+   "id": "R12-CAPITAL-5067",
+   "claim": "STILL-PARTIAL",
+   "reason": "Drift beyond tolerance yields one task per place citing the epoch (qip-peer rebalancing_tasks, raised by the saga), and the node now journals every kept task on the cell's own chain as a P2 Decision::RebalanceTaskRaised entry each turn, so the drift becomes a recorded rebalancing task. The arm that feeds it, the peer link, gets no input on any committed configuration: dev sets peer_mesh = null and declares one execution node, disabled (decision 23).",
+   "code": [
+    "backend/crates/libs/qip-contracts/src/reflex.rs: Decision::RebalanceTaskRaised (appended last; kind rebalance_task_raised)",
+    "backend/crates/edge/qip-edge/src/cell.rs: Cell::record_rebalance_task",
+    "backend/crates/apps/qip-edge-node/src/rebalance_kept.rs: RebalanceKept::journal, journaled, refused",
+    "backend/crates/apps/qip-edge-node/src/scheduler.rs: the turn's one status read keeps then journals (self.rebalance_kept.journal(&mut self.cell, now))",
+    "backend/crates/apps/qip-edge-node/src/event_fabric/writer.rs: is_outcome RebalanceTaskRaised => false (P2, ADR 0154 decision 6)",
+    "backend/crates/libs/qip-peer/src/rebalance.rs: rebalancing_tasks (unchanged; the tolerance arithmetic)"
+   ],
+   "caller": "qip-edge-node main.rs builds the Scheduler with_peers(port) when QIP_PEER_MESH_* is set -> Scheduler turn -> port.status() (one read) -> RebalanceKept::keep -> RebalanceKept::journal -> Cell::record_rebalance_task -> Journal::record -> the event_fabric writer ships it as a P2 ReflexJournalRecorded record. Tasks originate in qip-peer-link Saga::close -> qip_peer::rebalance::rebalancing_tasks. No committed configuration sets peer_mesh (dev: peer_mesh = null; one node, execution_nodes_enabled = false).",
+   "tests": [
+    "qip-edge-node::rebalance_kept::kept_rebalancing_tasks_become_journal_entries_on_the_cells_chain_citing_their_epoch",
+    "qip-edge-node::rebalance_kept::a_task_with_no_drift_is_refused_and_counted_rather_than_journaled",
+    "qip-edge-node::rebalance_kept::a_rebalancing_task_is_a_p2_entry_and_not_an_outcome",
+    "qip-edge-node::rebalance_kept::the_scheduler_reads_the_peer_status_once_and_keeps_its_tasks (extended: the turn journals after keeping; a source scan, stated as such)",
+    "qip-mesh::rebalance::drift_beyond_tolerance_becomes_one_task_per_place_citing_the_epoch (existing; the requirement's tolerance mutation)"
+   ],
+   "mutations": [
+    {
+     "change": "RebalanceKept::journal journals nothing (self.take().into_iter().take(0))",
+     "failed": "rebalance_kept::kept_rebalancing_tasks... panicked at rebalance_kept.rs:121 (one entry per drifting place); a_task_with_no_drift... panicked at rebalance_kept.rs:165",
+     "restored": true
+    },
+    {
+     "change": "Cell::record_rebalance_task: zero-drift refusal disabled",
+     "failed": "rebalance_kept::a_task_with_no_drift_is_refused... panicked at rebalance_kept.rs:165",
+     "restored": true
+    },
+    {
+     "change": "Cell::record_rebalance_task journals epoch_sequence: 0",
+     "failed": "rebalance_kept::kept_rebalancing_tasks... panicked at rebalance_kept.rs:143 \"the entry does not cite the epoch that closed\"",
+     "restored": true
+    },
+    {
+     "change": "writer is_outcome: RebalanceTaskRaised => true",
+     "failed": "rebalance_kept::a_rebalancing_task_is_a_p2_entry_and_not_an_outcome panicked at rebalance_kept.rs:183",
+     "restored": true
+    },
+    {
+     "change": "scheduler.rs: journal call removed",
+     "failed": "rebalance_kept::the_scheduler_reads_the_peer_status_once... panicked at rebalance_kept.rs:37 \"the scheduler's turn does not journal the kept rebalancing tasks\"",
+     "restored": true
+    },
+    {
+     "change": "adjacent, qip-peer rebalance.rs: ignore tolerance (drift.abs() > 0)",
+     "failed": "qip-mesh::rebalance::drift_beyond_tolerance_becomes_one_task_per_place_citing_the_epoch panicked at rebalance.rs:48",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-contracts --no-fail-fast (summed)",
+     "result": "passed 473 failed 0"
+    },
+    {
+     "run": "cargo test -p qip-edge --no-fail-fast (summed)",
+     "result": "passed 542 failed 0"
+    },
+    {
+     "run": "cargo test -p qip-ledgerd --no-fail-fast (summed)",
+     "result": "passed 80 failed 0"
+    },
+    {
+     "run": "cargo test -p qip-edge-node --no-fail-fast (summed)",
+     "result": "passed 402 failed 0"
+    },
+    {
+     "run": "cargo test -p qip-peer-link --no-fail-fast (summed)",
+     "result": "passed 16 failed 0"
+    },
+    {
+     "run": "cargo test -p qip-mesh --test rebalance",
+     "result": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+    },
+    {
+     "run": "cargo check --workspace --all-targets",
+     "result": "no error or warning lines"
+    },
+    {
+     "run": "cargo clippy -p qip-contracts -p qip-edge -p qip-edge-node --all-targets -- -D warnings",
+     "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "question": "Should a committed configuration enable the peer mesh, so tasks are raised and journaled?",
+     "recommended": "No, not by this lane: it needs a second execution node (billed) and peer addresses in protected tfvars; leave peer_mesh = null and keep the row STILL-PARTIAL on that basis.",
+     "record": "infrastructure/environments/dev/terraform.tfvars peer_mesh = null; owner-decisions-2026-12-10.md decision 33 (money is spent only by the deployment)"
+    }
+   ],
+   "note_on_classification": "The classification called for a new fabric topic with qip-events lock entries and a catalogue row. ADR 0154 decision 6 says the node journals the tasks on the P2 lane; a journal entry on the cell's chain is shipped on P2 as the existing ReflexJournalRecorded record, as Decision::CustodyStatement was added with no lock entry, so no new topic is needed.",
+   "paper_boundary": "Intact. Terraform variables.tf, the composition roots' AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and the type system (qip-edge Cell has no non-paper constructor; qip-cost-router Determinism::Required) are untouched. The new entry records drift; it sends and sizes nothing.",
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "A committed configuration under which the peer link runs (peer_mesh set, two execution nodes enabled). No consumer acts on the task beyond the record.",
+   "waits_on": "peer mesh configuration and a second execution node (billed; recommended to stay off)"
   }
- ]}
+ ]
+}
