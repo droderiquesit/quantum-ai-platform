@@ -10,17 +10,7 @@
 # for the peers named alone — and that every value the binary would refuse at
 # start is refused at plan instead.
 
-mock_provider "google" {
-  # A reserved address's self_link is unknown at plan, and the binding
-  # assertion below compares it, so the one run that needs it applies against
-  # the mock and the mock hands the address a value.
-  mock_resource "google_compute_address" {
-    defaults = {
-      self_link = "projects/peer-mesh-plan-harness/regions/us-east4/addresses/mock-peer-ip"
-      address   = "10.0.48.10"
-    }
-  }
-}
+mock_provider "google" {}
 
 variables {
   project_id            = "peer-mesh-plan-harness"
@@ -229,7 +219,7 @@ run "a_mesh_on_a_remote_administration_port_is_refused_at_plan" {
 # fails; leave the SUBSTITUTE/surge policy on a declared mesh and the policy
 # assertion fails.
 run "a_declared_peer_mesh_binds_one_reserved_internal_address_to_the_node_and_replaces_it_in_place_and_an_undeclared_one_does_neither" {
-  command = apply
+  command = plan
 
   variables {
     peer_mesh = {
@@ -244,15 +234,15 @@ run "a_declared_peer_mesh_binds_one_reserved_internal_address_to_the_node_and_re
   }
 
   # The binding itself: the per-instance configuration carries nic0 and names
-  # the reserved address, not merely some address. The mock provider gives the
-  # address a computed self_link, so equality with the reserved resource's
-  # self_link is the claim that the two are one.
+  # the reserved address, not merely some address. The configuration names the
+  # reservation by URL built from the reserved resource's own name, so the
+  # two being one is checkable in a plan.
   assert {
     condition = (
       length(google_compute_per_instance_config.peer_mesh) == 1
       && one(google_compute_per_instance_config.peer_mesh[0].preserved_state).internal_ip != null
       && one([for ip in one(google_compute_per_instance_config.peer_mesh[0].preserved_state).internal_ip : ip.interface_name]) == "nic0"
-      && one([for ip in one(google_compute_per_instance_config.peer_mesh[0].preserved_state).internal_ip : one(ip.ip_address).address]) == google_compute_address.peer_mesh[0].self_link
+      && one([for ip in one(google_compute_per_instance_config.peer_mesh[0].preserved_state).internal_ip : one(ip.ip_address).address]) == "projects/peer-mesh-plan-harness/regions/us-east4/addresses/${google_compute_address.peer_mesh[0].name}"
     )
     error_message = "the reserved internal address is not bound to the node's nic0 by a per-instance configuration"
   }

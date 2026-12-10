@@ -66,6 +66,11 @@
 locals {
   name = "qip-${var.environment}-exec-${var.node_id}"
 
+  # The reserved peer-mesh address, named and addressed by URL so the
+  # per-instance configuration that binds it can be checked in a plan.
+  peer_mesh_address_name = "${local.name}-peer-ip"
+  peer_mesh_address_url  = "projects/${var.project_id}/regions/${var.region}/addresses/${local.peer_mesh_address_name}"
+
   # The tag every rule in this module targets, and the tag the instance
   # template applies. Exported so nothing else has to guess it — a rule
   # targeting a tag nothing carries is a rule that does nothing, and it does
@@ -180,7 +185,7 @@ resource "google_compute_address" "peer_mesh" {
   count = var.peer_mesh == null ? 0 : 1
 
   project      = var.project_id
-  name         = "${local.name}-peer-ip"
+  name         = local.peer_mesh_address_name
   region       = var.region
   address_type = "INTERNAL"
   subnetwork   = google_compute_subnetwork.node.id
@@ -603,10 +608,14 @@ resource "google_compute_per_instance_config" "peer_mesh" {
       interface_name = "nic0"
       auto_delete    = "NEVER"
       ip_address {
-        address = google_compute_address.peer_mesh[0].self_link
+        address = local.peer_mesh_address_url
       }
     }
   }
+
+  # The URL is built from the reservation's own name, which is known at plan,
+  # so the dependency is stated here and the binding is checkable in a plan.
+  depends_on = [google_compute_address.peer_mesh]
 
   lifecycle {
     precondition {
