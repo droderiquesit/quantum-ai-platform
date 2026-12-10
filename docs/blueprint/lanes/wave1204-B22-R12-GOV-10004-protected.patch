@@ -1,0 +1,100 @@
+diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
+index 997de95..0d1073c 100644
+--- a/infrastructure/environments/dev/terraform.tfvars
++++ b/infrastructure/environments/dev/terraform.tfvars
+@@ -843,3 +843,8 @@ deepbrain_quantum_inspired = "on"
+ # they turned main's ci red on ec1c81ce. The guard is the restrictive half
+ # and stays; turning the cadence on is a reviewed change that either sets it
+ # in the later environments too or narrows the guard with an argument.
++
++# R12-GOV-10004: the locations this project narrows to, inside the folder's
++# United States and European Union set (owner ruling of 2026-10-31,
++# decision 14). dev runs in us-east4 and its buckets default to EU.
++allowed_resource_locations = ["in:us-locations", "in:eu-locations"]
+diff --git a/infrastructure/environments/prod/terraform.tfvars b/infrastructure/environments/prod/terraform.tfvars
+index 3e4a695..ac9904e 100644
+--- a/infrastructure/environments/prod/terraform.tfvars
++++ b/infrastructure/environments/prod/terraform.tfvars
+@@ -148,3 +148,8 @@ github_repository = "droderiquesit/quantum-ai-platform"
+ # declaration. If this environment ever genuinely needs a name, it takes a
+ # subdomain delegated from dev's zone, not a zone of its own for the same
+ # domain.
++
++# R12-GOV-10004: the locations this project narrows to, inside the folder's
++# United States and European Union set (owner ruling of 2026-10-31,
++# decision 14). This environment runs in europe-west2 and its buckets default to EU.
++allowed_resource_locations = ["in:eu-locations"]
+diff --git a/infrastructure/environments/stage/terraform.tfvars b/infrastructure/environments/stage/terraform.tfvars
+index c303c54..050e29b 100644
+--- a/infrastructure/environments/stage/terraform.tfvars
++++ b/infrastructure/environments/stage/terraform.tfvars
+@@ -145,3 +145,8 @@ github_repository = "droderiquesit/quantum-ai-platform"
+ # declaration. If this environment ever genuinely needs a name, it takes a
+ # subdomain delegated from dev's zone, not a zone of its own for the same
+ # domain.
++
++# R12-GOV-10004: the locations this project narrows to, inside the folder's
++# United States and European Union set (owner ruling of 2026-10-31,
++# decision 14). This environment runs in europe-west2 and its buckets default to EU.
++allowed_resource_locations = ["in:eu-locations"]
+diff --git a/infrastructure/environments/test/terraform.tfvars b/infrastructure/environments/test/terraform.tfvars
+index 56f2b49..6b537b2 100644
+--- a/infrastructure/environments/test/terraform.tfvars
++++ b/infrastructure/environments/test/terraform.tfvars
+@@ -155,3 +155,8 @@ github_repository = "droderiquesit/quantum-ai-platform"
+ # Stage and prod leave both null, which is the binary's own default of off.
+ deepbrain_quantum_provider = "simulated"
+ deepbrain_quantum_inspired = "on"
++
++# R12-GOV-10004: the locations this project narrows to, inside the folder's
++# United States and European Union set (owner ruling of 2026-10-31,
++# decision 14). This environment runs in europe-west2 and its buckets default to EU.
++allowed_resource_locations = ["in:eu-locations"]
+diff --git a/infrastructure/terraform/variables.tf b/infrastructure/terraform/variables.tf
+index 5e7389b..46f3870 100644
+--- a/infrastructure/terraform/variables.tf
++++ b/infrastructure/terraform/variables.tf
+@@ -2196,3 +2196,14 @@ variable "desk_risk_tolerance" {
+     error_message = "desk_risk_tolerance must be a decimal fraction from 0 to 1 written as a string, such as \"0.5\" (divide a percentage by 100), or null to run the operator's limits exactly as written."
+   }
+ }
++
++variable "allowed_resource_locations" {
++  description = "Organization Policy gcp.resourceLocations at project scope (R12-GOV-10004; owner ruling of 2026-10-31, decision 14): the locations this environment's project narrows to, inside the folder's United States and European Union set. The default is the folder's own set, so an unset value narrows nothing and widens nothing; each environment's tfvars names its own."
++  type        = list(string)
++  default     = ["in:us-locations", "in:eu-locations"]
++
++  validation {
++    condition     = length(var.allowed_resource_locations) > 0 && alltrue([for v in var.allowed_resource_locations : contains(["in:us-locations", "in:eu-locations"], v)])
++    error_message = "Name one or both of in:us-locations and in:eu-locations. Any other group is outside the folder's set, and an empty list would refuse every new resource at apply."
++  }
++}
+--- a/infrastructure/terraform/main.tf
++++ b/infrastructure/terraform/main.tf
+@@ -1608,6 +1608,26 @@
+ # in the acceptance suite reads them; this is the half a text test cannot hold — a
+ # machine created outside Terraform from an image that cannot be shielded is
+ # refused at creation. Boolean, so `enforce` as the two key policies write it.
++# The project narrows the folder's residency set to the locations its own
++# tfvars name (R12-GOV-10004). Gated like the key policies: dev sits in the
++# platform folder, which already holds the United States and European Union
++# set, and a project owner can only narrow a folder policy, never widen it.
++resource "google_org_policy_policy" "resource_locations" {
++  count  = var.project_key_policies_enabled ? 1 : 0
++  parent = "projects/${var.project_id}"
++  name   = "projects/${var.project_id}/policies/gcp.resourceLocations"
++
++  spec {
++    rules {
++      values {
++        allowed_values = var.allowed_resource_locations
++      }
++    }
++  }
++
++  depends_on = [module.services]
++}
++
+ resource "google_org_policy_policy" "require_shielded_vm" {
+   count  = var.project_key_policies_enabled ? 1 : 0
+   parent = "projects/${var.project_id}"

@@ -11,6 +11,7 @@ variables {
   environment           = "dev"
   labels                = {}
   notification_channels = []
+  log_bucket_location   = "us-east4"
 }
 
 run "off_by_default_creates_no_budget" {

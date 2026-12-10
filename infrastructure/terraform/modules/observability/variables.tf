@@ -81,3 +81,13 @@ variable "log_retention_days" {
     error_message = "log_retention_days is a whole number of days from 1 to 400. Longer than that is an archive, and an archive is a bucket in Cloud Storage with a lifecycle, not a log bucket that bills by ingestion and retention."
   }
 }
+
+variable "log_bucket_location" {
+  description = "Where the workload log bucket lives: the environment's region, or the `us`/`eu` multi-region (R12-GOV-10004). Never `global`, which is in neither the United States nor the European Union, and no default, so a caller cannot inherit one."
+  type        = string
+
+  validation {
+    condition     = can(regex("^(us|eu|us-[a-z]+[0-9]+|europe-[a-z]+[0-9]+)$", var.log_bucket_location))
+    error_message = "log_bucket_location is a United States or European Union location: us, eu, a us-* region or a europe-* region. `global` holds data outside both, so it is refused (R12-GOV-10004)."
+  }
+}
