@@ -43,6 +43,24 @@ order-entry acknowledgement.
 | `stale-policy` | the cell's polled control wire (the halt flag's directory) vanishes, as a lost mount would | the cell treats the stale wire as engaged and halts (§46.2), and runs again once the wire reads | RTO 10 s |
 | `frozen-sink` | SIGSTOP `qip-ledgerd`, the P1 outcomes stream's consumer, while `qip event-fabric produce` loads P0, P1 and P2 at stated rates (R12-RES-10153) | P0 and P1 keep being admitted with zero refusals of either over the whole drill; only the P2 producer driven past its own byte quota is throttled (`quota`); `qip-fabricd`'s peak resident set stays under 64 MiB; the resumed ledger commits again and is back within 4 batches of the P1 high watermark | RTO 10 s, RPO 0 on the P1 stream, memory ceiling 65536 KiB |
 
+## Critical components with no drill yet (R12-RES-10186)
+
+The five scenarios above exercise the broker, the ledger, the cell and its
+control wire. The four components below have **no scenario and no measured
+RTO/RPO**. Each states why an exact figure cannot be promised today; none of
+the reasons is an excuse to skip the drill once its blocker lifts.
+
+| Component | Drill | Reason an exact RTO/RPO cannot be promised |
+|---|---|---|
+| `qip-api` | none | Runs on Cloud Run; restart time is the platform's cold start, and nothing has been applied, so no deployed instance exists to measure. A local kill-and-restart would time this machine, not a deployment (see "What is not drilled, and why"). |
+| `qip-fastbrain` | none | Same: Cloud Run, nothing applied. Its state is rebuilt from the event log, so RPO is the log's, not the process's. |
+| `qip-deepbrain` | none | Same: Cloud Run, nothing applied, so no deployed instance exists to measure. |
+| venue adapter | none | Paper only (ADR 0003): the adapter is the simulated gateway inside the cell, with no external venue session to lose or resume. The harness refuses a scenario that sets a venue adapter. |
+
+`scripts/game-day/harness.test.mjs` fails when a component in this table has
+neither a scenario nor a `Reason` cell, so a fifth component cannot be added
+here silently.
+
 ## Running one
 
 ```
