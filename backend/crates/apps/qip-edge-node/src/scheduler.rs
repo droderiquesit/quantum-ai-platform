@@ -692,6 +692,11 @@ impl DecisionLoop {
             let mut status = port.status();
             self.rebalance_kept
                 .keep(std::mem::take(&mut status.rebalance_new));
+            // And journaled on the cell's chain the same turn, as
+            // `RebalanceTaskRaised` entries the spool writer ships on P2
+            // (R12-CAPITAL-5067): drift kept but never written down is drift
+            // nobody rebalances.
+            self.rebalance_kept.journal(&mut self.cell, now);
             if let Some(series) = &self.peer_series {
                 series.observe(&status);
             }

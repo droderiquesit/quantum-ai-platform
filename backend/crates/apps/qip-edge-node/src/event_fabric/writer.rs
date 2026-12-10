@@ -292,6 +292,10 @@ pub fn is_outcome(decision: &Decision) -> bool {
         // name it. On P2 alone, so a shed window loses the join but never
         // the id, which every outcome carries on its own lineage.
         Decision::ChainOpened { .. } => false,
+        // A treasury/capital rebalancing task: P2, because it moves no
+        // position and ADR 0154 decision 6 journals it on P2 without
+        // widening ADR 0100 section 5's P1 row.
+        Decision::RebalanceTaskRaised { .. } => false,
         // A requote's two halves act on the venue, and by that argument they
         // are outcomes. They are on P2 alone because ADR 0100 §5's P1 row
         // names six kinds and these are not among them: widening that row is

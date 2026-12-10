@@ -12,6 +12,8 @@
 //! counted, never held, so a node whose journal consumer is slow cannot grow
 //! without limit on a drifting book's account.
 
+use qip_core::time::Timestamp;
+use qip_edge::cell::Cell;
 use qip_peer_link::boundary::RebalanceTask;
 use std::collections::VecDeque;
 
@@ -26,6 +28,8 @@ pub struct RebalanceKept {
     kept: VecDeque<RebalanceTask>,
     absorbed: u64,
     released_unread: u64,
+    journaled: u64,
+    refused: u64,
 }
 
 impl RebalanceKept {
@@ -50,6 +54,49 @@ impl RebalanceKept {
     /// Hand every kept task on, oldest first, leaving none.
     pub fn take(&mut self) -> Vec<RebalanceTask> {
         self.kept.drain(..).collect()
+    }
+
+    /// Journal every kept task on `cell`'s chain, oldest first, leaving none
+    /// kept (R12-CAPITAL-5067). The scheduler's turn calls this right after
+    /// the one status read, so a task raised by a closed epoch becomes a
+    /// `RebalanceTaskRaised` entry the spool writer ships on P2.
+    ///
+    /// A task the cell refuses is counted in [`Self::refused`] and not kept:
+    /// it names nothing the cell can journal, and holding it would retry the
+    /// same refusal every turn.
+    pub fn journal(&mut self, cell: &mut Cell, now: Timestamp) -> Vec<u64> {
+        let mut sequences = Vec::new();
+        for task in self.take() {
+            match cell.record_rebalance_task(
+                &task.place,
+                task.amount,
+                &task.opportunity,
+                task.epoch_sequence,
+                now,
+            ) {
+                Ok(sequence) => sequences.push(sequence),
+                Err(error) => {
+                    self.refused = self.refused.saturating_add(1);
+                    eprintln!(
+                        "qip-edge-node: a rebalancing task was refused by the cell and not \
+                         journaled: {}",
+                        error.message()
+                    );
+                }
+            }
+        }
+        self.journaled = self.journaled.saturating_add(sequences.len() as u64);
+        sequences
+    }
+
+    /// Tasks journaled on the cell's chain.
+    pub fn journaled(&self) -> u64 {
+        self.journaled
+    }
+
+    /// Tasks the cell refused to journal.
+    pub fn refused(&self) -> u64 {
+        self.refused
     }
 
     /// Tasks waiting to be handed on.
