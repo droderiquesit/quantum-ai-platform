@@ -74,7 +74,7 @@
     {"run": "cargo test -p qip-streaming --no-fail-fast", "result": "23 binaries, 143 passed, 0 failed"},
     {"run": "cargo test -p qip-fabricd --no-fail-fast", "result": "12 binaries, 70 passed, 0 failed"},
     {"run": "cargo test -p qip-cli --no-fail-fast", "result": "24 binaries, 129 passed, 0 failed"},
-    {"run": "cargo test -p qip-acceptance --no-fail-fast", "result": "ACCEPTANCE_PLACEHOLDER"},
+    {"run": "cargo test -p qip-acceptance --no-fail-fast", "result": "268 binaries, 1846 passed, 0 failed (summed test result lines, after the last code change)"},
     {"run": "./scripts/check-secrets.sh", "result": "secret scan: nothing found"},
     {"run": "./scripts/check-dependencies.sh", "result": "dependency policy: 42 third-party package(s), all permitted"}
   ],
