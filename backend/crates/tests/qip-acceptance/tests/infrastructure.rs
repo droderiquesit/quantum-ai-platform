@@ -7587,10 +7587,40 @@ fn the_pipeline_authenticates_without_a_long_lived_key() {
 /// The pool provider's attribute condition, as the CEL expression it is.
 fn wif_attribute_condition() -> String {
     let cicd = without_comments(&read("infrastructure/terraform/modules/cicd/main.tf"));
-    cicd.lines()
+    let value = cicd
+        .lines()
         .find_map(|line| line.trim().strip_prefix("attribute_condition ="))
-        .map(|value| value.trim().trim_matches('"').to_string())
-        .expect("the pool provider declares an attribute_condition")
+        .map(str::trim)
+        .expect("the pool provider declares an attribute_condition");
+    // Since ADR 0718 decision 2 the condition is a list of literal terms
+    // followed by the generated agent-actor refusals:
+    // `join(" && ", concat([ "<term>", ... ], local.agent_actor_terms))`. The
+    // literal terms are read and joined as Google will join them; the actor
+    // refusals name no repository and no ref, so neither check below reads
+    // them, and workload_identity.rs holds them.
+    if value.starts_with("join(\" && \", concat(") {
+        let after = cicd
+            .split("attribute_condition =")
+            .nth(1)
+            .expect("premise: the condition was found above");
+        let list = after
+            .split_once('[')
+            .and_then(|(_, rest)| rest.split_once(']'))
+            .map(|(list, _)| list)
+            .expect("the concat's first argument is a list of literal terms");
+        let terms: Vec<&str> = list
+            .lines()
+            .map(|line| line.trim().trim_end_matches(','))
+            .filter(|line| !line.is_empty())
+            .map(|line| line.trim_matches('"'))
+            .collect();
+        assert!(
+            !terms.is_empty(),
+            "premise: the condition's literal terms were read"
+        );
+        return terms.join(" && ");
+    }
+    value.trim_matches('"').to_string()
 }
 
 /// Whether that condition would admit a token minted for a git ref.

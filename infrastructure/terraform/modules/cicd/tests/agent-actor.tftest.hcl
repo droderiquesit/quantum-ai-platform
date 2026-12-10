@@ -44,3 +44,17 @@ run "each_write_capable_account_is_bound_to_named_judged_workflows_only" {
     error_message = "The infrastructure account is bound to workflows other than drift, fleet, image and infra."
   }
 }
+
+# The refusing half the plan harness requires of every file: the repository
+# the condition's first term is built from is validated, so a value carrying
+# a quote, which could close the CEL literal and append its own disjunct past
+# every actor refusal, stops the plan.
+run "a_repository_that_could_close_the_condition_literal_is_refused" {
+  command = plan
+
+  variables {
+    github_repository = "example/example' || true || '"
+  }
+
+  expect_failures = [var.github_repository]
+}
