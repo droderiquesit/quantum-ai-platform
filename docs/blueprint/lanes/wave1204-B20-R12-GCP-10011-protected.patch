@@ -1,0 +1,243 @@
+diff --git a/infrastructure/terraform/main.tf b/infrastructure/terraform/main.tf
+index 8c97eff..ff9cf6f 100644
+--- a/infrastructure/terraform/main.tf
++++ b/infrastructure/terraform/main.tf
+@@ -1027,6 +1027,14 @@ module "connectivity_tests" {
+   tests = local.connectivity_tests
+ }
+ 
++# The HA VPN pre-shared keys, read by reference (R12-GCP-10011). Empty while
++# ha_vpn_gateways is, which is every committed environment.
++data "google_secret_manager_secret_version" "ha_vpn_preshared_key" {
++  for_each = var.ha_vpn_gateways
++
++  secret = each.value.preshared_key_secret
++}
++
+ # Private links and direct peering.
+ #
+ # Off in every environment unless a deployment says otherwise, and the reason
+@@ -1051,6 +1059,17 @@ module "connectivity" {
+   partner_interconnects       = var.partner_interconnects
+   cloud_router_asn            = var.cloud_router_asn
+ 
++  # The fallback the module requires beside every attachment. Each key is read
++  # from Secret Manager here, so no literal reaches a tfvars file.
++  enable_ha_vpn = var.enable_ha_vpn
++  ha_vpn_gateways = {
++    for region, gw in var.ha_vpn_gateways : region => {
++      peer_asn          = gw.peer_asn
++      preshared_key     = data.google_secret_manager_secret_version.ha_vpn_preshared_key[region].secret_data
++      peer_ip_addresses = gw.peer_ip_addresses
++    }
++  }
++
+   enable_private_service_connect  = var.enable_private_service_connect
+   private_service_connect_address = var.private_service_connect_address
+   private_service_connect_target  = var.private_service_connect_target
+diff --git a/infrastructure/terraform/tests/ha-vpn-fallback.tftest.hcl b/infrastructure/terraform/tests/ha-vpn-fallback.tftest.hcl
+new file mode 100644
+index 0000000..8e1894f
+--- /dev/null
++++ b/infrastructure/terraform/tests/ha-vpn-fallback.tftest.hcl
+@@ -0,0 +1,136 @@
++# R12-GCP-10011: the root wires the HA VPN fallback the connectivity module
++# requires beside every Partner Interconnect attachment.
++#
++# The module refused an attachment with no gateway in its region, and the root
++# passed neither enable_ha_vpn nor ha_vpn_gateways, so enabling the
++# interconnect at the root could only fail at plan. Mocked providers,
++# `command = plan`: nothing is created and no circuit is ordered.
++
++mock_provider "google" {}
++mock_provider "google-beta" {}
++
++override_module {
++  target = module.ai
++  outputs = {
++    training_bucket         = "harness-training"
++    metadata_store_id       = "projects/connectivity-plan-harness/locations/us-east4/metadataStores/harness"
++    serving_endpoint_id     = null
++    reachable_by_this_build = false
++  }
++}
++
++override_module {
++  target = module.evidence
++  outputs = {
++    bucket_name       = "harness-evidence"
++    bucket_url        = "gs://harness-evidence"
++    encryption_key_id = "projects/connectivity-plan-harness/locations/us-east4/keyRings/harness/cryptoKeys/evidence"
++  }
++}
++
++override_module {
++  target = module.registry
++  outputs = {
++    repository_id   = "projects/connectivity-plan-harness/locations/us-east4/repositories/harness"
++    repository_name = "harness"
++    image_prefix    = "us-east4-docker.pkg.dev/connectivity-plan-harness/harness"
++  }
++}
++
++variables {
++  project_id        = "connectivity-plan-harness"
++  project_number    = 123456789012
++  environment       = "dev"
++  owner             = "platform"
++  github_repository = "example/example"
++
++  trust_zones = {
++    "application-identity" = { region = "us-east4", subnet_cidr = "10.0.32.0/24" }
++    "cognition"            = { region = "us-east4", subnet_cidr = "10.0.33.0/24" }
++    "intelligence"         = { region = "us-east4", subnet_cidr = "10.0.34.0/24" }
++    "management"           = { region = "us-east4", subnet_cidr = "10.0.35.0/24" }
++    "control-fabric"       = { region = "us-east4", subnet_cidr = "10.0.36.0/24" }
++    "ledger"               = { region = "us-east4", subnet_cidr = "10.0.38.0/24" }
++  }
++
++  certificate_authority = {
++    location     = "us-east4"
++    organization = "Algorik"
++  }
++  google_tls_roots_file = "infrastructure/terraform/tests/fixtures/harness-roots.pem"
++}
++
++run "an_attachment_with_a_same_region_gateway_plans_the_attachment_and_its_tunnels_together" {
++  command = plan
++
++  variables {
++    enable_partner_interconnect = true
++    partner_interconnects = {
++      chicago-a = { region = "us-east4", edge_availability_domain = "AVAILABILITY_DOMAIN_1" }
++    }
++    enable_ha_vpn = true
++    ha_vpn_gateways = {
++      us-east4 = {
++        peer_asn             = 65001
++        preshared_key_secret = "projects/connectivity-plan-harness/secrets/ha-vpn-us-east4"
++        peer_ip_addresses    = ["203.0.113.10", "203.0.113.11"]
++      }
++    }
++  }
++
++  assert {
++    condition     = length(var.partner_interconnects) == 1 && length(var.ha_vpn_gateways) == 1
++    error_message = "Premise: one attachment and one gateway are declared."
++  }
++
++  assert {
++    condition = (
++      length(module.connectivity.interconnect_attachments) == 1 &&
++      length(module.connectivity.vpn_routers) == 1 &&
++      length(data.google_secret_manager_secret_version.ha_vpn_preshared_key) == 1
++    )
++    error_message = "The attachment, the HA VPN router and the key's secret read must plan together."
++  }
++}
++
++run "an_attachment_with_no_gateway_in_its_region_is_refused_at_plan" {
++  command = plan
++
++  variables {
++    enable_partner_interconnect = true
++    partner_interconnects = {
++      chicago-a = { region = "us-east4", edge_availability_domain = "AVAILABILITY_DOMAIN_1" }
++    }
++    enable_ha_vpn = true
++    ha_vpn_gateways = {
++      europe-west2 = {
++        peer_asn             = 65001
++        preshared_key_secret = "projects/connectivity-plan-harness/secrets/ha-vpn-europe-west2"
++        peer_ip_addresses    = ["203.0.113.10"]
++      }
++    }
++  }
++
++  expect_failures = [var.partner_interconnects]
++}
++
++run "a_gateway_that_gives_a_literal_key_instead_of_a_secret_reference_is_refused" {
++  command = plan
++
++  variables {
++    enable_partner_interconnect = true
++    partner_interconnects = {
++      chicago-a = { region = "us-east4", edge_availability_domain = "AVAILABILITY_DOMAIN_1" }
++    }
++    enable_ha_vpn = true
++    ha_vpn_gateways = {
++      us-east4 = {
++        peer_asn             = 65001
++        preshared_key_secret = "literal-pre-shared-key-value"
++        peer_ip_addresses    = ["203.0.113.10"]
++      }
++    }
++  }
++
++  expect_failures = [var.ha_vpn_gateways]
++}
+diff --git a/infrastructure/terraform/variables.tf b/infrastructure/terraform/variables.tf
+index 5e7389b..7aa96a8 100644
+--- a/infrastructure/terraform/variables.tf
++++ b/infrastructure/terraform/variables.tf
+@@ -1188,6 +1188,59 @@ variable "partner_interconnects" {
+   }))
+ 
+   default = {}
++
++  # Cross-variable: the module refuses the same shape at plan, but a refusal at
++  # the root names the variable the owner has to set (R12-GCP-10011).
++  validation {
++    condition = !var.enable_partner_interconnect || alltrue([
++      for attachment in values(var.partner_interconnects) :
++      var.enable_ha_vpn && contains(keys(var.ha_vpn_gateways), attachment.region)
++    ])
++    error_message = "A Partner Interconnect attachment needs an HA VPN fallback in its region: set enable_ha_vpn and give ha_vpn_gateways an entry for that region."
++  }
++}
++
++variable "enable_ha_vpn" {
++  description = <<-EOT
++    HA VPN fallback for the Partner Interconnect attachments (R12-GCP-10011).
++
++    Default false. The connectivity module refuses an attachment whose region
++    has no HA VPN gateway, so enabling `enable_partner_interconnect` without
++    this and a matching `ha_vpn_gateways` entry fails at plan: a partner
++    circuit is one metro's fibre, and a region with no encrypted fallback
++    loses its private path when it goes.
++  EOT
++  type        = bool
++  default     = false
++}
++
++variable "ha_vpn_gateways" {
++  description = <<-EOT
++    HA VPN fallback gateways, keyed by the region of the attachments they
++    back up.
++
++    `preshared_key_secret` is the full Secret Manager secret id
++    (`projects/<project>/secrets/<name>`) holding the tunnel's pre-shared key;
++    the latest version is read at plan. A literal key is refused: a key in a
++    tfvars file is a key in the repository and in every plan output.
++    `peer_ip_addresses` are the far end's one or two public addresses.
++  EOT
++
++  type = map(object({
++    peer_asn             = number
++    preshared_key_secret = string
++    peer_ip_addresses    = list(string)
++  }))
++
++  default = {}
++
++  validation {
++    condition = alltrue([
++      for region, gw in var.ha_vpn_gateways :
++      can(regex("^projects/[a-z][a-z0-9-]{4,28}[a-z0-9]/secrets/[A-Za-z0-9_-]{1,255}$", gw.preshared_key_secret))
++    ])
++    error_message = "Each ha_vpn_gateways entry names its pre-shared key as a Secret Manager secret id, projects/<project>/secrets/<name>. A literal key is refused."
++  }
+ }
+ 
+ variable "project_key_policies_enabled" {
