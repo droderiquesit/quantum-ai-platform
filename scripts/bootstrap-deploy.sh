@@ -364,6 +364,21 @@ gcloud storage buckets add-iam-policy-binding "gs://${STATE_BUCKET}" \
   --role="roles/storage.objectAdmin" --quiet >/dev/null
 echo "granted ${infra_sa} object administration on gs://${STATE_BUCKET}"
 
+# The plan-only account's read of the same bucket (R12-CICD-9103, ADR 0231).
+# A plan reads state and writes none, so it gets the viewer role and not the
+# administration the infra account needs. It plans with -lock=false, because
+# taking the lock writes an object.
+plan_sa="$(terraform -chdir="${TF_DIR}" output -raw plan_service_account)"
+[[ "${plan_sa}" =~ ^[a-z][a-z0-9-]*@[a-z0-9-]+\.iam\.gserviceaccount\.com$ ]] || {
+  echo "plan_service_account is not a service-account email; refusing to grant on it:" >&2
+  echo "${plan_sa}" >&2
+  exit 65
+}
+gcloud storage buckets add-iam-policy-binding "gs://${STATE_BUCKET}" \
+  --member="serviceAccount:${plan_sa}" \
+  --role="roles/storage.objectViewer" --quiet >/dev/null
+echo "granted ${plan_sa} read access on gs://${STATE_BUCKET}"
+
 # --- 7. the generated secrets ------------------------------------------------
 
 # Terraform creates the secret containers empty — their values are never in
