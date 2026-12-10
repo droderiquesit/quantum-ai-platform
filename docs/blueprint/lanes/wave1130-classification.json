@@ -3,11 +3,11 @@
  "date": "2026-11-30",
  "open_rows": 918,
  "counts": {
-  "BUILD": 314,
+  "BUILD": 311,
   "DEPLOY-READY": 2,
   "EXTERNAL": 128,
   "NOT-CLOSABLE": 123,
-  "OWNER": 351
+  "OWNER": 354
  },
  "deploy_ready_claims_refuted": 20,
  "method": "One classifier per batch of twenty rows read the register row, its assessment and the tree. Every DEPLOY-READY claim went to an independent skeptic who tried to show a clause needed code or a decision rather than the deployment; a refuted claim took the skeptic's class. Three rows the batches missed were classified by the orchestrator from the register and wave1129-decisions.json.",
@@ -428,13 +428,15 @@
   },
   {
    "id": "R12-ASSET-1160",
-   "class": "BUILD",
-   "reason": "Divestment never reaches Closed on the default cycle: SimulatedBroker fills immediate_fill_fraction 0.6 with no lot grid (qip-execution-engine/src/broker.rs), leaving a sub-lot residue that stage_act_orders refuses. owner-decisions-2026-11-29.md decision 13 (design) settles the fix so a builder can start; no lot-floor fill rule exists in broker.rs yet.",
-   "work": "Write the Proposed ADR beside 0424 and a versioned simulated-venue fill rule that floors every immediate and worked fill to whole lots in Decimal, so journals sealed under the fractional rule still replay. Re-pin the tape and valuation fixtures without weakening any assertion, and add a mutation-verified run_cycle test that reaches Closed.",
+   "class": "OWNER",
+   "reason": "SimulationSettings carries a versioned FillRule.",
+   "work": "Owner confirmation of ADR 0756 (including the two departures from decision 13's plain floor); the ADR file and index row are in docs/blueprint/lanes/wave1204-B21-R12-ASSET-1160-protected.patch (the index is protected, and a numbered ADR without an index row fails the documentation suite; with the patch applied documentation 9 passed and architecture_memory_index 28 passed). Callers and tests readers not run. Nothing journals the fill rule a run used: a journal sealed under Fractional replays under Fractional only if the caller knows to ask for it through use_fill_rule. Recording the rule in the journal needs a log-format decision, so it is an owner item.",
    "size": "M",
    "code": "backend/crates/services/qip-execution-engine/src/broker.rs SimulatedBroker (immediate_fill_fraction); backend/crates/runtime/qip-kernel/src/platform.rs Platform::begin_deliberate_close",
    "caller": "Platform::submit_released from the ACT stage",
-   "tests": "qip-kernel tests/position_record.rs selling_the_whole_long_unwinds_the_position_and_a_trim_leaves_it_held; a_zero_target_sell_the_wallet_halt_refuses_leaves_the_position_held_and_the_long_whole"
+   "tests": "qip-kernel tests/position_record.rs selling_the_whole_long_unwinds_the_position_and_a_trim_leaves_it_held; a_zero_target_sell_the_wallet_halt_refuses_leaves_the_position_held_and_the_long_whole",
+   "waits_on": "owner accepting ADR 0756; applying the protected patch; owner: decide whether the fill rule is journaled (log-format change)",
+   "reclassified": "2026-12-10, wave 1204 lane B21 (c66ed3b)"
   },
   {
    "id": "R12-ASSET-3017",
@@ -1207,9 +1209,11 @@
   {
    "id": "R12-CONTRACT-7073",
    "class": "BUILD",
-   "reason": "Assumptions, the widened config digest and the replay-manifests marker check are built with recorded mutations (2026-10-30 notes). Still missing in code: ReplayManifest has no universe and no time window, ReplayManifest::new still builds a manifest without assumptions, and nested AppliedReadings options are not refused. fw-f-01 (2026-11-12) costs each of these as its own change. The between-brains carriage needs a receiver that does not exist yet, and choosing it is a design decision (wave1101).",
-   "work": "Add universe and time window to ReplayManifest/StatedManifest as an additive wire change under ADR 0429, filled from FeatureDigest instruments and applied_from_ns..applied_to_ns. Make ReplayManifest::new require assumptions and refuse absent nested readings, with mutation-verified missing-field tests. The receiver for between-brains carriage then needs a ruling.",
-   "size": "M"
+   "reason": "ReplayManifest carries an optional ReplayScope (universe and event-time window), additive under ADR 0429: hashed and encoded only when stated, so earlier manifests verify and encode byte for byte as before; ReplayScope::from_digests fills it from FeatureDigest (union of instruments, window over passes that applied a tape event only); a bad scope is refused on the builder and on the wire.",
+   "work": "qip-edge-node's manifest builder does not yet fill the scope from spooled digests (no production caller); ReplayManifest::new still builds a manifest without assumptions; nested AppliedReadings options are not refused; between-brains receiver needs a ruling.",
+   "size": "M",
+   "waits_on": "ruling on the between-brains receiver",
+   "reclassified": "2026-12-10, wave 1204 lane B21 (c66ed3b)"
   },
   {
    "id": "R12-CONTRACT-7074",
@@ -1498,9 +1502,11 @@
   {
    "id": "R12-COVERAGE-7193",
    "class": "BUILD",
-   "reason": "Decision 14 (owner-decisions-2026-11-29.md) reads quorum loss as the outbox gauge reading exhausted, and FABRIC-10076 is COMPLETE. That leaves R12-RES-7113 as the only open constituent. Its release path and its mesh-halt-under-fence path have no test. qip-edge-node/tests/decision_loop.rs has a_policy_the_centre_publishes_while_the_fabric_is_fenced_is_held_and_not_applied, but no test applies held control after pressure clears.",
-   "work": "Add a drain to the qip-edge-node decision_loop rig. Add mutation-verified tests that held control applies once spool pressure clears and that a mesh halt applies under a fence. Then regrade R12-RES-7113 and this composite.",
-   "size": "M"
+   "reason": "decision_loop rig gained rig_with_drainable_gauge (the test holds the spool side of the gauge, so spool pressure can clear; a fence has no unfence by design).",
+   "work": "Regrade R12-RES-7113 and the composite in the register; two independent readers not run, so no COMPLETE claim.",
+   "size": "M",
+   "waits_on": "readers and register regrade",
+   "reclassified": "2026-12-10, wave 1204 lane B21 (c66ed3b)"
   },
   {
    "id": "R12-COVERAGE-7194",
@@ -3413,10 +3419,12 @@
   },
   {
    "id": "R12-GOV-6118",
-   "class": "BUILD",
-   "reason": "The promotion gate and seed are built. Two of ADR 0155 section 23's three call sites are not wired. The plane is unarmed on every binary (see R12-GOV-6116). EligibilityRegister::admit_enablement has no caller outside qip-compliance, so qip-edge-node assemble does not check its venues and instruments.",
-   "work": "After R12-GOV-6116 arms the roots, make qip-edge-node assemble load the seed and call admit_enablement for every venue and instrument it passes to CellConfig. The node must refuse to start on an unrecorded one, with mutation-verified tests.",
-   "size": "M"
+   "class": "OWNER",
+   "reason": "A node-side admission (eligibility module, QIP_ELIGIBILITY_PATH, 11 tests, 4 mutations) passed its own tests and was then reverted: it makes qip-edge-node depend on qip-compliance, which links qip-ai, and lane_placement, mesh_lane, architecture and order_route_risk_gate each fail on it (qip-edge-node can reach a language model).",
+   "work": "The register type must reach the node without qip-ai in its closure (extract the eligibility module into a crate with no qip-ai dependency, an ADR-level move) and QIP_ELIGIBILITY_PATH must be set by the execution-node template and the Dockerfile COPY (R12-GOV-6116, not built). Guard suites may not be edited.",
+   "size": "M",
+   "waits_on": "owner decision on extracting the register from qip-compliance; R12-GOV-6116",
+   "reclassified": "2026-12-10, wave 1204 lane B21 (c66ed3b)"
   },
   {
    "id": "R12-GOV-6119",
@@ -3447,10 +3455,12 @@
   },
   {
    "id": "R12-GOV-6127",
-   "class": "BUILD",
-   "reason": "2026-11-29 decision 11 rules CODE_NOW. Cell::resolves (qip-edge/src/cell.rs:8029) still returns anchor() for grant:{signature}, so a mandate-only arbitrage leg remains sendable. The reprice token and the move of resolution into submit_order are not built.",
-   "work": "Move grant:{signature} from Anchors to Corroborates, so a leg with no signal, disposition or journaled-failure anchor is refused under GATE_JUSTIFICATION. Make reprice.rs require a token only admit_replacement mints, and move hypothesis resolution into Platform::submit_order. Mutation-verify each.",
-   "size": "M"
+   "class": "OWNER",
+   "reason": "Nothing merged.",
+   "work": "Ruling 11 as written makes every arbitrage opening leg unsendable: a cycle found from books carries grant: and book: grounds, both Corroborates after the move, and no signal, disposition or journaled-failure anchor exists for it. Fixing the 17 tests means either weakening them or giving a price-found cycle a non-price anchor that does not exist. The reprice token (reprice.rs only admit_replacement mints) and moving hypothesis resolution into Platform::submit_order are not built.",
+   "size": "M",
+   "waits_on": "owner decision: what non-price anchor an arbitrage opening leg may carry, or an explicit ruling that opening legs are refused",
+   "reclassified": "2026-12-10, wave 1204 lane B21 (c66ed3b)"
   },
   {
    "id": "R12-GOV-9067",
@@ -3687,9 +3697,11 @@
   {
    "id": "R12-MESH-1010",
    "class": "BUILD",
-   "reason": "The leg bound (qip_peer OpportunityEpoch::validate) and the two-node exchange are proven with recorded mutations (qip-mesh tests/peer.rs:695, qip-edge-node tests/peer_link.rs, register notes). qip-edge-node spawns the mesh only when the QIP_PEER_MESH_* variables are set, and peer_mesh is null in dev. Before any committed environment can peer two nodes, modules/execution-node needs a stable internal address per peer. It has none: the only google_compute_address is the NAT one at main.tf:162 (wave1101 closure for MESH-10112). Funding a second node is the owner's next question after that.",
-   "work": "In modules/execution-node, reserve an INTERNAL google_compute_address when peer_mesh is declared and pin it on the instance group with stateful_internal_ip. Add a peer-mesh.tftest.hcl run that fails when the block is dropped.",
-   "size": "M"
+   "reason": "The peer-mesh binding was refuted at integration: the per-instance config would create a second node; the module change is not merged.",
+   "work": "Refuted at integration (orchestrator re-verify, 2026-12-10, real google provider 6.50.0 plan): google_compute_per_instance_config creates through instanceGroupManagers.createInstances, and the config is named qip-<env>-exec-<node>-peer, while the group's own machine is base_instance_name plus a random suffix. With node_count=1, apply would create a second node that holds the reserved address, and ignore_changes=[target_size] would never correct it: the duplicate-node condition the module refuses elsewhere. node_count=0 with a declared mesh still starts a machine. The binding test cannot see this; renaming the config still passes 13/13. The update-policy half (RECREATE, surge 0, unavailable 1, node_count<=1 precondition) was verified correct. The module change is NOT merged; the attempt is kept as docs/blueprint/lanes/wave1204-B21-R12-MESH-10112-proposed.patch. A next attempt must make the named per-instance config the group's only machine (for example target 0 from the group when the mesh is declared), refuse node_count=0 with a mesh, and assert in the test that the bound name is the machine the group runs. Earlier remaining: peer_mesh stays null in dev; two nodes cannot be peered by any committed environment.",
+   "size": "M",
+   "waits_on": "owner: fund a second node; protected environments/ edit",
+   "reclassified": "2026-12-10, wave 1204 lane B21 (c66ed3b)"
   },
   {
    "id": "R12-MESH-10110",
@@ -3701,9 +3713,11 @@
   {
    "id": "R12-MESH-10112",
    "class": "BUILD",
-   "reason": "The guards are in qip-peer PeerEndpoint: try_declare_fire refuses on expiry, fire condition and loss bound, and try_send_leg refuses before FIRE, after expiry and at the local gate. They are tested in qip-mesh tests/peer.rs and peer_guarantees.rs, with mutations recorded in doc comments (peer_guarantees.rs:579) and register notes. The saga runs only when qip-edge-node is given the QIP_PEER_MESH_* variables, and peer_mesh is null in dev. The in-repo slice wave1101 names is not built: no stable internal address in modules/execution-node (only the NAT address at main.tf:162; no stateful_internal_ip). Funding the second node is the owner's next question after that.",
-   "work": "Reserve an INTERNAL google_compute_address per declared peer_mesh node and pin it with stateful_internal_ip. Add the tests/peer-mesh.tftest.hcl run 'a_declared_peer_mesh_pins_the_node_to_one_reserved_internal_address_and_an_undeclared_one_reserves_none', mutation-verified by dropping the block.",
-   "size": "M"
+   "reason": "The peer-mesh binding was refuted at integration: the per-instance config would create a second node; the module change is not merged.",
+   "work": "Refuted at integration (orchestrator re-verify, 2026-12-10, real google provider 6.50.0 plan): google_compute_per_instance_config creates through instanceGroupManagers.createInstances, and the config is named qip-<env>-exec-<node>-peer, while the group's own machine is base_instance_name plus a random suffix. With node_count=1, apply would create a second node that holds the reserved address, and ignore_changes=[target_size] would never correct it: the duplicate-node condition the module refuses elsewhere. node_count=0 with a declared mesh still starts a machine. The binding test cannot see this; renaming the config still passes 13/13. The update-policy half (RECREATE, surge 0, unavailable 1, node_count<=1 precondition) was verified correct. The module change is NOT merged; the attempt is kept as docs/blueprint/lanes/wave1204-B21-R12-MESH-10112-proposed.patch. A next attempt must make the named per-instance config the group's only machine (for example target 0 from the group when the mesh is declared), refuse node_count=0 with a mesh, and assert in the test that the bound name is the machine the group runs. Earlier remaining: No environment declares peer_mesh (infrastructure/environments is protected) and no second node is funded or deployed. Never applied: whether Compute Engine accepts this per-instance configuration plus RECREATE policy is proven by plan against the mock provider only. A peer-mesh node is down during replacement (no surge).",
+   "size": "M",
+   "waits_on": "owner: fund a second node; a person to apply",
+   "reclassified": "2026-12-10, wave 1204 lane B21 (c66ed3b)"
   },
   {
    "id": "R12-MESH-10113",

@@ -1722,7 +1722,7 @@
       "backend/crates/apps/qip-edge-node/tests/replay_manifests.rs::replaying_a_spool_with_a_torn_tail_leaves_the_spool_byte_for_byte_as_it_was",
       "backend/crates/libs/qip-contracts/tests/replay_manifest.rs::a_manifest_read_off_the_wire_missing_any_field_is_refused_and_a_complete_one_round_trips_every_field"
     ],
-    "gap": "2026-10-30 (lane L5-EDGE, skeptic HOLDS-AS-PARTIAL): the manifest carries no universe, no time window (one pass instant and tape offsets) and dataset partitions only for control streams; ReplayManifest::new still builds one without assumptions, nested AppliedReadings options are not refused when absent, and nothing carries a manifest between brains — the replay is an operator subcommand with markers only under QIP_VENUE_FEED=simulated. 2026-11-12 (fw-f-01, not built): each remaining part is its own change: a universe and time window on ReplayManifest (and refusal of ReplayManifest::new without assumptions) move the StatedManifest wire form every reader decodes, and carrying a manifest between brains needs a new topic past the schema lock and a consumer that does not exist; together more than one time-boxed lane.",
+    "gap": "2026-12-10 (wave 1204, lane B21, c66ed3b). Remaining: qip-edge-node's manifest builder does not yet fill the scope from spooled digests (no production caller); ReplayManifest::new still builds a manifest without assumptions; nested AppliedReadings options are not refused; between-brains receiver needs a ruling. Waits on: ruling on the between-brains receiver Earlier gap text, which may be stale: 2026-10-30 (lane L5-EDGE, skeptic HOLDS-AS-PARTIAL): the manifest carries no universe, no time window (one pass instant and tape offsets) and dataset partitions only for control streams; ReplayManifest::new still builds one without assumptions, nested AppliedReadings options are not refused when absent, and nothing carries a manifest between brains — the replay is an operator subcommand with markers only under QIP_VENUE_FEED=simulated. 2026-11-12 (fw-f-01, not built): each remaining part is its own change: a universe and time window on ReplayManifest (and refusal of ReplayManifest::new without assumptions) move the StatedManifest wire form every reader decodes, and carrying a manifest between brains needs a new topic past the schema lock and a consumer that does not exist; together more than one time-boxed lane.",
     "implemented": true,
     "tested": true,
     "integrated": true,
@@ -1733,7 +1733,7 @@
     "verification": "cargo test -p qip-contracts --test replay_manifest; cargo test -p qip-edge-node --test replay_manifests --test gateway",
     "work_item": "",
     "size": "M",
-    "notes": "2026-10-24 ADR 0155 section 16: built, PARTIAL kept because the consumer of the manifest does not exist. Mutation fired: hard-coding the no-refusal text in assumptions_of made two gateways with different rejection probabilities yield equal assumptions and the test failed (premise: both gateways build and the default matches new()). 2026-10-30 lane L5-EDGE: mutations fired (5): skip the config_digest comparison; let an empty spool agree; put a serde default back on the wire form's assumptions; skip the assumption check on deserialise; open the spool in place instead of the copy. The widened digest is taken from SimulatedGateway::default_settings, the settings NodeGateway::open builds the simulator with; release tolerance and listing permissions are not ExchangeSettings and are not in the digest, and neither has a production caller. 2026-10-30 after the merge with lane L3b's TICK-10184 re-drive (both now in qip-edge-node/src/replay.rs): the re-drive's `replay <spool-dir>` opens the spool in place through SegmentLog::open, which recovers a torn tail, where markers_in reads a copy for exactly that reason; recorded here for the TICK-10184 owner, whose code this lane does not change."
+    "notes": "2026-10-24 ADR 0155 section 16: built, PARTIAL kept because the consumer of the manifest does not exist. Mutation fired: hard-coding the no-refusal text in assumptions_of made two gateways with different rejection probabilities yield equal assumptions and the test failed (premise: both gateways build and the default matches new()). 2026-10-30 lane L5-EDGE: mutations fired (5): skip the config_digest comparison; let an empty spool agree; put a serde default back on the wire form's assumptions; skip the assumption check on deserialise; open the spool in place instead of the copy. The widened digest is taken from SimulatedGateway::default_settings, the settings NodeGateway::open builds the simulator with; release tolerance and listing permissions are not ExchangeSettings and are not in the digest, and neither has a production caller. 2026-10-30 after the merge with lane L3b's TICK-10184 re-drive (both now in qip-edge-node/src/replay.rs): the re-drive's `replay <spool-dir>` opens the spool in place through SegmentLog::open, which recovers a torn tail, where markers_in reads a copy for exactly that reason; recorded here for the TICK-10184 owner, whose code this lane does not change. 2026-12-10 (wave 1204, lane B21, c66ed3b): ReplayManifest carries an optional ReplayScope (universe and event-time window), additive under ADR 0429: hashed and encoded only when stated, so earlier manifests verify and encode byte for byte as before; ReplayScope::from_digests fills it from FeatureDigest (union of instruments, window over passes that applied a tape event only); a bad scope is refused on the builder and on the wire."
   },
   {
     "id": "R12-CONTRACT-7074",
@@ -4588,7 +4588,7 @@
       "backend/crates/apps/qip-edge-node/tests/decision_loop.rs::a_silent_centre_a_silent_peer_and_a_stalled_journal_store_together_hold_no_turn",
       "backend/crates/tests/qip-acceptance/tests/event_fabric_core_path_exclusions.rs::the_reflex_decision_thread_reaches_the_fabric_only_through_a_handoff_it_never_waits_on"
     ],
-    "gap": "The checklist row closes only when every constituent obligation is COMPLETE; R12-RES-7113 (no fabric quorum; release path untested) and R12-FABRIC-10076 (QUIC) remain PARTIAL. Not deployed.",
+    "gap": "2026-12-10 (wave 1204, lane B21, c66ed3b). Remaining: Regrade R12-RES-7113 and the composite in the register; two independent readers not run, so no COMPLETE claim. Waits on: readers and register regrade Earlier gap text, which may be stale: The checklist row closes only when every constituent obligation is COMPLETE; R12-RES-7113 (no fabric quorum; release path untested) and R12-FABRIC-10076 (QUIC) remain PARTIAL. Not deployed.",
     "implemented": true,
     "tested": true,
     "integrated": false,
@@ -4599,7 +4599,7 @@
     "verification": "cargo test -p qip-acceptance --test event_fabric_core_path_exclusions; cargo test -p qip-edge-node --test event_fabric_outbox --test decision_loop",
     "work_item": "",
     "size": "XL",
-    "notes": "Corrected 2026-10-18 by lane L09: 'writer unwired' was stale. Acceptance mutations, each restored byte for byte: HandoffSender::offer calling the blocking send failed 'HandoffSender::offer waits on the writer'; a const naming SegmentLog in scheduler.rs failed 'scheduler.rs names SegmentLog'."
+    "notes": "Corrected 2026-10-18 by lane L09: 'writer unwired' was stale. Acceptance mutations, each restored byte for byte: HandoffSender::offer calling the blocking send failed 'HandoffSender::offer waits on the writer'; a const naming SegmentLog in scheduler.rs failed 'scheduler.rs names SegmentLog'. 2026-12-10 (wave 1204, lane B21, c66ed3b): decision_loop rig gained rig_with_drainable_gauge (the test holds the spool side of the gauge, so spool pressure can clear; a fence has no unfence by design)."
   },
   {
     "id": "R12-COVERAGE-7194",
@@ -4610,7 +4610,7 @@
       "backend/crates/tests/qip-acceptance/tests/mesh_lane.rs",
       "backend/crates/tests/qip-acceptance/tests/architecture.rs::reflex_mesh_traffic_and_durable_fabric_traffic_share_no_crate_in_either_direction"
     ],
-    "gap": "Composite clause: constituent MESH rows (e.g. MESH-5053, 5055) are still PARTIAL.",
+    "gap": "2026-12-10 (wave 1204, lane B21, c66ed3b). Built: One test: with the journal store stalled throughout, the decision loop's offers reach a live peer (peer holds this cell's edge state), a clock probe is answered, within a 5 s deadline (fix pass: it was 20 s, which the 10 s harness watchdog would have pre-empted). Remaining: Close the code halves of MESH 5053, 5055, 5061, 1072, 1190 (for example feeding qip-edge funding.rs into EdgeCosts for 5055, whose borrow rate is still a stated constant). Not attempted. Waits on: none identified Earlier gap text, which may be stale: Composite clause: constituent MESH rows (e.g. MESH-5053, 5055) are still PARTIAL.",
     "implemented": true,
     "tested": true,
     "integrated": false,
