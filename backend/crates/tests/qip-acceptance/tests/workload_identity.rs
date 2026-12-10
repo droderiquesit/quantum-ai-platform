@@ -76,7 +76,7 @@ fn allow_lists() -> Vec<(&'static str, BTreeSet<String>)> {
         (
             // The CI and infra deploy identities. Wide because the infra
             // identity applies the whole root: it creates accounts, keys,
-            // registries and services. Nothing here is a basic role but the plan account's read-only roles/viewer, and
+            // registries and services. Nothing here is a basic role, and
             // `roles/iam.serviceAccountKeyAdmin` is deliberately absent: no
             // key is ever minted (Workload Identity Federation only).
             "infrastructure/terraform/modules/cicd/main.tf",
@@ -90,17 +90,32 @@ fn allow_lists() -> Vec<(&'static str, BTreeSet<String>)> {
                 "roles/containeranalysis.admin",
                 "roles/dns.admin",
                 "roles/iam.roleAdmin",
-                // The plan-only account's read roles (R12-CICD-9103); its own
-                // list is pinned in `plan_roles` below.
-                "roles/iam.securityReviewer",
                 "roles/iam.serviceAccountAdmin",
                 "roles/iam.serviceAccountUser",
                 "roles/iam.workloadIdentityPoolAdmin",
                 "roles/iam.workloadIdentityUser",
                 "roles/logging.admin",
                 "roles/logging.viewer",
-                "roles/viewer",
                 "roles/monitoring.admin",
+                // The plan-only account's read roles (R12-CICD-9103): the viewer
+                // side of the infra list above. Its own list is pinned in
+                // `plan_roles` below.
+                "roles/artifactregistry.reader",
+                "roles/binaryauthorization.attestorsViewer",
+                "roles/binaryauthorization.policyViewer",
+                "roles/cloudkms.viewer",
+                "roles/compute.viewer",
+                "roles/containeranalysis.notes.viewer",
+                "roles/dns.reader",
+                "roles/iam.roleViewer",
+                "roles/iam.securityReviewer",
+                "roles/iam.serviceAccountViewer",
+                "roles/iam.workloadIdentityPoolViewer",
+                "roles/monitoring.viewer",
+                "roles/pubsub.viewer",
+                "roles/run.viewer",
+                "roles/secretmanager.viewer",
+                "roles/bigquery.metadataViewer",
                 "roles/pubsub.admin",
                 "roles/resourcemanager.projectIamAdmin",
                 "roles/run.admin",
@@ -314,19 +329,32 @@ fn ci_roles() -> BTreeSet<String> {
     ])
 }
 
-/// The plan-only account (R12-CICD-9103, ADR 0231): read roles and nothing
-/// that writes. `roles/viewer` is the one basic role here and the only one
-/// anywhere in this file, because it reads and cannot change what a plan
-/// describes.
+/// The plan-only account (R12-CICD-9103, ADR 0231): the viewer side of the
+/// infra account's admin roles and nothing that writes. No basic role: a plan
+/// that needs a permission none of these carries gets it added one at a time.
 fn plan_roles() -> BTreeSet<String> {
     set(&[
+        "roles/artifactregistry.reader",
+        "roles/bigquery.metadataViewer",
+        "roles/binaryauthorization.attestorsViewer",
+        "roles/binaryauthorization.policyViewer",
         "roles/cloudkms.publicKeyViewer",
+        "roles/cloudkms.viewer",
+        "roles/compute.viewer",
+        "roles/containeranalysis.notes.viewer",
+        "roles/dns.reader",
+        "roles/iam.roleViewer",
         "roles/iam.securityReviewer",
+        "roles/iam.serviceAccountViewer",
+        "roles/iam.workloadIdentityPoolViewer",
         "roles/iam.workloadIdentityUser",
-        "roles/viewer",
+        "roles/logging.viewer",
+        "roles/monitoring.viewer",
+        "roles/pubsub.viewer",
+        "roles/run.viewer",
+        "roles/secretmanager.viewer",
     ])
 }
-
 fn infra_roles() -> BTreeSet<String> {
     set(&[
         "roles/artifactregistry.admin",
@@ -404,5 +432,53 @@ fn an_admin_role_bound_to_the_ci_account_is_found_by_the_per_account_scan() {
     assert!(
         ci.contains("roles/run.admin") && ci != ci_roles(),
         "the per-account scan missed an admin role on the CI account"
+    );
+}
+
+/// The plan account is impersonated by exactly the principal set the CI account
+/// is: this repository's attribute on the pool, and no wider one (R12-CICD-9103).
+/// The member is built from the pool's name, which a plan cannot see, so the
+/// module's harness cannot hold it; this reads the two grants' text.
+///
+/// Mutation: change the plan grant's member to end in `/*`; the lines differ
+/// and this fails.
+#[test]
+fn the_plan_account_is_impersonated_by_the_same_principal_set_as_the_ci_account_and_no_wider() {
+    let text = read(CICD);
+    let body = |name: &str| -> Vec<String> {
+        let start = text
+            .find(&format!(
+                "resource \"google_service_account_iam_member\" \"{name}\""
+            ))
+            .unwrap_or_else(|| panic!("premise: {name} is declared in {CICD}"));
+        text[start..]
+            .lines()
+            .take_while(|l| *l != "}")
+            .map(|l| {
+                l.split('#')
+                    .next()
+                    .unwrap_or("")
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .filter(|l| l.starts_with("member =") || l.starts_with("role ="))
+            .collect()
+    };
+    let plan = body("plan_impersonation");
+    assert_eq!(
+        plan.len(),
+        2,
+        "premise: the grant names a role and a member: {plan:?}"
+    );
+    assert!(
+        plan.iter()
+            .any(|l| l.ends_with("/attribute.repository/${var.github_repository}\"")),
+        "the plan account's member is not this repository's principal set: {plan:?}"
+    );
+    assert_eq!(
+        plan,
+        body("github_impersonation"),
+        "the plan account is reached more widely than the CI account"
     );
 }

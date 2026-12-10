@@ -16,10 +16,14 @@ Google credential.
 ## Decision
 
 1. `modules/cicd` creates `qip-plan-<env>`, impersonable through the existing
-   pool only. It holds `roles/viewer`, `roles/iam.securityReviewer` and
-   `roles/cloudkms.publicKeyViewer`, and the state bucket's `objectViewer`
-   (granted by `scripts/bootstrap-deploy.sh`). It holds no admin, editor,
-   owner, writer or user role; `modules/cicd/tests/plan-identity.tftest.hcl`
+   pool only. It holds the viewer side of each admin role the infra account
+   holds (compute, run, dns, IAM, KMS, Secret Manager, Pub/Sub, monitoring,
+   logging, Artifact Registry, Binary Authorization, Container Analysis,
+   BigQuery metadata), `roles/iam.securityReviewer`,
+   `roles/cloudkms.publicKeyViewer`, one custom role of five get/list reads and
+   `bigquery.jobs.create`, and the state bucket's `objectViewer` (granted by
+   `scripts/bootstrap-deploy.sh`). No basic role, and no admin, editor, owner,
+   writer, user, accessor or signer role; `modules/cicd/tests/plan-identity.tftest.hcl`
    refuses one.
 2. `.github/workflows/plan.yml` runs `terraform plan -lock=false` on a
    `push` to any branch but `main` that touches `infrastructure/**`, in
@@ -31,7 +35,14 @@ Google credential.
 
 * A branch pusher can read what the plan identity reads. They could already
   impersonate the deploy and infra accounts through the same pool, so this
-  adds no reach and removes none.
+  adds no reach and removes none. The plan workflow choosing the read-only
+  account is a convention its acceptance suite holds, not a boundary.
+* The state bucket's `objectViewer` is a read of everything in state, and state
+  holds values Terraform generated: a Redis auth string, interconnect pairing
+  keys, and the pre-shared key an HA VPN reads through a data source. The plan
+  account can read those. Every one is off in every committed environment
+  today; enabling one turns this grant into a secrets read and needs this ADR
+  revisited.
 * `-lock=false` is required because taking the lock writes an object. Two
   concurrent plans are harmless; an apply still takes the lock.
 * A plan that reads a Secret Manager payload at plan time (a

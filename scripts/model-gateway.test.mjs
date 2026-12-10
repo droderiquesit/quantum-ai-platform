@@ -748,3 +748,24 @@ test("a custom base URL is refused even when its model is on a list, and a liste
   assert.match(unapprovedPair(vertex, null) ?? "", /cannot be read, so nothing is sent/);
   assert.match(unapprovedPair({ ...vertex, provider: "constructor" }, listed) ?? "", /not an approved preset/);
 });
+
+// Against the committed list (no `approved` override) a refused pair is not a
+// billed call. Before the screen in run(), chatCompletion's throw was audited
+// as failed:transport with billed:true, so two refused tasks spent a two-call
+// budget with no request sent. Mutation: delete the unapprovedPair screen in
+// run(); the second run then reports exit 5 and the ledger holds billed lines.
+test("a pair the committed list refuses sends nothing, is audited unbilled, and leaves the budget unspent", async () => {
+  const d = desk();
+  const world = sentNothing();
+  const vertex = configure({ ALGORIK_WORKER_PROVIDER: "vertex", ALGORIK_WORKER_VERTEX_PROJECT: "some-project-1", ALGORIK_WORKER_MODEL: "m", ...budget, ALGORIK_WORKER_MAX_CALLS: "2" }, () => "");
+  assert.deepEqual(vertex.problems, [], "premise: the configuration is otherwise valid");
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const code = await run(vertex, d.task(goodTask), { agent: "test-engineer", fetchImpl: world.fetchImpl, ledger: d.ledger });
+    assert.equal(code, 78, `attempt ${attempt}`);
+  }
+  assert.deepEqual(world.requests, [], "a request was sent");
+  const lines = d.lines();
+  assert.equal(lines.length, 3, "premise: each refusal left one audit line");
+  assert.ok(lines.every((l) => l.billed === false && l.decision === "refused:unapproved-pair"), JSON.stringify(lines));
+  assert.equal(spent(d.ledger), 0, "refused attempts spent the call budget");
+});

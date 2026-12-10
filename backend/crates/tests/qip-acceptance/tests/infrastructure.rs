@@ -5115,10 +5115,12 @@ fn no_project_folder_or_organisation_grant_hands_out_secret_manager_beyond_the_t
         located,
         [
             "infrastructure/terraform/modules/cicd/main.tf:infra_roles",
+            "infrastructure/terraform/modules/cicd/main.tf:plan_roles",
             "infrastructure/terraform/modules/gitops-control-plane/main.tf:kcc_sees_secrets",
         ],
-        "a grant above the secret names Secret Manager beyond the infra pipeline's admin and \
-         Config Connector's metadata read; one at the project reads the venue credential too"
+        "a grant above the secret names Secret Manager beyond the infra pipeline's admin, the \
+         plan account's and Config Connector's metadata reads; one at the project reads the \
+         venue credential too"
     );
     let block_of = |name: &str| {
         secret_manager
@@ -5133,6 +5135,26 @@ fn no_project_folder_or_organisation_grant_hands_out_secret_manager_beyond_the_t
             .any(|line| line == "member = \"serviceAccount:${google_service_account.infra.email}\""),
         "the infra pipeline's Secret Manager admin grant names an account other than the \
          pipeline's own"
+    );
+    // The plan account's list (R12-CICD-9103) names Secret Manager once, as
+    // the viewer role: it lists secrets and reads their metadata and holds no
+    // payload permission, the same as Config Connector's. Any other
+    // secretmanager role in that block, an accessor above all, fails here.
+    let plan = block_of("plan_roles");
+    assert!(
+        plan.iter()
+            .any(|line| line == "\"roles/secretmanager.viewer\",")
+            && plan
+                .iter()
+                .filter(|line| line.contains("secretmanager."))
+                .count()
+                == 1
+            && plan
+                .iter()
+                .any(|line| line
+                    == "member = \"serviceAccount:${google_service_account.plan.email}\""),
+        "the plan account's Secret Manager grant is no longer the metadata-only viewer for its \
+         own account: {plan:?}"
     );
     let kcc = block_of("kcc_sees_secrets");
     assert!(
