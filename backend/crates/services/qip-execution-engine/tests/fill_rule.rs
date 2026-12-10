@@ -1,4 +1,4 @@
-//! The simulated venue's versioned fill rule (R12-ASSET-1160, ADR 0749).
+//! The simulated venue's versioned fill rule (R12-ASSET-1160, ADR 0756).
 //!
 //! The fractional rule filled 60% of an order to nine decimal places, so a
 //! sale of three lots left 1.2 lots after the immediate fill and the worked

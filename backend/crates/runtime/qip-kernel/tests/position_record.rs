@@ -1084,7 +1084,7 @@ fn a_cycle_whose_tape_makes_construction_target_a_zero_weight_on_a_long_held_at_
     Ok(())
 }
 
-/// R12-ASSET-1160, ADR 0749: on the default cycle a divestment reaches
+/// R12-ASSET-1160, ADR 0756: on the default cycle a divestment reaches
 /// `Closed`.
 ///
 /// The failure prevented: the simulated venue filled 60% of a sale to nine

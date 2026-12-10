@@ -444,3 +444,29 @@ fn a_scope_is_filled_from_the_feature_digests_the_universe_united_and_the_window
     assert!(ReplayScope::from_digests(&[]).is_err(), "no digests at all");
     Ok(())
 }
+
+/// Mutation: delete the per-digest inversion check in `ReplayScope::from_digests`
+/// and the inverted digest is folded into the union, so this test sees a scope
+/// where it expects a refusal.
+#[test]
+fn a_feature_digest_whose_own_window_runs_backwards_is_refused_not_folded_into_the_scope()
+-> Result<()> {
+    let whole = [digest(&["NWSC"], 3, 100, 200)];
+    assert!(
+        ReplayScope::from_digests(&whole).is_ok(),
+        "premise: a whole digest is accepted"
+    );
+    let refused = ReplayScope::from_digests(&[
+        digest(&["NWSC"], 3, 100, 200),
+        // From 500 to 50 would, folded, have made the union 50..200 and
+        // looked like a run that started at 50.
+        digest(&["VNTG"], 2, 500, 50),
+    ])
+    .expect_err("an inverted digest must be refused");
+    assert!(
+        refused.message().contains("runs backwards"),
+        "{}",
+        refused.message()
+    );
+    Ok(())
+}

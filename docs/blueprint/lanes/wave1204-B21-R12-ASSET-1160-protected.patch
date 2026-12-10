@@ -1,10 +1,10 @@
-diff --git a/docs/adr/0749-the-simulated-venue-fills-whole-lots-under-a-versioned-fill-rule-so-a-sale-of-the-whole-long-reaches-closed.md b/docs/adr/0749-the-simulated-venue-fills-whole-lots-under-a-versioned-fill-rule-so-a-sale-of-the-whole-long-reaches-closed.md
+diff --git a/docs/adr/0756-the-simulated-venue-fills-whole-lots-under-a-versioned-fill-rule-so-a-sale-of-the-whole-long-reaches-closed.md b/docs/adr/0756-the-simulated-venue-fills-whole-lots-under-a-versioned-fill-rule-so-a-sale-of-the-whole-long-reaches-closed.md
 new file mode 100644
 index 0000000..ae48f19
 --- /dev/null
-+++ b/docs/adr/0749-the-simulated-venue-fills-whole-lots-under-a-versioned-fill-rule-so-a-sale-of-the-whole-long-reaches-closed.md
++++ b/docs/adr/0756-the-simulated-venue-fills-whole-lots-under-a-versioned-fill-rule-so-a-sale-of-the-whole-long-reaches-closed.md
 @@ -0,0 +1,62 @@
-+# ADR 0749: The simulated venue fills whole lots under a versioned fill rule, so a sale of the whole long reaches Closed
++# ADR 0756: The simulated venue fills whole lots under a versioned fill rule, so a sale of the whole long reaches Closed
 +
 +- **Status**: **Proposed 2026-12-10, for the owner.** It follows decision 13
 +  of `docs/blueprint/owner-decisions-2026-11-29.md` (R12-ASSET-1160) and
@@ -74,4 +74,4 @@ index 7064d22..d8e5e11 100644
  | [0725](0725-an-ambient-brain-covers-a-scope-only-through-a-finding-the-deep-brain-composes-from-its-sweep-the-brain-registry-records-and-does-not-cover-and-the-desks-scopes-keep-their-tests.md) | *Accepted 2026-11-23 by the owner, who merged pull request #288* — An ambient brain covers a scope only through a finding the deep brain composes from its sweep; the brain registry records and does not cover; the desk's scopes keep their tests |
  | [0747](0747-a-blind-spot-halves-the-graded-weight-the-self-model-states-its-uncertainty-and-the-capability-boundary-is-drawn-per-instrument.md) | *Proposed 2026-11-28, for the owner* — A blind spot halves the graded weight, the self-model states its uncertainty and journals it as a change record, and the capability boundary is drawn per instrument |
  | [0748](0748-on-memory-storage-the-fast-brains-log-is-bounded-at-a-quarter-of-its-container-and-replays-from-a-checkpoint-not-from-genesis.md) | *Proposed 2026-11-28, for the owner* — On memory storage the fast brain's log is bounded at a quarter of its container (512 MiB of 2 GiB), releases its oldest records as whole ranges, and replays from a checkpoint, not from genesis |
-+| [0749](0749-the-simulated-venue-fills-whole-lots-under-a-versioned-fill-rule-so-a-sale-of-the-whole-long-reaches-closed.md) | *Proposed 2026-12-10, for the owner* — The simulated venue fills whole lots under a versioned fill rule, so a sale of the whole long reaches Closed |
++| [0756](0756-the-simulated-venue-fills-whole-lots-under-a-versioned-fill-rule-so-a-sale-of-the-whole-long-reaches-closed.md) | *Proposed 2026-12-10, for the owner* — The simulated venue fills whole lots under a versioned fill rule, so a sale of the whole long reaches Closed |

@@ -21,7 +21,7 @@
       "built": "decision_loop rig gained rig_with_drainable_gauge (the test holds the spool side of the gauge, so spool pressure can clear; a fence has no unfence by design). Two tests: a policy held while the spool read exhausted is applied once it reads healthy; a signed halt published under a fence moves the policy halt source at once.",
       "tests": [
         "a_policy_held_while_the_spool_read_exhausted_is_applied_once_the_spool_reads_healthy_again",
-        "a_halt_the_centre_publishes_while_the_fabric_is_fenced_halts_the_cell_at_once"
+        "a_halt_the_centre_publishes_while_the_fabric_is_fenced_halts_the_cell_at_once (fix pass: now also asserts the loop held a policy beside the halt, so the loop was frozen)"
       ],
       "mutations": [
         "apply_mesh: if !frozen -> if frozen: release test fails (loop kept holding control) and the existing fenced-hold test fails; restored with cmp",
@@ -33,7 +33,7 @@
     {
       "id": "R12-COVERAGE-7194",
       "final_claim": "STILL-PARTIAL (the named in-repo test built; constituent MESH rows not closed)",
-      "built": "One test: with the journal store stalled throughout, the decision loop's offers reach a live peer (peer holds this cell's edge state), a clock probe is answered, within a 20 s deadline.",
+      "built": "One test: with the journal store stalled throughout, the decision loop's offers reach a live peer (peer holds this cell's edge state), a clock probe is answered, within a 5 s deadline (fix pass: it was 20 s, which the 10 s harness watchdog would have pre-empted).",
       "tests": [
         "a_peer_link_frame_is_offered_and_answered_within_its_deadline_while_the_fabric_outbox_is_stalled"
       ],
@@ -46,16 +46,18 @@
     {
       "id": "R12-MESH-10112",
       "final_claim": "STILL-PARTIAL (in-repo slice built and mutation-verified; deployment and funding not done)",
-      "built": "modules/execution-node reserves one INTERNAL google_compute_address when peer_mesh is declared, pins it with stateful_internal_ip delete_rule NEVER on the group, exports peer_mesh_address; undeclared mesh reserves and pins nothing.",
+      "built": "modules/execution-node, when peer_mesh is declared: reserves one INTERNAL google_compute_address; binds it to the node's nic0 with a google_compute_per_instance_config (preserved_state.internal_ip naming the reserved self_link); pins it on the group with stateful_internal_ip delete_rule NEVER; replaces the node by RECREATE with max_surge 0 and max_unavailable 1 (Compute Engine refuses SUBSTITUTE/surge with a stateful address); refuses node_count > 1 with a precondition; exports peer_mesh_address. An undeclared mesh reserves, binds and pins nothing and keeps the SUBSTITUTE surge. Fix pass: the first build reserved the address and never bound it.",
       "tests": [
-        "tests/peer-mesh.tftest.hcl: a_declared_peer_mesh_pins_the_node_to_one_reserved_internal_address_and_an_undeclared_one_reserves_none",
-        "tests/peer-mesh.tftest.hcl: an_undeclared_peer_mesh_reserves_no_address_and_pins_none"
+        "tests/peer-mesh.tftest.hcl: a_declared_peer_mesh_binds_one_reserved_internal_address_to_the_node_and_replaces_it_in_place_and_an_undeclared_one_does_neither (apply against the mock; asserts the binding, the pin and the update policy)",
+        "an_undeclared_peer_mesh_reserves_no_address_binds_none_and_keeps_the_blue_green_surge",
+        "a_peer_mesh_node_asked_to_hold_two_machines_is_refused_because_one_address_cannot_serve_two"
       ],
       "mutations": [
-        "dropped the dynamic stateful_internal_ip block: new run fails (10 passed 1 failed 1 skipped)",
-        "never reserved the address (count = 0): existing mesh run fails on an invalid index (1 passed 1 failed); both restored with cmp"
+        "bound address replaced by a literal: binding run fails (12 passed 1 failed)",
+        "per-instance config count = 0: fails (10 passed 1 failed 2 skipped)",
+        "replacement_method forced to SUBSTITUTE: fails (12 passed 1 failed); all restored with cmp"
       ],
-      "remaining": "No environment declares peer_mesh (infrastructure/environments is protected) and no second node is funded or deployed. A stateful internal IP on a group updated with max_surge 1 is planned, not applied; whether the provider accepts it with the surge policy is unverified until an apply.",
+      "remaining": "No environment declares peer_mesh (infrastructure/environments is protected) and no second node is funded or deployed. Never applied: whether Compute Engine accepts this per-instance configuration plus RECREATE policy is proven by plan against the mock provider only. A peer-mesh node is down during replacement (no surge).",
       "waits_on": "owner: fund a second node; a person to apply"
     },
     {
@@ -78,12 +80,14 @@
       "tests": [
         "a_manifest_states_its_universe_and_window_and_a_change_to_either_changes_the_hash",
         "an_empty_blank_or_backwards_scope_is_refused_by_name_on_the_builder_and_on_the_wire",
-        "a_scope_is_filled_from_the_feature_digests_the_universe_united_and_the_window_taken_over_applied_passes_only"
+        "a_scope_is_filled_from_the_feature_digests_the_universe_united_and_the_window_taken_over_applied_passes_only",
+        "a_feature_digest_whose_own_window_runs_backwards_is_refused_not_folded_into_the_scope"
       ],
       "mutations": [
         "hash_scoped ignoring scope: hash test fails",
         "from_digests counting no-tape passes: fill test fails",
-        "wire path skipping scope.check: refusal test fails; restored with cmp"
+        "wire path skipping scope.check: refusal test fails; restored with cmp",
+        "from_digests without the per-digest inversion check: fails; restored with cmp"
       ],
       "remaining": "qip-edge-node's manifest builder does not yet fill the scope from spooled digests (no production caller); ReplayManifest::new still builds a manifest without assumptions; nested AppliedReadings options are not refused; between-brains receiver needs a ruling.",
       "waits_on": "ruling on the between-brains receiver"
@@ -104,21 +108,24 @@
     {
       "id": "R12-ASSET-1160",
       "final_claim": "STILL-PARTIAL (built and tested; ADR is Proposed and shipped as a patch; readers not run)",
-      "built": "SimulationSettings carries a versioned FillRule. WholeLots (default for settings built now) floors every immediate and worked fill to whole lots in Decimal; Fractional is what sealed journals were written under, and settings read without the field are Fractional. Departures from a plain floor, stated in the ADR: at least one lot while a lot remains; a quantity below a lot keeps the fractional share. Platform::use_fill_rule (refused after the first order) lets a sealed journal replay under Fractional. A run_cycle test takes a divestment Unwinding, to a whole-lot residue, to Closed and flat.",
+      "built": "SimulationSettings carries a versioned FillRule. WholeLots (default for settings built now) floors every immediate and worked fill to whole lots in Decimal; Fractional is what sealed journals were written under, and settings read without the field are Fractional. Departures from a plain floor, stated in the ADR: at least one lot while a lot remains; a quantity below a lot keeps the fractional share. Platform::use_fill_rule (refused after the first order, and refused when the venue holds books or statistics, so install_breadth's listed books are never dropped; Broker::holds_venue_state) lets a sealed journal replay under Fractional. A run_cycle test takes a divestment Unwinding, to a whole-lot residue, to Closed and flat.",
       "tests": [
         "qip-execution-engine tests/fill_rule.rs (7)",
         "qip-kernel position_record: a_zero_target_sell_on_the_default_cycle_is_worked_down_to_flat_and_the_position_reaches_closed",
         "qip-kernel position_record: the_fill_rule_can_be_chosen_before_the_first_order_and_not_after",
-        "qip-acceptance vertical_slice_decide: the fractional-fill test now selects Fractional through use_fill_rule (its assertions are unchanged; the whole-lot default never emits a fraction of a 1714-share order)"
+        "qip-acceptance vertical_slice_decide: the fractional-fill test now selects Fractional through use_fill_rule (its assertions are unchanged; the whole-lot default never emits a fraction of a 1714-share order)",
+        "qip-kernel breadth: the_fill_rule_cannot_be_swapped_under_a_venue_that_rests_the_factorys_books",
+        "qip-acceptance vertical_slice_decide: renamed a_fractional_fill_under_the_sealed_fractional_rule_is_booked_exactly_and_queued_for_the_ledger"
       ],
       "mutations": [
         "WholeLots returning the raw share: 3 fill_rule tests fail",
         "dropping the one-lot floor: one-lot test fails",
         "default selecting Fractional: Closed test fails at the whole-lot residue assertion (20.4)",
-        "dropping the use_fill_rule refusal: choice test fails; all restored with cmp"
+        "dropping the use_fill_rule refusal: choice test fails; all restored with cmp",
+        "use_fill_rule without the holds_venue_state refusal: breadth test fails; restored with cmp"
       ],
-      "remaining": "Owner confirmation of ADR 0749 (including the two departures from decision 13's plain floor); the ADR file and index row are in docs/blueprint/lanes/wave1204-B21-R12-ASSET-1160-protected.patch (the index is protected, and a numbered ADR without an index row fails the documentation suite; with the patch applied documentation 9 passed and architecture_memory_index 28 passed). Callers and tests readers not run.",
-      "waits_on": "owner accepting ADR 0749; applying the protected patch"
+      "remaining": "Owner confirmation of ADR 0756 (including the two departures from decision 13's plain floor); the ADR file and index row are in docs/blueprint/lanes/wave1204-B21-R12-ASSET-1160-protected.patch (the index is protected, and a numbered ADR without an index row fails the documentation suite; with the patch applied documentation 9 passed and architecture_memory_index 28 passed). Callers and tests readers not run. Nothing journals the fill rule a run used: a journal sealed under Fractional replays under Fractional only if the caller knows to ask for it through use_fill_rule. Recording the rule in the journal needs a log-format decision, so it is an owner item.",
+      "waits_on": "owner accepting ADR 0756; applying the protected patch; owner: decide whether the fill rule is journaled (log-format change)"
     }
   ],
   "not_attempted": [
@@ -138,6 +145,7 @@
   "notes": [
     "Disk filled once during the lane (target/ reached 57G); test executables were deleted and rebuilt, no source was affected.",
     "An earlier commit in this branch (e930330, 76fbbf7) added the node eligibility wiring; it was removed in a later commit once the guard suites failed on it, and survives only as the proposed patch. History is intact (no rewrite).",
-    "The 6127 and 6118 patches are not protected-path edits; they are proposals kept for a person to apply or discard."
+    "The 6127 and 6118 patches are not protected-path edits; they are proposals kept for a person to apply or discard.",
+    "Fix pass on ef44ff5 per the orchestrator's review: the terraform binding and update policy, ADR renumbered 0749 -> 0756 (0746-0751 and 0754 are taken), use_fill_rule refuses a venue with state, workspace-wide gates, and the small items."
   ]
 }

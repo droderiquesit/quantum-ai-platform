@@ -548,13 +548,21 @@ resource "google_compute_instance_group_manager" "node" {
   # for it to pass the health check, then take the old one away. The old node
   # keeps serving until the new one is proven, which is the only ordering that
   # makes a replacement reversible.
+  #
+  # A node that declares a peer mesh cannot be replaced that way. Compute
+  # Engine refuses a group with a stateful internal address unless it
+  # replaces by RECREATE with no surge: a surged machine would need a second
+  # copy of the one address the peers hold. So that node is replaced in place,
+  # old machine first and new one after, and is down for the gap. That is the
+  # price of an address peers can name; a standing second machine is the
+  # duplicate-order problem `node_count` already refuses.
   update_policy {
     type                           = "PROACTIVE"
     minimal_action                 = "REPLACE"
     most_disruptive_allowed_action = "REPLACE"
-    max_surge_fixed                = 1
-    max_unavailable_fixed          = 0
-    replacement_method             = "SUBSTITUTE"
+    max_surge_fixed                = var.peer_mesh == null ? 1 : 0
+    max_unavailable_fixed          = var.peer_mesh == null ? 0 : 1
+    replacement_method             = var.peer_mesh == null ? "SUBSTITUTE" : "RECREATE"
   }
 
   auto_healing_policies {
@@ -572,6 +580,39 @@ resource "google_compute_instance_group_manager" "node" {
     # operator who scales to zero during an incident should not have Terraform
     # scale it back on the next apply.
     ignore_changes = [target_size]
+  }
+}
+
+# The binding of the reserved peer-mesh address to the node (R12-MESH-1010,
+# R12-MESH-10112). Reserving an address and pinning the ephemeral one with
+# `stateful_internal_ip` do not put the reserved address on any machine: the
+# group keeps whatever address the subnet handed out. This per-instance
+# configuration names the machine and says its nic0 address is the reserved
+# one, so `peer_mesh_address` is the address the node actually holds and peers
+# can name it. One machine, because one address cannot serve two.
+resource "google_compute_per_instance_config" "peer_mesh" {
+  count = var.peer_mesh == null ? 0 : 1
+
+  project                = var.project_id
+  zone                   = var.zone
+  instance_group_manager = google_compute_instance_group_manager.node.name
+  name                   = "${local.name}-peer"
+
+  preserved_state {
+    internal_ip {
+      interface_name = "nic0"
+      auto_delete    = "NEVER"
+      ip_address {
+        address = google_compute_address.peer_mesh[0].self_link
+      }
+    }
+  }
+
+  lifecycle {
+    precondition {
+      condition     = var.node_count <= 1
+      error_message = "A node that declares peer_mesh holds one reserved internal address, and one address cannot serve two machines; set node_count to 0 or 1."
+    }
   }
 }
 
