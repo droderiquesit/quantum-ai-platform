@@ -404,5 +404,43 @@
    "remaining": "The owner's choice of cold-start semantics: (a) refuse until two returns (the patch; the 56 kernel tests then need return histories seeded, not weakened); (b) seed the volatility figure from a stated prior instead of zero; or (c) exempt the tail limits until a stated warm-up and journal that exemption as a finding. Then the cycle-level test and boundary fixture, the nonzero gamma/vega finding on a non-linear book, and the price/factor/causal mutations cited by file:line, which were not attempted here.",
    "waits_on": "An owner decision on cold-start tail-limit semantics (the patch implements the restrictive one); then a builder."
   }
+ ],
+ "gates": [
+  {
+   "run": "cd backend && cargo fmt --all --check",
+   "result": "(no output, exit 0)"
+  },
+  {
+   "run": "cd backend && cargo clippy -p qip-acceptance --all-targets -- -D warnings",
+   "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.95s"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast",
+   "result": "every binary 'test result: ok'; summed: 1859 passed, 0 failed"
+  },
+  {
+   "run": "cd backend && cargo clippy/test -p qip-risk",
+   "result": "not run on the final tree: no qip-risk change remains (row 7 is a parked patch)"
+  },
+  {
+   "run": "./scripts/check-secrets.sh",
+   "result": "secret scan: nothing found"
+  },
+  {
+   "run": "./scripts/check-dependencies.sh",
+   "result": "dependency policy: 42 third-party package(s), all permitted"
+  },
+  {
+   "run": "cd infrastructure/terraform && terraform validate && terraform test",
+   "result": "Success! The configuration is valid. / Success! 145 passed, 0 failed."
+  },
+  {
+   "run": "terraform test in infrastructure/fleet, modules/trust-zones, modules/observability, modules/cicd",
+   "result": "Success! 17 / 32 / 15 / 6 passed, 0 failed"
+  },
+  {
+   "run": "terraform fmt -check",
+   "result": "clean in every directory touched"
+  }
  ]
 }
