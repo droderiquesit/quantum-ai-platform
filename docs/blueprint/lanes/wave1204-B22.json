@@ -184,6 +184,71 @@
    "post_deploy_check": "gcloud org-policies describe gcp.resourceLocations --folder=<platform folder> prints allowedValues in:us-locations and in:eu-locations; gcloud org-policies describe compute.requireShieldedVm --folder=<platform folder> prints enforce: true; gcloud logging buckets list --project=<project> shows qip-<env>-workloads-<region> in <region> and no global qip-<env>-workloads.",
    "remaining": "A plan of the foundation root showing both folder policies (the ruling's closing condition); the ADR's number and acceptance; the protected patch applied.",
    "waits_on": "The owner: ADR numbering, the protected patch, and an apply of infrastructure/foundation through scripts/bootstrap-foundation.sh."
+  },
+  {
+   "id": "R12-RISK-3022",
+   "claim": "STILL-PARTIAL",
+   "reason": "Two of the three code gaps the round-82 note and the classification name are closed: the kernel walks now root every function that mints its gate inline (Platform::submit_released and install_breadth among them), and the copy/decode scan reaches every production type holding a witness, found by what it holds. The field-taint scan is not widened, and ground (a), the mesh halt reached only through qip-api's mesh, still waits on a configured cell.",
+   "code": [
+    "backend/crates/tests/qip-acceptance/tests/order_route_risk_gate.rs: gated_kernel_functions, mints_a_gate_inline",
+    "backend/crates/tests/qip-acceptance/tests/model_promotion_clearance.rs: witness_holders, crate_of"
+   ],
+   "caller": "Platform::submit_released is reached from the ACT stage and from qip-api's order route (main.rs); install_breadth from the breadth market factory the kernel installs. Both mint their DeterministicGate inline through Platform::determine_pretrade and are now roots of the advice (no_gated_kernel_decision_reads_the_risk_brains_advice), model-surface (no_gated_kernel_decision_reaches_a_model_serving_surface) and field (no_gated_kernel_decision_reads_a_field_the_risk_brains_advice_was_copied_into) scans, all of which pass on the tree.",
+   "tests": [
+    "qip-acceptance::order_route_risk_gate::the_kernel_walk_roots_every_function_that_mints_its_gate_inline",
+    "qip-acceptance::model_promotion_clearance::no_type_holding_a_deterministic_witness_can_be_copied_defaulted_or_decoded"
+   ],
+   "mutations": [
+    {
+     "change": "gated_kernel_functions: drop the mints_a_gate_inline clause",
+     "failed": "order_route_risk_gate.rs:2615 \"the function minting its gate inline is not a root\"",
+     "restored": true
+    },
+    {
+     "change": "mints_a_gate_inline: drop the path-form arm (DeterministicRouting::gate)",
+     "failed": "\"the functions minting their gate inline, by method or by path, are not exactly the roots\" left: {\"submit\"}",
+     "restored": true
+    },
+    {
+     "change": "mints_a_gate_inline: accept any `::gate` prefix",
+     "failed": "same assertion, left: {\"by_path\", \"gate_kind\", \"submit\"}",
+     "restored": true
+    },
+    {
+     "change": "router.rs: impl Clone for Routing (hand-written)",
+     "failed": "\"backend/crates/services/qip-cost-router/src/router.rs implements `Clone` for `Routing` by hand, and `Routing` holds a deterministic witness\"",
+     "restored": true
+    },
+    {
+     "change": "platform.rs: impl From<u64> for ReasonRouting",
+     "failed": "\"backend/crates/runtime/qip-kernel/src/platform.rs implements `From` for `ReasonRouting` by hand\"",
+     "restored": true
+    },
+    {
+     "change": "gate.rs: new #[derive(Clone, Debug)] pub struct Held { gate: Option<Arc<DeterministicGate>> }",
+     "failed": "\"backend/crates/libs/qip-risk/src/gate.rs: `Held` holds a deterministic witness and derives [\\\"Clone\\\"]\"",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --test order_route_risk_gate",
+     "result": "test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --test model_promotion_clearance",
+     "result": "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    },
+    {
+     "run": "cd backend && cargo clippy -p qip-acceptance --all-targets -- -D warnings",
+     "result": "Finished `dev` profile [unoptimized + debuginfo] target(s)"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Widen the field-taint scan to advice passed through a helper's return, a collection, a conditional assignment, a destructured self and a &mut handoff (not attempted in this lane). Ground (a): CentralPlane::ingest's gated halt is reached in production only through qip-api's mesh, which no committed environment configures.",
+   "waits_on": "A builder for the field-taint widening; for ground (a), a configured cell (owner-decisions-2026-11-28.md, 'Not decided here')."
   }
  ]
 }
