@@ -229,6 +229,12 @@ pub struct ReplayManifest {
     /// impact model, the latency model.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     model_versions: BTreeMap<String, String>,
+    /// Which instruments the run covered and over what span of event time
+    /// (R12-CONTRACT-7073, ADR 0429's additive change). Absent when the
+    /// builder did not state it, and absent from the wire form then, so every
+    /// manifest written before the field existed hashes and encodes as it did.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    scope: Option<ReplayScope>,
     reproducibility_hash: String,
 }
 
@@ -240,6 +246,8 @@ pub struct StatedManifest {
     marker: PassMarker,
     assumptions: ReplayAssumptions,
     model_versions: BTreeMap<String, String>,
+    #[serde(default)]
+    scope: Option<ReplayScope>,
     reproducibility_hash: String,
 }
 
@@ -253,12 +261,106 @@ impl TryFrom<StatedManifest> for ReplayManifest {
     fn try_from(stated: StatedManifest) -> Result<Self> {
         stated.assumptions.check()?;
         Self::check_versions(&stated.model_versions)?;
+        if let Some(scope) = &stated.scope {
+            scope.check()?;
+        }
         Ok(Self {
             marker: stated.marker,
             assumptions: Some(stated.assumptions),
             model_versions: stated.model_versions,
+            scope: stated.scope,
             reproducibility_hash: stated.reproducibility_hash,
         })
+    }
+}
+
+/// Which instruments a replayed run covered and the span of event time it
+/// applied (R12-CONTRACT-7073). Assumptions say how the world was simulated;
+/// this says over what, and a replay over a different universe or window is
+/// not the same experiment however alike the assumptions read.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReplayScope {
+    /// The instruments the run's passes registered features for, sorted.
+    pub universe: std::collections::BTreeSet<String>,
+    /// The first and last event time the run applied, in nanoseconds.
+    pub from_ns: i64,
+    pub to_ns: i64,
+}
+
+impl ReplayScope {
+    /// The scope of the passes `digests` describe: the union of the
+    /// instruments they hold features for, over the span of the event time
+    /// they applied. A pass that applied no event carries no window and adds
+    /// none; `applied_from_ns` of zero there is "no tape", not the epoch.
+    /// Refused when no pass applied anything, because a scope over nothing
+    /// would read as a window that was simply never stated.
+    pub fn from_digests(digests: &[FeatureDigest]) -> Result<Self> {
+        let mut universe = std::collections::BTreeSet::new();
+        let mut window: Option<(i64, i64)> = None;
+        for digest in digests {
+            universe.extend(
+                digest
+                    .instruments
+                    .iter()
+                    .map(|instrument| instrument.subject.clone()),
+            );
+            if digest.applied > 0 {
+                // An inverted window on one digest is a corrupt record, and
+                // folding it into the union would let its `to` hide behind
+                // another digest's and widen the span with a lie.
+                if digest.applied_from_ns > digest.applied_to_ns {
+                    return Err(Error::invalid(format!(
+                        "the feature digest for pass {} of cell {} applied {} event(s) over a \
+                         window that runs backwards ({} to {}); a scope is not built over a \
+                         record that contradicts itself",
+                        digest.pass,
+                        digest.cell,
+                        digest.applied,
+                        digest.applied_from_ns,
+                        digest.applied_to_ns
+                    )));
+                }
+                window = Some(match window {
+                    Some((from, to)) => (
+                        from.min(digest.applied_from_ns),
+                        to.max(digest.applied_to_ns),
+                    ),
+                    None => (digest.applied_from_ns, digest.applied_to_ns),
+                });
+            }
+        }
+        let Some((from_ns, to_ns)) = window else {
+            return Err(Error::invalid(
+                "no feature digest applied a tape event, so the run covers no window; a replay \
+                 scope over nothing cannot be told from one that was never stated",
+            ));
+        };
+        let scope = Self {
+            universe,
+            from_ns,
+            to_ns,
+        };
+        scope.check()?;
+        Ok(scope)
+    }
+
+    /// Refuse an empty universe, a blank instrument, or an inverted window.
+    pub fn check(&self) -> Result<()> {
+        if self.universe.is_empty() || self.universe.iter().any(|id| id.trim().is_empty()) {
+            return Err(Error::invalid(
+                "the replay scope names no instrument, or a blank one; state the universe the \
+                 run covered",
+            ));
+        }
+        if self.from_ns > self.to_ns {
+            return Err(Error::invalid(format!(
+                "the replay scope's window runs backwards ({} to {}); state it from the \
+                 earlier instant to the later",
+                self.from_ns, self.to_ns
+            )));
+        }
+        Ok(())
     }
 }
 
@@ -309,6 +411,7 @@ impl ReplayManifest {
             marker,
             assumptions: None,
             model_versions: BTreeMap::new(),
+            scope: None,
             reproducibility_hash,
         })
     }
@@ -329,8 +432,29 @@ impl ReplayManifest {
             marker,
             assumptions: Some(assumptions),
             model_versions,
+            scope: None,
             reproducibility_hash,
         })
+    }
+
+    /// This manifest with the instruments and event-time span it covered
+    /// stated, the hash taken again over all of it so changing either changes
+    /// the hash. Refused when the scope is empty or inverted.
+    pub fn with_scope(mut self, scope: ReplayScope) -> Result<Self> {
+        scope.check()?;
+        self.reproducibility_hash = Self::hash_scoped(
+            &self.marker,
+            self.assumptions.as_ref(),
+            &self.model_versions,
+            Some(&scope),
+        )?;
+        self.scope = Some(scope);
+        Ok(self)
+    }
+
+    /// What the run covered, when it said.
+    pub fn scope(&self) -> Option<&ReplayScope> {
+        self.scope.as_ref()
     }
 
     fn check_versions(versions: &BTreeMap<String, String>) -> Result<()> {
@@ -365,14 +489,29 @@ impl ReplayManifest {
         assumptions: Option<&ReplayAssumptions>,
         model_versions: &BTreeMap<String, String>,
     ) -> Result<String> {
-        if assumptions.is_none() && model_versions.is_empty() {
+        Self::hash_scoped(marker, assumptions, model_versions, None)
+    }
+
+    /// [`Self::hash_with`] with the covered scope beside the rest. With no
+    /// scope the document hashed is exactly the one `hash_with` always took,
+    /// so a manifest recorded before scopes existed still verifies.
+    pub fn hash_scoped(
+        marker: &PassMarker,
+        assumptions: Option<&ReplayAssumptions>,
+        model_versions: &BTreeMap<String, String>,
+        scope: Option<&ReplayScope>,
+    ) -> Result<String> {
+        if assumptions.is_none() && model_versions.is_empty() && scope.is_none() {
             return Self::hash_of(marker);
         }
-        let value = serde_json::json!({
+        let mut value = serde_json::json!({
             "marker": serde_json::to_value(marker)?,
             "assumptions": serde_json::to_value(assumptions)?,
             "model_versions": serde_json::to_value(model_versions)?,
         });
+        if let (Some(scope), Some(object)) = (scope, value.as_object_mut()) {
+            object.insert("scope".to_string(), serde_json::to_value(scope)?);
+        }
         Ok(sha256_hex(canonical_json(&value).as_bytes()))
     }
 
@@ -402,10 +541,11 @@ impl ReplayManifest {
     /// exists for the deserialised case: a manifest read back off a wire or a
     /// journal whose hash was altered, or whose marker was, after the fact.
     pub fn is_consistent(&self) -> Result<bool> {
-        Ok(Self::hash_with(
+        Ok(Self::hash_scoped(
             &self.marker,
             self.assumptions.as_ref(),
             &self.model_versions,
+            self.scope.as_ref(),
         )? == self.reproducibility_hash)
     }
 }

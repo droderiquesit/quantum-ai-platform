@@ -1,0 +1,559 @@
+diff --git a/backend/Cargo.lock b/backend/Cargo.lock
+index 077703a..5c542e7 100644
+--- a/backend/Cargo.lock
++++ b/backend/Cargo.lock
+@@ -494,6 +494,7 @@ version = "0.1.0"
+ dependencies = [
+  "qip-arbitrage",
+  "qip-brokers",
++ "qip-compliance",
+  "qip-contracts",
+  "qip-core",
+  "qip-edge",
+diff --git a/backend/crates/apps/qip-edge-node/Cargo.toml b/backend/crates/apps/qip-edge-node/Cargo.toml
+index 82c7fb5..2ece623 100644
+--- a/backend/crates/apps/qip-edge-node/Cargo.toml
++++ b/backend/crates/apps/qip-edge-node/Cargo.toml
+@@ -27,6 +27,10 @@ qip-storage.workspace = true
+ # rather than a stub the tests alone exercise.
+ qip-brokers.workspace = true
+ qip-execution-engine.workspace = true
++# ADR 0155 section 23's third call site: the register the node's venues are
++# admitted against before the cell is assembled (R12-GOV-6118). A workspace
++# crate, not a third-party dependency.
++qip-compliance.workspace = true
+ # ADR 0011's mesh, so the deployable actually contains the wire to the central
+ # plane rather than a cell that only ever talks to itself. The transport types
+ # the node names — the peer address, the retry ladder, the socket limits — are
+diff --git a/backend/crates/apps/qip-edge-node/src/eligibility.rs b/backend/crates/apps/qip-edge-node/src/eligibility.rs
+new file mode 100644
+index 0000000..fdd7618
+--- /dev/null
++++ b/backend/crates/apps/qip-edge-node/src/eligibility.rs
+@@ -0,0 +1,134 @@
++//! Admitting the node's venues and products against the eligibility register
++//! before a cell is built (ADR 0155 section 23, R12-GOV-6118).
++//!
++//! `EligibilityRegister::admit_enablement` existed, was tested, and no
++//! composition root called it, so a node enabled any venue it was handed:
++//! `QIP_VENUES` named a venue nobody had recorded permission for and the cell
++//! traded it. The check is here, a function of the register, the venues and
++//! the clock, so a test can call it and `main.rs` — a binary no test can call —
++//! only reads the environment and passes the answers in.
++//!
++//! The jurisdiction is [`PAPER_JURISDICTION`] and nothing else. This platform
++//! never submits a live order, so a node has no second jurisdiction to be
++//! admitted in; making it a parameter would be the first step toward a live
++//! one.
++
++use qip_compliance::eligibility::{EligibilityRecord, EligibilityRegister, Subject, SubjectKind};
++use qip_contracts::venue::VenueId;
++use qip_core::deployment::Deployment;
++use qip_core::error::{Error, Result};
++use qip_core::time::Timestamp;
++
++/// The file the register is read from.
++pub const ELIGIBILITY_VARIABLE: &str = "QIP_ELIGIBILITY_PATH";
++
++/// The products the node is enabled to trade, comma-separated. Optional: unset
++/// checks the venues alone, and says so in the announcement.
++pub const PRODUCTS_VARIABLE: &str = "QIP_PRODUCTS";
++
++/// The only jurisdiction a node is admitted in.
++pub const PAPER_JURISDICTION: &str = "paper";
++
++/// Parse the seed document: a JSON list of records.
++///
++/// Refuses an empty list. A register with nothing in it would refuse every
++/// venue, which is safe but reads as "no venues" to whoever debugs the start;
++/// the empty file is the misconfiguration, so it is named as one.
++pub fn parse(document: &str) -> Result<EligibilityRegister> {
++    let records: Vec<EligibilityRecord> = serde_json::from_str(document).map_err(|error| {
++        Error::invalid(format!(
++            "the eligibility register is not a list of records: {error}"
++        ))
++    })?;
++    if records.is_empty() {
++        return Err(Error::invalid(
++            "the eligibility register holds no record; a node with nothing recorded may enable \
++             nothing, so supply the committed seed",
++        ));
++    }
++    EligibilityRegister::from_records(records)
++}
++
++/// Admit every venue, and every venue under every product, in the paper
++/// jurisdiction at `now`. Refuses with every refusal named, so a deployment
++/// fixes its register once and not once per restart.
++pub fn admit(
++    register: &EligibilityRegister,
++    venues: &[VenueId],
++    products: &[String],
++    now: Timestamp,
++) -> Result<()> {
++    let mut refusals = Vec::new();
++    for venue in venues {
++        if products.is_empty() {
++            let subject = Subject::new(SubjectKind::Venue, venue.as_str());
++            for refusal in register.refusals([&subject], PAPER_JURISDICTION, now) {
++                refusals.push(refusal.to_string());
++            }
++        }
++        for product in products {
++            if let Err(error) =
++                register.admit_enablement(venue.as_str(), product, PAPER_JURISDICTION, now)
++            {
++                refusals.push(error.message().to_string());
++            }
++        }
++    }
++    refusals.sort();
++    refusals.dedup();
++    if refusals.is_empty() {
++        return Ok(());
++    }
++    Err(Error::denied(format!(
++        "configuration: the node is not eligible to enable what it was configured with: {}",
++        refusals.join(" | ")
++    )))
++}
++
++/// What the environment said, for [`from_environment`] to act on.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub enum Source {
++    /// A register document read from the named path.
++    Document(String),
++    /// Nothing named, and the deployment is `local`: unchecked, announced.
++    LocalUnchecked,
++}
++
++/// Decide where the register comes from.
++///
++/// Fail closed: an unset path is accepted only under `local`, where a
++/// developer's node runs against no committed seed. On any deployed
++/// environment an unset path stops the process, because a node that cannot
++/// say what it is permitted to trade must not guess.
++pub fn source(deployment: &Deployment, path: Option<&str>) -> Result<Source> {
++    match path.map(str::trim).filter(|value| !value.is_empty()) {
++        Some(path) => Ok(Source::Document(path.to_string())),
++        None if *deployment == Deployment::Local => Ok(Source::LocalUnchecked),
++        None => Err(Error::invalid(format!(
++            "configuration: {ELIGIBILITY_VARIABLE} must name the eligibility register on a \
++             `{}` deployment; only `local` may start without one",
++            deployment.as_str()
++        ))),
++    }
++}
++
++/// Split [`PRODUCTS_VARIABLE`]'s value into products, refusing a blank entry
++/// rather than dropping it: `equity,,bond` is a typo, and a typo in a
++/// permission list is read as the permission it garbles.
++pub fn products(raw: Option<&str>) -> Result<Vec<String>> {
++    let Some(raw) = raw.map(str::trim).filter(|value| !value.is_empty()) else {
++        return Ok(Vec::new());
++    };
++    let mut found = Vec::new();
++    for entry in raw.split(',') {
++        let entry = entry.trim();
++        if entry.is_empty() {
++            return Err(Error::invalid(format!(
++                "configuration: {PRODUCTS_VARIABLE} has a blank entry; name each product or \
++                 leave the variable unset"
++            )));
++        }
++        found.push(entry.to_string());
++    }
++    Ok(found)
++}
+diff --git a/backend/crates/apps/qip-edge-node/src/lib.rs b/backend/crates/apps/qip-edge-node/src/lib.rs
+index 16b9a34..e94001f 100644
+--- a/backend/crates/apps/qip-edge-node/src/lib.rs
++++ b/backend/crates/apps/qip-edge-node/src/lib.rs
+@@ -30,6 +30,9 @@ pub mod dark;
+ /// What this cell offers its peers: the touch of each book it holds, as
+ /// plain data for `qip_peer_link::boundary::ReflexPort` (ADR 0116).
+ pub mod edge_quotes;
++/// The eligibility register the node's venues and products are admitted
++/// against before the cell is assembled (ADR 0155 section 23).
++pub mod eligibility;
+ pub mod event_fabric;
+ /// The simulated venue's quote feed, and the one value it may be configured as.
+ pub mod fabric_discovery;
+diff --git a/backend/crates/apps/qip-edge-node/src/main.rs b/backend/crates/apps/qip-edge-node/src/main.rs
+index 428b9a3..643b58c 100644
+--- a/backend/crates/apps/qip-edge-node/src/main.rs
++++ b/backend/crates/apps/qip-edge-node/src/main.rs
+@@ -526,6 +526,47 @@ impl NodeConfig {
+             |path| std::fs::read_to_string(path),
+         )?;
+ 
++        // ADR 0155 section 23, third call site (R12-GOV-6118): every venue,
++        // and every product the node is told it trades, is admitted against
++        // the register before a port opens or a cell exists. After every other
++        // configuration refusal, so a node that is wrong in two ways is told the
++        // older one first and the existing refusals keep their precedence. Refused rather
++        // than announced: a venue nobody recorded permission for is not
++        // enabled by being logged.
++        {
++            use qip_edge_node::eligibility::{
++                ELIGIBILITY_VARIABLE, PRODUCTS_VARIABLE, Source, admit, parse, products, source,
++            };
++            let path = std::env::var(ELIGIBILITY_VARIABLE).ok();
++            let named = products(std::env::var(PRODUCTS_VARIABLE).ok().as_deref())?;
++            match source(&deployment, path.as_deref())? {
++                Source::Document(path) => {
++                    let document = std::fs::read_to_string(&path).map_err(|error| {
++                        Error::invalid(format!(
++                            "configuration: {ELIGIBILITY_VARIABLE} names {path}, which cannot be \
++                             read: {error}"
++                        ))
++                    })?;
++                    let register = parse(&document)?;
++                    admit(&register, &venues, &named, SystemClock.now())?;
++                    eprintln!(
++                        "qip-edge-node: eligibility: {} venue(s){} admitted in the paper \
++                         jurisdiction against {path}",
++                        venues.len(),
++                        if named.is_empty() {
++                            " (no products named; venues alone)".to_string()
++                        } else {
++                            format!(" and {} product(s)", named.len())
++                        }
++                    );
++                }
++                Source::LocalUnchecked => eprintln!(
++                    "qip-edge-node: eligibility: UNCHECKED — {ELIGIBILITY_VARIABLE} is unset \
++                     and this is a local deployment; no venue was admitted against a register"
++                ),
++            }
++        }
++
+         Ok(Self {
+             cell_id,
+             region,
+diff --git a/backend/crates/apps/qip-edge-node/tests/eligibility.rs b/backend/crates/apps/qip-edge-node/tests/eligibility.rs
+new file mode 100644
+index 0000000..2098ebd
+--- /dev/null
++++ b/backend/crates/apps/qip-edge-node/tests/eligibility.rs
+@@ -0,0 +1,320 @@
++//! ADR 0155 section 23's third call site at the node (R12-GOV-6118): the
++//! venues and products a node is configured with are admitted against the
++//! committed paper eligibility register before the cell exists.
++//!
++//! The first group tests the admission as a function of the register. The
++//! second starts the real binary, because `qip_edge_node::eligibility::admit`
++//! that `main` never calls would pass every test in the first group while a
++//! node enabled whatever `QIP_VENUES` named — the way `admit_enablement`
++//! itself sat uncalled until this file.
++
++#![allow(clippy::panic_in_result_fn)]
++#![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
++
++use qip_contracts::venue::VenueId;
++use qip_core::deployment::Deployment;
++use qip_core::time::Timestamp;
++use qip_edge_node::eligibility::{PAPER_JURISDICTION, Source, admit, parse, products, source};
++use std::io::{BufRead, BufReader};
++use std::path::PathBuf;
++use std::process::{Command, Stdio};
++use std::sync::mpsc;
++use std::time::Duration;
++
++/// 2026-12-10T00:00:00Z: inside the seed's grant, which runs from
++/// 2026-10-19 to 2027-10-19.
++const DURING: i64 = 1_796_860_800;
++/// 2027-10-19T00:00:00Z: the instant the seed's grants lapse, which is
++/// already expired (`at >= expires_at`).
++const LAPSED: i64 = 1_823_904_000;
++
++fn at(secs: i64) -> Timestamp {
++    Timestamp::from_secs(secs)
++}
++
++fn seed_path() -> PathBuf {
++    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
++        .join("../../../../data/datasets/paper-eligibility.json")
++}
++
++fn seed() -> String {
++    std::fs::read_to_string(seed_path()).expect("the committed seed is readable")
++}
++
++fn venues(names: &[&str]) -> Vec<VenueId> {
++    names.iter().map(|name| VenueId::new(*name)).collect()
++}
++
++#[test]
++fn the_committed_seed_admits_the_venues_it_names_in_the_paper_jurisdiction() {
++    // Premise: the seed parses to a register that holds something, and it
++    // names the paper jurisdiction, so an empty or foreign seed cannot make
++    // the assertions below vacuous.
++    let register = parse(&seed()).expect("the committed seed parses");
++    assert!(!register.is_empty(), "premise: the seed holds no record");
++    assert_eq!(PAPER_JURISDICTION, "paper");
++    admit(
++        &register,
++        &venues(&["XLON", "XNYS", "XPAR"]),
++        &[],
++        at(DURING),
++    )
++    .expect("the seed admits its own venues");
++}
++
++#[test]
++fn a_venue_nobody_recorded_is_refused_by_name_and_a_recorded_one_beside_it_does_not_save_it() {
++    let register = parse(&seed()).expect("the committed seed parses");
++    admit(&register, &venues(&["XLON"]), &[], at(DURING)).expect("premise: XLON is recorded");
++    let error = admit(&register, &venues(&["XLON", "NOWHERE"]), &[], at(DURING))
++        .expect_err("an unrecorded venue must refuse the node");
++    assert!(
++        error.message().contains("NOWHERE"),
++        "the refusal does not name the venue: {}",
++        error.message()
++    );
++}
++
++#[test]
++fn a_venue_whose_grant_has_lapsed_is_refused_at_the_instant_it_lapses_and_not_before() {
++    let register = parse(&seed()).expect("the committed seed parses");
++    admit(&register, &venues(&["XLON"]), &[], at(LAPSED - 1))
++        .expect("premise: the grant holds one second before it lapses");
++    let error = admit(&register, &venues(&["XLON"]), &[], at(LAPSED))
++        .expect_err("a lapsed grant must refuse the node");
++    assert!(error.message().contains("expired"), "{}", error.message());
++}
++
++#[test]
++fn a_revoked_venue_is_refused_with_the_reason_it_was_withdrawn() {
++    let mut records: Vec<serde_json::Value> =
++        serde_json::from_str(&seed()).expect("the seed is a list");
++    let target = records
++        .iter_mut()
++        .find(|record| record["subject"]["id"] == "XLON")
++        .expect("premise: the seed records XLON");
++    target["revoked"] = serde_json::Value::String("sanctions review".to_string());
++    let register = parse(&serde_json::to_string(&records).unwrap()).expect("still parses");
++    let error = admit(&register, &venues(&["XLON"]), &[], at(DURING))
++        .expect_err("a revoked venue must refuse the node");
++    assert!(
++        error.message().contains("sanctions review"),
++        "{}",
++        error.message()
++    );
++}
++
++#[test]
++fn a_product_the_register_has_never_recorded_refuses_a_venue_that_is_itself_recorded() {
++    let register = parse(&seed()).expect("the committed seed parses");
++    admit(
++        &register,
++        &venues(&["XLON"]),
++        &["equity".to_string()],
++        at(DURING),
++    )
++    .expect("premise: XLON may trade equity");
++    let error = admit(
++        &register,
++        &venues(&["XLON"]),
++        &["unrecorded-product".to_string()],
++        at(DURING),
++    )
++    .expect_err("an unrecorded product must refuse the node");
++    assert!(
++        error.message().contains("unrecorded-product"),
++        "{}",
++        error.message()
++    );
++}
++
++#[test]
++fn an_empty_or_malformed_register_document_is_refused_rather_than_read_as_nothing_recorded() {
++    assert!(parse("[]").is_err(), "an empty list was accepted");
++    assert!(parse("{}").is_err(), "a non-list was accepted");
++    assert!(parse("not json").is_err(), "garbage was accepted");
++}
++
++#[test]
++fn an_unset_register_path_stops_every_deployment_but_local_and_a_blank_one_counts_as_unset() {
++    for deployment in [
++        Deployment::Dev,
++        Deployment::Test,
++        Deployment::Stage,
++        Deployment::Prod,
++    ] {
++        let error = source(&deployment, None).expect_err("a deployed node needs a register");
++        assert!(
++            error.message().contains("QIP_ELIGIBILITY_PATH"),
++            "{}",
++            error.message()
++        );
++        assert!(
++            source(&deployment, Some("   ")).is_err(),
++            "blank was accepted"
++        );
++        assert_eq!(
++            source(
++                &deployment,
++                Some("/etc/qip/eligibility/paper-eligibility.json")
++            )
++            .unwrap(),
++            Source::Document("/etc/qip/eligibility/paper-eligibility.json".to_string())
++        );
++    }
++    assert_eq!(
++        source(&Deployment::Local, None).unwrap(),
++        Source::LocalUnchecked
++    );
++}
++
++#[test]
++fn a_blank_entry_in_the_product_list_is_refused_and_not_dropped() {
++    assert_eq!(products(None).unwrap(), Vec::<String>::new());
++    assert_eq!(
++        products(Some("equity, bond")).unwrap(),
++        vec!["equity".to_string(), "bond".to_string()]
++    );
++    assert!(products(Some("equity,,bond")).is_err());
++}
++
++// --- the binary --------------------------------------------------------------
++
++const EX_CONFIG: i32 = 78;
++
++fn node(test: &str, venues: &str) -> Command {
++    let dir = std::env::temp_dir().join(format!(
++        "qip-edge-node-eligibility-{}-{test}",
++        std::process::id()
++    ));
++    let _ = std::fs::remove_dir_all(&dir);
++    std::fs::create_dir_all(&dir).expect("a scratch directory");
++    let key = dir.join("capital-envelope-key");
++    std::fs::write(&key, "a-cell-envelope-key-for-tests").expect("a key file");
++    let journal = dir.join("journal");
++    std::fs::create_dir_all(&journal).expect("a journal directory");
++    let mut command = Command::new(env!("CARGO_BIN_EXE_qip-edge-node"));
++    command
++        .env_clear()
++        .env("QIP_CELL_ID", "london-1")
++        .env("QIP_CELL_REGION", "europe-west2")
++        .env("QIP_DEPLOYMENT", "local")
++        .env("QIP_VENUES", venues)
++        .env("QIP_REGION_ALLOCATION", "1000000")
++        .env("QIP_CAPITAL_ENVELOPE_KEY_FILE", &key)
++        .env("QIP_STORAGE_TARGET", "engine")
++        .env("QIP_STORAGE_ROOT", &journal)
++        .env("QIP_HEALTH_PORT", "0")
++        .stdin(Stdio::null())
++        .stdout(Stdio::piped())
++        .stderr(Stdio::piped());
++    command
++}
++
++/// Run to exit, killing a node that accepted the configuration and serves on.
++fn run_to_refusal(mut command: Command) -> (Option<i32>, String) {
++    let mut child = command.spawn().expect("the binary starts");
++    let deadline = std::time::Instant::now() + Duration::from_secs(20);
++    loop {
++        match child.try_wait().expect("pollable") {
++            Some(_) => break,
++            None if std::time::Instant::now() >= deadline => {
++                let _ = child.kill();
++                let _ = child.wait();
++                return (None, "still running after twenty seconds".to_string());
++            }
++            None => std::thread::sleep(Duration::from_millis(20)),
++        }
++    }
++    let output = child.wait_with_output().expect("an exit");
++    (
++        output.status.code(),
++        String::from_utf8_lossy(&output.stderr).into_owned(),
++    )
++}
++
++/// Start a node that is expected to run, read its standard error until
++/// `wanted` appears, then stop it.
++fn stderr_until(mut command: Command, wanted: &str) -> Vec<String> {
++    let mut child = command.spawn().expect("the binary starts");
++    let stderr = child.stderr.take().expect("piped");
++    let (send, receive) = mpsc::channel();
++    std::thread::spawn(move || {
++        for line in BufReader::new(stderr).lines().map_while(Result::ok) {
++            if send.send(line).is_err() {
++                break;
++            }
++        }
++    });
++    let mut lines = Vec::new();
++    while let Ok(line) = receive.recv_timeout(Duration::from_secs(30)) {
++        let found = line.contains(wanted);
++        lines.push(line);
++        if found {
++            break;
++        }
++    }
++    let _ = child.kill();
++    let _ = child.wait();
++    lines
++}
++
++#[test]
++fn the_binary_refuses_a_venue_the_register_does_not_record_and_starts_on_one_it_does() {
++    // Premise, the positive half: the same environment with a recorded venue
++    // starts and says what it admitted, so the refusal below is about the
++    // venue and not about a fixture the binary would refuse anyway.
++    let mut ok = node("recorded", "XLON");
++    ok.env("QIP_ELIGIBILITY_PATH", seed_path());
++    let lines = stderr_until(ok, "eligibility:");
++    let said = lines
++        .iter()
++        .find(|line| line.contains("eligibility:"))
++        .unwrap_or_else(|| panic!("the node never reported its eligibility check: {lines:#?}"));
++    assert!(
++        said.contains("admitted") && said.contains("1 venue"),
++        "{said}"
++    );
++
++    let mut bad = node("unrecorded", "NOWHERE");
++    bad.env("QIP_ELIGIBILITY_PATH", seed_path());
++    let (code, stderr) = run_to_refusal(bad);
++    assert_eq!(code, Some(EX_CONFIG), "{stderr}");
++    assert!(
++        stderr.contains("NOWHERE") && stderr.contains("not eligible"),
++        "{stderr}"
++    );
++}
++
++#[test]
++fn the_binary_refuses_a_register_path_it_cannot_read_and_a_deployed_node_with_no_path_at_all() {
++    let mut missing = node("unreadable", "XLON");
++    missing.env(
++        "QIP_ELIGIBILITY_PATH",
++        "/nonexistent/paper-eligibility.json",
++    );
++    let (code, stderr) = run_to_refusal(missing);
++    assert_eq!(code, Some(EX_CONFIG), "{stderr}");
++    assert!(stderr.contains("QIP_ELIGIBILITY_PATH"), "{stderr}");
++
++    let mut dev = node("dev-no-path", "XLON");
++    dev.env("QIP_DEPLOYMENT", "dev")
++        .env("QIP_NODE_ROLE", "unpaired");
++    let (code, stderr) = run_to_refusal(dev);
++    assert_eq!(code, Some(EX_CONFIG), "{stderr}");
++    assert!(
++        stderr.contains("QIP_ELIGIBILITY_PATH must name the eligibility register"),
++        "{stderr}"
++    );
++}
++
++#[test]
++fn a_local_node_with_no_register_starts_and_says_it_checked_nothing() {
++    let lines = stderr_until(node("local-unchecked", "CX"), "eligibility:");
++    assert!(
++        lines
++            .iter()
++            .any(|line| line.contains("eligibility: UNCHECKED")),
++        "a local node that checked nothing did not say so: {lines:#?}"
++    );
++}
