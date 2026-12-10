@@ -49,6 +49,9 @@ test("an extra body is merged but may not override the model, messages or budget
   assert.ok(bad.problems.some((p) => p.includes("may not set model")), JSON.stringify(bad.problems));
 });
 
+// Tests of the gateway's own behaviour hand it a list approving the pairs they
+// use; the committed list approves no model, and the tests of that read the file.
+const TEST_APPROVED = { schema: 1, providers: { huggingface: { models: ["org/model", "m"] }, vertex: { models: ["m", "org/model", "google/gemini-2.5-flash-lite"] } } };
 const budget = { ALGORIK_WORKER_MAX_CALLS: "5", ALGORIK_WORKER_DAILY_CALLS: "50", ALGORIK_WORKER_MONTHLY_CALLS: "500", ALGORIK_WORKER_BUILD_CALLS: "50", ALGORIK_WORKER_TOOL_CALLS: "50" };
 
 test("a hugging face token in a payload is refused by name, never sent", () => {
@@ -261,7 +264,7 @@ test("a vertex chat call carries the metadata token to the preset's chat path wi
   const config = configure({ ...vertex, ALGORIK_WORKER_MAX_TOKENS: "321" }, () => "");
   assert.deepEqual(config.problems, []);
   const { requests, fetchImpl } = scripted(tokenAnswer, { ok: true, status: 200 });
-  await chatCompletion(config, [{ role: "user", content: "hi" }], { fetchImpl, timeoutMs: 1000 });
+  await chatCompletion(config, [{ role: "user", content: "hi" }], { fetchImpl, timeoutMs: 1000, approved: TEST_APPROVED });
   assert.deepEqual(
     requests.map((r) => r.url),
     [METADATA_TOKEN_URL, `${VERTEX_BASE}/chat/completions`],
@@ -295,7 +298,7 @@ test("a keyed provider's chat call is unchanged: its own key, the v1 path, and n
   );
   assert.deepEqual(config.problems, []);
   const { requests, fetchImpl } = scripted({ ok: true, status: 200 });
-  await chatCompletion(config, [{ role: "user", content: "hi" }], { fetchImpl });
+  await chatCompletion(config, [{ role: "user", content: "hi" }], { fetchImpl, approved: TEST_APPROVED });
   assert.equal(requests.length, 1, "a keyed provider asked the metadata server for something");
   assert.equal(requests[0].url, "https://router.huggingface.co/v1/chat/completions");
   assert.equal(requests[0].init.headers.authorization, "Bearer from-file");
@@ -353,7 +356,7 @@ test("every request leaves exactly one audit line naming the agent, the model an
     if (next === "throw") throw new Error("socket hang up");
     return next;
   };
-  const as = (config, task, agent = "test-engineer") => run(config, d.task(task), { agent, fetchImpl, ledger: d.ledger });
+  const as = (config, task, agent = "test-engineer") => run(config, d.task(task), { agent, fetchImpl, ledger: d.ledger, approved: TEST_APPROVED });
   const config = keyed(3);
   // Premise: the configuration is one the gateway accepts, so every refusal
   // below is the one its request was built to draw.
@@ -411,7 +414,7 @@ test("a spent call ceiling refuses the next task before anything is sent, and a 
   // gateway a budget as a fixture and none reaches it.
   const d = desk();
   const { requests, fetchImpl } = scripted(answer("one"), answer("two"));
-  const as = (task) => run(keyed(1), d.task(task), { agent: "test-engineer", fetchImpl, ledger: d.ledger });
+  const as = (task) => run(keyed(1), d.task(task), { agent: "test-engineer", fetchImpl, ledger: d.ledger, approved: TEST_APPROVED });
 
   // A refusal first: it is audited and it is not spend.
   assert.equal(await as({ ...goodTask, paths: "" }), 2);
@@ -440,7 +443,7 @@ test("without a positive call ceiling the gateway is not configured, and a task 
 
     const d = desk();
     const { requests, fetchImpl } = scripted(answer("sent"));
-    assert.equal(await run(config, d.task(goodTask), { agent: "test-engineer", fetchImpl, ledger: d.ledger }), 78);
+    assert.equal(await run(config, d.task(goodTask), { agent: "test-engineer", fetchImpl, ledger: d.ledger, approved: TEST_APPROVED }), 78);
     assert.equal(requests.length, 0, `a task was sent under a ceiling of ${value}`);
     d.remove();
   }
@@ -481,7 +484,7 @@ test("without a daily, a monthly, a build and a tool budget the gateway is not c
 
       const d = desk();
       const { requests, fetchImpl } = scripted(answer("sent"));
-      assert.equal(await run(config, d.task(goodTask), { agent: "test-engineer", fetchImpl, ledger: d.ledger }), 78);
+      assert.equal(await run(config, d.task(goodTask), { agent: "test-engineer", fetchImpl, ledger: d.ledger, approved: TEST_APPROVED }), 78);
       assert.equal(requests.length, 0, `the first call was sent with ${variable}=${JSON.stringify(value)}`);
       d.remove();
     }
@@ -532,7 +535,7 @@ test("a spent daily call budget refuses further calls today and is audited with 
   writeFileSync(d.ledger, JSON.stringify({ at: `${today}T10:00:00Z`, decision: "allowed", billed: true, model: "org/model", agent: "test-engineer" }) + "\n");
 
   const { requests, fetchImpl } = scripted(answer("refused"));
-  const as = (task) => run(config, d.task(task), { agent: "test-engineer", fetchImpl, ledger: d.ledger });
+  const as = (task) => run(config, d.task(task), { agent: "test-engineer", fetchImpl, ledger: d.ledger, approved: TEST_APPROVED });
 
   // Second call today exceeds daily budget
   assert.equal(await as(goodTask), 3);
@@ -575,7 +578,7 @@ test("a spent monthly call budget refuses further calls this month and is audite
   );
 
   const { requests, fetchImpl } = scripted(answer("refused"));
-  const as = (task) => run(config, d.task(task), { agent: "test-engineer", fetchImpl, ledger: d.ledger });
+  const as = (task) => run(config, d.task(task), { agent: "test-engineer", fetchImpl, ledger: d.ledger, approved: TEST_APPROVED });
 
   // Third call this month exceeds monthly budget
   assert.equal(await as(goodTask), 3);
@@ -611,7 +614,7 @@ test("a spent build-type budget refuses further build-type calls and is audited 
   writeFileSync(d.ledger, JSON.stringify({ decision: "allowed", billed: true, model: "org/model", agent: "test-engineer", work_type: "build" }) + "\n");
 
   const { requests, fetchImpl } = scripted(answer("refused"));
-  const as = (task) => run(config, d.task(task), { agent: "test-engineer", fetchImpl, ledger: d.ledger });
+  const as = (task) => run(config, d.task(task), { agent: "test-engineer", fetchImpl, ledger: d.ledger, approved: TEST_APPROVED });
 
   // Second build-type call exceeds build budget
   assert.equal(await as({ ...goodTask, work_type: "build" }), 3);
@@ -647,7 +650,7 @@ test("a spent tool-type budget refuses further tool-type calls and is audited wi
   writeFileSync(d.ledger, JSON.stringify({ decision: "allowed", billed: true, model: "org/model", agent: "test-engineer", work_type: "tool" }) + "\n");
 
   const { requests, fetchImpl } = scripted(answer("refused"));
-  const as = (task) => run(config, d.task(task), { agent: "test-engineer", fetchImpl, ledger: d.ledger });
+  const as = (task) => run(config, d.task(task), { agent: "test-engineer", fetchImpl, ledger: d.ledger, approved: TEST_APPROVED });
 
   // Second tool-type call exceeds tool budget
   assert.equal(await as({ ...goodTask, work_type: "tool" }), 3);
@@ -690,7 +693,7 @@ test("work-type-specific budgets do not block other work types: exhausting build
   );
 
   const { requests, fetchImpl } = scripted(answer("ok"));
-  const as = (task) => run(config, d.task(task), { agent: "test-engineer", fetchImpl, ledger: d.ledger });
+  const as = (task) => run(config, d.task(task), { agent: "test-engineer", fetchImpl, ledger: d.ledger, approved: TEST_APPROVED });
 
   // A second build call is refused, but a model call (no type-specific budget) should succeed
   assert.equal(await as({ ...goodTask, work_type: "build" }), 3);
@@ -701,4 +704,47 @@ test("work-type-specific budgets do not block other work types: exhausting build
   assert.equal(requests.length, 1, "a model call was refused by a build-specific budget");
 
   d.remove();
+});
+
+// R12-SEC-9078 (owner decision 13 of 2026-11-29): the committed list approves
+// the vertex preset and no model id, so until a reviewed commit adds one the
+// gateway sends nothing. Each case below makes no request at all; the premise
+// asserts the list says what the test relies on, so an edit that adds a model
+// is a visible change to this test and not a silent one.
+import { APPROVED_MODELS, unapprovedPair } from "./model-gateway.mjs";
+
+const sentNothing = () => {
+  const requests = [];
+  return { requests, fetchImpl: async (url) => { requests.push(url); return answer("x"); } };
+};
+
+test("the committed approved list holds the vertex preset and no model id", () => {
+  assert.ok(APPROVED_MODELS, "the committed list could not be read");
+  assert.deepEqual(Object.keys(APPROVED_MODELS.providers), ["vertex"]);
+  assert.deepEqual(APPROVED_MODELS.providers.vertex.models, []);
+});
+
+test("against the committed list no pair is sent: not a vertex model, not a keyed provider, not a custom base URL", async () => {
+  const vertex = configure({ ALGORIK_WORKER_PROVIDER: "vertex", ALGORIK_WORKER_VERTEX_PROJECT: "some-project-1", ALGORIK_WORKER_MODEL: "google/gemini-2.5-flash-lite", ...budget }, () => "");
+  const hf = keyed(5);
+  const custom = configure({ ALGORIK_WORKER_BASE_URL: "https://example.invalid", ALGORIK_WORKER_MODEL: "m", ALGORIK_WORKER_API_KEY_FILE: "/f", ...budget }, () => "k");
+  assert.deepEqual(vertex.problems, [], "premise: the vertex configuration is otherwise valid");
+  assert.deepEqual(custom.problems, [], "premise: the custom configuration is otherwise valid");
+  assert.equal(custom.provider, "custom", "premise: no provider means custom");
+  for (const config of [vertex, hf, custom]) {
+    const world = sentNothing();
+    await assert.rejects(chatCompletion(config, [{ role: "user", content: "hi" }], { fetchImpl: world.fetchImpl }), /not approved|not an approved preset|not on the approved list/);
+    assert.deepEqual(world.requests, [], `${config.provider} sent a request`);
+  }
+});
+
+test("a custom base URL is refused even when its model is on a list, and a listed pair is sent", async () => {
+  const listed = { schema: 1, providers: { vertex: { models: ["m"] }, custom: { models: ["m"] } } };
+  const custom = configure({ ALGORIK_WORKER_BASE_URL: "https://example.invalid", ALGORIK_WORKER_MODEL: "m", ALGORIK_WORKER_API_KEY_FILE: "/f", ...budget }, () => "k");
+  assert.match(unapprovedPair(custom, listed) ?? "", /custom base URL is refused/);
+  const vertex = configure({ ALGORIK_WORKER_PROVIDER: "vertex", ALGORIK_WORKER_VERTEX_PROJECT: "some-project-1", ALGORIK_WORKER_MODEL: "m", ...budget }, () => "");
+  assert.equal(unapprovedPair(vertex, listed), null, "premise: a listed pair is admitted");
+  assert.match(unapprovedPair({ ...vertex, model: "other" }, listed) ?? "", /model 'other' is not approved/);
+  assert.match(unapprovedPair(vertex, null) ?? "", /cannot be read, so nothing is sent/);
+  assert.match(unapprovedPair({ ...vertex, provider: "constructor" }, listed) ?? "", /not an approved preset/);
 });

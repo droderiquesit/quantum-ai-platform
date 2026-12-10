@@ -43,6 +43,10 @@ import {
 } from "./worker.mjs";
 
 const FLASH_LITE = "google/gemini-2.5-flash-lite";
+// These tests are about the worker's own behaviour, so they hand it a list that
+// approves the model they use. The committed list approves none (R12-SEC-9078),
+// and the one test of that below runs against the committed file itself.
+const APPROVED = { schema: 1, providers: { vertex: { models: [FLASH_LITE, "google/gemini-3.1-pro-preview"] } } };
 const BUCKET = "algorik-platform-dev-fleet";
 const NOW = new Date("2026-10-04T12:00:00.000Z");
 const ENV = {
@@ -155,6 +159,7 @@ async function task(options = {}, env = ENV, extra = {}) {
   const waits = [];
   const code = await runTask({
     env,
+    approved: APPROVED,
     fetchImpl: world.fetchImpl,
     now: () => NOW,
     log: (line) => lines.push(line),
@@ -692,7 +697,7 @@ test("the ledger object exists as a worst-case reservation before the call is ma
       return completion();
     },
   });
-  const code = await runTask({ env: ENV, fetchImpl: world.fetchImpl, now: () => NOW, log: () => {} });
+  const code = await runTask({ env: ENV, approved: APPROVED, fetchImpl: world.fetchImpl, now: () => NOW, log: () => {} });
   assert.equal(code, 0);
   assert.ok(duringCall, "no ledger object existed while the call was in flight");
   assert.equal(duringCall.status, "reserved");
@@ -734,7 +739,7 @@ test("a halt switch that cannot be read is a refusal, not an absent switch", asy
   const world = fleet();
   const fetchImpl = async (url, init) =>
     new URL(url).pathname.endsWith("/o/HALT") ? answer(503, {}) : world.fetchImpl(url, init);
-  await assert.rejects(runTask({ env: ENV, fetchImpl, now: () => NOW, log: () => {} }), /could not look for gs:\/\/algorik-platform-dev-fleet\/HALT: Cloud Storage answered 503/);
+  await assert.rejects(runTask({ env: ENV, approved: APPROVED, fetchImpl, now: () => NOW, log: () => {} }), /could not look for gs:\/\/algorik-platform-dev-fleet\/HALT: Cloud Storage answered 503/);
   assert.equal(world.seen.chat.length, 0);
   assert.deepEqual(world.seen.writes, []);
 });
@@ -797,7 +802,7 @@ test("a ledger object that states no cost makes the day's total unknown, and the
     objects: { [PACKET]: JSON.stringify(good), "ledger/2026-10-04/a-0.json": JSON.stringify({ status: "ok" }) },
   });
   await assert.rejects(
-    runTask({ env: ENV, fetchImpl: world.fetchImpl, now: () => NOW, log: () => {} }),
+    runTask({ env: ENV, approved: APPROVED, fetchImpl: world.fetchImpl, now: () => NOW, log: () => {} }),
     /ledger object ledger\/2026-10-04\/a-0\.json states no cost_micro_usd, so the day's total is unknown/,
   );
   assert.equal(world.seen.chat.length, 0);
@@ -1042,4 +1047,18 @@ test("a worker given a packet naming a dataset outside the list refuses before a
   assert.ok(said.includes("dataset \"data/market/ticks.parquet\" is not in scripts/fleet/synthetic-datasets.json"), said);
   assert.equal(seen.chat.length, 0, "a packet naming unlisted data reached the model");
   assert.deepEqual(seen.writes, [], "a refused packet left a ledger or output object");
+});
+
+// R12-SEC-9078: with the committed list (no model id) the worker refuses
+// before it reads the packet into a reservation, so a refused pair writes no
+// ledger object and sends no model call. Mutation: delete the
+// `unapprovedPair` check in runTask; the call is then made and this fails.
+test("against the committed approved list a task is refused before any ledger object or model call", async () => {
+  const world = fleet();
+  const lines = [];
+  const code = await runTask({ env: ENV, fetchImpl: world.fetchImpl, now: () => NOW, log: (line) => lines.push(line) });
+  assert.equal(code, 78, lines.join("\n"));
+  assert.ok(lines.some((line) => /not approved for provider 'vertex'/.test(line)), lines.join("\n"));
+  assert.deepEqual(world.seen.chat, [], "a model request was made");
+  assert.deepEqual(world.seen.writes, [], "a ledger or output object was written for a refused pair");
 });
