@@ -1,0 +1,92 @@
+{
+ "lane": "B22",
+ "branch": "wave1204-B22",
+ "base": "db5da68",
+ "rows": [
+  {
+   "id": "R12-SEC-10013",
+   "claim": "STILL-PARTIAL",
+   "reason": "Every agent and crawler egress rule now writes a firewall log, allowed or denied, and a guard refuses an unlogged one in any form; the fleet declares a runnable probe (a needed path expected reachable, a direct route expected unreachable). Nothing is applied, and the crawler half has no probe a configuration can name, because the crawler runs as a Cloud Run revision the manifests own.",
+   "code": [
+    "infrastructure/fleet/main.tf: google_network_management_connectivity_test.egress_probe (fleet-egress-to-google-apis, fleet-egress-to-internet); networkmanagement.googleapis.com added to local.apis",
+    "infrastructure/fleet/outputs.tf: egress_probes",
+    "infrastructure/terraform/modules/trust-zones/main.tf: google_compute_firewall.google_apis and google_compute_firewall.path_egress now carry log_config INCLUDE_ALL_METADATA"
+   ],
+   "caller": "Fleet: infrastructure/fleet is a root the owner applies (README.md); the probes are resources of that root. Crawler: infrastructure/terraform/main.tf module \"trust_zones\" -> modules/trust-zones, applied by infra.yml up; every zone, ingestion-discovery included, gets google_apis and its path_egress rules.",
+   "tests": [
+    "infrastructure/fleet/tests/fleet.tftest.hcl::the_fleet_egress_probe_checks_one_needed_path_and_one_direct_route",
+    "qip-acceptance::egress::every_egress_rule_an_agent_or_crawler_leaves_through_is_audited_allowed_or_denied"
+   ],
+   "mutations": [
+    {
+     "change": "fleet main.tf: drop the fleet-egress-to-internet probe",
+     "failed": "fleet.tftest.hcl line 327 in run the_fleet_egress_probe_checks_one_needed_path_and_one_direct_route: Test assertion failed",
+     "restored": true
+    },
+    {
+     "change": "fleet main.tf: add target_tags = [\"fleet\"] to deny_all_egress",
+     "failed": "fleet.tftest.hcl line 357: Test assertion failed",
+     "restored": true
+    },
+    {
+     "change": "fleet main.tf: forbidden probe destination 1.1.1.1 -> 199.36.153.9 (inside the allowed range)",
+     "failed": "fleet.tftest.hcl line 327: Test assertion failed",
+     "restored": true
+    },
+    {
+     "change": "trust-zones main.tf: delete log_config from google_apis",
+     "failed": "egress.rs: \"infrastructure/terraform/modules/trust-zones/main.tf: the egress rule `google_compute_firewall.google_apis` writes no firewall log with INCLUDE_ALL_METADATA\"",
+     "restored": true
+    },
+    {
+     "change": "new file infrastructure/fleet/sneak.tf: third unlogged egress rule written on few lines (the B08 reader's surviving mutation)",
+     "failed": "egress.rs: \"infrastructure/fleet/sneak.tf: the egress rule `google_compute_firewall.sneak` writes no firewall log\"",
+     "restored": true
+    },
+    {
+     "change": "fleet main.tf: deny_all_egress log_config replaced by dynamic \"log_config\" with for_each = []",
+     "failed": "egress.rs: \"the egress rule `google_compute_firewall.deny_all_egress` writes no firewall log\"",
+     "restored": true
+    },
+    {
+     "change": "new file with direction = var.d and no log_config",
+     "failed": "egress.rs: \"the egress rule `google_compute_firewall.sneak` writes no firewall log\"",
+     "restored": true
+    },
+    {
+     "change": "new file with direction = \"egress\" (lower case) and no log_config",
+     "failed": "egress.rs: \"the egress rule `google_compute_firewall.sneak` writes no firewall log\"",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd infrastructure/fleet && terraform test",
+     "result": "Success! 17 passed, 0 failed."
+    },
+    {
+     "run": "cd infrastructure/terraform/modules/trust-zones && terraform test",
+     "result": "Success! 32 passed, 0 failed."
+    },
+    {
+     "run": "cd infrastructure/terraform && terraform test (rows 1 and 2 applied)",
+     "result": "Success! 145 passed, 0 failed."
+    },
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --test egress --test infrastructure --test security_controls --no-fail-fast",
+     "result": "test result: ok. 28 passed; 0 failed / test result: ok. 171 passed; 0 failed / test result: ok. 12 passed; 0 failed"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "decision": "Log every allowed zone egress (Google APIs and zone-to-zone paths), not only denied traffic. Adds an audit record and relaxes nothing; it adds Cloud Logging volume once applied.",
+     "derives_from": "R12-SEC-10013 statement: 'every outbound destination is allowed by policy and logged'"
+    }
+   ],
+   "deploy_step": "Owner applies infrastructure/fleet (it now also enables networkmanagement.googleapis.com there); infra.yml up applies the platform root's trust-zone log_config changes and the egress-proxy sidecar.",
+   "post_deploy_check": "Fleet half, runnable once the fleet root is applied: gcloud network-management connectivity-tests describe fleet-egress-to-internet --project=<fleet project> --format='value(reachabilityDetails.result)' prints UNREACHABLE, and the same for fleet-egress-to-google-apis prints REACHABLE. Crawler half: none runnable on committed configuration (see remaining).",
+   "remaining": "A runnable probe for the crawler half: the scout workloads are Cloud Run revisions the manifests own, so no Terraform module can name them as a connectivity-test source (infrastructure/terraform/main.tf says so above local.connectivity_tests), and the zone rules apply by tag, so a test from a bare address in the zone subnet would analyse a path no rule governs. Apply of both roots and of the Envoy sidecar, with run URLs.",
+   "waits_on": "Owner apply of infrastructure/fleet; infra.yml up of the platform root including the Envoy egress sidecar; a connectivity-test source for a Cloud Run revision that a committed configuration can name."
+  }
+ ]
+}

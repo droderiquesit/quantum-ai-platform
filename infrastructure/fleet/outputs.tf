@@ -71,3 +71,14 @@ output "image_repository" {
   description = "Where the worker image is pushed: <this>/worker."
   value       = "${google_artifact_registry_repository.fleet.location}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.fleet.repository_id}"
 }
+
+output "egress_probes" {
+  description = "The connectivity tests that probe the fleet's egress after apply, by name: destination address and the result the platform expects (R12-SEC-10013). Read off the test resources, not the locals."
+  value = {
+    for name, probe in google_network_management_connectivity_test.egress_probe : name => {
+      destination = probe.destination[0].ip_address
+      port        = probe.destination[0].port
+      expect      = probe.labels["expect"]
+    }
+  }
+}

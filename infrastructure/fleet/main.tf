@@ -89,7 +89,7 @@ locals {
   # Vertex AI, Cloud Run, the bucket, the identity, the network and its DNS
   # zone. Enabling is a human act by default (`enable_apis = false`); see
   # README.md.
-  apis = ["aiplatform.googleapis.com", "run.googleapis.com", "storage.googleapis.com", "iam.googleapis.com", "artifactregistry.googleapis.com", "compute.googleapis.com", "dns.googleapis.com", "monitoring.googleapis.com"]
+  apis = ["aiplatform.googleapis.com", "run.googleapis.com", "storage.googleapis.com", "iam.googleapis.com", "artifactregistry.googleapis.com", "compute.googleapis.com", "dns.googleapis.com", "monitoring.googleapis.com", "networkmanagement.googleapis.com"]
 }
 
 resource "google_project_service" "api" {
@@ -230,6 +230,56 @@ resource "google_compute_firewall" "deny_all_egress" {
   log_config {
     metadata = "INCLUDE_ALL_METADATA"
   }
+}
+
+# The runnable probe of the two rules above (R12-SEC-10013). A firewall rule is
+# a claim about a path; a Network Intelligence Center connectivity test is
+# Google's own analysis of whether a packet from the fleet subnet gets through,
+# and it is the only check that notices a rule somebody added in the console.
+# One test is the path the worker needs (Google APIs on 443, expected
+# reachable) and one is a direct route (a public address on 443, expected
+# unreachable). Both rules above carry no target tag, so they govern every
+# address in the network, and a test sourced from a bare address in the
+# subnet analyses exactly the rules that govern the Job.
+#
+# After apply, the probe is read with
+#   gcloud network-management connectivity-tests describe fleet-egress-to-internet \
+#     --project=<project> --format='value(reachabilityDetails.result)'
+# which must print UNREACHABLE, and the same for fleet-egress-to-google-apis,
+# which must print REACHABLE. The two results disagreeing with the `expect`
+# label each test carries is the finding.
+locals {
+  # A public address that is no Google range and no venue: what "the
+  # internet" means to a path that must not exist. The same address the
+  # platform root's forbidden tests probe.
+  egress_probe_forbidden_destination = "1.1.1.1"
+  egress_probe_source                = cidrhost(google_compute_subnetwork.fleet.ip_cidr_range, 10)
+
+  egress_probes = {
+    "fleet-egress-to-google-apis" = { destination = local.google_apis_addresses[0], expect = "reachable" }
+    "fleet-egress-to-internet"    = { destination = local.egress_probe_forbidden_destination, expect = "unreachable" }
+  }
+}
+
+resource "google_network_management_connectivity_test" "egress_probe" {
+  for_each = local.egress_probes
+
+  name     = each.key
+  protocol = "TCP"
+
+  source {
+    ip_address = local.egress_probe_source
+    network    = google_compute_network.fleet.id
+  }
+
+  destination {
+    ip_address = each.value.destination
+    port       = 443
+  }
+
+  labels = merge(local.labels, { "expect" = each.value.expect })
+
+  depends_on = [google_project_service.api]
 }
 
 resource "google_dns_managed_zone" "google_apis" {
