@@ -30,7 +30,7 @@ and its reader have run.
 - **33.5** Apply patch granting deepbrain produce on research stream: Event-fabric catalogue and dev tfvars patch: deepbrain produce on one research stream and its QIP_FABRIC endpoint. Rows: R12-AMBIENT-10108.
 - **33.7** Set QIP_DEEPBRAIN_REFETCH_EVERY: deepbrain environment entry in infrastructure/environments/dev/terraform.tfvars (protected), folded into the release step. Rows: R12-AMBIENT-1040.
 - **33.8** Accept held per-subject value design: The four environment tfvars files (protected), as one patch in the release step. Rows: R12-AMBIENT-3073.
-- **33.10** Accept priced ADR for LB, Cloud Armor, CDN: New ADR file and index row (protected patch). Rows: R12-API-9057, R12-API-9058.
+- **33.10** Accept priced ADR for LB, Cloud Armor, CDN: New ADR file and index row (protected patch). Rows: R12-API-9057 and R12-API-9058.
 - **33.13** Accept ADR splitting cognitive services out of qip-kernel: New ADR file and index row (protected patch). Rows: R12-ARCH-1001, R12-ARCH-9012.
 - **33.14** Choose centre-to-node path: dev tfvars trust_zones["control-fabric"], event_fabric_broker and the deploy.yml matrix entry (protected), one patch in the release step. Rows: R12-ARCH-1001, R12-CONTRACT-7063.
 - **33.15** Choose committed strategy and pricing for execution node: dev tfvars node patch: boot_image, region_allocation, execution_nodes_enabled, bake subnet (protected), folded into brief step 10. Rows: R12-ARCH-9014, R12-OBS-9159.
@@ -224,7 +224,7 @@ uncited USD 100 in 33.17 and 33.35.
 | Decision | What | Monthly ceiling | Rows |
 |---|---|---|---|
 | 33.5 | Apply patch granting deepbrain produce on research stream | USD 190 per month (fabricd estimate in deploy-brief-2026-11-29.md, upper end), off by default, spent only on the owner's deploy | R12-AMBIENT-10108 |
-| 33.10 | Accept priced ADR for LB, Cloud Armor, CDN | ceiling to be priced in the deploy brief; off by default | R12-API-9057, R12-API-9058 |
+| 33.10 | Accept priced ADR for LB, Cloud Armor, CDN | ceiling to be priced in the deploy brief; off by default | R12-API-9057 and R12-API-9058 |
 | 33.12 | Choose invoker-check route | ceiling to be priced in the deploy brief; one-off, billed per second, deleted after the run | R12-API-8113 |
 | 33.14 | Choose centre-to-node path | USD 190 per month (fabricd estimate, deploy-brief-2026-11-29.md), off by default | R12-ARCH-1001, R12-CONTRACT-7063 |
 | 33.15 | Choose committed strategy and pricing for execution node | USD 300 per month (execution node newyork-1 estimate, deploy-brief-2026-11-29.md), off by default | R12-ARCH-9014, R12-OBS-9159 |
