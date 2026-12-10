@@ -915,3 +915,220 @@ fn the_deterministic_routing_and_its_gate_cannot_be_decoded_or_copied() {
         "premise: the scan read the workspace's trait impls, and it read {read}"
     );
 }
+
+/// The crate a workspace source belongs to, from its path
+/// (`backend/crates/<group>/<crate>/src/..`), or the path itself for a
+/// fixture.
+fn crate_of(path: &str) -> String {
+    let parts: Vec<&str> = path.split('/').collect();
+    parts
+        .iter()
+        .position(|part| *part == "src")
+        .and_then(|at| at.checked_sub(1))
+        .map_or_else(|| path.to_string(), |at| parts[at].to_string())
+}
+
+/// Every production type that holds a deterministic witness, directly or
+/// through another holder: a struct field, a tuple field or an enum arm
+/// naming `DeterministicGate`, `DeterministicRouting` or a holder already
+/// found, read to a fixed point. Each as `(name, path, offset of the item's
+/// first token in that source's code text)`.
+///
+/// A holder is matched with its crate, not by its name alone: four crates
+/// declare a `Routing`, and a name-only match read every type naming any of
+/// them, and every type naming those, until most of the workspace was a
+/// "holder". A body names a holder when the token appears and the body's
+/// source is in the holder's crate or names that crate by path
+/// (`qip_cost_router::`, or a `use` of it). The two witnesses are each
+/// declared once, so they match by name.
+fn witness_holders(sources: &[(String, String)]) -> Vec<(String, String, usize)> {
+    // (name, crate) of every witness and holder found so far.
+    let mut known: Vec<(String, Option<String>)> = vec![
+        ("DeterministicGate".into(), None),
+        ("DeterministicRouting".into(), None),
+    ];
+    let mut found: Vec<(String, String, usize)> = Vec::new();
+    loop {
+        let before = found.len();
+        for (path, text) in sources {
+            let here = crate_of(path);
+            for keyword in ["struct", "enum"] {
+                for at in token_offsets(text, keyword) {
+                    let after = &text[at + keyword.len()..];
+                    let name: String = after
+                        .trim_start()
+                        .chars()
+                        .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                        .collect();
+                    if name.is_empty() || found.iter().any(|(n, p, _)| *n == name && p == path) {
+                        continue;
+                    }
+                    // The body: from the first `{` or `(` to its match, or
+                    // nothing for a unit struct ending at `;`.
+                    let Some(open) = after.find(['{', '(', ';']) else {
+                        continue;
+                    };
+                    if after.as_bytes()[open] == b';' {
+                        continue;
+                    }
+                    let mut depth = 0usize;
+                    let mut end = after.len();
+                    for (index, character) in after[open..].char_indices() {
+                        match character {
+                            '{' | '(' => depth += 1,
+                            '}' | ')' => {
+                                depth = depth.saturating_sub(1);
+                                if depth == 0 {
+                                    end = open + index;
+                                    break;
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                    let body = &after[open..end];
+                    let holds = known.iter().any(|(witness, owner)| {
+                        !token_offsets(body, witness).is_empty()
+                            && owner.as_ref().is_none_or(|owner| {
+                                *owner == here
+                                    || text.contains(&format!("{}::", owner.replace('-', "_")))
+                            })
+                    });
+                    if !holds {
+                        continue;
+                    }
+                    // Walk back over a visibility to the item's start, so the
+                    // attributes read are the ones on this item.
+                    let mut start = at;
+                    let head = text[..start].trim_end();
+                    if head.ends_with("pub") {
+                        start = head.len() - "pub".len();
+                    } else if head.ends_with(')')
+                        && let Some(open) = head.rfind("pub(")
+                    {
+                        start = open;
+                    }
+                    found.push((name.clone(), path.clone(), start));
+                    if !known.iter().any(|(n, _)| *n == name) {
+                        known.push((name, Some(here.clone())));
+                    }
+                }
+            }
+        }
+        if found.len() == before {
+            break;
+        }
+    }
+    found
+}
+
+/// R12-RISK-3022 (e): the copy-and-decode refusal for every type that holds
+/// a witness, found by what it holds rather than from a hand-kept list.
+///
+/// The failure this prevents: `the_deterministic_routing_and_its_gate_cannot_be_decoded_or_copied`
+/// reads the derives of four named types and the hand-written impls of two.
+/// A hand-written `impl Clone for Routing`, or for `ReasonRouting`, in the
+/// crate that can see the routing's fields, builds a second routing the
+/// cost router never determined, and nothing read it; nor would a new
+/// struct holding a gate be read until somebody added its name to the list
+/// (round-82 note on the register: "the hand-impl scan covers only
+/// DeterministicGate and DeterministicRouting").
+///
+/// Mutations: `impl Clone for Routing` in router.rs, `impl Default for
+/// ReasonRouting` in platform.rs, and a new `pub struct Held { gate:
+/// DeterministicGate }` deriving `Clone` — each fires.
+#[test]
+fn no_type_holding_a_deterministic_witness_can_be_copied_defaulted_or_decoded() {
+    /// The traits that make a second value of a type: a copy, a default, a
+    /// conversion or a decode. A holder is an ordinary type that implements
+    /// behaviour (`Handler`, `Drop`, `Display`), so the witnesses' allow-list
+    /// would refuse what is harmless; a deny-list of every trait that
+    /// produces a `Self` is the property instead.
+    const VALUE_PRODUCING: [&str; 9] = [
+        "Clone",
+        "Copy",
+        "Default",
+        "Deserialize",
+        "DeserializeOwned",
+        "From",
+        "TryFrom",
+        "FromStr",
+        "FromIterator",
+    ];
+
+    // Premise: the discovery reads a field, a tuple arm and a holder of a
+    // holder, and not a type that merely names one in a method.
+    let fixture = vec![(
+        "fixture.rs".to_string(),
+        "pub struct A { gate: DeterministicGate }\n\
+         pub enum B { Routed(DeterministicRouting), None }\n\
+         pub(crate) struct C { inner: Option<B> }\n\
+         struct D { name: String }\n\
+         impl D { fn f(&self, g: &DeterministicGate) {} }\n"
+            .to_string(),
+    )];
+    let names: Vec<String> = witness_holders(&fixture)
+        .into_iter()
+        .map(|(n, _, _)| n)
+        .collect();
+    assert_eq!(names, ["A", "B", "C"], "premise: the holder discovery");
+
+    let sources = production_sources();
+    let holders = witness_holders(&sources);
+    let names: std::collections::BTreeSet<&str> =
+        holders.iter().map(|(n, _, _)| n.as_str()).collect();
+    // The two witnesses themselves are held by
+    // `the_deterministic_routing_and_its_gate_cannot_be_decoded_or_copied`;
+    // this test reads what holds them.
+    for expected in ["Routing", "ReasonRouting", "Platform"] {
+        assert!(
+            names.contains(expected),
+            "premise: `{expected}` is found as a holder of a witness; found {names:?}"
+        );
+    }
+
+    for (name, path, start) in &holders {
+        let text = &sources
+            .iter()
+            .find(|(p, _)| p == path)
+            .map(|(_, t)| t)
+            .unwrap_or_else(|| panic!("premise: {path} was read"));
+        let derived: Vec<String> = outer_attributes(text, *start)
+            .iter()
+            .flat_map(|attribute| attribute_derives(attribute))
+            .collect();
+        let refused = forbidden_witness_derives(&derived);
+        assert!(
+            refused.is_empty(),
+            "{path}: `{name}` holds a deterministic witness and derives {refused:?}; a copy, \
+             default or decode of it is a gate the cost router never determined (ADR 0430)"
+        );
+    }
+    let mut read = 0;
+    for (name, home, _) in &holders {
+        let owner = crate_of(home);
+        for (path, text) in &sources {
+            // An impl for a holder can only be written in its own crate
+            // (the orphan rule refuses a foreign impl of a foreign trait,
+            // and every trait refused here is foreign), so an impl in
+            // another crate is for a different type of the same name.
+            if crate_of(path) != owner {
+                continue;
+            }
+            let (traits, seen) = trait_impls_for(text, name);
+            read += seen;
+            for implemented in traits {
+                assert!(
+                    !VALUE_PRODUCING.contains(&implemented.as_str()),
+                    "{path} implements `{implemented}` for `{name}` by hand, and `{name}` holds \
+                     a deterministic witness; a copy, default, conversion or decode of it is a \
+                     gate the cost router never determined (ADR 0430)"
+                );
+            }
+        }
+    }
+    assert!(
+        read > 100,
+        "premise: the scan read the workspace's trait impls, and it read {read}"
+    );
+}

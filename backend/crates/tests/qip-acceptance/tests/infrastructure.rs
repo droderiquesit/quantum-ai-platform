@@ -16053,7 +16053,7 @@ fn no_data_bearing_resource_sits_in_global_or_outside_the_united_states_and_euro
         while let Some(start) = rest.find("resource \"") {
             let header = &rest[start + "resource \"".len()..];
             let kind = header.split('"').next().unwrap_or_default().to_string();
-            let name = header.splitn(4, '"').nth(2).unwrap_or_default().to_string();
+            let name = header.split('"').nth(2).unwrap_or_default().to_string();
             let Some(open) = header.find('{') else { break };
             let mut depth = 0usize;
             let mut end = header.len();
