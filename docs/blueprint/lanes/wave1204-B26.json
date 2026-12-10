@@ -324,6 +324,156 @@
    "post_deploy_check": "",
    "remaining": "Unfilled expiry calling OrderManager::cancel; the desk RateLimits (quote stuffing) refusal; the coordinated-draft check; marking the close waits on a venue with a close. A marketable limit order is not counted in the run (limits are treated as resting).",
    "waits_on": "a time-to-live figure for desk orders, and build budget for the remaining three checks"
+  },
+  {
+   "id": "R12-SEC-10031",
+   "claim": "STILL-PARTIAL",
+   "reason": "Not built in this lane. The reflex-outside-the-mesh half holds (no_service_mesh.rs). Warm-service mTLS is ADR 0112's hop table, and it needs qip-fabricd running a CA Service leaf, which needs a fabricd boot image: no bake names qip-fabricd (image.yml, deploy.yml and infrastructure/images/ hold only the execution node), and dev declares no event_fabric_broker. The Cloud Run half waits on R12-API-8113's IAM-invocation evidence, which is PARTIAL (it needs a caller inside a VPC of the dev project).",
+   "code": [],
+   "caller": "none built",
+   "tests": [
+    "qip-acceptance::no_service_mesh::nothing_the_repository_deploys_enrols_a_workload_in_a_service_mesh (existing, not re-run for this row)"
+   ],
+   "mutations": [],
+   "commands": [
+    {
+     "run": "grep -n 'qip-fabricd\\|fabricd' .github/workflows/image.yml .github/workflows/deploy.yml infrastructure/images -r",
+     "result": "no output"
+    },
+    {
+     "run": "grep -n 'event_fabric_broker' infrastructure/environments/dev/terraform.tfvars",
+     "result": "no output"
+    }
+   ],
+   "decisions_proposed": [],
+   "paper_boundary": "Intact; nothing changed for this row. Terraform variables.tf, AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and the type system (qip-edge Cell, qip-cost-router Determinism::Required) untouched.",
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "A fabricd boot-image bake (an image.yml job and a provision script carrying qip-fabricd.service, both protected or under infrastructure/images), a deploy.yml path for it, an event_fabric_broker block in dev tfvars (protected), then the deployed broker and clients presenting pool leaves; and R12-API-8113's evidence for the Cloud Run hops.",
+   "waits_on": "the fabricd bake path (not written: larger than this lane's budget), R12-API-8113, and deployment"
+  },
+  {
+   "id": "R12-SEC-10054",
+   "claim": "STILL-PARTIAL",
+   "reason": "Not built in this lane. The CA pool, root CA and workload template are declared and plan-tested, and certificate_authority is set in dev tfvars; the check needs Fabric brokers and clients presenting certificates from the pool, and no qip-fabricd boot image is baked by any workflow and dev declares no event_fabric_broker, so no broker exists to present one.",
+   "code": [],
+   "caller": "none built",
+   "tests": [
+    "infrastructure/terraform/tests/security.tftest.hcl (existing, not re-run for this row)"
+   ],
+   "mutations": [],
+   "commands": [
+    {
+     "run": "grep -n 'certificate_authority' infrastructure/environments/dev/terraform.tfvars",
+     "result": "303:certificate_authority = { location = \"us-east4\", organization = \"Algorik\" }"
+    },
+    {
+     "run": "grep -n 'event_fabric_broker' infrastructure/environments/dev/terraform.tfvars",
+     "result": "no output"
+    }
+   ],
+   "decisions_proposed": [],
+   "paper_boundary": "Intact; nothing changed for this row. The three layers are untouched.",
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "The fabricd bake path and deploy entry (protected patch), an event_fabric_broker block in dev tfvars (protected), deployment of the CA pool, broker and a client, and committed issued-leaf evidence.",
+   "waits_on": "the fabricd bake path (not written: larger than this lane's budget), and deployment"
+  },
+  {
+   "id": "R12-CAPITAL-3020",
+   "claim": "STILL-PARTIAL",
+   "reason": "The classification's two work items are built. RiskControl (the owner-ruled holder of the Capital Brain scope, ADR 0147 decision 8) now reports compounding as ADR 0092's trailing realised growth of granted capital with its window, fed at REASON from the central plane's realised calendar, and stops reporting the survival kernel's seed as survival_gross_ceiling until a construction has sized against it. The compounding fact gets input only from cell reports, and no committed configuration runs a cell (dev: execution_nodes_enabled = false), so under decision 23 that clause's production arm has no input yet.",
+   "code": [
+    "backend/crates/services/qip-capital/src/compounding.rs: trailing_realised_rate, TrailingRate, MINIMUM_TRAILING_SESSIONS",
+    "backend/crates/agents/qip-investment-agents/src/desk.rs: RiskView::survival_ceiling_derived, RiskView::compounding, CompoundingReading",
+    "backend/crates/agents/qip-investment-agents/src/control.rs: RiskControl::analyse (survival ceiling only when derived; capital_compounding_trailing_rate and capital_compounding_window_sessions only when computed)",
+    "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::brief_the_desk_on_risk(now), COMPOUNDING_WINDOW_SESSIONS"
+   ],
+   "caller": "qip-deepbrain main.rs -> Platform::run_cycle -> stage_reason -> brief_the_desk_on_risk(now) -> CentralPlane::realised_calendar -> qip_capital::compounding::trailing_realised_rate -> desk RiskView -> the production organisation's RiskControl::analyse. Calendar days come from Platform::ingest_cell_report, which receives nothing until a cell runs.",
+   "tests": [
+    "qip-capital::compounding::tests::the_trailing_rate_compounds_the_last_window_of_sessions_and_carries_its_window",
+    "qip-capital::compounding::tests::a_trailing_rate_under_the_floor_or_over_too_few_sessions_is_refused",
+    "qip-investment-agents::organisation::the_survival_ceiling_is_reported_only_once_the_survival_kernel_derived_it",
+    "qip-investment-agents::organisation::the_risk_control_reports_compounding_with_its_window_only_once_it_is_computed",
+    "qip-kernel::platform::self_model_tests::the_desk_marks_its_survival_ceiling_derived_only_after_a_construction_sized_against_it",
+    "qip-kernel::platform::retention_tests::reason_briefs_the_desk_risk_control_on_the_book_and_it_forecasts_and_stresses_it (extended: the seed is not marked derived nor reported)",
+    "qip-kernel::central::reason_reads_the_trailing_realised_compounding_rate_into_the_desk_once_its_window_is_held"
+   ],
+   "mutations": [
+    {
+     "change": "kernel: derived = state.survival_gross_ceiling.is_some()",
+     "failed": "platform.rs:41206 \"REASON marked the assembly seed as a derived survival ceiling\"; the_desk_marks_its_survival_ceiling_derived... at platform.rs:42530",
+     "restored": true
+    },
+    {
+     "change": "kernel: derived = false",
+     "failed": "platform.rs:42535 \"the REASON after a construction did not mark the ceiling derived\"",
+     "restored": true
+    },
+    {
+     "change": "kernel: view.compounding = None",
+     "failed": "central.rs:10770 \"REASON did not read the trailing rate into the desk once the window was held\"",
+     "restored": true
+    },
+    {
+     "change": "control.rs: survival ceiling reported without the derived filter",
+     "failed": "organisation.rs:5017 \"the assembly seed was reported as a survival ceiling\"",
+     "restored": true
+    },
+    {
+     "change": "control.rs: compounding fact never emitted",
+     "failed": "organisation.rs:5071 \"the compounding rate was not reported\"",
+     "restored": true
+    },
+    {
+     "change": "capital: window floor ignored (window < 1)",
+     "failed": "compounding.rs:700 \"a nineteen-session window was shown\"",
+     "restored": true
+    },
+    {
+     "change": "capital: compounded over every day held, not the last window",
+     "failed": "compounding.rs:679 \"not compounded over exactly the last twenty: 0.1012... vs 0.2201...\"",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-investment-agents --test organisation",
+     "result": "test result: ok. 100 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s"
+    },
+    {
+     "run": "cargo test -p qip-capital --lib compounding",
+     "result": "test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 38 filtered out; finished in 0.00s"
+    },
+    {
+     "run": "cargo test -p qip-kernel --lib -- the_desk_marks_its_survival reason_briefs_the_desk_risk_control",
+     "result": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 563 filtered out; finished in 0.18s"
+    },
+    {
+     "run": "cargo test -p qip-kernel --test central reason_reads_the_trailing",
+     "result": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 111 filtered out; finished in 0.10s"
+    },
+    {
+     "run": "cargo check --workspace --all-targets (CARGO_PROFILE_DEV_DEBUG=0)",
+     "result": "no error or warning lines"
+    },
+    {
+     "run": "cargo test -p qip-kernel --no-fail-fast",
+     "result": "not yet run to completion at this commit (running; recorded in a follow-up commit)"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "question": "The window the desk's compounding fact is computed over",
+     "recommended": "Twenty sessions: ADR 0092's own floor, which it asks the caller to declare; the shortest window the record allows, so the fact claims no more history than it must.",
+     "record": "docs/adr/0092 decision 1-2"
+    }
+   ],
+   "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and the type system (qip-edge Cell, qip-cost-router Determinism::Required) untouched. The facts are reported only; no veto, limit or size reads them.",
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "A committed configuration with a running cell (the execution node enabled), and twenty sessions of its reports, before the compounding fact has production input. The owner ruling keeps the scope on RiskControl rather than a separate specialist.",
+   "waits_on": "an enabled execution node and twenty realised sessions"
   }
  ]
 }
