@@ -1116,6 +1116,32 @@
     "rows": 7,
     "complete": 0
    }
+  },
+  {
+   "round": 21,
+   "finished": "2026-12-10",
+   "lanes": [
+    {
+     "lane": "B19",
+     "head": "46fb78c",
+     "model": "sonnet"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-FABRIC-7038",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-FABRIC-7042",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 2,
+    "complete": 0
+   }
   }
  ]
 }
