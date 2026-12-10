@@ -1,0 +1,106 @@
+{
+ "lane": "B16",
+ "branch": "wave1204-B16",
+ "base": "59933660d4dccaec2246d12e5b6b20c04ec4bc42",
+ "rows": [
+  {
+   "id": "R12-RISK-5044",
+   "claim": "STILL-PARTIAL",
+   "reason": "Decision 12's comment restored in qip-edge-node lib.rs: names all four charged terms and says no instrument costs are configured and no committed strategy states an edge, so slippage and impact fire only in tests. No record states a daily volume, so with_instrument_costs was not wired.",
+   "code": [
+    "backend/crates/apps/qip-edge-node/src/lib.rs: cell_configuration (comment)"
+   ],
+   "caller": "unchanged: qip-edge-node main.rs -> lib.rs cell_configuration",
+   "tests": [],
+   "mutations": [],
+   "commands": [
+    {
+     "run": "cargo fmt --all --check",
+     "result": "exit 0"
+    }
+   ],
+   "decisions_proposed": [],
+   "remaining": "cost terms unreached under committed config; strategy declaring an edge; node not deployed",
+   "waits_on": "owner figure for per-instrument daily volume and a committed strategy edge (task step 2 says the row becomes OWNER for that figure)"
+  },
+  {
+   "id": "R12-CICD-8032",
+   "claim": "STILL-PARTIAL",
+   "reason": "Step 1 done: qip model-pack accepts the flags model-pack-publish.yml passes (--pack, --author/--approver/--approved-at, --out, --signature-der). Steps 2 and 3 (gitops/catalogue wiring of QIP_MODEL_PACKS_PATH and trust bundle; SEC-10053 patch) not attempted.",
+   "code": [
+    "backend/crates/apps/qip-cli/src/model_pack.rs: run, with_publication, der_hex, signing_message_bytes"
+   ],
+   "caller": "qip-cli main.rs 'model-pack' -> model_pack::run; invoked by model-pack-publish.yml",
+   "tests": [
+    "qip-cli::model_pack_workflow::the_publish_workflows_own_model_pack_calls_sign_and_verify_a_pack",
+    "qip-cli::model_pack_workflow::a_publication_naming_one_person_twice_or_fewer_than_three_flags_is_refused"
+   ],
+   "mutations": [
+    {
+     "change": "publication not applied in with_publication",
+     "failed": "model_pack_workflow.rs:173 assertion left==right (step order/premise)",
+     "restored": true
+    },
+    {
+     "change": "publication.validate() removed",
+     "failed": "model_pack_workflow.rs:257 case-folded same person accepted",
+     "restored": true
+    },
+    {
+     "change": "signature file truncated by one byte",
+     "failed": "verify with the workflow's flags: refused, signature does not verify",
+     "restored": true
+    },
+    {
+     "change": "partial publication flags allowed",
+     "failed": "model_pack_workflow.rs:269 two-of-three flags accepted",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-cli --test model_pack_workflow --test model_pack",
+     "result": "test result: ok. 2 passed; 0 failed (and 1 passed)"
+    }
+   ],
+   "decisions_proposed": [],
+   "remaining": "gitops envs/dev/api.yaml + catalogue.tf wiring and test; SEC-10053 patch; KMS tranche; first clean drift.yml run",
+   "waits_on": "not attempted (budget); then deployment"
+  },
+  {
+   "id": "R12-GCP-7005",
+   "claim": "STILL-PARTIAL",
+   "reason": "0df4ef1 is already an ancestor of the base, so item 1 needed nothing. manifest_wiring and gitops pass. Item 2 (fast-brain ~3 KB/cycle growth) needs a soak run in another lane's crate or an owner ruling that 11 h headroom meets readiness item 1; item 3 edits the register, which lanes may not.",
+   "code": [],
+   "caller": "Argo CD/Config Connector RunService manifests -> qip-api, qip-fastbrain, qip-deepbrain main.rs",
+   "tests": [
+    "qip-acceptance::manifest_wiring",
+    "qip-acceptance::gitops"
+   ],
+   "mutations": [],
+   "commands": [
+    {
+     "run": "cargo test -p qip-acceptance --test manifest_wiring --test gitops",
+     "result": "test result: ok. 54 passed; 0 failed ... test result: ok. 28 passed; 0 failed"
+    }
+   ],
+   "decisions_proposed": [],
+   "remaining": "dev deploy showing three services Ready; headroom ruling; register correction by orchestrator",
+   "waits_on": "owner ruling on headroom, base-services deploy"
+  }
+ ],
+ "not_attempted": [
+  "R12-FABRIC-7038",
+  "R12-FABRIC-7042"
+ ],
+ "not_attempted_edge_queue": "all 44 entries of plan queue edge, starting R12-EXEC-5071",
+ "gates": {
+  "fmt": "cargo fmt --all --check: exit 0",
+  "clippy": "cargo clippy -p qip-cli -p qip-edge-node --all-targets -- -D warnings: Finished `dev` profile, no warnings",
+  "test_touched": "cargo test -p qip-cli -p qip-edge-node --no-fail-fast: no failing test result",
+  "acceptance": "cargo test -p qip-acceptance --no-fail-fast: 173 'test result: ok' lines, no failed or FAILED line (final run after last code change)",
+  "dependencies": "dependency policy: 42 third-party package(s), all permitted",
+  "secrets": "secret scan: nothing found",
+  "terraform": "not run: no terraform touched"
+ }
+}

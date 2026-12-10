@@ -1150,7 +1150,7 @@
       "backend/crates/services/qip-optimization-engine/src/compute.rs:84 has_qubo_form; :244 quantum = Qubo only",
       "backend/crates/services/qip-optimization-engine/tests/compute.rs:58 a_compiled_task_always_has_a_classical_formulation_and_a_quantum_one_only_where_eligible"
     ],
-    "gap": "Kernel and variational formulations. 2026-10-24 (L4, wave580): decided by ADR 0190 under the 2026-10-24 delegation. ADR 0150's gates are confirmed, not superseded, so this row stays open, graded against the declined clause per bar part 4. It closes on a committed benefit note, a wider qubit ceiling (billed, owner), or the owner rewording the requirement.",
+    "gap": "2026-12-06 (wave 1204, lane B15, 06d569c). Remaining: A committed configuration or cycle test where the task is discrete and compiles to quantum=Some(Qubo), or an owner ruling that the empty arm counts. Waits on: owner: Mandate.maximum_holdings / ADR 0150 A3, ADR 0190 Earlier gap text, which may be stale: Kernel and variational formulations. 2026-10-24 (L4, wave580): decided by ADR 0190 under the 2026-10-24 delegation. ADR 0150's gates are confirmed, not superseded, so this row stays open, graded against the declined clause per bar part 4. It closes on a committed benefit note, a wider qubit ceiling (billed, owner), or the owner rewording the requirement.",
     "implemented": true,
     "tested": true,
     "integrated": true,
@@ -1161,7 +1161,7 @@
     "verification": "",
     "work_item": "",
     "size": "L",
-    "notes": "Re-graded 2026-10-11 after the v12 wave-0/1 lanes, by an independent audit: PARTIAL->PARTIAL. Unchanged in substance. 2026-10-24 (L4, wave580): decision recorded in docs/adr/0190-the-quantum-benefit-gates-of-adr-0150-stand-under-the-2026-10-24-delegation-and-the-parked-research-families-stay-parked.md; no status change."
+    "notes": "Re-graded 2026-10-11 after the v12 wave-0/1 lanes, by an independent audit: PARTIAL->PARTIAL. Unchanged in substance. 2026-10-24 (L4, wave580): decision recorded in docs/adr/0190-the-quantum-benefit-gates-of-adr-0150-stand-under-the-2026-10-24-delegation-and-the-parked-research-families-stay-parked.md; no status change. 2026-12-06 (wave 1204, lane B15, 06d569c): Test built and mutation-verified (tests lens UPHELD), but callers lens REFUTED COMPLETE: on committed configuration no quantum formulation is ever generated (task always continuous), kernel/variational are NotBuilt, and the eligible-QUBO arm is empty; decision 23 covers fault guards, not a feature arm."
   },
   {
     "id": "R12-QUANT-4051",
@@ -1357,7 +1357,7 @@
     "status": "MISSING",
     "current": "No quantum path exists for this research domain, so the required classical check does not exist either.",
     "evidence": [],
-    "gap": "The research family and its check. 2026-10-24 (L4, wave580): decided by ADR 0190 under the 2026-10-24 delegation. ADR 0150's gates are confirmed, not superseded, so this row stays open, graded against the declined clause per bar part 4. It closes on a committed benefit note, a wider qubit ceiling (billed, owner), or the owner rewording the requirement.",
+    "gap": "2026-12-06 (wave 1204, lane B15, 06d569c). Remaining: The scenario family and its classical verification and bias analysis are not built. Waits on: owner: whether the 24 stressed worlds on a fixture book count as states the stage selects among (ADR 0150 A2/A3/A4, ADR 0190) Earlier gap text, which may be stale: The research family and its check. 2026-10-24 (L4, wave580): decided by ADR 0190 under the 2026-10-24 delegation. ADR 0150's gates are confirmed, not superseded, so this row stays open, graded against the declined clause per bar part 4. It closes on a committed benefit note, a wider qubit ceiling (billed, owner), or the owner rewording the requirement.",
     "implemented": false,
     "tested": false,
     "integrated": false,
@@ -1368,7 +1368,7 @@
     "verification": "",
     "work_item": "",
     "size": "L",
-    "notes": "2026-10-24 (L4, wave580): decision recorded in docs/adr/0190-the-quantum-benefit-gates-of-adr-0150-stand-under-the-2026-10-24-delegation-and-the-parked-research-families-stay-parked.md; no status change."
+    "notes": "2026-10-24 (L4, wave580): decision recorded in docs/adr/0190-the-quantum-benefit-gates-of-adr-0150-stand-under-the-2026-10-24-delegation-and-the-parked-research-families-stay-parked.md; no status change. 2026-12-06 (wave 1204, lane B15, 06d569c): A2 measurement taken and the benefit note committed: n = 0 on the shipped cycle, 24 (inside 22<n<=24) only with a fixture book, where the stage evaluates every world and selects among none. No scenario family landed."
   },
   {
     "id": "R12-QUANT-4061",
@@ -2238,7 +2238,7 @@
       "backend/crates/services/qip-risk-engine/tests/risk_engine.rs a_sale_that_lowers_book_gamma_is_admitted_by_a_gamma_bound_the_book_already_exceeds",
       "backend/crates/libs/qip-risk/src/limits.rs MaxVolatility/VaR/ES/Drawdown/DailyLoss and MaxAxisWeight arms"
     ],
-    "gap": "2026-11-13: basis and gap have neither a book measurement nor a recorded finding. basis_volatility is a per-hedge-candidate input (qip-risk/src/hedge_search.rs) and Universe::basis prices one future against its underlying; a book basis needs hedge pairs carried in the risk aggregate before a MaxBasisExposure limit could read it. A gapped fill is charged at its fill price and stress worlds price discontinuous moves, but no named gap-exposure figure reaches the gate or a journaled finding. Theta, rho, vanna and vomma are on the catalogue record and not aggregated. No shipped limits file names MaxBookGamma or MaxBookVega. Leads for the next lane: basis - qip_risk::hedge_search::HedgeMeasures::basis_risk already prices notional x basis_volatility x sqrt(holding days) x quantile per planned hedge; summing it over held hedge pairs from the position register would give the book figure a MaxBasisExposure limit could read. Gap - the stress library's tail-risk-event world (a two-day -40% equity move at 20x liquidity cost) already reaches ExposureSurvey::tail as a loss fraction journaled on HedgePlanned; naming it the gap measurement and gating it (e.g. a stress-loss limit keyed by world) is the remaining step.",
+    "gap": "2026-12-06 (wave 1204, lane B15, 06d569c). Remaining: Cold-start volatility must be filed unevaluated rather than read as 0.0, with a cycle-level test and a boundary fixture; a non-linear book must give a nonzero gamma/vega finding in a test; price/factor/causal mutations must be cited by file:line. Waits on: a builder (code change in qip-risk limits.rs with a re-read); no owner decision Earlier gap text, which may be stale: 2026-11-13: basis and gap have neither a book measurement nor a recorded finding. basis_volatility is a per-hedge-candidate input (qip-risk/src/hedge_search.rs) and Universe::basis prices one future against its underlying; a book basis needs hedge pairs carried in the risk aggregate before a MaxBasisExposure limit could read it. A gapped fill is charged at its fill price and stress worlds price discontinuous moves, but no named gap-exposure figure reaches the gate or a journaled finding. Theta, rho, vanna and vomma are on the catalogue record and not aggregated. No shipped limits file names MaxBookGamma or MaxBookVega. Leads for the next lane: basis - qip_risk::hedge_search::HedgeMeasures::basis_risk already prices notional x basis_volatility x sqrt(holding days) x quantile per planned hedge; summing it over held hedge pairs from the position register would give the book figure a MaxBasisExposure limit could read. Gap - the stress library's tail-risk-event world (a two-day -40% equity move at 20x liquidity cost) already reaches ExposureSurvey::tail as a loss fraction journaled on HedgePlanned; naming it the gap measurement and gating it (e.g. a stress-loss limit keyed by world) is the remaining step.",
     "implemented": true,
     "tested": true,
     "integrated": true,
@@ -2249,7 +2249,7 @@
     "verification": "",
     "work_item": "",
     "size": "M",
-    "notes": "Lane L24 2026-10-18 re-graded: the grader's closure (limits filled from ExposureSurvey Greeks/basis) names figures the survey does not hold; adding the limits first is the MaxExpectedShortfall defect. Kept PARTIAL. Lane t50-33 2026-11-13: Greeks closed per ADR 0492 (catalogue Greeks were already on option extensions and the kernel ignored them); basis and gap remain, so PARTIAL."
+    "notes": "Lane L24 2026-10-18 re-graded: the grader's closure (limits filled from ExposureSurvey Greeks/basis) names figures the survey does not hold; adding the limits first is the MaxExpectedShortfall defect. Kept PARTIAL. Lane t50-33 2026-11-13: Greeks closed per ADR 0492 (catalogue Greeks were already on option extensions and the kernel ignored them); basis and gap remain, so PARTIAL. 2026-12-06 (wave 1204, lane B15, 06d569c): Volatility mutation recorded, but both readers refuted COMPLETE: callers lens found with_tail_risk leaves volatility at the default 0.0 on a book with fewer than two returns (limits.rs:1182), so MaxVolatility passes on an invented zero; tests lens found bound drift (*bound + 0.05) and zeroed gamma/vega findings survive."
   },
   {
     "id": "R12-RISK-4096",
