@@ -1142,6 +1142,57 @@
     "rows": 2,
     "complete": 0
    }
+  },
+  {
+   "round": 22,
+   "finished": "2026-12-10",
+   "lanes": [
+    {
+     "lane": "B21",
+     "head": "c66ed3b",
+     "model": "sonnet"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-GOV-6127",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-COVERAGE-7193",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-MESH-10112",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-MESH-1010",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-CONTRACT-7073",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-GOV-6118",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-ASSET-1160",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [
+    "R12-COVERAGE-7194",
+    "constituent",
+    "readers",
+    "reprice"
+   ],
+   "counts": {
+    "rows": 7,
+    "complete": 0
+   }
   }
  ]
 }
