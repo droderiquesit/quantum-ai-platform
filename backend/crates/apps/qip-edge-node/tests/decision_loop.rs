@@ -12,7 +12,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
 
 use qip_contracts::capital::CapitalEnvelope;
-use qip_contracts::policy::{GrantManifest, PolicyPayload, Slot};
+use qip_contracts::policy::{GrantManifest, HaltCommand, PolicyPayload, Slot};
 use qip_contracts::signal::{SignalKind, StrategyId};
 use qip_contracts::venue::VenueId;
 use qip_core::error::Result;
@@ -22,7 +22,7 @@ use qip_core::{Clock, Decimal, SystemClock, dec};
 use qip_core::{CorrelationId, Id, Lineage};
 use qip_edge::cell::{CellConfig, PricingPolicy};
 use qip_edge::envelope::{VerifiedEnvelope, sign_payload};
-use qip_edge::mesh::PolicyPayloadTopic;
+use qip_edge::mesh::{HaltTopic, PolicyPayloadTopic};
 use qip_edge::policy::VerifiedPolicy;
 use qip_edge::pressure::{Exhaustion, JournalPressure};
 use qip_edge_node::allocation::RegionCapital;
@@ -30,7 +30,7 @@ use qip_edge_node::assemble;
 use qip_edge_node::event_fabric::drain::{Drain, DrainConfig, LakeSink, Sink};
 use qip_edge_node::event_fabric::inputs::RecordedInputs;
 use qip_edge_node::event_fabric::mirror::FabricMirror;
-use qip_edge_node::event_fabric::pressure::{DrainPublisher, Thresholds};
+use qip_edge_node::event_fabric::pressure::{DrainPublisher, SpoolPublisher, Thresholds};
 use qip_edge_node::event_fabric::relay::{JournalRelay, RelayConfig};
 use qip_edge_node::event_fabric::telemetry::OutboxTelemetry;
 use qip_edge_node::event_fabric::writer::{self, SpoolWriter, WriterConfig};
@@ -218,6 +218,12 @@ struct Rig {
     spool: Arc<SegmentLog>,
     drain_publisher: Option<DrainPublisher>,
     telemetry: Arc<OutboxTelemetry>,
+    /// The spool side of a gauge the test itself drives, present only on a
+    /// rig built by [`rig_with_drainable_gauge`]. Holding it is what lets a
+    /// test make the spool read exhausted and then read healthy again, which
+    /// the real writer thread (it republishes its own reading every cycle)
+    /// does not let a test do (R12-COVERAGE-7193).
+    drainable: Option<SpoolPublisher>,
 }
 
 /// The node as `main.rs` composes it: an assembled cell with the journal
@@ -253,6 +259,38 @@ fn rig_with_engine(
     store: Arc<dyn KeyValueStore>,
     bound: usize,
     handoff_capacity: usize,
+) -> Result<Rig> {
+    build_rig(config, features, store, bound, handoff_capacity, false)
+}
+
+/// [`rig`] whose outbox reads a gauge the test drives: the spool reads
+/// healthy until the test says otherwise ([`Rig::drainable`]), and the writer
+/// thread's own gauge is left behind. The decision loop reads the same
+/// `Outbox::gauge` either way; only who publishes into it differs.
+fn rig_with_drainable_gauge() -> Result<Rig> {
+    let config = CellConfig::new(CELL, REGION)
+        .with_venue(venue())
+        .with_journal_trimmed_on_ship()
+        .with_journal_heartbeat(qip_edge_node::event_fabric::pressure::HEARTBEAT_BOUND)
+        .expect("a positive heartbeat bound");
+    let features = FeatureEngine::new(MarketState::default(), Duration::from_secs(5));
+    build_rig(
+        config,
+        features,
+        Arc::new(MemoryKeyValueStore::new()),
+        1 << 16,
+        64,
+        true,
+    )
+}
+
+fn build_rig(
+    config: CellConfig,
+    features: FeatureEngine,
+    store: Arc<dyn KeyValueStore>,
+    bound: usize,
+    handoff_capacity: usize,
+    drainable: bool,
 ) -> Result<Rig> {
     let allocation = RegionCapital::read(Some("1000000000"))?;
     let mut node = assemble(config, features, Arc::new(SystemClock), allocation, None)?;
@@ -319,6 +357,15 @@ fn rig_with_engine(
         assert!(waited.elapsed() < PATIENCE, "the spool writer never beat");
         std::thread::sleep(std::time::Duration::from_millis(1));
     }
+    let (gauge, drain_publisher, drainable) = if drainable {
+        let (own, mut spool_side, drain_side) =
+            qip_edge_node::spool_gauge(thresholds, Arc::clone(&clock))?;
+        spool_side.set_used_bytes(Some(0));
+        spool_side.beat()?;
+        (own, drain_side, Some(spool_side))
+    } else {
+        (gauge, drain_publisher, None)
+    };
     let outbox = Outbox {
         mirror: FabricMirror::new(CELL, to_relay.clone())?,
         inputs: RecordedInputs::new(to_relay, thresholds, Arc::clone(&telemetry)),
@@ -345,6 +392,7 @@ fn rig_with_engine(
         spool,
         drain_publisher: Some(drain_publisher),
         telemetry,
+        drainable,
     })
 }
 
@@ -628,6 +676,89 @@ fn market_events_the_feed_applied_reach_the_tick_lake_with_exchange_time_capture
         sequences,
         vec![1, 2],
         "the lake does not carry the feed's own sequence for each tick"
+    );
+    Ok(())
+}
+
+/// R12-COVERAGE-7194, the half wave 1101 named and no test held: the peer
+/// link and the durable fabric share no thread, so a fabric outbox parked
+/// inside a store write does not make a peer frame late. With the journal
+/// store stalled for the whole run, the decision loop's frames reach a live
+/// peer, the peer's frames reach the loop's port, and a clock probe is
+/// answered — each within a stated deadline well inside the ten seconds the harness watchdog allows.
+///
+/// Mutation: drop the `try_publish` call from `DecisionLoop::turn` and
+/// the peer never holds this cell's edge state (clock probes alone do not
+/// carry it), so the wait times out.
+/// Mutation: make `DecisionLoop::turn` wait on the outbox handoff before it
+/// offers to the port and the first turn parks beside the stalled store, so
+/// the watchdog aborts the run.
+#[test]
+fn a_peer_link_frame_is_offered_and_answered_within_its_deadline_while_the_fabric_outbox_is_stalled()
+-> Result<()> {
+    use qip_peer_link::{DEFAULT_CLOCK_BOUND, PeerSettings};
+    use qip_transport::tls::LinkSecurity;
+    use std::collections::BTreeMap;
+    /// Half the harness watchdog's ten seconds, so this assertion fires and
+    /// names what was missing before the watchdog aborts the binary; a loopback
+    /// exchange needs milliseconds and a link that waited on the stalled store
+    /// would not meet it at all.
+    const DEADLINE: std::time::Duration = std::time::Duration::from_secs(5);
+    let free = || {
+        std::net::TcpListener::bind("127.0.0.1:0")
+            .and_then(|probe| probe.local_addr())
+            .expect("a loopback port")
+    };
+    let (ours, theirs) = (free(), free());
+    let settings = |node: &str, listen, peer: &str, peer_at| PeerSettings {
+        node: node.to_string(),
+        listen,
+        peers: BTreeMap::from([(peer.to_string(), peer_at)]),
+        security: LinkSecurity::plaintext_for_tests(),
+        clock_bound: DEFAULT_CLOCK_BOUND,
+    };
+    let (port, _) = qip_peer_link::spawn(
+        &settings(CELL, ours, "tokyo-1", theirs),
+        Arc::new(qip_core::SystemClock),
+    )?;
+    let (peer, _) = qip_peer_link::spawn(
+        &settings("tokyo-1", theirs, CELL, ours),
+        Arc::new(qip_core::SystemClock),
+    )?;
+
+    let store = StallingStore::stalled();
+    let rig = rig(Arc::clone(&store) as Arc<dyn KeyValueStore>, 1 << 16, 4)?;
+    let mut decisions = rig.decisions.with_peers(port);
+
+    let _watchdog = Watchdog::arm("the peer exchange beside a stalled fabric outbox");
+    let began = std::time::Instant::now();
+    let mut second: i64 = 10;
+    let mut stalled_for_real = false;
+    loop {
+        decisions.turn(t(second))?;
+        second += 1;
+        stalled_for_real |= store.attempts() > 0 && decisions.refused_flushes() > 0;
+        let ours = decisions.peers().expect("the loop holds the port").status();
+        if stalled_for_real
+            && ours.sent > 0
+            && peer.status().edge_peers_held > 0
+            && ours.clocks_measured > 0
+        {
+            break;
+        }
+        assert!(
+            began.elapsed() < DEADLINE,
+            "the peer exchange missed its {DEADLINE:?} deadline beside a stalled outbox \
+             (stalled: {stalled_for_real}, ours: {ours:?}, theirs: {:?})",
+            peer.status()
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    // The outbox is still stalled now: the exchange above did not wait for a
+    // release that never came.
+    assert!(
+        decisions.refused_flushes() > 0 && store.attempts() > 0,
+        "premise: the fabric outbox was not stalled while the peer exchanged frames"
     );
     Ok(())
 }
@@ -1996,6 +2127,239 @@ fn a_policy_the_centre_publishes_while_the_fabric_is_fenced_is_held_and_not_appl
     assert!(
         decisions.held_control() > 0,
         "the loop let go of what it held"
+    );
+    Ok(())
+}
+
+/// The centre's halt command, written from the vocabulary alone.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(transparent)]
+struct HaltBody(HaltCommand);
+
+impl EventBody for HaltBody {
+    const TOPIC: Topic = HaltTopic::TOPIC;
+    const SCHEMA_VERSION: u32 = HaltTopic::SCHEMA_VERSION;
+}
+
+/// A loop wired to a centre the test controls, with `held` frames to hand it.
+fn loop_on_a_centre(rig: &mut Rig) -> Result<(DecisionLoop, MeshInbox, CentreServer)> {
+    let inbox = MeshInbox::new("london-1-inbox", 64, 256)?;
+    let centre = CentreServer::spawn(MeshEndpoint::new(inbox.clone()))?;
+    let link = MeshLink::connect_with(
+        &MeshSettings {
+            cell: CELL.to_string(),
+            region: REGION.to_string(),
+            peer: centre.url(),
+            seed: 3,
+        },
+        ENVELOPE_KEY,
+        Arc::new(SystemClock),
+        Arc::new(RecordingSleeper::new()),
+    )?;
+    let worker = MeshWorker::spawn(
+        link,
+        None,
+        Arc::new(SystemClock),
+        std::time::Duration::from_millis(5),
+        8,
+    )?;
+    // The loop is moved out and the rig keeps its other handles; a placeholder
+    // is not needed because `DecisionLoop` is not read through the rig again.
+    let decisions = std::mem::replace(&mut rig.decisions, unreachable_loop()?).with_mesh(worker);
+    Ok((decisions, inbox, centre))
+}
+
+/// A decision loop nothing will turn, standing in for the one a test moved out
+/// of its rig.
+fn unreachable_loop() -> Result<DecisionLoop> {
+    Ok(rig(Arc::new(MemoryKeyValueStore::new()), 1 << 16, 64)?.decisions)
+}
+
+fn offer_policy(inbox: &MeshInbox, sequence: u64) -> Result<()> {
+    let named = grant()?.signature().to_string();
+    let mut payload = PolicyPayload::unproduced(sequence, CELL, t(10));
+    payload.capital_grants = Slot::produced(
+        GrantManifest {
+            live_grants: vec![named],
+        },
+        t(10),
+    );
+    let frame = policy_frame(payload.signed(ENVELOPE_KEY)?, t(10))?;
+    let admission = inbox.accept(&MeshMessage {
+        key: frame.event_id.as_str().to_string(),
+        attempt: 1,
+        frame,
+    });
+    assert!(
+        matches!(admission, Admission::Accepted(_)),
+        "premise: the centre's inbox took the policy: {admission:?}"
+    );
+    Ok(())
+}
+
+/// RES-7113's release path: control held while the spool reads exhausted is
+/// applied, in arrival order, once the spool reads anything else.
+///
+/// Mutation: in `DecisionLoop::apply_mesh` change `if !frozen` to
+/// `if frozen` (or never pop `held_control`) and the cell stays on sequence 1
+/// with the policy still held after the spool recovers.
+#[test]
+fn a_policy_held_while_the_spool_read_exhausted_is_applied_once_the_spool_reads_healthy_again()
+-> Result<()> {
+    let mut rig = rig_with_drainable_gauge()?;
+    let (mut decisions, inbox, centre) = loop_on_a_centre(&mut rig)?;
+    let spool = rig
+        .drainable
+        .as_mut()
+        .expect("the drainable rig hands back the spool side");
+    assert_eq!(
+        decisions.cell().policy_sequence(),
+        Some(1),
+        "premise: the rig applied sequence 1 and nothing newer"
+    );
+
+    // The spool cannot say how big it is, which reads exhausted.
+    spool.set_used_bytes(None);
+    offer_policy(&inbox, 2)?;
+    let _watchdog = Watchdog::arm("the policy being held, then released");
+    let waited = std::time::Instant::now();
+    let mut second = 10;
+    // Wait for the policy itself to be handed to the loop, not for anything
+    // held. Every poll yields an inbound, empty or not, so `held_control`
+    // turns non-zero on the first frozen turn even when what it took was a
+    // poll answered before the offer. On a slow runner the policy then
+    // arrived after the spool recovered, the three release turns ran before
+    // the worker polled again, and the test failed in CI with the cell still
+    // on sequence 1 (reproduced locally by slowing the worker to 200 ms).
+    //
+    // The inbox's `served` counts every time the frame went out in a poll
+    // answer; nothing acknowledges it while the loop is frozen, so each read
+    // serves it again. The worker polls in sequence and hands one poll's
+    // inbound across before it starts the next, so once the frame has been
+    // served three times — more than one iteration's two reads — the first
+    // poll that carried it is already in the loop's channel or held.
+    while inbox.stats().served < 3 || decisions.held_control() == 0 {
+        spool.beat()?;
+        decisions.turn(t(second))?;
+        second += 1;
+        assert!(
+            waited.elapsed() < PATIENCE / 2,
+            "premise: the exhausted loop never held the centre's policy (frame served {}, requests {})",
+            inbox.stats().served,
+            centre.served()
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    // One more frozen turn takes whatever the worker handed across meanwhile.
+    spool.beat()?;
+    decisions.turn(t(second))?;
+    second += 1;
+    assert!(
+        decisions.held_control() > 0,
+        "premise: the policy is held while the spool reads exhausted"
+    );
+    assert_eq!(
+        decisions.cell().policy_sequence(),
+        Some(1),
+        "premise: the policy was applied while the spool read exhausted"
+    );
+
+    // The spool drains: a size is known again, well under every threshold.
+    spool.set_used_bytes(Some(0));
+    for _ in 0..3 {
+        spool.beat()?;
+        decisions.turn(t(second))?;
+        second += 1;
+    }
+    assert_eq!(
+        decisions.cell().policy_sequence(),
+        Some(2),
+        "the held policy was not applied after the spool recovered"
+    );
+    assert_eq!(
+        decisions.held_control(),
+        0,
+        "the loop kept holding control after the spool recovered"
+    );
+    Ok(())
+}
+
+/// A halt is never improved by waiting: under a fenced fabric the policy is
+/// held (above) but the centre's halt stops the cell on the turn it arrives.
+///
+/// Mutation: remove `inbound.apply_halts(&mut self.cell, now)` from the
+/// `frozen` arm of `DecisionLoop::apply_mesh` and the cell keeps trading while
+/// the centre has halted it.
+#[test]
+fn a_halt_the_centre_publishes_while_the_fabric_is_fenced_halts_the_cell_at_once() -> Result<()> {
+    let mut rig = rig(Arc::new(MemoryKeyValueStore::new()), 1 << 16, 64)?;
+    let (mut decisions, inbox, centre) = loop_on_a_centre(&mut rig)?;
+    rig.drain_publisher
+        .as_mut()
+        .expect("the rig hands back the drain's publisher")
+        .mark_fenced();
+    // `is_halted` is true the moment the fence lands (the journal wire halts
+    // new exposure), so it cannot tell the centre's halt from the fence's. The
+    // policy source's own gauge can.
+    let source = |decisions: &DecisionLoop, name: &'static str| {
+        use qip_observability::metrics::{labels, names};
+        decisions.cell().metrics_registry().snapshot().gauge(
+            names::EDGE_HALTED,
+            &labels([("cell", CELL), ("region", REGION), ("source", name)]),
+        )
+    };
+    decisions.turn(t(9))?;
+    assert_eq!(
+        source(&decisions, "policy"),
+        Some(0.0),
+        "premise: the policy halt source was not reading clear before the centre spoke"
+    );
+
+    let command = HaltCommand::new(CELL, t(10), "drill").signed(ENVELOPE_KEY)?;
+    let id = "EVT-HALT-1".to_string();
+    let frame = Envelope::new(
+        Id::from_string(id.clone()),
+        t(10),
+        t(10),
+        Lineage::root(
+            CorrelationId::from_string(format!("COR{id}")),
+            "decision-loop-tests",
+        ),
+        HaltBody(command),
+    )
+    .erase()?;
+    let admission = inbox.accept(&MeshMessage {
+        key: frame.event_id.as_str().to_string(),
+        attempt: 1,
+        frame,
+    });
+    assert!(
+        matches!(admission, Admission::Accepted(_)),
+        "premise: the centre's inbox took the halt: {admission:?}"
+    );
+
+    // A policy beside the halt, so the loop has something to hold: the halt
+    // must apply while control is being held, not while nothing is.
+    offer_policy(&inbox, 2)?;
+
+    let _watchdog = Watchdog::arm("the halt reaching the fenced loop");
+    let waited = std::time::Instant::now();
+    let mut second = 10;
+    while source(&decisions, "policy") != Some(1.0) || decisions.held_control() == 0 {
+        decisions.turn(t(second))?;
+        second += 1;
+        assert!(
+            waited.elapsed() < PATIENCE / 2,
+            "the centre's halt never reached the fenced loop, or the loop never froze to hold \
+             the policy beside it (served {})",
+            centre.served()
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert_eq!(
+        decisions.cell().policy_sequence(),
+        Some(1),
+        "premise: the policy beside the halt was applied, so the loop was not frozen"
     );
     Ok(())
 }

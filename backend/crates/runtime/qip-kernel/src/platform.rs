@@ -139,7 +139,7 @@ use qip_data_finder::source::SourceCandidate;
 use qip_data_finder::{LifecycleAction, RegisteredSource, RegistrationDecision};
 use qip_events::log::EventLog;
 use qip_events::{EventBody, EventFilter, Topic};
-use qip_execution_engine::broker::{Broker, SimulatedBroker, SimulationSettings};
+use qip_execution_engine::broker::{Broker, FillRule, SimulatedBroker, SimulationSettings};
 use qip_execution_engine::oms::{OrderManager, RefusalReason, SubmissionResult};
 use qip_execution_engine::order::{Order, OrderType, Side};
 use qip_financial::asset_class::{AssetClass, InstrumentType};
@@ -3510,12 +3510,67 @@ impl EventBody for WorldReactionRecorded {
     const SCHEMA_VERSION: u32 = 1;
 }
 
+/// Why a future-tree record was journaled.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FutureTreeCause {
+    /// A tree was grown for a new driver set.
+    Regrown,
+    /// The tree's weights moved on the move measured at its horizon.
+    Observed,
+}
+
+/// One branch the tree pruned, recorded before it is evicted.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PrunedFutureBranch {
+    pub branch_id: String,
+    pub family: String,
+    pub at: Timestamp,
+    pub reason: String,
+}
+
+/// The future tree's live branches as compact `WorldBranch` records by
+/// scenario family, journaled at each regrow and each weight change, with
+/// every branch pruned by that change recorded as pruned before it leaves the
+/// tree (R12-WORLD-9035, R12-CONTRACT-6110). Without it the tree lived only in
+/// memory: a restart lost every world the platform had explored, and a replay
+/// could not say which branch the cycle held when it decided.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FutureTreeRecorded {
+    pub at: Timestamp,
+    pub grown_at: Timestamp,
+    pub cause: FutureTreeCause,
+    pub observations: u64,
+    pub families: BTreeMap<String, Vec<qip_contracts::WorldBranch>>,
+    /// Live branches the contract refuses to record (the baseline and splits
+    /// state no causal delta), by id, with the reason.
+    pub unrecorded: BTreeMap<String, String>,
+    pub pruned: Vec<PrunedFutureBranch>,
+}
+
+impl EventBody for FutureTreeRecorded {
+    const TOPIC: Topic = Topic::WorldModelUpdated;
+    const SCHEMA_VERSION: u32 = 1;
+
+    fn idempotency_key(&self) -> Option<String> {
+        Some(format!(
+            "future-tree:{}:{}:{:?}",
+            self.grown_at.as_nanos(),
+            self.observations,
+            self.cause
+        ))
+    }
+}
+
 /// The newest world events the future tree explores (R12-WORLD-9035). With
 /// the grid below each driver grows twelve branches, so 32 drivers and the
 /// baseline hold 385, inside [`FUTURE_MAX_BRANCHES`] with room for splits; a
 /// grid that outgrew the bound would be refused by the tree rather than
 /// trimmed.
 const FUTURE_DRIVERS: usize = 32;
+
+/// The lineage origin the future tree's records are journaled under.
+pub const FUTURE_TREE_ORIGIN: &str = "kernel/future-tree";
 
 /// The bound on the future tree's branches, splits included.
 const FUTURE_MAX_BRANCHES: usize = 512;
@@ -12901,6 +12956,40 @@ impl Platform {
         crate::blueprint_objectives::release_standing(&self.objectives, plane, now)
     }
 
+    /// Run this desk's simulated venue under `rule` instead of the current
+    /// default (R12-ASSET-1160, ADR 0756). The way a journal sealed under
+    /// [`FillRule::Fractional`] is replayed under the rule it was written
+    /// under, and the way a test pins what one rule does.
+    ///
+    /// Refused once any order exists: a venue whose arithmetic changed under
+    /// open orders would fill the rest of them by a rule they were not
+    /// accepted under, and the log would not say so.
+    pub fn use_fill_rule(&mut self, rule: FillRule) -> Result<()> {
+        if self.orders.orders().next().is_some() {
+            return Err(Error::invalid(
+                "the simulated venue's fill rule can be chosen only before the first order; \
+                 orders already accepted were accepted under the rule in force",
+            ));
+        }
+        // Replacing the broker replaces everything resting on it. After
+        // `install_breadth` the venue holds the Market Factory's listed and
+        // seeded books while the factory still believes they rest, and a
+        // swap would leave a factory journaling a market its venue no longer
+        // has. Refused rather than carried over: a venue's books are its
+        // own and a copy of them is a second source of truth.
+        if self.broker.holds_venue_state() {
+            return Err(Error::invalid(
+                "the simulated venue already holds books or market statistics, so its fill \
+                 rule can no longer be chosen; choose it before anything is listed on the venue",
+            ));
+        }
+        self.broker = Box::new(SimulatedBroker::new(
+            SimulationSettings::default().with_fill_rule(rule),
+            self.config.seed,
+        ));
+        Ok(())
+    }
+
     pub fn autonomy_mut(&mut self) -> &mut AutonomyController {
         &mut self.autonomy
     }
@@ -15545,39 +15634,80 @@ impl Platform {
     fn tend_futures(&mut self, now: Timestamp) {
         use qip_twin::futures::{FutureTree, ObservedMoves, TreeConfig, TwinState, WorldDriver};
         let mut problems = Vec::new();
+        let mut to_journal: Option<(FutureTreeCause, Vec<PrunedFutureBranch>)> = None;
         if let Some(tree) = self.future_tree.as_mut() {
-            let mut moves = BTreeMap::new();
-            let mut at = None;
-            for (instrument, dynamics) in &tree.state().instruments {
-                let Some(bar) = self.bar_history.get(instrument).and_then(|bars| {
-                    bars.iter()
-                        .rev()
-                        .find(|bar| bar.close_time() <= now && bar.close_time() > tree.grown_at)
-                }) else {
-                    continue;
-                };
-                if dynamics.last_mid > 0.0 {
-                    moves.insert(
-                        instrument.clone(),
-                        (bar.close.to_f64() / dynamics.last_mid - 1.0) * 10_000.0,
-                    );
-                    at = at.max(Some(bar.close_time()));
+            // Scored once, at the horizon the branches describe, on the move
+            // over exactly that span: the branches' impacts are moves over the
+            // horizon, so a bar from before it is a partial move and one from
+            // after it is a longer one, and scoring every new bar observed
+            // overlapping spans of the same fork.
+            let horizon_end = tree.grown_at.saturating_add(tree.config.horizon);
+            if tree.observations == 0 && now >= horizon_end {
+                let mut moves = BTreeMap::new();
+                let mut at = None;
+                for (instrument, dynamics) in &tree.state().instruments {
+                    let Some(bar) = self.bar_history.get(instrument).and_then(|bars| {
+                        bars.iter().rev().find(|bar| {
+                            bar.close_time() <= horizon_end && bar.close_time() > tree.grown_at
+                        })
+                    }) else {
+                        continue;
+                    };
+                    if dynamics.last_mid > 0.0 {
+                        moves.insert(
+                            instrument.clone(),
+                            (bar.close.to_f64() / dynamics.last_mid - 1.0) * 10_000.0,
+                        );
+                        at = at.max(Some(bar.close_time()));
+                    }
+                }
+                if let Some(at) = at {
+                    match tree.observe(&ObservedMoves {
+                        at,
+                        moves_bps: moves,
+                    }) {
+                        Ok(_) => {
+                            self.future_observed_at = Some(at);
+                            let pruned = tree
+                                .evict_pruned()
+                                .into_iter()
+                                .map(|branch| PrunedFutureBranch {
+                                    branch_id: branch.id,
+                                    family: branch.family,
+                                    at,
+                                    reason: match branch.status {
+                                        qip_twin::futures::BranchStatus::Pruned {
+                                            reason, ..
+                                        } => reason,
+                                        qip_twin::futures::BranchStatus::Live => String::new(),
+                                    },
+                                })
+                                .collect();
+                            to_journal = Some((FutureTreeCause::Observed, pruned));
+                        }
+                        Err(error) => problems.push(format!(
+                            "the future tree was not observed at {at}: {}",
+                            error.message()
+                        )),
+                    }
                 }
             }
-            if let Some(at) = at
-                && self.future_observed_at.is_none_or(|seen| at > seen)
-            {
-                match tree.observe(&ObservedMoves {
-                    at,
-                    moves_bps: moves,
-                }) {
-                    Ok(_) => self.future_observed_at = Some(at),
-                    Err(error) => problems.push(format!(
-                        "the future tree was not observed at {at}: {}",
-                        error.message()
-                    )),
-                }
-            }
+        }
+        // A tree with no live branch left carries no distribution: it is a
+        // capture problem and is dropped, not left standing for events whose
+        // worlds it no longer holds.
+        if self
+            .future_tree
+            .as_ref()
+            .is_some_and(|tree| tree.live().count() == 0)
+        {
+            problems.push(
+                "the future tree held no live branch after its observation and was dropped"
+                    .to_string(),
+            );
+            self.future_tree = None;
+            self.future_observed_at = None;
+            to_journal = None;
         }
         let mut events: Vec<&MarketEvent> = self
             .market_events
@@ -15638,15 +15768,41 @@ impl Platform {
             self.future_drivers = ids;
             self.future_observed_at = None;
             match grown {
-                Ok(tree) => self.future_tree = Some(tree),
+                Ok(tree) => {
+                    self.future_tree = Some(tree);
+                    // A regrow supersedes whatever the observation above
+                    // would have journaled for the tree it replaced.
+                    to_journal = Some((FutureTreeCause::Regrown, Vec::new()));
+                }
                 Err(error) => {
                     self.future_tree = None;
+                    to_journal = None;
                     problems.push(format!(
                         "no future tree was grown from {} world event(s): {}",
                         drivers.len(),
                         error.message()
                     ));
                 }
+            }
+        }
+        if let Some((cause, pruned)) = to_journal
+            && let Some(tree) = self.future_tree.as_ref()
+        {
+            let branches = tree.world_branches_by_family();
+            let record = FutureTreeRecorded {
+                at: now,
+                grown_at: tree.grown_at,
+                cause,
+                observations: tree.observations,
+                families: branches.records,
+                unrecorded: branches.unrecorded,
+                pruned,
+            };
+            if let Err(error) = self.journal_record(record, FUTURE_TREE_ORIGIN, now) {
+                problems.push(format!(
+                    "the future tree was not journaled: {}; a restart will not rebuild it",
+                    error.message()
+                ));
             }
         }
         self.capture_problems.extend(problems);
@@ -36128,6 +36284,25 @@ mod decide_tests {
         let _ = std::fs::remove_dir_all(&directory);
     }
 
+    fn future_tree_records(platform: &Platform) -> Vec<FutureTreeRecorded> {
+        platform
+            .event_log()
+            .by_topic(Topic::WorldModelUpdated)
+            .into_iter()
+            .filter(|e| {
+                e.idempotency_key
+                    .as_deref()
+                    .is_some_and(|k| k.starts_with("future-tree:"))
+            })
+            .map(|e| {
+                StreamEnvelope::from_frame(e)
+                    .and_then(|envelope| envelope.decode::<FutureTreeRecorded>())
+                    .expect("a future-tree record decodes")
+                    .body
+            })
+            .collect()
+    }
+
     /// R12-WORLD-9035: the cycle grows a future tree from the held world
     /// events, partitioned by each event's class, and the next cycle's bars
     /// reweight and prune it while every family stays a distribution and the
@@ -36143,11 +36318,12 @@ mod decide_tests {
         let t0 = Timestamp::from_secs(1_760_000_000);
         let mut platform = small_book_platform();
         // Thirty daily bars wiggling around 100, then a jump of eight percent
-        // from day 31: reality the tree's one-sigma worlds did not hold.
+        // in the bar that closes at the tree's horizon, a day after its fork:
+        // reality the tree's one-sigma worlds did not hold.
         let bars: Vec<Bar> = (0..40)
             .map(|day| {
                 let wiggle = ((day * 7919) % 13) as f64 / 13.0 - 0.5;
-                let close = if day <= 30 { 100.0 + wiggle } else { 108.0 };
+                let close = if day <= 29 { 100.0 + wiggle } else { 108.0 };
                 let px = |v: f64| Decimal::from_f64(v).expect("a price");
                 Bar {
                     object_id: qip_core::ObjectId::from_string("AAPL"),
@@ -36214,12 +36390,54 @@ mod decide_tests {
             "the same driver set regrew the tree"
         );
         assert!(
-            tree.branches
-                .values()
-                .any(|b| b.status != qip_twin::futures::BranchStatus::Live),
+            tree.live().count() < live_before,
             "reality eight percent away pruned nothing (live before {live_before})"
         );
+        assert!(
+            tree.branches
+                .values()
+                .all(|b| b.status == qip_twin::futures::BranchStatus::Live),
+            "a pruned branch was left in the tree after it was recorded"
+        );
         sums_to_one(&platform);
+        let recorded = future_tree_records(&platform);
+        assert_eq!(
+            recorded.iter().map(|r| r.cause).collect::<Vec<_>>(),
+            [FutureTreeCause::Regrown, FutureTreeCause::Observed],
+            "one record at the regrow and one at the weight change"
+        );
+        assert!(recorded[0].pruned.is_empty());
+        assert!(
+            !recorded[1].pruned.is_empty(),
+            "the observation's pruned branches are recorded as pruned"
+        );
+        assert_eq!(
+            recorded[1].pruned.len(),
+            live_before
+                + tree
+                    .branches
+                    .keys()
+                    .filter(|id| id.starts_with("split:"))
+                    .count()
+                - tree.live().count(),
+            "every pruned branch is recorded once before eviction"
+        );
+        assert!(
+            recorded[1].pruned.iter().all(|p| !p.reason.is_empty()),
+            "a pruned record names why"
+        );
+        assert!(
+            recorded[0].families.contains_key("guidance"),
+            "the regrow's live branches are recorded by family"
+        );
+        // Later bars score nothing: the tree was scored once, at its horizon.
+        platform.run_cycle(t0.saturating_add(Duration::from_days(35)));
+        assert_eq!(
+            platform.future_tree().map(|t| t.observations),
+            Some(1),
+            "a later cycle re-scored the tree over an overlapping span"
+        );
+        assert_eq!(future_tree_records(&platform).len(), 2);
     }
 
     /// R12-WORLD-3034: an analyst's distilled procedure is retrieved at its

@@ -381,3 +381,109 @@ resource "google_project_iam_member" "infra_warehouse_and_feeds" {
   role    = google_project_iam_custom_role.infra_warehouse_and_feeds.id
   member  = "serviceAccount:${google_service_account.infra.email}"
 }
+
+# The plan-only identity (R12-CICD-9103, ADR 0231).
+#
+# CI planned nothing real: `terraform fmt`, `validate` and mocked `terraform
+# test` all pass for a configuration whose real plan refuses, and the first
+# real plan was the apply an operator dispatched. This account lets a push to
+# any branch run a real `terraform plan` and cannot change anything the plan
+# describes.
+#
+# The pool's `refs/heads/` bound stays exactly as it was: a pull request's
+# ref (`refs/pull/...`) still never authenticates, because widening the bound
+# for a plan would hand a Google credential to any pull request, including
+# one from a fork. What a branch push reaches is NOT only this account: the
+# same repository-wide principalSet may impersonate `qip-ci` and `qip-infra`
+# too, so anyone who can push a branch can already reach those. This account
+# adds a read-only identity for the plan job to use; it does not narrow what a
+# pusher can reach, and the plan workflow choosing it is a convention the
+# workflow's acceptance suite holds, not a boundary of the pool.
+#
+# What it holds is the read side of what the infra account administers, one
+# viewer role for each admin role there, and no basic role: `roles/viewer`
+# would read every service the project ever enables, and this list is the
+# reviewed set. A permission a real plan finds missing is added one at a time,
+# as the infra account's were.
+#   * `roles/iam.securityReviewer` reads IAM policies and custom roles.
+#   * `roles/cloudkms.publicKeyViewer` is the one read
+#     modules/binaryauthorization makes at plan time.
+#   * `plan_reads`, a custom role, carries the five permissions no predefined
+#     viewer here covers: bucket metadata (get, list), asset feeds (get, list)
+#     and `bigquery.jobs.create`, which is a create and not a read: it starts
+#     the job a dataset read runs under and writes no table. The set is pinned
+#     whole in qip-acceptance's infrastructure.rs.
+# The state bucket's read grant is made by `scripts/bootstrap-deploy.sh`,
+# scoped to that bucket. It is a read of everything in state, and state holds
+# values Terraform generated (a Redis auth string, interconnect pairing keys,
+# and the pre-shared key a configured HA VPN reads through a data source), so
+# the plan account can read those. Every one is off in every committed
+# environment today; enabling one makes this a secrets read.
+#
+# Nothing here may name an admin, editor, owner, writer, user, accessor,
+# signer or creator role: a plan that needed one would be an apply.
+# modules/cicd/tests/plan-identity.tftest.hcl holds that for the role names;
+# the impersonation member (built from the pool's name, which a plan cannot
+# see) is held by qip-acceptance's workload_identity.rs, which pins it to the
+# CI account's.
+resource "google_service_account" "plan" {
+  project      = var.project_id
+  account_id   = "qip-plan-${var.environment}"
+  display_name = "qip infrastructure plan (${var.environment})"
+  description  = "Runs terraform plan on branch pushes. Read-only; impersonated through workload identity federation; it has no key."
+}
+
+resource "google_service_account_iam_member" "plan_impersonation" {
+  service_account_id = google_service_account.plan.name
+  role               = "roles/iam.workloadIdentityUser"
+  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repository/${var.github_repository}"
+}
+
+resource "google_project_iam_member" "plan_roles" {
+  for_each = toset([
+    "roles/artifactregistry.reader",
+    "roles/binaryauthorization.attestorsViewer",
+    "roles/binaryauthorization.policyViewer",
+    "roles/cloudkms.publicKeyViewer",
+    "roles/cloudkms.viewer",
+    "roles/compute.viewer",
+    "roles/containeranalysis.notes.viewer",
+    "roles/dns.reader",
+    "roles/iam.roleViewer",
+    "roles/iam.securityReviewer",
+    "roles/iam.serviceAccountViewer",
+    "roles/iam.workloadIdentityPoolViewer",
+    "roles/logging.viewer",
+    "roles/monitoring.viewer",
+    "roles/pubsub.viewer",
+    "roles/run.viewer",
+    "roles/secretmanager.viewer",
+    "roles/bigquery.metadataViewer",
+  ])
+
+  project = var.project_id
+  role    = each.value
+  member  = "serviceAccount:${google_service_account.plan.email}"
+}
+
+resource "google_project_iam_custom_role" "plan_reads" {
+  project     = var.project_id
+  role_id     = "qipPlanReads_${var.environment}"
+  title       = "qip plan reads (${var.environment})"
+  description = "The reads a plan makes that no predefined viewer here covers, and the BigQuery job create a dataset read starts. No table, object or log payload."
+
+  permissions = [
+    "storage.buckets.get",
+    "storage.buckets.list",
+    # Starts the job a dataset read runs under; it creates no table and reads no row.
+    "bigquery.jobs.create",
+    "cloudasset.feeds.get",
+    "cloudasset.feeds.list",
+  ]
+}
+
+resource "google_project_iam_member" "plan_reads" {
+  project = var.project_id
+  role    = google_project_iam_custom_role.plan_reads.id
+  member  = "serviceAccount:${google_service_account.plan.email}"
+}

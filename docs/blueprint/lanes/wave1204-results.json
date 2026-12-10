@@ -992,6 +992,207 @@
     "rows": 3,
     "complete": 0
    }
+  },
+  {
+   "round": 19,
+   "finished": "2026-12-10",
+   "lanes": [
+    {
+     "lane": "B14",
+     "head": "552cdfa",
+     "model": "sonnet"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-TICK-1177",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-WORLD-9025",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-WORLD-9035",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-TICK-3096",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-TICK-7199",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-CONTRACT-6110",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-QUANT-4056",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-REASON-3003",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [
+    "R12-AMBIENT-7146",
+    "R12-DATA-1036",
+    "R12-DATA-1037",
+    "R12-DATA-2024",
+    "R12-DATA-6006",
+    "R12-DATA-8017",
+    "R12-EXPAND-6025",
+    "R12-FABRIC-7060",
+    "R12-LEDGER-5014",
+    "R12-MESH-5059",
+    "R12-MODEL-4011",
+    "R12-MODEL-7008",
+    "R12-OBS-7123",
+    "R12-OBS-9161",
+    "R12-RES-7107",
+    "R12-SEC-9065",
+    "R12-TICK-1124",
+    "R12-TICK-2041",
+    "R12-TICK-2074",
+    "R12-TICK-2080",
+    "R12-WORLD-1181",
+    "R12-WORLD-3036",
+    "R12-WORLD-6015",
+    "R12-WORLD-7197"
+   ],
+   "counts": {
+    "rows": 8,
+    "complete": 0
+   }
+  },
+  {
+   "round": 20,
+   "finished": "2026-12-10",
+   "lanes": [
+    {
+     "lane": "B20",
+     "head": "9c97a0b",
+     "model": "sonnet"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-GCP-10011",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-CICD-9103",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-CICD-9097",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-DATA-8125",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-SEC-9078",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-CICD-9082",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-MODEL-10084",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [
+    "R12-DATA-8131",
+    "R12-FINOPS-10134"
+   ],
+   "counts": {
+    "rows": 7,
+    "complete": 0
+   }
+  },
+  {
+   "round": 21,
+   "finished": "2026-12-10",
+   "lanes": [
+    {
+     "lane": "B19",
+     "head": "46fb78c",
+     "model": "sonnet"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-FABRIC-7038",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-FABRIC-7042",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 2,
+    "complete": 0
+   }
+  },
+  {
+   "round": 22,
+   "finished": "2026-12-10",
+   "lanes": [
+    {
+     "lane": "B21",
+     "head": "c66ed3b",
+     "model": "sonnet"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-GOV-6127",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-COVERAGE-7193",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-MESH-10112",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-MESH-1010",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-CONTRACT-7073",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-GOV-6118",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-ASSET-1160",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [
+    "R12-COVERAGE-7194",
+    "constituent",
+    "readers",
+    "reprice"
+   ],
+   "counts": {
+    "rows": 7,
+    "complete": 0
+   }
   }
  ]
 }

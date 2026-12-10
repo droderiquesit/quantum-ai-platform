@@ -3,11 +3,11 @@
  "date": "2026-11-30",
  "open_rows": 918,
  "counts": {
-  "BUILD": 320,
+  "BUILD": 311,
   "DEPLOY-READY": 2,
   "EXTERNAL": 128,
   "NOT-CLOSABLE": 123,
-  "OWNER": 345
+  "OWNER": 354
  },
  "deploy_ready_claims_refuted": 20,
  "method": "One classifier per batch of twenty rows read the register row, its assessment and the tree. Every DEPLOY-READY claim went to an independent skeptic who tried to show a clause needed code or a decision rather than the deployment; a refuted claim took the skeptic's class. Three rows the batches missed were classified by the orchestrator from the register and wave1129-decisions.json.",
@@ -428,13 +428,15 @@
   },
   {
    "id": "R12-ASSET-1160",
-   "class": "BUILD",
-   "reason": "Divestment never reaches Closed on the default cycle: SimulatedBroker fills immediate_fill_fraction 0.6 with no lot grid (qip-execution-engine/src/broker.rs), leaving a sub-lot residue that stage_act_orders refuses. owner-decisions-2026-11-29.md decision 13 (design) settles the fix so a builder can start; no lot-floor fill rule exists in broker.rs yet.",
-   "work": "Write the Proposed ADR beside 0424 and a versioned simulated-venue fill rule that floors every immediate and worked fill to whole lots in Decimal, so journals sealed under the fractional rule still replay. Re-pin the tape and valuation fixtures without weakening any assertion, and add a mutation-verified run_cycle test that reaches Closed.",
+   "class": "OWNER",
+   "reason": "SimulationSettings carries a versioned FillRule.",
+   "work": "Owner confirmation of ADR 0756 (including the two departures from decision 13's plain floor); the ADR file and index row are in docs/blueprint/lanes/wave1204-B21-R12-ASSET-1160-protected.patch (the index is protected, and a numbered ADR without an index row fails the documentation suite; with the patch applied documentation 9 passed and architecture_memory_index 28 passed). Callers and tests readers not run. Nothing journals the fill rule a run used: a journal sealed under Fractional replays under Fractional only if the caller knows to ask for it through use_fill_rule. Recording the rule in the journal needs a log-format decision, so it is an owner item.",
    "size": "M",
    "code": "backend/crates/services/qip-execution-engine/src/broker.rs SimulatedBroker (immediate_fill_fraction); backend/crates/runtime/qip-kernel/src/platform.rs Platform::begin_deliberate_close",
    "caller": "Platform::submit_released from the ACT stage",
-   "tests": "qip-kernel tests/position_record.rs selling_the_whole_long_unwinds_the_position_and_a_trim_leaves_it_held; a_zero_target_sell_the_wallet_halt_refuses_leaves_the_position_held_and_the_long_whole"
+   "tests": "qip-kernel tests/position_record.rs selling_the_whole_long_unwinds_the_position_and_a_trim_leaves_it_held; a_zero_target_sell_the_wallet_halt_refuses_leaves_the_position_held_and_the_long_whole",
+   "waits_on": "owner accepting ADR 0756; applying the protected patch; owner: decide whether the fill rule is journaled (log-format change)",
+   "reclassified": "2026-12-10, wave 1204 lane B21 (c66ed3b)"
   },
   {
    "id": "R12-ASSET-3017",
@@ -922,12 +924,14 @@
   },
   {
    "id": "R12-CICD-9082",
-   "class": "BUILD",
-   "reason": "No workflow runs agent-lanes.mjs spend: .github/workflows/agent-sandbox.yml has no spend step. The ruled l6-cicd-9082-lane-spend-protected.patch is still to be written (decision 17, owner-decisions-2026-11-29.md:646; wave1129-decisions.json [41]).",
-   "work": "Write l6-cicd-9082-lane-spend-protected.patch. It adds an agent-sandbox.yml step that runs the trusted agent-lanes.mjs spend over the lane's committed ledger and fails on overrun, an unreadable line, a missing ledger or no billed line. Include a mutation-verified refusal test. The session's own spend stays open.",
+   "class": "OWNER",
+   "reason": "Spend step for agent-sandbox.yml and no-billed-line refusal in judgeSpend as a protected patch; session's own spend stays unmetered.",
+   "work": "Patch apply; session's own spend.",
    "size": "M",
    "code": "scripts/agent-lanes.mjs judgeSpend and the spend command",
-   "tests": "scripts/agent-lanes.test.mjs"
+   "tests": "scripts/agent-lanes.test.mjs",
+   "waits_on": "A person applying the patch",
+   "reclassified": "2026-12-10, wave 1204 lane B20 (9c97a0b)"
   },
   {
    "id": "R12-CICD-9083",
@@ -995,10 +999,12 @@
   },
   {
    "id": "R12-CICD-9097",
-   "class": "BUILD",
-   "reason": "modules/build-pool and the pool path in deploy.yml exist (deploy.yml:658-732, 900-925). The portal's two-build comparison is not done in the pool: deploy.yml step 'a second build of the portal differs only in its per-build secrets' runs only when where == 'runner', and the pool builds the portal with _REPRODUCIBLE=false. ADR 0115 Amendment 1 item 2 requires that exemption closed. Flipping cloud_build_private_pool_enabled (dev tfvars:340, false) is not in the deployment brief either.",
-   "work": "Extend infrastructure/cloudbuild/build-image.yaml so the pool builds the portal reproducibly with a commit-derived build id. It must run the same compare-image-trees.sh comparison against .github/reproducibility/portal-exceptions.txt, as a protected deploy.yml/cloudbuild patch with a mutation-verified acceptance test. Then the owner applies modules/build-pool and flips cloud_build_private_pool_enabled per ADR 0115 Amendment 1.",
-   "size": "M"
+   "class": "OWNER",
+   "reason": "build-image.yaml gains _REPRODUCIBLE=tree (file-by-file portal comparison with the committed script and exceptions); deploy.yml asking for it is a protected patch.",
+   "work": "Patch apply; owner applies modules/build-pool and flips cloud_build_private_pool_enabled (ADR 0115 Amendment 1). Cloud Build's docker builder was not run.",
+   "size": "M",
+   "waits_on": "A person applying the patch and the pool apply",
+   "reclassified": "2026-12-10, wave 1204 lane B20 (9c97a0b)"
   },
   {
    "id": "R12-CICD-9098",
@@ -1017,10 +1023,12 @@
   },
   {
    "id": "R12-CICD-9103",
-   "class": "BUILD",
-   "reason": "CI only runs terraform fmt, validate and mocked 'terraform test' (ci.yml 'plan the gates'). No real plan job exists. The 2026-10-31 ruling (ADR_THEN_IMPLEMENT) fixes the design: plan on branch push with a plan-only identity, and the refs/heads/ bound stands. ADR 0231 is only claimed (docs/adr/README.md:234, 'body to follow'). modules/cicd has no plan-only identity (grep finds nothing).",
-   "work": "Write the ADR 0231 body. Add the plan-only WIF identity to modules/cicd, keeping the refs/heads/ attribute_condition. Write the ci.yml push-triggered plan job for infrastructure paths as a protected patch, with a mutation-verified acceptance test. Then the owner applies the patch and the identity.",
-   "size": "M"
+   "class": "OWNER",
+   "reason": "Plan-only identity qip-plan-<env> in modules/cicd, state-read grant in bootstrap script, ADR draft; plan.yml and its acceptance suite are a protected patch.",
+   "work": "Owner applies identity, bootstrap grant and the plan.yml patch; ADR needs a number.",
+   "size": "M",
+   "waits_on": "A person applying the patch and the apply",
+   "reclassified": "2026-12-10, wave 1204 lane B20 (9c97a0b)"
   },
   {
    "id": "R12-CICD-9107",
@@ -1124,9 +1132,11 @@
   {
    "id": "R12-CONTRACT-6110",
    "class": "BUILD",
-   "reason": "Owner decision 14 (owner-decisions-2026-11-29.md:375; wave1129 ADR_READING) rules: journal world_branches_by_family once per regrow in tend_futures, with replay as the consumer, and prove it through qip-fastbrain on Feed::synthetic. Platform::world_branches_by_family (platform.rs:15700) is called only from a unit test (:36183), and nothing journals it. The only production writer is TickDesk::round, which is off (QIP_DEEPBRAIN_TICK_EVERY unset).",
-   "work": "Journal world_branches_by_family on each regrow in tend_futures, after LEARN. Add a qip-fastbrain composition-root test on Feed::synthetic that a tree grows and its WorldBranch records are journaled, mutation-verified by skipping the journal write. If the feed grows no tree, record that and stop.",
-   "size": "M"
+   "reason": "The journaling exists (FutureTreeRecorded, per regrow, after LEARN) and is proven in the kernel; per the owner ruling, Feed::synthetic grows no tree, recorded and stopped. Replay as consumer not built.",
+   "work": "Replay consumer of the record; a composition-root test through qip-fastbrain.",
+   "size": "M",
+   "waits_on": "an entity-to-instrument mapping for world events",
+   "reclassified": "2026-12-10, wave 1204 lane B14 (552cdfa)"
   },
   {
    "id": "R12-CONTRACT-6113",
@@ -1199,9 +1209,11 @@
   {
    "id": "R12-CONTRACT-7073",
    "class": "BUILD",
-   "reason": "Assumptions, the widened config digest and the replay-manifests marker check are built with recorded mutations (2026-10-30 notes). Still missing in code: ReplayManifest has no universe and no time window, ReplayManifest::new still builds a manifest without assumptions, and nested AppliedReadings options are not refused. fw-f-01 (2026-11-12) costs each of these as its own change. The between-brains carriage needs a receiver that does not exist yet, and choosing it is a design decision (wave1101).",
-   "work": "Add universe and time window to ReplayManifest/StatedManifest as an additive wire change under ADR 0429, filled from FeatureDigest instruments and applied_from_ns..applied_to_ns. Make ReplayManifest::new require assumptions and refuse absent nested readings, with mutation-verified missing-field tests. The receiver for between-brains carriage then needs a ruling.",
-   "size": "M"
+   "reason": "ReplayManifest carries an optional ReplayScope (universe and event-time window), additive under ADR 0429: hashed and encoded only when stated, so earlier manifests verify and encode byte for byte as before; ReplayScope::from_digests fills it from FeatureDigest (union of instruments, window over passes that applied a tape event only); a bad scope is refused on the builder and on the wire.",
+   "work": "qip-edge-node's manifest builder does not yet fill the scope from spooled digests (no production caller); ReplayManifest::new still builds a manifest without assumptions; nested AppliedReadings options are not refused; between-brains receiver needs a ruling.",
+   "size": "M",
+   "waits_on": "ruling on the between-brains receiver",
+   "reclassified": "2026-12-10, wave 1204 lane B21 (c66ed3b)"
   },
   {
    "id": "R12-CONTRACT-7074",
@@ -1490,9 +1502,11 @@
   {
    "id": "R12-COVERAGE-7193",
    "class": "BUILD",
-   "reason": "Decision 14 (owner-decisions-2026-11-29.md) reads quorum loss as the outbox gauge reading exhausted, and FABRIC-10076 is COMPLETE. That leaves R12-RES-7113 as the only open constituent. Its release path and its mesh-halt-under-fence path have no test. qip-edge-node/tests/decision_loop.rs has a_policy_the_centre_publishes_while_the_fabric_is_fenced_is_held_and_not_applied, but no test applies held control after pressure clears.",
-   "work": "Add a drain to the qip-edge-node decision_loop rig. Add mutation-verified tests that held control applies once spool pressure clears and that a mesh halt applies under a fence. Then regrade R12-RES-7113 and this composite.",
-   "size": "M"
+   "reason": "decision_loop rig gained rig_with_drainable_gauge (the test holds the spool side of the gauge, so spool pressure can clear; a fence has no unfence by design).",
+   "work": "Regrade R12-RES-7113 and the composite in the register; two independent readers not run, so no COMPLETE claim.",
+   "size": "M",
+   "waits_on": "readers and register regrade",
+   "reclassified": "2026-12-10, wave 1204 lane B21 (c66ed3b)"
   },
   {
    "id": "R12-COVERAGE-7194",
@@ -1929,9 +1943,11 @@
   {
    "id": "R12-DATA-8125",
    "class": "BUILD",
-   "reason": "modules/data main.tf already declares the archive bucket's locked retention and versioning, and archive_retention.tftest.hcl asserts them (mutations recorded in the register). The 2026-10-31 decision 10 ruling restates the landing clause: the archive receives segments from fabricd's own archive path. That writer is not built (see R12-DATA-8124). Decision 8006 and R12-TICK-7019 keep enable_cloud_storage off until the first archive writer lands.",
-   "work": "Land fabricd's archive write into google_storage_bucket.archive, shared with R12-DATA-8124, with a mutation-verified test that a sealed segment reaches the locked archive. After that, the enable_cloud_storage flip and a real plan are deployment-package steps.",
-   "size": "M"
+   "reason": "fabricd writes each sealed segment into a second, locked bucket from its own path with read-back before the archived mark; probe never deletes.",
+   "work": "Terraform wiring of the archive bucket into fabricd's environment, enable_cloud_storage flip and a real plan. Open, not verified against real GCS: fabricd lib.rs prove_locked_archive_writable does an unconditional put of the fixed key fabricd/startup-probe on every start; a retention-locked bucket may refuse that overwrite and stop a restart (reviewers disagreed on versioned-bucket semantics).",
+   "size": "M",
+   "waits_on": "Owner switch enable_cloud_storage and deployment",
+   "reclassified": "2026-12-10, wave 1204 lane B20 (9c97a0b)"
   },
   {
    "id": "R12-DATA-8126",
@@ -2649,9 +2665,11 @@
   {
    "id": "R12-FABRIC-7038",
    "class": "BUILD",
-   "reason": "Partly built. qip-streaming mirror.rs::plan_copy exists, and qip-fabricd src/mirror.rs is a mirror role with lag series and tests. But main constructs no Mirror. StreamPolicy still refuses every Mirroring arm but None (policy.rs:453). The checkpoint is in memory, and Gap records are not journaled. The 2026-10-31 ruling (IMPLEMENT) builds it now on one host.",
-   "work": "Build ADR 0119's remaining slices: the Mirroring::Async policy arm, Gap journaling, a durable checkpoint (local double), mTLS between two fabricd processes and the one-host game day. Mutation-verify the 2026-11-14 tests.",
-   "size": "L"
+   "reason": "Slice built: the mirror's checkpoint is durable on one host (write, sync, rename before advancing; resume on construction; refuses an unparsable file). Not built: StreamPolicy Mirroring::Async arm, Gap journaling, mTLS between two fabricd processes, a main that constructs a Mirror, the one-host game day over two processes.",
+   "work": "StreamPolicy Mirroring::Async arm (no committed catalogue stream would declare it until a mirror runs, so under decision 23 it is built together with the main wiring); Gap record journaling (MessageType has only Data, so a Gap record needs a codec/wire decision); mTLS client between two fabricd processes; main constructing the Mirror from committed configuration; the two-process game day.",
+   "size": "L",
+   "waits_on": "A wire-format decision for the Gap record, and the main.rs wiring plus mTLS slice; deployment also waits on the second-region record superseding ADR 0035.",
+   "reclassified": "2026-12-10, wave 1204 lane B19 (46fb78c)"
   },
   {
    "id": "R12-FABRIC-7039",
@@ -2669,9 +2687,11 @@
   {
    "id": "R12-FABRIC-7042",
    "class": "BUILD",
-   "reason": "grant, isolate/release, lag, health and replay are built, with mutations recorded in qip-cli tests/event_fabric_admin.rs. The mirroring view is not built: inspect.rs:19 and lag.rs:16 say no mirror view exists.",
-   "work": "Once the mirror (R12-FABRIC-7038) exposes its checkpoint, add `qip event-fabric mirror-lag`. It reads the mirror checkpoint the way lag reads a group's. Add an exact-line, mutation-verified test.",
-   "size": "S"
+   "reason": "qip event-fabric mirror-lag is built and reads the mirror's durable checkpoint with an exact-line test, but no deployed process writes a checkpoint, so the view reads nothing in any deployment until 7038's wiring lands.",
+   "work": "Nothing writes a checkpoint in a deployment.",
+   "size": "S",
+   "waits_on": "R12-FABRIC-7038 (main constructing a Mirror with a checkpoint directory).",
+   "reclassified": "2026-12-10, wave 1204 lane B19 (46fb78c)"
   },
   {
    "id": "R12-FABRIC-7045",
@@ -3026,10 +3046,12 @@
   },
   {
    "id": "R12-GCP-10011",
-   "class": "BUILD",
-   "reason": "The module refuses an attachment without an HA VPN fallback in its region (connectivity.tftest.hcl, mutation recorded 2026-10-25). The root never wires the fallback: grep finds no enable_ha_vpn or ha_vpn_gateways in infrastructure/terraform/main.tf or variables.tf. The module takes preshared_key as a literal. No lane patch exists under docs/blueprint/lanes/. Circuits stay external after that.",
-   "work": "Write the protected lane patch from wave1101-older-rows-unverified-2026-11-01.json. It adds root variables enable_ha_vpn (false) and ha_vpn_gateways, each naming a Secret Manager secret for its pre-shared key, resolved via a google_secret_manager_secret_version data source and passed to module \"connectivity\". Add a mutation-verified root tftest that admits an attachment with a same-region gateway and refuses one without.",
-   "size": "M"
+   "class": "OWNER",
+   "reason": "Root wiring of the HA VPN fallback written as a protected patch; applies on HEAD and after the 12 earlier patches.",
+   "work": "Patch not applied (variables.tf protected); circuit stays external.",
+   "size": "M",
+   "waits_on": "A person applying the patch",
+   "reclassified": "2026-12-10, wave 1204 lane B20 (9c97a0b)"
   },
   {
    "id": "R12-GCP-10012",
@@ -3397,10 +3419,12 @@
   },
   {
    "id": "R12-GOV-6118",
-   "class": "BUILD",
-   "reason": "The promotion gate and seed are built. Two of ADR 0155 section 23's three call sites are not wired. The plane is unarmed on every binary (see R12-GOV-6116). EligibilityRegister::admit_enablement has no caller outside qip-compliance, so qip-edge-node assemble does not check its venues and instruments.",
-   "work": "After R12-GOV-6116 arms the roots, make qip-edge-node assemble load the seed and call admit_enablement for every venue and instrument it passes to CellConfig. The node must refuse to start on an unrecorded one, with mutation-verified tests.",
-   "size": "M"
+   "class": "OWNER",
+   "reason": "A node-side admission (eligibility module, QIP_ELIGIBILITY_PATH, 11 tests, 4 mutations) passed its own tests and was then reverted: it makes qip-edge-node depend on qip-compliance, which links qip-ai, and lane_placement, mesh_lane, architecture and order_route_risk_gate each fail on it (qip-edge-node can reach a language model).",
+   "work": "The register type must reach the node without qip-ai in its closure (extract the eligibility module into a crate with no qip-ai dependency, an ADR-level move) and QIP_ELIGIBILITY_PATH must be set by the execution-node template and the Dockerfile COPY (R12-GOV-6116, not built). Guard suites may not be edited.",
+   "size": "M",
+   "waits_on": "owner decision on extracting the register from qip-compliance; R12-GOV-6116",
+   "reclassified": "2026-12-10, wave 1204 lane B21 (c66ed3b)"
   },
   {
    "id": "R12-GOV-6119",
@@ -3431,10 +3455,12 @@
   },
   {
    "id": "R12-GOV-6127",
-   "class": "BUILD",
-   "reason": "2026-11-29 decision 11 rules CODE_NOW. Cell::resolves (qip-edge/src/cell.rs:8029) still returns anchor() for grant:{signature}, so a mandate-only arbitrage leg remains sendable. The reprice token and the move of resolution into submit_order are not built.",
-   "work": "Move grant:{signature} from Anchors to Corroborates, so a leg with no signal, disposition or journaled-failure anchor is refused under GATE_JUSTIFICATION. Make reprice.rs require a token only admit_replacement mints, and move hypothesis resolution into Platform::submit_order. Mutation-verify each.",
-   "size": "M"
+   "class": "OWNER",
+   "reason": "Nothing merged.",
+   "work": "Ruling 11 as written makes every arbitrage opening leg unsendable: a cycle found from books carries grant: and book: grounds, both Corroborates after the move, and no signal, disposition or journaled-failure anchor exists for it. Fixing the 17 tests means either weakening them or giving a price-found cycle a non-price anchor that does not exist. The reprice token (reprice.rs only admit_replacement mints) and moving hypothesis resolution into Platform::submit_order are not built.",
+   "size": "M",
+   "waits_on": "owner decision: what non-price anchor an arbitrage opening leg may carry, or an explicit ruling that opening legs are refused",
+   "reclassified": "2026-12-10, wave 1204 lane B21 (c66ed3b)"
   },
   {
    "id": "R12-GOV-9067",
@@ -3671,9 +3697,11 @@
   {
    "id": "R12-MESH-1010",
    "class": "BUILD",
-   "reason": "The leg bound (qip_peer OpportunityEpoch::validate) and the two-node exchange are proven with recorded mutations (qip-mesh tests/peer.rs:695, qip-edge-node tests/peer_link.rs, register notes). qip-edge-node spawns the mesh only when the QIP_PEER_MESH_* variables are set, and peer_mesh is null in dev. Before any committed environment can peer two nodes, modules/execution-node needs a stable internal address per peer. It has none: the only google_compute_address is the NAT one at main.tf:162 (wave1101 closure for MESH-10112). Funding a second node is the owner's next question after that.",
-   "work": "In modules/execution-node, reserve an INTERNAL google_compute_address when peer_mesh is declared and pin it on the instance group with stateful_internal_ip. Add a peer-mesh.tftest.hcl run that fails when the block is dropped.",
-   "size": "M"
+   "reason": "The peer-mesh binding was refuted at integration: the per-instance config would create a second node; the module change is not merged.",
+   "work": "Refuted at integration (orchestrator re-verify, 2026-12-10, real google provider 6.50.0 plan): google_compute_per_instance_config creates through instanceGroupManagers.createInstances, and the config is named qip-<env>-exec-<node>-peer, while the group's own machine is base_instance_name plus a random suffix. With node_count=1, apply would create a second node that holds the reserved address, and ignore_changes=[target_size] would never correct it: the duplicate-node condition the module refuses elsewhere. node_count=0 with a declared mesh still starts a machine. The binding test cannot see this; renaming the config still passes 13/13. The update-policy half (RECREATE, surge 0, unavailable 1, node_count<=1 precondition) was verified correct. The module change is NOT merged; the attempt is kept as docs/blueprint/lanes/wave1204-B21-R12-MESH-10112-proposed.patch. A next attempt must make the named per-instance config the group's only machine (for example target 0 from the group when the mesh is declared), refuse node_count=0 with a mesh, and assert in the test that the bound name is the machine the group runs. Earlier remaining: peer_mesh stays null in dev; two nodes cannot be peered by any committed environment.",
+   "size": "M",
+   "waits_on": "owner: fund a second node; protected environments/ edit",
+   "reclassified": "2026-12-10, wave 1204 lane B21 (c66ed3b)"
   },
   {
    "id": "R12-MESH-10110",
@@ -3685,9 +3713,11 @@
   {
    "id": "R12-MESH-10112",
    "class": "BUILD",
-   "reason": "The guards are in qip-peer PeerEndpoint: try_declare_fire refuses on expiry, fire condition and loss bound, and try_send_leg refuses before FIRE, after expiry and at the local gate. They are tested in qip-mesh tests/peer.rs and peer_guarantees.rs, with mutations recorded in doc comments (peer_guarantees.rs:579) and register notes. The saga runs only when qip-edge-node is given the QIP_PEER_MESH_* variables, and peer_mesh is null in dev. The in-repo slice wave1101 names is not built: no stable internal address in modules/execution-node (only the NAT address at main.tf:162; no stateful_internal_ip). Funding the second node is the owner's next question after that.",
-   "work": "Reserve an INTERNAL google_compute_address per declared peer_mesh node and pin it with stateful_internal_ip. Add the tests/peer-mesh.tftest.hcl run 'a_declared_peer_mesh_pins_the_node_to_one_reserved_internal_address_and_an_undeclared_one_reserves_none', mutation-verified by dropping the block.",
-   "size": "M"
+   "reason": "The peer-mesh binding was refuted at integration: the per-instance config would create a second node; the module change is not merged.",
+   "work": "Refuted at integration (orchestrator re-verify, 2026-12-10, real google provider 6.50.0 plan): google_compute_per_instance_config creates through instanceGroupManagers.createInstances, and the config is named qip-<env>-exec-<node>-peer, while the group's own machine is base_instance_name plus a random suffix. With node_count=1, apply would create a second node that holds the reserved address, and ignore_changes=[target_size] would never correct it: the duplicate-node condition the module refuses elsewhere. node_count=0 with a declared mesh still starts a machine. The binding test cannot see this; renaming the config still passes 13/13. The update-policy half (RECREATE, surge 0, unavailable 1, node_count<=1 precondition) was verified correct. The module change is NOT merged; the attempt is kept as docs/blueprint/lanes/wave1204-B21-R12-MESH-10112-proposed.patch. A next attempt must make the named per-instance config the group's only machine (for example target 0 from the group when the mesh is declared), refuse node_count=0 with a mesh, and assert in the test that the bound name is the machine the group runs. Earlier remaining: No environment declares peer_mesh (infrastructure/environments is protected) and no second node is funded or deployed. Never applied: whether Compute Engine accepts this per-instance configuration plus RECREATE policy is proven by plan against the mock provider only. A peer-mesh node is down during replacement (no surge).",
+   "size": "M",
+   "waits_on": "owner: fund a second node; a person to apply",
+   "reclassified": "2026-12-10, wave 1204 lane B21 (c66ed3b)"
   },
   {
    "id": "R12-MESH-10113",
@@ -3876,10 +3906,12 @@
   },
   {
    "id": "R12-MODEL-10084",
-   "class": "BUILD",
-   "reason": "The 2026-10-31 ruling's closure is to write docs/blueprint/lanes/l2-model-pack-upload.patch: an upload step in model-pack-publish.yml to qip-deployments-<env>, plus a qip-publish writer grant in modules/registry. No such patch exists (find found only model-pack-publish.yml, which uses actions/upload-artifact). The dependency R12-CICD-10046 is PARTIAL.",
-   "work": "Write l2-model-pack-upload.patch: a step pushing the two-person-signed pack to the GENERIC qip-deployments-<env> after signing, and the qip-publish writer grant on that one repository in modules/registry. Order it against R12-SEC-9068's patch, with a refusal test. The owner then applies it.",
-   "size": "M"
+   "class": "OWNER",
+   "reason": "Registry grant (writer on qip-deployments only) landed; upload step and ordering suite are a protected patch against the post-9068 workflow.",
+   "work": "Patch apply; apply registry; deployment evidence.",
+   "size": "M",
+   "waits_on": "A person applying the patch; R12-CICD-10046 PARTIAL",
+   "reclassified": "2026-12-10, wave 1204 lane B20 (9c97a0b)"
   },
   {
    "id": "R12-MODEL-10096",
@@ -4642,9 +4674,11 @@
   {
    "id": "R12-QUANT-4056",
    "class": "BUILD",
-   "reason": "Decision 12 (owner-decisions-2026-11-29.md:135) orders a builder to measure the A2 figure on committed configuration and commit the note either way. No family is written before the note. No benefit note exists in docs/blueprint (none names paper_hedge_candidates). The measurement is repository work and needs no owner decision. If it lands outside (22, 24], the row then stays MISSING under ADR 0190 d3.",
-   "work": "Count the binaries of each hedge-basket and tail-scenario problem the default cycle poses: one per hedge candidate paper_hedge_candidates yields after the hedge map, one per forecast world. Commit the A2 benefit note with the count against the (22, 24] window. Land no family unless the count falls inside it.",
-   "size": "S"
+   "reason": "Measurement was already committed by lane B03 (6 candidates plus 2 protected worlds is 8, or 30 with 24 distinct worlds; outside (22, 24]); no new work, no family under ADR 0190 d3.",
+   "work": "The family.",
+   "size": "S",
+   "waits_on": "a benefit note inside (22, 24], a wider qubit ceiling, or the owner rewording the requirement",
+   "reclassified": "2026-12-10, wave 1204 lane B14 (552cdfa)"
   },
   {
    "id": "R12-QUANT-4057",
@@ -4797,9 +4831,11 @@
   {
    "id": "R12-REASON-3003",
    "class": "BUILD",
-   "reason": "Decision 13 (DESIGN) requires each CandidateResult to carry the gate's statistics. qip-kernel campaign_results.rs::CandidateResult still holds only strategy_id, window and verdict, with no holdout count, return, Sharpe, expected maximum, trial count or deflated probability. The reader's three test-strength findings also stand: registered >= 1 is never asserted, the window equals the raw history, and the cache assertion cannot fail.",
-   "work": "Add the holdout observation count, cumulative holdout return, observed Sharpe, expected maximum and lifetime trial count from LifecycleGate::deflated to CandidateResult. Quote the deflated probability only when clears_selection_threshold holds. Fix the evolution.rs tests: assert registered >= 1, use a window that differs from raw history, and replace the cache assertion with one that can fail. Mutation-verify each change.",
-   "size": "S"
+   "reason": "Already built by lane B03 (CandidateResult carries the gate's statistics); its remaining clause waits on two admitted sources and a durable store. No new work.",
+   "work": "Two admitted sources on committed config; durable QIP_STORAGE_TARGET.",
+   "size": "S",
+   "waits_on": "licensing and deployment",
+   "reclassified": "2026-12-10, wave 1204 lane B14 (552cdfa)"
   },
   {
    "id": "R12-REASON-3012",
@@ -5692,10 +5728,12 @@
   },
   {
    "id": "R12-SEC-9078",
-   "class": "BUILD",
-   "reason": "Decision 13 (owner-decisions-2026-11-29.md:168) keeps the design. scripts/model-gateway.mjs:312 still defaults a provider to \"custom\". scripts/fleet/approved-models.json does not exist. The ruled ADR is not claimed in docs/adr/README.md.",
-   "work": "Claim the ruled ADR and add scripts/fleet/approved-models.json (vertex preset, no model id). Make the gateway refuse custom and unlisted provider-model pairs before sending, with a mutation-verified test, and move aiplatform.user to a gateway identity in infrastructure/fleet.",
-   "size": "M"
+   "class": "OWNER",
+   "reason": "approved-models.json (vertex, no model id); chatCompletion and the worker refuse custom/unlisted pairs before sending. aiplatform.user to a gateway identity not done.",
+   "work": "Move aiplatform.user to a separate gateway identity (needs a gateway service); ADR draft needs a number.",
+   "size": "M",
+   "waits_on": "Owner decision and a gateway service",
+   "reclassified": "2026-12-10, wave 1204 lane B20 (9c97a0b)"
   },
   {
    "id": "R12-SEC-9109",
@@ -5919,9 +5957,11 @@
   {
    "id": "R12-TICK-1177",
    "class": "BUILD",
-   "reason": "Ruling owner-decisions-2026-11-29.md:619 and the wave1129 verifier say an inspection test can be written now. No such test exists. Learned tick embeddings wait on an ADR 0157 depth licence (R12-MODEL-4007).",
-   "work": "Write an inspection test mapping world-to-market time alignment to fusion.rs::fuse, fusion_clock and named tests. Put learned tick embeddings on a named pending list that fails when the list and the tree disagree. Mutation-verify. Embeddings then wait on a licence.",
-   "size": "S"
+   "reason": "Inspection test now maps each scope item to code, caller and named test and fails if any link goes; the learned tick embedding is on a pending list that fails when a production source outside qip-ai names StateEmbedder. Embeddings wait on R12-MODEL-4007 and the tick desk is off in every committed deployment.",
+   "work": "Learned tick embeddings; the tick desk enabled in gitops with entitlement grants.",
+   "size": "S",
+   "waits_on": "R12-MODEL-4007 (ADR 0157 depth licence) and an owner decision to enable the desk",
+   "reclassified": "2026-12-10, wave 1204 lane B14 (552cdfa)"
   },
   {
    "id": "R12-TICK-2041",
@@ -6191,9 +6231,11 @@
   {
    "id": "R12-TICK-3096",
    "class": "BUILD",
-   "reason": "Decision 13 (owner-decisions-2026-11-29.md:246): judge on run_cycle's tend_futures, but first fix R12-WORLD-9035's open findings (horizon scoring, live-branch split bound), then add a qip-fastbrain composition-root test. No such test exists in qip-fastbrain/tests (grep for tend_futures/futures finds nothing).",
-   "work": "Fix tend_futures to score only within the tree's horizon and count only live branches toward the split bound, then add a mutation-verified qip-fastbrain composition-root test on Feed::synthetic that a tree grows and is observed (or record why none grows).",
-   "size": "M"
+   "reason": "Its two prerequisite fixes (score within the horizon, live branches count toward the split bound) landed under R12-WORLD-9035. The composition-root test cannot show a grown tree: Feed::synthetic grows none (future_tree_default_feed records why).",
+   "work": "Test that a tree is grown and observed on the default feed.",
+   "size": "M",
+   "waits_on": "an entity-to-instrument mapping for world events",
+   "reclassified": "2026-12-10, wave 1204 lane B14 (552cdfa)"
   },
   {
    "id": "R12-TICK-3097",
@@ -6253,9 +6295,11 @@
   {
    "id": "R12-TICK-7199",
    "class": "BUILD",
-   "reason": "owner-decisions-2026-11-29.md decision 13 (R12-TICK-7199) requires a qip-fastbrain composition-root test on Feed::synthetic showing a grown tree with a beyond_history branch. grep finds no beyond_history in backend/crates/apps/, so the test does not exist. Platform::tend_futures (platform.rs:15530) is reached from the cycle.",
-   "work": "Add a qip-fastbrain test on Feed::synthetic. It must assert that tend_futures grows a branch flagged beyond_history whose impact exceeds every move in the fitted bars, and that the branch is never recorded as observed. Mutation-verify it, or record why the feed grows no tree.",
-   "size": "M"
+   "reason": "No tree grows on Feed::synthetic, so no beyond_history branch exists to test at the composition root; recorded, in those words, by future_tree_default_feed.",
+   "work": "beyond_history composition-root test.",
+   "size": "M",
+   "waits_on": "an entity-to-instrument mapping for world events",
+   "reclassified": "2026-12-10, wave 1204 lane B14 (552cdfa)"
   },
   {
    "id": "R12-TICK-8110",
@@ -6493,16 +6537,20 @@
   {
    "id": "R12-WORLD-9025",
    "class": "BUILD",
-   "reason": "qip-deepbrain node.rs gate_strategic_service is mutation-tested. But LatticeStage::run (lattice_stage.rs ~750) still issues or backlogs strategic rows whenever strategic_available, and that defaults to true. There is no option the qip-fastbrain root sets so the fast brain never issues or backlogs weeks-months/quarters-years rows. This is ordered 'code now' at owner-decisions-2026-11-29.md:94.",
-   "work": "Add a LatticeStage option that qip-fastbrain's main.rs sets, so the fast brain neither issues nor backlogs strategic rows. Add a mutation-verified test that a fast brain with no deep brain passes every stage with no strategic forecast and no backlog.",
-   "size": "M"
+   "reason": "Built: LatticeStage::decline_strategic_rows and qip_fastbrain::node::assemble_lattice, called from qip-fastbrain main.rs. Withdrawn from COMPLETE: readers refuted twice (main.rs check is source text and cannot prove reachability; no test pins that decline clears an existing backlog).",
+   "work": "A behavioural check of the root's output, or assemble_lattice returning a proof token main must use (early return, early ?, an uncalled nested fn and an own-line if wrapper still pass the text check); a test that decline_strategic_rows clears a backlog that already exists; a test that stops a running strategic service. Earlier 2-in-16 failure was two readers mutating one checkout, not nondeterminism: 30 serial, 16 concurrent and 50 consecutive runs green.",
+   "size": "M",
+   "waits_on": "a stronger root-binding test (code, no owner decision)",
+   "reclassified": "2026-12-10, wave 1204 lane B14 (552cdfa)"
   },
   {
    "id": "R12-WORLD-9035",
    "class": "BUILD",
-   "reason": "Decision 15 in owner-decisions-2026-11-29.md (R12-WORLD-9035, future tree journaling) and wave1129-decisions.json (DESIGN, REVISE) set out the work, and none of it is in the code. In platform.rs::tend_futures (line 15530) the only side effects are capture_problems and self.future_tree. Nothing calls journal_record and nothing journals a WorldBranch. Pruned branches are never evicted. Every new bar after grown_at observes the tree again, with no once-per-horizon, non-overlapping scoring. An underflowed tree is not dropped as a capture problem. There is no qip-fastbrain composition-root test on Feed::synthetic. The remaining work is code and tests, and the ruling already gives the design, so no owner decision is needed.",
-   "work": "In platform.rs::tend_futures and qip-twin futures.rs: journal each live WorldBranch by family at every regrow and weight change, and journal a pruned branch as pruned before evicting it. Score each branch once, at its 1-day horizon, on a non-overlapping move. Drop an underflowed tree as a capture problem. Then add a mutation-verified qip-fastbrain composition-root test on Feed::synthetic that shows a tree grows, or records that none does, and records in those words whether any branch reached its horizon.",
-   "size": "M"
+   "reason": "tend_futures now scores once at the horizon, journals FutureTreeRecorded at regrow and weight change, records and evicts pruned branches, drops a tree with no live branch; qip-twin refuses past-horizon observations and counts live branches toward the split bound. Feed::synthetic grows no tree, so the path is unreached on the shipped feed (decision 23).",
+   "work": "Shipped feed grows no tree: its directed events name entities (ent-*), never instruments with bars, so no branch reached its horizon, was beyond_history, or was journaled. Needs an entity-to-instrument mapping or instrument-keyed events (a design choice outside the row). Existing twin tests were moved to observe within the horizon; the kernel test's jump bar moved to close at the horizon.",
+   "size": "M",
+   "waits_on": "an entity-to-instrument mapping for world events (design)",
+   "reclassified": "2026-12-10, wave 1204 lane B14 (552cdfa)"
   },
   {
    "id": "R12-WORLD-9037",

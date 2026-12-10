@@ -103,6 +103,48 @@ export const PROVIDERS = {
   },
 };
 
+/**
+ * The approved provider-model pairs, read once from `scripts/fleet/approved-models.json`.
+ * `null` when the file cannot be read or is not the expected shape, and a
+ * null list approves nothing: a gateway that cannot read its list must not
+ * read that as "no list, so no limit".
+ */
+function loadApproved(path = fileURLToPath(new URL("./fleet/approved-models.json", import.meta.url))) {
+  try {
+    const parsed = JSON.parse(readFileSync(path, "utf8"));
+    const providers = parsed?.providers;
+    if (parsed?.schema !== 1 || providers === null || typeof providers !== "object" || Array.isArray(providers)) return null;
+    for (const entry of Object.values(providers)) {
+      if (!Array.isArray(entry?.models) || !entry.models.every((m) => typeof m === "string" && m !== "")) return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export const APPROVED_MODELS = loadApproved();
+
+/**
+ * Why a configuration may not be sent, or null when its provider-model pair
+ * is on the approved list. A `custom` provider (any base URL somebody typed)
+ * and a provider that is not a preset are refused whatever model they name,
+ * because "approved models only" cannot hold for a host nobody listed.
+ */
+export function unapprovedPair(config, approved) {
+  if (!approved) return "the approved model list (scripts/fleet/approved-models.json) cannot be read, so nothing is sent";
+  const provider = config?.provider;
+  if (provider === "custom" || !Object.hasOwn(PROVIDERS, provider)) {
+    return `provider '${provider}' is not an approved preset; a custom base URL is refused (R12-SEC-9078)`;
+  }
+  const entry = Object.hasOwn(approved.providers, provider) ? approved.providers[provider] : undefined;
+  if (!entry) return `provider '${provider}' is not on the approved list`;
+  if (!entry.models.includes(config.model)) {
+    return `model '${config.model}' is not approved for provider '${provider}'; a model id is added by a reviewed commit after ADR 0102 gate 4 has observed it`;
+  }
+  return null;
+}
+
 /** Every variable through which a key could reach a preset that takes none. */
 const KEY_VARIABLES = [
   "ALGORIK_WORKER_API_KEY",
@@ -340,7 +382,11 @@ export const WORKER_SYSTEM_PROMPT =
  * `timeoutMs` is the caller's to give: the command line below has never set
  * one, and a deadline added there would start failing calls that pass today.
  */
-export async function chatCompletion(config, messages, { fetchImpl = fetch, timeoutMs } = {}) {
+export async function chatCompletion(config, messages, { fetchImpl = fetch, timeoutMs, approved = APPROVED_MODELS } = {}) {
+  // Before the token is fetched and before any byte leaves: a refused pair
+  // costs nothing and sends nothing (R12-SEC-9078).
+  const refusal = unapprovedPair(config, approved);
+  if (refusal) throw new Error(refusal);
   const bearer = config.credential === "metadata" ? await metadataToken(fetchImpl) : config.apiKey;
   return fetchImpl(`${config.baseUrl}${config.chatPath}`, {
     method: "POST",
@@ -563,7 +609,7 @@ async function check(config) {
  * `agent` is what the caller says it is. Nothing here authenticates it; the
  * line records the claim, and a request that makes none is refused.
  */
-export async function run(config, taskPath, { agent, fetchImpl = fetch, ledger = LEDGER } = {}) {
+export async function run(config, taskPath, { agent, fetchImpl = fetch, ledger = LEDGER, approved = APPROVED_MODELS } = {}) {
   const started = Date.now();
   const named = AGENT_NAME.test(agent ?? "");
   let taskName = null;
@@ -593,6 +639,18 @@ export async function run(config, taskPath, { agent, fetchImpl = fetch, ledger =
     audit("refused:unconfigured", false, { problems: problems.length });
     console.error("gateway not configured:");
     for (const problem of problems) console.error(`  - ${problem}`);
+    return 78;
+  }
+
+  // Before any budget is read and before anything is sent. This used to be
+  // left to chatCompletion, whose throw this function's catch audits as a
+  // billed transport failure: a pair that never left spent the call, daily
+  // and monthly budgets, so two refused tasks exhausted a two-call budget
+  // with no request made (R12-SEC-9078). A refusal is not billed.
+  const unapproved = unapprovedPair(config, approved);
+  if (unapproved) {
+    audit("refused:unapproved-pair", false, { provider: config.provider ?? null });
+    console.error(`refused: ${unapproved}`);
     return 78;
   }
 
@@ -681,7 +739,7 @@ export async function run(config, taskPath, { agent, fetchImpl = fetch, ledger =
         { role: "system", content: WORKER_SYSTEM_PROMPT },
         { role: "user", content: payload },
       ],
-      { fetchImpl },
+      { fetchImpl, approved },
     );
     if (response.ok) body = await response.json();
   } catch (cause) {

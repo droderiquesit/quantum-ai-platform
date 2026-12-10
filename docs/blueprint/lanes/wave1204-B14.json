@@ -1,0 +1,325 @@
+{
+ "lane": "B14",
+ "branch": "wave1204-B14",
+ "base": "99a1008",
+ "rows": [
+  {
+   "id": "R12-TICK-1177",
+   "claim": "STILL-PARTIAL",
+   "reason": "Inspection test now maps each scope item to code, caller and named test and fails if any link goes; the learned tick embedding is on a pending list that fails when a production source outside qip-ai names StateEmbedder. Embeddings wait on R12-MODEL-4007 and the tick desk is off in every committed deployment.",
+   "code": [
+    "backend/crates/apps/qip-deepbrain/tests/fusion_scope_inspection.rs"
+   ],
+   "caller": "qip-deepbrain main.rs builds TickDesk -> node::tick_pass -> tick_desk fuse -> qip_kernel::fusion::fuse; fusion_clock::order_reactions",
+   "tests": [
+    "qip-deepbrain::fusion_scope_inspection::each_scope_item_maps_to_code_a_caller_and_a_test_that_still_exist",
+    "qip-deepbrain::fusion_scope_inspection::the_pending_list_and_the_tree_agree_about_the_learned_tick_embedding",
+    "qip-deepbrain::fusion_scope_inspection::the_deep_brain_binary_builds_the_tick_desk_that_calls_the_fusion"
+   ],
+   "mutations": [
+    {
+     "change": "fuse call in tick_desk.rs rewritten",
+     "failed": "no longer contains `fuse(graph, &traces, now, &fusion_config)`",
+     "restored": true
+    },
+    {
+     "change": "named kernel test renamed",
+     "failed": "no longer declares test fn nothing_recorded_or_printed_after_the_fusion_instant_is_read",
+     "restored": true
+    },
+    {
+     "change": "StateEmbedder named in tick_desk.rs",
+     "failed": "pending ... now has production callers",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-deepbrain --test fusion_scope_inspection",
+     "result": "test result: ok. 3 passed; 0 failed"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Learned tick embeddings; the tick desk enabled in gitops with entitlement grants.",
+   "waits_on": "R12-MODEL-4007 (ADR 0157 depth licence) and an owner decision to enable the desk"
+  },
+  {
+   "id": "R12-WORLD-9025",
+   "claim": "STILL-PARTIAL",
+   "reason": "Built: LatticeStage::decline_strategic_rows and qip_fastbrain::node::assemble_lattice, called from qip-fastbrain main.rs. Withdrawn from COMPLETE: readers refuted twice (main.rs check is source text and cannot prove reachability; no test pins that decline clears an existing backlog).",
+   "code": [
+    "backend/crates/runtime/qip-kernel/src/lattice_stage.rs: decline_strategic_rows, strategic_hosted",
+    "backend/crates/apps/qip-fastbrain/src/node.rs: assemble_lattice",
+    "backend/crates/apps/qip-fastbrain/src/main.rs: call after Platform::new"
+   ],
+   "caller": "qip-fastbrain main -> assemble_lattice -> LatticeStage::decline_strategic_rows; LatticeStage::run (kernel LEARN/lattice pass) skips strategic horizons when not hosted",
+   "tests": [
+    "qip-fastbrain::strategic_rows::a_fast_brain_with_no_deep_brain_issues_no_strategic_forecast_and_holds_no_backlog",
+    "qip-fastbrain::strategic_rows::a_declined_lattice_holds_no_backlog_even_when_the_service_flag_is_lowered",
+    "qip-fastbrain::strategic_rows::the_fast_brains_root_makes_the_call"
+   ],
+   "mutations": [
+    {
+     "change": "hosted check removed",
+     "failed": "strategic_rows.rs:141 no strategic forecast",
+     "restored": true
+    },
+    {
+     "change": "assemble_lattice emptied",
+     "failed": "assemble_lattice must decline the strategic rows",
+     "restored": true
+    },
+    {
+     "change": "main.rs call removed",
+     "failed": "main.rs no longer declines the strategic rows",
+     "restored": true
+    },
+    {
+     "change": "main.rs call commented out",
+     "failed": "main.rs must make the call exactly once, outside any comment",
+     "restored": true
+    },
+    {
+     "change": "main.rs call wrapped in if false",
+     "failed": "the call must be an unconditional top-level statement of `run`",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-fastbrain --test strategic_rows (50 consecutive serial runs of the binary)",
+     "result": "consecutive green runs: 50 of 50"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "A behavioural check of the root's output, or assemble_lattice returning a proof token main must use (early return, early ?, an uncalled nested fn and an own-line if wrapper still pass the text check); a test that decline_strategic_rows clears a backlog that already exists; a test that stops a running strategic service. Earlier 2-in-16 failure was two readers mutating one checkout, not nondeterminism: 30 serial, 16 concurrent and 50 consecutive runs green.",
+   "waits_on": "a stronger root-binding test (code, no owner decision)"
+  },
+  {
+   "id": "R12-WORLD-9035",
+   "claim": "STILL-PARTIAL",
+   "reason": "tend_futures now scores once at the horizon, journals FutureTreeRecorded at regrow and weight change, records and evicts pruned branches, drops a tree with no live branch; qip-twin refuses past-horizon observations and counts live branches toward the split bound. Feed::synthetic grows no tree, so the path is unreached on the shipped feed (decision 23).",
+   "code": [
+    "backend/crates/runtime/qip-kernel/src/platform.rs: tend_futures, FutureTreeRecorded",
+    "backend/crates/services/qip-twin/src/futures.rs: observe, evict_pruned"
+   ],
+   "caller": "run_cycle -> tend_futures (runs in qip-fastbrain, qip-deepbrain and qip-api cycles); no committed feed supplies a driver",
+   "tests": [
+    "qip-kernel::platform::decide_tests::the_cycle_grows_a_future_tree_partitioned_by_event_class_and_the_next_bars_prune_it",
+    "qip-twin::futures::the_split_bound_counts_live_branches_and_an_observation_past_the_horizon_is_refused",
+    "qip-fastbrain::future_tree_default_feed::the_default_synthetic_feed_grows_no_future_tree_because_its_directed_events_name_entities_not_instruments"
+   ],
+   "mutations": [
+    {
+     "change": "split bound on branches.len()",
+     "failed": "room left by pruned branches admits a split",
+     "restored": true
+    },
+    {
+     "change": "horizon refusal disabled",
+     "failed": "an observation past the horizon scores nothing",
+     "restored": true
+    },
+    {
+     "change": "evict_pruned inverted",
+     "failed": "futures.rs:1037 left == right",
+     "restored": true
+    },
+    {
+     "change": "regrow journal dropped",
+     "failed": "one record at the regrow and one at the weight change",
+     "restored": true
+    },
+    {
+     "change": "re-score guard dropped",
+     "failed": "a later cycle re-scored the tree over an overlapping span",
+     "restored": true
+    },
+    {
+     "change": "bar window past the horizon",
+     "failed": "the next bars did not score the tree",
+     "restored": true
+    },
+    {
+     "change": "eviction skipped",
+     "failed": "a pruned branch was left in the tree after it was recorded",
+     "restored": true
+    },
+    {
+     "change": "kernel lets entity-subject events drive a tree",
+     "failed": "Feed::synthetic grows no future tree (left: 299, right: 0)",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-twin --test futures",
+     "result": "test result: ok. 18 passed; 0 failed"
+    },
+    {
+     "run": "cargo test -p qip-fastbrain --test future_tree_default_feed",
+     "result": "test result: ok. 1 passed; 0 failed"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Shipped feed grows no tree: its directed events name entities (ent-*), never instruments with bars, so no branch reached its horizon, was beyond_history, or was journaled. Needs an entity-to-instrument mapping or instrument-keyed events (a design choice outside the row). Existing twin tests were moved to observe within the horizon; the kernel test's jump bar moved to close at the horizon.",
+   "waits_on": "an entity-to-instrument mapping for world events (design)"
+  },
+  {
+   "id": "R12-TICK-3096",
+   "claim": "STILL-PARTIAL",
+   "reason": "Its two prerequisite fixes (score within the horizon, live branches count toward the split bound) landed under R12-WORLD-9035. The composition-root test cannot show a grown tree: Feed::synthetic grows none (future_tree_default_feed records why).",
+   "code": [],
+   "caller": "",
+   "tests": [
+    "qip-fastbrain::future_tree_default_feed"
+   ],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Test that a tree is grown and observed on the default feed.",
+   "waits_on": "an entity-to-instrument mapping for world events"
+  },
+  {
+   "id": "R12-TICK-7199",
+   "claim": "STILL-PARTIAL",
+   "reason": "No tree grows on Feed::synthetic, so no beyond_history branch exists to test at the composition root; recorded, in those words, by future_tree_default_feed.",
+   "code": [],
+   "caller": "",
+   "tests": [
+    "qip-fastbrain::future_tree_default_feed"
+   ],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "beyond_history composition-root test.",
+   "waits_on": "an entity-to-instrument mapping for world events"
+  },
+  {
+   "id": "R12-CONTRACT-6110",
+   "claim": "STILL-PARTIAL",
+   "reason": "The journaling exists (FutureTreeRecorded, per regrow, after LEARN) and is proven in the kernel; per the owner ruling, Feed::synthetic grows no tree, recorded and stopped. Replay as consumer not built.",
+   "code": [
+    "backend/crates/runtime/qip-kernel/src/platform.rs: FutureTreeRecorded"
+   ],
+   "caller": "run_cycle -> tend_futures",
+   "tests": [
+    "qip-kernel::platform::decide_tests::the_cycle_grows_a_future_tree_partitioned_by_event_class_and_the_next_bars_prune_it"
+   ],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Replay consumer of the record; a composition-root test through qip-fastbrain.",
+   "waits_on": "an entity-to-instrument mapping for world events"
+  },
+  {
+   "id": "R12-QUANT-4056",
+   "claim": "STILL-PARTIAL",
+   "reason": "Measurement was already committed by lane B03 (6 candidates plus 2 protected worlds is 8, or 30 with 24 distinct worlds; outside (22, 24]); no new work, no family under ADR 0190 d3.",
+   "code": [],
+   "caller": "",
+   "tests": [
+    "qip-kernel::quant_4056_hedge_benefit_window"
+   ],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "The family.",
+   "waits_on": "a benefit note inside (22, 24], a wider qubit ceiling, or the owner rewording the requirement"
+  },
+  {
+   "id": "R12-REASON-3003",
+   "claim": "STILL-PARTIAL",
+   "reason": "Already built by lane B03 (CandidateResult carries the gate's statistics); its remaining clause waits on two admitted sources and a durable store. No new work.",
+   "code": [],
+   "caller": "",
+   "tests": [],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Two admitted sources on committed config; durable QIP_STORAGE_TARGET.",
+   "waits_on": "licensing and deployment"
+  }
+ ],
+ "gates": [
+  {
+   "run": "cd backend && cargo fmt --all --check",
+   "result": "no output, exit 0 (fmt-ok)"
+  },
+  {
+   "run": "cargo clippy -p qip-twin -p qip-kernel -p qip-fastbrain -p qip-deepbrain --all-targets -- -D warnings",
+   "result": "exit 0, no warnings"
+  },
+  {
+   "run": "cargo test -p qip-twin --no-fail-fast",
+   "result": "7 binaries, 63 passed, 0 failed"
+  },
+  {
+   "run": "cargo test -p qip-kernel --no-fail-fast",
+   "result": "95 binaries, 1464 passed, 0 failed"
+  },
+  {
+   "run": "cargo test -p qip-fastbrain --no-fail-fast",
+   "result": "17 binaries, 120 passed, 0 failed"
+  },
+  {
+   "run": "cargo test -p qip-deepbrain --no-fail-fast",
+   "result": "35 binaries, 519 passed, 0 failed"
+  },
+  {
+   "run": "cargo test -p qip-acceptance --no-fail-fast",
+   "result": "267 binaries, 1816 passed, 0 failed (run after the last Rust change before 32ad29c; one test-only edit to strategic_rows.rs followed at 32ad29c)"
+  },
+  {
+   "run": "./scripts/check-secrets.sh",
+   "result": "secret scan: nothing found"
+  },
+  {
+   "run": "./scripts/check-dependencies.sh",
+   "result": "dependency policy: 42 third-party package(s), all permitted"
+  }
+ ],
+ "not_attempted": [
+  "R12-TICK-1124",
+  "R12-RES-7107",
+  "R12-WORLD-7197",
+  "R12-MODEL-7008",
+  "R12-DATA-8017",
+  "R12-FABRIC-7060",
+  "R12-EXPAND-6025",
+  "R12-DATA-2024",
+  "R12-DATA-6006",
+  "R12-TICK-2074",
+  "R12-SEC-9065",
+  "R12-OBS-9161",
+  "R12-MODEL-4011",
+  "R12-LEDGER-5014",
+  "R12-TICK-2080",
+  "R12-MESH-5059",
+  "R12-DATA-1037",
+  "R12-DATA-1036",
+  "R12-AMBIENT-7146",
+  "R12-TICK-2041",
+  "R12-WORLD-1181",
+  "R12-WORLD-6015",
+  "R12-WORLD-3036",
+  "R12-OBS-7123"
+ ],
+ "notes": "The two readers of R12-WORLD-9025 ran in one checkout; the tests lens's live mutation caused the callers lens's failure. cargo-rustfmt and clippy components were installed for toolchain 1.94.1 to run the gates."
+}

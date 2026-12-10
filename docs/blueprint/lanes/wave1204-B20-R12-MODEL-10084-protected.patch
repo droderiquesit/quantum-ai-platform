@@ -1,0 +1,165 @@
+diff --git a/.github/workflows/model-pack-publish.yml b/.github/workflows/model-pack-publish.yml
+index c8de8df..6af3977 100644
+--- a/.github/workflows/model-pack-publish.yml
++++ b/.github/workflows/model-pack-publish.yml
+@@ -221,6 +221,7 @@ jobs:
+           project="$(sed -n 's/^project_id[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' "$tfvars" | head -1)"
+           number="$(sed -n 's/^project_number[[:space:]]*=[[:space:]]*\([0-9]*\)/\1/p' "$tfvars" | head -1)"
+           bundle="$(sed -n 's/^artefact_trust_bundle_file[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' "$tfvars" | head -1)"
++          region="$(sed -n 's/^region[[:space:]]*=[[:space:]]*"\([a-z0-9-]*\)".*/\1/p' "$tfvars" | head -1)"
+           if [ -z "$project" ] || [ -z "$number" ]; then
+             echo "$tfvars carries no project_id/project_number" >&2
+             exit 1
+@@ -247,6 +248,7 @@ jobs:
+             echo "provider=projects/${number}/locations/global/workloadIdentityPools/qip-publish-${TARGET_ENVIRONMENT}/providers/github"
+             echo "account=qip-${TARGET_ENVIRONMENT}-pack-publisher@${project}.iam.gserviceaccount.com"
+             echo "bundle=${bundle}"
++            echo "region=${region}"
+             echo "version=${version}"
+           } >> "$GITHUB_OUTPUT"
+ 
+@@ -324,6 +326,30 @@ jobs:
+           ./target/release/qip model-pack verify \
+             --pack "${RUNNER_TEMP}/signed-pack.json" --trust-bundle "../${BUNDLE}"
+ 
++      # The signed pack goes to the environment's GENERIC repository
++      # `qip-deployments-<env>` (R12-MODEL-10084), after the two-person
++      # signature and the verification above, and never before: a step earlier
++      # in the file than `attach and verify` cannot upload an unsigned pack.
++      # The version is the sha256 of the pack's bytes, so a pack is stored
++      # under the name its contents give it and a second upload of different
++      # bytes cannot take that name. The publisher holds `artifactregistry.writer`
++      # on this one repository and nothing in the other two (modules/registry).
++      - name: upload the signed pack to the deployment repository
++        env:
++          PROJECT: ${{ steps.identity.outputs.project }}
++          REGION: ${{ steps.identity.outputs.region }}
++          TARGET_ENVIRONMENT: ${{ inputs.environment }}
++        run: |
++          set -euo pipefail
++          case "$REGION" in ''|*[!a-z0-9-]*) echo "the tfvars carry no usable region: '$REGION'" >&2; exit 1 ;; esac
++          [ -s "${RUNNER_TEMP}/signed-pack.json" ] || { echo "there is no signed pack to upload" >&2; exit 1; }
++          digest="$(sha256sum "${RUNNER_TEMP}/signed-pack.json" | cut -d' ' -f1)"
++          gcloud artifacts generic upload \
++            --project "$PROJECT" --location "$REGION" \
++            --repository "qip-deployments-${TARGET_ENVIRONMENT}" \
++            --package model-pack --version "sha256-${digest}" \
++            --source "${RUNNER_TEMP}/signed-pack.json"
++
+       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+         with:
+           name: signed-model-pack
+diff --git a/backend/crates/tests/qip-acceptance/tests/model_pack_upload.rs b/backend/crates/tests/qip-acceptance/tests/model_pack_upload.rs
+new file mode 100644
+index 0000000..33a671f
+--- /dev/null
++++ b/backend/crates/tests/qip-acceptance/tests/model_pack_upload.rs
+@@ -0,0 +1,108 @@
++//! R12-MODEL-10084: a signed model pack is uploaded to the deployment
++//! repository after the two-person signature and its verification, never
++//! before, and by nothing that skips either.
++//!
++//! The failure it prevents: an upload step placed above `attach and verify`
++//! (or above the signing step) would publish bytes no second person approved
++//! and no key signed. The publisher's grant is narrow on purpose (writer on
++//! one repository); this holds that the step that uses it cannot run early.
++
++use qip_acceptance::repository_root;
++
++const WORKFLOW: &str = ".github/workflows/model-pack-publish.yml";
++
++fn workflow() -> String {
++    std::fs::read_to_string(repository_root().join(WORKFLOW))
++        .unwrap_or_else(|error| panic!("cannot read {WORKFLOW}: {error}"))
++}
++
++/// Byte position of the step named `name`, if it exists exactly once.
++fn step_at(text: &str, name: &str) -> Option<usize> {
++    let needle = format!("- name: {name}\n");
++    let first = text.find(&needle)?;
++    text[first + 1..].find(&needle).is_none().then_some(first)
++}
++
++/// Why the upload is refused, or nothing when it follows signing and
++/// verification and names the right repository.
++fn refusal(text: &str) -> Option<String> {
++    let upload = step_at(text, "upload the signed pack to the deployment repository")
++        .ok_or("the workflow has no single upload step")
++        .map_err(str::to_owned);
++    let upload = match upload {
++        Ok(at) => at,
++        Err(reason) => return Some(reason),
++    };
++    for earlier in [
++        "two people approved this",
++        "sign under the model-pack key",
++        "attach and verify against the committed bundle",
++    ] {
++        match step_at(text, earlier) {
++            None => return Some(format!("premise: the `{earlier}` step is missing")),
++            Some(at) if at > upload => {
++                return Some(format!("the upload runs before `{earlier}`"));
++            }
++            Some(_) => {}
++        }
++    }
++    let step = &text[upload..];
++    let step = &step[..step.find("\n      - ").unwrap_or(step.len())];
++    if !step.contains("--repository \"qip-deployments-${TARGET_ENVIRONMENT}\"") {
++        return Some(
++            "the upload does not name the environment's qip-deployments repository".into(),
++        );
++    }
++    if step.contains("continue-on-error") {
++        return Some("the upload step can fail without failing the run".into());
++    }
++    None
++}
++
++#[test]
++fn the_committed_workflow_uploads_after_signing_and_verification() {
++    assert_eq!(refusal(&workflow()), None);
++}
++
++#[test]
++fn an_upload_placed_before_the_verification_is_refused() {
++    let text = workflow();
++    let upload = step_at(&text, "upload the signed pack to the deployment repository")
++        .unwrap_or_else(|| panic!("premise: the upload step exists"));
++    let verify = step_at(&text, "attach and verify against the committed bundle")
++        .unwrap_or_else(|| panic!("premise: the verify step exists"));
++    assert!(
++        upload > verify,
++        "premise: the upload follows the verification"
++    );
++    // Move the upload step's text above the verification step.
++    let end = text[upload..]
++        .find("\n      - uses:")
++        .map(|n| upload + n + 1)
++        .unwrap_or(text.len());
++    let block = text[upload..end].to_owned();
++    let mut moved = text.clone();
++    moved.replace_range(upload..end, "");
++    moved.insert_str(verify, &block);
++    assert!(
++        refusal(&moved).is_some_and(|r| r.contains("before")),
++        "moved upload admitted"
++    );
++}
++
++#[test]
++fn an_upload_to_another_repository_or_that_may_fail_silently_is_refused() {
++    let text = workflow();
++    let other = text.replace(
++        "qip-deployments-${TARGET_ENVIRONMENT}",
++        "qip-packages-${TARGET_ENVIRONMENT}",
++    );
++    assert_ne!(other, text, "premise: the mutation changed the text");
++    assert!(refusal(&other).is_some_and(|r| r.contains("qip-deployments")));
++    let lax = text.replace(
++        "          TARGET_ENVIRONMENT: ${{ inputs.environment }}\n        run: |\n          set -euo pipefail\n          case \"$REGION\"",
++        "          TARGET_ENVIRONMENT: ${{ inputs.environment }}\n        continue-on-error: true\n        run: |\n          set -euo pipefail\n          case \"$REGION\"",
++    );
++    assert_ne!(lax, text, "premise: the mutation changed the text");
++    assert!(refusal(&lax).is_some_and(|r| r.contains("fail without failing")));
++}
