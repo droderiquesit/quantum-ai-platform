@@ -13,8 +13,8 @@
 //! that has never committed on the partition is reported as the broker's
 //! refusal, not as a lag of zero — no checkpoint is not the same as caught up.
 //!
-//! Mirroring has no view: the fabric does not mirror (ADR 0100), and a view
-//! of a mechanism that does not exist would read as one that is idle.
+//! A mirrored partition's lag is a different record, the mirror's own
+//! checkpoint, and has its own subcommand: [`super::mirror_lag`].
 
 use std::collections::BTreeMap;
 
