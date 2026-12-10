@@ -38,7 +38,7 @@ steps:
       case "${_EPOCH}" in ''|*[!0-9]*) echo "_EPOCH is not a number of seconds" >&2; exit 1 ;; esac
       case "${_REVISION}" in ''|*[!0-9a-f]*) echo "_REVISION is not a hex commit sha" >&2; exit 1 ;; esac
       if [ "${#_REVISION}" -ne 40 ]; then echo "_REVISION is not a full commit sha" >&2; exit 1; fi
-      case "${_REPRODUCIBLE}" in true|false) ;; *) echo "_REPRODUCIBLE must be true or false" >&2; exit 1 ;; esac
+      case "${_REPRODUCIBLE}" in true|false|tree) ;; *) echo "_REPRODUCIBLE must be true, false or tree" >&2; exit 1 ;; esac
 
       # rewrite-timestamp needs buildx. A builder without it would build
       # different bytes from the runner path and the comparison below would
@@ -74,7 +74,7 @@ steps:
       docker load --input /workspace/build.tar
       first="$(docker image inspect --format '{{.Id}}' "${_IMAGE}")"
 
-      if [ "${_REPRODUCIBLE}" = "true" ]; then
+      if [ "${_REPRODUCIBLE}" = "true" ] || [ "${_REPRODUCIBLE}" = "tree" ]; then
         docker buildx build --no-cache "${recipe[@]}" \
           --output "type=docker,dest=/workspace/rebuild.tar,rewrite-timestamp=true" \
           "${labels[@]}" \
@@ -82,12 +82,40 @@ steps:
           "${_CONTEXT:-.}"
         docker load --input /workspace/rebuild.tar
         second="$(docker image inspect --format '{{.Id}}' "qip-reproducibility/${_BINARY}:${_REVISION}")"
-        if [ "$first" != "$second" ]; then
-          echo "two builds of ${_REVISION} in the private pool produced two images: ${first} and ${second}." >&2
-          echo "Nothing is handed back. An image nobody can rebuild from its commit cannot be verified against it." >&2
-          exit 1
+        if [ "${_REPRODUCIBLE}" = "tree" ]; then
+          # The portal's two builds differ in the four files Next fills with a
+          # secret it generates afresh on every build (R12-CICD-10117), so the
+          # image ids can never agree. The rule the runner path applies is
+          # applied here too (ADR 0115 Amendment 1, item 2): both filesystems
+          # exported and handed to the one comparison script, against the one
+          # committed exceptions list, which only a person can lengthen. The
+          # build id is the commit's epoch (next.config.ts), passed above as
+          # SOURCE_DATE_EPOCH, so nothing else may differ.
+          trees=/workspace/trees
+          rm -rf "$trees"
+          for which in first second; do
+            ref="${_IMAGE}"
+            [ "$which" = first ] || ref="qip-reproducibility/${_BINARY}:${_REVISION}"
+            mkdir -p "$trees/$which"
+            container="$(docker create "$ref")"
+            docker export "$container" | tar --extract --same-permissions --directory "$trees/$which" --file -
+            docker rm "$container" >/dev/null
+          done
+          if ! bash .github/reproducibility/compare-image-trees.sh \
+              .github/reproducibility/portal-exceptions.txt "$trees/first" "$trees/second"; then
+            echo "two builds of ${_REVISION} in the private pool differ outside the listed per-build secrets." >&2
+            echo "Nothing is handed back." >&2
+            exit 1
+          fi
+          echo "two builds of ${_REVISION} differ only in the listed per-build secrets; handing back ${first}"
+        else
+          if [ "$first" != "$second" ]; then
+            echo "two builds of ${_REVISION} in the private pool produced two images: ${first} and ${second}." >&2
+            echo "Nothing is handed back. An image nobody can rebuild from its commit cannot be verified against it." >&2
+            exit 1
+          fi
+          echo "two builds of ${_REVISION} are the same image: ${first}"
         fi
-        echo "two builds of ${_REVISION} are the same image: ${first}"
       else
         echo "${_BINARY} is exempt from the reproducibility rebuild (deploy.yml states why); built once."
       fi
