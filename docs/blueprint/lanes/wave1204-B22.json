@@ -331,6 +331,26 @@
    "post_deploy_check": "gcloud iam workload-identity-pools providers describe github --location=global --workload-identity-pool=<pool> --project=<project> --format='value(attributeCondition)' prints the two actor terms; then a workflow dispatched by an account matching an actor pattern, with its guard step removed on a scratch branch, fails at google-github-actions/auth with an attribute-condition refusal (the hosted run ADR 0718 decision 5 waits on).",
    "remaining": "ADR 0718 decision 5's residual: an agent pushing as its person, with no marker, is indistinguishable from that person; closing it needs agents to push under their own GitHub identity (owner). A hosted run showing an agent-actor token refused.",
    "waits_on": "The owner (an agent GitHub identity) and a dispatched hosted run after infra.yml up."
+  },
+  {
+   "id": "R12-SEC-9131",
+   "claim": "STILL-PARTIAL",
+   "reason": "Not built in this lane. The lane's budget went to rows ranked above it; no code changed for this row.",
+   "code": [],
+   "caller": "",
+   "tests": [],
+   "mutations": [],
+   "commands": [
+    {
+     "run": "none",
+     "result": "not run: no change was made for this row"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "The classification's work, unchanged: folder egress rules in infrastructure/foundation/main.tf google_compute_firewall_policy.platform (goto_next for private ranges, Google API VIPs, a foundation copy of local.github_ranges, external_egress, venue and peer CIDRs; deny and log the rest) with foundation.tftest.hcl runs, and an acceptance test holding the foundation and platform allowlists equal, mutation-verified. The foundation root is applied only by the owner (scripts/bootstrap-foundation.sh).",
+   "waits_on": "A builder; then the owner's apply of infrastructure/foundation."
   }
  ]
 }
