@@ -1,0 +1,70 @@
+{
+ "lane": "B15",
+ "read_at": "e1030d8",
+ "rows": [
+  {
+   "id": "R12-RISK-4095",
+   "callers": {
+    "verdict": "REFUTED",
+    "evidence": "with_tail_risk returns early on <2 returns (limits.rs:1182) leaving volatility 0.0, so MaxVolatility records 0.0 vs 0.25 and passes; VaR/ES skip silently; no cold-book test."
+   },
+   "tests": {
+    "verdict": "REFUTED",
+    "mutations": [
+     {
+      "change": "with_tail_risk skips volatility fill",
+      "fired": true
+     },
+     {
+      "change": "MaxVolatility assess bound *bound + 0.05",
+      "fired": false
+     },
+     {
+      "change": "market_exposure_findings gamma/vega figure zeroed",
+      "fired": false
+     }
+    ],
+    "evidence": "named fixtures hand-set state.volatility and never run a production path; Greek findings asserted only on a linear book."
+   },
+   "missing": [
+    "cold-start volatility filed unevaluated with cycle test",
+    "boundary volatility fixture",
+    "non-linear book gamma/vega finding test",
+    "cite price/factor/causal mutations by file:line"
+   ]
+  },
+  {
+   "id": "R12-QUANT-4050",
+   "callers": {
+    "verdict": "REFUTED",
+    "evidence": "quantum is None on every committed task (maximum_holdings unset, quantum_on_continuous false); kernel/variational NotBuilt; QUBO arm unreachable on shipped path; decision 23 does not cover feature arms."
+   },
+   "tests": {
+    "verdict": "UPHELD",
+    "mutations": [
+     {
+      "change": "decline family -> GraphSearch",
+      "fired": true
+     },
+     {
+      "change": "reason prefix 'not built in'",
+      "fired": true
+     },
+     {
+      "change": "QUBO eligibility if true",
+      "fired": true
+     },
+     {
+      "change": "SolverRoutingJournal::of truncates declined to 1",
+      "fired": true
+     }
+    ],
+    "evidence": "kernel test drives run_cycle and asserts premise; engine test kills the eligibility mutation (kernel test does not)."
+   },
+   "missing": [
+    "discrete configuration producing quantum=Some(Qubo), or owner ruling"
+   ]
+  }
+ ],
+ "fix_pass": "not run: both refutations need a code change in qip-risk or an owner decision; both rows downgraded to STILL-PARTIAL, so no row remains claimed COMPLETE and no re-read is owed"
+}
