@@ -90,8 +90,8 @@
   },
   {
    "id": "R12-GOV-10004",
-   "claim": "STILL-PARTIAL",
-   "reason": "The skeptic's corrections to the 2026-10-31 ruling are built: the workloads log bucket leaves `global` for the environment's region, a test refuses any data-bearing resource in `global` or outside the US/EU set, the folder test is mutation-verified, the ADR is drafted and the project-scope half is a checked patch. The folder policies are not planned or applied: the ruling keeps the row open until a plan shows them, and the foundation root is applied only by the owner.",
+   "claim": "DEPLOY-READY",
+   "reason": "Code, tests and the protected patch are complete: the workloads log bucket leaves `global`, a test refuses any data-bearing resource in `global` or outside the US/EU set, the folder's gcp.resourceLocations and compute.requireShieldedVm are planned and mutation-verified at both the plan and the acceptance level, and the ADR is drafted. Owner decision 33 (owner-decisions-2026-12-10.md) delegates every decision but deployment, and the orchestrator's 33.287 numbers ADR drafts at the release step; what remains is the release patch and the apply.",
    "code": [
     "infrastructure/terraform/modules/observability/logging.tf: google_logging_project_bucket_config.workloads (location = var.log_bucket_location, id carries the location)",
     "infrastructure/terraform/modules/observability/variables.tf: log_bucket_location (no default; validation refuses anything but us, eu, us-*, europe-*)",
@@ -146,6 +146,16 @@
      "change": "foundation variables.tf: add in:asia-locations to allowed_resource_locations",
      "failed": "the_folder_holds_shielded_vms_and_the_us_and_eu_resource_locations: \"the default must be exactly the US and EU groups\"",
      "restored": true
+    },
+    {
+     "change": "foundation main.tf: delete the compute.requireShieldedVm boolean policy entry",
+     "failed": "foundation.tftest.hcl line 163 in run the_folder_refuses_service_account_keys_and_the_other_baseline_policies: Error: Invalid index",
+     "restored": true
+    },
+    {
+     "change": "foundation variables.tf: add in:asia-locations to allowed_resource_locations",
+     "failed": "foundation.tftest.hcl line 168 in the same run: Test assertion failed",
+     "restored": true
     }
    ],
    "commands": [
@@ -167,7 +177,7 @@
     },
     {
      "run": "cd infrastructure/foundation && terraform test",
-     "result": "not run: the foundation root was not changed by this row"
+     "result": "Success! 16 passed, 0 failed."
     }
    ],
    "decisions_proposed": [
@@ -178,12 +188,16 @@
     {
      "decision": "The project-scope allowed_resource_locations defaults to the folder's own set, so an unset value narrows nothing and widens nothing.",
      "derives_from": "the same ruling, closure step (5)"
+    },
+    {
+     "decision": "The ADR draft stays unnumbered; it is numbered at the release step.",
+     "derives_from": "owner decision 33, orchestrator decision 33.287"
     }
    ],
-   "deploy_step": "Owner: number and accept docs/blueprint/lanes/wave1204-B22-adr-us-eu-resource-locations.md; a person applies docs/blueprint/lanes/wave1204-B22-R12-GOV-10004-protected.patch; owner runs scripts/bootstrap-foundation.sh (the folder policies) and infra.yml up (the log bucket move).",
+   "deploy_step": "Release step: number docs/blueprint/lanes/wave1204-B22-adr-us-eu-resource-locations.md and apply docs/blueprint/lanes/wave1204-B22-R12-GOV-10004-protected.patch; then the owner runs scripts/bootstrap-foundation.sh (folder policies) and infra.yml up (log bucket move).",
    "post_deploy_check": "gcloud org-policies describe gcp.resourceLocations --folder=<platform folder> prints allowedValues in:us-locations and in:eu-locations; gcloud org-policies describe compute.requireShieldedVm --folder=<platform folder> prints enforce: true; gcloud logging buckets list --project=<project> shows qip-<env>-workloads-<region> in <region> and no global qip-<env>-workloads.",
-   "remaining": "A plan of the foundation root showing both folder policies (the ruling's closing condition); the ADR's number and acceptance; the protected patch applied.",
-   "waits_on": "The owner: ADR numbering, the protected patch, and an apply of infrastructure/foundation through scripts/bootstrap-foundation.sh."
+   "remaining": "Deployment only: the release patch and the two applies.",
+   "waits_on": "The deployment (owner decision 33 keeps that one decision with the owner)."
   },
   {
    "id": "R12-RISK-3022",
