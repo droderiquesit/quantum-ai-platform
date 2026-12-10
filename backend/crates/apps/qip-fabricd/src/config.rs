@@ -439,6 +439,14 @@ fn locked_archive(
     archive: &ArchiveTarget,
 ) -> Result<Option<String>> {
     let Some(locked) = present(variables, LOCKED_ARCHIVE_BUCKET) else {
+        // A prefix with no bucket is a locked archive somebody believes is
+        // configured; refuse rather than start without it.
+        if present(variables, LOCKED_ARCHIVE_PREFIX).is_some() {
+            return Err(Error::invalid(format!(
+                "{LOCKED_ARCHIVE_PREFIX} is set and {LOCKED_ARCHIVE_BUCKET} is not; set the bucket, \
+                 or unset the prefix so no one believes a locked archive is written"
+            )));
+        }
         return Ok(None);
     };
     match archive {
@@ -1008,6 +1016,15 @@ mod tests {
         assert_eq!(
             Config::parse(&bucket()).expect("premise").locked_archive,
             None
+        );
+
+        let mut orphan = bucket();
+        orphan.insert(LOCKED_ARCHIVE_PREFIX.to_string(), "locked-0".to_string());
+        let error = Config::parse(&orphan).expect_err("a prefix with no bucket is refused");
+        assert!(
+            error.message().contains("is set and"),
+            "{}",
+            error.message()
         );
 
         let mut with_directory = complete();
