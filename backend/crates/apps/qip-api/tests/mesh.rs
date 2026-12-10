@@ -3667,6 +3667,101 @@ mod attested {
         Ok(())
     }
 
+    /// R12-CAPITAL-4088 from the composition root's route: two people with
+    /// capital keys sign, the plane issues, and the grant it holds and
+    /// dispatches carries all five bounds — gross and order limits, the loss
+    /// budget, liquidity and leverage (exposure), and the drawdown stop — and
+    /// the cell's downlink verifies that same envelope.
+    #[test]
+    fn two_attested_capital_signatures_issue_a_grant_with_all_five_bounds_the_cell_verifies()
+    -> Result<()> {
+        let alice = Authenticator::new("alice.chen");
+        let bram = Authenticator::new("bram.oduya");
+        let dir = enrol("five-bounds", &[("capital", &alice), ("capital", &bram)]);
+        let centre = rig(64)?;
+        {
+            let mut platform = centre
+                .platform
+                .lock()
+                .map_err(|_| Error::invalid("the platform lock is poisoned"))?;
+            register_the_desk_at_pilot(platform.central_mut())?;
+            assert!(
+                platform.central().envelope(CELL, &desk()).is_none(),
+                "premise: no grant before the two signatures"
+            );
+        }
+        let api = centre.api.with_operator_presence(presence(&dir));
+
+        let first = sign_grant(&api, &alice, GRANT_BODY)?;
+        assert_eq!(first.status, 200, "{}", body_json(&first)?);
+        let second = sign_grant(&api, &bram, COUNTER_BODY)?;
+        let json = body_json(&second)?;
+        assert_eq!(second.status, 200, "{json}");
+        assert_eq!(text(&json, "outcome"), "issued", "{json}");
+
+        let grant = centre
+            .platform
+            .lock()
+            .map_err(|_| Error::invalid("the platform lock is poisoned"))?
+            .central()
+            .envelope(CELL, &desk())
+            .cloned()
+            .ok_or_else(|| Error::not_found("the grant the route issued"))?;
+        let zero = Decimal::from_int(0);
+        assert!(grant.gross_limit() > zero, "gross limit");
+        assert!(grant.order_limit() > zero, "order limit");
+        assert!(grant.loss_limit() > zero, "loss budget");
+        let exposure = grant
+            .exposure()
+            .ok_or_else(|| Error::not_found("liquidity and leverage bounds"))?;
+        assert_eq!(
+            exposure.max_participation_bp,
+            qip_capital::DEFAULT_MAX_PARTICIPATION_BP
+        );
+        assert_eq!(exposure.max_leverage, qip_capital::DEFAULT_MAX_LEVERAGE);
+        assert!(
+            grant.drawdown().is_some(),
+            "the drawdown stop is in the issued grant"
+        );
+
+        let pending = {
+            let platform = centre
+                .platform
+                .lock()
+                .map_err(|_| Error::invalid("the platform lock is poisoned"))?;
+            qip_api::mesh::pending_capital(&platform, at(Duration::from_secs(30)))
+        };
+        assert_eq!(pending.len(), 1, "premise: the plane offers the one grant");
+        let dispatched = centre
+            .mesh
+            .lock()
+            .map_err(|_| Error::invalid("the mesh lock is poisoned"))?
+            .dispatch(pending, at(Duration::from_secs(30)));
+        assert_eq!(dispatched.delivered, 1, "{dispatched:?}");
+        let mut downlink = CapitalDownlink::connect(
+            DownlinkConfig::new(
+                CELL,
+                mesh_config("attested-downlink", &format!("http://{}", centre.cell_peer)),
+            ),
+            ENVELOPE_KEY.as_bytes(),
+            Arc::new(ManualClock::new(start())) as Arc<dyn Clock>,
+            sleeper(),
+        )?;
+        let batch = downlink.poll(at(Duration::from_secs(60)))?;
+        assert_eq!(batch.verified.len(), 1, "{:?}", batch.refused);
+        let verified = &batch.verified[0];
+        assert_eq!(
+            verified.signature(),
+            grant.signature(),
+            "the cell verifies the grant the two attested signatures issued"
+        );
+        assert_eq!(verified.gross_limit(), grant.gross_limit());
+        assert_eq!(verified.exposure(), grant.exposure());
+        assert_eq!(verified.drawdown(), grant.drawdown());
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
     /// The checks in front of the authority check, each refusing on its own:
     /// a replayed assertion, a challenge sent with a different body than it
     /// was issued for, an authenticator that did not verify the user, and a
