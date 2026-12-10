@@ -136,9 +136,9 @@
   "paper_boundary": "Intact. Terraform variables.tf live-ceiling refusal, the AutonomyLevel::deployable composition-root refusal and qip-edge's paper-only Cell and cost-router Determinism type are untouched; paper_boundary and arch_007_paper_boundary suites pass.",
   "gates": {
     "fmt": "cargo +1.94.1 fmt --all --check: clean",
-    "clippy": "cargo +1.94.1 clippy -p qip-contracts -p qip-execution-engine -p qip-kernel -p qip-edge-node -p qip-acceptance --all-targets -- -D warnings: Finished, no warnings",
-    "tests": "cargo +1.94.1 test -p qip-contracts -p qip-execution-engine -p qip-kernel -p qip-edge-node -p qip-acceptance --no-fail-fast: exit 0; 462 test binaries, 4348 passed, 0 failed (includes paper_boundary, arch_007_paper_boundary, security, compliance_proof, architecture, lane_placement, mesh_lane, manifest_wiring, documentation)",
-    "terraform": "execution-node: terraform fmt -check clean; validate Success; terraform test 51 passed, 0 failed (peer-mesh.tftest.hcl 12 passed)",
+    "clippy": "cargo +1.94.1 clippy --workspace --all-targets -- -D warnings: Finished, clippy-exit=0",
+    "tests": "cargo +1.94.1 test -p <each of 70 workspace packages> --no-fail-fast (per package, test binaries deleted between packages to fit the disk): 1108 test binaries, 12065 passed, 1 failed. The one failure was qip-acceptance terraform_plan every_plan_harness_proves_a_refusal_and_an_admission (my peer-mesh run used command = apply); fixed, and terraform_plan re-run: 14 passed 0 failed; terraform_contract 14 passed; documentation 9 passed and architecture_memory_index 28 passed with the ADR 0756 patch applied (then reversed).",
+    "terraform": "execution-node: fmt -check clean; validate Success; terraform test 52 passed, 0 failed",
     "secrets": "./scripts/check-secrets.sh: secret scan: nothing found",
     "dependencies": "./scripts/check-dependencies.sh: dependency policy: 42 third-party package(s), all permitted"
   },
