@@ -1,0 +1,82 @@
+{
+  "lane": "B19",
+  "branch": "wave1204-B19",
+  "base": "a338510",
+  "nextjs_item": {
+    "status": "not done in this lane",
+    "reason": "npm install needed a tool approval that could not be given in this session; the orchestrator took the Next.js bump over and told this lane to drop it. package.json files were restored; no frontend file is changed here.",
+    "finding_for_orchestrator": "npm audit --omit=dev lists next 16.0.0-16.4.4 as affected; 16.4.5 and 16.4.6 exist on the registry and their dependency lists add no package name beyond 16.4.1's (postcss, @next/env, styled-jsx, @swc/helpers, caniuse-lite, baseline-browser-mapping). 16.5.0 adds @next/safe-image-optimization, a new package name, so 16.5.x needs review. 16.4.5 was not installed or audited here. eslint-config-next is pinned 16.3.5, not 16.4.1. The portal's lockfile is frontend/package-lock.json (workspace root); landing has its own."
+  },
+  "rows": [
+    {
+      "id": "R12-FABRIC-7038",
+      "claim": "STILL-PARTIAL",
+      "reason": "Slice built: the mirror's checkpoint is durable on one host (write, sync, rename before advancing; resume on construction; refuses an unparsable file). Not built: StreamPolicy Mirroring::Async arm, Gap journaling, mTLS between two fabricd processes, a main that constructs a Mirror, the one-host game day over two processes.",
+      "code": [
+        "backend/crates/services/qip-streaming/src/event_fabric/mirror_checkpoint.rs: DurableCheckpoint, read_checkpoint, write_checkpoint, checkpoint_path",
+        "backend/crates/apps/qip-fabricd/src/mirror.rs: Mirror::with_durable_checkpoints, copy (write before advance), persist"
+      ],
+      "caller": "None from a composition root: qip-fabricd main constructs no Mirror and passes no checkpoint directory. Reached only from tests/mirror_durable.rs and, for reading, from qip event-fabric mirror-lag.",
+      "tests": [
+        "qip-fabricd::mirror_durable::a_restarted_mirror_resumes_from_its_durable_checkpoint_and_copies_only_what_is_new",
+        "qip-fabricd::mirror_durable::a_cut_link_still_records_the_source_bound_beside_the_position",
+        "qip-fabricd::mirror_durable::a_corrupt_checkpoint_file_refuses_construction_in_every_shape",
+        "qip-fabricd::mirror_durable::a_checkpoint_write_failure_fails_the_lane_and_the_position_does_not_advance",
+        "qip-acceptance::event_fabric_wire_format::every_fabric_socket_write_carries_bytes_from_the_versioned_encoders (new pin on the store)"
+      ],
+      "mutations": [
+        {"change": "delete the read_checkpoint resume in with_durable_checkpoints", "failed": "a_restarted_mirror_resumes... (next_offset 3 assertion) and a_corrupt_checkpoint_file...", "restored": true},
+        {"change": "replace the persist call in pass", "failed": "a_cut_link_still_records_the_source_bound_beside_the_position", "restored": true},
+        {"change": "write_checkpoint(..).ok() in copy", "failed": "a_checkpoint_write_failure... (premise high_watermark 1)", "restored": true},
+        {"change": "decode accepts a missing trailing newline", "failed": "a_corrupt_checkpoint_file_refuses_construction_in_every_shape", "restored": true},
+        {"change": "add a TcpStream mention to mirror_checkpoint.rs", "failed": "event_fabric_wire_format: the checkpoint store mentions `TcpStream`", "restored": true}
+      ],
+      "decisions_proposed": [],
+      "deploy_step": "",
+      "post_deploy_check": "",
+      "remaining": "StreamPolicy Mirroring::Async arm (no committed catalogue stream would declare it until a mirror runs, so under decision 23 it is built together with the main wiring); Gap record journaling (MessageType has only Data, so a Gap record needs a codec/wire decision); mTLS client between two fabricd processes; main constructing the Mirror from committed configuration; the two-process game day.",
+      "waits_on": "A wire-format decision for the Gap record, and the main.rs wiring plus mTLS slice; deployment also waits on the second-region record superseding ADR 0035."
+    },
+    {
+      "id": "R12-FABRIC-7042",
+      "claim": "STILL-PARTIAL",
+      "reason": "qip event-fabric mirror-lag is built and reads the mirror's durable checkpoint with an exact-line test, but no deployed process writes a checkpoint, so the view reads nothing in any deployment until 7038's wiring lands.",
+      "code": [
+        "backend/crates/apps/qip-cli/src/event_fabric/mirror_lag.rs: run, parse_arguments",
+        "backend/crates/apps/qip-cli/src/event_fabric/mod.rs: SUBCOMMANDS, dispatch"
+      ],
+      "caller": "qip main -> event_fabric::run -> dispatch -> mirror_lag::run -> read_checkpoint. The file it reads is written only by tests today.",
+      "tests": [
+        "qip-cli::event_fabric_mirror_lag::the_mirror_lag_command_reports_the_recorded_lag_against_the_recorded_bound",
+        "qip-cli::event_fabric_mirror_lag::a_partition_with_no_checkpoint_is_refused_and_not_reported_as_caught_up",
+        "qip-cli::event_fabric_mirror_lag::a_checkpoint_ahead_of_its_bound_or_unreadable_is_refused",
+        "qip-cli::event_fabric_mirror_lag::the_mirror_lag_arguments_are_refused_unless_exact",
+        "qip-cli::event_fabric_grant (every listed subcommand is dispatched)"
+      ],
+      "mutations": [
+        {"change": "print next_offset where the lag belongs", "failed": "the exact-line test and the ahead-of-bound test", "restored": true},
+        {"change": "missing file read as a default checkpoint", "failed": "a_partition_with_no_checkpoint_is_refused...", "restored": true},
+        {"change": "lag_records saturating instead of refusing", "failed": "a_checkpoint_ahead_of_its_bound_or_unreadable_is_refused", "restored": true},
+        {"change": "drop the duplicate-flag refusal", "failed": "the_mirror_lag_arguments_are_refused_unless_exact", "restored": true}
+      ],
+      "decisions_proposed": [],
+      "deploy_step": "",
+      "post_deploy_check": "",
+      "remaining": "Nothing writes a checkpoint in a deployment.",
+      "waits_on": "R12-FABRIC-7038 (main constructing a Mirror with a checkpoint directory)."
+    }
+  ],
+  "not_attempted": [],
+  "readers": "Not run: no row is claimed COMPLETE or DEPLOY-READY.",
+  "commands": [
+    {"run": "cargo fmt --all --check", "result": "no output, exit 0"},
+    {"run": "cargo clippy -p qip-streaming -p qip-fabricd -p qip-cli --all-targets -- -D warnings", "result": "no warnings or errors; run again after the module split, clean"},
+    {"run": "cargo test -p qip-streaming --no-fail-fast", "result": "23 binaries, 143 passed, 0 failed"},
+    {"run": "cargo test -p qip-fabricd --no-fail-fast", "result": "12 binaries, 70 passed, 0 failed"},
+    {"run": "cargo test -p qip-cli --no-fail-fast", "result": "24 binaries, 129 passed, 0 failed"},
+    {"run": "cargo test -p qip-acceptance --no-fail-fast", "result": "ACCEPTANCE_PLACEHOLDER"},
+    {"run": "./scripts/check-secrets.sh", "result": "secret scan: nothing found"},
+    {"run": "./scripts/check-dependencies.sh", "result": "dependency policy: 42 third-party package(s), all permitted"}
+  ],
+  "lessons_note": "A first acceptance run failed event_fabric_wire_format (the mirror module is pinned to carry only source bytes; the checkpoint text write tripped it). The store moved to its own module and the guard gained a stricter pin; no guard was loosened."
+}
