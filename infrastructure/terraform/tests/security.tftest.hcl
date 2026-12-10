@@ -285,6 +285,84 @@ run "a_workload_certificate_living_longer_than_a_day_is_refused" {
   expect_failures = [var.certificate_authority]
 }
 
+# The bound itself, not just a value far beyond it: 720 hours is refused by a
+# limit of 24 and by a limit of 25 alike, so the run above would pass a
+# validation one hour too wide. 24 is admitted by the default in
+# every_security_service_plans_when_named_soundly; this pins the hour above it.
+run "a_workload_certificate_living_one_hour_over_a_day_is_refused" {
+  command = plan
+
+  variables {
+    certificate_authority = {
+      location                       = "us-east4"
+      organization                   = "Algorik"
+      max_certificate_lifetime_hours = 25
+    }
+  }
+
+  expect_failures = [var.certificate_authority]
+}
+
+# What the pool admits and what the template issues. A pool that accepted RSA
+# 1024 or a template that dropped client authentication still planned under
+# every run above, because none of them read these fields (lane B13's reader).
+run "the_pool_admits_only_strong_keys_and_the_template_issues_mutual_tls_leaves" {
+  command = plan
+
+  variables {
+    certificate_authority = {
+      location     = "us-east4"
+      organization = "Algorik"
+    }
+  }
+
+  assert {
+    condition = (
+      length(google_privateca_ca_pool.internal[0].issuance_policy[0].allowed_key_types) == 2
+      && google_privateca_ca_pool.internal[0].issuance_policy[0].allowed_key_types[0].elliptic_curve[0].signature_algorithm == "ECDSA_P256"
+      && google_privateca_ca_pool.internal[0].issuance_policy[0].allowed_key_types[1].rsa[0].min_modulus_size == "3072"
+    )
+    error_message = "The pool's admitted key types are not exactly ECDSA P-256 and RSA of at least 3072 bits."
+  }
+
+  assert {
+    condition = (
+      google_privateca_certificate_template.workload[0].predefined_values[0].key_usage[0].base_key_usage[0].digital_signature == true
+      && google_privateca_certificate_template.workload[0].predefined_values[0].key_usage[0].extended_key_usage[0].server_auth == true
+      && google_privateca_certificate_template.workload[0].predefined_values[0].key_usage[0].extended_key_usage[0].client_auth == true
+    )
+    error_message = "The workload template does not issue digital-signature leaves for both server and client authentication, which mutual TLS needs."
+  }
+}
+
+run "a_workload_certificate_lifetime_of_zero_hours_is_refused" {
+  command = plan
+
+  variables {
+    certificate_authority = {
+      location                       = "us-east4"
+      organization                   = "Algorik"
+      max_certificate_lifetime_hours = 0
+    }
+  }
+
+  expect_failures = [var.certificate_authority]
+}
+
+run "a_workload_certificate_lifetime_of_a_fraction_of_an_hour_is_refused" {
+  command = plan
+
+  variables {
+    certificate_authority = {
+      location                       = "us-east4"
+      organization                   = "Algorik"
+      max_certificate_lifetime_hours = 1.5
+    }
+  }
+
+  expect_failures = [var.certificate_authority]
+}
+
 run "a_workload_certificate_lifetime_of_hours_is_admitted" {
   command = plan
 

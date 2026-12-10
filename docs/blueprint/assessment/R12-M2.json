@@ -1721,7 +1721,7 @@
       "backend/crates/runtime/qip-kernel/tests/learning.rs:884 the_twins_entry_price_error_against_the_actual_fill_is_recorded_per_venue",
       "backend/crates/services/qip-training/src/microstructure.rs::benchmark_fill_model"
     ],
-    "gap": "Tick desk is off by default: QIP_DEEPBRAIN_TICK_EVERY unset and no committed deployment sets it, so this never runs in a deployed binary. Only the fill model is benchmarked.",
+    "gap": "2026-12-06 (wave 1204, lane B10, 9fe8091). Remaining: Nothing in code. The desk must run in a deployment for the report to exist. Waits on: owner enabling the tick desk (QIP_DEEPBRAIN_TICK_EVERY and a licensed entitlement grant) Earlier gap text, which may be stale: Tick desk is off by default: QIP_DEEPBRAIN_TICK_EVERY unset and no committed deployment sets it, so this never runs in a deployed binary. Only the fill model is benchmarked.",
     "implemented": true,
     "tested": true,
     "integrated": true,
@@ -1734,7 +1734,7 @@
     "verification": "cargo test -p qip-kernel --test learning",
     "work_item": "",
     "size": "M",
-    "notes": " Text corrected 2026-10-18 by an independent grader reading code and tests (ran nothing): the previous text was older than the code."
+    "notes": " Text corrected 2026-10-18 by an independent grader reading code and tests (ran nothing): the previous text was older than the code. 2026-12-06 (wave 1204, lane B10, 9fe8091): The volatility model is now benchmarked one row per venue x asset x regime x horizon beside the training-mean baseline, and TickRound carries it. The tick desk that calls it is off in every committed configuration (QIP_DEEPBRAIN_TICK_EVERY is set nowhere in infrastructure/ or .github/), so no deployed binary produces the report."
   },
   {
     "id": "R12-TICK-2070",
@@ -2071,7 +2071,7 @@
     "evidence": [
       "backend/crates/runtime/qip-kernel/src/fusion.rs::fuse"
     ],
-    "gap": "Two gaps. (1) The tick desk is off by default (QIP_DEEPBRAIN_TICK_EVERY unset and no committed deployment sets it, and it refuses to start without an entitlement grant), so nothing here runs in a deployed binary. (2) The belief updates are computed and dropped: fusion.rs builds FusedState::beliefs (BeliefUpdate) and TickRound keeps only a mismatch count; qip-kernel has no Platform::absorb_belief_updates and node.rs run_with applies nothing from the round.",
+    "gap": "2026-12-06 (wave 1204, lane B10, 9fe8091). Remaining: None in code. Waits on: owner enabling the tick desk (QIP_DEEPBRAIN_TICK_EVERY and an entitlement grant) and licensed tick data Earlier gap text, which may be stale: Two gaps. (1) The tick desk is off by default (QIP_DEEPBRAIN_TICK_EVERY unset and no committed deployment sets it, and it refuses to start without an entitlement grant), so nothing here runs in a deployed binary. (2) The belief updates are computed and dropped: fusion.rs builds FusedState::beliefs (BeliefUpdate) and TickRound keeps only a mismatch count; qip-kernel has no Platform::absorb_belief_updates and node.rs run_with applies nothing from the round.",
     "implemented": true,
     "tested": false,
     "integrated": false,
@@ -2084,7 +2084,7 @@
     "verification": "a qip-kernel integration test over a recorded world event and its tick reaction",
     "work_item": "",
     "size": "L",
-    "notes": "Checked 2026-10-18: grep for absorb_belief and belief_updates in platform.rs finds nothing; TickDesk::round reads fused.events and fused.mismatches() and discards fused.beliefs."
+    "notes": "Checked 2026-10-18: grep for absorb_belief and belief_updates in platform.rs finds nothing; TickDesk::round reads fused.events and fused.mismatches() and discards fused.beliefs. 2026-12-06 (wave 1204, lane B10, 9fe8091): The belief hand-offs are proven: after a cycle the platform holds the desk's outside priors and the engine its posteriors, each hand-off a separate mutation-verified call. The tick desk is off in every committed configuration and refuses to start without an entitlement grant, so nothing here runs in a deployed binary; the classification says the desk then waits on licensed data."
   },
   {
     "id": "R12-TICK-2084",

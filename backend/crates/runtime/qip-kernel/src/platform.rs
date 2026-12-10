@@ -13815,6 +13815,14 @@ impl Platform {
         Ok(())
     }
 
+    /// The outside priors REASON may currently be narrowed by, by subject.
+    /// Read-only: a test of the hand-off that fills them, and an operator
+    /// asking what is narrowing a hypothesis, need to see them without a way
+    /// to write them.
+    pub fn outside_priors(&self) -> impl Iterator<Item = &crate::fusion::OutsidePrior> {
+        self.outside_priors.values()
+    }
+
     /// Withhold hedge capacity under `policy` from every construction from
     /// now on. Replaces the policy and keeps the governor's measurements.
     ///

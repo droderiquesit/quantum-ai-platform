@@ -75,7 +75,10 @@ variable "access_posture" {
 variable "access_principals" {
   description = <<-EOT
     Who may invoke OpenObserve under the authenticated posture, as IAM
-    members: `user:`, `group:`, `serviceAccount:`, `domain:` or `principalSet:`.
+    members: `group:` for people and `serviceAccount:` for workloads. A `user:`,
+    a `domain:` and a `principalSet:` are refused (R12-SEC-9122): a person is
+    admitted by a group someone reviews, and a domain admits every account it
+    will ever mint.
 
     Empty by default, which grants nobody. That is the fail-closed end of ADR
     0033's cost — "access becomes a grant, which is a small administrative act
@@ -99,8 +102,8 @@ variable "access_principals" {
     # Structural: every IAM member form that names a principal carries a
     # prefix, and the two that name everybody carry none. A member that
     # matches this cannot be either of them.
-    condition     = alltrue([for member in var.access_principals : can(regex("^(user|group|serviceAccount|domain|principal|principalSet):.+$", member))])
-    error_message = "An OpenObserve access principal is an IAM member with its prefix: user:, group:, serviceAccount:, domain:, principal: or principalSet:. A bare token is refused, because the two bare tokens IAM accepts are the ones that name everybody."
+    condition     = alltrue([for member in var.access_principals : can(regex("^(group|serviceAccount):.+$", member))])
+    error_message = "An OpenObserve access principal is a group: or a serviceAccount: member. A user:, domain:, principal: or principalSet: is refused (people are admitted through a group), and so is a bare token, because the two bare tokens IAM accepts are the ones that name everybody."
   }
 
   validation {

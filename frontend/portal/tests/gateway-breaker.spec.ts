@@ -25,17 +25,29 @@ const UPSTREAM_PORT = Number(process.env.PLAYWRIGHT_BREAKER_UPSTREAM_PORT ?? 332
 const THRESHOLD = 3;
 const COOLDOWN_MS = 4_000;
 
+// The two socket tests share one breaker instance and one upstream port, so
+// they run in file order, never side by side.
+test.describe.configure({ mode: "serial" });
+
 interface Platform {
   readonly server: Server;
   hits: number;
   /** Delay before answering, so a trial can be held in flight. */
   delayMs: number;
+  /** When above zero: send headers at once, then the body after this long. */
+  streamMs: number;
 }
 
 async function openPlatform(): Promise<Platform> {
-  const platform: Platform = { server: createServer(), hits: 0, delayMs: 0 };
+  const platform: Platform = { server: createServer(), hits: 0, delayMs: 0, streamMs: 0 };
   platform.server.on("request", (_request, response) => {
     platform.hits += 1;
+    if (platform.streamMs > 0) {
+      response.writeHead(200, { "content-type": "text/event-stream" });
+      response.write(": open\n\n");
+      setTimeout(() => response.end("data: late\n\n"), platform.streamMs);
+      return;
+    }
     setTimeout(() => {
       response.writeHead(200, { "content-type": "application/json" });
       response.end(JSON.stringify({ status: "ok" }));
@@ -119,6 +131,113 @@ test("the console gateway opens its breaker after consecutive upstream failures 
     expect(flowing.headers()["x-qip-gateway"]).toBe("upstream");
     expect(platform.hits).toBe(2);
   } finally {
+    await closePlatform(platform);
+  }
+});
+
+test("the SSE stream route shares the breaker: it opens after consecutive failures, refuses without asking, and closes on a trial", async ({
+  request,
+}) => {
+  test.setTimeout(30_000);
+  // Premise: the platform is down (the first test closed it), so each request
+  // is a transport failure reported as `unreachable`, not `open`.
+  for (let attempt = 1; attempt <= THRESHOLD; attempt += 1) {
+    const failed = await request.get("/api/stream/orders");
+    expect(failed.status(), `failure ${attempt}`).toBe(502);
+    expect(failed.headers()["x-qip-gateway"], `failure ${attempt}`).toBe("unreachable");
+  }
+  const openedAt = Date.now();
+
+  const platform = await openPlatform();
+  try {
+    const refused = await request.get("/api/stream/orders");
+    expect(refused.status()).toBe(503);
+    expect(refused.headers()["x-qip-gateway"]).toBe("open");
+    expect(refused.headers()["cache-control"]).toBe("no-store");
+    expect(((await refused.json()) as { error: string }).error).toContain(
+      `open after ${THRESHOLD} consecutive failures`,
+    );
+    // Seconds of cool-down left, never milliseconds mistaken for seconds.
+    const retryAfter = Number(refused.headers()["retry-after"]);
+    expect(retryAfter).toBeGreaterThanOrEqual(1);
+    expect(retryAfter).toBeLessThanOrEqual(Math.ceil(COOLDOWN_MS / 1000));
+    expect(platform.hits, "an open circuit must not touch the network").toBe(0);
+
+    // The REST gateway shares the circuit: the stream's failures refuse it too.
+    const rest = await request.get("/api/gateway/health");
+    expect(rest.status()).toBe(503);
+    expect(platform.hits).toBe(0);
+
+    const remaining = COOLDOWN_MS - (Date.now() - openedAt) + 250;
+    if (remaining > 0) await new Promise((resolve) => setTimeout(resolve, remaining));
+
+    // The trial is a stream request; its answer closes the circuit.
+    const trial = await request.get("/api/stream/orders");
+    expect(trial.status()).toBe(200);
+    expect(trial.headers()["x-qip-gateway"]).toBe("upstream");
+    expect(platform.hits).toBe(1);
+    const flowing = await request.get("/api/gateway/health");
+    expect(flowing.status()).toBe(200);
+    expect(platform.hits).toBe(2);
+  } finally {
+    await closePlatform(platform);
+  }
+});
+
+test("a stream trial whose reader leaves before the platform answers does not strand the circuit half-open", async ({
+  request,
+}) => {
+  test.setTimeout(30_000);
+  // Premise: the platform is down again, so three failures open the circuit.
+  for (let attempt = 1; attempt <= THRESHOLD; attempt += 1) {
+    const failed = await request.get("/api/stream/orders");
+    expect(failed.headers()["x-qip-gateway"], `failure ${attempt}`).toBe("unreachable");
+  }
+  const openedAt = Date.now();
+  const platform = await openPlatform();
+  try {
+    const remaining = COOLDOWN_MS - (Date.now() - openedAt) + 250;
+    if (remaining > 0) await new Promise((resolve) => setTimeout(resolve, remaining));
+
+    // The trial is held at the platform and its reader gives up well inside
+    // the gateway's one-second timeout, so the gateway learns nothing.
+    platform.delayMs = 800;
+    await expect(request.get("/api/stream/orders", { timeout: 250 })).rejects.toThrow();
+    await expect.poll(() => platform.hits, { timeout: 2_000 }).toBe(1);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    // Before the fix this was refused as "half-open ... one trial request is
+    // already deciding" until the process restarted.
+    platform.delayMs = 0;
+    const next = await request.get("/api/stream/orders");
+    expect(next.status()).toBe(200);
+    expect(next.headers()["x-qip-gateway"]).toBe("upstream");
+  } finally {
+    await closePlatform(platform);
+  }
+});
+
+test("the SSE stream route times the wait for headers but does not cut a stream that has begun", async ({
+  request,
+}) => {
+  test.setTimeout(30_000);
+  const platform = await openPlatform();
+  try {
+    // Headers withheld past the one-second timeout: a timeout, counted.
+    platform.delayMs = 2_500;
+    const slow = await request.get("/api/stream/orders");
+    expect(slow.status()).toBe(504);
+    expect(slow.headers()["x-qip-gateway"]).toBe("timeout");
+
+    // Headers at once, body after longer than the timeout: the stream is
+    // not aborted, and the answer closes the circuit the timeout touched.
+    platform.delayMs = 0;
+    platform.streamMs = 1_600;
+    const live = await request.get("/api/stream/orders");
+    expect(live.status()).toBe(200);
+    expect(await live.text()).toContain("data: late");
+  } finally {
+    platform.streamMs = 0;
     await closePlatform(platform);
   }
 });
@@ -207,6 +326,24 @@ test.describe("CircuitBreakers against a clock the test controls", () => {
     expect(breakers.admit("a", settings).admitted).toBe(false);
     now = 2_000;
     expect(breakers.admit("a", settings).admitted).toBe(true);
+  });
+
+  test("a trial whose reader left before any answer does not strand the circuit half-open", () => {
+    let now = 0;
+    const breakers = new CircuitBreakers(() => now);
+    // Premise: closed and abandoned is a no-op, not an opening.
+    breakers.abandoned("a", settings);
+    expect(breakers.stateOf("a")).toBe("closed");
+    breakers.failed("a", settings);
+    breakers.failed("a", settings);
+    now = 1_000;
+    expect(breakers.admit("a", settings)).toEqual({ admitted: true, trial: true });
+    expect(breakers.stateOf("a")).toBe("half-open");
+    breakers.abandoned("a", settings);
+    // The next request is the new trial at once; before this existed it was
+    // refused as "a trial is already in flight" for ever.
+    expect(breakers.stateOf("a")).toBe("open");
+    expect(breakers.admit("a", settings)).toEqual({ admitted: true, trial: true });
   });
 
   test("one upstream's open circuit does not refuse another's, and the map stays bounded", () => {

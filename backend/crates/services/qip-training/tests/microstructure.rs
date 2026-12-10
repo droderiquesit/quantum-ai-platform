@@ -7,7 +7,8 @@ use qip_core::error::Result;
 use qip_core::{Duration, Timestamp};
 use qip_training::microstructure::{
     BookObservation, FillResidualObservation, LabelPlan, MicroExample, TradeObservation,
-    benchmark_fill_model, build_examples, join_fill_residuals, split_in_time, train_fill_model,
+    VolatilityModel, benchmark_fill_model, benchmark_volatility_model, build_examples,
+    join_fill_residuals, split_in_time, train_fill_model, train_volatility_model,
 };
 use std::collections::BTreeSet;
 
@@ -228,6 +229,129 @@ fn the_benchmark_has_one_row_per_venue_asset_regime_and_horizon() -> Result<()> 
             .count();
         assert_eq!(row.examples, n, "{key:?}");
     }
+    Ok(())
+}
+
+fn vol_example(venue: &str, trailing: f64, realised: f64) -> MicroExample {
+    let mut e = example(venue, "ACME", 1_000, 1);
+    e.features = vec![0.0, 0.0, trailing];
+    e.realized_volatility = realised;
+    e
+}
+
+/// R12-TICK-2069: the volatility model is scored per cell, beside the
+/// training-mean baseline, and a cell where it loses is named.
+///
+/// Mutation: average the squared errors across cells (one key for every
+/// example), score the baseline with the cell's own mean instead of
+/// `baseline_mean`, or flip `>=` to `>` in `losing_cells`: the per-cell
+/// figures, the loser, or the tie below stop matching.
+#[test]
+fn the_volatility_benchmark_scores_each_cell_beside_the_training_mean_and_names_a_loser()
+-> Result<()> {
+    // y = 2x + 1 on XLON, which the model fits exactly; XNYS realises 10
+    // whatever the feature says, which the model gets wrong by 7 and the
+    // constant baseline (mean 3) by 7 too: a tie, which is not a win.
+    let model = VolatilityModel {
+        intercept: 1.0,
+        slope: 2.0,
+        holdout_mse: 0.0,
+        baseline_mse: 0.0,
+        baseline_mean: 3.0,
+    };
+    let examples = vec![
+        vol_example("XLON", 1.0, 3.0),
+        vol_example("XLON", 2.0, 5.0),
+        vol_example("XNYS", 1.0, 10.0),
+        vol_example("XNYS", 1.0, 10.0),
+        vol_example("XNYS", 1.0, 10.0),
+    ];
+    let report = benchmark_volatility_model(&model, &examples)?;
+    assert_eq!(report.rows.len(), 2, "premise: two venues, two cells");
+    let by_venue = |v: &str| {
+        report
+            .rows
+            .iter()
+            .find(|(k, _)| k.venue == v)
+            .map(|(_, r)| r.clone())
+            .expect("the venue has a row")
+    };
+    let london = by_venue("XLON");
+    assert_eq!(london.examples, 2);
+    assert_eq!(london.mse, 0.0);
+    // (3-3)^2 and (3-5)^2, averaged.
+    assert_eq!(london.baseline_mse, 2.0);
+    let new_york = by_venue("XNYS");
+    assert_eq!(new_york.examples, 3);
+    // predict(1.0) = 3.0 against 10.0; the baseline is 3.0 against 10.0.
+    assert_eq!(new_york.mse, 49.0);
+    assert_eq!(new_york.baseline_mse, 49.0);
+    let losers: Vec<&str> = report
+        .losing_cells()
+        .iter()
+        .map(|k| k.venue.as_str())
+        .collect();
+    assert_eq!(
+        losers,
+        vec!["XNYS"],
+        "a tie is a loss, and a win is not named"
+    );
+    Ok(())
+}
+
+/// A volatility example too short to carry the feature the model reads is
+/// refused, not scored as a zero.
+///
+/// Mutation: replace the `ok_or_else` in `VolatilityModel::predict` with
+/// `unwrap_or(0.0)`.
+#[test]
+fn a_volatility_benchmark_refuses_an_example_without_the_trailing_feature() {
+    let model = VolatilityModel {
+        intercept: 0.0,
+        slope: 1.0,
+        holdout_mse: 0.0,
+        baseline_mse: 0.0,
+        baseline_mean: 0.0,
+    };
+    let whole = vol_example("XLON", 1.0, 1.0);
+    assert!(
+        benchmark_volatility_model(&model, std::slice::from_ref(&whole)).is_ok(),
+        "premise: a whole example scores"
+    );
+    let mut short = whole;
+    short.features = vec![0.0];
+    assert!(benchmark_volatility_model(&model, &[short]).is_err());
+}
+
+/// On a real labelled session the volatility benchmark has the same cells as
+/// the fill benchmark, with every example counted once.
+///
+/// Mutation: key the cells by venue alone in `benchmark_volatility_model`.
+#[test]
+fn the_volatility_benchmark_has_one_row_per_venue_asset_regime_and_horizon() -> Result<()> {
+    let (mut observations, mut trades) = session("XLON", "obj-ACME", 200);
+    let (o2, t2) = session("XPAR", "obj-BETA", 200);
+    observations.extend(o2);
+    trades.extend(t2);
+    let horizons = vec![Duration::from_secs(1), Duration::from_secs(2)];
+    let set = build_examples(&observations, &trades, &plan(horizons))?;
+    let fill = train_fill_model(&set.examples, 0.3)?;
+    let model = train_volatility_model(&set.examples, 0.3)?;
+    let (_, holdout) = split_in_time(&set.examples, 0.3)?;
+    let volatility = benchmark_volatility_model(&model, &holdout)?;
+    let fill_cells: BTreeSet<_> = benchmark_fill_model(&fill, &holdout)
+        .rows
+        .into_keys()
+        .collect();
+    assert!(fill_cells.len() >= 4, "premise: {fill_cells:?}");
+    assert_eq!(
+        volatility.rows.keys().cloned().collect::<BTreeSet<_>>(),
+        fill_cells
+    );
+    assert_eq!(
+        volatility.rows.values().map(|r| r.examples).sum::<usize>(),
+        holdout.len()
+    );
     Ok(())
 }
 

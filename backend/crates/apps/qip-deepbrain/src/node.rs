@@ -723,9 +723,7 @@ pub fn run_with(
         // The tick desk's fused beliefs, as the only thing they may be to
         // REASON: a reason to be less sure (ADR 0151 decision 3). Replaced each
         // cycle, so a desk that stops producing stops narrowing.
-        if let Some(desk) = loops.tick.as_deref() {
-            platform.set_outside_priors(desk.outside_priors().to_vec())?;
-        }
+        hand_outside_priors(platform, loops.tick.as_deref())?;
 
         let mut outcome = step(platform, now, config.cycle_interval);
         outcome.observed = observed;
@@ -1181,11 +1179,32 @@ pub fn flush(
     })
 }
 
+/// Hand the tick desk's fused beliefs to REASON as outside priors, replacing
+/// last cycle's (R12-TICK-2083). Pulled out of the run loop, like
+/// [`hand_posteriors`], so a test can prove the hand-off: the desk measured
+/// each reaction and computed the belief it implied, and with this call
+/// deleted the beliefs were computed and dropped and nothing failed. A desk
+/// absent leaves the platform's priors alone.
+///
+/// # Errors
+///
+/// Refuses a desk holding more priors than the platform bounds; the desk
+/// ranks and caps them, so that is a defect in the producer.
+pub fn hand_outside_priors(
+    platform: &mut Platform,
+    desk: Option<&crate::tick_desk::TickDesk>,
+) -> qip_core::error::Result<()> {
+    if let Some(desk) = desk {
+        platform.set_outside_priors(desk.outside_priors().to_vec())?;
+    }
+    Ok(())
+}
+
 /// Hand the tick desk's last fused posteriors to the engine before its turn
 /// (R12-TICK-2085). Pulled out of the run loop so a test can prove the
 /// hand-off: with it deleted the engine searched at the neutral size on every
 /// round and nothing failed. A desk absent leaves the engine's priors alone.
-fn hand_posteriors(
+pub fn hand_posteriors(
     engine: &mut crate::evolution::EvolutionEngine,
     desk: Option<&crate::tick_desk::TickDesk>,
 ) {

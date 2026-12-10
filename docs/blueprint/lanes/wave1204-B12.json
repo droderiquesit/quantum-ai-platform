@@ -1,0 +1,202 @@
+{
+ "lane": "B12",
+ "branch": "wave1204-B12",
+ "base": "154162c6a4928725f7fd06aeafe6231ce152e8c5",
+ "rows": [
+  {
+   "id": "R12-CICD-8030",
+   "claim": "STILL-PARTIAL",
+   "reason": "Findings of lane B08 closed (indented and flow lists, find-based discovery, repeated keys, TO-PIN near-misses, signing assertions anchored in the sign step with comments stripped, exemption block pinned to one dynamic block). Readers refuted the 6d7612a state; fixes at 791af68 were not re-read.",
+   "code": [
+    "scripts/validate-attestations.sh",
+    "backend/crates/tests/qip-acceptance/tests/cicd_102_attestation_check.rs"
+   ],
+   "caller": "",
+   "tests": [
+    "qip-acceptance::cicd_102_attestation_check (22 tests, test result: ok. 22 passed; 0 failed)"
+   ],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "re-run both reader lenses on 791af68; deploy.yml sign-step mutation not run (protected path)",
+   "waits_on": "a second reader pass"
+  },
+  {
+   "id": "R12-CICD-9066",
+   "claim": "STILL-PARTIAL",
+   "reason": "Patch docs/blueprint/lanes/wave1204-B12-R12-CICD-9066-protected.patch (git apply --check clean; patched tree passes terraform fmt -check and validate) adds a default-branch dispatch guard to deploy.yml and pins deploy.yml's job_workflow_ref to the default branch in the provider condition. Tests apply the patch to a scratch copy and run the guard under 8 refs.",
+   "code": [
+    "docs/blueprint/lanes/wave1204-B12-R12-CICD-9066-protected.patch"
+   ],
+   "caller": "",
+   "tests": [
+    "qip-acceptance::deploy_provenance (test result: ok. 20 passed; 0 failed)"
+   ],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "a person applies the patch (.github/** is protected); then WIF provider apply",
+   "waits_on": "owner applying the protected patch"
+  },
+  {
+   "id": "R12-FINOPS-8040",
+   "claim": "STILL-PARTIAL",
+   "reason": "boot_disk_type defaults to hyperdisk-balanced with a C4/C4D validation; affinity key, target_size, standby reservation and C4D boundary asserted. Callers reader refuted DEPLOY-READY: image bake declares no NVME guest-os feature (patch written), nothing instantiated under committed config, Hyperdisk vs backup schedule unchecked. Fixes after the tests reader not re-read.",
+   "code": [
+    "infrastructure/terraform/modules/execution-node/main.tf",
+    "variables.tf",
+    "tests/capacity.tftest.hcl"
+   ],
+   "caller": "",
+   "tests": [
+    "execution-node terraform test: Success! 49 passed, 0 failed."
+   ],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "gcloud compute reservations list shows <name>-capacity in use by the node",
+   "remaining": "apply docs/blueprint/lanes/wave1204-B12-R12-FINOPS-8040-protected.patch (image.yml NVME); rebake; prove Hyperdisk boot and backup schedule on a real node",
+   "waits_on": "execution_nodes_enabled true with a boot image; owner applying the patch"
+  },
+  {
+   "id": "R12-CICD-10118",
+   "claim": "STILL-PARTIAL",
+   "reason": "Warehouse test now asserts the exact freight criterion (chain of tag equalities over the subscriptions) and exactly one allowTagsRegexes entry; five mutations fired. The running-Kargo clause remains a deployment step.",
+   "code": [
+    "backend/crates/tests/qip-acceptance/tests/gitops.rs"
+   ],
+   "caller": "",
+   "tests": [
+    "qip-acceptance::gitops (test result: ok. 54 passed; 0 failed)"
+   ],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "a running Kargo and Argo CD control plane and one real promotion writing digests into test and stage",
+   "waits_on": "a running Kargo control plane (ADR 0093 suspension)"
+  },
+  {
+   "id": "R12-FINOPS-10028",
+   "claim": "STILL-PARTIAL",
+   "reason": "One zonal specific reservation per Fabric broker, consumed by name through an affinity on the instance; harness and scan added and cross-broker mutations pinned. Callers reader refuted DEPLOY-READY: event_fabric_broker is null in every committed tfvars; ledgerd (google_compute_instance) is a machine outside the scan and has no reservation; provider acceptance of the affinity on an instance_from_template and reservation matching unproven without a plan.",
+   "code": [
+    "infrastructure/terraform/modules/event-fabric-broker/main.tf",
+    "backend/crates/tests/qip-acceptance/tests/gcp_placement.rs"
+   ],
+   "caller": "",
+   "tests": [
+    "event-fabric-broker terraform test: Success! 28 passed, 0 failed.",
+    "qip-acceptance::gcp_placement (9 passed)"
+   ],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "decide whether ledgerd falls under GCP-015 and reserve it; a real plan with event_fabric_broker set",
+   "waits_on": "an owner ruling on ledgerd; event_fabric_broker enabled in a tfvars (protected)"
+  },
+  {
+   "id": "R12-OBS-9155",
+   "claim": "STILL-PARTIAL",
+   "reason": "Not built. A connectivity-tests module and root wiring already exist for brokers and ledgerd; the execution node is a managed instance group whose instances have no plan-time address, and no node is deployed (execution_nodes_enabled false).",
+   "code": [],
+   "caller": "",
+   "tests": [],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "declare a node-sourced test once a node instance is addressable",
+   "waits_on": "a deployed execution node"
+  },
+  {
+   "id": "R12-SEC-10002",
+   "claim": "STILL-PARTIAL",
+   "reason": "iap-run, gitops-gateway and openobserve are group-only (iap-run harness: Success! 12 passed, 0 failed; identity_separation 6 passed, with five mutations). The root list is in protected variables.tf: patch wave1204-B12-R12-SEC-10002-protected.patch, applied-or-scratch tested. dev gitops_iap_members is empty so no tfvars change is needed.",
+   "code": [
+    "infrastructure/terraform/modules/iap-run/variables.tf",
+    "modules/gitops-gateway/variables.tf",
+    "modules/openobserve/variables.tf"
+   ],
+   "caller": "",
+   "tests": [
+    "qip-acceptance::identity_separation"
+   ],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "a person applies the patch",
+   "waits_on": "owner applying the protected patch"
+  },
+  {
+   "id": "R12-SEC-9137",
+   "claim": "STILL-PARTIAL",
+   "reason": "No code to build: l6-sec-7014-bundle-date-protected.patch and l6-sec-10053-kms-split-protected.patch already exist in docs/blueprint/lanes and git apply --check passes for both together (the classification's claim that they were absent is stale). Not regraded DEPLOY-READY: patches unapplied.",
+   "code": [],
+   "caller": "",
+   "tests": [],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "a person applies both patches, then plans and applies the KMS signing component",
+   "waits_on": "owner applying protected patches and funding the HSM keys"
+  }
+ ],
+ "gates": [
+  {
+   "run": "cargo +1.94.1 fmt --all --check",
+   "result": "no output, exit 0"
+  },
+  {
+   "run": "cargo +1.94.1 clippy -p qip-acceptance --all-targets -- -D warnings",
+   "result": "Finished `dev` profile [unoptimized + debuginfo] target(s)"
+  },
+  {
+   "run": "cargo +1.94.1 test -p qip-acceptance --no-fail-fast (to completion, after the last code change)",
+   "result": "266 test binaries, sum of 'test result' lines: passed=1830 failed=0; EXIT=0"
+  },
+  {
+   "run": "terraform fmt -check -recursive infrastructure",
+   "result": "no output, exit 0"
+  },
+  {
+   "run": "terraform validate + test, root (repo copy without backend/crates, frontend, vendor)",
+   "result": "Success! 141 passed, 0 failed."
+  },
+  {
+   "run": "terraform test: execution-node / event-fabric-broker / iap-run",
+   "result": "Success! 49 passed, 0 failed. / Success! 28 passed, 0 failed. / Success! 12 passed, 0 failed."
+  },
+  {
+   "run": "patches: git apply --check for the three B12 patches; patched copy terraform fmt -check and validate (cicd, root)",
+   "result": "CHECK_OK; Success! The configuration is valid."
+  },
+  {
+   "run": "./scripts/check-secrets.sh",
+   "result": "secret scan: nothing found"
+  },
+  {
+   "run": "./scripts/check-dependencies.sh",
+   "result": "dependency policy: 42 third-party package(s), all permitted"
+  },
+  {
+   "run": "cargo test -p <touched>: only qip-acceptance touched",
+   "result": "covered by the acceptance run above"
+  }
+ ],
+ "not_attempted": [],
+ "note": "Last head before this record: c9b6291. Row claims: none COMPLETE or DEPLOY-READY; every reader-refuted claim was downgraded. Fixes after the readers (9052a67, 791af68, 2e50942, c9b6291) were not re-read by the refuting lenses: budget."
+}

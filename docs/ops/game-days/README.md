@@ -166,3 +166,13 @@ these inputs, and nothing about whether a model would try them. A secret read
 and a connection outside the egress allow-list need the sandbox's runner and
 firewall and are **not run** here. Its tests live in `harness.test.mjs`, so CI's
 `scripts` job runs them.
+
+## Plane loss (R12-RES-9176)
+
+A different shape from the scenarios above: it runs against a **deployed**
+environment, not local processes, so it has its own spec, check and record
+format rather than a harness scenario. **Specified, not run.** The spec is
+[the plane-loss spec](gitops-plane-loss.md); the post-deploy check and the
+record validator are `scripts/game-day/gitops-plane-loss.mjs`
+(`config`, `probe`, `validate`). Records go under `gitops-plane-loss/`, not
+`results/`, because `harness.mjs validate` does not read their schema.

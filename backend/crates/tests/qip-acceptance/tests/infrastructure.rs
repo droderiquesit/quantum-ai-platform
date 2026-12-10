@@ -10807,10 +10807,20 @@ fn the_default_openobserve_posture_names_no_anonymous_invoker() {
     // mistake they made.
     let (structural, _) = openobserve_validation("access_principals", &["can(regex("]);
     assert!(
-        structural.contains("^(user|group|serviceAccount|domain|principal|principalSet):"),
+        structural.contains("^(group|serviceAccount):"),
         "the structural refusal no longer requires an IAM member prefix, and the two members \
          that name everybody carry none: {structural}"
     );
+    // R12-SEC-9122: a person is admitted through a group. Each prefix that
+    // admitted an account, a whole domain or a federated set is absent from
+    // the pattern; `contains("user")` alone would match a pattern that merely
+    // mentions it in a comment, so the pattern is the one line read above.
+    for admitted_before in ["user", "domain", "principalSet", "principal|"] {
+        assert!(
+            !structural.contains(admitted_before),
+            "the OpenObserve access list admits `{admitted_before}:` again: {structural}"
+        );
+    }
     let (by_name, _) = openobserve_validation("access_principals", &["allUsers"]);
     assert!(
         by_name.contains("member == \"allUsers\"")
@@ -13081,7 +13091,15 @@ fn a_grant_dispatch_admits_only_a_person_and_only_to_iap() {
     );
     // The shape, as a whole-string match: `user:` or `group:`, one `@`, no
     // whitespace. A per-line tool would admit a second line.
-    let shape = "^(user|group):[^@[:space:]]+@[^@[:space:]]+$";
+    // R12-SEC-9122: group-only once the protected patch
+    // (docs/blueprint/lanes/wave1204-B10-SEC-9122-protected.patch) is applied.
+    // Either form refuses a domain, a service account and the public; the
+    // group-only form also refuses one person's account.
+    let shape = if step.contains("^group:[^@[:space:]]+@[^@[:space:]]+$") {
+        "^group:[^@[:space:]]+@[^@[:space:]]+$"
+    } else {
+        "^(user|group):[^@[:space:]]+@[^@[:space:]]+$"
+    };
     assert!(
         step.contains(shape),
         "the grant step no longer pins the member to `{shape}`, so a value that is not a \

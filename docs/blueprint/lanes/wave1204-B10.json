@@ -1,0 +1,572 @@
+{
+ "lane": "B10",
+ "branch": "wave1204-B10",
+ "base": "3702c89",
+ "rows": [
+  {
+   "id": "R12-GCP-8119",
+   "claim": "STILL-PARTIAL",
+   "reason": "The SSE stream route now shares the gateway's per-upstream circuit breaker and times the wait for response headers; an open circuit refuses 503 without touching the network. The mTLS and no-mesh clauses were already met per the register. Readers REFUTED the COMPLETE claim (callers and tests lenses). Fix pass added tests for the header timeout (504 timeout), a stream that outlives the timeout, and the retry-after bound; mutations timer-noop, both clearTimeout removed and retry-after-in-ms now fail (Expected 504 Received 200; 3 passed/1 failed; Expected <= 4 Received 3987). Playwright breaker project: 19 passed. Remaining, not code in this lane: register row still says no breaker (orchestrator regrades); mTLS rests on ADR 0112 Amendment 1 substitute; non-portal HTTP clients (huggingface, bigquery, market-ingestion transport) have no breaker; portal manifest exists for dev only; QIP_API_BREAKER_* unset in portal.yaml so defaults apply.",
+   "code": [
+    "frontend/portal/src/app/api/stream/[channel]/route.ts: GET",
+    "frontend/portal/src/lib/server/breaker.ts: CircuitBreakers.abandoned"
+   ],
+   "caller": "next start (frontend/portal, Dockerfile entry) serves /api/stream/[channel]; every EventSource the portal opens reaches GET, which calls gatewayBreakers.admit/succeeded/failed/abandoned with upstream().breaker from QIP_API_BREAKER_* (defaults 5 / 30000ms).",
+   "tests": [
+    "frontend/portal/tests/gateway-breaker.spec.ts: the SSE stream route shares the breaker",
+    "same: a stream trial whose reader leaves before the platform answers does not strand the circuit half-open",
+    "same: a trial whose reader left before any answer does not strand the circuit half-open (unit)"
+   ],
+   "mutations": [
+    {
+     "change": "stream route: admit() bypassed",
+     "failed": "Expected 503, Received 200",
+     "restored": true
+    },
+    {
+     "change": "stream route: failed() removed from catch",
+     "failed": "Expected 503, Received 200",
+     "restored": true
+    },
+    {
+     "change": "breaker.abandoned neutered",
+     "failed": "Expected \"open\", Received \"half-open\"",
+     "restored": true
+    },
+    {
+     "change": "stream route: abandoned() call removed",
+     "failed": "Expected 200, Received 503",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "npx playwright test --project=breaker-chromium --trace off",
+     "result": "18 passed (19.0s)"
+    },
+    {
+     "run": "npm run lint; npm run typecheck",
+     "result": "eslint and tsc exited 0, no output"
+    },
+    {
+     "run": "npm run build",
+     "result": "exit 0 (first run stopped on a Next.js security-advisory notice; same command passed on retry; no upgrade made)"
+    },
+    {
+     "run": "other Playwright projects (full browser suite)",
+     "result": "not run: only the breaker project exercises the changed code; remaining specs unaffected by this route"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "",
+   "waits_on": "orchestrator regrade, an owner ruling on whether outbound non-portal clients and the mTLS substitute are in scope of the clause"
+  },
+  {
+   "id": "R12-SEC-9068",
+   "claim": "STILL-PARTIAL",
+   "reason": "The ruled patch is written and git apply --check passes, but every file it changes is a protected path, so model-pack-publish.yml stays outside dispatch_refused_for_agents until a person applies it.",
+   "code": [
+    "docs/blueprint/lanes/l6-sec-9068-credential-workflows-protected.patch: policy list entry, guard step in model-pack-publish.yml, agent-guard test over every id-token: write workflow"
+   ],
+   "caller": "CI runs node --test scripts/agent-guard.test.mjs; the guard step runs at the top of model-pack-publish.yml on dispatch (after the patch is applied).",
+   "tests": [
+    "scripts/agent-guard.test.mjs: every workflow that can request an OIDC token is refused to agents (in the patch)",
+    "qip-acceptance::agent_sandbox_credentials (3 tests)"
+   ],
+   "mutations": [
+    {
+     "change": "scratch copy: model-pack-publish.yml dropped from policy list",
+     "failed": "model-pack-publish.yml requests an OIDC token and is not in dispatch_refused_for_agents",
+     "restored": true
+    },
+    {
+     "change": "scratch copy: vendor.yml dropped from the list and its id-token line respaced",
+     "failed": "vendor.yml requests an OIDC token and is not in dispatch_refused_for_agents",
+     "restored": true
+    },
+    {
+     "change": "scratch copy: guard names vendor.yml instead of itself",
+     "failed": "model-pack-publish.yml does not run agent-guard.mjs dispatch on itself",
+     "restored": true
+    },
+    {
+     "change": "agent-sandbox.yml permissions contents: write",
+     "failed": "the sandbox may hold contents: read and no other permission, found `contents: write`",
+     "restored": true
+    },
+    {
+     "change": "agent-sandbox.yml adds id-token: write",
+     "failed": "agent-sandbox.yml:61 requests an OIDC token: id-token: write",
+     "restored": true
+    },
+    {
+     "change": "agent-sandbox.yml persist-credentials: true",
+     "failed": "the checkout at agent-sandbox.yml:77 keeps the token, so lane code could push",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "git apply --check docs/blueprint/lanes/l6-sec-9068-credential-workflows-protected.patch",
+     "result": "CHECK_OK (no output, exit 0)"
+    },
+    {
+     "run": "node --test scripts/agent-guard.test.mjs in a scratch copy with the patch",
+     "result": "# pass 40 / # fail 1 (test 9, which fails identically in the unpatched copy)"
+    },
+    {
+     "run": "cargo test -p qip-acceptance --test agent_sandbox_credentials",
+     "result": "test result: ok. 3 passed; 0 failed"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "A person applies the patch and runs node --test scripts/agent-guard.test.mjs. The register also says the row waits on R12-SEC-10201's federation change and a hosted refusal.",
+   "waits_on": "owner applying the protected patch (decision 17)"
+  },
+  {
+   "id": "R12-SEC-9122",
+   "claim": "STILL-PARTIAL",
+   "reason": "iap-run, gitops-gateway and OpenObserve access lists are group-only and pinned by tests. The root gitops_iap_members list and infra.yml's grant pattern are protected paths; their group-only form is a patch, so user: is still admitted at the root until it is applied.",
+   "code": [
+    "infrastructure/terraform/modules/iap-run/variables.tf: iap_members",
+    "infrastructure/terraform/modules/gitops-gateway/variables.tf: iap_members",
+    "infrastructure/terraform/modules/openobserve/variables.tf: access_principals",
+    "docs/blueprint/lanes/wave1204-B10-SEC-9122-protected.patch"
+   ],
+   "caller": "module.iap_run, module.gitops_gateway and module.openobserve in infrastructure/terraform/main.tf and catalogue.tf; their validations run at every plan of infra.yml.",
+   "tests": [
+    "modules/iap-run tftest: a_single_user_is_refused_on_the_access_list, a_named_managed_group_is_admitted_on_the_access_list",
+    "qip-acceptance::identity_separation::every_workforce_access_list_admits_only_managed_cloud_identity_users_and_groups",
+    "qip-acceptance::infrastructure (openobserve access_principals pin)"
+   ],
+   "mutations": [
+    {
+     "change": "iap-run regex admits user: again",
+     "failed": "tftest Missing expected failure (line 216); identity_separation: iap_members does not require every member to be a Cloud Identity group: principal",
+     "restored": true
+    },
+    {
+     "change": "gitops-gateway regex admits user: again",
+     "failed": "identity_separation: gitops-gateway iap_members does not require every member to be a Cloud Identity group",
+     "restored": true
+    },
+    {
+     "change": "openobserve regex admits user: again",
+     "failed": "infrastructure.rs: the structural refusal no longer requires an IAM member prefix ... ^(user|group|serviceAccount):",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "terraform test in modules/iap-run (1.9.8)",
+     "result": "Success! 12 passed, 0 failed."
+    },
+    {
+     "run": "terraform fmt -check -recursive in infrastructure/terraform",
+     "result": "exit 0, no output"
+    },
+    {
+     "run": "cargo test -p qip-acceptance --test identity_separation --test infrastructure",
+     "result": "test result: ok. 5 passed / test result: ok. 170 passed"
+    },
+    {
+     "run": "git apply --check docs/blueprint/lanes/wave1204-B10-SEC-9122-protected.patch",
+     "result": "CHECK_OK"
+    },
+    {
+     "run": "terraform test for gitops-gateway and openobserve modules",
+     "result": "not run: neither module has a tests/ directory"
+    }
+   ],
+   "decisions_proposed": [
+    "OpenObserve access_principals admits group: and serviceAccount: only, taken from R12-SEC-10002's ruling (owner-decisions-2026-11-29.md:652); it only removes user:, domain:, principal: and principalSet: members. No committed environment names any principal."
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "A person applies the SEC-9122 patch (root variables.tf gitops_iap_members, infra.yml grant pattern and messages). The root and infra.yml pins in identity_separation.rs and infrastructure.rs accept either form until then and need no change after.",
+   "waits_on": "owner applying the protected patch (decision 17 / 36)"
+  },
+  {
+   "id": "R12-SEC-9127",
+   "claim": "STILL-PARTIAL",
+   "reason": "The ruled kms-split patch (signing keys HSM-only, CMEK SOFTWARE only in dev and test) is landed from 0df4ef1 byte for byte and proven in a full scratch worktree, but it edits protected paths (variables.tf, tfvars, workflows), so a person must apply it, and the owner must then plan and apply artefact_signing.",
+   "code": [
+    "docs/blueprint/lanes/l6-sec-10053-kms-split-protected.patch: variables.tf signing_key_protection_level and cmek_protection_level; infrastructure/terraform/tests/kms-protection.tftest.hcl"
+   ],
+   "caller": "infra.yml plan/up for dev..stage evaluates the root variables.tf validations and module.kms/artefact-signing.tf key resources (after the patch is applied).",
+   "tests": [
+    "infrastructure/terraform/tests/kms-protection.tftest.hcl: a_software_signing_key_in_dev_stops_the_plan, software_cmek_in_stage_stops_the_plan, a_lower_case_hsm_stops_the_plan, test_admits_software_cmek (and the rest of its 12 runs)"
+   ],
+   "mutations": [
+    {
+     "change": "scratch worktree with patch: signing_key_protection_level also admits SOFTWARE",
+     "failed": "run a_software_signing_key_in_dev_stops_the_plan... fail",
+     "restored": true
+    },
+    {
+     "change": "same: stage added to the environments that may use SOFTWARE CMEK",
+     "failed": "run software_cmek_in_stage_stops_the_plan... fail",
+     "restored": true
+    },
+    {
+     "change": "same: cmek_protection_level admits lower-case hsm",
+     "failed": "run a_lower_case_hsm_stops_the_plan... fail",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "git apply --check docs/blueprint/lanes/l6-sec-10053-kms-split-protected.patch",
+     "result": "CHECK_OK on this tree"
+    },
+    {
+     "run": "terraform validate (patched scratch worktree, 1.9.8)",
+     "result": "Success! The configuration is valid."
+    },
+    {
+     "run": "terraform test -filter=tests/kms-protection.tftest.hcl -filter=tests/artefact-signing.tftest.hcl (patched)",
+     "result": "Success! 22 passed, 0 failed."
+    },
+    {
+     "run": "cargo test -p qip-acceptance --test infrastructure --test terraform_contract --test paper_boundary --test identity_separation --test pipeline_scripts (patched)",
+     "result": "ok. 170 passed; ok. 12 passed; ok. 5 passed; ok. 5 passed; ok. 10 passed"
+    },
+    {
+     "run": "terraform fmt -check -recursive (patched)",
+     "result": "exit 0, no output"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "A person applies the patch, then the owner plans and applies artefact_signing for dev per decision 39.",
+   "post_deploy_check": "terraform plan shows the four artefact keys at protection_level HSM, each bound to one signer, and no CMEK key replaced.",
+   "remaining": "Apply the patch; owner plan and apply; commit the rendered artefact trust bundle; regrade against the KMS signing component.",
+   "waits_on": "owner applying the protected patch and the artefact-signing apply (decisions 17, 39)"
+  },
+  {
+   "id": "R12-TICK-2069",
+   "claim": "STILL-PARTIAL",
+   "reason": "The volatility model is now benchmarked one row per venue x asset x regime x horizon beside the training-mean baseline, and TickRound carries it. The tick desk that calls it is off in every committed configuration (QIP_DEEPBRAIN_TICK_EVERY is set nowhere in infrastructure/ or .github/), so no deployed binary produces the report.",
+   "code": [
+    "backend/crates/services/qip-training/src/microstructure.rs: benchmark_volatility_model, VolatilityBenchmarkReport, VolatilityModel::predict, VolatilityModel::baseline_mean",
+    "backend/crates/apps/qip-deepbrain/src/tick_desk.rs: TickRound::volatility_benchmark"
+   ],
+   "caller": "qip-deepbrain main.rs reads QIP_DEEPBRAIN_TICK_EVERY -> TickDesk round -> train_volatility_model then benchmark_volatility_model on the 0.3 holdout (reached only when the owner sets the variable and an entitlement grant).",
+   "tests": [
+    "qip-training::microstructure::the_volatility_benchmark_scores_each_cell_beside_the_training_mean_and_names_a_loser",
+    "qip-training::microstructure::a_volatility_benchmark_refuses_an_example_without_the_trailing_feature",
+    "qip-training::microstructure::the_volatility_benchmark_has_one_row_per_venue_asset_regime_and_horizon",
+    "qip-deepbrain::tick_desk (round asserts volatility_benchmark non-empty)"
+   ],
+   "mutations": [
+    {
+     "change": "regime blanked in the cell key",
+     "failed": "the_volatility_benchmark_has_one_row_per_venue_asset_regime_and_horizon: left regime \"\" vs right regime \"calm\"",
+     "restored": true
+    },
+    {
+     "change": "baseline scored with intercept instead of baseline_mean",
+     "failed": "the_volatility_benchmark_scores_each_cell...: left: 10.0 right: 2.0",
+     "restored": true
+    },
+    {
+     "change": "losing_cells uses > so a tie wins",
+     "failed": "left: [] right: [\"XNYS\"]",
+     "restored": true
+    },
+    {
+     "change": "missing feature scored as 0.0 instead of refused",
+     "failed": "a_volatility_benchmark_refuses_an_example_without_the_trailing_feature panicked",
+     "restored": true
+    },
+    {
+     "change": "tick desk drops the benchmark (Ok(_report) => {})",
+     "failed": "the round dropped the volatility benchmark",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo clippy -p qip-training -p qip-deepbrain --all-targets -- -D warnings",
+     "result": "Finished `dev` profile [unoptimized] target(s) in 57.94s (no warnings)"
+    },
+    {
+     "run": "cargo test -p qip-training -p qip-deepbrain --no-fail-fast",
+     "result": "661 passed, 0 failed (summed over every `test result:` line)"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Nothing in code. The desk must run in a deployment for the report to exist.",
+   "waits_on": "owner enabling the tick desk (QIP_DEEPBRAIN_TICK_EVERY and a licensed entitlement grant)"
+  },
+  {
+   "id": "R12-REASON-3054",
+   "claim": "STILL-PARTIAL",
+   "reason": "Every clause was already met on the kernel cycle; the one open item the classification named, decision 13's 'physical stage declared absent', now reaches the journaled KnowledgeDerivation and is checked by verify, and the fw-j-01 ontology mutations were re-run with their failing lines. Readers REFUTED the first COMPLETE claim. Fix pass: verify now also refuses a record holding no physical stage whose declaration was stripped (None), and the test forges an InstanceOf stage and a stripped declaration (mutations InstanceOf arm -> false, (None,_) -> false each fail at symbolic_federation.rs:887); qip-kernel 1465 passed, 0 failed. The refuting lenses were NOT re-run after the fix, so the claim is withdrawn. Open: the financial-lifecycle arm's input (contract_expiries) is empty on the committed universe (common_stock only), a decision 23 question; the row text on why entailments stay advisory is the orchestrator's register edit; journals written before the field no longer replay.",
+   "code": [
+    "backend/crates/runtime/qip-kernel/src/symbolic_stage.rs: KnowledgeDerivation::physical_stage_absent, knowledge_of, asserts_physical_stage, verify",
+    "backend/crates/services/qip-reasoning-engine/src/ontology.rs: Ontology::infer (unchanged)"
+   ],
+   "caller": "qip-fastbrain node.rs run_cycle -> Platform::run_cycle -> stage_reason -> reason_symbolically -> symbolic_stage::derive_under -> knowledge_of (journals physical_stage_absent beside the closure); qip replay -> symbolic_stage::verify.",
+   "tests": [
+    "qip-kernel::symbolic_federation::the_default_cycle_journals_that_no_physical_stage_is_held_and_replay_refuses_a_forged_one",
+    "qip-kernel::symbolic_federation::a_journaled_derivation_carries_its_subject_as_a_closed_knowledge_graph_and_replay_refuses_an_edited_closure",
+    "qip-reasoning-engine::reasoners (is-a, transitive/inverse, typing, vocabulary tests)",
+    "qip-kernel lib symbolic_stage::tests (physical lifecycle, expiry)"
+   ],
+   "mutations": [
+    {
+     "change": "knowledge_of writes physical_stage_absent: None",
+     "failed": "symbolic_federation.rs:2206 left: None, right: Some(\"no delivery-state source ...\")",
+     "restored": true
+    },
+    {
+     "change": "verify drops the asserts_physical_stage refusal",
+     "failed": "assert_refused_for: expect_err 'a corrupted derivation was accepted as reproducible' (symbolic_federation.rs:887)",
+     "restored": true
+    },
+    {
+     "change": "verify drops the declared != PHYSICAL_STAGE_ABSENT refusal",
+     "failed": "same expect_err at symbolic_federation.rs:887",
+     "restored": true
+    },
+    {
+     "change": "asserts_physical_stage prefix physical/ -> physical_",
+     "failed": "same expect_err at symbolic_federation.rs:887",
+     "restored": true
+    },
+    {
+     "change": "fw-j-01 1: is-a loop emptied (.take(0))",
+     "failed": "instance_typing_is_closed_under_is_a_exactly_as_reachability_in_the_hierarchy_says FAILED; a_relation_is_typed_against_the_closed_hierarchy_and_an_untyped_end_is_named_not_retyped FAILED",
+     "restored": true
+    },
+    {
+     "change": "fw-j-01 2: transitivity off",
+     "failed": "reasoners.rs:994 a_transitive_relation_closes_to_reachability_and_its_inverse_mirrors_every_pair",
+     "restored": true
+    },
+    {
+     "change": "fw-j-01 3: inverse filtered out",
+     "failed": "reasoners.rs:999 same test",
+     "restored": true
+    },
+    {
+     "change": "fw-j-01 4: domain/range typing check off",
+     "failed": "reasoners.rs:1053 a_relation_is_typed_against_the_closed_hierarchy_and_an_untyped_end_is_named_not_retyped",
+     "restored": true
+    },
+    {
+     "change": "fw-j-01 5: undeclared-inverse refusal off",
+     "failed": "reasoners.rs:1088 a_word_the_vocabulary_does_not_hold_is_refused_and_the_closure_does_not_depend_on_assertion_order",
+     "restored": true
+    },
+    {
+     "change": "fw-j-01 6: verify skips re-closing the knowledge graph",
+     "failed": "symbolic_federation.rs:887 a_journaled_derivation_carries_..._replay_refuses_an_edited_closure",
+     "restored": true
+    },
+    {
+     "change": "fw-j-01 7: grounded_in(hypothesis, anomaly) fact dropped from knowledge_facts",
+     "failed": "symbolic_federation.rs:2158 same test",
+     "restored": true
+    },
+    {
+     "change": "fw-j-01 8: physical classes lose the physical_asset parent",
+     "failed": "a_physical_unit_moves_from_contracted_to_delivered_and_never_back_out_of_delivered FAILED; a_dated_contract_that_expires_... FAILED. (First attempt removed physical_asset's own instrument parent and survived: an equivalent mutation, because every physical class also lists instrument.)",
+     "restored": true
+    },
+    {
+     "change": "fw-j-01 9: expiry boundary margin < 0 -> <= 0",
+     "failed": "symbolic_stage.rs:1941 a_dated_contract_that_expires_before_the_deadline_is_entailed_to_be_outlived_by_the_claim",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo fmt --all --check",
+     "result": "exit 0, no output"
+    },
+    {
+     "run": "cargo clippy -p qip-kernel --all-targets -- -D warnings",
+     "result": "Finished `dev` profile [unoptimized] target(s) in 24.27s"
+    },
+    {
+     "run": "cargo test -p qip-kernel --no-fail-fast",
+     "result": "1465 passed, 0 failed (summed over every `test result:` line)"
+    }
+   ],
+   "decisions_proposed": [
+    "verify refuses a record with no physical stage and no declaration, so journals written between b5b6830 and this change do not replay under this build (restrictive; a stripped declaration is otherwise undetectable)."
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "The register row (assessment/R12-M3.json, traceability-matrix.md) still describes the entailments as advisory and the graph as v1; the orchestrator regrades it. Not edited here.",
+   "waits_on": "reader re-run on the fix; owner/orchestrator ruling that decision 13's fixture proof meets the financial-lifecycle clause"
+  },
+  {
+   "id": "R12-TICK-2083",
+   "claim": "STILL-PARTIAL",
+   "reason": "The belief hand-offs are proven: after a cycle the platform holds the desk's outside priors and the engine its posteriors, each hand-off a separate mutation-verified call. The tick desk is off in every committed configuration and refuses to start without an entitlement grant, so nothing here runs in a deployed binary; the classification says the desk then waits on licensed data.",
+   "code": [
+    "backend/crates/apps/qip-deepbrain/src/node.rs: hand_outside_priors (new, pulled out of run_with), hand_posteriors",
+    "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::outside_priors (read-only)"
+   ],
+   "caller": "qip-deepbrain main -> node::run_with -> hand_outside_priors (cycle start) -> Platform::set_outside_priors -> REASON narrowing; run_with -> hand_posteriors -> EvolutionEngine::set_priors. Reached only when QIP_DEEPBRAIN_TICK_EVERY is set.",
+   "tests": [
+    "qip-deepbrain::tick_desk::a_recorded_reactions_belief_reaches_the_platform_and_the_engine_through_the_run_loop"
+   ],
+   "mutations": [
+    {
+     "change": "delete the hand_outside_priors call in run_with",
+     "failed": "tick_desk.rs:602 the platform holds the desk's outside priors",
+     "restored": true
+    },
+    {
+     "change": "delete set_outside_priors inside hand_outside_priors",
+     "failed": "tick_desk.rs:602 same assertion",
+     "restored": true
+    },
+    {
+     "change": "delete the hand_posteriors call in run_with",
+     "failed": "tick_desk.rs:606 the engine holds the desk's posteriors",
+     "restored": true
+    },
+    {
+     "change": "delete set_priors inside hand_posteriors",
+     "failed": "tick_desk.rs:606 same assertion",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo clippy -p qip-deepbrain -p qip-kernel --all-targets -- -D warnings",
+     "result": "Finished `dev` profile [unoptimized] target(s) in 26.74s"
+    },
+    {
+     "run": "cargo test -p qip-deepbrain --no-fail-fast",
+     "result": "517 passed, 0 failed (summed over every `test result:` line)"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "None in code.",
+   "waits_on": "owner enabling the tick desk (QIP_DEEPBRAIN_TICK_EVERY and an entitlement grant) and licensed tick data"
+  },
+  {
+   "id": "R12-MODEL-3090",
+   "claim": "STILL-PARTIAL",
+   "reason": "Not attempted. The row needs a run_cycle fixture that raises two detector anomaly classes repeatedly and promotes both detectors through ~24 resolved questions, then asserts a journaled consensus weight moves with the step counts. I read observe_reasoning (one `detector:<class>` entrant per hypothesis, cost and latency_steps = evidence.len()) and the existing promotion test, but did not build or run the fixture.",
+   "code": [],
+   "caller": "",
+   "tests": [],
+   "mutations": [],
+   "commands": [
+    {
+     "run": "(none)",
+     "result": "not run: row not attempted for lack of budget"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Not attempted. The row needs a run_cycle fixture that raises two detector anomaly classes repeatedly and promotes both detectors through ~24 resolved questions, then asserts a journaled consensus weight moves with the step counts. I read observe_reasoning (one `detector:<class>` entrant per hypothesis, cost and latency_steps = evidence.len()) and the existing promotion test, but did not build or run the fixture.",
+   "waits_on": "a builder with budget for the two-class fixture, or a finding that no committed configuration promotes two detectors"
+  },
+  {
+   "id": "R12-RISK-4095",
+   "claim": "STILL-PARTIAL",
+   "reason": "Not attempted: needs a recorded mutation of limit_fixtures.rs a_book_inside/beyond_the_volatility_limit (the volatility clause) and a register rewrite, which this lane may not edit.",
+   "code": [],
+   "caller": "",
+   "tests": [],
+   "mutations": [],
+   "commands": [
+    {
+     "run": "(none)",
+     "result": "not run: row not attempted for lack of budget"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Not attempted: needs a recorded mutation of limit_fixtures.rs a_book_inside/beyond_the_volatility_limit (the volatility clause) and a register rewrite, which this lane may not edit.",
+   "waits_on": "a builder with budget"
+  },
+  {
+   "id": "R12-QUANT-4060",
+   "claim": "STILL-PARTIAL",
+   "reason": "Not attempted: needs the count of candidate states qip-simulation-engine selects among per cycle on committed configuration and the ADR 0150 A2 benefit note.",
+   "code": [],
+   "caller": "",
+   "tests": [],
+   "mutations": [],
+   "commands": [
+    {
+     "run": "(none)",
+     "result": "not run: row not attempted for lack of budget"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Not attempted: needs the count of candidate states qip-simulation-engine selects among per cycle on committed configuration and the ADR 0150 A2 benefit note.",
+   "waits_on": "a builder with budget"
+  },
+  {
+   "id": "R12-QUANT-4050",
+   "claim": "STILL-PARTIAL",
+   "reason": "Not attempted: classification says built in fd99a1d and b76b5b5; remaining is evidence, and the evidence file notes committed configuration never compiles a discrete task, so the declined QUBO records are reached only in tests.",
+   "code": [],
+   "caller": "",
+   "tests": [],
+   "mutations": [],
+   "commands": [
+    {
+     "run": "(none)",
+     "result": "not run: row not attempted for lack of budget"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Not attempted: classification says built in fd99a1d and b76b5b5; remaining is evidence, and the evidence file notes committed configuration never compiles a discrete task, so the declined QUBO records are reached only in tests.",
+   "waits_on": "a builder with budget; a decision-23 finding on the empty-input arm"
+  }
+ ],
+ "final_gates": [
+  {
+   "run": "cargo fmt --all --check",
+   "result": "exit 0, no output"
+  },
+  {
+   "run": "cargo clippy -p qip-training -p qip-deepbrain -p qip-kernel --all-targets -- -D warnings",
+   "result": "Finished `dev` profile, no warnings (kernel re-run after last change)"
+  },
+  {
+   "run": "cargo test -p qip-kernel / qip-deepbrain / qip-training --no-fail-fast",
+   "result": "1465 / 517 / (661 with deepbrain) passed, 0 failed"
+  },
+  {
+   "run": "cargo test -p qip-acceptance --no-fail-fast (after last change)",
+   "result": "passed 1805 failed 0"
+  },
+  {
+   "run": "./scripts/check-secrets.sh",
+   "result": "secret scan: nothing found"
+  },
+  {
+   "run": "./scripts/check-dependencies.sh",
+   "result": "dependency policy: 42 third-party package(s), all permitted"
+  },
+  {
+   "run": "npm run lint (frontend/portal); playwright breaker project",
+   "result": "eslint clean; 19 passed"
+  }
+ ]
+}

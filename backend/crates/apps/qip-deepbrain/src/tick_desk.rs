@@ -64,8 +64,9 @@ use qip_storage::lake_codec::{CompressionReport, SegmentCodec, measure_partition
 use qip_storage::lake_history::{HistoryQuery, MARKET_PREFIX};
 use qip_training::microstructure::{
     BenchmarkReport, BookObservation, FillModel, FillResidualObservation, LabelPlan, LabelledSet,
-    MicroExample, ResidualExample, TradeObservation, VolatilityModel, benchmark_fill_model,
-    build_examples, join_fill_residuals, split_in_time, train_fill_model, train_volatility_model,
+    MicroExample, ResidualExample, TradeObservation, VolatilityBenchmarkReport, VolatilityModel,
+    benchmark_fill_model, benchmark_volatility_model, build_examples, join_fill_residuals,
+    split_in_time, train_fill_model, train_volatility_model,
 };
 use qip_twin::futures::{FutureTree, ObservedMoves, TreeConfig, TwinState, WorldDriver};
 use qip_world_model::graph::KnowledgeGraph;
@@ -346,6 +347,9 @@ pub struct TickRound {
     pub unreplayable_orders: usize,
     pub fill_model: Option<FillModel>,
     pub volatility_model: Option<VolatilityModel>,
+    /// The volatility model scored one row per venue × asset × regime ×
+    /// horizon on the same holdout slice as `benchmark` (R12-TICK-2069).
+    pub volatility_benchmark: Option<VolatilityBenchmarkReport>,
     pub benchmark: Option<BenchmarkReport>,
     /// Why a model was not trained, where it was not.
     pub training_refused: Vec<String>,
@@ -963,7 +967,16 @@ impl TickDesk {
                 .push(format!("fill: {}", error.message())),
         }
         match train_volatility_model(&labelled.examples, 0.3) {
-            Ok(model) => round.volatility_model = Some(model),
+            Ok(model) => {
+                let (_, holdout) = split_in_time(&labelled.examples, 0.3)?;
+                match benchmark_volatility_model(&model, &holdout) {
+                    Ok(report) => round.volatility_benchmark = Some(report),
+                    Err(error) => round
+                        .training_refused
+                        .push(format!("volatility benchmark: {}", error.message())),
+                }
+                round.volatility_model = Some(model);
+            }
             Err(error) => round
                 .training_refused
                 .push(format!("volatility: {}", error.message())),

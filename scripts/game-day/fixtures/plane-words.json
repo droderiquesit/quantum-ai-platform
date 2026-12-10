@@ -1,0 +1,12 @@
+{
+  "comment": "One word rule, two implementations: gitops_independence.rs (plane_word) reads the manifests and Terraform, scripts/game-day/gitops-plane-loss.mjs (planeWord) reads the deployed service. Both tests read this file, so a stem added to one and not the other fails.",
+  "plane": [
+    "gitops-gateway", "GITOPS_ENDPOINT", "argocd", "kargo", "kcc_service_account_email",
+    "gke-hub", "control-plane", "Control Plane", "google_container_cluster.x", "gkehub.googleapis.com",
+    "argoproj.io/instance", "qip-dev-kcc@algorik-qip-dev.iam.gserviceaccount.com", "cnrm.cloud.google.com/x"
+  ],
+  "not_plane": [
+    "cargo", "qip-api", "deployer_service_account", "container_port", "controller", "plane", "zone",
+    "qip-dev-api-7bdda4720d12", "us-east4-docker.pkg.dev/algorik-qip-dev/qip-dev/qip-api"
+  ]
+}

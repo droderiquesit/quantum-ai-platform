@@ -32,7 +32,7 @@
       "infrastructure/terraform/main.tf:1054 module identity (Identity Platform, customer auth)",
       "backend/crates/tests/qip-acceptance/tests/identity_separation.rs::every_workforce_access_list_admits_only_managed_cloud_identity_users_and_groups"
     ],
-    "gap": "A shared account written as user: passes, because every workforce list (variables.tf:1645 gitops_iap_members, modules/iap-run and modules/gitops-gateway iap_members) admits ^(user|group):. Requiring ^group: is an owner decision, not a lane edit: the foundation root supports a no-org mode with no Cloud Identity organisation, where no group exists, and group-only lists would leave the console and the controllers reachable by nobody. variables.tf is also a protected path. No Cloud Identity group structure is declared; human project-IAM grants beyond the three IAP lists (the PAM requesters and approvers at variables.tf:1838 also admit user:) are not enumerated.",
+    "gap": "2026-12-06 (wave 1204, lane B12, f4f5d2b). Remaining: a person applies the patch Waits on: owner applying the protected patch Earlier gap text, which may be stale: A shared account written as user: passes, because every workforce list (variables.tf:1645 gitops_iap_members, modules/iap-run and modules/gitops-gateway iap_members) admits ^(user|group):. Requiring ^group: is an owner decision, not a lane edit: the foundation root supports a no-org mode with no Cloud Identity organisation, where no group exists, and group-only lists would leave the console and the controllers reachable by nobody. variables.tf is also a protected path. No Cloud Identity group structure is declared; human project-IAM grants beyond the three IAP lists (the PAM requesters and approvers at variables.tf:1838 also admit user:) are not enumerated.",
     "implemented": true,
     "tested": false,
     "integrated": true,
@@ -43,7 +43,7 @@
     "verification": "inspection of IAP/IAM member lists against a Cloud Identity group naming rule",
     "work_item": "",
     "size": "S",
-    "notes": "Text corrected 2026-10-18 by an independent grader reading code and tests (ran nothing): the previous text was older than the code. 2026-10-18 (lane L13): not changed. The closure's ^group: tightening would break no-org mode (infrastructure/foundation, org_id = null) and touches a protected path; it needs the owner to decide that the platform runs only under an organisation with Cloud Identity groups. Patch once decided: in variables.tf:1645, modules/iap-run/variables.tf:108 and modules/gitops-gateway/variables.tf:73 replace ^(user|group): with ^group:, change the user: admission run in modules/iap-run/tests/iap-run.tftest.hcl:213 into an expect_failures run, and update identity_separation.rs's expected regex. Owner ruling 2026-10-31, second pass (WRITE_PATCH): Workforce IAP access is by Cloud Identity group only and PAM keeps individual user: principals; per the skeptic the claim that no shared account can be written in holds only once the lane's change also covers the OpenObserve access_principals list, which still admits user:, and the iap-run module's user: grant instruction in outputs.tf and its README. The skeptic overturned part of the decider's ruling within the class; the skeptic's text governs. Handed to lane L6 (docs/blueprint/lanes/wave1031-handoff-2-2026-10-31.json); status stays PARTIAL until the lane closes it. Protected patch docs/blueprint/lanes/l6-sec-10002-group-only-protected.patch: the lane writes it (not present on 2026-10-31) and the orchestrator applies it as far as the session permission layer allows. Verbatim ruling, closure and skeptic: docs/blueprint/lanes/wave1031-owner-rulings-2-2026-10-31.json (owner-decisions-2026-10-31.md decision 14)."
+    "notes": "Text corrected 2026-10-18 by an independent grader reading code and tests (ran nothing): the previous text was older than the code. 2026-10-18 (lane L13): not changed. The closure's ^group: tightening would break no-org mode (infrastructure/foundation, org_id = null) and touches a protected path; it needs the owner to decide that the platform runs only under an organisation with Cloud Identity groups. Patch once decided: in variables.tf:1645, modules/iap-run/variables.tf:108 and modules/gitops-gateway/variables.tf:73 replace ^(user|group): with ^group:, change the user: admission run in modules/iap-run/tests/iap-run.tftest.hcl:213 into an expect_failures run, and update identity_separation.rs's expected regex. Owner ruling 2026-10-31, second pass (WRITE_PATCH): Workforce IAP access is by Cloud Identity group only and PAM keeps individual user: principals; per the skeptic the claim that no shared account can be written in holds only once the lane's change also covers the OpenObserve access_principals list, which still admits user:, and the iap-run module's user: grant instruction in outputs.tf and its README. The skeptic overturned part of the decider's ruling within the class; the skeptic's text governs. Handed to lane L6 (docs/blueprint/lanes/wave1031-handoff-2-2026-10-31.json); status stays PARTIAL until the lane closes it. Protected patch docs/blueprint/lanes/l6-sec-10002-group-only-protected.patch: the lane writes it (not present on 2026-10-31) and the orchestrator applies it as far as the session permission layer allows. Verbatim ruling, closure and skeptic: docs/blueprint/lanes/wave1031-owner-rulings-2-2026-10-31.json (owner-decisions-2026-10-31.md decision 14). 2026-12-06 (wave 1204, lane B12, f4f5d2b): iap-run, gitops-gateway and openobserve are group-only (iap-run harness: Success! 12 passed, 0 failed; identity_separation 6 passed, with five mutations). The root list is in protected variables.tf: patch wave1204-B12-R12-SEC-10002-protected.patch, applied-or-scratch tested. dev gitops_iap_members is empty so no tfvars change is needed."
   },
   {
     "id": "R12-SEC-10003",
@@ -636,7 +636,7 @@
       "infrastructure/terraform/modules/execution-node/main.tf:331 reservation node; :790 standby",
       "backend/crates/tests/qip-acceptance/tests/gcp_placement.rs:373 every_machine_group_the_repository_defines_consumes_a_specific_reservation_sized_to_its_target"
     ],
-    "gap": "No node deployed; no commitments; Fabric has none.",
+    "gap": "2026-12-06 (wave 1204, lane B12, f4f5d2b). Remaining: decide whether ledgerd falls under GCP-015 and reserve it; a real plan with event_fabric_broker set Waits on: an owner ruling on ledgerd; event_fabric_broker enabled in a tfvars (protected) Earlier gap text, which may be stale: No node deployed; no commitments; Fabric has none.",
     "implemented": true,
     "tested": true,
     "integrated": false,
@@ -649,7 +649,7 @@
     "verification": "cargo test -p qip-acceptance --test gcp_placement",
     "work_item": "",
     "size": "S",
-    "notes": "Owner ruling 2026-10-31, second pass (IMPLEMENT): Reflex capacity is reserved, but Fabric capacity is not. The scan that should catch this misses the brokers because they are standalone machines, not a group. Handed to lane L1b (docs/blueprint/lanes/wave1031-handoff-2-2026-10-31.json); status stays PARTIAL until the lane closes it. Verbatim ruling, closure and skeptic: docs/blueprint/lanes/wave1031-owner-rulings-2-2026-10-31.json (owner-decisions-2026-10-31.md decision 14)."
+    "notes": "Owner ruling 2026-10-31, second pass (IMPLEMENT): Reflex capacity is reserved, but Fabric capacity is not. The scan that should catch this misses the brokers because they are standalone machines, not a group. Handed to lane L1b (docs/blueprint/lanes/wave1031-handoff-2-2026-10-31.json); status stays PARTIAL until the lane closes it. Verbatim ruling, closure and skeptic: docs/blueprint/lanes/wave1031-owner-rulings-2-2026-10-31.json (owner-decisions-2026-10-31.md decision 14). 2026-12-06 (wave 1204, lane B12, f4f5d2b): One zonal specific reservation per Fabric broker, consumed by name through an affinity on the instance; harness and scan added and cross-broker mutations pinned. Callers reader refuted DEPLOY-READY: event_fabric_broker is null in every committed tfvars; ledgerd (google_compute_instance) is a machine outside the scan and has no reservation; provider acceptance of the affinity on an instance_from_template and reservation matching unproven without a plan."
   },
   {
     "id": "R12-SEC-10029",
@@ -2768,7 +2768,7 @@
       "backend/crates/tests/qip-acceptance/tests/gitops.rs:1959 the_kargo_stages_chain_dev_to_test_to_stage_to_prod_from_one_warehouse",
       "backend/crates/tests/qip-acceptance/tests/gitops.rs:1823 the_warehouse_subscribes_to_every_catalogue_binary_and_never_selects_by_semver"
     ],
-    "gap": "2026-12-06 (wave 1204, lane B08, b219d4a). Remaining: a running Kargo and Argo CD control plane and one real promotion writing digests into test and stage; warehouse test to assert the exact criterion and allowTagsRegexes Waits on: a running Kargo and Argo CD control plane and one real promotion writing digests into test and stage; warehouse test to assert the exact criterion and allowTagsRegexes Earlier gap text, which may be stale: Promotion beyond dev never exercised. Corrected 2026-10-24: gitops suite passes (47 passed) and proves the chain's shape; exercising dev->test->stage needs a Kargo run on the GitOps control plane, which is deployment evidence, not code.",
+    "gap": "2026-12-06 (wave 1204, lane B12, f4f5d2b). Remaining: a running Kargo and Argo CD control plane and one real promotion writing digests into test and stage Waits on: a running Kargo control plane (ADR 0093 suspension) Earlier gap text, which may be stale: 2026-12-06 (wave 1204, lane B08, b219d4a). Remaining: a running Kargo and Argo CD control plane and one real promotion writing digests into test and stage; warehouse test to assert the exact criterion and allowTagsRegexes Waits on: a running Kargo and Argo CD control plane and one real promotion writing digests into test and stage; warehouse test to assert the exact criterion and allowTagsRegexes Earlier gap text, which may be stale: Promotion beyond dev never exercised. Corrected 2026-10-24: gitops suite passes (47 passed) and proves the chain's shape; exercising dev->test->stage needs a Kargo run on the GitOps control plane, which is deployment evidence, not code.",
     "implemented": true,
     "tested": true,
     "integrated": true,
@@ -2779,7 +2779,7 @@
     "verification": "cargo test -p qip-acceptance --test gitops",
     "work_item": "",
     "size": "S",
-    "notes": "2026-12-06 (wave 1204, lane B08, b219d4a): Both readers refuted COMPLETE: no Kargo runs (ADR 0093 suspension, README says none running), test/stage/prod hold TO-PIN, the warehouse test's criterion and tag-regex checks are substring/any only."
+    "notes": "2026-12-06 (wave 1204, lane B08, b219d4a): Both readers refuted COMPLETE: no Kargo runs (ADR 0093 suspension, README says none running), test/stage/prod hold TO-PIN, the warehouse test's criterion and tag-regex checks are substring/any only. 2026-12-06 (wave 1204, lane B12, f4f5d2b): Warehouse test now asserts the exact freight criterion (chain of tag equalities over the subscriptions) and exactly one allowTagsRegexes entry; five mutations fired. The running-Kargo clause remains a deployment step."
   },
   {
     "id": "R12-RES-10119",
@@ -3682,7 +3682,7 @@
       "backend/crates/libs/qip-events/tests/schema_compat.rs:54",
       "backend/crates/tests/qip-acceptance/tests/event_fabric_schema_lock.rs:527"
     ],
-    "gap": "Deployment + drill.",
+    "gap": "2026-12-06 (wave 1204, lane B13, 7754bb9). Remaining: egress proxy beside the broker and its QIP_GCP_ENDPOINT/QIP_GCP_METADATA_SERVER lines; archive bucket render with null refusal and writer grant; a workflow that builds fabricd Waits on: an egress-proxy decision for the broker (ADR 0024 gives the fast brain none; the broker is unaddressed) and enable_cloud_storage Earlier gap text, which may be stale: Deployment + drill.",
     "implemented": true,
     "tested": true,
     "integrated": true,
@@ -3693,7 +3693,7 @@
     "verification": "cargo test -p qip-fabricd --test broker; cargo test -p qip-events --test schema_compat",
     "work_item": "",
     "size": "S",
-    "notes": " 2026-10-31 lane L1-MONEY (decision 14 regrade to COMPLETE attempted): one skeptic REFUTED. Bar 1 holds (unregistered produce refused before append; incompatible re-registration refused; CI lock). Bar 2 fails: qip-fabricd is built by no workflow and event_fabric_broker is null everywhere. Bar 4: at runtime the broker admits by (topic, version) and never checks body shape; body schemas come only from the lock compiled in, and the CI schema gate runs on pull requests only. Kept PARTIAL."
+    "notes": " 2026-10-31 lane L1-MONEY (decision 14 regrade to COMPLETE attempted): one skeptic REFUTED. Bar 1 holds (unregistered produce refused before append; incompatible re-registration refused; CI lock). Bar 2 fails: qip-fabricd is built by no workflow and event_fabric_broker is null everywhere. Bar 4: at runtime the broker admits by (topic, version) and never checks body shape; body schemas come only from the lock compiled in, and the CI schema gate runs on pull requests only. Kept PARTIAL. 2026-12-06 (wave 1204, lane B13, 7754bb9): Not built. Rendering QIP_EVENT_FABRIC_ARCHIVE_BUCKET alone would not let a deployed broker start: qip-fabricd's gcp_access (config.rs:209-240) also requires QIP_GCP_ENDPOINT (the http:// address of a TLS-terminating egress proxy) and exactly one of QIP_GCP_METADATA_SERVER / token file, and neither the broker template nor any module places an egress proxy beside the broker. The managed-log arm has the same gap. Also no workflow builds fabricd, and enable_cloud_storage is false in every environment."
   },
   {
     "id": "R12-SEC-10157",

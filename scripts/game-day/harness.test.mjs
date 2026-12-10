@@ -15,6 +15,9 @@ import { checkScenario, defaultLaunch, evaluate, get, isLoopbackUrl, judgeMemory
 import { attempts, main as escalationMain, runDrill, validateRecord as validateEscalation } from "./agent-escalation.mjs";
 import { readFileSync as readFileForDrill, readdirSync as readdirForDrill } from "node:fs";
 import { join as joinForDrill } from "node:path";
+// R12-RES-9176: the GitOps plane-loss check and record validator. Registered here
+// so the scripts job that runs this file runs them.
+import "./gitops-plane-loss.spec.mjs";
 import { fileURLToPath as urlToPathForDrill } from "node:url";
 
 async function withScratch(fn) {

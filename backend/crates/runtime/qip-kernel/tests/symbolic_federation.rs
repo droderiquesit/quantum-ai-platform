@@ -2176,6 +2176,101 @@ fn a_journaled_derivation_carries_its_subject_as_a_closed_knowledge_graph_and_re
     Ok(())
 }
 
+/// R12-REASON-3054, owner decision 13: the physical lifecycle is declared
+/// absent on the default cycle, and the declaration is in the journal rather
+/// than only in source. Before this the reason lived in a `pub const` nothing
+/// read, so deleting it failed nothing and a reader replaying the journal
+/// could not tell "no physical stage held" from "a stage was lost".
+///
+/// Mutation: stop `knowledge_of` writing `physical_stage_absent`, or drop the
+/// `verify` arm that compares it: the first fails the premise-then-equality
+/// below, the second lets the forged records through.
+#[test]
+fn the_default_cycle_journals_that_no_physical_stage_is_held_and_replay_refuses_a_forged_one()
+-> Result<()> {
+    use qip_reasoning_engine::ontology::Fact;
+    let (platform, derivation) = journaled_derivation()?;
+    let knowledge = derivation
+        .knowledge
+        .as_ref()
+        .expect("the cycle journals a knowledge-graph part");
+    // Premise: the cycle asserts no physical stage, so the declaration is
+    // true of it and not merely present.
+    for fact in &knowledge.asserted {
+        let physical = match fact {
+            Fact::Related { object, .. } => object.starts_with("physical/"),
+            Fact::InstanceOf { class, .. } => class.starts_with("physical/"),
+        };
+        assert!(!physical, "{fact:?} asserts a physical stage");
+    }
+    assert_eq!(
+        knowledge.physical_stage_absent.as_deref(),
+        Some(symbolic_stage::PHYSICAL_STAGE_ABSENT)
+    );
+    symbolic_stage::verify(&derivation, platform.world().causal())?;
+
+    // A record that declares absence while asserting a stage is refused.
+    let mut asserting = derivation.clone();
+    if let Some(k) = asserting.knowledge.as_mut() {
+        k.asserted.push(Fact::related(
+            &format!("instrument:{}", derivation.subject),
+            "in_stage",
+            symbolic_stage::PHYSICAL_IN_TRANSIT,
+        ));
+        // Re-closed, so the closure check passes and only the declaration
+        // is left to refuse.
+        k.inference = symbolic_stage::Step::Derived(
+            symbolic_stage::platform_knowledge_graph()?.infer(&k.asserted)?,
+        );
+    }
+    assert_refused_for(
+        &platform,
+        &asserting,
+        "declared absence of the physical lifecycle",
+    );
+    // A stage asserted as a class instance, not a relation, is refused too.
+    let mut instanced = derivation.clone();
+    if let Some(k) = instanced.knowledge.as_mut() {
+        k.asserted.push(Fact::instance(
+            &format!("instrument:{}", derivation.subject),
+            symbolic_stage::PHYSICAL_IN_TRANSIT,
+        ));
+        // The graph declares no physical/* class, so it refuses this closure;
+        // the journaled refusal is what re-closing reproduces, which leaves
+        // only the declaration to refuse.
+        k.inference = match symbolic_stage::platform_knowledge_graph()?.infer(&k.asserted) {
+            Ok(closed) => symbolic_stage::Step::Derived(closed),
+            Err(refusal) => symbolic_stage::Step::Refused(refusal.message().to_string()),
+        };
+    }
+    assert_refused_for(
+        &platform,
+        &instanced,
+        "declared absence of the physical lifecycle",
+    );
+    // So is one with the declaration stripped.
+    let mut stripped = derivation.clone();
+    if let Some(k) = stripped.knowledge.as_mut() {
+        k.physical_stage_absent = None;
+    }
+    assert_refused_for(
+        &platform,
+        &stripped,
+        "declared absence of the physical lifecycle",
+    );
+    // So is one whose reason is not this build's.
+    let mut rewritten = derivation;
+    if let Some(k) = rewritten.knowledge.as_mut() {
+        k.physical_stage_absent = Some("a stage is held".to_string());
+    }
+    assert_refused_for(
+        &platform,
+        &rewritten,
+        "declared absence of the physical lifecycle",
+    );
+    Ok(())
+}
+
 /// R12-WORLD-3049's population check, per scope part: the counterparty
 /// member's journaled review names every counterparty role — broker,
 /// exchange, custodian, bridge, settlement agent — that no counterparty held

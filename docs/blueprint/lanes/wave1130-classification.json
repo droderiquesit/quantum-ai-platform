@@ -3,11 +3,11 @@
  "date": "2026-11-30",
  "open_rows": 918,
  "counts": {
-  "BUILD": 340,
+  "BUILD": 325,
   "DEPLOY-READY": 2,
   "EXTERNAL": 128,
   "NOT-CLOSABLE": 123,
-  "OWNER": 325
+  "OWNER": 340
  },
  "deploy_ready_claims_refuted": 20,
  "method": "One classifier per batch of twenty rows read the register row, its assessment and the tree. Every DEPLOY-READY claim went to an independent skeptic who tried to show a clause needed code or a decision rather than the deployment; a refuted claim took the skeptic's class. Three rows the batches missed were classified by the orchestrator from the register and wave1129-decisions.json.",
@@ -394,9 +394,9 @@
   },
   {
    "id": "R12-ARCH-9014",
-   "class": "BUILD",
-   "reason": "CausalGraph and EpisodicMemory arms are mutation-verified (no code change), but readers refuted DEPLOY-READY: committed dev config deploys no strategy, the multiplier's CausalGraph clause is unpinned by any test, and the SituationalRecognition pause has no declaration.",
-   "work": "Pin the CausalGraph multiplier clause with a test; committed strategy/pricing on the node; decision-28 declaration for the pause.",
+   "class": "OWNER",
+   "reason": "The CausalGraph multiplier clause is now pinned at the cell by its own test; the committed-strategy clause is an owner choice and stays recorded as B11 left it (no committed strategy/pricing on the node, decision-28 declaration for the SituationalRecognition pause).",
+   "work": "committed strategy and pricing on the node; decision-28 declaration for the SituationalRecognition pause",
    "code": "backend/crates/libs/qip-contracts/src/degradation.rs (freshness, sizing_multiplier); backend/crates/edge/qip-edge/src/cell.rs Cell::narrowing / Cell::work",
    "caller": "qip-edge-node src/scheduler.rs -> pass.rs::run_pass -> Cell::work, under QIP_VENUE_FEED=simulated written by modules/execution-node/templates/startup.sh.tftpl",
    "tests": "backend/crates/edge/qip-edge/tests/unevaluated.rs::a_cell_that_has_been_told_nothing_sizes_at_the_floor_rather_than_in_full; backend/crates/apps/qip-edge-node/tests/pass.rs",
@@ -405,8 +405,8 @@
    "post_deploy_check": "Game day on dev: make the centre (qip-api mesh / policy feed) unreachable from newyork-1. On the node's /metrics, qip_edge_work_passes_total keeps rising, qip_edge_capability_freshness{capability} reads unavailable for the policy-fed rows, and qip_edge_sizing_multiplier stays below 1 and above 0. Record the game day against the row.",
    "verified": "REFUTED",
    "verify_reason": "(1) The row's own register gap (assessment/R12-G2.json) lists work that needs no deployment: 'Also open: only the BeliefState capability was mutated'. execution-tracker-2026-11-11.json marks the remainder CODE: 'Mutate remaining capabilities'. The only recorded mutation is the 2026-10-31 L2-INTEL BeliefState early return. unevaluated.rs has no mutation notes. No record shows CausalGraph or EpisodicMemory made required for a pass. Both mutations can be run now, and the classifier left this item out.\n\n(2) Decision 28 does not settle the pauses() note as the classifier says. Decision 28 rules on a declaring requirement (R12-RES-8026), and this row is an invariant. The note is moot in production for another reason: Cell::classify has no non-test caller, so every deployed strategy is PriceOnly (cell.rs:4570), and DegradationState::pauses(PriceOnly) is false. That reading still has to be recorded on the row.\n\n(3) The recorded game day is vacuous with the package. The node starts detached. ADR 0024 keeps QIP_MESH_PEER unset on the node, manifest_wiring.rs::the_centre_declares_no_mesh_listener_because_cloud_run_publishes_one_port refuses it, and startup.sh.tftpl writes no QIP_MESH_PEER or QIP_FABRIC_URL. Strategies are deployed only after a verified policy payload and a grant arrive from the centre (qip-edge-node/src/strategies.rs module doc), and dev has strategy_plan_path = \"\". So the deployed cell holds no strategy and sizes no order. 'Make the centre unreachable' changes nothing, and 'reduced sizing' would show on a gauge, never on an order. Decision 23 restates the readers' rule that a path vacuous under committed configuration does not count. A non-vacuous game day needs a centre-to-node delivery path, which the brief does not contain.\n\nThe first thing the row waits on is the mutation work in (1).",
-   "waits_on": "owner choice of a committed strategy and pricing for the node; deployment of newyork-1",
-   "reclassified": "2026-12-06, wave 1204 lane B11 (828093f)"
+   "waits_on": "owner choice of a committed strategy and pricing; deployment of newyork-1",
+   "reclassified": "2026-12-06, wave 1204 lane B13 (7754bb9)"
   },
   {
    "id": "R12-ARCH-9028",
@@ -755,15 +755,15 @@
   },
   {
    "id": "R12-CICD-10118",
-   "class": "BUILD",
-   "reason": "Both readers refuted COMPLETE: no Kargo runs (ADR 0093 suspension, README says none running), test/stage/prod hold TO-PIN, the warehouse test's criterion and tag-regex checks are substring/any only.",
-   "work": "a running Kargo and Argo CD control plane and one real promotion writing digests into test and stage; warehouse test to assert the exact criterion and allowTagsRegexes",
+   "class": "OWNER",
+   "reason": "Warehouse test now asserts the exact freight criterion (chain of tag equalities over the subscriptions) and exactly one allowTagsRegexes entry; five mutations fired. The running-Kargo clause remains a deployment step.",
+   "work": "a running Kargo and Argo CD control plane and one real promotion writing digests into test and stage",
    "size": "S",
    "code": "infrastructure/gitops/kargo/base/stages.yaml; infrastructure/gitops/kargo/base/warehouse.yaml",
    "caller": "Kargo on the ADR 0036 GitOps control plane",
    "tests": "backend/crates/tests/qip-acceptance/tests/gitops.rs::the_kargo_stages_chain_dev_test_replay_paper_stage_prod_from_one_warehouse; gitops.rs::the_warehouse_subscribes_to_every_catalogue_binary_and_never_selects_by_semver",
-   "waits_on": "a running Kargo and Argo CD control plane and one real promotion writing digests into test and stage; warehouse test to assert the exact criterion and allowTagsRegexes",
-   "reclassified": "2026-12-06, wave 1204 lane B08 (b219d4a)"
+   "waits_on": "a running Kargo control plane (ADR 0093 suspension)",
+   "reclassified": "2026-12-06, wave 1204 lane B12 (f4f5d2b)"
   },
   {
    "id": "R12-CICD-10150",
@@ -848,14 +848,14 @@
   {
    "id": "R12-CICD-8030",
    "class": "BUILD",
-   "reason": "Callers lens upheld; tests lens refuted twice. After the fix pass (5c5dd85) a second pass found the script skips indented `  - name:` image lists (a tag-only image passes), TO-PIN near-misses and the deploy.yml signing-step and Binary Authorization exemption-list mutations survive.",
-   "work": "handle indented image lists in validate-attestations.sh with a fixture; refuse TO-PIN near-misses; anchor the signing test inside the sign step and strip inline comments; assert admission_whitelist_patterns stays bound to var.exempt_image_patterns",
+   "reason": "Second read at f4f5d2b refuted both lenses after B12's fix pass. Script evasions still pass a tag-only image: a quoted or spaced images key, a bare list dash, a BOM, a quoted newTag key. Three tests are text checks that survived mutation: deploy.yml signing a tag after the digest form, a 'true ||' validation, and if: false on the ci.yml attestation job. test, stage and prod pin TO-PIN, which the validator passes (needs a ruling), and admission refusal has no end-to-end proof (needs a deployment).",
+   "work": "Parse quoted/spaced images keys, bare-dash entries, a BOM and quoted newTag keys (or refuse any images-like key the parser cannot read), with a fixture each; make the sign-step, validation and CI-job tests behavioural; then a ruling on TO-PIN and an end-to-end admission refusal after deployment.",
    "size": "S",
    "code": "infrastructure/terraform/modules/binaryauthorization/main.tf; .github/workflows/deploy.yml digest resolution",
    "caller": "deploy.yml; Binary Authorization policy",
    "tests": "backend/crates/tests/qip-acceptance/tests/cicd_102_attestation_check.rs (vacuous); gitops.rs::every_image_under_gitops_is_pinned_by_digest_and_is_either_attested_by_the_pipeline_or_vendored; infrastructure.rs::the_control_plane_binary_authorization_policy_requires_attestation_and_enforces_block",
-   "waits_on": "handle indented image lists in validate-attestations.sh with a fixture; refuse TO-PIN near-misses; anchor the signing test inside the sign step and strip inline comments; assert admission_whitelist_patterns stays bound to var.exempt_image_patterns",
-   "reclassified": "2026-12-06, wave 1204 lane B08 (b219d4a)"
+   "waits_on": "build work above, then an owner ruling on TO-PIN and a deployment",
+   "reclassified": "2026-12-06, wave 1204 orchestrator second read (wf_6fd0d20b-8cd)"
   },
   {
    "id": "R12-CICD-8031",
@@ -889,16 +889,16 @@
   },
   {
    "id": "R12-CICD-9066",
-   "class": "BUILD",
-   "reason": "Callers lens refuted: workflow_dispatch has no ref guard and the WIF condition pins no workflow ref, so a non-default branch's own deploy.yml can obtain the signing identity. Both fixes are in protected paths (.github/**, cicd module is not, but the workflow guard is). Tests-lens report not returned.",
-   "work": "a protected patch adding a default-branch guard to deploy.yml dispatch and job_workflow_ref in the provider condition; a test that fails if a non-default-branch dispatch reaches signing",
+   "class": "OWNER",
+   "reason": "Patch docs/blueprint/lanes/wave1204-B12-R12-CICD-9066-protected.patch (git apply --check clean; patched tree passes terraform fmt -check and validate) adds a default-branch dispatch guard to deploy.yml and pins deploy.yml's job_workflow_ref to the default branch in the provider condition. Tests apply the patch to a scratch copy and run the guard under 8 refs.",
+   "work": "a person applies the patch (.github/** is protected); then WIF provider apply",
    "size": "S",
    "code": ".github/workflows/infra.yml:281; .github/workflows/deploy.yml step 'the triggering ci run is this repository's own'",
    "caller": "infra.yml up/apps; deploy.yml",
    "tests": "deploy_provenance.rs::an_infrastructure_apply_of_a_commit_ci_has_not_passed_is_refused; deploy_provenance.rs::a_ci_run_started_by_a_pull_request_or_from_a_fork_cannot_start_a_deployment; deploy_provenance.rs::only_a_branch_of_this_repository_can_obtain_the_signing_identity",
    "mutation_evidence": "Only for an_infrastructure_apply_of_a_commit_ci_has_not_passed_is_refused: docs/blueprint/assessment/R12-G2.json R12-CICD-9066 notes",
-   "waits_on": "a protected patch adding a default-branch guard to deploy.yml dispatch and job_workflow_ref in the provider condition; a test that fails if a non-default-branch dispatch reaches signing",
-   "reclassified": "2026-12-06, wave 1204 lane B08 (b219d4a)"
+   "waits_on": "owner applying the protected patch",
+   "reclassified": "2026-12-06, wave 1204 lane B12 (f4f5d2b)"
   },
   {
    "id": "R12-CICD-9072",
@@ -1911,9 +1911,11 @@
   {
    "id": "R12-DATA-8123",
    "class": "BUILD",
-   "reason": "The document-column guard exists only in qip-mesh/src/bigquery.rs BigQueryWarehouse::insert (DOCUMENT_COLUMNS). ADR 0240 means no shipped path calls insert. The shipped writer is qip-deepbrain/src/warehouse.rs OutcomeSink::ship -> BigQueryWarehouse::load. That load uses createDisposition CREATE_NEVER, and no Terraform anywhere declares the resolved_outcomes table or its schema (grep of infrastructure finds no google_bigquery_table). So no committed warehouse schema exists, and nothing checks the schema or the loaded rows against DOCUMENT_COLUMNS.",
-   "work": "Declare the K3 tables, starting with resolved_outcomes, as google_bigquery_table resources with a schema in modules/data. Add a plan or acceptance test, mutation-verified, that refuses any warehouse table column named in DOCUMENT_COLUMNS. Alternatively, run the DOCUMENT_COLUMNS refusal on the staged rows in the load path.",
-   "size": "S"
+   "reason": "Built: refuse_document_columns (qip-mesh) is called by OutcomeSink::ship on every staged row before upload, insert uses it, and an acceptance test holds the Terraform schema, row() and the guard's ordering. Readers refuted twice: committed configuration never reaches the sink (enable_cloud_storage=false everywhere, deepbrain_warehouse null), and ship() propagation is asserted textually only.",
+   "work": "Deploy step: enable_cloud_storage and enable_bigquery in dev with the deepbrain warehouse variables (owner tfvars, held by decision 14); a behavioural ship() test with an injectable row; scan *.tf.json; assert the guard Result is propagated.",
+   "size": "S",
+   "waits_on": "owner ruling on enable_cloud_storage (decision 14) and a further builder pass",
+   "reclassified": "2026-12-06, wave 1204 lane B13 (7754bb9)"
   },
   {
    "id": "R12-DATA-8124",
@@ -2580,10 +2582,12 @@
   },
   {
    "id": "R12-FABRIC-10156",
-   "class": "BUILD",
-   "reason": "The code clauses are met. Broker::register_schema and register_body_schemas refuse bad schemas (qip-streaming event_fabric/broker.rs:890, service.rs:365). broker.rs::an_unregistered_schema_is_refused_before_any_consumer_can_fetch_it records its mutation. The CI schema gate exists. But a deployed broker cannot start: modules/event-fabric-broker/startup.sh.tftpl renders neither QIP_EVENT_FABRIC_ARCHIVE_DIR nor _ARCHIVE_BUCKET, and qip-fabricd config.rs:422-431 refuses that. No workflow builds fabricd either.",
-   "work": "Render an archive target (QIP_EVENT_FABRIC_ARCHIVE_BUCKET from module.data's archive bucket) in modules/event-fabric-broker/startup.sh.tftpl, with a refusal on null and a bootstrap.tftest.hcl assertion. Then the row can be re-graded against tranche 2 (event-fabric broker).",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "Not built. Rendering QIP_EVENT_FABRIC_ARCHIVE_BUCKET alone would not let a deployed broker start: qip-fabricd's gcp_access (config.rs:209-240) also requires QIP_GCP_ENDPOINT (the http:// address of a TLS-terminating egress proxy) and exactly one of QIP_GCP_METADATA_SERVER / token file, and neither the broker template nor any module places an egress proxy beside the broker. The managed-log arm has the same gap. Also no workflow builds fabricd, and enable_cloud_storage is false in every environment.",
+   "work": "egress proxy beside the broker and its QIP_GCP_ENDPOINT/QIP_GCP_METADATA_SERVER lines; archive bucket render with null refusal and writer grant; a workflow that builds fabricd",
+   "size": "S",
+   "waits_on": "an egress-proxy decision for the broker (ADR 0024 gives the fast brain none; the broker is unaddressed) and enable_cloud_storage",
+   "reclassified": "2026-12-06, wave 1204 lane B13 (7754bb9)"
   },
   {
    "id": "R12-FABRIC-10161",
@@ -2911,10 +2915,12 @@
   },
   {
    "id": "R12-FINOPS-10028",
-   "class": "BUILD",
-   "reason": "The execution-node reservations exist. Ruling IMPLEMENT (owner-decisions-2026-10-31.md:793; wave1031-handoff-2-2026-10-31.json) requires a specific reservation per broker and a widened scan. grep finds no google_compute_reservation in modules/event-fabric-broker. every_fabric_machine_built_from_a_template_outside_a_group_consumes_a_specific_reservation_in_its_own_zone is absent. gcp_placement.rs:373 filters only instance_group_manager.",
-   "work": "Add google_compute_reservation.event_fabric_broker per broker, required and zonal, with SPECIFIC_RESERVATION affinity on each instance_from_template, plus a machine.tftest.hcl run. Add the gcp_placement scan for template-built Fabric machines, and mutation-verify both by deleting a broker's affinity.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "One zonal specific reservation per Fabric broker, consumed by name through an affinity on the instance; harness and scan added and cross-broker mutations pinned. Callers reader refuted DEPLOY-READY: event_fabric_broker is null in every committed tfvars; ledgerd (google_compute_instance) is a machine outside the scan and has no reservation; provider acceptance of the affinity on an instance_from_template and reservation matching unproven without a plan.",
+   "work": "decide whether ledgerd falls under GCP-015 and reserve it; a real plan with event_fabric_broker set",
+   "size": "S",
+   "waits_on": "an owner ruling on ledgerd; event_fabric_broker enabled in a tfvars (protected)",
+   "reclassified": "2026-12-06, wave 1204 lane B12 (f4f5d2b)"
   },
   {
    "id": "R12-FINOPS-10134",
@@ -2964,12 +2970,12 @@
   },
   {
    "id": "R12-FINOPS-8040",
-   "class": "BUILD",
-   "reason": "Both lenses refuted: node template boots pd-balanced which C4 refuses (callers lens, from outside knowledge, unverified here); a wrong reservation_affinity key survives both suites.",
-   "work": "hyperdisk boot disk for C4 and a machine/disk validation; assert the affinity key and target_size in the tftest; tranche-1 node patch",
+   "class": "OWNER",
+   "reason": "boot_disk_type defaults to hyperdisk-balanced with a C4/C4D validation; affinity key, target_size, standby reservation and C4D boundary asserted. Callers reader refuted DEPLOY-READY: image bake declares no NVME guest-os feature (patch written), nothing instantiated under committed config, Hyperdisk vs backup schedule unchecked. Fixes after the tests reader not re-read.",
+   "work": "apply docs/blueprint/lanes/wave1204-B12-R12-FINOPS-8040-protected.patch (image.yml NVME); rebake; prove Hyperdisk boot and backup schedule on a real node",
    "size": "S",
-   "waits_on": "hyperdisk boot disk for C4 and a machine/disk validation; assert the affinity key and target_size in the tftest; tranche-1 node patch",
-   "reclassified": "2026-12-06, wave 1204 lane B08 (b219d4a)"
+   "waits_on": "execution_nodes_enabled true with a boot image; owner applying the patch",
+   "reclassified": "2026-12-06, wave 1204 lane B12 (f4f5d2b)"
   },
   {
    "id": "R12-FINOPS-8041",
@@ -3308,10 +3314,12 @@
   },
   {
    "id": "R12-GCP-8119",
-   "class": "BUILD",
-   "reason": "The no-mesh scan (no_service_mesh.rs) and the gateway breaker (breaker.ts, gateway-breaker.spec.ts) are built, with mutations recorded. The mTLS clause is met by the IAM-invocation substitute (ADR 0112 Amendment 1, D3). The SSE route frontend/portal/src/app/api/stream/[channel]/route.ts still has no circuit breaker. The browser Playwright specs have not run in this environment.",
+   "class": "OWNER",
+   "reason": "The SSE stream route now shares the gateway's per-upstream circuit breaker and times the wait for response headers; an open circuit refuses 503 without touching the network. The mTLS and no-mesh clauses were already met per the register. Readers REFUTED the COMPLETE claim (callers and tests lenses). Fix pass added tests for the header timeout (504 timeout), a stream that outlives the timeout, and the retry-after bound; mutations timer-noop, both clearTimeout removed and retry-after-in-ms now fail (Expected 504 Received 200; 3 passed/1 failed; Expected <= 4 Received 3987). Playwright breaker project: 19 passed. Remaining, not code in this lane: register row still says no breaker (orchestrator regrades); mTLS rests on ADR 0112 Amendment 1 substitute; non-portal HTTP clients (huggingface, bigquery, market-ingestion transport) have no breaker; portal manifest exists for dev only; QIP_API_BREAKER_* unset in portal.yaml so defaults apply.",
    "work": "Add the per-upstream breaker (src/lib/server/breaker.ts) to the SSE stream route, with a Playwright test that is mutation-verified. Then run the browser Playwright specs and quote their output.",
-   "size": "S"
+   "size": "S",
+   "waits_on": "orchestrator regrade, an owner ruling on whether outbound non-portal clients and the mTLS substitute are in scope of the clause",
+   "reclassified": "2026-12-06, wave 1204 lane B10 (9fe8091)"
   },
   {
    "id": "R12-GCP-9015",
@@ -4306,10 +4314,12 @@
   },
   {
    "id": "R12-OBS-9155",
-   "class": "BUILD",
-   "reason": "Flow logs are declared on the execution-node, standby, image-bake and console-egress subnets (modules/execution-node/main.tf, modules/network/main.tf) and tested in security_controls.rs. The statement also names Connectivity Tests, and no google_network_management_connectivity_test exists. The register note says it can be declared beside the node, keyed on node count.",
-   "work": "Declare a google_network_management_connectivity_test in modules/execution-node keyed on the node count, for a path with instance or IP endpoints, with an acceptance test pinning it. Confirm flow logs on the event-fabric subnet, mutation-verified.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "Not built. A connectivity-tests module and root wiring already exist for brokers and ledgerd; the execution node is a managed instance group whose instances have no plan-time address, and no node is deployed (execution_nodes_enabled false).",
+   "work": "declare a node-sourced test once a node instance is addressable",
+   "size": "S",
+   "waits_on": "a deployed execution node",
+   "reclassified": "2026-12-06, wave 1204 lane B12 (f4f5d2b)"
   },
   {
    "id": "R12-OBS-9156",
@@ -4812,8 +4822,8 @@
   {
    "id": "R12-REASON-3054",
    "class": "BUILD",
-   "reason": "Every clause is met by code on the kernel cycle. The Ontology closes typed entities and relationships: is-a, domain/range, inverse and transitive. Hypothesis and financial lifecycles exist, and ADR 0688's outlived_by_knowledge hard-stop veto is kept, as decision 13 says. The physical-lifecycle stage classes and transitions were built in b5b6830: proven on a fixture, and declared absent on the default cycle by PHYSICAL_STAGE_ABSENT. The versioned in-code vocabulary counts as the ontology (decision 13). The verification is unit-level and needs no deployment. The row records a deployment step only because its REASON stage reaches users through the shipped fast brain.",
-   "work": "No deployment is needed. (a) Rewrite the R12-REASON-3054 'current', 'gap' and 'notes' in docs/blueprint/assessment/R12-M3.json and the matching row of docs/blueprint/traceability-matrix.md to match the code. That covers the ADR 0688 veto in SymbolicDerivation::veto (the only entailment that stops a hypothesis, with every other one advisory per decision 13), b5b6830's physical_lifecycle and KNOWLEDGE_GRAPH_VERSION 2, and the in-code vocabulary counted as the ontology. (b) Either make decision 13's 'declared absent' declaration reach the record, or say on the row that it lives only in source. The first option means carrying PHYSICAL_STAGE_ABSENT, or a physical_stage_absent reading, on the journaled KnowledgeDerivation, checked by verify. It also needs a test asserting it on the journaled_derivation() cycle in symbolic_federation.rs, and a mutation that drops it and fails that test. (c) Record each fw-j-01 ontology mutation with its failing line, or re-run them. (d) Send the row to two independent readers for COMPLETE. It needs no deploy step or post-deploy check.",
+   "reason": "Every clause was already met on the kernel cycle; the one open item the classification named, decision 13's 'physical stage declared absent', now reaches the journaled KnowledgeDerivation and is checked by verify, and the fw-j-01 ontology mutations were re-run with their failing lines. Readers REFUTED the first COMPLETE claim. Fix pass: verify now also refuses a record holding no physical stage whose declaration was stripped (None), and the test forges an InstanceOf stage and a stripped declaration (mutations InstanceOf arm -> false, (None,_) -> false each fail at symbolic_federation.rs:887); qip-kernel 1465 passed, 0 failed. The refuting lenses were NOT re-run after the fix, so the claim is withdrawn. Open: the financial-lifecycle arm's input (contract_expiries) is empty on the committed universe (common_stock only), a decision 23 question; the row text on why entailments stay advisory is the orchestrator's register edit; journals written before the field no longer replay.",
+   "work": "The register row (assessment/R12-M3.json, traceability-matrix.md) still describes the entailments as advisory and the graph as v1; the orchestrator regrades it. Not edited here.",
    "code": "backend/crates/services/qip-reasoning-engine/src/ontology.rs::Ontology::infer; backend/crates/runtime/qip-kernel/src/symbolic_stage.rs::{platform_knowledge_graph, knowledge_facts, physical_lifecycle, physical_lifecycle_facts, PHYSICAL_STAGE_ABSENT, outlived_by_knowledge (in SymbolicDerivation veto), verify}",
    "caller": "qip-fastbrain node.rs platform.run_cycle -> qip-kernel platform.rs stage_reason -> reason_symbolically -> symbolic_stage::derive_under (platform.rs:20745) -> knowledge_facts / close_knowledge (platform_knowledge_graph)",
    "tests": "qip-kernel symbolic_stage.rs tests::a_physical_unit_moves_from_contracted_to_delivered_and_never_back_out_of_delivered, tests::the_default_cycle_asserts_no_physical_stage_because_no_delivery_state_source_is_held, tests::a_dated_contract_that_expires_before_the_deadline_is_entailed_to_be_outlived_by_the_claim; qip-reasoning-engine tests/reasoners.rs instance_typing_is_closed_under_is_a_exactly_as_reachability_in_the_hierarchy_says, a_transitive_relation_closes_to_reachability_and_its_inverse_mirrors_every_pair, a_relation_is_typed_against_the_closed_hierarchy_and_an_untyped_end_is_named_not_retyped; qip-kernel tests/symbolic_federation.rs a_journaled_derivation_carries_its_subject_as_a_closed_knowledge_graph_and_replay_refuses_an_edited_closure",
@@ -4821,7 +4831,9 @@
    "deploy_step": "Recommended first tranche, base-services component: qip-fastbrain (and qip-deepbrain) on Cloud Run, deploy.yml dev then infra.yml apps dev. Needs no protected change.",
    "post_deploy_check": "Confirm qip-fastbrain reaches Ready. Then confirm that its /metrics shows REASON stage runs and formed hypotheses increasing. Each formed hypothesis's journaled SymbolicDerivation should carry a knowledge closure at KNOWLEDGE_GRAPH_VERSION 2. Check this with `qip replay --journal <exported cycle journal>`: the symbolic section must exit 0.",
    "verified": "REFUTED",
-   "verify_reason": "The row waits on no deployment, so it is not DEPLOY-READY. Decision 29 defines DEPLOY-READY as a developed row that needs only a deployment, and it classes a row by the first thing it waits on. The classifier itself says no clause needs a deployment: the check is unit-level, and the deploy step is recorded only because REASON reaches users through the fast brain. In this register COMPLETE does not need a deployment: 489 COMPLETE rows carry deployable=false and e2e=false. The in-process cycle already proves the deployed path. symbolic_federation.rs a_journaled_derivation_carries_its_subject_as_a_closed_knowledge_graph_and_replay_refuses_an_edited_closure drives Platform's cycle and reads the journaled closure, and platform.rs:20745 derive_under is the same code qip-fastbrain node.rs:186 run_cycle reaches. The proposed post-deploy check (replay exits 0, closure at KNOWLEDGE_GRAPH_VERSION 2) adds nothing those tests do not show. It also cannot exercise either lifecycle clause: data/datasets/universe.json holds only common_stock, so contract_expiries (platform.rs:6747) is empty and no commodity subject exists. The deployment would switch nothing on for this row. What the row really waits on is repo work. (1) The register row is stale and contradicts the code. assessment/R12-M3.json and traceability-matrix.md:882 still say 'no rule, veto or sizing input reads outlived_by_claim', but SymbolicDerivation::veto reads outlived_by_knowledge (symbolic_stage.rs:588, ADR 0688, accepted in owner-decisions-2026-11-16). They still say the physical lifecycle is 'a typing only' and the graph is v1, but b5b6830 built the stages and moves and set v2. (2) Decision 13 says the physical stage is 'declared absent on the default cycle'. That declaration exists only as PHYSICAL_STAGE_ABSENT, a pub const that no code reads, that is never journaled on KnowledgeDerivation or SymbolicDerivation, and that no test references. Rustdoc links are not gated in the Makefile, Cargo.toml or ci.yml, so deleting it fails nothing, and a reader replaying the journal cannot see the declared absence. physical_lifecycle() and physical_lifecycle_facts() have no non-test caller. That is acceptable for the fixture check under decision 13, but it confirms the deployment adds nothing for this clause. Mutation evidence and the named tests otherwise hold up. All seven tests exist. b5b6830 and wave1129-batch1-evidence.md quote two fired mutations. The register notes list fw-j-01's nine mutations by name only, without failing lines."
+   "verify_reason": "The row waits on no deployment, so it is not DEPLOY-READY. Decision 29 defines DEPLOY-READY as a developed row that needs only a deployment, and it classes a row by the first thing it waits on. The classifier itself says no clause needs a deployment: the check is unit-level, and the deploy step is recorded only because REASON reaches users through the fast brain. In this register COMPLETE does not need a deployment: 489 COMPLETE rows carry deployable=false and e2e=false. The in-process cycle already proves the deployed path. symbolic_federation.rs a_journaled_derivation_carries_its_subject_as_a_closed_knowledge_graph_and_replay_refuses_an_edited_closure drives Platform's cycle and reads the journaled closure, and platform.rs:20745 derive_under is the same code qip-fastbrain node.rs:186 run_cycle reaches. The proposed post-deploy check (replay exits 0, closure at KNOWLEDGE_GRAPH_VERSION 2) adds nothing those tests do not show. It also cannot exercise either lifecycle clause: data/datasets/universe.json holds only common_stock, so contract_expiries (platform.rs:6747) is empty and no commodity subject exists. The deployment would switch nothing on for this row. What the row really waits on is repo work. (1) The register row is stale and contradicts the code. assessment/R12-M3.json and traceability-matrix.md:882 still say 'no rule, veto or sizing input reads outlived_by_claim', but SymbolicDerivation::veto reads outlived_by_knowledge (symbolic_stage.rs:588, ADR 0688, accepted in owner-decisions-2026-11-16). They still say the physical lifecycle is 'a typing only' and the graph is v1, but b5b6830 built the stages and moves and set v2. (2) Decision 13 says the physical stage is 'declared absent on the default cycle'. That declaration exists only as PHYSICAL_STAGE_ABSENT, a pub const that no code reads, that is never journaled on KnowledgeDerivation or SymbolicDerivation, and that no test references. Rustdoc links are not gated in the Makefile, Cargo.toml or ci.yml, so deleting it fails nothing, and a reader replaying the journal cannot see the declared absence. physical_lifecycle() and physical_lifecycle_facts() have no non-test caller. That is acceptable for the fixture check under decision 13, but it confirms the deployment adds nothing for this clause. Mutation evidence and the named tests otherwise hold up. All seven tests exist. b5b6830 and wave1129-batch1-evidence.md quote two fired mutations. The register notes list fw-j-01's nine mutations by name only, without failing lines.",
+   "waits_on": "reader re-run on the fix; owner/orchestrator ruling that decision 13's fixture proof meets the financial-lifecycle clause",
+   "reclassified": "2026-12-06, wave 1204 lane B10 (9fe8091)"
   },
   {
    "id": "R12-REASON-3055",
@@ -5370,11 +5382,11 @@
   {
    "id": "R12-RES-9176",
    "class": "BUILD",
-   "reason": "Added gitops_independence.rs (no RunService manifest or cloudrun module file names the GitOps plane). Two reader passes refuted DEPLOY-READY: the scan is a token list and misses leaks it does not name.",
-   "work": "Scan misses: other gitops-* spellings (gitops-gateway), a '#'-leading value inside a YAML block scalar, extensions outside the list (.tpl), and infrastructure/terraform/catalogue.tf where module cloud_run is wired (a depends_on on the control-plane module passes). Needs a structural check of catalogue.tf's cloud_run module inputs, not a token list. The Argo-to-zero game day still needs a deployment.",
+   "reason": "Withdrawn by the orchestrator, 2026-12-06: the callers and tests lens(es) refuted the fix pass at 1ca21c8, and the closure rule allows one fix pass. Builder's claim was DEPLOY-READY. Rework of B06. The independence scan is now structural (YAML read for comment versus value, documents classified by kind, HCL lexed with the plane's modules derived from `source` and locals followed, every file of a Cloud Run module read whatever its extension), each evasion the readers named plus eight more was tried and is caught, and the game-day spec, the post-deploy check that reads the deployed Cloud Run configuration, a drill-record validator and a recreate-from-Git procedure are committed. Every clause but the Argo-to-zero drill is met; that clause needs a deployed environment.",
+   "work": "Readers' second-read findings: Make the manifest scan decode YAML double-quoted escapes (\\x, \\u, \\U, line continuation) before applying plane_word, or refuse any backslash escape in a RunService scalar; add a fixture for \"argocd\" and verify it by mutation. | Correct the claim in the lane record that every evasion is caught. | Post-deploy config check never run on a real Cloud Run describe document; the managed-by-cnrm label is assumed, not observed (deferred to the deployment, but unverified). | Scenario A step 2 allows a re-stated digest as the queued commit, which cannot prove reconciliation paused; require a change visible on the Cloud Run service. | Name the deploy-brief tranche (base services: GKE control plane, portal and OpenObserve from GitOps) in deploy_step. | Argo-to-zero game day and cluster-recreate drill themselves (deployment-only; legitimately deferred). | kustomization_resources must parse flow-style `resources: [a, b]` (and quoted/commented entries, `resources:` with indented list) or refuse any resources line that is not a block list; add a fixture with a flow list holding a remote or ../ base | Mutation record in docs/blueprint/lanes/wave1204-W01.json for the new tests: the file has no fix_pass section, and the mutation claims live only in the commit message | Fixture for a second `annotations:` block, or one reached through a nested metadata, to show metadata_annotation fails closed (not tried, unverified) Earlier: (1) The Argo-to-zero game day and the cluster-recreate drill have not been run and cannot be without a deployment (no Cloud Run service exists in dev, ADR 0093); the spec's pass criteria are committed. (2) Open contradiction for the drill to settle: infra.yml's `suspend` step comment says the Cloud Run services 'do not exist while it cannot start', while every RunService carries deletion-policy abandon, which says a cluster destroy leaves them. infra.yml is a protected path so the comment is not edited here (a patch is committed: wave1204-W01-R12-RES-9176-protected.patch); if the drill shows the services are deleted, the requirement is not met and this is a defect. (3) infrastructure/terraform/modules/iap-run (the portal's IAP door, declaring only an IAM binding on a service) is outside the Cloud Run module set by design, and `module \"portal_iap_run\"` is toggled by var.gitops_portal_hostname; that is a door selector, not the service's configuration, and is not scanned. (4) Kargo promotions queued during the hold are not drilled separately. (5) The unrelated performance suite test feature_evaluation_costs_the_same_per_message_however_many_the_engine_has_already_seen failed once on a loaded shared host (2.20x against a 2.0x tolerance) in the first full run and passed in the second; it is a timing measurement of code this change does not touch.",
    "size": "S",
-   "waits_on": "a further build pass on the scan, then the base-services game day",
-   "reclassified": "2026-12-06, wave 1204 lane B06 (a93fa1c)"
+   "waits_on": "A deployed dev environment (owner-dispatched infra.yml up and apps) for the game day and the post-deploy check, which has never run on a real Cloud Run document; the owner's dispatch of `suspend` for Scenario B; a person applying wave1204-W01-R12-RES-9176-protected.patch to .github/workflows/infra.yml.",
+   "reclassified": "2026-12-06, wave 1204 lane W01 (1ca21c8)"
   },
   {
    "id": "R12-RES-9177",
@@ -5505,10 +5517,12 @@
   },
   {
    "id": "R12-SEC-10002",
-   "class": "BUILD",
-   "reason": "The owner ruled group-only workforce IAP (owner-decisions-2026-10-31 decision 14; owner-decisions-2026-11-29.md PROTECTED_PATCH entry). Nothing is landed yet. modules/iap-run/variables.tf:108 and modules/gitops-gateway/variables.tf:73 still admit ^(user|group):. modules/openobserve/variables.tf:102 still admits user: and domain:. docs/blueprint/lanes/l6-sec-10002-group-only-protected.patch does not exist.",
-   "work": "Land the unprotected edits: iap-run, gitops-gateway and openobserve regexes to group-only, outputs.tf and README hints, the iap-run.tftest user: run as expect_failures, and identity_separation.rs covering all four lists. Write l6-sec-10002-group-only-protected.patch for variables.tf:1721 and the dev tfvars instruction. Mutation-verify the user: refusal.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "iap-run, gitops-gateway and openobserve are group-only (iap-run harness: Success! 12 passed, 0 failed; identity_separation 6 passed, with five mutations). The root list is in protected variables.tf: patch wave1204-B12-R12-SEC-10002-protected.patch, applied-or-scratch tested. dev gitops_iap_members is empty so no tfvars change is needed.",
+   "work": "a person applies the patch",
+   "size": "S",
+   "waits_on": "owner applying the protected patch",
+   "reclassified": "2026-12-06, wave 1204 lane B12 (f4f5d2b)"
   },
   {
    "id": "R12-SEC-10003",
@@ -5647,10 +5661,12 @@
   },
   {
    "id": "R12-SEC-9068",
-   "class": "BUILD",
-   "reason": "Decision 17 (owner-decisions-2026-11-29.md:644) says write the ruled patch. docs/blueprint/lanes has no l6-sec-9068 patch. scripts/agent-policy.json dispatch_refused_for_agents still omits model-pack-publish.yml, which grants id-token: write at :94 and has no agent-guard step. The register says the three agent_sandbox_credentials.rs tests are not mutation-verified.",
-   "work": "Write docs/blueprint/lanes/l6-sec-9068-credential-workflows-protected.patch. It adds model-pack-publish.yml to dispatch_refused_for_agents, adds a guard step before auth, and adds an agent-guard test that every id-token: write workflow is listed. Mutation-verify that test and the three agent_sandbox_credentials.rs tests.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "The ruled patch is written and git apply --check passes, but every file it changes is a protected path, so model-pack-publish.yml stays outside dispatch_refused_for_agents until a person applies it.",
+   "work": "A person applies the patch and runs node --test scripts/agent-guard.test.mjs. The register also says the row waits on R12-SEC-10201's federation change and a hosted refusal.",
+   "size": "S",
+   "waits_on": "owner applying the protected patch (decision 17)",
+   "reclassified": "2026-12-06, wave 1204 lane B10 (9fe8091)"
   },
   {
    "id": "R12-SEC-9077",
@@ -5676,10 +5692,12 @@
   },
   {
    "id": "R12-SEC-9122",
-   "class": "BUILD",
-   "reason": "Decision 17 (owner-decisions-2026-11-29.md:650) and R12-SEC-10002's ruling settle group-only access. No l6-sec-10002 patch exists in docs/blueprint/lanes. iap-run and gitops-gateway validations still admit user: (variables.tf:110, :75). OpenObserve access_principals still admits user: and domain: (modules/openobserve/variables.tf:103).",
-   "work": "Write docs/blueprint/lanes/l6-sec-10002-group-only-protected.patch for variables.tf gitops_iap_members and infra.yml's grant member_pattern. Land the unprotected module and OpenObserve ^group: edits with an acceptance test refusing user: in any IAP list, mutation-verified by admitting user: again.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "iap-run, gitops-gateway and OpenObserve access lists are group-only and pinned by tests. The root gitops_iap_members list and infra.yml's grant pattern are protected paths; their group-only form is a patch, so user: is still admitted at the root until it is applied.",
+   "work": "A person applies the SEC-9122 patch (root variables.tf gitops_iap_members, infra.yml grant pattern and messages). The root and infra.yml pins in identity_separation.rs and infrastructure.rs accept either form until then and need no change after.",
+   "size": "S",
+   "waits_on": "owner applying the protected patch (decision 17 / 36)",
+   "reclassified": "2026-12-06, wave 1204 lane B10 (9fe8091)"
   },
   {
    "id": "R12-SEC-9123",
@@ -5689,17 +5707,21 @@
   },
   {
    "id": "R12-SEC-9127",
-   "class": "BUILD",
-   "reason": "Decision 17 (owner-decisions-2026-11-29.md:640) says write l6-sec-10053-kms-split-protected.patch so the attestation root is HSM. That patch is not in this tree's docs/blueprint/lanes; it exists only in commit 0df4ef1 on origin/wave1129-deploy-readiness. dev tfvars:301 already sets artefact_signing. every_key_rotates_and_the_ones_that_hold_data_cannot_be_destroyed (infrastructure.rs:4832) has its mutation recorded in the register notes.",
-   "work": "Land l6-sec-10053-kms-split-protected.patch from commit 0df4ef1 in this tree, with its kms-protection.tftest.hcl refusal and admission runs. Then regrade against the KMS signing component.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "The ruled kms-split patch (signing keys HSM-only, CMEK SOFTWARE only in dev and test) is landed from 0df4ef1 byte for byte and proven in a full scratch worktree, but it edits protected paths (variables.tf, tfvars, workflows), so a person must apply it, and the owner must then plan and apply artefact_signing.",
+   "work": "Apply the patch; owner plan and apply; commit the rendered artefact trust bundle; regrade against the KMS signing component.",
+   "size": "S",
+   "waits_on": "owner applying the protected patch and the artefact-signing apply (decisions 17, 39)",
+   "reclassified": "2026-12-06, wave 1204 lane B10 (9fe8091)"
   },
   {
    "id": "R12-SEC-9128",
    "class": "BUILD",
-   "reason": "The CAS pool (security.tf) and the cas link mode (qip-tls/src/lib.rs TLS_MODE_CAS; startup.sh.tftpl:220) exist, and dev tfvars:303 sets certificate_authority. The plan check rests on infrastructure/terraform/tests/security.tftest.hcl CAS runs. No mutation is recorded for them in that file, the register, the lane files or git log.",
-   "work": "Mutation-verify security.tftest.hcl runs every_security_service_plans_when_named_soundly (is_ca=false, 30-day lifetime), a_listed_certificate_requester_is_refused and a_workload_certificate_living_longer_than_a_day_is_refused, and record the results. Then regrade against the CA pool and execution-node tranche.",
-   "size": "S"
+   "reason": "The CA pool, workload template, derived requesters and the 24 h lifetime bound exist in Terraform and are asserted by security.tftest.hcl plans; the check is a plan check. Mutations recorded and one surviving boundary closed with a new run. Readers refuted twice (see wave1204-B13-readers.json): the second pass found CRL publishing, pool tier and template key_encipherment unasserted. Claim withdrawn; the fix pass is spent.",
+   "work": "Assert publish_crl/publish_ca_cert, pool tier, template key_encipherment, pool baseline key usage; then a fresh reader pass.",
+   "size": "S",
+   "waits_on": "a further builder pass and reader pass",
+   "reclassified": "2026-12-06, wave 1204 lane B13 (7754bb9)"
   },
   {
    "id": "R12-SEC-9129",
@@ -5734,10 +5756,12 @@
   },
   {
    "id": "R12-SEC-9137",
-   "class": "BUILD",
-   "reason": "dev tfvars:301 still reads bundle_not_after = \"2027-10-31T00:00:00Z\". Decisions 17 and 15 order the KMS apply after the R12-SEC-7014 date patch and R12-SEC-10053's patch. Neither patch file is in this tree's docs/blueprint/lanes; both exist only in commit 0df4ef1 on origin/wave1129-deploy-readiness. The disjointness test no_principal_holds_a_grant_on_keys_of_two_classes (infrastructure.rs:14292) has its mutations recorded in the register notes.",
-   "work": "Land l6-sec-7014-bundle-date-protected.patch and l6-sec-10053-kms-split-protected.patch from commit 0df4ef1 in this tree, so the KMS signing component's protected patches exist for the owner. Then regrade as DEPLOY-READY on KMS HSM signing.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "No code to build: l6-sec-7014-bundle-date-protected.patch and l6-sec-10053-kms-split-protected.patch already exist in docs/blueprint/lanes and git apply --check passes for both together (the classification's claim that they were absent is stale). Not regraded DEPLOY-READY: patches unapplied.",
+   "work": "a person applies both patches, then plans and applies the KMS signing component",
+   "size": "S",
+   "waits_on": "owner applying protected patches and funding the HSM keys",
+   "reclassified": "2026-12-06, wave 1204 lane B12 (f4f5d2b)"
   },
   {
    "id": "R12-TICK-1002",
@@ -5842,9 +5866,11 @@
   {
    "id": "R12-TICK-1125",
    "class": "BUILD",
-   "reason": "No pinned digest over qip_simulation_engine::tick_replay::ReplaySession; run-to-run equality is not a pinned digest. The d0dc13ff digest was reverted (50dbc5b). Ruling owner-decisions-2026-11-29.md:220: qip simulate is the composition root, so the desk being off does not block.",
-   "work": "Pin a digest over ReplaySession on the in-memory recorded session, saying so, and move it to the lake-read session once R12-TICK-1121 keeps nanoseconds. Fire a replay-stage mutation that moves it. Correct the gap to cite qip simulate as the root.",
-   "size": "S"
+   "reason": "Withdrawn by the orchestrator, 2026-12-06: the tests lens(es) refuted the fix pass at e568edf, and the closure rule allows one fix pass. Builder's claim was COMPLETE. A digest is pinned over the whole ReplayRun plus every nanosecond stamp on it, produced by qip_cli::simulate::run_with_participants (the call qip simulate --set makes after reading the file) over the recorded session with six single orders (two market sweeps, a halt rejection, an order meeting the book at the instant of a print, a resting limit filled by a print through it, a limit queued behind 500 that expires unfilled) and a two-leg plan that fails on a partial fill and unwinds; a second digest pins the same session under a two-per-100us message budget. It is pinned over the in-memory session and says so (R12-TICK-1121 for the lake read).",
+   "work": "Readers' second-read findings: Stamp the nanoseconds of every UnreliableSpan (from, until) into engine_digest, or assert the span boundaries exactly, so a 1ns change to a span edge moves the digest | Make the resting-limit expiry instant observable: record it in the digest or assert it. For example, add a print between arrived+ttl and arrived+ttl+400us that a longer TTL would let the order fill, or stamp the expiry time on the execution | Correct the claim and the comment 'every nanosecond stamp on it' to match what is actually stamped, if the two gaps are not closed | Not driven, as stated in the record: simulate_command argument parsing and the nanosecond content of a set file (R12-TICK-1121). That is acceptable only if the two gaps above are closed or narrowed in the claim Earlier: Moving the pin to the lake-read recorded_session() waits on R12-TICK-1121. Not driven: simulate_command's argument parsing and sub-millisecond content of a set file. Register gap text should cite qip simulate, not tick_desk.",
+   "size": "S",
+   "waits_on": "R12-TICK-1121 for the lake-read variant only; the row's own check needs nothing further",
+   "reclassified": "2026-12-06, wave 1204 lane W02 (e568edf)"
   },
   {
    "id": "R12-TICK-1126",
@@ -6043,10 +6069,12 @@
   },
   {
    "id": "R12-TICK-2069",
-   "class": "BUILD",
-   "reason": "Decision 11 (owner-decisions-2026-11-29.md:80) orders code now: only benchmark_fill_model exists (qip-training/src/microstructure.rs:669); there is no per-cell benchmark for the volatility model train_volatility_model produces. Verifier in wave1129-decisions.json confirms it is code, not EXTERNAL.",
-   "work": "Add a per venue x asset x regime x horizon BenchmarkReport for the volatility model in qip-training microstructure.rs, with a unit test and an aggregation mutation recorded.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "The volatility model is now benchmarked one row per venue x asset x regime x horizon beside the training-mean baseline, and TickRound carries it. The tick desk that calls it is off in every committed configuration (QIP_DEEPBRAIN_TICK_EVERY is set nowhere in infrastructure/ or .github/), so no deployed binary produces the report.",
+   "work": "Nothing in code. The desk must run in a deployment for the report to exist.",
+   "size": "S",
+   "waits_on": "owner enabling the tick desk (QIP_DEEPBRAIN_TICK_EVERY and a licensed entitlement grant)",
+   "reclassified": "2026-12-06, wave 1204 lane B10 (9fe8091)"
   },
   {
    "id": "R12-TICK-2070",
@@ -6105,10 +6133,12 @@
   },
   {
    "id": "R12-TICK-2083",
-   "class": "BUILD",
-   "reason": "Decision 14 (owner-decisions-2026-11-29.md:349): the 'computed and dropped' gap is stale; node.rs:727 calls set_outside_priors and hand_posteriors calls set_priors. The verifier notes set_outside_priors has no test.",
-   "work": "Add a test that a recorded reaction's belief update reaches both set_outside_priors and set_priors, with deletion of each hand-off as a recorded mutation. The desk then waits on licensed data.",
-   "size": "S"
+   "class": "OWNER",
+   "reason": "The belief hand-offs are proven: after a cycle the platform holds the desk's outside priors and the engine its posteriors, each hand-off a separate mutation-verified call. The tick desk is off in every committed configuration and refuses to start without an entitlement grant, so nothing here runs in a deployed binary; the classification says the desk then waits on licensed data.",
+   "work": "None in code.",
+   "size": "S",
+   "waits_on": "owner enabling the tick desk (QIP_DEEPBRAIN_TICK_EVERY and an entitlement grant) and licensed tick data",
+   "reclassified": "2026-12-06, wave 1204 lane B10 (9fe8091)"
   },
   {
    "id": "R12-TICK-2084",

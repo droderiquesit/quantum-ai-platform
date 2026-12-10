@@ -1875,6 +1875,7 @@ fn the_warehouse_subscribes_to_every_catalogue_binary_and_never_selects_by_semve
             warehouse.describe()
         );
         let mut subscribed: BTreeSet<String> = BTreeSet::new();
+        let mut repo_urls: Vec<String> = Vec::new();
         for subscription in subscriptions {
             assert!(
                 at(subscription, &["git"]).is_none() && at(subscription, &["chart"]).is_none(),
@@ -1945,12 +1946,17 @@ fn the_warehouse_subscribes_to_every_catalogue_binary_and_never_selects_by_semve
                 .iter()
                 .filter_map(|pattern| pattern.as_str().map(str::to_string))
                 .collect();
-            assert!(
-                patterns.iter().any(|pattern| pattern == "^[0-9a-f]{40}$"),
-                "{} admits tags {patterns:?} for `{repo_url}`; only a full commit sha is one the \
-                 pipeline pushed",
+            // Exactly one pattern. `any` passed a second, wider pattern
+            // (`^.*$`) beside the right one, which admits every hand-pushed
+            // tag as freight.
+            assert_eq!(
+                patterns,
+                vec!["^[0-9a-f]{40}$".to_string()],
+                "{} admits tags {patterns:?} for `{repo_url}`; only a full commit sha, and \
+                 nothing beside it, is one the pipeline pushed",
                 warehouse.describe()
             );
+            repo_urls.push(repo_url.clone());
         }
         assert_eq!(
             subscribed, catalogue,
@@ -1976,6 +1982,32 @@ fn the_warehouse_subscribes_to_every_catalogue_binary_and_never_selects_by_semve
                 warehouse.describe()
             );
         }
+        // The criterion, exactly: each subscribed repository's tag equals the
+        // next one's, all joined by `&&`. A substring check passed `!=` for
+        // `==`, a dropped term, or an `||`, each of which lets freight mix
+        // commits. Premise first: there are at least two to compare.
+        assert!(
+            repo_urls.len() >= 2,
+            "premise: {} subscribes to fewer than two images, so there is nothing to compare",
+            warehouse.describe()
+        );
+        let expected = repo_urls
+            .windows(2)
+            .map(|pair| {
+                format!(
+                    "imageFrom('{}').Tag == imageFrom('{}').Tag",
+                    pair[0], pair[1]
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(" && ");
+        let actual = criteria.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert_eq!(
+            actual,
+            expected,
+            "{}'s freight criterion is not the chain of tag equalities over its subscriptions",
+            warehouse.describe()
+        );
         checked += 1;
     }
     assert_eq!(checked, ENVIRONMENTS.len());

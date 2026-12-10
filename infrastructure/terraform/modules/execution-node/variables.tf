@@ -167,6 +167,33 @@ variable "machine_type" {
   }
 }
 
+variable "boot_disk_type" {
+  description = <<-EOT
+    The boot disk type, which is also the journal's disk (modules/backup
+    snapshots it by label).
+
+    C4 and C4D machines attach Hyperdisk only: Compute Engine refuses an
+    instance template that boots them from `pd-balanced`, and it refuses it at
+    apply, in the one environment that builds a node, after the reservation has
+    been created and billed. The check below moves that refusal to plan. A
+    persistent-disk type stays admissible for a shape outside the C4 family so
+    that a future machine-type change is one edit rather than two, and the
+    machine-type validation above is what keeps today's set all-C4.
+  EOT
+  type        = string
+  default     = "hyperdisk-balanced"
+
+  validation {
+    condition     = contains(["hyperdisk-balanced", "pd-balanced"], var.boot_disk_type)
+    error_message = "The boot disk type must be hyperdisk-balanced or pd-balanced."
+  }
+
+  validation {
+    condition     = !can(regex("^c4d?-", var.machine_type)) || startswith(var.boot_disk_type, "hyperdisk-")
+    error_message = "A C4 or C4D machine boots from a Hyperdisk only; ${var.boot_disk_type} is refused by Compute Engine at apply. Use hyperdisk-balanced."
+  }
+}
+
 variable "boot_image" {
   description = <<-EOT
     The self-link of the image the node boots, pinned to one image.

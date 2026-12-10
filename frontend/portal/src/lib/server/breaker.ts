@@ -114,6 +114,24 @@ export class CircuitBreakers {
     }
   }
 
+  /**
+   * An admitted request ended with no verdict on the platform: the reader of a
+   * stream went away before the platform answered. A half-open circuit must not
+   * stay half-open on that, because the one trial it admitted is gone and every
+   * later request would be refused as "a trial is in flight" forever. Re-open
+   * with the cool-down already spent, so the next request is the new trial.
+   * A closed or open circuit is left as it is: nothing was learned.
+   */
+  abandoned(key: string, settings: BreakerSettings): void {
+    const state = this.states.get(key);
+    if (state?.kind !== "half-open") return;
+    this.put(key, {
+      kind: "open",
+      openedAt: this.now() - settings.cooldownMs,
+      failures: state.failures,
+    });
+  }
+
   /** The state of one upstream, for tests and diagnostics. */
   stateOf(key: string): State["kind"] {
     return this.states.get(key)?.kind ?? "closed";
