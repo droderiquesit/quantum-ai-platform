@@ -282,6 +282,28 @@ impl Fabric {
         )
     }
 
+    /// [`Self::start_on_bucket`] with a second, locked archive bucket beside
+    /// the landing (R12-DATA-8125), under its own prefix so the fake bucket,
+    /// which keys objects by name alone, can tell the two copies apart.
+    fn start_on_bucket_with_locked(label: &str, endpoint: &str, token_file: &str) -> Result<Self> {
+        Self::start_configured_on(
+            label,
+            &catalogue_json(&base_grants(), "leader_only"),
+            &[
+                (qip_fabricd::config::ARCHIVE_BUCKET, "qip-landing-test"),
+                (qip_fabricd::config::ARCHIVE_PREFIX, "fabricd-0"),
+                (
+                    qip_fabricd::config::LOCKED_ARCHIVE_BUCKET,
+                    "qip-locked-test",
+                ),
+                (qip_fabricd::config::LOCKED_ARCHIVE_PREFIX, "locked-0"),
+                (qip_storage::gcp::ENDPOINT_VARIABLE, endpoint),
+                (qip_storage::gcp::TOKEN_FILE_VARIABLE, token_file),
+            ],
+            true,
+        )
+    }
+
     /// [`Self::start_configured`]. With `bucket` set the directory archive is
     /// left out of the configuration and no store is passed through the
     /// seam, so the broker archives to whatever the configuration names.
@@ -2876,5 +2898,86 @@ fn sealed_segments_reach_a_configured_bucket_once_each_and_a_held_bucket_never_d
         sent,
         "archiving to the bucket changed nothing a consumer reads"
     );
+    let _ = std::fs::remove_file(&token);
+}
+
+/// R12-DATA-8125: with a locked archive configured, every sealed segment
+/// reaches it from the broker's own write, byte for byte and under the same
+/// content-addressed name as the landing copy, and the start-up probe left in
+/// it is never deleted (the bucket's retention lock would refuse a delete and
+/// fail every start).
+///
+/// Mutation: in `start_composed`, drop `with_locked_copy` from the archiver
+/// thread; the landing fills and the locked prefix stays empty, so the wait
+/// below times out.
+#[test]
+fn every_sealed_segment_reaches_the_locked_archive_byte_for_byte_beside_the_landing() {
+    let bucket = fake_bucket::FakeBucket::start();
+    let token =
+        std::env::temp_dir().join(format!("qip-fabricd-locked-token-{}", std::process::id()));
+    std::fs::write(&token, "locked-test-token").unwrap();
+    let fabric =
+        Fabric::start_on_bucket_with_locked("locked", &bucket.url(), &token.display().to_string())
+            .expect("a broker starts with a landing bucket and a locked archive bucket");
+    assert_eq!(
+        bucket
+            .keys_containing("locked-0/fabricd/startup-probe")
+            .len(),
+        1,
+        "premise: the locked archive's probe was written and is not deleted"
+    );
+    assert!(
+        bucket
+            .keys_containing("fabricd-0/fabricd/startup-probe")
+            .is_empty(),
+        "premise: the landing's probe is still deleted"
+    );
+    let partition = own_partition(CELL_A);
+    let mut producer = fabric.producer(CELL_A, JOURNAL, partition, QosClass::P2MarketJournal);
+    producer.init().unwrap();
+    for index in 0..40u8 {
+        producer
+            .send(batch_of(
+                QosClass::P2MarketJournal,
+                &format!("j{index}"),
+                &[vec![index; 1500]],
+            ))
+            .unwrap();
+    }
+    let broker = fabric.running().service().broker();
+    wait_until("every sealed journal segment is archived", || {
+        let (_, high_watermark, archived_through) = metadata(&fabric, AUDITOR, JOURNAL, partition);
+        archived_through == high_watermark
+            && !broker
+                .sealed_segment_starts(JOURNAL, partition)
+                .unwrap()
+                .is_empty()
+    });
+    let landed: Vec<String> = bucket
+        .keys_containing("fabricd-0/segments/")
+        .into_iter()
+        .map(|key| key.trim_start_matches("fabricd-0/").to_string())
+        .collect();
+    let kept: Vec<String> = bucket
+        .keys_containing("locked-0/segments/")
+        .into_iter()
+        .map(|key| key.trim_start_matches("locked-0/").to_string())
+        .collect();
+    assert!(
+        landed.len() >= 5,
+        "premise: several segments landed ({})",
+        landed.len()
+    );
+    assert_eq!(
+        kept, landed,
+        "the locked archive holds a different set from the landing"
+    );
+    for key in &kept {
+        assert_eq!(
+            bucket.object(&format!("locked-0/{key}")),
+            bucket.object(&format!("fabricd-0/{key}")),
+            "{key} differs between the landing and the locked archive"
+        );
+    }
     let _ = std::fs::remove_file(&token);
 }

@@ -229,6 +229,22 @@ resource "google_artifact_registry_repository_iam_member" "deployment_bundles_ci
   member     = "serviceAccount:${var.ci_service_account}"
 }
 
+# The model-pack publisher can push signed packs into this one repository
+# (R12-MODEL-10084). Writer, not admin: it creates versions and cannot delete
+# them. It is bound here and nowhere else in this module, so a publisher that
+# was talked into pushing an image or a crate has no permission to. The
+# repository is named by its id, which is known at plan, so the test can tell
+# this binding from one on a sibling repository.
+resource "google_artifact_registry_repository_iam_member" "deployment_bundles_pack_publisher" {
+  count = var.pack_publisher_service_account == null ? 0 : 1
+
+  project    = var.project_id
+  location   = google_artifact_registry_repository.deployment_bundles.location
+  repository = google_artifact_registry_repository.deployment_bundles.repository_id
+  role       = "roles/artifactregistry.writer"
+  member     = "serviceAccount:${var.pack_publisher_service_account}"
+}
+
 # Services can pull deployment bundles.
 resource "google_artifact_registry_repository_iam_member" "deployment_bundles_cloud_run_agent" {
   project    = var.project_id

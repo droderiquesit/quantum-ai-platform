@@ -124,3 +124,22 @@ variable "secondary_region" {
     error_message = "secondary_region equals region; a secondary repository in the primary's region is lost with it. Name another region, or leave it null."
   }
 }
+
+variable "pack_publisher_service_account" {
+  description = <<-EOT
+    The model-pack publisher's service account email, or null (R12-MODEL-10084).
+
+    When set it may write to the GENERIC `qip-deployments-<env>` repository
+    and to nothing else: a signed model pack is uploaded there by
+    model-pack-publish.yml after the two-person signature, never before. It
+    holds the writer role, which pushes and cannot delete, on that one
+    repository; it gets no grant on the image or package repositories.
+  EOT
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.pack_publisher_service_account == null || can(regex("^[a-z][a-z0-9-]*@[a-z0-9-]+\\.iam\\.gserviceaccount\\.com$", var.pack_publisher_service_account))
+    error_message = "The pack publisher is a service-account email, or null."
+  }
+}

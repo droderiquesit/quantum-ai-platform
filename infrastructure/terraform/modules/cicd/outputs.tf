@@ -52,3 +52,8 @@ output "warehouse_and_feeds_grant" {
 
   depends_on = [google_project_iam_custom_role.infra_warehouse_and_feeds]
 }
+
+output "plan_service_account" {
+  description = "The read-only account the branch-push plan job impersonates (R12-CICD-9103)."
+  value       = google_service_account.plan.email
+}
