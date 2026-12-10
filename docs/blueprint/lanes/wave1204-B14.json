@@ -276,11 +276,11 @@
   },
   {
    "run": "cargo test -p qip-fastbrain --no-fail-fast",
-   "result": "FASTBRAIN"
+   "result": "17 binaries, 120 passed, 0 failed"
   },
   {
    "run": "cargo test -p qip-deepbrain --no-fail-fast",
-   "result": "DEEPBRAIN"
+   "result": "35 binaries, 519 passed, 0 failed"
   },
   {
    "run": "cargo test -p qip-acceptance --no-fail-fast",
