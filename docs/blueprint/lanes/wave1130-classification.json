@@ -3,11 +3,11 @@
  "date": "2026-11-30",
  "open_rows": 918,
  "counts": {
-  "BUILD": 320,
+  "BUILD": 314,
   "DEPLOY-READY": 2,
   "EXTERNAL": 128,
   "NOT-CLOSABLE": 123,
-  "OWNER": 345
+  "OWNER": 351
  },
  "deploy_ready_claims_refuted": 20,
  "method": "One classifier per batch of twenty rows read the register row, its assessment and the tree. Every DEPLOY-READY claim went to an independent skeptic who tried to show a clause needed code or a decision rather than the deployment; a refuted claim took the skeptic's class. Three rows the batches missed were classified by the orchestrator from the register and wave1129-decisions.json.",
@@ -922,12 +922,14 @@
   },
   {
    "id": "R12-CICD-9082",
-   "class": "BUILD",
-   "reason": "No workflow runs agent-lanes.mjs spend: .github/workflows/agent-sandbox.yml has no spend step. The ruled l6-cicd-9082-lane-spend-protected.patch is still to be written (decision 17, owner-decisions-2026-11-29.md:646; wave1129-decisions.json [41]).",
-   "work": "Write l6-cicd-9082-lane-spend-protected.patch. It adds an agent-sandbox.yml step that runs the trusted agent-lanes.mjs spend over the lane's committed ledger and fails on overrun, an unreadable line, a missing ledger or no billed line. Include a mutation-verified refusal test. The session's own spend stays open.",
+   "class": "OWNER",
+   "reason": "Spend step for agent-sandbox.yml and no-billed-line refusal in judgeSpend as a protected patch; session's own spend stays unmetered.",
+   "work": "Patch apply; session's own spend.",
    "size": "M",
    "code": "scripts/agent-lanes.mjs judgeSpend and the spend command",
-   "tests": "scripts/agent-lanes.test.mjs"
+   "tests": "scripts/agent-lanes.test.mjs",
+   "waits_on": "A person applying the patch",
+   "reclassified": "2026-12-10, wave 1204 lane B20 (9c97a0b)"
   },
   {
    "id": "R12-CICD-9083",
@@ -995,10 +997,12 @@
   },
   {
    "id": "R12-CICD-9097",
-   "class": "BUILD",
-   "reason": "modules/build-pool and the pool path in deploy.yml exist (deploy.yml:658-732, 900-925). The portal's two-build comparison is not done in the pool: deploy.yml step 'a second build of the portal differs only in its per-build secrets' runs only when where == 'runner', and the pool builds the portal with _REPRODUCIBLE=false. ADR 0115 Amendment 1 item 2 requires that exemption closed. Flipping cloud_build_private_pool_enabled (dev tfvars:340, false) is not in the deployment brief either.",
-   "work": "Extend infrastructure/cloudbuild/build-image.yaml so the pool builds the portal reproducibly with a commit-derived build id. It must run the same compare-image-trees.sh comparison against .github/reproducibility/portal-exceptions.txt, as a protected deploy.yml/cloudbuild patch with a mutation-verified acceptance test. Then the owner applies modules/build-pool and flips cloud_build_private_pool_enabled per ADR 0115 Amendment 1.",
-   "size": "M"
+   "class": "OWNER",
+   "reason": "build-image.yaml gains _REPRODUCIBLE=tree (file-by-file portal comparison with the committed script and exceptions); deploy.yml asking for it is a protected patch.",
+   "work": "Patch apply; owner applies modules/build-pool and flips cloud_build_private_pool_enabled (ADR 0115 Amendment 1). Cloud Build's docker builder was not run.",
+   "size": "M",
+   "waits_on": "A person applying the patch and the pool apply",
+   "reclassified": "2026-12-10, wave 1204 lane B20 (9c97a0b)"
   },
   {
    "id": "R12-CICD-9098",
@@ -1017,10 +1021,12 @@
   },
   {
    "id": "R12-CICD-9103",
-   "class": "BUILD",
-   "reason": "CI only runs terraform fmt, validate and mocked 'terraform test' (ci.yml 'plan the gates'). No real plan job exists. The 2026-10-31 ruling (ADR_THEN_IMPLEMENT) fixes the design: plan on branch push with a plan-only identity, and the refs/heads/ bound stands. ADR 0231 is only claimed (docs/adr/README.md:234, 'body to follow'). modules/cicd has no plan-only identity (grep finds nothing).",
-   "work": "Write the ADR 0231 body. Add the plan-only WIF identity to modules/cicd, keeping the refs/heads/ attribute_condition. Write the ci.yml push-triggered plan job for infrastructure paths as a protected patch, with a mutation-verified acceptance test. Then the owner applies the patch and the identity.",
-   "size": "M"
+   "class": "OWNER",
+   "reason": "Plan-only identity qip-plan-<env> in modules/cicd, state-read grant in bootstrap script, ADR draft; plan.yml and its acceptance suite are a protected patch.",
+   "work": "Owner applies identity, bootstrap grant and the plan.yml patch; ADR needs a number.",
+   "size": "M",
+   "waits_on": "A person applying the patch and the apply",
+   "reclassified": "2026-12-10, wave 1204 lane B20 (9c97a0b)"
   },
   {
    "id": "R12-CICD-9107",
@@ -1931,9 +1937,11 @@
   {
    "id": "R12-DATA-8125",
    "class": "BUILD",
-   "reason": "modules/data main.tf already declares the archive bucket's locked retention and versioning, and archive_retention.tftest.hcl asserts them (mutations recorded in the register). The 2026-10-31 decision 10 ruling restates the landing clause: the archive receives segments from fabricd's own archive path. That writer is not built (see R12-DATA-8124). Decision 8006 and R12-TICK-7019 keep enable_cloud_storage off until the first archive writer lands.",
-   "work": "Land fabricd's archive write into google_storage_bucket.archive, shared with R12-DATA-8124, with a mutation-verified test that a sealed segment reaches the locked archive. After that, the enable_cloud_storage flip and a real plan are deployment-package steps.",
-   "size": "M"
+   "reason": "fabricd writes each sealed segment into a second, locked bucket from its own path with read-back before the archived mark; probe never deletes.",
+   "work": "Terraform wiring of the archive bucket into fabricd's environment, enable_cloud_storage flip and a real plan. Open, not verified against real GCS: fabricd lib.rs prove_locked_archive_writable does an unconditional put of the fixed key fabricd/startup-probe on every start; a retention-locked bucket may refuse that overwrite and stop a restart (reviewers disagreed on versioned-bucket semantics).",
+   "size": "M",
+   "waits_on": "Owner switch enable_cloud_storage and deployment",
+   "reclassified": "2026-12-10, wave 1204 lane B20 (9c97a0b)"
   },
   {
    "id": "R12-DATA-8126",
@@ -3028,10 +3036,12 @@
   },
   {
    "id": "R12-GCP-10011",
-   "class": "BUILD",
-   "reason": "The module refuses an attachment without an HA VPN fallback in its region (connectivity.tftest.hcl, mutation recorded 2026-10-25). The root never wires the fallback: grep finds no enable_ha_vpn or ha_vpn_gateways in infrastructure/terraform/main.tf or variables.tf. The module takes preshared_key as a literal. No lane patch exists under docs/blueprint/lanes/. Circuits stay external after that.",
-   "work": "Write the protected lane patch from wave1101-older-rows-unverified-2026-11-01.json. It adds root variables enable_ha_vpn (false) and ha_vpn_gateways, each naming a Secret Manager secret for its pre-shared key, resolved via a google_secret_manager_secret_version data source and passed to module \"connectivity\". Add a mutation-verified root tftest that admits an attachment with a same-region gateway and refuses one without.",
-   "size": "M"
+   "class": "OWNER",
+   "reason": "Root wiring of the HA VPN fallback written as a protected patch; applies on HEAD and after the 12 earlier patches.",
+   "work": "Patch not applied (variables.tf protected); circuit stays external.",
+   "size": "M",
+   "waits_on": "A person applying the patch",
+   "reclassified": "2026-12-10, wave 1204 lane B20 (9c97a0b)"
   },
   {
    "id": "R12-GCP-10012",
@@ -3878,10 +3888,12 @@
   },
   {
    "id": "R12-MODEL-10084",
-   "class": "BUILD",
-   "reason": "The 2026-10-31 ruling's closure is to write docs/blueprint/lanes/l2-model-pack-upload.patch: an upload step in model-pack-publish.yml to qip-deployments-<env>, plus a qip-publish writer grant in modules/registry. No such patch exists (find found only model-pack-publish.yml, which uses actions/upload-artifact). The dependency R12-CICD-10046 is PARTIAL.",
-   "work": "Write l2-model-pack-upload.patch: a step pushing the two-person-signed pack to the GENERIC qip-deployments-<env> after signing, and the qip-publish writer grant on that one repository in modules/registry. Order it against R12-SEC-9068's patch, with a refusal test. The owner then applies it.",
-   "size": "M"
+   "class": "OWNER",
+   "reason": "Registry grant (writer on qip-deployments only) landed; upload step and ordering suite are a protected patch against the post-9068 workflow.",
+   "work": "Patch apply; apply registry; deployment evidence.",
+   "size": "M",
+   "waits_on": "A person applying the patch; R12-CICD-10046 PARTIAL",
+   "reclassified": "2026-12-10, wave 1204 lane B20 (9c97a0b)"
   },
   {
    "id": "R12-MODEL-10096",
@@ -5698,10 +5710,12 @@
   },
   {
    "id": "R12-SEC-9078",
-   "class": "BUILD",
-   "reason": "Decision 13 (owner-decisions-2026-11-29.md:168) keeps the design. scripts/model-gateway.mjs:312 still defaults a provider to \"custom\". scripts/fleet/approved-models.json does not exist. The ruled ADR is not claimed in docs/adr/README.md.",
-   "work": "Claim the ruled ADR and add scripts/fleet/approved-models.json (vertex preset, no model id). Make the gateway refuse custom and unlisted provider-model pairs before sending, with a mutation-verified test, and move aiplatform.user to a gateway identity in infrastructure/fleet.",
-   "size": "M"
+   "class": "OWNER",
+   "reason": "approved-models.json (vertex, no model id); chatCompletion and the worker refuse custom/unlisted pairs before sending. aiplatform.user to a gateway identity not done.",
+   "work": "Move aiplatform.user to a separate gateway identity (needs a gateway service); ADR draft needs a number.",
+   "size": "M",
+   "waits_on": "Owner decision and a gateway service",
+   "reclassified": "2026-12-10, wave 1204 lane B20 (9c97a0b)"
   },
   {
    "id": "R12-SEC-9109",
