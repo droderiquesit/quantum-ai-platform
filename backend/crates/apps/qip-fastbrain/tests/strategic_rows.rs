@@ -194,6 +194,15 @@ fn the_fast_brains_root_makes_the_call() {
         "main.rs must make the call exactly once, outside any comment"
     );
     let called = code.find(call).unwrap();
+    // Unconditional: the statement sits at the top level of `run` (four
+    // spaces), so wrapping it in an `if`, `match`, closure or block indents it
+    // deeper. Mutations: wrap it in `if false {}`, or in an env-flag test.
+    let line_start = code[..called].rfind('\n').map_or(0, |i| i + 1);
+    assert_eq!(
+        &code[line_start..called],
+        "    ",
+        "the call must be an unconditional top-level statement of `run`"
+    );
     assert!(
         called > built,
         "the call precedes the platform it configures"
