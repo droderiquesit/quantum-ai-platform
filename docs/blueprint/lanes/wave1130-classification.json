@@ -1128,7 +1128,7 @@
    "work": "Replay consumer of the record; a composition-root test through qip-fastbrain.",
    "size": "M",
    "waits_on": "an entity-to-instrument mapping for world events",
-   "reclassified": "2026-12-06, wave 1204 lane B14 (552cdfa)"
+   "reclassified": "2026-12-10, wave 1204 lane B14 (552cdfa)"
   },
   {
    "id": "R12-CONTRACT-6113",
@@ -4648,7 +4648,7 @@
    "work": "The family.",
    "size": "S",
    "waits_on": "a benefit note inside (22, 24], a wider qubit ceiling, or the owner rewording the requirement",
-   "reclassified": "2026-12-06, wave 1204 lane B14 (552cdfa)"
+   "reclassified": "2026-12-10, wave 1204 lane B14 (552cdfa)"
   },
   {
    "id": "R12-QUANT-4057",
@@ -4805,7 +4805,7 @@
    "work": "Two admitted sources on committed config; durable QIP_STORAGE_TARGET.",
    "size": "S",
    "waits_on": "licensing and deployment",
-   "reclassified": "2026-12-06, wave 1204 lane B14 (552cdfa)"
+   "reclassified": "2026-12-10, wave 1204 lane B14 (552cdfa)"
   },
   {
    "id": "R12-REASON-3012",
@@ -5929,7 +5929,7 @@
    "work": "Learned tick embeddings; the tick desk enabled in gitops with entitlement grants.",
    "size": "S",
    "waits_on": "R12-MODEL-4007 (ADR 0157 depth licence) and an owner decision to enable the desk",
-   "reclassified": "2026-12-06, wave 1204 lane B14 (552cdfa)"
+   "reclassified": "2026-12-10, wave 1204 lane B14 (552cdfa)"
   },
   {
    "id": "R12-TICK-2041",
@@ -6203,7 +6203,7 @@
    "work": "Test that a tree is grown and observed on the default feed.",
    "size": "M",
    "waits_on": "an entity-to-instrument mapping for world events",
-   "reclassified": "2026-12-06, wave 1204 lane B14 (552cdfa)"
+   "reclassified": "2026-12-10, wave 1204 lane B14 (552cdfa)"
   },
   {
    "id": "R12-TICK-3097",
@@ -6267,7 +6267,7 @@
    "work": "beyond_history composition-root test.",
    "size": "M",
    "waits_on": "an entity-to-instrument mapping for world events",
-   "reclassified": "2026-12-06, wave 1204 lane B14 (552cdfa)"
+   "reclassified": "2026-12-10, wave 1204 lane B14 (552cdfa)"
   },
   {
    "id": "R12-TICK-8110",
@@ -6509,7 +6509,7 @@
    "work": "A behavioural check of the root's output, or assemble_lattice returning a proof token main must use (early return, early ?, an uncalled nested fn and an own-line if wrapper still pass the text check); a test that decline_strategic_rows clears a backlog that already exists; a test that stops a running strategic service. Earlier 2-in-16 failure was two readers mutating one checkout, not nondeterminism: 30 serial, 16 concurrent and 50 consecutive runs green.",
    "size": "M",
    "waits_on": "a stronger root-binding test (code, no owner decision)",
-   "reclassified": "2026-12-06, wave 1204 lane B14 (552cdfa)"
+   "reclassified": "2026-12-10, wave 1204 lane B14 (552cdfa)"
   },
   {
    "id": "R12-WORLD-9035",
@@ -6518,7 +6518,7 @@
    "work": "Shipped feed grows no tree: its directed events name entities (ent-*), never instruments with bars, so no branch reached its horizon, was beyond_history, or was journaled. Needs an entity-to-instrument mapping or instrument-keyed events (a design choice outside the row). Existing twin tests were moved to observe within the horizon; the kernel test's jump bar moved to close at the horizon.",
    "size": "M",
    "waits_on": "an entity-to-instrument mapping for world events (design)",
-   "reclassified": "2026-12-06, wave 1204 lane B14 (552cdfa)"
+   "reclassified": "2026-12-10, wave 1204 lane B14 (552cdfa)"
   },
   {
    "id": "R12-WORLD-9037",
