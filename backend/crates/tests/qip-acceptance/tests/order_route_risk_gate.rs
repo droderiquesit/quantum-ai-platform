@@ -607,6 +607,11 @@ const SITES: &[(&str, &str, Route)] = &[
         Route::Delegation,
     ),
     (
+        "apps/qip-edge-node/src/gateway.rs",
+        "place_resting",
+        Route::Delegation,
+    ),
+    (
         "apps/qip-edge-node/src/reprice.rs",
         "place",
         Route::Delegation,
@@ -668,23 +673,40 @@ fn is_order_call(lines: &[&str], index: usize) -> bool {
     if line.starts_with("//") {
         return false;
     }
-    if ["fn place(", "fn try_place(", "fn submit("]
-        .iter()
-        .any(|declaration| line.contains(declaration))
+    if [
+        "fn place(",
+        "fn try_place(",
+        "fn submit(",
+        "fn place_resting(",
+        "fn place_order(",
+    ]
+    .iter()
+    .any(|declaration| line.contains(declaration))
     {
         return false;
     }
     if line.contains(".submit(&order") {
         return true;
     }
+    // A venue's native door (R12-EXEC-5071) hands the order over just as
+    // `submit` does.
+    if line.contains(".submit_native(") {
+        return true;
+    }
     // Resting a book at a venue is placing every order in it.
     if line.contains(".list_book(") {
         return true;
     }
-    if line.contains("try_place(") || line.contains(".place(") {
+    // `.place_resting(` and `.place_order(` are the node gateway's doors for
+    // an order meant only to rest and the body both doors share
+    // (R12-EXEC-5071): the same order, under another name.
+    let door = ["place_resting(", "place_order(", "try_place(", ".place("]
+        .into_iter()
+        .find(|door| line.contains(door));
+    if let Some(door) = door {
         let call: String = lines[index..lines.len().min(index + 10)].join(" ");
         let arguments = call
-            .split_once("place(")
+            .split_once(door)
             .map(|(_, after)| after.split(')').next().unwrap_or(""))
             .unwrap_or("");
         return arguments.contains("quantity") && arguments.contains("price");
@@ -804,7 +826,7 @@ fn each_gated_route_runs_its_gate_before_the_venue_call_and_no_route_is_ungated(
                 );
             }
             Route::Delegation => assert!(
-                ["place", "try_place", "submit"].contains(&site.function.as_str()),
+                ["place", "try_place", "submit", "place_resting"].contains(&site.function.as_str()),
                 "{}:{} is listed as a delegation but sits in fn {}, not in a venue method",
                 site.path,
                 site.line,

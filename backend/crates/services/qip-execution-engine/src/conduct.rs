@@ -183,6 +183,12 @@ impl ConductWatch {
         at: Timestamp,
     ) {
         let window = self.policy.window;
+        // A run is consecutive: a traded marketable order on the other side
+        // of this book ends that side's run. Without it a desk alternating
+        // buys and sells — pushing nothing — would count every one of its
+        // sells as a run and be refused its next buy.
+        self.marketable
+            .remove(&(venue.clone(), object.clone(), opposite(side)));
         let run = self
             .marketable
             .entry((venue.clone(), object.clone(), side))

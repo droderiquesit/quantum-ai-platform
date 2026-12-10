@@ -2859,25 +2859,52 @@ fn after_a_run_of_its_own_marketable_buys_a_sale_opening_a_short_is_refused_and_
         result.refusal
     );
 
-    // Flat now, a further sale opens a short while the run stands: refused.
-    let refused = send(
+    // The unwind traded the other way, so the run is over: a run is
+    // consecutive, and a desk alternating its sides pushes nothing.
+    let result = send(
         &mut manager,
         &mut broker,
         numbered(7, "AAA", Side::Sell, "10"),
         now(),
     );
     assert!(
-        conduct(&refused),
-        "a sale opening a short from flat was not refused: {:?}",
-        refused.refusal
+        result.accepted,
+        "a sale after the unwind ended the run was refused: {:?}",
+        result.refusal
     );
 
-    // Once the window has passed, the run no longer stands.
+    // A run that stands is not refused once its window has passed.
+    let mut fresh = OrderManager::new(PreTradeChecker::new(limits()));
+    let mut broker = simulator();
+    for index in 0..4 {
+        let result = send(
+            &mut fresh,
+            &mut broker,
+            numbered(index, "AAA", Side::Buy, "10"),
+            now(),
+        );
+        assert!(
+            result.accepted,
+            "premise: buy {index}: {:?}",
+            result.refusal
+        );
+    }
+    let refused = send(
+        &mut fresh,
+        &mut broker,
+        numbered(8, "AAA", Side::Sell, "50"),
+        now(),
+    );
+    assert!(
+        conduct(&refused),
+        "premise: the standing run refuses the sale: {:?}",
+        refused.refusal
+    );
     let later = now().saturating_add(qip_core::time::Duration::from_secs(61));
     let result = send(
-        &mut manager,
+        &mut fresh,
         &mut broker,
-        numbered(8, "AAA", Side::Sell, "10"),
+        numbered(9, "AAA", Side::Sell, "50"),
         later,
     );
     assert!(
