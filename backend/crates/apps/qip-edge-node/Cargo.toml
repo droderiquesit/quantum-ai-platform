@@ -27,6 +27,10 @@ qip-storage.workspace = true
 # rather than a stub the tests alone exercise.
 qip-brokers.workspace = true
 qip-execution-engine.workspace = true
+# ADR 0155 section 23's third call site: the register the node's venues are
+# admitted against before the cell is assembled (R12-GOV-6118). A workspace
+# crate, not a third-party dependency.
+qip-compliance.workspace = true
 # ADR 0011's mesh, so the deployable actually contains the wire to the central
 # plane rather than a cell that only ever talks to itself. The transport types
 # the node names — the peer address, the retry ladder, the socket limits — are
