@@ -59,7 +59,8 @@ terraform {
     # `scripts/check-terraform-providers.sh` exists and why it caught this
     # rather than apply day catching it.
     google-beta = {
-      source = "hashicorp/google-beta"
+      source  = "hashicorp/google-beta"
+      version = "~> 6.12"
     }
   }
 }

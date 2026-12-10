@@ -1058,7 +1058,7 @@
       "backend/crates/edge/qip-edge/src/telemetry.rs::EDGE_EDGELESS_SIGNALS",
       "backend/crates/edge/qip-edge/tests/feasibility.rs::a_signal_whose_stated_edge_is_below_its_fixed_cost_plus_margin_is_refused_before_netting_while_a_signal_stating_none_and_an_unarmed_cell_pass"
     ],
-    "gap": "2026-10-24: the expected-edge-after-costs clause is enforced by a gate no binary arms: CellConfig::with_net_edge_margin_bp has no non-test caller and the margin has no committed value (ADR 0155 s8), and no committed strategy declares an expected edge; the gate also ignores slippage and impact",
+    "gap": "2026-12-06 (wave 1204, lane B16, b17c1e1). Remaining: cost terms unreached under committed config; strategy declaring an edge; node not deployed Waits on: owner figure for per-instrument daily volume and a committed strategy edge (task step 2 says the row becomes OWNER for that figure) Earlier gap text, which may be stale: 2026-10-24: the expected-edge-after-costs clause is enforced by a gate no binary arms: CellConfig::with_net_edge_margin_bp has no non-test caller and the margin has no committed value (ADR 0155 s8), and no committed strategy declares an expected edge; the gate also ignores slippage and impact",
     "implemented": true,
     "tested": true,
     "integrated": true,
@@ -1069,7 +1069,7 @@
     "verification": "cargo test -p qip-edge --test feasibility",
     "work_item": "",
     "size": "M",
-    "notes": "2026-10-24 ADR 0155 lane. Mutations fired: zeroing the cost term let the thin 12 bp edge through (refusal count 0, expected 1); removing the gauge write left qip_edge_edgeless_signals absent (None, expected Some(1.0)). The gate is unarmed on every binary because the margin is a risk value nobody has set (ADR 0155 section 8), and no shipped rule declares an edge, so deployed behaviour is unchanged. The gate is optimistic: it subtracts the fixed fee and gas floors only, never slippage or impact. qip-edge-node does not yet read a margin from configuration. AUDIT-2 2026-10-24: regraded, the expected-edge-after-costs clause is enforced by a gate no binary arms: CellConfig::with_net_edge_margin_bp has no non-test caller and the margin has no committed value (ADR 0155 s8), and no committed strategy declares an expected edge; the gate also ignores slippage and impact"
+    "notes": "2026-10-24 ADR 0155 lane. Mutations fired: zeroing the cost term let the thin 12 bp edge through (refusal count 0, expected 1); removing the gauge write left qip_edge_edgeless_signals absent (None, expected Some(1.0)). The gate is unarmed on every binary because the margin is a risk value nobody has set (ADR 0155 section 8), and no shipped rule declares an edge, so deployed behaviour is unchanged. The gate is optimistic: it subtracts the fixed fee and gas floors only, never slippage or impact. qip-edge-node does not yet read a margin from configuration. AUDIT-2 2026-10-24: regraded, the expected-edge-after-costs clause is enforced by a gate no binary arms: CellConfig::with_net_edge_margin_bp has no non-test caller and the margin has no committed value (ADR 0155 s8), and no committed strategy declares an expected edge; the gate also ignores slippage and impact 2026-12-06 (wave 1204, lane B16, b17c1e1): Decision 12's comment restored in qip-edge-node lib.rs: names all four charged terms and says no instrument costs are configured and no committed strategy states an edge, so slippage and impact fire only in tests. No record states a daily volume, so with_instrument_costs was not wired."
   },
   {
     "id": "R12-EXEC-5045",

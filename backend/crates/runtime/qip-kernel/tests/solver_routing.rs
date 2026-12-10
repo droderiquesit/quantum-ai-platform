@@ -528,3 +528,62 @@ fn with_quantum_enabled_the_value_of_information_gate_declines_an_unmeasured_qpu
     );
     Ok(())
 }
+
+// --- R12-QUANT-4050: what the compiler considered, on the shipped path ------
+
+/// A compiled task always carries a classical formulation and a quantum one
+/// only where eligible. On committed configuration (`Mandate::default` has no
+/// holdings cap, so the task is continuous) nothing is eligible, and the
+/// record must say what was considered and why it was withheld instead of
+/// being silent: a journal with no `declined` list reads the same as a
+/// compiler that never looked for a kernel or variational form.
+#[test]
+fn a_shipped_cycle_journals_a_compiled_task_with_a_classical_form_and_every_declined_quantum_form_named()
+-> Result<()> {
+    use qip_optimization_engine::{Formulation, QuantumForm};
+
+    let mut platform = platform()?;
+    platform.observe(bars("AAA", 120));
+    let report = platform.run_cycle(start());
+    let routing = entry_for(&platform, 1)?
+        .solver_routing
+        .unwrap_or_else(|| panic!("no proposal was sized:\n{}", report.summarise()));
+    // Premise: the routing carries a compute decision at all.
+    let task = routing
+        .compute
+        .as_ref()
+        .unwrap_or_else(|| panic!("a sized proposal journaled no compute decision"))
+        .task
+        .clone();
+
+    assert!(
+        !task.classical.is_quantum(),
+        "the baseline formulation is {:?}",
+        task.classical
+    );
+    assert!(
+        !matches!(task.classical, Formulation::Qubo),
+        "the baseline must not be the QUBO form"
+    );
+    assert_eq!(
+        task.quantum, None,
+        "no committed task is eligible for a QUBO, so none may be generated"
+    );
+    let forms: Vec<QuantumForm> = task.declined.iter().map(|d| d.form).collect();
+    assert_eq!(
+        forms,
+        vec![QuantumForm::Kernel, QuantumForm::VariationalCircuit],
+        "exactly the kernel and variational forms are declined on the shipped path"
+    );
+    for declined in &task.declined {
+        assert_eq!(declined.family, "KernelsAndVariationalModels");
+        assert!(
+            declined
+                .reason
+                .starts_with("KernelsAndVariationalModels is NotBuilt in the Quantum Foundry: "),
+            "{}",
+            declined.reason
+        );
+    }
+    Ok(())
+}

@@ -133,9 +133,16 @@ pub fn cell_configuration(
         // The pass reconciles the drop copy every pass (`pass.rs`,
         // `decide_act_reconcile`), so the envelope states its row.
         .with_drop_copy_reconciliation()
-        // R12-RISK-5044: a stated edge must clear fixed cost, sweep slippage
-        // and this margin before an order exists. Armed here because an
-        // unarmed gate is one nobody runs.
+        // R12-RISK-5044 (owner decision 12): a stated edge must clear four
+        // charged terms before an order exists: the fixed cost fraction, the
+        // slippage of the sending price against the reference, square-root
+        // impact from the instrument's `TransactionCostModel`, and this 25 bp
+        // margin. Armed here because an unarmed gate is one nobody runs.
+        // What this node does NOT do: no instrument costs are configured
+        // (`with_instrument_costs` has no caller here, because no record
+        // states a daily volume), and no committed strategy states an edge,
+        // so the slippage and impact terms fire only in tests and a node
+        // entry is refused as edgeless before any term is charged.
         .with_net_edge_margin_bp(qip_edge::cell::NET_EDGE_MARGIN_BP)?
         // ADR 0693: a directional signal that states no edge is refused, so
         // the gate above judges every entry rather than waving through the

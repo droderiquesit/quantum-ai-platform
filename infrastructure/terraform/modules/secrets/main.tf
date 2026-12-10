@@ -13,14 +13,16 @@
 terraform {
   required_providers {
     google = {
-      source = "hashicorp/google"
+      source  = "hashicorp/google"
+      version = "~> 6.12"
     }
     # `google_project_service_identity` only. Enabling an API does not always
     # create its service agent; this resource forces the agent into existence
     # so a grant to it does not race a lazily created account. The first real
     # apply lost that race twice — GKE Backup's agent and Pub/Sub's grant.
     google-beta = {
-      source = "hashicorp/google-beta"
+      source  = "hashicorp/google-beta"
+      version = "~> 6.12"
     }
   }
 }

@@ -4477,7 +4477,7 @@
       "scripts/game-day/harness.test.mjs",
       "docs/ops/game-days/results/2026-10-11-broker-loss.json"
     ],
-    "gap": "Scenarios for every critical component, deployed runs on the schedule, and RTO/RPO or a documented reason per component.",
+    "gap": "2026-12-06 (wave 1204, lane B15, 06d569c). Remaining: Game-day scenarios and results for qip-api, qip-fastbrain, qip-deepbrain; a venue-adapter drill is refused by the harness by design (paper only). Waits on: a deployment to measure (nothing applied), or the owner accepting documented reasons as meeting the clause Earlier gap text, which may be stale: Scenarios for every critical component, deployed runs on the schedule, and RTO/RPO or a documented reason per component.",
     "implemented": false,
     "tested": false,
     "integrated": false,
@@ -4491,7 +4491,7 @@
     "verification": "game-day records",
     "work_item": "",
     "size": "L",
-    "notes": "Round-2 independent audit, 2026-10-11: MISSING->PARTIAL."
+    "notes": "Round-2 independent audit, 2026-10-11: MISSING->PARTIAL. 2026-12-06 (wave 1204, lane B15, 06d569c): Documented reasons added for the four components with no drill (qip-api, qip-fastbrain, qip-deepbrain, venue adapter) and a harness test that refuses a table missing one or lacking a reason. No scenario or measured RTO/RPO exists for any of the four, so the row's 'exercised in scheduled game days' clause is not met."
   },
   {
     "id": "R12-WORLD-10187",
