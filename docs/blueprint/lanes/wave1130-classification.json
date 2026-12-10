@@ -2659,9 +2659,11 @@
   {
    "id": "R12-FABRIC-7038",
    "class": "BUILD",
-   "reason": "Partly built. qip-streaming mirror.rs::plan_copy exists, and qip-fabricd src/mirror.rs is a mirror role with lag series and tests. But main constructs no Mirror. StreamPolicy still refuses every Mirroring arm but None (policy.rs:453). The checkpoint is in memory, and Gap records are not journaled. The 2026-10-31 ruling (IMPLEMENT) builds it now on one host.",
-   "work": "Build ADR 0119's remaining slices: the Mirroring::Async policy arm, Gap journaling, a durable checkpoint (local double), mTLS between two fabricd processes and the one-host game day. Mutation-verify the 2026-11-14 tests.",
-   "size": "L"
+   "reason": "Slice built: the mirror's checkpoint is durable on one host (write, sync, rename before advancing; resume on construction; refuses an unparsable file). Not built: StreamPolicy Mirroring::Async arm, Gap journaling, mTLS between two fabricd processes, a main that constructs a Mirror, the one-host game day over two processes.",
+   "work": "StreamPolicy Mirroring::Async arm (no committed catalogue stream would declare it until a mirror runs, so under decision 23 it is built together with the main wiring); Gap record journaling (MessageType has only Data, so a Gap record needs a codec/wire decision); mTLS client between two fabricd processes; main constructing the Mirror from committed configuration; the two-process game day.",
+   "size": "L",
+   "waits_on": "A wire-format decision for the Gap record, and the main.rs wiring plus mTLS slice; deployment also waits on the second-region record superseding ADR 0035.",
+   "reclassified": "2026-12-10, wave 1204 lane B19 (46fb78c)"
   },
   {
    "id": "R12-FABRIC-7039",
@@ -2679,9 +2681,11 @@
   {
    "id": "R12-FABRIC-7042",
    "class": "BUILD",
-   "reason": "grant, isolate/release, lag, health and replay are built, with mutations recorded in qip-cli tests/event_fabric_admin.rs. The mirroring view is not built: inspect.rs:19 and lag.rs:16 say no mirror view exists.",
-   "work": "Once the mirror (R12-FABRIC-7038) exposes its checkpoint, add `qip event-fabric mirror-lag`. It reads the mirror checkpoint the way lag reads a group's. Add an exact-line, mutation-verified test.",
-   "size": "S"
+   "reason": "qip event-fabric mirror-lag is built and reads the mirror's durable checkpoint with an exact-line test, but no deployed process writes a checkpoint, so the view reads nothing in any deployment until 7038's wiring lands.",
+   "work": "Nothing writes a checkpoint in a deployment.",
+   "size": "S",
+   "waits_on": "R12-FABRIC-7038 (main constructing a Mirror with a checkpoint directory).",
+   "reclassified": "2026-12-10, wave 1204 lane B19 (46fb78c)"
   },
   {
    "id": "R12-FABRIC-7045",
