@@ -764,6 +764,21 @@ impl FutureTree {
         }
     }
 
+    /// Remove every pruned branch and hand them back, so the caller can
+    /// record each as pruned before it is gone (R12-WORLD-9035). Live
+    /// branches and their probabilities are untouched.
+    pub fn evict_pruned(&mut self) -> Vec<Branch> {
+        let ids: Vec<String> = self
+            .branches
+            .values()
+            .filter(|b| b.status != BranchStatus::Live)
+            .map(|b| b.id.clone())
+            .collect();
+        ids.iter()
+            .filter_map(|id| self.branches.remove(id))
+            .collect()
+    }
+
     /// Standardised distance of `moves` from `branch`, over the instruments
     /// both name.
     fn distance(&self, branch: &Branch, moves: &BTreeMap<String, f64>) -> Option<f64> {
@@ -794,6 +809,17 @@ impl FutureTree {
                 "an observation at {} does not follow the tree's state at {}; it cannot score \
                  a future",
                 observed.at, self.grown_at
+            )));
+        }
+        // A move measured past the horizon is a move over a longer span than
+        // the one the branches' impacts describe, so scoring it would charge
+        // every branch for time it never claimed (R12-WORLD-9035).
+        let horizon_end = self.grown_at.saturating_add(self.config.horizon);
+        if observed.at > horizon_end {
+            return Err(Error::invalid(format!(
+                "an observation at {} is past the tree's horizon, {horizon_end}; the branches \
+                 describe the move over the horizon, so a later one scores nothing they claimed",
+                observed.at
             )));
         }
         let mut likelihoods = BTreeMap::new();
@@ -852,8 +878,11 @@ impl FutureTree {
             }
         }
         let mut split = None;
+        // The bound counts the branches still being explored: a pruned
+        // branch holds no mass, and counting it refused a split the tree had
+        // room for (R12-WORLD-9035).
         if nearest > self.config.split_beyond_sigmas
-            && self.branches.len() < self.config.max_branches
+            && self.live().count() < self.config.max_branches
         {
             let parent = best.clone();
             let family = parent

@@ -36,6 +36,17 @@ use crate::feed::Feed;
 use crate::ship::DeskShipper;
 use crate::status::{CycleRecord, NodeStatus};
 
+/// The fast brain's lattice assembly, called by `main.rs` straight after the
+/// platform is built (R12-WORLD-9025). The deep brain is the strategic
+/// forecast service (ADR 0714 d3), so this process declines the
+/// weeks-months and quarters-years rows outright: it issues none and holds no
+/// backlog of them. Without this the lattice's default, "strategic service
+/// available", had the fast brain forecasting rows that are not its own and,
+/// were the flag ever lowered, reporting an outage of a service it never runs.
+pub fn assemble_lattice(platform: &mut Platform) {
+    platform.lattice_mut().decline_strategic_rows();
+}
+
 /// Why the loop ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stop {
