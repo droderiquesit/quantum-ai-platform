@@ -408,9 +408,11 @@ resource "google_project_iam_member" "infra_warehouse_and_feeds" {
 #   * `roles/iam.securityReviewer` reads IAM policies and custom roles.
 #   * `roles/cloudkms.publicKeyViewer` is the one read
 #     modules/binaryauthorization makes at plan time.
-#   * `plan_reads`, a custom role, carries the four reads no predefined viewer
-#     here covers: bucket metadata, the BigQuery job a dataset read starts, and
-#     asset feeds.
+#   * `plan_reads`, a custom role, carries the five permissions no predefined
+#     viewer here covers: bucket metadata (get, list), asset feeds (get, list)
+#     and `bigquery.jobs.create`, which is a create and not a read: it starts
+#     the job a dataset read runs under and writes no table. The set is pinned
+#     whole in qip-acceptance's infrastructure.rs.
 # The state bucket's read grant is made by `scripts/bootstrap-deploy.sh`,
 # scoped to that bucket. It is a read of everything in state, and state holds
 # values Terraform generated (a Redis auth string, interconnect pairing keys,
@@ -420,8 +422,10 @@ resource "google_project_iam_member" "infra_warehouse_and_feeds" {
 #
 # Nothing here may name an admin, editor, owner, writer, user, accessor,
 # signer or creator role: a plan that needed one would be an apply.
-# modules/cicd/tests/plan-identity.tftest.hcl holds that, and holds that the
-# impersonation grant is the pool's own.
+# modules/cicd/tests/plan-identity.tftest.hcl holds that for the role names;
+# the impersonation member (built from the pool's name, which a plan cannot
+# see) is held by qip-acceptance's workload_identity.rs, which pins it to the
+# CI account's.
 resource "google_service_account" "plan" {
   project      = var.project_id
   account_id   = "qip-plan-${var.environment}"
@@ -466,7 +470,7 @@ resource "google_project_iam_custom_role" "plan_reads" {
   project     = var.project_id
   role_id     = "qipPlanReads_${var.environment}"
   title       = "qip plan reads (${var.environment})"
-  description = "The reads a plan makes that no predefined viewer here covers. Nothing that writes or deletes."
+  description = "The reads a plan makes that no predefined viewer here covers, and the BigQuery job create a dataset read starts. No table, object or log payload."
 
   permissions = [
     "storage.buckets.get",

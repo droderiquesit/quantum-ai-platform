@@ -164,7 +164,7 @@
    "decisions_proposed": [],
    "deploy_step": "",
    "post_deploy_check": "",
-   "remaining": "Terraform wiring of the archive bucket into fabricd's environment, enable_cloud_storage flip and a real plan.",
+   "remaining": "Terraform wiring of the archive bucket into fabricd's environment, enable_cloud_storage flip and a real plan. Open, not verified against real GCS: fabricd lib.rs prove_locked_archive_writable does an unconditional put of the fixed key fabricd/startup-probe on every start; a retention-locked bucket may refuse that overwrite and stop a restart (reviewers disagreed on versioned-bucket semantics).",
    "waits_on": "Owner switch enable_cloud_storage and deployment"
   },
   {
@@ -395,5 +395,15 @@
    }
   ],
   "not_run": "root terraform test after the merge; full acceptance with the protected patches applied"
+ },
+ "fix_pass2": {
+  "head_before": "5cc3ab2",
+  "done": [
+   "plan account added to PIPELINE_IDENTITIES; the one secretmanager.viewer exception is by name for plan_roles/plan account only, with both-direction test",
+   "plan_reads permission list pinned whole in infrastructure.rs (5 permissions; bigquery.jobs.create is a create, not a read)",
+   "comments corrected (cicd main.tf, ADR, infrastructure.rs three grants, test renamed ..._beyond_the_three_recorded)",
+   "test that put_if_absent already-present with different bytes is refused"
+  ],
+  "note": "plan_reads holds 5 permissions: 4 get/list reads and bigquery.jobs.create (a create)."
  }
 }

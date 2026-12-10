@@ -760,3 +760,38 @@ fn a_retry_after_a_failure_past_the_locked_write_succeeds_against_a_bucket_that_
         .expect("the retry must not rewrite a locked object");
     assert!(log.is_archived(start).unwrap());
 }
+
+#[test]
+fn a_locked_archive_already_holding_different_bytes_at_the_key_is_refused_not_adopted() {
+    // `put_if_absent` answering "already there" is not "verified": the object
+    // that is there may be another segment's bytes, or a corrupted earlier
+    // write. Mutation: verify the read-back only when the write created the
+    // object; this then marks the segment archived over bytes that are not it.
+    let (log, start) = one_sealed_segment("locked-different");
+    let scratch: Arc<dyn BlobStore> = Arc::new(MemoryBlobStore::new());
+    Archiver::new(Arc::clone(&scratch))
+        .archive(&log, start, "orders", 0, &no_entitlements())
+        .unwrap();
+    let keys = scratch.list("").unwrap();
+    assert_eq!(
+        keys.len(),
+        1,
+        "premise: the segment's content-addressed key is known"
+    );
+    let locked: Arc<dyn BlobStore> = Arc::new(MemoryBlobStore::new());
+    locked.put(&keys[0], b"not this segment".to_vec()).unwrap();
+    // A fresh log: the scratch pass marked this one archived already.
+    let (log, start) = one_sealed_segment("locked-different-2");
+    let landing: Arc<dyn BlobStore> = Arc::new(MemoryBlobStore::new());
+    let result = Archiver::new(landing)
+        .with_locked_copy(Arc::clone(&locked))
+        .archive(&log, start, "orders", 0, &no_entitlements());
+    assert!(
+        result.is_err(),
+        "different bytes at the locked key were adopted"
+    );
+    assert!(
+        !log.is_archived(start).unwrap(),
+        "the mark advanced over unverified bytes"
+    );
+}
