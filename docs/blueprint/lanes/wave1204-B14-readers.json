@@ -1,12 +1,12 @@
 {
  "lane": "B14",
- "read_at": "33a58b6",
+ "read_at": "32ad29c",
  "rows": [
   {
    "id": "R12-WORLD-9025",
    "callers": {
     "verdict": "REFUTED",
-    "evidence": "Wiring traced and holds: main.rs calls assemble_lattice after Platform::new; LatticeStage::run continues before the backlog insert when not hosted. But strategic_rows.rs a_declined_lattice_holds_no_backlog_even_when_the_service_flag_is_lowered failed on 2 of 16 runs of the same tree at strategic_rows.rs:171 (declined.reviews.iter().all(|r| r.backlog == 0)); cause not found (test isolation or a real repopulation), so it cannot be quoted as passing evidence."
+    "evidence": "Wiring traced and holds: main.rs calls assemble_lattice after Platform::new; LatticeStage::run continues before the backlog insert when not hosted. But strategic_rows.rs a_declined_lattice_holds_no_backlog_even_when_the_service_flag_is_lowered failed on 2 of 16 runs of the same tree at strategic_rows.rs:171 (declined.reviews.iter().all(|r| r.backlog == 0)); cause not found (test isolation or a real repopulation), so it cannot be quoted as passing evidence. Explained afterwards: the callers reader ran in the same checkout as the tests reader, whose live mutation of the hosted check fires exactly that test at that line; 80 serial runs and 16 concurrent runs of the unchanged binary were green, with the last 50 consecutive."
    },
    "tests": {
     "verdict": "REFUTED",
@@ -30,13 +30,41 @@
      {
       "change": "lattice_stage.rs declines every strategic horizon but the last",
       "fired": true
+     },
+     {
+      "change": "top-level return Ok(()) before the main.rs call (re-read 2, 32ad29c)",
+      "fired": false
+     },
+     {
+      "change": "early ? exit before the call",
+      "fired": false
+     },
+     {
+      "change": "call inside a nested never-called fn at four-space indent",
+      "fired": false
+     },
+     {
+      "change": "if cond on its own line, call at four spaces, closing brace",
+      "fired": false
+     },
+     {
+      "change": "one-line if wrapper; closure with the call at column 0",
+      "fired": true
+     },
+     {
+      "change": "decline_strategic_rows without backlog.clear()",
+      "fired": false
+     },
+     {
+      "change": "decline_strategic_rows without strategic_hosted = false; inverted hosted check; if-false hosted check",
+      "fired": true
      }
     ],
-    "evidence": "The root-call test is a text check on main.rs: a commented-out call was fixed, a dead or conditional call still passes. Kernel behaviour is covered."
+    "evidence": "Re-read at 32ad29c: the root-call test is a source-text check and cannot prove the call is reached; early return, early ?, an uncalled nested fn and a brace-on-own-line wrapper pass it. No test pins that decline clears an existing backlog. Kernel behaviour mutations fire."
    },
    "missing": [
-    "root cause of the intermittent backlog != 0 on the declined run, and a deterministic test",
-    "decline moved into a function or constructor that main always calls and tests also call, or a guard against any if/match/closure around the call",
+    "a behavioural check of the root's output, or assemble_lattice returning a proof token that later code in main requires",
+    "a test that decline_strategic_rows clears a backlog that already exists",
     "a test that stops a running strategic service"
    ]
   }
