@@ -47,3 +47,16 @@ run "the_pool_still_admits_only_branch_refs_of_this_repository" {
     error_message = "The provider's condition changed; a plan identity must not widen the pool to a pull request's ref (ADR 0231)."
   }
 }
+
+# The admitting runs above are paired with a refusal: a repository that is not
+# owner/name is refused, so the pool's `attribute.repository` condition can
+# never be built from a value that widens it.
+run "a_repository_that_is_not_owner_slash_name_is_refused" {
+  command = plan
+
+  variables {
+    github_repository = "example"
+  }
+
+  expect_failures = [var.github_repository]
+}
