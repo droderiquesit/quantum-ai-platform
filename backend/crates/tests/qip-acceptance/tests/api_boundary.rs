@@ -775,6 +775,10 @@ fn the_api_owns_no_field_typed_as_money_and_every_store_it_holds_is_named_here()
         "StatementFeed",
         "FabricFeed",
         "qip_desk_ship::DeskShipper",
+        // ADR 0120's verifier: the enrolled operators' public keys and the
+        // set of challenge nonces already spent. Neither is financial state;
+        // the set exists so an assertion is single-use.
+        "ApprovalVerifier",
     ]
     .into_iter()
     .collect();
@@ -1023,6 +1027,15 @@ fn every_mutating_route_is_reviewed_here_and_each_raises_a_typed_intent() {
         // caller can name nothing about the grant but the strategy in the
         // path, and the envelope bounds paper orders at a simulated desk.
         ("Post", "/strategies/:strategy/capital-grants"),
+        // The fifteenth (ADR 0120 decision 2): the operator challenge. It
+        // raises no intent and changes nothing the platform holds — the API
+        // keeps no table of challenges and the MAC over the session, nonce,
+        // instant, method, path and body digest is the whole record. It is
+        // POST because it returns a fresh nonce, and it is here because the
+        // only thing it leads to is the capital-grant signature above, which
+        // it makes *harder* to give: an enrolled key's assertion over terms
+        // the allocator states, in place of a bearer token that is refused.
+        ("Post", "/operator-challenges"),
     ]
     .into_iter()
     .map(|(method, pattern)| (method.to_string(), pattern.to_string()))

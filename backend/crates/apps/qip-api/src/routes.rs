@@ -700,6 +700,20 @@ pub const ROUTES: &[Route] = &[
     // shape and refused in fact (ADR 0065, ADR 0076). A grant funds a
     // simulated desk — the envelope bounds paper orders — and the plane can
     // still refuse the pair on the allocation, the rung or a dark region.
+    // ADR 0120 decision 2: the challenge an operator's authenticator signs
+    // before an attested act. It changes nothing the platform holds — the API
+    // keeps no table of challenges, the MAC is the record — and it is the only
+    // way to an attested capital-grant signature.
+    Route {
+        method: Method::Post,
+        pattern: "/operator-challenges",
+        required_role: Role::Operator,
+        summary: "issue a one-time challenge, MAC-bound to the method, path and body digest of \
+                  the act an operator intends and to the canonical terms of its intent, for an \
+                  enrolled authenticator to sign; refused when this deployment enrols no \
+                  operator",
+        success: 200,
+    },
     Route {
         method: Method::Post,
         pattern: "/strategies/:strategy/capital-grants",
@@ -907,6 +921,10 @@ pub struct Api {
     /// nothing; the binary always installs one, which says at start-up when
     /// it has no URL.
     ledger_obligations: Option<crate::ledger_obligations::LedgerObligationsReader>,
+    /// The WebAuthn verifier and challenge key (ADR 0120). `None` is a
+    /// deployment that enrols no operator, and every attested route refuses
+    /// as a standing bearer token always has.
+    operator_presence: Option<Arc<crate::presence::OperatorPresence>>,
 }
 
 impl std::fmt::Debug for Api {
@@ -940,7 +958,38 @@ impl Api {
             pulse: Arc::new(HealthPulse::default()),
             desk_shipper: None,
             ledger_obligations: None,
+            operator_presence: None,
         }
+    }
+
+    /// Verify operator presence by WebAuthn assertion (ADR 0120).
+    ///
+    /// Without it the capital-grant route refuses every caller for want of
+    /// attested presence, which is the posture of every deployment that has
+    /// enrolled nobody.
+    pub fn with_operator_presence(
+        mut self,
+        presence: Arc<crate::presence::OperatorPresence>,
+    ) -> Self {
+        self.operator_presence = Some(presence);
+        self
+    }
+
+    /// Verify the attested approval `request` carries for the intent its
+    /// path names, or refuse naming why.
+    fn attest(
+        &self,
+        platform: &Platform,
+        request: &Request,
+        session: &str,
+        now: Timestamp,
+    ) -> qip_core::error::Result<qip_compliance::attestation::AttestedApproval> {
+        let presence = self
+            .operator_presence
+            .as_ref()
+            .ok_or_else(|| qip_core::error::Error::denied(crate::presence::NOT_ENROLLED))?;
+        let intent = attested_intent(platform, &request.path, now)?;
+        presence.attest(request, session, &intent, now)
     }
 
     /// Run live connections under `limits` rather than the defaults.
@@ -1920,6 +1969,45 @@ impl Api {
                     ),
                 }
             }
+            (Method::Post, "/operator-challenges") => {
+                let Some(presence) = self.operator_presence.as_ref() else {
+                    return Response::json(
+                        403,
+                        crate::registration_views::refusal(crate::presence::NOT_ENROLLED),
+                    );
+                };
+                let wanted = match request
+                    .body_as_str()
+                    .map_err(|error| error.message().to_string())
+                    .and_then(crate::presence::ChallengeRequest::parse)
+                {
+                    Ok(wanted) => wanted,
+                    Err(reason) => {
+                        return Response::json(400, crate::registration_views::refusal(&reason));
+                    }
+                };
+                let issued = attested_intent(&platform, &wanted.path, now).and_then(|intent| {
+                    crate::presence::os_nonce().map(|nonce| {
+                        let issued = presence.issue_challenge(
+                            &principal.subject,
+                            Method::Post.as_str(),
+                            &wanted.path,
+                            &wanted.body_sha256,
+                            &intent,
+                            nonce,
+                            now,
+                        );
+                        crate::presence::challenge_json(&issued, &intent)
+                    })
+                });
+                match issued {
+                    Ok(body) => Response::json(200, body),
+                    Err(error) => Response::json(
+                        crate::registration_views::refusal_status(&error),
+                        crate::registration_views::refusal(error.message()),
+                    ),
+                }
+            }
             (Method::Post, "/strategies/:strategy/capital-grants") => {
                 let Some(strategy) = path_segment(&request.path, 1) else {
                     return Response::json(404, r#"{"error":"no such route"}"#);
@@ -1938,28 +2026,57 @@ impl Api {
                         return Response::json(400, crate::registration_views::refusal(&reason));
                     }
                 };
-                // The instant the identity is dated at, asked for rather than
-                // taken off the principal, for the reason the promotion
-                // route gives: a standing bearer token attests nobody's
-                // presence, so this refuses and the grant does not happen.
-                // The same instant dates the compliance credential the
-                // kernel builds, because `ApprovalChain::grant` needs both
-                // signers fresh at the instant of issue.
-                let authenticated_at =
-                    match principal.authentication_instant("signing a capital grant") {
-                        Ok(instant) => instant,
-                        Err(refusal) => {
-                            return Response::json(
-                                403,
-                                crate::registration_views::refusal(refusal.message()),
-                            );
+                // An attested signature (ADR 0120): the signer is the
+                // enrolled person whose key verified, never the bearer
+                // token's role subject, and the authority is the key's
+                // enrolled ceiling checked against a capital-class intent
+                // for exactly the terms the allocator sizes now. A request
+                // that carries no assertion falls through to the bearer
+                // path below, which refuses.
+                let (operator, authenticated_at) =
+                    if request.header(crate::presence::ASSERTION_HEADER).is_some() {
+                        match self.attest(&platform, request, &principal.subject, now) {
+                            Ok(approval) => (
+                                crate::presence::operator_identity(&approval),
+                                approval.authenticated_at(),
+                            ),
+                            // 403 for every failure, as the bearer path
+                            // below answers: each is a refusal to accept
+                            // who is asking, not a conflict with the book.
+                            Err(refusal) => {
+                                return Response::json(
+                                    403,
+                                    crate::registration_views::refusal(refusal.message()),
+                                );
+                            }
                         }
+                    } else {
+                        // The instant the identity is dated at, asked for rather than
+                        // taken off the principal, for the reason the promotion
+                        // route gives: a standing bearer token attests nobody's
+                        // presence, so this refuses and the grant does not happen.
+                        // The same instant dates the compliance credential the
+                        // kernel builds, because `ApprovalChain::grant` needs both
+                        // signers fresh at the instant of issue.
+                        let authenticated_at =
+                            match principal.authentication_instant("signing a capital grant") {
+                                Ok(instant) => instant,
+                                Err(refusal) => {
+                                    return Response::json(
+                                        403,
+                                        crate::registration_views::refusal(refusal.message()),
+                                    );
+                                }
+                            };
+                        (
+                            qip_risk_engine::autonomy::OperatorIdentity::verified(
+                                principal.subject.clone(),
+                                "api-bearer-token",
+                                authenticated_at,
+                            ),
+                            authenticated_at,
+                        )
                     };
-                let operator = qip_risk_engine::autonomy::OperatorIdentity::verified(
-                    principal.subject.clone(),
-                    "api-bearer-token",
-                    authenticated_at,
-                );
                 match platform.issue_capital(
                     &qip_contracts::StrategyId::new(strategy),
                     &operator,
@@ -2656,6 +2773,47 @@ impl Handler for Api {
             self.stream_limits,
             request.header(LAST_EVENT_ID),
         )))
+    }
+}
+
+/// The capital-class intent an attested act at `path` is for, with the
+/// terms the allocator sizes now (ADR 0120; R12-GOV-6125).
+///
+/// The opportunity is the capital request's subject, `capital:<strategy>@<cell>`
+/// — the same spelling `ApprovalChain::grant_attested` derives — so the
+/// authenticator signs the cell the grant will be issued at, and an
+/// assertion over terms the allocator has since moved is refused. Every path
+/// this does not name is refused: an attested act is an enumerated thing.
+fn attested_intent(
+    platform: &Platform,
+    path: &str,
+    now: Timestamp,
+) -> qip_core::error::Result<qip_contracts::action::ActionIntent> {
+    // The full path, prefix included, because that is the string the act's
+    // request carries and the challenge's MAC is checked against.
+    let segments: Vec<&str> = path
+        .strip_prefix(VERSION_PREFIX)
+        .unwrap_or("")
+        .trim_start_matches('/')
+        .split('/')
+        .collect();
+    let ["strategies", strategy, "capital-grants"] = segments.as_slice() else {
+        return Err(qip_core::error::Error::invalid(format!(
+            "`{path}` is not an act that takes an attested approval; only \
+             {VERSION_PREFIX}/strategies/<strategy>/capital-grants does"
+        )));
+    };
+    let (_, subject) =
+        platform.capital_grant_terms(&qip_contracts::StrategyId::new(*strategy), now)?;
+    match qip_contracts::action::ExecutableScope::new([strategy.to_string()]).route_with_class(
+        &subject,
+        strategy,
+        qip_contracts::action::ActionClass::Capital,
+    ) {
+        qip_contracts::action::Routed::Executable(intent) => Ok(intent),
+        qip_contracts::action::Routed::Shadow(_) => Err(qip_core::error::Error::denied(
+            "the capital request produced no executable intent",
+        )),
     }
 }
 

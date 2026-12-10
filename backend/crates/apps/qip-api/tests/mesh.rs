@@ -1265,6 +1265,30 @@ fn proposal(id: &StrategyId, cell: &str) -> Result<StrategyProposal> {
 /// now holds — the one fact the whitelist is sized against.
 fn grant_the_desk(plane: &mut CentralPlane) -> Result<CapitalEnvelope> {
     let id = desk();
+    register_the_desk_at_pilot(plane)?;
+    let approval = dual_approval(
+        &capital_subject(&id, CELL),
+        start(),
+        "the pilot gate passed and the allocator sized it inside the budget",
+    )?;
+    plane.issue(
+        &id,
+        "research.desk",
+        &approval,
+        &credentials(start())?,
+        0.0,
+        start(),
+    )?;
+    plane
+        .envelope(CELL, &id)
+        .cloned()
+        .ok_or_else(|| Error::not_found("the grant the plane just issued"))
+}
+
+/// The desk's strategy registered and walked to pilot, with no grant issued:
+/// the state an operator's capital-grant signature starts from.
+fn register_the_desk_at_pilot(plane: &mut CentralPlane) -> Result<()> {
+    let id = desk();
     let (compiled, program) = compile(DESK)?;
     let candidate = StrategyCandidate::new(
         compiled,
@@ -1301,23 +1325,7 @@ fn grant_the_desk(plane: &mut CentralPlane) -> Result<CapitalEnvelope> {
             .factory_mut()
             .promote(&id, approval, "the gate passed", start())?;
     }
-    let approval = dual_approval(
-        &capital_subject(&id, CELL),
-        start(),
-        "the pilot gate passed and the allocator sized it inside the budget",
-    )?;
-    plane.issue(
-        &id,
-        "research.desk",
-        &approval,
-        &credentials(start())?,
-        0.0,
-        start(),
-    )?;
-    plane
-        .envelope(CELL, &id)
-        .cloned()
-        .ok_or_else(|| Error::not_found("the grant the plane just issued"))
+    Ok(())
 }
 
 /// A policy trading one book at each named venue, funded in USD.
@@ -3421,4 +3429,337 @@ fn a_hedge_narrowing_the_plane_derives_from_a_cells_book_reaches_the_cell_signed
         "the cell holds 60 and the plan sells 30 of it"
     );
     Ok(())
+}
+
+// --- attested operator presence (ADR 0120) ----------------------------------
+//
+// R12-GOV-6125 and R12-CAPITAL-4088 at the composition root's own route.
+// These play the authenticator: a P-256 key generated here, a WebAuthn
+// assertion signed with `ring` over the challenge `POST /operator-challenges`
+// issued. Nothing in them reaches past the route — the verifier, the authority
+// check, the kernel's dual approval and the plane's issue all run as served.
+
+// A test fixture may panic: the panic is the failure report.
+#[allow(clippy::expect_used, clippy::panic)]
+mod attested {
+    use super::*;
+    use qip_api::presence::{
+        ASSERTION_HEADER, CHALLENGE_HEADER, OperatorPresence, PresenceSettings,
+    };
+    use qip_core::hash::{sha256, to_hex};
+    use qip_tls::ring::rand::SystemRandom;
+    use qip_tls::ring::signature::{ECDSA_P256_SHA256_ASN1_SIGNING, EcdsaKeyPair, KeyPair};
+
+    const RP_ID: &str = "console.example.test";
+    const ORIGIN: &str = "https://console.example.test";
+    /// Thirty-two bytes, hex: the floor `OperatorPresence::new` accepts.
+    const CHALLENGE_KEY: &str = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+    const GRANT_BODY: &str =
+        r#"{"rationale":"the pilot gate passed and the allocator sized it inside the budget"}"#;
+    const COUNTER_BODY: &str =
+        r#"{"rationale":"reviewed the allocation and the pilot evidence independently"}"#;
+
+    pub(super) struct Authenticator {
+        pub subject: &'static str,
+        key: EcdsaKeyPair,
+        rng: SystemRandom,
+    }
+
+    impl Authenticator {
+        pub(super) fn new(subject: &'static str) -> Self {
+            let rng = SystemRandom::new();
+            let document = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, &rng)
+                .expect("a P-256 key generates");
+            let key =
+                EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, document.as_ref(), &rng)
+                    .expect("the generated key parses");
+            Self { subject, key, rng }
+        }
+
+        pub(super) fn public_hex(&self) -> String {
+            to_hex(self.key.public_key().as_ref())
+        }
+
+        /// The assertion header for `sign` (the challenge's 32 bytes, hex),
+        /// with `flags` in authenticatorData — `0x05` is present and verified.
+        pub(super) fn assert(&self, sign_hex: &str, flags: u8) -> String {
+            let sign = qip_core::hash::from_hex(sign_hex).expect("the challenge is hex");
+            let client = format!(
+                r#"{{"type":"webauthn.get","challenge":"{}","origin":"{ORIGIN}"}}"#,
+                base64url(&sign)
+            );
+            let mut data = sha256(RP_ID.as_bytes()).to_vec();
+            data.push(flags);
+            data.extend_from_slice(&[0, 0, 0, 1]);
+            let mut signed = data.clone();
+            signed.extend_from_slice(&sha256(client.as_bytes()));
+            let signature = self
+                .key
+                .sign(&self.rng, &signed)
+                .expect("the authenticator signs");
+            format!(
+                "{}.{}.{}.{}",
+                to_hex(&data),
+                to_hex(client.as_bytes()),
+                to_hex(signature.as_ref()),
+                self.subject
+            )
+        }
+    }
+
+    fn base64url(bytes: &[u8]) -> String {
+        const ALPHABET: &[u8; 64] =
+            b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+        let mut out = String::new();
+        for chunk in bytes.chunks(3) {
+            let n = chunk
+                .iter()
+                .enumerate()
+                .fold(0u32, |a, (i, b)| a | (u32::from(*b) << (16 - 8 * i)));
+            for i in 0..=chunk.len() {
+                out.push(ALPHABET[((n >> (18 - 6 * i)) & 63) as usize] as char);
+            }
+        }
+        out
+    }
+
+    /// An enrolment directory: each `(level, authenticator)` written as
+    /// `<dir>/<level>/<subject>` holding the public point, as ADR 0120
+    /// decision 1 lays it out.
+    pub(super) fn enrol(label: &str, people: &[(&str, &Authenticator)]) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "qip-api-operator-keys-{label}-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        for (level, person) in people {
+            let level_dir = dir.join(level);
+            std::fs::create_dir_all(&level_dir).expect("the enrolment directory is writable");
+            std::fs::write(level_dir.join(person.subject), person.public_hex())
+                .expect("the enrolment file is writable");
+        }
+        dir
+    }
+
+    pub(super) fn presence(dir: &std::path::Path) -> Arc<OperatorPresence> {
+        let settings = PresenceSettings {
+            keys_dir: Some(dir.display().to_string()),
+            challenge_key_hex: Some(CHALLENGE_KEY.to_string()),
+            rp_id: Some(RP_ID.to_string()),
+            origin: Some(ORIGIN.to_string()),
+        };
+        Arc::new(
+            settings
+                .assemble()
+                .expect("a complete configuration assembles")
+                .expect("a complete configuration enrols someone"),
+        )
+    }
+
+    fn grant_path() -> String {
+        format!("/api/v1/strategies/{DESK}/capital-grants")
+    }
+
+    /// Ask the route for a challenge for `body` at the grant path.
+    pub(super) fn challenge(api: &Api, body: &str) -> Result<serde_json::Value> {
+        let mut asked = request(Method::Post, "/api/v1/operator-challenges");
+        asked.body = format!(
+            r#"{{"path":"{}","body_sha256":"{}"}}"#,
+            grant_path(),
+            to_hex(&sha256(body.as_bytes()))
+        )
+        .into_bytes();
+        let response = api.handle(&asked);
+        let json = body_json(&response)?;
+        assert_eq!(response.status, 200, "{json}");
+        Ok(json)
+    }
+
+    /// The signature request, carrying `challenge` and `assertion`.
+    pub(super) fn signed(body: &str, challenge: &str, assertion: &str) -> Request {
+        let mut sent = request(Method::Post, &grant_path());
+        sent.body = body.as_bytes().to_vec();
+        sent.headers
+            .insert(CHALLENGE_HEADER.to_string(), challenge.to_string());
+        sent.headers
+            .insert(ASSERTION_HEADER.to_string(), assertion.to_string());
+        sent
+    }
+
+    fn text(json: &serde_json::Value, key: &str) -> String {
+        json.get(key)
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+            .to_string()
+    }
+
+    /// One attested signature by `person` on `body`, through both routes.
+    pub(super) fn sign_grant(api: &Api, person: &Authenticator, body: &str) -> Result<Response> {
+        let issued = challenge(api, body)?;
+        let assertion = person.assert(&text(&issued, "sign"), 0x05);
+        Ok(api.handle(&signed(body, &text(&issued, "header"), &assertion)))
+    }
+
+    /// R12-GOV-6125: a capital-class intent attested by a key enrolled at
+    /// `operational` is refused at the shipped route — it verifies, and its
+    /// enrolled ceiling does not permit the class — while the same act by a
+    /// key enrolled at `capital` is admitted and takes the first signature.
+    ///
+    /// Mutations this was run against (record in the lane file): the route's
+    /// `check_attested` call removed from `OperatorPresence::attest`; the
+    /// enrolment level mapping `operational` to `Capital`.
+    #[test]
+    fn a_capital_grant_attested_by_an_operational_key_is_refused_and_by_a_capital_key_admitted()
+    -> Result<()> {
+        let operational = Authenticator::new("omar.ops");
+        let alice = Authenticator::new("alice.chen");
+        let dir = enrol(
+            "authority",
+            &[("operational", &operational), ("capital", &alice)],
+        );
+        let centre = rig(64)?;
+        {
+            let mut platform = centre
+                .platform
+                .lock()
+                .map_err(|_| Error::invalid("the platform lock is poisoned"))?;
+            register_the_desk_at_pilot(platform.central_mut())?;
+        }
+        let api = centre.api.with_operator_presence(presence(&dir));
+
+        // Premise: the challenge states the capital-class terms the
+        // authenticator signs, at the cell the allocator sizes.
+        let issued = challenge(&api, GRANT_BODY)?;
+        let terms = issued
+            .get("terms")
+            .ok_or_else(|| Error::not_found("terms"))?;
+        assert_eq!(text(terms, "action_class"), "capital", "{issued}");
+        assert_eq!(
+            text(terms, "opportunity"),
+            format!("capital:{DESK}@{CELL}"),
+            "{issued}"
+        );
+
+        // The operational key: a valid assertion over a fresh challenge,
+        // refused on authority alone.
+        let response = sign_grant(&api, &operational, GRANT_BODY)?;
+        let json = body_json(&response)?;
+        assert_eq!(response.status, 403, "{json}");
+        let refusal = json.to_string();
+        assert!(
+            refusal.contains("requires authority level capital")
+                && refusal.contains("only operational is available"),
+            "the refusal must name the authority, not some earlier check: {refusal}"
+        );
+
+        // The capital key: admitted, and the signer recorded is the enrolled
+        // person, not the bearer token's role subject.
+        let response = sign_grant(&api, &alice, GRANT_BODY)?;
+        let json = body_json(&response)?;
+        assert_eq!(response.status, 200, "{json}");
+        assert_eq!(
+            text(&json, "outcome"),
+            "awaiting_countersignature",
+            "{json}"
+        );
+        assert_eq!(text(&json, "approver"), "alice.chen", "{json}");
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    /// The checks in front of the authority check, each refusing on its own:
+    /// a replayed assertion, a challenge sent with a different body than it
+    /// was issued for, an authenticator that did not verify the user, and a
+    /// deployment that enrols nobody. A partial configuration is refused at
+    /// assembly.
+    #[test]
+    fn an_attested_signature_is_refused_on_replay_a_moved_body_no_user_verification_or_no_enrolment()
+    -> Result<()> {
+        let alice = Authenticator::new("alice.chen");
+        let dir = enrol("refusals", &[("capital", &alice)]);
+        let centre = rig(64)?;
+        {
+            let mut platform = centre
+                .platform
+                .lock()
+                .map_err(|_| Error::invalid("the platform lock is poisoned"))?;
+            register_the_desk_at_pilot(platform.central_mut())?;
+        }
+        let api = centre.api.with_operator_presence(presence(&dir));
+
+        // No user verification: present only.
+        let issued = challenge(&api, GRANT_BODY)?;
+        let unverified = alice.assert(&text(&issued, "sign"), 0x01);
+        let response = api.handle(&signed(GRANT_BODY, &text(&issued, "header"), &unverified));
+        assert_eq!(response.status, 403);
+        assert!(
+            body_json(&response)?
+                .to_string()
+                .contains("did not assert user presence and verification")
+        );
+
+        // A challenge issued for one body, sent with another.
+        let issued = challenge(&api, GRANT_BODY)?;
+        let assertion = alice.assert(&text(&issued, "sign"), 0x05);
+        let response = api.handle(&signed(COUNTER_BODY, &text(&issued, "header"), &assertion));
+        assert_eq!(response.status, 403);
+        assert!(
+            body_json(&response)?
+                .to_string()
+                .contains("not issued by this API for this session, method, path and body")
+        );
+
+        // The honest send succeeds once; the same headers again are a replay.
+        let request = signed(GRANT_BODY, &text(&issued, "header"), &assertion);
+        let response = api.handle(&request);
+        assert_eq!(response.status, 200, "{}", body_json(&response)?);
+        let response = api.handle(&request);
+        assert_eq!(response.status, 403);
+        assert!(
+            body_json(&response)?.to_string().contains("already used"),
+            "a replayed assertion must be refused as used"
+        );
+
+        // A deployment that enrols nobody refuses the challenge and the act.
+        let bare = rig(64)?;
+        let mut asked = request_to(&bare.api, "/api/v1/operator-challenges");
+        asked.body =
+            br#"{"path":"/api/v1/strategies/arb-desk/capital-grants","body_sha256":"00"}"#.to_vec();
+        let response = bare.api.handle(&asked);
+        assert_eq!(response.status, 403);
+        assert!(
+            body_json(&response)?
+                .to_string()
+                .contains("enrols no operator key")
+        );
+        let response = bare
+            .api
+            .handle(&signed(GRANT_BODY, "00.0.00", "00.00.00.alice.chen"));
+        assert_eq!(response.status, 403);
+        assert!(
+            body_json(&response)?
+                .to_string()
+                .contains("enrols no operator key")
+        );
+
+        // Partial configuration stops assembly, naming what is missing.
+        let partial = PresenceSettings {
+            keys_dir: Some(dir.display().to_string()),
+            ..PresenceSettings::default()
+        };
+        let refusal = partial
+            .assemble()
+            .expect_err("a partial configuration is refused");
+        assert!(refusal.message().contains("partly configured"), "{refusal}");
+        assert!(
+            PresenceSettings::default().assemble()?.is_none(),
+            "none set is an unenrolled deployment, not an error"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    fn request_to(_api: &Api, path: &str) -> Request {
+        request(Method::Post, path)
+    }
 }

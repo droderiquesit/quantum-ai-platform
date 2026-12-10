@@ -629,6 +629,30 @@ fn run() -> Result<()> {
     if let Some(mesh) = &mesh {
         api = api.with_mesh(mesh.clone());
     }
+    // ADR 0120: operator presence by WebAuthn assertion. All four settings or
+    // none; a partial set stops the process (`PresenceSettings::assemble`).
+    // With none, the capital-grant route refuses every caller, as it has
+    // since ADR 0065 — and says so here rather than only at the route.
+    let presence_settings = qip_api::presence::PresenceSettings {
+        keys_dir: std::env::var(qip_api::presence::PRESENCE_VARIABLES[0]).ok(),
+        challenge_key_hex: qip_core::secret::from_environment(
+            qip_api::presence::PRESENCE_VARIABLES[1],
+        )?,
+        rp_id: std::env::var(qip_api::presence::PRESENCE_VARIABLES[2]).ok(),
+        origin: std::env::var(qip_api::presence::PRESENCE_VARIABLES[3]).ok(),
+    };
+    match presence_settings
+        .assemble()
+        .map_err(|error| Error::invalid(format!("configuration: {}", error.message())))?
+    {
+        Some(presence) => {
+            api = api.with_operator_presence(Arc::new(presence));
+        }
+        None => eprintln!(
+            "qip-api: no operator is enrolled ({} unset); attested routes refuse every caller",
+            qip_api::presence::PRESENCE_VARIABLES.join(", ")
+        ),
+    }
     // `with_feed` also admits the feed's source to the platform's reference
     // ledger — see its doc for why that lives there and not here.
     if let Some(feed) = &feed {

@@ -11072,6 +11072,54 @@ impl Platform {
         }
     }
 
+    /// The cell a capital grant for `strategy` would be sized at and the
+    /// subject the dual approval must name, as [`Self::issue_capital`] derives
+    /// them.
+    ///
+    /// Public so that `qip-api` can bind an operator's attested approval
+    /// (ADR 0120) to exactly these terms before a signature is taken: an
+    /// assertion made over a subject the allocator no longer produces is
+    /// refused at verification rather than signing a grant at a cell nobody
+    /// was shown. Reads; journals nothing.
+    pub fn capital_grant_terms(
+        &self,
+        strategy: &StrategyId,
+        now: Timestamp,
+    ) -> Result<(String, String)> {
+        // The cell the plane will size this grant at, taken from the same
+        // allocation `CentralPlane::issue` builds, under the same drawdown.
+        // A strategy the allocator sizes at nothing has no envelope to sign
+        // for, and the refusal names the allocator's reason rather than
+        // holding a signature that could only be refused later.
+        let drawdown = self.drawdown();
+        let plan = self.central.allocate(drawdown, now)?;
+        let cell = match plan.for_strategy(strategy) {
+            Some(allocation) => allocation.cell.clone(),
+            None => {
+                let reason = plan
+                    .refusals
+                    .iter()
+                    .find(|(id, _)| id == strategy)
+                    .map(|(_, reason)| reason.clone())
+                    .unwrap_or_else(|| {
+                        format!(
+                            "{strategy} stands at {}, which holds no capital, or has no proposal \
+                             for the allocator to size",
+                            self.central.factory().stage_of(strategy).as_str()
+                        )
+                    });
+                return Err(Error::denied(format!(
+                    "no capital grant to sign for {strategy}: {reason}"
+                )));
+            }
+        };
+        // `CapitalRequest::subject`'s form, so the approval names the request
+        // the chain will check it against; `tests/capital_grants.rs` pins the
+        // two spellings together.
+        let subject = format!("capital:{}@{cell}", strategy.as_str());
+        Ok((cell, subject))
+    }
+
     /// Sign a capital grant to a strategy standing on a capital-holding rung,
     /// and issue it once two people have (blueprint §36.3's centre column;
     /// ADR 0075).
@@ -11138,37 +11186,10 @@ impl Platform {
         }
         let credential =
             OperatorCredential::verified(operator.subject(), operator.method(), authenticated_at)?;
-        // The cell the plane will size this grant at, taken from the same
-        // allocation `CentralPlane::issue` builds, under the same drawdown.
-        // A strategy the allocator sizes at nothing has no envelope to sign
-        // for, and the refusal names the allocator's reason rather than
-        // holding a signature that could only be refused later.
+        let (cell, subject) = self.capital_grant_terms(strategy, now)?;
+        // The same drawdown the terms were sized under: nothing between the
+        // two reads moves it, and the plane issues at it below.
         let drawdown = self.drawdown();
-        let plan = self.central.allocate(drawdown, now)?;
-        let cell = match plan.for_strategy(strategy) {
-            Some(allocation) => allocation.cell.clone(),
-            None => {
-                let reason = plan
-                    .refusals
-                    .iter()
-                    .find(|(id, _)| id == strategy)
-                    .map(|(_, reason)| reason.clone())
-                    .unwrap_or_else(|| {
-                        format!(
-                            "{strategy} stands at {}, which holds no capital, or has no proposal \
-                             for the allocator to size",
-                            self.central.factory().stage_of(strategy).as_str()
-                        )
-                    });
-                return Err(Error::denied(format!(
-                    "no capital grant to sign for {strategy}: {reason}"
-                )));
-            }
-        };
-        // `CapitalRequest::subject`'s form, so the approval names the request
-        // the chain will check it against; `tests/capital_grants.rs` pins the
-        // two spellings together.
-        let subject = format!("capital:{}@{cell}", strategy.as_str());
 
         match self.pending_capital_grants.get(strategy).cloned() {
             None => {
