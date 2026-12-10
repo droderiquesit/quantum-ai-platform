@@ -838,7 +838,15 @@ fn a_fractional_fill_from_the_default_simulator_is_booked_exactly_and_queued_for
             book: BOOK_WITH_FRACTIONAL_FILL,
             ..Spec::funded()
         },
-        |_| {},
+        // The whole-lot rule is the default since ADR 0749 and never emits a
+        // fraction of an order of a lot or more, so this finding is now
+        // reproduced under the rule every sealed journal was written under:
+        // the ledger still has to book a fractional fill exactly.
+        |platform| {
+            platform
+                .use_fill_rule(qip_execution_engine::broker::FillRule::Fractional)
+                .expect("no order exists before the first cycle");
+        },
     )?;
     let fills = run.platform.orders().fills();
     assert_eq!(fills.len(), 1, "premise: the venue did fill");

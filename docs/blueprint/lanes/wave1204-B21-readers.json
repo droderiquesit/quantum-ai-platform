@@ -1,0 +1,5 @@
+{
+  "lane": "B21",
+  "readers": "not run",
+  "reason": "no row is claimed COMPLETE; every row is STILL-PARTIAL with remaining work recorded"
+}

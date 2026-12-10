@@ -30,9 +30,6 @@ pub mod dark;
 /// What this cell offers its peers: the touch of each book it holds, as
 /// plain data for `qip_peer_link::boundary::ReflexPort` (ADR 0116).
 pub mod edge_quotes;
-/// The eligibility register the node's venues and products are admitted
-/// against before the cell is assembled (ADR 0155 section 23).
-pub mod eligibility;
 pub mod event_fabric;
 /// The simulated venue's quote feed, and the one value it may be configured as.
 pub mod fabric_discovery;
