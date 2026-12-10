@@ -15,7 +15,8 @@
    "caller": "qip-edge-node main.rs reads QIP_REPRICE (parse_reprice) and builds Requoter -> pass.rs run_pass -> RequotingPlacer::reprice -> Requoter::reprice -> Requoter::replace -> SimulatedGateway::place_resting -> submit_now -> VenueAdapter::submit_native(post_only) -> SimulatedExchange::submit_native_order. Reached only with QIP_REPRICE set; not set on any committed configuration.",
    "tests": [
     "qip-edge-node::gateway::an_order_the_node_means_only_to_rest_reaches_the_venue_through_its_native_post_only_door",
-    "qip-edge-node::pass::a_node_pass_reprices_a_stale_resting_child_after_draining_gateway_events_first (new assertion: rests_only(replacement) == Some(true); premise rests_only(cell order) == Some(false) in rest_one_order)"
+    "qip-edge-node::pass::a_node_pass_reprices_a_stale_resting_child_after_draining_gateway_events_first (new assertion: rests_only(replacement) == Some(true); premise rests_only(cell order) == Some(false) in rest_one_order)",
+    "qip-acceptance::order_placement_paths::every_non_test_call_site_of_an_order_sending_method_is_classified_exactly (extended in a follow-up commit: .place_resting(, .place_order(, .submit_native( are scanned tokens; the gated requote row names .place_resting()"
    ],
    "mutations": [
     {
@@ -37,6 +38,11 @@
      "change": "adjacent, qip-brokers exchange.rs take_order: `if false && self.would_take(order, price)` (venue ignores the post_only rule)",
      "failed": "gateway::an_order_the_node_means_only_to_rest... panicked at gateway.rs:434 \"a post-only order that would take on arrival was accepted\"",
      "restored": true
+    },
+    {
+     "change": "guard check: Placer::place routed through place_resting",
+     "failed": "order_placement_paths::every_non_test_call_site... \"an order-sending call appears at a site no row classifies ... gateway.rs:1275 `.place_resting(` in fn place\"",
+     "restored": true
     }
    ],
    "commands": [
@@ -47,6 +53,10 @@
     {
      "run": "cargo clippy -p qip-edge-node -p qip-brokers --all-targets -- -D warnings",
      "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 27.58s"
+    },
+    {
+     "run": "cargo test -p qip-acceptance --test order_placement_paths",
+     "result": "test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.37s"
     }
    ],
    "decisions_proposed": [
@@ -161,6 +171,77 @@
    "post_deploy_check": "",
    "remaining": "A committed configuration under which the peer link runs (peer_mesh set, two execution nodes enabled). No consumer acts on the task beyond the record.",
    "waits_on": "peer mesh configuration and a second execution node (billed; recommended to stay off)"
+  },
+  {
+   "id": "R12-EXEC-5080",
+   "claim": "STILL-PARTIAL",
+   "reason": "The first of decision 13's three slices is built: MarketFactory::settle_fill debits a created market's inventory only, never re-lists consumed depth, withdraws and journals the ask side at zero, refuses and journals a fill beyond inventory as a break, and takes fills only on a seeded created product. Nothing calls it yet: created-product depth consumption in SimulatedBroker and the kernel's routing of a created-product fill back to the factory are not built, and the factory itself stays off on every committed plan (owner decision on R12-EXEC-1169: dev's market_factory section is null).",
+   "code": [
+    "backend/crates/services/qip-execution-engine/src/market_creation.rs: MarketFactory::settle_fill, FactoryAction::{Debited, AskWithdrawn, Broken}",
+    "backend/crates/services/qip-execution-engine/src/broker.rs: ListingVenue::withdraw_asks (required, no default), SimulatedBroker::withdraw_asks"
+   ],
+   "caller": "None in production. The factory's other steps are reached from qip-deepbrain main.rs -> Platform::install_breadth -> FactoryStage::install only when a breadth plan has a market_factory section, and no committed plan has one.",
+   "tests": [
+    "qip-execution-engine::market_creation::tests::a_fill_on_a_created_product_debits_its_inventory_and_relists_nothing",
+    "qip-execution-engine::market_creation::tests::a_market_whose_inventory_reaches_zero_withdraws_its_ask_side_and_journals_it",
+    "qip-execution-engine::market_creation::tests::a_fill_beyond_the_inventory_left_is_refused_as_a_break_and_debits_nothing",
+    "qip-execution-engine::market_creation::tests::only_a_seeded_created_product_takes_a_positive_fill_against_its_inventory"
+   ],
+   "mutations": [
+    {
+     "change": "settle_fill: beyond-inventory check disabled (if false && quantity > held)",
+     "failed": "a_fill_beyond_the_inventory_left_is_refused_as_a_break... panicked at market_creation.rs:1413 (expect_err: a fill beyond the inventory left was settled)",
+     "restored": true
+    },
+    {
+     "change": "settle_fill: no debit (let left = held)",
+     "failed": "a_fill_on_a_created_product_debits... panicked at market_creation.rs:1332; a_fill_beyond... panicked at :1428; a_market_whose_inventory_reaches_zero... FAILED",
+     "restored": true
+    },
+    {
+     "change": "settle_fill: ask side not withdrawn at zero",
+     "failed": "a_market_whose_inventory_reaches_zero... panicked at market_creation.rs:1381 \"a market with no inventory left still offers on the ask side\"",
+     "restored": true
+    },
+    {
+     "change": "settle_fill: ask side withdrawn on every debit (if true)",
+     "failed": "a_fill_on_a_created_product_debits... panicked at market_creation.rs:1339; a_market_whose_inventory_reaches_zero... panicked at :1372",
+     "restored": true
+    },
+    {
+     "change": "adjacent, SimulatedBroker::withdraw_asks also clears the bids",
+     "failed": "a_market_whose_inventory_reaches_zero... panicked at market_creation.rs:1385 \"withdrawing the ask side took the bids with it\"",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-execution-engine --lib market_creation",
+     "result": "test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 82 filtered out; finished in 0.00s"
+    },
+    {
+     "run": "cargo test -p qip-execution-engine --no-fail-fast (summed)",
+     "result": "passed 166 failed 0"
+    },
+    {
+     "run": "cargo test -p qip-acceptance --test exec_governance",
+     "result": "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+    },
+    {
+     "run": "cargo check --workspace --all-targets",
+     "result": "no error or warning lines"
+    },
+    {
+     "run": "cargo clippy -p qip-execution-engine -p qip-acceptance --all-targets -- -D warnings",
+     "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 38.15s"
+    }
+   ],
+   "decisions_proposed": [],
+   "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and the type system (qip-edge Cell, qip-cost-router Determinism::Required) are untouched. settle_fill keeps bound_to/refuse_live, so it acts only on the factory's simulated venue; it only debits, withdraws and refuses.",
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Slice 2: SimulatedBroker's fill path consuming a created product's resting depth (created products only). Slice 3: the kernel routing a fill on a created product to MarketFactory::settle_fill. Then the factory turned on in a committed breadth plan, which R12-EXEC-1169 keeps off.",
+   "waits_on": "slices 2 and 3 (not built in this lane for budget), and R12-EXEC-1169's deployed factory"
   }
  ]
 }

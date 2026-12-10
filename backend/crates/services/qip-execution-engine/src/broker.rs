@@ -22,7 +22,7 @@ use qip_core::error::{Error, Result};
 use qip_core::ids::FillId;
 use qip_core::rng::{Rng, Xoshiro256};
 use qip_core::time::Timestamp;
-use qip_market::book::OrderBook;
+use qip_market::book::{BookLevel, OrderBook};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
@@ -166,6 +166,14 @@ pub trait ListingVenue: fmt::Debug {
     fn list_book(&mut self, book: OrderBook, admission: &CreationAdmission) -> Result<()>;
     /// Withdraw an instrument's book, returning what rested.
     fn withdraw_book(&mut self, object_id: &str) -> Option<OrderBook>;
+    /// Withdraw only the ask side of an instrument's book, keeping its bids,
+    /// and return the levels withdrawn (R12-EXEC-5080, owner decision 13 of
+    /// 2026-11-29). `None` when nothing is listed for the instrument.
+    ///
+    /// Required, with no default: a created market whose inventory reached
+    /// zero must stop offering, and a default that withdrew nothing would be
+    /// a control that reads as protection and cannot fire.
+    fn withdraw_asks(&mut self, object_id: &str) -> Option<Vec<BookLevel>>;
 }
 
 /// Which version of the simulated venue's fill rule is in force (ADR 0424's
@@ -795,6 +803,12 @@ impl ListingVenue for SimulatedBroker {
 
     fn withdraw_book(&mut self, object_id: &str) -> Option<OrderBook> {
         self.books.remove(object_id)
+    }
+
+    fn withdraw_asks(&mut self, object_id: &str) -> Option<Vec<BookLevel>> {
+        self.books
+            .get_mut(object_id)
+            .map(|book| std::mem::take(&mut book.asks))
     }
 }
 
