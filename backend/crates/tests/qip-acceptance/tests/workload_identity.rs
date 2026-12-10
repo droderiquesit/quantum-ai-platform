@@ -76,7 +76,7 @@ fn allow_lists() -> Vec<(&'static str, BTreeSet<String>)> {
         (
             // The CI and infra deploy identities. Wide because the infra
             // identity applies the whole root: it creates accounts, keys,
-            // registries and services. Nothing here is a basic role, and
+            // registries and services. Nothing here is a basic role but the plan account's read-only roles/viewer, and
             // `roles/iam.serviceAccountKeyAdmin` is deliberately absent: no
             // key is ever minted (Workload Identity Federation only).
             "infrastructure/terraform/modules/cicd/main.tf",
@@ -90,12 +90,16 @@ fn allow_lists() -> Vec<(&'static str, BTreeSet<String>)> {
                 "roles/containeranalysis.admin",
                 "roles/dns.admin",
                 "roles/iam.roleAdmin",
+                // The plan-only account's read roles (R12-CICD-9103); its own
+                // list is pinned in `plan_roles` below.
+                "roles/iam.securityReviewer",
                 "roles/iam.serviceAccountAdmin",
                 "roles/iam.serviceAccountUser",
                 "roles/iam.workloadIdentityPoolAdmin",
                 "roles/iam.workloadIdentityUser",
                 "roles/logging.admin",
                 "roles/logging.viewer",
+                "roles/viewer",
                 "roles/monitoring.admin",
                 "roles/pubsub.admin",
                 "roles/resourcemanager.projectIamAdmin",
@@ -310,6 +314,19 @@ fn ci_roles() -> BTreeSet<String> {
     ])
 }
 
+/// The plan-only account (R12-CICD-9103, ADR 0231): read roles and nothing
+/// that writes. `roles/viewer` is the one basic role here and the only one
+/// anywhere in this file, because it reads and cannot change what a plan
+/// describes.
+fn plan_roles() -> BTreeSet<String> {
+    set(&[
+        "roles/cloudkms.publicKeyViewer",
+        "roles/iam.securityReviewer",
+        "roles/iam.workloadIdentityUser",
+        "roles/viewer",
+    ])
+}
+
 fn infra_roles() -> BTreeSet<String> {
     set(&[
         "roles/artifactregistry.admin",
@@ -350,9 +367,19 @@ fn the_ci_identity_holds_only_its_own_roles_and_the_infra_identity_only_its_own(
     );
     assert_eq!(ci, ci_roles(), "the CI account's roles changed");
     assert_eq!(infra, infra_roles(), "the infra account's roles changed");
-    // The two lists together are exactly the file's list, so the per-account
+    let plan = roles_held_by(&text, "plan");
+    assert!(
+        !plan.is_empty(),
+        "premise: the plan account binds roles in {CICD}"
+    );
+    assert_eq!(plan, plan_roles(), "the plan account's roles changed");
+    // The three lists together are exactly the file's list, so the per-account
     // split cannot drift from the per-file ceiling above.
-    let union: BTreeSet<String> = ci.union(&infra).cloned().collect();
+    let union: BTreeSet<String> = ci
+        .union(&infra)
+        .cloned()
+        .chain(plan.iter().cloned())
+        .collect();
     assert_eq!(
         union,
         roles_in(&text),
