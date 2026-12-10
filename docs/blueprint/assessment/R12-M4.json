@@ -1277,7 +1277,7 @@
     "status": "MISSING",
     "current": "No quantum path exists for this research domain, so the required classical check does not exist either.",
     "evidence": [],
-    "gap": "2026-12-06 (wave 1204, lane B14, 552cdfa). Remaining: The family. Waits on: a benefit note inside (22, 24], a wider qubit ceiling, or the owner rewording the requirement Earlier gap text, which may be stale: The research family and its check. 2026-10-24 (L4, wave580): decided by ADR 0190 under the 2026-10-24 delegation. ADR 0150's gates are confirmed, not superseded, so this row stays open, graded against the declined clause per bar part 4. It closes on a committed benefit note, a wider qubit ceiling (billed, owner), or the owner rewording the requirement.",
+    "gap": "2026-12-10 (wave 1204, lane B14, 552cdfa). Remaining: The family. Waits on: a benefit note inside (22, 24], a wider qubit ceiling, or the owner rewording the requirement Earlier gap text, which may be stale: The research family and its check. 2026-10-24 (L4, wave580): decided by ADR 0190 under the 2026-10-24 delegation. ADR 0150's gates are confirmed, not superseded, so this row stays open, graded against the declined clause per bar part 4. It closes on a committed benefit note, a wider qubit ceiling (billed, owner), or the owner rewording the requirement.",
     "implemented": false,
     "tested": false,
     "integrated": false,
@@ -1288,7 +1288,7 @@
     "verification": "",
     "work_item": "",
     "size": "L",
-    "notes": "2026-10-24 (L4, wave580): decision recorded in docs/adr/0190-the-quantum-benefit-gates-of-adr-0150-stand-under-the-2026-10-24-delegation-and-the-parked-research-families-stay-parked.md; no status change. 2026-12-06 (wave 1204, lane B14, 552cdfa): Measurement was already committed by lane B03 (6 candidates plus 2 protected worlds is 8, or 30 with 24 distinct worlds; outside (22, 24]); no new work, no family under ADR 0190 d3."
+    "notes": "2026-10-24 (L4, wave580): decision recorded in docs/adr/0190-the-quantum-benefit-gates-of-adr-0150-stand-under-the-2026-10-24-delegation-and-the-parked-research-families-stay-parked.md; no status change. 2026-12-10 (wave 1204, lane B14, 552cdfa): Measurement was already committed by lane B03 (6 candidates plus 2 protected worlds is 8, or 30 with 24 distinct worlds; outside (22, 24]); no new work, no family under ADR 0190 d3."
   },
   {
     "id": "R12-QUANT-4057",

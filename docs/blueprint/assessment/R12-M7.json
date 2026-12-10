@@ -4722,7 +4722,7 @@
       "backend/crates/services/qip-simulation-engine/src/lib.rs",
       "backend/crates/services/qip-twin/src/futures.rs"
     ],
-    "gap": "2026-12-06 (wave 1204, lane B14, 552cdfa). Remaining: beyond_history composition-root test. Waits on: an entity-to-instrument mapping for world events Earlier gap text, which may be stale: None for the requirement; not deployed (desk off unless configured).",
+    "gap": "2026-12-10 (wave 1204, lane B14, 552cdfa). Remaining: beyond_history composition-root test. Waits on: an entity-to-instrument mapping for world events Earlier gap text, which may be stale: None for the requirement; not deployed (desk off unless configured).",
     "implemented": true,
     "tested": true,
     "integrated": false,
@@ -4733,7 +4733,7 @@
     "verification": "new acceptance suite",
     "work_item": "",
     "size": "XL",
-    "notes": " Text corrected 2026-10-18 by an independent grader reading code and tests (ran nothing): the previous text was older than the code. 2026-12-06 (wave 1204, lane B14, 552cdfa): No tree grows on Feed::synthetic, so no beyond_history branch exists to test at the composition root; recorded, in those words, by future_tree_default_feed."
+    "notes": " Text corrected 2026-10-18 by an independent grader reading code and tests (ran nothing): the previous text was older than the code. 2026-12-10 (wave 1204, lane B14, 552cdfa): No tree grows on Feed::synthetic, so no beyond_history branch exists to test at the composition root; recorded, in those words, by future_tree_default_feed."
   },
   {
     "id": "R12-AMBIENT-7200",
