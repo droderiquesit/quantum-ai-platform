@@ -85,3 +85,12 @@ output "running" {
 
   value = var.node_count > 0
 }
+
+# The internal address a peer names this node by in its own `peer_mesh`
+# (R12-MESH-1010). Null when this node declares no mesh. It is what an operator
+# copies into the other nodes' `peer_mesh.peers`; the module cannot do it for
+# them because the peers are other instantiations.
+output "peer_mesh_address" {
+  description = "The reserved internal address of this node when peer_mesh is declared; null otherwise."
+  value       = var.peer_mesh == null ? null : google_compute_address.peer_mesh[0].address
+}

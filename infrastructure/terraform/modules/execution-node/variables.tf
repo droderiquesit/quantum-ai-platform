@@ -893,11 +893,11 @@ variable "peer_mesh" {
     address and port. Stable is the word that keeps this null today: a
     managed instance group's machine has no fixed address — the update
     policy surges a replacement beside the old machine, so a reserved
-    `network_ip` on the template would refuse the surge — and this module
-    creates nothing that fronts a node with one. A deployment that joins two
-    nodes states here the address of whatever fronts each peer, and that is
-    billed infrastructure the owner declined for now (decision 5 of
-    2026-10-25). The module opens the firewall both ways for exactly the
+    `network_ip` on the template would refuse the surge. A declared mesh
+    therefore reserves an INTERNAL address for this node and pins it on the
+    group with `stateful_internal_ip` (`peer_mesh_address` output), and the
+    other nodes name that address here. Funding a second node remains the
+    owner's decision (decision 5 of 2026-10-25). The module opens the firewall both ways for exactly the
     peers named and nothing else.
 
     `listen_port` is the port this node accepts peers on, bound on every

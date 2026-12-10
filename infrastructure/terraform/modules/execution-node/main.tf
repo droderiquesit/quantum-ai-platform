@@ -168,6 +168,24 @@ resource "google_compute_address" "nat" {
   address_type = "EXTERNAL"
 }
 
+# The stable internal address a declared peer mesh needs (R12-MESH-1010,
+# R12-MESH-10112). A peer names this node as `ip:port` in its own
+# QIP_PEER_MESH_PEERS, and a managed group's machine otherwise gets whatever
+# address the subnet hands the replacement; after a blue-green surge the peers
+# would hold the address of a machine that no longer exists and the saga would
+# time out toward nothing. INTERNAL, so it adds no external route around the
+# proxy. Reserved only when `peer_mesh` is declared: a node with no peers has
+# nothing to keep stable and should not bill for an address.
+resource "google_compute_address" "peer_mesh" {
+  count = var.peer_mesh == null ? 0 : 1
+
+  project      = var.project_id
+  name         = "${local.name}-peer-ip"
+  region       = var.region
+  address_type = "INTERNAL"
+  subnetwork   = google_compute_subnetwork.node.id
+}
+
 resource "google_compute_router_nat" "egress" {
   count = var.create_egress_nat ? 1 : 0
 
@@ -509,6 +527,18 @@ resource "google_compute_instance_group_manager" "node" {
   named_port {
     name = "health"
     port = var.health_port
+  }
+
+  # Keeps the machine's internal address across a replacement when the node
+  # joins a peer mesh. NEVER on delete: the address is the identity peers hold,
+  # and releasing it with the instance would hand it to another tenant of the
+  # subnet. Absent for a node with no peers, which has nothing to keep.
+  dynamic "stateful_internal_ip" {
+    for_each = var.peer_mesh == null ? [] : ["nic0"]
+    content {
+      interface_name = stateful_internal_ip.value
+      delete_rule    = "NEVER"
+    }
   }
 
   # Blue-green, spelled out.
