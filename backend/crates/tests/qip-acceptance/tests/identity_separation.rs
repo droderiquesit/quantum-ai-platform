@@ -164,6 +164,7 @@ const PIPELINE_IDENTITIES: &[&str] = &[
     "var.ci_service_account",
     "google_service_account.ci.email",
     "google_service_account.infra.email",
+    "google_service_account.plan.email",
     "var.infra_service_account",
     "google_service_account.build.email",
     "google_service_account.builder.email",
@@ -228,6 +229,33 @@ fn is_artefact_signer_binding(file: &str, kind: &str, name: &str, body: &str) ->
             .iter()
             .filter(|role| body.contains(*role))
             .eq([&"\"roles/cloudkms.signer\""])
+}
+
+/// The one project-level Secret Manager role a development identity may hold
+/// (R12-CICD-9103): the plan-only account's `secretmanager.viewer`, in
+/// `modules/cicd/main.tf`'s `plan_roles`. It lists secrets and reads their
+/// metadata and carries no payload permission, the same grant Config Connector
+/// holds. Returns `body` with exactly that token removed when, and only when,
+/// the grant is that block and names only the plan account; any other file,
+/// block, member or secretmanager role is returned untouched, so an accessor, a
+/// version adder or an admin on the plan account, or the viewer on any other
+/// development identity, still trips the prefix check.
+fn without_the_plan_accounts_metadata_viewer(file: &str, name: &str, body: &str) -> String {
+    let only_the_plan_account = {
+        let named = principals(body);
+        !named.is_empty()
+            && named
+                .iter()
+                .all(|principal| principal.contains("google_service_account.plan.email"))
+    };
+    if file.ends_with("infrastructure/terraform/modules/cicd/main.tf")
+        && name == "plan_roles"
+        && only_the_plan_account
+    {
+        body.replace("\"roles/secretmanager.viewer\"", "")
+    } else {
+        body.to_string()
+    }
 }
 
 fn names_a_pipeline_identity(principal: &str) -> bool {
@@ -474,6 +502,7 @@ fn the_agent_identity_and_build_identities_hold_no_project_role_over_secrets_or_
         if !development {
             continue;
         }
+        let body = &without_the_plan_accounts_metadata_viewer(file, name, body);
         for forbidden in [
             "\"roles/secretmanager.",
             "\"roles/cloudkms.admin\"",
@@ -628,5 +657,61 @@ fn the_protected_patch_makes_the_root_access_list_group_only() {
     assert!(
         compact.contains("can(regex(\"^group:[^@:[:space:]]+@[^@:[:space:]]+$\",member))"),
         "the root list still admits a user: principal after the patch"
+    );
+}
+
+#[test]
+fn the_plan_accounts_one_secret_manager_role_is_the_metadata_viewer_and_nothing_wider() {
+    // R12-CICD-9103. The exception above admits exactly one role for exactly
+    // one account, by name. Both directions: the viewer passes through on the
+    // committed block, and every wider Secret Manager role on the same block,
+    // or the viewer on another account or in another block, is left in place
+    // for the prefix check to refuse.
+    const FILE: &str = "infrastructure/terraform/modules/cicd/main.tf";
+    let tree = terraform_tree();
+    let plan = resource_body(&tree, FILE, "google_project_iam_member", "plan_roles")
+        .expect("premise: modules/cicd declares plan_roles");
+    assert!(
+        plan.contains("\"roles/secretmanager.viewer\"")
+            && principals(&plan)
+                .iter()
+                .any(|p| p.contains("google_service_account.plan.email")),
+        "premise: the committed block holds the viewer for the plan account"
+    );
+    assert!(
+        !without_the_plan_accounts_metadata_viewer(FILE, "plan_roles", &plan)
+            .contains("\"roles/secretmanager."),
+        "the committed plan block still names a Secret Manager role after the exception"
+    );
+    for wider in [
+        "secretAccessor",
+        "secretVersionAdder",
+        "secretVersionManager",
+        "admin",
+        "secretmanager.viewerX",
+    ] {
+        let widened = plan.replace(
+            "\"roles/secretmanager.viewer\"",
+            &format!("\"roles/secretmanager.viewer\", \"roles/secretmanager.{wider}\""),
+        );
+        assert!(
+            without_the_plan_accounts_metadata_viewer(FILE, "plan_roles", &widened)
+                .contains("\"roles/secretmanager."),
+            "a plan block carrying secretmanager.{wider} passed the exception"
+        );
+    }
+    let other = plan.replace(
+        "google_service_account.plan.email",
+        "google_service_account.ci.email",
+    );
+    assert!(
+        without_the_plan_accounts_metadata_viewer(FILE, "plan_roles", &other)
+            .contains("\"roles/secretmanager."),
+        "the viewer passed for an account other than the plan account"
+    );
+    assert!(
+        without_the_plan_accounts_metadata_viewer(FILE, "infra_roles", &plan)
+            .contains("\"roles/secretmanager."),
+        "the viewer passed in a block other than plan_roles"
     );
 }

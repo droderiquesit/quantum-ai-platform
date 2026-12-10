@@ -353,6 +353,10 @@ struct ManifestWire {
 pub struct Archiver {
     blob_store: Arc<dyn BlobStore>,
     index: bool,
+    /// A second store that receives the same bytes under the same content
+    /// address (R12-DATA-8125): the locked archive, written by this broker
+    /// itself, never by a server-side copy out of `blob_store`.
+    locked: Option<Arc<dyn BlobStore>>,
 }
 
 /// The blob-store prefix every indexed manifest of `(stream, partition)` is
@@ -387,7 +391,26 @@ impl Archiver {
         Self {
             blob_store,
             index: false,
+            locked: None,
         }
+    }
+
+    /// Also write each sealed segment, byte for byte and under the same
+    /// content-addressed key, into `locked`, and read it back, before the
+    /// segment is marked archived (R12-DATA-8125).
+    ///
+    /// `locked` is the retention-locked archive bucket. The owner's ruling of
+    /// 2026-10-31 is that the archive receives each segment from the broker's
+    /// own write, not from a landing bucket: object lifecycle cannot move
+    /// objects between buckets and no transfer service is bought. A segment
+    /// is archived only when **both** stores return it intact, so a locked
+    /// archive that refuses or corrupts a write holds the archived mark back
+    /// and the lag shows it, rather than the mark outrunning the copy that is
+    /// kept for seven years.
+    #[must_use]
+    pub fn with_locked_copy(mut self, locked: Arc<dyn BlobStore>) -> Self {
+        self.locked = Some(locked);
+        self
     }
 
     /// Also write each manifest into the blob store under
@@ -535,6 +558,7 @@ impl Archiver {
         };
 
         let key = blob_key(&content_hash)?;
+        let locked_bytes = self.locked.as_ref().map(|_| bytes.clone());
         self.blob_store.put(&key, bytes)?;
 
         // The verified-upload check this whole module exists for: read the
@@ -548,6 +572,29 @@ impl Archiver {
             ))
         })?;
         manifest.verify(&round_tripped)?;
+
+        // The locked archive's own write and read-back, from the bytes this
+        // broker read, never from the landing object (R12-DATA-8125). The
+        // order matters as it does above: nothing durable says "archived"
+        // until this copy has been read back and checked.
+        if let (Some(locked), Some(locked_bytes)) = (self.locked.as_ref(), locked_bytes) {
+            // Conditional, because the locked bucket refuses an overwrite of
+            // an object under retention: a failure after this write and
+            // before the mark (a timeout after a server-side commit, say)
+            // makes the next pass write the same content-addressed key
+            // again, and an unconditional put would be refused for ever,
+            // freezing `archived_through` for the partition. An existing
+            // object is not an error; the read-back below still has to
+            // return the segment's own bytes.
+            let _created = locked.put_if_absent(&key, locked_bytes)?;
+            let kept = locked.get(&key)?.ok_or_else(|| {
+                Error::io(format!(
+                    "segment {start_offset} was written to the locked archive at {key} but cannot \
+                     be read back; refusing to mark it archived without its locked copy"
+                ))
+            })?;
+            manifest.verify(&kept)?;
+        }
 
         if self.index {
             self.blob_store.put(

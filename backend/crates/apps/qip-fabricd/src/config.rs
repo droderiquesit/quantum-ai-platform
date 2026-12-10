@@ -47,6 +47,14 @@ pub const ARCHIVE_BUCKET: &str = "QIP_EVENT_FABRIC_ARCHIVE_BUCKET";
 /// Optional: the key prefix inside [`ARCHIVE_BUCKET`] this broker writes
 /// under, so one regional landing bucket can hold several brokers.
 pub const ARCHIVE_PREFIX: &str = "QIP_EVENT_FABRIC_ARCHIVE_PREFIX";
+/// Optional: the retention-locked archive bucket (R12-DATA-8125). When set,
+/// each sealed segment is also written there by this broker, under the same
+/// content-addressed key, and read back before the segment counts as
+/// archived. Requires [`ARCHIVE_BUCKET`] and must name a different bucket.
+pub const LOCKED_ARCHIVE_BUCKET: &str = "QIP_EVENT_FABRIC_LOCKED_ARCHIVE_BUCKET";
+/// Optional: the key prefix inside [`LOCKED_ARCHIVE_BUCKET`]; the landing's
+/// own prefix when unset.
+pub const LOCKED_ARCHIVE_PREFIX: &str = "QIP_EVENT_FABRIC_LOCKED_ARCHIVE_PREFIX";
 /// The address the fabric protocol is served on.
 pub const LISTEN: &str = "QIP_EVENT_FABRIC_LISTEN";
 /// The address health and metrics are served on, never the protocol's own.
@@ -172,6 +180,12 @@ pub struct Config {
     pub catalogue: PathBuf,
     pub identities_file: PathBuf,
     pub archive: ArchiveTarget,
+    /// The locked archive bucket, when one is configured; always paired with
+    /// a [`ArchiveTarget::CloudStorage`] landing (R12-DATA-8125).
+    pub locked_archive: Option<String>,
+    /// The key prefix the locked archive is written under, when one is set
+    /// beside the landing's own.
+    pub locked_archive_prefix: Option<String>,
     pub listen: String,
     pub health_listen: String,
     pub partitions: u32,
@@ -416,6 +430,41 @@ fn present<'a>(variables: &'a BTreeMap<String, String>, name: &str) -> Option<&'
         .filter(|value| !value.is_empty())
 }
 
+/// The optional locked archive bucket, refused unless the landing is a bucket
+/// too and a different one: the same bucket twice would be one copy believed
+/// to be two, and a locked archive beside a directory landing has no
+/// credential to be written with.
+fn locked_archive(
+    variables: &BTreeMap<String, String>,
+    archive: &ArchiveTarget,
+) -> Result<Option<String>> {
+    let Some(locked) = present(variables, LOCKED_ARCHIVE_BUCKET) else {
+        // A prefix with no bucket is a locked archive somebody believes is
+        // configured; refuse rather than start without it.
+        if present(variables, LOCKED_ARCHIVE_PREFIX).is_some() {
+            return Err(Error::invalid(format!(
+                "{LOCKED_ARCHIVE_PREFIX} is set and {LOCKED_ARCHIVE_BUCKET} is not; set the bucket, \
+                 or unset the prefix so no one believes a locked archive is written"
+            )));
+        }
+        return Ok(None);
+    };
+    match archive {
+        ArchiveTarget::Directory(_) => Err(Error::invalid(format!(
+            "{LOCKED_ARCHIVE_BUCKET} is set with a directory archive; the locked archive is a \
+             second bucket beside {ARCHIVE_BUCKET}, and a directory landing has no Cloud Storage \
+             access to write it with"
+        ))),
+        ArchiveTarget::CloudStorage { bucket, .. } if bucket == locked => {
+            Err(Error::invalid(format!(
+                "{LOCKED_ARCHIVE_BUCKET} names '{locked}', the same bucket as {ARCHIVE_BUCKET}; the \
+             locked archive is a second copy and must be a different bucket"
+            )))
+        }
+        ArchiveTarget::CloudStorage { .. } => Ok(Some(locked.to_string())),
+    }
+}
+
 /// Exactly one archive target, refused by name when there are none or two.
 fn archive_target(variables: &BTreeMap<String, String>, data_dir: &str) -> Result<ArchiveTarget> {
     match (
@@ -613,6 +662,8 @@ impl Config {
             data_dir: PathBuf::from(data_dir),
             catalogue: PathBuf::from(catalogue),
             identities_file: PathBuf::from(identities_file),
+            locked_archive: locked_archive(variables, &archive)?,
+            locked_archive_prefix: present(variables, LOCKED_ARCHIVE_PREFIX).map(str::to_string),
             archive,
             listen,
             health_listen,
@@ -941,6 +992,65 @@ mod tests {
             variables.insert(name.to_string(), value.to_string());
         }
         variables
+    }
+
+    /// R12-DATA-8125: the locked archive is a second bucket beside a bucket
+    /// landing. Refused beside a directory archive and when it names the
+    /// landing's own bucket; admitted otherwise, with the landing's prefix
+    /// unless it names its own.
+    /// Mutation: in `locked_archive`, drop the same-bucket comparison; the
+    /// second refusal below is then admitted and this fails.
+    #[test]
+    fn a_locked_archive_needs_a_bucket_landing_and_a_different_bucket() {
+        let mut admitted = bucket();
+        admitted.insert(
+            LOCKED_ARCHIVE_BUCKET.to_string(),
+            "qip-archive-europe-west2".to_string(),
+        );
+        let config = Config::parse(&admitted).expect("premise: a second bucket loads");
+        assert_eq!(
+            config.locked_archive.as_deref(),
+            Some("qip-archive-europe-west2")
+        );
+        assert_eq!(config.locked_archive_prefix, None);
+        assert_eq!(
+            Config::parse(&bucket()).expect("premise").locked_archive,
+            None
+        );
+
+        let mut orphan = bucket();
+        orphan.insert(LOCKED_ARCHIVE_PREFIX.to_string(), "locked-0".to_string());
+        let error = Config::parse(&orphan).expect_err("a prefix with no bucket is refused");
+        assert!(
+            error.message().contains("is set and"),
+            "{}",
+            error.message()
+        );
+
+        let mut with_directory = complete();
+        with_directory.insert(
+            LOCKED_ARCHIVE_BUCKET.to_string(),
+            "qip-archive-europe-west2".to_string(),
+        );
+        let error =
+            Config::parse(&with_directory).expect_err("a directory landing has no bucket access");
+        assert!(
+            error.message().contains("directory archive"),
+            "{}",
+            error.message()
+        );
+
+        let mut same = bucket();
+        same.insert(
+            LOCKED_ARCHIVE_BUCKET.to_string(),
+            "qip-fabric-landing-europe-west2".to_string(),
+        );
+        let error = Config::parse(&same).expect_err("the same bucket twice is one copy");
+        assert!(
+            error.message().contains("same bucket"),
+            "{}",
+            error.message()
+        );
     }
 
     /// FABRIC-8101 / DATA-8124: a bucket is a selectable archive target, and
