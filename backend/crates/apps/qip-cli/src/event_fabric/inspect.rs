@@ -16,8 +16,8 @@
 //!   and re-drives nothing: it reads the fabric and writes nothing to it.
 //!
 //! The peer must be loopback and the token a file, for the reasons
-//! [`super::admin`] gives. The mirror-lag view is not here: the mirror is not
-//! built (ADR 0119), and its checkpoint is what that view will read.
+//! [`super::admin`] gives. The mirror-lag view is [`super::mirror_lag`]: it
+//! reads the mirror's durable checkpoint file, not a broker.
 
 use std::collections::BTreeMap;
 
