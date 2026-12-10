@@ -8,8 +8,8 @@
 #![allow(clippy::panic_in_result_fn)]
 
 use qip_contracts::replay::{
-    AppliedReadings, ControlPosition, PassMarker, PressureRecord, ReplayAssumptions,
-    ReplayManifest, WireRecord,
+    AppliedReadings, ControlPosition, FeatureDigest, InstrumentDigest, PassMarker, PressureRecord,
+    ReplayAssumptions, ReplayManifest, ReplayScope, WireRecord,
 };
 use qip_core::EventId;
 use qip_core::error::Result;
@@ -284,5 +284,163 @@ fn a_manifest_read_off_the_wire_missing_any_field_is_refused_and_a_complete_one_
     let mut unversioned = whole;
     unversioned["model_versions"] = serde_json::json!({});
     assert!(serde_json::from_value::<ReplayManifest>(unversioned).is_err());
+    Ok(())
+}
+
+fn scope() -> ReplayScope {
+    ReplayScope {
+        universe: ["NWSC".to_string(), "VNTG".to_string()].into(),
+        from_ns: 1_760_000_000_000_000_000,
+        to_ns: 1_760_000_060_000_000_000,
+    }
+}
+
+fn digest(subjects: &[&str], applied: u64, from_ns: i64, to_ns: i64) -> FeatureDigest {
+    FeatureDigest {
+        cell: "nynj".to_string(),
+        session: "session-1".to_string(),
+        pass: 1,
+        now_ns: to_ns,
+        instruments: subjects
+            .iter()
+            .map(|subject| InstrumentDigest {
+                subject: (*subject).to_string(),
+                features: Vec::new(),
+            })
+            .collect(),
+        ticks: 0,
+        applied,
+        applied_from_ns: from_ns,
+        applied_to_ns: to_ns,
+        applied_digest: String::new(),
+        market_state: None,
+    }
+}
+
+/// R12-CONTRACT-7073, ADR 0429's additive change: a manifest can state the
+/// universe and the event-time window it covered, and either is part of what
+/// is reproduced.
+///
+/// Mutation: make `hash_scoped` ignore its `scope` argument and a run over
+/// another universe or window shares the unscoped manifest's hash, failing
+/// the three `assert_ne!`s below.
+#[test]
+fn a_manifest_states_its_universe_and_window_and_a_change_to_either_changes_the_hash() -> Result<()>
+{
+    let plain = ReplayManifest::with_assumptions(marker(), assumptions(), versions())?;
+    assert!(
+        plain.scope().is_none(),
+        "premise: an unscoped manifest states none"
+    );
+    let text = serde_json::to_string(&plain)?;
+    assert!(
+        !text.contains("\"scope\""),
+        "a manifest that states no scope must encode as it always did: {text}"
+    );
+    assert_eq!(
+        plain.reproducibility_hash(),
+        ReplayManifest::hash_with(&marker(), Some(&assumptions()), &versions())?,
+        "premise: an unscoped manifest hashes as it did before scopes existed"
+    );
+
+    let scoped = plain.clone().with_scope(scope())?;
+    assert!(scoped.is_consistent()?);
+    assert_ne!(scoped.reproducibility_hash(), plain.reproducibility_hash());
+    let mut other_universe = scope();
+    other_universe.universe.insert("MRDN".to_string());
+    assert_ne!(
+        plain
+            .clone()
+            .with_scope(other_universe)?
+            .reproducibility_hash(),
+        scoped.reproducibility_hash(),
+        "a wider universe is another experiment"
+    );
+    let mut other_window = scope();
+    other_window.to_ns += 1;
+    assert_ne!(
+        plain.with_scope(other_window)?.reproducibility_hash(),
+        scoped.reproducibility_hash(),
+        "a longer window is another experiment"
+    );
+
+    let back: ReplayManifest = serde_json::from_str(&serde_json::to_string(&scoped)?)?;
+    assert_eq!(back, scoped);
+    assert_eq!(back.scope(), Some(&scope()));
+    assert!(back.is_consistent()?);
+    let altered = serde_json::to_string(&scoped)?.replace("VNTG", "ATFB");
+    assert!(
+        !serde_json::from_str::<ReplayManifest>(&altered)?.is_consistent()?,
+        "a universe edited after the hash was taken verified"
+    );
+    Ok(())
+}
+
+#[test]
+fn an_empty_blank_or_backwards_scope_is_refused_by_name_on_the_builder_and_on_the_wire()
+-> Result<()> {
+    let base = ReplayManifest::with_assumptions(marker(), assumptions(), versions())?;
+    assert!(
+        base.clone().with_scope(scope()).is_ok(),
+        "premise: a whole scope is accepted"
+    );
+    let mut empty = scope();
+    empty.universe.clear();
+    let mut blank = scope();
+    blank.universe.insert("  ".to_string());
+    let mut backwards = scope();
+    backwards.from_ns = backwards.to_ns + 1;
+    for (name, bad, needle) in [
+        ("empty", empty, "names no instrument"),
+        ("blank", blank, "names no instrument"),
+        ("backwards", backwards, "runs backwards"),
+    ] {
+        let refused = base
+            .clone()
+            .with_scope(bad.clone())
+            .expect_err("a bad scope must be refused");
+        assert!(
+            refused.message().contains(needle),
+            "{name}: {}",
+            refused.message()
+        );
+        // The same scope smuggled in on the wire is refused too: building one
+        // good manifest and editing its scope must not read back.
+        let mut wire = serde_json::to_value(base.clone().with_scope(scope())?)?;
+        wire["scope"] = serde_json::to_value(&bad)?;
+        assert!(
+            serde_json::from_value::<ReplayManifest>(wire).is_err(),
+            "{name}: a bad scope was read off the wire"
+        );
+    }
+    Ok(())
+}
+
+/// Mutation: let `from_digests` take every digest's window, no-tape ones
+/// included, and the window starts at zero, failing the `from_ns` assertion.
+#[test]
+fn a_scope_is_filled_from_the_feature_digests_the_universe_united_and_the_window_taken_over_applied_passes_only()
+-> Result<()> {
+    let digests = [
+        digest(&["NWSC", "VNTG"], 3, 200, 300),
+        // A pass that applied no tape: its zero window is "no tape", not the
+        // epoch, and must not drag the window's start to zero.
+        digest(&["MRDN"], 0, 0, 0),
+        digest(&["NWSC"], 2, 150, 250),
+    ];
+    let scope = ReplayScope::from_digests(&digests)?;
+    assert_eq!(
+        scope.universe,
+        ["MRDN".to_string(), "NWSC".to_string(), "VNTG".to_string()].into()
+    );
+    assert_eq!((scope.from_ns, scope.to_ns), (150, 300));
+    let refused = ReplayScope::from_digests(&[digest(&["NWSC"], 0, 0, 0)])
+        .expect_err("a run that applied nothing has no window");
+    assert!(
+        refused.message().contains("no feature digest applied"),
+        "{}",
+        refused.message()
+    );
+    assert!(ReplayScope::from_digests(&[]).is_err(), "no digests at all");
     Ok(())
 }

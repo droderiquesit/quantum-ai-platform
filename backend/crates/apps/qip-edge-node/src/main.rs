@@ -388,45 +388,6 @@ impl NodeConfig {
             ));
         }
 
-        // ADR 0155 section 23, third call site (R12-GOV-6118): every venue,
-        // and every product the node is told it trades, is admitted against
-        // the register before a port opens or a cell exists. Refused rather
-        // than announced: a venue nobody recorded permission for is not
-        // enabled by being logged.
-        {
-            use qip_edge_node::eligibility::{
-                ELIGIBILITY_VARIABLE, PRODUCTS_VARIABLE, Source, admit, parse, products, source,
-            };
-            let path = std::env::var(ELIGIBILITY_VARIABLE).ok();
-            let named = products(std::env::var(PRODUCTS_VARIABLE).ok().as_deref())?;
-            match source(&deployment, path.as_deref())? {
-                Source::Document(path) => {
-                    let document = std::fs::read_to_string(&path).map_err(|error| {
-                        Error::invalid(format!(
-                            "configuration: {ELIGIBILITY_VARIABLE} names {path}, which cannot be \
-                             read: {error}"
-                        ))
-                    })?;
-                    let register = parse(&document)?;
-                    admit(&register, &venues, &named, SystemClock.now())?;
-                    eprintln!(
-                        "qip-edge-node: eligibility: {} venue(s){} admitted in the paper \
-                         jurisdiction against {path}",
-                        venues.len(),
-                        if named.is_empty() {
-                            " (no products named; venues alone)".to_string()
-                        } else {
-                            format!(" and {} product(s)", named.len())
-                        }
-                    );
-                }
-                Source::LocalUnchecked => eprintln!(
-                    "qip-edge-node: eligibility: UNCHECKED — {ELIGIBILITY_VARIABLE} is unset \
-                     and this is a local deployment; no venue was admitted against a register"
-                ),
-            }
-        }
-
         let health_port = match std::env::var("QIP_HEALTH_PORT") {
             Ok(value) => value.parse::<u16>().map_err(|_| {
                 Error::invalid(format!(
@@ -564,6 +525,47 @@ impl NodeConfig {
             std::env::var(RISK_LIMITS_VARIABLE).ok().as_deref(),
             |path| std::fs::read_to_string(path),
         )?;
+
+        // ADR 0155 section 23, third call site (R12-GOV-6118): every venue,
+        // and every product the node is told it trades, is admitted against
+        // the register before a port opens or a cell exists. After every other
+        // configuration refusal, so a node that is wrong in two ways is told the
+        // older one first and the existing refusals keep their precedence. Refused rather
+        // than announced: a venue nobody recorded permission for is not
+        // enabled by being logged.
+        {
+            use qip_edge_node::eligibility::{
+                ELIGIBILITY_VARIABLE, PRODUCTS_VARIABLE, Source, admit, parse, products, source,
+            };
+            let path = std::env::var(ELIGIBILITY_VARIABLE).ok();
+            let named = products(std::env::var(PRODUCTS_VARIABLE).ok().as_deref())?;
+            match source(&deployment, path.as_deref())? {
+                Source::Document(path) => {
+                    let document = std::fs::read_to_string(&path).map_err(|error| {
+                        Error::invalid(format!(
+                            "configuration: {ELIGIBILITY_VARIABLE} names {path}, which cannot be \
+                             read: {error}"
+                        ))
+                    })?;
+                    let register = parse(&document)?;
+                    admit(&register, &venues, &named, SystemClock.now())?;
+                    eprintln!(
+                        "qip-edge-node: eligibility: {} venue(s){} admitted in the paper \
+                         jurisdiction against {path}",
+                        venues.len(),
+                        if named.is_empty() {
+                            " (no products named; venues alone)".to_string()
+                        } else {
+                            format!(" and {} product(s)", named.len())
+                        }
+                    );
+                }
+                Source::LocalUnchecked => eprintln!(
+                    "qip-edge-node: eligibility: UNCHECKED — {ELIGIBILITY_VARIABLE} is unset \
+                     and this is a local deployment; no venue was admitted against a register"
+                ),
+            }
+        }
 
         Ok(Self {
             cell_id,
