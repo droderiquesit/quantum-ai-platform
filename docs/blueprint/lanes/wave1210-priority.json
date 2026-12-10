@@ -13,7 +13,9 @@
     "SEC",
     "GOV"
    ],
-   "rows": 45
+   "rows": 95,
+   "lanes": 15,
+   "points": 215
   },
   "2": {
    "title": "Auditability, replay and the regional cell",
@@ -26,7 +28,9 @@
     "MESH",
     "REFLEX"
    ],
-   "rows": 72
+   "rows": 186,
+   "lanes": 30,
+   "points": 460
   },
   "3": {
    "title": "Observability, delivery and coverage",
@@ -37,7 +41,9 @@
     "FINOPS",
     "ARCH"
    ],
-   "rows": 41
+   "rows": 112,
+   "lanes": 19,
+   "points": 270
   },
   "4": {
    "title": "Data, models and intelligence",
@@ -54,11 +60,81 @@
     "ASSET",
     "COMMERCE"
    ],
-   "rows": 153
+   "rows": 275,
+   "lanes": 44,
+   "points": 636
   }
  },
  "effort_points": "S=1 M=2 L=4 XL=8; a lane holds at most 16 points (B21 ran eight M rows). Measured 2026-12-04..10: about 280 points attempted per weekly usage allowance.",
  "lanes": [
+  {
+   "lane": "B79",
+   "tier": 1,
+   "crates": [
+    "docs-or-infra",
+    "infra",
+    "qip-acceptance",
+    "qip-transport"
+   ],
+   "rows": [
+    "R12-SEC-10053",
+    "R12-SEC-10002",
+    "R12-SEC-10050",
+    "R12-SEC-7014",
+    "R12-SEC-9068",
+    "R12-SEC-9122",
+    "R12-SEC-9127",
+    "R12-SEC-9137",
+    "R12-SEC-9109",
+    "R12-CAPITAL-1020",
+    "R12-CAPITAL-1099",
+    "R12-GOV-9067"
+   ],
+   "points": 15,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B80",
+   "tier": 1,
+   "crates": [
+    "docs-or-infra"
+   ],
+   "rows": [
+    "R12-GOV-9075",
+    "R12-LEDGER-10041",
+    "R12-LEDGER-10163",
+    "R12-LEDGER-10179",
+    "R12-LEDGER-8132",
+    "R12-LEDGER-8137",
+    "R12-SEC-10157",
+    "R12-SEC-9134"
+   ],
+   "points": 16,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B81",
+   "tier": 1,
+   "crates": [
+    "docs-or-infra",
+    "qip-api",
+    "qip-contracts",
+    "qip-ledgerd"
+   ],
+   "rows": [
+    "R12-LEDGER-5011",
+    "R12-LEDGER-5013",
+    "R12-LEDGER-5018",
+    "R12-SEC-10055",
+    "R12-CAPITAL-4087",
+    "R12-CAPITAL-1100",
+    "R12-CAPITAL-10097",
+    "R12-CAPITAL-10122",
+    "R12-CAPITAL-10174"
+   ],
+   "points": 15,
+   "decided_by": "decision 33"
+  },
   {
    "lane": "B22",
    "tier": 1,
@@ -207,6 +283,143 @@
     "R12-CAPITAL-7204"
    ],
    "points": 4
+  },
+  {
+   "lane": "B82",
+   "tier": 1,
+   "crates": [
+    "docs-or-infra"
+   ],
+   "rows": [
+    "R12-CAPITAL-1098",
+    "R12-EXEC-1169",
+    "R12-EXEC-5075",
+    "R12-EXEC-5081",
+    "R12-GOV-10005",
+    "R12-LEDGER-1197",
+    "R12-LEDGER-8007",
+    "R12-LEDGER-8140"
+   ],
+   "points": 16,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B83",
+   "tier": 1,
+   "crates": [
+    "docs-or-infra",
+    "infra",
+    "qip-edge"
+   ],
+   "rows": [
+    "R12-RISK-4097",
+    "R12-RISK-4101",
+    "R12-RISK-4103",
+    "R12-SEC-9077",
+    "R12-SEC-9129",
+    "R12-SEC-9132",
+    "R12-SEC-9078",
+    "R12-GOV-6127"
+   ],
+   "points": 16,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B84",
+   "tier": 1,
+   "crates": [
+    "docs-or-infra",
+    "qip-edge-node",
+    "qip-fabricd",
+    "qip-ledgerd"
+   ],
+   "rows": [
+    "R12-GOV-6118",
+    "R12-RISK-5044",
+    "R12-SEC-8100",
+    "R12-LEDGER-7009",
+    "R12-CAPITAL-4090"
+   ],
+   "points": 12,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B85",
+   "tier": 2,
+   "crates": [
+    "docs-or-infra"
+   ],
+   "rows": [
+    "R12-FABRIC-10077",
+    "R12-FABRIC-7136",
+    "R12-FABRIC-8004",
+    "R12-FABRIC-8076",
+    "R12-FABRIC-8092",
+    "R12-MESH-1018",
+    "R12-MESH-1072",
+    "R12-MESH-1074"
+   ],
+   "points": 16,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B86",
+   "tier": 2,
+   "crates": [
+    "docs-or-infra"
+   ],
+   "rows": [
+    "R12-MESH-1075",
+    "R12-MESH-1166",
+    "R12-MESH-1190",
+    "R12-MESH-5052",
+    "R12-MESH-5065",
+    "R12-MESH-5069",
+    "R12-REFLEX-1196",
+    "R12-REFLEX-5047"
+   ],
+   "points": 16,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B87",
+   "tier": 2,
+   "crates": [
+    "docs-or-infra"
+   ],
+   "rows": [
+    "R12-REFLEX-9117",
+    "R12-REFLEX-9180",
+    "R12-RES-10148",
+    "R12-RES-10152",
+    "R12-RES-7095",
+    "R12-RES-9168",
+    "R12-FABRIC-10145"
+   ],
+   "points": 16,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B88",
+   "tier": 2,
+   "crates": [
+    "docs-or-infra",
+    "qip-contracts",
+    "qip-edge-node",
+    "qip-streaming"
+   ],
+   "rows": [
+    "R12-FABRIC-7035",
+    "R12-FABRIC-7054",
+    "R12-FABRIC-8099",
+    "R12-CONTRACT-7063",
+    "R12-FABRIC-10016",
+    "R12-FABRIC-10156",
+    "R12-CONTRACT-7066",
+    "R12-CONTRACT-7068"
+   ],
+   "points": 16,
+   "decided_by": "decision 33"
   },
   {
    "lane": "B31",
@@ -431,6 +644,309 @@
    "points": 8
   },
   {
+   "lane": "B89",
+   "tier": 2,
+   "crates": [
+    "docs-or-infra"
+   ],
+   "rows": [
+    "R12-CONTRACT-7072",
+    "R12-CONTRACT-7089",
+    "R12-EVENT-5083",
+    "R12-EVENT-5084",
+    "R12-EVENT-5085",
+    "R12-EVENT-5086",
+    "R12-EVENT-5087",
+    "R12-EVENT-5088"
+   ],
+   "points": 16,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B90",
+   "tier": 2,
+   "crates": [
+    "docs-or-infra"
+   ],
+   "rows": [
+    "R12-EVENT-5089",
+    "R12-EVID-10106",
+    "R12-EVID-10107",
+    "R12-EVID-1038",
+    "R12-EVID-1107",
+    "R12-EVID-1108",
+    "R12-EVID-1109",
+    "R12-EVID-1111"
+   ],
+   "points": 16,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B91",
+   "tier": 2,
+   "crates": [
+    "docs-or-infra"
+   ],
+   "rows": [
+    "R12-EVID-1112",
+    "R12-EVID-1154",
+    "R12-EVID-1200",
+    "R12-EVID-2030",
+    "R12-EVID-2031",
+    "R12-EVID-2032",
+    "R12-EVID-2033",
+    "R12-EVID-2034"
+   ],
+   "points": 16,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B92",
+   "tier": 2,
+   "crates": [
+    "docs-or-infra"
+   ],
+   "rows": [
+    "R12-EVID-2036",
+    "R12-EVID-2037",
+    "R12-FABRIC-10027",
+    "R12-FABRIC-10102",
+    "R12-FABRIC-7058",
+    "R12-FABRIC-8027",
+    "R12-FABRIC-8075",
+    "R12-FABRIC-8085"
+   ],
+   "points": 16,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B93",
+   "tier": 2,
+   "crates": [
+    "docs-or-infra"
+   ],
+   "rows": [
+    "R12-FABRIC-8086",
+    "R12-FABRIC-8091",
+    "R12-FABRIC-8094",
+    "R12-MESH-10075",
+    "R12-MESH-10166",
+    "R12-MESH-1073",
+    "R12-MESH-1167",
+    "R12-MESH-5055"
+   ],
+   "points": 16,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B94",
+   "tier": 2,
+   "crates": [
+    "docs-or-infra"
+   ],
+   "rows": [
+    "R12-MESH-5057",
+    "R12-MESH-5062",
+    "R12-MESH-8003",
+    "R12-REFLEX-10024",
+    "R12-REFLEX-6012",
+    "R12-REFLEX-7003",
+    "R12-REFLEX-7061",
+    "R12-REFLEX-8063"
+   ],
+   "points": 16,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B95",
+   "tier": 2,
+   "crates": [
+    "docs-or-infra"
+   ],
+   "rows": [
+    "R12-REFLEX-8065",
+    "R12-RES-10119",
+    "R12-RES-10130",
+    "R12-RES-10151",
+    "R12-RES-10154",
+    "R12-RES-10158",
+    "R12-RES-7112",
+    "R12-RES-8038"
+   ],
+   "points": 16,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B96",
+   "tier": 2,
+   "crates": [
+    "docs-or-infra",
+    "qip-api"
+   ],
+   "rows": [
+    "R12-RES-8103",
+    "R12-RES-9169",
+    "R12-RES-9171",
+    "R12-RES-9174",
+    "R12-RES-9177",
+    "R12-CONTRACT-7067",
+    "R12-MESH-10113",
+    "R12-MESH-5042"
+   ],
+   "points": 16,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B97",
+   "tier": 2,
+   "crates": [
+    "qip-api",
+    "qip-cli",
+    "qip-deepbrain",
+    "qip-fabricd"
+   ],
+   "rows": [
+    "R12-MESH-5053",
+    "R12-REFLEX-5030",
+    "R12-RES-7109",
+    "R12-EVID-2038",
+    "R12-EVID-1110",
+    "R12-RES-9087",
+    "R12-CONTRACT-7092",
+    "R12-FABRIC-8073"
+   ],
+   "points": 16,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B98",
+   "tier": 2,
+   "crates": [
+    "docs-or-infra",
+    "qip-transport"
+   ],
+   "rows": [
+    "R12-FABRIC-8083",
+    "R12-FABRIC-7011",
+    "R12-FABRIC-7046",
+    "R12-FABRIC-8093"
+   ],
+   "points": 14,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B99",
+   "tier": 2,
+   "crates": [
+    "docs-or-infra",
+    "infra"
+   ],
+   "rows": [
+    "R12-FABRIC-8096",
+    "R12-REFLEX-10085",
+    "R12-RES-10186"
+   ],
+   "points": 12,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B100",
+   "tier": 2,
+   "crates": [
+    "docs-or-infra"
+   ],
+   "rows": [
+    "R12-FABRIC-10161",
+    "R12-FABRIC-10178"
+   ],
+   "points": 16,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B101",
+   "tier": 2,
+   "crates": [
+    "docs-or-infra",
+    "qip-fabricd"
+   ],
+   "rows": [
+    "R12-FABRIC-9182",
+    "R12-FABRIC-9118"
+   ],
+   "points": 16,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B102",
+   "tier": 3,
+   "crates": [
+    "docs-or-infra",
+    "infra",
+    "qip-acceptance",
+    "qip-deepbrain"
+   ],
+   "rows": [
+    "R12-CICD-10046",
+    "R12-FINOPS-9189",
+    "R12-CICD-10088",
+    "R12-CICD-10117",
+    "R12-CICD-10118",
+    "R12-CICD-9066",
+    "R12-CICD-9098",
+    "R12-COVERAGE-7149",
+    "R12-FINOPS-8040",
+    "R12-OBS-7115",
+    "R12-OBS-9074"
+   ],
+   "points": 11,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B103",
+   "tier": 3,
+   "crates": [
+    "docs-or-infra",
+    "infra",
+    "qip-release-standing"
+   ],
+   "rows": [
+    "R12-OBS-9156",
+    "R12-ARCH-9012",
+    "R12-ARCH-9071",
+    "R12-CICD-9083",
+    "R12-CICD-9095",
+    "R12-CICD-9101",
+    "R12-COVERAGE-7184",
+    "R12-CICD-9082"
+   ],
+   "points": 15,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B104",
+   "tier": 3,
+   "crates": [
+    "infra",
+    "qip-acceptance",
+    "qip-fabricd",
+    "qip-ledgerd"
+   ],
+   "rows": [
+    "R12-CICD-9103",
+    "R12-CICD-7119",
+    "R12-OBS-9146",
+    "R12-OBS-9162",
+    "R12-CICD-9108",
+    "R12-CICD-9112",
+    "R12-FINOPS-10028",
+    "R12-FINOPS-10135",
+    "R12-FINOPS-10137",
+    "R12-OBS-9155"
+   ],
+   "points": 14,
+   "decided_by": "decision 33"
+  },
+  {
    "lane": "B44",
    "tier": 3,
    "crates": [
@@ -571,6 +1087,176 @@
     "R12-COVERAGE-7179"
    ],
    "points": 16
+  },
+  {
+   "lane": "B105",
+   "tier": 3,
+   "crates": [
+    "docs-or-infra",
+    "qip-api",
+    "qip-observability"
+   ],
+   "rows": [
+    "R12-OBS-1172",
+    "R12-OBS-7127",
+    "R12-ARCH-1008",
+    "R12-ARCH-1070",
+    "R12-ARCH-1191",
+    "R12-ARCH-1192",
+    "R12-ARCH-8029",
+    "R12-CICD-7116",
+    "R12-CICD-8008"
+   ],
+   "points": 16,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B106",
+   "tier": 3,
+   "crates": [
+    "docs-or-infra"
+   ],
+   "rows": [
+    "R12-COVERAGE-7151",
+    "R12-COVERAGE-7155",
+    "R12-COVERAGE-7156",
+    "R12-COVERAGE-7157",
+    "R12-COVERAGE-7158",
+    "R12-COVERAGE-7161",
+    "R12-COVERAGE-7169",
+    "R12-COVERAGE-7170"
+   ],
+   "points": 16,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B107",
+   "tier": 3,
+   "crates": [
+    "docs-or-infra"
+   ],
+   "rows": [
+    "R12-COVERAGE-7172",
+    "R12-COVERAGE-7176",
+    "R12-COVERAGE-7192",
+    "R12-FINOPS-10139",
+    "R12-FINOPS-8041",
+    "R12-FINOPS-9186",
+    "R12-FINOPS-9188",
+    "R12-OBS-10057"
+   ],
+   "points": 16,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B108",
+   "tier": 3,
+   "crates": [
+    "docs-or-infra",
+    "infra"
+   ],
+   "rows": [
+    "R12-OBS-3118",
+    "R12-OBS-7017",
+    "R12-OBS-9152",
+    "R12-OBS-9154",
+    "R12-OBS-9160",
+    "R12-OBS-9164",
+    "R12-OBS-9165",
+    "R12-CICD-9097"
+   ],
+   "points": 16,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B109",
+   "tier": 3,
+   "crates": [
+    "qip-acceptance",
+    "qip-fabricd",
+    "qip-kernel",
+    "qip-ledgerd"
+   ],
+   "rows": [
+    "R12-CICD-9085",
+    "R12-OBS-9148",
+    "R12-ARCH-1001",
+    "R12-ARCH-7135"
+   ],
+   "points": 8,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B110",
+   "tier": 3,
+   "crates": [
+    "docs-or-infra",
+    "qip-telemetry-drain"
+   ],
+   "rows": [
+    "R12-OBS-10089",
+    "R12-CICD-10045",
+    "R12-CICD-10116",
+    "R12-CICD-10160"
+   ],
+   "points": 14,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B111",
+   "tier": 3,
+   "crates": [
+    "docs-or-infra"
+   ],
+   "rows": [
+    "R12-CICD-9076"
+   ],
+   "points": 4,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B112",
+   "tier": 4,
+   "crates": [
+    "docs-or-infra",
+    "qip-acceptance",
+    "qip-cli",
+    "qip-deepbrain"
+   ],
+   "rows": [
+    "R12-REASON-7203",
+    "R12-GCP-9086",
+    "R12-GCP-9120",
+    "R12-DATA-8127",
+    "R12-ASSET-4065",
+    "R12-DATA-8014",
+    "R12-GCP-8035",
+    "R12-MODEL-3089"
+   ],
+   "points": 12,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B113",
+   "tier": 4,
+   "crates": [
+    "docs-or-infra",
+    "infra",
+    "qip-acceptance",
+    "qip-deployments"
+   ],
+   "rows": [
+    "R12-MODEL-10084",
+    "R12-AMBIENT-3106",
+    "R12-DATA-9184",
+    "R12-API-8113",
+    "R12-DATA-10206",
+    "R12-GCP-10060",
+    "R12-DATA-7013",
+    "R12-GCP-8119"
+   ],
+   "points": 9,
+   "decided_by": "decision 33"
   },
   {
    "lane": "B53",
@@ -1005,6 +1691,308 @@
     "R12-EXPAND-6070"
    ],
    "points": 12
+  },
+  {
+   "lane": "B114",
+   "tier": 4,
+   "crates": [
+    "qip-api",
+    "qip-data-finder",
+    "qip-deepbrain",
+    "qip-edge"
+   ],
+   "rows": [
+    "R12-ASSET-4067",
+    "R12-DATA-2015",
+    "R12-DATA-2019",
+    "R12-AGENCY-3028",
+    "R12-AMBIENT-9033",
+    "R12-EXPAND-6029",
+    "R12-REASON-10099",
+    "R12-MODEL-9009"
+   ],
+   "points": 8,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B115",
+   "tier": 4,
+   "crates": [
+    "qip-edge-node",
+    "qip-expansion",
+    "qip-kernel",
+    "qip-ledgerd"
+   ],
+   "rows": [
+    "R12-DATA-9187",
+    "R12-EXPAND-6011",
+    "R12-TICK-2083",
+    "R12-DATA-9185"
+   ],
+   "points": 4,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B116",
+   "tier": 4,
+   "crates": [
+    "docs-or-infra",
+    "qip-storage",
+    "qip-training"
+   ],
+   "rows": [
+    "R12-TICK-2042",
+    "R12-TICK-2069",
+    "R12-ASSET-1015",
+    "R12-ASSET-3017",
+    "R12-ASSET-4069",
+    "R12-ASSET-4070",
+    "R12-DATA-10035",
+    "R12-DATA-10037",
+    "R12-DATA-10080"
+   ],
+   "points": 16,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B117",
+   "tier": 4,
+   "crates": [
+    "docs-or-infra"
+   ],
+   "rows": [
+    "R12-DATA-10164",
+    "R12-DATA-1102",
+    "R12-DATA-1103",
+    "R12-DATA-1106",
+    "R12-DATA-1153",
+    "R12-DATA-2003",
+    "R12-DATA-2005",
+    "R12-DATA-2006"
+   ],
+   "points": 16,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B118",
+   "tier": 4,
+   "crates": [
+    "docs-or-infra"
+   ],
+   "rows": [
+    "R12-DATA-2007",
+    "R12-DATA-2009",
+    "R12-DATA-2010",
+    "R12-DATA-2018",
+    "R12-DATA-2021",
+    "R12-DATA-2023",
+    "R12-DATA-2026",
+    "R12-DATA-2027"
+   ],
+   "points": 16,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B119",
+   "tier": 4,
+   "crates": [
+    "docs-or-infra"
+   ],
+   "rows": [
+    "R12-DATA-2028",
+    "R12-DATA-2029",
+    "R12-DATA-7021",
+    "R12-DATA-8006",
+    "R12-DATA-8015",
+    "R12-DATA-8122",
+    "R12-DATA-8126",
+    "R12-DATA-8128"
+   ],
+   "points": 16,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B120",
+   "tier": 4,
+   "crates": [
+    "docs-or-infra"
+   ],
+   "rows": [
+    "R12-EXPAND-1119",
+    "R12-EXPAND-1174",
+    "R12-EXPAND-6027",
+    "R12-EXPAND-6031",
+    "R12-EXPAND-6033",
+    "R12-EXPAND-6036",
+    "R12-EXPAND-6040",
+    "R12-EXPAND-6065"
+   ],
+   "points": 16,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B121",
+   "tier": 4,
+   "crates": [
+    "docs-or-infra"
+   ],
+   "rows": [
+    "R12-EXPAND-6069",
+    "R12-GCP-10009",
+    "R12-GCP-10012",
+    "R12-GCP-7002",
+    "R12-GCP-8036",
+    "R12-GCP-8053",
+    "R12-GCP-8056",
+    "R12-GCP-8057"
+   ],
+   "points": 16,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B122",
+   "tier": 4,
+   "crates": [
+    "docs-or-infra"
+   ],
+   "rows": [
+    "R12-GCP-8058",
+    "R12-MODEL-10064",
+    "R12-MODEL-10167",
+    "R12-MODEL-1082",
+    "R12-MODEL-1198",
+    "R12-MODEL-4006",
+    "R12-MODEL-4022",
+    "R12-MODEL-4023"
+   ],
+   "points": 16,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B123",
+   "tier": 4,
+   "crates": [
+    "docs-or-infra"
+   ],
+   "rows": [
+    "R12-MODEL-4025",
+    "R12-MODEL-9002",
+    "R12-QUANT-10067",
+    "R12-QUANT-4033",
+    "R12-QUANT-4039",
+    "R12-QUANT-4044",
+    "R12-REASON-1024",
+    "R12-TICK-10146"
+   ],
+   "points": 16,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B124",
+   "tier": 4,
+   "crates": [
+    "docs-or-infra",
+    "infra",
+    "qip-api"
+   ],
+   "rows": [
+    "R12-TICK-2056",
+    "R12-TICK-2084",
+    "R12-TICK-7020",
+    "R12-WORLD-3034",
+    "R12-WORLD-8129",
+    "R12-GCP-10011",
+    "R12-GCP-7005",
+    "R12-GCP-8106"
+   ],
+   "points": 16,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B125",
+   "tier": 4,
+   "crates": [
+    "qip-chain",
+    "qip-data-finder",
+    "qip-deepbrain",
+    "qip-edge-node"
+   ],
+   "rows": [
+    "R12-DATA-2008",
+    "R12-EXPAND-1014",
+    "R12-DATA-2025",
+    "R12-EXPAND-6039",
+    "R12-TICK-2050"
+   ],
+   "points": 10,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B126",
+   "tier": 4,
+   "crates": [
+    "qip-execution-engine",
+    "qip-expansion",
+    "qip-feature-dag",
+    "qip-kernel"
+   ],
+   "rows": [
+    "R12-ASSET-1160",
+    "R12-EXPAND-6066",
+    "R12-DATA-8016",
+    "R12-QUANT-4050"
+   ],
+   "points": 8,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B127",
+   "tier": 4,
+   "crates": [
+    "qip-language-providers",
+    "qip-ledgerd",
+    "qip-storage",
+    "qip-training"
+   ],
+   "rows": [
+    "R12-MODEL-1085",
+    "R12-GCP-8105",
+    "R12-DATA-8112",
+    "R12-TICK-2055",
+    "R12-MODEL-10083"
+   ],
+   "points": 10,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B128",
+   "tier": 4,
+   "crates": [
+    "docs-or-infra"
+   ],
+   "rows": [
+    "R12-AMBIENT-9029",
+    "R12-DATA-8130",
+    "R12-DATA-9053",
+    "R12-REASON-3053"
+   ],
+   "points": 16,
+   "decided_by": "decision 33"
+  },
+  {
+   "lane": "B129",
+   "tier": 4,
+   "crates": [
+    "docs-or-infra",
+    "qip-mesh"
+   ],
+   "rows": [
+    "R12-REASON-9005",
+    "R12-TICK-9036",
+    "R12-DATA-9052"
+   ],
+   "points": 12,
+   "decided_by": "decision 33"
   }
  ],
  "rows": [
@@ -4198,6 +5186,3934 @@
    "attempted_in": [],
    "rank": 311,
    "lane": "B61"
+  },
+  {
+   "id": "R12-SEC-10053",
+   "tier": 1,
+   "domain": "SEC",
+   "size": "S",
+   "crate": "infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B79",
+   "rank": 312
+  },
+  {
+   "id": "R12-SEC-10002",
+   "tier": 1,
+   "domain": "SEC",
+   "size": "S",
+   "crate": "qip-acceptance",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B79",
+   "rank": 313
+  },
+  {
+   "id": "R12-SEC-10050",
+   "tier": 1,
+   "domain": "SEC",
+   "size": "S",
+   "crate": "qip-acceptance",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B79",
+   "rank": 314
+  },
+  {
+   "id": "R12-SEC-7014",
+   "tier": 1,
+   "domain": "SEC",
+   "size": "S",
+   "crate": "qip-acceptance",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B79",
+   "rank": 315
+  },
+  {
+   "id": "R12-SEC-9068",
+   "tier": 1,
+   "domain": "SEC",
+   "size": "S",
+   "crate": "qip-acceptance",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B79",
+   "rank": 316
+  },
+  {
+   "id": "R12-SEC-9122",
+   "tier": 1,
+   "domain": "SEC",
+   "size": "S",
+   "crate": "qip-acceptance",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B79",
+   "rank": 317
+  },
+  {
+   "id": "R12-SEC-9127",
+   "tier": 1,
+   "domain": "SEC",
+   "size": "S",
+   "crate": "qip-acceptance",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B79",
+   "rank": 318
+  },
+  {
+   "id": "R12-SEC-9137",
+   "tier": 1,
+   "domain": "SEC",
+   "size": "S",
+   "crate": "qip-acceptance",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B79",
+   "rank": 319
+  },
+  {
+   "id": "R12-SEC-9109",
+   "tier": 1,
+   "domain": "SEC",
+   "size": "S",
+   "crate": "qip-transport",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B79",
+   "rank": 320
+  },
+  {
+   "id": "R12-CAPITAL-1020",
+   "tier": 1,
+   "domain": "CAPITAL",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B79",
+   "rank": 321
+  },
+  {
+   "id": "R12-CAPITAL-1099",
+   "tier": 1,
+   "domain": "CAPITAL",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B79",
+   "rank": 322
+  },
+  {
+   "id": "R12-GOV-9067",
+   "tier": 1,
+   "domain": "GOV",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B79",
+   "rank": 323
+  },
+  {
+   "id": "R12-GOV-9075",
+   "tier": 1,
+   "domain": "GOV",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B80",
+   "rank": 324
+  },
+  {
+   "id": "R12-LEDGER-10041",
+   "tier": 1,
+   "domain": "LEDGER",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B80",
+   "rank": 325
+  },
+  {
+   "id": "R12-LEDGER-10163",
+   "tier": 1,
+   "domain": "LEDGER",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B80",
+   "rank": 326
+  },
+  {
+   "id": "R12-LEDGER-10179",
+   "tier": 1,
+   "domain": "LEDGER",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B80",
+   "rank": 327
+  },
+  {
+   "id": "R12-LEDGER-8132",
+   "tier": 1,
+   "domain": "LEDGER",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B80",
+   "rank": 328
+  },
+  {
+   "id": "R12-LEDGER-8137",
+   "tier": 1,
+   "domain": "LEDGER",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B80",
+   "rank": 329
+  },
+  {
+   "id": "R12-SEC-10157",
+   "tier": 1,
+   "domain": "SEC",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B80",
+   "rank": 330
+  },
+  {
+   "id": "R12-SEC-9134",
+   "tier": 1,
+   "domain": "SEC",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B80",
+   "rank": 331
+  },
+  {
+   "id": "R12-LEDGER-5011",
+   "tier": 1,
+   "domain": "LEDGER",
+   "size": "M",
+   "crate": "qip-ledgerd",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B81",
+   "rank": 332
+  },
+  {
+   "id": "R12-LEDGER-5013",
+   "tier": 1,
+   "domain": "LEDGER",
+   "size": "M",
+   "crate": "qip-ledgerd",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B81",
+   "rank": 333
+  },
+  {
+   "id": "R12-LEDGER-5018",
+   "tier": 1,
+   "domain": "LEDGER",
+   "size": "M",
+   "crate": "qip-ledgerd",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B81",
+   "rank": 334
+  },
+  {
+   "id": "R12-SEC-10055",
+   "tier": 1,
+   "domain": "SEC",
+   "size": "S",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B81",
+   "rank": 335
+  },
+  {
+   "id": "R12-CAPITAL-4087",
+   "tier": 1,
+   "domain": "CAPITAL",
+   "size": "S",
+   "crate": "qip-api",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B81",
+   "rank": 336
+  },
+  {
+   "id": "R12-CAPITAL-1100",
+   "tier": 1,
+   "domain": "CAPITAL",
+   "size": "S",
+   "crate": "qip-contracts",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B81",
+   "rank": 337
+  },
+  {
+   "id": "R12-CAPITAL-10097",
+   "tier": 1,
+   "domain": "CAPITAL",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B81",
+   "rank": 338
+  },
+  {
+   "id": "R12-CAPITAL-10122",
+   "tier": 1,
+   "domain": "CAPITAL",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B81",
+   "rank": 339
+  },
+  {
+   "id": "R12-CAPITAL-10174",
+   "tier": 1,
+   "domain": "CAPITAL",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B81",
+   "rank": 340
+  },
+  {
+   "id": "R12-CAPITAL-1098",
+   "tier": 1,
+   "domain": "CAPITAL",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B82",
+   "rank": 341
+  },
+  {
+   "id": "R12-EXEC-1169",
+   "tier": 1,
+   "domain": "EXEC",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B82",
+   "rank": 342
+  },
+  {
+   "id": "R12-EXEC-5075",
+   "tier": 1,
+   "domain": "EXEC",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B82",
+   "rank": 343
+  },
+  {
+   "id": "R12-EXEC-5081",
+   "tier": 1,
+   "domain": "EXEC",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B82",
+   "rank": 344
+  },
+  {
+   "id": "R12-GOV-10005",
+   "tier": 1,
+   "domain": "GOV",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B82",
+   "rank": 345
+  },
+  {
+   "id": "R12-LEDGER-1197",
+   "tier": 1,
+   "domain": "LEDGER",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B82",
+   "rank": 346
+  },
+  {
+   "id": "R12-LEDGER-8007",
+   "tier": 1,
+   "domain": "LEDGER",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B82",
+   "rank": 347
+  },
+  {
+   "id": "R12-LEDGER-8140",
+   "tier": 1,
+   "domain": "LEDGER",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B82",
+   "rank": 348
+  },
+  {
+   "id": "R12-RISK-4097",
+   "tier": 1,
+   "domain": "RISK",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B83",
+   "rank": 349
+  },
+  {
+   "id": "R12-RISK-4101",
+   "tier": 1,
+   "domain": "RISK",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B83",
+   "rank": 350
+  },
+  {
+   "id": "R12-RISK-4103",
+   "tier": 1,
+   "domain": "RISK",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B83",
+   "rank": 351
+  },
+  {
+   "id": "R12-SEC-9077",
+   "tier": 1,
+   "domain": "SEC",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B83",
+   "rank": 352
+  },
+  {
+   "id": "R12-SEC-9129",
+   "tier": 1,
+   "domain": "SEC",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B83",
+   "rank": 353
+  },
+  {
+   "id": "R12-SEC-9132",
+   "tier": 1,
+   "domain": "SEC",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B83",
+   "rank": 354
+  },
+  {
+   "id": "R12-SEC-9078",
+   "tier": 1,
+   "domain": "SEC",
+   "size": "M",
+   "crate": "infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B83",
+   "rank": 355
+  },
+  {
+   "id": "R12-GOV-6127",
+   "tier": 1,
+   "domain": "GOV",
+   "size": "M",
+   "crate": "qip-edge",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B83",
+   "rank": 356
+  },
+  {
+   "id": "R12-GOV-6118",
+   "tier": 1,
+   "domain": "GOV",
+   "size": "M",
+   "crate": "qip-edge-node",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B84",
+   "rank": 357
+  },
+  {
+   "id": "R12-RISK-5044",
+   "tier": 1,
+   "domain": "RISK",
+   "size": "M",
+   "crate": "qip-edge-node",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B84",
+   "rank": 358
+  },
+  {
+   "id": "R12-SEC-8100",
+   "tier": 1,
+   "domain": "SEC",
+   "size": "M",
+   "crate": "qip-fabricd",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B84",
+   "rank": 359
+  },
+  {
+   "id": "R12-LEDGER-7009",
+   "tier": 1,
+   "domain": "LEDGER",
+   "size": "M",
+   "crate": "qip-ledgerd",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B84",
+   "rank": 360
+  },
+  {
+   "id": "R12-CAPITAL-4090",
+   "tier": 1,
+   "domain": "CAPITAL",
+   "size": "L",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B84",
+   "rank": 361
+  },
+  {
+   "id": "R12-FABRIC-10077",
+   "tier": 2,
+   "domain": "FABRIC",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": "complete",
+   "decided_by": "decision 33",
+   "lane": "B85",
+   "rank": 362
+  },
+  {
+   "id": "R12-FABRIC-7136",
+   "tier": 2,
+   "domain": "FABRIC",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B85",
+   "rank": 363
+  },
+  {
+   "id": "R12-FABRIC-8004",
+   "tier": 2,
+   "domain": "FABRIC",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B85",
+   "rank": 364
+  },
+  {
+   "id": "R12-FABRIC-8076",
+   "tier": 2,
+   "domain": "FABRIC",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B85",
+   "rank": 365
+  },
+  {
+   "id": "R12-FABRIC-8092",
+   "tier": 2,
+   "domain": "FABRIC",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B85",
+   "rank": 366
+  },
+  {
+   "id": "R12-MESH-1018",
+   "tier": 2,
+   "domain": "MESH",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B85",
+   "rank": 367
+  },
+  {
+   "id": "R12-MESH-1072",
+   "tier": 2,
+   "domain": "MESH",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B85",
+   "rank": 368
+  },
+  {
+   "id": "R12-MESH-1074",
+   "tier": 2,
+   "domain": "MESH",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B85",
+   "rank": 369
+  },
+  {
+   "id": "R12-MESH-1075",
+   "tier": 2,
+   "domain": "MESH",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B86",
+   "rank": 370
+  },
+  {
+   "id": "R12-MESH-1166",
+   "tier": 2,
+   "domain": "MESH",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B86",
+   "rank": 371
+  },
+  {
+   "id": "R12-MESH-1190",
+   "tier": 2,
+   "domain": "MESH",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B86",
+   "rank": 372
+  },
+  {
+   "id": "R12-MESH-5052",
+   "tier": 2,
+   "domain": "MESH",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B86",
+   "rank": 373
+  },
+  {
+   "id": "R12-MESH-5065",
+   "tier": 2,
+   "domain": "MESH",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B86",
+   "rank": 374
+  },
+  {
+   "id": "R12-MESH-5069",
+   "tier": 2,
+   "domain": "MESH",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B86",
+   "rank": 375
+  },
+  {
+   "id": "R12-REFLEX-1196",
+   "tier": 2,
+   "domain": "REFLEX",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B86",
+   "rank": 376
+  },
+  {
+   "id": "R12-REFLEX-5047",
+   "tier": 2,
+   "domain": "REFLEX",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B86",
+   "rank": 377
+  },
+  {
+   "id": "R12-REFLEX-9117",
+   "tier": 2,
+   "domain": "REFLEX",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B87",
+   "rank": 378
+  },
+  {
+   "id": "R12-REFLEX-9180",
+   "tier": 2,
+   "domain": "REFLEX",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B87",
+   "rank": 379
+  },
+  {
+   "id": "R12-RES-10148",
+   "tier": 2,
+   "domain": "RES",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B87",
+   "rank": 380
+  },
+  {
+   "id": "R12-RES-10152",
+   "tier": 2,
+   "domain": "RES",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B87",
+   "rank": 381
+  },
+  {
+   "id": "R12-RES-7095",
+   "tier": 2,
+   "domain": "RES",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B87",
+   "rank": 382
+  },
+  {
+   "id": "R12-RES-9168",
+   "tier": 2,
+   "domain": "RES",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B87",
+   "rank": 383
+  },
+  {
+   "id": "R12-FABRIC-10145",
+   "tier": 2,
+   "domain": "FABRIC",
+   "size": "L",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B87",
+   "rank": 384
+  },
+  {
+   "id": "R12-FABRIC-7035",
+   "tier": 2,
+   "domain": "FABRIC",
+   "size": "L",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B88",
+   "rank": 385
+  },
+  {
+   "id": "R12-FABRIC-7054",
+   "tier": 2,
+   "domain": "FABRIC",
+   "size": "L",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B88",
+   "rank": 386
+  },
+  {
+   "id": "R12-FABRIC-8099",
+   "tier": 2,
+   "domain": "FABRIC",
+   "size": "S",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B88",
+   "rank": 387
+  },
+  {
+   "id": "R12-CONTRACT-7063",
+   "tier": 2,
+   "domain": "CONTRACT",
+   "size": "S",
+   "crate": "qip-contracts",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B88",
+   "rank": 388
+  },
+  {
+   "id": "R12-FABRIC-10016",
+   "tier": 2,
+   "domain": "FABRIC",
+   "size": "S",
+   "crate": "qip-edge-node",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B88",
+   "rank": 389
+  },
+  {
+   "id": "R12-FABRIC-10156",
+   "tier": 2,
+   "domain": "FABRIC",
+   "size": "S",
+   "crate": "qip-streaming",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B88",
+   "rank": 390
+  },
+  {
+   "id": "R12-CONTRACT-7066",
+   "tier": 2,
+   "domain": "CONTRACT",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B88",
+   "rank": 391
+  },
+  {
+   "id": "R12-CONTRACT-7068",
+   "tier": 2,
+   "domain": "CONTRACT",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B88",
+   "rank": 392
+  },
+  {
+   "id": "R12-CONTRACT-7072",
+   "tier": 2,
+   "domain": "CONTRACT",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B89",
+   "rank": 393
+  },
+  {
+   "id": "R12-CONTRACT-7089",
+   "tier": 2,
+   "domain": "CONTRACT",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B89",
+   "rank": 394
+  },
+  {
+   "id": "R12-EVENT-5083",
+   "tier": 2,
+   "domain": "EVENT",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B89",
+   "rank": 395
+  },
+  {
+   "id": "R12-EVENT-5084",
+   "tier": 2,
+   "domain": "EVENT",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B89",
+   "rank": 396
+  },
+  {
+   "id": "R12-EVENT-5085",
+   "tier": 2,
+   "domain": "EVENT",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B89",
+   "rank": 397
+  },
+  {
+   "id": "R12-EVENT-5086",
+   "tier": 2,
+   "domain": "EVENT",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B89",
+   "rank": 398
+  },
+  {
+   "id": "R12-EVENT-5087",
+   "tier": 2,
+   "domain": "EVENT",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B89",
+   "rank": 399
+  },
+  {
+   "id": "R12-EVENT-5088",
+   "tier": 2,
+   "domain": "EVENT",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B89",
+   "rank": 400
+  },
+  {
+   "id": "R12-EVENT-5089",
+   "tier": 2,
+   "domain": "EVENT",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B90",
+   "rank": 401
+  },
+  {
+   "id": "R12-EVID-10106",
+   "tier": 2,
+   "domain": "EVID",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B90",
+   "rank": 402
+  },
+  {
+   "id": "R12-EVID-10107",
+   "tier": 2,
+   "domain": "EVID",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B90",
+   "rank": 403
+  },
+  {
+   "id": "R12-EVID-1038",
+   "tier": 2,
+   "domain": "EVID",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B90",
+   "rank": 404
+  },
+  {
+   "id": "R12-EVID-1107",
+   "tier": 2,
+   "domain": "EVID",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B90",
+   "rank": 405
+  },
+  {
+   "id": "R12-EVID-1108",
+   "tier": 2,
+   "domain": "EVID",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B90",
+   "rank": 406
+  },
+  {
+   "id": "R12-EVID-1109",
+   "tier": 2,
+   "domain": "EVID",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B90",
+   "rank": 407
+  },
+  {
+   "id": "R12-EVID-1111",
+   "tier": 2,
+   "domain": "EVID",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B90",
+   "rank": 408
+  },
+  {
+   "id": "R12-EVID-1112",
+   "tier": 2,
+   "domain": "EVID",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B91",
+   "rank": 409
+  },
+  {
+   "id": "R12-EVID-1154",
+   "tier": 2,
+   "domain": "EVID",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B91",
+   "rank": 410
+  },
+  {
+   "id": "R12-EVID-1200",
+   "tier": 2,
+   "domain": "EVID",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B91",
+   "rank": 411
+  },
+  {
+   "id": "R12-EVID-2030",
+   "tier": 2,
+   "domain": "EVID",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B91",
+   "rank": 412
+  },
+  {
+   "id": "R12-EVID-2031",
+   "tier": 2,
+   "domain": "EVID",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B91",
+   "rank": 413
+  },
+  {
+   "id": "R12-EVID-2032",
+   "tier": 2,
+   "domain": "EVID",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B91",
+   "rank": 414
+  },
+  {
+   "id": "R12-EVID-2033",
+   "tier": 2,
+   "domain": "EVID",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B91",
+   "rank": 415
+  },
+  {
+   "id": "R12-EVID-2034",
+   "tier": 2,
+   "domain": "EVID",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B91",
+   "rank": 416
+  },
+  {
+   "id": "R12-EVID-2036",
+   "tier": 2,
+   "domain": "EVID",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B92",
+   "rank": 417
+  },
+  {
+   "id": "R12-EVID-2037",
+   "tier": 2,
+   "domain": "EVID",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B92",
+   "rank": 418
+  },
+  {
+   "id": "R12-FABRIC-10027",
+   "tier": 2,
+   "domain": "FABRIC",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B92",
+   "rank": 419
+  },
+  {
+   "id": "R12-FABRIC-10102",
+   "tier": 2,
+   "domain": "FABRIC",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B92",
+   "rank": 420
+  },
+  {
+   "id": "R12-FABRIC-7058",
+   "tier": 2,
+   "domain": "FABRIC",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B92",
+   "rank": 421
+  },
+  {
+   "id": "R12-FABRIC-8027",
+   "tier": 2,
+   "domain": "FABRIC",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B92",
+   "rank": 422
+  },
+  {
+   "id": "R12-FABRIC-8075",
+   "tier": 2,
+   "domain": "FABRIC",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B92",
+   "rank": 423
+  },
+  {
+   "id": "R12-FABRIC-8085",
+   "tier": 2,
+   "domain": "FABRIC",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B92",
+   "rank": 424
+  },
+  {
+   "id": "R12-FABRIC-8086",
+   "tier": 2,
+   "domain": "FABRIC",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B93",
+   "rank": 425
+  },
+  {
+   "id": "R12-FABRIC-8091",
+   "tier": 2,
+   "domain": "FABRIC",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B93",
+   "rank": 426
+  },
+  {
+   "id": "R12-FABRIC-8094",
+   "tier": 2,
+   "domain": "FABRIC",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B93",
+   "rank": 427
+  },
+  {
+   "id": "R12-MESH-10075",
+   "tier": 2,
+   "domain": "MESH",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B93",
+   "rank": 428
+  },
+  {
+   "id": "R12-MESH-10166",
+   "tier": 2,
+   "domain": "MESH",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B93",
+   "rank": 429
+  },
+  {
+   "id": "R12-MESH-1073",
+   "tier": 2,
+   "domain": "MESH",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B93",
+   "rank": 430
+  },
+  {
+   "id": "R12-MESH-1167",
+   "tier": 2,
+   "domain": "MESH",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B93",
+   "rank": 431
+  },
+  {
+   "id": "R12-MESH-5055",
+   "tier": 2,
+   "domain": "MESH",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B93",
+   "rank": 432
+  },
+  {
+   "id": "R12-MESH-5057",
+   "tier": 2,
+   "domain": "MESH",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B94",
+   "rank": 433
+  },
+  {
+   "id": "R12-MESH-5062",
+   "tier": 2,
+   "domain": "MESH",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B94",
+   "rank": 434
+  },
+  {
+   "id": "R12-MESH-8003",
+   "tier": 2,
+   "domain": "MESH",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B94",
+   "rank": 435
+  },
+  {
+   "id": "R12-REFLEX-10024",
+   "tier": 2,
+   "domain": "REFLEX",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B94",
+   "rank": 436
+  },
+  {
+   "id": "R12-REFLEX-6012",
+   "tier": 2,
+   "domain": "REFLEX",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B94",
+   "rank": 437
+  },
+  {
+   "id": "R12-REFLEX-7003",
+   "tier": 2,
+   "domain": "REFLEX",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B94",
+   "rank": 438
+  },
+  {
+   "id": "R12-REFLEX-7061",
+   "tier": 2,
+   "domain": "REFLEX",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B94",
+   "rank": 439
+  },
+  {
+   "id": "R12-REFLEX-8063",
+   "tier": 2,
+   "domain": "REFLEX",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B94",
+   "rank": 440
+  },
+  {
+   "id": "R12-REFLEX-8065",
+   "tier": 2,
+   "domain": "REFLEX",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B95",
+   "rank": 441
+  },
+  {
+   "id": "R12-RES-10119",
+   "tier": 2,
+   "domain": "RES",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B95",
+   "rank": 442
+  },
+  {
+   "id": "R12-RES-10130",
+   "tier": 2,
+   "domain": "RES",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B95",
+   "rank": 443
+  },
+  {
+   "id": "R12-RES-10151",
+   "tier": 2,
+   "domain": "RES",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B95",
+   "rank": 444
+  },
+  {
+   "id": "R12-RES-10154",
+   "tier": 2,
+   "domain": "RES",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B95",
+   "rank": 445
+  },
+  {
+   "id": "R12-RES-10158",
+   "tier": 2,
+   "domain": "RES",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B95",
+   "rank": 446
+  },
+  {
+   "id": "R12-RES-7112",
+   "tier": 2,
+   "domain": "RES",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B95",
+   "rank": 447
+  },
+  {
+   "id": "R12-RES-8038",
+   "tier": 2,
+   "domain": "RES",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B95",
+   "rank": 448
+  },
+  {
+   "id": "R12-RES-8103",
+   "tier": 2,
+   "domain": "RES",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B96",
+   "rank": 449
+  },
+  {
+   "id": "R12-RES-9169",
+   "tier": 2,
+   "domain": "RES",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B96",
+   "rank": 450
+  },
+  {
+   "id": "R12-RES-9171",
+   "tier": 2,
+   "domain": "RES",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B96",
+   "rank": 451
+  },
+  {
+   "id": "R12-RES-9174",
+   "tier": 2,
+   "domain": "RES",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B96",
+   "rank": 452
+  },
+  {
+   "id": "R12-RES-9177",
+   "tier": 2,
+   "domain": "RES",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B96",
+   "rank": 453
+  },
+  {
+   "id": "R12-CONTRACT-7067",
+   "tier": 2,
+   "domain": "CONTRACT",
+   "size": "M",
+   "crate": "qip-api",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B96",
+   "rank": 454
+  },
+  {
+   "id": "R12-MESH-10113",
+   "tier": 2,
+   "domain": "MESH",
+   "size": "M",
+   "crate": "qip-api",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B96",
+   "rank": 455
+  },
+  {
+   "id": "R12-MESH-5042",
+   "tier": 2,
+   "domain": "MESH",
+   "size": "M",
+   "crate": "qip-api",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B96",
+   "rank": 456
+  },
+  {
+   "id": "R12-MESH-5053",
+   "tier": 2,
+   "domain": "MESH",
+   "size": "M",
+   "crate": "qip-api",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B97",
+   "rank": 457
+  },
+  {
+   "id": "R12-REFLEX-5030",
+   "tier": 2,
+   "domain": "REFLEX",
+   "size": "M",
+   "crate": "qip-api",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B97",
+   "rank": 458
+  },
+  {
+   "id": "R12-RES-7109",
+   "tier": 2,
+   "domain": "RES",
+   "size": "M",
+   "crate": "qip-api",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B97",
+   "rank": 459
+  },
+  {
+   "id": "R12-EVID-2038",
+   "tier": 2,
+   "domain": "EVID",
+   "size": "M",
+   "crate": "qip-cli",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B97",
+   "rank": 460
+  },
+  {
+   "id": "R12-EVID-1110",
+   "tier": 2,
+   "domain": "EVID",
+   "size": "M",
+   "crate": "qip-deepbrain",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B97",
+   "rank": 461
+  },
+  {
+   "id": "R12-RES-9087",
+   "tier": 2,
+   "domain": "RES",
+   "size": "M",
+   "crate": "qip-deepbrain",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B97",
+   "rank": 462
+  },
+  {
+   "id": "R12-CONTRACT-7092",
+   "tier": 2,
+   "domain": "CONTRACT",
+   "size": "M",
+   "crate": "qip-fabricd",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B97",
+   "rank": 463
+  },
+  {
+   "id": "R12-FABRIC-8073",
+   "tier": 2,
+   "domain": "FABRIC",
+   "size": "M",
+   "crate": "qip-fabricd",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B97",
+   "rank": 464
+  },
+  {
+   "id": "R12-FABRIC-8083",
+   "tier": 2,
+   "domain": "FABRIC",
+   "size": "M",
+   "crate": "qip-transport",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B98",
+   "rank": 465
+  },
+  {
+   "id": "R12-FABRIC-7011",
+   "tier": 2,
+   "domain": "FABRIC",
+   "size": "L",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B98",
+   "rank": 466
+  },
+  {
+   "id": "R12-FABRIC-7046",
+   "tier": 2,
+   "domain": "FABRIC",
+   "size": "L",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B98",
+   "rank": 467
+  },
+  {
+   "id": "R12-FABRIC-8093",
+   "tier": 2,
+   "domain": "FABRIC",
+   "size": "L",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B98",
+   "rank": 468
+  },
+  {
+   "id": "R12-FABRIC-8096",
+   "tier": 2,
+   "domain": "FABRIC",
+   "size": "L",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B99",
+   "rank": 469
+  },
+  {
+   "id": "R12-REFLEX-10085",
+   "tier": 2,
+   "domain": "REFLEX",
+   "size": "L",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B99",
+   "rank": 470
+  },
+  {
+   "id": "R12-RES-10186",
+   "tier": 2,
+   "domain": "RES",
+   "size": "L",
+   "crate": "infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B99",
+   "rank": 471
+  },
+  {
+   "id": "R12-FABRIC-10161",
+   "tier": 2,
+   "domain": "FABRIC",
+   "size": "XL",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B100",
+   "rank": 472
+  },
+  {
+   "id": "R12-FABRIC-10178",
+   "tier": 2,
+   "domain": "FABRIC",
+   "size": "XL",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B100",
+   "rank": 473
+  },
+  {
+   "id": "R12-FABRIC-9182",
+   "tier": 2,
+   "domain": "FABRIC",
+   "size": "XL",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B101",
+   "rank": 474
+  },
+  {
+   "id": "R12-FABRIC-9118",
+   "tier": 2,
+   "domain": "FABRIC",
+   "size": "XL",
+   "crate": "qip-fabricd",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B101",
+   "rank": 475
+  },
+  {
+   "id": "R12-CICD-10046",
+   "tier": 3,
+   "domain": "CICD",
+   "size": "S",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B102",
+   "rank": 476
+  },
+  {
+   "id": "R12-FINOPS-9189",
+   "tier": 3,
+   "domain": "FINOPS",
+   "size": "S",
+   "crate": "infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B102",
+   "rank": 477
+  },
+  {
+   "id": "R12-CICD-10088",
+   "tier": 3,
+   "domain": "CICD",
+   "size": "S",
+   "crate": "qip-acceptance",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B102",
+   "rank": 478
+  },
+  {
+   "id": "R12-CICD-10117",
+   "tier": 3,
+   "domain": "CICD",
+   "size": "S",
+   "crate": "qip-acceptance",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B102",
+   "rank": 479
+  },
+  {
+   "id": "R12-CICD-10118",
+   "tier": 3,
+   "domain": "CICD",
+   "size": "S",
+   "crate": "qip-acceptance",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B102",
+   "rank": 480
+  },
+  {
+   "id": "R12-CICD-9066",
+   "tier": 3,
+   "domain": "CICD",
+   "size": "S",
+   "crate": "qip-acceptance",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B102",
+   "rank": 481
+  },
+  {
+   "id": "R12-CICD-9098",
+   "tier": 3,
+   "domain": "CICD",
+   "size": "S",
+   "crate": "qip-acceptance",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B102",
+   "rank": 482
+  },
+  {
+   "id": "R12-COVERAGE-7149",
+   "tier": 3,
+   "domain": "COVERAGE",
+   "size": "S",
+   "crate": "qip-acceptance",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B102",
+   "rank": 483
+  },
+  {
+   "id": "R12-FINOPS-8040",
+   "tier": 3,
+   "domain": "FINOPS",
+   "size": "S",
+   "crate": "qip-acceptance",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B102",
+   "rank": 484
+  },
+  {
+   "id": "R12-OBS-7115",
+   "tier": 3,
+   "domain": "OBS",
+   "size": "S",
+   "crate": "qip-deepbrain",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B102",
+   "rank": 485
+  },
+  {
+   "id": "R12-OBS-9074",
+   "tier": 3,
+   "domain": "OBS",
+   "size": "S",
+   "crate": "qip-deepbrain",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B102",
+   "rank": 486
+  },
+  {
+   "id": "R12-OBS-9156",
+   "tier": 3,
+   "domain": "OBS",
+   "size": "S",
+   "crate": "qip-release-standing",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B103",
+   "rank": 487
+  },
+  {
+   "id": "R12-ARCH-9012",
+   "tier": 3,
+   "domain": "ARCH",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B103",
+   "rank": 488
+  },
+  {
+   "id": "R12-ARCH-9071",
+   "tier": 3,
+   "domain": "ARCH",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B103",
+   "rank": 489
+  },
+  {
+   "id": "R12-CICD-9083",
+   "tier": 3,
+   "domain": "CICD",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B103",
+   "rank": 490
+  },
+  {
+   "id": "R12-CICD-9095",
+   "tier": 3,
+   "domain": "CICD",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B103",
+   "rank": 491
+  },
+  {
+   "id": "R12-CICD-9101",
+   "tier": 3,
+   "domain": "CICD",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B103",
+   "rank": 492
+  },
+  {
+   "id": "R12-COVERAGE-7184",
+   "tier": 3,
+   "domain": "COVERAGE",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B103",
+   "rank": 493
+  },
+  {
+   "id": "R12-CICD-9082",
+   "tier": 3,
+   "domain": "CICD",
+   "size": "M",
+   "crate": "infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B103",
+   "rank": 494
+  },
+  {
+   "id": "R12-CICD-9103",
+   "tier": 3,
+   "domain": "CICD",
+   "size": "M",
+   "crate": "infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B104",
+   "rank": 495
+  },
+  {
+   "id": "R12-CICD-7119",
+   "tier": 3,
+   "domain": "CICD",
+   "size": "M",
+   "crate": "qip-acceptance",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B104",
+   "rank": 496
+  },
+  {
+   "id": "R12-OBS-9146",
+   "tier": 3,
+   "domain": "OBS",
+   "size": "M",
+   "crate": "qip-fabricd",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B104",
+   "rank": 497
+  },
+  {
+   "id": "R12-OBS-9162",
+   "tier": 3,
+   "domain": "OBS",
+   "size": "M",
+   "crate": "qip-ledgerd",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B104",
+   "rank": 498
+  },
+  {
+   "id": "R12-CICD-9108",
+   "tier": 3,
+   "domain": "CICD",
+   "size": "S",
+   "crate": "infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B104",
+   "rank": 499
+  },
+  {
+   "id": "R12-CICD-9112",
+   "tier": 3,
+   "domain": "CICD",
+   "size": "S",
+   "crate": "infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B104",
+   "rank": 500
+  },
+  {
+   "id": "R12-FINOPS-10028",
+   "tier": 3,
+   "domain": "FINOPS",
+   "size": "S",
+   "crate": "qip-acceptance",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B104",
+   "rank": 501
+  },
+  {
+   "id": "R12-FINOPS-10135",
+   "tier": 3,
+   "domain": "FINOPS",
+   "size": "S",
+   "crate": "qip-acceptance",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B104",
+   "rank": 502
+  },
+  {
+   "id": "R12-FINOPS-10137",
+   "tier": 3,
+   "domain": "FINOPS",
+   "size": "S",
+   "crate": "qip-acceptance",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B104",
+   "rank": 503
+  },
+  {
+   "id": "R12-OBS-9155",
+   "tier": 3,
+   "domain": "OBS",
+   "size": "S",
+   "crate": "qip-acceptance",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B104",
+   "rank": 504
+  },
+  {
+   "id": "R12-OBS-1172",
+   "tier": 3,
+   "domain": "OBS",
+   "size": "S",
+   "crate": "qip-api",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B105",
+   "rank": 505
+  },
+  {
+   "id": "R12-OBS-7127",
+   "tier": 3,
+   "domain": "OBS",
+   "size": "S",
+   "crate": "qip-observability",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B105",
+   "rank": 506
+  },
+  {
+   "id": "R12-ARCH-1008",
+   "tier": 3,
+   "domain": "ARCH",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B105",
+   "rank": 507
+  },
+  {
+   "id": "R12-ARCH-1070",
+   "tier": 3,
+   "domain": "ARCH",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B105",
+   "rank": 508
+  },
+  {
+   "id": "R12-ARCH-1191",
+   "tier": 3,
+   "domain": "ARCH",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B105",
+   "rank": 509
+  },
+  {
+   "id": "R12-ARCH-1192",
+   "tier": 3,
+   "domain": "ARCH",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B105",
+   "rank": 510
+  },
+  {
+   "id": "R12-ARCH-8029",
+   "tier": 3,
+   "domain": "ARCH",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B105",
+   "rank": 511
+  },
+  {
+   "id": "R12-CICD-7116",
+   "tier": 3,
+   "domain": "CICD",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B105",
+   "rank": 512
+  },
+  {
+   "id": "R12-CICD-8008",
+   "tier": 3,
+   "domain": "CICD",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B105",
+   "rank": 513
+  },
+  {
+   "id": "R12-COVERAGE-7151",
+   "tier": 3,
+   "domain": "COVERAGE",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B106",
+   "rank": 514
+  },
+  {
+   "id": "R12-COVERAGE-7155",
+   "tier": 3,
+   "domain": "COVERAGE",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B106",
+   "rank": 515
+  },
+  {
+   "id": "R12-COVERAGE-7156",
+   "tier": 3,
+   "domain": "COVERAGE",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B106",
+   "rank": 516
+  },
+  {
+   "id": "R12-COVERAGE-7157",
+   "tier": 3,
+   "domain": "COVERAGE",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B106",
+   "rank": 517
+  },
+  {
+   "id": "R12-COVERAGE-7158",
+   "tier": 3,
+   "domain": "COVERAGE",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B106",
+   "rank": 518
+  },
+  {
+   "id": "R12-COVERAGE-7161",
+   "tier": 3,
+   "domain": "COVERAGE",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B106",
+   "rank": 519
+  },
+  {
+   "id": "R12-COVERAGE-7169",
+   "tier": 3,
+   "domain": "COVERAGE",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B106",
+   "rank": 520
+  },
+  {
+   "id": "R12-COVERAGE-7170",
+   "tier": 3,
+   "domain": "COVERAGE",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B106",
+   "rank": 521
+  },
+  {
+   "id": "R12-COVERAGE-7172",
+   "tier": 3,
+   "domain": "COVERAGE",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B107",
+   "rank": 522
+  },
+  {
+   "id": "R12-COVERAGE-7176",
+   "tier": 3,
+   "domain": "COVERAGE",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B107",
+   "rank": 523
+  },
+  {
+   "id": "R12-COVERAGE-7192",
+   "tier": 3,
+   "domain": "COVERAGE",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B107",
+   "rank": 524
+  },
+  {
+   "id": "R12-FINOPS-10139",
+   "tier": 3,
+   "domain": "FINOPS",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B107",
+   "rank": 525
+  },
+  {
+   "id": "R12-FINOPS-8041",
+   "tier": 3,
+   "domain": "FINOPS",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B107",
+   "rank": 526
+  },
+  {
+   "id": "R12-FINOPS-9186",
+   "tier": 3,
+   "domain": "FINOPS",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B107",
+   "rank": 527
+  },
+  {
+   "id": "R12-FINOPS-9188",
+   "tier": 3,
+   "domain": "FINOPS",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B107",
+   "rank": 528
+  },
+  {
+   "id": "R12-OBS-10057",
+   "tier": 3,
+   "domain": "OBS",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B107",
+   "rank": 529
+  },
+  {
+   "id": "R12-OBS-3118",
+   "tier": 3,
+   "domain": "OBS",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B108",
+   "rank": 530
+  },
+  {
+   "id": "R12-OBS-7017",
+   "tier": 3,
+   "domain": "OBS",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B108",
+   "rank": 531
+  },
+  {
+   "id": "R12-OBS-9152",
+   "tier": 3,
+   "domain": "OBS",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B108",
+   "rank": 532
+  },
+  {
+   "id": "R12-OBS-9154",
+   "tier": 3,
+   "domain": "OBS",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B108",
+   "rank": 533
+  },
+  {
+   "id": "R12-OBS-9160",
+   "tier": 3,
+   "domain": "OBS",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B108",
+   "rank": 534
+  },
+  {
+   "id": "R12-OBS-9164",
+   "tier": 3,
+   "domain": "OBS",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B108",
+   "rank": 535
+  },
+  {
+   "id": "R12-OBS-9165",
+   "tier": 3,
+   "domain": "OBS",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B108",
+   "rank": 536
+  },
+  {
+   "id": "R12-CICD-9097",
+   "tier": 3,
+   "domain": "CICD",
+   "size": "M",
+   "crate": "infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B108",
+   "rank": 537
+  },
+  {
+   "id": "R12-CICD-9085",
+   "tier": 3,
+   "domain": "CICD",
+   "size": "M",
+   "crate": "qip-acceptance",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B109",
+   "rank": 538
+  },
+  {
+   "id": "R12-OBS-9148",
+   "tier": 3,
+   "domain": "OBS",
+   "size": "M",
+   "crate": "qip-fabricd",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B109",
+   "rank": 539
+  },
+  {
+   "id": "R12-ARCH-1001",
+   "tier": 3,
+   "domain": "ARCH",
+   "size": "M",
+   "crate": "qip-kernel",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B109",
+   "rank": 540
+  },
+  {
+   "id": "R12-ARCH-7135",
+   "tier": 3,
+   "domain": "ARCH",
+   "size": "M",
+   "crate": "qip-ledgerd",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B109",
+   "rank": 541
+  },
+  {
+   "id": "R12-OBS-10089",
+   "tier": 3,
+   "domain": "OBS",
+   "size": "M",
+   "crate": "qip-telemetry-drain",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B110",
+   "rank": 542
+  },
+  {
+   "id": "R12-CICD-10045",
+   "tier": 3,
+   "domain": "CICD",
+   "size": "L",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B110",
+   "rank": 543
+  },
+  {
+   "id": "R12-CICD-10116",
+   "tier": 3,
+   "domain": "CICD",
+   "size": "L",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B110",
+   "rank": 544
+  },
+  {
+   "id": "R12-CICD-10160",
+   "tier": 3,
+   "domain": "CICD",
+   "size": "L",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B110",
+   "rank": 545
+  },
+  {
+   "id": "R12-CICD-9076",
+   "tier": 3,
+   "domain": "CICD",
+   "size": "L",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B111",
+   "rank": 546
+  },
+  {
+   "id": "R12-REASON-7203",
+   "tier": 4,
+   "domain": "REASON",
+   "size": "S",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B112",
+   "rank": 547
+  },
+  {
+   "id": "R12-GCP-9086",
+   "tier": 4,
+   "domain": "GCP",
+   "size": "S",
+   "crate": "qip-acceptance",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B112",
+   "rank": 548
+  },
+  {
+   "id": "R12-GCP-9120",
+   "tier": 4,
+   "domain": "GCP",
+   "size": "S",
+   "crate": "qip-cli",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B112",
+   "rank": 549
+  },
+  {
+   "id": "R12-DATA-8127",
+   "tier": 4,
+   "domain": "DATA",
+   "size": "S",
+   "crate": "qip-deepbrain",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B112",
+   "rank": 550
+  },
+  {
+   "id": "R12-ASSET-4065",
+   "tier": 4,
+   "domain": "ASSET",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": "complete",
+   "decided_by": "decision 33",
+   "lane": "B112",
+   "rank": 551
+  },
+  {
+   "id": "R12-DATA-8014",
+   "tier": 4,
+   "domain": "DATA",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B112",
+   "rank": 552
+  },
+  {
+   "id": "R12-GCP-8035",
+   "tier": 4,
+   "domain": "GCP",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B112",
+   "rank": 553
+  },
+  {
+   "id": "R12-MODEL-3089",
+   "tier": 4,
+   "domain": "MODEL",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": "complete",
+   "decided_by": "decision 33",
+   "lane": "B112",
+   "rank": 554
+  },
+  {
+   "id": "R12-MODEL-10084",
+   "tier": 4,
+   "domain": "MODEL",
+   "size": "M",
+   "crate": "qip-deployments",
+   "candidate": "release",
+   "decided_by": "decision 33",
+   "lane": "B113",
+   "rank": 555
+  },
+  {
+   "id": "R12-AMBIENT-3106",
+   "tier": 4,
+   "domain": "AMBIENT",
+   "size": "S",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B113",
+   "rank": 556
+  },
+  {
+   "id": "R12-DATA-9184",
+   "tier": 4,
+   "domain": "DATA",
+   "size": "S",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B113",
+   "rank": 557
+  },
+  {
+   "id": "R12-API-8113",
+   "tier": 4,
+   "domain": "API",
+   "size": "S",
+   "crate": "infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B113",
+   "rank": 558
+  },
+  {
+   "id": "R12-DATA-10206",
+   "tier": 4,
+   "domain": "DATA",
+   "size": "S",
+   "crate": "infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B113",
+   "rank": 559
+  },
+  {
+   "id": "R12-GCP-10060",
+   "tier": 4,
+   "domain": "GCP",
+   "size": "S",
+   "crate": "infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B113",
+   "rank": 560
+  },
+  {
+   "id": "R12-DATA-7013",
+   "tier": 4,
+   "domain": "DATA",
+   "size": "S",
+   "crate": "qip-acceptance",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B113",
+   "rank": 561
+  },
+  {
+   "id": "R12-GCP-8119",
+   "tier": 4,
+   "domain": "GCP",
+   "size": "S",
+   "crate": "qip-acceptance",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B113",
+   "rank": 562
+  },
+  {
+   "id": "R12-ASSET-4067",
+   "tier": 4,
+   "domain": "ASSET",
+   "size": "S",
+   "crate": "qip-api",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B114",
+   "rank": 563
+  },
+  {
+   "id": "R12-DATA-2015",
+   "tier": 4,
+   "domain": "DATA",
+   "size": "S",
+   "crate": "qip-data-finder",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B114",
+   "rank": 564
+  },
+  {
+   "id": "R12-DATA-2019",
+   "tier": 4,
+   "domain": "DATA",
+   "size": "S",
+   "crate": "qip-data-finder",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B114",
+   "rank": 565
+  },
+  {
+   "id": "R12-AGENCY-3028",
+   "tier": 4,
+   "domain": "AGENCY",
+   "size": "S",
+   "crate": "qip-deepbrain",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B114",
+   "rank": 566
+  },
+  {
+   "id": "R12-AMBIENT-9033",
+   "tier": 4,
+   "domain": "AMBIENT",
+   "size": "S",
+   "crate": "qip-deepbrain",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B114",
+   "rank": 567
+  },
+  {
+   "id": "R12-EXPAND-6029",
+   "tier": 4,
+   "domain": "EXPAND",
+   "size": "S",
+   "crate": "qip-deepbrain",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B114",
+   "rank": 568
+  },
+  {
+   "id": "R12-REASON-10099",
+   "tier": 4,
+   "domain": "REASON",
+   "size": "S",
+   "crate": "qip-deepbrain",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B114",
+   "rank": 569
+  },
+  {
+   "id": "R12-MODEL-9009",
+   "tier": 4,
+   "domain": "MODEL",
+   "size": "S",
+   "crate": "qip-edge",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B114",
+   "rank": 570
+  },
+  {
+   "id": "R12-DATA-9187",
+   "tier": 4,
+   "domain": "DATA",
+   "size": "S",
+   "crate": "qip-edge-node",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B115",
+   "rank": 571
+  },
+  {
+   "id": "R12-EXPAND-6011",
+   "tier": 4,
+   "domain": "EXPAND",
+   "size": "S",
+   "crate": "qip-expansion",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B115",
+   "rank": 572
+  },
+  {
+   "id": "R12-TICK-2083",
+   "tier": 4,
+   "domain": "TICK",
+   "size": "S",
+   "crate": "qip-kernel",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B115",
+   "rank": 573
+  },
+  {
+   "id": "R12-DATA-9185",
+   "tier": 4,
+   "domain": "DATA",
+   "size": "S",
+   "crate": "qip-ledgerd",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B115",
+   "rank": 574
+  },
+  {
+   "id": "R12-TICK-2042",
+   "tier": 4,
+   "domain": "TICK",
+   "size": "S",
+   "crate": "qip-storage",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B116",
+   "rank": 575
+  },
+  {
+   "id": "R12-TICK-2069",
+   "tier": 4,
+   "domain": "TICK",
+   "size": "S",
+   "crate": "qip-training",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B116",
+   "rank": 576
+  },
+  {
+   "id": "R12-ASSET-1015",
+   "tier": 4,
+   "domain": "ASSET",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B116",
+   "rank": 577
+  },
+  {
+   "id": "R12-ASSET-3017",
+   "tier": 4,
+   "domain": "ASSET",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B116",
+   "rank": 578
+  },
+  {
+   "id": "R12-ASSET-4069",
+   "tier": 4,
+   "domain": "ASSET",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B116",
+   "rank": 579
+  },
+  {
+   "id": "R12-ASSET-4070",
+   "tier": 4,
+   "domain": "ASSET",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B116",
+   "rank": 580
+  },
+  {
+   "id": "R12-DATA-10035",
+   "tier": 4,
+   "domain": "DATA",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B116",
+   "rank": 581
+  },
+  {
+   "id": "R12-DATA-10037",
+   "tier": 4,
+   "domain": "DATA",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B116",
+   "rank": 582
+  },
+  {
+   "id": "R12-DATA-10080",
+   "tier": 4,
+   "domain": "DATA",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B116",
+   "rank": 583
+  },
+  {
+   "id": "R12-DATA-10164",
+   "tier": 4,
+   "domain": "DATA",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B117",
+   "rank": 584
+  },
+  {
+   "id": "R12-DATA-1102",
+   "tier": 4,
+   "domain": "DATA",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B117",
+   "rank": 585
+  },
+  {
+   "id": "R12-DATA-1103",
+   "tier": 4,
+   "domain": "DATA",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B117",
+   "rank": 586
+  },
+  {
+   "id": "R12-DATA-1106",
+   "tier": 4,
+   "domain": "DATA",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B117",
+   "rank": 587
+  },
+  {
+   "id": "R12-DATA-1153",
+   "tier": 4,
+   "domain": "DATA",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B117",
+   "rank": 588
+  },
+  {
+   "id": "R12-DATA-2003",
+   "tier": 4,
+   "domain": "DATA",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B117",
+   "rank": 589
+  },
+  {
+   "id": "R12-DATA-2005",
+   "tier": 4,
+   "domain": "DATA",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B117",
+   "rank": 590
+  },
+  {
+   "id": "R12-DATA-2006",
+   "tier": 4,
+   "domain": "DATA",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B117",
+   "rank": 591
+  },
+  {
+   "id": "R12-DATA-2007",
+   "tier": 4,
+   "domain": "DATA",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B118",
+   "rank": 592
+  },
+  {
+   "id": "R12-DATA-2009",
+   "tier": 4,
+   "domain": "DATA",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B118",
+   "rank": 593
+  },
+  {
+   "id": "R12-DATA-2010",
+   "tier": 4,
+   "domain": "DATA",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B118",
+   "rank": 594
+  },
+  {
+   "id": "R12-DATA-2018",
+   "tier": 4,
+   "domain": "DATA",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B118",
+   "rank": 595
+  },
+  {
+   "id": "R12-DATA-2021",
+   "tier": 4,
+   "domain": "DATA",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B118",
+   "rank": 596
+  },
+  {
+   "id": "R12-DATA-2023",
+   "tier": 4,
+   "domain": "DATA",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B118",
+   "rank": 597
+  },
+  {
+   "id": "R12-DATA-2026",
+   "tier": 4,
+   "domain": "DATA",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B118",
+   "rank": 598
+  },
+  {
+   "id": "R12-DATA-2027",
+   "tier": 4,
+   "domain": "DATA",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B118",
+   "rank": 599
+  },
+  {
+   "id": "R12-DATA-2028",
+   "tier": 4,
+   "domain": "DATA",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B119",
+   "rank": 600
+  },
+  {
+   "id": "R12-DATA-2029",
+   "tier": 4,
+   "domain": "DATA",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B119",
+   "rank": 601
+  },
+  {
+   "id": "R12-DATA-7021",
+   "tier": 4,
+   "domain": "DATA",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B119",
+   "rank": 602
+  },
+  {
+   "id": "R12-DATA-8006",
+   "tier": 4,
+   "domain": "DATA",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B119",
+   "rank": 603
+  },
+  {
+   "id": "R12-DATA-8015",
+   "tier": 4,
+   "domain": "DATA",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B119",
+   "rank": 604
+  },
+  {
+   "id": "R12-DATA-8122",
+   "tier": 4,
+   "domain": "DATA",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B119",
+   "rank": 605
+  },
+  {
+   "id": "R12-DATA-8126",
+   "tier": 4,
+   "domain": "DATA",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B119",
+   "rank": 606
+  },
+  {
+   "id": "R12-DATA-8128",
+   "tier": 4,
+   "domain": "DATA",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B119",
+   "rank": 607
+  },
+  {
+   "id": "R12-EXPAND-1119",
+   "tier": 4,
+   "domain": "EXPAND",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B120",
+   "rank": 608
+  },
+  {
+   "id": "R12-EXPAND-1174",
+   "tier": 4,
+   "domain": "EXPAND",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B120",
+   "rank": 609
+  },
+  {
+   "id": "R12-EXPAND-6027",
+   "tier": 4,
+   "domain": "EXPAND",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B120",
+   "rank": 610
+  },
+  {
+   "id": "R12-EXPAND-6031",
+   "tier": 4,
+   "domain": "EXPAND",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B120",
+   "rank": 611
+  },
+  {
+   "id": "R12-EXPAND-6033",
+   "tier": 4,
+   "domain": "EXPAND",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B120",
+   "rank": 612
+  },
+  {
+   "id": "R12-EXPAND-6036",
+   "tier": 4,
+   "domain": "EXPAND",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B120",
+   "rank": 613
+  },
+  {
+   "id": "R12-EXPAND-6040",
+   "tier": 4,
+   "domain": "EXPAND",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B120",
+   "rank": 614
+  },
+  {
+   "id": "R12-EXPAND-6065",
+   "tier": 4,
+   "domain": "EXPAND",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B120",
+   "rank": 615
+  },
+  {
+   "id": "R12-EXPAND-6069",
+   "tier": 4,
+   "domain": "EXPAND",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B121",
+   "rank": 616
+  },
+  {
+   "id": "R12-GCP-10009",
+   "tier": 4,
+   "domain": "GCP",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B121",
+   "rank": 617
+  },
+  {
+   "id": "R12-GCP-10012",
+   "tier": 4,
+   "domain": "GCP",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B121",
+   "rank": 618
+  },
+  {
+   "id": "R12-GCP-7002",
+   "tier": 4,
+   "domain": "GCP",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B121",
+   "rank": 619
+  },
+  {
+   "id": "R12-GCP-8036",
+   "tier": 4,
+   "domain": "GCP",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B121",
+   "rank": 620
+  },
+  {
+   "id": "R12-GCP-8053",
+   "tier": 4,
+   "domain": "GCP",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B121",
+   "rank": 621
+  },
+  {
+   "id": "R12-GCP-8056",
+   "tier": 4,
+   "domain": "GCP",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B121",
+   "rank": 622
+  },
+  {
+   "id": "R12-GCP-8057",
+   "tier": 4,
+   "domain": "GCP",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B121",
+   "rank": 623
+  },
+  {
+   "id": "R12-GCP-8058",
+   "tier": 4,
+   "domain": "GCP",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B122",
+   "rank": 624
+  },
+  {
+   "id": "R12-MODEL-10064",
+   "tier": 4,
+   "domain": "MODEL",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B122",
+   "rank": 625
+  },
+  {
+   "id": "R12-MODEL-10167",
+   "tier": 4,
+   "domain": "MODEL",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B122",
+   "rank": 626
+  },
+  {
+   "id": "R12-MODEL-1082",
+   "tier": 4,
+   "domain": "MODEL",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B122",
+   "rank": 627
+  },
+  {
+   "id": "R12-MODEL-1198",
+   "tier": 4,
+   "domain": "MODEL",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B122",
+   "rank": 628
+  },
+  {
+   "id": "R12-MODEL-4006",
+   "tier": 4,
+   "domain": "MODEL",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B122",
+   "rank": 629
+  },
+  {
+   "id": "R12-MODEL-4022",
+   "tier": 4,
+   "domain": "MODEL",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B122",
+   "rank": 630
+  },
+  {
+   "id": "R12-MODEL-4023",
+   "tier": 4,
+   "domain": "MODEL",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B122",
+   "rank": 631
+  },
+  {
+   "id": "R12-MODEL-4025",
+   "tier": 4,
+   "domain": "MODEL",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B123",
+   "rank": 632
+  },
+  {
+   "id": "R12-MODEL-9002",
+   "tier": 4,
+   "domain": "MODEL",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B123",
+   "rank": 633
+  },
+  {
+   "id": "R12-QUANT-10067",
+   "tier": 4,
+   "domain": "QUANT",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B123",
+   "rank": 634
+  },
+  {
+   "id": "R12-QUANT-4033",
+   "tier": 4,
+   "domain": "QUANT",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B123",
+   "rank": 635
+  },
+  {
+   "id": "R12-QUANT-4039",
+   "tier": 4,
+   "domain": "QUANT",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B123",
+   "rank": 636
+  },
+  {
+   "id": "R12-QUANT-4044",
+   "tier": 4,
+   "domain": "QUANT",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B123",
+   "rank": 637
+  },
+  {
+   "id": "R12-REASON-1024",
+   "tier": 4,
+   "domain": "REASON",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B123",
+   "rank": 638
+  },
+  {
+   "id": "R12-TICK-10146",
+   "tier": 4,
+   "domain": "TICK",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B123",
+   "rank": 639
+  },
+  {
+   "id": "R12-TICK-2056",
+   "tier": 4,
+   "domain": "TICK",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B124",
+   "rank": 640
+  },
+  {
+   "id": "R12-TICK-2084",
+   "tier": 4,
+   "domain": "TICK",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B124",
+   "rank": 641
+  },
+  {
+   "id": "R12-TICK-7020",
+   "tier": 4,
+   "domain": "TICK",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B124",
+   "rank": 642
+  },
+  {
+   "id": "R12-WORLD-3034",
+   "tier": 4,
+   "domain": "WORLD",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B124",
+   "rank": 643
+  },
+  {
+   "id": "R12-WORLD-8129",
+   "tier": 4,
+   "domain": "WORLD",
+   "size": "M",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B124",
+   "rank": 644
+  },
+  {
+   "id": "R12-GCP-10011",
+   "tier": 4,
+   "domain": "GCP",
+   "size": "M",
+   "crate": "infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B124",
+   "rank": 645
+  },
+  {
+   "id": "R12-GCP-7005",
+   "tier": 4,
+   "domain": "GCP",
+   "size": "M",
+   "crate": "qip-api",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B124",
+   "rank": 646
+  },
+  {
+   "id": "R12-GCP-8106",
+   "tier": 4,
+   "domain": "GCP",
+   "size": "M",
+   "crate": "qip-api",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B124",
+   "rank": 647
+  },
+  {
+   "id": "R12-DATA-2008",
+   "tier": 4,
+   "domain": "DATA",
+   "size": "M",
+   "crate": "qip-chain",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B125",
+   "rank": 648
+  },
+  {
+   "id": "R12-EXPAND-1014",
+   "tier": 4,
+   "domain": "EXPAND",
+   "size": "M",
+   "crate": "qip-data-finder",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B125",
+   "rank": 649
+  },
+  {
+   "id": "R12-DATA-2025",
+   "tier": 4,
+   "domain": "DATA",
+   "size": "M",
+   "crate": "qip-deepbrain",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B125",
+   "rank": 650
+  },
+  {
+   "id": "R12-EXPAND-6039",
+   "tier": 4,
+   "domain": "EXPAND",
+   "size": "M",
+   "crate": "qip-deepbrain",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B125",
+   "rank": 651
+  },
+  {
+   "id": "R12-TICK-2050",
+   "tier": 4,
+   "domain": "TICK",
+   "size": "M",
+   "crate": "qip-edge-node",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B125",
+   "rank": 652
+  },
+  {
+   "id": "R12-ASSET-1160",
+   "tier": 4,
+   "domain": "ASSET",
+   "size": "M",
+   "crate": "qip-execution-engine",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B126",
+   "rank": 653
+  },
+  {
+   "id": "R12-EXPAND-6066",
+   "tier": 4,
+   "domain": "EXPAND",
+   "size": "M",
+   "crate": "qip-expansion",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B126",
+   "rank": 654
+  },
+  {
+   "id": "R12-DATA-8016",
+   "tier": 4,
+   "domain": "DATA",
+   "size": "M",
+   "crate": "qip-feature-dag",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B126",
+   "rank": 655
+  },
+  {
+   "id": "R12-QUANT-4050",
+   "tier": 4,
+   "domain": "QUANT",
+   "size": "M",
+   "crate": "qip-kernel",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B126",
+   "rank": 656
+  },
+  {
+   "id": "R12-MODEL-1085",
+   "tier": 4,
+   "domain": "MODEL",
+   "size": "M",
+   "crate": "qip-language-providers",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B127",
+   "rank": 657
+  },
+  {
+   "id": "R12-GCP-8105",
+   "tier": 4,
+   "domain": "GCP",
+   "size": "M",
+   "crate": "qip-ledgerd",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B127",
+   "rank": 658
+  },
+  {
+   "id": "R12-DATA-8112",
+   "tier": 4,
+   "domain": "DATA",
+   "size": "M",
+   "crate": "qip-storage",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B127",
+   "rank": 659
+  },
+  {
+   "id": "R12-TICK-2055",
+   "tier": 4,
+   "domain": "TICK",
+   "size": "M",
+   "crate": "qip-storage",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B127",
+   "rank": 660
+  },
+  {
+   "id": "R12-MODEL-10083",
+   "tier": 4,
+   "domain": "MODEL",
+   "size": "M",
+   "crate": "qip-training",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B127",
+   "rank": 661
+  },
+  {
+   "id": "R12-AMBIENT-9029",
+   "tier": 4,
+   "domain": "AMBIENT",
+   "size": "L",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B128",
+   "rank": 662
+  },
+  {
+   "id": "R12-DATA-8130",
+   "tier": 4,
+   "domain": "DATA",
+   "size": "L",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B128",
+   "rank": 663
+  },
+  {
+   "id": "R12-DATA-9053",
+   "tier": 4,
+   "domain": "DATA",
+   "size": "L",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B128",
+   "rank": 664
+  },
+  {
+   "id": "R12-REASON-3053",
+   "tier": 4,
+   "domain": "REASON",
+   "size": "L",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B128",
+   "rank": 665
+  },
+  {
+   "id": "R12-REASON-9005",
+   "tier": 4,
+   "domain": "REASON",
+   "size": "L",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B129",
+   "rank": 666
+  },
+  {
+   "id": "R12-TICK-9036",
+   "tier": 4,
+   "domain": "TICK",
+   "size": "L",
+   "crate": "docs-or-infra",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B129",
+   "rank": 667
+  },
+  {
+   "id": "R12-DATA-9052",
+   "tier": 4,
+   "domain": "DATA",
+   "size": "L",
+   "crate": "qip-mesh",
+   "candidate": null,
+   "decided_by": "decision 33",
+   "lane": "B129",
+   "rank": 668
   }
- ]
+ ],
+ "decision_33": "On 2026-12-10 owner decision 33 moved 357 more rows to BUILD (docs/blueprint/owner-decisions-2026-12-10.md). They are packed into lanes B79 onward, tiered the same way. Lanes holding a release or complete candidate go first in their tier, because those rows are nearest to ready to release. Rows with no recorded size are sized M and rows naming no crate are grouped as docs-or-infra until the lane reads them."
 }
