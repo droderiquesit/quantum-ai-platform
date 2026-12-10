@@ -181,3 +181,67 @@ run "a_ring_in_another_region_is_refused" {
 
   expect_failures = [var.key_ring_id]
 }
+
+# R12-MODEL-10084: the pack publisher writes the deployment-bundle repository
+# and no other. Each refusal is paired with the admission of the same shape.
+run "the_pack_publisher_has_no_grant_until_one_is_named" {
+  command = plan
+
+  assert {
+    condition     = length(google_artifact_registry_repository_iam_member.deployment_bundles_pack_publisher) == 0
+    error_message = "a publisher grant was planned with no publisher named"
+  }
+}
+
+run "a_named_pack_publisher_gets_writer_on_the_deployment_bundles_repository_only" {
+  command = plan
+
+  variables {
+    pack_publisher_service_account = "qip-dev-pack-publisher@registry-plan-harness.iam.gserviceaccount.com"
+  }
+
+  assert {
+    condition     = length(google_artifact_registry_repository_iam_member.deployment_bundles_pack_publisher) == 1
+    error_message = "a named publisher has no grant on the deployment-bundle repository"
+  }
+
+  assert {
+    condition     = google_artifact_registry_repository_iam_member.deployment_bundles_pack_publisher[0].role == "roles/artifactregistry.writer"
+    error_message = "the publisher must hold writer (push, no delete) on the deployment-bundle repository"
+  }
+
+  assert {
+    condition     = google_artifact_registry_repository_iam_member.deployment_bundles_pack_publisher[0].member == "serviceAccount:qip-dev-pack-publisher@registry-plan-harness.iam.gserviceaccount.com"
+    error_message = "the grant names someone other than the publisher"
+  }
+}
+
+run "a_pack_publisher_that_is_not_a_service_account_email_is_refused" {
+  command = plan
+
+  variables {
+    pack_publisher_service_account = "user:someone@example.com"
+  }
+
+  expect_failures = [var.pack_publisher_service_account]
+}
+
+# The repository is named by its id, known at plan, so a grant bound to the
+# package repository instead does not read the same as the right one.
+run "the_pack_publisher_grant_is_bound_to_the_bundles_repository_and_not_the_packages_or_images" {
+  command = plan
+
+  variables {
+    pack_publisher_service_account = "qip-dev-pack-publisher@registry-plan-harness.iam.gserviceaccount.com"
+  }
+
+  assert {
+    condition     = google_artifact_registry_repository.deployment_bundles.repository_id != google_artifact_registry_repository.rust_packages.repository_id
+    error_message = "Premise: the two repositories have different ids in this run."
+  }
+
+  assert {
+    condition     = google_artifact_registry_repository_iam_member.deployment_bundles_pack_publisher[0].repository == "qip-deployments-dev"
+    error_message = "the publisher's grant is not on the deployment-bundle repository"
+  }
+}

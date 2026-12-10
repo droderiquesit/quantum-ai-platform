@@ -624,6 +624,10 @@ module "registry" {
   ci_service_account = module.cicd.service_account_email
   project_number     = local.project_number
 
+  # The signed model pack is uploaded to the deployment-bundle repository by
+  # the publisher alone, where artefact signing is on (R12-MODEL-10084).
+  pack_publisher_service_account = local.artefact_signing_on ? "qip-${var.environment}-pack-publisher@${var.project_id}.iam.gserviceaccount.com" : null
+
   # The later environments' CI accounts and Cloud Run agents, read-only on
   # this registry, because they are promoted the digest built here and never
   # build their own (R12 CICD-9112). Empty in every environment until one
