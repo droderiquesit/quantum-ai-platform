@@ -16,12 +16,12 @@
 //!   mirroring arm but `None` ("fabric-mirror is not built", C8), and
 //!   nothing here relaxes that: which streams are mirrored is the
 //!   [`MirrorConfig`] the caller builds, not a policy a catalogue declares.
-//! * **The checkpoint is held in memory.** ADR 0119 puts it in the target
-//!   region's regional Spanner instance so a lost mirror host loses no
-//!   position; here a restart begins again at offset zero, and the target
-//!   broker's producer table answers each re-sent batch as a duplicate at
-//!   its original offset, which [`Mirror::pass`] checks against the source
-//!   offset like any other acknowledgement.
+//! * **The checkpoint is durable only when asked.** [`Mirror::new`] holds it
+//!   in memory, as before. [`Mirror::with_durable_checkpoints`] writes each
+//!   acknowledgement to a file under a directory (the local double of the
+//!   regional Spanner row ADR 0119 names) before advancing, resumes from it
+//!   on construction, and refuses a file that does not parse. Nothing in
+//!   `main` passes a directory, so no deployed process has one.
 //! * **A gap is refused, not journaled.** [`plan_copy`] reports a source
 //!   offset the fetch skipped; ADR 0119 journals it as a `Gap` record in the
 //!   target stream, and that record is not built. A lane that meets one
@@ -61,7 +61,8 @@ use qip_observability::metrics::{Labels, labels};
 use qip_streaming::event_fabric::broker::Broker;
 use qip_streaming::event_fabric::managed::{CommittedBatch, PartitionRef};
 use qip_streaming::event_fabric::mirror::{
-    MirrorCheckpoint, SourcePartition, plan_copy, region_qualified,
+    DurableCheckpoint, MirrorCheckpoint, SourcePartition, plan_copy, read_checkpoint,
+    region_qualified, write_checkpoint,
 };
 
 use crate::telemetry::FabricdTelemetry;
@@ -288,6 +289,9 @@ pub struct Mirror {
     labels: BTreeMap<String, MirrorLabel>,
     clock: Arc<dyn Clock>,
     fetch_bytes: u32,
+    /// Where each acknowledgement is made durable. `None` is the in-memory
+    /// checkpoint a restart loses; see [`Self::with_durable_checkpoints`].
+    checkpoint_dir: Option<std::path::PathBuf>,
 }
 
 impl Mirror {
@@ -353,7 +357,26 @@ impl Mirror {
             labels,
             clock,
             fetch_bytes: DEFAULT_FETCH_BYTES,
+            checkpoint_dir: None,
         })
+    }
+
+    /// Make every acknowledgement durable under `dir` (ADR 0119 slice 4,
+    /// local double of the regional Spanner row) and resume each lane from
+    /// the position it finds there.
+    ///
+    /// A file that exists and does not parse refuses construction: starting
+    /// from zero over a position that cannot be read would re-send history
+    /// the target already holds. A lane with no file starts at zero, as a
+    /// first run must.
+    pub fn with_durable_checkpoints(mut self, dir: &std::path::Path) -> Result<Self> {
+        for lane in &mut self.lanes {
+            if let Some(found) = read_checkpoint(dir, &lane.source)? {
+                lane.checkpoint = found.checkpoint;
+            }
+        }
+        self.checkpoint_dir = Some(dir.to_path_buf());
+        Ok(self)
     }
 
     /// The checkpoint the target has acknowledged for `stream`'s
@@ -383,7 +406,14 @@ impl Mirror {
         let mut lag: BTreeMap<String, Option<(u64, f64)>> = BTreeMap::new();
         let now_ns = self.clock.now().as_nanos();
         for lane in &mut self.lanes {
-            if let Err(error) = copy(lane, source, target, self.fetch_bytes, &mut report) {
+            if let Err(error) = copy(
+                lane,
+                source,
+                target,
+                self.fetch_bytes,
+                self.checkpoint_dir.as_deref(),
+                &mut report,
+            ) {
                 report.failures.push(LaneFailure {
                     stream: lane.source.stream.clone(),
                     partition: lane.source.partition,
@@ -391,6 +421,18 @@ impl Mirror {
                 });
             }
             let measured = measure(lane, source, now_ns);
+            if let (Ok(_), Some(dir)) = (&measured, self.checkpoint_dir.as_deref()) {
+                // The committed bound is refreshed on every measured pass so
+                // `mirror-lag` reads a bound no older than the last time the
+                // source answered. A write failure is the lane's failure.
+                if let Err(error) = persist(lane, source, dir) {
+                    report.failures.push(LaneFailure {
+                        stream: lane.source.stream.clone(),
+                        partition: lane.source.partition,
+                        message: error.message().to_string(),
+                    });
+                }
+            }
             let entry = lag
                 .entry(lane.source.stream.clone())
                 .or_insert(Some((0, 0.0)));
@@ -431,6 +473,7 @@ fn copy(
     source: &dyn MirrorSource,
     target: &dyn MirrorTarget,
     fetch_bytes: u32,
+    durable: Option<&std::path::Path>,
     report: &mut MirrorReport,
 ) -> Result<()> {
     let stream = lane.source.stream.as_str();
@@ -473,13 +516,41 @@ fn copy(
                 lane.target_stream, copied.offset
             )));
         }
-        lane.checkpoint = MirrorCheckpoint {
+        let advanced = MirrorCheckpoint {
             next_offset: copied.offset + 1,
             last_batch_hash: Some(copied.batch_hash),
         };
+        // Durable before in-memory: if the write fails the lane stays behind
+        // the target, and the re-send is answered as a duplicate at its
+        // original offset, whereas the reverse order would claim a position
+        // no restart could recover.
+        if let Some(dir) = durable {
+            write_checkpoint(
+                dir,
+                &lane.source,
+                &DurableCheckpoint {
+                    checkpoint: advanced.clone(),
+                    source_committed: committed,
+                },
+            )?;
+        }
+        lane.checkpoint = advanced;
         report.copied += 1;
     }
     Ok(())
+}
+
+/// Record the source's committed bound beside the lane's checkpoint.
+fn persist(lane: &Lane, source: &dyn MirrorSource, dir: &std::path::Path) -> Result<()> {
+    let committed = source.committed_through(&lane.source.stream, lane.source.partition)?;
+    write_checkpoint(
+        dir,
+        &lane.source,
+        &DurableCheckpoint {
+            checkpoint: lane.checkpoint.clone(),
+            source_committed: committed,
+        },
+    )
 }
 
 /// `(records, seconds)` behind for one lane. See the module documentation.
