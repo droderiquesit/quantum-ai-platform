@@ -1,0 +1,236 @@
+diff --git a/.github/workflows/plan.yml b/.github/workflows/plan.yml
+new file mode 100644
+index 0000000..2b65a8c
+--- /dev/null
++++ b/.github/workflows/plan.yml
+@@ -0,0 +1,88 @@
++# A real `terraform plan` on every branch push that touches infrastructure.
++#
++# ci.yml's `infrastructure` job formats, validates and plans against mocked
++# providers, so a configuration whose real plan refuses passes it, and the
++# first real plan was the apply an operator dispatched (R12-CICD-9103,
++# ADR 0231). This workflow plans for real, under the plan-only identity
++# modules/cicd creates (`qip-plan-<env>`), which holds read roles and nothing
++# that writes.
++#
++# Triggered by `push` to a branch and by nothing else. The pool's provider
++# admits only `refs/heads/`, so a pull request's ref never gets a Google
++# credential, and that bound is deliberately not widened to make this run on
++# pull requests. main is excluded: deploy.yml and infra.yml own it.
++#
++# The environment is `dev`, derived from its committed tfvars, never from a
++# repository variable (a variable set from a broken shell once poisoned the
++# audience of every run). An environment still carrying the `unprovisioned`
++# marker, or a project number not yet recorded, is refused before anything
++# authenticates.
++name: plan
++
++on:
++  push:
++    branches-ignore: ["main"]
++    paths:
++      - "infrastructure/**"
++      - ".github/workflows/plan.yml"
++
++permissions:
++  contents: read
++  id-token: write
++
++concurrency:
++  group: plan-${{ github.ref }}
++  cancel-in-progress: true
++
++jobs:
++  plan:
++    name: plan
++    runs-on: ubuntu-latest
++    timeout-minutes: 30
++    env:
++      ENVIRONMENT: dev
++    steps:
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
++      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
++        with:
++          terraform_version: "1.9.8"
++      - name: identity from the committed tfvars
++        id: identity
++        run: |
++          set -euo pipefail
++          tfvars="infrastructure/environments/${ENVIRONMENT}/terraform.tfvars"
++          project="$(sed -n 's/^project_id[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$tfvars" | head -1)"
++          number="$(sed -n 's/^project_number[[:space:]]*=[[:space:]]*\([0-9]*\)/\1/p' "$tfvars" | head -1)"
++          if [ -z "$project" ] || [ -z "$number" ]; then
++            echo "$tfvars carries no project_id/project_number; nothing to authenticate against" >&2
++            exit 1
++          fi
++          case "$project" in
++            *[!a-z0-9-]*)
++              echo "$tfvars names a project containing a character no project id contains: '$project'" >&2
++              exit 1
++              ;;
++          esac
++          if [ "$project" = "unprovisioned" ] || [ "$number" = "0" ]; then
++            echo "environment '${ENVIRONMENT}' is not provisioned ($tfvars carries the unprovisioned marker or project_number = 0): there is no plan-only identity to authenticate as yet." >&2
++            exit 1
++          fi
++          {
++            echo "project=$project"
++            echo "provider=projects/$number/locations/global/workloadIdentityPools/qip-github-${ENVIRONMENT}/providers/github"
++            echo "account=qip-plan-${ENVIRONMENT}@$project.iam.gserviceaccount.com"
++          } >> "$GITHUB_OUTPUT"
++      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
++        with:
++          workload_identity_provider: ${{ steps.identity.outputs.provider }}
++          service_account: ${{ steps.identity.outputs.account }}
++      - name: terraform init
++        run: |
++          terraform -chdir=infrastructure/terraform init -input=false \
++            -backend-config="bucket=${{ steps.identity.outputs.project }}-qip-tfstate"
++      # -lock=false: the plan identity can read state and cannot write the
++      # lock object, and a plan that takes no lock cannot orphan one.
++      - name: terraform plan
++        run: |
++          terraform -chdir=infrastructure/terraform plan -input=false -lock=false -refresh=true \
++            -var-file="../environments/${ENVIRONMENT}/terraform.tfvars"
+diff --git a/backend/crates/tests/qip-acceptance/tests/plan_workflow.rs b/backend/crates/tests/qip-acceptance/tests/plan_workflow.rs
+new file mode 100644
+index 0000000..e9bbcb5
+--- /dev/null
++++ b/backend/crates/tests/qip-acceptance/tests/plan_workflow.rs
+@@ -0,0 +1,136 @@
++//! R12-CICD-9103 (ADR 0231): the branch-push plan workflow plans for real and
++//! can do nothing else.
++//!
++//! The workload identity pool admits only `refs/heads/`, so a workflow that
++//! also fired on a pull request would fail to authenticate there at best and
++//! tempt somebody to widen the pool at worst. And the identity it uses is the
++//! read-only `qip-plan-<env>`: a plan job that named the infra or deploy
++//! account would hold a write credential on every branch push.
++
++use qip_acceptance::repository_root;
++
++/// Why a plan workflow's text is refused, or nothing when it is admitted.
++fn refusal(text: &str) -> Option<String> {
++    let lines: Vec<&str> = text.lines().map(str::trim).collect();
++    let code: Vec<&str> = lines
++        .iter()
++        .copied()
++        .filter(|l| !l.starts_with('#'))
++        .collect();
++    let has = |needle: &str| code.iter().any(|l| l.contains(needle));
++    for trigger in [
++        "pull_request",
++        "pull_request_target",
++        "workflow_dispatch",
++        "schedule:",
++        "workflow_run",
++    ] {
++        if code
++            .iter()
++            .any(|l| l.trim_end_matches(':') == trigger || l.starts_with(&format!("{trigger}:")))
++        {
++            return Some(format!(
++                "the plan workflow fires on `{trigger}`; it runs on a branch push only"
++            ));
++        }
++    }
++    if !has("push:") {
++        return Some("the plan workflow has no `push:` trigger".into());
++    }
++    if !code
++        .iter()
++        .any(|l| l.starts_with("branches-ignore:") && l.contains("\"main\""))
++    {
++        return Some("a push to main must not plan here; deploy.yml and infra.yml own main".into());
++    }
++    for write_identity in [
++        "qip-infra-",
++        "qip-deploy",
++        "GCP_INFRA_SERVICE_ACCOUNT",
++        "GCP_DEPLOY_SERVICE_ACCOUNT",
++    ] {
++        if has(write_identity) {
++            return Some(format!(
++                "the plan workflow names `{write_identity}`, a write identity"
++            ));
++        }
++    }
++    if !has("qip-plan-") {
++        return Some("the workflow never names the plan-only account `qip-plan-<env>`".into());
++    }
++    if !has("terraform -chdir=infrastructure/terraform plan") || !has("-lock=false") {
++        return Some("the workflow must run `terraform plan` with -lock=false".into());
++    }
++    for verb in [" apply", " destroy", "import ", "state rm", "force-unlock"] {
++        if code
++            .iter()
++            .any(|l| l.contains("terraform") && l.contains(verb))
++        {
++            return Some(format!(
++                "the plan workflow runs a terraform `{}`",
++                verb.trim()
++            ));
++        }
++    }
++    if has("${{ vars.") {
++        return Some(
++            "the plan workflow reads a repository variable; derive identity from the tfvars".into(),
++        );
++    }
++    None
++}
++
++fn workflow() -> String {
++    std::fs::read_to_string(repository_root().join(".github/workflows/plan.yml"))
++        .expect("`.github/workflows/plan.yml` must exist (R12-CICD-9103)")
++}
++
++#[test]
++fn the_committed_plan_workflow_is_admitted() {
++    let text = workflow();
++    assert!(
++        text.contains("terraform"),
++        "premise: the file is a terraform workflow"
++    );
++    assert_eq!(refusal(&text), None);
++}
++
++#[test]
++fn a_plan_workflow_that_fires_on_a_pull_request_is_refused() {
++    let text = workflow().replace("  push:\n", "  pull_request:\n  push:\n");
++    assert_ne!(text, workflow(), "premise: the mutation changed the text");
++    assert!(refusal(&text).is_some_and(|r| r.contains("pull_request")));
++}
++
++#[test]
++fn a_plan_workflow_that_also_plans_main_is_refused() {
++    let text = workflow().replace("branches-ignore: [\"main\"]", "branches: [\"**\"]");
++    assert_ne!(text, workflow(), "premise: the mutation changed the text");
++    assert!(refusal(&text).is_some_and(|r| r.contains("main")));
++}
++
++#[test]
++fn a_plan_workflow_that_authenticates_as_the_infra_account_is_refused() {
++    let text = workflow().replace("qip-plan-${ENVIRONMENT}@", "qip-infra-${ENVIRONMENT}@");
++    assert_ne!(text, workflow(), "premise: the mutation changed the text");
++    assert!(refusal(&text).is_some_and(|r| r.contains("qip-infra-")));
++}
++
++#[test]
++fn a_plan_workflow_that_applies_is_refused() {
++    let text =
++        workflow() + "      - run: terraform -chdir=infrastructure/terraform apply -auto-approve\n";
++    assert_eq!(
++        refusal(&workflow()),
++        None,
++        "premise: the unmutated text is admitted"
++    );
++    assert!(refusal(&text).is_some_and(|r| r.contains("apply")));
++}
++
++#[test]
++fn a_plan_workflow_that_takes_the_state_lock_is_refused() {
++    let text = workflow().replace("-lock=false", "-lock=true");
++    assert_ne!(text, workflow(), "premise: the mutation changed the text");
++    assert!(refusal(&text).is_some_and(|r| r.contains("-lock=false")));
++}

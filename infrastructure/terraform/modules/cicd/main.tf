@@ -381,3 +381,55 @@ resource "google_project_iam_member" "infra_warehouse_and_feeds" {
   role    = google_project_iam_custom_role.infra_warehouse_and_feeds.id
   member  = "serviceAccount:${google_service_account.infra.email}"
 }
+
+# The plan-only identity (R12-CICD-9103, ADR 0231).
+#
+# CI planned nothing real: `terraform fmt`, `validate` and mocked `terraform
+# test` all pass for a configuration whose real plan refuses, and the first
+# real plan was the apply an operator dispatched. This account lets a push to
+# any branch run a real `terraform plan` and cannot change anything the plan
+# describes.
+#
+# The pool's `refs/heads/` bound stays exactly as it was: a pull request's
+# ref (`refs/pull/...`) still never authenticates, because widening the bound
+# for a plan would hand a Google credential to any pull request, including
+# one from a fork. A branch push is a person or agent with write access to this
+# repository, and the account they can reach is read-only.
+#
+# What it holds and why it is enough:
+#   * `roles/viewer` reads the resources a plan refreshes. It carries no
+#     secret payload, no object contents and no write.
+#   * `roles/iam.securityReviewer` reads IAM policies and custom roles, which
+#     `roles/viewer` does not, and every module here has an IAM resource.
+#   * `roles/cloudkms.publicKeyViewer` is the one read modules/binaryauthorization
+#     makes at plan time, the same grant the infra account needed.
+# The state bucket's read grant is made by `scripts/bootstrap-deploy.sh`,
+# scoped to that bucket, as the infra account's write grant is.
+#
+# Nothing here may name an admin, editor, owner, writer or user role: a plan
+# that needed one would be an apply. modules/cicd/tests/plan-identity.tftest.hcl
+# holds that, and holds that the impersonation grant is the pool's own.
+resource "google_service_account" "plan" {
+  project      = var.project_id
+  account_id   = "qip-plan-${var.environment}"
+  display_name = "qip infrastructure plan (${var.environment})"
+  description  = "Runs terraform plan on branch pushes. Read-only; impersonated through workload identity federation; it has no key."
+}
+
+resource "google_service_account_iam_member" "plan_impersonation" {
+  service_account_id = google_service_account.plan.name
+  role               = "roles/iam.workloadIdentityUser"
+  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repository/${var.github_repository}"
+}
+
+resource "google_project_iam_member" "plan_roles" {
+  for_each = toset([
+    "roles/viewer",
+    "roles/iam.securityReviewer",
+    "roles/cloudkms.publicKeyViewer",
+  ])
+
+  project = var.project_id
+  role    = each.value
+  member  = "serviceAccount:${google_service_account.plan.email}"
+}

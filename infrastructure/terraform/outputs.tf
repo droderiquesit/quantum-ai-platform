@@ -143,6 +143,11 @@ output "infra_service_account" {
   value       = module.cicd.infra_service_account
 }
 
+output "plan_service_account" {
+  description = "The read-only account plan.yml authenticates as for a branch-push plan (ADR 0231). scripts/bootstrap-deploy.sh grants it read on the state bucket."
+  value       = module.cicd.plan_service_account
+}
+
 output "binary_authorization_attestor" {
   description = "The attestor the pipeline signs for. Derived by deploy.yml from the tfvars; surfaced here for an operator checking the policy."
   value       = module.binary_authorization.attestor_name
