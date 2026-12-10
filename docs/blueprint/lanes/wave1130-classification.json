@@ -1124,9 +1124,11 @@
   {
    "id": "R12-CONTRACT-6110",
    "class": "BUILD",
-   "reason": "Owner decision 14 (owner-decisions-2026-11-29.md:375; wave1129 ADR_READING) rules: journal world_branches_by_family once per regrow in tend_futures, with replay as the consumer, and prove it through qip-fastbrain on Feed::synthetic. Platform::world_branches_by_family (platform.rs:15700) is called only from a unit test (:36183), and nothing journals it. The only production writer is TickDesk::round, which is off (QIP_DEEPBRAIN_TICK_EVERY unset).",
-   "work": "Journal world_branches_by_family on each regrow in tend_futures, after LEARN. Add a qip-fastbrain composition-root test on Feed::synthetic that a tree grows and its WorldBranch records are journaled, mutation-verified by skipping the journal write. If the feed grows no tree, record that and stop.",
-   "size": "M"
+   "reason": "The journaling exists (FutureTreeRecorded, per regrow, after LEARN) and is proven in the kernel; per the owner ruling, Feed::synthetic grows no tree, recorded and stopped. Replay as consumer not built.",
+   "work": "Replay consumer of the record; a composition-root test through qip-fastbrain.",
+   "size": "M",
+   "waits_on": "an entity-to-instrument mapping for world events",
+   "reclassified": "2026-12-06, wave 1204 lane B14 (552cdfa)"
   },
   {
    "id": "R12-CONTRACT-6113",
@@ -4642,9 +4644,11 @@
   {
    "id": "R12-QUANT-4056",
    "class": "BUILD",
-   "reason": "Decision 12 (owner-decisions-2026-11-29.md:135) orders a builder to measure the A2 figure on committed configuration and commit the note either way. No family is written before the note. No benefit note exists in docs/blueprint (none names paper_hedge_candidates). The measurement is repository work and needs no owner decision. If it lands outside (22, 24], the row then stays MISSING under ADR 0190 d3.",
-   "work": "Count the binaries of each hedge-basket and tail-scenario problem the default cycle poses: one per hedge candidate paper_hedge_candidates yields after the hedge map, one per forecast world. Commit the A2 benefit note with the count against the (22, 24] window. Land no family unless the count falls inside it.",
-   "size": "S"
+   "reason": "Measurement was already committed by lane B03 (6 candidates plus 2 protected worlds is 8, or 30 with 24 distinct worlds; outside (22, 24]); no new work, no family under ADR 0190 d3.",
+   "work": "The family.",
+   "size": "S",
+   "waits_on": "a benefit note inside (22, 24], a wider qubit ceiling, or the owner rewording the requirement",
+   "reclassified": "2026-12-06, wave 1204 lane B14 (552cdfa)"
   },
   {
    "id": "R12-QUANT-4057",
@@ -4797,9 +4801,11 @@
   {
    "id": "R12-REASON-3003",
    "class": "BUILD",
-   "reason": "Decision 13 (DESIGN) requires each CandidateResult to carry the gate's statistics. qip-kernel campaign_results.rs::CandidateResult still holds only strategy_id, window and verdict, with no holdout count, return, Sharpe, expected maximum, trial count or deflated probability. The reader's three test-strength findings also stand: registered >= 1 is never asserted, the window equals the raw history, and the cache assertion cannot fail.",
-   "work": "Add the holdout observation count, cumulative holdout return, observed Sharpe, expected maximum and lifetime trial count from LifecycleGate::deflated to CandidateResult. Quote the deflated probability only when clears_selection_threshold holds. Fix the evolution.rs tests: assert registered >= 1, use a window that differs from raw history, and replace the cache assertion with one that can fail. Mutation-verify each change.",
-   "size": "S"
+   "reason": "Already built by lane B03 (CandidateResult carries the gate's statistics); its remaining clause waits on two admitted sources and a durable store. No new work.",
+   "work": "Two admitted sources on committed config; durable QIP_STORAGE_TARGET.",
+   "size": "S",
+   "waits_on": "licensing and deployment",
+   "reclassified": "2026-12-06, wave 1204 lane B14 (552cdfa)"
   },
   {
    "id": "R12-REASON-3012",
@@ -5919,9 +5925,11 @@
   {
    "id": "R12-TICK-1177",
    "class": "BUILD",
-   "reason": "Ruling owner-decisions-2026-11-29.md:619 and the wave1129 verifier say an inspection test can be written now. No such test exists. Learned tick embeddings wait on an ADR 0157 depth licence (R12-MODEL-4007).",
-   "work": "Write an inspection test mapping world-to-market time alignment to fusion.rs::fuse, fusion_clock and named tests. Put learned tick embeddings on a named pending list that fails when the list and the tree disagree. Mutation-verify. Embeddings then wait on a licence.",
-   "size": "S"
+   "reason": "Inspection test now maps each scope item to code, caller and named test and fails if any link goes; the learned tick embedding is on a pending list that fails when a production source outside qip-ai names StateEmbedder. Embeddings wait on R12-MODEL-4007 and the tick desk is off in every committed deployment.",
+   "work": "Learned tick embeddings; the tick desk enabled in gitops with entitlement grants.",
+   "size": "S",
+   "waits_on": "R12-MODEL-4007 (ADR 0157 depth licence) and an owner decision to enable the desk",
+   "reclassified": "2026-12-06, wave 1204 lane B14 (552cdfa)"
   },
   {
    "id": "R12-TICK-2041",
@@ -6191,9 +6199,11 @@
   {
    "id": "R12-TICK-3096",
    "class": "BUILD",
-   "reason": "Decision 13 (owner-decisions-2026-11-29.md:246): judge on run_cycle's tend_futures, but first fix R12-WORLD-9035's open findings (horizon scoring, live-branch split bound), then add a qip-fastbrain composition-root test. No such test exists in qip-fastbrain/tests (grep for tend_futures/futures finds nothing).",
-   "work": "Fix tend_futures to score only within the tree's horizon and count only live branches toward the split bound, then add a mutation-verified qip-fastbrain composition-root test on Feed::synthetic that a tree grows and is observed (or record why none grows).",
-   "size": "M"
+   "reason": "Its two prerequisite fixes (score within the horizon, live branches count toward the split bound) landed under R12-WORLD-9035. The composition-root test cannot show a grown tree: Feed::synthetic grows none (future_tree_default_feed records why).",
+   "work": "Test that a tree is grown and observed on the default feed.",
+   "size": "M",
+   "waits_on": "an entity-to-instrument mapping for world events",
+   "reclassified": "2026-12-06, wave 1204 lane B14 (552cdfa)"
   },
   {
    "id": "R12-TICK-3097",
@@ -6253,9 +6263,11 @@
   {
    "id": "R12-TICK-7199",
    "class": "BUILD",
-   "reason": "owner-decisions-2026-11-29.md decision 13 (R12-TICK-7199) requires a qip-fastbrain composition-root test on Feed::synthetic showing a grown tree with a beyond_history branch. grep finds no beyond_history in backend/crates/apps/, so the test does not exist. Platform::tend_futures (platform.rs:15530) is reached from the cycle.",
-   "work": "Add a qip-fastbrain test on Feed::synthetic. It must assert that tend_futures grows a branch flagged beyond_history whose impact exceeds every move in the fitted bars, and that the branch is never recorded as observed. Mutation-verify it, or record why the feed grows no tree.",
-   "size": "M"
+   "reason": "No tree grows on Feed::synthetic, so no beyond_history branch exists to test at the composition root; recorded, in those words, by future_tree_default_feed.",
+   "work": "beyond_history composition-root test.",
+   "size": "M",
+   "waits_on": "an entity-to-instrument mapping for world events",
+   "reclassified": "2026-12-06, wave 1204 lane B14 (552cdfa)"
   },
   {
    "id": "R12-TICK-8110",
@@ -6493,16 +6505,20 @@
   {
    "id": "R12-WORLD-9025",
    "class": "BUILD",
-   "reason": "qip-deepbrain node.rs gate_strategic_service is mutation-tested. But LatticeStage::run (lattice_stage.rs ~750) still issues or backlogs strategic rows whenever strategic_available, and that defaults to true. There is no option the qip-fastbrain root sets so the fast brain never issues or backlogs weeks-months/quarters-years rows. This is ordered 'code now' at owner-decisions-2026-11-29.md:94.",
-   "work": "Add a LatticeStage option that qip-fastbrain's main.rs sets, so the fast brain neither issues nor backlogs strategic rows. Add a mutation-verified test that a fast brain with no deep brain passes every stage with no strategic forecast and no backlog.",
-   "size": "M"
+   "reason": "Built: LatticeStage::decline_strategic_rows and qip_fastbrain::node::assemble_lattice, called from qip-fastbrain main.rs. Withdrawn from COMPLETE: readers refuted twice (main.rs check is source text and cannot prove reachability; no test pins that decline clears an existing backlog).",
+   "work": "A behavioural check of the root's output, or assemble_lattice returning a proof token main must use (early return, early ?, an uncalled nested fn and an own-line if wrapper still pass the text check); a test that decline_strategic_rows clears a backlog that already exists; a test that stops a running strategic service. Earlier 2-in-16 failure was two readers mutating one checkout, not nondeterminism: 30 serial, 16 concurrent and 50 consecutive runs green.",
+   "size": "M",
+   "waits_on": "a stronger root-binding test (code, no owner decision)",
+   "reclassified": "2026-12-06, wave 1204 lane B14 (552cdfa)"
   },
   {
    "id": "R12-WORLD-9035",
    "class": "BUILD",
-   "reason": "Decision 15 in owner-decisions-2026-11-29.md (R12-WORLD-9035, future tree journaling) and wave1129-decisions.json (DESIGN, REVISE) set out the work, and none of it is in the code. In platform.rs::tend_futures (line 15530) the only side effects are capture_problems and self.future_tree. Nothing calls journal_record and nothing journals a WorldBranch. Pruned branches are never evicted. Every new bar after grown_at observes the tree again, with no once-per-horizon, non-overlapping scoring. An underflowed tree is not dropped as a capture problem. There is no qip-fastbrain composition-root test on Feed::synthetic. The remaining work is code and tests, and the ruling already gives the design, so no owner decision is needed.",
-   "work": "In platform.rs::tend_futures and qip-twin futures.rs: journal each live WorldBranch by family at every regrow and weight change, and journal a pruned branch as pruned before evicting it. Score each branch once, at its 1-day horizon, on a non-overlapping move. Drop an underflowed tree as a capture problem. Then add a mutation-verified qip-fastbrain composition-root test on Feed::synthetic that shows a tree grows, or records that none does, and records in those words whether any branch reached its horizon.",
-   "size": "M"
+   "reason": "tend_futures now scores once at the horizon, journals FutureTreeRecorded at regrow and weight change, records and evicts pruned branches, drops a tree with no live branch; qip-twin refuses past-horizon observations and counts live branches toward the split bound. Feed::synthetic grows no tree, so the path is unreached on the shipped feed (decision 23).",
+   "work": "Shipped feed grows no tree: its directed events name entities (ent-*), never instruments with bars, so no branch reached its horizon, was beyond_history, or was journaled. Needs an entity-to-instrument mapping or instrument-keyed events (a design choice outside the row). Existing twin tests were moved to observe within the horizon; the kernel test's jump bar moved to close at the horizon.",
+   "size": "M",
+   "waits_on": "an entity-to-instrument mapping for world events (design)",
+   "reclassified": "2026-12-06, wave 1204 lane B14 (552cdfa)"
   },
   {
    "id": "R12-WORLD-9037",
