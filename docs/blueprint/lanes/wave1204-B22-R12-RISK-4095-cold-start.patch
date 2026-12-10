@@ -1,0 +1,139 @@
+diff --git a/backend/crates/libs/qip-risk/src/limits.rs b/backend/crates/libs/qip-risk/src/limits.rs
+index 9327b7a..cf84c99 100644
+--- a/backend/crates/libs/qip-risk/src/limits.rs
++++ b/backend/crates/libs/qip-risk/src/limits.rs
+@@ -1177,10 +1177,12 @@ impl RiskState {
+     /// `returns` are period returns of the whole book, already in `f64`:
+     /// this is the crossing point from the book's [`Decimal`] equity to a
+     /// statistic, and the caller makes it by dividing consecutive equity
+-    /// samples. A series shorter than two leaves the maps empty and the
+-    /// volatility field untouched rather than recording zero, because a zero
+-    /// nobody computed would pass every one of these limits and look like
+-    /// evidence the book has no risk at all.
++    /// samples. A series shorter than two is refused like a poisoned one:
++    /// each figure the limit set asks for is filed under
++    /// [`Self::unevaluated`], because a zero nobody computed would pass every
++    /// one of these limits and look like evidence the book has no risk at
++    /// all. Leaving the maps empty and the volatility field untouched was not
++    /// enough — the field's untouched value *is* that zero.
+     ///
+     /// **A series carrying a value that is not finite is refused here rather
+     /// than measured**, and the refusal is filed under [`Self::unevaluated`]
+@@ -1202,19 +1204,35 @@ impl RiskState {
+     /// the producer of these three figures and states its own — which index of
+     /// the series it could not use, and what was there.
+     pub fn with_tail_risk(mut self, limits: &LimitSet, returns: &[f64]) -> Self {
+-        if returns.len() < 2 {
+-            return self;
+-        }
+-        if let Some((index, value)) = returns
+-            .iter()
+-            .enumerate()
+-            .find(|(_, value)| !value.is_finite())
+-        {
+-            let refusal = format!(
+-                "return {index} of {} is {value}, so the series cannot be measured; the tail \
+-                 statistics are not derived from it",
++        // Fewer than two returns is a book that cannot yet be measured, and
++        // the figures are filed unevaluated rather than left at their
++        // defaults. Until 2026-12-10 this returned early: the two maps stayed
++        // empty, so value at risk and expected shortfall took their `None`
++        // arm and recorded nothing, and `volatility` stayed at the `0.0` the
++        // state was built with, so `MaxVolatility` compared an invented zero
++        // against its bound and passed (wave 1204, lane B15's callers
++        // reader, R12-RISK-4095). A cold-start book now refuses an order the
++        // shipped set would gate on a tail figure, until it has two returns.
++        let refusal = if returns.len() < 2 {
++            Some(format!(
++                "{} return(s) in the series, and the tail statistics need at least two; a \
++                 book that cannot yet be measured is not a book with no risk",
+                 returns.len()
+-            );
++            ))
++        } else {
++            returns
++                .iter()
++                .enumerate()
++                .find(|(_, value)| !value.is_finite())
++                .map(|(index, value)| {
++                    format!(
++                        "return {index} of {} is {value}, so the series cannot be measured; the \
++                         tail statistics are not derived from it",
++                        returns.len()
++                    )
++                })
++        };
++        if let Some(refusal) = refusal {
+             for limit in &limits.limits {
+                 match limit.kind {
+                     LimitKind::MaxValueAtRisk { .. } => {
+diff --git a/backend/crates/libs/qip-risk/tests/risk.rs b/backend/crates/libs/qip-risk/tests/risk.rs
+index e0f6b33..8a92724 100644
+--- a/backend/crates/libs/qip-risk/tests/risk.rs
++++ b/backend/crates/libs/qip-risk/tests/risk.rs
+@@ -887,6 +887,65 @@ fn a_series_too_short_to_measure_leaves_the_maps_empty_rather_than_recording_zer
+     assert!(bare.value_at_risk.is_empty());
+ }
+ 
++/// R12-RISK-4095: a book with fewer than two returns cannot be measured, so
++/// each tail figure the shipped set asks for is filed unevaluated (which
++/// `PreTradeChecker::check` refuses while it stands), rather than `volatility` staying at the `0.0` the state
++/// was built with and `MaxVolatility` passing on it. The boundary is held on
++/// both sides: one return refuses, two measure and file nothing.
++///
++/// The failure this prevents: lane B15's callers reader found the early
++/// return left `volatility` at its default on a book with fewer than two
++/// returns, so the shipped volatility limit compared an invented zero.
++///
++/// Mutation: restore the early `return self` for a short series — the
++/// unevaluated assertions fail.
++#[test]
++fn a_series_too_short_to_measure_files_every_tail_figure_unevaluated() {
++    let limits = LimitSet::conservative_default();
++    let fresh = state_with_no_tail_figures();
++    // Premise: nothing is filed before, and the shipped set carries all
++    // three tail limits.
++    assert!(
++        fresh.unevaluated.is_empty(),
++        "premise: nothing filed before"
++    );
++    for kind in [
++        "max_volatility",
++        "max_value_at_risk",
++        "max_expected_shortfall",
++    ] {
++        assert!(
++            limits.limits.iter().any(|l| l.kind.label() == kind),
++            "premise: the shipped set carries {kind}"
++        );
++    }
++    for short in [&[][..], &[0.01][..]] {
++        let state = state_with_no_tail_figures().with_tail_risk(&limits, short);
++        for figure in [
++            VOLATILITY_FIGURE,
++            VALUE_AT_RISK_FIGURE,
++            EXPECTED_SHORTFALL_FIGURE,
++        ] {
++            assert!(
++                state.unevaluated.contains_key(figure),
++                "{} return(s): {figure} is not filed unevaluated: {:?}",
++                short.len(),
++                state.unevaluated
++            );
++        }
++    }
++    let measured = state_with_no_tail_figures().with_tail_risk(&limits, &[0.01, -0.02]);
++    assert!(
++        measured.unevaluated.is_empty(),
++        "two returns are measurable and file nothing: {:?}",
++        measured.unevaluated
++    );
++    assert!(
++        measured.volatility > 0.0,
++        "two returns measure a volatility"
++    );
++}
++
+ // --- liquidity horizons: this crate does not derive them ---------------------
+ //
+ // `LimitKind::MinLiquidity` reads `liquidatable_within`, keyed by horizon,
