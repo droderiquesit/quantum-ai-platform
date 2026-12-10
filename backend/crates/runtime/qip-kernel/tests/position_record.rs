@@ -1165,9 +1165,40 @@ fn a_zero_target_sell_on_the_default_cycle_is_worked_down_to_flat_and_the_positi
         "the divestment never reached Closed"
     );
     assert!(
-        platform.positions_at_cost().get(aaa.as_str()).is_none(),
+        !platform.positions_at_cost().contains_key(aaa.as_str()),
         "a closed position still holds {:?}",
         platform.positions_at_cost().get(aaa.as_str())
+    );
+    Ok(())
+}
+
+/// R12-ASSET-1160: the fill rule can be chosen only before the first order,
+/// because a venue whose arithmetic changed under open orders would fill them
+/// by a rule they were not accepted under.
+///
+/// Mutation: drop the `orders().next().is_some()` refusal in
+/// `Platform::use_fill_rule` and the second call succeeds.
+#[test]
+fn the_fill_rule_can_be_chosen_before_the_first_order_and_not_after() -> Result<()> {
+    use qip_execution_engine::broker::FillRule;
+    let mut platform = platform_over(&log_path("fill-rule-choice"), start())?;
+    platform
+        .use_fill_rule(FillRule::Fractional)
+        .expect("premise: no order exists yet");
+    platform.observe(tape("AAA"));
+    let report = platform.run_cycle(start());
+    assert!(report.traversed_every_stage(), "{}", report.summarise());
+    assert!(
+        platform.orders().orders().next().is_some(),
+        "premise: the cycle placed an order"
+    );
+    let refused = platform
+        .use_fill_rule(FillRule::WholeLots)
+        .expect_err("a rule change under open orders must be refused");
+    assert!(
+        refused.message().contains("before the first order"),
+        "{}",
+        refused.message()
     );
     Ok(())
 }

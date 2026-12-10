@@ -1,0 +1,143 @@
+{
+  "lane": "B21",
+  "wave": 1204,
+  "branch": "wave1204-B21",
+  "base": "a338510",
+  "rows": [
+    {
+      "id": "R12-GOV-6127",
+      "final_claim": "STILL-PARTIAL (nothing built; blocked on a product decision)",
+      "built": "Nothing merged. Moving grant:{signature} from Anchors to Corroborates in Cell::resolves was built and measured, then reverted: it is kept as docs/blueprint/lanes/wave1204-B21-R12-GOV-6127-proposed.patch.",
+      "tests": [
+        "qip-edge: with the change, 17 arbitrage integration tests and 1 unit test fail (a_cycle_on_the_cells_own_books_becomes_its_legs_as_orders_in_one_pass and sixteen siblings)"
+      ],
+      "mutations": [],
+      "remaining": "Ruling 11 as written makes every arbitrage opening leg unsendable: a cycle found from books carries grant: and book: grounds, both Corroborates after the move, and no signal, disposition or journaled-failure anchor exists for it. Fixing the 17 tests means either weakening them or giving a price-found cycle a non-price anchor that does not exist. The reprice token (reprice.rs only admit_replacement mints) and moving hypothesis resolution into Platform::submit_order are not built.",
+      "waits_on": "owner decision: what non-price anchor an arbitrage opening leg may carry, or an explicit ruling that opening legs are refused"
+    },
+    {
+      "id": "R12-COVERAGE-7193",
+      "final_claim": "STILL-PARTIAL (tests built; regrade of R12-RES-7113 and the composite not done; readers not run)",
+      "built": "decision_loop rig gained rig_with_drainable_gauge (the test holds the spool side of the gauge, so spool pressure can clear; a fence has no unfence by design). Two tests: a policy held while the spool read exhausted is applied once it reads healthy; a signed halt published under a fence moves the policy halt source at once.",
+      "tests": [
+        "a_policy_held_while_the_spool_read_exhausted_is_applied_once_the_spool_reads_healthy_again",
+        "a_halt_the_centre_publishes_while_the_fabric_is_fenced_halts_the_cell_at_once"
+      ],
+      "mutations": [
+        "apply_mesh: if !frozen -> if frozen: release test fails (loop kept holding control) and the existing fenced-hold test fails; restored with cmp",
+        "apply_mesh: removed inbound.apply_halts in the frozen arm: halt test fails (halt never reached the loop); restored with cmp"
+      ],
+      "remaining": "Regrade R12-RES-7113 and the composite in the register; two independent readers not run, so no COMPLETE claim.",
+      "waits_on": "readers and register regrade"
+    },
+    {
+      "id": "R12-COVERAGE-7194",
+      "final_claim": "STILL-PARTIAL (the named in-repo test built; constituent MESH rows not closed)",
+      "built": "One test: with the journal store stalled throughout, the decision loop's offers reach a live peer (peer holds this cell's edge state), a clock probe is answered, within a 20 s deadline.",
+      "tests": [
+        "a_peer_link_frame_is_offered_and_answered_within_its_deadline_while_the_fabric_outbox_is_stalled"
+      ],
+      "mutations": [
+        "scheduler.rs: replaced port.try_publish(cell_offer(..)) with a no-op: test fails (harness SIGABRT); restored with cmp"
+      ],
+      "remaining": "Close the code halves of MESH 5053, 5055, 5061, 1072, 1190 (for example feeding qip-edge funding.rs into EdgeCosts for 5055, whose borrow rate is still a stated constant). Not attempted.",
+      "waits_on": "none identified"
+    },
+    {
+      "id": "R12-MESH-10112",
+      "final_claim": "STILL-PARTIAL (in-repo slice built and mutation-verified; deployment and funding not done)",
+      "built": "modules/execution-node reserves one INTERNAL google_compute_address when peer_mesh is declared, pins it with stateful_internal_ip delete_rule NEVER on the group, exports peer_mesh_address; undeclared mesh reserves and pins nothing.",
+      "tests": [
+        "tests/peer-mesh.tftest.hcl: a_declared_peer_mesh_pins_the_node_to_one_reserved_internal_address_and_an_undeclared_one_reserves_none",
+        "tests/peer-mesh.tftest.hcl: an_undeclared_peer_mesh_reserves_no_address_and_pins_none"
+      ],
+      "mutations": [
+        "dropped the dynamic stateful_internal_ip block: new run fails (10 passed 1 failed 1 skipped)",
+        "never reserved the address (count = 0): existing mesh run fails on an invalid index (1 passed 1 failed); both restored with cmp"
+      ],
+      "remaining": "No environment declares peer_mesh (infrastructure/environments is protected) and no second node is funded or deployed. A stateful internal IP on a group updated with max_surge 1 is planned, not applied; whether the provider accepts it with the surge policy is unverified until an apply.",
+      "waits_on": "owner: fund a second node; a person to apply"
+    },
+    {
+      "id": "R12-MESH-1010",
+      "final_claim": "STILL-PARTIAL (same terraform slice as 10112)",
+      "built": "Same change as R12-MESH-10112; the register's two rows share the work.",
+      "tests": [
+        "same as R12-MESH-10112"
+      ],
+      "mutations": [
+        "same as R12-MESH-10112"
+      ],
+      "remaining": "peer_mesh stays null in dev; two nodes cannot be peered by any committed environment.",
+      "waits_on": "owner: fund a second node; protected environments/ edit"
+    },
+    {
+      "id": "R12-CONTRACT-7073",
+      "final_claim": "STILL-PARTIAL",
+      "built": "ReplayManifest carries an optional ReplayScope (universe and event-time window), additive under ADR 0429: hashed and encoded only when stated, so earlier manifests verify and encode byte for byte as before; ReplayScope::from_digests fills it from FeatureDigest (union of instruments, window over passes that applied a tape event only); a bad scope is refused on the builder and on the wire.",
+      "tests": [
+        "a_manifest_states_its_universe_and_window_and_a_change_to_either_changes_the_hash",
+        "an_empty_blank_or_backwards_scope_is_refused_by_name_on_the_builder_and_on_the_wire",
+        "a_scope_is_filled_from_the_feature_digests_the_universe_united_and_the_window_taken_over_applied_passes_only"
+      ],
+      "mutations": [
+        "hash_scoped ignoring scope: hash test fails",
+        "from_digests counting no-tape passes: fill test fails",
+        "wire path skipping scope.check: refusal test fails; restored with cmp"
+      ],
+      "remaining": "qip-edge-node's manifest builder does not yet fill the scope from spooled digests (no production caller); ReplayManifest::new still builds a manifest without assumptions; nested AppliedReadings options are not refused; between-brains receiver needs a ruling.",
+      "waits_on": "ruling on the between-brains receiver"
+    },
+    {
+      "id": "R12-GOV-6118",
+      "final_claim": "STILL-PARTIAL (nothing merged; the obvious wiring is forbidden by the architecture guards)",
+      "built": "A node-side admission (eligibility module, QIP_ELIGIBILITY_PATH, 11 tests, 4 mutations) passed its own tests and was then reverted: it makes qip-edge-node depend on qip-compliance, which links qip-ai, and lane_placement, mesh_lane, architecture and order_route_risk_gate each fail on it (qip-edge-node can reach a language model). Kept as docs/blueprint/lanes/wave1204-B21-R12-GOV-6118-proposed.patch (git apply --check passes).",
+      "tests": [
+        "with the patch applied: tests/eligibility.rs 11 passed; acceptance: architecture, lane_placement, mesh_lane, order_route_risk_gate and manifest_wiring failed, so it was not merged"
+      ],
+      "mutations": [
+        "dropping admit from main fails the binary test; clearing refusals fails 5; accepting an unset path on every deployment fails 2"
+      ],
+      "remaining": "The register type must reach the node without qip-ai in its closure (extract the eligibility module into a crate with no qip-ai dependency, an ADR-level move) and QIP_ELIGIBILITY_PATH must be set by the execution-node template and the Dockerfile COPY (R12-GOV-6116, not built). Guard suites may not be edited.",
+      "waits_on": "owner decision on extracting the register from qip-compliance; R12-GOV-6116"
+    },
+    {
+      "id": "R12-ASSET-1160",
+      "final_claim": "STILL-PARTIAL (built and tested; ADR is Proposed and shipped as a patch; readers not run)",
+      "built": "SimulationSettings carries a versioned FillRule. WholeLots (default for settings built now) floors every immediate and worked fill to whole lots in Decimal; Fractional is what sealed journals were written under, and settings read without the field are Fractional. Departures from a plain floor, stated in the ADR: at least one lot while a lot remains; a quantity below a lot keeps the fractional share. Platform::use_fill_rule (refused after the first order) lets a sealed journal replay under Fractional. A run_cycle test takes a divestment Unwinding, to a whole-lot residue, to Closed and flat.",
+      "tests": [
+        "qip-execution-engine tests/fill_rule.rs (7)",
+        "qip-kernel position_record: a_zero_target_sell_on_the_default_cycle_is_worked_down_to_flat_and_the_position_reaches_closed",
+        "qip-kernel position_record: the_fill_rule_can_be_chosen_before_the_first_order_and_not_after",
+        "qip-acceptance vertical_slice_decide: the fractional-fill test now selects Fractional through use_fill_rule (its assertions are unchanged; the whole-lot default never emits a fraction of a 1714-share order)"
+      ],
+      "mutations": [
+        "WholeLots returning the raw share: 3 fill_rule tests fail",
+        "dropping the one-lot floor: one-lot test fails",
+        "default selecting Fractional: Closed test fails at the whole-lot residue assertion (20.4)",
+        "dropping the use_fill_rule refusal: choice test fails; all restored with cmp"
+      ],
+      "remaining": "Owner confirmation of ADR 0749 (including the two departures from decision 13's plain floor); the ADR file and index row are in docs/blueprint/lanes/wave1204-B21-R12-ASSET-1160-protected.patch (the index is protected, and a numbered ADR without an index row fails the documentation suite; with the patch applied documentation 9 passed and architecture_memory_index 28 passed). Callers and tests readers not run.",
+      "waits_on": "owner accepting ADR 0749; applying the protected patch"
+    }
+  ],
+  "not_attempted": [
+    "reprice token and hypothesis-resolution move (R12-GOV-6127)",
+    "constituent MESH rows 5053, 5055, 5061, 1072, 1190 (R12-COVERAGE-7194)",
+    "readers lens: not run for any row; no COMPLETE is claimed"
+  ],
+  "paper_boundary": "Intact. Terraform variables.tf live-ceiling refusal, the AutonomyLevel::deployable composition-root refusal and qip-edge's paper-only Cell and cost-router Determinism type are untouched; paper_boundary and arch_007_paper_boundary suites pass.",
+  "gates": {
+    "fmt": "cargo +1.94.1 fmt --all --check: clean",
+    "clippy": "cargo +1.94.1 clippy -p qip-contracts -p qip-execution-engine -p qip-kernel -p qip-edge-node -p qip-acceptance --all-targets -- -D warnings: Finished, no warnings",
+    "tests": "cargo +1.94.1 test -p qip-contracts -p qip-execution-engine -p qip-kernel -p qip-edge-node -p qip-acceptance --no-fail-fast: exit 0; 462 test binaries, 4348 passed, 0 failed (includes paper_boundary, arch_007_paper_boundary, security, compliance_proof, architecture, lane_placement, mesh_lane, manifest_wiring, documentation)",
+    "terraform": "execution-node: terraform fmt -check clean; validate Success; terraform test 51 passed, 0 failed (peer-mesh.tftest.hcl 12 passed)",
+    "secrets": "./scripts/check-secrets.sh: secret scan: nothing found",
+    "dependencies": "./scripts/check-dependencies.sh: dependency policy: 42 third-party package(s), all permitted"
+  },
+  "notes": [
+    "Disk filled once during the lane (target/ reached 57G); test executables were deleted and rebuilt, no source was affected.",
+    "An earlier commit in this branch (e930330, 76fbbf7) added the node eligibility wiring; it was removed in a later commit once the guard suites failed on it, and survives only as the proposed patch. History is intact (no rewrite).",
+    "The 6127 and 6118 patches are not protected-path edits; they are proposals kept for a person to apply or discard."
+  ]
+}

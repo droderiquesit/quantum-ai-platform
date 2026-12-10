@@ -139,7 +139,7 @@ use qip_data_finder::source::SourceCandidate;
 use qip_data_finder::{LifecycleAction, RegisteredSource, RegistrationDecision};
 use qip_events::log::EventLog;
 use qip_events::{EventBody, EventFilter, Topic};
-use qip_execution_engine::broker::{Broker, SimulatedBroker, SimulationSettings};
+use qip_execution_engine::broker::{Broker, FillRule, SimulatedBroker, SimulationSettings};
 use qip_execution_engine::oms::{OrderManager, RefusalReason, SubmissionResult};
 use qip_execution_engine::order::{Order, OrderType, Side};
 use qip_financial::asset_class::{AssetClass, InstrumentType};
@@ -12899,6 +12899,28 @@ impl Platform {
         now: Timestamp,
     ) -> Result<crate::blueprint_objectives::ReleaseStanding> {
         crate::blueprint_objectives::release_standing(&self.objectives, plane, now)
+    }
+
+    /// Run this desk's simulated venue under `rule` instead of the current
+    /// default (R12-ASSET-1160, ADR 0749). The way a journal sealed under
+    /// [`FillRule::Fractional`] is replayed under the rule it was written
+    /// under, and the way a test pins what one rule does.
+    ///
+    /// Refused once any order exists: a venue whose arithmetic changed under
+    /// open orders would fill the rest of them by a rule they were not
+    /// accepted under, and the log would not say so.
+    pub fn use_fill_rule(&mut self, rule: FillRule) -> Result<()> {
+        if self.orders.orders().next().is_some() {
+            return Err(Error::invalid(
+                "the simulated venue's fill rule can be chosen only before the first order; \
+                 orders already accepted were accepted under the rule in force",
+            ));
+        }
+        self.broker = Box::new(SimulatedBroker::new(
+            SimulationSettings::default().with_fill_rule(rule),
+            self.config.seed,
+        ));
+        Ok(())
     }
 
     pub fn autonomy_mut(&mut self) -> &mut AutonomyController {

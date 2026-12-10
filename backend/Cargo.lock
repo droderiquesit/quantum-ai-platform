@@ -494,7 +494,6 @@ version = "0.1.0"
 dependencies = [
  "qip-arbitrage",
  "qip-brokers",
- "qip-compliance",
  "qip-contracts",
  "qip-core",
  "qip-edge",
