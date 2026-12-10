@@ -158,6 +158,65 @@ pub trait ListingVenue: fmt::Debug {
     fn withdraw_book(&mut self, object_id: &str) -> Option<OrderBook>;
 }
 
+/// Which version of the simulated venue's fill rule is in force (ADR 0424's
+/// follow-on, R12-ASSET-1160).
+///
+/// `Fractional` is the rule every journal sealed before this field existed was
+/// written under: the immediate fraction of an order fills to nine decimal
+/// places, whatever that leaves. `WholeLots` floors every immediate and worked
+/// fill to a whole number of lots, in `Decimal`. The fractional rule left a
+/// sub-lot residue after a sale (60% of a 3-lot order is 1.8 lots), and the
+/// ACT stage refuses an order below a lot, so a divestment never reached
+/// `Closed` on the default cycle.
+///
+/// A version and not a replacement, because replacing it would make a sealed
+/// journal replay under a rule it was not written under. Settings read without
+/// the field are `Fractional`; settings built now are `WholeLots`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FillRule {
+    /// Sealed-journal behaviour: the fraction of the order, unrounded.
+    Fractional,
+    /// Every fill is a whole number of lots; the sub-lot part is not filled.
+    #[default]
+    WholeLots,
+}
+
+impl FillRule {
+    /// `quantity`, one fill's share of an order with `remaining` still open,
+    /// as this rule fills it against a venue whose lot is `lot`. `None` when
+    /// the arithmetic overflows or the lot is not positive, so a caller
+    /// refuses rather than guesses.
+    ///
+    /// `WholeLots` floors to whole lots but never to nothing: a fill of at
+    /// least one lot is made whenever one lot remains, so a one-lot order
+    /// does not fill 0% and rest as a purchase nobody works (ADR 0424). An
+    /// order whose whole remainder is already under a lot has no whole lot to
+    /// fill, and its share is left exactly as the fractional rule made it:
+    /// the quantities below a lot are instruments sized in fractions (fund
+    /// units, event contracts), and rounding them to zero would make them
+    /// untradeable.
+    fn applied(self, quantity: Decimal, remaining: Decimal, lot: Decimal) -> Option<Decimal> {
+        match self {
+            Self::Fractional => Some(quantity),
+            Self::WholeLots => {
+                if lot <= Decimal::ZERO {
+                    return None;
+                }
+                if remaining < lot {
+                    return Some(quantity);
+                }
+                let whole = quantity
+                    .raw()
+                    .checked_div(lot.raw())?
+                    .checked_mul(lot.raw())
+                    .map(Decimal::from_raw)?;
+                Some(whole.max(lot).min(remaining))
+            }
+        }
+    }
+}
+
 /// How the simulated venue fills orders.
 ///
 /// The fields are private, and that is the point. They used to be public and
@@ -194,6 +253,8 @@ pub struct SimulationSettings {
     rejection_probability: f64,
     /// Latency between submission and the first fill.
     latency: qip_core::Duration,
+    /// The version of the fill rule; see [`FillRule`].
+    fill_rule: FillRule,
 }
 
 impl Default for SimulationSettings {
@@ -206,6 +267,7 @@ impl Default for SimulationSettings {
             immediate_fill_fraction: Decimal::from_raw(600_000_000),
             rejection_probability: 0.005,
             latency: qip_core::Duration::from_millis(50),
+            fill_rule: FillRule::WholeLots,
         }
     }
 }
@@ -223,7 +285,21 @@ impl SimulationSettings {
             immediate_fill_fraction: Decimal::ONE,
             rejection_probability: 0.0,
             latency: qip_core::Duration::ZERO,
+            // Frictionless fills the order exactly as asked, sub-lot part
+            // included: flooring it would be a friction.
+            fill_rule: FillRule::Fractional,
         }
+    }
+
+    pub fn fill_rule(&self) -> FillRule {
+        self.fill_rule
+    }
+
+    /// Choose the fill rule's version. Used to replay a journal sealed under
+    /// [`FillRule::Fractional`].
+    pub fn with_fill_rule(mut self, rule: FillRule) -> Self {
+        self.fill_rule = rule;
+        self
     }
 
     pub fn commission_rate(&self) -> Decimal {
@@ -332,6 +408,14 @@ impl<'de> Deserialize<'de> for SimulationSettings {
             immediate_fill_fraction: Decimal,
             rejection_probability: f64,
             latency: qip_core::Duration,
+            // Absent is the rule every journal sealed before the field was
+            // written under, never the current default.
+            #[serde(default = "legacy_fill_rule")]
+            fill_rule: FillRule,
+        }
+
+        fn legacy_fill_rule() -> FillRule {
+            FillRule::Fractional
         }
 
         let wire = Wire::deserialize(d)?;
@@ -342,6 +426,7 @@ impl<'de> Deserialize<'de> for SimulationSettings {
             .and_then(|s| s.with_immediate_fill_fraction(wire.immediate_fill_fraction))
             .and_then(|s| s.with_rejection_probability(wire.rejection_probability))
             .map(|s| s.with_latency(wire.latency))
+            .map(|s| s.with_fill_rule(wire.fill_rule))
             .map_err(|e| D::Error::custom(e.message().to_string()))
     }
 }
@@ -484,6 +569,9 @@ impl SimulatedBroker {
     /// [`Broker::submit`]'s immediate fraction and [`Broker::work`]'s
     /// remainder so the two cannot price, charge or stamp a fill
     /// differently.
+    /// The venue's lot, which `capabilities` states and the fill rule floors to.
+    const LOT_SIZE: Decimal = Decimal::ONE;
+
     fn fill_now(&mut self, order: &Order, quantity: Decimal, at: Timestamp) -> Result<Vec<Fill>> {
         if quantity <= Decimal::ZERO {
             return Ok(Vec::new());
@@ -718,7 +806,7 @@ impl Broker for SimulatedBroker {
                 "participation".to_string(),
             ],
             partial_fills: true,
-            lot_size: Decimal::from_int(1),
+            lot_size: Self::LOT_SIZE,
             // `VenueCapabilities` is a description of a venue rather than a
             // ledger entry, and its field is `f64` because other adapters
             // report one. The authoritative rate stays `Decimal` in the
@@ -782,6 +870,16 @@ impl Broker for SimulatedBroker {
             };
             quantity
         };
+        let Some(quantity) = self
+            .settings
+            .fill_rule
+            .applied(quantity, remaining, Self::LOT_SIZE)
+        else {
+            return Err(Error::numeric(format!(
+                "flooring the {quantity} fill of order {} to whole lots overflowed",
+                order.order_id.as_str()
+            )));
+        };
         self.fill_now(order, quantity, at)
     }
 
@@ -815,6 +913,19 @@ impl Broker for SimulatedBroker {
             )));
         }
         let quantity = quantity.min(order.remaining_quantity());
+        // The ask is both the share and the bound: working a sale down to the
+        // desk's long must never fill more than was asked, so a worked fill is
+        // floored to whole lots and left alone below one.
+        let Some(quantity) = self
+            .settings
+            .fill_rule
+            .applied(quantity, quantity, Self::LOT_SIZE)
+        else {
+            return Err(Error::numeric(format!(
+                "flooring the {quantity} worked on order {} to whole lots overflowed",
+                order.order_id.as_str()
+            )));
+        };
         if quantity <= Decimal::ZERO {
             return Ok(Vec::new());
         }
