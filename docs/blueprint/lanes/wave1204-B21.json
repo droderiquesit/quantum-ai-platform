@@ -1,0 +1,167 @@
+{
+  "lane": "B21",
+  "wave": 1204,
+  "branch": "wave1204-B21",
+  "base": "a338510",
+  "rows": [
+    {
+      "id": "R12-GOV-6127",
+      "final_claim": "STILL-PARTIAL (nothing built; blocked on a product decision)",
+      "built": "Nothing merged. Moving grant:{signature} from Anchors to Corroborates in Cell::resolves was built and measured, then reverted: it is kept as docs/blueprint/lanes/wave1204-B21-R12-GOV-6127-proposed.patch.",
+      "tests": [
+        "qip-edge: with the change, 17 arbitrage integration tests and 1 unit test fail (a_cycle_on_the_cells_own_books_becomes_its_legs_as_orders_in_one_pass and sixteen siblings)"
+      ],
+      "mutations": [],
+      "remaining": "Ruling 11 as written makes every arbitrage opening leg unsendable: a cycle found from books carries grant: and book: grounds, both Corroborates after the move, and no signal, disposition or journaled-failure anchor exists for it. Fixing the 17 tests means either weakening them or giving a price-found cycle a non-price anchor that does not exist. The reprice token (reprice.rs only admit_replacement mints) and moving hypothesis resolution into Platform::submit_order are not built.",
+      "waits_on": "owner decision: what non-price anchor an arbitrage opening leg may carry, or an explicit ruling that opening legs are refused",
+      "claim": "STILL-PARTIAL",
+      "reason": "Nothing merged."
+    },
+    {
+      "id": "R12-COVERAGE-7193",
+      "final_claim": "STILL-PARTIAL (tests built; regrade of R12-RES-7113 and the composite not done; readers not run)",
+      "built": "decision_loop rig gained rig_with_drainable_gauge (the test holds the spool side of the gauge, so spool pressure can clear; a fence has no unfence by design). Two tests: a policy held while the spool read exhausted is applied once it reads healthy; a signed halt published under a fence moves the policy halt source at once.",
+      "tests": [
+        "a_policy_held_while_the_spool_read_exhausted_is_applied_once_the_spool_reads_healthy_again",
+        "a_halt_the_centre_publishes_while_the_fabric_is_fenced_halts_the_cell_at_once (fix pass: now also asserts the loop held a policy beside the halt, so the loop was frozen)"
+      ],
+      "mutations": [
+        "apply_mesh: if !frozen -> if frozen: release test fails (loop kept holding control) and the existing fenced-hold test fails; restored with cmp",
+        "apply_mesh: removed inbound.apply_halts in the frozen arm: halt test fails (halt never reached the loop); restored with cmp"
+      ],
+      "remaining": "Regrade R12-RES-7113 and the composite in the register; two independent readers not run, so no COMPLETE claim.",
+      "waits_on": "readers and register regrade",
+      "claim": "STILL-PARTIAL",
+      "reason": "decision_loop rig gained rig_with_drainable_gauge (the test holds the spool side of the gauge, so spool pressure can clear; a fence has no unfence by design)."
+    },
+    {
+      "id": "R12-COVERAGE-7194",
+      "final_claim": "STILL-PARTIAL (the named in-repo test built; constituent MESH rows not closed)",
+      "built": "One test: with the journal store stalled throughout, the decision loop's offers reach a live peer (peer holds this cell's edge state), a clock probe is answered, within a 5 s deadline (fix pass: it was 20 s, which the 10 s harness watchdog would have pre-empted).",
+      "tests": [
+        "a_peer_link_frame_is_offered_and_answered_within_its_deadline_while_the_fabric_outbox_is_stalled"
+      ],
+      "mutations": [
+        "scheduler.rs: replaced port.try_publish(cell_offer(..)) with a no-op: test fails (harness SIGABRT); restored with cmp"
+      ],
+      "remaining": "Close the code halves of MESH 5053, 5055, 5061, 1072, 1190 (for example feeding qip-edge funding.rs into EdgeCosts for 5055, whose borrow rate is still a stated constant). Not attempted.",
+      "waits_on": "none identified",
+      "claim": "STILL-PARTIAL",
+      "reason": "One test: with the journal store stalled throughout, the decision loop's offers reach a live peer (peer holds this cell's edge state), a clock probe is answered, within a 5 s deadline (fix pass: it was 20 s, which the 10 s harness watchdog would have pre-empted)."
+    },
+    {
+      "id": "R12-MESH-10112",
+      "final_claim": "STILL-PARTIAL (terraform slice refuted at integration and not merged; kept as wave1204-B21-R12-MESH-10112-proposed.patch)",
+      "built": "modules/execution-node, when peer_mesh is declared: reserves one INTERNAL google_compute_address; binds it to the node's nic0 with a google_compute_per_instance_config (preserved_state.internal_ip naming the reserved self_link); pins it on the group with stateful_internal_ip delete_rule NEVER; replaces the node by RECREATE with max_surge 0 and max_unavailable 1 (Compute Engine refuses SUBSTITUTE/surge with a stateful address); refuses node_count > 1 with a precondition; exports peer_mesh_address. An undeclared mesh reserves, binds and pins nothing and keeps the SUBSTITUTE surge. Fix pass: the first build reserved the address and never bound it.",
+      "tests": [
+        "tests/peer-mesh.tftest.hcl: a_declared_peer_mesh_binds_one_reserved_internal_address_to_the_node_and_replaces_it_in_place_and_an_undeclared_one_does_neither (apply against the mock; asserts the binding, the pin and the update policy)",
+        "an_undeclared_peer_mesh_reserves_no_address_binds_none_and_keeps_the_blue_green_surge",
+        "a_peer_mesh_node_asked_to_hold_two_machines_is_refused_because_one_address_cannot_serve_two"
+      ],
+      "mutations": [
+        "bound address replaced by a literal: binding run fails (12 passed 1 failed)",
+        "per-instance config count = 0: fails (10 passed 1 failed 2 skipped)",
+        "replacement_method forced to SUBSTITUTE: fails (12 passed 1 failed); all restored with cmp"
+      ],
+      "remaining": "Refuted at integration (orchestrator re-verify, 2026-12-10, real google provider 6.50.0 plan): google_compute_per_instance_config creates through instanceGroupManagers.createInstances, and the config is named qip-<env>-exec-<node>-peer, while the group's own machine is base_instance_name plus a random suffix. With node_count=1, apply would create a second node that holds the reserved address, and ignore_changes=[target_size] would never correct it: the duplicate-node condition the module refuses elsewhere. node_count=0 with a declared mesh still starts a machine. The binding test cannot see this; renaming the config still passes 13/13. The update-policy half (RECREATE, surge 0, unavailable 1, node_count<=1 precondition) was verified correct. The module change is NOT merged; the attempt is kept as docs/blueprint/lanes/wave1204-B21-R12-MESH-10112-proposed.patch. A next attempt must make the named per-instance config the group's only machine (for example target 0 from the group when the mesh is declared), refuse node_count=0 with a mesh, and assert in the test that the bound name is the machine the group runs. Earlier remaining: No environment declares peer_mesh (infrastructure/environments is protected) and no second node is funded or deployed. Never applied: whether Compute Engine accepts this per-instance configuration plus RECREATE policy is proven by plan against the mock provider only. A peer-mesh node is down during replacement (no surge).",
+      "waits_on": "owner: fund a second node; a person to apply",
+      "claim": "STILL-PARTIAL",
+      "reason": "The peer-mesh binding was refuted at integration: the per-instance config would create a second node; the module change is not merged."
+    },
+    {
+      "id": "R12-MESH-1010",
+      "final_claim": "STILL-PARTIAL (terraform slice refuted at integration and not merged; kept as wave1204-B21-R12-MESH-10112-proposed.patch)",
+      "built": "Same change as R12-MESH-10112; the register's two rows share the work.",
+      "tests": [
+        "same as R12-MESH-10112"
+      ],
+      "mutations": [
+        "same as R12-MESH-10112"
+      ],
+      "remaining": "Refuted at integration (orchestrator re-verify, 2026-12-10, real google provider 6.50.0 plan): google_compute_per_instance_config creates through instanceGroupManagers.createInstances, and the config is named qip-<env>-exec-<node>-peer, while the group's own machine is base_instance_name plus a random suffix. With node_count=1, apply would create a second node that holds the reserved address, and ignore_changes=[target_size] would never correct it: the duplicate-node condition the module refuses elsewhere. node_count=0 with a declared mesh still starts a machine. The binding test cannot see this; renaming the config still passes 13/13. The update-policy half (RECREATE, surge 0, unavailable 1, node_count<=1 precondition) was verified correct. The module change is NOT merged; the attempt is kept as docs/blueprint/lanes/wave1204-B21-R12-MESH-10112-proposed.patch. A next attempt must make the named per-instance config the group's only machine (for example target 0 from the group when the mesh is declared), refuse node_count=0 with a mesh, and assert in the test that the bound name is the machine the group runs. Earlier remaining: peer_mesh stays null in dev; two nodes cannot be peered by any committed environment.",
+      "waits_on": "owner: fund a second node; protected environments/ edit",
+      "claim": "STILL-PARTIAL",
+      "reason": "The peer-mesh binding was refuted at integration: the per-instance config would create a second node; the module change is not merged."
+    },
+    {
+      "id": "R12-CONTRACT-7073",
+      "final_claim": "STILL-PARTIAL",
+      "built": "ReplayManifest carries an optional ReplayScope (universe and event-time window), additive under ADR 0429: hashed and encoded only when stated, so earlier manifests verify and encode byte for byte as before; ReplayScope::from_digests fills it from FeatureDigest (union of instruments, window over passes that applied a tape event only); a bad scope is refused on the builder and on the wire.",
+      "tests": [
+        "a_manifest_states_its_universe_and_window_and_a_change_to_either_changes_the_hash",
+        "an_empty_blank_or_backwards_scope_is_refused_by_name_on_the_builder_and_on_the_wire",
+        "a_scope_is_filled_from_the_feature_digests_the_universe_united_and_the_window_taken_over_applied_passes_only",
+        "a_feature_digest_whose_own_window_runs_backwards_is_refused_not_folded_into_the_scope"
+      ],
+      "mutations": [
+        "hash_scoped ignoring scope: hash test fails",
+        "from_digests counting no-tape passes: fill test fails",
+        "wire path skipping scope.check: refusal test fails; restored with cmp",
+        "from_digests without the per-digest inversion check: fails; restored with cmp"
+      ],
+      "remaining": "qip-edge-node's manifest builder does not yet fill the scope from spooled digests (no production caller); ReplayManifest::new still builds a manifest without assumptions; nested AppliedReadings options are not refused; between-brains receiver needs a ruling.",
+      "waits_on": "ruling on the between-brains receiver",
+      "claim": "STILL-PARTIAL",
+      "reason": "ReplayManifest carries an optional ReplayScope (universe and event-time window), additive under ADR 0429: hashed and encoded only when stated, so earlier manifests verify and encode byte for byte as before; ReplayScope::from_digests fills it from FeatureDigest (union of instruments, window over passes that applied a tape event only); a bad scope is refused on the builder and on the wire."
+    },
+    {
+      "id": "R12-GOV-6118",
+      "final_claim": "STILL-PARTIAL (nothing merged; the obvious wiring is forbidden by the architecture guards)",
+      "built": "A node-side admission (eligibility module, QIP_ELIGIBILITY_PATH, 11 tests, 4 mutations) passed its own tests and was then reverted: it makes qip-edge-node depend on qip-compliance, which links qip-ai, and lane_placement, mesh_lane, architecture and order_route_risk_gate each fail on it (qip-edge-node can reach a language model). Kept as docs/blueprint/lanes/wave1204-B21-R12-GOV-6118-proposed.patch (git apply --check passes).",
+      "tests": [
+        "with the patch applied: tests/eligibility.rs 11 passed; acceptance: architecture, lane_placement, mesh_lane, order_route_risk_gate and manifest_wiring failed, so it was not merged"
+      ],
+      "mutations": [
+        "dropping admit from main fails the binary test; clearing refusals fails 5; accepting an unset path on every deployment fails 2"
+      ],
+      "remaining": "The register type must reach the node without qip-ai in its closure (extract the eligibility module into a crate with no qip-ai dependency, an ADR-level move) and QIP_ELIGIBILITY_PATH must be set by the execution-node template and the Dockerfile COPY (R12-GOV-6116, not built). Guard suites may not be edited.",
+      "waits_on": "owner decision on extracting the register from qip-compliance; R12-GOV-6116",
+      "claim": "STILL-PARTIAL",
+      "reason": "A node-side admission (eligibility module, QIP_ELIGIBILITY_PATH, 11 tests, 4 mutations) passed its own tests and was then reverted: it makes qip-edge-node depend on qip-compliance, which links qip-ai, and lane_placement, mesh_lane, architecture and order_route_risk_gate each fail on it (qip-edge-node can reach a language model)."
+    },
+    {
+      "id": "R12-ASSET-1160",
+      "final_claim": "STILL-PARTIAL (built and tested; ADR is Proposed and shipped as a patch; readers not run)",
+      "built": "SimulationSettings carries a versioned FillRule. WholeLots (default for settings built now) floors every immediate and worked fill to whole lots in Decimal; Fractional is what sealed journals were written under, and settings read without the field are Fractional. Departures from a plain floor, stated in the ADR: at least one lot while a lot remains; a quantity below a lot keeps the fractional share. Platform::use_fill_rule (refused after the first order, and refused when the venue holds books or statistics, so install_breadth's listed books are never dropped; Broker::holds_venue_state) lets a sealed journal replay under Fractional. A run_cycle test takes a divestment Unwinding, to a whole-lot residue, to Closed and flat.",
+      "tests": [
+        "qip-execution-engine tests/fill_rule.rs (7)",
+        "qip-kernel position_record: a_zero_target_sell_on_the_default_cycle_is_worked_down_to_flat_and_the_position_reaches_closed",
+        "qip-kernel position_record: the_fill_rule_can_be_chosen_before_the_first_order_and_not_after",
+        "qip-acceptance vertical_slice_decide: the fractional-fill test now selects Fractional through use_fill_rule (its assertions are unchanged; the whole-lot default never emits a fraction of a 1714-share order)",
+        "qip-kernel breadth: the_fill_rule_cannot_be_swapped_under_a_venue_that_rests_the_factorys_books",
+        "qip-acceptance vertical_slice_decide: renamed a_fractional_fill_under_the_sealed_fractional_rule_is_booked_exactly_and_queued_for_the_ledger"
+      ],
+      "mutations": [
+        "WholeLots returning the raw share: 3 fill_rule tests fail",
+        "dropping the one-lot floor: one-lot test fails",
+        "default selecting Fractional: Closed test fails at the whole-lot residue assertion (20.4)",
+        "dropping the use_fill_rule refusal: choice test fails; all restored with cmp",
+        "use_fill_rule without the holds_venue_state refusal: breadth test fails; restored with cmp"
+      ],
+      "remaining": "Owner confirmation of ADR 0756 (including the two departures from decision 13's plain floor); the ADR file and index row are in docs/blueprint/lanes/wave1204-B21-R12-ASSET-1160-protected.patch (the index is protected, and a numbered ADR without an index row fails the documentation suite; with the patch applied documentation 9 passed and architecture_memory_index 28 passed). Callers and tests readers not run. Nothing journals the fill rule a run used: a journal sealed under Fractional replays under Fractional only if the caller knows to ask for it through use_fill_rule. Recording the rule in the journal needs a log-format decision, so it is an owner item.",
+      "waits_on": "owner accepting ADR 0756; applying the protected patch; owner: decide whether the fill rule is journaled (log-format change)",
+      "claim": "STILL-PARTIAL",
+      "reason": "SimulationSettings carries a versioned FillRule."
+    }
+  ],
+  "not_attempted": [
+    "reprice token and hypothesis-resolution move (R12-GOV-6127)",
+    "constituent MESH rows 5053, 5055, 5061, 1072, 1190 (R12-COVERAGE-7194)",
+    "readers lens: not run for any row; no COMPLETE is claimed"
+  ],
+  "paper_boundary": "Intact. Terraform variables.tf live-ceiling refusal, the AutonomyLevel::deployable composition-root refusal and qip-edge's paper-only Cell and cost-router Determinism type are untouched; paper_boundary and arch_007_paper_boundary suites pass.",
+  "gates": {
+    "fmt": "cargo +1.94.1 fmt --all --check: clean",
+    "clippy": "cargo +1.94.1 clippy --workspace --all-targets -- -D warnings: Finished, clippy-exit=0",
+    "tests": "cargo +1.94.1 test -p <each of 70 workspace packages> --no-fail-fast (per package, test binaries deleted between packages to fit the disk): 1108 test binaries, 12065 passed, 1 failed. The one failure was qip-acceptance terraform_plan every_plan_harness_proves_a_refusal_and_an_admission (my peer-mesh run used command = apply); fixed, and terraform_plan re-run: 14 passed 0 failed; terraform_contract 14 passed; documentation 9 passed and architecture_memory_index 28 passed with the ADR 0756 patch applied (then reversed).",
+    "terraform": "execution-node: fmt -check clean; validate Success; terraform test 52 passed, 0 failed",
+    "secrets": "./scripts/check-secrets.sh: secret scan: nothing found",
+    "dependencies": "./scripts/check-dependencies.sh: dependency policy: 42 third-party package(s), all permitted"
+  },
+  "notes": [
+    "Disk filled once during the lane (target/ reached 57G); test executables were deleted and rebuilt, no source was affected.",
+    "An earlier commit in this branch (e930330, 76fbbf7) added the node eligibility wiring; it was removed in a later commit once the guard suites failed on it, and survives only as the proposed patch. History is intact (no rewrite).",
+    "The 6127 and 6118 patches are not protected-path edits; they are proposals kept for a person to apply or discard.",
+    "Fix pass on ef44ff5 per the orchestrator's review: the terraform binding and update policy, ADR renumbered 0749 -> 0756 (0746-0751 and 0754 are taken), use_fill_rule refuses a venue with state, workspace-wide gates, and the small items."
+  ]
+}

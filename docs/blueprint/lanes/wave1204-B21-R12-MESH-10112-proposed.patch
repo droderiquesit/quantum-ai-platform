@@ -1,0 +1,259 @@
+diff --git a/infrastructure/terraform/modules/execution-node/main.tf b/infrastructure/terraform/modules/execution-node/main.tf
+index e1e891620..bf8fd85f5 100644
+--- a/infrastructure/terraform/modules/execution-node/main.tf
++++ b/infrastructure/terraform/modules/execution-node/main.tf
+@@ -66,6 +66,11 @@
+ locals {
+   name = "qip-${var.environment}-exec-${var.node_id}"
+ 
++  # The reserved peer-mesh address, named and addressed by URL so the
++  # per-instance configuration that binds it can be checked in a plan.
++  peer_mesh_address_name = "${local.name}-peer-ip"
++  peer_mesh_address_url  = "projects/${var.project_id}/regions/${var.region}/addresses/${local.peer_mesh_address_name}"
++
+   # The tag every rule in this module targets, and the tag the instance
+   # template applies. Exported so nothing else has to guess it — a rule
+   # targeting a tag nothing carries is a rule that does nothing, and it does
+@@ -168,6 +173,24 @@ resource "google_compute_address" "nat" {
+   address_type = "EXTERNAL"
+ }
+ 
++# The stable internal address a declared peer mesh needs (R12-MESH-1010,
++# R12-MESH-10112). A peer names this node as `ip:port` in its own
++# QIP_PEER_MESH_PEERS, and a managed group's machine otherwise gets whatever
++# address the subnet hands the replacement; after a blue-green surge the peers
++# would hold the address of a machine that no longer exists and the saga would
++# time out toward nothing. INTERNAL, so it adds no external route around the
++# proxy. Reserved only when `peer_mesh` is declared: a node with no peers has
++# nothing to keep stable and should not bill for an address.
++resource "google_compute_address" "peer_mesh" {
++  count = var.peer_mesh == null ? 0 : 1
++
++  project      = var.project_id
++  name         = local.peer_mesh_address_name
++  region       = var.region
++  address_type = "INTERNAL"
++  subnetwork   = google_compute_subnetwork.node.id
++}
++
+ resource "google_compute_router_nat" "egress" {
+   count = var.create_egress_nat ? 1 : 0
+ 
+@@ -511,6 +534,18 @@ resource "google_compute_instance_group_manager" "node" {
+     port = var.health_port
+   }
+ 
++  # Keeps the machine's internal address across a replacement when the node
++  # joins a peer mesh. NEVER on delete: the address is the identity peers hold,
++  # and releasing it with the instance would hand it to another tenant of the
++  # subnet. Absent for a node with no peers, which has nothing to keep.
++  dynamic "stateful_internal_ip" {
++    for_each = var.peer_mesh == null ? [] : ["nic0"]
++    content {
++      interface_name = stateful_internal_ip.value
++      delete_rule    = "NEVER"
++    }
++  }
++
+   # Blue-green, spelled out.
+   #
+   # `max_surge_fixed = 1` with `max_unavailable_fixed = 0` and
+@@ -518,13 +553,21 @@ resource "google_compute_instance_group_manager" "node" {
+   # for it to pass the health check, then take the old one away. The old node
+   # keeps serving until the new one is proven, which is the only ordering that
+   # makes a replacement reversible.
++  #
++  # A node that declares a peer mesh cannot be replaced that way. Compute
++  # Engine refuses a group with a stateful internal address unless it
++  # replaces by RECREATE with no surge: a surged machine would need a second
++  # copy of the one address the peers hold. So that node is replaced in place,
++  # old machine first and new one after, and is down for the gap. That is the
++  # price of an address peers can name; a standing second machine is the
++  # duplicate-order problem `node_count` already refuses.
+   update_policy {
+     type                           = "PROACTIVE"
+     minimal_action                 = "REPLACE"
+     most_disruptive_allowed_action = "REPLACE"
+-    max_surge_fixed                = 1
+-    max_unavailable_fixed          = 0
+-    replacement_method             = "SUBSTITUTE"
++    max_surge_fixed                = var.peer_mesh == null ? 1 : 0
++    max_unavailable_fixed          = var.peer_mesh == null ? 0 : 1
++    replacement_method             = var.peer_mesh == null ? "SUBSTITUTE" : "RECREATE"
+   }
+ 
+   auto_healing_policies {
+@@ -545,6 +588,43 @@ resource "google_compute_instance_group_manager" "node" {
+   }
+ }
+ 
++# The binding of the reserved peer-mesh address to the node (R12-MESH-1010,
++# R12-MESH-10112). Reserving an address and pinning the ephemeral one with
++# `stateful_internal_ip` do not put the reserved address on any machine: the
++# group keeps whatever address the subnet handed out. This per-instance
++# configuration names the machine and says its nic0 address is the reserved
++# one, so `peer_mesh_address` is the address the node actually holds and peers
++# can name it. One machine, because one address cannot serve two.
++resource "google_compute_per_instance_config" "peer_mesh" {
++  count = var.peer_mesh == null ? 0 : 1
++
++  project                = var.project_id
++  zone                   = var.zone
++  instance_group_manager = google_compute_instance_group_manager.node.name
++  name                   = "${local.name}-peer"
++
++  preserved_state {
++    internal_ip {
++      interface_name = "nic0"
++      auto_delete    = "NEVER"
++      ip_address {
++        address = local.peer_mesh_address_url
++      }
++    }
++  }
++
++  # The URL is built from the reservation's own name, which is known at plan,
++  # so the dependency is stated here and the binding is checkable in a plan.
++  depends_on = [google_compute_address.peer_mesh]
++
++  lifecycle {
++    precondition {
++      condition     = var.node_count <= 1
++      error_message = "A node that declares peer_mesh holds one reserved internal address, and one address cannot serve two machines; set node_count to 0 or 1."
++    }
++  }
++}
++
+ # --- what it may reach ------------------------------------------------------
+ 
+ # Everything out is denied. Declared at a priority below the allows, so a rule
+diff --git a/infrastructure/terraform/modules/execution-node/outputs.tf b/infrastructure/terraform/modules/execution-node/outputs.tf
+index 40464b232..52f170717 100644
+--- a/infrastructure/terraform/modules/execution-node/outputs.tf
++++ b/infrastructure/terraform/modules/execution-node/outputs.tf
+@@ -85,3 +85,12 @@ output "running" {
+ 
+   value = var.node_count > 0
+ }
++
++# The internal address a peer names this node by in its own `peer_mesh`
++# (R12-MESH-1010). Null when this node declares no mesh. It is what an operator
++# copies into the other nodes' `peer_mesh.peers`; the module cannot do it for
++# them because the peers are other instantiations.
++output "peer_mesh_address" {
++  description = "The reserved internal address of this node when peer_mesh is declared; null otherwise."
++  value       = var.peer_mesh == null ? null : google_compute_address.peer_mesh[0].address
++}
+diff --git a/infrastructure/terraform/modules/execution-node/tests/peer-mesh.tftest.hcl b/infrastructure/terraform/modules/execution-node/tests/peer-mesh.tftest.hcl
+index 53c148416..3b935fc01 100644
+--- a/infrastructure/terraform/modules/execution-node/tests/peer-mesh.tftest.hcl
++++ b/infrastructure/terraform/modules/execution-node/tests/peer-mesh.tftest.hcl
+@@ -209,3 +209,87 @@ run "a_mesh_on_a_remote_administration_port_is_refused_at_plan" {
+ 
+   expect_failures = [var.peer_mesh]
+ }
++
++# R12-MESH-1010 / R12-MESH-10112: a peer holds this node by address, and the
++# address must be the one the node actually has. Reserving it is not enough:
++# the per-instance configuration is what binds it to the machine's nic0, and
++# a stateful address on a group needs RECREATE with no surge.
++# Mutations: delete the per-instance configuration and the binding assertion
++# fails; delete the dynamic `stateful_internal_ip` block and the pin assertion
++# fails; leave the SUBSTITUTE/surge policy on a declared mesh and the policy
++# assertion fails.
++run "a_declared_peer_mesh_binds_one_reserved_internal_address_to_the_node_and_replaces_it_in_place_and_an_undeclared_one_does_neither" {
++  command = plan
++
++  variables {
++    peer_mesh = {
++      listen_port = 7441
++      peers       = { "london-1" = { address = "10.68.0.10", port = 7441 } }
++    }
++  }
++
++  assert {
++    condition     = length(google_compute_address.peer_mesh) == 1 && google_compute_address.peer_mesh[0].address_type == "INTERNAL"
++    error_message = "a declared peer mesh does not reserve exactly one INTERNAL address"
++  }
++
++  # The binding itself: the per-instance configuration carries nic0 and names
++  # the reserved address, not merely some address. The configuration names the
++  # reservation by URL built from the reserved resource's own name, so the
++  # two being one is checkable in a plan.
++  assert {
++    condition = (
++      length(google_compute_per_instance_config.peer_mesh) == 1
++      && one(google_compute_per_instance_config.peer_mesh[0].preserved_state).internal_ip != null
++      && one([for ip in one(google_compute_per_instance_config.peer_mesh[0].preserved_state).internal_ip : ip.interface_name]) == "nic0"
++      && one([for ip in one(google_compute_per_instance_config.peer_mesh[0].preserved_state).internal_ip : one(ip.ip_address).address]) == "projects/peer-mesh-plan-harness/regions/us-east4/addresses/${google_compute_address.peer_mesh[0].name}"
++    )
++    error_message = "the reserved internal address is not bound to the node's nic0 by a per-instance configuration"
++  }
++
++  assert {
++    condition     = length(google_compute_instance_group_manager.node.stateful_internal_ip) == 1 && one(google_compute_instance_group_manager.node.stateful_internal_ip).interface_name == "nic0" && one(google_compute_instance_group_manager.node.stateful_internal_ip).delete_rule == "NEVER"
++    error_message = "the group does not pin the node's internal address with stateful_internal_ip delete_rule NEVER"
++  }
++
++  assert {
++    condition = (
++      one(google_compute_instance_group_manager.node.update_policy).replacement_method == "RECREATE"
++      && one(google_compute_instance_group_manager.node.update_policy).max_surge_fixed == 0
++      && one(google_compute_instance_group_manager.node.update_policy).max_unavailable_fixed == 1
++    )
++    error_message = "a group with a stateful internal address must replace by RECREATE with no surge; Compute Engine refuses SUBSTITUTE with a surge"
++  }
++}
++
++run "an_undeclared_peer_mesh_reserves_no_address_binds_none_and_keeps_the_blue_green_surge" {
++  command = plan
++
++  assert {
++    condition     = length(google_compute_address.peer_mesh) == 0 && length(google_compute_per_instance_config.peer_mesh) == 0 && length(google_compute_instance_group_manager.node.stateful_internal_ip) == 0
++    error_message = "a node with no peer mesh reserves, binds or pins an internal address"
++  }
++
++  assert {
++    condition = (
++      one(google_compute_instance_group_manager.node.update_policy).replacement_method == "SUBSTITUTE"
++      && one(google_compute_instance_group_manager.node.update_policy).max_surge_fixed == 1
++      && one(google_compute_instance_group_manager.node.update_policy).max_unavailable_fixed == 0
++    )
++    error_message = "a node with no peer mesh lost its blue-green surge"
++  }
++}
++
++run "a_peer_mesh_node_asked_to_hold_two_machines_is_refused_because_one_address_cannot_serve_two" {
++  command = plan
++
++  variables {
++    node_count = 2
++    peer_mesh = {
++      listen_port = 7441
++      peers       = { "london-1" = { address = "10.68.0.10", port = 7441 } }
++    }
++  }
++
++  expect_failures = [google_compute_per_instance_config.peer_mesh]
++}
+diff --git a/infrastructure/terraform/modules/execution-node/variables.tf b/infrastructure/terraform/modules/execution-node/variables.tf
+index 30e408c14..1062e3b16 100644
+--- a/infrastructure/terraform/modules/execution-node/variables.tf
++++ b/infrastructure/terraform/modules/execution-node/variables.tf
+@@ -893,11 +893,11 @@ variable "peer_mesh" {
+     address and port. Stable is the word that keeps this null today: a
+     managed instance group's machine has no fixed address — the update
+     policy surges a replacement beside the old machine, so a reserved
+-    `network_ip` on the template would refuse the surge — and this module
+-    creates nothing that fronts a node with one. A deployment that joins two
+-    nodes states here the address of whatever fronts each peer, and that is
+-    billed infrastructure the owner declined for now (decision 5 of
+-    2026-10-25). The module opens the firewall both ways for exactly the
++    `network_ip` on the template would refuse the surge. A declared mesh
++    therefore reserves an INTERNAL address for this node and pins it on the
++    group with `stateful_internal_ip` (`peer_mesh_address` output), and the
++    other nodes name that address here. Funding a second node remains the
++    owner's decision (decision 5 of 2026-10-25). The module opens the firewall both ways for exactly the
+     peers named and nothing else.
+ 
+     `listen_port` is the port this node accepts peers on, bound on every

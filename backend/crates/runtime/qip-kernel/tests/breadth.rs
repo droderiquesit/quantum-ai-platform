@@ -180,6 +180,42 @@ fn a_planned_market_is_created_listed_and_seeded_on_the_simulated_venue_and_jour
     Ok(())
 }
 
+/// R12-ASSET-1160: the fill rule cannot be swapped under a venue that already
+/// rests the Market Factory's books. Swapping rebuilds the broker, which would
+/// drop the listed and seeded book while the factory still holds the market.
+///
+/// Mutation: drop the `holds_venue_state` refusal from `Platform::use_fill_rule`
+/// and the call succeeds and the book is gone.
+#[test]
+fn the_fill_rule_cannot_be_swapped_under_a_venue_that_rests_the_factorys_books() -> Result<()> {
+    use qip_execution_engine::broker::FillRule;
+    let mut platform = platform()?;
+    platform.install_breadth(
+        &BreadthPlan {
+            market_factory: Some(factory_plan("obj-NEVER-OBSERVED")),
+            ..BreadthPlan::default()
+        },
+        start(),
+    )?;
+    assert!(
+        platform.listed_book(PRODUCT).is_some(),
+        "premise: the venue rests the seeded book"
+    );
+    let refused = platform
+        .use_fill_rule(FillRule::Fractional)
+        .expect_err("a venue with books on it must refuse a rule swap");
+    assert!(
+        refused.message().contains("already holds books"),
+        "{}",
+        refused.message()
+    );
+    assert!(
+        platform.listed_book(PRODUCT).is_some(),
+        "the refused swap still dropped the seeded book"
+    );
+    Ok(())
+}
+
 /// R12-EXEC-5081: a permission revoked after creation withdraws the market
 /// at the next cycle's SIMULATE stage, and the withdrawal is journaled.
 ///
