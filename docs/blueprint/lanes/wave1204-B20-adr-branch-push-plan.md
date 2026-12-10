@@ -20,8 +20,8 @@ Google credential.
    holds (compute, run, dns, IAM, KMS, Secret Manager, Pub/Sub, monitoring,
    logging, Artifact Registry, Binary Authorization, Container Analysis,
    BigQuery metadata), `roles/iam.securityReviewer`,
-   `roles/cloudkms.publicKeyViewer`, one custom role of five get/list reads and
-   `bigquery.jobs.create`, and the state bucket's `objectViewer` (granted by
+   `roles/cloudkms.publicKeyViewer`, one custom role of four get/list reads and
+   `bigquery.jobs.create` (a create that starts a read's job, not a read), and the state bucket's `objectViewer` (granted by
    `scripts/bootstrap-deploy.sh`). No basic role, and no admin, editor, owner,
    writer, user, accessor or signer role; `modules/cicd/tests/plan-identity.tftest.hcl`
    refuses one.
