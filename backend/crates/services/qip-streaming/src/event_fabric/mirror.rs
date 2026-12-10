@@ -83,7 +83,7 @@ pub struct MirrorCheckpoint {
 }
 
 impl MirrorCheckpoint {
-    fn validate(&self) -> Result<()> {
+    pub(super) fn validate(&self) -> Result<()> {
         if self.next_offset == 0 && self.last_batch_hash.is_some() {
             return Err(Error::invalid(
                 "a mirror checkpoint at offset zero cannot name a last batch hash",
