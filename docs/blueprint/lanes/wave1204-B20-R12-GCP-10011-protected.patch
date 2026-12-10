@@ -1,8 +1,8 @@
 diff --git a/infrastructure/terraform/main.tf b/infrastructure/terraform/main.tf
-index 8c97eff..ff9cf6f 100644
+index 7cc4975..b8447a6 100644
 --- a/infrastructure/terraform/main.tf
 +++ b/infrastructure/terraform/main.tf
-@@ -1027,6 +1027,14 @@ module "connectivity_tests" {
+@@ -1031,6 +1031,14 @@ module "connectivity_tests" {
    tests = local.connectivity_tests
  }
  
@@ -11,13 +11,13 @@ index 8c97eff..ff9cf6f 100644
 +data "google_secret_manager_secret_version" "ha_vpn_preshared_key" {
 +  for_each = var.ha_vpn_gateways
 +
-+  secret = each.value.preshared_key_secret
++  secret = each.value.preshared_key_secret_id
 +}
 +
  # Private links and direct peering.
  #
  # Off in every environment unless a deployment says otherwise, and the reason
-@@ -1051,6 +1059,17 @@ module "connectivity" {
+@@ -1055,6 +1063,17 @@ module "connectivity" {
    partner_interconnects       = var.partner_interconnects
    cloud_router_asn            = var.cloud_router_asn
  
@@ -37,7 +37,7 @@ index 8c97eff..ff9cf6f 100644
    private_service_connect_target  = var.private_service_connect_target
 diff --git a/infrastructure/terraform/tests/ha-vpn-fallback.tftest.hcl b/infrastructure/terraform/tests/ha-vpn-fallback.tftest.hcl
 new file mode 100644
-index 0000000..8e1894f
+index 0000000..191023f
 --- /dev/null
 +++ b/infrastructure/terraform/tests/ha-vpn-fallback.tftest.hcl
 @@ -0,0 +1,136 @@
@@ -114,9 +114,9 @@ index 0000000..8e1894f
 +    enable_ha_vpn = true
 +    ha_vpn_gateways = {
 +      us-east4 = {
-+        peer_asn             = 65001
-+        preshared_key_secret = "projects/connectivity-plan-harness/secrets/ha-vpn-us-east4"
-+        peer_ip_addresses    = ["203.0.113.10", "203.0.113.11"]
++        peer_asn                = 65001
++        preshared_key_secret_id = "projects/connectivity-plan-harness/secrets/ha-vpn-us-east4"
++        peer_ip_addresses       = ["203.0.113.10", "203.0.113.11"]
 +      }
 +    }
 +  }
@@ -147,9 +147,9 @@ index 0000000..8e1894f
 +    enable_ha_vpn = true
 +    ha_vpn_gateways = {
 +      europe-west2 = {
-+        peer_asn             = 65001
-+        preshared_key_secret = "projects/connectivity-plan-harness/secrets/ha-vpn-europe-west2"
-+        peer_ip_addresses    = ["203.0.113.10"]
++        peer_asn                = 65001
++        preshared_key_secret_id = "projects/connectivity-plan-harness/secrets/ha-vpn-europe-west2"
++        peer_ip_addresses       = ["203.0.113.10"]
 +      }
 +    }
 +  }
@@ -168,9 +168,9 @@ index 0000000..8e1894f
 +    enable_ha_vpn = true
 +    ha_vpn_gateways = {
 +      us-east4 = {
-+        peer_asn             = 65001
-+        preshared_key_secret = "literal-pre-shared-key-value"
-+        peer_ip_addresses    = ["203.0.113.10"]
++        peer_asn                = 65001
++        preshared_key_secret_id = "literal-pre-shared-key-value"
++        peer_ip_addresses       = ["203.0.113.10"]
 +      }
 +    }
 +  }
@@ -178,7 +178,7 @@ index 0000000..8e1894f
 +  expect_failures = [var.ha_vpn_gateways]
 +}
 diff --git a/infrastructure/terraform/variables.tf b/infrastructure/terraform/variables.tf
-index 5e7389b..7aa96a8 100644
+index 5e7389b..6687590 100644
 --- a/infrastructure/terraform/variables.tf
 +++ b/infrastructure/terraform/variables.tf
 @@ -1188,6 +1188,59 @@ variable "partner_interconnects" {
@@ -216,7 +216,7 @@ index 5e7389b..7aa96a8 100644
 +    HA VPN fallback gateways, keyed by the region of the attachments they
 +    back up.
 +
-+    `preshared_key_secret` is the full Secret Manager secret id
++    `preshared_key_secret_id` is the full Secret Manager secret id
 +    (`projects/<project>/secrets/<name>`) holding the tunnel's pre-shared key;
 +    the latest version is read at plan. A literal key is refused: a key in a
 +    tfvars file is a key in the repository and in every plan output.
@@ -224,9 +224,9 @@ index 5e7389b..7aa96a8 100644
 +  EOT
 +
 +  type = map(object({
-+    peer_asn             = number
-+    preshared_key_secret = string
-+    peer_ip_addresses    = list(string)
++    peer_asn                = number
++    preshared_key_secret_id = string
++    peer_ip_addresses       = list(string)
 +  }))
 +
 +  default = {}
@@ -234,7 +234,7 @@ index 5e7389b..7aa96a8 100644
 +  validation {
 +    condition = alltrue([
 +      for region, gw in var.ha_vpn_gateways :
-+      can(regex("^projects/[a-z][a-z0-9-]{4,28}[a-z0-9]/secrets/[A-Za-z0-9_-]{1,255}$", gw.preshared_key_secret))
++      can(regex("^projects/[a-z][a-z0-9-]{4,28}[a-z0-9]/secrets/[A-Za-z0-9_-]{1,255}$", gw.preshared_key_secret_id))
 +    ])
 +    error_message = "Each ha_vpn_gateways entry names its pre-shared key as a Secret Manager secret id, projects/<project>/secrets/<name>. A literal key is refused."
 +  }
