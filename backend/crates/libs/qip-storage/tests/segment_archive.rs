@@ -571,3 +571,118 @@ fn a_segment_can_be_archived_to_a_cloud_storage_blob_store() {
     let blob_store = blob_store_result.unwrap();
     let _: Arc<dyn crate::BlobStore> = Arc::new(blob_store);
 }
+
+// --- R12-DATA-8125: the locked archive receives the segment from the broker's own write
+
+/// A store that accepts a write and stores different bytes: one flipped, as a
+/// bucket that corrupted the object would answer.
+#[derive(Debug, Default)]
+struct CorruptingBlobStore(MemoryBlobStore);
+
+impl BlobStore for CorruptingBlobStore {
+    fn put(&self, key: &str, mut bytes: Vec<u8>) -> Result<()> {
+        if let Some(first) = bytes.first_mut() {
+            *first ^= 0xff;
+        }
+        self.0.put(key, bytes)
+    }
+    fn get(&self, key: &str) -> Result<Option<Vec<u8>>> {
+        self.0.get(key)
+    }
+    fn delete(&self, key: &str) -> Result<bool> {
+        self.0.delete(key)
+    }
+    fn list(&self, prefix: &str) -> Result<Vec<String>> {
+        self.0.list(prefix)
+    }
+}
+
+fn one_sealed_segment(label: &str) -> (SegmentLog, u64) {
+    let dir = temp_dir(label);
+    let log = SegmentLog::open(&dir, config_with(manual_clock(), 500)).unwrap();
+    let mut tag = 0u64;
+    append_until_sealed_count(&log, 1, &mut tag);
+    let start = log
+        .segments()
+        .into_iter()
+        .find(|s| s.sealed)
+        .expect("the test's premise: one segment is sealed")
+        .start_offset;
+    assert!(
+        !log.is_archived(start).unwrap(),
+        "the test's premise: the segment starts unarchived"
+    );
+    (log, start)
+}
+
+#[test]
+fn a_sealed_segment_reaches_the_locked_archive_under_the_same_key_and_bytes_as_the_landing() {
+    let (log, start) = one_sealed_segment("locked-both");
+    let landing: Arc<dyn BlobStore> = Arc::new(MemoryBlobStore::new());
+    let locked: Arc<dyn BlobStore> = Arc::new(MemoryBlobStore::new());
+    let manifest = Archiver::new(Arc::clone(&landing))
+        .with_locked_copy(Arc::clone(&locked))
+        .archive(&log, start, "orders", 0, &no_entitlements())
+        .unwrap();
+    let landed = landing.list("").unwrap();
+    let kept = locked.list("").unwrap();
+    assert_eq!(
+        landed.len(),
+        1,
+        "the test's premise: the landing holds the segment"
+    );
+    assert_eq!(
+        kept, landed,
+        "the locked archive holds a different key from the landing"
+    );
+    let bytes = locked
+        .get(&kept[0])
+        .unwrap()
+        .expect("the locked object is readable");
+    assert_eq!(Some(bytes.clone()), landing.get(&landed[0]).unwrap());
+    manifest.verify(&bytes).unwrap();
+    assert!(log.is_archived(start).unwrap());
+}
+
+#[test]
+fn a_locked_archive_that_cannot_return_or_that_corrupts_the_segment_holds_the_archived_mark_back() {
+    for (label, locked) in [
+        (
+            "never",
+            Arc::new(UploadNeverReadableBlobStore) as Arc<dyn BlobStore>,
+        ),
+        (
+            "corrupt",
+            Arc::new(CorruptingBlobStore::default()) as Arc<dyn BlobStore>,
+        ),
+    ] {
+        let (log, start) = one_sealed_segment(label);
+        let landing: Arc<dyn BlobStore> = Arc::new(MemoryBlobStore::new());
+        let result = Archiver::new(Arc::clone(&landing))
+            .with_locked_copy(locked)
+            .archive(&log, start, "orders", 0, &no_entitlements());
+        assert!(
+            result.is_err(),
+            "{label}: an unverifiable locked copy was accepted"
+        );
+        assert!(
+            !log.is_archived(start).unwrap(),
+            "{label}: the archived mark advanced without a verified locked copy"
+        );
+        assert_eq!(
+            landing.list("").unwrap().len(),
+            1,
+            "{label}: premise: the landing copy was verified before the locked one failed"
+        );
+    }
+}
+
+#[test]
+fn without_a_locked_copy_the_archive_behaves_as_before() {
+    let (log, start) = one_sealed_segment("no-locked");
+    let landing: Arc<dyn BlobStore> = Arc::new(MemoryBlobStore::new());
+    Archiver::new(Arc::clone(&landing))
+        .archive(&log, start, "orders", 0, &no_entitlements())
+        .unwrap();
+    assert!(log.is_archived(start).unwrap());
+}
