@@ -1,0 +1,57 @@
+diff --git a/backend/crates/edge/qip-edge/src/cell.rs b/backend/crates/edge/qip-edge/src/cell.rs
+index 0d91506..61798ba 100644
+--- a/backend/crates/edge/qip-edge/src/cell.rs
++++ b/backend/crates/edge/qip-edge/src/cell.rs
+@@ -7926,7 +7926,7 @@ impl Cell {
+     /// Why `justification` cannot be sent at `now`, or `None` when it can
+     /// (ADR 0200).
+     ///
+-    /// Every evidence ground is a reference in one of seven forms. Five
++    /// Every evidence ground is a reference in one of seven forms. Four
+     /// **anchor** an order — each names a reason that is not the price, held
+     /// by this cell and checked against it:
+     ///
+@@ -7936,14 +7936,15 @@ impl Cell {
+     /// - `journal:feed_silent:{sequence}` — a venue is silent, journaled at
+     ///   that entry, and still silent;
+     /// - `journal:cycle_broken:{sequence}` — a cycle broke at that entry and
+-    ///   is being unwound now;
+-    /// - `grant:{signature}` — the arbitrage desk this cell holds is funded
+-    ///   by the signed grant with that signature, live at `now`: the
+-    ///   operator's mandate for the strategy, which is an instruction and
+-    ///   not a price.
++    ///   is being unwound now.
+     ///
+-    /// Two **corroborate** and never carry an order alone:
++    /// Three **corroborate** and never carry an order alone:
+     ///
++    /// - `grant:{signature}` — the arbitrage desk this cell holds is funded
++    ///   by the signed grant with that signature, live at `now`. Checked, but
++    ///   not an anchor (R12-GOV-6127): the mandate is permission for the
++    ///   strategy and not a reason for this order, so a leg with no signal,
++    ///   disposition or journaled-failure anchor is refused;
+     /// - `book:{venue}:{object}@{sequence}` — the cell holds that book, it is
+     ///   not stale, and it has applied that venue message. Checked, because a
+     ///   false citation is a false record, but not an anchor: the books a
+@@ -8027,10 +8028,19 @@ impl Cell {
+                     .is_some_and(|entry| self.unwinding_breaks.values().any(|held| *held == entry)),
+             )
+         } else if let Some(signature) = reference.strip_prefix("grant:") {
+-            anchor(self.desk.as_ref().is_some_and(|installed| {
++            // Checked, and since R12-GOV-6127 no longer an anchor. A mandate
++            // says the desk may trade, not why this order goes now, so a leg
++            // standing on the mandate and the books alone is a leg on its
++            // expected profit with a signature attached.
++            let held = self.desk.as_ref().is_some_and(|installed| {
+                 let envelope = installed.desk.envelope();
+                 envelope.signature() == signature && envelope.is_live(now)
+-            }))
++            });
++            if held {
++                Resolution::Corroborates
++            } else {
++                Resolution::Fails
++            }
+         } else if let Some(rest) = reference.strip_prefix("policy:") {
+             anchor(
+                 rest.split_once(":disposition:")
