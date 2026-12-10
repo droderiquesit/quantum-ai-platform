@@ -642,6 +642,18 @@ export async function run(config, taskPath, { agent, fetchImpl = fetch, ledger =
     return 78;
   }
 
+  // Before any budget is read and before anything is sent. This used to be
+  // left to chatCompletion, whose throw this function's catch audits as a
+  // billed transport failure: a pair that never left spent the call, daily
+  // and monthly budgets, so two refused tasks exhausted a two-call budget
+  // with no request made (R12-SEC-9078). A refusal is not billed.
+  const unapproved = unapprovedPair(config, approved);
+  if (unapproved) {
+    audit("refused:unapproved-pair", false, { provider: config.provider ?? null });
+    console.error(`refused: ${unapproved}`);
+    return 78;
+  }
+
   let task;
   try {
     task = JSON.parse(readFileSync(taskPath, "utf8"));

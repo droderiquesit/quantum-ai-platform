@@ -271,6 +271,10 @@ impl BlobStore for UploadNeverReadableBlobStore {
         Ok(())
     }
 
+    fn put_if_absent(&self, _key: &str, _bytes: Vec<u8>) -> Result<bool> {
+        Ok(true)
+    }
+
     fn get(&self, _key: &str) -> Result<Option<Vec<u8>>> {
         Ok(None)
     }
@@ -586,6 +590,12 @@ impl BlobStore for CorruptingBlobStore {
         }
         self.0.put(key, bytes)
     }
+    fn put_if_absent(&self, key: &str, mut bytes: Vec<u8>) -> Result<bool> {
+        if let Some(first) = bytes.first_mut() {
+            *first ^= 0xff;
+        }
+        self.0.put_if_absent(key, bytes)
+    }
     fn get(&self, key: &str) -> Result<Option<Vec<u8>>> {
         self.0.get(key)
     }
@@ -684,5 +694,69 @@ fn without_a_locked_copy_the_archive_behaves_as_before() {
     Archiver::new(Arc::clone(&landing))
         .archive(&log, start, "orders", 0, &no_entitlements())
         .unwrap();
+    assert!(log.is_archived(start).unwrap());
+}
+
+/// A retention-locked bucket: a write over an existing object is refused, and
+/// the first read-back fails after the write has landed (a client timeout
+/// after a server-side commit).
+#[derive(Debug, Default)]
+struct LockedBucket {
+    inner: MemoryBlobStore,
+    reads: std::sync::atomic::AtomicUsize,
+}
+
+impl BlobStore for LockedBucket {
+    fn put(&self, key: &str, bytes: Vec<u8>) -> Result<()> {
+        if self.inner.get(key)?.is_some() {
+            return Err(qip_core::error::Error::denied(format!(
+                "{key} is under retention and cannot be overwritten"
+            )));
+        }
+        self.inner.put(key, bytes)
+    }
+    fn put_if_absent(&self, key: &str, bytes: Vec<u8>) -> Result<bool> {
+        self.inner.put_if_absent(key, bytes)
+    }
+    fn get(&self, key: &str) -> Result<Option<Vec<u8>>> {
+        if self.reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+            return Err(qip_core::error::Error::io(
+                "the read-back timed out".to_string(),
+            ));
+        }
+        self.inner.get(key)
+    }
+    fn delete(&self, key: &str) -> Result<bool> {
+        self.inner.delete(key)
+    }
+    fn list(&self, prefix: &str) -> Result<Vec<String>> {
+        self.inner.list(prefix)
+    }
+}
+
+#[test]
+fn a_retry_after_a_failure_past_the_locked_write_succeeds_against_a_bucket_that_refuses_overwrite()
+{
+    let (log, start) = one_sealed_segment("locked-retry");
+    let landing: Arc<dyn BlobStore> = Arc::new(MemoryBlobStore::new());
+    let locked = Arc::new(LockedBucket::default());
+    let archiver = Archiver::new(Arc::clone(&landing)).with_locked_copy(locked.clone());
+    let first = archiver.archive(&log, start, "orders", 0, &no_entitlements());
+    assert!(
+        first.is_err(),
+        "premise: the first pass fails after the locked write"
+    );
+    assert_eq!(
+        locked.inner.list("").unwrap().len(),
+        1,
+        "premise: the locked object was written"
+    );
+    assert!(
+        !log.is_archived(start).unwrap(),
+        "premise: the mark did not advance"
+    );
+    archiver
+        .archive(&log, start, "orders", 0, &no_entitlements())
+        .expect("the retry must not rewrite a locked object");
     assert!(log.is_archived(start).unwrap());
 }

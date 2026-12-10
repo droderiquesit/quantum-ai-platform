@@ -5,7 +5,6 @@
 # paired with the admission of the same shape.
 
 mock_provider "google" {}
-
 variables {
   project_id        = "cicd-plan-harness"
   environment       = "dev"
@@ -23,14 +22,19 @@ run "the_plan_account_holds_read_roles_only_and_is_impersonated_through_the_pool
   assert {
     condition = alltrue([
       for role in keys(google_project_iam_member.plan_roles) :
-      !can(regex("(?i)admin|editor|owner|writer|\\.user$|developer|creator|operator", role))
+      !can(regex("(?i)admin|editor|owner|writer|\\.user$|developer|creator|operator|accessor|signer|serviceAccountUser|objectUser|^roles/(viewer|browser)$", role))
     ])
     error_message = "The plan account holds a role that can change what a plan describes: ${join(", ", keys(google_project_iam_member.plan_roles))}"
   }
 
   assert {
-    condition     = contains(keys(google_project_iam_member.plan_roles), "roles/viewer")
-    error_message = "The plan account cannot refresh the resources it plans without roles/viewer."
+    condition     = contains(keys(google_project_iam_member.plan_roles), "roles/compute.viewer") && contains(keys(google_project_iam_member.plan_roles), "roles/iam.securityReviewer")
+    error_message = "The plan account cannot refresh the resources it plans without its viewer roles."
+  }
+
+  assert {
+    condition     = alltrue([for permission in google_project_iam_custom_role.plan_reads.permissions : can(regex("\\.(get|list)$", permission)) || permission == "bigquery.jobs.create"])
+    error_message = "The plan account's custom role carries a permission that writes."
   }
 
   assert {

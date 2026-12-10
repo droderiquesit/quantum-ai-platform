@@ -578,7 +578,15 @@ impl Archiver {
         // order matters as it does above: nothing durable says "archived"
         // until this copy has been read back and checked.
         if let (Some(locked), Some(locked_bytes)) = (self.locked.as_ref(), locked_bytes) {
-            locked.put(&key, locked_bytes)?;
+            // Conditional, because the locked bucket refuses an overwrite of
+            // an object under retention: a failure after this write and
+            // before the mark (a timeout after a server-side commit, say)
+            // makes the next pass write the same content-addressed key
+            // again, and an unconditional put would be refused for ever,
+            // freezing `archived_through` for the partition. An existing
+            // object is not an error; the read-back below still has to
+            // return the segment's own bytes.
+            let _created = locked.put_if_absent(&key, locked_bytes)?;
             let kept = locked.get(&key)?.ok_or_else(|| {
                 Error::io(format!(
                     "segment {start_offset} was written to the locked archive at {key} but cannot \
