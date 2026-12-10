@@ -47,8 +47,15 @@ run "the_pool_still_admits_only_branch_refs_of_this_repository" {
   command = plan
 
   assert {
-    condition     = google_iam_workload_identity_pool_provider.github.attribute_condition == "attribute.repository == 'example/example' && attribute.ref.startsWith('refs/heads/')"
-    error_message = "The provider's condition changed; a plan identity must not widen the pool to a pull request's ref (ADR 0231)."
+    # The repository and branch terms come first and unchanged; every term
+    # after them is one more refusal of an agent actor (ADR 0718 decision 2),
+    # so the condition can only have narrowed. Until 2026-12-10 this was an
+    # equality with the two terms alone.
+    condition = startswith(google_iam_workload_identity_pool_provider.github.attribute_condition, "attribute.repository == 'example/example' && attribute.ref.startsWith('refs/heads/') && ") && alltrue([
+      for term in slice(split(" && ", google_iam_workload_identity_pool_provider.github.attribute_condition), 2, length(split(" && ", google_iam_workload_identity_pool_provider.github.attribute_condition))) :
+      startswith(term, "!attribute.actor.matches(")
+    ])
+    error_message = "The provider's condition changed; a plan identity must not widen the pool to a pull request's ref (ADR 0231), and every term after the repository and branch terms must refuse an agent actor."
   }
 }
 

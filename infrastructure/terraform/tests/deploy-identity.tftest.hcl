@@ -123,12 +123,15 @@ run "the_committed_repository_plans_to_the_end_and_reaches_the_pool_provider" {
   # and a condition admitting the second would satisfy a containment check
   # written for the first.
   #
+  # Since ADR 0718 decision 2 the agent actor refusals end the condition;
+  # still asserted whole.
+  #
   # The single quotes are load-bearing and are why the refusing half below
   # includes a value carrying one. They delimit the repository inside CEL, so a
   # repository able to contain a quote could close the literal and append its
   # own disjunct.
   assert {
-    condition     = output.deploy_attribute_condition == "attribute.repository == 'droderiquesit/quantum-ai-platform' && attribute.ref.startsWith('refs/heads/')"
+    condition     = output.deploy_attribute_condition == "attribute.repository == 'droderiquesit/quantum-ai-platform' && attribute.ref.startsWith('refs/heads/') && !attribute.actor.matches('(?i)^.*[[]bot[]]$') && !attribute.actor.matches('(?i)^claude.*$')"
     error_message = "the committed repository did not reach the pool provider's condition intact, so the pool would admit a repository other than the one the tfvars name"
   }
 }
@@ -146,7 +149,7 @@ run "a_repository_using_every_permitted_character_is_admitted" {
   }
 
   assert {
-    condition     = output.deploy_attribute_condition == "attribute.repository == 'Example-Org.io/qip_platform-v2.1' && attribute.ref.startsWith('refs/heads/')"
+    condition     = output.deploy_attribute_condition == "attribute.repository == 'Example-Org.io/qip_platform-v2.1' && attribute.ref.startsWith('refs/heads/') && !attribute.actor.matches('(?i)^.*[[]bot[]]$') && !attribute.actor.matches('(?i)^claude.*$')"
     error_message = "a repository using characters GitHub permits was admitted by the validation but did not reach the provider unchanged"
   }
 }
