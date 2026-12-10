@@ -298,7 +298,8 @@ fn the_binary_refuses_a_register_path_it_cannot_read_and_a_deployed_node_with_no
     assert!(stderr.contains("QIP_ELIGIBILITY_PATH"), "{stderr}");
 
     let mut dev = node("dev-no-path", "XLON");
-    dev.env("QIP_DEPLOYMENT", "dev");
+    dev.env("QIP_DEPLOYMENT", "dev")
+        .env("QIP_NODE_ROLE", "unpaired");
     let (code, stderr) = run_to_refusal(dev);
     assert_eq!(code, Some(EX_CONFIG), "{stderr}");
     assert!(
