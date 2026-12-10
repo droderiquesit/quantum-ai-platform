@@ -937,6 +937,32 @@ const SITES: &[(&str, &str, &str, usize, Class)] = &[
         1,
         Class::Forwards { to: SEAM },
     ),
+    // The native post-only door (R12-EXEC-5071): the same `submit_now` body,
+    // for an order `place_resting` handed it, which only `Requoter::replace`
+    // calls after `cell.admit_replacement`.
+    (
+        "apps/qip-edge-node/src/gateway.rs",
+        ".submit_native(",
+        "submit_now",
+        1,
+        Class::Forwards { to: SEAM },
+    ),
+    (
+        "apps/qip-edge-node/src/gateway.rs",
+        ".place_order(",
+        "place",
+        1,
+        Class::Forwards { to: SEAM },
+    ),
+    (
+        "apps/qip-edge-node/src/gateway.rs",
+        ".place_order(",
+        "place_resting",
+        1,
+        Class::Forwards {
+            to: "Requoter::replace, gated by cell.admit_replacement",
+        },
+    ),
     (
         "apps/qip-edge-node/src/gateway.rs",
         ".submit(",
@@ -944,9 +970,11 @@ const SITES: &[(&str, &str, &str, usize, Class)] = &[
         1,
         Class::Forwards { to: SEAM },
     ),
+    // R12-EXEC-5071: the requote's replacement is sent through the venue's
+    // native post-only door, so the gated row names that call.
     (
         "apps/qip-edge-node/src/reprice.rs",
-        ".place(",
+        ".place_resting(",
         "replace",
         1,
         Class::Gated {
@@ -1171,6 +1199,9 @@ const SITES: &[(&str, &str, &str, usize, Class)] = &[
 const TOKENS: &[&str] = &[
     ".try_place(",
     ".place(",
+    ".place_resting(",
+    ".place_order(",
+    ".submit_native(",
     ".submit(",
     ".submit_order(",
     ".submit_released(",
