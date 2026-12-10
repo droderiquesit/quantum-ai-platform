@@ -620,8 +620,10 @@ dependencies = [
  "qip-risk",
  "qip-risk-engine",
  "qip-storage",
+ "qip-streaming",
  "qip-telemetry-drain",
  "qip-transport",
+ "qip-world-model",
  "serde",
  "serde_json",
 ]

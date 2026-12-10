@@ -439,6 +439,11 @@ pub struct LatticeStage {
     /// ([`Self::tactical_staleness`], R12-WORLD-9024).
     current: BTreeMap<(String, LatticeHorizon), (Timestamp, Timestamp)>,
     strategic_available: bool,
+    /// Whether this process answers the strategic rows at all. `false` is
+    /// the fast brain's setting: the deep brain is the strategic forecast
+    /// service (ADR 0714 d3), so a process that is not it neither issues nor
+    /// backlogs those rows, whatever `strategic_available` says.
+    strategic_hosted: bool,
     backlog: BTreeSet<(String, LatticeHorizon)>,
     calibrator_available: bool,
     signals: LatticeSignals,
@@ -467,6 +472,7 @@ impl LatticeStage {
             pending: BTreeMap::new(),
             current: BTreeMap::new(),
             strategic_available: true,
+            strategic_hosted: true,
             backlog: BTreeSet::new(),
             calibrator_available: true,
             signals: LatticeSignals::default(),
@@ -601,6 +607,24 @@ impl LatticeStage {
     /// see `qip_deepbrain::node::gate_strategic_service`.
     pub fn set_strategic_available(&mut self, available: bool) {
         self.strategic_available = available;
+    }
+
+    /// Decline the strategic rows for the life of this process (WORLD-9025,
+    /// ADR 0714 d3). The fast brain's root calls it: the deep brain is the
+    /// strategic forecast service, and a fast brain that issued those rows,
+    /// or held a backlog of them against a service that is not its own,
+    /// would either duplicate the deep brain's forecasts or report an outage
+    /// of a service it never runs. There is no way back: a process that
+    /// could re-accept the rows could be told to by a stray call.
+    pub fn decline_strategic_rows(&mut self) {
+        self.strategic_hosted = false;
+        self.backlog.clear();
+    }
+
+    /// Whether this process answers the strategic rows
+    /// ([`Self::decline_strategic_rows`]).
+    pub const fn strategic_hosted(&self) -> bool {
+        self.strategic_hosted
     }
 
     /// What [`Self::set_strategic_available`] last said.
@@ -745,6 +769,9 @@ impl LatticeStage {
                 let slot = (target.subject.clone(), horizon);
                 let due = self.current.get(&slot).is_none_or(|(_, exp)| *exp <= now);
                 if !due && !surprised {
+                    continue;
+                }
+                if horizon.is_strategic() && !self.strategic_hosted {
                     continue;
                 }
                 if horizon.is_strategic() && !self.strategic_available {
