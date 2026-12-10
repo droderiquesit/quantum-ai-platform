@@ -35,8 +35,8 @@
    "decisions_proposed": [],
    "deploy_step": "",
    "post_deploy_check": "",
-   "remaining": "Patch not applied (variables.tf protected); circuit stays external.",
-   "waits_on": "A person applying the patch"
+   "remaining": "Patch not applied (variables.tf protected); circuit stays external. The patch as written reads the key via secret_data into state and fails infrastructure::no_secret_value_appears_in_the_terraform; do not apply it as written.",
+   "waits_on": "Owner decision: PSK out of Terraform state (Terraform >= 1.11 write-only shared_secret_wo, or tunnels created outside Terraform); the guard refusing secret_data stays"
   },
   {
    "id": "R12-CICD-9103",
