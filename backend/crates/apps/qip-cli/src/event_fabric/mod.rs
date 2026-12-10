@@ -16,6 +16,7 @@ pub mod admin;
 pub mod grant;
 pub mod inspect;
 pub mod lag;
+pub mod mirror_lag;
 pub mod produce;
 pub mod schema_gate;
 
@@ -33,11 +34,12 @@ use std::sync::Arc;
 ///
 /// The one list [`dispatch`] matches and the unknown-subcommand refusal
 /// prints, so the two cannot disagree about what exists.
-pub const SUBCOMMANDS: [&str; 8] = [
+pub const SUBCOMMANDS: [&str; 9] = [
     grant::SUBCOMMAND,
     admin::ISOLATE,
     admin::RELEASE,
     lag::SUBCOMMAND,
+    mirror_lag::SUBCOMMAND,
     inspect::HEALTH,
     inspect::REPLAY,
     schema_gate::SUBCOMMAND,
@@ -215,6 +217,7 @@ pub fn dispatch(arguments: &[String], environment: &Environment) -> Result<Outco
             admin::run(action, &arguments[1..], environment)
         }
         lag::SUBCOMMAND => lag::run(&arguments[1..], environment),
+        mirror_lag::SUBCOMMAND => mirror_lag::run(&arguments[1..], environment),
         action @ (inspect::HEALTH | inspect::REPLAY) => {
             inspect::run(action, &arguments[1..], environment)
         }
