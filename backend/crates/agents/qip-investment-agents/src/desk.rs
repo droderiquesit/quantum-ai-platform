@@ -99,6 +99,25 @@ pub struct RiskView {
     /// (R12-CAPITAL-3020). `None` until an allocation has run: a grant nobody
     /// made is not reported as zero.
     pub grants: Option<GrantsReading>,
+    /// Whether `state.survival_gross_ceiling` is one the survival kernel
+    /// derived at a construction, rather than the seed the desk is assembled
+    /// with (the empty book's whole equity) so its risk agent has a ceiling
+    /// to read before the first construction (R12-CAPITAL-3020). The seed is
+    /// not reported as a capital fact.
+    pub survival_ceiling_derived: bool,
+    /// The book's trailing realised growth on granted capital over a declared
+    /// window of sessions, as the capital plane's realised calendar supports
+    /// it (ADR 0092, R12-CAPITAL-3020's compounding). `None` until the window
+    /// is held: a rate nobody could compute is not reported as zero.
+    pub compounding: Option<CompoundingReading>,
+}
+
+/// The trailing realised growth rate as a reading: the compounded rate and
+/// the window of sessions it is over, which travel together (ADR 0092 §4).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CompoundingReading {
+    pub rate: f64,
+    pub sessions: usize,
 }
 
 /// The last capital allocation as a reading: the allocator's total, what was
@@ -600,6 +619,8 @@ impl Desk {
                 state: RiskState::default(),
                 limits: LimitSet::conservative_default(),
                 grants: None,
+                survival_ceiling_derived: true,
+                compounding: None,
             },
             ComplianceView::default(),
             ResearchMemory::new(),

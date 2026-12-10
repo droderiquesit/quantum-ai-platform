@@ -264,6 +264,14 @@ struct SymbolicReading {
 /// a flow pattern worth a finding repeats inside a window this size.
 pub const EXECUTION_HISTORY_KEPT: usize = 256;
 
+/// The window, in sessions, over which the desk's compounding fact is the
+/// trailing realised growth of granted capital (R12-CAPITAL-3020, ADR 0092
+/// §1-§2). ADR 0092 adopts twenty as the floor below which no rate is shown
+/// and asks the caller to declare its window; this caller declares the floor
+/// itself, so the fact appears at the first session the record allows and
+/// covers no more than a month of sessions.
+pub const COMPOUNDING_WINDOW_SESSIONS: usize = qip_capital::compounding::MINIMUM_TRAILING_SESSIONS;
+
 /// The assembled platform.
 #[derive(Debug)]
 pub struct Platform {
@@ -7074,6 +7082,9 @@ impl Platform {
             },
             limits: limits.clone(),
             grants: None,
+            // The seed above is not a derived ceiling (R12-CAPITAL-3020).
+            survival_ceiling_derived: false,
+            compounding: None,
         });
         let mut desk = Desk::new(
             MarketView {
@@ -7106,6 +7117,9 @@ impl Platform {
                 },
                 limits: limits.clone(),
                 grants: None,
+                // The seed above is not a derived ceiling (R12-CAPITAL-3020).
+                survival_ceiling_derived: false,
+                compounding: None,
             },
             ComplianceView::default(),
             ResearchMemory::new(),
@@ -13209,9 +13223,35 @@ impl Platform {
     /// assembly seed, the empty book's whole equity — rather than a figure
     /// nobody derived. The pre-trade gate is untouched: it reads
     /// `risk_state()`, not this view.
-    fn brief_the_desk_on_risk(&self) {
+    fn brief_the_desk_on_risk(&self, now: Timestamp) {
         let mut state = self.risk_state();
+        // A ceiling the survival kernel derived at a construction, as opposed
+        // to the seed it runs on between assembly and the first DECIDE
+        // (`SurvivalGovernor::seed`, the empty book's whole equity before any
+        // reserve is configured) or the literal one the desk is assembled
+        // with (R12-CAPITAL-3020). Both seeds keep the desk's risk agent from
+        // reading no ceiling; neither is reported as a capital fact.
+        let derived = self.governor.last().is_some();
         let limits = self.monitor.limits().clone();
+        // Compounding (R12-CAPITAL-3020, ADR 0092): the trailing realised
+        // growth of the desk's granted capital over the last
+        // COMPOUNDING_WINDOW_SESSIONS of the central plane's realised
+        // calendar, or nothing until that many sessions are held. A refusal
+        // is the reading "no rate yet", never a zero.
+        let compounding = {
+            let calendar = self.central.realised_calendar(now);
+            let days: Vec<(Decimal, Decimal)> = calendar
+                .days()
+                .filter_map(|day| calendar.desk(day))
+                .map(|granted| (granted.pnl, granted.grant))
+                .collect();
+            qip_capital::compounding::trailing_realised_rate(&days, COMPOUNDING_WINDOW_SESSIONS)
+                .ok()
+                .map(|trailing| qip_investment_agents::CompoundingReading {
+                    rate: trailing.rate,
+                    sessions: trailing.sessions,
+                })
+        };
         let grants =
             self.central
                 .last_grants()
@@ -13222,6 +13262,8 @@ impl Platform {
                 });
         self.risk.update(|view| {
             view.grants = grants;
+            view.compounding = compounding;
+            view.survival_ceiling_derived = derived;
             if state.survival_gross_ceiling.is_none() {
                 state.survival_gross_ceiling = view.state.survival_gross_ceiling;
             }
@@ -19551,7 +19593,7 @@ impl Platform {
             labels([]),
             expired.len() as f64,
         );
-        self.brief_the_desk_on_risk();
+        self.brief_the_desk_on_risk(now);
         self.brief_the_desk_on_book();
         self.brief_the_desk_on_executions();
         self.brief_the_desk_on_models();
@@ -41140,12 +41182,30 @@ mod retention_tests {
 
         let now = start();
         let lineage = Lineage::root(CorrelationId::from_string("risk-brief"), "kernel/test");
+        // R12-CAPITAL-3020: no construction has run, so whatever ceiling the
+        // survival kernel holds is its seed, not one it derived.
+        assert!(
+            platform.governor.last().is_none(),
+            "premise: no construction has run"
+        );
         let _ = platform.stage_reason(now, &lineage);
 
         assert_eq!(
             platform.desk_risk_view().state.value_at_risk,
             kernel.value_at_risk,
             "REASON did not write the kernel's risk state into the desk"
+        );
+        assert!(
+            platform
+                .desk_risk_view()
+                .state
+                .survival_gross_ceiling
+                .is_some(),
+            "premise: the desk still holds the assembly seed for its risk agent"
+        );
+        assert!(
+            !platform.desk_risk_view().survival_ceiling_derived,
+            "REASON marked the assembly seed as a derived survival ceiling"
         );
 
         // The production organisation, dispatched against the desk REASON
@@ -41169,6 +41229,10 @@ mod retention_tests {
                 .find(|fact| fact.label == label)
                 .map(|fact| fact.value)
         };
+        assert!(
+            fact("cash").is_some() && fact("survival_gross_ceiling").is_none(),
+            "the risk control reported the assembly seed as a survival ceiling"
+        );
         let highest = |tail: &BTreeMap<String, f64>| {
             tail.iter()
                 .max_by(|a, b| a.0.cmp(b.0))
@@ -42436,6 +42500,42 @@ mod self_model_tests {
             LimitSet::conservative_default(),
         )
         .expect("the platform assembles")
+    }
+
+    /// R12-CAPITAL-3020: the desk's survival ceiling is marked derived — and
+    /// so reported as a capital fact — only from the REASON after a
+    /// construction sized against it. The REASON of the first cycle precedes
+    /// that cycle's DECIDE, so it still carries the governor's seed; the next
+    /// cycle's REASON carries the construction's ceiling.
+    ///
+    /// Mutation: mark it derived whenever the risk state holds a ceiling, and
+    /// the first assertion fails, because the seed is a ceiling.
+    #[test]
+    fn the_desk_marks_its_survival_ceiling_derived_only_after_a_construction_sized_against_it() {
+        let mut platform = reasoning_platform();
+        platform.observe(tape());
+        platform.run_cycle(start());
+        assert!(
+            platform.governor.last().is_some(),
+            "premise: the first cycle sized a construction"
+        );
+        assert!(
+            platform
+                .desk_risk_view()
+                .state
+                .survival_gross_ceiling
+                .is_some(),
+            "premise: the desk held a ceiling at the first REASON"
+        );
+        assert!(
+            !platform.desk_risk_view().survival_ceiling_derived,
+            "the first REASON, before any construction, marked the seed as derived"
+        );
+        platform.run_cycle(start().saturating_add(Duration::from_secs(60)));
+        assert!(
+            platform.desk_risk_view().survival_ceiling_derived,
+            "the REASON after a construction did not mark the ceiling derived"
+        );
     }
 
     /// R12-RISK-4110: the self-model's per-component reliability is read at
