@@ -57,3 +57,8 @@ output "plan_service_account" {
   description = "The read-only account the branch-push plan job impersonates (R12-CICD-9103)."
   value       = google_service_account.plan.email
 }
+
+output "agent_actor_terms" {
+  description = "The attribute-condition terms that refuse a token whose actor matches an agent actor pattern in scripts/agent-policy.json (ADR 0718 decision 2). Each needs attribute.actor mapped from assertion.actor."
+  value       = local.agent_actor_terms
+}

@@ -65,13 +65,30 @@ resource "google_iam_workload_identity_pool_provider" "github" {
   #
   # `attribute.ref` must stay in `attribute_mapping` below; a condition naming
   # an attribute the provider does not map is rejected at apply time.
-  attribute_condition = "attribute.repository == '${var.github_repository}' && attribute.ref.startsWith('refs/heads/')"
+  #
+  # The actor terms (ADR 0718 decision 2, R12-SEC-10201) refuse a token whose
+  # `actor` — the account that triggered the run — matches any of
+  # `agent_markers.actor_patterns` in scripts/agent-policy.json, the same
+  # patterns the workflows' guard step refuses. The guard is the first line
+  # and can be edited out of a workflow by whoever can push one; this is the
+  # second, which holds against an edited workflow. An agent that pushes as
+  # its person carries that person's login and no marker, and is not refused
+  # here or anywhere else in this repository: ADR 0718 decision 5 names that
+  # as a residual rather than claiming to close it.
+  attribute_condition = join(" && ", concat(
+    [
+      "attribute.repository == '${var.github_repository}'",
+      "attribute.ref.startsWith('refs/heads/')",
+    ],
+    local.agent_actor_terms,
+  ))
 
   attribute_mapping = {
     "google.subject"       = "assertion.sub"
     "attribute.repository" = "assertion.repository"
     "attribute.ref"        = "assertion.ref"
     "attribute.workflow"   = "assertion.workflow"
+    "attribute.actor"      = "assertion.actor"
   }
 
   oidc {
@@ -79,12 +96,67 @@ resource "google_iam_workload_identity_pool_provider" "github" {
   }
 }
 
-# Which federated principals may impersonate the pipeline account: those from
-# this repository, and nothing else in the pool.
+# The agent-actor refusal and the workflows each write-capable account may be
+# reached from (ADR 0718 decisions 2 and 3, R12-SEC-10201), read from the one
+# policy file the workflows' guard step reads, so the federation and the guard
+# cannot name different agents.
+locals {
+  agent_policy = jsondecode(file("${path.module}/../../../../scripts/agent-policy.json"))
+
+  # Each actor pattern as an RE2 match, case-insensitive like the guard's:
+  # `*` is any run of characters and every other character is matched
+  # literally (a bracket inside a class of its own, other punctuation inside
+  # `[...]`), so `*[bot]` refuses `dependabot[bot]` and nothing that merely
+  # contains `bot`.
+  agent_actor_terms = [
+    for pattern in local.agent_policy.agent_markers.actor_patterns :
+    "!attribute.actor.matches('(?i)^${join("", [
+      for character in regexall(".", pattern) :
+      character == "*" ? ".*" : (
+        can(regex("^[A-Za-z0-9_-]$", character)) ? character : (
+          character == "]" ? "[]]" : "[${character}]"
+        )
+      )
+    ])}$')"
+  ]
+
+  # The workflows that impersonate each write-capable account, by the
+  # `name:` GitHub puts in the token's `workflow` claim. Every one is a
+  # workflow `dispatch_refused_for_agents` lists, so it runs the guard step
+  # that refuses an agent before anything authenticates; the precondition
+  # below refuses a name the policy does not list.
+  ci_workflows    = ["deploy", "vendor"]
+  infra_workflows = ["drift", "fleet", "image", "infra"]
+
+  judged_workflows = [for file in local.agent_policy.dispatch_refused_for_agents.workflows : trimsuffix(file, ".yml")]
+}
+
+resource "terraform_data" "impersonation_is_judged" {
+  input = concat(local.ci_workflows, local.infra_workflows)
+
+  lifecycle {
+    precondition {
+      condition     = alltrue([for workflow in concat(local.ci_workflows, local.infra_workflows) : contains(local.judged_workflows, workflow)])
+      error_message = "A write-capable account is bound to a workflow that scripts/agent-policy.json dispatch_refused_for_agents does not list, so nothing refuses an agent that starts it (ADR 0718 decision 3). List the workflow there, with its guard step, or do not bind it."
+    }
+    precondition {
+      condition     = length(local.agent_actor_terms) > 0
+      error_message = "scripts/agent-policy.json names no agent actor pattern, so the federation would refuse no agent (ADR 0718 decision 2)."
+    }
+  }
+}
+
+# Which federated principals may impersonate the pipeline account: the named
+# workflows that deploy or vendor, each of which runs the dispatch judge, and
+# nothing else in the pool (ADR 0718 decision 3). Until 2026-12-10 the member
+# was every token from this repository, so any workflow anyone pushed could
+# act as the account that deploys.
 resource "google_service_account_iam_member" "github_impersonation" {
+  for_each = toset(local.ci_workflows)
+
   service_account_id = google_service_account.ci.name
   role               = "roles/iam.workloadIdentityUser"
-  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repository/${var.github_repository}"
+  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.workflow/${each.value}"
 }
 
 # Deploying means moving a Cloud Run service to a new image and reading it
@@ -221,10 +293,14 @@ resource "google_service_account" "infra" {
   description  = "Applies and tears down Terraform from infra.yml. Impersonated through workload identity federation; it has no key."
 }
 
+# The named workflows that apply, plan for drift, build images or dispatch the
+# fleet, each judged before it authenticates (ADR 0718 decision 3).
 resource "google_service_account_iam_member" "infra_impersonation" {
+  for_each = toset(local.infra_workflows)
+
   service_account_id = google_service_account.infra.name
   role               = "roles/iam.workloadIdentityUser"
-  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repository/${var.github_repository}"
+  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.workflow/${each.value}"
 }
 
 resource "google_project_iam_member" "infra_roles" {

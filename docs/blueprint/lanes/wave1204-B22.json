@@ -249,6 +249,88 @@
    "post_deploy_check": "",
    "remaining": "Widen the field-taint scan to advice passed through a helper's return, a collection, a conditional assignment, a destructured self and a &mut handoff (not attempted in this lane). Ground (a): CentralPlane::ingest's gated halt is reached in production only through qip-api's mesh, which no committed environment configures.",
    "waits_on": "A builder for the field-taint widening; for ground (a), a configured cell (owner-decisions-2026-11-28.md, 'Not decided here')."
+  },
+  {
+   "id": "R12-SEC-10201",
+   "claim": "STILL-PARTIAL",
+   "reason": "ADR 0718 decisions 2 to 4 are built: the pipeline's and the model-pack publish federation refuse a token whose actor matches an agent actor pattern, and the CI and infrastructure accounts are reachable only from named workflows that run the dispatch judge, held by the test the ADR names. ADR 0718 decision 5 keeps the row open: an agent pushing as its person carries no marker and cannot be refused, and no hosted run has yet shown an agent-actor token refused.",
+   "code": [
+    "infrastructure/terraform/modules/cicd/main.tf: google_iam_workload_identity_pool_provider.github attribute_condition and attribute_mapping (attribute.actor); locals agent_policy, agent_actor_terms, ci_workflows, infra_workflows, judged_workflows; terraform_data.impersonation_is_judged; google_service_account_iam_member.github_impersonation and infra_impersonation (for_each over named workflows)",
+    "infrastructure/terraform/modules/cicd/outputs.tf: agent_actor_terms",
+    "infrastructure/terraform/artefact-signing.tf: google_iam_workload_identity_pool_provider.model_pack_publish attribute_condition and attribute.actor mapping",
+    "docs/blueprint/lanes/wave1204-B12-R12-CICD-9066-protected.patch: rebased onto the new condition (its job_workflow_ref term sits between the branch term and the actor terms)"
+   ],
+   "caller": "infra.yml up applies infrastructure/terraform, whose module \"cicd\" is instantiated unconditionally; artefact-signing.tf's provider exists where artefact signing is on. The provider condition is evaluated by Google on every token exchange that deploy.yml, vendor.yml, drift.yml, fleet.yml, image.yml, infra.yml and model-pack-publish.yml make.",
+   "tests": [
+    "qip-acceptance::workload_identity::every_federation_a_write_capable_account_trusts_refuses_an_agent_actor_and_no_binding_admits_the_whole_repository",
+    "qip-acceptance::deploy_provenance::only_a_branch_of_this_repository_can_obtain_the_signing_identity (tightened)",
+    "qip-acceptance::identity_separation::only_this_repositorys_github_tokens_can_act_as_the_signing_identities (tightened)",
+    "qip-acceptance::workload_identity::the_plan_account_is_impersonated_by_the_same_principal_set_as_the_ci_account_and_no_wider (reformulated, see decisions_proposed)",
+    "infrastructure/terraform/modules/cicd/tests/agent-actor.tftest.hcl (2 runs)",
+    "infrastructure/terraform/modules/cicd/tests/plan-identity.tftest.hcl::the_pool_still_admits_only_branch_refs_of_this_repository (tightened)"
+   ],
+   "mutations": [
+    {
+     "change": "cicd main.tf: replace local.agent_actor_terms with [] in the provider condition (the ADR's first named mutation)",
+     "failed": "workload_identity.rs:526 \"the GitHub provider's condition is not the repository term, the branch term and the agent actor terms\"",
+     "restored": true
+    },
+    {
+     "change": "cicd main.tf: widen github_impersonation's member back to attribute.repository (the ADR's second named mutation)",
+     "failed": "workload_identity.rs:580 \"github_impersonation admits a principal set other than one named workflow\"",
+     "restored": true
+    },
+    {
+     "change": "artefact-signing.tf: drop module.cicd.agent_actor_terms from the model-pack provider",
+     "failed": "workload_identity.rs:554 \"the model-pack publish provider does not refuse an agent actor\"",
+     "restored": true
+    },
+    {
+     "change": "cicd main.tf: bind ci_workflows to \"ci\" as well (a workflow the dispatch judge does not cover)",
+     "failed": "workload_identity.rs:585 \"the workflows bound for github_impersonation are not ci_workflows=[\\\"deploy\\\",\\\"vendor\\\"]\"",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd infrastructure/terraform/modules/cicd && terraform test",
+     "result": "Success! 5 passed, 0 failed."
+    },
+    {
+     "run": "same, with wave1204-B12-R12-CICD-9066-protected.patch applied, then reversed",
+     "result": "Success! 5 passed, 0 failed."
+    },
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --test workload_identity",
+     "result": "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --test identity_separation",
+     "result": "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --test deploy_provenance --test workload_identity (B12 patch applied)",
+     "result": "test result: ok. 20 passed; 0 failed / test result: ok. 8 passed; 0 failed"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "decision": "The plan account's test asserted its grant equal to the CI account's. Decision 3 narrows the CI grant to two workflows, so equality would widen CI back to the repository. The test now asserts the plan member is exactly the repository principal set (the '/*' mutation it documented still fails it) and the new test holds CI narrower. The plan account is read-only and outside decision 3.",
+     "derives_from": "ADR 0718 decision 3"
+    },
+    {
+     "decision": "Bindings key on the token's `workflow` claim (the workflow file's `name:`), already mapped and applied, rather than a new mapping of job_workflow_ref; the test asserts each bound workflow's `name:` equals its file stem, carries the guard step and is listed in dispatch_refused_for_agents.",
+     "derives_from": "ADR 0718 decision 3"
+    },
+    {
+     "decision": "Actor patterns become case-insensitive RE2 `matches` terms generated from scripts/agent-policy.json, so the federation and the guard read one list.",
+     "derives_from": "ADR 0718 decision 2; agent_markers.comment 'Matching is case-insensitive on the whole value'"
+    }
+   ],
+   "deploy_step": "infra.yml up on dev applies the new provider condition and the per-workflow bindings (the single bindings are replaced).",
+   "post_deploy_check": "gcloud iam workload-identity-pools providers describe github --location=global --workload-identity-pool=<pool> --project=<project> --format='value(attributeCondition)' prints the two actor terms; then a workflow dispatched by an account matching an actor pattern, with its guard step removed on a scratch branch, fails at google-github-actions/auth with an attribute-condition refusal (the hosted run ADR 0718 decision 5 waits on).",
+   "remaining": "ADR 0718 decision 5's residual: an agent pushing as its person, with no marker, is indistinguishable from that person; closing it needs agents to push under their own GitHub identity (owner). A hosted run showing an agent-actor token refused.",
+   "waits_on": "The owner (an agent GitHub identity) and a dispatched hosted run after infra.yml up."
   }
  ]
 }

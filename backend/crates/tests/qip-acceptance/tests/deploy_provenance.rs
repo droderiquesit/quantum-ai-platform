@@ -191,9 +191,11 @@ fn only_a_branch_of_this_repository_can_obtain_the_signing_identity() {
     let cicd: String = read("infrastructure/terraform/modules/cicd/main.tf")
         .split_whitespace()
         .collect();
+    // Since ADR 0718 decision 2 the agent actor terms follow these two;
+    // both terms stay, first, and unchanged.
     assert!(
         cicd.contains(
-            "attribute_condition=\"attribute.repository=='${var.github_repository}'&&attribute.ref.startsWith('refs/heads/')\""
+            "attribute_condition=join(\"&&\",concat([\"attribute.repository=='${var.github_repository}'\",\"attribute.ref.startsWith('refs/heads/')\",],local.agent_actor_terms,))"
         ),
         "the GitHub provider admits a token from a pull-request or tag ref, so a run that is \
          not a branch of this repository can impersonate the account that signs"
@@ -1282,7 +1284,7 @@ const GUARD_STEP: &str = "a dispatch runs only from the default branch";
 // first two are read by position below; the root module passes the default
 // branch the cicd module no longer defaults, and the two test files pin the
 // provider condition the patch rewrites.
-const GUARDED_FILES: [&str; 7] = [
+const GUARDED_FILES: [&str; 8] = [
     ".github/workflows/deploy.yml",
     "infrastructure/terraform/modules/cicd/main.tf",
     "infrastructure/terraform/modules/cicd/variables.tf",
@@ -1290,6 +1292,7 @@ const GUARDED_FILES: [&str; 7] = [
     "infrastructure/terraform/main.tf",
     "infrastructure/terraform/modules/cicd/tests/plan-identity.tftest.hcl",
     "infrastructure/terraform/tests/deploy-identity.tftest.hcl",
+    "infrastructure/terraform/modules/cicd/tests/agent-actor.tftest.hcl",
 ];
 
 /// The guarded files as they read once the patch is applied: the committed
