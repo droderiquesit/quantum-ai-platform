@@ -2722,3 +2722,168 @@ fn every_submission_records_the_routing_its_gate_carried() {
     assert_eq!(refusing.refusals().len(), 1);
     assert_eq!(refusing.refusals()[0].routed, gate.rationale());
 }
+
+/// R12-GOV-6126, owner decision 13 of 2026-11-29: momentum ignition. After a
+/// run of the desk's own marketable buys on one book inside the conduct
+/// window — the policy's four, in its sixty seconds — a sale that opens
+/// exposure into the move that run made is refused before the broker, while
+/// a sale that only reduces the position is never refused, because that is
+/// what a kill switch's or a drawdown's unwind is.
+///
+/// The failure this prevents is the desk pushing a price with a burst of its
+/// own aggressive orders and then trading the other way into the move it
+/// made, through the one seam a desk order reaches a broker through, with
+/// nothing in the way.
+#[test]
+fn after_a_run_of_its_own_marketable_buys_a_sale_opening_a_short_is_refused_and_a_reducing_one_is_not()
+-> Result<()> {
+    let controller = AutonomyController::new();
+    let gate = qip_risk::gate::DeterministicGate::minted_by_router_determination(
+        "a test of the order manager",
+    );
+    let numbered = |index: usize, symbol: &str, side: Side, quantity: &str| {
+        let mut order = order(symbol, side, quantity);
+        order.order_id = OrderId::from_string(format!("ord-{symbol}-{index}"));
+        order
+    };
+    let send =
+        |manager: &mut OrderManager, broker: &mut SimulatedBroker, order: Order, at: Timestamp| {
+            manager.submit(
+                &gate,
+                order,
+                broker,
+                &controller,
+                &risk_state(),
+                BTreeMap::new(),
+                None,
+                at,
+            )
+        };
+    let conduct = |result: &qip_execution_engine::oms::SubmissionResult| {
+        matches!(
+            result.refusal.as_ref(),
+            Some(RefusalReason::Conduct { detail, .. }) if detail.contains("momentum-ignition")
+        )
+    };
+
+    // Contrast first: a run one short of the policy's four does not refuse.
+    let mut first = manager();
+    let mut broker = simulator();
+    for index in 0..3 {
+        let result = send(
+            &mut first,
+            &mut broker,
+            numbered(index, "AAA", Side::Buy, "10"),
+            now(),
+        );
+        assert!(
+            result.accepted && !result.fills.is_empty(),
+            "premise: buy {index} filled: {:?}",
+            result.refusal
+        );
+    }
+    let result = send(
+        &mut first,
+        &mut broker,
+        numbered(9, "AAA", Side::Sell, "50"),
+        now(),
+    );
+    assert!(
+        result.accepted,
+        "a sale after a run shorter than the policy's was refused: {:?}",
+        result.refusal
+    );
+
+    // Four marketable buys fill: the run stands and the desk is long 40.
+    let mut manager = manager();
+    let mut broker = simulator();
+    for index in 0..4 {
+        let result = send(
+            &mut manager,
+            &mut broker,
+            numbered(index, "AAA", Side::Buy, "10"),
+            now(),
+        );
+        assert!(
+            result.accepted && !result.fills.is_empty(),
+            "premise: buy {index} filled: {:?}",
+            result.refusal
+        );
+    }
+
+    // A sale of 50 would take the desk short 10 into the move: refused as
+    // conduct, and nothing of it reaches the venue.
+    let refused = send(
+        &mut manager,
+        &mut broker,
+        numbered(4, "AAA", Side::Sell, "50"),
+        now(),
+    );
+    assert!(
+        !refused.accepted,
+        "a sale opening a short after a buying run was sent"
+    );
+    assert!(
+        conduct(&refused),
+        "refused for another reason: {:?}",
+        refused.refusal
+    );
+    assert!(
+        refused.fills.is_empty() && refused.venue.is_none(),
+        "the refused sale reached the venue"
+    );
+
+    // Another instrument has no run, so the same sale there is admitted.
+    let result = send(
+        &mut manager,
+        &mut broker,
+        numbered(5, "BBB", Side::Sell, "50"),
+        now(),
+    );
+    assert!(
+        result.accepted,
+        "a run on AAA refused a sale of BBB: {:?}",
+        result.refusal
+    );
+
+    // A sale that only reduces the long — an unwind — is never refused.
+    let result = send(
+        &mut manager,
+        &mut broker,
+        numbered(6, "AAA", Side::Sell, "40"),
+        now(),
+    );
+    assert!(
+        result.accepted,
+        "a reducing sale was refused: {:?}",
+        result.refusal
+    );
+
+    // Flat now, a further sale opens a short while the run stands: refused.
+    let refused = send(
+        &mut manager,
+        &mut broker,
+        numbered(7, "AAA", Side::Sell, "10"),
+        now(),
+    );
+    assert!(
+        conduct(&refused),
+        "a sale opening a short from flat was not refused: {:?}",
+        refused.refusal
+    );
+
+    // Once the window has passed, the run no longer stands.
+    let later = now().saturating_add(qip_core::time::Duration::from_secs(61));
+    let result = send(
+        &mut manager,
+        &mut broker,
+        numbered(8, "AAA", Side::Sell, "10"),
+        later,
+    );
+    assert!(
+        result.accepted,
+        "a sale after the window was refused: {:?}",
+        result.refusal
+    );
+    Ok(())
+}

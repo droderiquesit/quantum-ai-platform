@@ -242,6 +242,88 @@
    "post_deploy_check": "",
    "remaining": "Slice 2: SimulatedBroker's fill path consuming a created product's resting depth (created products only). Slice 3: the kernel routing a fill on a created product to MarketFactory::settle_fill. Then the factory turned on in a committed breadth plan, which R12-EXEC-1169 keeps off.",
    "waits_on": "slices 2 and 3 (not built in this lane for budget), and R12-EXEC-1169's deployed factory"
+  },
+  {
+   "id": "R12-GOV-6126",
+   "claim": "STILL-PARTIAL",
+   "reason": "One of decision 13's missing pieces is built: momentum ignition. OrderManager::submit step 6d refuses, as RefusalReason::Conduct before risk and the broker, an order that raises exposure after a run of the desk's own traded marketable orders on the other side of the same book inside ConductPolicy's window; a purely reducing order is never refused. Still open: a production caller of OrderManager::cancel (unfilled expiry: desk orders carry no expiry and the kernel ages none, so it needs a TTL figure no record states), the desk RateLimits refusal for quote stuffing, the coordinated-draft check, and marking the close (absent: no committed feed emits Auction or Closed).",
+   "code": [
+    "backend/crates/services/qip-execution-engine/src/conduct.rs: ConductWatch::placed_marketable, ConductWatch::ignition_refusal",
+    "backend/crates/services/qip-execution-engine/src/oms.rs: OrderManager::submit step 6d, OrderManager::raises_exposure, the traded-marketable recording after acceptance"
+   ],
+   "caller": "qip-deepbrain/qip-fastbrain main.rs -> Platform::run_cycle -> ACT -> Platform::submit_released -> OrderManager::submit (step 6d). The desk's default cycle sends marketable orders, so the arm receives input on the committed configuration whenever four orders on one side of one instrument trade inside 60 s.",
+   "tests": [
+    "qip-execution-engine::execution::after_a_run_of_its_own_marketable_buys_a_sale_opening_a_short_is_refused_and_a_reducing_one_is_not",
+    "qip-execution-engine::execution::a_desk_order_after_repeated_unfilled_withdrawals_on_one_book_side_is_refused_before_the_broker (existing; now also pins that untraded marketable orders form no run)"
+   ],
+   "mutations": [
+    {
+     "change": "oms step 6d: `&& false` in place of raises_exposure",
+     "failed": "execution.rs:2822 \"a sale opening a short after a buying run was sent\"",
+     "restored": true
+    },
+    {
+     "change": "raises_exposure always true",
+     "failed": "execution.rs:2856 \"a reducing sale was refused\"",
+     "restored": true
+    },
+    {
+     "change": "ignition run length ignored (run.len() < 1)",
+     "failed": "execution.rs:2791 \"a sale after a run shorter than the policy's was refused\"",
+     "restored": true
+    },
+    {
+     "change": "traded marketable orders not recorded",
+     "failed": "execution.rs:2822 \"a sale opening a short after a buying run was sent\"",
+     "restored": true
+    },
+    {
+     "change": "ignition window not pruned",
+     "failed": "execution.rs:2883 \"a sale after the window was refused\"",
+     "restored": true
+    },
+    {
+     "change": "crossing zero counted as reducing (size bound dropped)",
+     "failed": "execution.rs:2822 \"a sale opening a short after a buying run was sent\"",
+     "restored": true
+    },
+    {
+     "change": "adjacent: untraded marketable orders counted in the run",
+     "failed": "execution.rs:1963 a_desk_order_after_repeated_unfilled_withdrawals... \"a sale was refused for the bids' pattern\"",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-execution-engine --no-fail-fast (summed)",
+     "result": "passed 167 failed 0"
+    },
+    {
+     "run": "cargo clippy -p qip-execution-engine --all-targets -- -D warnings",
+     "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.06s"
+    },
+    {
+     "run": "cargo test -p qip-kernel --no-fail-fast",
+     "result": "not yet run to completion at this commit (running; recorded in a follow-up commit)"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "question": "How long a run of the desk's own marketable orders makes a momentum-ignition pattern?",
+     "recommended": "ConductPolicy's own min_cancellations (four) inside its window (60 s): reuses the committed figures beside the window decision 13 names rather than inventing one.",
+     "record": "owner-decisions-2026-11-29.md decision 13 (R12-GOV-6126); qip-execution-engine conduct.rs ConductPolicy::default"
+    },
+    {
+     "question": "Unfilled expiry for desk orders (the production caller of OrderManager::cancel)",
+     "recommended": "Not chosen here: desk orders carry no expiry and no record states a time to live; the row stays STILL-PARTIAL on it.",
+     "record": "owner-decisions-2026-11-29.md decision 13"
+    }
+   ],
+   "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and the type system (qip-edge Cell, qip-cost-router Determinism::Required) untouched. The change only adds a refusal before risk and the broker.",
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Unfilled expiry calling OrderManager::cancel; the desk RateLimits (quote stuffing) refusal; the coordinated-draft check; marking the close waits on a venue with a close. A marketable limit order is not counted in the run (limits are treated as resting).",
+   "waits_on": "a time-to-live figure for desk orders, and build budget for the remaining three checks"
   }
  ]
 }
