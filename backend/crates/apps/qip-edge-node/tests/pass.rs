@@ -962,6 +962,11 @@ fn rest_one_order(
         "the premise is an order the venue holds open"
     );
     assert_eq!(
+        gateway.rests_only(&resting.order_id),
+        Some(false),
+        "the premise is a cell order sent through the plain door"
+    );
+    assert_eq!(
         gateway.working_count(),
         1,
         "the premise is exactly one order followed at the venue"
@@ -1070,6 +1075,14 @@ fn a_node_pass_reprices_a_stale_resting_child_after_draining_gateway_events_firs
     assert!(
         gateway.venue_holds_open(replacement),
         "the venue does not hold the replacement open"
+    );
+    // R12-EXEC-5071: the replacement is meant only to rest, and reached the
+    // venue through its native post_only extension — not as a plain limit
+    // that could have taken on arrival.
+    assert_eq!(
+        gateway.rests_only(replacement),
+        Some(true),
+        "the replacement was sent through the plain door, not the venue's post_only extension"
     );
     assert_eq!(
         gateway.working_count(),

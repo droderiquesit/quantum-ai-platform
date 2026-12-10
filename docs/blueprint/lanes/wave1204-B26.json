@@ -1,0 +1,35 @@
+{"lane": "B26", "branch": "wave1204-B26", "base": "17fe7923ccb5154a2428b10d54634752f1e17bc2",
+ "rows": [
+  {
+   "id": "R12-EXEC-5071",
+   "claim": "STILL-PARTIAL",
+   "reason": "A shipped composition root now reaches a venue-native feature through the common contract: qip-edge-node's requote replacement is sent through VenueAdapter::submit_native with the SimulatedExchange's declared post_only extension. That arm runs only when QIP_REPRICE is set, and no committed configuration sets it (the execution node's startup template writes QIP_VENUE_FEED and no QIP_REPRICE), so under decision 23 the production arm gets no input on any committed configuration.",
+   "code": [
+    "backend/crates/apps/qip-edge-node/src/gateway.rs: SimulatedGateway::with_settings (exchange built with_post_only), SimulatedGateway::place_resting, SimulatedGateway::place_order, SimulatedGateway::submit_now (resting_only branch through submit_native), SimulatedGateway::rests_only",
+    "backend/crates/apps/qip-edge-node/src/reprice.rs: Requoter::replace (venue.place_resting)",
+    "backend/crates/services/qip-brokers/src/adapter.rs: VenueAdapter::submit_native (unchanged, now with a production caller)"
+   ],
+   "caller": "qip-edge-node main.rs reads QIP_REPRICE (parse_reprice) and builds Requoter -> pass.rs run_pass -> RequotingPlacer::reprice -> Requoter::reprice -> Requoter::replace -> SimulatedGateway::place_resting -> submit_now -> VenueAdapter::submit_native(post_only) -> SimulatedExchange::submit_native_order. Reached only with QIP_REPRICE set; not set on any committed configuration.",
+   "tests": [
+    "qip-edge-node::gateway::an_order_the_node_means_only_to_rest_reaches_the_venue_through_its_native_post_only_door",
+    "qip-edge-node::pass::a_node_pass_reprices_a_stale_resting_child_after_draining_gateway_events_first (new assertion: rests_only(replacement) == Some(true); premise rests_only(cell order) == Some(false) in rest_one_order)"
+   ],
+   "mutations": [
+    {"change": "gateway.rs with_settings: drop .with_post_only() (remove the venue's extension)", "failed": "gateway::an_order_the_node_means_only_to_rest... Error: Denied(\"XLON does not declare the native extension post_only (it declares []); the order was not sent...\"); pass::a_node_pass_reprices... panicked at pass.rs:1045 \"the stale order was not cancelled and replaced\"", "restored": true},
+    {"change": "gateway.rs submit_now: `if false && resting_only` (send the resting-only order through the plain door)", "failed": "gateway::an_order_the_node_means_only_to_rest... panicked at gateway.rs:434 \"a post-only order that would take on arrival was accepted\"", "restored": true},
+    {"change": "reprice.rs Requoter::replace: venue.place_resting -> venue.place", "failed": "pass::a_node_pass_reprices... panicked at pass.rs:1082 \"the replacement was sent through the plain door, not the venue's post_only extension\" left: Some(false) right: Some(true)", "restored": true},
+    {"change": "adjacent, qip-brokers exchange.rs take_order: `if false && self.would_take(order, price)` (venue ignores the post_only rule)", "failed": "gateway::an_order_the_node_means_only_to_rest... panicked at gateway.rs:434 \"a post-only order that would take on arrival was accepted\"", "restored": true}
+   ],
+   "commands": [
+    {"run": "cargo test -p qip-edge-node --no-fail-fast (summed over every binary)", "result": "passed 399 failed 0"},
+    {"run": "cargo clippy -p qip-edge-node -p qip-brokers --all-targets -- -D warnings", "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 27.58s"}
+   ],
+   "decisions_proposed": [
+    {"question": "Should a committed configuration set QIP_REPRICE on the execution node, so the native post_only path is reached?", "recommended": "No, not by this lane: enabling requotes adds order-sending behaviour and needs per-instrument tick and drift figures no record states; the restrictive choice is to leave it unset, and the row stays STILL-PARTIAL on that basis.", "record": "backend/crates/apps/qip-edge-node/src/reprice.rs REPRICE_VARIABLE (unset means resting orders stay until their time to live); infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl (no QIP_REPRICE line)"}
+   ],
+   "paper_boundary": "Intact. Terraform: variables.tf still refuses supervised_live, limited_autonomous_live and autonomous_live (not touched). Composition roots: AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain not touched. Type system: qip-edge Cell has no constructor taking a non-paper ceiling and qip-cost-router Determinism::Required untouched. The change only adds a refusal (a post-only order that would take is rejected) on the simulated venue; SimulatedExchange stays AdapterClass::Simulated.",
+   "deploy_step": "", "post_deploy_check": "",
+   "remaining": "A committed configuration under which the requoter runs (QIP_REPRICE on the execution node), and the node itself enabled. RestOrderEntryAdapter truthfully declares no native extension; no DEX adapter exists.",
+   "waits_on": "decision on QIP_REPRICE figures (recommended: stay unset), and the execution node being enabled"
+  }
+ ]}
