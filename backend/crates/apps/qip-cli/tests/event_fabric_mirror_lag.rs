@@ -11,9 +11,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use qip_cli::event_fabric::{Environment, dispatch, grant};
 use qip_core::SystemClock;
-use qip_streaming::event_fabric::mirror::{
-    DurableCheckpoint, MirrorCheckpoint, SourcePartition, write_checkpoint,
-};
+use qip_streaming::event_fabric::mirror::{MirrorCheckpoint, SourcePartition};
+use qip_streaming::event_fabric::mirror_checkpoint::{DurableCheckpoint, write_checkpoint};
 use qip_transport::retry::ThreadSleeper;
 
 static DIRS: AtomicU64 = AtomicU64::new(0);

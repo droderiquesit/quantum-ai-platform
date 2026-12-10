@@ -61,8 +61,10 @@ use qip_observability::metrics::{Labels, labels};
 use qip_streaming::event_fabric::broker::Broker;
 use qip_streaming::event_fabric::managed::{CommittedBatch, PartitionRef};
 use qip_streaming::event_fabric::mirror::{
-    DurableCheckpoint, MirrorCheckpoint, SourcePartition, plan_copy, read_checkpoint,
-    region_qualified, write_checkpoint,
+    MirrorCheckpoint, SourcePartition, plan_copy, region_qualified,
+};
+use qip_streaming::event_fabric::mirror_checkpoint::{
+    DurableCheckpoint, read_checkpoint, write_checkpoint,
 };
 
 use crate::telemetry::FabricdTelemetry;

@@ -20,7 +20,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use qip_core::error::{Error, Result};
-use qip_streaming::event_fabric::mirror::{SourcePartition, read_checkpoint};
+use qip_streaming::event_fabric::mirror::SourcePartition;
+use qip_streaming::event_fabric::mirror_checkpoint::read_checkpoint;
 
 use super::{Environment, Outcome};
 

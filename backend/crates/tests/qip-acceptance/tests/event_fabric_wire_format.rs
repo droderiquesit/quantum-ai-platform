@@ -298,6 +298,38 @@ fn every_fabric_socket_write_carries_bytes_from_the_versioned_encoders() {
         );
     }
 
+    // The mirror's durable checkpoint store (ADR 0119 slice 4) is pinned too.
+    // It is a local file and not a send path: no socket of any kind, no
+    // layout-dependent integer encoding, and nothing that touches a batch. The
+    // one write it makes is the text line it renders, to a temporary file that
+    // is synced and renamed.
+    //
+    // Mutation: add `use std::net::TcpStream;` to the store - the loop below
+    // fails naming `TcpStream`.
+    const PINNED_CHECKPOINT_STORE: &str =
+        "backend/crates/services/qip-streaming/src/event_fabric/mirror_checkpoint.rs";
+    let store = code_at(PINNED_CHECKPOINT_STORE);
+    assert!(
+        store.contains("sync_all()") && store.contains("std::fs::rename("),
+        "the checkpoint store writes a temporary file, syncs it and renames it over the old one"
+    );
+    for native in [
+        "TcpStream",
+        "TcpListener",
+        "UdpSocket",
+        "to_ne_bytes",
+        "to_le_bytes",
+        "to_be_bytes",
+        "transmute",
+        "Batch",
+    ] {
+        assert!(
+            !store.contains(native),
+            "the checkpoint store mentions `{native}`; it is a local file of one text line and \
+             must not reach a socket or a batch (FABRIC-038)"
+        );
+    }
+
     // Replication and mirroring: every other such path is unpinned, so there
     // is no further send path.
     for directory in [
@@ -307,7 +339,10 @@ fn every_fabric_socket_write_carries_bytes_from_the_versioned_encoders() {
     ] {
         for path in files_with_extension(directory, "rs") {
             let name = relative(&path);
-            if name == PINNED_MIRROR || name == PINNED_MIRROR_ROLE {
+            if name == PINNED_MIRROR
+                || name == PINNED_MIRROR_ROLE
+                || name == PINNED_CHECKPOINT_STORE
+            {
                 continue;
             }
             assert!(
