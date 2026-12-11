@@ -4346,6 +4346,116 @@
      ]
     }
    ]
+  },
+  "callers:B82p6-1": {
+   "tree": "484345bee",
+   "note": "Lane B82's fourth pass DEPLOY-READY claims, read on 2026-12-11.",
+   "rows": [
+    {
+     "id": "R12-EXEC-5075",
+     "verdict": "UPHELD",
+     "evidence": [
+      "docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch: git apply --check ok on tree; 4 diff headers (dev tfvars, root main.tf, root variables.tf, execution-node-enable.tftest.hcl) match the 33.113 line at docs/blueprint/lanes/wave1210-release-step.md:103",
+      "node-enable-newyork-1-protected.patch also passes apply --check; backend/crates/tests/qip-acceptance/tests/infrastructure.rs:17504 applies both in the 33.305 order",
+      "Module side in tree: modules/execution-node/variables.tf:803 (validations), outputs.tf:94 output venue_quote_limits, main.tf:470 and :970 pass to both templatefile sites, templates/startup.sh.tftpl:253 writes QIP_VENUE_QUOTE_LIMITS, EnvironmentFile=node.env at :416",
+      "Binary caller: qip-edge-node/src/main.rs:487 VenueQuoteLimits::read(env QIP_VENUE_QUOTE_LIMITS, venues) -> config.quote_limits -> main.rs:595 -> lib.rs:122 quote_limits.apply(cell_config); template sets QIP_VENUE_FEED=simulated (startup.sh.tftpl:236) so Cell::work runs; dev venue key simulated-1 (dev tfvars:267) matches the figure",
+      "qip-edge-node/tests/pass.rs ~3018 the_decided_simulated_venue_limits_are_admitted_and_a_pass_under_them_still_trades covers 33.113 admission and trading",
+      "Earlier build_work now present: infrastructure.rs:17427 tftest-hunk test (patch-or-tree), :17464 33.113 line names exactly the patch files, :17376 dev figure scoped to the newyork-1 entry; lane record wave1204-B82.json:374 records a patched terraform test of execution-node-enable.tftest.hcl"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "Apply docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch (33.113) before node-enable-newyork-1-protected.patch (33.15, 33.305)",
+      "terraform apply of committed code once the owner sets execution_nodes_enabled (figure takes effect only then; no node is deployed by default)"
+     ],
+     "note": "Residual, not blocking: no other root tftest uses var.execution_nodes inside a run variables merge; lane record says the patched root tftest was run on 1.9.8 (wave1204-B82.json:374). I could not run terraform here."
+    }
+   ]
+  },
+  "callers:B82p6-2": {
+   "tree": "484345bee",
+   "note": "Lane B82's fourth pass DEPLOY-READY claims, read on 2026-12-11.",
+   "rows": [
+    {
+     "id": "R12-LEDGER-8140",
+     "verdict": "UPHELD",
+     "evidence": [
+      "docs/blueprint/lanes/wave1204-B82-R12-LEDGER-8140-protected.patch exists; git apply --check at 484345bee prints ok",
+      "patch adds root variable spanner_backup_schedule (bool, default false) and wires it into module \"data\" at infrastructure/terraform/main.tf; dev tfvars hunk sets spanner_backup_schedule = true",
+      "consumer exists: infrastructure/terraform/modules/data/main.tf:807-808 google_spanner_backup_schedule.positions, count = var.enable_spanner && var.spanner_backup_schedule; modules/data/variables.tf:131-155 refuses true without enable_spanner",
+      "module tests exist: infrastructure/terraform/modules/data/tests/spanner_backup.tftest.hcl:26,57,70",
+      "acceptance tests exist in backend/crates/tests/qip-acceptance/tests/infrastructure.rs:17813,17828,17840 (three release orders) and :17860 the_ledger_backup_patch_declares_and_wires_the_root_variable; test at :17581 holds the brief ceiling to rate times volume",
+      "ADR draft exists: docs/blueprint/lanes/wave1204-B82-adr-ledger-backup-schedule.md (Status: Proposed, numbered at release per 33.287); ADR 0684 amendment is inside the patch and applies",
+      "scratch simulation: 8140 applied to copies of root variables.tf, main.tf, dev tfvars and ADR 0684. 5075, GOV-10005, 10041, B83 9129/9132, B20, B22 and B12 patches still pass --check on top of it. The ones that fail (L02, l1, l5b, l9-P2, l6-res-9177, B79 trust-bundle, B83 10055 and 9129-enforce) also fail on the bare base, so 8140 does not cause them",
+      "wave1210-release-step.md:138,140,285 lists 33.170 order (10041 then 8140), 33.173 and the USD 210/month ceiling, approved inside 33.300",
+      "no post-deploy check is claimed by the row"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "apply docs/blueprint/lanes/wave1204-B80-R12-LEDGER-10041-enable-spanner-protected.patch first, then wave1204-B82-R12-LEDGER-8140-protected.patch (33.170, 33.173)",
+      "number and accept the ADR from wave1204-B82-adr-ledger-backup-schedule.md (33.287); the index row goes in the same release step",
+      "infra.yml up for dev (terraform apply of committed code) under the 33.300 deploy decision, ceiling USD 210/month"
+     ],
+     "tests_to_run": [
+      "qip-acceptance infrastructure::the_ledger_backup_patch_declares_and_wires_the_root_variable",
+      "qip-acceptance infrastructure::the_spanner_patches_apply_in_release_order_and_leave_spanner_and_its_backup_on",
+      "terraform test in modules/data (spanner_backup.tftest.hcl)"
+     ],
+     "note": "Read-only. I did not run cargo or terraform. The three order tests and the wiring test are present and I read them. The 5-patch order tests do not cover the B83 and B79 follow-on patches, which the lane record says were checked by hand. My pairwise --check shows no collision with 8140."
+    }
+   ]
+  },
+  "tests:B82p6-1": {
+   "tree": "484345bee",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-EXEC-5075",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/tests/infrastructure.rs:17427 the_root_quote_limit_tftest_hunk_is_in_the_patch_or_the_tree: scoped to the newyork-1 fixture block and named run block; decided figure read from quote-limits.tftest.hcl (b82_decided_quote_limits :17306, asserts 7-field premise)",
+      "infrastructure.rs:17464 33.113 line test: premise touched.len()>=4, assert_eq on path sets from diff --git headers vs the line (wave1210-release-step.md:103, bare paths)",
+      "infrastructure.rs:17504 order test: asserts 12 declared fields (premise >=10 and present in committed dev), applies 5075 then node-enable on scratch copy, rechecks every field and venue_quote_limits",
+      "infrastructure.rs:17328 b82_quote_limit_files: one source only (tree if any root piece applied, else patch applied to scratch copy); b82_block brace-scoped, b82_assigns whitespace/comment-insensitive, so one-line forms of the target lines still match and misplacement fails",
+      "docs/blueprint/lanes/wave1204-B82.json id R12-EXEC-5075 mutations: patch tftest hunk dropped, fixture figure changed, run renamed, applied-tree run removed/renamed/figure changed, figure moved outside entry, pass-through/attribute deleted or replaced, 33.113 path replaced by prose, patch dev hunk removing cross_region_mirror_path (adjacent field) - each FAILED its test; also adjacent module validations and render-site mutations"
+     ],
+     "build_work": [],
+     "note": "All three earlier-refuted test gaps are present and mutation-recorded. Minor non-blocking: tftest run assertion uses contains() on the run block so a commented-out assert would pass the acceptance test, but terraform test on the patched tree covers it; 33.113 line's dev figure is not asserted equal to the decided figure (the patch-side dev assertion is).",
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test infrastructure quote_limit --no-fail-fast",
+      "cargo test -p qip-acceptance --test infrastructure roots_quote_limit",
+      "cd infrastructure/terraform/modules/execution-node && terraform test -filter=tests/quote-limits.tftest.hcl",
+      "cargo test -p qip-acceptance --test release_step_patches"
+     ],
+     "release_step_acts": [
+      "apply docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch (33.113)",
+      "dev execution-node deploy (33.15)"
+     ]
+    }
+   ]
+  },
+  "tests:B82p6-2": {
+   "tree": "484345bee",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-LEDGER-8140",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/tests/infrastructure.rs:17860 the_ledger_backup_patch_declares_and_wires_the_root_variable: premise assert_eq at ~17870 (declared and wired together or not at all); applies 8140 patch to scratch variables.tf/main.tf; asserts type bool, default false, and module \"data\" gets spanner_backup_schedule = var.spanner_backup_schedule (b82_block brace-matched, b82_assigns whitespace/comment tolerant)",
+      "infrastructure.rs:17778-17850 b82_release_order_leaves_every_setting plus three order tests (:17813, :17828, :17840) each assert every patch applies in sequence and the result has enable_spanner and spanner_backup_schedule true",
+      "docs/blueprint/lanes/wave1204-B82.json:666-690 recorded mutations: old hunk, backup=false, pre-8647807 form (all three order tests FAILED), main.tf hunk dropped, default true (wiring test FAILED); adjacent module mutations at :620-660 (count ignores flag, validation always true, full_backup_spec, encryption, 7d to 1h retention); module terraform test 40 passed",
+      "Tree has no spanner_backup_schedule in dev tfvars, root main.tf or variables.tf (grep empty), so the patch tests do exercise the patch rather than the tree"
+     ],
+     "build_work": [],
+     "note": "Both earlier build_work items (declaration/wiring test, three-order test) are now present and mutation-recorded. Small gaps, not blocking: order tests do not assert the keys are absent before patching; the type = bool check was never mutated.",
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test infrastructure the_ledger_backup_patch_declares_and_wires_the_root_variable",
+      "cargo test -p qip-acceptance --test infrastructure the_spanner_patches_apply_in_release_order",
+      "cargo test -p qip-acceptance --test infrastructure the_dev_tfvars_patches_also_apply",
+      "cd infrastructure/terraform/modules/data && terraform test"
+     ]
+    }
+   ]
   }
  }
 }

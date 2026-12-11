@@ -3,8 +3,8 @@
  "date": "2026-12-10",
  "open_rows": 916,
  "counts": {
-  "BUILD": 647,
-  "DEPLOY-READY": 18,
+  "BUILD": 645,
+  "DEPLOY-READY": 20,
   "EXTERNAL": 95,
   "NOT-CLOSABLE": 156
  },
@@ -690,7 +690,7 @@
    "mutation_evidence": "register notes 2026-11-11 batches l1-d1-01 and l1-d2-01 (mutations fired, restored with cmp)",
    "class_before_decision_33": "OWNER",
    "work": "(a) A central-treasury balance reading from qip-ledgerd in qip-api (held by another lane), carrying the applied desk-chain position, and the kernel seam that accepts it under the lag rule. (b) fund_capital_grant asking the treasury to name the grant's source from that balance, refusing the grant as unfunded financing when the reading is absent or lagging. (c) A production caller for qip_treasury::InternalFunding. Each needs mutation-verified tests. The deployed ledger half waits on the qip-ledgerd deploy (R12-LEDGER-8007).",
-   "reclassified": "2026-12-11, wave 1204 lane B82 (3ed8d9944)"
+   "reclassified": "2026-12-11, wave 1204 lane B82 (63d638d0f)"
   },
   {
    "id": "R12-CAPITAL-1099",
@@ -2943,7 +2943,7 @@
    "waits_on": "lane B26 (R12-EXEC-5080); the orchestrator's choice on the deferred install",
    "class_before_decision_33": "OWNER",
    "work": "R12-EXEC-5080 slices 2 and 3 (lane B26); the deferred factory install and mount patch recorded under R12-EXEC-5081.",
-   "reclassified": "2026-12-11, wave 1204 lane B82 (3ed8d9944)"
+   "reclassified": "2026-12-11, wave 1204 lane B82 (63d638d0f)"
   },
   {
    "id": "R12-EXEC-5045",
@@ -2964,11 +2964,11 @@
   },
   {
    "id": "R12-EXEC-5075",
-   "class": "BUILD",
-   "reason": "Decision 33 (33.113, 33.114), 2026-12-10: Render QIP_VENUE_QUOTE_LIMITS with the stated figures in the execution-node startup template and add a tftest and an acceptance assertion. The tfvars line goes in the release patch.",
-   "waits_on": "build lane (the reader_2026_12_11_b82p4 build_work), then reader lane; then deployment (ready to release)",
+   "class": "DEPLOY-READY",
+   "reason": "2026-12-11 (reader pass on lane B82's fourth pass, callers and tests lenses both upheld). Orchestrator checks on 484345bee (lane head 63d638d0f merged): cargo fmt and clippy -D warnings clean; qip-acceptance 272 binaries 1907 passed 0 failed, including infrastructure 190/0, release_step_patches 18/0, blueprint_arch 8/0, tenant_foundation 7/0, manifest_wiring 28/0; root terraform validate ok and test 164/0; foundation 24/0; module execution-node 57/0 and data 40/0 unpatched. On a full copy with 10041 enable-spanner, 5075, node-enable-newyork-1, GOV-10005 and 8140 applied in that order, every patch applied, terraform fmt ok, validate ok, root 169/0, execution-node 57/0, data 40/0, foundation 24/0.",
+   "waits_on": "deployment: apply docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch (33.113); dev execution-node deploy (33.15)",
    "class_before_decision_33": "OWNER",
-   "work": "Render QIP_VENUE_QUOTE_LIMITS with the stated figures in the execution-node startup template and add a tftest and an acceptance assertion. The tfvars line goes in the release patch.",
+   "work": "apply docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch (33.113); dev execution-node deploy (33.15)",
    "reader_2026_12_11_b82": {
     "callers": "UPHELD",
     "tests": "REFUTED",
@@ -3008,6 +3008,12 @@
      "Scope the dev figure assertion to the execution_nodes \"newyork-1\" entry (or the block containing region_allocation) rather than any line of dev terraform.tfvars; mutate by moving the line outside the block and confirm failure."
     ],
     "release_step_acts": []
+   },
+   "reclassified": "2026-12-11, reader pass on lane B82's fourth pass (callers and tests lenses upheld)",
+   "reader_2026_12_11_b82p6": {
+    "callers": "UPHELD",
+    "tests": "UPHELD",
+    "tree": "484345bee"
    }
   },
   {
@@ -3026,7 +3032,7 @@
    "waits_on": "orchestrator decision on the deferred install",
    "class_before_decision_33": "OWNER",
    "work": "Deferred factory install (qip-deepbrain or qip-kernel install_breadth); then the mount patch; then a deployed cycle line showing the market created and a revocation in the mounted plan withdrawing it.",
-   "reclassified": "2026-12-11, wave 1204 lane B82 (3ed8d9944)"
+   "reclassified": "2026-12-11, wave 1204 lane B82 (63d638d0f)"
   },
   {
    "id": "R12-EXEC-7004",
@@ -4857,7 +4863,7 @@
    "waits_on": "orchestrator architecture choice; lane B26 (R12-EXEC-5080); R12-EXEC-5081's deferred install",
    "class_before_decision_33": "OWNER",
    "work": "(1) The architecture choice above. (2) R12-EXEC-5080 slices 2 and 3 (lane B26). (3) The producer itself in qip-kernel: a fill on a created product queued as PhysicalInventory through queue_inventory_moves' seam, keyed on the fill id, none for other instruments, each condition mutation-tested. (4) A deployed cell and a mounted factory.",
-   "reclassified": "2026-12-11, wave 1204 lane B82 (3ed8d9944)"
+   "reclassified": "2026-12-11, wave 1204 lane B82 (63d638d0f)"
   },
   {
    "id": "R12-LEDGER-5004",
@@ -5062,7 +5068,7 @@
    "waits_on": "the ledgerd image bake and fabric wiring (other rows), then the release step",
    "class_before_decision_33": "OWNER",
    "work": "(1) A qip-ledgerd boot image: a provision script beside infrastructure/images/execution-node and an image.yml entry (protected, decision 33.169). (2) QIP_LEDGER_FABRIC_URL, QIP_LEDGER_FABRIC_STREAM and QIP_LEDGER_FABRIC_PARTITIONS rendered by modules/ledgerd from the broker and the stream catalogue (fabric rows). (3) Dev tfvars ledgerd and enable_spanner (33.169, 33.170, protected). (4) Deploy, then quote qip-ledgerd's start-up naming the Spanner store and a delivery committed through it.",
-   "reclassified": "2026-12-11, wave 1204 lane B82 (3ed8d9944)"
+   "reclassified": "2026-12-11, wave 1204 lane B82 (63d638d0f)"
   },
   {
    "id": "R12-LEDGER-8132",
@@ -5130,11 +5136,11 @@
   },
   {
    "id": "R12-LEDGER-8140",
-   "class": "BUILD",
-   "reason": "Decision 33 (33.121, 33.170, 33.173), 2026-12-10: Declare google_spanner_backup_schedule in modules/data (daily, 7-day retention) with a tftest, under a new ADR amending ADR 0684's requirement of an approved figure. The backup storage cost is priced in the deploy brief.",
-   "waits_on": "build lane (the reader_2026_12_11_b82p4 build_work), then reader lane; then deployment (ready to release)",
+   "class": "DEPLOY-READY",
+   "reason": "2026-12-11 (reader pass on lane B82's fourth pass, callers and tests lenses both upheld). Orchestrator checks on 484345bee (lane head 63d638d0f merged): cargo fmt and clippy -D warnings clean; qip-acceptance 272 binaries 1907 passed 0 failed, including infrastructure 190/0, release_step_patches 18/0, blueprint_arch 8/0, tenant_foundation 7/0, manifest_wiring 28/0; root terraform validate ok and test 164/0; foundation 24/0; module execution-node 57/0 and data 40/0 unpatched. On a full copy with 10041 enable-spanner, 5075, node-enable-newyork-1, GOV-10005 and 8140 applied in that order, every patch applied, terraform fmt ok, validate ok, root 169/0, execution-node 57/0, data 40/0, foundation 24/0.",
+   "waits_on": "deployment: apply docs/blueprint/lanes/wave1204-B80-R12-LEDGER-10041-enable-spanner-protected.patch first, then wave1204-B82-R12-LEDGER-8140-protected.patch (33.170, 33.173); number and accept the ADR from wave1204-B82-adr-ledger-backup-schedule.md (33.287); the index row goes in the same release step; infra.yml up for dev (terraform apply of committed code) under the 33.300 deploy decision, ceiling USD 210/month",
    "class_before_decision_33": "OWNER",
-   "work": "Declare google_spanner_backup_schedule in modules/data (daily, 7-day retention) with a tftest, under a new ADR amending ADR 0684's requirement of an approved figure. The backup storage cost is priced in the deploy brief.",
+   "work": "apply docs/blueprint/lanes/wave1204-B80-R12-LEDGER-10041-enable-spanner-protected.patch first, then wave1204-B82-R12-LEDGER-8140-protected.patch (33.170, 33.173); number and accept the ADR from wave1204-B82-adr-ledger-backup-schedule.md (33.287); the index row goes in the same release step; infra.yml up for dev (terraform apply of committed code) under the 33.300 deploy decision, ceiling USD 210/month",
    "reader_2026_12_11_b82": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -5183,6 +5189,12 @@
      "owner approves USD 210/month inside deploy decision (33.300)",
      "infra.yml plan and up for dev"
     ]
+   },
+   "reclassified": "2026-12-11, reader pass on lane B82's fourth pass (callers and tests lenses upheld)",
+   "reader_2026_12_11_b82p6": {
+    "callers": "UPHELD",
+    "tests": "UPHELD",
+    "tree": "484345bee"
    }
   },
   {
