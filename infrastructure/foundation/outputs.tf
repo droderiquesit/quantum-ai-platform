@@ -50,5 +50,23 @@ output "controls_not_applied" {
     ],
     local.policies_applied && length(var.allowed_policy_member_customer_ids) > 0 ? [] : ["iam.allowedPolicyMemberDomains (optional; no customer ids given)"],
     local.firewall_applied ? [] : ["hierarchical firewall policy (the platform root's network firewall policy still denies ingress per network)"],
+    local.access_policy_applied ? [] : ["VPC Service Controls access policy (no environment can have a perimeter)"],
+    local.access_policy_applied && var.perimeter_editors_ready ? [] : ["accesscontextmanager.policyEditor for qip-infra-<env> (the platform root cannot create its perimeter until perimeter_editors_ready is true)"],
   )
+}
+
+# What the dev tfvars hunk of decision 33.272 carries into the platform root's
+# `vpc_service_controls.access_policy`: the policy's number, null where no
+# policy was created. Read back with
+# `terraform -chdir=infrastructure/foundation output -raw access_policy_number`.
+output "access_policy_number" {
+  description = "The folder-scoped access policy's number, or null where none is created."
+  value       = local.access_policy_applied ? google_access_context_manager_access_policy.platform[0].name : null
+}
+
+# The exact ingress identities each environment's perimeter admits
+# (decision 33.272), for the same tfvars hunk.
+output "perimeter_ingress_identities" {
+  description = "Per enabled environment, the two service accounts its perimeter admits: qip-ci-<env> and qip-infra-<env>."
+  value       = local.perimeter_ingress
 }

@@ -27,6 +27,11 @@ mock_provider "google" {
       name      = "folders/987654321098"
     }
   }
+  mock_resource "google_access_context_manager_access_policy" {
+    defaults = {
+      name = "555566667777"
+    }
+  }
 }
 
 variables {
@@ -143,6 +148,14 @@ run "every_project_has_its_own_budget_at_fifty_ninety_and_one_hundred_percent" {
 
 run "the_folder_refuses_service_account_keys_and_the_other_baseline_policies" {
   command = plan
+
+  # Every control this root owns switched on, so the one line left in
+  # `controls_not_applied` is the optional domain restriction. The committed
+  # value of `perimeter_editors_ready` is false (it waits on the platform
+  # identities); the run below holds what that reports.
+  variables {
+    perimeter_editors_ready = true
+  }
 
   assert {
     condition     = google_org_policy_policy.boolean["iam.disableServiceAccountKeyCreation"].spec[0].rules[0].enforce == "TRUE"
@@ -379,5 +392,170 @@ run "no_org_mode_plans_no_hierarchical_firewall_policy" {
   assert {
     condition     = length(google_compute_firewall_policy.platform) == 0 && length(google_project_service.seed_compute) == 0
     error_message = "No-org mode planned a hierarchical firewall policy with no folder to hold it."
+  }
+}
+
+# --- R12-SEC-9129, decision 33.272: the folder-scoped access policy ----------
+#
+# A perimeter needs a policy to live in. Without one created here, the
+# platform root's `vpc_service_controls.access_policy` could only name a
+# policy this repository did not create — an organisation-wide one another
+# team may own — and the perimeter would sit in somebody else's object.
+
+run "the_committed_foundation_plans_one_access_policy_scoped_to_the_platform_folder" {
+  # Applied against the mocked provider (nothing leaves the process): the
+  # policy's number is assigned at apply, and 1.9's overrides supply it only
+  # then.
+  command = apply
+
+  # The folder's id and the policy's number, fixed so the scope and the
+  # reported number can be asserted against literals.
+  override_resource {
+    target = google_folder.platform
+    values = {
+      folder_id = "987654321098"
+      name      = "folders/987654321098"
+    }
+  }
+
+  override_resource {
+    target = google_access_context_manager_access_policy.platform
+    values = {
+      name = "555566667777"
+    }
+  }
+
+  # Premise: org mode, the committed tfvars, nothing overridden.
+  assert {
+    condition     = length(google_folder.platform) == 1 && var.access_policy_enabled
+    error_message = "Premise: the committed foundation is not in org mode with the access policy on."
+  }
+
+  assert {
+    condition     = length(google_access_context_manager_access_policy.platform) == 1
+    error_message = "The committed foundation plans no access policy, so no environment's perimeter has a policy of this repository's to sit in."
+  }
+
+  assert {
+    condition     = google_access_context_manager_access_policy.platform[0].parent == "organizations/111122223333"
+    error_message = "The access policy is not parented on the organisation."
+  }
+
+  # Scoped to exactly the platform folder: an unscoped policy is the
+  # organisation's one policy, and a perimeter there could cover projects
+  # this repository did not create.
+  assert {
+    condition     = tolist(google_access_context_manager_access_policy.platform[0].scopes) == tolist(["folders/987654321098"])
+    error_message = "The access policy is not scoped to exactly the platform folder: ${jsonencode(google_access_context_manager_access_policy.platform[0].scopes)}."
+  }
+
+  assert {
+    condition     = length(google_project_service.seed_access_context_manager) == 1 && google_project_service.seed_access_context_manager[0].service == "accesscontextmanager.googleapis.com"
+    error_message = "The Access Context Manager API is not enabled on the seed the root bills its calls to."
+  }
+
+  # The number the dev tfvars hunk of 33.272 carries.
+  assert {
+    condition     = output.access_policy_number == "555566667777"
+    error_message = "access_policy_number does not report the policy's number."
+  }
+
+  # 33.272: the ingress identities are exactly qip-ci-<env> and
+  # qip-infra-<env>, and only for enabled environments.
+  assert {
+    condition = output.perimeter_ingress_identities == {
+      dev = [
+        "serviceAccount:qip-ci-dev@qip-harness-dev.iam.gserviceaccount.com",
+        "serviceAccount:qip-infra-dev@qip-harness-dev.iam.gserviceaccount.com",
+      ]
+    }
+    error_message = "The perimeter ingress identities are not exactly qip-ci-dev and qip-infra-dev: ${jsonencode(output.perimeter_ingress_identities)}."
+  }
+
+  # Committed: the editor grant waits on the identity existing, and the
+  # wait is reported rather than inferred.
+  assert {
+    condition     = length(google_access_context_manager_access_policy_iam_member.perimeter_editor) == 0 && contains(output.controls_not_applied, "accesscontextmanager.policyEditor for qip-infra-<env> (the platform root cannot create its perimeter until perimeter_editors_ready is true)")
+    error_message = "The committed foundation grants the editor role before the identity exists, or does not report the wait."
+  }
+}
+
+run "once_the_platform_identities_exist_only_qip_infra_edits_the_policy" {
+  # Applied against the mocked provider (nothing leaves the process): the
+  # policy's number is assigned at apply, and 1.9's overrides supply it only
+  # then.
+  command = apply
+
+  # The folder's id and the policy's number, fixed so the scope and the
+  # reported number can be asserted against literals.
+  override_resource {
+    target = google_folder.platform
+    values = {
+      folder_id = "987654321098"
+      name      = "folders/987654321098"
+    }
+  }
+
+  override_resource {
+    target = google_access_context_manager_access_policy.platform
+    values = {
+      name = "555566667777"
+    }
+  }
+
+  variables {
+    perimeter_editors_ready = true
+  }
+
+  assert {
+    condition     = tolist(keys(google_access_context_manager_access_policy_iam_member.perimeter_editor)) == tolist(["dev"])
+    error_message = "The editor grant is not exactly one, for dev: ${jsonencode(keys(google_access_context_manager_access_policy_iam_member.perimeter_editor))}."
+  }
+
+  assert {
+    condition = (
+      google_access_context_manager_access_policy_iam_member.perimeter_editor["dev"].member == "serviceAccount:qip-infra-dev@qip-harness-dev.iam.gserviceaccount.com"
+      && google_access_context_manager_access_policy_iam_member.perimeter_editor["dev"].role == "roles/accesscontextmanager.policyEditor"
+      && google_access_context_manager_access_policy_iam_member.perimeter_editor["dev"].name == "555566667777"
+    )
+    error_message = "The policy editor is someone other than qip-infra-dev, holds another role, or is granted on another policy."
+  }
+}
+
+run "an_owner_without_policy_admin_can_turn_the_access_policy_off_and_is_told" {
+  command = plan
+
+  variables {
+    access_policy_enabled   = false
+    perimeter_editors_ready = true
+  }
+
+  assert {
+    condition     = length(google_folder.platform) == 1 && length(google_access_context_manager_access_policy.platform) == 0 && length(google_access_context_manager_access_policy_iam_member.perimeter_editor) == 0
+    error_message = "access_policy_enabled = false should keep the folder and drop the policy and every grant on it."
+  }
+
+  assert {
+    condition     = contains(output.controls_not_applied, "VPC Service Controls access policy (no environment can have a perimeter)") && output.access_policy_number == null
+    error_message = "A missing access policy is not reported, or a number is reported for a policy that does not exist."
+  }
+}
+
+run "no_org_mode_plans_no_access_policy" {
+  command = plan
+
+  variables {
+    org_id                  = null
+    perimeter_editors_ready = true
+  }
+
+  assert {
+    condition     = length(google_access_context_manager_access_policy.platform) == 0 && length(google_project_service.seed_access_context_manager) == 0 && length(google_access_context_manager_access_policy_iam_member.perimeter_editor) == 0
+    error_message = "No-org mode planned an access policy, which has no organisation to live on."
+  }
+
+  assert {
+    condition     = contains(output.controls_not_applied, "VPC Service Controls access policy (no environment can have a perimeter)")
+    error_message = "No-org mode does not say the access policy is absent."
   }
 }

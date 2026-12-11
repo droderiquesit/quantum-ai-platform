@@ -239,3 +239,30 @@ variable "allowed_resource_locations" {
     error_message = "Name at least one value group in the form `in:us-locations`; a bare region or an empty list is refused."
   }
 }
+
+variable "access_policy_enabled" {
+  description = <<-EOT
+    Whether to create the folder-scoped VPC Service Controls access policy
+    (R12-SEC-9129, decision 33.272). Needs
+    `roles/accesscontextmanager.policyAdmin` at the organisation; an owner
+    without it sets this false and `controls_not_applied` says what is
+    missing. Ignored in no-org mode, where a policy has no parent.
+  EOT
+  type        = bool
+  default     = true
+  nullable    = false
+}
+
+variable "perimeter_editors_ready" {
+  description = <<-EOT
+    Whether each enabled environment's `qip-infra-<env>` may edit perimeters
+    in the access policy. False until that identity exists — it is created by
+    `scripts/bootstrap-deploy.sh` after this root's first apply, and IAM
+    refuses a grant to an account that does not exist. The owner sets it true
+    for the re-apply after the trust bundle is rendered (decision 33.272).
+    Without it the platform root cannot create its perimeter.
+  EOT
+  type        = bool
+  default     = false
+  nullable    = false
+}
