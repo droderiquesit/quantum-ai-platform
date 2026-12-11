@@ -1609,5 +1609,55 @@
    "run": "gitleaks 8.30.0 dir . (whole tree, no config)",
    "result": "leaks found: 5, all in vendor/templates/signalaix/ (api-integrations.html x4, connected-exchanges.js x1), pre-existing; no commit on this lane touches vendor/"
   }
- ]
+ ],
+ "gates_pass_7": {
+  "note": "gates of the orchestrator's pass 6 (gates_pass_6 holds pass 5's, the key was one ahead)",
+  "head": "2d67d00",
+  "results": [
+   {
+    "run": "cargo fmt --all --check",
+    "result": "EXIT 0"
+   },
+   {
+    "run": "cargo clippy -p qip-acceptance --all-targets -- -D warnings",
+    "result": "EXIT 0"
+   },
+   {
+    "run": "cargo test -p qip-acceptance --no-fail-fast",
+    "result": "EXIT 0; 272 'test result:' lines, every one '0 failed'; 1883 passed"
+   },
+   {
+    "run": "cargo test -p qip-api --no-fail-fast",
+    "result": "EXIT 0; 23 lines, every one '0 failed'; 310 passed"
+   },
+   {
+    "run": "cargo test -p qip-deepbrain --no-fail-fast",
+    "result": "EXIT 0; 35 lines, every one '0 failed'; 520 passed"
+   },
+   {
+    "run": "node --test scripts/agent-guard.test.mjs (tree)",
+    "result": "# tests 42, # pass 42, # fail 0"
+   },
+   {
+    "run": "scratch copy: t5-04, 9068, 10084 git apply --check then apply; node --test",
+    "result": "ok x3; # pass 44, # fail 0"
+   },
+   {
+    "run": "./scripts/check-dependencies.sh",
+    "result": "42 third-party package(s), all permitted"
+   },
+   {
+    "run": "./scripts/check-secrets.sh",
+    "result": "nothing found"
+   },
+   {
+    "run": "gitleaks git --log-opts=f3cd66b..HEAD",
+    "result": "no leaks found"
+   },
+   {
+    "run": "workspace-wide cargo test and make check",
+    "result": "not run: lane scope is qip-acceptance, qip-api, qip-deepbrain; terraform and frontend gates not applicable (no .tf or frontend file changed in pass 6)"
+   }
+  ]
+ }
 }
