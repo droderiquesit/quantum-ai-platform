@@ -98,3 +98,135 @@ run "a_mute_config_of_an_unknown_type_is_refused" {
 
   expect_failures = [var.muted_findings]
 }
+
+# --- Findings carried out (R12-SEC-9132's response integration) --------------
+
+run "findings_stream_to_a_topic_only_the_scc_agent_may_publish_to" {
+  command = plan
+
+  variables {
+    enable_security_command_center = true
+    key_ring_id                    = "projects/scc-plan-harness/locations/us-east4/keyRings/harness"
+    project_number                 = "123456789012"
+    finding_notifications = {
+      service_agent = "serviceAccount:service-org-111122223333@gcp-sa-scc-notification.iam.gserviceaccount.com"
+    }
+  }
+
+  assert {
+    condition = (
+      length(google_pubsub_topic.findings) == 1
+      && length(google_kms_crypto_key.findings) == 1
+      && length(google_pubsub_topic_iam_member.findings_publisher) == 1
+      && length(google_scc_v2_project_notification_config.findings) == 1
+    )
+    error_message = "With notifications on, the topic, its key, the publisher grant and the notification config must all plan."
+  }
+
+  assert {
+    condition = (
+      google_pubsub_topic_iam_member.findings_publisher[0].member == "serviceAccount:service-org-111122223333@gcp-sa-scc-notification.iam.gserviceaccount.com"
+      && google_pubsub_topic_iam_member.findings_publisher[0].role == "roles/pubsub.publisher"
+      && google_pubsub_topic_iam_member.findings_publisher[0].topic == "qip-scc-findings"
+    )
+    error_message = "Publisher on the findings topic is granted to someone other than the SCC agent, as another role, or on another topic."
+  }
+
+  # Every active finding not deliberately muted, and nothing narrower: a
+  # filter on one category would carry the findings somebody thought of.
+  assert {
+    condition     = google_scc_v2_project_notification_config.findings[0].streaming_config[0].filter == "state=\"ACTIVE\" AND mute!=\"MUTED\"" && google_scc_v2_project_notification_config.findings[0].project == "scc-plan-harness" && google_scc_v2_project_notification_config.findings[0].location == "global"
+    error_message = "The notification config does not stream every active, unmuted finding of this project."
+  }
+
+  # The config names its topic through the publisher grant, so Terraform
+  # cannot create it before the agent may publish. Naming the topic
+  # resource directly would drop that ordering, and the topic's id is not
+  # known at plan, so this assertion would not evaluate.
+  assert {
+    condition     = google_scc_v2_project_notification_config.findings[0].pubsub_topic == "projects/scc-plan-harness/topics/qip-scc-findings"
+    error_message = "The notification config does not name its topic through the publisher grant."
+  }
+
+  assert {
+    condition     = google_pubsub_topic.findings[0].message_retention_duration == "604800s"
+    error_message = "Findings are retained for other than a week."
+  }
+
+  # SEC-046: the topic is encrypted under its own key, and Pub/Sub's agent,
+  # named by this project's number, holds the encrypter role on it.
+  assert {
+    condition = (
+      google_kms_crypto_key.findings[0].key_ring == "projects/scc-plan-harness/locations/us-east4/keyRings/harness"
+      && google_kms_crypto_key_iam_member.findings_pubsub_agent[0].member == "serviceAccount:service-123456789012@gcp-sa-pubsub.iam.gserviceaccount.com"
+      && google_kms_crypto_key_iam_member.findings_pubsub_agent[0].role == "roles/cloudkms.cryptoKeyEncrypterDecrypter"
+    )
+    error_message = "The findings topic's key is not on the environment's ring, or Pub/Sub's agent cannot encrypt with it."
+  }
+
+  assert {
+    condition     = !contains(output.still_needs_an_organisation, "finding_notifications is null, so no finding leaves Security Command Center for a responder.")
+    error_message = "The output still says findings do not leave SCC while they do."
+  }
+}
+
+run "with_notifications_null_no_topic_and_no_config_plans_and_the_gap_is_said" {
+  command = plan
+
+  variables {
+    enable_security_command_center = true
+  }
+
+  assert {
+    condition     = length(google_pubsub_topic.findings) == 0 && length(google_kms_crypto_key.findings) == 0 && length(google_pubsub_topic_iam_member.findings_publisher) == 0 && length(google_scc_v2_project_notification_config.findings) == 0
+    error_message = "A findings path planned with finding_notifications null."
+  }
+
+  assert {
+    condition     = contains(output.still_needs_an_organisation, "finding_notifications is null, so no finding leaves Security Command Center for a responder.")
+    error_message = "With no findings path, the output does not say so."
+  }
+}
+
+run "notifications_for_an_scc_that_is_off_are_refused" {
+  command = plan
+
+  variables {
+    enable_security_command_center = false
+    key_ring_id                    = "projects/scc-plan-harness/locations/us-east4/keyRings/harness"
+    project_number                 = "123456789012"
+    finding_notifications = {
+      service_agent = "serviceAccount:service-org-111122223333@gcp-sa-scc-notification.iam.gserviceaccount.com"
+    }
+  }
+
+  expect_failures = [var.finding_notifications]
+}
+
+run "a_findings_publisher_other_than_the_scc_agent_is_refused" {
+  command = plan
+
+  variables {
+    enable_security_command_center = true
+    key_ring_id                    = "projects/scc-plan-harness/locations/us-east4/keyRings/harness"
+    project_number                 = "123456789012"
+    finding_notifications = {
+      service_agent = "serviceAccount:qip-ci-dev@scc-plan-harness.iam.gserviceaccount.com"
+    }
+  }
+
+  expect_failures = [var.finding_notifications]
+}
+
+run "notifications_without_a_customer_managed_key_are_refused" {
+  command = plan
+
+  variables {
+    enable_security_command_center = true
+    finding_notifications = {
+      service_agent = "serviceAccount:service-org-111122223333@gcp-sa-scc-notification.iam.gserviceaccount.com"
+    }
+  }
+
+  expect_failures = [var.finding_notifications]
+}

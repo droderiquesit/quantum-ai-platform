@@ -93,7 +93,7 @@ locals {
 }
 
 resource "google_project_service" "api" {
-  for_each = var.enable_apis ? toset(local.apis) : toset([])
+  for_each = var.enable_apis ? toset(concat(local.apis, length(var.admitted_models) > 0 ? ["cloudquotas.googleapis.com"] : [])) : toset([])
 
   service            = each.value
   disable_on_destroy = false
@@ -407,6 +407,41 @@ resource "google_cloud_run_v2_job" "fleet" {
   lifecycle {
     # The dispatcher sets these per run.
     ignore_changes = [client, client_version]
+  }
+
+  depends_on = [google_project_service.api]
+}
+
+# The per-model request quota (R12-SEC-9077, decision 33.269).
+#
+# The dispatcher holds the fleet to ADR 0102's spend ceilings, but a ceiling
+# the caller enforces on itself is the caller's word. This one Google holds:
+# each admitted model may be called `parallelism` times a minute from this
+# project, so at the first rung (8) the ninth call in a minute is refused by
+# the API whatever the worker or the dispatcher believes. Keyed by the
+# variable, so admitting a model is one line in `admitted_models` and the
+# override arrives with it; no model is admitted by default.
+#
+# The quota id is the Generative AI per-base-model request rate. Confirm it at
+# release with `gcloud beta quotas info describe
+# GenerateContentRequestsPerMinutePerProjectPerBaseModel
+# --service=aiplatform.googleapis.com --project=<project>`; a wrong id is
+# refused by the API at apply, not silently ignored.
+resource "google_cloud_quotas_quota_preference" "model_requests" {
+  for_each = var.admitted_models
+
+  parent        = "projects/${var.project_id}"
+  name          = "fleet-requests-${replace(each.key, ".", "-")}"
+  service       = "aiplatform.googleapis.com"
+  quota_id      = "GenerateContentRequestsPerMinutePerProjectPerBaseModel"
+  justification = "ADR 0102: the fleet's request ceiling per admitted model is its current rung's parallelism per minute."
+  dimensions = {
+    region     = "global"
+    base_model = each.key
+  }
+
+  quota_config {
+    preferred_value = tostring(var.parallelism)
   }
 
   depends_on = [google_project_service.api]

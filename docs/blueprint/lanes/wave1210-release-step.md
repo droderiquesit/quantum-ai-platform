@@ -21,7 +21,7 @@ is written by the builder lane that builds the row, as
 `wave1204-<lane>-<row>-protected.patch`, and is not ready until that lane
 and its reader have run.
 
-## Protected changes (189 decisions)
+## Protected changes (191 decisions)
 
 - **33.1** Accept ADR 0725: Status line of docs/adr/0725-... changed to Accepted (existing ADR file, protected), applied in the release step. Rows: R12-AGENCY-3028.
 - **33.2** Name ADR 0417's producer: New ADR file plus its docs/adr/README.md index row, as a protected patch (the index is protected). Rows: R12-AGENCY-7027.
@@ -216,8 +216,10 @@ and its reader have run.
 - **33.283** Apply patch for enable_replay_pool: New patch for infrastructure/terraform/variables.tf and infrastructure/environments/dev/terraform.tfvars, under docs/blueprint/lanes/, applied at release. Rows: R12-TICK-7020.
 - **33.284** Accept amendment of ADR 0444 decision 5: New amendment record Status line to Accepted and README row (release patch); ADR 0444 file itself is not edited. Rows: R12-WORLD-3034.
 - **33.285** Committed paper rule naming promoted distillate as expected edge: None expected; a dev tfvars hunk only if the standby flag is turned on at release. Rows: R12-WORLD-9023.
+- **33.298** The dev VPC Service Controls perimeter, in the order of the section below: `wave1204-B83-R12-SEC-9129-foundation-editors.patch` (infrastructure/foundation/terraform.tfvars, perimeter_editors_ready = true) with the foundation re-apply, then `wave1204-B83-R12-SEC-9129-protected.patch`, then `wave1204-B83-R12-SEC-10055-protected.patch`, then `wave1204-B83-R12-SEC-9129-enforce-protected.patch` after seven days. Ingress stays exactly qip-ci-dev and qip-infra-dev; qip-plan-dev is not admitted. Rows: R12-SEC-9129, R12-SEC-10055.
+- **33.300** Security Command Center findings to a responder: `wave1204-B83-R12-SEC-9132-protected.patch` (root variables.tf scc_finding_notifications, main.tf wiring, tests/scc-notifications.tftest.hcl, dev tfvars enable_security_command_center = true). Replace ORG_NUMBER with `terraform -chdir=infrastructure/foundation output -raw org_id`; both validations refuse the placeholder. Apply only after 33.301's activation. Rows: R12-SEC-9132.
 
-## Cost ceilings (88 decisions)
+## Cost ceilings (89 decisions)
 
 Every figure is a ceiling, not a forecast, and every line is off by default.
 "To be priced in the deploy brief" means no committed record states a price.
@@ -315,6 +317,37 @@ uncited USD 100 in 33.17 and 33.35.
 | 33.276 | Fund replay Cloud Run Job | USD 105/month | R12-TICK-7020, R12-TICK-9036 |
 | 33.283 | Apply patch for enable_replay_pool | USD 105/month | R12-TICK-7020 |
 | 33.285 | Committed paper rule naming promoted distillate as expected edge | ceiling to be priced in the deploy brief (standby node, default off) | R12-WORLD-9023 |
+| 33.301 | Activate Security Command Center Premium, pay-as-you-go, for `wave1204-B83-R12-SEC-9132-protected.patch` | USD 155/month for dev: Google's PAYG list rates read 2026-12-11 from cloud.google.com/security-command-center/pricing (organisation-level Compute Engine, Autopilot and Cloud Run USD 0.0057 per vCPU-hour, registry scanning USD 0.20 per scan; project-level about a quarter dearer), on the assumed usage in `docs/blueprint/deploy-brief-2026-11-29.md` (USD 132.74 organisation-level, USD 153.11 project-level). No USD 15,000/year subscription | R12-SEC-9132 |
+
+## The dev VPC Service Controls perimeter (decisions 33.272, 33.296, 33.298)
+
+In this order. Each step waits on the one before it.
+
+1. **33.298, 33.272.** Once `scripts/bootstrap-deploy.sh` has created
+   `qip-infra-dev` and the trust bundle is rendered, apply
+   `wave1204-B83-R12-SEC-9129-foundation-editors.patch` and re-apply
+   `infrastructure/foundation` through `scripts/bootstrap-foundation.sh`.
+   Read back `terraform -chdir=infrastructure/foundation output -raw
+   access_policy_number`.
+2. **33.272, 33.296.** Apply `wave1204-B83-R12-SEC-9129-protected.patch`,
+   replacing `ACCESS_POLICY_NUMBER` with that number. The variable's
+   validation refuses the placeholder, so a missed substitution plans
+   nothing. The perimeter's first enable is a dry run.
+3. **33.296.** Only after step 2: apply
+   `wave1204-B83-R12-SEC-10055-protected.patch`, which adds
+   `artifactregistry.googleapis.com` to the same restricted list, beside
+   the promotion rule `security.tf` derives.
+4. Dispatch `infra.yml` `up` for dev, showing the plan before the apply.
+5. **33.296.** After seven days of the dry-run violation log
+   (`gcloud logging read` on `VpcServiceControlAuditMetadata` with
+   `dryRun=true`, `--freshness=7d`) shows no unexpected violation, apply
+   `wave1204-B83-R12-SEC-9129-enforce-protected.patch` and dispatch `up`
+   again.
+
+**Review rule (33.296).** Once an environment's committed tfvars has said
+`enforced = true` for its `vpc_service_controls`, no later hunk may set it
+to `false` or remove it. A reviewer refuses any such hunk, and no
+environment's final state is a dry run.
 
 ## Operator key enrolment (decision 33.288)
 
