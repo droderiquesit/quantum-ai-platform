@@ -112,3 +112,27 @@ What remains is the release itself: steps 1, 2, 6 and 7 above, after which
 `terraform -chdir=infrastructure/terraform plan` for dev shows the four
 `qip-dev-artefacts` keys with one-signer bindings and the rendered
 `infrastructure/trust/dev.json` is committed.
+
+## R12-GOV-9067: merge rights
+
+10. `wave1204-B79-R12-GOV-9067-protected.patch` (33.45, 33.166), after step 4:
+    both edit `scripts/agent-policy.json` and `scripts/agent-guard.test.mjs`,
+    and this order was checked. It adds the `integrator` role and a
+    `merge_rights` block naming only it, `.claude/agents/integrator.md`, a
+    line in `chief-orchestrator.md` taking merges from planners, the node test
+    holding the policy and both rulesets together, and
+    `require_last_push_approval: true` in `.github/rulesets/main-review.json`.
+    With steps 3, 4 and 10 applied, `node --test scripts/agent-guard.test.mjs`
+    printed "# pass 44, # fail 0" on 2026-12-11.
+11. Owner, as repository admin: POST both rulesets (33.45), e.g.
+    `gh api -X POST repos/{owner}/{repo}/rulesets --input .github/rulesets/main-integrity.json`
+    and the same for `main-review.json` (PUT to the existing ruleset id if
+    one exists).
+12. Owner: create role-scoped GitHub App credentials with no merge permission
+    for every role, and one integrator credential (33.167). Until this step,
+    every agent session still holds a token that can merge, and the boundary
+    is the rulesets alone.
+
+Post-release check: `gh api repos/{owner}/{repo}/rulesets` lists both
+rulesets `active`, and the review ruleset's `require_last_push_approval` is
+`true`.

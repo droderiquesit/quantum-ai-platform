@@ -34,6 +34,7 @@ const TRUST_BUNDLE: &str =
     "docs/blueprint/lanes/wave1204-B79-R12-SEC-7014-trust-bundle-post-apply-protected.patch";
 const GROUP_ONLY_ROOT: &str = "docs/blueprint/lanes/wave1204-B12-R12-SEC-10002-protected.patch";
 const GROUP_ONLY_GRANT: &str = "docs/blueprint/lanes/wave1204-B10-SEC-9122-protected.patch";
+const MERGE_RIGHTS: &str = "docs/blueprint/lanes/wave1204-B79-R12-GOV-9067-protected.patch";
 
 static SCRATCHES: AtomicUsize = AtomicUsize::new(0);
 
@@ -568,5 +569,64 @@ fn the_real_key_check_reads_what_qip_api_prints_and_the_release_turns_kms_on() {
             "artefact_trust_bundle_file[[:space:]]*=[[:space:]]*\"infrastructure/trust/dev.json\""
         ),
         "the real-key check does not look for the bundle line the post-apply patch writes"
+    );
+}
+
+/// R12-GOV-9067. The merge-rights patch (decisions 33.45, 33.166, 33.167).
+///
+/// It adds the integrator role and `merge_rights` to `agent-policy.json`, the
+/// integrator's agent definition, a line taking merges from the orchestrator,
+/// the node test that holds all of it, and `require_last_push_approval` in
+/// the review ruleset the owner POSTs at release. The node test runs only
+/// once the patch is applied; this is the CI-side half that notices the patch
+/// going stale or losing its point before then: after it, only the integrator
+/// may merge, no planner may, the integrator edits nothing, and the ruleset
+/// will not count the pusher's own approval of the last push.
+#[test]
+fn the_merge_rights_patch_leaves_only_the_integrator_able_to_merge() {
+    let release = Scratch::applying(&[MERGE_RIGHTS]);
+    let policy: serde_json::Value =
+        serde_json::from_str(&release.read("scripts/agent-policy.json"))
+            .expect("the policy parses");
+    assert_eq!(
+        policy["merge_rights"]["roles"],
+        serde_json::json!(["integrator"]),
+        "after the patch a role other than the integrator may merge"
+    );
+    let roles = policy["roles"].as_object().expect("a roles table");
+    let planners: Vec<&String> = roles
+        .iter()
+        .filter(|(_, entry)| entry["kind"] == "planner")
+        .map(|(name, _)| name)
+        .collect();
+    assert!(
+        planners.iter().any(|name| *name == "chief-orchestrator"),
+        "premise: the orchestrator is a planner, found {planners:?}"
+    );
+    assert_eq!(
+        roles["integrator"],
+        serde_json::json!({"kind": "integrator", "may_edit": []}),
+        "the integrator may edit something, so it could merge its own change"
+    );
+    let definition = release.read(".claude/agents/integrator.md");
+    assert!(
+        definition.contains("## Paths you may change\n\nNone."),
+        "the integrator's definition grants it paths"
+    );
+    let review: serde_json::Value =
+        serde_json::from_str(&release.read(".github/rulesets/main-review.json")).expect("parses");
+    let rule = review["rules"]
+        .as_array()
+        .and_then(|rules| rules.iter().find(|r| r["type"] == "pull_request"))
+        .expect("the review ruleset requires a pull request");
+    assert_eq!(
+        rule["parameters"]["require_last_push_approval"],
+        serde_json::json!(true),
+        "after the patch the pusher's own approval of the last push still counts"
+    );
+    let tests = release.read("scripts/agent-guard.test.mjs");
+    assert!(
+        tests.contains("no planner role may merge, and only the integrator merges"),
+        "the patch lost the node test that holds the policy and rulesets together"
     );
 }
