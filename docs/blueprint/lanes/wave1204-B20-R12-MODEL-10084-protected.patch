@@ -10,8 +10,12 @@ Pass 4 (lane B79, 2026-12-11): refusal() also requires --project "$PROJECT" --lo
 the identity-derived PROJECT and REGION env, strips comment lines before every check, refuses
 || :, ; true and set +e; and the suite checks the workflow's one generic upload is the named step.
 
+Pass 6 (lane B79, 2026-12-11): refusal() default-denies the upload step's shape (keys name, env,
+run; env PROJECT, REGION, TARGET_ENVIRONMENT), and the step prints the version it uploaded,
+`uploaded model-pack version sha256-<digest>`, which the 33.190 post-deploy check reads.
+
 diff --git a/.github/workflows/model-pack-publish.yml b/.github/workflows/model-pack-publish.yml
-index 502a627..06dce44 100644
+index 502a627..61e926f 100644
 --- a/.github/workflows/model-pack-publish.yml
 +++ b/.github/workflows/model-pack-publish.yml
 @@ -229,6 +229,7 @@ jobs:
@@ -30,7 +34,7 @@ index 502a627..06dce44 100644
              echo "version=${version}"
            } >> "$GITHUB_OUTPUT"
  
-@@ -350,6 +352,30 @@ jobs:
+@@ -350,6 +352,33 @@ jobs:
                --pack "${RUNNER_TEMP}/signed-pack.json" --trust-bundle "../${BUNDLE}"
            fi
  
@@ -57,16 +61,19 @@ index 502a627..06dce44 100644
 +            --repository "qip-deployments-${TARGET_ENVIRONMENT}" \
 +            --package model-pack --version "sha256-${digest}" \
 +            --source "${RUNNER_TEMP}/signed-pack.json"
++          # The version the post-deploy check downloads and compares
++          # (decision 33.190), printed by the step that uploaded it.
++          echo "uploaded model-pack version sha256-${digest}"
 +
        - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
          with:
            name: signed-model-pack
 diff --git a/backend/crates/tests/qip-acceptance/tests/model_pack_upload.rs b/backend/crates/tests/qip-acceptance/tests/model_pack_upload.rs
 new file mode 100644
-index 0000000..0d3222f
+index 0000000..3095792
 --- /dev/null
 +++ b/backend/crates/tests/qip-acceptance/tests/model_pack_upload.rs
-@@ -0,0 +1,364 @@
+@@ -0,0 +1,432 @@
 +//! R12-MODEL-10084: a signed model pack is uploaded to the deployment
 +//! repository after the two-person signature and its verification, never
 +//! before, and by nothing that skips either.
@@ -145,6 +152,7 @@ index 0000000..0d3222f
 +        "--project \"$PROJECT\" --location \"$REGION\"",
 +        "PROJECT: ${{ steps.identity.outputs.project }}",
 +        "REGION: ${{ steps.identity.outputs.region }}",
++        "echo \"uploaded model-pack version sha256-${digest}\"",
 +    ] {
 +        if !step.contains(wanted) {
 +            return Some(format!("the upload step does not carry `{wanted}`"));
@@ -162,6 +170,32 @@ index 0000000..0d3222f
 +        .any(|line| line.starts_with("        if:") || line.starts_with("      - if:"))
 +    {
 +        return Some("the upload step runs under a condition".into());
++    }
++    // Default-deny on the step's shape (a reader on the fifth pass): only the
++    // keys name, env and run, and only the three env bindings the upload
++    // reads. working-directory, shell, if, continue-on-error, BASH_ENV and
++    // every other key or variable is refused without being named.
++    let mut in_env = false;
++    for (at, line) in step.lines().enumerate() {
++        let indent = line.len() - line.trim_start().len();
++        let key = line
++            .trim_start()
++            .trim_start_matches("- ")
++            .split(':')
++            .next()
++            .unwrap_or("")
++            .trim();
++        if at == 0 || indent == 8 {
++            in_env = key == "env";
++            if !["name", "env", "run"].contains(&key) {
++                return Some(format!("the upload step carries the key `{key}`"));
++            }
++        } else if in_env
++            && indent == 10
++            && !["PROJECT", "REGION", "TARGET_ENVIRONMENT"].contains(&key)
++        {
++            return Some(format!("the upload step's env binds `{key}`"));
++        }
 +    }
 +    None
 +}
@@ -429,5 +463,46 @@ index 0000000..0d3222f
 +    assert!(
 +        (step..next).contains(&uploads[0]),
 +        "the workflow's one generic upload is outside the named upload step"
++    );
++}
++
++#[test]
++fn an_upload_step_with_any_other_key_or_env_binding_is_refused() {
++    for (how, from, to) in [
++        (
++            "working-directory",
++            "        run: |\n          set -euo pipefail\n          case \"$REGION\"",
++            "        working-directory: /tmp/elsewhere\n        run: |\n          set -euo pipefail\n          case \"$REGION\"",
++        ),
++        (
++            "shell",
++            "        run: |\n          set -euo pipefail\n          case \"$REGION\"",
++            "        shell: bash {0}\n        run: |\n          set -euo pipefail\n          case \"$REGION\"",
++        ),
++        (
++            "BASH_ENV",
++            "          TARGET_ENVIRONMENT: ${{ inputs.environment }}\n        run: |\n          set -euo pipefail\n          case \"$REGION\"",
++            "          TARGET_ENVIRONMENT: ${{ inputs.environment }}\n          BASH_ENV: /tmp/x\n        run: |\n          set -euo pipefail\n          case \"$REGION\"",
++        ),
++    ] {
++        let changed = mutated(from, to);
++        assert!(
++            refusal(&changed).is_some_and(|r| r.contains(how)),
++            "an upload step carrying {how} was admitted: {:?}",
++            refusal(&changed)
++        );
++    }
++}
++
++#[test]
++fn an_upload_that_does_not_print_the_version_it_uploaded_is_refused() {
++    let silent = mutated(
++        "          echo \"uploaded model-pack version sha256-${digest}\"\n",
++        "",
++    );
++    assert!(
++        refusal(&silent).is_some_and(|r| r.contains("uploaded model-pack version")),
++        "{:?}",
++        refusal(&silent)
 +    );
 +}

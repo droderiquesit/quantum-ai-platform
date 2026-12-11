@@ -803,6 +803,32 @@ fn guard_step_findings(text: &str, workflow: &str) -> Vec<String> {
             "{workflow}: the dispatch call does not judge the loop's actor: {joined}"
         ));
     }
+    // The run block before the call holds exactly `set -euo pipefail`, then
+    // the loop header, and nothing else (a reader on the fourth pass): a
+    // `set +e`, `set +o`, `trap`, `alias node=...`, a `node()` function or
+    // anything else before the call can disarm it while the two required
+    // lines are still present.
+    match code[..call - start].iter().position(|l| l == "run: |") {
+        None => findings.push(format!("{workflow}: the guard step has no `run: |` block")),
+        Some(run) => {
+            let lines: Vec<&str> = code[run + 1..call - start]
+                .iter()
+                .map(String::as_str)
+                .filter(|l| !l.is_empty())
+                .collect();
+            if lines
+                != [
+                    "set -euo pipefail",
+                    "for who in \"$ACTOR\" \"$TRIGGERING_ACTOR\"; do",
+                ]
+            {
+                findings.push(format!(
+                    "{workflow}: the run block before the call is {lines:?}, not exactly \
+                     set -euo pipefail then the loop over both actors"
+                ));
+            }
+        }
+    }
     let before: Vec<&String> = code[..call - start].iter().collect();
     if !before.iter().any(|l| l.as_str() == "set -euo pipefail") {
         findings.push(format!(
@@ -862,6 +888,75 @@ fn guard_step_findings(text: &str, workflow: &str) -> Vec<String> {
                 "{workflow}: the guard step carries control flow that can skip the call: {line}"
             ));
         }
+    }
+    // Default-deny on the step's shape (a reader on the fifth pass: stop
+    // naming shapes one at a time). The step may carry only the keys name,
+    // env and run; env may bind only ACTOR and TRIGGERING_ACTOR; and the
+    // workflow may set no `defaults:` at any level, since defaults.run can
+    // change the shell or the directory every run step starts in.
+    let mut keys = Vec::new();
+    let mut env_keys = Vec::new();
+    let mut in_env = false;
+    for line in step {
+        let trimmed = line.trim_start();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let at = indent(line);
+        let key = trimmed
+            .trim_start_matches("- ")
+            .split(':')
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        if at == item || at == item + 2 {
+            in_env = key == "env";
+            keys.push(key);
+        } else if in_env && at == item + 4 {
+            env_keys.push(key);
+        }
+    }
+    for key in &keys {
+        if !["name", "env", "run"].contains(&key.as_str()) {
+            findings.push(format!(
+                "{workflow}: the guard step carries the key `{key}`"
+            ));
+        }
+    }
+    for key in &env_keys {
+        if !["ACTOR", "TRIGGERING_ACTOR"].contains(&key.as_str()) {
+            findings.push(format!("{workflow}: the guard step's env binds `{key}`"));
+        }
+    }
+    // Workflow-level defaults (column 0) and the guard's own job's defaults
+    // (indent 4 inside the column-2 job key above the step). Other jobs may
+    // set their own: they do not run the guard.
+    let is_defaults = |line: &str, at: usize| {
+        let trimmed = line.split('#').next().unwrap_or("").trim_end();
+        indent(line) == at
+            && (trimmed.trim_start() == "defaults:"
+                || trimmed.trim_start().starts_with("defaults: "))
+    };
+    let job = (0..start).rev().find(|&at| {
+        let line = lines[at];
+        indent(line) == 2 && line.trim_end().ends_with(':') && !line.trim_start().starts_with('#')
+    });
+    let job_end = job.map_or(lines.len(), |job| {
+        (job + 1..lines.len())
+            .find(|&at| {
+                let line = lines[at];
+                !line.trim().is_empty() && indent(line) <= 2 && !line.trim_start().starts_with('#')
+            })
+            .unwrap_or(lines.len())
+    });
+    if lines.iter().any(|line| is_defaults(line, 0))
+        || job.is_some_and(|job| lines[job..job_end].iter().any(|line| is_defaults(line, 4)))
+    {
+        findings.push(format!(
+            "{workflow}: the workflow or the guard's job sets defaults, which can change how the \
+             guard runs"
+        ));
     }
     // The shell is GitHub's default for `run:`, which is bash with -e; a
     // `shell:` key can name one that ignores a failing command.
@@ -986,6 +1081,69 @@ fn the_guard_step_checker_refuses_every_neutered_guard() {
                 "          set -euo pipefail\n",
                 "          set -euo pipefail\n          exit 0\n",
             ),
+        ),
+        (
+            "set +e after set -euo pipefail",
+            good.replace(
+                "          set -euo pipefail\n",
+                "          set -euo pipefail\n          set +e\n",
+            ),
+        ),
+        (
+            "set +o errexit",
+            good.replace(
+                "          set -euo pipefail\n",
+                "          set -euo pipefail\n          set +o errexit\n",
+            ),
+        ),
+        (
+            "node() defined before the loop",
+            good.replace(
+                "          set -euo pipefail\n",
+                "          set -euo pipefail\n          node() { :; }\n",
+            ),
+        ),
+        (
+            "alias node=true",
+            good.replace(
+                "          set -euo pipefail\n",
+                "          set -euo pipefail\n          alias node=true\n",
+            ),
+        ),
+        (
+            "a trap",
+            good.replace(
+                "          set -euo pipefail\n",
+                "          set -euo pipefail\n          trap '' ERR\n",
+            ),
+        ),
+        (
+            "BASH_ENV in env",
+            good.replace(
+                "          TRIGGERING_ACTOR: ${{ github.triggering_actor }}\n",
+                "          TRIGGERING_ACTOR: ${{ github.triggering_actor }}\n          BASH_ENV: /tmp/x\n",
+            ),
+        ),
+        (
+            "NODE_OPTIONS in env",
+            good.replace(
+                "          TRIGGERING_ACTOR: ${{ github.triggering_actor }}\n",
+                "          TRIGGERING_ACTOR: ${{ github.triggering_actor }}\n          NODE_OPTIONS: --require /tmp/x.js\n",
+            ),
+        ),
+        (
+            "step working-directory",
+            good.replace("        run: |\n", "        working-directory: /tmp/elsewhere\n        run: |\n"),
+        ),
+        (
+            "job defaults.run.working-directory",
+            format!(
+                "jobs:\n  guard:\n    defaults:\n      run:\n        working-directory: /tmp/elsewhere\n    steps:\n{good}"
+            ),
+        ),
+        (
+            "workflow defaults.run.shell",
+            format!("defaults:\n  run:\n    shell: bash {{0}}\njobs:\n  guard:\n    steps:\n{good}"),
         ),
         (
             "a command after the call inside the loop",

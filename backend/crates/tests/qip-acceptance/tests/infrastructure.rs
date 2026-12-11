@@ -5013,6 +5013,420 @@ fn the_grant_member_test_reports_a_deleted_a_bypassed_and_a_second_match() {
     );
 }
 
+/// The iteration expressions a `region` may be read from, each reviewed for
+/// `global` (a reader on the fifth pass asked for default-deny):
+///
+/// * `each.value.region`, `each.value`, `each.key`, `attachment.region` and
+///   the bare `region` iterate maps keyed by, or holding, the regions the
+///   tfvars name for trust zones and connectivity (`modules/trust-zones`,
+///   `modules/connectivity`, root `main.tf`); the tfvars scan refuses a value
+///   of "global", and the resources they place (subnets, routers, NATs,
+///   interconnect attachments) have no global form.
+/// * `pair[1]` and `null` are `modules/resource-hierarchy`'s project map:
+///   `pair[1]` is a region from `var.environments`, `null` marks a global
+///   plane's project, which is not a location at all.
+const REVIEWED_ITERATIONS: &[&str] = &[
+    "each.value.region",
+    "each.value",
+    "each.key",
+    "attachment.region",
+    "region",
+    "pair[1]",
+    "null",
+];
+
+/// The attributes a resource is placed by.
+const LOCATION_ATTRIBUTES: &[&str] = &["location", "locations", "location_id", "region"];
+
+/// Default-deny over every location-like attribute in a Terraform text.
+///
+/// Continuation lines are joined first: an assignment whose right-hand side
+/// is empty on its own line takes the next non-blank line, so `location =`
+/// followed by `"global"` on the next line is read. Each right-hand side
+/// must then be a quoted literal (returned in `.0` when it is "global", for
+/// the inventory), a reviewed `var.`/`local.` or iteration expression, a
+/// resource, data source or module attribute reference, or the type keyword
+/// `string` inside a variable's type. Anything else, coalesce(, try(,
+/// lower(, format(, a conditional, an interpolated string or an empty
+/// right-hand side, is returned in `.1`, refused without being named.
+fn location_scan(text: &str, file: &str) -> (Vec<String>, Vec<String>) {
+    let lines: Vec<String> = without_comments(text).lines().map(str::to_string).collect();
+    let mut globals = Vec::new();
+    let mut refused = Vec::new();
+    let mut owner = String::new();
+    for (index, line) in lines.iter().enumerate() {
+        for kind in ["resource \"", "module \"", "variable \""] {
+            if let Some(at) = line.find(kind) {
+                let labels: Vec<&str> = line[at + kind.len() - 1..]
+                    .split('"')
+                    .skip(1)
+                    .step_by(2)
+                    .take(if kind.starts_with("resource") { 2 } else { 1 })
+                    .collect();
+                owner = match kind {
+                    "resource \"" => labels.join("."),
+                    "module \"" => format!("module.{}", labels.join(".")),
+                    _ => format!("variable.{}", labels.join(".")),
+                };
+            }
+        }
+        let bytes = line.as_bytes();
+        for name in LOCATION_ATTRIBUTES {
+            let mut from = 0usize;
+            while let Some(found) = line[from..].find(name) {
+                let at = from + found;
+                from = at + name.len();
+                let before_ok = at == 0 || matches!(bytes[at - 1], b' ' | b'\t' | b'{' | b',');
+                let after = &line[at + name.len()..];
+                let rest = after.trim_start();
+                if !before_ok
+                    || !rest.starts_with('=')
+                    || rest.starts_with("==")
+                    || rest.starts_with("=>")
+                {
+                    continue;
+                }
+                let mut value = rest[1..].trim().to_string();
+                if value.is_empty() {
+                    value = lines[index + 1..]
+                        .iter()
+                        .map(|l| l.trim())
+                        .find(|l| !l.is_empty())
+                        .unwrap_or("")
+                        .to_string();
+                }
+                // Inside a one-line object the value ends at the next
+                // top-level `,` or `}`.
+                let mut depth = 0i32;
+                let mut quoted = false;
+                let end = value
+                    .char_indices()
+                    .find(|&(_, c)| {
+                        match c {
+                            '"' => quoted = !quoted,
+                            '(' | '[' if !quoted => depth += 1,
+                            ')' | ']' if !quoted => depth -= 1,
+                            _ => {}
+                        }
+                        !quoted && depth <= 0 && (c == ',' || c == '}')
+                    })
+                    .map_or(value.len(), |(at, _)| at);
+                let value = value[..end].trim().to_string();
+                let site = format!("{file}: {owner}: {name} = {value}");
+                let literal = value.len() >= 2
+                    && value.starts_with('"')
+                    && value.ends_with('"')
+                    && !value[1..value.len() - 1].contains('"')
+                    && !value.contains("${");
+                let reference = (value.starts_with("google_")
+                    || value.starts_with("data.google_")
+                    || value.starts_with("module."))
+                    && value
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '[' | ']'));
+                if value.is_empty() {
+                    refused.push(format!("{site}: empty right-hand side"));
+                } else if literal {
+                    if value == "\"global\"" {
+                        globals.push(format!("{file}: {owner}"));
+                    }
+                } else if REVIEWED_LOCATIONS.contains(&value.as_str())
+                    || REVIEWED_ITERATIONS.contains(&value.as_str())
+                    || reference
+                    || (value == "string" && owner.starts_with("variable."))
+                {
+                } else {
+                    refused.push(site);
+                }
+            }
+        }
+    }
+    (globals, refused)
+}
+
+/// The scan on fixtures, so each refusal is proven on its own.
+#[test]
+fn the_location_scan_refuses_every_form_it_has_not_reviewed() {
+    let scan = |text: &str| location_scan(text, "f.tf");
+    let split = "resource \"google_x\" \"a\" {\n  location =\n    \"global\"\n}\n";
+    assert_eq!(
+        scan(split).0,
+        ["f.tf: google_x.a"],
+        "a location whose value is on the next line was not read as global"
+    );
+    for (how, text) in [
+        (
+            "coalesce",
+            "resource \"google_x\" \"a\" {\n  location = coalesce(var.x, \"global\")\n}\n",
+        ),
+        (
+            "try",
+            "resource \"google_x\" \"a\" {\n  location = try(var.x, \"global\")\n}\n",
+        ),
+        (
+            "lower",
+            "resource \"google_x\" \"a\" {\n  location = lower(\"GLOBAL\")\n}\n",
+        ),
+        (
+            "format",
+            "resource \"google_x\" \"a\" {\n  location = format(\"%s\", \"global\")\n}\n",
+        ),
+        (
+            "conditional",
+            "resource \"google_x\" \"a\" {\n  location = var.x ? \"global\" : var.region\n}\n",
+        ),
+        (
+            "interpolation",
+            "resource \"google_x\" \"a\" {\n  location = \"${local.g}\"\n}\n",
+        ),
+        (
+            "unreviewed local",
+            "resource \"google_x\" \"a\" {\n  location = local.l\n}\n",
+        ),
+        ("empty", "resource \"google_x\" \"a\" {\n  location =\n}\n"),
+    ] {
+        assert!(
+            !scan(text).1.is_empty(),
+            "the scan admitted a location written with {how}"
+        );
+    }
+    assert_eq!(
+        scan("resource \"google_x\" \"a\" {\n  region = \"global\"\n}\n").0,
+        ["f.tf: google_x.a"],
+        "region = \"global\" was not read as global"
+    );
+    for admitted in [
+        "resource \"google_x\" \"a\" {\n  location = var.region\n}\n",
+        "resource \"google_x\" \"a\" {\n  location = \"europe-west2\"\n}\n",
+        "resource \"google_x\" \"a\" {\n  location = google_y.b.location\n}\n",
+        "resource \"google_x\" \"a\" {\n  for_each = x\n  region   = each.value.region\n}\n",
+        "variable \"v\" {\n  type = object({ location = string })\n}\n",
+    ] {
+        assert_eq!(
+            scan(admitted),
+            (vec![], vec![]),
+            "premise: {admitted:?} is admitted"
+        );
+    }
+}
+
+/// The file names Terraform reads configuration and values from. Decision
+/// 33.310: the inventory of `global` covers every one of them, the tfvars
+/// and both JSON syntaxes included, because a value of `global` can reach a
+/// resource from any.
+const TERRAFORM_SUFFIXES: &[&str] = &[".tf", ".tfvars", ".tf.json", ".tfvars.json"];
+
+/// Every Terraform file under `base/under`, skipping `.terraform`
+/// directories (downloaded providers and modules, not this repository's).
+fn terraform_files(base: &std::path::Path, under: &str) -> Vec<std::path::PathBuf> {
+    let mut found = Vec::new();
+    let mut stack = vec![base.join(under)];
+    while let Some(directory) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&directory) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().to_string();
+            if path.is_dir() {
+                if name != ".terraform" {
+                    stack.push(path);
+                }
+            } else if TERRAFORM_SUFFIXES.iter().any(|s| name.ends_with(s)) {
+                found.push(path);
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+/// Every string literal whose value is `global`, in any case, named
+/// `file: owner`.
+///
+/// Decision 33.310 replaced reading attribute shapes with this: the literal
+/// is found whatever key, list, object or line layout holds it, so
+/// `location =` with the value on the next line, `locations = ["GLOBAL"]`,
+/// a quoted `"location" = "global"` key, `coalesce(var.x, "global")` and a
+/// variable's `default = "global"` are all found the same way. Comments are
+/// not stripped, so a commented `"global"` must be named too; none is today.
+///
+/// The owner is the top-level block the literal sits in, read from the last
+/// line at column 0: `resource "a" "b"` gives `a.b`, `data` gives `data.a.b`,
+/// `module`, `variable` and `output` give `module.m`, `variable.v` and
+/// `output.o`, and any other line (a tfvars assignment) gives its key with
+/// quotes removed. A JSON file has no such layout and is named
+/// `file: json`.
+///
+/// What a literal inventory cannot see is a value composed at plan time,
+/// `"glo${""}bal"` or a `%{}` directive; `location_scan` above refuses those
+/// forms on every location-like attribute, and an escaped `\u` in any
+/// Terraform text is refused below.
+fn global_literals(text: &str, file: &str) -> Vec<String> {
+    let json = file.ends_with(".json");
+    let mut owner = String::new();
+    let mut found = Vec::new();
+    for line in text.lines() {
+        let starts_block = line
+            .chars()
+            .next()
+            .is_some_and(|c| !c.is_whitespace() && !matches!(c, '}' | ']' | ')' | '#' | '/'));
+        if starts_block && !json {
+            let words: Vec<&str> = line.split_whitespace().collect();
+            let labels: Vec<&str> = line.split('"').skip(1).step_by(2).collect();
+            owner = match words.first().copied().unwrap_or("") {
+                "resource" => labels.iter().take(2).copied().collect::<Vec<_>>().join("."),
+                "data" => format!(
+                    "data.{}",
+                    labels.iter().take(2).copied().collect::<Vec<_>>().join(".")
+                ),
+                kind @ ("module" | "variable" | "output") => {
+                    format!("{kind}.{}", labels.first().copied().unwrap_or(""))
+                }
+                _ => line
+                    .split(['=', '{', ' ', '\t'])
+                    .next()
+                    .unwrap_or("")
+                    .trim_matches('"')
+                    .to_string(),
+            };
+        }
+        let folded = line.to_ascii_lowercase();
+        for _ in folded.matches("\"global\"") {
+            found.push(if json {
+                format!("{file}: json")
+            } else {
+                format!("{file}: {owner}")
+            });
+        }
+    }
+    found
+}
+
+/// The inventory over every Terraform file under `base/under`, each named
+/// by its path relative to `base`.
+fn global_inventory(base: &std::path::Path, under: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    for path in terraform_files(base, under) {
+        let file = path
+            .strip_prefix(base)
+            .map(|p| p.display().to_string())
+            .unwrap_or_default();
+        let raw = std::fs::read_to_string(&path).unwrap_or_default();
+        found.extend(global_literals(&raw, &file));
+    }
+    found.sort();
+    found
+}
+
+/// The inventory on fixtures written to disk, so the walker's suffix list
+/// and the case fold are each proven by a file they must read.
+#[test]
+fn the_global_inventory_finds_every_literal_whatever_its_key_case_or_file() {
+    let base = std::env::temp_dir().join(format!("qip-global-inventory-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(base.join("fx")).expect("a scratch directory");
+    let fixtures = [
+        (
+            "fx/split.tf",
+            "resource \"google_x\" \"a\" {\n  location =\n    \"global\"\n}\n",
+            "fx/split.tf: google_x.a",
+        ),
+        (
+            "fx/upper.tf",
+            "resource \"google_x\" \"b\" {\n  locations = [\"GLOBAL\"]\n}\n",
+            "fx/upper.tf: google_x.b",
+        ),
+        (
+            "fx/quoted.tf",
+            "resource \"google_x\" \"c\" {\n  labels = {\n    \"location\" = \"global\"\n  }\n}\n",
+            "fx/quoted.tf: google_x.c",
+        ),
+        (
+            "fx/split.tfvars",
+            "scc = {\n  location =\n    \"global\"\n}\n",
+            "fx/split.tfvars: scc",
+        ),
+        (
+            "fx/upper.tfvars",
+            "locations = [\"GLOBAL\"]\n",
+            "fx/upper.tfvars: locations",
+        ),
+        (
+            "fx/quoted.tfvars",
+            "\"location\" = \"global\"\n",
+            "fx/quoted.tfvars: location",
+        ),
+        (
+            "fx/c.tf.json",
+            "{\n  \"resource\": { \"google_x\": { \"d\": { \"location\": \"Global\" } } }\n}\n",
+            "fx/c.tf.json: json",
+        ),
+        (
+            "fx/v.tfvars.json",
+            "{ \"region\": \"global\" }\n",
+            "fx/v.tfvars.json: json",
+        ),
+    ];
+    for (name, text, _) in &fixtures {
+        std::fs::write(base.join(name), text).expect("a fixture");
+    }
+    // A file Terraform does not read, and a regional literal, are not found.
+    std::fs::write(base.join("fx/notes.md"), "location = \"global\"\n").expect("a fixture");
+    std::fs::write(
+        base.join("fx/regional.tf"),
+        "resource \"google_x\" \"e\" {\n  location = \"europe-west2\"\n  name = \"global-ish\"\n}\n",
+    )
+    .expect("a fixture");
+    let found = global_inventory(&base, "fx");
+    let _ = std::fs::remove_dir_all(&base);
+    let mut expected: Vec<String> = fixtures.iter().map(|(_, _, e)| e.to_string()).collect();
+    expected.sort();
+    assert_eq!(
+        found, expected,
+        "the inventory missed a `global` literal, or named one nobody wrote"
+    );
+    // The label of a resource is a literal too, and named by the resource.
+    assert_eq!(
+        global_literals("resource \"google_y\" \"global\" {\n}\n", "f.tf"),
+        ["f.tf: google_y.global"],
+        "a resource labelled global was not named"
+    );
+}
+
+/// The `var.`/`local.` expressions a `location` may be read from, each
+/// reviewed for `global`:
+///
+/// * `var.region`, `var.secondary_region` and `var.log_bucket_location` take
+///   a single region from the tfvars (the root passes `var.region` as the log
+///   bucket's location), never `global`; the tfvars scan below holds that.
+/// * `var.bucket_location` is validated to a GCS multi- or dual-region
+///   (`^[A-Z0-9]+$`), and `GLOBAL` is not a GCS location.
+/// * `var.certificate_authority.location` is a CA Service region from the
+///   tfvars (`us-east4` in dev).
+/// * `var.location` is the SCC module's, defaulted to `global` and named in the
+///   inventory below with its reason.
+const REVIEWED_LOCATIONS: &[&str] = &[
+    "var.region",
+    "var.secondary_region",
+    "var.log_bucket_location",
+    "var.bucket_location",
+    "var.certificate_authority.location",
+    "var.location",
+];
+
+/// Every value of `"global"` assigned in a tfvars text, however spaced.
+fn tfvars_global_values(text: &str) -> Vec<String> {
+    without_comments(text)
+        .lines()
+        .filter(|line| {
+            let compact: String = line.split_whitespace().collect();
+            compact.contains("=\"global\"")
+        })
+        .map(|line| line.trim().to_string())
+        .collect()
+}
+
 /// R12-GOV-10004: every committed resource placed in `global`, named, with
 /// the reason a project-scope `gcp.resourceLocations` that allows only
 /// `in:eu-locations` (test, stage and prod, after
@@ -5022,7 +5436,27 @@ fn the_grant_member_test_reports_a_deleted_a_bypassed_and_a_second_match() {
 /// `global` member under `in:eu-locations` or `in:us-locations`, and says
 /// "The `global` location is considered a multi-region."
 /// (docs.cloud.google.com/resource-manager/docs/organization-policy/defining-locations,
-/// read 2026-12-11). What keeps these three plannable is, per resource:
+/// read 2026-12-11). Decision 33.310 makes the inventory every string literal
+/// whose value is `global`, in any case, in every .tf, .tfvars and JSON file,
+/// whatever key, list or layout holds it (`global_inventory` above). What
+/// keeps these five plannable is, per literal:
+///
+/// * `modules/data/main.tf` `google_spanner_instance.global`. The literal is
+///   the resource's label, not a location. The instance is placed by
+///   `config`, `local.spanner_placement`, which is `nam3` (us-east4, us-east1,
+///   witness us-central1) or refused by the instance's own precondition.
+/// * `fleet/main.tf` `google_cloud_quotas_quota_preference.model_requests`
+///   (lane B83, R12-SEC-9077). `region = "global"` is a key of `dimensions`,
+///   which the Cloud Quotas reference describes as "The dimensions that this
+///   quota preference applies to." with keys "such as `region`, `zone`,
+///   `network_id`"; it selects which quota is preferred, and places nothing.
+///   The preference itself can only be global: its `name` field says "The
+///   path that follows `/locations` must be `/global`."
+///   (docs.cloud.google.com/docs/quotas/reference/rest/v1/projects.locations.quotaPreferences,
+///   read 2026-12-11). Cloud Quotas is not on the supported-services page:
+///   its alphabetical list has no entry where "Cloud Quotas" would sit,
+///   between the services before and after it (read 2026-12-11), and the
+///   Limitations sentence quoted below covers global resources in any case.
 ///
 /// * `modules/public-edge/main.tf` `google_certificate_manager_certificate.edge`.
 ///   The same page's Limitations: "This constraint does not affect where
@@ -5052,59 +5486,80 @@ fn the_grant_member_test_reports_a_deleted_a_bypassed_and_a_second_match() {
 /// replication policy", the supported-services page).
 #[test]
 fn every_global_resource_is_named_with_the_reason_the_eu_only_project_policy_does_not_refuse_it() {
-    let mut found = Vec::new();
-    for path in files_with_extension("infrastructure", "tf") {
+    let mut scanned_globals = Vec::new();
+    let mut unreviewed = Vec::new();
+    let mut escaped = Vec::new();
+    for path in terraform_files(&repository_root(), "infrastructure") {
         let file = path
             .strip_prefix(repository_root())
             .map(|p| p.display().to_string())
             .unwrap_or_default();
-        if file.contains("/.terraform/") {
-            continue;
+        let raw = std::fs::read_to_string(&path).unwrap_or_default();
+        if raw.contains("\\u") || raw.contains("\\U") {
+            escaped.push(file.clone());
         }
-        let text = without_comments(&std::fs::read_to_string(&path).unwrap_or_default());
-        // Spelling-proof: whitespace removed before the match, so
-        // `location="global"`, `location   =  "global"` and a block written on
-        // one line are all found. The owner is the nearest preceding
-        // `resource "`, `module "` or `variable "` header found anywhere in a
-        // line, the same line included, so a module passing a location and a
-        // one-line resource are attributed too (a reader on 2026-12-11 found
-        // the line-equality form this replaced missed all three).
-        let mut owner = String::new();
-        for line in text.lines() {
-            for kind in ["resource \"", "module \"", "variable \""] {
-                if let Some(at) = line.find(kind) {
-                    let labels: Vec<&str> = line[at + kind.len() - 1..]
-                        .split('"')
-                        .skip(1)
-                        .step_by(2)
-                        .take(if kind.starts_with("resource") { 2 } else { 1 })
-                        .collect();
-                    owner = match kind {
-                        "resource \"" => labels.join("."),
-                        "module \"" => format!("module.{}", labels.join(".")),
-                        _ => format!("variable.{}", labels.join(".")),
-                    };
-                }
-            }
-            let compact: String = line.split_whitespace().collect();
-            let global = compact.contains("location=\"global\"")
-                || (owner == "variable.location" && compact.contains("default=\"global\""));
-            if global {
-                found.push(format!("{file}: {owner}"));
-            }
+        if file.ends_with(".tf") {
+            let (globals, refused) = location_scan(&raw, &file);
+            scanned_globals.extend(globals);
+            unreviewed.extend(refused);
         }
     }
-    found.sort();
+    assert_eq!(
+        escaped,
+        Vec::<String>::new(),
+        "a Terraform file holds a \\u escape, which can spell `global` past the literal \
+         inventory; write the character"
+    );
+    // Decision 33.310: the inventory is every `global` literal, in any case,
+    // in every .tf, .tfvars and JSON file, whatever holds it.
+    let found = global_inventory(&repository_root(), "infrastructure");
+    for site in &scanned_globals {
+        assert!(
+            found.contains(site),
+            "premise: the attribute scan's {site} is in the literal inventory"
+        );
+    }
+    assert!(
+        !scanned_globals.is_empty(),
+        "premise: the attribute scan finds a global location"
+    );
+    assert_eq!(
+        unreviewed,
+        Vec::<String>::new(),
+        "a location-like attribute is written in a form nobody reviewed for `global`; add it \
+         to REVIEWED_LOCATIONS or REVIEWED_ITERATIONS with its reason, or write the location"
+    );
+    // The values the reviewed variables take come from the tfvars, and none
+    // may be "global" (read only: the tfvars are protected).
+    for env in ["dev", "test", "stage", "prod"] {
+        let tfvars = read(&format!(
+            "infrastructure/environments/{env}/terraform.tfvars"
+        ));
+        let globals = tfvars_global_values(&tfvars);
+        assert!(
+            globals.is_empty(),
+            "{env}'s tfvars set a value of \"global\": {globals:?}"
+        );
+    }
+    // Premise for that scan: it finds "global" however it is spelled.
+    assert_eq!(
+        tfvars_global_values("scc = {\n  location   =   \"global\"\n}\nregion = \"us-east4\"\n")
+            .len(),
+        1,
+        "premise: the tfvars scan does not find a \"global\" value"
+    );
     assert_eq!(
         found,
         [
+            "infrastructure/fleet/main.tf: google_cloud_quotas_quota_preference.model_requests",
+            "infrastructure/terraform/modules/data/main.tf: google_spanner_instance.global",
             "infrastructure/terraform/modules/public-edge/main.tf: google_certificate_manager_certificate.edge",
             "infrastructure/terraform/modules/scc/variables.tf: variable.location",
             "infrastructure/terraform/security.tf: google_privileged_access_manager_entitlement.this",
         ],
-        "the committed resources placed in `global` are not the three named above; give the \
-         new one its reason the EU-only project policy does not refuse it, or admit `global` in \
-         the residency patch"
+        "the committed `global` literals are not the five named above; give the new one its \
+         reason the EU-only project policy does not refuse it, or admit `global` in the \
+         residency patch"
     );
     let edge = read("infrastructure/terraform/modules/public-edge/main.tf");
     assert!(

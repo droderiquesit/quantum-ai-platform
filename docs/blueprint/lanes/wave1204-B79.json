@@ -656,6 +656,68 @@
      }
     ],
     "note": "The first run of the four mutations let the between-lines and control-flow removals survive, because every fixture that hit them also hit another check. Two fixtures that only those checks catch were added (the actor reassigned inside the loop, exit 0 before the loop), and both mutations then fired."
+   },
+   "pass_5": {
+    "built": [
+     "guard_step_findings and guardStepFindings: the run block before the call must be exactly ['set -euo pipefail', 'for who in \"$ACTOR\" \"$TRIGGERING_ACTOR\"; do'] (blank lines aside); anything else, including set +e, set +o, trap, alias or a node() function, is refused",
+     "fixtures in both twins: set +e after set -euo pipefail, set +o errexit, node() defined before the loop, alias node=true, a trap"
+    ],
+    "mutations": [
+     {
+      "change": "Rust: allowed-set check removed",
+      "failed": "the_guard_step_checker_refuses_every_neutered_guard: 'a guard step neutered by set +e after set -euo pipefail was admitted'",
+      "restored": true
+     },
+     {
+      "change": "node: allowed-set check removed",
+      "failed": "not ok 26: 'a guard step neutered by set +e after set -euo pipefail was admitted'; with the assertion turned into a log, all five new fixtures are admitted: a trap, alias node=true, node() defined before the loop, set +e after set -euo pipefail, set +o errexit",
+      "restored": true
+     }
+    ],
+    "commands": [
+     {
+      "run": "node --test scripts/agent-guard.test.mjs (tree, after merging the integration branch)",
+      "result": "# tests 42 / # pass 42 / # fail 0"
+     },
+     {
+      "run": "copy with t5-04, 9068 and 10084 patches applied in order: git apply --check then apply; node --test",
+      "result": "ok, ok, ok; # tests 44 / # pass 44 / # fail 0"
+     },
+     {
+      "run": "cargo test -p qip-acceptance --test release_step_patches",
+      "result": "test result: ok. 12 passed; 0 failed"
+     }
+    ],
+    "patch": "The 9068 patch needs no regeneration: the checker is in the tree's test files, and the patch's agent-guard.test.mjs hunk still applies on top of the strengthened checker (git apply --check exit 0, after t5-04)."
+   },
+   "pass_6": {
+    "built": [
+     "both checkers default-deny the step's shape: keys name, env, run only; env binds only ACTOR and TRIGGERING_ACTOR; no defaults: at workflow level (column 0) or in the guard's own job (other jobs may set their own, and deploy.yml's simulation-gate and paper-gate do)",
+     "fixtures in both twins: BASH_ENV, NODE_OPTIONS, step working-directory, job defaults.run.working-directory, workflow defaults.run.shell"
+    ],
+    "mutations": [
+     {
+      "change": "Rust/node step-key allow-list removed",
+      "failed": "'a guard step neutered by step working-directory was admitted' (Rust fixture test; node not ok 26)",
+      "restored": true
+     },
+     {
+      "change": "Rust/node env allow-list removed",
+      "failed": "'... by BASH_ENV in env was admitted'",
+      "restored": true
+     },
+     {
+      "change": "Rust/node workflow-level defaults refusal removed",
+      "failed": "'... by workflow defaults.run.shell was admitted'",
+      "restored": true
+     },
+     {
+      "change": "Rust/node guard-job defaults refusal removed",
+      "failed": "'... by job defaults.run.working-directory was admitted'",
+      "restored": true
+     }
+    ],
+    "patch": "The 9068 patch carries the OIDC detector, not the node checker, so it is unchanged; chain t5-04, 9068, 10084 applies on a scratch copy of the merged tree and node prints # pass 44, # fail 0."
    }
   },
   {
@@ -1141,6 +1203,124 @@
       "result": "test result: ok. 175 passed; 0 failed"
      }
     ]
+   },
+   "pass_5": {
+    "built": [
+     "every_global_resource_...: default=\"global\" flagged under any variable; every location= whose right-hand side is var.* or local.* must be in REVIEWED_LOCATIONS (six, each with its reason in a doc comment); every environment's tfvars is read for a value of \"global\", with a premise that the scan finds one however spaced"
+    ],
+    "mutations": [
+     {
+      "change": "(d) security.tf: locals { l = \"global\" } and a resource with location = local.l",
+      "failed": "infrastructure.rs:5155 'a location is read from a variable or local nobody reviewed for global'",
+      "restored": true
+     },
+     {
+      "change": "(e) the tfvars are protected, so no tfvars file was edited; the tfvars scan was blinded instead (matching =\"never\")",
+      "failed": "infrastructure.rs:5174 'premise: the tfvars scan does not find a \"global\" value'",
+      "restored": true
+     },
+     {
+      "change": "(f) security.tf: variable \"region2\" { default = \"global\" }",
+      "failed": "infrastructure.rs:5181, the inventory gains variable.region2",
+      "restored": true
+     },
+     {
+      "change": "(g) B22 patch without its test and stage tfvars hunks",
+      "failed": "release_step_patches.rs:1315 'test does not name its locations exactly once'",
+      "restored": true
+     }
+    ],
+    "commands": [
+     {
+      "run": "cargo test -p qip-acceptance --test infrastructure",
+      "result": "test result: ok. 175 passed; 0 failed"
+     }
+    ]
+   },
+   "pass_6": {
+    "built": [
+     "location_scan() in infrastructure.rs is default-deny: for every attribute named location, locations, location_id or region in a .tf, a continuation line is joined first (an empty right-hand side takes the next non-blank line, and one that stays empty is refused); the right-hand side must then be a quoted literal that is not global, a var.* or local.* entry in REVIEWED_LOCATIONS, a for_each iteration in REVIEWED_ITERATIONS, a resource attribute reference (google_*, data.google_*, module.*), or the type string inside a variable block; anything else is refused, coalesce(, try(, lower(, format(, conditionals and interpolation included",
+     "every_global_resource_... now runs location_scan over the tree and asserts the refused list is empty and the global inventory is the three reviewed entries",
+     "premise unit test the_location_scan_refuses_every_form_it_has_not_reviewed: location = then \"global\" on the next line is found as global; coalesce(var.x, \"global\"), try(var.x, \"global\"), lower(\"GLOBAL\"), format(...), a conditional, an interpolation, an unreviewed local and an empty right-hand side are refused; region = \"global\" is found as global; var.region, \"europe-west2\", google_y.b.location, each.value.region and a variable's type string are admitted",
+     "no .tf.json exists in the tree (find . -name '*.tf.json' outside target and .git printed 0), so none is scanned; the scan's file walk is .tf only and a .tf.json added later would need its own reader"
+    ],
+    "mutations": [
+     {
+      "change": "J1 continuation join dropped (if false && value.is_empty())",
+      "failed": "the_location_scan_refuses_every_form_it_has_not_reviewed panicked at infrastructure.rs:5152",
+      "restored": true
+     },
+     {
+      "change": "J2 allow-list widened: local.l added to REVIEWED_ITERATIONS",
+      "failed": "'the scan admitted a location written with unreviewed local'",
+      "restored": true
+     },
+     {
+      "change": "J3 tree: registry main.tf location = coalesce(var.region, \"global\")",
+      "failed": "every_global_... at infrastructure.rs:5315, refused list names google_artifact_registry_repository.images",
+      "restored": true
+     },
+     {
+      "change": "P1 patch: count gate in the patched main.tf hunk replaced by count = 1",
+      "failed": "release_step_patches.rs:1295 'the project resource_locations policy lacks `count = var.project_key_policies_enabled ? 1 : 0`'",
+      "restored": true
+     },
+     {
+      "change": "P2 patch: validation list widened with in:asia-locations",
+      "failed": "release_step_patches.rs:1379 'the project may narrow to a set other than the folder's'",
+      "restored": true
+     }
+    ],
+    "commands": [
+     {
+      "run": "cargo test -p qip-acceptance --test infrastructure the_location_scan",
+      "result": "test result: ok. 1 passed"
+     },
+     {
+      "run": "cargo test -p qip-acceptance --test infrastructure every_global",
+      "result": "test result: ok. 1 passed"
+     },
+     {
+      "run": "cargo test -p qip-acceptance --test release_step_patches project_scope",
+      "result": "test result: ok. 1 passed; 0 failed"
+     }
+    ],
+    "patch": "unchanged; every restore checked with cmp"
+   },
+   "pass_7": {
+    "decision": "33.310: inventory literals instead of parsing attribute shapes",
+    "merged": "origin/claude/wave1204-integration-1796940926 at 6d2e86e, carrying d9f395103 (B83 R12-SEC-9077 quota preference, fleet/main.tf region = \"global\"); before this pass every_global_... failed on that head, as the reader found",
+    "built": [
+     "global_inventory/global_literals: every string literal whose value is global in any case, in every .tf, .tfvars, .tf.json and .tfvars.json under infrastructure (.terraform skipped), named file: owner whatever key, list or layout holds it; comments are not stripped",
+     "a \\u or \\U escape in any Terraform file is refused, since it could spell global past the inventory; none exists",
+     "location_scan is kept as a second check on location-like attributes (it refuses composed forms the literal inventory cannot see); every global it finds must be in the inventory",
+     "inventory is now five, each with its reason: the spanner instance's label (placement is nam3), the fleet quota preference (dimensions key; preference name must be /global; Cloud Quotas absent from the supported-services list), plus the edge certificate, SCC variable default and PAM entitlement",
+     "fixture test the_global_inventory_finds_every_literal_whatever_its_key_case_or_file writes files to a scratch directory and runs the real walker: location = then \"global\" on the next line, locations = [\"GLOBAL\"] and a quoted \"location\" = \"global\" key, each in .tf and .tfvars, plus a .tf.json and a .tfvars.json; a .md file and a regional literal are not found"
+    ],
+    "sources": [
+     "docs.cloud.google.com/docs/quotas/reference/rest/v1/projects.locations.quotaPreferences: dimensions 'The dimensions that this quota preference applies to.'; name 'The path that follows /locations must be /global.' (read 2026-12-11)",
+     "docs.cloud.google.com/resource-manager/docs/organization-policy/defining-locations: 'This constraint applies to a specific subset of products and resource types.'; 'This constraint does not affect where global resources, such as Compute Engine global addresses, or resources that don't support selecting a location are created.' (read 2026-12-11)",
+     "defining-locations-supported-services: no Cloud Quotas entry where it would sit alphabetically (read 2026-12-11; the page's remainder was read only as an extracted summary, which also names none)"
+    ],
+    "mutations": [
+     {
+      "change": "G1 case fold dropped (line.to_string())",
+      "failed": "infrastructure.rs:5385 'the inventory missed a `global` literal', upper.tf, upper.tfvars and c.tf.json missing",
+      "restored": true
+     },
+     {
+      "change": "G2 tfvars arm dropped from TERRAFORM_SUFFIXES",
+      "failed": "infrastructure.rs:5385, the three .tfvars fixtures missing",
+      "restored": true
+     }
+    ],
+    "commands": [
+     {
+      "run": "cargo test -p qip-acceptance --test infrastructure -- the_global_inventory every_global the_location_scan",
+      "result": "test result: ok. 3 passed; 0 failed"
+     }
+    ],
+    "patch": "unchanged"
    }
   }
  ],
@@ -1338,6 +1518,29 @@
     }
    ],
    "mutations": "seven, recorded in wave1204-B20.json"
+  },
+  "pass_5": {
+   "claim": "DEPLOY-READY (orchestrator's instruction; lane B20's row)",
+   "decision": "33.302 (the orchestrator's, committing now): writing, signing and publishing the first pack is one release-step act; the release step adds the committed-pack count assertion in the same pull request that commits the pack. committed_model_packs.rs stays fixture-only.",
+   "verified": "The rest of the refutation was the 9068 guard gap, fixed in 180a563. The chain applies in order on the merged tree (t5-04, 9068, 10084: git apply --check then apply, ok each), and node --test on that copy printed '# tests 44, # pass 44, # fail 0'."
+  },
+  "pass_6": {
+   "built": [
+    "refusal(): default-deny keys (name, env, run) and env (PROJECT, REGION, TARGET_ENVIRONMENT); new test an_upload_step_with_any_other_key_or_env_binding_is_refused (working-directory, shell, BASH_ENV)",
+    "the upload step prints `uploaded model-pack version sha256-${digest}`; refusal() requires it; test an_upload_that_does_not_print_the_version_it_uploaded_is_refused",
+    "33.190's post-deploy check takes the digest from that printed line"
+   ],
+   "commands": [
+    {
+     "run": "patched worktree: cargo test -p qip-acceptance --test model_pack_upload",
+     "result": "test result: ok. 15 passed; 0 failed"
+    },
+    {
+     "run": "scratch copy: t5-04, 9068, 10084 git apply --check then apply; node --test",
+     "result": "ok x3; # pass 44, # fail 0"
+    }
+   ],
+   "mutations": "three, recorded in wave1204-B20.json"
   }
  },
  "gates_pass_4": [
@@ -1399,5 +1602,97 @@
    "run": "terraform -chdir=infrastructure/terraform fmt -check -recursive",
    "result": "exit 0"
   }
- ]
+ ],
+ "gates_pass_6": [
+  {
+   "run": "git merge origin/claude/wave1204-integration-1796940926",
+   "result": "d8600dd, no conflicts; every lane patch still applies (git apply --check)"
+  },
+  {
+   "run": "cargo fmt --all --check",
+   "result": "EXIT 0"
+  },
+  {
+   "run": "cargo clippy -p qip-acceptance --all-targets -- -D warnings",
+   "result": "EXIT 0"
+  },
+  {
+   "run": "cargo test -p qip-acceptance --no-fail-fast (head 3153b0f)",
+   "result": "EXIT 0; 272 'test result:' lines, every one '0 failed'; 1882 passed"
+  },
+  {
+   "run": "cargo test -p qip-api --no-fail-fast",
+   "result": "EXIT 0; 23 lines, every one '0 failed'; 310 passed"
+  },
+  {
+   "run": "cargo test -p qip-deepbrain --no-fail-fast",
+   "result": "EXIT 0; 35 lines, every one '0 failed'; 520 passed"
+  },
+  {
+   "run": "node --test scripts/agent-guard.test.mjs, tree / patched copy",
+   "result": "# pass 42, # fail 0 / # pass 44, # fail 0"
+  },
+  {
+   "run": "./scripts/check-secrets.sh",
+   "result": "secret scan: nothing found"
+  },
+  {
+   "run": "gitleaks 8.30.0 (release tarball, sha256 79a3ab57...70a66e checked) git --log-opts=3b2caa5939a3..HEAD",
+   "result": "60 commits scanned; no leaks found"
+  },
+  {
+   "run": "gitleaks 8.30.0 dir . (whole tree, no config)",
+   "result": "leaks found: 5, all in vendor/templates/signalaix/ (api-integrations.html x4, connected-exchanges.js x1), pre-existing; no commit on this lane touches vendor/"
+  }
+ ],
+ "gates_pass_7": {
+  "note": "gates of the orchestrator's pass 6 (gates_pass_6 holds pass 5's, the key was one ahead)",
+  "head": "2d67d00",
+  "results": [
+   {
+    "run": "cargo fmt --all --check",
+    "result": "EXIT 0"
+   },
+   {
+    "run": "cargo clippy -p qip-acceptance --all-targets -- -D warnings",
+    "result": "EXIT 0"
+   },
+   {
+    "run": "cargo test -p qip-acceptance --no-fail-fast",
+    "result": "EXIT 0; 272 'test result:' lines, every one '0 failed'; 1883 passed"
+   },
+   {
+    "run": "cargo test -p qip-api --no-fail-fast",
+    "result": "EXIT 0; 23 lines, every one '0 failed'; 310 passed"
+   },
+   {
+    "run": "cargo test -p qip-deepbrain --no-fail-fast",
+    "result": "EXIT 0; 35 lines, every one '0 failed'; 520 passed"
+   },
+   {
+    "run": "node --test scripts/agent-guard.test.mjs (tree)",
+    "result": "# tests 42, # pass 42, # fail 0"
+   },
+   {
+    "run": "scratch copy: t5-04, 9068, 10084 git apply --check then apply; node --test",
+    "result": "ok x3; # pass 44, # fail 0"
+   },
+   {
+    "run": "./scripts/check-dependencies.sh",
+    "result": "42 third-party package(s), all permitted"
+   },
+   {
+    "run": "./scripts/check-secrets.sh",
+    "result": "nothing found"
+   },
+   {
+    "run": "gitleaks git --log-opts=f3cd66b..HEAD",
+    "result": "no leaks found"
+   },
+   {
+    "run": "workspace-wide cargo test and make check",
+    "result": "not run: lane scope is qip-acceptance, qip-api, qip-deepbrain; terraform and frontend gates not applicable (no .tf or frontend file changed in pass 6)"
+   }
+  ]
+ }
 }
