@@ -1,0 +1,15 @@
+diff --git a/infrastructure/foundation/terraform.tfvars b/infrastructure/foundation/terraform.tfvars
+index 9970436..92d414e 100644
+--- a/infrastructure/foundation/terraform.tfvars
++++ b/infrastructure/foundation/terraform.tfvars
+@@ -31,3 +31,10 @@ org_policies_enabled = true
+ # Domain-restricted sharing stays off until the owner names their directory's
+ # customer id here (variables.tf says why it is not a default).
+ allowed_policy_member_customer_ids = []
++
++# R12-SEC-9129 (decisions 33.272 and 33.298): qip-infra-<env> may edit
++# perimeters in the folder-scoped access policy. Applied only for the
++# re-apply after the trust bundle is rendered, once
++# scripts/bootstrap-deploy.sh has created qip-infra-<env>: IAM refuses a
++# grant to an account that does not exist.
++perimeter_editors_ready = true

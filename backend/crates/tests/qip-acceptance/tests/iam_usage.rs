@@ -267,6 +267,11 @@ fn every_unused_role_in_a_committed_export_has_a_disposition() {
         let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
             continue;
         };
+        // observation.json is the window marker, not an export; it is read
+        // by the_dev_export_is_required_once_the_observation_window_has_passed.
+        if name == "observation.json" {
+            continue;
+        }
         let Some(env) = name.strip_suffix(".json") else {
             continue;
         };
@@ -322,4 +327,138 @@ fn the_recommender_the_export_reads_is_enabled_by_the_configuration() {
         script.contains("--recommender=google.iam.policy.Recommender"),
         "premise: the export reads the IAM policy recommender"
     );
+}
+
+/// Days since 1970-01-01 for a `YYYY-MM-DD` date, or None if it is not one.
+/// Howard Hinnant's days_from_civil, so no date crate is needed.
+fn day_number(date: &str) -> Option<i64> {
+    let mut parts = date.split('-');
+    let (y, m, d): (i64, i64, i64) = (
+        parts.next()?.parse().ok()?,
+        parts.next()?.parse().ok()?,
+        parts.next()?.parse().ok()?,
+    );
+    if parts.next().is_some()
+        || !(1..=12).contains(&m)
+        || !(1..=31).contains(&d)
+        || date.len() != 10
+    {
+        return None;
+    }
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let mp = (m + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    Some(era * 146_097 + doe - 719_468)
+}
+
+/// Whether the committed export answers the observation window, given the
+/// day dev was deployed, today, the window, and the export's own date (None
+/// when no export is committed). Err names what is missing.
+fn export_due(
+    deployed_on: Option<i64>,
+    today: i64,
+    window_days: i64,
+    exported_on: Option<i64>,
+) -> Result<(), String> {
+    let Some(deployed) = deployed_on else {
+        return Ok(());
+    };
+    let closes = deployed + window_days;
+    if today < closes {
+        return Ok(());
+    }
+    match exported_on {
+        None => Err(format!(
+            "dev was deployed {} days ago and the {window_days}-day window has closed, but no \
+             docs/ops/iam-usage/dev.json is committed",
+            today - deployed
+        )),
+        Some(exported) if exported < closes => Err(format!(
+            "the committed dev export was taken {} days before the {window_days}-day window \
+             closed; export again after it",
+            closes - exported
+        )),
+        Some(_) => Ok(()),
+    }
+}
+
+/// The rule on fixed dates, so it is proven without waiting for a calendar.
+#[test]
+fn the_export_is_due_from_the_day_the_window_closes_and_not_before() {
+    let deployed = day_number("2027-01-01").expect("a date");
+    assert_eq!(day_number("1970-01-01"), Some(0), "premise: the epoch");
+    assert_eq!(
+        day_number("2027-04-01").map(|d| d - deployed),
+        Some(90),
+        "premise: 90 days"
+    );
+    assert_eq!(
+        day_number("2027-13-01"),
+        None,
+        "a month that does not exist is refused"
+    );
+    assert!(
+        export_due(None, deployed + 400, 90, None).is_ok(),
+        "not deployed: nothing due"
+    );
+    assert!(
+        export_due(Some(deployed), deployed + 89, 90, None).is_ok(),
+        "day 89: not yet due"
+    );
+    assert!(
+        export_due(Some(deployed), deployed + 90, 90, None).is_err(),
+        "day 90 with no export was admitted"
+    );
+    assert!(
+        export_due(Some(deployed), deployed + 120, 90, Some(deployed + 10)).is_err(),
+        "an export taken inside the window was admitted as the answer to it"
+    );
+    assert!(export_due(Some(deployed), deployed + 120, 90, Some(deployed + 95)).is_ok());
+}
+
+/// R12-SEC-10050 (decision 33.265). Once docs/ops/iam-usage/observation.json
+/// says dev was deployed, the suite stops passing on zero exports from the day
+/// the 90-day window closes: a dev.json exported on or after that day must be
+/// committed. Before the deploy, `deployed_on` is null and nothing is due,
+/// which is the truthful state today; the release step sets the date in the
+/// deploying change. A reader on 2026-12-11 found the disposition check
+/// passed vacuously forever with no export, which is the failure this ends.
+#[test]
+fn the_dev_export_is_required_once_the_observation_window_has_passed() {
+    let marker: Value = serde_json::from_str(&read("docs/ops/iam-usage/observation.json"))
+        .expect("the marker parses");
+    assert_eq!(marker["environment"], "dev", "premise: the marker is dev's");
+    let window = marker["window_days"].as_i64().expect("window_days");
+    assert_eq!(
+        window, 90,
+        "the observation window is not the recommender's 90 days"
+    );
+    let deployed_on = match &marker["deployed_on"] {
+        Value::Null => None,
+        Value::String(date) => Some(
+            day_number(date).unwrap_or_else(|| panic!("deployed_on {date:?} is not YYYY-MM-DD")),
+        ),
+        other => panic!("deployed_on is {other}, not null or a date"),
+    };
+    let today = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("a clock after 1970")
+        .as_secs() as i64
+        / 86_400;
+    let export_path = repository_root().join("docs/ops/iam-usage/dev.json");
+    let exported_on = export_path.is_file().then(|| {
+        let export: Value =
+            serde_json::from_str(&std::fs::read_to_string(&export_path).expect("read"))
+                .expect("JSON");
+        let date = export["exported_on"]
+            .as_str()
+            .expect("the export records exported_on");
+        day_number(date).expect("exported_on is a date")
+    });
+    if let Err(problem) = export_due(deployed_on, today, window, exported_on) {
+        panic!("{problem}");
+    }
 }

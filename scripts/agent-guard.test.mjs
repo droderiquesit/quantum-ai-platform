@@ -482,6 +482,102 @@ function dispatchJudgeCalls(text) {
   return calls;
 }
 
+// Why the step holding a workflow's dispatch-judge call would not stop an
+// agent, if it would not (R12-SEC-9068). A reader on 2026-12-11 neutered the
+// guard without deleting it and every test passed: continue-on-error, a
+// step-level if:, `|| true`, `if false; then`, no `set -euo pipefail`, or a
+// constant actor in place of the two the run was started by. The Rust twin is
+// guard_step_findings in qip-acceptance's release_step_patches.rs.
+function guardStepFindings(text, workflow) {
+  const lines = text.split("\n");
+  const isCall = (line) => !/^\s*#/.test(line) && /\S*node\s+\S*agent-guard\.mjs\s+dispatch\b/.test(line);
+  const calls = lines.flatMap((line, at) => (isCall(line) ? [at] : []));
+  if (calls.length !== 1) return [`${workflow}: ${calls.length} dispatch-judge call(s), not exactly one`];
+  const call = calls[0];
+  const indent = (line) => line.length - line.trimStart().length;
+  let start = call - 1;
+  while (start >= 0 && !(lines[start].trimStart().startsWith("- ") && indent(lines[start]) < indent(lines[call]))) start--;
+  if (start < 0) return [`${workflow}: the dispatch call is in no step`];
+  const item = indent(lines[start]);
+  let end = start + 1;
+  while (end < lines.length && (lines[end].trim() === "" || indent(lines[end]) > item || /^\s*#/.test(lines[end]))) end++;
+  const step = lines.slice(start, end);
+  const code = step.map((line) => line.split("#")[0].trim().replace(/\s+/g, " "));
+  const findings = [];
+  if (code.some((l) => /^(- )?continue-on-error:/.test(l))) findings.push(`${workflow}: the guard step carries continue-on-error`);
+  if (step.some((l) => (indent(l) === item + 2 && l.trimStart().startsWith("if:")) || (indent(l) === item && l.trimStart().startsWith("- if:")))) findings.push(`${workflow}: the guard step has a step-level if:`);
+  let joined = "";
+  for (const line of lines.slice(call, end)) {
+    const trimmed = line.trim();
+    if (trimmed.endsWith("\\")) joined += trimmed.slice(0, -1) + " ";
+    else { joined += trimmed; break; }
+  }
+  if (!lines[call].trimStart().startsWith("node ")) findings.push(`${workflow}: the dispatch call is not a command of its own: ${joined}`);
+  if (/\|\||;|&/.test(joined)) findings.push(`${workflow}: the dispatch call's failure is caught: ${joined}`);
+  if (!joined.includes('--actor "$who"')) findings.push(`${workflow}: the dispatch call does not judge the loop's actor`);
+  const before = code.slice(0, call - start);
+  if (!before.includes("set -euo pipefail")) findings.push(`${workflow}: no set -euo pipefail before the call`);
+  if (!before.includes('for who in "$ACTOR" "$TRIGGERING_ACTOR"; do')) findings.push(`${workflow}: the call is not inside a loop over both actors`);
+  if (!code.includes("ACTOR: ${{ github.actor }}") || !code.includes("TRIGGERING_ACTOR: ${{ github.triggering_actor }}")) findings.push(`${workflow}: the step does not bind both actors`);
+  // The loop holds the call and nothing else: nothing between `do` and the
+  // call, and after its last continuation only `done`, then at most the
+  // clean-up. No control flow anywhere in the step; no shell of its own.
+  const header = 'for who in "$ACTOR" "$TRIGGERING_ACTOR"; do';
+  const open = before.lastIndexOf(header);
+  if (open >= 0 && before.slice(open + 1).some((l) => l !== "")) findings.push(`${workflow}: something runs between the loop's do and the dispatch call`);
+  let last = call;
+  while (last + 1 < end && lines[last].trimEnd().endsWith("\\")) last++;
+  const after = code.slice(last + 1 - start).filter((l) => l !== "");
+  const tail = JSON.stringify(after);
+  if (tail !== JSON.stringify(["done"]) && tail !== JSON.stringify(["done", "rm -rf .agent-guard"])) findings.push(`${workflow}: after the dispatch call the step runs ${tail}`);
+  for (const line of code) {
+    const first = line.split(" ")[0];
+    if (["exit", "break", "continue", "return", "if", "fi"].includes(first) || line.includes("&&")) findings.push(`${workflow}: control flow in the guard step: ${line}`);
+  }
+  if (step.some((l) => indent(l) === item + 2 && l.trimStart().startsWith("shell:"))) findings.push(`${workflow}: the guard step names its own shell`);
+  return findings;
+}
+
+test("the guard step checker refuses every neutered guard", () => {
+  const good = [
+    "      - name: refuse an agent actor",
+    "        env:",
+    "          ACTOR: ${{ github.actor }}",
+    "          TRIGGERING_ACTOR: ${{ github.triggering_actor }}",
+    "        run: |",
+    "          set -euo pipefail",
+    '          for who in "$ACTOR" "$TRIGGERING_ACTOR"; do',
+    "            node .agent-guard/scripts/agent-guard.mjs dispatch \\",
+    "              --policy .agent-guard/scripts/agent-policy.json \\",
+    '              --actor "$who" --workflow x.yml',
+    "          done",
+    "",
+    "      - name: next",
+    "        run: echo next",
+  ].join("\n");
+  assert.deepEqual(guardStepFindings(good, "x.yml"), [], "premise");
+  for (const [how, text] of [
+    ["continue-on-error", good.replace("        env:\n", "        continue-on-error: true\n        env:\n")],
+    ["step-level if", good.replace("        env:\n", "        if: false\n        env:\n")],
+    ["|| true", good.replace("--workflow x.yml", "--workflow x.yml || true")],
+    ["if false; then", good.replace("            node .agent", "            if false; then node .agent").replace("--workflow x.yml\n", "--workflow x.yml; fi\n")],
+    ["no set -e", good.replace("          set -euo pipefail\n", "")],
+    ["constant actor", good.replace('--actor "$who"', "--actor octocat")],
+    ["one actor", good.replace(' "$TRIGGERING_ACTOR"; do', "; do")],
+    ["env rebound", good.replace("ACTOR: ${{ github.actor }}", "ACTOR: someone")],
+    ["multi-line if false around the call", good.replace("            node .agent", "            if false; then\n            node .agent").replace("--workflow x.yml\n", "--workflow x.yml\n            fi\n")],
+    ["exit 0 before the call", good.replace("            node .agent", "            exit 0\n            node .agent")],
+    ["&& continue before the call", good.replace("            node .agent", '            [ "$who" = octocat ] && continue\n            node .agent')],
+    ["shell: bash {0}", good.replace("        run: |\n", "        shell: bash {0}\n        run: |\n")],
+    ["the loop's actor reassigned before the call", good.replace("            node .agent", "            who=octocat\n            node .agent")],
+    ["exit 0 before the loop", good.replace("          set -euo pipefail\n", "          set -euo pipefail\n          exit 0\n")],
+    ["a command after the call inside the loop", good.replace("--workflow x.yml\n", "--workflow x.yml\n            true\n")],
+  ]) {
+    assert.notEqual(text, good, `premise: the ${how} fixture changed the step`);
+    assert.ok(guardStepFindings(text, "x.yml").length > 0, `a guard step neutered by ${how} was admitted`);
+  }
+});
+
 test("the dispatch judge is read from the command, not from a comment or another workflow's name", () => {
   const live = [
     "      - run: |",
@@ -506,6 +602,7 @@ test("every workflow refused to agents runs the dispatch judge on itself before 
     for (const named of calls) {
       assert.equal(named, workflow, `${workflow} runs the dispatch judge under another workflow's name, ${named}`);
     }
+    assert.deepEqual(guardStepFindings(text, workflow), [], `${workflow}'s guard step is neutered`);
     const guard = text.indexOf(`--workflow ${workflow}`);
     const auth = text.indexOf("google-github-actions/auth");
     assert.ok(auth < 0 || guard < auth, `${workflow} authenticates before it refuses an agent`);

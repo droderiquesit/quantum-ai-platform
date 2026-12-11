@@ -3075,7 +3075,7 @@ fn no_gated_kernel_decision_reads_the_risk_brains_advice() {
 /// it on a report, journals it, or starts the platform with none. No kernel
 /// function names the risk control's type or id: its finding reaches the
 /// kernel only inside the organisation's report, as one of the panel's.
-const ADVICE_READERS: [(Option<&str>, &str, &str); 7] = [
+const ADVICE_READERS: [(Option<&str>, &str, &str); 8] = [
     (
         Some("Platform"),
         "discover_risk",
@@ -3110,6 +3110,11 @@ const ADVICE_READERS: [(Option<&str>, &str, &str); 7] = [
         None,
         "market_exposure_findings",
         "derives the basis and gap findings",
+    ),
+    (
+        None,
+        "bridge_exposure_finding",
+        "reports bridge exposure as unmeasured by construction (R12-RISK-4097)",
     ),
 ];
 

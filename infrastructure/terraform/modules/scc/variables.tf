@@ -89,3 +89,63 @@ variable "muted_findings" {
     error_message = "Every mute needs a description saying why the finding is being ignored. A mute with no reason is indistinguishable from a finding nobody saw."
   }
 }
+
+variable "finding_notifications" {
+  description = <<-EOT
+    Carry this project's active findings out of Security Command Center onto
+    a Pub/Sub topic a responder subscribes to (R12-SEC-9132's response
+    integration), or null for none. **Null everywhere.**
+
+    `service_agent` is the SCC notification service agent the organisation's
+    activation creates, as an IAM member
+    (`serviceAccount:service-org-<number>@gcp-sa-scc-notification.iam.gserviceaccount.com`).
+    It is granted publisher on the topic, and the notification config is
+    created only after that grant: a config whose agent cannot publish is
+    accepted, stores nothing, and reads as findings being delivered.
+
+    Refused unless `enable_security_command_center` is true. A topic for an
+    SCC that is off is a subscription that stays quiet for the wrong reason.
+  EOT
+  type = object({
+    service_agent = string
+  })
+  default = null
+
+  validation {
+    condition     = var.finding_notifications == null || (var.key_ring_id != null && can(regex("^[1-9][0-9]*$", var.project_number)))
+    error_message = "finding_notifications needs key_ring_id and project_number: the findings topic is encrypted under its own customer-managed key, and a topic under Google's key is a store this platform cannot disable or audit."
+  }
+
+  validation {
+    condition     = var.finding_notifications == null || var.enable_security_command_center
+    error_message = "finding_notifications needs enable_security_command_center = true: a findings topic for an SCC that is off stays quiet for the wrong reason, and a quiet topic reads as a clean project."
+  }
+
+  validation {
+    condition     = var.finding_notifications == null || can(regex("^serviceAccount:service-(org-)?[0-9]+@gcp-sa-scc-notification\\.iam\\.gserviceaccount\\.com$", var.finding_notifications.service_agent))
+    error_message = "finding_notifications.service_agent is the SCC notification service agent, serviceAccount:service-org-<number>@gcp-sa-scc-notification.iam.gserviceaccount.com, and nobody else: publisher on the findings topic is the right to forge a finding."
+  }
+}
+
+variable "key_ring_id" {
+  description = "The environment's key ring (`module.secrets.key_ring_id`), where the findings topic's own key is created. Required with finding_notifications."
+  type        = string
+  default     = null
+}
+
+variable "project_number" {
+  description = "The project's number, naming the Pub/Sub service agent that encrypts the findings topic. Required with finding_notifications."
+  type        = string
+  default     = null
+}
+
+variable "kms_protection_level" {
+  description = "Protection level of the findings topic's key, as the root's other keys: SOFTWARE or HSM."
+  type        = string
+  default     = "SOFTWARE"
+
+  validation {
+    condition     = contains(["SOFTWARE", "HSM"], var.kms_protection_level)
+    error_message = "kms_protection_level is SOFTWARE or HSM."
+  }
+}

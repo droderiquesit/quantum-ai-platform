@@ -407,6 +407,72 @@ resource "google_billing_budget" "project" {
   }
 }
 
+# --- The VPC Service Controls access policy (R12-SEC-9129, decision 33.272) ---
+#
+# ADR 0118 decision 1, as amended by 33.272: this root creates one access
+# policy, scoped to the platform folder, so each environment's perimeter
+# (the platform root's `security.tf`) has a policy to sit in that this
+# repository created and nothing else in the organisation shares. A policy
+# scoped to the folder holds perimeters over the folder's projects only, so a
+# perimeter written here cannot reach a project this repository did not
+# create (.claude/rules/domains/infrastructure.md).
+#
+# Organisation-only: a policy's parent is an organisation, so no-org mode
+# plans none and `controls_not_applied` says so. Needs
+# `roles/accesscontextmanager.policyAdmin` at the organisation; an owner
+# without it sets `access_policy_enabled = false` and is told.
+#
+# The perimeter itself is the platform root's, applied by `qip-infra-<env>`.
+# That identity needs `roles/accesscontextmanager.policyEditor` on this
+# policy, granted below only once `perimeter_editors_ready` is true: the
+# identity is created by `scripts/bootstrap-deploy.sh` after this root's first
+# apply, and IAM refuses a grant to an account that does not exist. 33.272
+# orders it so: the owner re-applies this root after the trust bundle is
+# rendered, with the flag on.
+
+locals {
+  access_policy_applied = local.org_mode && var.access_policy_enabled
+
+  # The two identities 33.272 admits through each environment's perimeter,
+  # and the only ones: the platform root's applier and the pipeline's.
+  # The platform root refuses any other set at plan (`security.tf`).
+  perimeter_ingress = {
+    for name, _ in local.enabled : name => [
+      "serviceAccount:qip-ci-${name}@${var.prefix}-${name}.iam.gserviceaccount.com",
+      "serviceAccount:qip-infra-${name}@${var.prefix}-${name}.iam.gserviceaccount.com",
+    ]
+  }
+}
+
+# The Access Context Manager API, billed to the seed like every other call
+# this root makes (`versions.tf`). Kept out of `seed_apis` for the reason
+# `seed_compute` is: that list is the bootstrap script's.
+resource "google_project_service" "seed_access_context_manager" {
+  count = local.access_policy_applied ? 1 : 0
+
+  project            = google_project.seed.project_id
+  service            = "accesscontextmanager.googleapis.com"
+  disable_on_destroy = false
+}
+
+resource "google_access_context_manager_access_policy" "platform" {
+  count = local.access_policy_applied ? 1 : 0
+
+  parent = "organizations/${var.org_id}"
+  title  = "${var.prefix} platform perimeters"
+  scopes = ["folders/${local.folder_id}"]
+
+  depends_on = [google_project_service.seed_access_context_manager]
+}
+
+resource "google_access_context_manager_access_policy_iam_member" "perimeter_editor" {
+  for_each = local.access_policy_applied && var.perimeter_editors_ready ? local.enabled : {}
+
+  name   = google_access_context_manager_access_policy.platform[0].name
+  role   = "roles/accesscontextmanager.policyEditor"
+  member = "serviceAccount:qip-infra-${each.key}@${var.prefix}-${each.key}.iam.gserviceaccount.com"
+}
+
 # --- The security readers' groups (owner decision 33.304, R12-GOV-10005) -------
 #
 # The asset-change subscription is read only through the platform root's

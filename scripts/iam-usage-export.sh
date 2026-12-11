@@ -123,6 +123,9 @@ out = {
     "environment": env,
     "project": project,
     "source": "google.iam.policy.Recommender, project-level bindings only",
+    # The day the findings were read, so the suite can tell an export taken
+    # before the observation window closed from one taken after it.
+    "exported_on": __import__("datetime").date.today().isoformat(),
     "accounts": {
         email: {
             "granted": sorted(e["granted"]),
