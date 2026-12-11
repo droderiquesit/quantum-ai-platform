@@ -690,7 +690,7 @@
    "mutation_evidence": "register notes 2026-11-11 batches l1-d1-01 and l1-d2-01 (mutations fired, restored with cmp)",
    "class_before_decision_33": "OWNER",
    "work": "(a) A central-treasury balance reading from qip-ledgerd in qip-api (held by another lane), carrying the applied desk-chain position, and the kernel seam that accepts it under the lag rule. (b) fund_capital_grant asking the treasury to name the grant's source from that balance, refusing the grant as unfunded financing when the reading is absent or lagging. (c) A production caller for qip_treasury::InternalFunding. Each needs mutation-verified tests. The deployed ledger half waits on the qip-ledgerd deploy (R12-LEDGER-8007).",
-   "reclassified": "2026-12-11, wave 1204 lane B82 (63d638d0f)"
+   "reclassified": "2026-12-11, wave 1204 lane B82 (90e36b3a7)"
   },
   {
    "id": "R12-CAPITAL-1099",
@@ -2943,7 +2943,7 @@
    "waits_on": "lane B26 (R12-EXEC-5080); the orchestrator's choice on the deferred install",
    "class_before_decision_33": "OWNER",
    "work": "R12-EXEC-5080 slices 2 and 3 (lane B26); the deferred factory install and mount patch recorded under R12-EXEC-5081.",
-   "reclassified": "2026-12-11, wave 1204 lane B82 (63d638d0f)"
+   "reclassified": "2026-12-11, wave 1204 lane B82 (90e36b3a7)"
   },
   {
    "id": "R12-EXEC-5045",
@@ -3032,7 +3032,7 @@
    "waits_on": "orchestrator decision on the deferred install",
    "class_before_decision_33": "OWNER",
    "work": "Deferred factory install (qip-deepbrain or qip-kernel install_breadth); then the mount patch; then a deployed cycle line showing the market created and a revocation in the mounted plan withdrawing it.",
-   "reclassified": "2026-12-11, wave 1204 lane B82 (63d638d0f)"
+   "reclassified": "2026-12-11, wave 1204 lane B82 (90e36b3a7)"
   },
   {
    "id": "R12-EXEC-7004",
@@ -4611,7 +4611,7 @@
    "verified": "REFUTED",
    "verify_reason": "Applied literally, decision 29 clause 2 fails. It requires code reached from a main.rs under backend/crates/apps/ or a kernel cycle stage. This code is reached only by the Terraform root, which the classifier itself concedes. Whether a Terraform-only row qualifies is an owner ruling no record gives (clause 5). The 'sink is readable' clause also waits on more than the deployment. google_pubsub_topic.asset_changes has no subscription and no message_retention_duration, so a change published before someone subscribes is lost. Only the infra service account holds roles/pubsub.admin (modules/cicd/main.tf). audit-logs.tf says the subscription is 'an operator's or a SIEM's, out of band'. Declaring one in Terraform would widen blueprint_arch.rs ALLOWED_PUBSUB_RESOURCES, which pins exactly four Pub/Sub resources under ARCH-047/048. That is a guard change. No step in the deploy brief creates a subscription or grants a reader, so the post_deploy_check rests on an act outside the package. Met: the feed and topic are declared with no gate, and both named tests exist and assert their premise. security_controls.rs:180 pins asset_types [\".*\"]. Mutations are recorded in the register notes (lane L6). Brief steps 3 and 5 cover the API enablement and the apply.",
    "class_before_decision_33": "OWNER",
-   "waits_on": "build lane (the reader_2026_12_11_b82p3 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_11_b82p7 build_work), then reader lane; then deployment (ready to release)",
    "reader_2026_12_11_b82": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -4643,6 +4643,40 @@
      "brief step 3 (enable cloudasset API)",
      "brief step 5 (infra.yml up dev)",
      "post-deploy gcloud asset feeds list and pubsub pull"
+    ]
+   },
+   "reader_2026_12_11_b82p5": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "02ebbf074",
+    "build_work": [
+     "In infrastructure.rs the_dev_asset_change_reader_entitlement_is_the_one_this_harness_plans: accept dev's requesters/approvers in either form: the placeholder lines, or any group:qip-security-(readers|approvers)@<domain> line. Compare all other lines (roles, max_request_duration, key) exactly. Add a second branch or test that feeds a post-copy dev entry (real-domain addresses) and asserts it passes, and one with a wrong group name that fails.",
+     "Add a foundation.tftest.hcl assertion that each group's labels contain cloudidentity.googleapis.com/groups.security and not a discussion-forum-only set, and that google_project_service.seed_cloudidentity[0].service == cloudidentity.googleapis.com. Record the mutation (delete the security label) failing the run.",
+     "Add GOV-10005 patch to a release-order apply test (extend the_spanner_patches_apply_in_release_order or add a sibling over dev tfvars, audit-logs.tf and blueprint_arch.rs) so the 10041, 5075, GOV-10005, 8140 sequence is committed, not manual; mutation: reorder or drop a hunk context line.",
+     "Add a patch-level test that, after a simulated copy of the two outputs into dev's entry, the PAM principal validation accepts it (tftest run with dev-shaped real addresses already exists in harness) and the committed dev still plans: run via the placeholder-refusal runs in reverse.",
+     "Mutate adjacent behaviour not recorded: requester and approver being the same group (patch harness should refuse), and subscription ack_deadline or push_config added; record each failing a named test."
+    ],
+    "release_step_acts": [
+     "Apply infrastructure/foundation, copy its two outputs into dev's entry, apply the GOV-10005 patch (decisions 33.163, 33.303, 33.304) - but see build_work: the copy breaks the acceptance test as written."
+    ]
+   },
+   "reader_2026_12_11_b82p7": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "42b9ee49c",
+    "build_work": [
+     "Decide how the PAM API gets enabled. Preferred: add privilegedaccessmanager.googleapis.com to the hand-enable list. That means deploy-brief-2026-11-29.md step 3 and the 33.163 release-step entry, with a gcloud services enable line and a pre-apply check, for example gcloud services list --enabled --filter=name:privilegedaccessmanager. If that is not enough, put it in the scripts/bootstrap-deploy.sh API list.",
+     "In infrastructure/terraform/modules/cicd/main.tf, give qip-infra-<env> the PAM permissions it needs to create the entitlement. Use a narrow custom role beside the bigquery/cloudasset one. Include privilegedaccessmanager.entitlements.{create,get,list,update,delete} plus whatever getIamPolicy/setIamPolicy the provider read demands. Do not use roles/privilegedaccessmanager.admin, which the PAM variable already refuses. This is a protected IAM change, so it needs an owner decision, which this row does not yet have, and a patch file under docs/blueprint/lanes/. It needs a cicd tftest asserting the role holds exactly those permissions and a mutation (drop entitlements.create) that fails it.",
+     "Add a qip-acceptance test, for example the_infra_identity_can_create_the_pam_entitlements_dev_declares, in infrastructure.rs. When any environment's tfvars declares pam_entitlements, the test asserts that the cicd custom role contains privilegedaccessmanager.entitlements.create and that the API is in the bootstrap or brief hand-enable list. Mutate it by removing the permission and by removing the API from the list.",
+     "Add the PAM API enablement and the infra permission to the 33.163 release_step_acts, or write them as a new owner decision. Then rewrite post-deploy check (1) to say what runs if the API or role is missing.",
+     "Optional hardening: extend the_asset_change_stream_has_no_subscriber_door_but_its_pam_entitlement (infrastructure.rs:17644-17772) to refuse roles/pubsub.editor and roles/pubsub.admin outside the cicd infra role. Add a mutation for each."
+    ],
+    "release_step_acts": [
+     "Apply wave1204-B82-R12-GOV-10005-protected.patch (33.163)",
+     "Apply infrastructure/foundation via scripts/bootstrap-foundation.sh, then copy security_readers_group and security_approvers_group into dev's entry (33.163, 33.304)",
+     "Populate the two groups at the owner's deploy (33.304)",
+     "Dispatch infra.yml up for dev (brief step 5)",
+     "Post-deploy checks (1)-(3) in wave1204-B82.json:619"
     ]
    }
   },
@@ -4863,7 +4897,7 @@
    "waits_on": "orchestrator architecture choice; lane B26 (R12-EXEC-5080); R12-EXEC-5081's deferred install",
    "class_before_decision_33": "OWNER",
    "work": "(1) The architecture choice above. (2) R12-EXEC-5080 slices 2 and 3 (lane B26). (3) The producer itself in qip-kernel: a fill on a created product queued as PhysicalInventory through queue_inventory_moves' seam, keyed on the fill id, none for other instruments, each condition mutation-tested. (4) A deployed cell and a mounted factory.",
-   "reclassified": "2026-12-11, wave 1204 lane B82 (63d638d0f)"
+   "reclassified": "2026-12-11, wave 1204 lane B82 (90e36b3a7)"
   },
   {
    "id": "R12-LEDGER-5004",
@@ -5068,7 +5102,7 @@
    "waits_on": "the ledgerd image bake and fabric wiring (other rows), then the release step",
    "class_before_decision_33": "OWNER",
    "work": "(1) A qip-ledgerd boot image: a provision script beside infrastructure/images/execution-node and an image.yml entry (protected, decision 33.169). (2) QIP_LEDGER_FABRIC_URL, QIP_LEDGER_FABRIC_STREAM and QIP_LEDGER_FABRIC_PARTITIONS rendered by modules/ledgerd from the broker and the stream catalogue (fabric rows). (3) Dev tfvars ledgerd and enable_spanner (33.169, 33.170, protected). (4) Deploy, then quote qip-ledgerd's start-up naming the Spanner store and a delivery committed through it.",
-   "reclassified": "2026-12-11, wave 1204 lane B82 (63d638d0f)"
+   "reclassified": "2026-12-11, wave 1204 lane B82 (90e36b3a7)"
   },
   {
    "id": "R12-LEDGER-8132",

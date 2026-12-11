@@ -910,3 +910,52 @@ reviewer refused.
   - Owner attribution and the `.terraform` skip each get a mutation.
 
   Review: none needed; this tightens the guard. Rows: R12-GOV-10004.
+- **33.312** How the first Privileged Access Manager entitlement reaches
+  dev (R12-GOV-10005, completing 33.163 and 33.304). A reader pass on lane
+  B82's fifth pass (2026-12-11, tree 42b9ee49c) refuted the row through
+  the callers lens. The GOV-10005 patch makes dev the first environment
+  to declare `pam_entitlements`. That sets `local.pam_on` in
+  `security.tf`, which enables `privilegedaccessmanager.googleapis.com`
+  and creates the entitlement. No committed path enables that API. The
+  infra service account deliberately lacks service-usage admin
+  (`modules/cicd/main.tf`). It also holds no permission to create an
+  entitlement. So `infra.yml up` for dev would be refused at both steps,
+  the same way infra run 127 was refused on the asset feeds.
+
+  Decided:
+  - The API is enabled by hand at the release step, beside `cloudasset`
+    and `bigquery` in the deploy brief's step 3, and named on the 33.163
+    release-step line. A pre-apply check lists the enabled services and
+    refuses to proceed without it. Service-usage admin stays absent from
+    the infra identity. The builder confirms that the root's
+    `google_project_service` for PAM behaves on an already-enabled API
+    the way the existing hand-enabled APIs do, and quotes how.
+  - The infra identity gets a narrow custom role in `modules/cicd`, beside
+    the BigQuery and Cloud Asset one. It holds
+    `privilegedaccessmanager.entitlements.{create,get,list,update,delete}`
+    and only the further permissions the provider's create and read
+    demonstrably need, each named with the call that needs it. Never
+    `roles/privilegedaccessmanager.admin`.
+  - The infra identity, and every service account, can never be an
+    eligible requester or approver of any entitlement. Today's principal
+    validation admits only groups. A committed guard pins that, so that
+    creating entitlements can never become self-grant. Escalation is the
+    risk this permission carries, and the guard is the price of taking it.
+  - A cicd tftest asserts the role's exact permission set. One mutation
+    drops `entitlements.create`, one adds a wildcard, and each fails the
+    test.
+  - An acceptance test (or a patch-applied one, as for 5075): when any
+    environment declares `pam_entitlements`, the cicd role carries
+    `entitlements.create` and the API is on the hand-enable list.
+    Mutations remove each.
+  - Post-deploy check (1) says what the operator sees if the API or the
+    role is missing, and what to do.
+  - Hardening, taken: the subscriber-door test also refuses
+    `roles/pubsub.editor` and `roles/pubsub.admin` to any principal
+    outside the cicd infra role, with a mutation for each.
+  - Who applies `modules/cicd` and when is written into the release step,
+    because the infra identity cannot grant itself a role.
+
+  Review: a security-engineer read of the custom role and the self-grant
+  guard before the next reader pass, because this widens a deploy
+  identity. Rows: R12-GOV-10005.

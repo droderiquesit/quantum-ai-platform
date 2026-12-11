@@ -4456,6 +4456,116 @@
      ]
     }
    ]
+  },
+  "callers:B82p5-1": {
+   "tree": "02ebbf074",
+   "note": "Lane B82's GOV-10005 re-diff (13d01bc36) DEPLOY-READY claims, read on 2026-12-11.",
+   "rows": [
+    {
+     "id": "R12-GOV-10005",
+     "verdict": "UPHELD",
+     "evidence": [
+      "docs/blueprint/lanes/wave1204-B82-R12-GOV-10005-protected.patch: git apply --check ok; also ok for 10041 (3 patches), 5075, 8140 in the same tree. Patch touches dev tfvars, audit-logs.tf, asset-change-sink.tftest.hcl, blueprint_arch.rs.",
+      "infrastructure/foundation/main.tf:517 google_cloud_identity_group.security (readers/approvers, parent customers/<directory_customer_id>, domain-formed key); main.tf:~503 seed_cloudidentity API; outputs.tf:90-97 security_readers_group/approvers_group, null with no org; foundation.tftest.hcl:549-581 covers both create and no-org cases.",
+      "Decision 33.304 (owner-decisions-2026-12-10.md:~675-696) makes group naming a mechanical copy of a foundation output, same kind as 33.298. Release-step file wave1210-release-step.md:134 (33.163) carries apply-foundation, copy two outputs, apply patch.",
+      "backend/crates/tests/qip-acceptance/tests/infrastructure.rs:17618 the_dev_asset_change_reader_entitlement_is_the_one_this_harness_plans exists in tree and reads dev entry or patch hunk.",
+      "Post-deploy check (wave1204-B82.json:520) is runnable on committed config: PAM entitlement describe; feed resources at audit-logs.tf:124 (cloud_asset_project_feed.changes) with publisher IAM at :109; pull by infra identity, which holds roles/pubsub.admin (modules/cicd/main.tf:327). PAM API enabled whenever pam_entitlements non-empty (security.tf:17,46). No human-request step remains in the check."
+     ],
+     " build_work": [],
+     "build_work": [],
+     "release_step_acts": [
+      "Apply infrastructure/foundation via scripts/bootstrap-foundation.sh (creates qip-security-readers and qip-security-approvers; owner identity must be allowed to create Cloud Identity groups)",
+      "Apply docs/blueprint/lanes/wave1204-B82-R12-GOV-10005-protected.patch (after 10041, 5075 in release order, before 8140)",
+      "Copy foundation outputs security_readers_group and security_approvers_group over the two placeholders in dev's asset-change-reader entry (33.163/33.304)",
+      "infra.yml up for dev, then run the post-deploy check (entitlement describe, asset feeds list, pubsub pull as infra identity)",
+      "Put people into the two groups at the owner's deploy"
+     ],
+     "tests_to_run": [
+      "qip-acceptance infrastructure::the_dev_asset_change_reader_entitlement_is_the_one_this_harness_plans",
+      "qip-acceptance blueprint_arch",
+      "infrastructure/foundation tftest: the_security_reader_and_approver_groups_are_created_and_exported, no_organisation_creates_no_group_and_exports_null",
+      "root tftest asset-change-sink.tftest.hcl the_asset_change_reader_entitlement_plans_with_named_groups"
+     ],
+     "note": "Group naming is now a foundation output copy, not an owner-supplied input. Residual unverifiable item: whether the bootstrap identity holds Cloud Identity group-create rights (owner-run script, so treated as a release-step precondition)."
+    }
+   ]
+  },
+  "tests:B82p5-1": {
+   "tree": "02ebbf074",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-GOV-10005",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/tests/infrastructure.rs:17706-17722: acceptance test maps harness addresses (group:<name>@example.org) back to the placeholders group:QIP_SECURITY_READERS/APPROVERS and assert_eq's against dev's entry. It passes only while dev still holds placeholders.",
+      "docs/blueprint/lanes/wave1210-release-step.md:134: the release step copies the foundation outputs into dev's entry in place of the placeholders. After that copy dev holds real addresses (not @example.org), so the test at infrastructure.rs:17618 fails on the released tree (test reads dev from tree first, :17667). The release step breaks a gate the lane calls green.",
+      "No mutation or run covers the post-copy state; B82.json mutations (lines ~440-500) cover only pre-copy: entry removed, role added, readers renamed, output nulled, harness entry removed.",
+      "infrastructure/foundation/tests/foundation.tftest.hcl:542-571 asserts keys, parent, group_key id and outputs only. It does not assert the security labels (main.tf:528-531 cloudidentity.googleapis.com/groups.security), display_name, or seed_cloudidentity service. No mutation removing labels is recorded; it would survive.",
+      "foundation.tftest.hcl:573-587 covers no-org null and controls_not_applied, adequately (startswith match on one entry).",
+      "Root harness run (patch:233-258) asserts exact roles, 3600s, requester and approver sets; placeholder-refusal runs exist for both (patch ~260-290). Adequate. These run only after the patch is applied, so they are not in the unpatched tree.",
+      "release_step_patches.rs has no mention of the GOV-10005 patch (grep 10005/B82 empty). infrastructure.rs:17542 ORDER lists only 10041 and 8140. B82.json:487 says release_step_patches 'does not yet name this lane's patches'. No committed test applies the GOV-10005 patch in release order, so the apply-cleanly claim rests on a manual git apply --check.",
+      "Post-deploy check (3) pulls as the infra identity with pubsub.admin; check (1) needs real group addresses. Runnable only after the owner act, but no test or script runs it."
+     ],
+     "build_work": [
+      "In infrastructure.rs the_dev_asset_change_reader_entitlement_is_the_one_this_harness_plans: accept dev's requesters/approvers in either form: the placeholder lines, or any group:qip-security-(readers|approvers)@<domain> line. Compare all other lines (roles, max_request_duration, key) exactly. Add a second branch or test that feeds a post-copy dev entry (real-domain addresses) and asserts it passes, and one with a wrong group name that fails.",
+      "Add a foundation.tftest.hcl assertion that each group's labels contain cloudidentity.googleapis.com/groups.security and not a discussion-forum-only set, and that google_project_service.seed_cloudidentity[0].service == cloudidentity.googleapis.com. Record the mutation (delete the security label) failing the run.",
+      "Add GOV-10005 patch to a release-order apply test (extend the_spanner_patches_apply_in_release_order or add a sibling over dev tfvars, audit-logs.tf and blueprint_arch.rs) so the 10041, 5075, GOV-10005, 8140 sequence is committed, not manual; mutation: reorder or drop a hunk context line.",
+      "Add a patch-level test that, after a simulated copy of the two outputs into dev's entry, the PAM principal validation accepts it (tftest run with dev-shaped real addresses already exists in harness) and the committed dev still plans: run via the placeholder-refusal runs in reverse.",
+      "Mutate adjacent behaviour not recorded: requester and approver being the same group (patch harness should refuse), and subscription ack_deadline or push_config added; record each failing a named test."
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test infrastructure the_dev_asset_change_reader_entitlement_is_the_one_this_harness_plans the_asset_change_stream_has_no_subscriber_door_but_its_pam_entitlement --no-fail-fast",
+      "cd infrastructure/foundation && terraform test",
+      "cd infrastructure/terraform && terraform test -filter=tests/asset-change-sink.tftest.hcl (after git apply of the GOV-10005 patch on a scratch copy)",
+      "cargo test -p qip-acceptance --test release_step_patches --test blueprint_arch --no-fail-fast"
+     ],
+     "release_step_acts": [
+      "Apply infrastructure/foundation, copy its two outputs into dev's entry, apply the GOV-10005 patch (decisions 33.163, 33.303, 33.304) - but see build_work: the copy breaks the acceptance test as written."
+     ],
+     "note": "Tests exist for most properties, but the line-for-line acceptance test fails after the mandated release-step copy, and the foundation labels and patch release order are untested."
+    }
+   ]
+  },
+  "callers:B82p7-1": {
+   "tree": "42b9ee49c",
+   "note": "Lane B82's fifth pass DEPLOY-READY claims, read on 2026-12-11.",
+   "rows": [
+    {
+     "id": "R12-GOV-10005",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Patch exists and applies: git apply --check on docs/blueprint/lanes/wave1204-B82-R12-GOV-10005-protected.patch printed OK on this tree. Foundation groups and outputs are committed (infrastructure/foundation/main.tf:476-536, outputs.tf:90-99). The committed multi-file release-order tests include the patch (infrastructure.rs:17870-17897). The tie test accepts the placeholder form and the copied-address form (infrastructure.rs:18067-18110). The 33.163 substitution step is in wave1210-release-step.md:134.",
+      "Gap: the patch makes dev declare pam_entitlements, so local.pam_on is true (infrastructure/terraform/security.tf:17). That makes google_project_service.security enable privilegedaccessmanager.googleapis.com (security.tf:46,94-106) and creates google_privileged_access_manager_entitlement.this (security.tf:123-164). It does not enable that API in the committed bootstrap, and the infra identity cannot do either step.",
+      "The API is not enabled on any committed path. scripts/bootstrap-deploy.sh:194-201 lists 17 APIs and PAM is not one. deploy-brief-2026-11-29.md:118 hand-enables only cloudasset and bigquery, 'because the infra service account lacks service-usage admin'. modules/cicd/main.tf:278 says serviceusage.serviceUsageAdmin is 'deliberately absent'. grep for privilegedaccessmanager finds no match in scripts/, docs/ops, wave1210-release-step.md, the deploy brief, modules/services or modules/cicd.",
+      "The infra identity has no PAM permission. The infra_roles list in modules/cicd/main.tf (roughly :314-340) has no role carrying privilegedaccessmanager.entitlements.create/get/update/delete. The custom role at :97-116 holds only bigquery.* and cloudasset.*. The same kind of gap already refused the asset feeds on infra run 127 (docs/ops/runbooks/dev-redeploy-readiness.md:42-46). So infra.yml up for dev would be refused on both the API enablement and the entitlement create. That is a missing input on the committed deployed configuration, and the entitlement is also the post-deploy check (1).",
+      "The post-deploy check in wave1204-B82.json:619 has the same dependency. Check (1) needs the entitlement to exist. Check (3) pulls as the infra identity under roles/pubsub.admin (modules/cicd/main.tf:327) and is fine. Check (2) depends on the asset feeds, which per dev-redeploy-readiness.md:46 were still UNVERIFIED after run 127.",
+      "Guard evasion, hardening only: infrastructure.rs:17644 scans only the literal \"roles/pubsub.subscriber\". A standing grant of roles/pubsub.editor or roles/pubsub.admin to a human, or a role string built by concatenation, passes it. I did not check whether R12-SEC-10003's human-principal guard covers those shapes."
+     ],
+     "build_work": [
+      "Decide how the PAM API gets enabled. Preferred: add privilegedaccessmanager.googleapis.com to the hand-enable list. That means deploy-brief-2026-11-29.md step 3 and the 33.163 release-step entry, with a gcloud services enable line and a pre-apply check, for example gcloud services list --enabled --filter=name:privilegedaccessmanager. If that is not enough, put it in the scripts/bootstrap-deploy.sh API list.",
+      "In infrastructure/terraform/modules/cicd/main.tf, give qip-infra-<env> the PAM permissions it needs to create the entitlement. Use a narrow custom role beside the bigquery/cloudasset one. Include privilegedaccessmanager.entitlements.{create,get,list,update,delete} plus whatever getIamPolicy/setIamPolicy the provider read demands. Do not use roles/privilegedaccessmanager.admin, which the PAM variable already refuses. This is a protected IAM change, so it needs an owner decision, which this row does not yet have, and a patch file under docs/blueprint/lanes/. It needs a cicd tftest asserting the role holds exactly those permissions and a mutation (drop entitlements.create) that fails it.",
+      "Add a qip-acceptance test, for example the_infra_identity_can_create_the_pam_entitlements_dev_declares, in infrastructure.rs. When any environment's tfvars declares pam_entitlements, the test asserts that the cicd custom role contains privilegedaccessmanager.entitlements.create and that the API is in the bootstrap or brief hand-enable list. Mutate it by removing the permission and by removing the API from the list.",
+      "Add the PAM API enablement and the infra permission to the 33.163 release_step_acts, or write them as a new owner decision. Then rewrite post-deploy check (1) to say what runs if the API or role is missing.",
+      "Optional hardening: extend the_asset_change_stream_has_no_subscriber_door_but_its_pam_entitlement (infrastructure.rs:17644-17772) to refuse roles/pubsub.editor and roles/pubsub.admin outside the cicd infra role. Add a mutation for each."
+     ],
+     "release_step_acts": [
+      "Apply wave1204-B82-R12-GOV-10005-protected.patch (33.163)",
+      "Apply infrastructure/foundation via scripts/bootstrap-foundation.sh, then copy security_readers_group and security_approvers_group into dev's entry (33.163, 33.304)",
+      "Populate the two groups at the owner's deploy (33.304)",
+      "Dispatch infra.yml up for dev (brief step 5)",
+      "Post-deploy checks (1)-(3) in wave1204-B82.json:619"
+     ],
+     "tests_to_run": [
+      "qip-acceptance infrastructure::the_dev_asset_change_reader_entitlement_is_the_one_this_harness_plans",
+      "qip-acceptance infrastructure::the_entitlement_comparison_admits_the_placeholder_and_the_copied_address_and_nothing_else",
+      "qip-acceptance infrastructure::the_spanner_patches_apply_in_release_order_and_leave_spanner_and_its_backup_on",
+      "qip-acceptance infrastructure::the_asset_change_stream_has_no_subscriber_door_but_its_pam_entitlement",
+      "qip-acceptance blueprint_arch (the pubsub allow-list tests, once the patch is applied)",
+      "terraform test: foundation.tftest.hcl and asset-change-sink.tftest.hcl"
+     ]
+    }
+   ]
   }
  }
 }
