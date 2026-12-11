@@ -483,6 +483,39 @@
    "post_deploy_check": "Quote dev's plan showing module.data.google_spanner_backup_schedule.positions[0] (retention_duration 604800s, cron 0 2 * * *, incremental_backup_spec) and module.data.google_spanner_database.positions[0].ddl holding version_retention_period = '7d'. After apply: gcloud spanner backup-schedules list --instance=<instance> --database=positions --project=<dev>.",
    "remaining": "Release-step acts only.",
    "waits_on": "release step (33.170, 33.173) and the deploy brief's price"
+  },
+  {
+   "id": "R12-LEDGER-1197",
+   "claim": "STILL-PARTIAL",
+   "reason": "Decision 33.171's ADR 0130 amendment is drafted, with its release-step patch. No producer was built, because one would post nothing on any committed configuration. The only instruments a cell fill can touch that carry inventory are Market Factory products. Those exist only in qip-deepbrain, and cell reports reach only qip-api (Platform::ingest_cell_report from qip-api/src/mesh.rs). So record and evaluate would live in different binaries, which decision 23 excludes. No fill on a created book exists either until R12-EXEC-5080's slices 2 and 3 (lane B26) land.",
+   "code": [
+    "docs/blueprint/lanes/wave1204-B82-adr-0130-amendment-cell-fill-inventory.md",
+    "docs/blueprint/lanes/wave1204-B82-R12-LEDGER-1197-protected.patch (ADR 0130 amendment section)",
+    "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::queue_inventory_moves (the existing seam the amendment names; unchanged)"
+   ],
+   "caller": "Today: Platform::ingest_cell_report is called only from qip-api (mesh.rs, main.rs); MarketFactory is installed only by qip-deepbrain's breadth::install. No committed environment deploys a cell (execution_nodes_enabled false) or mounts a factory.",
+   "tests": [],
+   "mutations": [],
+   "commands": [
+    {
+     "run": "grep -rln 'ingest_cell_report' backend/crates/apps/*/src",
+     "result": "backend/crates/apps/qip-api/src/mesh.rs; backend/crates/apps/qip-api/src/main.rs"
+    },
+    {
+     "run": "git apply --check docs/blueprint/lanes/wave1204-B82-R12-LEDGER-1197-protected.patch",
+     "result": "exit 0"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "choice": "Before the producer is built, choose how the inventory-bearing instrument set reaches the binary that ingests cell reports: a recorded register of created products published from the deep brain, or cell reports delivered to the deep brain. Restrictive default until then: no producer, so no inventory movement is ever posted from a fill.",
+     "derives_from": "owner decision 33.171; decision 23 (an arm with no input on committed configuration does not count)"
+    }
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "(1) The architecture choice above. (2) R12-EXEC-5080 slices 2 and 3 (lane B26). (3) The producer itself in qip-kernel: a fill on a created product queued as PhysicalInventory through queue_inventory_moves' seam, keyed on the fill id, none for other instruments, each condition mutation-tested. (4) A deployed cell and a mounted factory.",
+   "waits_on": "orchestrator architecture choice; lane B26 (R12-EXEC-5080); R12-EXEC-5081's deferred install"
   }
  ]
 }
