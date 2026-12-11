@@ -17,6 +17,23 @@ locals {
   pam_on = length(var.pam_entitlements) > 0
   cas_on = var.certificate_authority != null
   vpc_on = var.vpc_service_controls != null
+
+  # Artifact Registry inside the perimeter (R12-SEC-10055). The build
+  # registry is read across projects by each later environment's CI account
+  # and Cloud Run service agent (R12 CICD-9112), named in
+  # `registry_promotion_readers`; restricting the service without a rule for
+  # them stops every promotion, and a rule naming anyone else is a door. So
+  # the rule is derived, never listed: exactly those identities, exactly
+  # this project, exactly the read permissions a scan, an attestation check
+  # and a pull need, and nothing that writes.
+  registry_in_perimeter         = local.vpc_on && contains(try(tolist(var.vpc_service_controls.restricted_services), []), "artifactregistry.googleapis.com")
+  registry_promotion_identities = local.registry_in_perimeter ? sort(tolist(var.registry_promotion_readers)) : []
+  registry_promotion_permissions = [
+    "artifactregistry.repositories.downloadArtifacts",
+    "artifactregistry.repositories.get",
+    "artifactregistry.tags.list",
+    "artifactregistry.versions.get",
+  ]
   sdp_on = var.sensitive_data_protection != null
 
   security_apis = merge(
@@ -360,8 +377,16 @@ resource "google_privateca_ca_pool_iam_member" "requesters" {
 #
 # Artifact Registry is not in the default list, on purpose: the build
 # registry is read across projects by every later environment
-# (R12 CICD-9112), and restricting it here without an egress rule would
-# stop every promotion. Adding it is a decision with that rule beside it.
+# (R12 CICD-9112), and restricting it without a rule for those readers would
+# stop every promotion. The rule now exists beside it (R12-SEC-10055,
+# `local.registry_in_perimeter`): an environment that lists
+# `artifactregistry.googleapis.com` gets one ingress policy, in the enforced
+# status and in the dry-run spec alike, naming `registry_promotion_readers`
+# and nobody else, for this project and the registry's read permissions
+# only. Seen from a later environment's perimeter the same crossing is its
+# CI identity's egress into this project; that half needs a variable naming
+# the build project, which no environment has yet. Adding the service to the
+# default list is still a decision of its own (`variables.tf`).
 resource "google_access_context_manager_service_perimeter" "data" {
   count = local.vpc_on ? 1 : 0
 
@@ -395,6 +420,30 @@ resource "google_access_context_manager_service_perimeter" "data" {
           }
         }
       }
+
+      dynamic "ingress_policies" {
+        for_each = length(local.registry_promotion_identities) > 0 ? [1] : []
+        content {
+          ingress_from {
+            identities = local.registry_promotion_identities
+            sources {
+              access_level = "*"
+            }
+          }
+          ingress_to {
+            resources = ["projects/${local.project_number}"]
+            operations {
+              service_name = "artifactregistry.googleapis.com"
+              dynamic "method_selectors" {
+                for_each = local.registry_promotion_permissions
+                content {
+                  permission = method_selectors.value
+                }
+              }
+            }
+          }
+        }
+      }
     }
   }
 
@@ -403,6 +452,52 @@ resource "google_access_context_manager_service_perimeter" "data" {
     content {
       resources           = ["projects/${local.project_number}"]
       restricted_services = sort(tolist(var.vpc_service_controls.restricted_services))
+
+      # The same ingress the enforced status carries. A dry run is reviewed
+      # for violations before it is enforced (R12-SEC-10055); without these
+      # the pipeline's own calls would be logged as violations enforcement
+      # allows, and the review would be reading noise.
+      dynamic "ingress_policies" {
+        for_each = length(var.vpc_service_controls.ingress_identities) > 0 ? [1] : []
+        content {
+          ingress_from {
+            identities = sort(tolist(var.vpc_service_controls.ingress_identities))
+            sources {
+              access_level = "*"
+            }
+          }
+          ingress_to {
+            resources = ["*"]
+            operations {
+              service_name = "*"
+            }
+          }
+        }
+      }
+
+      dynamic "ingress_policies" {
+        for_each = length(local.registry_promotion_identities) > 0 ? [1] : []
+        content {
+          ingress_from {
+            identities = local.registry_promotion_identities
+            sources {
+              access_level = "*"
+            }
+          }
+          ingress_to {
+            resources = ["projects/${local.project_number}"]
+            operations {
+              service_name = "artifactregistry.googleapis.com"
+              dynamic "method_selectors" {
+                for_each = local.registry_promotion_permissions
+                content {
+                  permission = method_selectors.value
+                }
+              }
+            }
+          }
+        }
+      }
     }
   }
 
@@ -411,9 +506,9 @@ resource "google_access_context_manager_service_perimeter" "data" {
 
 # --- Sensitive Data Protection (SEC-9134) ------------------------------------
 #
-# Discovery over the lake and analytics: every BigQuery table and every
-# Cloud Storage bucket in the project is profiled for the info types below,
-# continuously, and a de-identification template is published for the
+# Discovery over the lake and analytics: the lake bucket and the analytics
+# dataset, named below, are profiled monthly for the info types below, and
+# nothing else is; a de-identification template is published for the
 # pipelines that must redact before analytics reads. The inspect template's
 # minimum likelihood is POSSIBLE — a scanner tuned to report only certainty
 # reports nothing a reviewer did not already know.
@@ -460,6 +555,27 @@ resource "google_data_loss_prevention_deidentify_template" "redact" {
   depends_on = [google_project_service.security]
 }
 
+# Scoped, not catch-all (R12-SEC-9134, decision 33.262). Until 2026-12-11 the
+# two targets were `other_tables {}` and `others {}`: every table and every
+# bucket in the project, re-profiled as often as they change. That is a bill
+# with no bound — discovery is priced per byte profiled — and decision 33.262
+# funds one discovery run over the lake with a monthly ceiling, not a
+# standing scan of everything this project ever holds. So the profiled set is
+# named: the lake (the archive bucket, whose `lake/` prefixes are the tick
+# lake) and the analytics dataset (the research warehouse), each refreshed
+# monthly. The catch-alls stay, last, as `disabled {}`: a resource matching no
+# named target is explicitly not profiled, rather than profiled by whatever
+# the service's default happens to be.
+#
+# The scope comes from `module.data`, so it exists only where the store does;
+# `sensitive_data_protection` set while either is off is refused below rather
+# than planned as a scan of nothing that reads as a clean lake.
+locals {
+  sdp_lake_bucket       = module.data.archive_bucket
+  sdp_analytics_dataset = module.data.bigquery_dataset_id
+  sdp_refresh           = "UPDATE_FREQUENCY_MONTHLY"
+}
+
 resource "google_data_loss_prevention_discovery_config" "lake" {
   count = local.sdp_on ? 1 : 0
 
@@ -469,19 +585,78 @@ resource "google_data_loss_prevention_discovery_config" "lake" {
 
   inspect_templates = [google_data_loss_prevention_inspect_template.pii[0].id]
 
+  # The analytics dataset, every table in it, monthly.
+  targets {
+    big_query_target {
+      filter {
+        tables {
+          include_regexes {
+            patterns {
+              project_id_regex = "^${var.project_id}$"
+              dataset_id_regex = "^${coalesce(local.sdp_analytics_dataset, "unset")}$"
+              table_id_regex   = ".*"
+            }
+          }
+        }
+      }
+      cadence {
+        schema_modified_cadence {
+          types     = ["SCHEMA_NEW_COLUMNS"]
+          frequency = local.sdp_refresh
+        }
+        table_modified_cadence {
+          types     = ["TABLE_MODIFIED_TIMESTAMP"]
+          frequency = local.sdp_refresh
+        }
+        inspect_template_modified_cadence {
+          frequency = local.sdp_refresh
+        }
+      }
+    }
+  }
+
+  # Every other table: explicitly not profiled.
   targets {
     big_query_target {
       filter {
         other_tables {}
       }
+      disabled {}
     }
   }
 
+  # The lake bucket, monthly.
+  targets {
+    cloud_storage_target {
+      filter {
+        cloud_storage_resource_reference {
+          project_id  = var.project_id
+          bucket_name = coalesce(local.sdp_lake_bucket, "unset")
+        }
+      }
+      generation_cadence {
+        refresh_frequency = local.sdp_refresh
+        inspect_template_modified_cadence {
+          frequency = local.sdp_refresh
+        }
+      }
+    }
+  }
+
+  # Every other bucket: explicitly not profiled.
   targets {
     cloud_storage_target {
       filter {
         others {}
       }
+      disabled {}
+    }
+  }
+
+  lifecycle {
+    precondition {
+      condition     = local.sdp_lake_bucket != null && local.sdp_analytics_dataset != null
+      error_message = "sensitive_data_protection is set and the lake or the analytics dataset does not exist here (enable_cloud_storage and enable_bigquery must both be true). Discovery is scoped to those two by name; with either missing it would profile nothing and read as a clean lake. Apply the enable_cloud_storage hunk first (decision 33.262), then this one."
     }
   }
 

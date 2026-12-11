@@ -147,10 +147,16 @@ variable "spanner_min_processing_units" {
   }
 }
 
+# Default 1000, the floor: min = max, no autoscale-up (owner decisions 33.121
+# and 33.169, 2026-12-10). The decision funds one node — USD 2,705 a month
+# at the cited Enterprise Plus rate, a hard stop — and a ceiling of 3000, the
+# default until 2026-12-11, let the autoscaler triple that bill on a busy
+# close without anybody deciding to. A raised ceiling is an owner's priced
+# decision, made here by passing a larger value, not a default.
 variable "spanner_max_processing_units" {
-  description = "The autoscaler's ceiling for the ledger's Spanner instance, in processing units (a multiple of 1000, at least the floor)."
+  description = "The autoscaler's ceiling for the ledger's Spanner instance, in processing units (a multiple of 1000, at least the floor). Default 1000, the floor: decision 33.169 funds one node and no autoscale-up."
   type        = number
-  default     = 3000
+  default     = 1000
 
   validation {
     condition     = var.spanner_max_processing_units >= var.spanner_min_processing_units && var.spanner_max_processing_units % 1000 == 0

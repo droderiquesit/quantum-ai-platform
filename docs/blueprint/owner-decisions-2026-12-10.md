@@ -480,3 +480,155 @@ reviewer refused.
   seeds at the first cycle where its limits can be read. Until then,
   committing a factory plan is refused at boot, which is the restrictive
   posture. Review: none needed; this eases nothing. Rows: R12-RISK-4095.
+- **33.290** OpenObserve's access principals (R12-SEC-10002, proposed by
+  lane B79). The list may hold `group:` and `serviceAccount:` members, and
+  it refuses `user:`, `domain:`, `principal:` and `principalSet:`. The row
+  is about human access. A human reaches OpenObserve only through a group,
+  so no single person holds a login that nobody else can audit or revoke.
+  A service account is a workload, not a person, and it cannot become a
+  shared human login here because the organisation policy refuses
+  service-account key creation. The group-only alternative is more
+  restrictive on paper, but it would cut workload ingestion the moment
+  OpenObserve is enabled, so the platform would trade blind. This amends
+  33.264 for OpenObserve only: 33.264 named it among the lists that become
+  group-only, and a reader pass on lane B79 (2026-12-11) found the module
+  and the lane's proposal disagreeing with that text. Every other list
+  33.264 names stays group-only. Review: none needed; human access is
+  still group-only. Rows: R12-SEC-10002.
+- **33.291** The Recommender API in every environment (R12-SEC-10050,
+  proposed by lane B79). `recommender.googleapis.com` is enabled through
+  each environment's services module. Without it, the post-deploy IAM-usage
+  export fails with SERVICE_DISABLED, and findings accrue only while the
+  API is on. The API is free and adds a read surface only. Enabling it is
+  part of the terraform apply at release; nothing is enabled before the
+  owner deploys. Review: none needed. Rows: R12-SEC-10050.
+- **33.292** Decision 33.225 also covers
+  `l6-sec-9068-credential-workflows-protected.patch`, applied after the
+  t5-04 patch it already names (R12-SEC-9068, proposed by lane B79).
+  33.225 listed the row but named only one patch, so a release reading it
+  literally would apply half the change. Review: as 33.225. Rows:
+  R12-SEC-9068.
+- **33.293** The `main` ruleset keeps its admin bypass in pull-request mode
+  (R12-GOV-9067, proposed by lane B79). The bypass is the owner's path: the
+  owner cannot approve their own pull requests (2026-10-31 decision 35), and
+  with no second person an empty bypass list would leave every
+  owner-authored pull request unmergeable. Agents do not merge through this
+  bypass; 33.167 removes their merge by credential. The bypass stays in
+  pull-request mode, so it never allows a direct push to `main`. Review:
+  none needed; this keeps the ruleset as it is. Rows: R12-GOV-9067.
+- **33.294** Lane B79 restated 33.169 for R12-CAPITAL-1099: when the patch
+  is written, Spanner's floor and ceiling are both 1000 processing units,
+  in dev only, with seven days of point-in-time recovery, and
+  `enable_spanner = false` in test, stage and prod. Nothing new is decided
+  here. It is recorded so that the patch's author does not read the lane's
+  proposal as an open question. Rows: R12-CAPITAL-1099.
+- **33.295** The release acts for R12-GOV-10004, which a reader pass on
+  2026-12-11 found missing from the release-step list. In order: number and
+  accept the ADR draft `wave1204-B22-adr-us-eu-resource-locations.md`
+  (33.287); apply `wave1204-B22-R12-GOV-10004-protected.patch`; the owner
+  runs `scripts/bootstrap-foundation.sh` to apply the folder policies; then
+  `infra.yml up` moves the workloads log bucket out of `global`. Cost
+  ceiling: no new spend. Organisation policies are free, and the log bucket
+  holds the same logs in a new location. On dev, `project_key_policies_enabled`
+  is false, so the patch's dev narrowing hunk would be read by nothing. The
+  hunk is dropped from the patch rather than left as configuration that
+  looks like enforcement and is not. Dev is held to US and EU locations by
+  the folder policy it inherits, and dev's post-deploy check reads that
+  folder policy. Review: none needed; this eases nothing. Rows:
+  R12-GOV-10004.
+- **33.296** The VPC Service Controls perimeter's first enable, and how
+  33.272 reads beside the R12-SEC-10055 ruling (wave1210-decisions.json).
+  A reader pass on lane B81 (2026-12-11) found the two disagreeing: 33.272
+  says the perimeter "stays enforced (never dry-run)", and the R12-SEC-10055
+  ruling turns it on in dry run first, then enforces after seven days of
+  logs with no unexpected violation. Decided: both hold, in sequence. Today
+  no environment has a perimeter at all, so a dry run on first enable is no
+  weaker than the present. Enforcing blind could stop the promotion and
+  deploy identities that the perimeter must admit, and we would learn that
+  at the first deploy instead of from logs. So the first enable in an
+  environment runs in dry run for seven days, and a second protected hunk
+  then sets `enforced = true`. 33.272's "never dry-run" governs from then
+  on. Once an environment's perimeter is enforced, no change may return it
+  to dry run, and no environment's final state is dry run. Both hunks are
+  release-step acts (apply of committed configuration). Artifact Registry
+  joins `restricted_services` only in the same change that carries its
+  promotion rule, so restricting the registry never stops promotion.
+  R12-SEC-10055 depends on R12-SEC-9129 (the foundation access policy and
+  the dev tfvars hunk of 33.272) and waits on that row's builder. Review:
+  none needed; this eases nothing that exists today. Rows: R12-SEC-10055,
+  R12-SEC-9129.
+- **33.297** Who authors the first model pack, and when (R12-MODEL-10084).
+  A reader pass on lane B79's third pass (2026-12-11, callers lens) found
+  that `data/model-packs/` holds no pack, so the 33.190 dispatch has no
+  input and the post-deploy download-and-compare has nothing to check.
+  Decided: no agent authors a model pack. The first pack is written by the
+  person who holds the ADR 0110 model-pack author role. It is committed
+  under `data/model-packs/` through a reviewed pull request, as a
+  release-step act after the artefact_signing tranche and the 33.259
+  trust-bundle hunk, and before the 33.190 dispatch. Until that pack
+  exists, the publish workflow keeps refusing, which is the restrictive
+  state. The row's builder still owes three things. First, an acceptance
+  test that every pack committed under `data/model-packs/` parses under
+  `qip model-pack` (premise: it fails on a malformed pack). Second, the
+  exact download-and-compare commands in the 33.190 release-step line,
+  with the digest taken from the run's own sha256. Third, the upload-step
+  checks the reader named. Review: none needed; this eases nothing,
+  because no pack is published until a person writes one. Rows:
+  R12-MODEL-10084.
+- **33.298** The perimeter's ingress identities, and the route that lets
+  `qip-infra-<env>` edit it (R12-SEC-9129, R12-SEC-10055). Lane B83 raised
+  three proposals and a reader pass on 2026-12-11 found a fourth gap.
+  Decided together. First, ingress stays exactly `qip-ci-<env>` and
+  `qip-infra-<env>`, as 33.272 says, and `qip-plan-<env>` is not admitted
+  and gets no policyReader. The reader confirmed `qip-plan-<env>` has no
+  workflow caller today, so nothing that runs is refused. If one is added
+  later, its plans against an enforced environment are refused, and the
+  remedy is an ADR amending 33.272, not a wider ingress. Second, the dev
+  hunk keeps the `ACCESS_POLICY_NUMBER` placeholder, which the
+  `^[0-9]+$` validation refuses, so a release that forgets to substitute
+  the foundation's `access_policy_number` output plans nothing. Third,
+  "once enforced, never back to dry run" (33.296) is a release review rule,
+  because Terraform cannot see the previous apply: a hunk that sets
+  `enforced = false` where committed tfvars once said `true` is refused at
+  review. Fourth, `perimeter_editors_ready` reaches the foundation by a
+  committed route: a protected patch sets it true in
+  `infrastructure/foundation/terraform.tfvars`, applied by a foundation
+  re-apply after `qip-infra-<env>` exists and before the 9129 patch, with
+  an acceptance test pinning the patch. The release-step file lists, in
+  order: foundation editors patch and re-apply, 9129 patch, 10055 patch,
+  `infra.yml up dev`, then the enforce hunk after seven days of dry run.
+  Review: none needed; nothing is eased. Rows: R12-SEC-9129, R12-SEC-10055.
+- **33.299** Who reads the asset-change subscription (R12-GOV-10005). 33.163
+  grants subscriber to one named security-reader principal, and no record
+  names one. Decided: the principal is a Google group, consistent with
+  33.264's group-only rule, and naming it is a release-step act, because
+  the group lives in the owner's identity directory and is created there
+  at deploy. The protected patch's dev hunk carries
+  `asset_change_reader = "group:QIP_SECURITY_READERS"`, and the variable's
+  validation admits only `^group:[^@\s]+@[^@\s]+\.[a-z]{2,}$`, so the
+  placeholder is refused and a release that forgets to substitute plans
+  nothing. The builder owes a plan run proving the grant arm is reached
+  with a well-formed group (count 1), a run proving the placeholder is
+  refused, a guard refusing any project-level or topic-level subscriber
+  grant, and a rebase of the patch onto the integration branch. Review:
+  none needed; nothing is eased. Rows: R12-GOV-10005.
+- **33.300** Ceilings "to be priced in the deploy brief" (R12-LEDGER-8140
+  under 33.173, R12-SEC-9132 under the 2026-12-10 SCC ruling). A reader
+  pass refuted both rows because no figure exists. Decided: the row's
+  builder prices the ceiling in `docs/blueprint/deploy-brief-2026-11-29.md`
+  and in the release-step line, stating the list rate, its source, the
+  assumed volume and the monthly figure. The owner approves that figure as
+  part of the deploy decision they hold, so no separate decision is
+  needed. A row with a stated figure is ready to release. Review: none
+  needed; nothing is spent before the deploy. Rows: R12-LEDGER-8140,
+  R12-SEC-9132.
+- **33.301** The SCC service agent's organisation number (R12-SEC-9132).
+  The patch hard-codes `service-org-ORG_NUMBER`, which validation refuses.
+  Decided: the number is the foundation's `org_id`, which
+  `bootstrap-foundation.sh` already takes. The foundation exports it as an
+  output, and the release step substitutes it, as it does the access
+  policy number. The post-deploy check uses only
+  `gcloud scc findings list`. No subscription is created out of band,
+  which keeps the 33.163 rule of no hand-created subscription. Activating
+  SCC Premium at the organisation stays a release-step act on the owner's
+  own account. Review: none needed; nothing is eased. Rows: R12-SEC-9132.

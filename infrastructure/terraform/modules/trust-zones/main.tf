@@ -243,13 +243,20 @@ locals {
     ]) : pair.key => pair.email
   }
 
-  ledger_append_members = {
-    for pair in flatten([
-      for zone in local.ledger_appenders : [
-        for index, email in lookup(var.zone_identities, zone, []) : { key = "${zone}-${index}", email = email }
-      ]
-    ]) : pair.key => pair.email
-  }
+  # The zones' appenders, and the ledger's own writer beside them. The writer
+  # is keyed `writer-<name>` so it can never collide with a zone's
+  # `<zone>-<index>` key, and its key is known at plan even while its email is
+  # not (the account is created in the same apply).
+  ledger_append_members = merge(
+    {
+      for pair in flatten([
+        for zone in local.ledger_appenders : [
+          for index, email in lookup(var.zone_identities, zone, []) : { key = "${zone}-${index}", email = email }
+        ]
+      ]) : pair.key => pair.email
+    },
+    { for name, email in var.ledger_writers : "writer-${name}" => email },
+  )
 }
 
 # --- default deny, in both directions ---------------------------------------

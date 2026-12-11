@@ -186,3 +186,34 @@ variable "google_tls_roots_path" {
     error_message = "google_tls_roots_path is /etc/qip/trust/<name>.pem."
   }
 }
+
+# The store of record (ADR 0113 §1). `qip-ledgerd` refuses `local` in any
+# deployed environment and refuses to start on a Spanner database it cannot
+# reach, so a ledger machine whose environment file named no database was a
+# machine that could only ever refuse to start: until 2026-12-11 this module
+# wrote neither `QIP_LEDGER_ENVIRONMENT` nor any `QIP_LEDGER_SPANNER_*`
+# variable, and the root had no way to hand it one. Required, not nullable,
+# for the binary's own reason — there is no deployed ledger without it.
+#
+# Every field is substituted into a root-run script, so each is held to the
+# identifier shape Spanner itself admits; a newline or `$(...)` here would be
+# a line or a command nobody reviewed.
+variable "ledger_database" {
+  description = "The Spanner database the ledger commits to: the project, the instance and the database, by id (QIP_LEDGER_SPANNER_PROJECT, _INSTANCE, _DATABASE)."
+
+  type = object({
+    project  = string
+    instance = string
+    database = string
+  })
+  nullable = false
+
+  validation {
+    condition = (
+      can(regex("^[a-z][a-z0-9-]{4,28}[a-z0-9]$", var.ledger_database.project))
+      && can(regex("^[a-z][a-z0-9-]{0,62}[a-z0-9]$", var.ledger_database.instance))
+      && can(regex("^[a-z][a-z0-9_-]{0,28}[a-z0-9]$", var.ledger_database.database))
+    )
+    error_message = "ledger_database names a project id, an instance id and a database id, each a plain identifier. It is null-free on purpose: a deployed qip-ledgerd refuses a local store, so a ledger machine with no database is a machine that can only refuse to start (ADR 0113). The root fills it from modules/data, which publishes the instance and database only while enable_spanner is true."
+  }
+}

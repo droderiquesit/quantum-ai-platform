@@ -1,0 +1,28 @@
+--- a/infrastructure/environments/dev/terraform.tfvars	2026-12-11 13:34:49.934488760 +0000
++++ b/infrastructure/environments/dev/terraform.tfvars	2026-12-11 13:34:49.936163512 +0000
+@@ -128,2 +128,9 @@
+   }
++  # The ledger writer's zone (ADR 0100 §2, decision 33.169). 10.0.38.0/24
++  # leaves 10.0.36.0/24 for `control-fabric`, as the root's harnesses place
++  # them. Nothing declares a path to it, so it is default-deny both ways.
++  "ledger" = {
++    region      = "us-east4"
++    subnet_cidr = "10.0.38.0/24"
++  }
+ }
+@@ -306,2 +313,15 @@
+ 
++# qip-ledgerd, the ledger writer (ADR 0100 §2, decision 33.169), committing to
++# the Spanner instance above. `boot_image` names an image that does not exist
++# yet on purpose: no bake for qip-ledgerd has run (R12-LEDGER-7009), so an
++# apply of this hunk before that bake fails at Google on a missing image
++# rather than booting something else. Replace the name with the baked image's
++# self-link in the same reviewed diff that applies this.
++ledgerd = {
++  zone             = "us-east4-a"
++  boot_image       = "projects/algorik-qip-dev/global/images/qip-ledgerd-not-yet-baked"
++  internal_address = "10.0.38.10"
++  account_id       = "paper-book"
++}
++
+ 

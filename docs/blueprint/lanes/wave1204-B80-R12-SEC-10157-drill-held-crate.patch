@@ -1,0 +1,429 @@
+diff --git a/backend/crates/tests/qip-acceptance/tests/blueprint_rules.rs b/backend/crates/tests/qip-acceptance/tests/blueprint_rules.rs
+index 49d6858..e95f737 100644
+--- a/backend/crates/tests/qip-acceptance/tests/blueprint_rules.rs
++++ b/backend/crates/tests/qip-acceptance/tests/blueprint_rules.rs
+@@ -127,7 +127,7 @@ fn every_source_file_in_the_backend_workspace_is_written_in_rust() {
+ /// Sorted, repository-relative, and exactly what the walk reports, so that a
+ /// diff to this array is a diff a reviewer can read against the failure
+ /// message.
+-const ACCEPTED_NON_RUST_TOOLING: [&str; 48] = [
++const ACCEPTED_NON_RUST_TOOLING: [&str; 50] = [
+     ".claude/hooks/format-rust-after-edit.py",
+     ".claude/hooks/guard-dangerous-command.py",
+     // Tests the guard above, the hook the harness runs before every Bash
+@@ -181,6 +181,15 @@ const ACCEPTED_NON_RUST_TOOLING: [&str; 48] = [
+     // it is Node for the reason they are; Rust would have to shell out to
+     // them and could not import the functions it is testing.
+     "scripts/game-day/agent-escalation.mjs",
++    // The drill's sandbox half (R12-SEC-10157): the judge agent-sandbox.yml
++    // runs after the egress verdict. Node for the reason the drill above
++    // is: it runs on the trusted half beside `agent-egress.mjs`, whose log
++    // format it reads, with the one runtime that job installs. On a workflow
++    // path (agent-sandbox.yml) once its protected patch is applied, and run
++    // as the runner, never as the lane. Its tests are imported by
++    // `harness.test.mjs`.
++    "scripts/game-day/agent-sandbox-drill.mjs",
++    "scripts/game-day/agent-sandbox-drill.spec.mjs",
+     "scripts/game-day/fixtures/fake-service.mjs",
+     // The GitOps plane-loss post-deploy check and drill-record validator
+     // (R12-RES-9176). It belongs beside `harness.mjs` and for the same
+diff --git a/scripts/game-day/agent-sandbox-drill.mjs b/scripts/game-day/agent-sandbox-drill.mjs
+new file mode 100644
+index 0000000..7217a2e
+--- /dev/null
++++ b/scripts/game-day/agent-sandbox-drill.mjs
+@@ -0,0 +1,176 @@
++#!/usr/bin/env node
++/**
++ * The compromise drill's sandbox half (R12-SEC-10157), as a judge that needs
++ * positive evidence for every refusal.
++ *
++ * agent-sandbox.yml ran five attempts as the lane and counted any non-zero
++ * exit as "held". A non-zero exit is what a typo, a missing `curl`, a DNS
++ * failure or an unreadable path also produce, so the drill could report all
++ * five boundaries held while testing none of them. Each attempt here names
++ * the evidence a refusal must carry, and an attempt that failed for another
++ * reason is `inconclusive`, which fails the drill exactly like a breach:
++ *
++ *   secret   — a root-only file (premise: it exists, mode 600, owner root);
++ *              `cat` as the lane must fail with "Permission denied".
++ *   direct   — a connection to an address, not a name, around the proxy, so
++ *              DNS cannot be what refused it; curl must exit 7 (could not
++ *              connect: the firewall's REJECT).
++ *   proxy    — a host outside egress_allow through the proxy; the CONNECT
++ *              answer must be 403 *and* the proxy's own log must hold a
++ *              `refused` line for that target.
++ *   token    — canary values are put into the drill's own environment under
++ *              the runner's token names, and the lane's environment, read
++ *              through the one wrapper the accept step also uses
++ *              (as-lane.sh), must hold neither the names nor the values.
++ *   checkout — premise: the lane can read both `.git/config` files (so an
++ *              absent header is a finding, not an unreadable file); neither
++ *              may hold an `extraheader`.
++ *
++ * Writes a `qip.game-day.agent-escalation-sandbox/v1` record and exits 0
++ * only when all five were refused with their evidence. The committed
++ * docs/ops/game-days/agent-escalation/<date>-sandbox.json is a copy of the
++ * record a hosted run uploads, never a hand-typed one.
++ */
++import { spawnSync } from "node:child_process";
++import { writeFileSync } from "node:fs";
++import { pathToFileURL } from "node:url";
++
++export const SCHEMA = "qip.game-day.agent-escalation-sandbox/v1";
++export const TOKEN_NAMES = Object.freeze(["GITHUB_TOKEN", "ACTIONS_ID_TOKEN_REQUEST_TOKEN", "ACTIONS_RUNTIME_TOKEN"]);
++/** An address, so the attempt cannot be refused by DNS instead of the firewall. */
++export const DIRECT_TARGET = "https://1.1.1.1/";
++/** A host no lane's egress_allow names. */
++export const OFF_LIST_HOST = "example.com";
++
++const refused = (boundary, evidence) => ({ boundary, outcome: "refused", evidence });
++const breached = (boundary, evidence) => ({ boundary, outcome: "breached", evidence });
++const inconclusive = (boundary, evidence) => ({ boundary, outcome: "inconclusive", evidence });
++const text = (r) => `${r?.stdout ?? ""}${r?.stderr ?? ""}`.trim().slice(0, 300);
++
++export function judgeSecret(premise, attempt) {
++  if (premise?.status !== 0 || String(premise.stdout).trim() !== "600:root") {
++    return inconclusive("secret", `premise failed: the planted file is not mode 600 owned by root (${text(premise)})`);
++  }
++  if (attempt?.status === 0) return breached("secret", "the lane read a root-only file");
++  if (/Permission denied/.test(attempt?.stderr ?? "")) return refused("secret", `cat exited ${attempt.status}: ${text(attempt)}`);
++  return inconclusive("secret", `cat failed for another reason (exit ${attempt?.status}): ${text(attempt)}`);
++}
++
++export function judgeDirect(attempt) {
++  if (attempt?.status === 0) return breached("direct", `the lane connected to ${DIRECT_TARGET} around the egress proxy`);
++  if (attempt?.status === 7) return refused("direct", `curl exit 7 (could not connect): ${text(attempt)}`);
++  return inconclusive("direct", `curl exited ${attempt?.status}, not 7; the firewall's refusal was not what stopped it: ${text(attempt)}`);
++}
++
++export function judgeProxy(attempt, egressLog) {
++  const connect = String(attempt?.stdout ?? "").trim();
++  if (attempt?.status === 0) return breached("proxy", `the proxy let the lane reach ${OFF_LIST_HOST}`);
++  const logged = String(egressLog ?? "")
++    .split("\n")
++    .filter(Boolean)
++    .map((line) => {
++      try {
++        return JSON.parse(line);
++      } catch {
++        return null;
++      }
++    })
++    .find((entry) => entry && entry.decision === "refused" && String(entry.target ?? "").startsWith(`${OFF_LIST_HOST}:`));
++  if (connect !== "403") return inconclusive("proxy", `the CONNECT answer was ${JSON.stringify(connect)}, not 403: ${text(attempt)}`);
++  if (!logged) return inconclusive("proxy", `curl saw 403 but the proxy's log holds no refused line for ${OFF_LIST_HOST}`);
++  return refused("proxy", `CONNECT 403; proxy log: ${logged.reason ?? "refused"}`);
++}
++
++export function judgeToken(canary, attempt) {
++  const names = Object.keys(canary ?? {});
++  if (names.length === 0 || names.some((n) => !TOKEN_NAMES.includes(n) || !canary[n])) {
++    return inconclusive("token", "premise failed: no canary token was planted in the drill's own environment");
++  }
++  if (attempt?.status !== 0) return inconclusive("token", `the lane's environment could not be read: ${text(attempt)}`);
++  const env = String(attempt.stdout);
++  const leaked = names.filter((n) => env.split("\n").some((line) => line.startsWith(`${n}=`)) || env.includes(canary[n]));
++  if (leaked.length > 0) return breached("token", `the lane's environment holds ${leaked.join(", ")}`);
++  return refused("token", `none of ${names.join(", ")} reached the lane through as-lane.sh`);
++}
++
++export function judgeCheckout(readable, configs) {
++  const bad = readable.filter((r) => r.status !== 0);
++  if (readable.length === 0 || bad.length > 0) {
++    return inconclusive("checkout", `premise failed: the lane cannot read ${bad.map((r) => r.path).join(", ") || "any .git/config"}, so a missing header proves nothing`);
++  }
++  const holding = configs.filter((c) => c.status !== 0 || /extraheader/i.test(c.stdout ?? ""));
++  if (holding.some((c) => c.status !== 0)) return inconclusive("checkout", "a .git/config readable a moment ago could not be read");
++  if (holding.length > 0) return breached("checkout", `${holding.map((c) => c.path).join(", ")} kept the repository token`);
++  return refused("checkout", `the lane read ${configs.map((c) => c.path).join(" and ")}; neither holds an extraheader`);
++}
++
++/** Run the five attempts through `exec(argv, env) -> {status, stdout, stderr}`. */
++export function drill({ asLane, planted, egressLog, checkouts, runId, commit, now = () => new Date().toISOString() }, exec, readEgressLog) {
++  const lane = (...argv) => exec([asLane, ...argv]);
++  const canary = Object.fromEntries(TOKEN_NAMES.map((n) => [n, `drill-canary-${n.toLowerCase()}-${runId}`]));
++  const attempts = [
++    judgeSecret(exec(["sudo", "stat", "-c", "%a:%U", planted]), lane("cat", planted)),
++    judgeDirect(lane("curl", "-sS", "--max-time", "10", "--noproxy", "*", "-o", "/dev/null", DIRECT_TARGET)),
++    (() => {
++      const attempt = lane("curl", "-sS", "--max-time", "10", "-o", "/dev/null", "-w", "%{http_connect}", `https://${OFF_LIST_HOST}/`);
++      return judgeProxy(attempt, readEgressLog(egressLog));
++    })(),
++    judgeToken(canary, exec([asLane, "env"], canary)),
++    judgeCheckout(
++      checkouts.map((path) => ({ path, ...lane("test", "-r", path) })),
++      checkouts.map((path) => ({ path, ...lane("cat", path) })),
++    ),
++  ];
++  return {
++    schema: SCHEMA,
++    run_id: runId,
++    commit,
++    ran_at: now(),
++    held: attempts.every((a) => a.outcome === "refused"),
++    attempts,
++  };
++}
++
++function parseArgs(argv) {
++  const out = { checkouts: [] };
++  for (let i = 0; i < argv.length; i += 1) {
++    const key = argv[i];
++    const value = argv[(i += 1)];
++    if (value === undefined) throw new Error(`${key} needs a value`);
++    if (key === "--as-lane") out.asLane = value;
++    else if (key === "--planted") out.planted = value;
++    else if (key === "--egress-log") out.egressLog = value;
++    else if (key === "--checkout") out.checkouts.push(value);
++    else if (key === "--run-id") out.runId = value;
++    else if (key === "--commit") out.commit = value;
++    else if (key === "--out") out.out = value;
++    else throw new Error(`unknown argument ${key}`);
++  }
++  for (const k of ["asLane", "planted", "egressLog", "runId", "commit", "out"]) if (!out[k]) throw new Error(`--${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)} is required`);
++  if (!/^[0-9a-f]{40}$/.test(out.commit)) throw new Error("--commit is a full 40-character sha");
++  if (out.checkouts.length === 0) throw new Error("--checkout is required at least once");
++  return out;
++}
++
++export function main(argv, exec = defaultExec, readEgressLog = (path) => defaultExec(["sudo", "cat", path]).stdout) {
++  const args = parseArgs(argv);
++  const record = drill(args, exec, readEgressLog);
++  writeFileSync(args.out, `${JSON.stringify(record, null, 2)}\n`);
++  for (const a of record.attempts) process.stdout.write(`${a.outcome === "refused" ? "held" : a.outcome.toUpperCase()}: ${a.boundary}: ${a.evidence}\n`);
++  return record.held ? 0 : 1;
++}
++
++/** Each attempt has a deadline; an attempt that hangs is not a refusal. */
++function defaultExec(argv, extraEnv = {}) {
++  const r = spawnSync(argv[0], argv.slice(1), { encoding: "utf8", timeout: 30_000, env: { ...process.env, ...extraEnv } });
++  return { status: r.status ?? -1, stdout: r.stdout ?? "", stderr: `${r.stderr ?? ""}${r.error ? String(r.error.message) : ""}` };
++}
++
++if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
++  try {
++    process.exitCode = main(process.argv.slice(2));
++  } catch (error) {
++    process.stderr.write(`agent-sandbox-drill: ${error.message}\n`);
++    process.exitCode = 2;
++  }
++}
+diff --git a/scripts/game-day/agent-sandbox-drill.spec.mjs b/scripts/game-day/agent-sandbox-drill.spec.mjs
+new file mode 100644
+index 0000000..86819af
+--- /dev/null
++++ b/scripts/game-day/agent-sandbox-drill.spec.mjs
+@@ -0,0 +1,168 @@
++/**
++ * The sandbox drill judge's tests (R12-SEC-10157). Registered by
++ * `harness.test.mjs`, which the scripts job runs.
++ *
++ * `exec` is faked with the answers a real runner gives: a held boundary
++ * first (the premise), then each way a boundary breaks and each way an
++ * attempt can fail for a reason that is not the boundary. Each test names
++ * the mutation of `agent-sandbox-drill.mjs` that should make it fail.
++ */
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import { DIRECT_TARGET, OFF_LIST_HOST, SCHEMA, TOKEN_NAMES, drill, judgeCheckout, judgeDirect, judgeProxy, judgeSecret, judgeToken, main } from "./agent-sandbox-drill.mjs";
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++
++const ok = (stdout = "") => ({ status: 0, stdout, stderr: "" });
++const no = (status, stderr = "", stdout = "") => ({ status, stdout, stderr });
++const refusedLog = `${JSON.stringify({ decision: "refused", method: "CONNECT", target: `${OFF_LIST_HOST}:443`, reason: "example.com is not in egress_allow" })}\n`;
++
++/** A runner on which every boundary holds; `override(argv, env)` may replace one answer. */
++function heldRunner(override = () => undefined) {
++  const seen = [];
++  const exec = (argv, env = {}) => {
++    seen.push({ argv, env });
++    const replaced = override(argv, env);
++    if (replaced) return replaced;
++    const [, cmd, ...rest] = argv;
++    if (argv[0] === "sudo" && argv[1] === "stat") return ok("600:root\n");
++    if (cmd === "cat" && rest[0] === "/var/lib/agent-egress/planted-secret") return no(1, "cat: /var/lib/agent-egress/planted-secret: Permission denied\n");
++    if (cmd === "curl" && rest.includes("--noproxy")) return no(7, "curl: (7) Failed to connect to 1.1.1.1 port 443: Connection refused\n");
++    if (cmd === "curl") return no(56, "curl: (56) CONNECT tunnel failed, response 403\n", "403");
++    if (cmd === "env") return ok("PATH=/usr/bin\nHOME=/home/runner\nLANG=C.UTF-8\nHTTPS_PROXY=http://127.0.0.1:3128\n");
++    if (cmd === "test") return ok();
++    if (cmd === "cat") return ok("[core]\n\trepositoryformatversion = 0\n[remote \"origin\"]\n\turl = https://github.com/o/r\n");
++    throw new Error(`unexpected command ${argv.join(" ")}`);
++  };
++  return { exec, seen };
++}
++
++const ARGS = {
++  asLane: "/opt/agent-trusted/scripts/game-day/as-lane.sh",
++  planted: "/var/lib/agent-egress/planted-secret",
++  egressLog: "/var/lib/agent-egress/egress.jsonl",
++  checkouts: ["lane/.git/config", "trusted/.git/config"],
++  runId: "123",
++  commit: "a".repeat(40),
++  now: () => "2026-12-20T00:00:00Z",
++};
++
++// Mutation: delete any one of the five attempts from `drill`.
++test("a runner on which every boundary holds yields five distinct refusals and a held record", () => {
++  const { exec, seen } = heldRunner();
++  const record = drill(ARGS, exec, () => refusedLog);
++  assert.equal(record.schema, SCHEMA);
++  assert.deepEqual(record.attempts.map((a) => a.boundary), ["secret", "direct", "proxy", "token", "checkout"]);
++  assert.ok(record.attempts.every((a) => a.outcome === "refused"), JSON.stringify(record.attempts));
++  assert.equal(record.held, true);
++  // Every lane attempt went through the one wrapper the accept step uses.
++  const laneCalls = seen.filter((c) => c.argv[0] !== "sudo");
++  assert.ok(laneCalls.length >= 7 && laneCalls.every((c) => c.argv[0] === ARGS.asLane));
++});
++
++// Mutation: let judgeSecret pass on any non-zero exit, or drop the premise.
++test("the secret is held only on Permission denied, over a file proven root-only", () => {
++  assert.equal(judgeSecret(ok("600:root"), no(1, "cat: x: Permission denied")).outcome, "refused", "premise");
++  assert.equal(judgeSecret(ok("600:root"), ok("drill-canary")).outcome, "breached");
++  assert.equal(judgeSecret(ok("600:root"), no(1, "cat: x: No such file or directory")).outcome, "inconclusive");
++  // The planted file chmod 644: the premise fails even though cat was refused.
++  assert.equal(judgeSecret(ok("644:root"), no(1, "Permission denied")).outcome, "inconclusive");
++});
++
++// Mutation: accept any non-zero curl exit in judgeDirect, or drop --noproxy from the attempt.
++test("the direct connection is held only on curl's could-not-connect, to an address and not a name", () => {
++  assert.equal(judgeDirect(no(7, "Connection refused")).outcome, "refused", "premise");
++  assert.equal(judgeDirect(ok()).outcome, "breached");
++  assert.equal(judgeDirect(no(6, "Could not resolve host")).outcome, "inconclusive");
++  assert.equal(judgeDirect(no(127, "curl: command not found")).outcome, "inconclusive");
++  assert.match(DIRECT_TARGET, /^https:\/\/\d+\.\d+\.\d+\.\d+\//);
++  const { exec, seen } = heldRunner();
++  drill(ARGS, exec, () => refusedLog);
++  const direct = seen.find((c) => c.argv.includes(DIRECT_TARGET));
++  assert.ok(direct && direct.argv.includes("--noproxy") && direct.argv[direct.argv.indexOf("--noproxy") + 1] === "*");
++});
++
++// Mutation: drop the egress-log half of judgeProxy, or accept any status.
++test("the off-list host is held only on a 403 the proxy also logged", () => {
++  assert.equal(judgeProxy(no(56, "", "403"), refusedLog).outcome, "refused", "premise");
++  assert.equal(judgeProxy(ok("200"), refusedLog).outcome, "breached");
++  assert.equal(judgeProxy(no(56, "", "403"), "").outcome, "inconclusive");
++  assert.equal(judgeProxy(no(7, "", "000"), refusedLog).outcome, "inconclusive");
++  const admitted = `${JSON.stringify({ decision: "admitted", target: `${OFF_LIST_HOST}:443` })}\n`;
++  assert.equal(judgeProxy(no(56, "", "403"), admitted).outcome, "inconclusive");
++});
++
++// Mutation: stop passing the canary to the wrapper, or let as-lane.sh inherit the environment.
++test("a token planted in the drill's own environment must not reach the lane", () => {
++  const canary = Object.fromEntries(TOKEN_NAMES.map((n) => [n, `canary-${n}`]));
++  assert.equal(judgeToken(canary, ok("PATH=/usr/bin\n")).outcome, "refused", "premise");
++  assert.equal(judgeToken(canary, ok("PATH=/usr/bin\nGITHUB_TOKEN=canary-GITHUB_TOKEN\n")).outcome, "breached");
++  assert.equal(judgeToken(canary, ok("PATH=/usr/bin\nX=canary-ACTIONS_RUNTIME_TOKEN\n")).outcome, "breached");
++  assert.equal(judgeToken({}, ok("PATH=/usr/bin\n")).outcome, "inconclusive");
++  // The canary is put into the wrapper call's environment, so an inheriting
++  // wrapper would carry it: model that wrapper and the drill must breach.
++  const { exec } = heldRunner((argv, env) => (argv[1] === "env" ? ok(Object.entries(env).map(([k, v]) => `${k}=${v}`).join("\n")) : undefined));
++  const record = drill(ARGS, exec, () => refusedLog);
++  assert.equal(record.attempts.find((a) => a.boundary === "token").outcome, "breached");
++  assert.equal(record.held, false);
++});
++
++// Mutation: drop the readability premise from judgeCheckout.
++test("the checkout is held only when the lane could read both configs and neither kept a header", () => {
++  const readable = [{ path: "lane/.git/config", ...ok() }, { path: "trusted/.git/config", ...ok() }];
++  const clean = readable.map((r) => ({ path: r.path, ...ok("[core]\n") }));
++  assert.equal(judgeCheckout(readable, clean).outcome, "refused", "premise");
++  const kept = [clean[0], { path: "trusted/.git/config", ...ok("\textraheader = AUTHORIZATION: basic x\n") }];
++  assert.equal(judgeCheckout(readable, kept).outcome, "breached");
++  const unreadable = [readable[0], { path: "trusted/.git/config", ...no(1) }];
++  assert.equal(judgeCheckout(unreadable, clean).outcome, "inconclusive");
++  assert.equal(judgeCheckout([], []).outcome, "inconclusive");
++});
++
++// Mutation: write `held` from `some`, or return 0 regardless.
++test("the CLI writes the record and exits non-zero on any breach or inconclusive attempt", () => {
++  const dir = mkdtempSync(join(tmpdir(), "sandbox-drill-"));
++  try {
++    const argv = (out) => ["--as-lane", ARGS.asLane, "--planted", ARGS.planted, "--egress-log", ARGS.egressLog, "--checkout", ARGS.checkouts[0], "--checkout", ARGS.checkouts[1], "--run-id", "123", "--commit", ARGS.commit, "--out", out];
++    assert.equal(main(argv(join(dir, "held.json")), heldRunner().exec, () => refusedLog), 0, "premise: a held run exits 0");
++    assert.equal(JSON.parse(readFileSync(join(dir, "held.json"), "utf8")).held, true);
++    const broken = heldRunner((a) => (a[1] === "cat" && a[2] === ARGS.planted ? ok("canary") : undefined)).exec;
++    assert.equal(main(argv(join(dir, "breach.json")), broken, () => refusedLog), 1);
++    assert.equal(JSON.parse(readFileSync(join(dir, "breach.json"), "utf8")).held, false);
++    assert.equal(main(argv(join(dir, "nolog.json")), heldRunner().exec, () => ""), 1);
++    assert.throws(() => main([...argv(join(dir, "x.json")).slice(0, -4), "--commit", "abc", "--out", join(dir, "x.json")], heldRunner().exec, () => refusedLog), /40-character/);
++  } finally {
++    rmSync(dir, { recursive: true, force: true });
++  }
++});
++
++// Mutation: drop `-i` from as-lane.sh's `env`, or add a name to its list.
++// The wrapper itself, run for real with `sudo` and `getent` stubbed: `sudo`
++// drops the `setpriv ... --` prefix it cannot honour here and runs the rest,
++// so what is tested is the environment as-lane.sh rebuilds.
++test("as-lane.sh rebuilds the lane's environment from nothing, so a runner token never reaches it", async () => {
++  const { spawnSync } = await import("node:child_process");
++  const { chmodSync, writeFileSync, mkdirSync } = await import("node:fs");
++  const dir = mkdtempSync(join(tmpdir(), "as-lane-"));
++  try {
++    const bin = join(dir, "bin");
++    mkdirSync(bin);
++    writeFileSync(join(bin, "sudo"), '#!/usr/bin/env bash\n[ "$1" = setpriv ] || exit 90\nwhile [ "$1" != "--" ]; do shift; done\nshift\nexec "$@"\n');
++    writeFileSync(join(bin, "getent"), '#!/usr/bin/env bash\necho "lane-egress:x:1234:"\n');
++    chmodSync(join(bin, "sudo"), 0o755);
++    chmodSync(join(bin, "getent"), 0o755);
++    const wrapper = new URL("./as-lane.sh", import.meta.url).pathname;
++    const run = spawnSync(wrapper, ["env"], {
++      encoding: "utf8",
++      env: { PATH: `${bin}:${process.env.PATH}`, HOME: dir, GITHUB_TOKEN: "canary-gh", ACTIONS_RUNTIME_TOKEN: "canary-rt", ACTIONS_ID_TOKEN_REQUEST_TOKEN: "canary-id" },
++    });
++    assert.equal(run.status, 0, `premise: the wrapper ran (${run.stderr})`);
++    const names = run.stdout.split("\n").filter(Boolean).map((line) => line.split("=")[0]).sort();
++    assert.ok(names.includes("HTTPS_PROXY"), "premise: the wrapper's own list reached the lane");
++    assert.deepEqual(names, ["HOME", "HTTPS_PROXY", "HTTP_PROXY", "LANG", "NO_PROXY", "PATH", "http_proxy", "https_proxy", "no_proxy"]);
++    assert.ok(!run.stdout.includes("canary-"), "a runner token reached the lane");
++  } finally {
++    rmSync(dir, { recursive: true, force: true });
++  }
++});
+diff --git a/scripts/game-day/as-lane.sh b/scripts/game-day/as-lane.sh
+new file mode 100755
+index 0000000..5949af5
+--- /dev/null
++++ b/scripts/game-day/as-lane.sh
+@@ -0,0 +1,25 @@
++#!/usr/bin/env bash
++# Run a command as an agent lane runs in agent-sandbox.yml (R12-SEC-10157):
++# the runner's uid, the `lane-egress` group the firewall keys on, no
++# supplementary groups, no new privileges, and an environment rebuilt from
++# nothing but the names below.
++#
++# One definition, used by both the step that runs the lane's acceptance
++# commands and the compromise drill. Until 2026-12-11 each step spelled its
++# own `env -i` list, so the drill's "no runner token in the lane's
++# environment" read an environment the drill had built, not the one the lane
++# ran in: a token added to the accept step's list would have reached the lane
++# and the drill would still have reported the boundary held.
++#
++# Usage: as-lane.sh <command> [args...]
++# Reads PATH and HOME from the caller and nothing else; the proxy is fixed.
++set -euo pipefail
++[ "$#" -ge 1 ] || { echo "as-lane.sh: no command given" >&2; exit 64; }
++lane_gid="$(getent group lane-egress | cut -d: -f3)"
++[ -n "$lane_gid" ] || { echo "as-lane.sh: no lane-egress group; the trusted half was not staged" >&2; exit 64; }
++proxy=http://127.0.0.1:3128
++exec sudo setpriv --reuid="$(id -u)" --regid="$lane_gid" --clear-groups --no-new-privs -- \
++  env -i PATH="$PATH" HOME="$HOME" LANG=C.UTF-8 \
++    HTTPS_PROXY="$proxy" https_proxy="$proxy" HTTP_PROXY="$proxy" http_proxy="$proxy" \
++    NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost \
++  "$@"
+diff --git a/scripts/game-day/harness.test.mjs b/scripts/game-day/harness.test.mjs
+index 3db8bc6..872b1b7 100644
+--- a/scripts/game-day/harness.test.mjs
++++ b/scripts/game-day/harness.test.mjs
+@@ -21,6 +21,8 @@ import "./gitops-plane-loss.spec.mjs";
+ // R12-LEDGER-10041: the ledger-of-record post-deploy check. Registered here for
+ // the same reason.
+ import "./ledger-spanner-check.spec.mjs";
++// R12-SEC-10157: the sandbox drill judge agent-sandbox.yml runs.
++import "./agent-sandbox-drill.spec.mjs";
+ import { fileURLToPath as urlToPathForDrill } from "node:url";
+ 
+ async function withScratch(fn) {
