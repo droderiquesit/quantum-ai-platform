@@ -1438,6 +1438,24 @@
    "claim": "DEPLOY-READY (orchestrator's instruction; lane B20's row)",
    "decision": "33.302 (the orchestrator's, committing now): writing, signing and publishing the first pack is one release-step act; the release step adds the committed-pack count assertion in the same pull request that commits the pack. committed_model_packs.rs stays fixture-only.",
    "verified": "The rest of the refutation was the 9068 guard gap, fixed in 180a563. The chain applies in order on the merged tree (t5-04, 9068, 10084: git apply --check then apply, ok each), and node --test on that copy printed '# tests 44, # pass 44, # fail 0'."
+  },
+  "pass_6": {
+   "built": [
+    "refusal(): default-deny keys (name, env, run) and env (PROJECT, REGION, TARGET_ENVIRONMENT); new test an_upload_step_with_any_other_key_or_env_binding_is_refused (working-directory, shell, BASH_ENV)",
+    "the upload step prints `uploaded model-pack version sha256-${digest}`; refusal() requires it; test an_upload_that_does_not_print_the_version_it_uploaded_is_refused",
+    "33.190's post-deploy check takes the digest from that printed line"
+   ],
+   "commands": [
+    {
+     "run": "patched worktree: cargo test -p qip-acceptance --test model_pack_upload",
+     "result": "test result: ok. 15 passed; 0 failed"
+    },
+    {
+     "run": "scratch copy: t5-04, 9068, 10084 git apply --check then apply; node --test",
+     "result": "ok x3; # pass 44, # fail 0"
+    }
+   ],
+   "mutations": "three, recorded in wave1204-B20.json"
   }
  },
  "gates_pass_4": [
