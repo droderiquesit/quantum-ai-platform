@@ -1,6 +1,7 @@
 //! `qip-simulation-engine` — SIMULATE.
 //!
-//! Backtesting, Monte Carlo, and the scenario library.
+//! Backtesting and Monte Carlo, over the scenario library `qip_contracts`
+//! holds.
 //!
 //! The design commitment is that **look-ahead is unrepresentable**. A strategy
 //! reads market data only through a [`clock::PointInTimeView`], which borrows
@@ -67,7 +68,12 @@ pub mod harness;
 pub mod market;
 pub mod montecarlo;
 pub mod participants;
-pub mod scenario;
+/// The scenario library lives in `qip_contracts::scenario` since
+/// R12-CAPITAL-7204: this crate reaches `qip-strategy`, and the survival
+/// kernel's tail worlds and the Hedge Brain read the library, so a library
+/// held here put two alpha crates in the closure of everything that stresses
+/// a book. Re-exported so `qip_simulation_engine::scenario::…` paths hold.
+pub use qip_contracts::scenario;
 pub mod tick_replay;
 /// The overfitting corrections. Their code is `qip_numerics::validation`
 /// since ADR 0386; the path here is kept so the engine's callers have one
