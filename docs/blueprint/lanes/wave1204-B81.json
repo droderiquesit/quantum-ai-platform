@@ -206,6 +206,32 @@
    "post_deploy_check": "On dev after step 2: 'terraform plan' shows no change to google_access_context_manager_service_perimeter.data[0], and 'gcloud access-context-manager perimeters dry-run describe qip_dev_data --policy=<number>' lists aiplatform, bigquery, bigtable, secretmanager, spanner and storage as restricted. Then for seven days, 'gcloud logging read' over the dev project for audit entries whose protoPayload.metadata @type is VpcServiceControlAuditMetadata with dryRun true. Each entry is reviewed: none should name the pipeline identity, and every other one is either expected (and recorded) or fixed before enforcing.",
    "remaining": "Release steps only, listed in deploy_step. Artifact Registry stays out of the default restricted list (variables.tf, protected); adding it is a separate decision, now with its rule beside it.",
    "waits_on": "The owner's release step: the access-policy number and the 33.272 hunk."
+  },
+  {
+   "id": "R12-CAPITAL-4087",
+   "claim": "STILL-PARTIAL",
+   "paper_boundary": "Paper boundary intact; no code changed by this row. Layer 1: infrastructure/terraform/variables.tf still refuses supervised_live, limited_autonomous_live and autonomous_live. Layer 2: AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain is untouched. Layer 3: qip-edge Cell has no constructor taking a non-paper ceiling, and qip-cost-router's Determinism::Required arm is untouched.",
+   "reason": "Not DEPLOY-READY. The release patch 33.35 names (QIP_LEDGERD_URL in dev tfvars and the NO_LEDGERD_IS_DEPLOYED edit) would point qip-api at a ledger that does not start on committed configuration: modules/ledgerd writes none of QIP_LEDGER_ENVIRONMENT, QIP_LEDGER_FABRIC_URL, QIP_LEDGER_FABRIC_STREAM, QIP_LEDGER_FABRIC_PARTITIONS or the Spanner names, all of which LedgerConfig::parse requires. Two non-deployment clauses from the 2026-12-05 gap also remain: reserved cash and the mismatch refusal through the route.",
+   "code": [
+    "backend/crates/runtime/qip-kernel/src/survival.rs (unchanged)",
+    "backend/crates/services/qip-capital/src/obligations.rs: LedgerObligations (unchanged)",
+    "infrastructure/terraform/modules/ledgerd/startup.sh.tftpl (read; the missing variables)"
+   ],
+   "caller": "qip-api main.rs reads QIP_LEDGERD_URL and feeds Platform::observe_ledger_obligations; unset on every committed environment (qip-acceptance manifest_wiring.rs NO_LEDGERD_IS_DEPLOYED).",
+   "tests": [],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [
+    {
+     "choice": "Hold 33.35's QIP_LEDGERD_URL patch until modules/ledgerd writes every variable LedgerConfig::parse requires and a guard pins it (draft ADR proposal B).",
+     "restrictive_because": "It sets no URL to a process that cannot start, so the survival kernel goes on reporting 'ledger obligations: NOT READ' truthfully rather than reporting an unreachable ledger.",
+     "record": "docs/blueprint/lanes/wave1204-B81-adr-ledgerd-deployed-store.md"
+    }
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "(1) Draft ADR proposal B (ledgerd template completion plus guard) and the 33.17 image patch, then 33.35's QIP_LEDGERD_URL patch. (2) Reserved cash is still a true zero in a route-driven cycle, because no route holds a reservation across a construction. (3) The waterfall-versus-ledger mismatch refusal is reachable through the route only by mutation. (4) Collateral has no producer on paper (ADR 0153 d3).",
+   "waits_on": "R12-ARCH-7135 (lane B109; 33.17 and 33.169) and 33.138 (R12-FABRIC-9182) for the ledger to start, and an owner ruling on whether a structurally unreachable mismatch refusal meets the check under decision 26."
   }
  ],
  "gates": []
