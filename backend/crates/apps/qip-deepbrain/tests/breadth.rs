@@ -37,6 +37,19 @@ fn platform() -> Result<Platform> {
     )
 }
 
+/// A platform whose book already holds the two returns the shipped tail
+/// limits need: three real cycles, each recording the book's own equity
+/// (R12-RISK-4095, owner decision 33.286). The market factory rests ladders
+/// against those limits, and an unmeasured book is refused, which is the
+/// control working, not what the tests that seed a market are about.
+fn measured_platform() -> Result<Platform> {
+    let mut platform = platform()?;
+    for _ in 0..3 {
+        platform.run_cycle(start());
+    }
+    Ok(platform)
+}
+
 const PLAN_TEMPLATE: &str = r#"{
   "market_factory": {
     "permissions": [
@@ -129,7 +142,7 @@ fn an_unset_plan_installs_nothing() -> Result<()> {
 #[test]
 fn a_plan_file_installs_the_factory_and_the_event_plane_into_the_running_platform() -> Result<()> {
     let path = plan_file("good", &full_plan())?;
-    let mut platform = platform()?;
+    let mut platform = measured_platform()?;
     let set = lookup(BTreeMap::from([(PLAN_VARIABLE.to_string(), path)]));
     let lines = install(&mut platform, &set, start())?.expect("a plan was set");
     assert_eq!(lines.len(), 2, "{lines:?}");
@@ -274,7 +287,7 @@ fn a_permission_revoked_in_the_plan_file_withdraws_the_created_market_at_the_nex
     for unreadable in [false, true] {
         let path = plan_file(&format!("revocable-{unreadable}"), &plan_without(None))?;
         let set = lookup(BTreeMap::from([(PLAN_VARIABLE.to_string(), path.clone())]));
-        let mut platform = platform()?;
+        let mut platform = measured_platform()?;
         install(&mut platform, &set, start())?.expect("a plan was set");
         let mut watch = PermissionWatch::from_lookup(&set).expect("a plan is named");
 

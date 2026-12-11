@@ -1044,6 +1044,14 @@ fn the_run_loop_hands_the_platforms_own_orders_to_the_tick_desk() -> Result<()> 
         universe,
         LimitSet::conservative_default(),
     )?;
+    // The book trades below, so it first holds the two returns the shipped
+    // tail limits need: three real cycles, each recording the book's own
+    // equity (R12-RISK-4095, owner decision 33.286). A book with fewer is
+    // refused as unmeasured, which is the control working, not what this
+    // test is about.
+    for _ in 0..3 {
+        platform.run_cycle(start);
+    }
     let order = platform.order_for(
         ObjectId::from_string("obj-ACME"),
         qip_execution_engine::order::Side::Buy,

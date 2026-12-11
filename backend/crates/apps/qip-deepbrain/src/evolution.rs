@@ -5986,6 +5986,15 @@ mod tests {
             universe,
             LimitSet::conservative_default(),
         )?;
+        // The book trades in the tests that use this fixture, so it first
+        // holds the two returns the shipped tail limits need: three real
+        // cycles, each recording the book's own equity (R12-RISK-4095, owner
+        // decision 33.286). They run before the tape is observed, so no
+        // hypothesis exists yet for them to act on, and the cycle below is
+        // still the one that forms it.
+        for _ in 0..3 {
+            platform.run_cycle(start());
+        }
         let mut price = 100.0_f64;
         let tape: Vec<SensedRecord> = (0..120_usize)
             .map(|i| {

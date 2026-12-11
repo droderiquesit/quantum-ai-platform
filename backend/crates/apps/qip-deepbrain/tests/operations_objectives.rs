@@ -330,6 +330,14 @@ fn platform_with_a_scored_fill() -> Platform {
         LimitSet::conservative_default(),
     )
     .unwrap_or_else(|e| panic!("the platform assembles: {e}"));
+    // The book trades below, so it first holds the two returns the shipped
+    // tail limits need: three real cycles, each recording the book's own
+    // equity (R12-RISK-4095, owner decision 33.286). A book with fewer is
+    // refused as unmeasured, which is the control working, not what this
+    // test is about.
+    for _ in 0..3 {
+        platform.run_cycle(start());
+    }
     let mut tape = Vec::new();
     for i in 0..90i64 {
         let wiggle = if i % 2 == 0 { 0.3 } else { -0.3 };
