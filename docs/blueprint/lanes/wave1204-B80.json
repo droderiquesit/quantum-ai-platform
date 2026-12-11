@@ -455,5 +455,51 @@
   "The first commit's trailer (08c6c23) names a model; CLAUDE.md forbids it. It is pushed and the branch is never force-pushed, so it stays; later commits carry no such trailer.",
   "R12-GOV-9075 left alone (already DEPLOY-READY)."
  ],
- "gates": []
+ "gates": [
+  {
+   "run": "cd backend && cargo fmt --all --check",
+   "result": "exit 0, no output (fmt rc=0)"
+  },
+  {
+   "run": "cargo clippy -p <touched crate>",
+   "result": "not run: this lane changed no Rust crate (Terraform, docs and patch files only)"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast",
+   "result": "269 binaries, every line 'test result: ok', summed 1859 passed, 0 failed; infrastructure.rs test result: ok. 172 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.49s; terraform_plan.rs test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s; security_controls.rs test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-api --no-fail-fast",
+   "result": "23 binaries, every line 'test result: ok', summed 310 passed, 0 failed"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-deepbrain --no-fail-fast",
+   "result": "35 binaries, every line 'test result: ok', summed 520 passed, 0 failed (the first attempt failed to link on 'No space left on device'; build outputs of finished crates were cleaned and it was rerun)"
+  },
+  {
+   "run": "./scripts/check-secrets.sh",
+   "result": "secret scan: nothing found"
+  },
+  {
+   "run": "./scripts/check-dependencies.sh",
+   "result": "dependency policy: 42 third-party package(s), all permitted"
+  },
+  {
+   "run": "cd infrastructure && terraform fmt -check -recursive .",
+   "result": "exit 0 (tf fmt rc=0)"
+  },
+  {
+   "run": "cd infrastructure/terraform && terraform validate",
+   "result": "Success! The configuration is valid."
+  },
+  {
+   "run": "cd infrastructure/terraform && terraform test",
+   "result": "Success! 153 passed, 0 failed."
+  },
+  {
+   "run": "terraform test in modules/ledgerd, modules/trust-zones, modules/data",
+   "result": "ledgerd: Success! 12 passed, 0 failed.; trust-zones: Success! 32 passed, 0 failed.; data: Success! 37 passed, 0 failed."
+  }
+ ],
+ "gates_tree": "Committed tree at 220807b (the rows' last commit), held-crate and protected patches not applied."
 }
