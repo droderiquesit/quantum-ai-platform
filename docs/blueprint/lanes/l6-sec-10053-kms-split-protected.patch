@@ -38,10 +38,10 @@ index 9505e45..b11f89b 100644
  
        - name: authenticate without a key
 diff --git a/backend/crates/tests/qip-acceptance/tests/infrastructure.rs b/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
-index 2a87429..0bc2854 100644
+index e227727..41b2bee 100644
 --- a/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
-@@ -14321,7 +14321,14 @@ fn no_principal_holds_a_grant_on_keys_of_two_classes() {
+@@ -14520,7 +14520,14 @@ fn no_principal_holds_a_grant_on_keys_of_two_classes() {
                      kind != "google_kms_crypto_key_iam_policy",
                      "{at} replaces a key's whole policy, which this check cannot class"
                  );
@@ -58,7 +58,7 @@ index 2a87429..0bc2854 100644
                          principal, "\"serviceAccount:${var.ci_service_account}\"",
                          "{at}: the deployment-signing key grants someone other than CI"
 diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
-index 997de95..62d250d 100644
+index 467d378..2c2a9b1 100644
 --- a/infrastructure/environments/dev/terraform.tfvars
 +++ b/infrastructure/environments/dev/terraform.tfvars
 @@ -69,6 +69,14 @@ project_number = 101249892564
@@ -95,7 +95,7 @@ index 56f2b49..ed02542 100644
  owner = "platform"
  
 diff --git a/infrastructure/terraform/artefact-signing.tf b/infrastructure/terraform/artefact-signing.tf
-index 3484c95..2f20558 100644
+index bde4519..a0dbe89 100644
 --- a/infrastructure/terraform/artefact-signing.tf
 +++ b/infrastructure/terraform/artefact-signing.tf
 @@ -31,8 +31,8 @@ variable "artefact_signing" {
@@ -136,10 +136,10 @@ index fb69e08..e490840 100644
  
  output "build_pool" {
 diff --git a/infrastructure/terraform/main.tf b/infrastructure/terraform/main.tf
-index 16c2aef..2ac4e99 100644
+index 0bd34c9..8676d1f 100644
 --- a/infrastructure/terraform/main.tf
 +++ b/infrastructure/terraform/main.tf
-@@ -246,7 +246,7 @@ module "secrets" {
+@@ -252,7 +252,7 @@ module "secrets" {
  
    # One protection level for every key in the configuration; this module owns
    # the ring the other three keys hang off.
@@ -148,7 +148,7 @@ index 16c2aef..2ac4e99 100644
  
    # Which secrets exist. Their values are never in Terraform: the resource is
    # created empty and the value is written out of band, so a state file that
-@@ -632,7 +632,7 @@ module "registry" {
+@@ -646,7 +646,7 @@ module "registry" {
    # The ring every keyed store's key lives in; the two GENERIC repositories
    # are encrypted with a key the module creates there (SEC-046).
    key_ring_id          = module.secrets.key_ring_id
@@ -157,7 +157,7 @@ index 16c2aef..2ac4e99 100644
  
    # The workloads are listed so a component can read the
    # digest of the image it is running, which is what makes a provenance claim
-@@ -659,7 +659,7 @@ module "evidence" {
+@@ -673,7 +673,7 @@ module "evidence" {
    key_ring_id = module.secrets.key_ring_id
  
    # One protection level for every key in the configuration.
@@ -166,7 +166,7 @@ index 16c2aef..2ac4e99 100644
  
    # The deep brain produces the evidence for a decision; the API serves it to
    # whoever is asking. Deliberately two identities: the component that writes
-@@ -907,9 +907,11 @@ module "binary_authorization" {
+@@ -921,9 +921,11 @@ module "binary_authorization" {
    # evidence and data keys, rather than in a second ring nobody rotates.
    key_ring_id = module.secrets.key_ring_id
  
@@ -181,7 +181,7 @@ index 16c2aef..2ac4e99 100644
  
    # The pipeline signs. That is the honest shape of this control and its main
    # limitation: whoever can run a step in that pipeline can sign an image.
-@@ -968,7 +970,7 @@ module "backup" {
+@@ -1085,7 +1087,7 @@ module "backup" {
    key_ring_id = module.secrets.key_ring_id
  
    # One protection level for every key in the configuration.
@@ -444,10 +444,10 @@ index b548fd5..49edd70 100644
    }
  }
 diff --git a/infrastructure/terraform/outputs.tf b/infrastructure/terraform/outputs.tf
-index b0fa4dd..953ade7 100644
+index f6ab73b..59f0bf6 100644
 --- a/infrastructure/terraform/outputs.tf
 +++ b/infrastructure/terraform/outputs.tf
-@@ -390,16 +390,15 @@ output "public_edge" {
+@@ -395,16 +395,15 @@ output "public_edge" {
    }
  }
  
@@ -469,7 +469,7 @@ index b0fa4dd..953ade7 100644
  
      This does not say what an applied environment holds. `version_template` is
      immutable on a crypto key, so an environment applied at `SOFTWARE` stays
-@@ -411,6 +410,11 @@ output "kms_protection_level" {
+@@ -416,6 +415,11 @@ output "kms_protection_level" {
    value = module.secrets.key_protection_level
  }
  
@@ -482,7 +482,7 @@ index b0fa4dd..953ade7 100644
    description = <<-EOT
      The condition deciding which GitHub repository may federate into this
 diff --git a/infrastructure/terraform/tests/kms-protection.tftest.hcl b/infrastructure/terraform/tests/kms-protection.tftest.hcl
-index 0c37aaf..03de829 100644
+index 0c37aaf..6c69a41 100644
 --- a/infrastructure/terraform/tests/kms-protection.tftest.hcl
 +++ b/infrastructure/terraform/tests/kms-protection.tftest.hcl
 @@ -14,13 +14,21 @@
@@ -513,83 +513,12 @@ index 0c37aaf..03de829 100644
  #
  # What this file does not prove, stated because a mocked plan invites being
  # read as more than it is:
-@@ -62,7 +70,7 @@ variables {
+@@ -62,7 +70,59 @@ variables {
  
  # --- the admitting half ------------------------------------------------------
  
 -run "the_default_software_level_plans_to_the_end_and_reaches_the_key" {
 +run "dev_plans_software_cmek_and_an_hsm_signing_key_beside_its_retained_software_one" {
-   command = plan
- 
-   override_module {
-@@ -91,16 +99,30 @@ run "the_default_software_level_plans_to_the_end_and_reaches_the_key" {
-     }
-   }
- 
--  # Not set at all, so this is the default arriving at the key. The default is
--  # the level every environment holds today, and a harness that only ever
--  # named the value explicitly would not notice the default being changed.
-+  # Dev as its tfvars set it: SOFTWARE CMEK, and the signing level left at its
-+  # default, which is the only value it admits.
-+  variables {
-+    cmek_protection_level = "SOFTWARE"
-+  }
-+
-+  assert {
-+    condition     = output.cmek_protection_level == "SOFTWARE"
-+    error_message = "dev's SOFTWARE CMEK level did not reach the key, so dev's applied keys would plan a replacement that prevent_destroy refuses"
-+  }
-   assert {
--    condition     = output.kms_protection_level == "SOFTWARE"
--    error_message = "the default protection level is not SOFTWARE at the key, so either the default moved or the variable stopped reaching the resource"
-+    condition     = output.signing_key_protection_level == "HSM"
-+    error_message = "dev's signing key is not planned at HSM, against D12 and ADR 0110 Amendment 1"
-+  }
-+  # The retained key is dev's applied SOFTWARE key, pinned so it is not
-+  # replaced. Its presence here is the dev half of the property; the stage run
-+  # below is the half that says it appears nowhere else.
-+  assert {
-+    condition     = module.binary_authorization.planned_signing_key_levels == ["HSM", "SOFTWARE"]
-+    error_message = "dev no longer retains its applied SOFTWARE attestor key, so its apply would plan that key's destroy, which prevent_destroy refuses"
-   }
- }
- 
--run "an_hsm_level_plans_to_the_end_and_reaches_the_key" {
-+run "stage_plans_hsm_cmek_by_default_and_no_software_signing_key" {
-   command = plan
- 
-   override_module {
-@@ -129,17 +151,66 @@ run "an_hsm_level_plans_to_the_end_and_reaches_the_key" {
-     }
-   }
- 
-+  # Stage with nothing set: the defaults are what stage and prod get.
-   variables {
--    kms_protection_level = "HSM"
-+    environment = "stage"
-   }
- 
--  # The half that matters, and the reason the row can be called declared at
--  # all: a configuration in which HSM is spelled but refused is a row nobody
--  # can turn on, which is worse than an absent one because it reads as
--  # available.
-   assert {
--    condition     = output.kms_protection_level == "HSM"
--    error_message = "HSM was admitted by the validation but did not reach the key, so the platform would plan a software key while reporting HSM"
-+    condition     = output.cmek_protection_level == "HSM"
-+    error_message = "stage's default CMEK level is not HSM at the key"
-+  }
-+  assert {
-+    condition     = output.signing_key_protection_level == "HSM"
-+    error_message = "stage's signing key is not planned at HSM"
-+  }
-+  assert {
-+    condition     = module.binary_authorization.planned_signing_key_levels == ["HSM"]
-+    error_message = "stage plans a SOFTWARE attestor key; outside dev that is a new SOFTWARE signing key, which D12 refuses"
-+  }
-+}
-+
-+run "test_admits_software_cmek" {
 +  command = plan
 +
 +  override_module {
@@ -618,12 +547,82 @@ index 0c37aaf..03de829 100644
 +    }
 +  }
 +
++  # Dev as its tfvars set it: SOFTWARE CMEK, and the signing level left at its
++  # default, which is the only value it admits.
 +  variables {
-+    environment           = "test"
 +    cmek_protection_level = "SOFTWARE"
 +  }
 +
 +  assert {
++    condition     = output.cmek_protection_level == "SOFTWARE"
++    error_message = "dev's SOFTWARE CMEK level did not reach the key, so dev's applied keys would plan a replacement that prevent_destroy refuses"
++  }
++  assert {
++    condition     = output.signing_key_protection_level == "HSM"
++    error_message = "dev's signing key is not planned at HSM, against D12 and ADR 0110 Amendment 1"
++  }
++  # The retained key is dev's applied SOFTWARE key, pinned so it is not
++  # replaced. Its presence here is the dev half of the property; the stage run
++  # below is the half that says it appears nowhere else.
++  assert {
++    condition     = module.binary_authorization.planned_signing_key_levels == ["HSM", "SOFTWARE"]
++    error_message = "dev no longer retains its applied SOFTWARE attestor key, so its apply would plan that key's destroy, which prevent_destroy refuses"
++  }
++}
++
++run "stage_plans_hsm_cmek_by_default_and_no_software_signing_key" {
+   command = plan
+ 
+   override_module {
+@@ -91,16 +151,26 @@ run "the_default_software_level_plans_to_the_end_and_reaches_the_key" {
+     }
+   }
+ 
+-  # Not set at all, so this is the default arriving at the key. The default is
+-  # the level every environment holds today, and a harness that only ever
+-  # named the value explicitly would not notice the default being changed.
++  # Stage with nothing set: the defaults are what stage and prod get.
++  variables {
++    environment = "stage"
++  }
++
++  assert {
++    condition     = output.cmek_protection_level == "HSM"
++    error_message = "stage's default CMEK level is not HSM at the key"
++  }
++  assert {
++    condition     = output.signing_key_protection_level == "HSM"
++    error_message = "stage's signing key is not planned at HSM"
++  }
+   assert {
+-    condition     = output.kms_protection_level == "SOFTWARE"
+-    error_message = "the default protection level is not SOFTWARE at the key, so either the default moved or the variable stopped reaching the resource"
++    condition     = module.binary_authorization.planned_signing_key_levels == ["HSM"]
++    error_message = "stage plans a SOFTWARE attestor key; outside dev that is a new SOFTWARE signing key, which D12 refuses"
+   }
+ }
+ 
+-run "an_hsm_level_plans_to_the_end_and_reaches_the_key" {
++run "test_admits_software_cmek" {
+   command = plan
+ 
+   override_module {
+@@ -130,16 +200,17 @@ run "an_hsm_level_plans_to_the_end_and_reaches_the_key" {
+   }
+ 
+   variables {
+-    kms_protection_level = "HSM"
++    environment           = "test"
++    cmek_protection_level = "SOFTWARE"
+   }
+ 
+-  # The half that matters, and the reason the row can be called declared at
+-  # all: a configuration in which HSM is spelled but refused is a row nobody
+-  # can turn on, which is worse than an absent one because it reads as
+-  # available.
+   assert {
+-    condition     = output.kms_protection_level == "HSM"
+-    error_message = "HSM was admitted by the validation but did not reach the key, so the platform would plan a software key while reporting HSM"
 +    condition     = output.cmek_protection_level == "SOFTWARE"
 +    error_message = "test's SOFTWARE CMEK level was admitted but did not reach the key"
 +  }
@@ -672,7 +671,7 @@ index 0c37aaf..03de829 100644
  }
  
  run "an_empty_protection_level_stops_the_plan" {
-@@ -196,8 +267,67 @@ run "an_empty_protection_level_stops_the_plan" {
+@@ -196,8 +267,98 @@ run "an_empty_protection_level_stops_the_plan" {
      # An unset value arriving as an empty string rather than as the default —
      # a tfvars line somebody cleared. Without the gate it reaches the provider
      # as a blank enum.
@@ -726,6 +725,37 @@ index 0c37aaf..03de829 100644
 +
 +  variables {
 +    environment                  = "prod"
++    signing_key_protection_level = "SOFTWARE"
++  }
++
++  expect_failures = [var.signing_key_protection_level]
++}
++
++# The signing refusal in the two environments the runs above leave out. The
++# variable's condition names no environment today, so these pass for the same
++# reason the dev and prod runs do; they exist for the edit that adds one. A
++# condition written as `== "HSM" || var.environment != "prod"` keeps the dev
++# and prod runs green and admits a SOFTWARE signing key in test and stage,
++# which the owner's ruling (decision 33.260: "tftest refuses any SOFTWARE
++# signing key outside dev") forbids. Dev's own refusal is the run above: the
++# retained SOFTWARE key is a literal inside the module, never this variable.
++run "a_software_signing_key_in_test_stops_the_plan" {
++  command = plan
++
++  variables {
++    environment                  = "test"
++    cmek_protection_level        = "SOFTWARE"
++    signing_key_protection_level = "SOFTWARE"
++  }
++
++  expect_failures = [var.signing_key_protection_level]
++}
++
++run "a_software_signing_key_in_stage_stops_the_plan" {
++  command = plan
++
++  variables {
++    environment                  = "stage"
 +    signing_key_protection_level = "SOFTWARE"
 +  }
 +

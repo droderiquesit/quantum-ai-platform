@@ -1,0 +1,375 @@
+//! The release step's protected patches, held to their purpose before a person
+//! applies them.
+//!
+//! Owner decision 33 (2026-12-10) leaves every change to a protected path —
+//! `.github/**`, `infrastructure/terraform/variables.tf`,
+//! `infrastructure/environments/**` — to a person at release, as a patch file
+//! under `docs/blueprint/lanes/`. A patch nobody runs is a claim nobody checks:
+//! readers on 2026-12-11 refuted R12-SEC-10053, R12-SEC-7014, R12-SEC-9122 and
+//! others because the patch existed and nothing in the suite would notice it
+//! going stale, losing a line, or saying the wrong thing.
+//!
+//! Each test here copies the files a patch touches into a scratch directory,
+//! applies the patches in the release step's order, and asserts the property
+//! the patch exists for on the result. Once a person has applied a patch to the
+//! tree, its reverse applies instead and it is skipped, so the same test holds
+//! the tree afterwards. A patch that applies neither way is stale, and that is
+//! a failure, not a skip.
+//!
+//! The release order is `docs/blueprint/lanes/wave1210-release-step.md`'s:
+//! 33.263 (bundle date) before 33.260 (kms split) before 33.225 (t5-04), and
+//! 33.264 (R12-SEC-10002) before 33.271 (R12-SEC-9122).
+
+#![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
+
+use qip_acceptance::repository_root;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+const BUNDLE_DATE: &str = "docs/blueprint/lanes/l6-sec-7014-bundle-date-protected.patch";
+const KMS_SPLIT: &str = "docs/blueprint/lanes/l6-sec-10053-kms-split-protected.patch";
+const MODEL_PACK: &str = "docs/blueprint/lanes/t5-04-R12-REASON-7203.patch";
+const TRUST_BUNDLE: &str =
+    "docs/blueprint/lanes/wave1204-B79-R12-SEC-7014-trust-bundle-post-apply-protected.patch";
+
+static SCRATCHES: AtomicUsize = AtomicUsize::new(0);
+
+/// A scratch copy of the files some patches touch, with the patches applied.
+struct Scratch {
+    dir: PathBuf,
+}
+
+impl Scratch {
+    /// Copy every file the patches name and apply them in order. Each patch is
+    /// skipped when the scratch copy (that is, the tree) already holds it.
+    fn applying(patches: &[&str]) -> Scratch {
+        let root = repository_root();
+        let dir = std::env::temp_dir().join(format!(
+            "qip-release-step-{}-{}",
+            std::process::id(),
+            SCRATCHES.fetch_add(1, Ordering::SeqCst)
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("scratch dir");
+        // Its own repository, so `git apply` reads paths relative to the
+        // scratch directory whatever the temporary directory sits inside.
+        assert!(
+            git(&dir, &["init", "-q"]),
+            "premise: git can initialise a scratch repository"
+        );
+        for patch in patches {
+            let path = root.join(patch);
+            assert!(path.is_file(), "premise: {patch} exists");
+            let text = std::fs::read_to_string(&path).expect("read the patch");
+            let touched: Vec<&str> = text
+                .lines()
+                .filter_map(|line| line.strip_prefix("+++ b/"))
+                .collect();
+            assert!(!touched.is_empty(), "premise: {patch} touches no file");
+            for file in &touched {
+                let target = dir.join(file);
+                let source = root.join(file);
+                if target.exists() || !source.exists() {
+                    continue;
+                }
+                std::fs::create_dir_all(target.parent().expect("a parent")).expect("mkdir");
+                std::fs::copy(&source, &target).expect("copy into the scratch");
+            }
+            let patch_arg = path.display().to_string();
+            if git(&dir, &["apply", "--check", "-R", &patch_arg]) {
+                continue;
+            }
+            assert!(
+                git(&dir, &["apply", "--check", &patch_arg]),
+                "{patch} applies neither forward nor in reverse on the tree with the patches \
+                 before it in the release order: it is stale, and the release step would stop \
+                 on it"
+            );
+            assert!(git(&dir, &["apply", &patch_arg]), "applying {patch}");
+        }
+        Scratch { dir }
+    }
+
+    /// A file as the patched release would hold it: the scratch copy when a
+    /// patch touched it, the tree's otherwise.
+    fn read(&self, relative: &str) -> String {
+        let scratch = self.dir.join(relative);
+        let path = if scratch.exists() {
+            scratch
+        } else {
+            repository_root().join(relative)
+        };
+        std::fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()))
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+fn git(dir: &Path, args: &[&str]) -> bool {
+    Command::new("git")
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .map(|output| output.status.success())
+        .unwrap_or(false)
+}
+
+/// A line with its `#` comment removed and its whitespace collapsed.
+fn code(line: &str) -> String {
+    line.split('#')
+        .next()
+        .unwrap_or("")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Every KMS key name a text addresses, as the segment after `cryptoKeys/`.
+fn crypto_key_names(text: &str) -> Vec<String> {
+    text.split("cryptoKeys/")
+        .skip(1)
+        .map(|rest| {
+            rest.split(['/', '"', '\'', ' ', '\n'])
+                .next()
+                .unwrap_or("")
+                .to_string()
+        })
+        .collect()
+}
+
+/// R12-SEC-10053. The kms-split patch creates `qip-<env>-attestor-hsm` and
+/// moves both signing workflows onto it. If the workflows kept naming the old
+/// key, every deployment after the release would still be signed by the
+/// SOFTWARE key the owner's ruling (D12, decision 33.260) retires from
+/// signing, and the HSM key would sit billed and unused: a plan that renders
+/// HSM and a pipeline that never touches it.
+///
+/// So the key each workflow signs with is read off the patched workflow and
+/// compared with the key the patched module declares, by the name both build
+/// from the environment. Every workflow in the tree is read, not only the two
+/// the patch edits, so a third signer naming the old key is found too.
+#[test]
+fn deploy_and_vendor_workflows_sign_with_the_hsm_attestor_key() {
+    let release = Scratch::applying(&[BUNDLE_DATE, KMS_SPLIT]);
+
+    // The module: the HSM key's name, built from the environment prefix.
+    let module = release.read("infrastructure/terraform/modules/binaryauthorization/main.tf");
+    let lines: Vec<String> = module.lines().map(code).collect();
+    assert!(
+        lines
+            .iter()
+            .any(|l| l == "prefix = \"qip-${var.environment}\""),
+        "premise: the module builds its names from prefix = \"qip-${{var.environment}}\""
+    );
+    let at = lines
+        .iter()
+        .position(|l| l == "resource \"google_kms_crypto_key\" \"attestor_hsm\" {")
+        .expect("the patched module declares google_kms_crypto_key.attestor_hsm");
+    let hsm_name = lines[at..]
+        .iter()
+        .find_map(|l| l.strip_prefix("name = \"${local.prefix}"))
+        .and_then(|rest| rest.strip_suffix('"'))
+        .expect("attestor_hsm is named from local.prefix")
+        .to_string();
+    assert_eq!(
+        hsm_name, "-attestor-hsm",
+        "the HSM key is no longer qip-<env>-attestor-hsm"
+    );
+
+    // The signers. deploy.yml and vendor.yml are read from the patch; every
+    // other workflow from the tree.
+    let mut signers = 0usize;
+    let workflows = qip_acceptance::files_with_extension(".github/workflows", "yml");
+    assert!(workflows.len() > 5, "premise: the workflows were found");
+    for path in workflows {
+        let relative = path
+            .strip_prefix(repository_root())
+            .expect("under the root")
+            .display()
+            .to_string();
+        let text = release.read(&relative);
+        let attestor_keys: Vec<String> = crypto_key_names(&text)
+            .into_iter()
+            .filter(|name| name.contains("attestor"))
+            .collect();
+        if attestor_keys.is_empty() {
+            continue;
+        }
+        signers += 1;
+        let rings: Vec<String> = text
+            .lines()
+            .map(code)
+            .filter(|l| l.starts_with("ring="))
+            .collect();
+        assert_eq!(
+            rings,
+            ["ring=\"qip-${TARGET_ENVIRONMENT}\""],
+            "{relative}: the key ring prefix is not exactly qip-<env>, so its key name cannot \
+             be compared with the module's"
+        );
+        for name in &attestor_keys {
+            assert_eq!(
+                name.strip_prefix("${ring}"),
+                Some(hsm_name.as_str()),
+                "{relative} signs with cryptoKeys/{name}, not the HSM attestor key \
+                 qip-<env>{hsm_name} the kms-split patch creates; deployments would still be \
+                 signed by the SOFTWARE key"
+            );
+        }
+        assert!(
+            text.contains(&format!(
+                "cryptoKeys/${{ring}}{hsm_name}/cryptoKeyVersions/1"
+            )),
+            "{relative}: the HSM key is not addressed at version 1, the one version decision \
+             33.261 funds"
+        );
+    }
+    for wanted in [
+        ".github/workflows/deploy.yml",
+        ".github/workflows/vendor.yml",
+    ] {
+        let text = release.read(wanted);
+        assert!(
+            crypto_key_names(&text)
+                .iter()
+                .any(|n| n.contains("attestor")),
+            "premise: {wanted} names an attestor key"
+        );
+    }
+    assert!(
+        signers >= 2,
+        "premise: both signing workflows were found, found {signers}"
+    );
+}
+
+/// The one uncommented `bundle_not_after` value in a tfvars text. Exactly one:
+/// a second assignment is a value nobody can say which of wins.
+fn bundle_not_after(tfvars: &str) -> String {
+    let values: Vec<String> = tfvars
+        .lines()
+        .map(code)
+        .filter(|line| line.contains("bundle_not_after"))
+        .map(|line| {
+            line.split("bundle_not_after = \"")
+                .nth(1)
+                .and_then(|rest| rest.split('"').next())
+                .unwrap_or_else(|| panic!("bundle_not_after is not a quoted literal: {line}"))
+                .to_string()
+        })
+        .collect();
+    assert_eq!(
+        values.len(),
+        1,
+        "dev's tfvars assigns bundle_not_after {} times; exactly one value is the horizon",
+        values.len()
+    );
+    values[0].clone()
+}
+
+/// R12-SEC-7014, R12-SEC-9137, R12-SEC-9109. The trust bundle's horizon in
+/// dev.
+///
+/// The owner ruled `bundle_not_after = 2027-04-30T00:00:00Z` (2026-10-31,
+/// restated as decision 33.263) so the bundle is re-read three months after
+/// the shared HMAC key is retired on `qip_transport::trust::SHARED_KEY_REMOVED_AFTER`.
+/// The committed tfvars said 2027-10-31, copied from a comment; the bundle-date
+/// patch corrects it and must be applied before the keys are created, because
+/// a bundle rendered with the later date verifies for six months longer than
+/// anyone decided.
+///
+/// Two halves. On the tree as committed, the horizon must at least outlive the
+/// shared key's retirement, or the fleet would have no way to verify anything
+/// between the two dates. After the bundle-date patch, it must be exactly the
+/// ruled instant.
+#[test]
+fn dev_artefact_signing_horizon_is_the_ruled_date_and_after_shared_key_retirement() {
+    const DEV: &str = "infrastructure/environments/dev/terraform.tfvars";
+    const RULED: &str = "2027-04-30T00:00:00Z";
+    let retired = qip_transport::trust::SHARED_KEY_REMOVED_AFTER;
+    assert_eq!(
+        retired.len(),
+        10,
+        "premise: the retirement date is a YYYY-MM-DD string, so the comparison below is by \
+         calendar day"
+    );
+
+    let tree = bundle_not_after(&qip_acceptance::read(DEV));
+    assert!(
+        tree.get(..10).is_some_and(|day| day > retired),
+        "dev's committed bundle_not_after {tree} is not after the shared key's retirement \
+         {retired}: between the two the fleet holds neither key"
+    );
+
+    let release = Scratch::applying(&[BUNDLE_DATE]);
+    let patched = bundle_not_after(&release.read(DEV));
+    assert_eq!(
+        patched, RULED,
+        "after the bundle-date patch dev's bundle_not_after is {patched}, not the owner's ruled \
+         {RULED} (decision 33.263)"
+    );
+    assert!(
+        patched.get(..10).is_some_and(|day| day > retired),
+        "premise: the ruled horizon is after the shared key's retirement"
+    );
+}
+
+/// R12-SEC-7014, R12-SEC-9109, R12-SEC-9137. The post-apply hunk decision
+/// 33.259 names: once `artefact_signing` is applied in dev and the bundle is
+/// rendered, `artefact_trust_bundle_file` is uncommented to name it. A reader
+/// on 2026-12-11 found the decision naming the step with no file for a person
+/// to apply; `wave1204-B79-R12-SEC-7014-trust-bundle-post-apply-protected.patch`
+/// is that file.
+///
+/// After every patch before it in the release order, it must leave exactly
+/// one uncommented assignment, naming `infrastructure/trust/dev.json`. And on
+/// the tree as committed, whichever side of the release it is on, an
+/// uncommented assignment must name a bundle that is in the tree: a line
+/// committed ahead of its file is an image that starts with no trust root.
+#[test]
+fn the_post_apply_patch_names_the_dev_trust_bundle_once_and_only_beside_the_file() {
+    const DEV: &str = "infrastructure/environments/dev/terraform.tfvars";
+    const BUNDLE: &str = "infrastructure/trust/dev.json";
+    let assignments = |text: &str| -> Vec<String> {
+        text.lines()
+            .map(code)
+            .filter(|line| line.starts_with("artefact_trust_bundle_file"))
+            .collect()
+    };
+
+    let release = Scratch::applying(&[BUNDLE_DATE, KMS_SPLIT, MODEL_PACK, TRUST_BUNDLE]);
+    assert_eq!(
+        assignments(&release.read(DEV)),
+        [format!("artefact_trust_bundle_file = \"{BUNDLE}\"")],
+        "after the post-apply patch dev does not name its trust bundle exactly once"
+    );
+    // The signing date the post-apply patch sits on is the ruled one: it was
+    // written against the bundle-date patch, not against the committed value.
+    assert_eq!(
+        bundle_not_after(&release.read(DEV)),
+        "2027-04-30T00:00:00Z",
+        "premise: the post-apply patch applies on top of the ruled bundle date"
+    );
+
+    let committed = assignments(&qip_acceptance::read(DEV));
+    for line in &committed {
+        let named = line
+            .split('"')
+            .nth(1)
+            .unwrap_or_else(|| panic!("artefact_trust_bundle_file is not a literal: {line}"));
+        assert!(
+            repository_root().join(named).is_file(),
+            "dev names the trust bundle {named}, which is not committed: the image would start \
+             with no trust root"
+        );
+    }
+    assert!(
+        committed.len() <= 1,
+        "dev assigns artefact_trust_bundle_file more than once"
+    );
+}
