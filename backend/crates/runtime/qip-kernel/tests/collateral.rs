@@ -89,13 +89,15 @@ fn platform() -> Result<Platform> {
         .provenance(Provenance::synthetic("collateral-seam", start()))
         .build(start())?,
     )?;
-    Platform::new(
+    let mut platform = Platform::new(
         config,
         context,
         Telemetry::silent(),
         universe,
         LimitSet::conservative_default(),
-    )
+    )?;
+    warm_up(&mut platform);
+    Ok(platform)
 }
 
 /// A platform that has traded, and the counterparty its fill was charged to.
@@ -549,6 +551,7 @@ fn a_hedge_fill_records_hedge_demand_and_an_ordinary_fill_does_not() -> Result<(
         universe,
         LimitSet::conservative_default(),
     )?;
+    warm_up(&mut hedger);
     let order = hedger.order_from(
         ObjectId::from_string(TRADED),
         Side::Buy,
@@ -569,4 +572,14 @@ fn a_hedge_fill_records_hedge_demand_and_an_ordinary_fill_does_not() -> Result<(
         "a fill in a declared hedge instrument did not record hedge demand"
     );
     Ok(())
+}
+
+/// Three quiet cycles before the book trades, so its equity series holds the
+/// two returns the shipped tail limits need (R12-RISK-4095, owner decision
+/// 33.286): a book with fewer is refused as unmeasured. Each sample is the
+/// equity `run_cycle` itself records; nothing is seeded.
+fn warm_up(platform: &mut Platform) {
+    for _ in 0..3 {
+        platform.run_cycle(start());
+    }
 }

@@ -16428,6 +16428,18 @@ impl Platform {
         }
     }
 
+    /// Record three equity samples the way three quiet cycles would, for a
+    /// unit test that places an order on a fresh book: the shipped tail
+    /// limits refuse a book with fewer than two returns as unmeasured
+    /// (R12-RISK-4095, owner decision 33.286). Each sample is the book's own
+    /// equity, through `record_equity`; nothing is seeded. Tests only.
+    #[cfg(test)]
+    fn warm_up_equity(&mut self) {
+        for _ in 0..3 {
+            self.record_equity();
+        }
+    }
+
     /// The book's period returns, from the equity series.
     ///
     /// The rule — a step from a non-positive equity is skipped, never divided
@@ -36953,6 +36965,9 @@ mod decide_tests {
         // reads as a platform that never trades, not as a control.
         let lot = Decimal::from_int(7);
         let mut platform = gridded_small_book_platform(lot);
+        // The book trades below, so it first holds the two returns the shipped
+        // tail limits need (R12-RISK-4095).
+        platform.warm_up_equity();
         feed_history(&mut platform, "AAPL", 30);
         feed_history(&mut platform, "MSFT", 30);
         platform.pending_theses.push(justified(thesis("AAPL", 0.6)));
@@ -39050,6 +39065,9 @@ mod decide_tests {
         // the limit to fit the order would have turned a working control into
         // a passing test, which is the trade this repository does not make.
         let mut platform = small_book_platform();
+        // The book trades below, so it first holds the two returns the shipped
+        // tail limits need (R12-RISK-4095).
+        platform.warm_up_equity();
         feed_history(&mut platform, "AAPL", 30);
         feed_history(&mut platform, "MSFT", 30);
         platform.pending_theses.push(justified(thesis("AAPL", 0.6)));
@@ -39326,6 +39344,9 @@ mod decide_tests {
 
         // Released: every leg placed, the hold commits.
         let mut placed = small_book_platform();
+        // The book trades below, so it first holds the two returns the shipped
+        // tail limits need (R12-RISK-4095).
+        placed.warm_up_equity();
         feed_history(&mut placed, "AAPL", 30);
         feed_history(&mut placed, "MSFT", 30);
         placed.pending_theses.push(justified(thesis("AAPL", 0.6)));
@@ -39395,6 +39416,9 @@ mod decide_tests {
         let correlation = CorrelationId::from_string("corr-justified");
         let decided = |forget: bool| {
             let mut platform = small_book_platform();
+            // The book trades below, so it first holds the two returns the shipped
+            // tail limits need (R12-RISK-4095).
+            platform.warm_up_equity();
             feed_history(&mut platform, "AAPL", 30);
             feed_history(&mut platform, "MSFT", 30);
             platform.pending_theses.push(justified(thesis("AAPL", 0.6)));
@@ -39440,6 +39464,9 @@ mod decide_tests {
         // downstream, but relying on that would be a second control covering
         // for a missing first one.
         let mut platform = small_book_platform();
+        // The book trades below, so it first holds the two returns the shipped
+        // tail limits need (R12-RISK-4095).
+        platform.warm_up_equity();
         feed_history(&mut platform, "AAPL", 30);
         feed_history(&mut platform, "MSFT", 30);
         platform.pending_theses.push(justified(thesis("AAPL", 0.6)));
@@ -43587,6 +43614,9 @@ mod liquidity_ladder_tests {
         // holding, evaluates the floor and prices the book at a tenth exitable
         // within the week.
         let mut readable = platform_quoting(5.0, dec!("100000"), dec!("900000"));
+        // The book trades below, so it first holds the two returns the shipped
+        // tail limits need (R12-RISK-4095).
+        readable.warm_up_equity();
         let evaluated = readable.risk_state();
         assert_eq!(
             evaluated.liquidatable_within.get("5").copied(),
@@ -43649,6 +43679,9 @@ mod liquidity_ladder_tests {
         // and whose floor passes still trades. Without this the assertion
         // above is satisfied by a platform that refuses everything.
         let mut liquid = platform_quoting(5.0, dec!("990000"), dec!("10000"));
+        // The book trades below, so it first holds the two returns the shipped
+        // tail limits need (R12-RISK-4095).
+        liquid.warm_up_equity();
         assert!(
             liquid.risk_state().unevaluated.is_empty(),
             "the premise failed: the liquid book filed a figure as unevaluated"
@@ -43867,6 +43900,9 @@ mod liquidity_ladder_tests {
         // The record beneath states 900bps because somebody measured it, and
         // 300bps above it is then not a contradiction at all.
         let mut platform = platform_quoting(300.0, dec!("990000"), dec!("10000"));
+        // The book trades below, so it first holds the two returns the shipped
+        // tail limits need (R12-RISK-4095).
+        platform.warm_up_equity();
 
         let state = platform.risk_state();
         // The premise, and it is the whole point: the floor was *evaluated*.

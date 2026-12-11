@@ -57,13 +57,15 @@ fn start() -> Timestamp {
 fn platform() -> Result<Platform> {
     let config = PlatformConfig::default();
     let (context, _clock) = Context::deterministic(start(), config.seed);
-    Platform::new(
+    let mut platform = Platform::new(
         config,
         context,
         Telemetry::silent(),
         Universe::new(),
         LimitSet::conservative_default(),
-    )
+    )?;
+    warm_up(&mut platform);
+    Ok(platform)
 }
 
 fn factory_plan(mark_source: &str) -> FactoryPlan {
@@ -2315,4 +2317,14 @@ fn a_restarted_commerce_plane_resumes_its_ledger_from_the_log_and_never_reissues
         "premise: the restarted plane received new units"
     );
     Ok(())
+}
+
+/// Three quiet cycles before the book trades, so its equity series holds the
+/// two returns the shipped tail limits need (R12-RISK-4095, owner decision
+/// 33.286): a book with fewer is refused as unmeasured. Each sample is the
+/// equity `run_cycle` itself records; nothing is seeded.
+fn warm_up(platform: &mut Platform) {
+    for _ in 0..3 {
+        platform.run_cycle(start());
+    }
 }

@@ -887,6 +887,65 @@ fn a_series_too_short_to_measure_leaves_the_maps_empty_rather_than_recording_zer
     assert!(bare.value_at_risk.is_empty());
 }
 
+/// R12-RISK-4095: a book with fewer than two returns cannot be measured, so
+/// each tail figure the shipped set asks for is filed unevaluated (which
+/// `PreTradeChecker::check` refuses while it stands), rather than `volatility` staying at the `0.0` the state
+/// was built with and `MaxVolatility` passing on it. The boundary is held on
+/// both sides: one return refuses, two measure and file nothing.
+///
+/// The failure this prevents: lane B15's callers reader found the early
+/// return left `volatility` at its default on a book with fewer than two
+/// returns, so the shipped volatility limit compared an invented zero.
+///
+/// Mutation: restore the early `return self` for a short series — the
+/// unevaluated assertions fail.
+#[test]
+fn a_series_too_short_to_measure_files_every_tail_figure_unevaluated() {
+    let limits = LimitSet::conservative_default();
+    let fresh = state_with_no_tail_figures();
+    // Premise: nothing is filed before, and the shipped set carries all
+    // three tail limits.
+    assert!(
+        fresh.unevaluated.is_empty(),
+        "premise: nothing filed before"
+    );
+    for kind in [
+        "max_volatility",
+        "max_value_at_risk",
+        "max_expected_shortfall",
+    ] {
+        assert!(
+            limits.limits.iter().any(|l| l.kind.label() == kind),
+            "premise: the shipped set carries {kind}"
+        );
+    }
+    for short in [&[][..], &[0.01][..]] {
+        let state = state_with_no_tail_figures().with_tail_risk(&limits, short);
+        for figure in [
+            VOLATILITY_FIGURE,
+            VALUE_AT_RISK_FIGURE,
+            EXPECTED_SHORTFALL_FIGURE,
+        ] {
+            assert!(
+                state.unevaluated.contains_key(figure),
+                "{} return(s): {figure} is not filed unevaluated: {:?}",
+                short.len(),
+                state.unevaluated
+            );
+        }
+    }
+    let measured = state_with_no_tail_figures().with_tail_risk(&limits, &[0.01, -0.02]);
+    assert!(
+        measured.unevaluated.is_empty(),
+        "two returns are measurable and file nothing: {:?}",
+        measured.unevaluated
+    );
+    assert!(
+        measured.volatility > 0.0,
+        "two returns measure a volatility"
+    );
+}
+
 // --- liquidity horizons: this crate does not derive them ---------------------
 //
 // `LimitKind::MinLiquidity` reads `liquidatable_within`, keyed by horizon,

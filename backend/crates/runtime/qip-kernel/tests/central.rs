@@ -8293,6 +8293,9 @@ fn a_cycle_reports_both_the_crowded_name_three_cells_hold_and_the_shared_cause_t
     // `shared_cause::observe` writes. Each was tested alone; nothing held that
     // a single platform, in a single pass, reports both.
     let mut platform = shared_cause_platform()?;
+    // The book trades below, so it first holds the two returns the shipped
+    // tail limits need (R12-RISK-4095).
+    warm_up(&mut platform);
 
     // The book leans on the market: five held names, just under a tenth of equity each,
     // placed through the full pre-trade path while no tape exists, so no
@@ -10672,4 +10675,14 @@ fn a_plane_configured_with_an_authority_block_states_it_on_the_grant_it_issues()
 /// the plane is not a path an order takes (R12-RISK-3022).
 fn halt_gate() -> qip_risk::gate::DeterministicGate {
     qip_risk::gate::DeterministicGate::minted_by_router_determination("test: reconciliation halt")
+}
+
+/// Three quiet cycles before the book trades, so its equity series holds the
+/// two returns the shipped tail limits need (R12-RISK-4095, owner decision
+/// 33.286): a book with fewer is refused as unmeasured. Each sample is the
+/// equity `run_cycle` itself records; nothing is seeded.
+fn warm_up(platform: &mut Platform) {
+    for _ in 0..3 {
+        platform.run_cycle(start());
+    }
 }

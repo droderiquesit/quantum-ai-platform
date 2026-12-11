@@ -389,34 +389,56 @@
   {
    "id": "R12-RISK-4095",
    "claim": "STILL-PARTIAL",
-   "reason": "The cold-start fix the classification asks for is written and its unit test passes, but it refuses every order a fresh book places under the shipped conservative_default set until two equity returns exist, and 56 qip-kernel tests failed with it (first-cycle orders refused). That is a desk-wide behaviour change, not a lane's call, so it is parked as a patch and the tree is unchanged.",
+   "reason": "The cold-start clause is built under orchestrator decision 33.286 (refuse until measured): a book with fewer than two returns files every tail figure unevaluated and is refused through Platform::submit_order, driven on both sides of the boundary at cycle level. The classification's other two clauses — a nonzero gamma/vega finding on a non-linear book in a test, and price/factor/causal mutations cited by file:line — were not attempted here.",
    "code": [
-    "docs/blueprint/lanes/wave1204-B22-R12-RISK-4095-cold-start.patch: qip-risk limits.rs RiskState::with_tail_risk files VOLATILITY_FIGURE, VALUE_AT_RISK_FIGURE and EXPECTED_SHORTFALL_FIGURE unevaluated for a series of fewer than two returns; risk.rs a_series_too_short_to_measure_files_every_tail_figure_unevaluated"
+    "backend/crates/libs/qip-risk/src/limits.rs: RiskState::with_tail_risk (short series filed under VOLATILITY_FIGURE, VALUE_AT_RISK_FIGURE, EXPECTED_SHORTFALL_FIGURE)",
+    "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::warm_up_equity (#[cfg(test)], three record_equity samples)"
    ],
-   "caller": "Platform::risk_state (qip-kernel platform.rs) calls RiskState::from_figures(..).with_tail_risk(self.monitor.limits(), &returns), read by PreTradeChecker::check on every order of the ACT stage and qip-api's order route.",
+   "caller": "Platform::run_cycle -> stage_act and qip-api's order route -> Platform::submit_order -> PreTradeChecker::check over Platform::risk_state -> risk_state_from -> RiskState::from_figures(..).with_tail_risk(self.monitor.limits(), &self.equity_returns()); equity_returns reads equity_history, which run_cycle's record_equity fills once per cycle.",
    "tests": [
-    "qip-risk::risk::a_series_too_short_to_measure_files_every_tail_figure_unevaluated (in the patch)"
+    "qip-kernel::risk_aggregates::a_fresh_book_is_refused_as_unmeasured_until_its_cycles_have_recorded_two_returns",
+    "qip-risk::risk::a_series_too_short_to_measure_files_every_tail_figure_unevaluated"
    ],
-   "mutations": [],
+   "mutations": [
+    {
+     "change": "limits.rs: restore the early `return self` for a series shorter than two",
+     "failed": "risk_aggregates.rs:1132 \"a book with no return was admitted: ()\"",
+     "restored": true
+    },
+    {
+     "change": "limits.rs: `returns.len() < 2` -> `< 1`",
+     "failed": "risk_aggregates.rs:1145 \"a book with one return was admitted: ()\"",
+     "restored": true
+    }
+   ],
    "commands": [
     {
-     "run": "cd backend && cargo test -p qip-risk --test risk (patch applied)",
-     "result": "test result: ok. 65 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+     "run": "cd backend && cargo test -p qip-kernel --no-fail-fast (CARGO_PROFILE_DEV_DEBUG=0 for disk)",
+     "result": "every binary 'test result: ok'; summed 1472 passed, 0 failed"
     },
     {
-     "run": "cd backend && cargo test -p qip-kernel --no-fail-fast (patch applied; stopped once the count was clear)",
-     "result": "test result: FAILED. 557 passed; 7 failed (lib); 56 failed across the binaries that finished, e.g. platform::decide_tests::a_sized_proposal_is_signed_by_two_controls_and_released_as_orders"
+     "run": "cd backend && cargo test -p qip-risk --no-fail-fast",
+     "result": "every binary 'test result: ok'; summed 209 passed, 0 failed"
     },
     {
-     "run": "git apply --check docs/blueprint/lanes/wave1204-B22-R12-RISK-4095-cold-start.patch",
+     "run": "cd backend && cargo clippy -p qip-risk -p qip-kernel -p qip-acceptance --all-targets -- -D warnings",
+     "result": "Finished `dev` profile [unoptimized] target(s)"
+    },
+    {
+     "run": "cd backend && cargo fmt --all --check",
      "result": "(no output, exit 0)"
     }
    ],
-   "decisions_proposed": [],
+   "decisions_proposed": [
+    {
+     "decision": "56 qip-kernel tests that place orders on a fresh book get a measured warm-up: integration fixtures run three real cycles (warm_up), unit tests call warm_up_equity (three record_equity samples of the book's own equity, what three quiet cycles record). No assertion is loosened, no volatility is seeded, no limit exempted. risk_aggregates' gauge test reads its 'no gauge before a cycle' premise on the platform as assembled (cold_platform_under) and adds a premise that the warm-up published an empty book's leverage of zero.",
+     "derives_from": "orchestrator decision 33.286 under owner decision 33 (owner-decisions-2026-12-10.md)"
+    }
+   ],
    "deploy_step": "",
    "post_deploy_check": "",
-   "remaining": "The owner's choice of cold-start semantics: (a) refuse until two returns (the patch; the 56 kernel tests then need return histories seeded, not weakened); (b) seed the volatility figure from a stated prior instead of zero; or (c) exempt the tail limits until a stated warm-up and journal that exemption as a finding. Then the cycle-level test and boundary fixture, the nonzero gamma/vega finding on a non-linear book, and the price/factor/causal mutations cited by file:line, which were not attempted here.",
-   "waits_on": "An owner decision on cold-start tail-limit semantics (the patch implements the restrictive one); then a builder."
+   "remaining": "A test giving a nonzero gamma/vega finding on a non-linear book; price, factor and causal-driver limit mutations cited by file:line.",
+   "waits_on": "A builder; no decision."
   }
  ],
  "gates": [
