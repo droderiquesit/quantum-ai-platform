@@ -21,9 +21,12 @@
 //! it by closure. They lived in `qip-kernel`, whose closure holds every alpha
 //! crate, and their independence was a scan of their source for an alpha
 //! crate's name, which an aliased import or a `crate::` path into a module
-//! wrapping an alpha component evaded. The kernel's `tail.rs` and `hedge.rs`
-//! and `qip-risk`'s `hedge_search.rs` are still scanned below: the Hedge
-//! Brain has not left the runtime yet (R12-CAPITAL-7204 stays PARTIAL on it).
+//! wrapping an alpha component evaded. `tail.rs` followed them into
+//! `qip-survival` once the scenario library left the simulation engine for
+//! `qip_contracts`, and is checked by the same closure. The kernel's
+//! `hedge.rs` and `qip-risk`'s `hedge_search.rs` are still scanned below: the
+//! Hedge Brain has not left the runtime yet (R12-CAPITAL-7204 stays PARTIAL
+//! on it).
 
 #![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
 
@@ -219,27 +222,105 @@ fn the_survival_kernel_and_the_confidence_governor_live_outside_the_runtime() {
     }
 }
 
-/// `tail.rs` builds the worlds the survival kernel reads and stays in the
-/// runtime; it is still scanned until it moves (ADR 0464).
+/// `tail.rs` builds the worlds the survival kernel reads. It was scanned in
+/// `qip-kernel/src` for the text `<alpha_crate>::`, which `use qip_strategy as
+/// s;` evades; since R12-CAPITAL-7204's lane B30 it is a module of
+/// `qip-survival`, reading the scenario library from `qip_contracts`, so its
+/// independence is that crate's closure — which sees a renamed dependency
+/// (`cargo metadata` reports the package, not the key) and a re-export
+/// through a middle crate (the middle crate is in the closure) alike.
+///
+/// A closure covers only the source the crate compiles from its own
+/// directory, so this also refuses the two shapes that put another crate's
+/// source inside it without an edge: a `#[path = ...]` module and an
+/// `include!`. And `tail.rs` must be a declared module of the crate, or the
+/// closure would be vouching for a file nobody compiles.
+///
+/// The declaration check is the readable premise; the compile-time one is
+/// the kernel's `pub use qip_survival::tail`, which fails to build if the
+/// module is removed or compiled out (`#[cfg(any())]`).
+///
+/// Mutations: copy `qip-survival/src/tail.rs` back into `qip-kernel/src/`;
+/// add a `#[path = "tail.rs"] mod borrowed;` or an `include!` to
+/// `qip-survival/src/lib.rs`, or the same `#[path]` to a module in a
+/// subdirectory of it; add
+/// `strategy = { package = "qip-strategy", path = "../../edge/qip-strategy" }`
+/// or `qip-simulation-engine.workspace = true` to `qip-survival`'s
+/// `[dependencies]`. Each fails here naming what it found.
 #[test]
 fn the_kernel_tail_module_reads_measurements_and_imports_no_alpha_component() {
-    let source = qip_acceptance::repository_root().join("backend/crates/runtime/qip-kernel/src");
-    for module in ["tail.rs"] {
-        let text = std::fs::read_to_string(source.join(module))
-            .unwrap_or_else(|error| panic!("{module} is readable: {error}"));
-        assert!(
-            text.contains("use "),
-            "premise: {module} was read and imports something"
-        );
-        for alpha in ALPHA {
-            let path = alpha.replace('-', "_");
+    let crates = qip_acceptance::repository_root().join("backend/crates");
+    let survival = crates.join("services/qip-survival/src");
+    assert!(
+        survival.join("tail.rs").is_file(),
+        "premise: qip-survival/src/tail.rs exists, so the closure below is about it"
+    );
+    assert!(
+        !crates.join("runtime/qip-kernel/src/tail.rs").exists(),
+        "qip-kernel/src/tail.rs exists; the tail worlds' independence from alpha is proven by \
+         qip-survival's closure, and a module of the runtime has every alpha crate in its"
+    );
+    let lib = std::fs::read_to_string(survival.join("lib.rs")).expect("qip-survival's lib.rs");
+    assert!(
+        lib.lines().any(|line| line.trim() == "pub mod tail;"),
+        "qip-survival does not declare `pub mod tail;`, so tail.rs is not compiled into the \
+         crate whose closure is checked"
+    );
+    let mut sources = 0;
+    let mut pending = vec![survival.clone()];
+    let mut files = Vec::new();
+    while let Some(directory) = pending.pop() {
+        for entry in std::fs::read_dir(&directory)
+            .expect("a qip-survival source directory is readable")
+            .flatten()
+        {
+            let path = entry.path();
+            if path.is_dir() {
+                pending.push(path);
+            } else if path.extension().and_then(|e| e.to_str()) == Some("rs") {
+                files.push(path);
+            }
+        }
+    }
+    for path in files {
+        sources += 1;
+        let text = std::fs::read_to_string(&path).expect("a source file is readable");
+        for (number, line) in text.lines().enumerate() {
+            let code = line.trim_start();
+            if code.starts_with("//") {
+                continue;
+            }
+            let compact: String = code.chars().filter(|c| !c.is_whitespace()).collect();
             assert!(
-                !text.contains(&format!("{path}::")),
-                "{module} names {path}; the survival kernel reads measurements, never the \
-                 component that produced them"
+                !compact.contains("#[path") && !compact.contains("include!("),
+                "{}:{} compiles source from outside qip-survival's directory (`{}`); a closure \
+                 test cannot see code brought in without a dependency edge",
+                path.display(),
+                number + 1,
+                line.trim()
             );
         }
     }
+    assert!(
+        sources >= 4,
+        "premise: qip-survival/src holds lib.rs, survival.rs, confidence.rs and tail.rs; read \
+         {sources}"
+    );
+    let graph = workspace();
+    let reachable = closure("qip-survival", &graph);
+    assert!(
+        reachable.contains("qip-contracts"),
+        "premise: qip-survival reaches qip-contracts, where the scenario library tail.rs reads \
+         lives"
+    );
+    let alpha: Vec<&&str> = ALPHA
+        .iter()
+        .filter(|name| reachable.contains(**name))
+        .collect();
+    assert!(
+        alpha.is_empty(),
+        "qip-survival, which builds the tail worlds, can reach {alpha:?}"
+    );
 }
 /// R12-CAPITAL-7204's hedge half: the Hedge Brain (the kernel's `hedge.rs`
 /// and `qip-risk`'s `hedge_search.rs`) imports no alpha component. The
