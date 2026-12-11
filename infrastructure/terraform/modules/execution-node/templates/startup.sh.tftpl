@@ -247,6 +247,10 @@ QIP_REGION_ALLOCATION=${region_allocation}
 # feature was off. The key present with an empty value puts the choice in
 # the tfvars where a reviewer sees it.
 QIP_DEFAULT_PRICING=${default_pricing}
+# R12-EXEC-5075, owner decision 33.113: each venue's own quote rate and
+# message-to-trade ratio, both refusing before the gateway. Empty is the
+# fallback ceiling and a ratio that only narrows, which the binary announces.
+QIP_VENUE_QUOTE_LIMITS=${venue_quote_limits}
 QIP_STRATEGY_PLAN_PATH=${strategy_plan_path}
 # §31.1, and empty for the same reason as the two above. Empty is every venue
 # in this node's own region — what every node has run as — so every hop

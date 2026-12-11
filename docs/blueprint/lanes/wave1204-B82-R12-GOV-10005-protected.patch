@@ -1,0 +1,287 @@
+diff --git a/backend/crates/tests/qip-acceptance/tests/blueprint_arch.rs b/backend/crates/tests/qip-acceptance/tests/blueprint_arch.rs
+index 474c726..16b1997 100644
+--- a/backend/crates/tests/qip-acceptance/tests/blueprint_arch.rs
++++ b/backend/crates/tests/qip-acceptance/tests/blueprint_arch.rs
+@@ -60,13 +60,47 @@ fn the_whole_platform_resolves_to_one_repository_built_from_one_commit() {
+ /// `control_fabric_topic` the root could only set to null. They were removed
+ /// because inert bindings read as a Pub/Sub control fabric §1.1 contradicts;
+ /// the second test refuses the variable coming back.
+-const ALLOWED_PUBSUB_RESOURCES: [&str; 4] = [
++const ALLOWED_PUBSUB_RESOURCES: [&str; 5] = [
+     "google_pubsub_topic.rotation",
+     "google_pubsub_topic_iam_member.rotation_publisher",
+     "google_pubsub_topic.asset_changes",
+     "google_pubsub_topic_iam_member.asset_changes_publisher",
++    // Owner decisions 33.163 and 33.303 (R12-GOV-10005): the change topic's
++    // one subscription, so a change is retained for an operator rather than
++    // lost before anybody subscribes. It carries no IAM binding; the readers
++    // reach it through the asset-change-reader PAM entitlement.
++    "google_pubsub_subscription.asset_changes_security",
+ ];
+ 
++/// Owner decision 33.303: the asset-change readers are elevated by a PAM
++/// entitlement, and PAM grants `roles/pubsub.subscriber` on the whole
++/// project, not on one subscription. Every subscription the project holds is
++/// therefore readable by them while elevated. One is admitted, the change
++/// feed's; a second admitted here would widen what the readers can pull
++/// without any grant changing, so the count is held here by name.
++///
++/// Mutation: admit a second `google_pubsub_subscription.*` in
++/// `ALLOWED_PUBSUB_RESOURCES` and this fails.
++#[test]
++fn exactly_one_pubsub_subscription_is_admitted_because_the_readers_grant_is_project_wide() {
++    let subscriptions: Vec<&str> = ALLOWED_PUBSUB_RESOURCES
++        .iter()
++        .copied()
++        .filter(|resource| resource.starts_with("google_pubsub_subscription."))
++        .collect();
++    assert!(
++        ALLOWED_PUBSUB_RESOURCES
++            .iter()
++            .any(|resource| resource.starts_with("google_pubsub_topic.")),
++        "premise: the allow-list names Pub/Sub resources by type and name"
++    );
++    assert_eq!(
++        subscriptions,
++        ["google_pubsub_subscription.asset_changes_security"],
++        "the allow-list admits {subscriptions:?}; the readers' PAM grant is project-wide, so          exactly the asset-change subscription may exist (owner decision 33.303)"
++    );
++}
++
+ #[test]
+ fn terraform_creates_no_pubsub_or_kafka_resource_beyond_the_recorded_rotation_notice() {
+     let mut declared = BTreeSet::new();
+diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
+index 997de95..077eda1 100644
+--- a/infrastructure/environments/dev/terraform.tfvars
++++ b/infrastructure/environments/dev/terraform.tfvars
+@@ -780,6 +780,21 @@ gitops_portal_hostname = ""
+ # is the correct state for a console whose readers have not been named yet.
+ gitops_iap_members = []
+ 
++# The security readers' one route to the asset-change subscription (owner
++# decisions 33.163 and 33.303, R12-GOV-10005): a PAM entitlement, approved,
++# justified and expiring within the hour, never a standing grant
++# (R12-SEC-10003). Both principals are placeholders the entitlement's own
++# validation refuses, so dev's plan stops until the release step names the
++# two groups.
++pam_entitlements = {
++  "asset-change-reader" = {
++    roles                = ["roles/pubsub.subscriber"]
++    requesters           = ["group:QIP_SECURITY_READERS"]
++    approvers            = ["group:QIP_SECURITY_APPROVERS"]
++    max_request_duration = "3600s"
++  }
++}
++
+ # --- The domain: not owned, and no longer needed -------------------------------
+ #
+ # **Empty, because nothing in this environment has a name to resolve any
+diff --git a/infrastructure/terraform/audit-logs.tf b/infrastructure/terraform/audit-logs.tf
+index ee582f0..05be725 100644
+--- a/infrastructure/terraform/audit-logs.tf
++++ b/infrastructure/terraform/audit-logs.tf
+@@ -52,8 +52,10 @@ resource "google_project_iam_audit_config" "runtime_changes" {
+ # notice), it is not a contradiction of ADR 0011: it carries no platform
+ # data and no state between cells and the centre, only a notice from a
+ # Google control plane to an operator, which is the one use `blueprint_arch`'s
+-# allow-list admits. Nothing in the tree subscribes; the subscription is an
+-# operator's or a SIEM's, out of band, exactly as the rotation topic's is.
++# allow-list admits. One subscription reads it, declared here rather than
++# made by hand (owner decision 33.163, R12-GOV-10005): until it existed a
++# change published before anybody subscribed was lost, because a topic with
++# no subscription and no retention keeps nothing.
+ #
+ # The topic is encrypted with its own customer-managed key, as every store
+ # here is (SEC-046). The key is not `prevent_destroy`: a notice already
+@@ -91,9 +93,41 @@ resource "google_pubsub_topic" "asset_changes" {
+ 
+   kms_key_name = google_kms_crypto_key.asset_feed.id
+ 
++  # Seven days, delegated (owner decision 33.163): a change published while
++  # the subscription below did not yet exist, or was recreated, can still be
++  # replayed into it by seek, for the week an operator has to notice.
++  message_retention_duration = "604800s"
++
+   depends_on = [google_kms_crypto_key_iam_member.asset_feed_pubsub_agent]
+ }
+ 
++# The one subscription on the change topic (owner decision 33.163). No IAM
++# binding is declared on it: the security readers reach it only through
++# the `asset-change-reader` PAM entitlement (owner decision 33.303,
++# R12-SEC-10003), which is approved, justified and expires. That
++# entitlement grants roles/pubsub.subscriber project-wide, so this must
++# stay the project's only subscription; blueprint_arch admits exactly one.
++# Seven days of
++# unacknowledged messages, acknowledged ones dropped, and no expiry: a
++# subscription Pub/Sub deletes after 31 idle days is a sink that silently
++# stops being one in exactly the quiet month nobody changed anything. Pull
++# only; no push endpoint, so the messages leave the project only to a
++# requester the entitlement elevates.
++resource "google_pubsub_subscription" "asset_changes_security" {
++  project = var.project_id
++  name    = "qip-${var.environment}-asset-changes-security"
++  topic   = google_pubsub_topic.asset_changes.id
++  labels  = local.labels
++
++  message_retention_duration = "604800s"
++  retain_acked_messages      = false
++  ack_deadline_seconds       = 60
++
++  expiration_policy {
++    ttl = ""
++  }
++}
++
+ # Cloud Asset Inventory publishes as its own service agent, and the agent is
+ # created lazily: the first real apply in this repository lost that race twice
+ # with other services' agents (modules/secrets), so the identity is forced
+diff --git a/infrastructure/terraform/tests/asset-change-sink.tftest.hcl b/infrastructure/terraform/tests/asset-change-sink.tftest.hcl
+new file mode 100644
+index 0000000..93252c9
+--- /dev/null
++++ b/infrastructure/terraform/tests/asset-change-sink.tftest.hcl
+@@ -0,0 +1,143 @@
++# R12-GOV-10005, owner decisions 33.163 and 33.303: the asset-change sink is
++# readable, and only through PAM.
++#
++# The change topic had no subscription and no retention, so a change
++# published before an operator subscribed was lost. These runs plan the
++# declared subscription: seven days retained on the topic and the
++# subscription, acknowledged messages dropped, no expiry, no IAM binding of
++# its own. The readers reach it only through the `asset-change-reader` PAM
++# entitlement, which is approved, justified and expires (R12-SEC-10003). The
++# entitlement is planned with well-formed groups, and refused at plan time on
++# dev's two placeholders until the release step names the groups. The
++# preamble is security.tftest.hcl's.
++mock_provider "google" {}
++mock_provider "google-beta" {}
++
++override_module {
++  target = module.ai
++  outputs = {
++    training_bucket         = "harness-training"
++    metadata_store_id       = "projects/security-plan-harness/locations/us-east4/metadataStores/harness"
++    serving_endpoint_id     = null
++    reachable_by_this_build = false
++  }
++}
++
++override_module {
++  target = module.evidence
++  outputs = {
++    bucket_name       = "harness-evidence"
++    bucket_url        = "gs://harness-evidence"
++    encryption_key_id = "projects/security-plan-harness/locations/us-east4/keyRings/harness/cryptoKeys/evidence"
++  }
++}
++
++override_module {
++  target = module.registry
++  outputs = {
++    repository_id   = "projects/security-plan-harness/locations/us-east4/repositories/harness"
++    repository_name = "harness"
++    image_prefix    = "us-east4-docker.pkg.dev/security-plan-harness/harness"
++  }
++}
++
++variables {
++  project_id        = "security-plan-harness"
++  project_number    = 123456789012
++  environment       = "dev"
++  owner             = "platform"
++  github_repository = "example/example"
++
++  trust_zones = {
++    "application-identity" = { region = "us-east4", subnet_cidr = "10.0.32.0/24" }
++    "cognition"            = { region = "us-east4", subnet_cidr = "10.0.33.0/24" }
++    "intelligence"         = { region = "us-east4", subnet_cidr = "10.0.34.0/24" }
++    "management"           = { region = "us-east4", subnet_cidr = "10.0.35.0/24" }
++  }
++}
++
++
++run "the_change_topic_and_its_one_subscription_retain_a_week_and_never_expire" {
++  command = plan
++
++  assert {
++    condition     = google_pubsub_topic.asset_changes.message_retention_duration == "604800s"
++    error_message = "the asset change topic must retain seven days of messages, or a change published before a reader attaches is lost"
++  }
++
++  assert {
++    condition = (
++      google_pubsub_subscription.asset_changes_security.name == "qip-dev-asset-changes-security"
++      && google_pubsub_subscription.asset_changes_security.message_retention_duration == "604800s"
++      && google_pubsub_subscription.asset_changes_security.retain_acked_messages == false
++      && google_pubsub_subscription.asset_changes_security.expiration_policy[0].ttl == ""
++      && length(google_pubsub_subscription.asset_changes_security.push_config) == 0
++    )
++    error_message = "the asset change subscription must plan pull-only, seven days retained, acknowledged messages dropped and no expiry"
++  }
++}
++
++# The admitting half: the entitlement dev's tfvars declare, with real-shaped
++# groups, plans one entitlement granting exactly roles/pubsub.subscriber
++# for at most an hour to the requesters, after an approver approves.
++run "the_asset_change_reader_entitlement_plans_with_named_groups" {
++  command = plan
++
++  variables {
++    pam_entitlements = {
++      "asset-change-reader" = {
++        roles                = ["roles/pubsub.subscriber"]
++        requesters           = ["group:security-readers@example.com"]
++        approvers            = ["group:security-approvers@example.com"]
++        max_request_duration = "3600s"
++      }
++    }
++  }
++
++  assert {
++    condition = (
++      length(google_privileged_access_manager_entitlement.this) == 1
++      && toset([for binding in google_privileged_access_manager_entitlement.this["asset-change-reader"].privileged_access[0].gcp_iam_access[0].role_bindings : binding.role]) == toset(["roles/pubsub.subscriber"])
++      && google_privileged_access_manager_entitlement.this["asset-change-reader"].max_request_duration == "3600s"
++      && toset(google_privileged_access_manager_entitlement.this["asset-change-reader"].eligible_users[0].principals) == toset(["group:security-readers@example.com"])
++    )
++    error_message = "the asset-change-reader entitlement must plan exactly roles/pubsub.subscriber, for at most an hour, to the named readers' group"
++  }
++}
++
++# Owner decision 33.303: dev's tfvars hold these two placeholders until the
++# release step names the groups, and the plan must stop on them rather than
++# create an entitlement nobody can request or approve.
++run "the_unreplaced_reader_placeholder_is_refused" {
++  command = plan
++
++  variables {
++    pam_entitlements = {
++      "asset-change-reader" = {
++        roles                = ["roles/pubsub.subscriber"]
++        requesters           = ["group:QIP_SECURITY_READERS"]
++        approvers            = ["group:security-approvers@example.com"]
++        max_request_duration = "3600s"
++      }
++    }
++  }
++
++  expect_failures = [var.pam_entitlements]
++}
++
++run "the_unreplaced_approver_placeholder_is_refused" {
++  command = plan
++
++  variables {
++    pam_entitlements = {
++      "asset-change-reader" = {
++        roles                = ["roles/pubsub.subscriber"]
++        requesters           = ["group:security-readers@example.com"]
++        approvers            = ["group:QIP_SECURITY_APPROVERS"]
++        max_request_duration = "3600s"
++      }
++    }
++  }
++
++  expect_failures = [var.pam_entitlements]
++}
