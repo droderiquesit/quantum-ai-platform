@@ -6,6 +6,10 @@ model_pack_upload.rs gains the 2026-12-11 reader's checks: the upload reads the 
 names it by its sha256, sets -euo pipefail, swallows no failure, has no condition, and runs
 after authentication; and the workflow's region sed yields a usable region in every tfvars.
 
+Pass 4 (lane B79, 2026-12-11): refusal() also requires --project "$PROJECT" --location "$REGION" and
+the identity-derived PROJECT and REGION env, strips comment lines before every check, refuses
+|| :, ; true and set +e; and the suite checks the workflow's one generic upload is the named step.
+
 diff --git a/.github/workflows/model-pack-publish.yml b/.github/workflows/model-pack-publish.yml
 index 502a627..06dce44 100644
 --- a/.github/workflows/model-pack-publish.yml
@@ -59,10 +63,10 @@ index 502a627..06dce44 100644
            name: signed-model-pack
 diff --git a/backend/crates/tests/qip-acceptance/tests/model_pack_upload.rs b/backend/crates/tests/qip-acceptance/tests/model_pack_upload.rs
 new file mode 100644
-index 0000000..a2f6109
+index 0000000..0d3222f
 --- /dev/null
 +++ b/backend/crates/tests/qip-acceptance/tests/model_pack_upload.rs
-@@ -0,0 +1,250 @@
+@@ -0,0 +1,364 @@
 +//! R12-MODEL-10084: a signed model pack is uploaded to the deployment
 +//! repository after the two-person signature and its verification, never
 +//! before, and by nothing that skips either.
@@ -114,6 +118,14 @@ index 0000000..a2f6109
 +    }
 +    let step = &text[upload..];
 +    let step = &step[..step.find("\n      - ").unwrap_or(step.len())];
++    // Comment lines removed before every substring check, so a required line
++    // that survives only as a comment is not counted as present.
++    let step = step
++        .lines()
++        .filter(|line| !line.trim_start().starts_with('#'))
++        .collect::<Vec<_>>()
++        .join("\n");
++    let step = step.as_str();
 +    if !step.contains("--repository \"qip-deployments-${TARGET_ENVIRONMENT}\"") {
 +        return Some(
 +            "the upload does not name the environment's qip-deployments repository".into(),
@@ -130,13 +142,20 @@ index 0000000..a2f6109
 +        "digest=\"$(sha256sum \"${RUNNER_TEMP}/signed-pack.json\"",
 +        "--package model-pack --version \"sha256-${digest}\"",
 +        "--source \"${RUNNER_TEMP}/signed-pack.json\"",
++        "--project \"$PROJECT\" --location \"$REGION\"",
++        "PROJECT: ${{ steps.identity.outputs.project }}",
++        "REGION: ${{ steps.identity.outputs.region }}",
 +    ] {
 +        if !step.contains(wanted) {
 +            return Some(format!("the upload step does not carry `{wanted}`"));
 +        }
 +    }
-+    if step.contains("|| true") {
-+        return Some("the upload swallows its own failure".into());
++    for swallow in ["|| true", "|| :", "; true", "set +e"] {
++        if step.contains(swallow) {
++            return Some(format!(
++                "the upload swallows its own failure with `{swallow}`"
++            ));
++        }
 +    }
 +    if step
 +        .lines()
@@ -312,4 +331,103 @@ index 0000000..a2f6109
 +        environments += 1;
 +    }
 +    assert_eq!(environments, 4, "premise: every environment was read");
++}
++
++#[test]
++fn an_upload_to_another_region_is_refused() {
++    let moved = mutated("--location \"$REGION\"", "--location \"us-central1\"");
++    assert!(
++        refusal(&moved).is_some_and(|r| r.contains("--location")),
++        "{:?}",
++        refusal(&moved)
++    );
++}
++
++#[test]
++fn an_upload_under_another_project_is_refused() {
++    let other = mutated(
++        "          PROJECT: ${{ steps.identity.outputs.project }}\n          REGION: ${{ steps.identity.outputs.region }}\n          TARGET_ENVIRONMENT",
++        "          PROJECT: somebody-elses-project\n          REGION: ${{ steps.identity.outputs.region }}\n          TARGET_ENVIRONMENT",
++    );
++    assert!(
++        refusal(&other).is_some_and(|r| r.contains("PROJECT")),
++        "{:?}",
++        refusal(&other)
++    );
++}
++
++#[test]
++fn an_upload_that_swallows_failure_any_other_way_is_refused() {
++    for (how, from, to) in [
++        (
++            "|| :",
++            "--source \"${RUNNER_TEMP}/signed-pack.json\"\n",
++            "--source \"${RUNNER_TEMP}/signed-pack.json\" || :\n",
++        ),
++        (
++            "; true",
++            "--source \"${RUNNER_TEMP}/signed-pack.json\"\n",
++            "--source \"${RUNNER_TEMP}/signed-pack.json\"; true\n",
++        ),
++        (
++            "set +e",
++            "          set -euo pipefail\n          case \"$REGION\"",
++            "          set -euo pipefail\n          set +e\n          case \"$REGION\"",
++        ),
++    ] {
++        let lax = mutated(from, to);
++        assert!(
++            refusal(&lax).is_some_and(|r| r.contains(how)),
++            "an upload swallowing failure with {how} was admitted: {:?}",
++            refusal(&lax)
++        );
++    }
++}
++
++#[test]
++fn a_required_line_kept_only_as_a_comment_is_refused() {
++    let commented = mutated(
++        "          set -euo pipefail\n          case \"$REGION\"",
++        "          # set -euo pipefail\n          case \"$REGION\"",
++    );
++    assert!(
++        refusal(&commented).is_some_and(|r| r.contains("set -euo pipefail")),
++        "{:?}",
++        refusal(&commented)
++    );
++}
++
++/// The one generic upload in the workflow is the named step. A second
++/// `artifacts generic upload` anywhere else, above signing for instance,
++/// would publish bytes the order check above never looks at.
++#[test]
++fn every_generic_upload_in_the_workflow_is_the_named_step() {
++    let text = workflow();
++    let uploads: Vec<usize> = text
++        .lines()
++        .scan(0usize, |at, line| {
++            let here = *at;
++            *at += line.len() + 1;
++            Some((here, line))
++        })
++        .filter(|(_, line)| {
++            !line.trim_start().starts_with('#') && line.contains("artifacts generic upload")
++        })
++        .map(|(at, _)| at)
++        .collect();
++    assert_eq!(
++        uploads.len(),
++        1,
++        "the workflow runs `artifacts generic upload` {} times",
++        uploads.len()
++    );
++    let step = step_at(&text, "upload the signed pack to the deployment repository")
++        .unwrap_or_else(|| panic!("premise: the named upload step exists"));
++    let next = text[step + 1..]
++        .find("\n      - ")
++        .map_or(text.len(), |n| step + 1 + n);
++    assert!(
++        (step..next).contains(&uploads[0]),
++        "the workflow's one generic upload is outside the named upload step"
++    );
 +}

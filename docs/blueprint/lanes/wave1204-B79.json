@@ -1309,7 +1309,35 @@
     "result": "ok each"
    }
   ],
-  "mutations": "recorded in wave1204-B20.json (five, each failing its named test)"
+  "mutations": "recorded in wave1204-B20.json (five, each failing its named test)",
+  "pass_4": {
+   "claim": "DEPLOY-READY (the orchestrator's instruction; the row is lane B20's)",
+   "release_step_acts": [
+    "33.297: the ADR 0110 model-pack author writes the first pack; committed under data/model-packs/ by reviewed pull request, after artefact_signing and the 33.259 trust-bundle hunk; no agent authors a pack",
+    "apply t5-04, then the 9068 patch, then wave1204-B20-R12-MODEL-10084-protected.patch",
+    "33.190: dispatch model-pack-publish.yml with a second approver"
+   ],
+   "post_deploy_check": "the 33.190 line's download-and-compare: gcloud artifacts generic download ... --version sha256-<digest from the run's upload log>; sha256sum equals <digest> and the run artifact's sha256",
+   "built": [
+    "model_pack_upload.rs (patch): --project/--location and PROJECT/REGION env required; comment lines stripped first; || :, ; true, set +e refused; every_generic_upload_in_the_workflow_is_the_named_step; four new tests",
+    "committed_model_packs.rs (tree): every data/model-packs/*.json parses under qip model-pack signing-message; premises admit a well-formed pack and refuse three malformed ones"
+   ],
+   "commands": [
+    {
+     "run": "patched worktree: cargo test -p qip-acceptance --test model_pack_upload",
+     "result": "test result: ok. 13 passed; 0 failed"
+    },
+    {
+     "run": "git apply --check then apply: t5-04, 9068, MODEL-10084",
+     "result": "ok each"
+    },
+    {
+     "run": "cargo test -p qip-acceptance --test committed_model_packs",
+     "result": "test result: ok. 1 passed; 0 failed"
+    }
+   ],
+   "mutations": "seven, recorded in wave1204-B20.json"
+  }
  },
  "gates_pass_4": [
   {
