@@ -161,6 +161,16 @@ fn the_export_script_renders_recorded_recommender_output_per_service_account() {
         api["granted"],
         serde_json::json!(["roles/logging.logWriter", "roles/storage.objectViewer"])
     );
+    // A replacement written as a whole new binding, `value` an object with a
+    // role and members, beside a member that is not a string and a person:
+    // the run must not crash, must record the workload's replacement, and
+    // must drop the other two (a reader on 2026-12-11 found the export read
+    // only the path-filter form and failed on this one).
+    assert_eq!(
+        api["replacement"],
+        serde_json::json!(["roles/storage.objectCreator"]),
+        "a replacement given as a binding object was not recorded for the service account"
+    );
     let brain = &accounts["qip-dev-deepbrain@example-project.iam.gserviceaccount.com"];
     assert_eq!(
         brain["unused"],
