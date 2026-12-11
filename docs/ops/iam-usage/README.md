@@ -23,3 +23,14 @@ secret, a bucket) are outside the recommender, and an account younger than
 the observation window has no finding yet. The infra identity stays
 admin-wide by design (decision 33.265); its roles are expected here as
 `kept` lines naming that decision.
+
+## What rides the deploy, and what follows it
+
+The release step carries only the export's preconditions: the Recommender
+API on (`modules/services`), the script, and the disposition check in CI.
+Removing a role the export finds unused is **not** part of the release step.
+It is a follow-up change, made after the recommender's observation window
+has passed on the deployed project, one reviewed Terraform diff per finding,
+each recorded here as a `removed` line; and a role kept is a `kept` line with
+its reason. Until the first export lands, "only the grants it uses" is
+measured by nobody, and that is stated rather than implied.

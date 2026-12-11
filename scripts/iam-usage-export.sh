@@ -89,15 +89,35 @@ for rec in recs:
     for group in rec.get("content", {}).get("operationGroups", []):
         for op in group.get("operations", []):
             filters = op.get("pathFilters", {})
-            member = filters.get("/iamPolicy/bindings/*/members/*") or op.get("value", "")
-            role = filters.get("/iamPolicy/bindings/*/role", "")
-            if not member.startswith("serviceAccount:") or not role.startswith("roles/"):
+            value = op.get("value")
+            # An operation names its member and role in one of two ways: by
+            # path filters, with `value` the member string (adding a member
+            # to an existing binding), or with `value` a whole binding object
+            # {"role", "members"} (adding a new binding). Both occur in the
+            # recommender's REPLACE_ROLE output; reading only the first made
+            # the second either crash the export or vanish from it.
+            if isinstance(value, dict):
+                role = value.get("role", "")
+                members = value.get("members", [])
+            else:
+                role = filters.get("/iamPolicy/bindings/*/role", "")
+                members = [filters.get("/iamPolicy/bindings/*/members/*") or value]
+            if not isinstance(role, str) or not role.startswith("roles/"):
                 continue
-            entry = account(member)
-            if op.get("action") == "remove":
-                entry["unused"].add(role)
-            elif op.get("action") == "add":
-                entry["replacement"].add(role)
+            if not isinstance(members, list):
+                continue
+            for member in members:
+                # A member that is not a string is a shape this script does
+                # not know; skipping it is safe because a skipped finding is
+                # an absence, which the README already says is not evidence
+                # of use.
+                if not isinstance(member, str) or not member.startswith("serviceAccount:"):
+                    continue
+                entry = account(member)
+                if op.get("action") == "remove":
+                    entry["unused"].add(role)
+                elif op.get("action") == "add":
+                    entry["replacement"].add(role)
 
 out = {
     "environment": env,
