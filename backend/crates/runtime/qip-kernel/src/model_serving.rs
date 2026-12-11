@@ -1075,11 +1075,34 @@ impl Platform {
     /// the subject with no card.
     ///
     /// [`ModelCard::decision_eligibility`]: qip_ai::registry::ModelCard::decision_eligibility
+    ///
+    /// Before eligibility, each card and its forecast are judged against the
+    /// six model-risk exposures (R12-RISK-4099,
+    /// [`crate::model_risk_seam::judge`]); a refusal is returned as the
+    /// round's finding, its class named. Without a [`DecisionContext`] the
+    /// regime, feature-failure and adversarial-input classes cannot be
+    /// measured and are not judged — see [`Self::stage_card_forecasts_in`].
+    ///
+    /// [`DecisionContext`]: crate::model_risk_seam::DecisionContext
     pub fn stage_card_forecasts(
         &mut self,
         registry: &ModelRegistry,
         subject: &str,
         offered: Vec<crate::model_tournament::CardForecast>,
+        now: Timestamp,
+    ) -> Vec<String> {
+        self.stage_card_forecasts_in(registry, subject, offered, None, now)
+    }
+
+    /// [`Self::stage_card_forecasts`] for a round that knows the regime it
+    /// reads and the live feature row each card was scored on, so all six
+    /// model-risk classes are judged (R12-RISK-4099).
+    pub fn stage_card_forecasts_in(
+        &mut self,
+        registry: &ModelRegistry,
+        subject: &str,
+        offered: Vec<crate::model_tournament::CardForecast>,
+        context: Option<&crate::model_risk_seam::DecisionContext>,
         now: Timestamp,
     ) -> Vec<String> {
         let mut refused = Vec::new();
@@ -1098,6 +1121,10 @@ impl Platform {
                     "{reference}: its card does not record {subject} as the subject it was \
                      fitted on; a card answers only its own instrument's question"
                 ));
+                continue;
+            }
+            if let Err(refusal) = crate::model_risk_seam::judge(card, &forecast, context, now) {
+                refused.push(refusal.sentence());
                 continue;
             }
             if let Err(reason) = card.decision_eligibility(now) {

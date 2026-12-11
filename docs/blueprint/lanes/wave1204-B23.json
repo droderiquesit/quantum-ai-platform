@@ -256,6 +256,105 @@
    "post_deploy_check": "",
    "remaining": "Apply wave1204-B23-R12-RISK-4094-protected.patch once lane B83 releases cycle.rs and platform.rs, then rerun its test. The ModelCard is built by risk_pca::model_card but no running ModelRegistry registers it; registering it in the deep brain's registry is the next slice. The fit has positions to read only once a feed opens them (decision 9), as decision 13's derivation says.",
    "waits_on": "lane B83's hold on cycle.rs and platform.rs"
+  },
+  {
+   "id": "R12-RISK-4099",
+   "claim": "STILL-PARTIAL",
+   "reason": "Paper boundary intact: Terraform variables.tf still refuses the three live autonomy values; AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain is untouched; the qip-edge Cell constructor and qip-cost-router Determinism::Required are untouched. Each of the six named exposures now has a measurement and a classed refusal at the decision seam the design names (Platform::stage_card_forecasts), filed as the learning round's withheld finding, with one test per class. On the committed default path the deep brain's learning round already reaches the seam and gets drift, calibration and uncertainty judged; the three input-shaped classes need the round's regime and live feature row, which is a two-file change in qip-deepbrain (learning.rs, evolution.rs), outside this lane's crates for this row, written as wave1204-B23-R12-RISK-4099-deepbrain.patch and verified applied (test green, three mutations fired) before being reverted.",
+   "code": [
+    "backend/crates/runtime/qip-kernel/src/model_risk_seam.rs: judge, ModelRiskClass, ModelRiskRefusal, DecisionContext, CALIBRATION_ROW_FLOOR, UNCERTAINTY_Z",
+    "backend/crates/runtime/qip-kernel/src/model_serving.rs: Platform::stage_card_forecasts, Platform::stage_card_forecasts_in",
+    "docs/blueprint/lanes/wave1204-B23-R12-RISK-4099-deepbrain.patch: LearningDesk::offer_card_forecasts_in, evolution round passes its regime",
+    "docs/blueprint/lanes/wave1204-B23-adr-model-risk-seam.md (Proposed)"
+   ],
+   "caller": "qip-deepbrain main -> evolution round -> LearningDesk::offer_card_forecasts -> Platform::stage_card_forecasts -> stage_card_forecasts_in(None) -> model_risk_seam::judge (drift, calibration, uncertainty) -> CardOffers::withheld. With the patch: offer_card_forecasts_in(regime) -> stage_card_forecasts_in(Some(context)) judges all six.",
+   "tests": [
+    "qip-kernel::model_risk_seam::tests::a_healthy_card_in_its_regime_with_a_decisive_forecast_is_admitted",
+    "qip-kernel::model_risk_seam::tests::a_drifted_card_is_refused_as_drift",
+    "qip-kernel::model_risk_seam::tests::a_forecast_on_too_few_rows_or_a_failed_evaluation_is_refused_as_calibration",
+    "qip-kernel::model_risk_seam::tests::a_card_validated_only_in_calm_is_refused_in_a_crisis_as_regime_mismatch",
+    "qip-kernel::model_risk_seam::tests::a_missing_or_non_finite_feature_is_refused_as_feature_failure",
+    "qip-kernel::model_risk_seam::tests::an_input_outside_the_fitted_range_is_refused_as_adversarial_input",
+    "qip-kernel::model_risk_seam::tests::a_forecast_no_further_from_a_coin_than_noise_is_refused_as_uncertainty",
+    "qip-deepbrain::learning::tests::a_production_card_is_withheld_as_model_risk_outside_its_regime_and_its_fitted_range (in the patch)"
+   ],
+   "mutations": [
+    {
+     "change": "model_risk_seam.rs drift arm without is_nan()",
+     "failed": "a_drifted_card... panicked at model_risk_seam.rs:301: refused: ()",
+     "restored": true
+    },
+    {
+     "change": "CALIBRATION_ROW_FLOOR 25 -> 20",
+     "failed": "a_forecast_on_too_few_rows... panicked at model_risk_seam.rs:301: refused: ()",
+     "restored": true
+    },
+    {
+     "change": "regime arm guarded by false",
+     "failed": "a_card_validated_only_in_calm... panicked at model_risk_seam.rs:301: refused: ()",
+     "restored": true
+    },
+    {
+     "change": "non-finite arm tests is_infinite",
+     "failed": "a_missing_or_non_finite_feature... panicked at model_risk_seam.rs:301: refused: ()",
+     "restored": true
+    },
+    {
+     "change": "bounds check drops the lower bound",
+     "failed": "an_input_outside_the_fitted_range... panicked at model_risk_seam.rs:301: refused: ()",
+     "restored": true
+    },
+    {
+     "change": "UNCERTAINTY_Z 1.96 -> 1.645",
+     "failed": "a_forecast_no_further_from_a_coin... panicked at model_risk_seam.rs:301: refused: ()",
+     "restored": true
+    },
+    {
+     "change": "(patch applied) model_serving.rs: judge replaced by Ok(())",
+     "failed": "a_production_card_is_withheld... panicked at learning.rs:4242: []",
+     "restored": true
+    },
+    {
+     "change": "(patch applied) offer_card_forecasts_in passes None",
+     "failed": "a_production_card_is_withheld... panicked at learning.rs:4242: []",
+     "restored": true
+    },
+    {
+     "change": "(patch applied) context inputs filtered empty",
+     "failed": "a_production_card_is_withheld... panicked at learning.rs:4236: premise ... withheld: [\"bar-linear-obj-BBB@0.1.0: model risk [feature_failure]: feature momentum_5 has a recorded training range and no input\"]",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-kernel --lib model_risk_seam",
+     "result": "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 550 filtered out"
+    },
+    {
+     "run": "(patch applied) cargo test -p qip-deepbrain --lib a_production_card_is_withheld_as_model_risk",
+     "result": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 270 filtered out"
+    },
+    {
+     "run": "cargo test -p qip-deepbrain --no-fail-fast card (kernel seam change, deep brain unpatched)",
+     "result": "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 262 filtered out"
+    },
+    {
+     "run": "git apply --check docs/blueprint/lanes/wave1204-B23-R12-RISK-4099-deepbrain.patch",
+     "result": "exit 0"
+    },
+    {
+     "run": "cargo clippy -p qip-kernel --all-targets -- -D warnings",
+     "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 21.67s"
+    }
+   ],
+   "decisions_proposed": [
+    "UNCERTAINTY_Z = 1.96 (two-sided), as the wave1129 verifier revised it; restrictive: a wider band refuses more.",
+    "ModelRiskRegister::admit's risk-file arm declared absent at this seam under decision 28 (no ModelRiskFile producer, no Explanation on a CardForecast); recorded in the Proposed ADR draft wave1204-B23-adr-model-risk-seam.md."
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Apply wave1204-B23-R12-RISK-4099-deepbrain.patch (qip-deepbrain learning.rs and evolution.rs) so the committed round passes its regime and live row; number the Proposed ADR. The coverage half of decision 7's tolerance stays in the learning round's own candidate judgement, since a CardForecast carries no coverage figure.",
+   "waits_on": "a lane owning qip-deepbrain for this row to apply the patch, and the orchestrator to number the ADR"
   }
  ]
 }
