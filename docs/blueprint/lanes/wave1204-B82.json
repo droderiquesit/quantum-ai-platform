@@ -126,6 +126,39 @@
    "post_deploy_check": "",
    "remaining": "Deferred factory install (qip-deepbrain or qip-kernel install_breadth); then the mount patch; then a deployed cycle line showing the market created and a revocation in the mounted plan withdrawing it.",
    "waits_on": "orchestrator decision on the deferred install"
+  },
+  {
+   "id": "R12-CAPITAL-1098",
+   "claim": "STILL-PARTIAL",
+   "reason": "The classification's work item (declare reserve floor 100000, leverage ceiling 1.0) contradicts the decision it cites: 33.29, revised by the reviewer, keeps Treasury::undeclared with no configured floor, no leverage decisions and no financing permissions, and says a later floor is built from the survival waterfall by an ADR, never configured. So nothing was declared. What still keeps the row open is decision 33.33's grant path and InternalFunding's missing caller, and the grant path's ledger read sits in qip-api, which another lane holds.",
+   "code": [
+    "backend/crates/services/qip-treasury (CapitalBook, leverage, InternalFunding, financing permissions, plan_funding): unchanged",
+    "backend/crates/runtime/qip-kernel/src/treasury.rs: Treasury::undeclared, Treasury::fund_plan: unchanged",
+    "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::fund_capital_grant (the grant path; names no source today): unchanged"
+   ],
+   "caller": "Platform::new assembles Treasury::undeclared (platform.rs, the `treasury:` field); DECIDE calls Treasury::fund_plan through Platform::plan_pre_positioning. Platform::fund_capital_grant runs when the central plane issues capital, and writes the CapitalGrantFunded operation without asking the treasury which source pays.",
+   "tests": [],
+   "mutations": [],
+   "commands": [
+    {
+     "run": "grep -rn 'Treasury::undeclared\\|Treasury::declared' backend/crates --include=*.rs | grep -v /tests/",
+     "result": "platform.rs:7538 treasury: crate::treasury::Treasury::undeclared(CENTRAL_TREASURY, HOME_REGION); platform.rs:29342 Treasury::declared inside a test-only helper"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "choice": "Correct the classification's work field for this row to 33.29's text: no floor, ceiling or permission is declared; the leverage, floor and permission refusals stay test-only by decision, which is a truthfully declared state under decision 28.",
+     "derives_from": "owner decision 33.29"
+    },
+    {
+     "choice": "Grant path under 33.33: before fund_capital_grant writes CapitalGrantFunded, the kernel asks Treasury::fund for the grant's capital against a SourceBalance of the central treasury built from a qip-ledgerd reading, accepted only when the reading's applied desk-chain position is at or past the last acknowledged ship; an unread or lagging reading supplies zero financing and the existing 'ledger obligations: NOT READ' line is the operator-visible state. The reading is taken in qip-api beside ledger_obligations.rs and handed to the platform each cycle.",
+     "derives_from": "owner decision 33.33, ADR 0123, R12-LEDGER-8138 lag rule"
+    }
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "(a) A central-treasury balance reading from qip-ledgerd in qip-api (held by another lane), carrying the applied desk-chain position, and the kernel seam that accepts it under the lag rule. (b) fund_capital_grant asking the treasury to name the grant's source from that balance, refusing the grant as unfunded financing when the reading is absent or lagging. (c) A production caller for qip_treasury::InternalFunding. Each needs mutation-verified tests. The deployed ledger half waits on the qip-ledgerd deploy (R12-LEDGER-8007).",
+   "waits_on": "a lane holding qip-api for the ledger balance read; R12-LEDGER-8007 for a deployed ledger"
   }
  ]
 }
