@@ -752,6 +752,146 @@ pub struct HedgeBrainReport {
     pub unresolved: Vec<String>,
     /// Why no search ran, where one could not.
     pub refused: Option<String>,
+    /// The same choice submitted to the compute router as an optimisation
+    /// job (ADR 0134 decision 2), and what the classical arithmetic made of
+    /// the router's answer. Recorded, never acted on: `plan` above is always
+    /// the classical search's. `None` when no search ran or no world needed
+    /// protecting.
+    pub routed: Option<RoutedHedge>,
+}
+
+/// The margin a routed or late hedge candidate must undercut the classical
+/// plan's cost by to be marked as beating it: the promotion threshold
+/// `qip_quantum::foundry::Foundry::platform` declares for the one family the
+/// compute router holds (`PortfolioAllocation`, 0.01). A tie never beats the
+/// baseline (ADR 0006).
+pub const HEDGE_REPLACEMENT_MARGIN: f64 = 0.01;
+
+/// The hedge-portfolio choice as the compute router answered it.
+///
+/// Formulated over the candidates that protect every failing world on their
+/// own at their exact single-leg size ([`qip_risk::hedge_search::single_leg_options`]):
+/// one binary per option, exactly one chosen (cardinality one, fully
+/// invested), each option's expected return its cost negated, so the router's
+/// minimum is the cheapest admissible single leg. The router always computes
+/// its classical baseline; a non-classical arm, where one is attached, may
+/// only offer a candidate, and whatever it chooses is mapped back to a hedge
+/// portfolio and verified by [`qip_risk::hedge_search::verify_proposal`]
+/// against the worlds the classical search ran on. Nothing here replaces the
+/// classical plan in this cycle (ADR 0134 decision 2: the classical answer is
+/// what the cycle acts on; a better candidate may only inform a later one).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RoutedHedge {
+    /// The job class the router ran: always `optimisation`, the one class
+    /// whose answer the router lets reach a decision (R12-QUANT-4063).
+    pub job_class: String,
+    /// The options formulated, by symbol, in the order submitted.
+    pub options: Vec<String>,
+    /// The solver whose answer the router returned.
+    pub solver: String,
+    /// The router's classical baseline objective, always present.
+    pub classical_objective: f64,
+    /// Why a quantum arm was or was not tried.
+    pub quantum_note: String,
+    /// The classical verdict on the router's answer.
+    pub verdict: qip_risk::hedge_search::ProposalVerdict,
+}
+
+/// Submit the hedge-portfolio choice to the compute router and verify the
+/// answer classically. `Ok(None)` when no option protects every failing
+/// world (there is nothing to choose between). The router is the classical
+/// one with a seed fixed by the cycle, so the same cycle routes the same way
+/// on every replay; no quantum arm is attached here, because ADR 0150 admits
+/// no quantum family for hedge choice without a measured benefit, and the
+/// router declines one on its own when none is attached.
+pub fn route_hedge_choice(
+    worlds: &[ForecastWorld],
+    candidates: &[qip_risk::hedge_search::HedgeCandidate],
+    objective: &HedgeObjective,
+    classical: Option<&qip_risk::hedge_search::HedgeSolution>,
+    cycle: u64,
+) -> Result<Option<RoutedHedge>> {
+    use qip_optimization_engine::problem::{Objective, PortfolioProblem};
+    let options = qip_risk::hedge_search::single_leg_options(worlds, candidates, objective)?;
+    if options.is_empty() {
+        return Ok(None);
+    }
+    let n = options.len();
+    // The money-to-statistic crossing: an option's cost is `Decimal`; the
+    // router's objective is an `f64` score, normalised by the dearest option
+    // so every coefficient sits in [0, 1] whatever the book's scale.
+    let costs: Vec<f64> = options.iter().map(|o| o.measures.cost.to_f64()).collect();
+    let dearest = costs.iter().copied().fold(0.0_f64, f64::max);
+    let scale = if dearest > 0.0 { dearest } else { 1.0 };
+    let returns: Vec<f64> = costs.iter().map(|cost| -cost / scale).collect();
+    let symbols: Vec<String> = options
+        .iter()
+        .map(|option| {
+            option
+                .legs
+                .iter()
+                .map(|leg| leg.symbol.clone())
+                .collect::<Vec<_>>()
+                .join("+")
+        })
+        .collect();
+    let problem = PortfolioProblem::new(symbols.clone(), vec![vec![0.0; n]; n])?
+        .with_objective(Objective::MeanVariance)
+        .with_expected_returns(returns)
+        .with_risk_aversion(0.0)
+        .with_bounds(vec![0.0; n], vec![1.0; n])
+        .fully_invested(1.0)
+        .with_cardinality(1);
+    let router = qip_optimization_engine::router::ComputeRouter::classical(cycle);
+    let decision = router.solve(&problem)?;
+    let chosen: Vec<usize> = decision
+        .weights
+        .iter()
+        .enumerate()
+        .filter(|(_, weight)| **weight > 0.5)
+        .map(|(index, _)| index)
+        .collect();
+    let verdict = match chosen.as_slice() {
+        [index] => {
+            let proposal: Vec<(qip_core::ObjectId, f64)> = options[*index]
+                .legs
+                .iter()
+                .map(|leg| {
+                    let units = leg.quantity.to_f64();
+                    let signed = match leg.side {
+                        LegSide::Buy => units,
+                        LegSide::Sell => -units,
+                    };
+                    (leg.object_id.clone(), signed)
+                })
+                .collect();
+            qip_risk::hedge_search::verify_proposal(
+                worlds,
+                candidates,
+                objective,
+                &proposal,
+                classical,
+                HEDGE_REPLACEMENT_MARGIN,
+            )?
+        }
+        other => qip_risk::hedge_search::ProposalVerdict::Refused {
+            reason: format!(
+                "the router chose {} option(s) where the job asks for exactly one; its answer \
+                 is not a hedge portfolio",
+                other.len()
+            ),
+        },
+    };
+    Ok(Some(RoutedHedge {
+        job_class: qip_quantum::foundry::JobClass::Optimisation
+            .name()
+            .to_string(),
+        options: symbols,
+        solver: decision.chosen.as_str().to_string(),
+        classical_objective: decision.classical_objective,
+        quantum_note: decision.quantum_note,
+        verdict,
+    }))
 }
 
 impl HedgeBrainReport {
@@ -835,6 +975,7 @@ pub fn plan(inputs: &HedgeBrainInputs<'_>) -> HedgeBrainReport {
         plan: None,
         unresolved: Vec::new(),
         refused: None,
+        routed: None,
     };
     let Some(stress) = inputs.stress else {
         return report;
@@ -924,6 +1065,28 @@ pub fn plan(inputs: &HedgeBrainInputs<'_>) -> HedgeBrainReport {
             return report;
         }
     };
+    // ADR 0134 decision 2: the classical search above is the answer this
+    // cycle acts on; the same choice goes to the compute router as an
+    // optimisation job, and its answer is verified classically and recorded.
+    // A router failure is recorded, never allowed to take the classical plan
+    // down with it.
+    if !search.protected.is_empty() {
+        match route_hedge_choice(
+            &worlds,
+            &candidates,
+            &objective,
+            search.plan.as_ref(),
+            inputs.cycle,
+        ) {
+            Ok(routed) => report.routed = routed,
+            Err(error) => {
+                report.unresolved.push(format!(
+                    "the compute router could not answer the hedge job: {}",
+                    error.message()
+                ));
+            }
+        }
+    }
     if let Some(solution) = &search.plan {
         match contract(solution, &search, inputs) {
             Ok(plan) => report.plan = Some(plan),
@@ -1046,6 +1209,12 @@ pub struct HedgePlanned {
     /// was chosen; omitted then, so a record without one reads as before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub measures: Option<qip_risk::hedge_search::HedgeMeasures>,
+    /// The hedge job as the compute router answered it and the classical
+    /// verdict on that answer (ADR 0134 decision 2), so a reader of the log
+    /// can see the router ran and that its answer did not replace the plan
+    /// above. Omitted when no job was routed, so older records read as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub routed: Option<RoutedHedge>,
 }
 
 impl HedgePlanned {
@@ -1085,6 +1254,7 @@ impl HedgePlanned {
                 .as_ref()
                 .and_then(|search| search.plan.as_ref())
                 .map(|solution| solution.measures.clone()),
+            routed: report.routed.clone(),
         })
     }
 }
@@ -1688,6 +1858,78 @@ mod tests {
             at: at(),
         });
         assert!(starved.plan.is_none());
+    }
+
+    /// R12-RISK-9049, ADR 0134 decision 2: the hedge-portfolio choice is
+    /// submitted to the compute router as an optimisation job in the same
+    /// DECIDE that the classical search answers, the classical plan is the one
+    /// acted on, and the router's answer is verified classically and
+    /// journalled beside it. Premise first: the classical search planned a
+    /// hedge. Then: the router ran the `optimisation` class with its classical
+    /// baseline, its answer is a verified portfolio of the declared candidate
+    /// that does not beat the classical plan, and the plan the report carries
+    /// is the classical search's, leg for leg.
+    ///
+    /// Mutations: never set `report.routed` in `plan` (the `expect` fails);
+    /// read the router's weights with `> 1.5` (nothing is chosen, the verdict
+    /// is a refusal); pass the routed verdict's plan to `contract` instead of
+    /// the search's (unchanged here, so the last assertion is aimed at the
+    /// journal: drop `routed` from `HedgePlanned::of` and it fails).
+    #[test]
+    fn the_hedge_choice_is_routed_through_the_compute_router_and_the_classical_plan_is_acted_on() {
+        let mut universe = Universe::new();
+        universe.insert(hedge_record()).expect("insertable");
+        for record in held_records() {
+            universe.insert(record).expect("insertable");
+        }
+        let stress = stress(&[("equity-crash-1987", 0.35)]);
+        let registry = AssetClassRegistry::shipped().expect("the shipped registry");
+        let report = plan(&HedgeBrainInputs {
+            declarations: &[declaration()],
+            hedge_map: &registry,
+            universe: &universe,
+            snapshot: &priced(),
+            state: &state(),
+            stress: Some(&stress),
+            price_history: &BTreeMap::new(),
+            equity: dec!("1000000"),
+            hedge_capacity: dec!("100000"),
+            funding: Decimal::ZERO,
+            tolerance: 0.20,
+            cycle: 11,
+            at: at(),
+        });
+        let search = report.search.as_ref().expect("premise: a search ran");
+        let classical = search.plan.as_ref().expect("premise: a classical plan");
+        let acted = report.plan.as_ref().expect("premise: the plan acted on");
+
+        let routed = report.routed.as_ref().expect("the hedge job was routed");
+        assert_eq!(routed.job_class, "optimisation");
+        assert_eq!(routed.options.len(), 1, "{:?}", routed.options);
+        assert!(routed.classical_objective.is_finite());
+        assert!(
+            routed.solver == "exact_enumeration" || routed.solver == "simulated_annealing",
+            "the router answered with its classical baseline: {}",
+            routed.solver
+        );
+        match &routed.verdict {
+            qip_risk::hedge_search::ProposalVerdict::Verified {
+                plan: verified,
+                beats_classical,
+            } => {
+                assert!(!beats_classical, "the router cannot beat the exact search");
+                assert!(verified.measures.cost >= classical.measures.cost);
+            }
+            other => panic!("the router's answer must verify classically: {other:?}"),
+        }
+        // The plan acted on is the classical search's, leg for leg.
+        assert_eq!(acted.instruments.len(), classical.legs.len());
+        for (instrument, leg) in acted.instruments.iter().zip(&classical.legs) {
+            assert_eq!(instrument.instrument, leg.object_id.as_str());
+            assert_eq!(instrument.quantity, leg.quantity);
+        }
+        let record = HedgePlanned::of(&report, 11, at()).expect("journalled");
+        assert_eq!(record.routed.as_ref(), Some(routed));
     }
 
     /// A world the book does not survive and no candidate to protect it: the

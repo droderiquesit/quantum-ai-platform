@@ -1,0 +1,76 @@
+{
+ "lane": "B23",
+ "branch": "wave1204-B23",
+ "base": "12e8daa38e97de0a7c065d298ea7b796653e1239",
+ "rows": [
+  {
+   "id": "R12-RISK-9049",
+   "claim": "COMPLETE",
+   "reason": "Paper boundary intact: Terraform variables.tf still refuses the three live autonomy values; AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain is untouched; the qip-edge Cell constructor and qip-cost-router Determinism::Required are untouched. The hedge-portfolio choice is now submitted to the compute router (ComputeRouter, the hybrid solver router per ADR 0134 decision 1) as an optimisation job inside the same DECIDE; the classical hedge_search plan is the one acted on, and the router's answer is mapped back to a portfolio and verified classically against the same worlds by verify_proposal, then journalled on HedgePlanned.routed. The unwind half was already built (each leg carries its unwind schedule). The router runs classical arms only: ADR 0150 admits no quantum family for hedge choice without a measured benefit, so no non-classical arm is attached; a late non-classical candidate, should one ever be attached, goes through the same verify_proposal and can never replace the classical plan in the cycle that asked.",
+   "code": [
+    "backend/crates/libs/qip-risk/src/hedge_search.rs: evaluate_portfolio, read_distribution, single_leg_options, verify_proposal, ProposalVerdict",
+    "backend/crates/runtime/qip-kernel/src/hedge.rs: route_hedge_choice, RoutedHedge, HEDGE_REPLACEMENT_MARGIN, HedgeBrainReport::routed, HedgePlanned::routed"
+   ],
+   "caller": "qip-api main.rs sets PlatformConfig::with_hedge_candidates(paper_hedge_candidates(committed universe)); POST /cycle -> Platform::run_cycle -> stage_decide -> run_hedge_brain -> hedge::plan -> qip_risk::hedge_search::search (acted on) and route_hedge_choice -> ComputeRouter::solve -> verify_proposal; HedgePlanned journalled with routed.",
+   "tests": [
+    "qip-kernel::hedge::tests::the_hedge_choice_is_routed_through_the_compute_router_and_the_classical_plan_is_acted_on",
+    "qip-risk::hedge_search::tests::a_proposal_from_another_solver_is_verified_classically_and_a_tie_never_beats_the_baseline",
+    "qip-risk::hedge_search::tests::the_routed_choice_set_holds_only_candidates_that_protect_every_failing_world"
+   ],
+   "mutations": [
+    {
+     "change": "hedge.rs plan: Ok(routed) => report.routed = None",
+     "failed": "the_hedge_choice_is_routed... panicked at hedge.rs:1906: the hedge job was routed",
+     "restored": true
+    },
+    {
+     "change": "hedge.rs route_hedge_choice: weight > 0.5 -> weight > 1.5",
+     "failed": "the_hedge_choice_is_routed... panicked at hedge.rs:1923: the router's answer must verify classically: Refused { reason: \"the router chose 0 option(s) ...\" }",
+     "restored": true
+    },
+    {
+     "change": "hedge.rs HedgePlanned::of: routed: None",
+     "failed": "the_hedge_choice_is_routed... panicked at hedge.rs:1932: assertion left == right failed, left: None",
+     "restored": true
+    },
+    {
+     "change": "hedge_search.rs evaluate_portfolio: floor check compares against f64::NEG_INFINITY",
+     "failed": "a_proposal_from_another_solver... panicked at hedge_search.rs:1260: half the size leaves the crash below the floor: Verified {...}",
+     "restored": true
+    },
+    {
+     "change": "hedge_search.rs verify_proposal: beats_classical = cost <= held cost (margin and key dropped)",
+     "failed": "a_proposal_from_another_solver... panicked at hedge_search.rs:1244: a tie never beats the baseline",
+     "restored": true
+    },
+    {
+     "change": "hedge_search.rs verify_proposal: unknown object falls back to candidates.first()",
+     "failed": "a_proposal_from_another_solver... panicked at hedge_search.rs:1278: an undeclared instrument must be refused: Verified {...}",
+     "restored": true
+    },
+    {
+     "change": "hedge_search.rs single_leg_options: evaluate at units / 2.0",
+     "failed": "the_routed_choice_set... panicked at hedge_search.rs:1324: assertion left == right failed, left: []",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-risk --no-fail-fast",
+     "result": "211 passed, 0 failed (sum of test result lines)"
+    },
+    {
+     "run": "cargo clippy -p qip-risk -p qip-kernel --all-targets -- -D warnings",
+     "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 46.32s"
+    }
+   ],
+   "decisions_proposed": [
+    "HEDGE_REPLACEMENT_MARGIN = 0.01, taken from the promotion threshold Foundry::platform declares for PortfolioAllocation, the one family the compute router holds; restrictive: it only marks whether a verified candidate beats the classical plan and never replaces it."
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "",
+   "waits_on": ""
+  }
+ ]
+}
