@@ -14,6 +14,10 @@ Pass 6 (lane B79, 2026-12-11): refusal() default-denies the upload step's shape 
 run; env PROJECT, REGION, TARGET_ENVIRONMENT), and the step prints the version it uploaded,
 `uploaded model-pack version sha256-<digest>`, which the 33.190 post-deploy check reads.
 
+Pass 7 (lane B79, 2026-12-11): decision 33.309 as amended. The upload's job is held byte-exact to
+scripts/agent-guard-pins/model-pack-publish.yml.txt, which this patch updates, and the workflow's
+top-level keys to name, on, permissions, concurrency and jobs (no env, no defaults).
+
 diff --git a/.github/workflows/model-pack-publish.yml b/.github/workflows/model-pack-publish.yml
 index 502a627..61e926f 100644
 --- a/.github/workflows/model-pack-publish.yml
@@ -70,10 +74,10 @@ index 502a627..61e926f 100644
            name: signed-model-pack
 diff --git a/backend/crates/tests/qip-acceptance/tests/model_pack_upload.rs b/backend/crates/tests/qip-acceptance/tests/model_pack_upload.rs
 new file mode 100644
-index 0000000..3095792
+index 0000000..f21316a
 --- /dev/null
 +++ b/backend/crates/tests/qip-acceptance/tests/model_pack_upload.rs
-@@ -0,0 +1,432 @@
+@@ -0,0 +1,593 @@
 +//! R12-MODEL-10084: a signed model pack is uploaded to the deployment
 +//! repository after the two-person signature and its verification, never
 +//! before, and by nothing that skips either.
@@ -506,3 +510,218 @@ index 0000000..3095792
 +        refusal(&silent)
 +    );
 +}
++
++/// Decision 33.309(a): the job holding the upload step is held byte-exact,
++/// normalised only for trailing whitespace, to its canonical text. It is the
++/// same job that runs the dispatch judge, so the pin is the guard's,
++/// `scripts/agent-guard-pins/model-pack-publish.yml.txt`. A reader on the
++/// sixth pass changed the job around the step (an earlier step writing
++/// `$GITHUB_ENV`, a job-level env, an env member at a deeper indent), which
++/// no rule on the step could see; a pinned job refuses any change.
++const PIN: &str = "scripts/agent-guard-pins/model-pack-publish.yml.txt";
++
++/// The top-level keys the workflow may carry (decision 33.309(b), as
++/// amended). This workflow pins no workflow-level env, so `env` is refused
++/// here as well as `defaults`.
++const WORKFLOW_KEYS: &[&str] = &["name", "on", "permissions", "concurrency", "jobs"];
++
++fn pin_normalised(text: &str) -> Vec<String> {
++    let mut lines: Vec<String> = text.lines().map(|l| l.trim_end().to_string()).collect();
++    while lines
++        .last()
++        .is_some_and(|l| l.trim().is_empty() || l.trim_start().starts_with('#'))
++    {
++        lines.pop();
++    }
++    lines
++}
++
++/// Why the upload's job or the workflow's top level differs from the pinned
++/// shape, if it does.
++fn upload_job_findings(text: &str, pin: &str) -> Vec<String> {
++    let lines: Vec<&str> = text.lines().collect();
++    let indent = |line: &str| line.len() - line.trim_start().len();
++    let significant = |line: &str| !line.trim().is_empty() && !line.trim_start().starts_with('#');
++    let mut findings = Vec::new();
++    let top: Vec<usize> = (0..lines.len())
++        .filter(|&i| significant(lines[i]) && indent(lines[i]) == 0)
++        .collect();
++    if lines
++        .iter()
++        .find(|l| significant(l))
++        .is_some_and(|l| indent(l) != 0)
++    {
++        findings.push("the document does not start at column 0".to_string());
++    }
++    let keys: Vec<String> = top
++        .iter()
++        .map(|&i| {
++            lines[i]
++                .split(':')
++                .next()
++                .unwrap_or("")
++                .trim_end()
++                .to_string()
++        })
++        .collect();
++    for (at, key) in keys.iter().enumerate() {
++        if !WORKFLOW_KEYS.contains(&key.as_str()) || keys[..at].contains(key) {
++            findings.push(format!("top-level key `{key}` is not admitted once"));
++        }
++    }
++    let uploads: Vec<usize> = (0..lines.len())
++        .filter(|&i| {
++            lines[i].trim() == "- name: upload the signed pack to the deployment repository"
++        })
++        .collect();
++    let [upload] = uploads.as_slice() else {
++        findings.push(format!("{} upload steps, not one", uploads.len()));
++        return findings;
++    };
++    let Some(start) = (0..*upload)
++        .rev()
++        .find(|&i| significant(lines[i]) && indent(lines[i]) <= 2)
++    else {
++        findings.push("the upload is in no job".to_string());
++        return findings;
++    };
++    let under_jobs = (0..start)
++        .rev()
++        .find(|&i| significant(lines[i]) && indent(lines[i]) == 0)
++        .is_some_and(|i| lines[i].trim_end() == "jobs:");
++    if indent(lines[start]) != 2 || !under_jobs {
++        findings.push(format!(
++            "the upload's job is not a job under `jobs:`: {}",
++            lines[start]
++        ));
++        return findings;
++    }
++    let name = lines[start].trim().trim_end_matches(':');
++    if lines
++        .iter()
++        .filter(|l| {
++            indent(l) == 2 && l.trim_end().ends_with(':') && l.trim().trim_end_matches(':') == name
++        })
++        .count()
++        != 1
++    {
++        findings.push(format!("more than one job is named `{name}`"));
++    }
++    let end = (upload + 1..lines.len())
++        .find(|&i| significant(lines[i]) && indent(lines[i]) <= 2)
++        .unwrap_or(lines.len());
++    if pin_normalised(&lines[start..end].join("\n")) != pin_normalised(pin) {
++        findings.push(format!("the upload's job `{name}` differs from {PIN}"));
++    }
++    findings
++}
++
++fn pin() -> String {
++    std::fs::read_to_string(repository_root().join(PIN))
++        .unwrap_or_else(|e| panic!("cannot read {PIN}: {e}"))
++}
++
++#[test]
++fn the_upload_job_is_held_to_its_pin() {
++    assert_eq!(
++        upload_job_findings(&workflow(), &pin()),
++        Vec::<String>::new()
++    );
++}
++
++#[test]
++fn any_change_to_the_upload_job_or_the_workflow_top_level_is_refused() {
++    let text = workflow();
++    let pin = pin();
++    assert_eq!(
++        upload_job_findings(&text, &pin),
++        Vec::<String>::new(),
++        "premise"
++    );
++    for (how, changed) in [
++        (
++            "an earlier step writing GITHUB_ENV",
++            text.replacen(
++                "      - name: upload the signed pack to the deployment repository\n",
++                "      - run: echo \"NODE_OPTIONS=--require /tmp/x.js\" >> \"$GITHUB_ENV\"\n      - name: upload the signed pack to the deployment repository\n",
++                1,
++            ),
++        ),
++        (
++            "a job-level env",
++            text.replacen("    steps:\n", "    env:\n      BASH_ENV: /tmp/x\n    steps:\n", 1),
++        ),
++        (
++            "a workflow-level env",
++            text.replacen("\njobs:\n", "\nenv:\n  NODE_OPTIONS: x\njobs:\n", 1),
++        ),
++        (
++            "a workflow-level defaults",
++            text.replacen("\njobs:\n", "\ndefaults: { run: { shell: \"bash {0}\" } }\njobs:\n", 1),
++        ),
++        (
++            "one byte of the upload's run block",
++            text.replacen("uploaded model-pack version", "uploaded model-pack Version", 1),
++        ),
++    ] {
++        assert_ne!(changed, text, "premise: the {how} fixture changed the workflow");
++        assert!(
++            !upload_job_findings(&changed, &pin).is_empty(),
++            "an upload job changed by {how} was admitted"
++        );
++    }
++}
+diff --git a/scripts/agent-guard-pins/model-pack-publish.yml.txt b/scripts/agent-guard-pins/model-pack-publish.yml.txt
+index e1c0be1..04a0024 100644
+--- a/scripts/agent-guard-pins/model-pack-publish.yml.txt
++++ b/scripts/agent-guard-pins/model-pack-publish.yml.txt
+@@ -136,6 +136,7 @@
+           project="$(sed -n 's/^project_id[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' "$tfvars" | head -1)"
+           number="$(sed -n 's/^project_number[[:space:]]*=[[:space:]]*\([0-9]*\)/\1/p' "$tfvars" | head -1)"
+           bundle="$(sed -n 's/^artefact_trust_bundle_file[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' "$tfvars" | head -1)"
++          region="$(sed -n 's/^region[[:space:]]*=[[:space:]]*"\([a-z0-9-]*\)".*/\1/p' "$tfvars" | head -1)"
+           if [ -z "$project" ] || [ -z "$number" ]; then
+             echo "$tfvars carries no project_id/project_number" >&2
+             exit 1
+@@ -162,6 +163,7 @@
+             echo "provider=projects/${number}/locations/global/workloadIdentityPools/qip-publish-${TARGET_ENVIRONMENT}/providers/github"
+             echo "account=qip-${TARGET_ENVIRONMENT}-pack-publisher@${project}.iam.gserviceaccount.com"
+             echo "bundle=${bundle}"
++            echo "region=${region}"
+             echo "version=${version}"
+           } >> "$GITHUB_OUTPUT"
+ 
+@@ -257,6 +259,33 @@
+               --pack "${RUNNER_TEMP}/signed-pack.json" --trust-bundle "../${BUNDLE}"
+           fi
+ 
++      # The signed pack goes to the environment's GENERIC repository
++      # `qip-deployments-<env>` (R12-MODEL-10084), after the two-person
++      # signature and the verification above, and never before: a step earlier
++      # in the file than `attach and verify` cannot upload an unsigned pack.
++      # The version is the sha256 of the pack's bytes, so a pack is stored
++      # under the name its contents give it and a second upload of different
++      # bytes cannot take that name. The publisher holds `artifactregistry.writer`
++      # on this one repository and nothing in the other two (modules/registry).
++      - name: upload the signed pack to the deployment repository
++        env:
++          PROJECT: ${{ steps.identity.outputs.project }}
++          REGION: ${{ steps.identity.outputs.region }}
++          TARGET_ENVIRONMENT: ${{ inputs.environment }}
++        run: |
++          set -euo pipefail
++          case "$REGION" in ''|*[!a-z0-9-]*) echo "the tfvars carry no usable region: '$REGION'" >&2; exit 1 ;; esac
++          [ -s "${RUNNER_TEMP}/signed-pack.json" ] || { echo "there is no signed pack to upload" >&2; exit 1; }
++          digest="$(sha256sum "${RUNNER_TEMP}/signed-pack.json" | cut -d' ' -f1)"
++          gcloud artifacts generic upload \
++            --project "$PROJECT" --location "$REGION" \
++            --repository "qip-deployments-${TARGET_ENVIRONMENT}" \
++            --package model-pack --version "sha256-${digest}" \
++            --source "${RUNNER_TEMP}/signed-pack.json"
++          # The version the post-deploy check downloads and compares
++          # (decision 33.190), printed by the step that uploaded it.
++          echo "uploaded model-pack version sha256-${digest}"
++
+       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+         with:
+           name: signed-model-pack
