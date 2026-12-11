@@ -1,0 +1,8 @@
+{
+  "bindings": [
+    {"role": "roles/logging.logWriter", "members": ["serviceAccount:qip-dev-api@example-project.iam.gserviceaccount.com", "serviceAccount:qip-dev-deepbrain@example-project.iam.gserviceaccount.com"]},
+    {"role": "roles/storage.objectViewer", "members": ["serviceAccount:qip-dev-api@example-project.iam.gserviceaccount.com"]},
+    {"role": "roles/monitoring.metricWriter", "members": ["serviceAccount:qip-dev-deepbrain@example-project.iam.gserviceaccount.com", "group:operators@example.com"]},
+    {"role": "roles/viewer", "members": ["user:someone@example.com"]}
+  ]
+}

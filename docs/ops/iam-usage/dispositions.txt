@@ -1,0 +1,5 @@
+# <env> <service account email> <role> removed <terraform file>
+# <env> <service account email> <role> kept <reason, in words>
+#
+# One line per unused role in docs/ops/iam-usage/<env>.json. Empty until the
+# first export exists (R12-SEC-10050; decision 33.265).
