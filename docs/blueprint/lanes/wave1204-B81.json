@@ -285,6 +285,26 @@
    "post_deploy_check": "",
    "remaining": "Items 2 to 5 of the 2026-12-05 gap. (2) Convention config, as proposal C. (3) Cell::admit_settlement journals and counts an admission: a new journal decision in qip-contracts reflex.rs and a series in qip-edge telemetry. The fabric v1 shape (owner decision 26) must be checked before adding a decision variant. (4) Align the node's venue 'simulated-1' with the centre SettlementBook's 'simulated-venue'. (5) QIP_MESH_PEER in the node template, so admit_settlement is reached off the arbitrage path's mesh grant. (7) The edge and capital-fabric behaviour tests recorded and mutated as this row's.",
    "waits_on": "qip-edge and qip-kernel lanes for 3 and 4; the draft ADR's proposal C for 2; the node template and 33.14 for 5."
+  },
+  {
+   "id": "R12-CAPITAL-10097",
+   "claim": "STILL-PARTIAL",
+   "reason": "NOT-CLOSABLE under decision 33.28: enumerating forecast targets against stress shocks over committed records yields no binding, so there is no table to commit and no forecast distribution can reach capital, risk or hedge without inventing one. Nothing was built, on purpose.",
+   "paper_boundary": "Paper boundary intact; no code changed by this row. Layer 1: infrastructure/terraform/variables.tf still refuses supervised_live, limited_autonomous_live and autonomous_live. Layer 2: AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain is untouched. Layer 3: qip-edge Cell has no constructor taking a non-paper ceiling, and qip-cost-router's Determinism::Required arm is untouched.",
+   "code": [
+    "backend/crates/libs/qip-contracts/src/forecast.rs: ForecastState, Calibration::Measured (unchanged)",
+    "backend/crates/services/qip-learning-engine/src/self_model.rs: MINIMUM_SAMPLE = 10 (unchanged)"
+   ],
+   "caller": "ForecastState is produced and journalled by qip-kernel lattice_stage.rs and has no capital, risk or hedge consumer, which is what ADR 0159 decisions 18 and 20 require while no binding exists.",
+   "tests": [],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "A committed world-to-forecast binding where a forecast target and a stress shock name the same quantity. The RISK count test at MINIMUM_SAMPLE 10 (33.27) has nothing to gate until one exists.",
+   "waits_on": "A committed record that makes a forecast target and a stress shock name one quantity, for example a factor forecast on equity, rates, credit, volatility, commodity or fx, or a committed per-instrument stress library keyed as '{object_id}/return'. Neither is this lane's to invent (33.28: invents none).",
+   "enumeration": "Enumeration, 2026-12-11, read-only over the tree at 3b2caa5. Forecast targets that committed code produces: '{subject}/close' (qip-kernel lattice_stage.rs, the stage that journals ForecastState), '{object_id}/return' (qip-kernel platform.rs; RETURN_TARGET_SUFFIX in qip-portfolio-engine construction.rs), the categorical federation propositions in qip-kernel federation_stage.rs (next-close-up, macro move-persists and surprise-persists, self halted, counterparty refuses, capital floor-headroom, settlement proceeds-outstanding, capital funding-draw, crypto-onchain), and 'demand/{kind}@{location}' (qip-capital-fabric forecast.rs). Committed stress shocks: qip-simulation-engine scenario.rs FactorShock over the six abstract factors equity, rates, credit, volatility, commodity and fx in eight named scenarios, plus the adversarial scenario over the same factors. Tail worlds (qip-kernel tail.rs), GapWorld (qip-risk market_exposure.rs), WorldLoss and StressedWorlds (qip-survival survival.rs) and ForecastWorld (qip-risk hedge_search.rs) carry a name and a loss and name no quantity. The causal scenario's shocks are keyed by a held object_id generated at runtime from the causal graph, not by a committed record, and the identifier differs from '{object_id}/return'. No file under data/ names a forecast target or a shock. Intersection under 33.28's rule (same quantity, committed records only, none invented): empty."
   }
  ],
  "gates": []
