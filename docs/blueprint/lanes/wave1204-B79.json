@@ -607,6 +607,55 @@
       "result": "# pass 44 / # fail 0"
      }
     ]
+   },
+   "pass_4": {
+    "built": [
+     "guard_step_findings (release_step_patches.rs) and guardStepFindings (agent-guard.test.mjs): nothing between the loop's do and the call; only `done` then at most `rm -rf .agent-guard` after the call; no exit/break/continue/return/if/fi/&& line anywhere in the step; no shell: key",
+     "fixtures in both twins: multi-line if false ... fi around the call, exit 0 before the call, && continue before the call, shell: bash {0}, the loop actor reassigned before the call, exit 0 before the loop, a command after the call inside the loop"
+    ],
+    "patch": "Not edited: the checker lives in the tree's agent-guard.test.mjs, not in the 9068 patch's hunk (which adds the OIDC detector). The patch still applies after t5-04, and with both applied the tree's strengthened checker runs over model-pack-publish.yml: node '# pass 44, # fail 0'.",
+    "mutations": [
+     {
+      "change": "Rust: between-lines check removed",
+      "failed": "the_guard_step_checker_refuses_every_neutered_guard: 'a guard step neutered by the loop's actor reassigned before the call was admitted'",
+      "restored": true
+     },
+     {
+      "change": "Rust: tail check removed",
+      "failed": "same test: 'neutered by a command after the call inside the loop was admitted'",
+      "restored": true
+     },
+     {
+      "change": "Rust: control-flow check removed",
+      "failed": "same test: 'neutered by exit 0 before the loop was admitted'",
+      "restored": true
+     },
+     {
+      "change": "Rust: shell check removed",
+      "failed": "same test: 'neutered by shell: bash {0} was admitted'",
+      "restored": true
+     },
+     {
+      "change": "node: each of the same four checks removed",
+      "failed": "not ok 26 'the guard step checker refuses every neutered guard' each time",
+      "restored": true
+     }
+    ],
+    "commands": [
+     {
+      "run": "node --test scripts/agent-guard.test.mjs (tree)",
+      "result": "# tests 42 / # pass 42 / # fail 0"
+     },
+     {
+      "run": "same with t5-04 and the 9068 patch applied",
+      "result": "# pass 44 / # fail 0"
+     },
+     {
+      "run": "cargo test -p qip-acceptance --test release_step_patches",
+      "result": "test result: ok. 12 passed; 0 failed"
+     }
+    ],
+    "note": "The first run of the four mutations let the between-lines and control-flow removals survive, because every fixture that hit them also hit another check. Two fixtures that only those checks catch were added (the actor reassigned inside the loop, exit 0 before the loop), and both mutations then fired."
    }
   },
   {
