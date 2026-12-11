@@ -83,6 +83,46 @@
    "post_deploy_check": "",
    "remaining": "The ledger must start and consume on a committed environment: modules/ledgerd must write QIP_LEDGER_ENVIRONMENT, QIP_LEDGER_FABRIC_URL, QIP_LEDGER_FABRIC_STREAM, QIP_LEDGER_FABRIC_PARTITIONS and the Spanner names (draft ADR proposal B), with a guard like manifest_wiring's required-variable walk. The broker needs a partition count. The deploy.yml/image.yml patch needs ADR 0010 and infrastructure.rs's qip-ledgerd exclusion entries changed with it. Then come the release-step acts: dev tfvars ledgerd, trust_zones[\"ledger\"] and enable_spanner (33.169). The post-deploy check is drafted in the ADR's 'Post-deploy checks' section.",
    "waits_on": "R12-ARCH-7135 (lane B109, 33.17/33.134/33.169) and R12-FABRIC-9182 (33.138)."
+  },
+  {
+   "id": "R12-LEDGER-5018",
+   "claim": "STILL-PARTIAL",
+   "paper_boundary": "Paper boundary intact; this row changed no code. Layer 1: infrastructure/terraform/variables.tf still refuses supervised_live, limited_autonomous_live and autonomous_live. Layer 2: AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain is untouched. Layer 3: qip-edge Cell has no constructor taking a non-paper ceiling, and qip-cost-router's Determinism::Required arm is untouched.",
+   "reason": "Two of the reader's four build items are already in the tree, and the unit check is met and mutation-proven. Platform::queue_inventory_moves journals each PhysicalInventory operation before queueing it (ADR 0153 d1), and qip-ledgerd/tests/physical_inventory.rs books one and checks the trial balance. The committed path to the global journal does not exist: no ledger starts as committed, and decision 33.5 reads 'no QIP_FABRIC endpoint for qip-deepbrain', which this lane reads restrictively as also covering the desk-operations shipper.",
+   "code": [
+    "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::queue_inventory_moves (journal_record before desk_operations.push)",
+    "backend/crates/libs/qip-contracts/src/ledger_operation.rs: InventoryEnd::account",
+    "backend/crates/apps/qip-ledgerd/src/store.rs: LedgerStore::record_operation"
+   ],
+   "caller": "qip-kernel breadth.rs (the BREADTH stage, under dev's committed commerce plan data/breadth/dev-commerce-paper.json) calls Platform::queue_inventory_moves, which journals and queues the operation. qip-deepbrain's qip_desk_ship::build ships it only when QIP_FABRIC_URL is set, and no committed environment sets it. qip-ledgerd's LedgerStore::record_operation books it.",
+   "tests": [
+    "qip-ledgerd::physical_inventory::a_physical_inventory_event_posts_to_the_inventory_subledger_and_the_global_trial_balance_closes (existing)",
+    "qip-kernel tests/breadth.rs (the journal-before-queue restart test near the queue_inventory_moves reference, existing; not rerun by this lane)"
+   ],
+   "mutations": [
+    {
+     "change": "qip-contracts ledger_operation.rs InventoryEnd::account: Location routed to Account::Venue instead of Account::Inventory (the row's own 'route it elsewhere')",
+     "failed": "qip-ledgerd tests/physical_inventory.rs:92:5 'assertion `left == right` failed: a receipt did not land in the warehouse's inventory subledger'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -p qip-ledgerd --no-fail-fast",
+     "result": "tests/store.rs: test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.01s (also lib 20 passed, fabric 12, history 7, operations_on_the_stream 4, physical_inventory 1, read_api_tls 2, spanner 3; each 'test result: ok.')"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "choice": "Read 33.5's 'no QIP_FABRIC endpoint for qip-deepbrain' as covering the desk-operations shipper too, so QIP_FABRIC_URL stays unset for qip-deepbrain until the owner rules that 33.5 is about the research stream only.",
+     "restrictive_because": "It configures no new outbound path from the deep brain. The reader's build item asked for a dev tfvars patch setting it, and this lane did not write that patch.",
+     "record": "docs/blueprint/owner-decisions-2026-12-10.md 33.5; draft ADR context section"
+    }
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "The ledger start-up gaps shared with R12-LEDGER-5013, and the deepbrain endpoint under 33.5. The post-deploy check (a dev commerce receipt appears in the inventory subledger and the trial balance closes) is drafted in the ADR and becomes runnable only after both.",
+   "waits_on": "R12-ARCH-7135 (lane B109), R12-FABRIC-9182, and an owner ruling on the reach of 33.5."
   }
  ],
  "gates": []
