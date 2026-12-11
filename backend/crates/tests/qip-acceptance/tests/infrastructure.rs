@@ -5013,6 +5013,39 @@ fn the_grant_member_test_reports_a_deleted_a_bypassed_and_a_second_match() {
     );
 }
 
+/// The `var.`/`local.` expressions a `location` may be read from, each
+/// reviewed for `global`:
+///
+/// * `var.region`, `var.secondary_region` and `var.log_bucket_location` take
+///   a single region from the tfvars (the root passes `var.region` as the log
+///   bucket's location), never `global`; the tfvars scan below holds that.
+/// * `var.bucket_location` is validated to a GCS multi- or dual-region
+///   (`^[A-Z0-9]+$`), and `GLOBAL` is not a GCS location.
+/// * `var.certificate_authority.location` is a CA Service region from the
+///   tfvars (`us-east4` in dev).
+/// * `var.location` is the SCC module's, defaulted to `global` and named in the
+///   inventory below with its reason.
+const REVIEWED_LOCATIONS: &[&str] = &[
+    "var.region",
+    "var.secondary_region",
+    "var.log_bucket_location",
+    "var.bucket_location",
+    "var.certificate_authority.location",
+    "var.location",
+];
+
+/// Every value of `"global"` assigned in a tfvars text, however spaced.
+fn tfvars_global_values(text: &str) -> Vec<String> {
+    without_comments(text)
+        .lines()
+        .filter(|line| {
+            let compact: String = line.split_whitespace().collect();
+            compact.contains("=\"global\"")
+        })
+        .map(|line| line.trim().to_string())
+        .collect()
+}
+
 /// R12-GOV-10004: every committed resource placed in `global`, named, with
 /// the reason a project-scope `gcp.resourceLocations` that allows only
 /// `in:eu-locations` (test, stage and prod, after
@@ -5053,6 +5086,7 @@ fn the_grant_member_test_reports_a_deleted_a_bypassed_and_a_second_match() {
 #[test]
 fn every_global_resource_is_named_with_the_reason_the_eu_only_project_policy_does_not_refuse_it() {
     let mut found = Vec::new();
+    let mut unreviewed = Vec::new();
     for path in files_with_extension("infrastructure", "tf") {
         let file = path
             .strip_prefix(repository_root())
@@ -5087,13 +5121,62 @@ fn every_global_resource_is_named_with_the_reason_the_eu_only_project_policy_doe
                 }
             }
             let compact: String = line.split_whitespace().collect();
+            // `default="global"` under any variable is a location in waiting,
+            // whatever the variable is called (a reader on the fourth pass).
             let global = compact.contains("location=\"global\"")
-                || (owner == "variable.location" && compact.contains("default=\"global\""));
+                || (owner.starts_with("variable.") && compact.contains("default=\"global\""));
             if global {
                 found.push(format!("{file}: {owner}"));
             }
+            // A location read from a variable or a local could be "global" by
+            // a route this scan cannot see; each one in use is reviewed
+            // below, as no_data_bearing_resource_sits_in_global_... reviews
+            // its expressions, and anything else fails.
+            let mut rest = compact.as_str();
+            while let Some(at) = rest.find("location=") {
+                let before = rest[..at].chars().last();
+                let value = &rest[at + "location=".len()..];
+                rest = value;
+                if before.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_') {
+                    continue;
+                }
+                let value: String = value
+                    .chars()
+                    .take_while(|c| !matches!(c, ',' | '}' | ')' | ']'))
+                    .collect();
+                if (value.starts_with("var.") || value.starts_with("local."))
+                    && !REVIEWED_LOCATIONS.contains(&value.as_str())
+                {
+                    unreviewed.push(format!("{file}: {owner}: location = {value}"));
+                }
+            }
         }
     }
+    assert_eq!(
+        unreviewed,
+        Vec::<String>::new(),
+        "a location is read from a variable or local nobody reviewed for `global`; add it to \
+         REVIEWED_LOCATIONS with its reason, or write the location"
+    );
+    // The values the reviewed variables take come from the tfvars, and none
+    // may be "global" (read only: the tfvars are protected).
+    for env in ["dev", "test", "stage", "prod"] {
+        let tfvars = read(&format!(
+            "infrastructure/environments/{env}/terraform.tfvars"
+        ));
+        let globals = tfvars_global_values(&tfvars);
+        assert!(
+            globals.is_empty(),
+            "{env}'s tfvars set a value of \"global\": {globals:?}"
+        );
+    }
+    // Premise for that scan: it finds "global" however it is spelled.
+    assert_eq!(
+        tfvars_global_values("scc = {\n  location   =   \"global\"\n}\nregion = \"us-east4\"\n")
+            .len(),
+        1,
+        "premise: the tfvars scan does not find a \"global\" value"
+    );
     found.sort();
     assert_eq!(
         found,

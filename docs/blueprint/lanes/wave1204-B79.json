@@ -1174,6 +1174,39 @@
       "result": "test result: ok. 175 passed; 0 failed"
      }
     ]
+   },
+   "pass_5": {
+    "built": [
+     "every_global_resource_...: default=\"global\" flagged under any variable; every location= whose right-hand side is var.* or local.* must be in REVIEWED_LOCATIONS (six, each with its reason in a doc comment); every environment's tfvars is read for a value of \"global\", with a premise that the scan finds one however spaced"
+    ],
+    "mutations": [
+     {
+      "change": "(d) security.tf: locals { l = \"global\" } and a resource with location = local.l",
+      "failed": "infrastructure.rs:5155 'a location is read from a variable or local nobody reviewed for global'",
+      "restored": true
+     },
+     {
+      "change": "(e) the tfvars are protected, so no tfvars file was edited; the tfvars scan was blinded instead (matching =\"never\")",
+      "failed": "infrastructure.rs:5174 'premise: the tfvars scan does not find a \"global\" value'",
+      "restored": true
+     },
+     {
+      "change": "(f) security.tf: variable \"region2\" { default = \"global\" }",
+      "failed": "infrastructure.rs:5181, the inventory gains variable.region2",
+      "restored": true
+     },
+     {
+      "change": "(g) B22 patch without its test and stage tfvars hunks",
+      "failed": "release_step_patches.rs:1315 'test does not name its locations exactly once'",
+      "restored": true
+     }
+    ],
+    "commands": [
+     {
+      "run": "cargo test -p qip-acceptance --test infrastructure",
+      "result": "test result: ok. 175 passed; 0 failed"
+     }
+    ]
    }
   }
  ],
