@@ -198,7 +198,7 @@
   {
    "id": "R12-EXEC-5075",
    "claim": "DEPLOY-READY",
-   "reason": "The execution node now renders QIP_VENUE_QUOTE_LIMITS from a validated module variable at both of its render sites (node and standby). Decision 33.113's figures are admitted by the binary's reader, a pass under them still trades, and their ratio half refuses past 32 messages per trade. The 60,000 ms interval is the decision's start value and was not shortened. What remains is release-step only: the protected patch (root optional attribute, root pass-through, dev's figure, and the root harness run that plans them together), then the node deploy (decision 33.15). Pass 2 added the root guard the readers found missing: an acceptance test reading the three root pieces from the tree or the patch, and a root tftest run on the patched tree. Pass 3: the root acceptance test reads one source only. Once the tree carries any root piece, all three must be in the tree; until then, all three must be in the patch. The main.tf match is scoped to module \"execution_node\" in both cases. Release-step 33.113 now lists the patch's four hunks.",
+   "reason": "The execution node now renders QIP_VENUE_QUOTE_LIMITS from a validated module variable at both of its render sites (node and standby). Decision 33.113's figures are admitted by the binary's reader, a pass under them still trades, and their ratio half refuses past 32 messages per trade. The 60,000 ms interval is the decision's start value and was not shortened. What remains is release-step only: the protected patch (root optional attribute, root pass-through, dev's figure, and the root harness run that plans them together), then the node deploy (decision 33.15). Pass 2 added the root guard the readers found missing: an acceptance test reading the three root pieces from the tree or the patch, and a root tftest run on the patched tree. Pass 3: the root acceptance test reads one source only. Once the tree carries any root piece, all three must be in the tree; until then, all three must be in the patch. The main.tf match is scoped to module \"execution_node\" in both cases. Release-step 33.113 now lists the patch's four hunks. Pass 4: the root tests read one effective source. That is the tree once any root piece is in it, and otherwise the tree with the patch applied to a scratch copy, never both. The checks are scoped: the pass-through to module \"execution_node\", the attribute to variable \"execution_nodes\", and dev's figure to the newyork-1 entry. New tests hold the root tftest hunk, the 33.113 line's file list, and decision 33.305's order before node-enable. The dev hunk moved after cross_region_mirror_path, so the two no longer collide in either order.",
    "code": [
     "infrastructure/terraform/modules/execution-node/variables.tf: variable venue_quote_limits (form, venue and 1000 ms floor validations)",
     "infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl: QIP_VENUE_QUOTE_LIMITS=${venue_quote_limits}",
@@ -215,7 +215,10 @@
     "qip-edge-node::pass::the_decided_simulated_venue_limits_refuse_past_32_messages_per_trade",
     "qip-acceptance::infrastructure::the_execution_node_writes_the_quote_limits_the_binary_reads_from_every_render_site",
     "infrastructure/terraform/tests/execution-node-enable.tftest.hcl::the_dev_nodes_quote_limits_reach_both_render_sites (in the patch)",
-    "qip-acceptance::infrastructure::the_roots_quote_limit_wiring_and_devs_figure_are_the_decided_ones (pass 3: tree-or-patch, never both)"
+    "qip-acceptance::infrastructure::the_roots_quote_limit_wiring_and_devs_figure_are_the_decided_ones (pass 3: tree-or-patch, never both)",
+    "qip-acceptance::infrastructure::the_root_quote_limit_tftest_hunk_is_in_the_patch_or_the_tree",
+    "qip-acceptance::infrastructure::the_release_steps_quote_limit_line_names_exactly_the_patchs_files",
+    "qip-acceptance::infrastructure::the_quote_limit_patch_applies_before_node_enable_and_keeps_every_node_field"
    ],
    "mutations": [
     {
@@ -297,6 +300,61 @@
      "change": "applied tree: dev figure 60000 to 59000",
      "failed": "same test FAILED",
      "restored": true
+    },
+    {
+     "change": "patch: pass-through line replaced",
+     "failed": "the_roots_quote_limit_wiring_and_devs_figure_are_the_decided_ones FAILED",
+     "restored": true
+    },
+    {
+     "change": "patch: optional attribute replaced",
+     "failed": "same FAILED",
+     "restored": true
+    },
+    {
+     "change": "patch: dev figure 60000 to 59000",
+     "failed": "same FAILED",
+     "restored": true
+    },
+    {
+     "change": "applied tree: dev figure moved outside the newyork-1 entry (to the top level)",
+     "failed": "same FAILED",
+     "restored": true
+    },
+    {
+     "change": "patch: tftest hunk dropped",
+     "failed": "the_root_quote_limit_tftest_hunk_is_in_the_patch_or_the_tree FAILED",
+     "restored": true
+    },
+    {
+     "change": "patch: fixture figure 60000 to 61000",
+     "failed": "same FAILED",
+     "restored": true
+    },
+    {
+     "change": "patch: run renamed",
+     "failed": "same FAILED",
+     "restored": true
+    },
+    {
+     "change": "applied tree: run removed; fixture figure changed; run renamed (three mutations)",
+     "failed": "the_root_quote_limit_tftest_hunk_is_in_the_patch_or_the_tree FAILED each",
+     "restored": true
+    },
+    {
+     "change": "applied tree: pass-through deleted; attribute deleted; figure changed (three mutations)",
+     "failed": "the_roots_quote_limit_wiring_and_devs_figure_are_the_decided_ones FAILED each",
+     "restored": true
+    },
+    {
+     "change": "release-step 33.113 line: main.tf path replaced by prose",
+     "failed": "the_release_steps_quote_limit_line_names_exactly_the_patchs_files FAILED",
+     "restored": true
+    },
+    {
+     "change": "patch: dev hunk removes cross_region_mirror_path (header recounted)",
+     "failed": "the_quote_limit_patch_applies_before_node_enable_and_keeps_every_node_field FAILED",
+     "restored": true
     }
    ],
    "commands": [
@@ -335,6 +393,14 @@
     {
      "run": "applied tree (5075 patch on the pass-3 tree): cargo test -p qip-acceptance --test infrastructure roots_quote_limit",
      "result": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 179 filtered out"
+    },
+    {
+     "run": "clean copy at the pass-4 tree: git apply --check then git apply, in order: 10041 enable-spanner, 5075, node-enable-newyork-1, GOV-10005, 8140",
+     "result": "check+apply ok for each of the five"
+    },
+    {
+     "run": "scratch copies, three orders of the five dev-tfvars patches (5075 before or after node-enable)",
+     "result": "every patch applied; one venue_quote_limits line; terraform fmt -check of dev tfvars ok"
     }
    ],
    "decisions_proposed": [
@@ -355,7 +421,7 @@
   {
    "id": "R12-GOV-10005",
    "claim": "DEPLOY-READY",
-   "reason": "Reworked under owner decision 33.303 (pass 3). Following decision 33.163, the protected patch declares 7-day retention on the change topic and one pull subscription (7 days, acknowledged messages dropped, no expiry) with no IAM binding of its own. The readers reach it only through a pam_entitlements entry, asset-change-reader: roles/pubsub.subscriber for at most 3600s, requested by group:QIP_SECURITY_READERS and approved by group:QIP_SECURITY_APPROVERS. That is the one route R12-SEC-10003 allows. The asset_change_reader variable, its validation, its dev hunk and its member resource are dropped. The existing PAM principal validation already refuses both placeholders, which have no '@', so it was not tightened; two tftest runs show each refusal. PAM grants project-wide, so blueprint_arch admits exactly one google_pubsub_subscription and a new test holds that by name. With all three patches applied, R12-SEC-10003's no_terraform_source_grants_a_human_or_public_principal_a_standing_role passes unchanged. What remains is release-step only: the patch, the two group addresses replacing the placeholders, and brief steps 3 and 5. Pass 4, under decision 33.304: infrastructure/foundation now creates the two groups, google_cloud_identity_group qip-security-readers and qip-security-approvers, under customers/<directory_customer_id> from data google_organization, with ids <name>@<org domain>. It exports both as group:<address> outputs, null with no organisation. The release step copies those outputs into dev's entry. The root harness plans that entry with the copied addresses and asserts key asset-change-reader with exactly that requester and approver. An acceptance test holds the harness entry to dev's line for line, placeholders aside.",
+   "reason": "Reworked under owner decision 33.303 (pass 3). Following decision 33.163, the protected patch declares 7-day retention on the change topic and one pull subscription (7 days, acknowledged messages dropped, no expiry) with no IAM binding of its own. The readers reach it only through a pam_entitlements entry, asset-change-reader: roles/pubsub.subscriber for at most 3600s, requested by group:QIP_SECURITY_READERS and approved by group:QIP_SECURITY_APPROVERS. That is the one route R12-SEC-10003 allows. The asset_change_reader variable, its validation, its dev hunk and its member resource are dropped. The existing PAM principal validation already refuses both placeholders, which have no '@', so it was not tightened; two tftest runs show each refusal. PAM grants project-wide, so blueprint_arch admits exactly one google_pubsub_subscription and a new test holds that by name. With all three patches applied, R12-SEC-10003's no_terraform_source_grants_a_human_or_public_principal_a_standing_role passes unchanged. What remains is release-step only: the patch, the two group addresses replacing the placeholders, and brief steps 3 and 5. Pass 4, under decision 33.304: infrastructure/foundation now creates the two groups, google_cloud_identity_group qip-security-readers and qip-security-approvers, under customers/<directory_customer_id> from data google_organization, with ids <name>@<org domain>. It exports both as group:<address> outputs, null with no organisation. The release step copies those outputs into dev's entry. The root harness plans that entry with the copied addresses and asserts key asset-change-reader with exactly that requester and approver. An acceptance test holds the harness entry to dev's line for line, placeholders aside. Pass 4: the patch is re-diffed on the merged integration head. blueprint_arch's allow-list now holds the integration's findings topic and publisher beside this subscription, 7 entries.",
    "code": [
     "infrastructure/terraform/audit-logs.tf (in the patch): google_pubsub_topic.asset_changes message_retention_duration 604800s; google_pubsub_subscription.asset_changes_security, no IAM resource",
     "infrastructure/environments/dev/terraform.tfvars (in the patch): pam_entitlements \"asset-change-reader\" with placeholder groups",
@@ -517,14 +583,14 @@
     }
    ],
    "deploy_step": "Apply infrastructure/foundation (it creates the two groups) and copy its outputs security_readers_group and security_approvers_group into the patch's dev entry in place of the two placeholders (33.304; the same mechanical copy as 33.298). Then apply wave1204-B82-R12-GOV-10005-protected.patch (33.163, 33.303), then brief steps 3 (enable cloudasset.googleapis.com) and 5 (infra.yml up for dev). The Pub/Sub retention storage ceiling is priced in the deploy brief.",
-   "post_deploy_check": "(1) gcloud pam entitlements describe asset-change-reader --location=global --project=<dev> (gcloud beta pam on an SDK without the GA group): the entitlement exists, granting roles/pubsub.subscriber, with requesters exactly the foundation's security_readers_group and approvers exactly its security_approvers_group. (2) gcloud asset feeds list --project=<dev>: shows qip-dev-resources and qip-dev-iam-policies publishing to qip-dev-asset-changes. (3) After one planned change, gcloud pubsub subscriptions pull qip-dev-asset-changes-security --project=<dev> --limit=1, run as the infra identity (roles/pubsub.admin, modules/cicd), receives an asset-change message; quote its asset name. A person's approved request is an operational use, not part of this check.",
+   "post_deploy_check": "(1) gcloud pam entitlements describe asset-change-reader --location=global --project=<dev> (gcloud beta pam on an SDK without the GA group): the entitlement exists, granting roles/pubsub.subscriber, with requesters exactly the foundation's security_readers_group and approvers exactly its security_approvers_group. (2) gcloud asset feeds list --project=<dev>: shows qip-dev-resources and qip-dev-iam-policies publishing to qip-dev-asset-changes. (3) After one planned change, gcloud pubsub subscriptions pull qip-dev-asset-changes-security --project=<dev> --limit=1, run as the infra identity (roles/pubsub.admin, modules/cicd), receives an asset-change message; quote its asset name. A person's approved request is an operational use, not part of this check. Note (33.304): the two groups start empty, and an empty group reaches nothing. Putting people into them is part of standing the environment up, at the owner's deploy. A one-person organisation cannot both request and approve, which is why the check does not include an approved request.",
    "remaining": "Release-step acts only: apply the foundation, copy its two outputs into the patch's dev entry, apply the patch, brief steps 3 and 5.",
    "waits_on": "release step (33.163, 33.303, 33.304), brief steps 3 and 5"
   },
   {
    "id": "R12-LEDGER-8140",
    "claim": "DEPLOY-READY",
-   "reason": "modules/data declares the ledger's backup schedule per decision 33.173: daily, incremental, kept seven days, encrypted as the database is. It sits behind spanner_backup_schedule, off by default and refused without a database, beside ADR 0684's seven-day version_retention_period; a mocked plan shows both. Pass 2, under decision 33.300: the deploy brief now prices it. Ceiling USD 210/month, expected USD 48/month, at the nam3 multi-region backup list rate of $0.000410959 per GiB-hour (cloud.google.com/spanner/pricing, 'Backup storage', read 2026-12-11), which is $0.30 per GiB-month at 730 h. Delegated volume: a database of at most 100 GiB changing at most 10 GiB a day. The ceiling is seven full-size backups, 700 GiB. The release-step line and the ADR draft state the same figure, and an acceptance test holds all three to the rate times the volume. The owner approves it inside the deploy decision. Pass 3: the patch's dev hunk now appends at the end of the tfvars, so it no longer takes 10041's enable_spanner line as context, and it sets spanner_backup_schedule = true. The release order 10041 then 8140 is written at 33.170 and 33.173, and an acceptance test applies them in that order. A separate flip patch was tried and dropped, because release_step_patches requires each wave1204 patch to apply alone.",
+   "reason": "modules/data declares the ledger's backup schedule per decision 33.173: daily, incremental, kept seven days, encrypted as the database is. It sits behind spanner_backup_schedule, off by default and refused without a database, beside ADR 0684's seven-day version_retention_period; a mocked plan shows both. Pass 2, under decision 33.300: the deploy brief now prices it. Ceiling USD 210/month, expected USD 48/month, at the nam3 multi-region backup list rate of $0.000410959 per GiB-hour (cloud.google.com/spanner/pricing, 'Backup storage', read 2026-12-11), which is $0.30 per GiB-month at 730 h. Delegated volume: a database of at most 100 GiB changing at most 10 GiB a day. The ceiling is seven full-size backups, 700 GiB. The release-step line and the ADR draft state the same figure, and an acceptance test holds all three to the rate times the volume. The owner approves it inside the deploy decision. Pass 3: the patch's dev hunk now appends at the end of the tfvars, so it no longer takes 10041's enable_spanner line as context, and it sets spanner_backup_schedule = true. The release order 10041 then 8140 is written at 33.170 and 33.173, and an acceptance test applies them in that order. A separate flip patch was tried and dropped, because release_step_patches requires each wave1204 patch to apply alone. Pass 4: the dev hunk moved from the end of the file to just before the Customer identity section. Lane B83's SEC-9129 patch also appends at the end (@@ -843,3), so after 8140 it failed with 'patch failed: ...terraform.tfvars:843'. Now 10041, 5075, GOV-10005, 8140, B83's four patches, the bundle-date patch and B79's trust-bundle patch all apply in sequence. Tests: one per order, and the declaration-and-wiring test.",
    "code": [
     "infrastructure/terraform/modules/data/main.tf: google_spanner_backup_schedule.positions; google_spanner_database.positions version_retention_period DDL (unchanged)",
     "infrastructure/terraform/modules/data/variables.tf: variable spanner_backup_schedule (refused true without enable_spanner)",
@@ -540,7 +606,10 @@
     "infrastructure/terraform/modules/data/tests/spanner_backup.tftest.hcl::no_schedule_is_planned_unless_named",
     "infrastructure/terraform/modules/data/tests/spanner_backup.tftest.hcl::a_schedule_with_no_database_is_refused",
     "qip-acceptance::infrastructure::the_deploy_brief_names_the_ledger_backups_ceiling_and_it_is_the_rate_times_the_volume",
-    "qip-acceptance::infrastructure::the_spanner_patches_apply_in_release_order_and_leave_spanner_and_its_backup_on"
+    "qip-acceptance::infrastructure::the_spanner_patches_apply_in_release_order_and_leave_spanner_and_its_backup_on",
+    "qip-acceptance::infrastructure::the_dev_tfvars_patches_also_apply_with_enable_spanner_after_the_backup_patch",
+    "qip-acceptance::infrastructure::the_dev_tfvars_patches_also_apply_with_node_enable_first",
+    "qip-acceptance::infrastructure::the_ledger_backup_patch_declares_and_wires_the_root_variable"
    ],
    "mutations": [
     {
@@ -602,6 +671,21 @@
      "change": "8140 patch: spanner_backup_schedule = false",
      "failed": "same test FAILED",
      "restored": true
+    },
+    {
+     "change": "8140 patch: dev hunk restored to its pre-8647807 form (enable_spanner context, backup false)",
+     "failed": "all three order tests FAILED: the_spanner_patches_apply_in_release_order_and_leave_spanner_and_its_backup_on, the_dev_tfvars_patches_also_apply_with_enable_spanner_after_the_backup_patch, the_dev_tfvars_patches_also_apply_with_node_enable_first",
+     "restored": true
+    },
+    {
+     "change": "8140 patch: main.tf hunk dropped",
+     "failed": "the_ledger_backup_patch_declares_and_wires_the_root_variable FAILED",
+     "restored": true
+    },
+    {
+     "change": "8140 patch regenerated with spanner_backup_schedule default true",
+     "failed": "same FAILED (a first attempt flipped enable_spanner's interleaved default line, survived, and was discarded as the wrong mutation)",
+     "restored": true
     }
    ],
    "commands": [
@@ -632,6 +716,14 @@
     {
      "run": "scratch copy: 10041 then HEAD's old 8140 patch",
      "result": "error: patch failed: infrastructure/environments/dev/terraform.tfvars:381 (the readers' finding, reproduced)"
+    },
+    {
+     "run": "clean copy: apply in sequence 10041, 5075, GOV-10005, 8140, B83 SEC-9129, SEC-9129-enforce, SEC-10055, SEC-9132, l6 bundle-date, B79 trust-bundle",
+     "result": "each applied; dev tfvars fmt ok; enable_spanner = true; spanner_backup_schedule = true"
+    },
+    {
+     "run": "before the move: 8140 then B83 SEC-9129",
+     "result": "error: patch failed: infrastructure/environments/dev/terraform.tfvars:843"
     }
    ],
    "decisions_proposed": [
@@ -889,6 +981,40 @@
   },
   {
    "run": "./scripts/check-secrets.sh; gitleaks 8.30.0 dir on each pass-3 file",
+   "result": "secret scan: nothing found; no leaks found"
+  }
+ ],
+ "pass4_gates": [
+  {
+   "run": "merge d44ab1d of integration c1a6586; foundation terraform test",
+   "result": "Success! 24 passed, 0 failed."
+  },
+  {
+   "run": "unpatched tree: terraform fmt/validate; modules execution-node, data, ledgerd; root terraform test",
+   "result": "clean; 57, 40, 12 passed; Success! 163 passed, 0 failed."
+  },
+  {
+   "run": "patched tree (10041, 5075, node-enable, GOV-10005, 8140): root terraform test",
+   "result": "Success! 168 passed, 0 failed."
+  },
+  {
+   "run": "unpatched tree: qip-acceptance infrastructure, blueprint_arch, release_step_patches, tenant_foundation, manifest_wiring",
+   "result": "188, 8, 12, 7, 28 passed; 0 failed"
+  },
+  {
+   "run": "patched tree (10041, 5075, GOV-10005, 8140): qip-acceptance infrastructure, blueprint_arch, release_step_patches, tenant_foundation",
+   "result": "188, 9, 12, 7 passed; 0 failed"
+  },
+  {
+   "run": "patched tree also with node-enable-newyork-1 applied",
+   "result": "release_step_patches fails on wave1204-B79-R12-SEC-7014-trust-bundle-post-apply-protected.patch at release_step_patches.rs:110. Isolated on a clean copy: node-enable then bundle-date then B79 trust-bundle fails at the third patch, and none of this lane's patches is involved (node-enable's hunk at -302 and B79's at -304). Reported, not fixed: both are other lanes' patches."
+  },
+  {
+   "run": "git apply --check then apply on a clean copy, release order 10041, 5075, GOV-10005, 8140",
+   "result": "each ok"
+  },
+  {
+   "run": "./scripts/check-secrets.sh; gitleaks 8.30.0 dir on each changed file",
    "result": "secret scan: nothing found; no leaks found"
   }
  ]

@@ -1,11 +1,11 @@
 diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
-index 997de95..b98431d 100644
+index 997de95..78ddbe3 100644
 --- a/infrastructure/environments/dev/terraform.tfvars
 +++ b/infrastructure/environments/dev/terraform.tfvars
-@@ -270,6 +270,13 @@ execution_nodes = {
-     region_allocation  = null
-     default_pricing    = ""
-     strategy_plan_path = ""
+@@ -276,6 +276,13 @@ execution_nodes = {
+     # what the node trades, and the binary refuses at start-up a declaration
+     # naming a venue outside `venues` above.
+     cross_region_mirror_path = ""
 +    # Owner decision 33.113, the simulated venue's figures: burst 2048, refill
 +    # 1024 a second, 256 kept for withdrawals, 1024 for the narrowed floor,
 +    # 32 messages per trade over a window of 256, refused within each
@@ -13,11 +13,11 @@ index 997de95..b98431d 100644
 +    # it, qip-edge-node tests/pass.rs). Takes effect only when
 +    # execution_nodes_enabled is true.
 +    venue_quote_limits = "simulated-1=2048:1024:256:1024:32:256:60000"
-     # §31.1. Empty is every venue in the node's own region, which is the only
-     # state any node has run in. A path here declares which venues are abroad
-     # and the band this region mirrors each instrument under; it cannot widen
+     # ADR 0116: no peer. A second node and the stable address that fronts
+     # each peer are billed (decision 5 of 2026-10-25); the module refuses a
+     # mesh naming no peer, so null is the only honest value until then.
 diff --git a/infrastructure/terraform/main.tf b/infrastructure/terraform/main.tf
-index d44724a..0fc6a11 100644
+index 74e7f8e..34b9279 100644
 --- a/infrastructure/terraform/main.tf
 +++ b/infrastructure/terraform/main.tf
 @@ -818,6 +818,8 @@ module "execution_node" {
