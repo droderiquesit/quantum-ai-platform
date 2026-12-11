@@ -5013,6 +5013,203 @@ fn the_grant_member_test_reports_a_deleted_a_bypassed_and_a_second_match() {
     );
 }
 
+/// The iteration expressions a `region` may be read from, each reviewed for
+/// `global` (a reader on the fifth pass asked for default-deny):
+///
+/// * `each.value.region`, `each.value`, `each.key`, `attachment.region` and
+///   the bare `region` iterate maps keyed by, or holding, the regions the
+///   tfvars name for trust zones and connectivity (`modules/trust-zones`,
+///   `modules/connectivity`, root `main.tf`); the tfvars scan refuses a value
+///   of "global", and the resources they place (subnets, routers, NATs,
+///   interconnect attachments) have no global form.
+/// * `pair[1]` and `null` are `modules/resource-hierarchy`'s project map:
+///   `pair[1]` is a region from `var.environments`, `null` marks a global
+///   plane's project, which is not a location at all.
+const REVIEWED_ITERATIONS: &[&str] = &[
+    "each.value.region",
+    "each.value",
+    "each.key",
+    "attachment.region",
+    "region",
+    "pair[1]",
+    "null",
+];
+
+/// The attributes a resource is placed by.
+const LOCATION_ATTRIBUTES: &[&str] = &["location", "locations", "location_id", "region"];
+
+/// Default-deny over every location-like attribute in a Terraform text.
+///
+/// Continuation lines are joined first: an assignment whose right-hand side
+/// is empty on its own line takes the next non-blank line, so `location =`
+/// followed by `"global"` on the next line is read. Each right-hand side
+/// must then be a quoted literal (returned in `.0` when it is "global", for
+/// the inventory), a reviewed `var.`/`local.` or iteration expression, a
+/// resource, data source or module attribute reference, or the type keyword
+/// `string` inside a variable's type. Anything else, coalesce(, try(,
+/// lower(, format(, a conditional, an interpolated string or an empty
+/// right-hand side, is returned in `.1`, refused without being named.
+fn location_scan(text: &str, file: &str) -> (Vec<String>, Vec<String>) {
+    let lines: Vec<String> = without_comments(text).lines().map(str::to_string).collect();
+    let mut globals = Vec::new();
+    let mut refused = Vec::new();
+    let mut owner = String::new();
+    for (index, line) in lines.iter().enumerate() {
+        for kind in ["resource \"", "module \"", "variable \""] {
+            if let Some(at) = line.find(kind) {
+                let labels: Vec<&str> = line[at + kind.len() - 1..]
+                    .split('"')
+                    .skip(1)
+                    .step_by(2)
+                    .take(if kind.starts_with("resource") { 2 } else { 1 })
+                    .collect();
+                owner = match kind {
+                    "resource \"" => labels.join("."),
+                    "module \"" => format!("module.{}", labels.join(".")),
+                    _ => format!("variable.{}", labels.join(".")),
+                };
+            }
+        }
+        let bytes = line.as_bytes();
+        for name in LOCATION_ATTRIBUTES {
+            let mut from = 0usize;
+            while let Some(found) = line[from..].find(name) {
+                let at = from + found;
+                from = at + name.len();
+                let before_ok = at == 0 || matches!(bytes[at - 1], b' ' | b'\t' | b'{' | b',');
+                let after = &line[at + name.len()..];
+                let rest = after.trim_start();
+                if !before_ok
+                    || !rest.starts_with('=')
+                    || rest.starts_with("==")
+                    || rest.starts_with("=>")
+                {
+                    continue;
+                }
+                let mut value = rest[1..].trim().to_string();
+                if value.is_empty() {
+                    value = lines[index + 1..]
+                        .iter()
+                        .map(|l| l.trim())
+                        .find(|l| !l.is_empty())
+                        .unwrap_or("")
+                        .to_string();
+                }
+                // Inside a one-line object the value ends at the next
+                // top-level `,` or `}`.
+                let mut depth = 0i32;
+                let mut quoted = false;
+                let end = value
+                    .char_indices()
+                    .find(|&(_, c)| {
+                        match c {
+                            '"' => quoted = !quoted,
+                            '(' | '[' if !quoted => depth += 1,
+                            ')' | ']' if !quoted => depth -= 1,
+                            _ => {}
+                        }
+                        !quoted && depth <= 0 && (c == ',' || c == '}')
+                    })
+                    .map_or(value.len(), |(at, _)| at);
+                let value = value[..end].trim().to_string();
+                let site = format!("{file}: {owner}: {name} = {value}");
+                let literal = value.len() >= 2
+                    && value.starts_with('"')
+                    && value.ends_with('"')
+                    && !value[1..value.len() - 1].contains('"')
+                    && !value.contains("${");
+                let reference = (value.starts_with("google_")
+                    || value.starts_with("data.google_")
+                    || value.starts_with("module."))
+                    && value
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '[' | ']'));
+                if value.is_empty() {
+                    refused.push(format!("{site}: empty right-hand side"));
+                } else if literal {
+                    if value == "\"global\"" {
+                        globals.push(format!("{file}: {owner}"));
+                    }
+                } else if REVIEWED_LOCATIONS.contains(&value.as_str())
+                    || REVIEWED_ITERATIONS.contains(&value.as_str())
+                    || reference
+                    || (value == "string" && owner.starts_with("variable."))
+                {
+                } else {
+                    refused.push(site);
+                }
+            }
+        }
+    }
+    (globals, refused)
+}
+
+/// The scan on fixtures, so each refusal is proven on its own.
+#[test]
+fn the_location_scan_refuses_every_form_it_has_not_reviewed() {
+    let scan = |text: &str| location_scan(text, "f.tf");
+    let split = "resource \"google_x\" \"a\" {\n  location =\n    \"global\"\n}\n";
+    assert_eq!(
+        scan(split).0,
+        ["f.tf: google_x.a"],
+        "a location whose value is on the next line was not read as global"
+    );
+    for (how, text) in [
+        (
+            "coalesce",
+            "resource \"google_x\" \"a\" {\n  location = coalesce(var.x, \"global\")\n}\n",
+        ),
+        (
+            "try",
+            "resource \"google_x\" \"a\" {\n  location = try(var.x, \"global\")\n}\n",
+        ),
+        (
+            "lower",
+            "resource \"google_x\" \"a\" {\n  location = lower(\"GLOBAL\")\n}\n",
+        ),
+        (
+            "format",
+            "resource \"google_x\" \"a\" {\n  location = format(\"%s\", \"global\")\n}\n",
+        ),
+        (
+            "conditional",
+            "resource \"google_x\" \"a\" {\n  location = var.x ? \"global\" : var.region\n}\n",
+        ),
+        (
+            "interpolation",
+            "resource \"google_x\" \"a\" {\n  location = \"${local.g}\"\n}\n",
+        ),
+        (
+            "unreviewed local",
+            "resource \"google_x\" \"a\" {\n  location = local.l\n}\n",
+        ),
+        ("empty", "resource \"google_x\" \"a\" {\n  location =\n}\n"),
+    ] {
+        assert!(
+            !scan(text).1.is_empty(),
+            "the scan admitted a location written with {how}"
+        );
+    }
+    assert_eq!(
+        scan("resource \"google_x\" \"a\" {\n  region = \"global\"\n}\n").0,
+        ["f.tf: google_x.a"],
+        "region = \"global\" was not read as global"
+    );
+    for admitted in [
+        "resource \"google_x\" \"a\" {\n  location = var.region\n}\n",
+        "resource \"google_x\" \"a\" {\n  location = \"europe-west2\"\n}\n",
+        "resource \"google_x\" \"a\" {\n  location = google_y.b.location\n}\n",
+        "resource \"google_x\" \"a\" {\n  for_each = x\n  region   = each.value.region\n}\n",
+        "variable \"v\" {\n  type = object({ location = string })\n}\n",
+    ] {
+        assert_eq!(
+            scan(admitted),
+            (vec![], vec![]),
+            "premise: {admitted:?} is admitted"
+        );
+    }
+}
+
 /// The `var.`/`local.` expressions a `location` may be read from, each
 /// reviewed for `global`:
 ///
@@ -5095,68 +5292,31 @@ fn every_global_resource_is_named_with_the_reason_the_eu_only_project_policy_doe
         if file.contains("/.terraform/") {
             continue;
         }
-        let text = without_comments(&std::fs::read_to_string(&path).unwrap_or_default());
-        // Spelling-proof: whitespace removed before the match, so
-        // `location="global"`, `location   =  "global"` and a block written on
-        // one line are all found. The owner is the nearest preceding
-        // `resource "`, `module "` or `variable "` header found anywhere in a
-        // line, the same line included, so a module passing a location and a
-        // one-line resource are attributed too (a reader on 2026-12-11 found
-        // the line-equality form this replaced missed all three).
+        let raw = std::fs::read_to_string(&path).unwrap_or_default();
+        let (globals, refused) = location_scan(&raw, &file);
+        found.extend(globals);
+        unreviewed.extend(refused);
+        // `default = "global"` under any variable is a location in waiting.
         let mut owner = String::new();
-        for line in text.lines() {
-            for kind in ["resource \"", "module \"", "variable \""] {
-                if let Some(at) = line.find(kind) {
-                    let labels: Vec<&str> = line[at + kind.len() - 1..]
-                        .split('"')
-                        .skip(1)
-                        .step_by(2)
-                        .take(if kind.starts_with("resource") { 2 } else { 1 })
-                        .collect();
-                    owner = match kind {
-                        "resource \"" => labels.join("."),
-                        "module \"" => format!("module.{}", labels.join(".")),
-                        _ => format!("variable.{}", labels.join(".")),
-                    };
-                }
+        for line in without_comments(&raw).lines() {
+            if let Some(at) = line.find("variable \"") {
+                owner = line[at + "variable \"".len()..]
+                    .split('"')
+                    .next()
+                    .unwrap_or("")
+                    .to_string();
             }
             let compact: String = line.split_whitespace().collect();
-            // `default="global"` under any variable is a location in waiting,
-            // whatever the variable is called (a reader on the fourth pass).
-            let global = compact.contains("location=\"global\"")
-                || (owner.starts_with("variable.") && compact.contains("default=\"global\""));
-            if global {
-                found.push(format!("{file}: {owner}"));
-            }
-            // A location read from a variable or a local could be "global" by
-            // a route this scan cannot see; each one in use is reviewed
-            // below, as no_data_bearing_resource_sits_in_global_... reviews
-            // its expressions, and anything else fails.
-            let mut rest = compact.as_str();
-            while let Some(at) = rest.find("location=") {
-                let before = rest[..at].chars().last();
-                let value = &rest[at + "location=".len()..];
-                rest = value;
-                if before.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_') {
-                    continue;
-                }
-                let value: String = value
-                    .chars()
-                    .take_while(|c| !matches!(c, ',' | '}' | ')' | ']'))
-                    .collect();
-                if (value.starts_with("var.") || value.starts_with("local."))
-                    && !REVIEWED_LOCATIONS.contains(&value.as_str())
-                {
-                    unreviewed.push(format!("{file}: {owner}: location = {value}"));
-                }
+            if !owner.is_empty() && compact.contains("default=\"global\"") {
+                found.push(format!("{file}: variable.{owner}"));
             }
         }
     }
     assert_eq!(
         unreviewed,
         Vec::<String>::new(),
-        "a location is read from a variable or local nobody reviewed for `global`; add it to \
-         REVIEWED_LOCATIONS with its reason, or write the location"
+        "a location-like attribute is written in a form nobody reviewed for `global`; add it \
+         to REVIEWED_LOCATIONS or REVIEWED_ITERATIONS with its reason, or write the location"
     );
     // The values the reviewed variables take come from the tfvars, and none
     // may be "global" (read only: the tfvars are protected).

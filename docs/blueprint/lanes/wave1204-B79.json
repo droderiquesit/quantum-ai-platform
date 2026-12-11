@@ -1236,6 +1236,56 @@
       "result": "test result: ok. 175 passed; 0 failed"
      }
     ]
+   },
+   "pass_6": {
+    "built": [
+     "location_scan() in infrastructure.rs is default-deny: for every attribute named location, locations, location_id or region in a .tf, a continuation line is joined first (an empty right-hand side takes the next non-blank line, and one that stays empty is refused); the right-hand side must then be a quoted literal that is not global, a var.* or local.* entry in REVIEWED_LOCATIONS, a for_each iteration in REVIEWED_ITERATIONS, a resource attribute reference (google_*, data.google_*, module.*), or the type string inside a variable block; anything else is refused, coalesce(, try(, lower(, format(, conditionals and interpolation included",
+     "every_global_resource_... now runs location_scan over the tree and asserts the refused list is empty and the global inventory is the three reviewed entries",
+     "premise unit test the_location_scan_refuses_every_form_it_has_not_reviewed: location = then \"global\" on the next line is found as global; coalesce(var.x, \"global\"), try(var.x, \"global\"), lower(\"GLOBAL\"), format(...), a conditional, an interpolation, an unreviewed local and an empty right-hand side are refused; region = \"global\" is found as global; var.region, \"europe-west2\", google_y.b.location, each.value.region and a variable's type string are admitted",
+     "no .tf.json exists in the tree (find . -name '*.tf.json' outside target and .git printed 0), so none is scanned; the scan's file walk is .tf only and a .tf.json added later would need its own reader"
+    ],
+    "mutations": [
+     {
+      "change": "J1 continuation join dropped (if false && value.is_empty())",
+      "failed": "the_location_scan_refuses_every_form_it_has_not_reviewed panicked at infrastructure.rs:5152",
+      "restored": true
+     },
+     {
+      "change": "J2 allow-list widened: local.l added to REVIEWED_ITERATIONS",
+      "failed": "'the scan admitted a location written with unreviewed local'",
+      "restored": true
+     },
+     {
+      "change": "J3 tree: registry main.tf location = coalesce(var.region, \"global\")",
+      "failed": "every_global_... at infrastructure.rs:5315, refused list names google_artifact_registry_repository.images",
+      "restored": true
+     },
+     {
+      "change": "P1 patch: count gate in the patched main.tf hunk replaced by count = 1",
+      "failed": "release_step_patches.rs:1295 'the project resource_locations policy lacks `count = var.project_key_policies_enabled ? 1 : 0`'",
+      "restored": true
+     },
+     {
+      "change": "P2 patch: validation list widened with in:asia-locations",
+      "failed": "release_step_patches.rs:1379 'the project may narrow to a set other than the folder's'",
+      "restored": true
+     }
+    ],
+    "commands": [
+     {
+      "run": "cargo test -p qip-acceptance --test infrastructure the_location_scan",
+      "result": "test result: ok. 1 passed"
+     },
+     {
+      "run": "cargo test -p qip-acceptance --test infrastructure every_global",
+      "result": "test result: ok. 1 passed"
+     },
+     {
+      "run": "cargo test -p qip-acceptance --test release_step_patches project_scope",
+      "result": "test result: ok. 1 passed; 0 failed"
+     }
+    ],
+    "patch": "unchanged; every restore checked with cmp"
    }
   }
  ],
