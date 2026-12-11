@@ -1718,6 +1718,14 @@ fn three_regretted_declines_at_one_gate_reach_the_sweep_as_an_opportunity_class_
 fn platform_with_a_fill_of(quantity: i64) -> (Platform, String, Decimal) {
     use qip_execution_engine::order::Side;
     let mut platform = platform_knowing_aaa();
+    // The book trades below, so it first holds the two returns the shipped
+    // tail limits need: three real cycles, each recording the book's own
+    // equity (R12-RISK-4095, owner decision 33.286). A book with fewer is
+    // refused as unmeasured, which is the control working, not what this
+    // test is about.
+    for _ in 0..3 {
+        platform.run_cycle(start());
+    }
     platform.observe(tape_stepping_to(100.0, 90, 5));
     let order = platform.order_from(
         ObjectId::from_string("obj-AAA".to_string()),
@@ -1836,22 +1844,74 @@ fn a_gap_admitted_by_the_research_loop_is_queued_at_the_urgency_its_deadline_giv
             &set(&["US"]),
         )
         .unwrap_or_else(|e| panic!("{e}"));
+    // Two are queued, not one. The book was warmed with three real cycles
+    // before it traded (R12-RISK-4095, owner decision 33.286), and the
+    // system-health state the NOW brain wrote in them has expired by this
+    // sweep a day later, which the loop rightly raises as a model gap of its
+    // own; the round starts both. The premise names that second gap, so any
+    // other admission still fails here.
+    const WARM_UP_STATE_EXPIRED: &str = "from `now-brain/v1` expired with no newer state";
+    const RESIDUAL_GAP: &str = "fills at `simulated-venue` miss the twin";
     assert_eq!(
         round.admissions.get("queued").copied().unwrap_or(0),
-        1,
-        "premise: the residual gap was queued: {:?}",
+        2,
+        "premise: the residual gap and the warm-up's expired state were queued: {:?}",
         round.admissions
     );
-    let queued = loop_.desk().queue().ranked();
-    let urgency = queued
+    let expired_state = loop_
+        .desk()
+        .queue()
+        .ranked()
         .iter()
-        .map(|e| e.score().urgency)
-        .fold(f64::NEG_INFINITY, f64::max);
-    let floor = f64::from(URGENCY_FLOOR_BP) / 10_000.0;
-    assert!(
-        (urgency - floor).abs() < 1e-9,
-        "queued at urgency {urgency}, not the floor {floor}"
+        .filter(|e| {
+            matches!(
+                e.state(),
+                qip_expansion::curriculum::State::Queued
+                    | qip_expansion::curriculum::State::Started
+            )
+        })
+        .filter(|e| e.item().research_question.contains(WARM_UP_STATE_EXPIRED))
+        .count();
+    assert_eq!(
+        expired_state, 1,
+        "premise: the second queued gap is the warm-up's expired state"
     );
+    let queued = loop_.desk().queue().ranked();
+    let floor = f64::from(URGENCY_FLOOR_BP) / 10_000.0;
+    // Read the admitted gaps' own urgency. Taking the maximum over the whole
+    // queue, as this did before the warm-up, now reads the blocked memory
+    // gaps, which the warm-up's dated world-model states put at 0.9, and
+    // would let the mutation above survive.
+    let residual = queued
+        .iter()
+        .filter(|e| e.item().research_question.contains(RESIDUAL_GAP))
+        .count();
+    assert_eq!(
+        residual, 1,
+        "premise: the residual gap is in the queue once"
+    );
+    let admitted: Vec<(String, f64)> = queued
+        .iter()
+        .filter(|e| {
+            matches!(
+                e.state(),
+                qip_expansion::curriculum::State::Queued
+                    | qip_expansion::curriculum::State::Started
+            )
+        })
+        .map(|e| (e.item().research_question.clone(), e.score().urgency))
+        .collect();
+    assert_eq!(
+        admitted.len(),
+        2,
+        "premise: both admitted gaps: {admitted:?}"
+    );
+    for (question, urgency) in &admitted {
+        assert!(
+            (urgency - floor).abs() < 1e-9,
+            "`{question}` queued at urgency {urgency}, not the floor {floor}"
+        );
+    }
 }
 
 // --- the federation's questions reach the sweep (R12-AMBIENT-10093) ----------

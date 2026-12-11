@@ -1299,6 +1299,52 @@
     "rows": 7,
     "complete": 0
    }
+  },
+  {
+   "round": 26,
+   "finished": "2026-12-11",
+   "lanes": [
+    {
+     "lane": "B22",
+     "head": "d1d7ae9"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-SEC-10013",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-GOV-10004",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-RISK-3022",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-SEC-10201",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-SEC-9131",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-SEC-9064",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-RISK-4095",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 7,
+    "complete": 0
+   },
+   "note": "R12-RISK-3022 recorded by hand: the script's heuristic read 'not attempted in this lane', a clause about one item of its remainder, as the row not being attempted. R12-GOV-10004's DEPLOY-READY claim is held at BUILD with candidate 'release' until a reader lane upholds it."
   }
  ]
 }

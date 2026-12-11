@@ -454,3 +454,29 @@ reviewer refused.
   and `QIP_WEBAUTHN_ORIGIN`, set together. A partial set stops the process.
   Review: none needed; this decides when an existing refusal lifts and
   eases nothing. Rows: R12-CAPITAL-4079, R12-CAPITAL-4088, R12-GOV-6125.
+- **33.288, corrected 2026-12-11.** A reader pass (callers lens) refuted
+  the sentence above saying that R12-CAPITAL-4079 and R12-CAPITAL-4088
+  qualify. Enrolment is not their only remaining clause. No Terraform or
+  Cloud Run wiring sets the four variables, nothing bakes the enrolment
+  directory into the attested image, and the challenge nonce is not
+  recorded in the event log. That last point is the same reason this
+  decision kept R12-GOV-6125 at BUILD. Both rows stay BUILD as release
+  candidates. Their waits_on now names a builder for the wiring patch and
+  the nonce, then a reader, then enrolment at release. The rule itself
+  stands: enrolment is a release-step act.
+- **33.289** A breadth plan with a market factory, installed on a fresh
+  book at boot, is refused (R12-RISK-4095, found integrating lane B22). The
+  factory rests its seed ladders against the desk's limits. Under 33.286 a
+  book with fewer than two equity returns cannot be measured, so the ladder
+  is refused and `install_breadth` stops the process with "the market
+  factory refused the plan". The process never runs the cycles that would
+  measure the book, so such a plan can never start. No committed
+  configuration reaches this, because dev's
+  `data/breadth/dev-commerce-paper.json` sets `"market_factory": null`.
+  Decided: the refusal stands, and nothing seeds or exempts the book. Making
+  the factory defer its seeding until the book is measured, rather than
+  stopping the process, is build work on R12-RISK-4095. A test must show a
+  factory plan installed on a fresh book seeds nothing, records why, and
+  seeds at the first cycle where its limits can be read. Until then,
+  committing a factory plan is refused at boot, which is the restrictive
+  posture. Review: none needed; this eases nothing. Rows: R12-RISK-4095.

@@ -140,13 +140,15 @@ fn assemble(objects: Vec<FinancialObject>) -> Result<Platform> {
     }
     let config = PlatformConfig::default();
     let (context, _clock) = Context::deterministic(start(), config.seed);
-    Platform::new(
+    let mut platform = Platform::new(
         config,
         context,
         Telemetry::silent(),
         universe,
         LimitSet::conservative_default(),
-    )
+    )?;
+    warm_up(&mut platform);
+    Ok(platform)
 }
 
 fn understand_problems(platform: &mut Platform) -> (String, Vec<String>) {
@@ -720,13 +722,15 @@ fn repo_desk_over(path: &std::path::Path, at: Timestamp) -> Result<Platform> {
     }
     let config = PlatformConfig::default().with_event_log_file(path);
     let (context, _clock) = Context::deterministic(at, config.seed);
-    Platform::new(
+    let mut platform = Platform::new(
         config,
         context,
         Telemetry::silent(),
         universe,
         LimitSet::conservative_default(),
-    )
+    )?;
+    warm_up(&mut platform);
+    Ok(platform)
 }
 
 /// A desk over a fresh event log of its own, removed when dropped.
@@ -1347,4 +1351,14 @@ fn a_cross_is_priced_through_the_one_pair_that_reaches_it_and_two_routes_leave_i
         "a currency two routes reach was priced: {franc:?}"
     );
     Ok(())
+}
+
+/// Three quiet cycles before the book trades, so its equity series holds the
+/// two returns the shipped tail limits need (R12-RISK-4095, owner decision
+/// 33.286): a book with fewer is refused as unmeasured. Each sample is the
+/// equity `run_cycle` itself records; nothing is seeded.
+fn warm_up(platform: &mut Platform) {
+    for _ in 0..3 {
+        platform.run_cycle(start());
+    }
 }

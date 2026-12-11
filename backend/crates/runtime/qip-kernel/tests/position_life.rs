@@ -53,13 +53,15 @@ fn platform() -> Result<Platform> {
     )?;
     let config = PlatformConfig::default().with_initial_equity(dec!("1000000"));
     let (context, _clock) = Context::deterministic(start(), config.seed);
-    Platform::new(
+    let mut platform = Platform::new(
         config,
         context,
         Telemetry::silent(),
         universe,
         LimitSet::conservative_default(),
-    )
+    )?;
+    warm_up(&mut platform);
+    Ok(platform)
 }
 
 fn held(platform: &Platform) -> Decimal {
@@ -293,4 +295,14 @@ fn a_whole_sale_on_the_default_venue_reaches_flat_and_is_attributed_after_settli
         "a settled position on the default path was not attributed"
     );
     Ok(())
+}
+
+/// Three quiet cycles before the book trades, so its equity series holds the
+/// two returns the shipped tail limits need (R12-RISK-4095, owner decision
+/// 33.286): a book with fewer is refused as unmeasured. Each sample is the
+/// equity `run_cycle` itself records; nothing is seeded.
+fn warm_up(platform: &mut Platform) {
+    for _ in 0..3 {
+        platform.run_cycle(start());
+    }
 }

@@ -1177,10 +1177,12 @@ impl RiskState {
     /// `returns` are period returns of the whole book, already in `f64`:
     /// this is the crossing point from the book's [`Decimal`] equity to a
     /// statistic, and the caller makes it by dividing consecutive equity
-    /// samples. A series shorter than two leaves the maps empty and the
-    /// volatility field untouched rather than recording zero, because a zero
-    /// nobody computed would pass every one of these limits and look like
-    /// evidence the book has no risk at all.
+    /// samples. A series shorter than two is refused like a poisoned one:
+    /// each figure the limit set asks for is filed under
+    /// [`Self::unevaluated`], because a zero nobody computed would pass every
+    /// one of these limits and look like evidence the book has no risk at
+    /// all. Leaving the maps empty and the volatility field untouched was not
+    /// enough — the field's untouched value *is* that zero.
     ///
     /// **A series carrying a value that is not finite is refused here rather
     /// than measured**, and the refusal is filed under [`Self::unevaluated`]
@@ -1202,19 +1204,35 @@ impl RiskState {
     /// the producer of these three figures and states its own — which index of
     /// the series it could not use, and what was there.
     pub fn with_tail_risk(mut self, limits: &LimitSet, returns: &[f64]) -> Self {
-        if returns.len() < 2 {
-            return self;
-        }
-        if let Some((index, value)) = returns
-            .iter()
-            .enumerate()
-            .find(|(_, value)| !value.is_finite())
-        {
-            let refusal = format!(
-                "return {index} of {} is {value}, so the series cannot be measured; the tail \
-                 statistics are not derived from it",
+        // Fewer than two returns is a book that cannot yet be measured, and
+        // the figures are filed unevaluated rather than left at their
+        // defaults. Until 2026-12-10 this returned early: the two maps stayed
+        // empty, so value at risk and expected shortfall took their `None`
+        // arm and recorded nothing, and `volatility` stayed at the `0.0` the
+        // state was built with, so `MaxVolatility` compared an invented zero
+        // against its bound and passed (wave 1204, lane B15's callers
+        // reader, R12-RISK-4095). A cold-start book now refuses an order the
+        // shipped set would gate on a tail figure, until it has two returns.
+        let refusal = if returns.len() < 2 {
+            Some(format!(
+                "{} return(s) in the series, and the tail statistics need at least two; a \
+                 book that cannot yet be measured is not a book with no risk",
                 returns.len()
-            );
+            ))
+        } else {
+            returns
+                .iter()
+                .enumerate()
+                .find(|(_, value)| !value.is_finite())
+                .map(|(index, value)| {
+                    format!(
+                        "return {index} of {} is {value}, so the series cannot be measured; the \
+                         tail statistics are not derived from it",
+                        returns.len()
+                    )
+                })
+        };
+        if let Some(refusal) = refusal {
             for limit in &limits.limits {
                 match limit.kind {
                     LimitKind::MaxValueAtRisk { .. } => {

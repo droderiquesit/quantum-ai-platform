@@ -90,8 +90,8 @@
   },
   {
    "id": "R12-GOV-10004",
-   "claim": "STILL-PARTIAL",
-   "reason": "The skeptic's corrections to the 2026-10-31 ruling are built: the workloads log bucket leaves `global` for the environment's region, a test refuses any data-bearing resource in `global` or outside the US/EU set, the folder test is mutation-verified, the ADR is drafted and the project-scope half is a checked patch. The folder policies are not planned or applied: the ruling keeps the row open until a plan shows them, and the foundation root is applied only by the owner.",
+   "claim": "DEPLOY-READY",
+   "reason": "Code, tests and the protected patch are complete: the workloads log bucket leaves `global`, a test refuses any data-bearing resource in `global` or outside the US/EU set, the folder's gcp.resourceLocations and compute.requireShieldedVm are planned and mutation-verified at both the plan and the acceptance level, and the ADR is drafted. Owner decision 33 (owner-decisions-2026-12-10.md) delegates every decision but deployment, and the orchestrator's 33.287 numbers ADR drafts at the release step; what remains is the release patch and the apply.",
    "code": [
     "infrastructure/terraform/modules/observability/logging.tf: google_logging_project_bucket_config.workloads (location = var.log_bucket_location, id carries the location)",
     "infrastructure/terraform/modules/observability/variables.tf: log_bucket_location (no default; validation refuses anything but us, eu, us-*, europe-*)",
@@ -146,6 +146,16 @@
      "change": "foundation variables.tf: add in:asia-locations to allowed_resource_locations",
      "failed": "the_folder_holds_shielded_vms_and_the_us_and_eu_resource_locations: \"the default must be exactly the US and EU groups\"",
      "restored": true
+    },
+    {
+     "change": "foundation main.tf: delete the compute.requireShieldedVm boolean policy entry",
+     "failed": "foundation.tftest.hcl line 163 in run the_folder_refuses_service_account_keys_and_the_other_baseline_policies: Error: Invalid index",
+     "restored": true
+    },
+    {
+     "change": "foundation variables.tf: add in:asia-locations to allowed_resource_locations",
+     "failed": "foundation.tftest.hcl line 168 in the same run: Test assertion failed",
+     "restored": true
     }
    ],
    "commands": [
@@ -167,7 +177,7 @@
     },
     {
      "run": "cd infrastructure/foundation && terraform test",
-     "result": "not run: the foundation root was not changed by this row"
+     "result": "Success! 16 passed, 0 failed."
     }
    ],
    "decisions_proposed": [
@@ -178,12 +188,16 @@
     {
      "decision": "The project-scope allowed_resource_locations defaults to the folder's own set, so an unset value narrows nothing and widens nothing.",
      "derives_from": "the same ruling, closure step (5)"
+    },
+    {
+     "decision": "The ADR draft stays unnumbered; it is numbered at the release step.",
+     "derives_from": "owner decision 33, orchestrator decision 33.287"
     }
    ],
-   "deploy_step": "Owner: number and accept docs/blueprint/lanes/wave1204-B22-adr-us-eu-resource-locations.md; a person applies docs/blueprint/lanes/wave1204-B22-R12-GOV-10004-protected.patch; owner runs scripts/bootstrap-foundation.sh (the folder policies) and infra.yml up (the log bucket move).",
+   "deploy_step": "Release step: number docs/blueprint/lanes/wave1204-B22-adr-us-eu-resource-locations.md and apply docs/blueprint/lanes/wave1204-B22-R12-GOV-10004-protected.patch; then the owner runs scripts/bootstrap-foundation.sh (folder policies) and infra.yml up (log bucket move).",
    "post_deploy_check": "gcloud org-policies describe gcp.resourceLocations --folder=<platform folder> prints allowedValues in:us-locations and in:eu-locations; gcloud org-policies describe compute.requireShieldedVm --folder=<platform folder> prints enforce: true; gcloud logging buckets list --project=<project> shows qip-<env>-workloads-<region> in <region> and no global qip-<env>-workloads.",
-   "remaining": "A plan of the foundation root showing both folder policies (the ruling's closing condition); the ADR's number and acceptance; the protected patch applied.",
-   "waits_on": "The owner: ADR numbering, the protected patch, and an apply of infrastructure/foundation through scripts/bootstrap-foundation.sh."
+   "remaining": "Deployment only: the release patch and the two applies.",
+   "waits_on": "The deployment (owner decision 33 keeps that one decision with the owner)."
   },
   {
    "id": "R12-RISK-3022",
@@ -375,34 +389,60 @@
   {
    "id": "R12-RISK-4095",
    "claim": "STILL-PARTIAL",
-   "reason": "The cold-start fix the classification asks for is written and its unit test passes, but it refuses every order a fresh book places under the shipped conservative_default set until two equity returns exist, and 56 qip-kernel tests failed with it (first-cycle orders refused). That is a desk-wide behaviour change, not a lane's call, so it is parked as a patch and the tree is unchanged.",
+   "reason": "The cold-start clause is built under orchestrator decision 33.286 (refuse until measured): a book with fewer than two returns files every tail figure unevaluated and is refused through Platform::submit_order, driven on both sides of the boundary at cycle level. The classification's other two clauses — a nonzero gamma/vega finding on a non-linear book in a test, and price/factor/causal mutations cited by file:line — were not attempted here.",
    "code": [
-    "docs/blueprint/lanes/wave1204-B22-R12-RISK-4095-cold-start.patch: qip-risk limits.rs RiskState::with_tail_risk files VOLATILITY_FIGURE, VALUE_AT_RISK_FIGURE and EXPECTED_SHORTFALL_FIGURE unevaluated for a series of fewer than two returns; risk.rs a_series_too_short_to_measure_files_every_tail_figure_unevaluated"
+    "backend/crates/libs/qip-risk/src/limits.rs: RiskState::with_tail_risk (short series filed under VOLATILITY_FIGURE, VALUE_AT_RISK_FIGURE, EXPECTED_SHORTFALL_FIGURE)",
+    "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::warm_up_equity (#[cfg(test)], three record_equity samples)"
    ],
-   "caller": "Platform::risk_state (qip-kernel platform.rs) calls RiskState::from_figures(..).with_tail_risk(self.monitor.limits(), &returns), read by PreTradeChecker::check on every order of the ACT stage and qip-api's order route.",
+   "caller": "Platform::run_cycle -> stage_act and qip-api's order route -> Platform::submit_order -> PreTradeChecker::check over Platform::risk_state -> risk_state_from -> RiskState::from_figures(..).with_tail_risk(self.monitor.limits(), &self.equity_returns()); equity_returns reads equity_history, which run_cycle's record_equity fills once per cycle.",
    "tests": [
-    "qip-risk::risk::a_series_too_short_to_measure_files_every_tail_figure_unevaluated (in the patch)"
+    "qip-kernel::risk_aggregates::a_fresh_book_is_refused_as_unmeasured_until_its_cycles_have_recorded_two_returns",
+    "qip-risk::risk::a_series_too_short_to_measure_files_every_tail_figure_unevaluated"
    ],
-   "mutations": [],
-   "commands": [
+   "mutations": [
     {
-     "run": "cd backend && cargo test -p qip-risk --test risk (patch applied)",
-     "result": "test result: ok. 65 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+     "change": "limits.rs: restore the early `return self` for a series shorter than two",
+     "failed": "risk_aggregates.rs:1132 \"a book with no return was admitted: ()\"",
+     "restored": true
     },
     {
-     "run": "cd backend && cargo test -p qip-kernel --no-fail-fast (patch applied; stopped once the count was clear)",
-     "result": "test result: FAILED. 557 passed; 7 failed (lib); 56 failed across the binaries that finished, e.g. platform::decide_tests::a_sized_proposal_is_signed_by_two_controls_and_released_as_orders"
-    },
-    {
-     "run": "git apply --check docs/blueprint/lanes/wave1204-B22-R12-RISK-4095-cold-start.patch",
-     "result": "(no output, exit 0)"
+     "change": "limits.rs: `returns.len() < 2` -> `< 1`",
+     "failed": "risk_aggregates.rs:1145 \"a book with one return was admitted: ()\"",
+     "restored": true
     }
    ],
-   "decisions_proposed": [],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -p qip-kernel --no-fail-fast (CARGO_PROFILE_DEV_DEBUG=0 for disk)",
+     "result": "every binary 'test result: ok'; summed 1472 passed, 0 failed"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-risk --no-fail-fast",
+     "result": "every binary 'test result: ok'; summed 209 passed, 0 failed"
+    },
+    {
+     "run": "cd backend && cargo clippy -p qip-risk -p qip-kernel -p qip-acceptance --all-targets -- -D warnings",
+     "result": "Finished `dev` profile [unoptimized] target(s)"
+    },
+    {
+     "run": "cd backend && cargo fmt --all --check",
+     "result": "(no output, exit 0)"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (at 0b4a401)",
+     "result": "summed 1859 passed, 0 failed"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "decision": "56 qip-kernel tests that place orders on a fresh book get a measured warm-up: integration fixtures run three real cycles (warm_up), unit tests call warm_up_equity (three record_equity samples of the book's own equity, what three quiet cycles record). No assertion is loosened, no volatility is seeded, no limit exempted. risk_aggregates' gauge test reads its 'no gauge before a cycle' premise on the platform as assembled (cold_platform_under) and adds a premise that the warm-up published an empty book's leverage of zero.",
+     "derives_from": "orchestrator decision 33.286 under owner decision 33 (owner-decisions-2026-12-10.md)"
+    }
+   ],
    "deploy_step": "",
    "post_deploy_check": "",
-   "remaining": "The owner's choice of cold-start semantics: (a) refuse until two returns (the patch; the 56 kernel tests then need return histories seeded, not weakened); (b) seed the volatility figure from a stated prior instead of zero; or (c) exempt the tail limits until a stated warm-up and journal that exemption as a finding. Then the cycle-level test and boundary fixture, the nonzero gamma/vega finding on a non-linear book, and the price/factor/causal mutations cited by file:line, which were not attempted here.",
-   "waits_on": "An owner decision on cold-start tail-limit semantics (the patch implements the restrictive one); then a builder."
+   "remaining": "A test giving a nonzero gamma/vega finding on a non-linear book; price, factor and causal-driver limit mutations cited by file:line.",
+   "waits_on": "A builder; no decision."
   }
  ],
  "gates": [
@@ -416,11 +456,11 @@
   },
   {
    "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast",
-   "result": "every binary 'test result: ok'; summed: 1859 passed, 0 failed"
+   "result": "every binary 'test result: ok'; summed 1859 passed, 0 failed (at 0b4a401)"
   },
   {
-   "run": "cd backend && cargo clippy/test -p qip-risk",
-   "result": "not run on the final tree: no qip-risk change remains (row 7 is a parked patch)"
+   "run": "cd backend && cargo test -p qip-risk / -p qip-kernel --no-fail-fast",
+   "result": "qip-risk 209 passed, 0 failed; qip-kernel 1472 passed, 0 failed"
   },
   {
    "run": "./scripts/check-secrets.sh",
