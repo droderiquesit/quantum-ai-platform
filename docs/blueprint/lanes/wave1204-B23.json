@@ -503,5 +503,55 @@
    "remaining": "Number the Proposed ADR. Foundry sweeps declare no alpha family, so an armed deep brain refuses their promotions until a sweep declares one (intended). No committed seed record names a user/entity subject: promotion judges no entity, and adding a record is the ADR 0155 section 24 owner act; the unit check for the entity kind is qip-compliance's existing test.",
    "waits_on": ""
   }
+ ],
+ "gates": [
+  {
+   "run": "cd backend && cargo fmt --all --check",
+   "result": "exit 0, no output"
+  },
+  {
+   "run": "cd backend && cargo clippy -p qip-kernel -p qip-api -p qip-deepbrain -p qip-risk --all-targets -- -D warnings",
+   "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 6.76s"
+  },
+  {
+   "run": "cargo test -p qip-risk --no-fail-fast",
+   "result": "9 test binaries, every test result line ok: 211 passed, 0 failed (exit=0)"
+  },
+  {
+   "run": "cargo test -p qip-api --no-fail-fast",
+   "result": "24 test binaries, every test result line ok: 311 passed, 0 failed (exit=0)"
+  },
+  {
+   "run": "cargo test -p qip-deepbrain --no-fail-fast",
+   "result": "36 test binaries, every test result line ok: 522 passed, 0 failed (exit=0)"
+  },
+  {
+   "run": "cargo test -p qip-kernel --no-fail-fast",
+   "result": "96 test binaries, every test result line ok: 1468 passed, 0 failed (exit=0)"
+  },
+  {
+   "run": "cargo test -p qip-acceptance --no-fail-fast",
+   "result": "271 test binaries, every test result line ok: 1876 passed, 0 failed (exit=0)"
+  },
+  {
+   "run": "./scripts/check-secrets.sh",
+   "result": "secret scan: nothing found"
+  },
+  {
+   "run": "./scripts/check-dependencies.sh",
+   "result": "dependency policy: 42 third-party package(s), all permitted"
+  },
+  {
+   "run": "git apply --check on wave1204-B23-R12-RISK-4094-protected.patch and wave1204-B23-R12-RISK-4099-deepbrain.patch at the lane head",
+   "result": "both exit 0"
+  },
+  {
+   "run": "terraform test -filter=tests/security.tftest.hcl; terraform fmt -check -recursive; terraform validate (terraform 1.9.8)",
+   "result": "Success! 25 passed, 0 failed.; exit 0; Success! The configuration is valid."
+  }
+ ],
+ "notes": [
+  "Tests ran with CARGO_PROFILE_DEV_DEBUG=0, CARGO_PROFILE_TEST_DEBUG=0 and CARGO_INCREMENTAL=0 set in the environment after the session's disk allowance filled; no repository file was changed for it.",
+  "Commit 94a02b4 (R12-RISK-9049) carries a Co-Authored-By trailer naming a model, against change-management rule; it cannot be rewritten without a force-push, which is forbidden. Later commits omit it."
  ]
 }
