@@ -136,7 +136,7 @@ To stop paying later: `down` reaches the node. `down` and `teardown` miss
 the CA pool, the signing keys, fabricd and ledgerd, so the CA pool must be
 removed by hand. HSM keys cannot be deleted.
 
-## Security Command Center Premium, pay-as-you-go (decision 33.301)
+## Security Command Center Premium, pay-as-you-go (decision 33.300)
 
 R12-SEC-9132's findings path (`wave1204-B83-R12-SEC-9132-protected.patch`)
 evaluates only once Security Command Center Premium is active. Premium is

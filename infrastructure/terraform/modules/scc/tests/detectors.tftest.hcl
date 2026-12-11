@@ -230,3 +230,21 @@ run "notifications_without_a_customer_managed_key_are_refused" {
 
   expect_failures = [var.finding_notifications]
 }
+
+# Decision 33.301: the dev hunk carries `service-org-ORG_NUMBER` until the
+# release step substitutes the foundation's org_id. The placeholder must be
+# refused, so a release that forgets the substitution plans nothing.
+run "a_placeholder_service_agent_is_refused" {
+  command = plan
+
+  variables {
+    enable_security_command_center = true
+    key_ring_id                    = "projects/scc-plan-harness/locations/us-east4/keyRings/harness"
+    project_number                 = "123456789012"
+    finding_notifications = {
+      service_agent = "serviceAccount:service-org-ORG_NUMBER@gcp-sa-scc-notification.iam.gserviceaccount.com"
+    }
+  }
+
+  expect_failures = [var.finding_notifications]
+}
