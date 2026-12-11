@@ -255,6 +255,150 @@ run "perimeter_ingress_for_a_person_is_refused" {
   expect_failures = [var.vpc_service_controls]
 }
 
+# R12-SEC-10055: Artifact Registry joins the perimeter only with the
+# promotion path beside it. The later environments' readers are admitted by
+# identity, to this project, for the registry's read permissions and nothing
+# else — in the dry-run spec as well as the enforced status, because the
+# first apply is a dry run and a rule missing there would log every
+# promotion as a violation the review then has to explain away.
+run "a_restricted_registry_admits_exactly_the_promotion_readers_to_read_it" {
+  command = plan
+
+  variables {
+    registry_promotion_readers = [
+      "serviceAccount:qip-ci-stage@later-harness.iam.gserviceaccount.com",
+      "serviceAccount:service-210987654321@serverless-robot-prod.iam.gserviceaccount.com",
+    ]
+    vpc_service_controls = {
+      access_policy       = "123456"
+      enforced            = false
+      restricted_services = ["artifactregistry.googleapis.com", "spanner.googleapis.com"]
+    }
+  }
+
+  # Premise: the registry is restricted and the plan is the dry run.
+  assert {
+    condition     = contains(google_access_context_manager_service_perimeter.data[0].spec[0].restricted_services, "artifactregistry.googleapis.com") && length(google_access_context_manager_service_perimeter.data[0].status) == 0
+    error_message = "Premise: the registry is not restricted in a dry-run spec."
+  }
+
+  assert {
+    condition     = length(google_access_context_manager_service_perimeter.data[0].spec[0].ingress_policies) == 1
+    error_message = "A restricted registry has no promotion rule in the dry-run spec, so every promotion is a violation."
+  }
+
+  assert {
+    condition = (
+      toset(google_access_context_manager_service_perimeter.data[0].spec[0].ingress_policies[0].ingress_from[0].identities) == toset([
+        "serviceAccount:qip-ci-stage@later-harness.iam.gserviceaccount.com",
+        "serviceAccount:service-210987654321@serverless-robot-prod.iam.gserviceaccount.com",
+      ])
+    )
+    error_message = "The promotion rule admits someone other than the promotion readers."
+  }
+
+  assert {
+    condition     = toset(google_access_context_manager_service_perimeter.data[0].spec[0].ingress_policies[0].ingress_to[0].resources) == toset(["projects/123456789012"])
+    error_message = "The promotion rule reaches beyond this project."
+  }
+
+  assert {
+    condition     = google_access_context_manager_service_perimeter.data[0].spec[0].ingress_policies[0].ingress_to[0].operations[0].service_name == "artifactregistry.googleapis.com"
+    error_message = "The promotion rule opens a service other than the registry."
+  }
+
+  assert {
+    condition = (
+      toset([for selector in google_access_context_manager_service_perimeter.data[0].spec[0].ingress_policies[0].ingress_to[0].operations[0].method_selectors : selector.permission]) == toset([
+        "artifactregistry.repositories.downloadArtifacts",
+        "artifactregistry.repositories.get",
+        "artifactregistry.tags.list",
+        "artifactregistry.versions.get",
+      ])
+    )
+    error_message = "The promotion rule grants something other than the registry's read permissions."
+  }
+}
+
+# A dry run is what the seven-day violation review reads. It must hold the
+# same ingress the enforced status will, or the pipeline's own calls are
+# logged as violations that enforcement would allow.
+run "the_dry_run_carries_the_pipelines_ingress_as_enforcement_will" {
+  command = plan
+
+  variables {
+    vpc_service_controls = {
+      access_policy      = "123456"
+      enforced           = false
+      ingress_identities = ["serviceAccount:qip-ci-dev@security-plan-harness.iam.gserviceaccount.com"]
+    }
+  }
+
+  assert {
+    condition     = length(google_access_context_manager_service_perimeter.data[0].status) == 0
+    error_message = "Premise: this plan is the dry run."
+  }
+
+  assert {
+    condition = anytrue([
+      for policy in google_access_context_manager_service_perimeter.data[0].spec[0].ingress_policies :
+      toset(policy.ingress_from[0].identities) == toset(["serviceAccount:qip-ci-dev@security-plan-harness.iam.gserviceaccount.com"])
+    ])
+    error_message = "The dry-run spec lacks the pipeline's ingress, so the review would read the pipeline's own calls as violations."
+  }
+}
+
+run "an_enforced_restricted_registry_carries_the_same_promotion_rule" {
+  command = plan
+
+  variables {
+    registry_promotion_readers = ["serviceAccount:qip-ci-stage@later-harness.iam.gserviceaccount.com"]
+    vpc_service_controls = {
+      access_policy       = "123456"
+      ingress_identities  = ["serviceAccount:qip-ci-dev@security-plan-harness.iam.gserviceaccount.com"]
+      restricted_services = ["artifactregistry.googleapis.com"]
+    }
+  }
+
+  assert {
+    condition     = length(google_access_context_manager_service_perimeter.data[0].status[0].ingress_policies) == 2
+    error_message = "The enforced perimeter lacks either the pipeline's ingress or the promotion rule."
+  }
+
+  assert {
+    condition = anytrue([
+      for policy in google_access_context_manager_service_perimeter.data[0].status[0].ingress_policies :
+      toset(policy.ingress_from[0].identities) == toset(["serviceAccount:qip-ci-stage@later-harness.iam.gserviceaccount.com"]) && policy.ingress_to[0].operations[0].service_name == "artifactregistry.googleapis.com" && toset(policy.ingress_to[0].resources) == toset(["projects/123456789012"])
+    ])
+    error_message = "The enforced perimeter has no rule admitting the promotion reader to this project's registry alone."
+  }
+}
+
+# The rule exists only where the registry is restricted: readers named in an
+# environment whose perimeter leaves the registry outside get no ingress at
+# all, so the rule is never a door into the services that are restricted.
+run "promotion_readers_gain_nothing_while_the_registry_is_outside_the_perimeter" {
+  command = plan
+
+  variables {
+    registry_promotion_readers = ["serviceAccount:qip-ci-stage@later-harness.iam.gserviceaccount.com"]
+    vpc_service_controls = {
+      access_policy = "123456"
+      enforced      = false
+    }
+  }
+
+  assert {
+    condition     = !contains(google_access_context_manager_service_perimeter.data[0].spec[0].restricted_services, "artifactregistry.googleapis.com")
+    error_message = "Premise: the default list now restricts the registry, so this run proves nothing."
+  }
+
+  assert {
+    condition     = length(google_access_context_manager_service_perimeter.data[0].spec[0].ingress_policies) == 0
+    error_message = "Promotion readers were admitted into a perimeter that does not restrict the registry."
+  }
+}
+
 # Requesters are derived, never listed: a listed one would be an
 # unconditioned grant able to request any name.
 run "a_listed_certificate_requester_is_refused" {

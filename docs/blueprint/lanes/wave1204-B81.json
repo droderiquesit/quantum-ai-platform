@@ -123,6 +123,89 @@
    "post_deploy_check": "",
    "remaining": "The ledger start-up gaps shared with R12-LEDGER-5013, and the deepbrain endpoint under 33.5. The post-deploy check (a dev commerce receipt appears in the inventory subledger and the trial balance closes) is drafted in the ADR and becomes runnable only after both.",
    "waits_on": "R12-ARCH-7135 (lane B109), R12-FABRIC-9182, and an owner ruling on the reach of 33.5."
+  },
+  {
+   "id": "R12-SEC-10055",
+   "claim": "DEPLOY-READY",
+   "paper_boundary": "Paper boundary intact. The change is the VPC-SC perimeter in security.tf only. Layer 1: variables.tf's refusal of supervised_live, limited_autonomous_live and autonomous_live is untouched (variables.tf not edited). Layer 2: AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain is untouched. Layer 3: qip-edge Cell's paper-only construction and qip-cost-router's Determinism::Required arm are untouched.",
+   "reason": "The perimeter over the data, AI and ledger APIs (Spanner, BigQuery, Bigtable, Vertex AI, Secret Manager, Storage) is planned whenever vpc_service_controls is set. This lane built what decision 33's row ruling asks the builder for: the Artifact Registry rule that lets the service join the perimeter without stopping promotions. It also fixed the dry-run spec, which lacked the pipeline ingress the enforced status carries, so the seven-day dry-run review now reads only real violations. What remains is the ruling's release steps: the operator's access-policy number, the protected tfvars hunk in dry run, the review, then enforce.",
+   "code": [
+    "infrastructure/terraform/security.tf: locals registry_in_perimeter, registry_promotion_identities, registry_promotion_permissions",
+    "infrastructure/terraform/security.tf: google_access_context_manager_service_perimeter.data, the status and spec ingress_policies blocks"
+   ],
+   "caller": "The root module: security.tf's perimeter, count local.vpc_on (var.vpc_service_controls != null), planned by infra.yml's plan/up for the environment. The rule is derived from var.registry_promotion_readers (root variable, passed to modules/registry by main.tf) and appears only when artifactregistry.googleapis.com is in restricted_services.",
+   "tests": [
+    "infrastructure/terraform/tests/security.tftest.hcl a_restricted_registry_admits_exactly_the_promotion_readers_to_read_it",
+    "infrastructure/terraform/tests/security.tftest.hcl an_enforced_restricted_registry_carries_the_same_promotion_rule",
+    "infrastructure/terraform/tests/security.tftest.hcl promotion_readers_gain_nothing_while_the_registry_is_outside_the_perimeter",
+    "infrastructure/terraform/tests/security.tftest.hcl the_dry_run_carries_the_pipelines_ingress_as_enforcement_will"
+   ],
+   "mutations": [
+    {
+     "change": "registry rule removed from the dry-run spec (its for_each made [])",
+     "failed": "run a_restricted_registry_admits_exactly_the_promotion_readers_to_read_it fails: 'The given key does not identify an element in this collection value' (spec ingress_policies[0] absent)",
+     "restored": true
+    },
+    {
+     "change": "registry rule removed from the enforced status",
+     "failed": "run an_enforced_restricted_registry_carries_the_same_promotion_rule: 'The enforced perimeter lacks either the pipeline's ingress or the promotion rule.'",
+     "restored": true
+    },
+    {
+     "change": "an extra identity concatenated into the spec rule's identities",
+     "failed": "'The promotion rule admits someone other than the promotion readers.' (Failure! 20 passed, 1 failed.)",
+     "restored": true
+    },
+    {
+     "change": "spec rule resources widened to [\"*\"]",
+     "failed": "'The promotion rule reaches beyond this project.' (Failure! 20 passed, 1 failed.)",
+     "restored": true
+    },
+    {
+     "change": "artifactregistry.repositories.uploadArtifacts added to the permissions (adjacent: a write)",
+     "failed": "'The promotion rule grants something other than the registry's read permissions.' (Failure! 20 passed, 1 failed.)",
+     "restored": true
+    },
+    {
+     "change": "registry_in_perimeter 'local.vpc_on && contains(' made 'local.vpc_on || contains(' (rule without the restriction)",
+     "failed": "run promotion_readers_gain_nothing_while_the_registry_is_outside_the_perimeter fails (Failure! 20 passed, 1 failed.)",
+     "restored": true
+    },
+    {
+     "change": "pipeline ingress removed from the dry-run spec (adjacent, pre-existing behaviour this lane changed)",
+     "failed": "'The dry-run spec lacks the pipeline's ingress, so the review would read the pipeline's own calls as violations.'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "terraform 1.9.8 (sha256 checked against SHA256SUMS), scratch copy of the tree: terraform test -filter=tests/security.tftest.hcl",
+     "result": "Success! 22 passed, 0 failed."
+    },
+    {
+     "run": "terraform validate (scratch copy)",
+     "result": "Success! The configuration is valid."
+    },
+    {
+     "run": "terraform fmt -check -recursive infrastructure/terraform",
+     "result": "no output, exit 0"
+    },
+    {
+     "run": "cmp of security.tf against the committed copy after each mutation",
+     "result": "identical ('restored' printed each time)"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "choice": "The rule the ruling calls an 'egress rule (CI identity and promotion project only)' is built in this perimeter as an ingress policy naming exactly registry_promotion_readers, to this project, for four Artifact Registry read permissions. Seen from the build project, that is the direction promotion traffic crosses. The egress half belongs to a later environment's perimeter and needs a root variable naming the build project, which variables.tf (protected) does not have and no later environment yet uses.",
+     "restrictive_because": "It admits only identities the configuration already grants artifactregistry.reader, only read permissions, and only when the registry is restricted. Without it, restricting the registry is refused in practice by stopping promotion.",
+     "record": "docs/blueprint/owner-decisions-2026-12-10.md, R12-SEC-10055 row ruling"
+    }
+   ],
+   "deploy_step": "Release steps, from decision 33's row ruling and 33.272. (1) The operator runs 'gcloud access-context-manager policies list --organization=<org>', or creates the policy, and grants the infra identity access-context-manager policy admin on it. (2) Apply the protected dev tfvars hunk of 33.272 (lane B83's R12-SEC-9129 patch), setting vpc_service_controls = { access_policy = \"<number>\", enforced = false, ingress_identities = [the pipeline's service account] }, through infra.yml plan then up. (3) After the seven-day review, a second protected hunk sets enforced = true.",
+   "post_deploy_check": "On dev after step 2: 'terraform plan' shows no change to google_access_context_manager_service_perimeter.data[0], and 'gcloud access-context-manager perimeters dry-run describe qip_dev_data --policy=<number>' lists aiplatform, bigquery, bigtable, secretmanager, spanner and storage as restricted. Then for seven days, 'gcloud logging read' over the dev project for audit entries whose protoPayload.metadata @type is VpcServiceControlAuditMetadata with dryRun true. Each entry is reviewed: none should name the pipeline identity, and every other one is either expected (and recorded) or fixed before enforcing.",
+   "remaining": "Release steps only, listed in deploy_step. Artifact Registry stays out of the default restricted list (variables.tf, protected); adding it is a separate decision, now with its rule beside it.",
+   "waits_on": "The owner's release step: the access-policy number and the 33.272 hunk."
   }
  ],
  "gates": []

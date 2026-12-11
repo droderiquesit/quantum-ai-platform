@@ -17,6 +17,23 @@ locals {
   pam_on = length(var.pam_entitlements) > 0
   cas_on = var.certificate_authority != null
   vpc_on = var.vpc_service_controls != null
+
+  # Artifact Registry inside the perimeter (R12-SEC-10055). The build
+  # registry is read across projects by each later environment's CI account
+  # and Cloud Run service agent (R12 CICD-9112), named in
+  # `registry_promotion_readers`; restricting the service without a rule for
+  # them stops every promotion, and a rule naming anyone else is a door. So
+  # the rule is derived, never listed: exactly those identities, exactly
+  # this project, exactly the read permissions a scan, an attestation check
+  # and a pull need, and nothing that writes.
+  registry_in_perimeter         = local.vpc_on && contains(try(tolist(var.vpc_service_controls.restricted_services), []), "artifactregistry.googleapis.com")
+  registry_promotion_identities = local.registry_in_perimeter ? sort(tolist(var.registry_promotion_readers)) : []
+  registry_promotion_permissions = [
+    "artifactregistry.repositories.downloadArtifacts",
+    "artifactregistry.repositories.get",
+    "artifactregistry.tags.list",
+    "artifactregistry.versions.get",
+  ]
   sdp_on = var.sensitive_data_protection != null
 
   security_apis = merge(
@@ -360,8 +377,16 @@ resource "google_privateca_ca_pool_iam_member" "requesters" {
 #
 # Artifact Registry is not in the default list, on purpose: the build
 # registry is read across projects by every later environment
-# (R12 CICD-9112), and restricting it here without an egress rule would
-# stop every promotion. Adding it is a decision with that rule beside it.
+# (R12 CICD-9112), and restricting it without a rule for those readers would
+# stop every promotion. The rule now exists beside it (R12-SEC-10055,
+# `local.registry_in_perimeter`): an environment that lists
+# `artifactregistry.googleapis.com` gets one ingress policy, in the enforced
+# status and in the dry-run spec alike, naming `registry_promotion_readers`
+# and nobody else, for this project and the registry's read permissions
+# only. Seen from a later environment's perimeter the same crossing is its
+# CI identity's egress into this project; that half needs a variable naming
+# the build project, which no environment has yet. Adding the service to the
+# default list is still a decision of its own (`variables.tf`).
 resource "google_access_context_manager_service_perimeter" "data" {
   count = local.vpc_on ? 1 : 0
 
@@ -395,6 +420,30 @@ resource "google_access_context_manager_service_perimeter" "data" {
           }
         }
       }
+
+      dynamic "ingress_policies" {
+        for_each = length(local.registry_promotion_identities) > 0 ? [1] : []
+        content {
+          ingress_from {
+            identities = local.registry_promotion_identities
+            sources {
+              access_level = "*"
+            }
+          }
+          ingress_to {
+            resources = ["projects/${local.project_number}"]
+            operations {
+              service_name = "artifactregistry.googleapis.com"
+              dynamic "method_selectors" {
+                for_each = local.registry_promotion_permissions
+                content {
+                  permission = method_selectors.value
+                }
+              }
+            }
+          }
+        }
+      }
     }
   }
 
@@ -403,6 +452,52 @@ resource "google_access_context_manager_service_perimeter" "data" {
     content {
       resources           = ["projects/${local.project_number}"]
       restricted_services = sort(tolist(var.vpc_service_controls.restricted_services))
+
+      # The same ingress the enforced status carries. A dry run is reviewed
+      # for violations before it is enforced (R12-SEC-10055); without these
+      # the pipeline's own calls would be logged as violations enforcement
+      # allows, and the review would be reading noise.
+      dynamic "ingress_policies" {
+        for_each = length(var.vpc_service_controls.ingress_identities) > 0 ? [1] : []
+        content {
+          ingress_from {
+            identities = sort(tolist(var.vpc_service_controls.ingress_identities))
+            sources {
+              access_level = "*"
+            }
+          }
+          ingress_to {
+            resources = ["*"]
+            operations {
+              service_name = "*"
+            }
+          }
+        }
+      }
+
+      dynamic "ingress_policies" {
+        for_each = length(local.registry_promotion_identities) > 0 ? [1] : []
+        content {
+          ingress_from {
+            identities = local.registry_promotion_identities
+            sources {
+              access_level = "*"
+            }
+          }
+          ingress_to {
+            resources = ["projects/${local.project_number}"]
+            operations {
+              service_name = "artifactregistry.googleapis.com"
+              dynamic "method_selectors" {
+                for_each = local.registry_promotion_permissions
+                content {
+                  permission = method_selectors.value
+                }
+              }
+            }
+          }
+        }
+      }
     }
   }
 
