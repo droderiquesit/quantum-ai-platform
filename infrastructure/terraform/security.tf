@@ -411,9 +411,9 @@ resource "google_access_context_manager_service_perimeter" "data" {
 
 # --- Sensitive Data Protection (SEC-9134) ------------------------------------
 #
-# Discovery over the lake and analytics: every BigQuery table and every
-# Cloud Storage bucket in the project is profiled for the info types below,
-# continuously, and a de-identification template is published for the
+# Discovery over the lake and analytics: the lake bucket and the analytics
+# dataset, named below, are profiled monthly for the info types below, and
+# nothing else is; a de-identification template is published for the
 # pipelines that must redact before analytics reads. The inspect template's
 # minimum likelihood is POSSIBLE — a scanner tuned to report only certainty
 # reports nothing a reviewer did not already know.
@@ -460,6 +460,27 @@ resource "google_data_loss_prevention_deidentify_template" "redact" {
   depends_on = [google_project_service.security]
 }
 
+# Scoped, not catch-all (R12-SEC-9134, decision 33.262). Until 2026-12-11 the
+# two targets were `other_tables {}` and `others {}`: every table and every
+# bucket in the project, re-profiled as often as they change. That is a bill
+# with no bound — discovery is priced per byte profiled — and decision 33.262
+# funds one discovery run over the lake with a monthly ceiling, not a
+# standing scan of everything this project ever holds. So the profiled set is
+# named: the lake (the archive bucket, whose `lake/` prefixes are the tick
+# lake) and the analytics dataset (the research warehouse), each refreshed
+# monthly. The catch-alls stay, last, as `disabled {}`: a resource matching no
+# named target is explicitly not profiled, rather than profiled by whatever
+# the service's default happens to be.
+#
+# The scope comes from `module.data`, so it exists only where the store does;
+# `sensitive_data_protection` set while either is off is refused below rather
+# than planned as a scan of nothing that reads as a clean lake.
+locals {
+  sdp_lake_bucket       = module.data.archive_bucket
+  sdp_analytics_dataset = module.data.bigquery_dataset_id
+  sdp_refresh           = "UPDATE_FREQUENCY_MONTHLY"
+}
+
 resource "google_data_loss_prevention_discovery_config" "lake" {
   count = local.sdp_on ? 1 : 0
 
@@ -469,19 +490,78 @@ resource "google_data_loss_prevention_discovery_config" "lake" {
 
   inspect_templates = [google_data_loss_prevention_inspect_template.pii[0].id]
 
+  # The analytics dataset, every table in it, monthly.
+  targets {
+    big_query_target {
+      filter {
+        tables {
+          include_regexes {
+            patterns {
+              project_id_regex = "^${var.project_id}$"
+              dataset_id_regex = "^${coalesce(local.sdp_analytics_dataset, "unset")}$"
+              table_id_regex   = ".*"
+            }
+          }
+        }
+      }
+      cadence {
+        schema_modified_cadence {
+          types     = ["SCHEMA_NEW_COLUMNS"]
+          frequency = local.sdp_refresh
+        }
+        table_modified_cadence {
+          types     = ["TABLE_MODIFIED_TIMESTAMP"]
+          frequency = local.sdp_refresh
+        }
+        inspect_template_modified_cadence {
+          frequency = local.sdp_refresh
+        }
+      }
+    }
+  }
+
+  # Every other table: explicitly not profiled.
   targets {
     big_query_target {
       filter {
         other_tables {}
       }
+      disabled {}
     }
   }
 
+  # The lake bucket, monthly.
+  targets {
+    cloud_storage_target {
+      filter {
+        cloud_storage_resource_reference {
+          project_id  = var.project_id
+          bucket_name = coalesce(local.sdp_lake_bucket, "unset")
+        }
+      }
+      generation_cadence {
+        refresh_frequency = local.sdp_refresh
+        inspect_template_modified_cadence {
+          frequency = local.sdp_refresh
+        }
+      }
+    }
+  }
+
+  # Every other bucket: explicitly not profiled.
   targets {
     cloud_storage_target {
       filter {
         others {}
       }
+      disabled {}
+    }
+  }
+
+  lifecycle {
+    precondition {
+      condition     = local.sdp_lake_bucket != null && local.sdp_analytics_dataset != null
+      error_message = "sensitive_data_protection is set and the lake or the analytics dataset does not exist here (enable_cloud_storage and enable_bigquery must both be true). Discovery is scoped to those two by name; with either missing it would profile nothing and read as a clean lake. Apply the enable_cloud_storage hunk first (decision 33.262), then this one."
     }
   }
 

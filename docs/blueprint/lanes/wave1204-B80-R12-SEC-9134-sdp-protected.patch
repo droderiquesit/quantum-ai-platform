@@ -1,0 +1,15 @@
+--- a/infrastructure/environments/dev/terraform.tfvars	2026-12-11 13:35:11.660285838 +0000
++++ b/infrastructure/environments/dev/terraform.tfvars	2026-12-11 13:35:11.661819477 +0000
+@@ -392,2 +392,12 @@
+ 
++# Sensitive Data Protection discovery (R12-SEC-9134, decision 33.262): the
++# lake bucket and the research dataset, profiled monthly for the default
++# info types, and nothing else (security.tf scopes it by name and the plan
++# refuses it without both stores). NOT in the release patch (decision
++# 33.262): a post-deploy step, applied after the Cloud Storage hunk once the
++# dev deploy holds a lake bucket and a builder has named the monthly
++# discovery cost from its measured bytes; that figure is then this hunk's
++# ceiling. No figure is written here because no record states one yet.
++sensitive_data_protection = {}
++
+ # The only repository whose pipeline may deploy into this project. No default
