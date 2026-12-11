@@ -575,3 +575,97 @@ reviewer refused.
   checks the reader named. Review: none needed; this eases nothing,
   because no pack is published until a person writes one. Rows:
   R12-MODEL-10084.
+- **33.298** The perimeter's ingress identities, and the route that lets
+  `qip-infra-<env>` edit it (R12-SEC-9129, R12-SEC-10055). Lane B83 raised
+  three proposals and a reader pass on 2026-12-11 found a fourth gap.
+  Decided together. First, ingress stays exactly `qip-ci-<env>` and
+  `qip-infra-<env>`, as 33.272 says, and `qip-plan-<env>` is not admitted
+  and gets no policyReader. The reader confirmed `qip-plan-<env>` has no
+  workflow caller today, so nothing that runs is refused. If one is added
+  later, its plans against an enforced environment are refused, and the
+  remedy is an ADR amending 33.272, not a wider ingress. Second, the dev
+  hunk keeps the `ACCESS_POLICY_NUMBER` placeholder, which the
+  `^[0-9]+$` validation refuses, so a release that forgets to substitute
+  the foundation's `access_policy_number` output plans nothing. Third,
+  "once enforced, never back to dry run" (33.296) is a release review rule,
+  because Terraform cannot see the previous apply: a hunk that sets
+  `enforced = false` where committed tfvars once said `true` is refused at
+  review. Fourth, `perimeter_editors_ready` reaches the foundation by a
+  committed route: a protected patch sets it true in
+  `infrastructure/foundation/terraform.tfvars`, applied by a foundation
+  re-apply after `qip-infra-<env>` exists and before the 9129 patch, with
+  an acceptance test pinning the patch. The release-step file lists, in
+  order: foundation editors patch and re-apply, 9129 patch, 10055 patch,
+  `infra.yml up dev`, then the enforce hunk after seven days of dry run.
+  Review: none needed; nothing is eased. Rows: R12-SEC-9129, R12-SEC-10055.
+- **33.299** Who reads the asset-change subscription (R12-GOV-10005). 33.163
+  grants subscriber to one named security-reader principal, and no record
+  names one. Decided: the principal is a Google group, consistent with
+  33.264's group-only rule, and naming it is a release-step act, because
+  the group lives in the owner's identity directory and is created there
+  at deploy. The protected patch's dev hunk carries
+  `asset_change_reader = "group:QIP_SECURITY_READERS"`, and the variable's
+  validation admits only `^group:[^@\s]+@[^@\s]+\.[a-z]{2,}$`, so the
+  placeholder is refused and a release that forgets to substitute plans
+  nothing. The builder owes a plan run proving the grant arm is reached
+  with a well-formed group (count 1), a run proving the placeholder is
+  refused, a guard refusing any project-level or topic-level subscriber
+  grant, and a rebase of the patch onto the integration branch. Review:
+  none needed; nothing is eased. Rows: R12-GOV-10005.
+- **33.300** Ceilings "to be priced in the deploy brief" (R12-LEDGER-8140
+  under 33.173, R12-SEC-9132 under the 2026-12-10 SCC ruling). A reader
+  pass refuted both rows because no figure exists. Decided: the row's
+  builder prices the ceiling in `docs/blueprint/deploy-brief-2026-11-29.md`
+  and in the release-step line, stating the list rate, its source, the
+  assumed volume and the monthly figure. The owner approves that figure as
+  part of the deploy decision they hold, so no separate decision is
+  needed. A row with a stated figure is ready to release. Review: none
+  needed; nothing is spent before the deploy. Rows: R12-LEDGER-8140,
+  R12-SEC-9132.
+- **33.301** The SCC service agent's organisation number (R12-SEC-9132).
+  The patch hard-codes `service-org-ORG_NUMBER`, which validation refuses.
+  Decided: the number is the foundation's `org_id`, which
+  `bootstrap-foundation.sh` already takes. The foundation exports it as an
+  output, and the release step substitutes it, as it does the access
+  policy number. The post-deploy check uses only
+  `gcloud scc findings list`. No subscription is created out of band,
+  which keeps the 33.163 rule of no hand-created subscription. Activating
+  SCC Premium at the organisation stays a release-step act on the owner's
+  own account. Review: none needed; nothing is eased. Rows: R12-SEC-9132.
+- **33.302** Is the first model pack a release-step act (R12-MODEL-10084)?
+  A reader pass on lane B79's fourth pass (2026-12-11, callers lens) read
+  33.297's "the first pack is written by the ADR 0110 model-pack author" as
+  an owner act other than deploying, and so as build work. Decided: it is a
+  release-step act. A model pack is release content. Writing it, signing
+  it and publishing it are one act of releasing a model, and they happen
+  only as part of a deployment the owner decides. So the row is ready to
+  release once everything an agent can build is built and read: the
+  upload checks, the committed-pack parse test, and the 33.190
+  download-and-compare commands. Until a pack exists,
+  `committed_model_packs.rs` holds the parser to fixtures and asserts
+  nothing about the count, and the publish workflow keeps refusing, which
+  is the restrictive state. The release step adds the count assertion in
+  the same reviewed pull request that commits the first pack. Review: none
+  needed; nothing is eased. Rows: R12-MODEL-10084.
+- **33.303** How a person reads the asset-change subscription without a
+  standing grant (R12-GOV-10005, revising 33.163 and 33.299). Lane B82
+  built 33.299's group grant and found that R12-SEC-10003's guard
+  `no_terraform_source_grants_a_human_or_public_principal_a_standing_role`
+  refuses it. The lane proposed an exact-key admission. That would ease a
+  guard, so it is not taken. Decided: a person reaches the subscription
+  only through a `pam_entitlements` entry, the one route SEC-10003 allows.
+  The entry is `asset-change-reader`, with role `roles/pubsub.subscriber`,
+  requester `group:QIP_SECURITY_READERS`, approver
+  `group:QIP_SECURITY_APPROVERS` and `max_request_duration` "3600s".
+  Both groups are named at the release step, and both placeholders are
+  refused by the entitlement's principal validation until they are. The
+  `asset_change_reader` variable and the
+  `google_pubsub_subscription_iam_member` it fed are dropped from the
+  patch. A PAM grant is project-wide, so it stays equal in effect to the
+  one subscription only because blueprint_arch's
+  `ALLOWED_PUBSUB_RESOURCES` admits exactly one subscription. The builder
+  adds a test asserting that, so a second subscription fails a named test
+  rather than silently widening the reader. The guard refusing any other
+  subscriber grant stays. Review: none needed; SEC-10003's guard is
+  unchanged, and the grant becomes approved, justified and time-bound.
+  Rows: R12-GOV-10005.

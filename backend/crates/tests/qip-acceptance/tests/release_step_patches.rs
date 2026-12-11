@@ -826,6 +826,51 @@ fn guard_step_findings(text: &str, workflow: &str) -> Vec<String> {
             "{workflow}: the step does not bind ACTOR and TRIGGERING_ACTOR to the run's actors"
         ));
     }
+    // The loop holds the call and nothing else (a reader on 2026-12-11 on the
+    // third pass): no line between `for ...; do` and the call, and after the
+    // call's last continuation only `done`, then at most the clean-up.
+    let header = "for who in \"$ACTOR\" \"$TRIGGERING_ACTOR\"; do";
+    if let Some(open) = code[..call - start].iter().rposition(|l| l == header)
+        && code[open + 1..call - start].iter().any(|l| !l.is_empty())
+    {
+        findings.push(format!(
+            "{workflow}: something runs between the loop's `do` and the dispatch call"
+        ));
+    }
+    let mut last = *call;
+    while last + 1 < end && lines[last].trim_end().ends_with('\\') {
+        last += 1;
+    }
+    let after: Vec<&str> = code[last + 1 - start..]
+        .iter()
+        .map(String::as_str)
+        .filter(|l| !l.is_empty())
+        .collect();
+    if !(after == ["done"] || after == ["done", "rm -rf .agent-guard"]) {
+        findings.push(format!(
+            "{workflow}: after the dispatch call the step runs {after:?}, not `done` and at most \
+             `rm -rf .agent-guard`"
+        ));
+    }
+    // No control flow anywhere in the step that could skip or end the loop.
+    for line in &code {
+        let first = line.split_whitespace().next().unwrap_or("");
+        if ["exit", "break", "continue", "return", "if", "fi"].contains(&first)
+            || line.contains("&&")
+        {
+            findings.push(format!(
+                "{workflow}: the guard step carries control flow that can skip the call: {line}"
+            ));
+        }
+    }
+    // The shell is GitHub's default for `run:`, which is bash with -e; a
+    // `shell:` key can name one that ignores a failing command.
+    if step
+        .iter()
+        .any(|line| indent(line) == item + 2 && line.trim_start().starts_with("shell:"))
+    {
+        findings.push(format!("{workflow}: the guard step names its own shell"));
+    }
     findings
 }
 
@@ -898,6 +943,53 @@ fn the_guard_step_checker_refuses_every_neutered_guard() {
         (
             "call commented",
             good.replace("            node .agent", "            # node .agent"),
+        ),
+        (
+            "multi-line if false around the call",
+            good.replace(
+                "            node .agent",
+                "            if false; then\n            node .agent",
+            )
+            .replace("--workflow x.yml\n", "--workflow x.yml\n            fi\n"),
+        ),
+        (
+            "exit 0 before the call",
+            good.replace(
+                "            node .agent",
+                "            exit 0\n            node .agent",
+            ),
+        ),
+        (
+            "&& continue before the call",
+            good.replace(
+                "            node .agent",
+                "            [ \"$who\" = octocat ] && continue\n            node .agent",
+            ),
+        ),
+        (
+            "shell: bash {0}",
+            good.replace(
+                "        run: |\n",
+                "        shell: bash {0}\n        run: |\n",
+            ),
+        ),
+        (
+            "the loop's actor reassigned before the call",
+            good.replace(
+                "            node .agent",
+                "            who=octocat\n            node .agent",
+            ),
+        ),
+        (
+            "exit 0 before the loop",
+            good.replace(
+                "          set -euo pipefail\n",
+                "          set -euo pipefail\n          exit 0\n",
+            ),
+        ),
+        (
+            "a command after the call inside the loop",
+            good.replace("--workflow x.yml\n", "--workflow x.yml\n            true\n"),
         ),
     ];
     for (how, text) in neutered {
