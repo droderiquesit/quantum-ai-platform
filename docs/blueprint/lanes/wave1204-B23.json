@@ -355,6 +355,55 @@
    "post_deploy_check": "",
    "remaining": "Apply wave1204-B23-R12-RISK-4099-deepbrain.patch (qip-deepbrain learning.rs and evolution.rs) so the committed round passes its regime and live row; number the Proposed ADR. The coverage half of decision 7's tolerance stays in the learning round's own candidate judgement, since a CardForecast carries no coverage figure.",
    "waits_on": "a lane owning qip-deepbrain for this row to apply the patch, and the orchestrator to number the ADR"
+  },
+  {
+   "id": "R12-CAPITAL-4086",
+   "claim": "STILL-PARTIAL",
+   "reason": "Paper boundary intact: nothing in this row changed code; Terraform variables.tf, AutonomyLevel::deployable in the three roots and the qip-edge/qip-cost-router type layer are untouched. The 2026-11-14 survival_gate tests are now mutation-verified (obligation and settlement halves fire). The reservation half does not hold on the default path, so its test cannot be written green: a platform with a 5% exploration share holds 500,000 of a 10,000,000 book (reserved_total 500000, deployable_capital 9,500,000) while survival_gross_ceiling stays 10,000,000 on the first and the second cycle, and a 9,800,000 order through submit_order is then admitted. Held capital and a plan overlap at the gate. The adjacent mutation that drops held capital from survival_figures (held: Decimal::ZERO) survives every survival_gate test, which is the same gap seen from the test side. The fix is in platform.rs (B83) or qip-survival, outside this lane.",
+   "code": [
+    "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::survival_figures (LedgerFigures.held), seed_survival_ceiling, stage_decide (unchanged)",
+    "backend/crates/runtime/qip-kernel/src/exploration.rs: rehold (unchanged)"
+   ],
+   "caller": "qip-api POST /cycle -> Platform::run_cycle -> stage_decide -> construct_from -> survival_figures/seed; exploration::review -> rehold (release then reserve).",
+   "tests": [
+    "qip-kernel tests/survival_gate.rs::a_plan_the_ceiling_would_admit_is_refused_once_the_ledger_shows_cash_owed",
+    "qip-kernel tests/survival_gate.rs::unsettled_cash_and_pledged_collateral_on_the_ledger_lower_what_survival_releases",
+    "qip-kernel tests/survival_gate.rs::a_sale_on_the_desk_venues_t_plus_one_calendar_is_withheld_until_it_settles"
+   ],
+   "mutations": [
+    {
+     "change": "platform.rs survival_figures: ledger: None",
+     "failed": "a_plan_the_ceiling_would_admit... panicked at survival_gate.rs:499 and unsettled_cash_and_pledged... panicked at survival_gate.rs:252: left: Decimal(10000000); test result: FAILED. 4 passed; 2 failed",
+     "restored": true
+    },
+    {
+     "change": "platform.rs survival_figures: unsettled_sales: Decimal::ZERO",
+     "failed": "a_sale_on_the_desk_venues_t_plus_one... panicked at survival_gate.rs:396: the ceiling did not fall by the proceeds in settlement; test result: FAILED. 5 passed; 1 failed",
+     "restored": true
+    },
+    {
+     "change": "(adjacent) platform.rs survival_figures: held: Decimal::ZERO",
+     "failed": "SURVIVED: test result: ok. 6 passed; 0 failed. No survival_gate test proves a hold lowers what survival releases.",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-kernel --test survival_gate (unmutated)",
+     "result": "test result: ok. 6 passed; 0 failed (seen as the passing count beside each mutation run)"
+    },
+    {
+     "run": "probe (not committed): PlatformConfig::default().with_exploration_share(0.05), run_cycle twice, then buy 98000 @ 100",
+     "result": "c1 ceiling Some(Decimal(10000000)) reserved 500000; c2 ceiling Some(Decimal(10000000)) reserved 500000; held buy 9.8M: None (admitted); deployable Ok(Decimal(9499411.8236))"
+    }
+   ],
+   "decisions_proposed": [
+    "Restrictive fix for the release step or lane B83: seed the survival ceiling after the exploration hold is retaken (or keep the hold across construction), so the ceiling the gate reads nets every active hold not owned by the order's own proposal; add a survival_gate test that a 5% exploration hold lowers survival_gross_ceiling by the hold and refuses a plan past it. Relaxes nothing."
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "(1) The over-commit at the gate above: fix in platform.rs ordering or qip-survival's ceiling, then the over-commit and pass-and-hold tests. (2) The store decision for a deployed qip-ledgerd and QIP_LEDGERD_URL (decision 33.35, release step).",
+   "waits_on": "lane B83's hold on platform.rs; decision 33.35 for the ledger"
   }
  ]
 }
