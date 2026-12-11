@@ -188,11 +188,21 @@ pub struct BreadthPlane {
     factory: Option<FactoryStage>,
     events: Option<EventMarketPlane>,
     pub(crate) commerce: Option<CommerceResearch>,
+    /// A Market Factory section held back because the book could not yet
+    /// be measured when the plan was installed (R12-EXEC-5081, owner
+    /// decision 33.286), with the access book its event-contract markets
+    /// are checked against. Taken, never retried, the first time it is
+    /// offered to a measured book: see
+    /// [`Platform::install_deferred_market_factory`].
+    deferred_factory: Option<(FactoryPlan, Option<AccessBook>)>,
 }
 
 impl BreadthPlane {
     pub fn is_idle(&self) -> bool {
-        self.factory.is_none() && self.events.is_none() && self.commerce.is_none()
+        self.factory.is_none()
+            && self.events.is_none()
+            && self.commerce.is_none()
+            && self.deferred_factory.is_none()
     }
 }
 
@@ -206,6 +216,41 @@ fn synthetic_oracle() -> Result<OracleIdentity> {
         Duration::from_hours(2),
         0.9,
     )
+}
+
+/// The refusal of a factory section on a desk whose broker lists nowhere.
+const NO_LISTING_VENUE: &str = "configuration: the breadth plan asks for a market factory and \
+     the desk broker offers no listing venue; markets are created on the simulated venue only";
+
+/// Refuse a factory section holding an event-contract market its plan's
+/// access book does not permit creating from its jurisdiction
+/// (R12-EVENT-5087).
+fn admit_event_contracts(section: &FactoryPlan, access: Option<&AccessBook>) -> Result<()> {
+    for market in section
+        .markets
+        .iter()
+        .filter(|market| market.event_contract)
+    {
+        let book = access.ok_or_else(|| {
+            Error::invalid(format!(
+                "configuration: market {} is an event contract and the plan has no \
+                 event-markets section, so no access book could permit its creation",
+                market.product
+            ))
+        })?;
+        book.admit_event_creation(
+            &VenueId::new(market.venue.as_str()),
+            &Jurisdiction::new(&market.jurisdiction)?,
+        )
+        .map_err(|error| {
+            Error::invalid(format!(
+                "configuration: event market {} refused: {}",
+                market.product,
+                error.message()
+            ))
+        })?;
+    }
+    Ok(())
 }
 
 /// The access book an event-markets section describes. Empty refuses
@@ -392,80 +437,7 @@ impl Platform {
             None => None,
         };
         let factory = match &plan.market_factory {
-            Some(section) => {
-                // R12-EVENT-5087: an event market is created only where the
-                // access book permits creation from its jurisdiction, and
-                // the check comes before the factory touches the venue.
-                for market in section
-                    .markets
-                    .iter()
-                    .filter(|market| market.event_contract)
-                {
-                    let book = access.as_ref().ok_or_else(|| {
-                        Error::invalid(format!(
-                            "configuration: market {} is an event contract and the plan has no \
-                             event-markets section, so no access book could permit its creation",
-                            market.product
-                        ))
-                    })?;
-                    book.admit_event_creation(
-                        &VenueId::new(market.venue.as_str()),
-                        &Jurisdiction::new(&market.jurisdiction)?,
-                    )
-                    .map_err(|error| {
-                        Error::invalid(format!(
-                            "configuration: event market {} refused: {}",
-                            market.product,
-                            error.message()
-                        ))
-                    })?;
-                }
-                // R12-RISK-4093: a seeded ladder is orders at a venue, so each
-                // is measured against the desk's limits over the book as it
-                // stands — working orders included — before it rests, by the
-                // same order manager every desk order passes through. Taken
-                // before the venue is borrowed, because the book is the
-                // platform's and the venue is the broker's.
-                // R12-RISK-3022: the ladders' limit check is routed as a
-                // deterministic decision first, and `admit_ladder` will not
-                // run it without the gate that routing carries.
-                let gate = self.determine_pretrade(MARKET_FACTORY_SCOPE)?.gate();
-                let risk_state = self.risk_state();
-                let orders = &mut self.orders;
-                let autonomy = &self.autonomy;
-                let mut ladders = |product: &str, venue: &str, rule: &PricingRule| {
-                    orders.admit_ladder(
-                        &gate,
-                        product,
-                        venue,
-                        rule,
-                        MARKET_FACTORY_SCOPE,
-                        autonomy,
-                        &risk_state,
-                        now,
-                    )
-                };
-                let venue = self.broker.listing_venue().ok_or_else(|| {
-                    Error::denied(
-                        "configuration: the breadth plan asks for a market factory and the desk \
-                         broker offers no listing venue; markets are created on the simulated \
-                         venue only",
-                    )
-                })?;
-                let stage =
-                    FactoryStage::install(section, venue, &mut ladders, now).map_err(|error| {
-                        Error::invalid(format!(
-                            "configuration: the market factory refused the plan: {}",
-                            error.message()
-                        ))
-                    })?;
-                let line = format!(
-                    "market factory at {}: {} market(s) created, listed and seeded",
-                    stage.factory().venue(),
-                    stage.factory().markets().count()
-                );
-                Some((stage, line))
-            }
+            Some(section) => Some(self.build_market_factory(section, access.as_ref(), now)?),
             None => None,
         };
         // Banner lines in the plan's own section order, whatever order the
@@ -490,6 +462,7 @@ impl Platform {
             factory,
             events,
             commerce,
+            deferred_factory: None,
         };
         // Every creation reaches the log before anything else runs, so a
         // market exists only with the record of what admitted it: the event
@@ -507,6 +480,207 @@ impl Platform {
             self.journal_record(record, "kernel/market-factory", now)?;
         }
         Ok(lines)
+    }
+
+    /// Build the Market Factory from a plan's section: every event-contract
+    /// market's access check, the desk's limit check over each ladder, and
+    /// create, list and seed on the simulated venue. Shared by
+    /// [`Self::install_breadth`] and [`Self::install_market_factory`], so a
+    /// factory installed late goes through every check one installed at
+    /// start-up does.
+    fn build_market_factory(
+        &mut self,
+        section: &FactoryPlan,
+        access: Option<&AccessBook>,
+        now: Timestamp,
+    ) -> Result<(FactoryStage, String)> {
+        // R12-EVENT-5087: an event market is created only where the
+        // access book permits creation from its jurisdiction, and
+        // the check comes before the factory touches the venue.
+        admit_event_contracts(section, access)?;
+        // R12-RISK-4093: a seeded ladder is orders at a venue, so each
+        // is measured against the desk's limits over the book as it
+        // stands — working orders included — before it rests, by the
+        // same order manager every desk order passes through. Taken
+        // before the venue is borrowed, because the book is the
+        // platform's and the venue is the broker's.
+        // R12-RISK-3022: the ladders' limit check is routed as a
+        // deterministic decision first, and `admit_ladder` will not
+        // run it without the gate that routing carries.
+        let gate = self.determine_pretrade(MARKET_FACTORY_SCOPE)?.gate();
+        let risk_state = self.risk_state();
+        let orders = &mut self.orders;
+        let autonomy = &self.autonomy;
+        let mut ladders = |product: &str, venue: &str, rule: &PricingRule| {
+            orders.admit_ladder(
+                &gate,
+                product,
+                venue,
+                rule,
+                MARKET_FACTORY_SCOPE,
+                autonomy,
+                &risk_state,
+                now,
+            )
+        };
+        let venue = self
+            .broker
+            .listing_venue()
+            .ok_or_else(|| Error::denied(NO_LISTING_VENUE))?;
+        let stage = FactoryStage::install(section, venue, &mut ladders, now).map_err(|error| {
+            Error::invalid(format!(
+                "configuration: the market factory refused the plan: {}",
+                error.message()
+            ))
+        })?;
+        let line = format!(
+            "market factory at {}: {} market(s) created, listed and seeded",
+            stage.factory().venue(),
+            stage.factory().markets().count()
+        );
+        Ok((stage, line))
+    }
+
+    /// Whether the book cannot yet be measured: any of the three tail
+    /// figures the shipped limit set reads is filed unevaluated, because the
+    /// book holds fewer than two returns (owner decision 33.286). A Market
+    /// Factory's ladders are refused on such a book, so a deep brain defers
+    /// the factory rather than stop at start-up (R12-EXEC-5081).
+    pub fn tail_risk_unmeasured(&self) -> bool {
+        let state = self.risk_state();
+        [
+            qip_risk::limits::VALUE_AT_RISK_FIGURE,
+            qip_risk::limits::EXPECTED_SHORTFALL_FIGURE,
+            qip_risk::limits::VOLATILITY_FIGURE,
+        ]
+        .iter()
+        .any(|figure| state.unevaluated.contains_key(*figure))
+    }
+
+    /// Install a breadth plan as [`Self::install_breadth`] does, except that
+    /// a Market Factory section offered to a book whose tail figures cannot
+    /// yet be measured is held back rather than refused (R12-EXEC-5081,
+    /// owner decision 33.286). The deep brain installs its plan before its
+    /// first cycle, when the book holds no returns, and the shipped limit
+    /// set refuses every ladder on such a book; through `install_breadth`
+    /// the committed plan therefore stopped the process at start-up, and no
+    /// deployment could run a factory at all.
+    ///
+    /// Only that one condition defers. Every other refusal of the plan,
+    /// factory included, still refuses it here: a factory that would be
+    /// refused for any reason but an unmeasured book is not deferred into a
+    /// refusal nobody is waiting for. The other sections install now, and
+    /// the factory is offered to the book by
+    /// [`Self::install_deferred_market_factory`] once a cycle has measured
+    /// it. Nothing is listed, seeded or journaled for the factory until then.
+    pub fn install_breadth_deferring_factory(
+        &mut self,
+        plan: &BreadthPlan,
+        now: Timestamp,
+    ) -> Result<Vec<String>> {
+        let Some(section) = plan
+            .market_factory
+            .as_ref()
+            .filter(|_| self.tail_risk_unmeasured())
+        else {
+            return self.install_breadth(plan, now);
+        };
+        if !self.breadth.is_idle() {
+            return Err(Error::invalid(
+                "a breadth plan is already installed; a second would run beside the first",
+            ));
+        }
+        // Everything the book does not decide is decided now, so a section
+        // that would be refused for another reason is refused at start-up
+        // and never waits for a measurement.
+        let access = plan.event_markets.as_ref().map(access_book);
+        admit_event_contracts(section, access.as_ref())?;
+        FactoryStage::precheck(section).map_err(|error| {
+            Error::invalid(format!(
+                "configuration: the market factory refused the plan: {}",
+                error.message()
+            ))
+        })?;
+        if self.broker.listing_venue().is_none() {
+            return Err(Error::denied(NO_LISTING_VENUE));
+        }
+        let mut rest = plan.clone();
+        rest.market_factory = None;
+        let mut lines = if rest.is_empty() {
+            Vec::new()
+        } else {
+            self.install_breadth(&rest, now)?
+        };
+        lines.insert(
+            0,
+            format!(
+                "market factory deferred: {} market(s) wait for a measured book (owner decision \
+                 33.286); offered to the first cycle whose tail figures are evaluated",
+                section.markets.len()
+            ),
+        );
+        self.breadth.deferred_factory = Some((section.clone(), access));
+        Ok(lines)
+    }
+
+    /// Whether a Market Factory section is held back waiting for a measured
+    /// book.
+    pub fn market_factory_deferred(&self) -> bool {
+        self.breadth.deferred_factory.is_some()
+    }
+
+    /// Offer a deferred Market Factory section to the book.
+    ///
+    /// `Ok(None)` when nothing is deferred, or the book still cannot be
+    /// measured, in which case the section stays held. Otherwise the section
+    /// is taken and goes through every check [`Self::install_breadth`]
+    /// applies — event access, the desk's limits over each ladder, the
+    /// listing venue — and its steps are journaled the same way;
+    /// `Ok(Some(line))` names what was created.
+    ///
+    /// A refusal is final for this process: the section is not held again,
+    /// so it is reported once rather than retried every cycle, and nothing
+    /// is installed — [`FactoryStage::install`] takes back every book it
+    /// listed before it refuses. The deep brain names the refusal on the
+    /// cycle line; a restart is the way to offer the plan again.
+    ///
+    /// `permissions` is the register as it stands now, re-read by the
+    /// caller, and replaces the one the section was deferred with: a
+    /// permission withdrawn while the factory waited is one no market is
+    /// created, listed or seeded under. The markets are the deferred
+    /// section's, because adding a market is a decision made at start-up.
+    pub fn install_deferred_market_factory(
+        &mut self,
+        permissions: &[PermissionEntry],
+        now: Timestamp,
+    ) -> Result<Option<String>> {
+        if self.breadth.deferred_factory.is_none() || self.tail_risk_unmeasured() {
+            return Ok(None);
+        }
+        let Some((mut section, access)) = self.breadth.deferred_factory.take() else {
+            return Ok(None);
+        };
+        section.permissions = permissions.to_vec();
+        let (stage, line) = self
+            .build_market_factory(&section, access.as_ref(), now)
+            .map_err(|error| {
+                Error::invalid(format!(
+                    "the deferred market factory was refused and will not be offered again by \
+                     this process: {}",
+                    error.message()
+                ))
+            })?;
+        self.breadth.factory = Some(stage);
+        let records = self
+            .breadth
+            .factory
+            .as_mut()
+            .map(FactoryStage::drain)
+            .unwrap_or_default();
+        for record in records {
+            self.journal_record(record, "kernel/market-factory", now)?;
+        }
+        Ok(Some(line))
     }
 
     /// The book the desk's simulated venue rests for `object_id`, as the

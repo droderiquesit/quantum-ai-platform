@@ -6,21 +6,24 @@
   {
    "id": "R12-EXEC-5081",
    "claim": "STILL-PARTIAL",
-   "reason": "Built: the ADR draft decision 33.111 asks for, three committed SIMULATED / paper records, an unmounted plan with the one approved market (decision 33.112), a trace check that refuses any factory permission not resting on a carried, hashed record, and tests that the committed plan's market is created and then withdrawn by the validity review when its permission lapses or its economics fail. Not deploy-ready: the deep brain installs the plan before its first cycle, the cold book has no returns, and since decision 33.286 the ladder is refused, so mounting this plan today would stop dev's deep brain with exit 78. A test pins that.",
+   "reason": "Built: the ADR draft decision 33.111 asks for, three committed SIMULATED / paper records, an unmounted plan with the one approved market (decision 33.112), and a trace check that refuses any factory permission not resting on a carried, hashed record. Tests show the committed plan's market created, then withdrawn by the validity review when its permission lapses or its economics fail. Pass 6 (2026-12-11, under the orchestrator's instruction to take rows needing no held crate) builds the deferred install that was only proposed before. A factory section offered to an unmeasured book (decision 33.286) is held, not refused. Every check the book does not decide still refuses at start-up: event access, the permission register's create, list and seed, each pricing rule, and the listing venue. The plan's other sections install at once. PermissionWatch::refresh offers the held section to the first measured book, under the register re-read from the plan file then, and a refusal is final for the process and reported once. So a cold start on the committed plan no longer stops with exit 78. Not deploy-ready: nothing mounts the plan, and the mount is a protected release patch in the chain lane B79 holds.",
    "code": [
-    "backend/crates/runtime/qip-kernel/src/market_factory_stage.rs: FactoryPlan::trace, FactoryPlan.records, PermissionRecord, SIMULATED_POSTURE",
-    "backend/crates/apps/qip-deepbrain/src/breadth.rs: trace, load, PermissionWatch::refresh",
+    "backend/crates/runtime/qip-kernel/src/market_factory_stage.rs: FactoryPlan::trace, FactoryPlan.records, PermissionRecord, SIMULATED_POSTURE; FactoryStage::precheck (pass 6)",
+    "backend/crates/runtime/qip-kernel/src/breadth.rs (pass 6): Platform::install_breadth_deferring_factory, install_deferred_market_factory, market_factory_deferred, tail_risk_unmeasured; BreadthPlane.deferred_factory; build_market_factory and admit_event_contracts extracted from install_breadth unchanged",
+    "backend/crates/apps/qip-deepbrain/src/breadth.rs: trace, load, install (now deferring), PermissionWatch::refresh (offers the deferred section, then the registers), reread",
     "data/breadth/dev-commerce-and-factory-paper.json (nothing mounts it)",
     "data/breadth/market-factory/simulated-venue-rulebook.json, simulated-product-approval.json, simulated-jurisdiction-record.json",
     "docs/blueprint/lanes/wave1204-B82-adr-simulated-venue-market-references.md (Status: Proposed)"
    ],
-   "caller": "qip-deepbrain main.rs: breadth::install (load then trace) before the first cycle, and node::run_with calling PermissionWatch::refresh (which traces) then node::step each cycle; the review is MarketFactory::review in the kernel's SIMULATE-stage factory step. On committed configuration dev mounts data/breadth/dev-commerce-paper.json, whose market_factory is null, so the review has no market to review on any deployed path (decision 23 exclusion applies).",
+   "caller": "qip-deepbrain main.rs: breadth::install (load, trace, install_breadth_deferring_factory) before the first cycle, and node::run_with calling PermissionWatch::refresh (install_deferred_market_factory, then the registers) before node::step each cycle. The review is MarketFactory::review in the kernel's SIMULATE-stage factory step. On committed configuration dev mounts data/breadth/dev-commerce-paper.json, whose market_factory is null. So no deployed path defers, installs or reviews a factory (decision 23 exclusion applies).",
    "tests": [
     "qip-deepbrain::breadth::the_committed_plan_creates_a_simulated_market_that_the_validity_review_withdraws",
     "qip-deepbrain::breadth::the_committed_factory_plan_holds_one_listed_simulated_market_and_carries_its_records_verbatim",
     "qip-deepbrain::breadth::an_untraced_factory_permission_refuses_the_plan_and_revokes_on_a_re_read",
-    "qip-deepbrain::breadth::the_committed_plan_is_refused_at_a_cold_start_because_the_book_cannot_yet_be_measured",
-    "qip-deepbrain::breadth::a_permission_revoked_in_the_plan_file_withdraws_the_created_market_at_the_next_cycle (fixtures now cite traced records)"
+    "qip-deepbrain::breadth::a_permission_revoked_in_the_plan_file_withdraws_the_created_market_at_the_next_cycle (fixtures now cite traced records)",
+    "qip-deepbrain::breadth::the_committed_plan_defers_its_factory_at_a_cold_start_and_installs_it_once_the_book_is_measured (replaces the_committed_plan_is_refused_at_a_cold_start_because_the_book_cannot_yet_be_measured, which pinned the exit-78 behaviour and said it would fail the day the install deferred)",
+    "qip-deepbrain::breadth::a_permission_withdrawn_while_the_factory_waits_is_one_it_never_seeds_under",
+    "qip-deepbrain::breadth::a_factory_refused_for_any_reason_but_the_book_is_refused_at_a_cold_start"
    ],
    "mutations": [
     {
@@ -84,8 +87,33 @@
      "restored": true
     },
     {
-     "change": "qip-risk RiskState::with_tail_risk: `returns.len() < 2` to `false`",
-     "failed": "the_committed_plan_is_refused_at_a_cold_start_because_the_book_cannot_yet_be_measured: 'a cold-start deep brain installed the committed factory'",
+     "change": "install_breadth_deferring_factory: `.filter(|_| self.tail_risk_unmeasured())` to `.filter(|_| false)` (never defer)",
+     "failed": "the_committed_plan_defers_...: install returned Err 'configuration: the market factory refused the plan: market OBJ00000000000000000NWSC ... expected_shortfall could not be evaluated ... the tail statistics need at least two'",
+     "restored": true
+    },
+    {
+     "change": "install_deferred_market_factory: guard to `if true {` (never take the section)",
+     "failed": "the_committed_plan_defers_...: 'assertion `left == right` failed' at the refresh expecting Some(9)",
+     "restored": true
+    },
+    {
+     "change": "install_deferred_market_factory: drop `|| self.tail_risk_unmeasured()`",
+     "failed": "the_committed_plan_defers_...: the kernel-level call on an unmeasured book returned Err (it fired only after that assertion was added; the deep brain's own guard in refresh masked it at first)",
+     "restored": true
+    },
+    {
+     "change": "install_deferred_market_factory: drop `section.permissions = permissions.to_vec();`",
+     "failed": "a_permission_withdrawn_while_...: 'a deferred factory seeded under a withdrawn permission: Some(8)'",
+     "restored": true
+    },
+    {
+     "change": "install_deferred_market_factory: `deferred_factory.take()` to `.clone()`",
+     "failed": "a_permission_withdrawn_while_...: 'a refused deferred factory is held to be offered again'",
+     "restored": true
+    },
+    {
+     "change": "install_breadth_deferring_factory: precheck a copy of the section with no markets",
+     "failed": "a_factory_refused_for_any_reason_...: 'a factory with no create permission was deferred: Some([\"market factory deferred: 1 market(s) ...\"])'",
      "restored": true
     }
    ],
@@ -117,15 +145,25 @@
    ],
    "decisions_proposed": [
     {
-     "choice": "Defer the factory section's install to the first cycle whose book is measured (two returns), keeping every other refusal fatal at start-up; no market exists until then.",
-     "derives_from": "owner decision 33.286 (refuse until measured) and the deep brain's fail-closed install (qip-deepbrain breadth.rs module doc)",
-     "why_not_taken": "It changes when a plan is honoured, which the module doc states as a start-up guarantee; it relaxes no limit, but it is a design choice the orchestrator should take."
+     "choice": "Taken in pass 6: defer the factory section to the first measured book and keep every book-independent refusal fatal at start-up.",
+     "derives_from": "owner decision 33.286; the orchestrator's 2026-12-11T23:23Z instruction to take STILL-PARTIAL rows needing no held crate",
+     "why_not_taken": "Taken. The earlier proposal was never ruled on. If the orchestrator rules against it, the pass-6 commit reverts alone."
+    },
+    {
+     "choice": "A deferred factory refused when finally offered is dropped for the process (reported once on the cycle line) rather than retried each cycle or stopping the process.",
+     "derives_from": "decision 33 delegation: the restrictive option (nothing installed, no repeated venue listing and unwinding)",
+     "why_not_taken": "Alternatives: retry each cycle (louder, but lists and withdraws a book on every attempt), or exit 78 mid-run (stops a node whose other sections are healthy). Either is a one-line change if preferred."
+    },
+    {
+     "choice": "The deferred section installs under the factory register re-read at that moment; its markets stay the start-up section's.",
+     "derives_from": "the watch's rule that adding a market is a start-up decision and removing a permission is not",
+     "why_not_taken": "Taken."
     }
    ],
-   "deploy_step": "After the deferred install lands: one release patch moving dev's deepbrain_breadth_plan_file to data/breadth/dev-commerce-and-factory-paper.json (protected) and deepbrain.yaml's mount to /etc/qip/7ae9c3c4a7f5a7df/, with the ADR's number, status line and index row.",
+   "deploy_step": "One release patch moving dev's deepbrain_breadth_plan_file to data/breadth/dev-commerce-and-factory-paper.json (protected) and deepbrain.yaml's mount to /etc/qip/7ae9c3c4a7f5a7df/, with the ADR's number, status line and index row. Not written: it would join the release-step patch chain lane B79 holds.",
    "post_deploy_check": "",
-   "remaining": "Deferred factory install (qip-deepbrain or qip-kernel install_breadth); then the mount patch; then a deployed cycle line showing the market created and a revocation in the mounted plan withdrawing it.",
-   "waits_on": "orchestrator decision on the deferred install"
+   "remaining": "The mount patch (release-step chain, lane B79), then a deployed cycle line showing the factory deferred, then created once measured, and a revocation in the mounted plan withdrawing it.",
+   "waits_on": "orchestrator ruling on the pass-6 deferral; lane B79 for the mount patch"
   },
   {
    "id": "R12-CAPITAL-1098",

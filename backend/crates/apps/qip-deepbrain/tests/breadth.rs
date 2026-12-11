@@ -976,42 +976,187 @@ fn an_untraced_factory_permission_refuses_the_plan_and_revokes_on_a_re_read() ->
     Ok(())
 }
 
-/// Why the committed plan is not yet mounted, as a test rather than a
-/// sentence: the deep brain installs its breadth plan before its first
-/// cycle (`main.rs`, `breadth::install` at `platform.context().now()`), when
-/// the book holds no returns, and the shipped limit set refuses a ladder on
-/// a book whose tail figures cannot be measured (owner decision 33.286). So
-/// a deep brain started on this plan today stops with exit 78 rather than
-/// create the market. Moving dev's mount to this file waits on an install
-/// that defers the factory until the book is measured, and this test fails
-/// the day that changes, so the record and the release patch are revisited.
+/// R12-EXEC-5081 at a cold start, through the binary's path. The deep
+/// brain installs its breadth plan before its first cycle
+/// (`main.rs`, `breadth::install` at `platform.context().now()`), when the
+/// book holds no returns, and the shipped limit set refuses a ladder on a
+/// book whose tail figures cannot be measured (owner decision 33.286).
+/// Until the factory was deferred, that refusal stopped every cold start
+/// on the committed plan with exit 78 — this test asserted so, and was
+/// written to fail the day it changed. Now the plan's other sections
+/// install at once, the factory waits with nothing listed, and the first
+/// refresh after a cycle has measured the book creates, lists and seeds
+/// the committed market under the register the file holds then.
 ///
-/// Mutation: make `RiskState::with_tail_risk` treat a short series as
-/// measurable (`returns.len() < 2` to `false`) and the test fails with
-/// "a cold-start deep brain installed the committed factory".
+/// Mutations: (1) make `install_breadth_deferring_factory` call
+/// `install_breadth` outright and the cold start is refused again;
+/// (2) make `install_deferred_market_factory` return `Ok(None)` before
+/// taking the section and no factory is ever installed; (3) make it skip
+/// the `tail_risk_unmeasured` check and the refresh before any cycle
+/// takes the section and reports the ladder refused (the kernel-level
+/// assertion fires; the deep brain's own guard in `refresh` would mask it).
 #[test]
-fn the_committed_plan_is_refused_at_a_cold_start_because_the_book_cannot_yet_be_measured()
+fn the_committed_plan_defers_its_factory_at_a_cold_start_and_installs_it_once_the_book_is_measured()
 -> Result<()> {
+    use qip_deepbrain::breadth::PermissionWatch;
+    use qip_deepbrain::node::step;
+    let interval = qip_core::Duration::from_secs(300);
     let path = plan_file("cold-start", &committed_plan_text())?;
     let set = lookup(BTreeMap::from([(PLAN_VARIABLE.to_string(), path)]));
-    assert!(
-        load(&set)?.is_some(),
-        "premise: the committed plan traces and loads"
-    );
     let mut platform = platform()?;
-    let refused = install(&mut platform, &set, start())
-        .expect_err("a cold-start deep brain installed the committed factory");
     assert!(
-        refused
-            .message()
-            .contains("the tail statistics need at least two"),
+        platform.tail_risk_unmeasured(),
+        "premise: a cold-start book cannot be measured"
+    );
+    let lines = install(&mut platform, &set, start())?.expect("a plan was set");
+    assert!(
+        lines[0].starts_with("market factory deferred: 1 market(s)"),
+        "the banner does not name the deferral: {lines:?}"
+    );
+    assert!(platform.market_factory_deferred());
+    assert!(
+        platform.market_factory().is_none(),
+        "a factory installed on an unmeasured book"
+    );
+    assert!(
+        platform.commerce_research().is_some(),
+        "the plan's commerce section waited on the factory"
+    );
+
+    // The kernel holds the section itself, whatever its caller checks.
+    assert_eq!(
+        platform.install_deferred_market_factory(&[], start())?,
+        None,
+        "the kernel offered a deferred factory to an unmeasured book"
+    );
+    let mut watch = PermissionWatch::from_lookup(&set).expect("a plan is named");
+    watch.refresh(&mut platform)?;
+    assert!(
+        platform.market_factory_deferred() && platform.market_factory().is_none(),
+        "the factory left its wait before the book was measured"
+    );
+
+    for _ in 0..3 {
+        platform.run_cycle(start());
+    }
+    assert!(
+        !platform.tail_risk_unmeasured(),
+        "premise: three cycles measure the book"
+    );
+    mark_at(&mut platform, COMMITTED_PRODUCT, 142.50, start());
+    assert_eq!(watch.refresh(&mut platform)?, Some(9));
+    assert!(!platform.market_factory_deferred());
+    let _ = step(&mut platform, start(), interval);
+    assert_eq!(
+        committed_stage(&platform),
+        Some("seeded"),
+        "the deferred market was not created, listed and seeded once measured"
+    );
+    Ok(())
+}
+
+/// A permission deleted from the plan file while the factory waits is one
+/// it never seeds under: the deferred section installs under the register
+/// re-read at that moment, not the one it was deferred with. The seeding
+/// permission is withdrawn before the book is measured, so the install is
+/// refused at the seed — the restrictive answer — and the market is not
+/// left resting on the venue, and the factory is not offered again.
+///
+/// Mutation: make `PermissionWatch::refresh` pass nothing re-read (the
+/// deferred section's own `permissions`) and the market is seeded under
+/// the deleted permission.
+#[test]
+fn a_permission_withdrawn_while_the_factory_waits_is_one_it_never_seeds_under() -> Result<()> {
+    use qip_deepbrain::breadth::PermissionWatch;
+    let path = plan_file("deferred-revoked", &committed_plan_text())?;
+    let set = lookup(BTreeMap::from([(PLAN_VARIABLE.to_string(), path.clone())]));
+    let mut platform = platform()?;
+    install(&mut platform, &set, start())?.expect("a plan was set");
+    assert!(platform.market_factory_deferred(), "premise: deferred");
+    let mut watch = PermissionWatch::from_lookup(&set).expect("a plan is named");
+
+    let mut plan = committed_plan_value();
+    let permissions = plan["market_factory"]["permissions"]
+        .as_array_mut()
+        .unwrap();
+    let before = permissions.len();
+    permissions.retain(|permission| {
+        !(permission["authority"] == "jurisdiction" && permission["action"] == "seed")
+    });
+    assert_eq!(
+        permissions.len(),
+        before - 1,
+        "premise: one permission removed"
+    );
+    std::fs::write(&path, serde_json::to_string_pretty(&plan).unwrap()).unwrap();
+
+    for _ in 0..3 {
+        platform.run_cycle(start());
+    }
+    let refused = watch
+        .refresh(&mut platform)
+        .expect_err("a deferred factory seeded under a withdrawn permission");
+    assert!(
+        refused.message().contains("market factory not installed")
+            && refused.message().contains(COMMITTED_PRODUCT),
         "refused for another reason: {}",
         refused.message()
     );
+    assert!(platform.market_factory().is_none());
     assert!(
-        refused.message().contains(COMMITTED_PRODUCT),
-        "{}",
+        !platform.market_factory_deferred(),
+        "a refused deferred factory is held to be offered again"
+    );
+    assert_eq!(
+        committed_stage(&platform),
+        None,
+        "the refused market rests on the venue"
+    );
+    assert!(
+        watch.refresh(&mut platform).is_ok(),
+        "a refused deferred factory was reported again on the next refresh"
+    );
+    Ok(())
+}
+
+/// Only an unmeasured book defers. A factory the plan cannot have for any
+/// reason the book does not decide is refused at start-up as before, with
+/// exit 78, rather than waiting to be refused when nobody is watching: here
+/// a market whose register lacks its `create` permission.
+///
+/// Mutation: drop `FactoryStage::precheck` from
+/// `install_breadth_deferring_factory` and the plan installs with the
+/// factory deferred.
+#[test]
+fn a_factory_refused_for_any_reason_but_the_book_is_refused_at_a_cold_start() -> Result<()> {
+    let mut plan = committed_plan_value();
+    plan["market_factory"]["permissions"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|permission| permission["action"] != "create");
+    let path = plan_file(
+        "deferred-uncreatable",
+        &serde_json::to_string_pretty(&plan).unwrap(),
+    )?;
+    let set = lookup(BTreeMap::from([(PLAN_VARIABLE.to_string(), path)]));
+    assert!(
+        load(&set)?.is_some(),
+        "premise: the edited plan still traces"
+    );
+    let mut platform = platform()?;
+    assert!(platform.tail_risk_unmeasured(), "premise: a cold start");
+    let refused = install(&mut platform, &set, start())
+        .expect_err("a factory with no create permission was deferred");
+    assert!(
+        refused.message().starts_with("configuration:")
+            && refused.message().contains(COMMITTED_PRODUCT),
+        "refused for another reason: {}",
         refused.message()
+    );
+    assert!(!platform.market_factory_deferred());
+    assert!(
+        platform.commerce_research().is_none(),
+        "a refused plan installed a section"
     );
     Ok(())
 }
