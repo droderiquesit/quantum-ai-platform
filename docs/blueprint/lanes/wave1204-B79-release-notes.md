@@ -75,3 +75,25 @@ already-applied SOFTWARE key is kept as a literal inside the module, behind
 So no SOFTWARE signing key can be *requested* anywhere, and the only one
 *planned* is dev's existing key; the stage and test runs assert
 `planned_signing_key_levels == ["HSM"]`. Nothing in the decision is relaxed.
+
+## R12-SEC-9127: the reader's six mutations, run on the patched tree
+
+Run on 2026-12-11 in a scratch worktree holding the bundle-date patch and the
+regenerated kms-split patch (`terraform test -filter=tests/kms-protection.tftest.hcl`,
+baseline "Success! 14 passed, 0 failed."), or, for (e) and (f), with the kms-split
+patch's module and `infrastructure.rs` hunks applied to the tree and
+`cargo test -p qip-acceptance --test infrastructure`. Each restored and
+`cmp`-checked.
+
+| | Mutation | Result |
+|---|---|---|
+| a | `attestor_hsm` `protection_level = "SOFTWARE"` | dev, stage and test admitting runs fail; "Failure! 11 passed, 3 failed." |
+| b | dev's retained `attestor[0]` removed (`count = 0`) | `dev_plans_software_cmek_and_an_hsm_signing_key_beside_its_retained_software_one` fails ("Invalid index"); "Failure! 0 passed, 1 failed, 13 skipped." |
+| c | SOFTWARE CMEK admitted in prod | `software_cmek_in_prod_stops_the_plan` fails; "Failure! 8 passed, 1 failed, 5 skipped." |
+| d | test dropped from the SOFTWARE CMEK set | `test_admits_software_cmek` fails; "Failure! 2 passed, 1 failed, 11 skipped." |
+| e | `prevent_destroy = false` on `attestor_hsm` | **survived** `every_key_rotates_and_the_ones_that_hold_data_cannot_be_destroyed` ("1 passed"), whose file-wide match the SOFTWARE key's lifecycle satisfies. Closed in 88afe07 by `every_signing_key_in_the_tree_cannot_be_destroyed_read_inside_its_own_body`, which fails: "google_kms_crypto_key.attestor_hsm is a signing key without `prevent_destroy = true` in its own body". |
+| f | a second principal granted `signerVerifier` on `attestor_hsm` | `no_principal_holds_a_grant_on_keys_of_two_classes` fails: "the deployment-signing key grants someone other than CI" |
+
+The extension the reader asked for if (e) or (f) survived is in the tree, not
+in the patch: the new test reads every signing key's own body, holds on
+today's tree, and fires on the patched one.
