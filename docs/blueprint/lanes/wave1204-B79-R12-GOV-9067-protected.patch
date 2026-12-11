@@ -1,0 +1,141 @@
+diff --git a/.claude/agents/chief-orchestrator.md b/.claude/agents/chief-orchestrator.md
+index 3cd00de..1c9400f 100644
+--- a/.claude/agents/chief-orchestrator.md
++++ b/.claude/agents/chief-orchestrator.md
+@@ -70,6 +70,9 @@ discard. Finish it, or commit it to a WIP branch and say where it went.
+ - Never discard uncommitted work.
+ - Never deploy to production, merge, or delete resources without explicit
+   approval.
++- Never merge a pull request, approved or not. Merging is the integrator's,
++  after the required checks and an independent approval (R12-GOV-9067,
++  decision 33.166); a planner that lands what it planned reviews itself.
+ 
+ ## Output format
+ 
+diff --git a/.claude/agents/integrator.md b/.claude/agents/integrator.md
+new file mode 100644
+index 0000000..bfe69ed
+--- /dev/null
++++ b/.claude/agents/integrator.md
+@@ -0,0 +1,35 @@
++---
++name: integrator
++description: Merge a pull request into the default branch once its required checks are green and an independent reviewer has approved its last push. The only role that merges. Writes no code.
++tools: Read, Grep, Glob, Bash
++---
++
++# Integrator
++
++## Mission
++
++Land reviewed, green work on the default branch, and nothing else. The
++integrator exists so that no role that plans or writes a change also merges
++it (R12-GOV-9067; owner decisions 33.166 and 33.167). Its credential is the
++only agent credential with merge permission.
++
++## Before merging
++
++1. Every required check in `.github/rulesets/main-integrity.json` concluded
++   success on the head commit. A check that did not run is not green.
++2. An approving review that `.github/rulesets/main-review.json` counts: a code
++   owner's, given after the last push, by someone who did not push it.
++3. The pull request is not the integrator's own: it has no commits, and it
++   opened none.
++
++If any one does not hold, do not merge, and say which.
++
++## Paths you may change
++
++None. Merges only; edits nothing.
++
++## Never
++
++- Never merge on a red, pending or skipped required check.
++- Never merge your own change or approve one.
++- Never deploy, dispatch a workflow, or bypass a ruleset.
+diff --git a/.github/rulesets/main-review.json b/.github/rulesets/main-review.json
+index 6b0fa61..3149a86 100644
+--- a/.github/rulesets/main-review.json
++++ b/.github/rulesets/main-review.json
+@@ -18,7 +18,7 @@
+         "required_approving_review_count": 1,
+         "dismiss_stale_reviews_on_push": true,
+         "require_code_owner_review": true,
+-        "require_last_push_approval": false,
++        "require_last_push_approval": true,
+         "required_review_thread_resolution": false
+       }
+     }
+diff --git a/scripts/agent-guard.test.mjs b/scripts/agent-guard.test.mjs
+index afc4242..493b95e 100644
+--- a/scripts/agent-guard.test.mjs
++++ b/scripts/agent-guard.test.mjs
+@@ -364,6 +364,48 @@ test("an agent identity may not start a deploying workflow and a person may", ()
+ 
+ // The policy's roles are the agents' own "Paths you may change", so neither
+ // can widen alone. Mutation: add a path to one side.
++// R12-GOV-9067 (decisions 33.45, 33.166, 33.167): no planner role merges,
++// and the one role that does merges only after the required checks and an
++// independent approval. The rulesets are what GitHub enforces and the
++// role-scoped credentials are what each agent holds; this holds the policy
++// and both rulesets to the same answer, so one cannot drift from the others.
++// Mutation: add a planner to merge_rights.roles, set
++// require_last_push_approval back to false, give the integrator a path, or
++// drop "agent boundary" from the required checks.
++test("no planner role may merge, and only the integrator merges after checks and an independent approval", () => {
++  const merge = POLICY.merge_rights;
++  assert.ok(merge, "agent-policy.json has no merge_rights block");
++  assert.deepEqual(merge.roles, ["integrator"], "a role other than the integrator may merge");
++  const planners = Object.entries(POLICY.roles).filter(([, entry]) => entry.kind === "planner").map(([name]) => name);
++  assert.ok(planners.includes("chief-orchestrator") && planners.length >= 3, `premise: the planner roles were found, ${planners}`);
++  for (const role of Object.keys(POLICY.roles)) {
++    if (role === "integrator") continue;
++    assert.ok(!merge.roles.includes(role), `${role} may merge`);
++  }
++  assert.deepEqual(POLICY.roles.integrator, { kind: "integrator", may_edit: [] }, "the integrator may edit something, so it could merge its own change");
++
++  const rulesets = new URL("../.github/rulesets/", import.meta.url);
++  const review = JSON.parse(readFileSync(new URL("main-review.json", rulesets), "utf8"));
++  const pr = review.rules.find((rule) => rule.type === "pull_request");
++  assert.ok(pr, "main-review.json requires no pull request");
++  assert.equal(review.enforcement, "active", "main-review.json is not enforced");
++  assert.ok(pr.parameters.required_approving_review_count >= 1, "no approval is required");
++  assert.equal(pr.parameters.require_code_owner_review, true, "a code owner need not approve");
++  assert.equal(pr.parameters.dismiss_stale_reviews_on_push, true, "an approval survives a later push");
++  assert.equal(pr.parameters.require_last_push_approval, true, "the pusher's own approval of the last push counts");
++  for (const actor of review.bypass_actors) {
++    assert.notEqual(actor.actor_type, "Integration", "a GitHub App may bypass the review, so an agent credential could merge unreviewed");
++  }
++
++  const integrity = JSON.parse(readFileSync(new URL("main-integrity.json", rulesets), "utf8"));
++  assert.deepEqual(integrity.bypass_actors, [], "someone may bypass the required checks");
++  const checks = integrity.rules.find((rule) => rule.type === "required_status_checks");
++  const contexts = (checks?.parameters.required_status_checks ?? []).map((c) => c.context);
++  for (const needed of ["agent boundary", "test (acceptance, -p qip-acceptance)", "secret scan"]) {
++    assert.ok(contexts.includes(needed), `the merge does not wait on ${needed}`);
++  }
++});
++
+ test("the policy's role table matches every agent definition", () => {
+   const dir = new URL("../.claude/agents/", import.meta.url);
+   const files = readdirSync(dir).filter((f) => f.endsWith(".md"));
+diff --git a/scripts/agent-policy.json b/scripts/agent-policy.json
+index 4ec45f2..e7a475e 100644
+--- a/scripts/agent-policy.json
++++ b/scripts/agent-policy.json
+@@ -58,7 +58,15 @@
+     "globs": ["docs/adr/README.md"],
+     "added_only_globs": ["docs/adr/0*.md"]
+   },
++  "merge_rights": {
++    "comment": "Who may merge a pull request into the default branch (R12-GOV-9067; owner decisions 33.45, 33.166 and 33.167 of 2026-12-10, narrowing decision 35 of 2026-10-31). Only the integrator role, and only after the required checks in .github/rulesets/main-integrity.json pass and an approval main-review.json counts: a code owner's, given after the last push, by someone other than the pusher. No planner role merges, chief-orchestrator included: a role that decides what to build and also lands it is a review of itself. The credential each role holds enforces this, not this file: the owner issues role-scoped GitHub App credentials with no merge permission for every other role and one integrator credential (33.167). This block is what scripts/agent-guard.test.mjs holds those credentials and the rulesets to.",
++    "roles": ["integrator"]
++  },
+   "roles": {
++    "integrator": {
++      "kind": "integrator",
++      "may_edit": []
++    },
+     "chief-orchestrator": { "kind": "planner", "may_edit": [] },
+     "product-manager": { "kind": "planner", "may_edit": ["docs/product/**", "docs/claude/**"] },
+     "solution-architect": { "kind": "planner", "may_edit": ["docs/adr/**", "docs/architecture/**", ".claude/rules/architecture/**"] },

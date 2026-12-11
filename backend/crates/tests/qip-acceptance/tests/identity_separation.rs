@@ -529,6 +529,54 @@ fn variable_body<'a>(text: &'a str, name: &str) -> Option<&'a str> {
     braced(text, at)
 }
 
+/// The member regexes a variable's validations hold its list to, parsed
+/// rather than matched as text.
+///
+/// Each `validation` block whose condition walks `var.<name>` with a regex is
+/// read as exactly `alltrue([for <x> in var.<name> : can(regex("<re>", <x>))])`
+/// with whitespace and comments ignored, and `<re>` is returned. Anything
+/// else that walks the list with a regex is returned as `Err` with the
+/// condition, so the caller refuses it: a regex held in a local, a second
+/// clause after `||`, or `anytrue` in place of `alltrue` is a shape this
+/// reader cannot vouch for, and the earlier compact-string match would have
+/// passed some of them while the list admitted a `user:`
+/// (reader of 2026-12-11 on R12-SEC-10002).
+fn member_regexes(body: &str, name: &str) -> Vec<Result<String, String>> {
+    let text: String = body
+        .lines()
+        .map(|line| line.split('#').next().unwrap_or(""))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let mut found = Vec::new();
+    let mut from = 0usize;
+    while let Some(at) = text[from..].find("validation") {
+        let start = from + at;
+        let Some(block) = braced(&text, start) else {
+            break;
+        };
+        from = start + "validation".len();
+        let compact: String = block.split_whitespace().collect();
+        let Some(condition) = compact
+            .strip_prefix("condition=")
+            .and_then(|rest| rest.split("error_message=").next())
+        else {
+            continue;
+        };
+        if !condition.contains(&format!("var.{name}")) || !condition.contains("regex(") {
+            continue;
+        }
+        let parsed = (|| {
+            let rest = condition.strip_prefix("alltrue([for")?;
+            let (binder, rest) = rest.split_once(&format!("invar.{name}:"))?;
+            let rest = rest.strip_prefix("can(regex(\"")?;
+            let (regex, rest) = rest.split_once('"')?;
+            (rest == format!(",{binder}))])") && !binder.is_empty()).then(|| regex.to_string())
+        })();
+        found.push(parsed.ok_or_else(|| condition.to_string()));
+    }
+    found
+}
+
 #[test]
 fn every_workforce_access_list_admits_only_managed_cloud_identity_users_and_groups() {
     // R12-SEC-10002. People reach the console and the GitOps controllers
@@ -570,24 +618,33 @@ fn every_workforce_access_list_admits_only_managed_cloud_identity_users_and_grou
             .1;
         let body = variable_body(text, name)
             .unwrap_or_else(|| panic!("premise: {path} declares no variable {name}"));
-        let compact: String = body.split_whitespace().collect();
-        let strict = format!(
-            "formemberinvar.{name}:can(regex(\"^group:[^@:[:space:]]+@[^@:[:space:]]+$\",member))"
+        let strict = "^group:[^@:[:space:]]+@[^@:[:space:]]+$";
+        let legacy = "^(user|group):[^@:[:space:]]+@[^@:[:space:]]+$";
+        let regexes = member_regexes(body, name);
+        assert!(
+            !regexes.is_empty(),
+            "{path}: {name} carries no validation that walks every member with a regex, so a \
+             user, domain-wide or service-account grant would plan"
         );
-        let legacy = format!(
-            "formemberinvar.{name}:can(regex(\"^(user|group):[^@:[:space:]]+@[^@:[:space:]]+$\",member))"
-        );
-        if compact.contains(&strict) {
-            group_only += 1;
-        } else {
-            // Only the root list may still carry the old form, and only
-            // until the protected patch is applied; the next test holds the
-            // patch to group-only.
-            assert!(
-                root && compact.contains(&legacy),
-                "{path}: {name} does not require every member to be a Cloud Identity group: \
-                 principal, so a user, domain-wide or service-account grant would plan"
-            );
+        for regex in &regexes {
+            let regex = regex.as_ref().unwrap_or_else(|condition| {
+                panic!(
+                    "{path}: {name} walks its members with a regex in a shape other than \
+                     alltrue([for x in var.{name} : can(regex(\"<literal>\", x))]): {condition}"
+                )
+            });
+            if regex == strict {
+                group_only += 1;
+            } else {
+                // Only the root list may still carry the old form, and only
+                // until the protected patch is applied; the next test holds the
+                // patch to group-only.
+                assert!(
+                    root && regex == legacy,
+                    "{path}: {name} holds its members to `{regex}`, not to a Cloud Identity \
+                     group: principal, so a user, domain-wide or service-account grant would plan"
+                );
+            }
         }
     }
     assert!(
@@ -637,9 +694,13 @@ fn the_protected_patch_makes_the_root_access_list_group_only() {
     std::fs::create_dir_all(target.parent().unwrap_or_else(|| panic!("a parent")))
         .expect("scratch dir");
     std::fs::copy(root.join("infrastructure/terraform/variables.tf"), &target).expect("copy");
+    // Only the variables.tf hunk: the patch also carries the root's plan
+    // harness and this suite's own tightening, which this scratch does not
+    // hold (the release-step suite applies the whole patch).
     let git = |args: &[&str]| {
         std::process::Command::new("git")
             .args(args)
+            .arg("--include=infrastructure/terraform/variables.tf")
             .arg(&patch)
             .current_dir(&scratch)
             .output()
