@@ -696,3 +696,20 @@ reviewer refused.
   rewritten post-deploy check. Review: none needed; nothing is eased.
   The groups start empty, and an empty group reaches nothing. Rows:
   R12-GOV-10005.
+- **33.305** The release order of the 5075 quote-limit patch and the
+  33.15 node patch (R12-EXEC-5075). A reader pass on lane B82's third
+  pass (2026-12-11, callers lens) found that both patches carry context from the
+  same stretch of dev's tfvars. Applying
+  `node-enable-newyork-1-protected.patch` first makes
+  `wave1204-B82-R12-EXEC-5075-protected.patch` fail at
+  `terraform.tfvars:270`. Applying 5075 first makes the node patch fail
+  at `:262`. Decided: 5075 is applied first, because it is a committed,
+  tested patch and the node patch is an owner-fill template. The owner
+  then fills `boot_image`, `region_allocation` and
+  `execution_nodes_enabled` by hand, guided by the template. The
+  33.113 and 33.15 lines in the release-step file state this order.
+  A test applies 5075 to the committed dev tfvars and proves the node
+  fields it leaves behind are still the ones the template names. The
+  owner then never has to discover the clash at deploy time. Review:
+  none needed; no value changes, only the order. Rows: R12-EXEC-5075,
+  R12-ARCH-9014.

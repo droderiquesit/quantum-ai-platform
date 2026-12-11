@@ -3,8 +3,8 @@
  "date": "2026-12-10",
  "open_rows": 916,
  "counts": {
-  "BUILD": 650,
-  "DEPLOY-READY": 15,
+  "BUILD": 647,
+  "DEPLOY-READY": 18,
   "EXTERNAL": 95,
   "NOT-CLOSABLE": 156
  },
@@ -682,14 +682,15 @@
   {
    "id": "R12-CAPITAL-1098",
    "class": "BUILD",
-   "reason": "Decision 33 (33.29, 33.33), 2026-12-10: Declare reserve floor 100000, leverage ceiling 1.0, no permissions at the roots (patch), test that the floor fires on committed config, compose the grant path against the ledger balance read; the deployed-ledger part waits on the ledgerd deploy.",
-   "waits_on": "build lane, then reader lane",
+   "reason": "The classification's work item (declare reserve floor 100000, leverage ceiling 1.0) contradicts the decision it cites: 33.29, revised by the reviewer, keeps Treasury::undeclared with no configured floor, no leverage decisions and no financing permissions, and says a later floor is built from the survival waterfall by an ADR, never configured. So nothing was declared. What still keeps the row open is decision 33.33's grant path and InternalFunding's missing caller, and the grant path's ledger read sits in qip-api, which another lane holds.",
+   "waits_on": "a lane holding qip-api for the ledger balance read; R12-LEDGER-8007 for a deployed ledger",
    "code": "backend/crates/runtime/qip-kernel/src/treasury.rs Treasury::undeclared, fund_plan; backend/crates/services/qip-treasury",
    "caller": "Platform::plan_pre_positioning (DECIDE)",
    "tests": "qip-kernel tests/treasury.rs (5 tests); platform_outcomes.rs decide_names_the_source_of_every_planned_move_and_says_why_no_financing_is_counted; qip-acceptance treasury_boundary.rs",
    "mutation_evidence": "register notes 2026-11-11 batches l1-d1-01 and l1-d2-01 (mutations fired, restored with cmp)",
    "class_before_decision_33": "OWNER",
-   "work": "Declare reserve floor 100000, leverage ceiling 1.0, no permissions at the roots (patch), test that the floor fires on committed config, compose the grant path against the ledger balance read; the deployed-ledger part waits on the ledgerd deploy."
+   "work": "(a) A central-treasury balance reading from qip-ledgerd in qip-api (held by another lane), carrying the applied desk-chain position, and the kernel seam that accepts it under the lag rule. (b) fund_capital_grant asking the treasury to name the grant's source from that balance, refusing the grant as unfunded financing when the reading is absent or lagging. (c) A production caller for qip_treasury::InternalFunding. Each needs mutation-verified tests. The deployed ledger half waits on the qip-ledgerd deploy (R12-LEDGER-8007).",
+   "reclassified": "2026-12-11, wave 1204 lane B82 (3ed8d9944)"
   },
   {
    "id": "R12-CAPITAL-1099",
@@ -2936,10 +2937,11 @@
   {
    "id": "R12-EXEC-1169",
    "class": "BUILD",
-   "reason": "Decision 33 (33.111, 33.112), 2026-12-10: Write the ADR (Proposed, accepted by decision), add the market_factory section to the committed breadth plan with at most 1 market, and land R12-EXEC-5080 inventory management.",
-   "waits_on": "build lane, then reader lane",
+   "reason": "Two of the three work items are built in the R12-EXEC-5081 commit (653d858): the references ADR draft (decision 33.111) and the market_factory section in a committed plan nothing mounts (decision 33.112), with the 'only where venue and jurisdiction permit' item now tightened so every factory permission must trace to a carried SIMULATED / paper record. The third, R12-EXEC-5080's inventory management after seeding (slices 2 and 3: the simulated broker consuming a created book's depth, and the kernel routing that fill to MarketFactory::settle_fill), belongs to lane B26 and is not built here. Decision 33.111 says this row is not ready to release without it. The section also cannot be mounted yet: a cold-start deep brain refuses the committed plan's ladder (see R12-EXEC-5081).",
+   "waits_on": "lane B26 (R12-EXEC-5080); the orchestrator's choice on the deferred install",
    "class_before_decision_33": "OWNER",
-   "work": "Write the ADR (Proposed, accepted by decision), add the market_factory section to the committed breadth plan with at most 1 market, and land R12-EXEC-5080 inventory management."
+   "work": "R12-EXEC-5080 slices 2 and 3 (lane B26); the deferred factory install and mount patch recorded under R12-EXEC-5081.",
+   "reclassified": "2026-12-11, wave 1204 lane B82 (3ed8d9944)"
   },
   {
    "id": "R12-EXEC-5045",
@@ -2962,7 +2964,7 @@
    "id": "R12-EXEC-5075",
    "class": "BUILD",
    "reason": "Decision 33 (33.113, 33.114), 2026-12-10: Render QIP_VENUE_QUOTE_LIMITS with the stated figures in the execution-node startup template and add a tftest and an acceptance assertion. The tfvars line goes in the release patch.",
-   "waits_on": "build lane (the reader_2026_12_11_b82p2 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_11_b82p4 build_work), then reader lane; then deployment (ready to release)",
    "class_before_decision_33": "OWNER",
    "work": "Render QIP_VENUE_QUOTE_LIMITS with the stated figures in the execution-node startup template and add a tftest and an acceptance assertion. The tfvars line goes in the release patch.",
    "reader_2026_12_11_b82": {
@@ -2993,6 +2995,17 @@
      "apply docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch (git apply --check recorded exit 0)",
      "dev execution-node deploy (33.15)"
     ]
+   },
+   "reader_2026_12_11_b82p4": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "3ed8d9944",
+    "build_work": [
+     "In infrastructure.rs add test the_root_quote_limit_tftest_hunk_is_in_the_patch_or_the_tree: unapplied (same tree-vs-patch detection) assert the patch section for infrastructure/terraform/tests/execution-node-enable.tftest.hcl adds a fixture line venue_quote_limits = \"<decided>\" and a run named the_dev_nodes_quote_limits_reach_both_render_sites asserting module.execution_node[\"newyork-1\"].venue_quote_limits == \"<decided>\"; applied: same assertions on the tree file, with decided read from quote-limits.tftest.hcl. Record mutations: drop the hunk from the patch, change fixture figure, rename run, on both patch and applied tree.",
+     "In release_step_patches.rs (or infrastructure.rs) add a test asserting wave1210-release-step.md's 33.113 line names all four hunk paths that wave1204-B82-R12-EXEC-5075-protected.patch actually touches (diff --git headers), so a fifth or dropped hunk fails.",
+     "Scope the dev figure assertion to the execution_nodes \"newyork-1\" entry (or the block containing region_allocation) rather than any line of dev terraform.tfvars; mutate by moving the line outside the block and confirm failure."
+    ],
+    "release_step_acts": []
    }
   },
   {
@@ -3007,10 +3020,11 @@
   {
    "id": "R12-EXEC-5081",
    "class": "BUILD",
-   "reason": "Decision 33 (33.111, 33.112), 2026-12-10: Write the ADR and the factory section of the breadth plan, then add a test that a simulated-venue market is created and then withdrawn by the validity review.",
-   "waits_on": "build lane, then reader lane",
+   "reason": "Built: the ADR draft decision 33.111 asks for, three committed SIMULATED / paper records, an unmounted plan with the one approved market (decision 33.112), a trace check that refuses any factory permission not resting on a carried, hashed record, and tests that the committed plan's market is created and then withdrawn by the validity review when its permission lapses or its economics fail. Not deploy-ready: the deep brain installs the plan before its first cycle, the cold book has no returns, and since decision 33.286 the ladder is refused, so mounting this plan today would stop dev's deep brain with exit 78. A test pins that.",
+   "waits_on": "orchestrator decision on the deferred install",
    "class_before_decision_33": "OWNER",
-   "work": "Write the ADR and the factory section of the breadth plan, then add a test that a simulated-venue market is created and then withdrawn by the validity review."
+   "work": "Deferred factory install (qip-deepbrain or qip-kernel install_breadth); then the mount patch; then a deployed cycle line showing the market created and a revocation in the mounted plan withdrawing it.",
+   "reclassified": "2026-12-11, wave 1204 lane B82 (3ed8d9944)"
   },
   {
    "id": "R12-EXEC-7004",
@@ -4666,7 +4680,7 @@
    "work": "Apply B21's patch; re-point the opening-leg admission tests to assert the ruled refusal by its delimited reason and drive downstream tests from a fixture whose opening leg carries an existing anchor, naming any lost coverage; mutation-verify each changed test; build the reprice token (minted only by reprice.rs admit_replacement) and move hypothesis resolution into Platform::submit_order.",
    "size": "M",
    "waits_on": "A build lane.",
-   "reclassified": "2026-12-11, wave 1204 lane B83 (b4d3022ee)",
+   "reclassified": "2026-12-11, wave 1204 lane B83 (b2104c3a9)",
    "class_before_decision_33": "OWNER"
   },
   {
@@ -4792,10 +4806,11 @@
   {
    "id": "R12-LEDGER-1197",
    "class": "BUILD",
-   "reason": "Decision 33 (33.171), 2026-12-10: Second producer: cell fill to position inventory update with test and mutation; ADR 0130 amendment.",
-   "waits_on": "build lane, then reader lane",
+   "reason": "Decision 33.171's ADR 0130 amendment is drafted, with its release-step patch. No producer was built, because one would post nothing on any committed configuration. The only instruments a cell fill can touch that carry inventory are Market Factory products. Those exist only in qip-deepbrain, and cell reports reach only qip-api (Platform::ingest_cell_report from qip-api/src/mesh.rs). So record and evaluate would live in different binaries, which decision 23 excludes. No fill on a created book exists either until R12-EXEC-5080's slices 2 and 3 (lane B26) land.",
+   "waits_on": "orchestrator architecture choice; lane B26 (R12-EXEC-5080); R12-EXEC-5081's deferred install",
    "class_before_decision_33": "OWNER",
-   "work": "Second producer: cell fill to position inventory update with test and mutation; ADR 0130 amendment."
+   "work": "(1) The architecture choice above. (2) R12-EXEC-5080 slices 2 and 3 (lane B26). (3) The producer itself in qip-kernel: a fill on a created product queued as PhysicalInventory through queue_inventory_moves' seam, keyed on the fill id, none for other instruments, each condition mutation-tested. (4) A deployed cell and a mounted factory.",
+   "reclassified": "2026-12-11, wave 1204 lane B82 (3ed8d9944)"
   },
   {
    "id": "R12-LEDGER-5004",
@@ -4996,10 +5011,11 @@
   {
    "id": "R12-LEDGER-8007",
    "class": "BUILD",
-   "reason": "Decision 33 (33.121, 33.170), 2026-12-10: Ledgerd image bake; nam3 change already in tree; tfvars patch; deploy.",
-   "waits_on": "build lane, then reader lane",
+   "reason": "Built the infra half of 'commits through Spanner, refuses a non-Spanner store in production config'. Before this, modules/ledgerd's ledgerd.env wrote no QIP_LEDGER_ENVIRONMENT, store or database, all of which qip-ledgerd's LedgerConfig requires, so a deployed ledger would have refused its configuration at boot. The module now writes the Spanner store by name from module.data's instance and database. It refuses at plan a ledger with no database, or in an environment the binary has no name for (test). Still open: no image bake for qip-ledgerd exists (image.yml bakes the execution node only), and the node's environment still lacks QIP_LEDGER_FABRIC_URL, QIP_LEDGER_FABRIC_STREAM and QIP_LEDGER_FABRIC_PARTITIONS, which LedgerConfig also requires. Those belong to the fabric rows and were not built here.",
+   "waits_on": "the ledgerd image bake and fabric wiring (other rows), then the release step",
    "class_before_decision_33": "OWNER",
-   "work": "Ledgerd image bake; nam3 change already in tree; tfvars patch; deploy."
+   "work": "(1) A qip-ledgerd boot image: a provision script beside infrastructure/images/execution-node and an image.yml entry (protected, decision 33.169). (2) QIP_LEDGER_FABRIC_URL, QIP_LEDGER_FABRIC_STREAM and QIP_LEDGER_FABRIC_PARTITIONS rendered by modules/ledgerd from the broker and the stream catalogue (fabric rows). (3) Dev tfvars ledgerd and enable_spanner (33.169, 33.170, protected). (4) Deploy, then quote qip-ledgerd's start-up naming the Spanner store and a delivery committed through it.",
+   "reclassified": "2026-12-11, wave 1204 lane B82 (3ed8d9944)"
   },
   {
    "id": "R12-LEDGER-8132",
@@ -5069,7 +5085,7 @@
    "id": "R12-LEDGER-8140",
    "class": "BUILD",
    "reason": "Decision 33 (33.121, 33.170, 33.173), 2026-12-10: Declare google_spanner_backup_schedule in modules/data (daily, 7-day retention) with a tftest, under a new ADR amending ADR 0684's requirement of an approved figure. The backup storage cost is priced in the deploy brief.",
-   "waits_on": "build lane (the reader_2026_12_11_b82p2 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_11_b82p4 build_work), then reader lane; then deployment (ready to release)",
    "class_before_decision_33": "OWNER",
    "work": "Declare google_spanner_backup_schedule in modules/data (daily, 7-day retention) with a tftest, under a new ADR amending ADR 0684's requirement of an approved figure. The backup storage cost is priced in the deploy brief.",
    "reader_2026_12_11_b82": {
@@ -5103,6 +5119,22 @@
      "number and accept ADR draft wave1204-B82-adr-ledger-backup-schedule.md (33.287)",
      "owner approves USD 210/month inside the deploy decision (33.173, 33.300)",
      "infra.yml plan and up for dev, quote the plan, run gcloud spanner backup-schedules list --instance=<instance> --database=positions"
+    ]
+   },
+   "reader_2026_12_11_b82p4": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "3ed8d9944",
+    "build_work": [
+     "Add acceptance test in backend/crates/tests/qip-acceptance/tests/infrastructure.rs, e.g. the_ledger_backup_patch_declares_and_wires_the_root_variable: apply docs/blueprint/lanes/wave1204-B82-R12-LEDGER-8140-protected.patch to scratch copies of infrastructure/terraform/variables.tf and main.tf (premise: both lack the key before), then assert variables.tf declares variable \"spanner_backup_schedule\" with type bool and default false, and main.tf passes spanner_backup_schedule = var.spanner_backup_schedule into module \"data\". Mutate: delete the main.tf hunk, flip default to true, and confirm failure; restore.",
+     "Extend the_spanner_patches_apply_in_release_order test (or add a sibling) to run the other orders recorded manually (5075, GOV-10005, 8140 before/after 10041) so the three-order claim is a committed test, with mutation of the old enable_spanner context line in each order.",
+     "Record the new mutations (drop main.tf hunk, default true) in docs/blueprint/lanes/wave1204-B82.json mutations list."
+    ],
+    "release_step_acts": [
+     "apply 10041 then 8140 protected patches",
+     "number and accept ADR draft wave1204-B82-adr-ledger-backup-schedule.md (33.287)",
+     "owner approves USD 210/month inside deploy decision (33.300)",
+     "infra.yml plan and up for dev"
     ]
    }
   },
@@ -7587,7 +7619,7 @@
    "waits_on": "A build lane; then the 33.254 independent reader of the image.yml patch.",
    "class_before_decision_33": "OWNER",
    "work": "ADR (credential expiry gauge and halt under source credential, 33.253); qip_edge_halted{source=credential} gauge and halt; startup.sh.tftpl writes QIP_BUILD_IDENTITY_FILE; centre populates PolicyPayload::acceptable_builds; image.yml build-set protected patch and its independent reader (33.254).",
-   "reclassified": "2026-12-11, wave 1204 lane B83 (b4d3022ee)"
+   "reclassified": "2026-12-11, wave 1204 lane B83 (b2104c3a9)"
   },
   {
    "id": "R12-RISK-4103",
@@ -7596,7 +7628,7 @@
    "waits_on": "A build lane for the checks; operator-committed evidence confidence and externality findings for a production input.",
    "class_before_decision_33": "OWNER",
    "work": "Build the three refuse-only checks in qip-agency conduct_brain.rs (EvidenceDecl/ResolvedEvidence confidence_bps, release fingerprint in ActionGuard::preflight_observed and authorise, ConductPolicy::externality_findings), evaluate them in ConductGate::evaluate, test each with mutation runs. Overclaiming and externality still get no input on committed configuration until an operator manifest states confidence and findings (decision 23).",
-   "reclassified": "2026-12-11, wave 1204 lane B83 (b4d3022ee)"
+   "reclassified": "2026-12-11, wave 1204 lane B83 (b2104c3a9)"
   },
   {
    "id": "R12-RISK-4107",
@@ -7866,10 +7898,10 @@
   },
   {
    "id": "R12-SEC-10055",
-   "class": "BUILD",
-   "reason": "Decision 33 (row ruling), 2026-12-10: Builder: the Artifact Registry egress rule (CI identity and promotion project only) with a tftest, before artifactregistry joins restricted_services. Release step: gcloud access-context-manager policies list/create by the operator; a protected patch sets vpc_service_controls with the number in dry-run mode. Post-deploy check: violation log reviewed over seven days, then a second protected patch enforces.",
-   "waits_on": "build lane (the reader_2026_12_11_b83p2 build_work), then reader lane; then deployment (ready to release)",
-   "work": "Builder: the Artifact Registry egress rule (CI identity and promotion project only) with a tftest, before artifactregistry joins restricted_services. Release step: gcloud access-context-manager policies list/create by the operator; a protected patch sets vpc_service_controls with the number in dry-run mode. Post-deploy check: violation log reviewed over seven days, then a second protected patch enforces.",
+   "class": "DEPLOY-READY",
+   "reason": "2026-12-11 (reader pass on lane B83's third pass, callers and tests lenses both upheld). Checks the orchestrator ran on 2026-12-11: on the lane tree merged with the integration head, release_step_patches 18 passed, 0 failed, and tenant_foundation 7 passed, 0 failed; on a copy with the B83 patches applied, terraform test foundation 22, scc module 9 and root 163 passed, 0 failed.",
+   "waits_on": "deployment: apply wave1204-B83-R12-SEC-10055-protected.patch only after 9129-protected.patch; dispatch infra.yml up for dev; post-deploy: gcloud logging read VpcServiceControlAuditMetadata dryRun=true --freshness=7d",
+   "work": "apply wave1204-B83-R12-SEC-10055-protected.patch only after 9129-protected.patch; dispatch infra.yml up for dev; post-deploy: gcloud logging read VpcServiceControlAuditMetadata dryRun=true --freshness=7d",
    "size": "S",
    "class_before_decision_33": "EXTERNAL",
    "reader_2026_12_11_b81": {
@@ -7913,6 +7945,12 @@
      "dispatch infra.yml up dev",
      "post-deploy dry-run audit-log review (gcloud logging read, 7d)"
     ]
+   },
+   "reclassified": "2026-12-11, reader pass on lane B83's third pass (callers and tests lenses upheld)",
+   "reader_2026_12_11_b83p3": {
+    "callers": "UPHELD",
+    "tests": "UPHELD",
+    "tree": "b2104c3a9"
    }
   },
   {
@@ -8131,7 +8169,7 @@
    "waits_on": "ADR 0102 gate 4 observation of a model (outside party: Vertex AI terms), owner billing dispatch.",
    "class_before_decision_33": "OWNER",
    "work": "A reviewed commit adding one gate-4-observed model id to admitted_models; owner-dispatched billed run at the lowest rung; observation of the ninth-call refusal; ADR 0102 status patch applied at release.",
-   "reclassified": "2026-12-11, wave 1204 lane B83 (b4d3022ee)"
+   "reclassified": "2026-12-11, wave 1204 lane B83 (b2104c3a9)"
   },
   {
    "id": "R12-SEC-9078",
@@ -8140,7 +8178,7 @@
    "work": "Gateway service (scripts/model-gateway.mjs served from a Cloud Run service behind the fleet's enable flag, min instances 0), its service account with aiplatform.user, the worker's aiplatform.user removed, tests that an unlisted provider-model pair and a custom base URL are refused through the gateway and that a direct worker call fails, ADR draft.",
    "size": "M",
    "waits_on": "A build lane.",
-   "reclassified": "2026-12-11, wave 1204 lane B83 (b4d3022ee)",
+   "reclassified": "2026-12-11, wave 1204 lane B83 (b2104c3a9)",
    "class_before_decision_33": "OWNER"
   },
   {
@@ -8263,11 +8301,11 @@
   },
   {
    "id": "R12-SEC-9129",
-   "class": "BUILD",
-   "reason": "Decision 33 (33.272), 2026-12-10: Write the ADR record amending ADR 0118 d1 and the foundation code and tests for the folder-scoped access policy with an enforced perimeter and the two ingress identities. The foundation re-apply after the trust bundle, and the tfvars hunk with the policy number, are release steps.",
-   "waits_on": "build lane (the reader_2026_12_11_b83p2 build_work), then reader lane; then deployment (ready to release)",
+   "class": "DEPLOY-READY",
+   "reason": "2026-12-11 (reader pass on lane B83's third pass, callers and tests lenses both upheld). Checks the orchestrator ran on 2026-12-11: on the lane tree merged with the integration head, release_step_patches 18 passed, 0 failed, and tenant_foundation 7 passed, 0 failed; on a copy with the B83 patches applied, terraform test foundation 22, scc module 9 and root 163 passed, 0 failed.",
+   "waits_on": "deployment: apply wave1204-B83-R12-SEC-9129-foundation-editors.patch, re-apply foundation via scripts/bootstrap-foundation.sh; apply wave1204-B83-R12-SEC-9129-protected.patch with ACCESS_POLICY_NUMBER substituted; dispatch infra.yml up for dev; after 7 days of dry-run log, apply 9129-enforce-protected.patch and dispatch up",
    "class_before_decision_33": "OWNER",
-   "work": "Write the ADR record amending ADR 0118 d1 and the foundation code and tests for the folder-scoped access policy with an enforced perimeter and the two ingress identities. The foundation re-apply after the trust bundle, and the tfvars hunk with the policy number, are release steps.",
+   "work": "apply wave1204-B83-R12-SEC-9129-foundation-editors.patch, re-apply foundation via scripts/bootstrap-foundation.sh; apply wave1204-B83-R12-SEC-9129-protected.patch with ACCESS_POLICY_NUMBER substituted; dispatch infra.yml up for dev; after 7 days of dry-run log, apply 9129-enforce-protected.patch and dispatch up",
    "reader_2026_12_11_b83": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -8300,6 +8338,12 @@
      "dispatch infra.yml up dev",
      "apply enforce patch after 7 days and dispatch up"
     ]
+   },
+   "reclassified": "2026-12-11, reader pass on lane B83's third pass (callers and tests lenses upheld)",
+   "reader_2026_12_11_b83p3": {
+    "callers": "UPHELD",
+    "tests": "UPHELD",
+    "tree": "b2104c3a9"
    }
   },
   {
@@ -8321,11 +8365,11 @@
   },
   {
    "id": "R12-SEC-9132",
-   "class": "BUILD",
-   "reason": "Decision 33 (row ruling), 2026-12-10: Build the Pub/Sub topic and notification config in modules/scc behind its own off-by-default variable, with a plan test and a mutation. Protected patch for the release step: variables.tf addition and the dev tfvars flip. At deploy, the owner activates SCC at the organisation, then the service agent is granted publisher on the topic before the notification config is created. Check that findings for this project appear (ORGANISATION-SCOPED.md step 4).",
-   "waits_on": "build lane (the reader_2026_12_11_b83p2 build_work), then reader lane; then deployment (ready to release)",
+   "class": "DEPLOY-READY",
+   "reason": "2026-12-11 (reader pass on lane B83's third pass, callers and tests lenses both upheld). Checks the orchestrator ran on 2026-12-11: on the lane tree merged with the integration head, release_step_patches 18 passed, 0 failed, and tenant_foundation 7 passed, 0 failed; on a copy with the B83 patches applied, terraform test foundation 22, scc module 9 and root 163 passed, 0 failed.",
+   "waits_on": "deployment: Activate SCC Premium at the organisation (33.300, ceiling USD 155/month); Read org_id from the foundation output (terraform -chdir=infrastructure/foundation output -raw org_id) and substitute it for ORG_NUMBER, then apply the patch (33.301); foundation must be applied so the output is present; terraform apply / deploy of dev; Post-deploy: gcloud scc findings list for the project",
    "class_before_decision_33": "NOT-CLOSABLE",
-   "work": "Build the Pub/Sub topic and notification config in modules/scc behind its own off-by-default variable, with a plan test and a mutation. Protected patch for the release step: variables.tf addition and the dev tfvars flip. At deploy, the owner activates SCC at the organisation, then the service agent is granted publisher on the topic before the notification config is created. Check that findings for this project appear (ORGANISATION-SCOPED.md step 4).",
+   "work": "Activate SCC Premium at the organisation (33.300, ceiling USD 155/month); Read org_id from the foundation output (terraform -chdir=infrastructure/foundation output -raw org_id) and substitute it for ORG_NUMBER, then apply the patch (33.301); foundation must be applied so the output is present; terraform apply / deploy of dev; Post-deploy: gcloud scc findings list for the project",
    "reader_2026_12_11_b83": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -8350,6 +8394,12 @@
      "Add a check that the patch's dev tfvars hunk is the only place ORG_NUMBER appears and that the release-step substitution command matches the foundation output name org_id (qip-acceptance string test)."
     ],
     "release_step_acts": []
+   },
+   "reclassified": "2026-12-11, reader pass on lane B83's third pass (callers and tests lenses upheld)",
+   "reader_2026_12_11_b83p3": {
+    "callers": "UPHELD",
+    "tests": "UPHELD",
+    "tree": "b2104c3a9"
    }
   },
   {
