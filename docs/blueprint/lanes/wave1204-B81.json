@@ -354,5 +354,43 @@
    "enumeration": "See R12-CAPITAL-10097's enumeration: empty."
   }
  ],
- "gates": []
+ "gates": [
+  {
+   "run": "cd backend && cargo fmt --all --check",
+   "result": "no output, exit 0"
+  },
+  {
+   "run": "cd backend && cargo clippy -p qip-acceptance --tests -- -D warnings (the only crate whose code changed)",
+   "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 25s, no warnings"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast",
+   "result": "269 test binaries, every one 'test result: ok.'; summed 1859 passed, 0 failed, 0 ignored. brain_closure: 'test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s'; manifest_wiring: 'test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 610.38s'; vertical_slice_cell_ledger: 'test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s'"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-api --no-fail-fast",
+   "result": "23 test binaries, every one 'test result: ok.'; summed 310 passed, 0 failed, 0 ignored"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-deepbrain --no-fail-fast",
+   "result": "35 test binaries, every one 'test result: ok.'; summed 520 passed, 0 failed, 0 ignored"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-ledgerd --no-fail-fast",
+   "result": "every binary 'test result: ok.'; tests/store.rs 'test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.01s'"
+  },
+  {
+   "run": "terraform 1.9.8 test -filter=tests/security.tftest.hcl; terraform validate; terraform fmt -check -recursive (scratch copy)",
+   "result": "Success! 22 passed, 0 failed. / Success! The configuration is valid. / exit 0"
+  },
+  {
+   "run": "./scripts/check-secrets.sh",
+   "result": "secret scan: nothing found"
+  },
+  {
+   "run": "./scripts/check-dependencies.sh",
+   "result": "dependency policy: 42 third-party package(s), all permitted"
+  }
+ ],
+ "gate_notes": "The three workspace suites were run after a cargo clean, with CARGO_PROFILE_DEV_DEBUG=0 and CARGO_INCREMENTAL=0. The first attempt filled the session's disk allowance with 58 GiB of test binaries. Debug info does not change what a test asserts. qip-contracts, qip-api and qip-ledgerd code was not changed by this lane; the only code changes are brain_closure.rs (qip-acceptance) and infrastructure/terraform/security.tf with its tftest. The root's full terraform test was not run, only the security suite. No other root suite reads the perimeter (grep for service_perimeter and vpc_service_controls under infrastructure/terraform/tests and qip-acceptance/tests finds only security.tftest.hcl)."
 }
