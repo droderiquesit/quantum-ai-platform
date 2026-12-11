@@ -33,8 +33,8 @@
 //! site in `Platform::stress_the_book`, once, as the scenario tester's
 //! exposures already do beside it.
 
+use qip_contracts::scenario::{FactorShock, Scenario};
 use qip_core::Timestamp;
-use qip_simulation_engine::scenario::{FactorShock, Scenario};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -328,7 +328,7 @@ pub struct TailPosition {
     /// region's shock, the strictest reading of a link nobody measured.
     pub region: Option<String>,
     /// The counterparty the position is held at — the bucket the
-    /// [`qip_risk::limits::COUNTERPARTY_AXIS`] counter charges its fills to
+    /// `qip_risk::limits::COUNTERPARTY_AXIS` counter charges its fills to
     /// (R12-RISK-4102). `None` charges it as held at every counterparty in
     /// [`COUNTERPARTY_CONTAGION`], for the same reason.
     pub counterparty: Option<String>,
@@ -1900,7 +1900,7 @@ mod tests {
     /// and the severity assertion fails.
     #[test]
     fn the_composed_scenario_shocks_a_factor_set_no_library_entry_holds() {
-        let library = qip_simulation_engine::scenario::standard_library();
+        let library = qip_contracts::scenario::standard_library();
         let composed = composed_scenario(&library).expect("the library admits a composition");
         let set = |scenario: &Scenario| -> BTreeSet<String> {
             scenario.shocks.iter().map(|s| s.factor.clone()).collect()
