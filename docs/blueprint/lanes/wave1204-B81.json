@@ -1,0 +1,57 @@
+{
+ "lane": "B81",
+ "branch": "wave1204-B81",
+ "base": "3b2caa5939a3b367504d015e15a7eb2b46de4a8e",
+ "rows": [
+  {
+   "id": "R12-LEDGER-5011",
+   "claim": "STILL-PARTIAL",
+   "paper_boundary": "Paper boundary intact; this row changed no code. Layer 1: infrastructure/terraform/variables.tf still refuses supervised_live, limited_autonomous_live and autonomous_live. Layer 2: AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain is untouched. Layer 3: qip-edge Cell has no constructor taking a non-paper ceiling, and qip-cost-router's Determinism::Required arm is untouched. The ledger's simulated fence on Settled (store.rs, refused unless marked simulated) is unchanged.",
+   "reason": "The reader's first three build items are already in the tree (ADR 0530, after the 2026-11-12 gap text): the node's simulated gateway emits Decision::Settled on its settlement clock, QIP_VENUE_SETTLEMENT is read by qip-edge-node main.rs, QIP_LEDGER_SETTLEMENT_CYCLE_VENUES reaches LedgerStore::with_settlement_cycle_venues through qip-ledgerd lib.rs, and the T+2 end-to-end test exists and was re-mutated here. The integration check is met in process. The deployment clause is not: no committed configuration runs a ledger that starts, feeds it P1, or states a cycle on both sides. That is more than release-step acts, so this is not DEPLOY-READY.",
+   "code": [
+    "backend/crates/apps/qip-edge-node/src/gateway.rs: SettlementClock, settle_due, SETTLEMENT_VARIABLE, parse_settlement",
+    "backend/crates/edge/qip-edge/src/cell.rs: Cell::confirm_execution_reports (journals Decision::Settled)",
+    "backend/crates/apps/qip-ledgerd/src/config.rs: SETTLEMENT_CYCLE_VENUES",
+    "backend/crates/apps/qip-ledgerd/src/store.rs: with_settlement_cycle_venues, the Decision::Settled arm"
+   ],
+   "caller": "qip-edge-node main.rs reads QIP_VENUE_SETTLEMENT (parse_settlement) and installs the terms on the gateway; run_pass calls Cell::confirm_execution_reports, which journals Settled; the spool ships P1; qip-ledgerd main.rs reaches LedgerConfig::parse, then lib.rs start, then LedgerStore::with_settlement_cycle_venues, and LedgerStore::apply books it. No committed environment sets either variable (ADR 0530 decision 6), and no committed ledger machine starts (see remaining).",
+   "tests": [
+    "qip-acceptance::vertical_slice_cell_ledger::a_t_plus_two_simulated_fill_reaches_the_books_cash_on_the_second_settlement_day_and_not_before (existing; the reader's a_t_plus_2_fill_reaches_trading_cash_on_the_second_simulated_settlement_day is this test)"
+   ],
+   "mutations": [
+    {
+     "change": "qip-edge-node gateway.rs settle_due: 'if settlement_date <= now {' made 'if true {'",
+     "failed": "vertical_slice_cell_ledger.rs:900:9 'settled before its second settlement day, at 2025-10-10T12:00:00.000Z'",
+     "restored": true
+    },
+    {
+     "change": "qip-ledgerd store.rs: the Decision::Settled arm given an always-false guard, so the settlement posting is dropped (the row's own mutation)",
+     "failed": "vertical_slice_cell_ledger.rs:1001:5 'assertion `left == right` failed: the settlement did not move the cash to the book'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --test vertical_slice_cell_ledger --no-fail-fast",
+     "result": "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s"
+    },
+    {
+     "run": "cmp of each mutated file against its saved copy after restore",
+     "result": "identical (no output; 'M1-restored', 'M2-restored' printed)"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "choice": "Dev states T+2 for its simulated venue, on both binaries, from one root variable venue_settlement that fabric.tf turns into the ledger's cycle-venue list (amends ADR 0530 decision 6).",
+     "restrictive_because": "No record states the simulated venue's convention. T+2 is the longest of the forms the venue accepts, so it withholds cash longest and relaxes nothing. One value feeding both settings makes the drift ADR 0530 warns of unwritable.",
+     "record": "docs/blueprint/lanes/wave1204-B81-adr-ledgerd-deployed-store.md proposal C"
+    }
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "(1) modules/ledgerd writes none of QIP_LEDGER_ENVIRONMENT, QIP_LEDGER_FABRIC_URL, QIP_LEDGER_FABRIC_STREAM, QIP_LEDGER_FABRIC_PARTITIONS or QIP_LEDGER_SPANNER_*, all required by LedgerConfig::parse, so a deployed ledger exits at start. The root's 'stage' also has no ledger spelling ('staging'), and 'test' has none at all. (2) The broker's partition count is unstated (33.138, R12-FABRIC-9182). (3) No node ships P1 to the broker on committed configuration: there is no QIP_FABRIC_SRV_ZONE in the node template, execution_nodes_enabled is false (33.14, 33.15). (4) The deploy.yml/image.yml qip-ledgerd patch also needs ADR 0010 and infrastructure.rs's qip-ledgerd exclusion entries; it is 33.17/33.134's patch (R12-ARCH-7135, lane B109) and was not duplicated here. (5) The settlement pairing of proposal C.",
+   "waits_on": "R12-ARCH-7135 (lane B109) for (1) and (4); R12-FABRIC-9182 (33.138) for (2); 33.14 and 33.15 for (3); acceptance of the draft ADR for (5)."
+  }
+ ],
+ "gates": []
+}
