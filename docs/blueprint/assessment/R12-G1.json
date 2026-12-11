@@ -3239,7 +3239,7 @@
       "infrastructure/terraform/modules/backup/main.tf:66 journal_snapshots",
       "infrastructure/terraform/modules/data/main.tf:397-411"
     ],
-    "gap": "Backup schedule + PITR.",
+    "gap": "2026-12-11 (reader pass on lane B82's first pass): the row was read as a DEPLOY-READY candidate after lane B82's first pass and the callers lens refuted it. Build work: Compute the backup storage ceiling and write it into docs/blueprint/deploy-brief-2026-11-29.md (new Spanner backup row: incremental daily, 7-day retention, nam3 storage rate, assumed daily change volume) and into the ADR draft docs/blueprint/lanes/wave1204-B82-adr-ledger-backup-schedule.md as a stated USD/month figure. | Add the same ceiling to docs/blueprint/lanes/wave1210-release-step.md row 33.173 (currently 'ceiling to be priced in the deploy brief') so the release step has a figure to approve. | Optionally add an acceptance assertion that the deploy brief names the backup ceiling so the figure cannot silently go missing. Earlier gap text, which may be stale: Backup schedule + PITR.",
     "implemented": false,
     "tested": false,
     "integrated": false,

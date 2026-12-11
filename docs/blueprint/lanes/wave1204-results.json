@@ -1595,6 +1595,37 @@
     "complete": 0
    },
    "note": "fmt pass: both SEC-7014 patches regenerated fmt-clean, which was the orchestrator check holding both rows after the readers upheld them in round 28."
+  },
+  {
+   "round": 33,
+   "finished": "2026-12-11",
+   "lanes": [
+    {
+     "lane": "B79",
+     "head": "71ebcb6de",
+     "pass": 4
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-SEC-9068",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-GOV-10004",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-SEC-10050",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 3,
+    "complete": 0
+   },
+   "note": "Third rework pass. The lane also regenerated lane B20's R12-MODEL-10084 patch without claiming that row. Readers refuted 9068 and MODEL-10084 (callers lens) and GOV-10004 (tests lens); see reader_2026_12_11_b79p3."
   }
  ]
 }
