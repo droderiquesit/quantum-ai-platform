@@ -689,6 +689,35 @@
      }
     ],
     "patch": "The 9068 patch needs no regeneration: the checker is in the tree's test files, and the patch's agent-guard.test.mjs hunk still applies on top of the strengthened checker (git apply --check exit 0, after t5-04)."
+   },
+   "pass_6": {
+    "built": [
+     "both checkers default-deny the step's shape: keys name, env, run only; env binds only ACTOR and TRIGGERING_ACTOR; no defaults: at workflow level (column 0) or in the guard's own job (other jobs may set their own, and deploy.yml's simulation-gate and paper-gate do)",
+     "fixtures in both twins: BASH_ENV, NODE_OPTIONS, step working-directory, job defaults.run.working-directory, workflow defaults.run.shell"
+    ],
+    "mutations": [
+     {
+      "change": "Rust/node step-key allow-list removed",
+      "failed": "'a guard step neutered by step working-directory was admitted' (Rust fixture test; node not ok 26)",
+      "restored": true
+     },
+     {
+      "change": "Rust/node env allow-list removed",
+      "failed": "'... by BASH_ENV in env was admitted'",
+      "restored": true
+     },
+     {
+      "change": "Rust/node workflow-level defaults refusal removed",
+      "failed": "'... by workflow defaults.run.shell was admitted'",
+      "restored": true
+     },
+     {
+      "change": "Rust/node guard-job defaults refusal removed",
+      "failed": "'... by job defaults.run.working-directory was admitted'",
+      "restored": true
+     }
+    ],
+    "patch": "The 9068 patch carries the OIDC detector, not the node checker, so it is unchanged; chain t5-04, 9068, 10084 applies on a scratch copy of the merged tree and node prints # pass 44, # fail 0."
    }
   },
   {
