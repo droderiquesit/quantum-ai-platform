@@ -233,8 +233,8 @@
   },
   {
    "id": "R12-SEC-10050",
-   "claim": "DEPLOY-READY",
-   "reason": "The export the reader asked for exists and is tested offline, every committed export is held to a disposition per unused role, and the API the export reads is enabled by the configuration the owner deploys. 'Only the grants it uses' is measurable only on a deployed project.",
+   "claim": "STILL-PARTIAL",
+   "reason": "The release step delivers only the measurement. 'Only the grants it uses' is met after the deploy, a 90-day observation window, a committed docs/ops/iam-usage/dev.json with a disposition per unused role, and a follow-up Terraform change removing the unused roles; none of that can happen at release.",
    "code": [
     "scripts/iam-usage-export.sh",
     "docs/ops/iam-usage/{README.md,dispositions.txt,fixture/*}",
@@ -295,7 +295,7 @@
    "deploy_step": "The owner's single dev deploy (33.265), which also enables the Recommender API; then wait out the recommender's observation window.",
    "post_deploy_check": "scripts/iam-usage-export.sh dev writes docs/ops/iam-usage/dev.json; add a dispositions.txt line per unused role (remove the role from its Terraform file or keep it with a reason; the infra identity stays admin-wide by design); cargo test -p qip-acceptance --test iam_usage passes.",
    "remaining": "Usage measurement on the deployed project. Removing what it finds unused is a follow-up change after the observation window, not part of the release step; only the API, the script and the disposition check ride the deploy.",
-   "waits_on": "deployment (33.265)",
+   "waits_on": "the owner's dev deploy (33.265), then the 90-day recommender observation window, then a committed export and the follow-up removal diff",
    "paper_boundary": "Paper boundary intact, all three layers untouched by this row: Terraform (variables.tf refuses supervised_live, limited_autonomous_live and autonomous_live), the composition roots (AutonomyLevel::deployable in qip-api, qip-fastbrain, qip-deepbrain), and the type system (qip-edge Cell has no non-paper constructor; qip-cost-router Determinism::Required).",
    "pass_2": {
     "commit": "4c17851",
@@ -326,6 +326,37 @@
      {
       "run": "cargo test -p qip-acceptance --test iam_usage",
       "result": "test result: ok. 4 passed; 0 failed"
+     }
+    ]
+   },
+   "pass_3": {
+    "built": [
+     "wave1210-release-step.md: 33.265 line (deploy, set deployed_on, export, follow-up removal; no cost)",
+     "docs/ops/iam-usage/observation.json: deployed_on null today, window_days 90",
+     "scripts/iam-usage-export.sh records exported_on",
+     "iam_usage.rs: export_due, the_export_is_due_from_the_day_the_window_closes_and_not_before, the_dev_export_is_required_once_the_observation_window_has_passed"
+    ],
+    "mutations": [
+     {
+      "change": "export_due never due",
+      "failed": "iam_usage.rs:411 'day 90 with no export was admitted'",
+      "restored": true
+     },
+     {
+      "change": "an export inside the window accepted",
+      "failed": "iam_usage.rs:415 'an export taken inside the window was admitted as the answer to it'",
+      "restored": true
+     },
+     {
+      "change": "observation.json deployed_on 2026-01-01 with no export",
+      "failed": "iam_usage.rs:462 'dev was deployed 344 days ago and the 90-day window has closed, but no docs/ops/iam-usage/dev.json is committed'",
+      "restored": true
+     }
+    ],
+    "commands": [
+     {
+      "run": "cargo test -p qip-acceptance --test iam_usage",
+      "result": "test result: ok. 6 passed; 0 failed"
      }
     ]
    }
@@ -532,6 +563,50 @@
      }
     ],
     "notes": "wave1204-B20-R12-MODEL-10084-protected.patch applies on the bare tree and after 9068 alone, but not after t5-04 (model-pack-publish.yml:324) in either order; 33.182's patch needs regenerating on top of t5-04. Recorded in the 33.292 line; not this lane's patch."
+   },
+   "pass_3": {
+    "commit": "aadd708",
+    "built": [
+     "release_step_patches.rs: guard_step_findings + the_guard_step_checker_refuses_every_neutered_guard",
+     "scripts/agent-guard.test.mjs: guardStepFindings + 'the guard step checker refuses every neutered guard'; used by 'every workflow refused to agents runs the dispatch judge...' (in the tree, which every refused workflow meets and model-pack-publish.yml meets once patched)"
+    ],
+    "mutations": [
+     {
+      "change": "9068 patch: || true on the model-pack guard",
+      "failed": "release_step_patches.rs:931 and node 'not ok 28 every workflow refused to agents...'",
+      "restored": true
+     },
+     {
+      "change": "9068 patch: continue-on-error: true on its step",
+      "failed": "same two",
+      "restored": true
+     },
+     {
+      "change": "9068 patch: --actor octocat",
+      "failed": "same two",
+      "restored": true
+     },
+     {
+      "change": "Rust checker ignores continue-on-error / a caught failure",
+      "failed": "release_step_patches.rs:885 / :884",
+      "restored": true
+     },
+     {
+      "change": "node checker ignores a caught failure / continue-on-error",
+      "failed": "node 'not ok 26 the guard step checker refuses every neutered guard'",
+      "restored": true
+     }
+    ],
+    "commands": [
+     {
+      "run": "node --test scripts/agent-guard.test.mjs (tree)",
+      "result": "# tests 42 / # pass 42 / # fail 0"
+     },
+     {
+      "run": "same with t5-04 and 9068 applied",
+      "result": "# pass 44 / # fail 0"
+     }
+    ]
    }
   },
   {
@@ -944,6 +1019,40 @@
    "paper_boundary": "Paper boundary intact, all three layers untouched by this row: Terraform (variables.tf refuses supervised_live, limited_autonomous_live and autonomous_live), the composition roots (AutonomyLevel::deployable in qip-api, qip-fastbrain, qip-deepbrain), and the type system (qip-edge Cell has no non-paper constructor; qip-cost-router Determinism::Required).",
    "pass_2": {
     "commit": "64d042f"
+   },
+   "pass_3": {
+    "commit": "a6202d3",
+    "built": [
+     "release_step_patches.rs: one gcp.resourceLocations across every google_org_policy_policy; root default equals folder set; folder count gate",
+     "infrastructure.rs: every_global_resource_is_named_with_the_reason_the_eu_only_project_policy_does_not_refuse_it, citing docs.cloud.google.com/resource-manager/docs/organization-policy/defining-locations and -supported-services (read 2026-12-11)"
+    ],
+    "mutations": [
+     {
+      "change": "second gcp.resourceLocations resource under another label",
+      "failed": "release_step_patches.rs:1032",
+      "restored": true
+     },
+     {
+      "change": "patch default in:us-locations only",
+      "failed": "release_step_patches.rs:1112",
+      "restored": true
+     },
+     {
+      "change": "folder resource_locations count = 1",
+      "failed": "release_step_patches.rs:1074",
+      "restored": true
+     },
+     {
+      "change": "a fourth global-located resource",
+      "failed": "infrastructure.rs:5083",
+      "restored": true
+     },
+     {
+      "change": "edge certificate ungated",
+      "failed": "infrastructure.rs:5095",
+      "restored": true
+     }
+    ]
    }
   }
  ],

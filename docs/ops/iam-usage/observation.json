@@ -1,0 +1,6 @@
+{
+  "comment": "R12-SEC-10050 (decision 33.265). Set deployed_on (YYYY-MM-DD) in the change that deploys dev. From deployed_on plus window_days, qip-acceptance's iam_usage suite requires docs/ops/iam-usage/dev.json exported on or after that day, so 'only the grants it uses' cannot stay unmeasured silently. null means dev is not deployed with the Recommender on, and nothing is due.",
+  "environment": "dev",
+  "deployed_on": null,
+  "window_days": 90
+}
