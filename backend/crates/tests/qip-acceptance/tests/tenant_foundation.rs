@@ -302,3 +302,271 @@ fn the_foundation_script_refuses_malformed_arguments_before_any_tool_and_admits_
 
     let _ = std::fs::remove_dir_all(&workspace);
 }
+
+/// The quoted strings inside the first `vpc_service_controls = {` block of
+/// `text` at or after `from`, with whether it sets `enforced = true`.
+fn perimeter_block(text: &str, from: usize) -> Option<(std::collections::BTreeSet<String>, bool)> {
+    let start = from + text[from..].find("vpc_service_controls = {")?;
+    let mut depth = 0usize;
+    let mut end = None;
+    for (offset, ch) in text[start..].char_indices() {
+        match ch {
+            '{' => depth += 1,
+            '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    end = Some(start + offset);
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+    let body = &text[start..end?];
+    let strings = body
+        .lines()
+        .filter(|line| !line.trim_start().starts_with('#'))
+        .flat_map(|line| {
+            line.split('"')
+                .skip(1)
+                .step_by(2)
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    let enforced = body
+        .lines()
+        .map(|line| line.split_whitespace().collect::<String>())
+        .any(|line| line == "enforced=true");
+    Some((strings, enforced))
+}
+
+#[test]
+fn the_dev_perimeter_hunks_plan_exactly_the_values_the_root_harness_proves() {
+    // R12-SEC-9129 and R12-SEC-10055 (decisions 33.272 and 33.296). Dev's
+    // tfvars is a protected path, so the perimeter reaches it as three
+    // protected patches applied at release: the dry-run first enable, the
+    // Artifact Registry hunk beside its promotion rule, and the enforcing
+    // hunk. The platform root's harness plans the values those hunks carry;
+    // this holds the two to each other, so a hunk edited without its plan
+    // (or a plan run edited without its hunk) fails here rather than at the
+    // first apply.
+    let root = repository_root();
+    let lanes = root.join("docs/blueprint/lanes");
+    let dev = "infrastructure/environments/dev/terraform.tfvars";
+    let scratch = std::env::temp_dir().join(format!("qip-9129-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&scratch);
+    let target = scratch.join(dev);
+    std::fs::create_dir_all(target.parent().unwrap_or_else(|| panic!("a parent")))
+        .expect("scratch dir");
+    std::fs::copy(root.join(dev), &target).expect("copy");
+    let apply = |name: &str| {
+        let patch = lanes.join(name);
+        assert!(patch.is_file(), "premise: {name} exists");
+        let git = |args: &[&str]| {
+            std::process::Command::new("git")
+                .args(args)
+                .arg(&patch)
+                .current_dir(&scratch)
+                .output()
+                .expect("git runs")
+                .status
+                .success()
+        };
+        if !git(&["apply", "--check", "-R"]) {
+            assert!(
+                git(&["apply", "--check"]),
+                "{name} applies neither way: stale"
+            );
+            assert!(git(&["apply"]), "applying {name}");
+        }
+        read_scratch(&target)
+    };
+    fn read_scratch(path: &std::path::Path) -> String {
+        std::fs::read_to_string(path).expect("read scratch tfvars")
+    }
+
+    let harness = read("infrastructure/terraform/tests/security.tftest.hcl");
+    let run = |name: &str| {
+        let at = harness
+            .find(&format!("run \"{name}\""))
+            .unwrap_or_else(|| panic!("premise: the root harness has run {name}"));
+        perimeter_block(&harness, at).unwrap_or_else(|| panic!("{name} plans no perimeter"))
+    };
+    let placeholder = "ACCESS_POLICY_NUMBER".to_owned();
+    let as_planned = |mut strings: std::collections::BTreeSet<String>| {
+        // The harness plans a number where the hunk holds the placeholder
+        // the release step replaces; every other string must be identical.
+        assert!(
+            strings.remove(&placeholder),
+            "the hunk names no access-policy placeholder"
+        );
+        strings.insert("123456".to_owned());
+        strings
+    };
+
+    apply("wave1204-B83-R12-SEC-9129-protected.patch");
+    let first = apply("wave1204-B83-R12-SEC-10055-protected.patch");
+    let (hunk, enforced) = perimeter_block(&first, 0).expect("the first enable sets a perimeter");
+    assert!(
+        !enforced,
+        "the first enable is not a dry run (decision 33.296)"
+    );
+    assert!(
+        hunk.contains("artifactregistry.googleapis.com"),
+        "premise: the registry hunk restricts Artifact Registry"
+    );
+    let (planned, planned_enforced) =
+        run("the_dev_first_enable_plans_a_dry_run_with_the_registry_restricted_beside_its_rule");
+    assert!(!planned_enforced, "premise: the harness plans the dry run");
+    assert_eq!(
+        as_planned(hunk),
+        planned,
+        "the first-enable hunk and its plan disagree"
+    );
+
+    let second = apply("wave1204-B83-R12-SEC-9129-enforce-protected.patch");
+    let (hunk, enforced) =
+        perimeter_block(&second, 0).expect("the second hunk keeps the perimeter");
+    assert!(
+        enforced,
+        "the second hunk does not enforce (decision 33.296)"
+    );
+    let (planned, planned_enforced) =
+        run("the_dev_second_hunk_enforces_the_same_perimeter_and_keeps_no_dry_run");
+    assert!(
+        planned_enforced,
+        "premise: the harness plans the enforced perimeter"
+    );
+    assert_eq!(
+        as_planned(hunk),
+        planned,
+        "the enforcing hunk and its plan disagree"
+    );
+
+    // The placeholder is refused at plan, so a release that forgets to
+    // replace it creates nothing rather than a perimeter in a guessed policy.
+    let variables = read("infrastructure/terraform/variables.tf");
+    assert!(
+        variables.contains("regex(\"^[0-9]+$\", var.vpc_service_controls.access_policy)")
+            && !placeholder.chars().all(|c| c.is_ascii_digit()),
+        "the access-policy placeholder would pass the variable's validation"
+    );
+    let _ = std::fs::remove_dir_all(&scratch);
+}
+
+#[test]
+fn the_access_policy_is_scoped_to_the_platform_folder_and_its_number_is_the_output() {
+    // R12-SEC-9129 (decision 33.272). The foundation's plan harness sees the
+    // policy's single scope but not its value: the folder's id and the
+    // policy's number are assigned at apply, and the harnesses here only
+    // plan. Which folder the scope names, and what the output reports, are
+    // therefore held on the configuration's text.
+    let main: String = read("infrastructure/foundation/main.tf")
+        .split_whitespace()
+        .collect();
+    let outputs: String = read("infrastructure/foundation/outputs.tf")
+        .split_whitespace()
+        .collect();
+    let policy_at = main
+        .find("resource\"google_access_context_manager_access_policy\"\"platform\"{")
+        .expect("premise: the foundation declares the access policy");
+    let policy = &main[policy_at..];
+    let policy = &policy[..policy
+        .find("depends_on")
+        .expect("premise: the block closes")];
+    assert!(
+        policy.contains("scopes=[\"folders/${local.folder_id}\"]"),
+        "the access policy is not scoped to exactly the platform folder: {policy}"
+    );
+    assert!(
+        policy.contains("parent=\"organizations/${var.org_id}\""),
+        "the access policy is not parented on the organisation"
+    );
+    assert!(
+        outputs.contains(
+            "value=local.access_policy_applied?google_access_context_manager_access_policy.platform[0].name:null"
+        ),
+        "access_policy_number does not report the planned policy's number"
+    );
+}
+
+#[test]
+fn the_foundation_editors_patch_sets_only_perimeter_editors_ready_true() {
+    // R12-SEC-9129 (decisions 33.272 and 33.298). The re-apply that grants
+    // qip-infra-<env> the policy editor role travels as a patch, applied
+    // after the trust bundle is rendered. It must set that one switch true
+    // and nothing else: a patch that also widened another foundation input
+    // would ride into the owner's re-apply unreviewed.
+    let root = repository_root();
+    let name = "docs/blueprint/lanes/wave1204-B83-R12-SEC-9129-foundation-editors.patch";
+    let patch = root.join(name);
+    let text = std::fs::read_to_string(&patch).expect("premise: the editors patch exists");
+    let touched: Vec<&str> = text
+        .lines()
+        .filter_map(|line| line.strip_prefix("+++ b/"))
+        .collect();
+    assert_eq!(
+        touched,
+        vec![FOUNDATION_TFVARS],
+        "the editors patch touches a file other than the foundation's tfvars"
+    );
+    let removed: Vec<&str> = text
+        .lines()
+        .filter(|line| line.starts_with('-') && !line.starts_with("---"))
+        .collect();
+    assert!(
+        removed.is_empty(),
+        "the editors patch removes lines: {removed:?}"
+    );
+    let set: Vec<String> = text
+        .lines()
+        .filter_map(|line| line.strip_prefix('+'))
+        .filter(|line| !line.starts_with("++"))
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(|line| line.split_whitespace().collect::<String>())
+        .collect();
+    assert_eq!(
+        set,
+        vec!["perimeter_editors_ready=true".to_string()],
+        "the editors patch sets something other than perimeter_editors_ready = true"
+    );
+
+    // It applies to the committed file (or has been applied), and the result
+    // holds the switch exactly once.
+    let scratch = std::env::temp_dir().join(format!("qip-9129-editors-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&scratch);
+    let target = scratch.join(FOUNDATION_TFVARS);
+    std::fs::create_dir_all(target.parent().unwrap_or_else(|| panic!("a parent")))
+        .expect("scratch dir");
+    std::fs::copy(root.join(FOUNDATION_TFVARS), &target).expect("copy");
+    let git = |args: &[&str]| {
+        std::process::Command::new("git")
+            .args(args)
+            .arg(&patch)
+            .current_dir(&scratch)
+            .output()
+            .expect("git runs")
+            .status
+            .success()
+    };
+    if !git(&["apply", "--check", "-R"]) {
+        assert!(
+            git(&["apply", "--check"]),
+            "{name} applies neither way: stale"
+        );
+        assert!(git(&["apply"]), "applying {name}");
+    }
+    let applied = std::fs::read_to_string(&target).expect("read");
+    assert_eq!(
+        applied
+            .lines()
+            .filter(|line| line.split_whitespace().collect::<String>()
+                == "perimeter_editors_ready=true")
+            .count(),
+        1,
+        "the applied foundation tfvars does not set perimeter_editors_ready = true exactly once"
+    );
+    let _ = std::fs::remove_dir_all(&scratch);
+}

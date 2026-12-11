@@ -669,3 +669,30 @@ reviewer refused.
   subscriber grant stays. Review: none needed; SEC-10003's guard is
   unchanged, and the grant becomes approved, justified and time-bound.
   Rows: R12-GOV-10005.
+- **33.304** Where the asset-change reader and approver groups come from
+  (R12-GOV-10005, completing 33.303). A reader pass on lane B82's third
+  pass (2026-12-11, callers lens) found that the two group addresses are
+  an input only the owner can name, so the committed dev configuration
+  does not plan after the patch. Decided: the foundation creates both
+  groups. It declares `google_cloud_identity_group` resources
+  `qip-security-readers` and `qip-security-approvers` under the
+  organisation's directory customer, read from `data "google_organization"`,
+  with each address formed on the organisation's primary domain. It
+  exports the two addresses as outputs. The release step substitutes
+  them into the dev entitlement, a mechanical copy from a recorded
+  foundation output, as it does for the 33.298 access policy number.
+  Putting people into the two groups is part of standing the environment
+  up, and happens at the owner's deploy. The post-deploy check confirms:
+  the entitlement exists, naming exactly those two groups as requester
+  and approver; `gcloud asset feeds list` shows the feed; and a pull by
+  the infrastructure identity receives an asset-change message. A
+  person's approved request is an operational use of the entitlement,
+  not a deploy check, because a one-person organisation cannot both
+  request and approve. The builder owes four things. First, the
+  foundation resources and outputs, with a foundation tftest and a
+  mutation. Second, a root plan run that loads the committed dev tfvars
+  with the two outputs substituted and asserts the entitlement plans.
+  Third, the substitution step in the release-step file. Fourth, the
+  rewritten post-deploy check. Review: none needed; nothing is eased.
+  The groups start empty, and an empty group reaches nothing. Rows:
+  R12-GOV-10005.

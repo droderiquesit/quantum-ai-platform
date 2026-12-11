@@ -1,0 +1,13 @@
+diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
+index 8240116..7080c39 100644
+--- a/infrastructure/environments/dev/terraform.tfvars
++++ b/infrastructure/environments/dev/terraform.tfvars
+@@ -853,7 +853,7 @@ deepbrain_quantum_inspired = "on"
+ # the audit log, then the second protected hunk sets `enforced = true`.
+ # Once enforced, no change returns this perimeter to dry run.
+ vpc_service_controls = {
+-  enforced = false
++  enforced = true
+ 
+   # The folder-scoped policy's number, from the foundation's output
+   # `access_policy_number`. The placeholder fails the variable's validation,

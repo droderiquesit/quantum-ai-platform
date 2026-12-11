@@ -1,0 +1,41 @@
+diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
+index 997de95..740efc7 100644
+--- a/infrastructure/environments/dev/terraform.tfvars
++++ b/infrastructure/environments/dev/terraform.tfvars
+@@ -843,3 +843,36 @@ deepbrain_quantum_inspired = "on"
+ # they turned main's ci red on ec1c81ce. The guard is the restrictive half
+ # and stays; turning the cadence on is a reviewed change that either sets it
+ # in the later environments too or narrows the guard with an argument.
++
++# The VPC Service Controls perimeter around this project (R12-SEC-9129,
++# decisions 33.272 and 33.296), in the folder-scoped access policy
++# `infrastructure/foundation` creates. The ingress identities are exactly the two 33.272 names, and the platform
++# root refuses any other set (`security.tf`).
++#
++# First enable: dry run for seven days (33.296). Violations are read from
++# the audit log, then the second protected hunk sets `enforced = true`.
++# Once enforced, no change returns this perimeter to dry run.
++vpc_service_controls = {
++  enforced = false
++
++  # The folder-scoped policy's number, from the foundation's output
++  # `access_policy_number`. The placeholder fails the variable's validation,
++  # so nothing plans until the release step replaces it.
++  access_policy = "ACCESS_POLICY_NUMBER"
++  ingress_identities = [
++    "serviceAccount:qip-ci-dev@algorik-qip-dev.iam.gserviceaccount.com",
++    "serviceAccount:qip-infra-dev@algorik-qip-dev.iam.gserviceaccount.com",
++  ]
++
++  # The six the variable defaults to, listed so the hunk is the record.
++  # Artifact Registry joins in R12-SEC-10055's hunk, beside its promotion
++  # rule, never on its own.
++  restricted_services = [
++    "aiplatform.googleapis.com",
++    "bigquery.googleapis.com",
++    "bigtable.googleapis.com",
++    "secretmanager.googleapis.com",
++    "spanner.googleapis.com",
++    "storage.googleapis.com",
++  ]
++}

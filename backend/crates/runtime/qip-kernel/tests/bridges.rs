@@ -282,3 +282,158 @@ fn after_observe_chain_absorbs_a_reorg_the_crypto_onchain_brains_slot_reports_it
     assert_eq!(view.bridged_transfers_failed, 1);
     Ok(())
 }
+
+// --- the per-cycle bridge finding (R12-RISK-4097, decision 33.252) ----------
+//
+// There is no bridge axis and no bridge limit while ADR 0021 forbids
+// transfers. What a cycle records instead is that bridge exposure is
+// unmeasured by construction, every cycle, on the journal entry it seals.
+// Without it the row's "bridge" exposure was an absence a reader had to
+// infer from a doc comment on `with_custody_exposure`.
+
+fn bridge_finding(report: &qip_kernel::cycle::CycleReport) -> &qip_kernel::cycle::ExposureFinding {
+    let bridge: Vec<_> = report
+        .risk_discovery
+        .counterparty_exposure
+        .iter()
+        .filter(|finding| finding.exposure == "bridge")
+        .collect();
+    assert_eq!(
+        bridge.len(),
+        1,
+        "a cycle records exactly one bridge finding"
+    );
+    bridge[0]
+}
+
+#[test]
+fn every_cycle_records_bridge_exposure_as_unmeasured_by_construction() -> Result<()> {
+    let mut platform = platform()?;
+    // Premise: the ledger is empty, as on every committed configuration.
+    assert!(
+        platform.bridges().is_empty(),
+        "premise: no transfer is open"
+    );
+
+    let report = platform.run_cycle(start().saturating_add(Duration::from_days(1)));
+    let finding = bridge_finding(&report);
+    assert_eq!(finding.verdict, "unmeasured");
+    assert_eq!(finding.figure, None, "an unmeasured exposure has no figure");
+    assert_eq!(finding.bound, None, "decision 33.252 sets no bridge limit");
+    assert!(
+        finding.detail.contains("unmeasured by construction")
+            && finding.detail.contains("ADR 0021")
+            && finding.detail.contains("no open transfer"),
+        "the finding does not say why it is unmeasured: {}",
+        finding.detail
+    );
+
+    // Sealed on the entry the cycle replays from, not only on the report.
+    let entries = platform.journal_entries()?;
+    let entry = entries.last().expect("the cycle sealed a journal entry");
+    assert_eq!(
+        entry
+            .risk_discovery
+            .as_ref()
+            .map(|d| &d.counterparty_exposure),
+        Some(&report.risk_discovery.counterparty_exposure)
+    );
+
+    // And again on the next cycle: per cycle, not once.
+    let next = platform.run_cycle(start().saturating_add(Duration::from_days(2)));
+    assert_eq!(bridge_finding(&next).verdict, "unmeasured");
+    Ok(())
+}
+
+#[test]
+fn an_open_transfer_is_counted_in_the_bridge_finding_and_still_given_no_figure() -> Result<()> {
+    let mut platform = platform()?;
+    platform.open_bridge_transfer(transfer(2, "2a")?)?;
+    assert_eq!(platform.bridges().len(), 1, "premise: one transfer is open");
+
+    let report = platform.run_cycle(start().saturating_add(Duration::from_days(1)));
+    let finding = bridge_finding(&report);
+    assert_eq!(finding.verdict, "unmeasured");
+    assert_eq!(
+        finding.figure, None,
+        "an amount in an unpriced asset's units is not a figure"
+    );
+    assert!(
+        finding.detail.contains("1 open transfer(s), 0 overdue"),
+        "the open transfer is not counted: {}",
+        finding.detail
+    );
+    Ok(())
+}
+
+/// The platform with its clock, so a test can move `now` past a route's
+/// timeout: the bridge finding reads the platform's own clock, not the
+/// instant handed to `run_cycle`.
+fn platform_with_clock() -> Result<(Platform, std::sync::Arc<qip_core::time::ManualClock>)> {
+    let config = PlatformConfig::default().with_chain_confirmations(1);
+    let (context, clock) = Context::deterministic(start(), config.seed);
+    let platform = Platform::new(config, context, Telemetry::silent(), universe(), limits())?;
+    Ok((platform, clock))
+}
+
+#[test]
+fn a_transfer_past_its_routes_timeout_is_counted_overdue_and_one_inside_it_is_not() -> Result<()> {
+    // Not yet due: opened at `start`, read at `start`, one-hour timeout.
+    let (mut due_later, _clock) = platform_with_clock()?;
+    due_later.open_bridge_transfer(transfer(2, "2a")?)?;
+    let report = due_later.run_cycle(start().saturating_add(Duration::from_days(1)));
+    let finding = bridge_finding(&report);
+    assert!(
+        finding.detail.contains("1 open transfer(s), 0 overdue"),
+        "a transfer inside its timeout was counted overdue: {}",
+        finding.detail
+    );
+
+    // Overdue: the same transfer read two hours later, past the route's
+    // one-hour timeout. Premise first: the ledger itself calls it overdue,
+    // so a finding that said 0 would be the finding's fault.
+    let (mut late, clock) = platform_with_clock()?;
+    late.open_bridge_transfer(transfer(2, "2a")?)?;
+    clock.advance(Duration::from_hours(2));
+    assert_eq!(
+        late.bridges()
+            .overdue(start().saturating_add(Duration::from_hours(2)))
+            .len(),
+        1,
+        "premise: the ledger reads the transfer as overdue two hours on"
+    );
+    let report = late.run_cycle(start().saturating_add(Duration::from_days(1)));
+    let finding = bridge_finding(&report);
+    assert!(
+        finding.detail.contains("1 open transfer(s), 1 overdue"),
+        "a transfer past its timeout was not counted overdue: {}",
+        finding.detail
+    );
+    assert_eq!(finding.verdict, "unmeasured");
+    assert_eq!(finding.figure, None);
+    Ok(())
+}
+
+#[test]
+fn a_journal_entry_sealed_before_counterparty_exposure_existed_reads_back_empty() -> Result<()> {
+    // Entries sealed before R12-RISK-4097 carry no `counterparty_exposure`.
+    // They must still replay, reading the field as empty, rather than fail
+    // to deserialise: a sealed entry cannot be rewritten to add it.
+    let mut platform = platform()?;
+    let report = platform.run_cycle(start().saturating_add(Duration::from_days(1)));
+    let mut json = serde_json::to_value(&report.risk_discovery).expect("serialises");
+    let object = json
+        .as_object_mut()
+        .expect("a RiskDiscovery is a JSON object");
+    assert!(
+        object
+            .remove("counterparty_exposure")
+            .is_some_and(|v| v.as_array().is_some_and(|a| !a.is_empty())),
+        "premise: the current shape carries a non-empty counterparty_exposure"
+    );
+    let old: qip_kernel::cycle::RiskDiscovery =
+        serde_json::from_value(json).expect("an entry without the field still deserialises");
+    assert!(old.counterparty_exposure.is_empty());
+    assert_eq!(old.market_exposure, report.risk_discovery.market_exposure);
+    Ok(())
+}
