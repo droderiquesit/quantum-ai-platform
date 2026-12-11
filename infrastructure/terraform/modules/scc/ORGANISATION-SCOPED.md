@@ -81,5 +81,9 @@ The order that works:
    detector running" look identical from a project, and the second one is what
    this module looks like when step 1 has not happened. Break something
    deliberately in a scratch project if you want a positive control.
-5. Arrange the export — notification config or BigQuery — at the organisation,
-   with the service agent grant, so findings reach somewhere people read.
+5. Carry findings out. Since R12-SEC-9132 the project-level half is built
+   here: set `scc_finding_notifications` to the organisation's SCC
+   notification service agent and this module plans a topic, a response
+   subscription, the agent's publisher grant and a project notification
+   config streaming every active, unmuted finding, in that order. The agent
+   itself exists only after step 1, which is why it is an input.

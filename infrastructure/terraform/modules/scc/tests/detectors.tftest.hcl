@@ -98,3 +98,96 @@ run "a_mute_config_of_an_unknown_type_is_refused" {
 
   expect_failures = [var.muted_findings]
 }
+
+# --- Findings carried out (R12-SEC-9132's response integration) --------------
+
+run "findings_stream_to_a_topic_only_the_scc_agent_may_publish_to" {
+  command = plan
+
+  variables {
+    enable_security_command_center = true
+    finding_notifications = {
+      service_agent = "serviceAccount:service-org-111122223333@gcp-sa-scc-notification.iam.gserviceaccount.com"
+    }
+  }
+
+  assert {
+    condition = (
+      length(google_pubsub_topic.findings) == 1
+      && length(google_pubsub_subscription.findings) == 1
+      && length(google_pubsub_topic_iam_member.findings_publisher) == 1
+      && length(google_scc_v2_project_notification_config.findings) == 1
+    )
+    error_message = "With notifications on, the topic, its subscription, the publisher grant and the notification config must all plan."
+  }
+
+  assert {
+    condition = (
+      google_pubsub_topic_iam_member.findings_publisher[0].member == "serviceAccount:service-org-111122223333@gcp-sa-scc-notification.iam.gserviceaccount.com"
+      && google_pubsub_topic_iam_member.findings_publisher[0].role == "roles/pubsub.publisher"
+      && google_pubsub_topic_iam_member.findings_publisher[0].topic == "qip-scc-findings"
+    )
+    error_message = "Publisher on the findings topic is granted to someone other than the SCC agent, as another role, or on another topic."
+  }
+
+  # Every active finding not deliberately muted, and nothing narrower: a
+  # filter on one category would carry the findings somebody thought of.
+  assert {
+    condition     = google_scc_v2_project_notification_config.findings[0].streaming_config[0].filter == "state=\"ACTIVE\" AND mute!=\"MUTED\"" && google_scc_v2_project_notification_config.findings[0].project == "scc-plan-harness" && google_scc_v2_project_notification_config.findings[0].location == "global"
+    error_message = "The notification config does not stream every active, unmuted finding of this project."
+  }
+
+  assert {
+    condition     = google_pubsub_topic.findings[0].message_retention_duration == "604800s" && google_pubsub_subscription.findings[0].message_retention_duration == "604800s" && google_pubsub_subscription.findings[0].expiration_policy[0].ttl == ""
+    error_message = "Findings are retained for other than a week, or the response subscription can expire."
+  }
+
+  assert {
+    condition     = !contains(output.still_needs_an_organisation, "finding_notifications is null, so no finding leaves Security Command Center for a responder.")
+    error_message = "The output still says findings do not leave SCC while they do."
+  }
+}
+
+run "with_notifications_null_no_topic_and_no_config_plans_and_the_gap_is_said" {
+  command = plan
+
+  variables {
+    enable_security_command_center = true
+  }
+
+  assert {
+    condition     = length(google_pubsub_topic.findings) == 0 && length(google_pubsub_subscription.findings) == 0 && length(google_pubsub_topic_iam_member.findings_publisher) == 0 && length(google_scc_v2_project_notification_config.findings) == 0
+    error_message = "A findings path planned with finding_notifications null."
+  }
+
+  assert {
+    condition     = contains(output.still_needs_an_organisation, "finding_notifications is null, so no finding leaves Security Command Center for a responder.")
+    error_message = "With no findings path, the output does not say so."
+  }
+}
+
+run "notifications_for_an_scc_that_is_off_are_refused" {
+  command = plan
+
+  variables {
+    enable_security_command_center = false
+    finding_notifications = {
+      service_agent = "serviceAccount:service-org-111122223333@gcp-sa-scc-notification.iam.gserviceaccount.com"
+    }
+  }
+
+  expect_failures = [var.finding_notifications]
+}
+
+run "a_findings_publisher_other_than_the_scc_agent_is_refused" {
+  command = plan
+
+  variables {
+    enable_security_command_center = true
+    finding_notifications = {
+      service_agent = "serviceAccount:qip-ci-dev@scc-plan-harness.iam.gserviceaccount.com"
+    }
+  }
+
+  expect_failures = [var.finding_notifications]
+}

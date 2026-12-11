@@ -121,3 +121,75 @@ resource "google_scc_v2_project_mute_config" "muted" {
   description    = each.value.description
   type           = each.value.type
 }
+
+# Findings, carried out (R12-SEC-9132, decision 33 row ruling).
+#
+# `still_needs_an_organisation` said the export was arranged with the
+# organisation, and that is still true of the service agent: it exists only
+# once the organisation activates SCC, so its identity is an input. What is
+# project-level, and so built here, is the rest of the path: a topic, a
+# subscription a responder pulls from, the agent's publisher grant, and a
+# project-scoped notification config that streams every active, unmuted
+# finding onto the topic. Each is behind `finding_notifications`, null
+# everywhere.
+#
+# The order is the point. The config is created after the grant
+# (`depends_on`), because a config whose agent cannot publish is accepted by
+# the API and then delivers nothing, which looks exactly like a project with
+# no findings.
+locals {
+  notifications_on = var.finding_notifications != null
+}
+
+resource "google_pubsub_topic" "findings" {
+  count = local.notifications_on ? 1 : 0
+
+  project = var.project_id
+  name    = "qip-scc-findings"
+
+  # Bounded: a week is long enough for a responder that was down over a
+  # weekend to catch up, and no longer.
+  message_retention_duration = "604800s"
+}
+
+resource "google_pubsub_subscription" "findings" {
+  count = local.notifications_on ? 1 : 0
+
+  project = var.project_id
+  name    = "qip-scc-findings-response"
+  topic   = google_pubsub_topic.findings[0].id
+
+  ack_deadline_seconds       = 60
+  message_retention_duration = "604800s"
+
+  # A subscription that expires after 31 idle days deletes the one place
+  # findings are queued; never expire it.
+  expiration_policy {
+    ttl = ""
+  }
+}
+
+resource "google_pubsub_topic_iam_member" "findings_publisher" {
+  count = local.notifications_on ? 1 : 0
+
+  project = var.project_id
+  topic   = google_pubsub_topic.findings[0].name
+  role    = "roles/pubsub.publisher"
+  member  = var.finding_notifications.service_agent
+}
+
+resource "google_scc_v2_project_notification_config" "findings" {
+  count = local.notifications_on ? 1 : 0
+
+  project      = var.project_id
+  location     = var.location
+  config_id    = "qip-findings"
+  description  = "Every active, unmuted finding in this project, onto qip-scc-findings."
+  pubsub_topic = google_pubsub_topic.findings[0].id
+
+  streaming_config {
+    filter = "state=\"ACTIVE\" AND mute!=\"MUTED\""
+  }
+
+  depends_on = [google_pubsub_topic_iam_member.findings_publisher]
+}

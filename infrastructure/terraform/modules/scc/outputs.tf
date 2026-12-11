@@ -25,11 +25,24 @@ output "still_needs_an_organisation" {
     [
       "Activation at the organisation, at Premium or Enterprise tier. Nothing in this module evaluates until that is done, and neither this module nor Terraform can check it from a project.",
       "The built-in detectors: Security Health Analytics' own library, Event Threat Detection, Container Threat Detection, VM Threat Detection. All organisation-level services.",
-      "Getting findings out. Notification configs and BigQuery exports publish as a Security Command Center service agent created by the organisation's activation, so the export path is arranged with the organisation rather than here.",
+      "The SCC notification service agent. It is created by the organisation's activation, so finding_notifications takes it as an input; the topic, subscription, publisher grant and project notification config are built here behind that input.",
       "Security posture management and org-level mute rules, which apply across projects by definition.",
     ],
     var.enable_security_command_center ? [] : [
       "Everything above, plus: enable_security_command_center is false, so this project defines no detectors at all.",
     ],
+    var.finding_notifications != null ? [] : [
+      "finding_notifications is null, so no finding leaves Security Command Center for a responder.",
+    ],
   )
+}
+
+output "findings_subscription" {
+  description = "The subscription a responder pulls this project's active findings from, or null when finding_notifications is null."
+  value       = var.finding_notifications != null ? google_pubsub_subscription.findings[0].id : null
+}
+
+output "findings_topic" {
+  description = "The topic this project's active findings are streamed to, by name, or null when finding_notifications is null."
+  value       = var.finding_notifications != null ? google_pubsub_topic.findings[0].name : null
 }
