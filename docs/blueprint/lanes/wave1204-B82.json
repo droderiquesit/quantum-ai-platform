@@ -198,7 +198,7 @@
   {
    "id": "R12-EXEC-5075",
    "claim": "DEPLOY-READY",
-   "reason": "The execution node now renders QIP_VENUE_QUOTE_LIMITS from a validated module variable at both of its render sites (node and standby). Decision 33.113's figures are admitted by the binary's reader, a pass under them still trades, and their ratio half refuses past 32 messages per trade. The 60,000 ms interval is the decision's start value and was not shortened. What remains is release-step only: the protected patch (root optional attribute, root pass-through, dev's figure, and the root harness run that plans them together), then the node deploy (decision 33.15). Pass 2 added the root guard the readers found missing: an acceptance test reading the three root pieces from the tree or the patch, and a root tftest run on the patched tree.",
+   "reason": "The execution node now renders QIP_VENUE_QUOTE_LIMITS from a validated module variable at both of its render sites (node and standby). Decision 33.113's figures are admitted by the binary's reader, a pass under them still trades, and their ratio half refuses past 32 messages per trade. The 60,000 ms interval is the decision's start value and was not shortened. What remains is release-step only: the protected patch (root optional attribute, root pass-through, dev's figure, and the root harness run that plans them together), then the node deploy (decision 33.15). Pass 2 added the root guard the readers found missing: an acceptance test reading the three root pieces from the tree or the patch, and a root tftest run on the patched tree. Pass 3: the root acceptance test reads one source only. Once the tree carries any root piece, all three must be in the tree; until then, all three must be in the patch. The main.tf match is scoped to module \"execution_node\" in both cases. Release-step 33.113 now lists the patch's four hunks.",
    "code": [
     "infrastructure/terraform/modules/execution-node/variables.tf: variable venue_quote_limits (form, venue and 1000 ms floor validations)",
     "infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl: QIP_VENUE_QUOTE_LIMITS=${venue_quote_limits}",
@@ -215,7 +215,7 @@
     "qip-edge-node::pass::the_decided_simulated_venue_limits_refuse_past_32_messages_per_trade",
     "qip-acceptance::infrastructure::the_execution_node_writes_the_quote_limits_the_binary_reads_from_every_render_site",
     "infrastructure/terraform/tests/execution-node-enable.tftest.hcl::the_dev_nodes_quote_limits_reach_both_render_sites (in the patch)",
-    "qip-acceptance::infrastructure::the_roots_quote_limit_wiring_and_devs_figure_are_the_decided_ones"
+    "qip-acceptance::infrastructure::the_roots_quote_limit_wiring_and_devs_figure_are_the_decided_ones (pass 3: tree-or-patch, never both)"
    ],
    "mutations": [
     {
@@ -282,6 +282,21 @@
      "change": "patched tree: fixture figure 60000 to 61000",
      "failed": "same run: 'Error: Test assertion failed'",
      "restored": true
+    },
+    {
+     "change": "applied tree: delete main.tf's venue_quote_limits = each.value.venue_quote_limits",
+     "failed": "the_roots_quote_limit_wiring_and_devs_figure_are_the_decided_ones FAILED",
+     "restored": true
+    },
+    {
+     "change": "applied tree: delete variables.tf's optional attribute",
+     "failed": "same test FAILED",
+     "restored": true
+    },
+    {
+     "change": "applied tree: dev figure 60000 to 59000",
+     "failed": "same test FAILED",
+     "restored": true
     }
    ],
    "commands": [
@@ -316,6 +331,10 @@
     {
      "run": "cd backend && cargo clippy -p qip-edge-node -p qip-acceptance --all-targets -- -D warnings",
      "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 41.16s"
+    },
+    {
+     "run": "applied tree (5075 patch on the pass-3 tree): cargo test -p qip-acceptance --test infrastructure roots_quote_limit",
+     "result": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 179 filtered out"
     }
    ],
    "decisions_proposed": [
@@ -448,22 +467,23 @@
   {
    "id": "R12-LEDGER-8140",
    "claim": "DEPLOY-READY",
-   "reason": "modules/data declares the ledger's backup schedule per decision 33.173: daily, incremental, kept seven days, encrypted as the database is. It sits behind spanner_backup_schedule, off by default and refused without a database, beside ADR 0684's seven-day version_retention_period; a mocked plan shows both. Pass 2, under decision 33.300: the deploy brief now prices it. Ceiling USD 210/month, expected USD 48/month, at the nam3 multi-region backup list rate of $0.000410959 per GiB-hour (cloud.google.com/spanner/pricing, 'Backup storage', read 2026-12-11), which is $0.30 per GiB-month at 730 h. Delegated volume: a database of at most 100 GiB changing at most 10 GiB a day. The ceiling is seven full-size backups, 700 GiB. The release-step line and the ADR draft state the same figure, and an acceptance test holds all three to the rate times the volume. The owner approves it inside the deploy decision.",
+   "reason": "modules/data declares the ledger's backup schedule per decision 33.173: daily, incremental, kept seven days, encrypted as the database is. It sits behind spanner_backup_schedule, off by default and refused without a database, beside ADR 0684's seven-day version_retention_period; a mocked plan shows both. Pass 2, under decision 33.300: the deploy brief now prices it. Ceiling USD 210/month, expected USD 48/month, at the nam3 multi-region backup list rate of $0.000410959 per GiB-hour (cloud.google.com/spanner/pricing, 'Backup storage', read 2026-12-11), which is $0.30 per GiB-month at 730 h. Delegated volume: a database of at most 100 GiB changing at most 10 GiB a day. The ceiling is seven full-size backups, 700 GiB. The release-step line and the ADR draft state the same figure, and an acceptance test holds all three to the rate times the volume. The owner approves it inside the deploy decision. Pass 3: the patch's dev hunk now appends at the end of the tfvars, so it no longer takes 10041's enable_spanner line as context, and it sets spanner_backup_schedule = true. The release order 10041 then 8140 is written at 33.170 and 33.173, and an acceptance test applies them in that order. A separate flip patch was tried and dropped, because release_step_patches requires each wave1204 patch to apply alone.",
    "code": [
     "infrastructure/terraform/modules/data/main.tf: google_spanner_backup_schedule.positions; google_spanner_database.positions version_retention_period DDL (unchanged)",
     "infrastructure/terraform/modules/data/variables.tf: variable spanner_backup_schedule (refused true without enable_spanner)",
-    "docs/blueprint/lanes/wave1204-B82-R12-LEDGER-8140-protected.patch: root variables.tf spanner_backup_schedule, root main.tf module.data wiring, dev tfvars spanner_backup_schedule = false with the flip rule, ADR 0684 amendment section",
     "docs/blueprint/lanes/wave1204-B82-adr-ledger-backup-schedule.md (Status: Proposed)",
     "docs/blueprint/deploy-brief-2026-11-29.md: Components row 'Spanner backup of the ledger database' (ceiling $210/month)",
     "docs/blueprint/lanes/wave1210-release-step.md: 33.173 ceiling line",
-    "docs/blueprint/lanes/wave1204-B82-adr-ledger-backup-schedule.md: decision 3 states USD 210/month"
+    "docs/blueprint/lanes/wave1204-B82-adr-ledger-backup-schedule.md: decision 3 states USD 210/month",
+    "docs/blueprint/lanes/wave1204-B82-R12-LEDGER-8140-protected.patch: root variables.tf spanner_backup_schedule, root main.tf wiring, dev tfvars spanner_backup_schedule = true appended at end of file (no enable_spanner context), ADR 0684 amendment"
    ],
    "caller": "infra.yml up for dev applies the root (decision 33.162 reading); module.data plans the schedule when enable_spanner and spanner_backup_schedule are both true.",
    "tests": [
     "infrastructure/terraform/modules/data/tests/spanner_backup.tftest.hcl::the_ledger_plans_a_daily_incremental_backup_kept_seven_days_and_seven_days_of_recovery",
     "infrastructure/terraform/modules/data/tests/spanner_backup.tftest.hcl::no_schedule_is_planned_unless_named",
     "infrastructure/terraform/modules/data/tests/spanner_backup.tftest.hcl::a_schedule_with_no_database_is_refused",
-    "qip-acceptance::infrastructure::the_deploy_brief_names_the_ledger_backups_ceiling_and_it_is_the_rate_times_the_volume"
+    "qip-acceptance::infrastructure::the_deploy_brief_names_the_ledger_backups_ceiling_and_it_is_the_rate_times_the_volume",
+    "qip-acceptance::infrastructure::the_spanner_patches_apply_in_release_order_and_leave_spanner_and_its_backup_on"
    ],
    "mutations": [
     {
@@ -515,6 +535,16 @@
      "change": "ADR draft USD 210 to USD 200",
      "failed": "same test FAILED",
      "restored": true
+    },
+    {
+     "change": "8140 patch: tfvars hunk restored to HEAD's old enable_spanner context",
+     "failed": "the_spanner_patches_apply_in_release_order_and_leave_spanner_and_its_backup_on FAILED",
+     "restored": true
+    },
+    {
+     "change": "8140 patch: spanner_backup_schedule = false",
+     "failed": "same test FAILED",
+     "restored": true
     }
    ],
    "commands": [
@@ -537,6 +567,14 @@
     {
      "run": "git apply --check docs/blueprint/lanes/wave1204-B82-R12-LEDGER-8140-protected.patch",
      "result": "exit 0 (4 files)"
+    },
+    {
+     "run": "scratch copies: apply in sequence (A) 10041, 5075, GOV, 8140; (B) 5075, GOV, 8140, 10041; (C) 8140, 10041, GOV, 5075",
+     "result": "each order: every patch applied; enable_spanner       = true; spanner_backup_schedule = true; terraform fmt -check environments exit 0"
+    },
+    {
+     "run": "scratch copy: 10041 then HEAD's old 8140 patch",
+     "result": "error: patch failed: infrastructure/environments/dev/terraform.tfvars:381 (the readers' finding, reproduced)"
     }
    ],
    "decisions_proposed": [
@@ -553,7 +591,7 @@
      "derives_from": "owner decision 33.300 (lane prices it); 33.121 (measured load only from a deployed qip-ledgerd)"
     }
    ],
-   "deploy_step": "Apply wave1204-B82-R12-LEDGER-8140-protected.patch at the release step and number the ADR draft (33.287). The owner approves the USD 210/month backup ceiling inside the deploy decision (33.300). In the change that sets dev enable_spanner = true (33.170), also set spanner_backup_schedule = true. Then infra.yml plan and up for dev.",
+   "deploy_step": "Apply wave1204-B80-R12-LEDGER-10041-enable-spanner-protected.patch, then wave1204-B82-R12-LEDGER-8140-protected.patch, which sets spanner_backup_schedule = true (33.170, 33.173). Number the ADR draft (33.287). The owner approves the USD 210/month ceiling inside the deploy decision (33.300). Then infra.yml plan and up for dev.",
    "post_deploy_check": "Quote dev's plan showing module.data.google_spanner_backup_schedule.positions[0] (retention_duration 604800s, cron 0 2 * * *, incremental_backup_spec) and module.data.google_spanner_database.positions[0].ddl holding version_retention_period = '7d'. After apply: gcloud spanner backup-schedules list --instance=<instance> --database=positions --project=<dev>.",
    "remaining": "Release-step acts only.",
    "waits_on": "release step (33.170, 33.173) and the deploy brief's price"
@@ -765,6 +803,36 @@
   {
    "run": "gitleaks 8.30.0 (the trunk.yaml pin, release checksum verified): gitleaks git --log-opts=2c4dc869..HEAD --first-parent; gitleaks dir on each pass-2 file",
    "result": "10 commits scanned ... no leaks found; no leaks found for each of 16 files"
+  }
+ ],
+ "pass3_gates": [
+  {
+   "run": "unpatched tree (pass 3 head): terraform fmt -check root and environments; validate; root terraform test",
+   "result": "fmt exit 0; Success! The configuration is valid.; Success! 157 passed, 0 failed."
+  },
+  {
+   "run": "unpatched tree: modules/data and modules/execution-node terraform test",
+   "result": "Success! 40 passed, 0 failed.; Success! 57 passed, 0 failed."
+  },
+  {
+   "run": "unpatched tree: cargo test -p qip-acceptance --test infrastructure --test blueprint_arch --test release_step_patches --no-fail-fast",
+   "result": "test result: ok. 7 passed / test result: ok. 180 passed / test result: ok. 10 passed (0 failed each)"
+  },
+  {
+   "run": "patched tree (10041, 5075, GOV-10005, 8140 in release order): same terraform gates",
+   "result": "fmt exit 0; Success! The configuration is valid.; Success! 162 passed, 0 failed."
+  },
+  {
+   "run": "patched tree: same acceptance suites",
+   "result": "test result: ok. 8 passed / test result: ok. 180 passed / test result: ok. 10 passed (0 failed each)"
+  },
+  {
+   "run": "manifest_wiring, both trees (before the flip was folded; the change after it touches only dev's last lines)",
+   "result": "test result: ok. 28 passed; 0 failed (unpatched and patched)"
+  },
+  {
+   "run": "./scripts/check-secrets.sh; gitleaks 8.30.0 dir on each pass-3 file",
+   "result": "secret scan: nothing found; no leaks found"
   }
  ]
 }
