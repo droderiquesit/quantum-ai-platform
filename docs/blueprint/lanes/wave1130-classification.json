@@ -747,7 +747,7 @@
    "reason": "Platform::declare_redemption_notice now has a shipped caller, POST /capital/redemption-notices/:notice, taken only on an attested capital key; no committed configuration enrols one, and by ADR 0159 a notice refuses placements rather than feeding the survival reserve.",
    "work": "No committed environment enrols an operator key or sets QIP_OPERATOR_KEYS_DIR, QIP_OPERATOR_CHALLENGE_KEY, QIP_WEBAUTHN_RP_ID and QIP_WEBAUTHN_ORIGIN, so on every committed configuration the attested arm receives no input and the route refuses every signature (decision 23 exclusion: the admitting arm is unreached). Not built: ADR 0120 decision 2 item 6, the challenge nonce recorded in the event log in the same append as the act; the used-nonce set is ApprovalVerifier's, in memory, and a restart inside a challenge's 120 s life forgets spent nonces. Not built: the Terraform wiring (Cloud Run env for the four variables, a Secret Manager mount for the challenge key) and baking the enrolment directory into the attested image (ADR 0120 decision 1). Also: unfunded commitments' dated calls are not placed on the ladder view, and the clause 'a withdrawal forecast feeds the reserve floor' is met only as the idle-cash router's refusal, since ADR 0159 (design decision D63) has a notice move nothing.",
    "size": "L",
-   "waits_on": "reader lane (callers and tests lenses), then operator key enrolment at release (decision 33.288)",
+   "waits_on": "build lane: the Cloud Run wiring of the four operator variables as a protected patch, the enrolment directory in the attested image, and the challenge nonce recorded in the event log in the same append as the act; then a reader lane; then operator key enrolment at release (decision 33.288, corrected 2026-12-11)",
    "reclassified": "2026-12-11, wave 1204 lane B24 (e2fbead)",
    "candidate": "release"
   },
@@ -805,7 +805,7 @@
    "reason": "The binary path now exists and is driven end to end: two attested capital signatures at qip-api's route issue a grant carrying gross, order, loss, liquidity/leverage and drawdown bounds, and the cell's downlink verifies it. No committed configuration enrols a key, so no deployed binary issues a grant.",
    "work": "No committed environment enrols an operator key or sets QIP_OPERATOR_KEYS_DIR, QIP_OPERATOR_CHALLENGE_KEY, QIP_WEBAUTHN_RP_ID and QIP_WEBAUTHN_ORIGIN, so on every committed configuration the attested arm receives no input and the route refuses every signature (decision 23 exclusion: the admitting arm is unreached). Not built: ADR 0120 decision 2 item 6, the challenge nonce recorded in the event log in the same append as the act; the used-nonce set is ApprovalVerifier's, in memory, and a restart inside a challenge's 120 s life forgets spent nonces. Not built: the Terraform wiring (Cloud Run env for the four variables, a Secret Manager mount for the challenge key) and baking the enrolment directory into the attested image (ADR 0120 decision 1). Recorded, not refuting (from the assessment): hedge_blind_position and unwind_cycle send risk-reducing exits without the capital or drawdown checks.",
    "size": "L",
-   "waits_on": "reader lane (callers and tests lenses), then operator key enrolment at release (decision 33.288)",
+   "waits_on": "build lane: the Cloud Run wiring of the four operator variables as a protected patch, the enrolment directory in the attested image, and the challenge nonce recorded in the event log in the same append as the act; then a reader lane; then operator key enrolment at release (decision 33.288, corrected 2026-12-11)",
    "reclassified": "2026-12-11, wave 1204 lane B24 (e2fbead)",
    "candidate": "release"
   },
@@ -4038,11 +4038,12 @@
   {
    "id": "R12-GOV-10004",
    "class": "BUILD",
-   "reason": "The skeptic's corrections to the 2026-10-31 ruling are built: the workloads log bucket leaves `global` for the environment's region, a test refuses any data-bearing resource in `global` or outside the US/EU set, the folder test is mutation-verified, the ADR is drafted and the project-scope half is a checked patch. The folder policies are not planned or applied: the ruling keeps the row open until a plan shows them, and the foundation root is applied only by the owner.",
-   "work": "A plan of the foundation root showing both folder policies (the ruling's closing condition); the ADR's number and acceptance; the protected patch applied.",
+   "reason": "Code, tests and the protected patch are complete: the workloads log bucket leaves `global`, a test refuses any data-bearing resource in `global` or outside the US/EU set, the folder's gcp.resourceLocations and compute.requireShieldedVm are planned and mutation-verified at both the plan and the acceptance level, and the ADR is drafted. Owner decision 33 (owner-decisions-2026-12-10.md) delegates every decision but deployment, and the orchestrator's 33.287 numbers ADR drafts at the release step; what remains is the release patch and the apply.",
+   "work": "Deployment only: the release patch and the two applies.",
    "size": "M",
-   "waits_on": "The owner: ADR numbering, the protected patch, and an apply of infrastructure/foundation through scripts/bootstrap-foundation.sh.",
-   "reclassified": "2026-12-10, wave 1204 lane B22 (19c395e)"
+   "waits_on": "build lane: an infrastructure.rs acceptance test of the project-scope resource-locations policy the protected patch adds (one resource, the project_key_policies_enabled count gate, allowed values equal to var.allowed_resource_locations, every environment's value inside the US/EU set), mutation-verified, and a release-step entry for the ADR number, the patch and the foundation apply; then a reader lane (the 2026-12-11 callers lens refuted the DEPLOY-READY claim on exactly these points)",
+   "reclassified": "2026-12-11, wave 1204 lane B22 (d1d7ae9); claimed DEPLOY-READY, held at BUILD until a reader upholds it; callers lens refuted the claim 2026-12-11",
+   "candidate": "release"
   },
   {
    "id": "R12-GOV-10005",
@@ -6529,7 +6530,7 @@
    "work": "Widen the field-taint scan to advice passed through a helper's return, a collection, a conditional assignment, a destructured self and a &mut handoff (not attempted in this lane). Ground (a): CentralPlane::ingest's gated halt is reached in production only through qip-api's mesh, which no committed environment configures.",
    "size": "M",
    "waits_on": "A builder for the field-taint widening; for ground (a), a configured cell (owner-decisions-2026-11-28.md, 'Not decided here').",
-   "reclassified": "2026-12-10, wave 1204 lane B22 (19c395e)"
+   "reclassified": "2026-12-11, wave 1204 lane B22 (d1d7ae9)"
   },
   {
    "id": "R12-RISK-4094",
@@ -6541,11 +6542,11 @@
   {
    "id": "R12-RISK-4095",
    "class": "BUILD",
-   "reason": "The cold-start fix the classification asks for is written and its unit test passes, but it refuses every order a fresh book places under the shipped conservative_default set until two equity returns exist, and 56 qip-kernel tests failed with it (first-cycle orders refused). That is a desk-wide behaviour change, not a lane's call, so it is parked as a patch and the tree is unchanged.",
-   "work": "The owner's choice of cold-start semantics: (a) refuse until two returns (the patch; the 56 kernel tests then need return histories seeded, not weakened); (b) seed the volatility figure from a stated prior instead of zero; or (c) exempt the tail limits until a stated warm-up and journal that exemption as a finding. Then the cycle-level test and boundary fixture, the nonzero gamma/vega finding on a non-linear book, and the price/factor/causal mutations cited by file:line, which were not attempted here.",
+   "reason": "The cold-start clause is built under orchestrator decision 33.286 (refuse until measured): a book with fewer than two returns files every tail figure unevaluated and is refused through Platform::submit_order, driven on both sides of the boundary at cycle level. The classification's other two clauses — a nonzero gamma/vega finding on a non-linear book in a test, and price/factor/causal mutations cited by file:line — were not attempted here.",
+   "work": "A test giving a nonzero gamma/vega finding on a non-linear book; price, factor and causal-driver limit mutations cited by file:line. Also (decision 33.289): the market factory's boot install refuses on a fresh book and stops the process; make it defer seeding until the book is measured, with a test that a factory plan on a fresh book seeds nothing, records why, and seeds at the first measurable cycle.",
    "size": "S",
-   "waits_on": "build lane (decision 33.286 settles the cold-start choice)",
-   "reclassified": "2026-12-10, wave 1204 lane B22 (19c395e)"
+   "waits_on": "A builder; no decision.",
+   "reclassified": "2026-12-11, wave 1204 lane B22 (d1d7ae9)"
   },
   {
    "id": "R12-RISK-4096",
@@ -6695,7 +6696,7 @@
    "work": "A runnable probe for the crawler half: the scout workloads are Cloud Run revisions the manifests own, so no Terraform module can name them as a connectivity-test source (infrastructure/terraform/main.tf says so above local.connectivity_tests), and the zone rules apply by tag, so a test from a bare address in the zone subnet would analyse a path no rule governs. Apply of both roots and of the Envoy sidecar, with run URLs.",
    "size": "S",
    "waits_on": "Owner apply of infrastructure/fleet; infra.yml up of the platform root including the Envoy egress sidecar; a connectivity-test source for a Cloud Run revision that a committed configuration can name.",
-   "reclassified": "2026-12-10, wave 1204 lane B22 (19c395e)"
+   "reclassified": "2026-12-11, wave 1204 lane B22 (d1d7ae9)"
   },
   {
    "id": "R12-SEC-10019",
@@ -6786,7 +6787,7 @@
    "work": "ADR 0718 decision 5's residual: an agent pushing as its person, with no marker, is indistinguishable from that person; closing it needs agents to push under their own GitHub identity (owner). A hosted run showing an agent-actor token refused.",
    "size": "M",
    "waits_on": "The owner (an agent GitHub identity) and a dispatched hosted run after infra.yml up.",
-   "reclassified": "2026-12-10, wave 1204 lane B22 (19c395e)"
+   "reclassified": "2026-12-11, wave 1204 lane B22 (d1d7ae9)"
   },
   {
    "id": "R12-SEC-7014",
@@ -6830,7 +6831,7 @@
    "work": "The classification's work, unchanged: draft the ADR (the scout zone gets its own VPC with no peering, VPN or route; its project waits for the second region), build that network, its egress router and a Google API grant in modules/trust-zones (which still maps ingestion-discovery to var.service_network_id), and add mutation-verified peering, VPN and route checks to egress.rs; mutation-verify the 2026-11-14 tests.",
    "size": "L",
    "waits_on": "A builder; ADR numbering by the orchestrator.",
-   "reclassified": "2026-12-10, wave 1204 lane B22 (19c395e)"
+   "reclassified": "2026-12-11, wave 1204 lane B22 (d1d7ae9)"
   },
   {
    "id": "R12-SEC-9065",
@@ -6941,7 +6942,7 @@
    "work": "The classification's work, unchanged: folder egress rules in infrastructure/foundation/main.tf google_compute_firewall_policy.platform (goto_next for private ranges, Google API VIPs, a foundation copy of local.github_ranges, external_egress, venue and peer CIDRs; deny and log the rest) with foundation.tftest.hcl runs, and an acceptance test holding the foundation and platform allowlists equal, mutation-verified. The foundation root is applied only by the owner (scripts/bootstrap-foundation.sh).",
    "size": "M",
    "waits_on": "A builder; then the owner's apply of infrastructure/foundation.",
-   "reclassified": "2026-12-10, wave 1204 lane B22 (19c395e)"
+   "reclassified": "2026-12-11, wave 1204 lane B22 (d1d7ae9)"
   },
   {
    "id": "R12-SEC-9132",
