@@ -684,14 +684,21 @@ fn platform() -> Platform {
     let config = PlatformConfig::default();
     let clock = Arc::new(ManualClock::new(t(0)));
     let context = Context::new(clock, config.seed);
-    Platform::new(
+    let mut platform = Platform::new(
         config,
         context,
         Telemetry::silent(),
         listed_universe(),
         LimitSet::conservative_default(),
     )
-    .expect("the platform assembles")
+    .expect("the platform assembles");
+    // The book trades below, so it first holds the two returns the shipped
+    // tail limits need: three real cycles, each recording the book's own
+    // equity (R12-RISK-4095, owner decision 33.286).
+    for _ in 0..3 {
+        platform.run_cycle(t(0));
+    }
+    platform
 }
 
 fn platform_order(platform: &mut Platform, quantity: &str, id: &str) -> Order {
