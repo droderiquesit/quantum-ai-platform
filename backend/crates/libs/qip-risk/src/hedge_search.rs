@@ -734,19 +734,144 @@ fn apply(
         .collect()
 }
 
-/// Search `candidates` for the cheapest plan of one or two legs that keeps the
-/// book above `objective.survival_floor` in every world of `worlds`.
+/// The order plans are ranked in: cost, then capital, then the legs' object
+/// ids, so the same inputs choose the same plan on every replay.
+fn plan_key(plan: &HedgeSolution) -> (Decimal, Decimal, Vec<String>) {
+    (
+        plan.measures.cost,
+        plan.capital,
+        plan.legs
+            .iter()
+            .map(|leg| leg.object_id.as_str().to_string())
+            .collect(),
+    )
+}
+
+/// Score one portfolio of `(candidate, signed units)` against every world.
 ///
-/// Refuses a malformed objective and a distribution with a negative or
-/// non-finite weight or P&L; a candidate with malformed figures is a
-/// per-candidate refusal, so one bad record does not stop the others being
-/// searched. Ties on cost break on capital and then on the legs' object ids,
-/// so the same inputs choose the same plan on every replay.
-pub fn search(
+/// `Ok(Ok(plan))` is an admissible plan; `Ok(Err(refusal))` is a portfolio
+/// the objective refuses, with the refusal when it names one leg (an unwind
+/// or budget failure) and `None` when it is the portfolio as a whole (it
+/// leaves a world under the floor, or it holds nothing). The property — every
+/// world at or above the floor with the plan on — is checked on the result
+/// rather than trusted to whatever sized the legs, which is what lets a
+/// candidate from any solver be verified here.
+fn evaluate_portfolio(
+    legs: &[(&HedgeCandidate, f64)],
+    base: &BTreeMap<String, f64>,
     worlds: &[ForecastWorld],
-    candidates: &[HedgeCandidate],
+    total_weight: f64,
     objective: &HedgeObjective,
-) -> Result<HedgeSearch> {
+) -> Result<std::result::Result<HedgeSolution, Option<SearchRefusal>>> {
+    let protected: Vec<String> = worlds
+        .iter()
+        .filter(|world| world.book_pnl < -objective.survival_floor)
+        .map(|world| world.name.clone())
+        .collect();
+    let mut built = Vec::new();
+    let mut capital = Decimal::ZERO;
+    let mut hedged = base.clone();
+    for (candidate, units) in legs {
+        if *units == 0.0 {
+            continue;
+        }
+        let measures = Leg::measures(candidate, *units, objective, worlds, total_weight)?;
+        if !measures.unwind_feasible {
+            return Ok(Err(Some(SearchRefusal::UnwindInfeasible {
+                symbol: candidate.symbol.clone(),
+                days: measures.liquidity_decay_days,
+                horizon: objective.max_unwind_days,
+            })));
+        }
+        let used = candidate.capital_for(*units)?;
+        capital = capital
+            .checked_add(used)
+            .ok_or_else(|| Error::numeric("hedge capital overflows".to_string()))?;
+        hedged = apply(&hedged, candidate, *units);
+        // The quantity crossing: whole lots, computed in `f64` by the
+        // exact solve, carried into `Decimal` here.
+        let quantity = Decimal::from_f64(units.abs()).ok_or_else(|| {
+            Error::numeric(format!("{units} units of {} overflow", candidate.symbol))
+        })?;
+        // A size the measures called unwindable but no whole-lot
+        // schedule fits is refused like any other unwind failure, not
+        // allowed to abort the search for every other portfolio.
+        let Ok(unwind) = unwind_schedule(candidate, quantity, objective) else {
+            return Ok(Err(Some(SearchRefusal::UnwindInfeasible {
+                symbol: candidate.symbol.clone(),
+                days: measures.liquidity_decay_days,
+                horizon: objective.max_unwind_days,
+            })));
+        };
+        built.push(Leg {
+            object_id: candidate.object_id.clone(),
+            symbol: candidate.symbol.clone(),
+            venue: candidate.venue.clone(),
+            class: candidate.class,
+            side: if *units > 0.0 {
+                LegSide::Buy
+            } else {
+                LegSide::Sell
+            },
+            quantity,
+            capital: used,
+            measures,
+            unwind,
+        });
+    }
+    if built.is_empty() {
+        return Ok(Err(None));
+    }
+    if capital > objective.budget {
+        return Ok(Err(legs.first().map(|(candidate, _)| {
+            SearchRefusal::OverBudget {
+                symbol: candidate.symbol.clone(),
+                capital,
+                budget: objective.budget,
+            }
+        })));
+    }
+    // Every world at or above the floor with the plan on — the property,
+    // checked on the result rather than trusted to the solve.
+    if hedged.values().any(|pnl| *pnl < -objective.survival_floor) {
+        return Ok(Err(None));
+    }
+    let mut measures = HedgeMeasures {
+        unwind_feasible: true,
+        ..HedgeMeasures::default()
+    };
+    for leg in &built {
+        measures.cost = measures
+            .cost
+            .checked_add(leg.measures.cost)
+            .ok_or_else(|| Error::numeric("hedge cost overflows".to_string()))?;
+        measures.edge_given_up += leg.measures.edge_given_up;
+        measures.basis_risk += leg.measures.basis_risk;
+        measures.convexity += leg.measures.convexity;
+        measures.liquidity_decay_days = measures
+            .liquidity_decay_days
+            .max(leg.measures.liquidity_decay_days);
+        measures.counterparty_risk += leg.measures.counterparty_risk;
+        measures.unwind_feasible &= leg.measures.unwind_feasible;
+    }
+    Ok(Ok(HedgeSolution {
+        legs: built,
+        measures,
+        capital,
+        protected,
+        hedged_pnl: hedged,
+    }))
+}
+
+/// The distribution as the search reads it — each world's unhedged P&L and
+/// the total weight — or a refusal of an objective or a distribution the
+/// search cannot read. Shared by [`search`], [`single_leg_options`] and
+/// [`verify_proposal`], so a candidate from any solver is judged against
+/// exactly the worlds the classical search was.
+fn read_distribution(
+    worlds: &[ForecastWorld],
+    objective: &HedgeObjective,
+) -> Result<(BTreeMap<String, f64>, f64)> {
     objective.validate()?;
     let mut names = BTreeSet::new();
     for world in worlds {
@@ -767,10 +892,151 @@ pub fn search(
         }
     }
     let total_weight: f64 = worlds.iter().map(|world| world.probability).sum();
-    let base: BTreeMap<String, f64> = worlds
+    let base = worlds
         .iter()
         .map(|world| (world.name.clone(), world.book_pnl))
         .collect();
+    Ok((base, total_weight))
+}
+
+/// Every candidate that protects every failing world on its own, at its
+/// exact single-leg size, as the plan it would be — the choice set a
+/// hedge-portfolio job is formulated over when it is submitted to the compute
+/// router (ADR 0134 decision 2). In candidate order; a candidate that is
+/// invalid, does not protect, over-hedges, cannot be unwound or overruns the
+/// budget is left out, exactly as [`search`] refuses it. Empty when no world
+/// needs protecting.
+pub fn single_leg_options(
+    worlds: &[ForecastWorld],
+    candidates: &[HedgeCandidate],
+    objective: &HedgeObjective,
+) -> Result<Vec<HedgeSolution>> {
+    let (base, total_weight) = read_distribution(worlds, objective)?;
+    if !base.values().any(|pnl| *pnl < -objective.survival_floor) {
+        return Ok(Vec::new());
+    }
+    let mut options = Vec::new();
+    for candidate in candidates {
+        if candidate.validate().is_err() {
+            continue;
+        }
+        let Ok(units) = solve_single(candidate, &base, objective) else {
+            continue;
+        };
+        if let Ok(plan) = evaluate_portfolio(
+            &[(candidate, units)],
+            &base,
+            worlds,
+            total_weight,
+            objective,
+        )? {
+            options.push(plan);
+        }
+    }
+    Ok(options)
+}
+
+/// A hedge portfolio proposed by something other than the classical search —
+/// a compute-router arm, or a candidate that returned in a later cycle — and
+/// what the classical arithmetic made of it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum ProposalVerdict {
+    /// Every world is at or above the floor with it on, it fits the budget and
+    /// every leg unwinds inside the horizon. `beats_classical` is whether it
+    /// is strictly cheaper than the classical plan by more than the margin
+    /// asked for; the verdict never replaces the classical plan itself.
+    Verified {
+        plan: HedgeSolution,
+        beats_classical: bool,
+    },
+    /// The proposal fails the objective; the reason names how.
+    Refused { reason: String },
+}
+
+/// Verify `proposal` — legs as `(object id, signed units)` — classically,
+/// against the same worlds and objective the classical search ran on
+/// (ADR 0006, ADR 0134 decision 2).
+///
+/// A leg naming an object no candidate declares is refused: a candidate the
+/// search was never offered has no moves to judge it by, and accepting it
+/// would let a solver invent coverage. `classical` is the plan the cycle acted
+/// on, or `None` when it found none; a verified proposal beats it only when
+/// its cost is lower than the classical cost by more than `margin` of it, so
+/// a tie or a rounding difference never reads as an improvement.
+pub fn verify_proposal(
+    worlds: &[ForecastWorld],
+    candidates: &[HedgeCandidate],
+    objective: &HedgeObjective,
+    proposal: &[(ObjectId, f64)],
+    classical: Option<&HedgeSolution>,
+    margin: f64,
+) -> Result<ProposalVerdict> {
+    if !margin.is_finite() || margin < 0.0 {
+        return Err(Error::invalid(format!(
+            "a replacement margin of {margin} is not a non-negative fraction"
+        )));
+    }
+    let (base, total_weight) = read_distribution(worlds, objective)?;
+    let mut legs = Vec::new();
+    for (object, units) in proposal {
+        if !units.is_finite() {
+            return Ok(ProposalVerdict::Refused {
+                reason: format!("the proposal sizes {object} at {units}, which is not a number"),
+            });
+        }
+        let Some(candidate) = candidates.iter().find(|c| &c.object_id == object) else {
+            return Ok(ProposalVerdict::Refused {
+                reason: format!(
+                    "the proposal names {object}, which no declared hedge candidate is; it has \
+                     no moves to be judged by"
+                ),
+            });
+        };
+        if let Err(error) = candidate.validate() {
+            return Ok(ProposalVerdict::Refused {
+                reason: error.message().to_string(),
+            });
+        }
+        legs.push((candidate, *units));
+    }
+    match evaluate_portfolio(&legs, &base, worlds, total_weight, objective)? {
+        Err(refusal) => Ok(ProposalVerdict::Refused {
+            reason: match refusal {
+                Some(refusal) => format!("the proposal is refused: {}", refusal.reason()),
+                None => "the proposal holds nothing, or leaves a world below the survival floor"
+                    .to_string(),
+            },
+        }),
+        Ok(plan) => {
+            let beats_classical = match classical {
+                None => false,
+                Some(held) => {
+                    let threshold = held.measures.cost.to_f64() * (1.0 - margin);
+                    plan.measures.cost.to_f64() < threshold && plan_key(&plan) < plan_key(held)
+                }
+            };
+            Ok(ProposalVerdict::Verified {
+                plan,
+                beats_classical,
+            })
+        }
+    }
+}
+
+/// Search `candidates` for the cheapest plan of one or two legs that keeps the
+/// book above `objective.survival_floor` in every world of `worlds`.
+///
+/// Refuses a malformed objective and a distribution with a negative or
+/// non-finite weight or P&L; a candidate with malformed figures is a
+/// per-candidate refusal, so one bad record does not stop the others being
+/// searched. Ties on cost break on capital and then on the legs' object ids,
+/// so the same inputs choose the same plan on every replay.
+pub fn search(
+    worlds: &[ForecastWorld],
+    candidates: &[HedgeCandidate],
+    objective: &HedgeObjective,
+) -> Result<HedgeSearch> {
+    let (base, total_weight) = read_distribution(worlds, objective)?;
     let protected: Vec<String> = worlds
         .iter()
         .filter(|world| world.book_pnl < -objective.survival_floor)
@@ -798,123 +1064,26 @@ pub fn search(
     }
 
     // A portfolio is a list of (candidate, signed units); `consider` scores
-    // it and keeps it if it is the cheapest admissible so far.
+    // it through `evaluate_portfolio` — the one arithmetic a routed or late
+    // candidate is also verified by (`verify_proposal`) — and keeps it if it
+    // is the cheapest admissible so far.
     let mut best: Option<HedgeSolution> = None;
     let mut consider = |legs: &[(&HedgeCandidate, f64)],
                         refusals: &mut Vec<SearchRefusal>,
                         record: bool|
      -> Result<()> {
-        let mut built = Vec::new();
-        let mut capital = Decimal::ZERO;
-        let mut hedged = base.clone();
-        for (candidate, units) in legs {
-            if *units == 0.0 {
-                continue;
-            }
-            let measures = Leg::measures(candidate, *units, objective, worlds, total_weight)?;
-            if !measures.unwind_feasible {
-                if record {
-                    refusals.push(SearchRefusal::UnwindInfeasible {
-                        symbol: candidate.symbol.clone(),
-                        days: measures.liquidity_decay_days,
-                        horizon: objective.max_unwind_days,
-                    });
+        let solution = match evaluate_portfolio(legs, &base, worlds, total_weight, objective)? {
+            Ok(solution) => solution,
+            Err(refusal) => {
+                if record && let Some(refusal) = refusal {
+                    refusals.push(refusal);
                 }
                 return Ok(());
             }
-            let used = candidate.capital_for(*units)?;
-            capital = capital
-                .checked_add(used)
-                .ok_or_else(|| Error::numeric("hedge capital overflows".to_string()))?;
-            hedged = apply(&hedged, candidate, *units);
-            // The quantity crossing: whole lots, computed in `f64` by the
-            // exact solve, carried into `Decimal` here.
-            let quantity = Decimal::from_f64(units.abs()).ok_or_else(|| {
-                Error::numeric(format!("{units} units of {} overflow", candidate.symbol))
-            })?;
-            // A size the measures called unwindable but no whole-lot
-            // schedule fits is refused like any other unwind failure, not
-            // allowed to abort the search for every other portfolio.
-            let Ok(unwind) = unwind_schedule(candidate, quantity, objective) else {
-                if record {
-                    refusals.push(SearchRefusal::UnwindInfeasible {
-                        symbol: candidate.symbol.clone(),
-                        days: measures.liquidity_decay_days,
-                        horizon: objective.max_unwind_days,
-                    });
-                }
-                return Ok(());
-            };
-            built.push(Leg {
-                object_id: candidate.object_id.clone(),
-                symbol: candidate.symbol.clone(),
-                venue: candidate.venue.clone(),
-                class: candidate.class,
-                side: if *units > 0.0 {
-                    LegSide::Buy
-                } else {
-                    LegSide::Sell
-                },
-                quantity,
-                capital: used,
-                measures,
-                unwind,
-            });
-        }
-        if built.is_empty() {
-            return Ok(());
-        }
-        if capital > objective.budget {
-            if record && let Some((candidate, _)) = legs.first() {
-                refusals.push(SearchRefusal::OverBudget {
-                    symbol: candidate.symbol.clone(),
-                    capital,
-                    budget: objective.budget,
-                });
-            }
-            return Ok(());
-        }
-        // Every world at or above the floor with the plan on — the property,
-        // checked on the result rather than trusted to the solve.
-        if hedged.values().any(|pnl| *pnl < -objective.survival_floor) {
-            return Ok(());
-        }
-        let mut measures = HedgeMeasures {
-            unwind_feasible: true,
-            ..HedgeMeasures::default()
         };
-        for leg in &built {
-            measures.cost = measures
-                .cost
-                .checked_add(leg.measures.cost)
-                .ok_or_else(|| Error::numeric("hedge cost overflows".to_string()))?;
-            measures.edge_given_up += leg.measures.edge_given_up;
-            measures.basis_risk += leg.measures.basis_risk;
-            measures.convexity += leg.measures.convexity;
-            measures.liquidity_decay_days = measures
-                .liquidity_decay_days
-                .max(leg.measures.liquidity_decay_days);
-            measures.counterparty_risk += leg.measures.counterparty_risk;
-            measures.unwind_feasible &= leg.measures.unwind_feasible;
-        }
-        let solution = HedgeSolution {
-            legs: built,
-            measures,
-            capital,
-            protected: protected.clone(),
-            hedged_pnl: hedged,
-        };
-        let key = |plan: &HedgeSolution| {
-            (
-                plan.measures.cost,
-                plan.capital,
-                plan.legs
-                    .iter()
-                    .map(|leg| leg.object_id.as_str().to_string())
-                    .collect::<Vec<_>>(),
-            )
-        };
-        let replace = best.as_ref().is_none_or(|held| key(&solution) < key(held));
+        let replace = best
+            .as_ref()
+            .is_none_or(|held| plan_key(&solution) < plan_key(held));
         if replace {
             best = Some(solution);
         }
@@ -1036,6 +1205,140 @@ mod tests {
                 ),
             ]),
         }
+    }
+
+    /// ADR 0134 decision 2: a candidate from a non-classical arm, or one that
+    /// returns in a later cycle, is verified by the same arithmetic the
+    /// classical search used. The premise: the classical plan exists and is
+    /// CHEAP at 200 contracts. Then four proposals: the classical plan itself
+    /// verifies and does not beat itself (a tie is no improvement); half its
+    /// size leaves the crash under the floor and is refused; a leg naming an
+    /// instrument no candidate declares is refused; and the classical plan
+    /// verifies as beating a dearer incumbent by more than the margin.
+    ///
+    /// Mutations: make `evaluate_portfolio` skip its every-world floor check
+    /// (the half-size proposal verifies); drop the unknown-object refusal in
+    /// `verify_proposal` (it panics on no candidate, or verifies);
+    /// replace `< threshold` with `<= threshold` and the tie beats itself.
+    #[test]
+    fn a_proposal_from_another_solver_is_verified_classically_and_a_tie_never_beats_the_baseline() {
+        let dear = future("DEAR", -0.20, 5.0);
+        let cheap = future("CHEAP", -0.20, 0.5);
+        let candidates = [dear.clone(), cheap.clone()];
+        let objective = objective(dec!("10000000"));
+        let classical = search(&worlds(), &candidates, &objective).unwrap();
+        let plan = classical.plan.as_ref().expect("premise: a classical plan");
+        assert_eq!(plan.legs[0].symbol, "CHEAP", "premise");
+        assert_eq!(plan.legs[0].quantity, dec!("200"), "premise");
+
+        let same = verify_proposal(
+            &worlds(),
+            &candidates,
+            &objective,
+            &[(cheap.object_id.clone(), -200.0)],
+            Some(plan),
+            0.01,
+        )
+        .unwrap();
+        match same {
+            ProposalVerdict::Verified {
+                plan: verified,
+                beats_classical,
+            } => {
+                assert!(!beats_classical, "a tie never beats the baseline");
+                assert_eq!(verified.measures.cost, plan.measures.cost);
+            }
+            other => panic!("the classical plan itself must verify: {other:?}"),
+        }
+
+        let short = verify_proposal(
+            &worlds(),
+            &candidates,
+            &objective,
+            &[(cheap.object_id.clone(), -100.0)],
+            Some(plan),
+            0.01,
+        )
+        .unwrap();
+        assert!(
+            matches!(short, ProposalVerdict::Refused { .. }),
+            "half the size leaves the crash below the floor: {short:?}"
+        );
+
+        let invented = verify_proposal(
+            &worlds(),
+            &candidates,
+            &objective,
+            &[(ObjectId::from_string("obj-NOBODY".to_string()), -200.0)],
+            Some(plan),
+            0.01,
+        )
+        .unwrap();
+        match invented {
+            ProposalVerdict::Refused { reason } => {
+                assert!(reason.contains("no declared hedge candidate"), "{reason}")
+            }
+            other => panic!("an undeclared instrument must be refused: {other:?}"),
+        }
+
+        let incumbent = search(&worlds(), std::slice::from_ref(&dear), &objective)
+            .unwrap()
+            .plan
+            .expect("premise: DEAR alone also protects the crash");
+        assert!(incumbent.measures.cost > plan.measures.cost, "premise");
+        let better = verify_proposal(
+            &worlds(),
+            &candidates,
+            &objective,
+            &[(cheap.object_id.clone(), -200.0)],
+            Some(&incumbent),
+            0.01,
+        )
+        .unwrap();
+        assert!(
+            matches!(
+                better,
+                ProposalVerdict::Verified {
+                    beats_classical: true,
+                    ..
+                }
+            ),
+            "{better:?}"
+        );
+    }
+
+    /// The router's choice set: every candidate that protects every failing
+    /// world on its own, at its exact size, and nothing that does not.
+    /// Premise: four candidates, one moving the wrong way in the crash and one
+    /// too thin to unwind inside the horizon. Mutation: size each option at
+    /// half its solved units in `single_leg_options` (every option leaves the
+    /// crash under the floor and the list is empty).
+    #[test]
+    fn the_routed_choice_set_holds_only_candidates_that_protect_every_failing_world() {
+        let dear = future("DEAR", -0.20, 5.0);
+        let cheap = future("CHEAP", -0.20, 0.5);
+        let wrong = future("WRONG", 0.0, 0.5);
+        let mut thin = future("THIN", -0.20, 0.1);
+        thin.average_daily_volume = dec!("10");
+        let objective = objective(dec!("10000000"));
+        let options =
+            single_leg_options(&worlds(), &[dear, wrong, thin, cheap], &objective).unwrap();
+        let symbols: Vec<&str> = options.iter().map(|o| o.legs[0].symbol.as_str()).collect();
+        assert_eq!(symbols, vec!["DEAR", "CHEAP"]);
+        for option in &options {
+            assert!(option.hedged_pnl.values().all(|pnl| *pnl >= -100_000.0));
+        }
+        let survives = vec![ForecastWorld {
+            name: "calm".into(),
+            probability: 1.0,
+            book_pnl: 20_000.0,
+        }];
+        assert!(
+            single_leg_options(&survives, &[future("CHEAP", -0.20, 0.5)], &objective)
+                .unwrap()
+                .is_empty(),
+            "a book that survives every world offers the router nothing to choose"
+        );
     }
 
     /// Mutation: pick the first feasible candidate instead of the cheapest

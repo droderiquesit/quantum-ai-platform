@@ -71,6 +71,7 @@ fn inputs(deployment: Deployment, key: Option<&str>) -> Inputs {
         envelope_key: key.map(str::to_string),
         deployment,
         central_horizons: None,
+        promotion_eligibility: None,
     }
 }
 
@@ -203,4 +204,42 @@ fn the_assembled_node_runs_under_the_central_policy_envelope_main_read() -> Resu
         "the horizon policy main read did not arm the assembled plane's gate"
     );
     Ok(())
+}
+
+/// R12-GOV-6116: the register the root armed from the committed seed is the
+/// one the assembled plane judges promotions against, beside the horizons and
+/// not instead of them.
+///
+/// Mutation: drop `promotion_eligibility` from `central_config` (the plane is
+/// unarmed and the first assertion fails).
+#[test]
+fn the_assembled_plane_carries_the_promotion_register_the_root_armed() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../../data/datasets/paper-eligibility.json"
+    );
+    let armed = qip_kernel::central::PromotionEligibility::load_seed(path, &universe())
+        .expect("the committed seed arms for the test catalogue");
+    let mut stated = inputs(Deployment::Local, None);
+    stated.promotion_eligibility = Some(armed.clone());
+    let assembled = assemble(stated).expect("assembles");
+    assert_eq!(
+        assembled
+            .platform
+            .central()
+            .config()
+            .promotion_eligibility
+            .as_ref(),
+        Some(&armed)
+    );
+    let unarmed = assemble(inputs(Deployment::Local, None)).expect("assembles");
+    assert!(
+        unarmed
+            .platform
+            .central()
+            .config()
+            .promotion_eligibility
+            .is_none(),
+        "premise: the fixture without a register assembles unarmed"
+    );
 }
