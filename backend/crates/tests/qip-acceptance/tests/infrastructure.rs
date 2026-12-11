@@ -16743,137 +16743,373 @@ fn the_ledger_machine_names_its_spanner_store_by_the_variables_the_binary_reads(
     }
 }
 
-/// R12-EXEC-5075, owner decision 33.113: the root half of the quote-limit
-/// wiring, which is protected and so lives in
-/// `wave1204-B82-R12-EXEC-5075-protected.patch` until the release step.
-///
-/// There are three root pieces: the pass-through inside `module
-/// "execution_node"`, the optional attribute on `execution_nodes`, and dev's
-/// figure. They are read from exactly one place. Once the tree carries any of
-/// them, the release step has applied the patch, and all three must be in the
-/// tree. The patch file stays under `docs/blueprint/lanes` after release, so
-/// reading both would let a deleted tree line pass on the patch's copy. While
-/// the tree carries none, all three must be in the patch's added lines, with
-/// the pass-through in the hunk inside `module "execution_node"`. Without
-/// this, nothing guarded the root: the module's harness plans the module
-/// alone, and a patch or tree that dropped a piece would leave every node on
-/// the fallback.
-///
-/// Mutations on the applied tree: delete the pass-through; delete the
-/// optional attribute; change dev's figure. On the patch, unapplied: drop
-/// each of the three added lines. Each fails here.
-#[test]
-fn the_roots_quote_limit_wiring_and_devs_figure_are_the_decided_ones() {
-    const PATCH: &str = "docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch";
-    const HARNESS: &str =
-        "infrastructure/terraform/modules/execution-node/tests/quote-limits.tftest.hcl";
-    const MAIN: &str = "infrastructure/terraform/main.tf";
-    const VARIABLES: &str = "infrastructure/terraform/variables.tf";
-    const DEV: &str = "infrastructure/environments/dev/terraform.tfvars";
+// --- Lane B82: release-step patches read as they will be applied ----------
 
-    let assignment = |line: &str, key: &str, value: &str| -> bool {
-        let code = line.split('#').next().unwrap_or("");
-        let mut parts = code.splitn(2, '=').map(str::trim);
-        parts.next() == Some(key) && parts.next() == Some(value)
-    };
-    let pass_through =
-        |line: &str| assignment(line, "venue_quote_limits", "each.value.venue_quote_limits");
-    let attribute = |line: &str| assignment(line, "venue_quote_limits", "optional(string, \"\")");
+const B82_5075_PATCH: &str = "docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch";
+const B82_8140_PATCH: &str = "docs/blueprint/lanes/wave1204-B82-R12-LEDGER-8140-protected.patch";
+const B82_GOV_PATCH: &str = "docs/blueprint/lanes/wave1204-B82-R12-GOV-10005-protected.patch";
+const B82_ENABLE_SPANNER: &str =
+    "docs/blueprint/lanes/wave1204-B80-R12-LEDGER-10041-enable-spanner-protected.patch";
+const B82_NODE_ENABLE: &str = "docs/blueprint/lanes/node-enable-newyork-1-protected.patch";
+const B82_DEV: &str = "infrastructure/environments/dev/terraform.tfvars";
+const B82_QUOTE_HARNESS: &str =
+    "infrastructure/terraform/modules/execution-node/tests/quote-limits.tftest.hcl";
 
-    let harness = read(HARNESS);
+/// A scratch copy of `files` from the tree, in a git work tree of its own,
+/// so a release-step patch can be applied to it exactly as a person will.
+struct B82Scratch {
+    dir: std::path::PathBuf,
+}
+
+impl B82Scratch {
+    fn of(files: &[&str]) -> Self {
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "qip-b82-scratch-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        for file in files {
+            let target = dir.join(file);
+            std::fs::create_dir_all(target.parent().expect("a parent")).expect("scratch dir");
+            std::fs::copy(repository_root().join(file), &target).expect("copy into scratch");
+        }
+        let scratch = Self { dir };
+        assert!(
+            scratch.git(&["init", "-q"]),
+            "premise: git initialises the scratch copy"
+        );
+        scratch
+    }
+
+    fn git(&self, args: &[&str]) -> bool {
+        std::process::Command::new("git")
+            .arg("-C")
+            .arg(&self.dir)
+            .args(args)
+            .output()
+            .is_ok_and(|output| output.status.success())
+    }
+
+    /// Apply `patch`, limited to the files this copy holds. True when it
+    /// applied, or when its reverse applies because the tree already has it.
+    fn apply(&self, patch: &str, files: &[&str]) -> bool {
+        let path = repository_root().join(patch).to_string_lossy().into_owned();
+        let includes: Vec<String> = files
+            .iter()
+            .map(|file| format!("--include={file}"))
+            .collect();
+        let mut reverse = vec!["apply", "--check", "--reverse"];
+        reverse.extend(includes.iter().map(String::as_str));
+        reverse.push(&path);
+        if self.git(&reverse) {
+            return true;
+        }
+        let mut forward = vec!["apply"];
+        forward.extend(includes.iter().map(String::as_str));
+        forward.push(&path);
+        self.git(&forward)
+    }
+
+    fn read(&self, file: &str) -> String {
+        std::fs::read_to_string(self.dir.join(file)).expect("scratch file")
+    }
+}
+
+impl Drop for B82Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+/// The text inside the braces that follow `key` in `text`, or None.
+fn b82_block<'a>(text: &'a str, key: &str) -> Option<&'a str> {
+    let open = text.find(key)? + key.len();
+    let mut depth = 1i32;
+    for (at, c) in text[open..].char_indices() {
+        depth += match c {
+            '{' => 1,
+            '}' => -1,
+            _ => 0,
+        };
+        if depth == 0 {
+            return Some(&text[open..open + at]);
+        }
+    }
+    None
+}
+
+/// `key = value` on `line`, whitespace-insensitive and ignoring a comment.
+fn b82_assigns(line: &str, key: &str, value: &str) -> bool {
+    let code = line.split('#').next().unwrap_or("");
+    let mut parts = code.splitn(2, '=').map(str::trim);
+    parts.next() == Some(key) && parts.next() == Some(value)
+}
+
+/// Owner decision 33.113's figures, as the module harness plans them.
+fn b82_decided_quote_limits() -> String {
+    let harness = read(B82_QUOTE_HARNESS);
     let decided = harness
         .split("run \"the_decided_simulated_venue_figures_are_written_to_the_node_byte_for_byte\"")
         .nth(1)
         .and_then(|run| run.split("venue_quote_limits = \"").nth(1))
         .and_then(|rest| rest.split('"').next())
-        .expect("the module harness plans the decided figures");
+        .expect("the module harness plans the decided figures")
+        .to_string();
     assert_eq!(
         decided.split(':').count(),
         7,
         "premise: seven figures after the venue"
     );
-    let dev_value = format!("\"{decided}\"");
-    let figure = |line: &str| assignment(line, "venue_quote_limits", &dev_value);
-    let names_figure = |line: &str| {
-        line.split('#')
-            .next()
-            .unwrap_or("")
-            .trim_start()
-            .starts_with("venue_quote_limits")
-            && line.contains('"')
-    };
+    decided
+}
 
-    let node_block = root_module_block("execution_node");
-    let tree_pass = node_block.lines().any(pass_through);
-    let tree_attribute = read(VARIABLES).lines().any(attribute);
-    let dev = read(DEV);
-    let tree_dev = dev.lines().any(names_figure);
-
-    if tree_pass || tree_attribute || tree_dev {
-        // Applied: the tree alone answers, the patch is not read.
-        assert!(
-            tree_pass,
-            "the tree carries part of the quote-limit wiring but {MAIN}'s module \
-             \"execution_node\" block does not pass each.value.venue_quote_limits"
-        );
-        assert!(
-            tree_attribute,
-            "the tree carries part of the quote-limit wiring but {VARIABLES} does not declare \
-             execution_nodes' optional venue_quote_limits attribute"
-        );
-        assert!(
-            dev.lines().any(figure),
-            "{DEV} does not state owner decision 33.113's figures {decided}"
-        );
-        return;
-    }
-
-    // Not yet applied: the patch alone answers.
-    let patch = read(PATCH);
-    let sections: Vec<&str> = patch.split("diff --git ").skip(1).collect();
-    let section = |path: &str| -> Vec<&str> {
-        sections
+/// The files the 5075 patch touches, as the release step will leave them:
+/// the tree's own text once any root piece of the patch is in the tree,
+/// and otherwise the tree with the patch applied to a scratch copy. One
+/// source, never both: the patch file stays under docs/blueprint/lanes after
+/// release, so reading it beside the tree would let a deleted tree line pass.
+fn b82_quote_limit_files() -> (bool, std::collections::BTreeMap<String, String>) {
+    const FILES: [&str; 4] = [
+        "infrastructure/terraform/main.tf",
+        "infrastructure/terraform/variables.tf",
+        B82_DEV,
+        "infrastructure/terraform/tests/execution-node-enable.tftest.hcl",
+    ];
+    let applied = read(FILES[0]).contains("each.value.venue_quote_limits")
+        || read(FILES[1])
+            .lines()
+            .any(|line| b82_assigns(line, "venue_quote_limits", "optional(string, \"\")"))
+        || read(FILES[2])
+            .lines()
+            .any(|line| line.trim_start().starts_with("venue_quote_limits"));
+    let texts = if applied {
+        FILES
             .iter()
-            .copied()
-            .filter(|section| section.starts_with(&format!("a/{path} b/{path}")))
+            .map(|file| (file.to_string(), read(file)))
+            .collect()
+    } else {
+        let scratch = B82Scratch::of(&FILES);
+        assert!(
+            scratch.apply(B82_5075_PATCH, &FILES),
+            "{B82_5075_PATCH} does not apply to the committed tree"
+        );
+        FILES
+            .iter()
+            .map(|file| (file.to_string(), scratch.read(file)))
             .collect()
     };
-    let added = |text: &str| -> Vec<String> {
-        text.lines()
-            .filter(|line| line.starts_with('+') && !line.starts_with("+++"))
-            .map(|line| line[1..].to_string())
-            .collect()
-    };
-    let main_hunks: Vec<&str> = section(MAIN)
-        .iter()
-        .flat_map(|text| text.split("\n@@").skip(1))
+    (applied, texts)
+}
+
+/// R12-EXEC-5075, owner decision 33.113: the root half of the quote-limit
+/// wiring, read as the release step leaves it (see `b82_quote_limit_files`).
+/// Three pieces must hold, and each is scoped:
+/// - the pass-through, inside `module "execution_node"` and nowhere else;
+/// - the optional attribute, on `execution_nodes`;
+/// - dev's figure, inside the `"newyork-1"` entry of `execution_nodes`.
+///
+/// A figure written beside the entry binds no node. Without this test the
+/// module's harness plans the module alone, and a patch or tree that
+/// dropped a piece would leave every node on the fallback.
+///
+/// Mutations, on the patch and on a tree with the patch applied: delete the
+/// pass-through; delete the optional attribute; change dev's figure; move
+/// dev's figure outside the entry. Each fails here.
+#[test]
+fn the_roots_quote_limit_wiring_and_devs_figure_are_the_decided_ones() {
+    let decided = b82_decided_quote_limits();
+    let (applied, files) = b82_quote_limit_files();
+    let source = if applied { "the tree" } else { B82_5075_PATCH };
+
+    let main = &files["infrastructure/terraform/main.tf"];
+    let node_module = b82_block(main, "module \"execution_node\" {")
+        .expect("main.tf declares module \"execution_node\"");
+    assert!(
+        node_module.lines().any(|line| b82_assigns(
+            line,
+            "venue_quote_limits",
+            "each.value.venue_quote_limits"
+        )),
+        "{source} does not pass each.value.venue_quote_limits inside module \"execution_node\""
+    );
+
+    let variables = &files["infrastructure/terraform/variables.tf"];
+    let declaration = b82_block(variables, "variable \"execution_nodes\" {")
+        .expect("variables.tf declares execution_nodes");
+    assert!(
+        declaration.lines().any(|line| b82_assigns(
+            line,
+            "venue_quote_limits",
+            "optional(string, \"\")"
+        )),
+        "{source} does not declare execution_nodes' optional venue_quote_limits attribute"
+    );
+
+    let dev = &files[B82_DEV];
+    let entry = b82_block(dev, "\"newyork-1\" = {").expect("dev declares newyork-1");
+    let figure = format!("\"{decided}\"");
+    assert!(
+        entry
+            .lines()
+            .any(|line| b82_assigns(line, "venue_quote_limits", &figure)),
+        "{source} does not state owner decision 33.113's figures {decided} inside dev's \
+         execution_nodes \"newyork-1\" entry"
+    );
+}
+
+/// R12-EXEC-5075: the root harness's half of the patch, read as the release
+/// step leaves it. The `dev_node` fixture carries dev's figure. The run
+/// `the_dev_nodes_quote_limits_reach_both_render_sites` plans the node and
+/// asserts `module.execution_node["newyork-1"]` carries the decided figure.
+/// Losing either leaves the root pass-through planned by nothing.
+///
+/// Mutations, on the patch and on a tree with the patch applied: drop the
+/// tftest hunk; change the fixture's figure; rename the run. Each fails
+/// here.
+#[test]
+fn the_root_quote_limit_tftest_hunk_is_in_the_patch_or_the_tree() {
+    let decided = b82_decided_quote_limits();
+    let (applied, files) = b82_quote_limit_files();
+    let source = if applied { "the tree" } else { B82_5075_PATCH };
+    let harness = &files["infrastructure/terraform/tests/execution-node-enable.tftest.hcl"];
+
+    let fixture = b82_block(harness, "\"newyork-1\" = {").expect("the harness fixture");
+    let figure = format!("\"{decided}\"");
+    assert!(
+        fixture
+            .lines()
+            .any(|line| b82_assigns(line, "venue_quote_limits", &figure)),
+        "{source} leaves the root harness's newyork-1 fixture without the decided figure"
+    );
+    let run = b82_block(
+        harness,
+        "run \"the_dev_nodes_quote_limits_reach_both_render_sites\" {",
+    )
+    .unwrap_or_else(|| {
+        panic!("{source} has no root run the_dev_nodes_quote_limits_reach_both_render_sites")
+    });
+    assert!(
+        run.contains(&format!(
+            "module.execution_node[\"newyork-1\"].venue_quote_limits == \"{decided}\""
+        )),
+        "{source}'s root run does not assert module.execution_node[\"newyork-1\"] carries {decided}"
+    );
+}
+
+/// R12-EXEC-5075: the release-step line for decision 33.113 names exactly the
+/// files the 5075 patch touches, so a person applying it from the checklist
+/// does not leave a hunk behind. The paths are read from the patch's own
+/// `diff --git` headers.
+///
+/// Mutation: drop one path from the 33.113 line; add a hunk for a file the
+/// line does not name. Each fails here.
+#[test]
+fn the_release_steps_quote_limit_line_names_exactly_the_patchs_files() {
+    let patch = read(B82_5075_PATCH);
+    let touched: std::collections::BTreeSet<String> = patch
+        .lines()
+        .filter_map(|line| line.strip_prefix("diff --git a/"))
+        .filter_map(|rest| rest.split(" b/").next())
+        .map(str::to_string)
         .collect();
     assert!(
-        !main_hunks.is_empty(),
-        "premise: {PATCH} carries a hunk of {MAIN}"
+        touched.len() >= 4,
+        "premise: the patch touches its four files, {touched:?}"
+    );
+    let line = read("docs/blueprint/lanes/wave1210-release-step.md")
+        .lines()
+        .find(|line| line.starts_with("- **33.113**"))
+        .expect("the release step lists 33.113")
+        .to_string();
+    let named: std::collections::BTreeSet<String> = line
+        .split(|c: char| c.is_whitespace() || c == ',' || c == '(' || c == ')')
+        .map(|word| word.trim_end_matches(['.', ';', ':']))
+        .filter(|word| word.starts_with("infrastructure/"))
+        .map(str::to_string)
+        .collect();
+    assert_eq!(
+        named, touched,
+        "the 33.113 release-step line names {named:?}, and the patch touches {touched:?}"
+    );
+}
+
+/// Owner decision 33.305: the 5075 patch applies before
+/// `node-enable-newyork-1-protected.patch`, and applying it leaves every
+/// field of dev's newyork-1 entry that the root's `execution_nodes` type
+/// declares, which the node's template reads through the module. A hunk
+/// that took a field as its context and dropped it would leave the node
+/// without it at the release step. Both patches are applied, in that order,
+/// to a scratch copy of the committed tfvars.
+///
+/// Mutation: make the 5075 patch's dev hunk remove `cross_region_mirror_path`.
+/// The field check fails.
+#[test]
+fn the_quote_limit_patch_applies_before_node_enable_and_keeps_every_node_field() {
+    let committed = read(B82_DEV);
+    let before = b82_block(&committed, "\"newyork-1\" = {").expect("dev declares newyork-1");
+    let declared = read("infrastructure/terraform/variables.tf");
+    let declaration = b82_block(&declared, "variable \"execution_nodes\" {")
+        .expect("variables.tf declares execution_nodes");
+    let fields: Vec<&str> = [
+        "region",
+        "zone",
+        "subnet_cidr",
+        "machine_type",
+        "boot_image",
+        "venues",
+        "create_egress_nat",
+        "region_allocation",
+        "default_pricing",
+        "strategy_plan_path",
+        "cross_region_mirror_path",
+        "peer_mesh",
+    ]
+    .into_iter()
+    .filter(|field| {
+        declaration
+            .lines()
+            .any(|line| line.trim_start().starts_with(&format!("{field} ")))
+    })
+    .collect();
+    assert!(
+        fields.len() >= 10,
+        "premise: execution_nodes declares the node's fields, {fields:?}"
+    );
+    let present = |text: &str, field: &str| {
+        text.lines().any(|line| {
+            let code = line.split('#').next().unwrap_or("").trim_start();
+            code.starts_with(&format!("{field} ")) && code.contains('=')
+        })
+    };
+    for field in &fields {
+        assert!(
+            present(before, field),
+            "premise: committed dev newyork-1 sets {field}"
+        );
+    }
+
+    let scratch = B82Scratch::of(&[B82_DEV]);
+    assert!(
+        scratch.apply(B82_5075_PATCH, &[B82_DEV]),
+        "{B82_5075_PATCH} does not apply to dev's committed tfvars"
     );
     assert!(
-        main_hunks
-            .iter()
-            .filter(|hunk| hunk
-                .lines()
-                .next()
-                .unwrap_or("")
-                .contains("module \"execution_node\" {"))
-            .any(|hunk| added(hunk).iter().any(|line| pass_through(line))),
-        "{PATCH} does not add the pass-through inside {MAIN}'s module \"execution_node\" block"
+        scratch.apply(B82_NODE_ENABLE, &[B82_DEV]),
+        "{B82_NODE_ENABLE} does not apply after {B82_5075_PATCH}, the order decision 33.305 sets"
     );
+    let after_text = scratch.read(B82_DEV);
+    let after = b82_block(&after_text, "\"newyork-1\" = {").expect("newyork-1 after the patches");
+    for field in &fields {
+        assert!(
+            present(after, field),
+            "applying {B82_5075_PATCH} then {B82_NODE_ENABLE} drops {field} from dev's newyork-1"
+        );
+    }
     assert!(
-        section(VARIABLES)
-            .iter()
-            .any(|text| added(text).iter().any(|line| attribute(line))),
-        "{PATCH} does not add execution_nodes' optional venue_quote_limits attribute"
-    );
-    assert!(
-        section(DEV)
-            .iter()
-            .any(|text| added(text).iter().any(|line| figure(line))),
-        "{PATCH} does not state the decided figures {decided} in {DEV}"
+        present(after, "venue_quote_limits"),
+        "the patches leave newyork-1 without venue_quote_limits"
     );
 }
 
@@ -17067,82 +17303,148 @@ fn the_asset_change_stream_has_no_subscriber_door_but_its_pam_entitlement() {
 }
 
 /// R12-LEDGER-8140, owner decisions 33.170 and 33.173: the release step
-/// applies two patches to dev's tfvars in a fixed order. First
-/// `wave1204-B80-R12-LEDGER-10041-enable-spanner-protected.patch`, then
-/// `wave1204-B82-R12-LEDGER-8140-protected.patch`, whose module refuses the
-/// backup schedule without the database. Together they must leave Spanner
-/// on and the backup schedule on, with no hand edit of a protected file.
+/// applies `wave1204-B80-R12-LEDGER-10041-enable-spanner-protected.patch`
+/// before `wave1204-B82-R12-LEDGER-8140-protected.patch`, whose module
+/// refuses the backup schedule without the database. Every lane patch that
+/// touches dev's tfvars must also apply around them, so the tfvars text
+/// does not force any other order on a person. Three orders are applied in
+/// sequence to a scratch copy, and each must leave Spanner on, the backup on,
+/// the node's quote limits stated and the asset-change-reader entitlement
+/// declared.
 ///
-/// Each patch passed `git apply --check` alone, yet the sequence once
+/// Each patch once passed `git apply --check` alone while the sequence
 /// failed: 8140's hunk took `enable_spanner = false` as context, and 10041
-/// flips that exact line. This applies them in order to a scratch copy of
-/// the file, as the release step will. A patch whose reverse applies is
-/// already in the tree and is skipped, so the test holds after release too.
+/// flips that exact line.
 ///
-/// Mutation: restore `enable_spanner       = false` as a context line in the
-/// 8140 patch's tfvars hunk, and the sequence stops at 8140.
-#[test]
-fn the_spanner_patches_apply_in_release_order_and_leave_spanner_and_its_backup_on() {
-    const DEV: &str = "infrastructure/environments/dev/terraform.tfvars";
-    const ORDER: [&str; 2] = [
-        "docs/blueprint/lanes/wave1204-B80-R12-LEDGER-10041-enable-spanner-protected.patch",
-        "docs/blueprint/lanes/wave1204-B82-R12-LEDGER-8140-protected.patch",
-    ];
-    let root = repository_root();
-    let scratch =
-        std::env::temp_dir().join(format!("qip-spanner-release-order-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&scratch);
-    std::fs::create_dir_all(scratch.join("infrastructure/environments/dev")).expect("scratch");
-    std::fs::copy(root.join(DEV), scratch.join(DEV)).expect("dev tfvars copied");
-    let git = |args: &[&str]| -> bool {
-        std::process::Command::new("git")
-            .arg("-C")
-            .arg(&scratch)
-            .args(args)
-            .output()
-            .is_ok_and(|output| output.status.success())
-    };
-    assert!(
-        git(&["init", "-q"]),
-        "premise: git can initialise the scratch copy"
-    );
-    for patch in ORDER {
-        let path = root.join(patch);
+/// Mutation: restore the 8140 patch's pre-8647807 dev hunk, with
+/// `enable_spanner       = false` as context and the backup set false. Each
+/// of the three order tests below fails: where 10041 comes first, 8140 does
+/// not apply; where it comes after, the backup is left off.
+fn b82_release_order_leaves_every_setting(order: [&str; 5]) {
+    let set = |text: &str, key: &str| text.lines().any(|line| b82_assigns(line, key, "true"));
+    let scratch = B82Scratch::of(&[B82_DEV]);
+    for (at, patch) in order.iter().enumerate() {
         assert!(
-            path.exists(),
-            "the release order names {patch}, which is not in the tree"
+            repository_root().join(patch).exists(),
+            "the order names {patch}, which is not in the tree"
         );
-        let path = path.to_string_lossy().into_owned();
-        let only_dev = format!("--include={DEV}");
-        if git(&["apply", "--check", "--reverse", &only_dev, &path]) {
-            continue;
-        }
         assert!(
-            git(&["apply", &only_dev, &path]),
-            "{patch} does not apply to dev's tfvars after the patches before it in the release \
-             order; the release step would stop at it"
+            scratch.apply(patch, &[B82_DEV]),
+            "{patch} does not apply to dev's tfvars after {:?}",
+            &order[..at]
         );
     }
-    let result = std::fs::read_to_string(scratch.join(DEV)).expect("patched tfvars");
-    let _ = std::fs::remove_dir_all(&scratch);
-    let set = |key: &str| {
-        result.lines().any(|line| {
-            let mut parts = line
-                .split('#')
-                .next()
-                .unwrap_or("")
-                .splitn(2, '=')
-                .map(str::trim);
-            parts.next() == Some(key) && parts.next() == Some("true")
-        })
-    };
+    let result = scratch.read(B82_DEV);
     assert!(
-        set("enable_spanner"),
-        "the release order leaves enable_spanner other than true"
+        set(&result, "enable_spanner"),
+        "{order:?} leaves enable_spanner off"
     );
     assert!(
-        set("spanner_backup_schedule"),
-        "the release order leaves spanner_backup_schedule other than true"
+        set(&result, "spanner_backup_schedule"),
+        "{order:?} leaves spanner_backup_schedule off"
+    );
+    assert!(
+        result.contains("venue_quote_limits = \"simulated-1="),
+        "{order:?} leaves the node's quote limits unstated"
+    );
+    assert!(
+        result.contains("\"asset-change-reader\" = {"),
+        "{order:?} leaves the asset-change-reader entitlement undeclared"
+    );
+}
+
+/// The release order itself: 10041, 5075, node-enable, GOV-10005, 8140.
+#[test]
+fn the_spanner_patches_apply_in_release_order_and_leave_spanner_and_its_backup_on() {
+    b82_release_order_leaves_every_setting([
+        B82_ENABLE_SPANNER,
+        B82_5075_PATCH,
+        B82_NODE_ENABLE,
+        B82_GOV_PATCH,
+        B82_8140_PATCH,
+    ]);
+}
+
+/// 10041 last of the Spanner pair's text: the tfvars hunks do not collide
+/// in this order either, though the plan still needs 10041 before the
+/// backup takes effect.
+#[test]
+fn the_dev_tfvars_patches_also_apply_with_enable_spanner_after_the_backup_patch() {
+    b82_release_order_leaves_every_setting([
+        B82_5075_PATCH,
+        B82_GOV_PATCH,
+        B82_8140_PATCH,
+        B82_ENABLE_SPANNER,
+        B82_NODE_ENABLE,
+    ]);
+}
+
+/// node-enable first, 10041 between 5075 and 8140, GOV-10005 last.
+#[test]
+fn the_dev_tfvars_patches_also_apply_with_node_enable_first() {
+    b82_release_order_leaves_every_setting([
+        B82_NODE_ENABLE,
+        B82_5075_PATCH,
+        B82_ENABLE_SPANNER,
+        B82_8140_PATCH,
+        B82_GOV_PATCH,
+    ]);
+}
+
+/// R12-LEDGER-8140, owner decision 33.173: the 8140 patch declares the root
+/// variable and wires it to module "data". Applied to scratch copies of the
+/// root's variables.tf and main.tf, it must leave `variable
+/// "spanner_backup_schedule"` a bool defaulting to false, and module "data"
+/// receiving `spanner_backup_schedule = var.spanner_backup_schedule`. Without
+/// the wiring, dev's `true` would set a root variable nothing reads, and the
+/// plan would show no schedule while reading as if it did.
+///
+/// Mutations: drop the patch's main.tf hunk; flip the declared default to
+/// true. Each fails here.
+#[test]
+fn the_ledger_backup_patch_declares_and_wires_the_root_variable() {
+    const VARIABLES: &str = "infrastructure/terraform/variables.tf";
+    const MAIN: &str = "infrastructure/terraform/main.tf";
+    let tree_variables = read(VARIABLES);
+    let tree_main = read(MAIN);
+    let already = tree_variables.contains("variable \"spanner_backup_schedule\"");
+    assert_eq!(
+        already,
+        tree_main.contains("spanner_backup_schedule = var.spanner_backup_schedule"),
+        "premise: the root declares and wires spanner_backup_schedule together or not at all"
+    );
+    let (variables, main) = if already {
+        (tree_variables, tree_main)
+    } else {
+        let scratch = B82Scratch::of(&[VARIABLES, MAIN]);
+        assert!(
+            scratch.apply(B82_8140_PATCH, &[VARIABLES, MAIN]),
+            "{B82_8140_PATCH} does not apply to the root's variables.tf and main.tf"
+        );
+        (scratch.read(VARIABLES), scratch.read(MAIN))
+    };
+    let declaration = b82_block(&variables, "variable \"spanner_backup_schedule\" {")
+        .expect("the patch declares variable \"spanner_backup_schedule\"");
+    assert!(
+        declaration
+            .lines()
+            .any(|line| b82_assigns(line, "type", "bool")),
+        "spanner_backup_schedule is not a bool"
+    );
+    assert!(
+        declaration
+            .lines()
+            .any(|line| b82_assigns(line, "default", "false")),
+        "spanner_backup_schedule does not default to false; a billed backup is off unless named"
+    );
+    let data = b82_block(&main, "module \"data\" {").expect("main.tf declares module \"data\"");
+    assert!(
+        data.lines().any(|line| b82_assigns(
+            line,
+            "spanner_backup_schedule",
+            "var.spanner_backup_schedule"
+        )),
+        "module \"data\" does not receive spanner_backup_schedule = var.spanner_backup_schedule"
     );
 }
 
