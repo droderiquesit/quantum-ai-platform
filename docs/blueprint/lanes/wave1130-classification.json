@@ -3,8 +3,8 @@
  "date": "2026-12-10",
  "open_rows": 917,
  "counts": {
-  "BUILD": 655,
-  "DEPLOY-READY": 11,
+  "BUILD": 653,
+  "DEPLOY-READY": 13,
   "EXTERNAL": 95,
   "NOT-CLOSABLE": 156
  },
@@ -910,9 +910,11 @@
   {
    "id": "R12-CAPITAL-7204",
    "class": "BUILD",
-   "reason": "Survival and confidence moved to services/qip-survival (ADR 0464), checked by qip-acceptance survival_independence.rs from cargo metadata, with mutations fired. The Hedge Brain (qip-kernel/src/hedge.rs) stays in the runtime and reads qip_simulation_engine::scenario, which reaches qip-strategy and qip-evolution. Its independence rests on a source scan only.",
-   "work": "Move the scenario library out of qip-simulation-engine, then move hedge.rs and tail.rs into qip-survival. Replace the the_hedge_brain_imports_no_alpha_component source scan with the dependency-closure check, mutation-verified.",
-   "size": "L"
+   "reason": "The scenario library left the alpha-reaching simulation engine (qip_contracts::scenario) and tail.rs moved into qip-survival, where its source scan is replaced by a closure check that also refuses #[path] and include! source; mutation-verified. The Hedge Brain (hedge.rs) cannot move to qip-survival: it is built on qip-risk, a Risk Brain crate ADR 0464 withdrew from qip-survival and brain_closure.rs forbids, and hedge_review.rs reaches qip-agents and qip-world-model through shared_cause.rs. Its placement is a decision, drafted as wave1204-B30-adr-hedge-brain-placement.md.",
+   "work": "Move hedge.rs (and hedge_review.rs, which it reads) out of the runtime once placed; before that, in every option: feed shared_cause.rs its causal graph as data instead of naming qip_agents::runtime::Upstream and qip_world_model; replace hedge.rs's StressReport input with StressReport::worlds plus qip_contracts::scenario shocks; move cycle::ExposureFinding and the hedge map (AssetClassRegistry) out of the kernel. Then delete the hedge source scan in favour of the moved crate's closure.",
+   "size": "L",
+   "waits_on": "A placement decision for the Hedge Brain (proposed draft in this lane); the shared_cause data seam is code any later lane can build.",
+   "reclassified": "2026-12-11, wave 1204 lane B30 (9d08cabc9)"
   },
   {
    "id": "R12-CAPITAL-9047",
@@ -4412,7 +4414,7 @@
    "reason": "Code, tests and the protected patch are complete: the workloads log bucket leaves `global`, a test refuses any data-bearing resource in `global` or outside the US/EU set, the folder's gcp.resourceLocations and compute.requireShieldedVm are planned and mutation-verified at both the plan and the acceptance level, and the ADR is drafted. Owner decision 33 (owner-decisions-2026-12-10.md) delegates every decision but deployment, and the orchestrator's 33.287 numbers ADR drafts at the release step; what remains is the release patch and the apply.",
    "work": "Deployment only: the release patch and the two applies.",
    "size": "M",
-   "waits_on": "build lane (the reader_2026_12_11_b22 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_11_b79p2 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-11, wave 1204 lane B22 (d1d7ae9); claimed DEPLOY-READY, held at BUILD until a reader upholds it; callers lens refuted the claim 2026-12-11",
    "candidate": "release",
    "reader_2026_12_11": {
@@ -4446,6 +4448,18 @@
      "scripts/bootstrap-foundation.sh apply of folder policies",
      "infra.yml up for the log bucket move"
     ]
+   },
+   "reader_2026_12_11_b79p2": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "626405353",
+    "build_work": [
+     "In release_step_patches.rs add to project_scope_resource_locations_policy_is_gated_narrowed_and_inside_the_folder_set: scan every google_org_policy_policy block in the patched main.tf and assert exactly one has a name ending gcp.resourceLocations; mutate by adding a second resource with another label and confirm failure.",
+     "Assert patched variables.tf default equals folder_set and that foundation resource_locations has count = local.policies_applied ? 1 : 0; mutate each (default to us only; drop the folder count gate) and confirm failure, restore.",
+     "Add a test (infrastructure.rs) that lists every committed resource with location global (public-edge main.tf:385, security.tf:104, scc) and states, with a doc-comment source, why gcp.resourceLocations at project scope with only in:eu-locations does not refuse them; otherwise add global handling to patch and test.",
+     "Record these mutations in wave1204-B79.json pass_2 with failing line numbers."
+    ],
+    "release_step_acts": []
    }
   },
   {
@@ -5327,7 +5341,7 @@
    "reason": "Decision 33 (33.182), 2026-12-10: Apply the protected model-pack upload step patch and the registry apply at release; read deployment evidence after.",
    "work": "Apply the protected model-pack upload step patch and the registry apply at release; read deployment evidence after.",
    "size": "M",
-   "waits_on": "build lane, then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (regenerate the patch on top of t5-04, then the reader_2026_12_11 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-10, wave 1204 lane B20 (9c97a0b)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
@@ -5347,7 +5361,8 @@
      "dispatch model-pack-publish.yml with a second approver (33.190); the upload step's own success is the deployment evidence",
      "re-run model_pack_upload acceptance suite and registry module tests after applying"
     ]
-   }
+   },
+   "orchestrator_check_2026_12_11": "FAILED: docs/blueprint/lanes/wave1204-B20-R12-MODEL-10084-protected.patch does not apply after t5-04-R12-REASON-7203.patch (git apply --check: patch failed at .github/workflows/model-pack-publish.yml:324). Build work: regenerate the patch on top of t5-04, then the reader_2026_12_11 build_work."
   },
   {
    "id": "R12-MODEL-10096",
@@ -7469,12 +7484,12 @@
   },
   {
    "id": "R12-SEC-10002",
-   "class": "BUILD",
-   "reason": "Decision 33 (33.264), 2026-12-10: Apply wave1204-B12-R12-SEC-10002-protected.patch in the release step; harness and identity_separation already green with mutations.",
-   "work": "Apply wave1204-B12-R12-SEC-10002-protected.patch in the release step; harness and identity_separation already green with mutations.",
+   "class": "DEPLOY-READY",
+   "reason": "2026-12-11 (reader pass on lane B79's second pass, callers and tests lenses both upheld). Orchestrator checks on 2026-12-11, on a copy of the integration branch at 2886ea4d0 with wave1204-B12-R12-SEC-10002-protected.patch then wave1204-B10-SEC-9122-protected.patch applied (git apply --check clean for both): terraform 1.9.8 fmt -check rc 0, validate Success, test -filter=tests/gitops-iap-members.tftest.hcl 6 passed 0 failed; cargo test -p qip-acceptance identity_separation 8 passed, infrastructure 174 passed, release_step_patches 9 passed, 0 failed each. Unpatched integration branch: qip-acceptance 1875 passed 0 failed, clippy -D warnings clean, terraform root 157 passed, node agent-guard 41 passed.",
+   "work": "apply wave1204-B12-R12-SEC-10002-protected.patch (33.264), then terraform -chdir=infrastructure/terraform test -filter=tests/gitops-iap-members.tftest.hcl",
    "size": "S",
-   "waits_on": "build lane (the reader_2026_12_11_b79 build_work), then reader lane; then deployment (ready to release)",
-   "reclassified": "2026-12-06, wave 1204 lane B12 (f4f5d2b)",
+   "waits_on": "deployment: apply wave1204-B12-R12-SEC-10002-protected.patch (33.264), then terraform -chdir=infrastructure/terraform test -filter=tests/gitops-iap-members.tftest.hcl",
+   "reclassified": "2026-12-11, reader pass on lane B79's second pass (callers and tests lenses upheld)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "reader_2026_12_11": {
@@ -7503,6 +7518,11 @@
     "release_step_acts": [
      "Apply wave1204-B12-R12-SEC-10002-protected.patch (33.264) once the openobserve question is settled"
     ]
+   },
+   "reader_2026_12_11_b79p2": {
+    "callers": "UPHELD",
+    "tests": "UPHELD",
+    "tree": "626405353"
    }
   },
   {
@@ -7562,7 +7582,7 @@
    "reason": "Decision 33 (33.265), 2026-12-10: Post-deploy only: export IAM Recommender or audit-log usage per account, commit it, remove unused roles. Rides the owner's single dev deploy.",
    "work": "Post-deploy only: export IAM Recommender or audit-log usage per account, commit it, remove unused roles. Rides the owner's single dev deploy.",
    "size": "S",
-   "waits_on": "build lane (the reader_2026_12_11_b79 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_11_b79p2 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-06, wave 1204 lane B07 (eb64c41)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
@@ -7591,6 +7611,19 @@
     "release_step_acts": [
      "Owner's single dev deploy (33.265); the recommender API is already enabled by committed config",
      "Then a person runs scripts/iam-usage-export.sh dev and commits docs/ops/iam-usage/dev.json"
+    ]
+   },
+   "reader_2026_12_11_b79p2": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "626405353",
+    "build_work": [
+     "Add a 33.265 line to docs/blueprint/lanes/wave1210-release-step.md naming the dev deploy, the post-deploy export run and cost ceiling none",
+     "Reclassify the row: the release step delivers only the measurement; 'only the grants it uses' is met only after a 90-day window, a committed docs/ops/iam-usage/dev.json and dispositions.txt lines plus a follow-up Terraform diff removing unused roles. State this in the row, or mark the row not DEPLOY-READY",
+     "Add an iam_usage.rs test or CI gate that, once dev is deployed, fails when docs/ops/iam-usage/dev.json is absent, so the check cannot pass vacuously (currently zero exports passes)"
+    ],
+    "release_step_acts": [
+     "owner's single dev deploy (33.265)"
     ]
    }
   },
@@ -7793,7 +7826,7 @@
    "reason": "Decision 33 (33.225), 2026-12-10: A person applies the patch and runs node --test scripts/agent-guard.test.mjs. The register's note on R12-SEC-10201 is a separate row's work.",
    "work": "A person applies the patch and runs node --test scripts/agent-guard.test.mjs. The register's note on R12-SEC-10201 is a separate row's work.",
    "size": "S",
-   "waits_on": "build lane (the reader_2026_12_11_b79 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_11_b79p2 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-06, wave 1204 lane B10 (9fe8091)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
@@ -7821,6 +7854,20 @@
     ],
     "release_step_acts": [
      "apply l6-sec-9068 patch once listed under a decision"
+    ]
+   },
+   "reader_2026_12_11_b79p2": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "626405353",
+    "build_work": [
+     "In release_step_patches.rs the_credential_workflows_patch_guards_every_workflow_it_refuses_to_agents, for each refused workflow assert the step holding the dispatch call has no continue-on-error, no step-level if:, no '|| true' on the call, 'set -euo pipefail' before it, and that the call passes --actor and sits inside a loop over both \"$ACTOR\" and \"$TRIGGERING_ACTOR\".",
+     "Mirror the same checks in scripts/agent-guard.test.mjs test 'every workflow refused to agents runs the dispatch judge on itself before authenticating' (inside the 9068 patch hunk).",
+     "Add fixture cases to dispatch_judge_calls tests and dispatchJudgeCalls test for 'if false; then node ...', '|| true' and continue-on-error: true.",
+     "Record mutations in wave1204-B79.json pass_2: add '|| true' to model-pack-publish.yml guard; add continue-on-error: true; replace loop actor with a constant; confirm each fails, restore."
+    ],
+    "release_step_acts": [
+     "apply l6-sec-9068-credential-workflows-protected.patch after t5-04 (33.225, 33.292)"
     ]
    }
   },
@@ -7874,12 +7921,12 @@
   },
   {
    "id": "R12-SEC-9122",
-   "class": "BUILD",
-   "reason": "Decision 33 (33.271), 2026-12-10: Apply wave1204-B10-SEC-9122-protected.patch (variables.tf and infra.yml) in the release step.",
-   "work": "Apply wave1204-B10-SEC-9122-protected.patch (variables.tf and infra.yml) in the release step.",
+   "class": "DEPLOY-READY",
+   "reason": "2026-12-11 (reader pass on lane B79's second pass, callers and tests lenses both upheld). Orchestrator checks on 2026-12-11, on a copy of the integration branch at 2886ea4d0 with wave1204-B12-R12-SEC-10002-protected.patch then wave1204-B10-SEC-9122-protected.patch applied (git apply --check clean for both): terraform 1.9.8 fmt -check rc 0, validate Success, test -filter=tests/gitops-iap-members.tftest.hcl 6 passed 0 failed; cargo test -p qip-acceptance identity_separation 8 passed, infrastructure 174 passed, release_step_patches 9 passed, 0 failed each. Unpatched integration branch: qip-acceptance 1875 passed 0 failed, clippy -D warnings clean, terraform root 157 passed, node agent-guard 41 passed.",
+   "work": "apply wave1204-B12-R12-SEC-10002 patch then wave1204-B10-SEC-9122-protected.patch (33.264, 33.271)",
    "size": "S",
-   "waits_on": "build lane (the reader_2026_12_11_b79 build_work), then reader lane; then deployment (ready to release)",
-   "reclassified": "2026-12-06, wave 1204 lane B10 (9fe8091)",
+   "waits_on": "deployment: apply wave1204-B12-R12-SEC-10002 patch then wave1204-B10-SEC-9122-protected.patch (33.264, 33.271)",
+   "reclassified": "2026-12-11, reader pass on lane B79's second pass (callers and tests lenses upheld)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "reader_2026_12_11": {
@@ -7907,6 +7954,11 @@
     "release_step_acts": [
      "apply wave1204-B12-R12-SEC-10002-protected.patch then wave1204-B10-SEC-9122-protected.patch (33.264, 33.271)"
     ]
+   },
+   "reader_2026_12_11_b79p2": {
+    "callers": "UPHELD",
+    "tests": "UPHELD",
+    "tree": "626405353"
    }
   },
   {
