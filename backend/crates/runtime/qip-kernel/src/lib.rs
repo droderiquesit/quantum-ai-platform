@@ -127,7 +127,9 @@ pub mod survival {
 mod survival_limit;
 pub mod symbolic_stage;
 pub mod tactical_lane;
-pub mod tail;
+/// The tail worlds, moved to `qip-survival` (R12-CAPITAL-7204) and
+/// re-exported so `qip_kernel::tail` paths keep compiling.
+pub use qip_survival::tail;
 pub mod theory_revision;
 #[cfg(test)]
 pub(crate) mod thesis_fixture;

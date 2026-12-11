@@ -3,8 +3,8 @@
  "date": "2026-12-10",
  "open_rows": 917,
  "counts": {
-  "BUILD": 655,
-  "DEPLOY-READY": 11,
+  "BUILD": 651,
+  "DEPLOY-READY": 15,
   "EXTERNAL": 95,
   "NOT-CLOSABLE": 156
  },
@@ -910,9 +910,11 @@
   {
    "id": "R12-CAPITAL-7204",
    "class": "BUILD",
-   "reason": "Survival and confidence moved to services/qip-survival (ADR 0464), checked by qip-acceptance survival_independence.rs from cargo metadata, with mutations fired. The Hedge Brain (qip-kernel/src/hedge.rs) stays in the runtime and reads qip_simulation_engine::scenario, which reaches qip-strategy and qip-evolution. Its independence rests on a source scan only.",
-   "work": "Move the scenario library out of qip-simulation-engine, then move hedge.rs and tail.rs into qip-survival. Replace the the_hedge_brain_imports_no_alpha_component source scan with the dependency-closure check, mutation-verified.",
-   "size": "L"
+   "reason": "The scenario library left the alpha-reaching simulation engine (qip_contracts::scenario) and tail.rs moved into qip-survival, where its source scan is replaced by a closure check that also refuses #[path] and include! source; mutation-verified. The Hedge Brain (hedge.rs) cannot move to qip-survival: it is built on qip-risk, a Risk Brain crate ADR 0464 withdrew from qip-survival and brain_closure.rs forbids, and hedge_review.rs reaches qip-agents and qip-world-model through shared_cause.rs. Its placement is a decision, drafted as wave1204-B30-adr-hedge-brain-placement.md.",
+   "work": "Move hedge.rs (and hedge_review.rs, which it reads) out of the runtime once placed; before that, in every option: feed shared_cause.rs its causal graph as data instead of naming qip_agents::runtime::Upstream and qip_world_model; replace hedge.rs's StressReport input with StressReport::worlds plus qip_contracts::scenario shocks; move cycle::ExposureFinding and the hedge map (AssetClassRegistry) out of the kernel. Then delete the hedge source scan in favour of the moved crate's closure.",
+   "size": "L",
+   "waits_on": "A placement decision for the Hedge Brain (proposed draft in this lane); the shared_cause data seam is code any later lane can build.",
+   "reclassified": "2026-12-11, wave 1204 lane B30 (9d08cabc9)"
   },
   {
    "id": "R12-CAPITAL-9047",
@@ -4412,7 +4414,7 @@
    "reason": "Code, tests and the protected patch are complete: the workloads log bucket leaves `global`, a test refuses any data-bearing resource in `global` or outside the US/EU set, the folder's gcp.resourceLocations and compute.requireShieldedVm are planned and mutation-verified at both the plan and the acceptance level, and the ADR is drafted. Owner decision 33 (owner-decisions-2026-12-10.md) delegates every decision but deployment, and the orchestrator's 33.287 numbers ADR drafts at the release step; what remains is the release patch and the apply.",
    "work": "Deployment only: the release patch and the two applies.",
    "size": "M",
-   "waits_on": "build lane (the reader_2026_12_11_b22 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_11_b79p3 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-11, wave 1204 lane B22 (d1d7ae9); claimed DEPLOY-READY, held at BUILD until a reader upholds it; callers lens refuted the claim 2026-12-11",
    "candidate": "release",
    "reader_2026_12_11": {
@@ -4445,6 +4447,35 @@
      "apply wave1204-B22-R12-GOV-10004-protected.patch",
      "scripts/bootstrap-foundation.sh apply of folder policies",
      "infra.yml up for the log bucket move"
+    ]
+   },
+   "reader_2026_12_11_b79p2": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "626405353",
+    "build_work": [
+     "In release_step_patches.rs add to project_scope_resource_locations_policy_is_gated_narrowed_and_inside_the_folder_set: scan every google_org_policy_policy block in the patched main.tf and assert exactly one has a name ending gcp.resourceLocations; mutate by adding a second resource with another label and confirm failure.",
+     "Assert patched variables.tf default equals folder_set and that foundation resource_locations has count = local.policies_applied ? 1 : 0; mutate each (default to us only; drop the folder count gate) and confirm failure, restore.",
+     "Add a test (infrastructure.rs) that lists every committed resource with location global (public-edge main.tf:385, security.tf:104, scc) and states, with a doc-comment source, why gcp.resourceLocations at project scope with only in:eu-locations does not refuse them; otherwise add global handling to patch and test.",
+     "Record these mutations in wave1204-B79.json pass_2 with failing line numbers."
+    ],
+    "release_step_acts": []
+   },
+   "reader_2026_12_11_b79p3": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "71ebcb6de",
+    "build_work": [
+     "infrastructure.rs every_global_resource_is_named_with_the_reason_the_eu_only_project_policy_does_not_refuse_it: replace the line-equality check with a scan that finds `location` assignments in any spelling (regex-free: strip all whitespace, look for `location=\"global\"` as a substring, and attribute it to the nearest preceding `resource \"` / `module \"` / `variable \"` header found anywhere in the line, as no_data_bearing_resource_sits_in_global_... does at :16380); also treat `module` blocks as owners.",
+     "Mutate and record in wave1204-B79.json: (a) add infrastructure/terraform/evade.tf with `resource \"google_secret_manager_secret\" \"s\" { location=\"global\" }` on one line; (b) add `location=\"global\"` without spaces in a multi-line block; (c) a module block passing `location = \"global\"`. Confirm the test fails for each, restore byte-for-byte.",
+     "Add mutation evidence for the patch-side adjacent behaviour not yet mutated in pass 3: root validation dropping `length(var.allowed_resource_locations) > 0` (release_step_patches.rs ~1129) and a dev tfvars hunk setting allowed_resource_locations (the gated_off assertion), and record failing lines."
+    ],
+    "release_step_acts": [
+     "number and accept docs/blueprint/lanes/wave1204-B22-adr-us-eu-resource-locations.md (33.287)",
+     "apply wave1204-B22-R12-GOV-10004-protected.patch (33.295)",
+     "scripts/bootstrap-foundation.sh apply of infrastructure/foundation (33.295)",
+     "infra.yml up (33.295)",
+     "post-deploy: gcloud org-policies describe gcp.resourceLocations --folder=<platform folder> --effective"
     ]
    }
   },
@@ -5327,7 +5358,7 @@
    "reason": "Decision 33 (33.182), 2026-12-10: Apply the protected model-pack upload step patch and the registry apply at release; read deployment evidence after.",
    "work": "Apply the protected model-pack upload step patch and the registry apply at release; read deployment evidence after.",
    "size": "M",
-   "waits_on": "build lane, then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_11_b79p3 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-10, wave 1204 lane B20 (9c97a0b)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
@@ -5346,6 +5377,24 @@
      "terraform apply with dev tfvars artefact_signing uncommented (terraform.tfvars:301) and artefact_trust_bundle_file (:302) so the registry grant binds",
      "dispatch model-pack-publish.yml with a second approver (33.190); the upload step's own success is the deployment evidence",
      "re-run model_pack_upload acceptance suite and registry module tests after applying"
+    ]
+   },
+   "orchestrator_check_2026_12_11": "FAILED: docs/blueprint/lanes/wave1204-B20-R12-MODEL-10084-protected.patch does not apply after t5-04-R12-REASON-7203.patch (git apply --check: patch failed at .github/workflows/model-pack-publish.yml:324). Build work: regenerate the patch on top of t5-04, then the reader_2026_12_11 build_work.",
+   "reader_2026_12_11_b79p3": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "71ebcb6de",
+    "build_work": [
+     "model_pack_upload.rs refusal(): add checks that the upload step contains '--project \"$PROJECT\"' and '--location \"$REGION\"' and env lines 'PROJECT: ${{ steps.identity.outputs.project }}' and 'REGION: ${{ steps.identity.outputs.region }}'; add tests an_upload_to_another_region_is_refused and an_upload_under_another_project_is_refused with premise assert_ne!.",
+     "model_pack_upload.rs: add test every_generic_upload_in_the_workflow_is_the_named_step: count occurrences of 'artifacts generic upload' in the whole workflow text == 1 and located inside the named step; mutation: add a second upload step before 'sign under the model-pack key'.",
+     "model_pack_upload.rs: strip comment lines before substring checks, and reject '|| :', '; true', 'set +e' in the step; fixtures for each.",
+     "Commit a reviewed pack under data/model-packs/ (or name in an ADR/decision who authors the first pack and when), so the dispatch in 33.190 has an input; add an acceptance test that the pack named by the 33.190 runbook exists and passes 'qip model-pack' parse.",
+     "Add to the 33.190 text in wave1210-release-step.md the exact post-deploy download-and-compare commands with the digest taken from the run's sha256, so the check is runnable from the committed workflow's own output; regenerate the 10084 patch with the strengthened suite and re-run git apply --check after t5-04 and 9068; record mutations in wave1204-B20.json."
+    ],
+    "release_step_acts": [
+     "apply t5-04, then l6-sec-9068 patch, then wave1204-B20-R12-MODEL-10084-protected.patch (33.225, 33.292, 33.182)",
+     "apply dev artefact_signing KMS chain and post-apply trust-bundle patch (33.259)",
+     "dispatch model-pack-publish.yml with second approver (33.190)"
     ]
    }
   },
@@ -7469,12 +7518,12 @@
   },
   {
    "id": "R12-SEC-10002",
-   "class": "BUILD",
-   "reason": "Decision 33 (33.264), 2026-12-10: Apply wave1204-B12-R12-SEC-10002-protected.patch in the release step; harness and identity_separation already green with mutations.",
-   "work": "Apply wave1204-B12-R12-SEC-10002-protected.patch in the release step; harness and identity_separation already green with mutations.",
+   "class": "DEPLOY-READY",
+   "reason": "2026-12-11 (reader pass on lane B79's second pass, callers and tests lenses both upheld). Orchestrator checks on 2026-12-11, on a copy of the integration branch at 2886ea4d0 with wave1204-B12-R12-SEC-10002-protected.patch then wave1204-B10-SEC-9122-protected.patch applied (git apply --check clean for both): terraform 1.9.8 fmt -check rc 0, validate Success, test -filter=tests/gitops-iap-members.tftest.hcl 6 passed 0 failed; cargo test -p qip-acceptance identity_separation 8 passed, infrastructure 174 passed, release_step_patches 9 passed, 0 failed each. Unpatched integration branch: qip-acceptance 1875 passed 0 failed, clippy -D warnings clean, terraform root 157 passed, node agent-guard 41 passed.",
+   "work": "apply wave1204-B12-R12-SEC-10002-protected.patch (33.264), then terraform -chdir=infrastructure/terraform test -filter=tests/gitops-iap-members.tftest.hcl",
    "size": "S",
-   "waits_on": "build lane (the reader_2026_12_11_b79 build_work), then reader lane; then deployment (ready to release)",
-   "reclassified": "2026-12-06, wave 1204 lane B12 (f4f5d2b)",
+   "waits_on": "deployment: apply wave1204-B12-R12-SEC-10002-protected.patch (33.264), then terraform -chdir=infrastructure/terraform test -filter=tests/gitops-iap-members.tftest.hcl",
+   "reclassified": "2026-12-11, reader pass on lane B79's second pass (callers and tests lenses upheld)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "reader_2026_12_11": {
@@ -7503,6 +7552,11 @@
     "release_step_acts": [
      "Apply wave1204-B12-R12-SEC-10002-protected.patch (33.264) once the openobserve question is settled"
     ]
+   },
+   "reader_2026_12_11_b79p2": {
+    "callers": "UPHELD",
+    "tests": "UPHELD",
+    "tree": "626405353"
    }
   },
   {
@@ -7560,10 +7614,10 @@
    "id": "R12-SEC-10050",
    "class": "BUILD",
    "reason": "Decision 33 (33.265), 2026-12-10: Post-deploy only: export IAM Recommender or audit-log usage per account, commit it, remove unused roles. Rides the owner's single dev deploy.",
-   "work": "Post-deploy only: export IAM Recommender or audit-log usage per account, commit it, remove unused roles. Rides the owner's single dev deploy.",
+   "work": "After dev is deployed: set deployed_on, run the export after 90 days, commit dev.json and dispositions, and land the removal diff.",
    "size": "S",
-   "waits_on": "build lane (the reader_2026_12_11_b79 build_work), then reader lane; then deployment (ready to release)",
-   "reclassified": "2026-12-06, wave 1204 lane B07 (eb64c41)",
+   "waits_on": "deployment of dev, then the 90-day IAM usage window, then a committed docs/ops/iam-usage/dev.json exported after it and the follow-up Terraform diff removing unused roles (lane B79 round 33; the suite fails from day 90 after deployed_on in docs/ops/iam-usage/observation.json until that export is committed)",
+   "reclassified": "2026-12-11, wave 1204 lane B79 (71ebcb6de), STILL-PARTIAL",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "reader_2026_12_11": {
@@ -7592,16 +7646,29 @@
      "Owner's single dev deploy (33.265); the recommender API is already enabled by committed config",
      "Then a person runs scripts/iam-usage-export.sh dev and commits docs/ops/iam-usage/dev.json"
     ]
+   },
+   "reader_2026_12_11_b79p2": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "626405353",
+    "build_work": [
+     "Add a 33.265 line to docs/blueprint/lanes/wave1210-release-step.md naming the dev deploy, the post-deploy export run and cost ceiling none",
+     "Reclassify the row: the release step delivers only the measurement; 'only the grants it uses' is met only after a 90-day window, a committed docs/ops/iam-usage/dev.json and dispositions.txt lines plus a follow-up Terraform diff removing unused roles. State this in the row, or mark the row not DEPLOY-READY",
+     "Add an iam_usage.rs test or CI gate that, once dev is deployed, fails when docs/ops/iam-usage/dev.json is absent, so the check cannot pass vacuously (currently zero exports passes)"
+    ],
+    "release_step_acts": [
+     "owner's single dev deploy (33.265)"
+    ]
    }
   },
   {
    "id": "R12-SEC-10053",
-   "class": "BUILD",
-   "reason": "Decision 33 (33.260, 33.261), 2026-12-10: Apply l6-sec-10053-kms-split-protected.patch, plan and apply dev; check qip-dev-attestor-hsm reports HSM and a deploy signs with it.",
-   "work": "Apply l6-sec-10053-kms-split-protected.patch, plan and apply dev; check qip-dev-attestor-hsm reports HSM and a deploy signs with it.",
+   "class": "DEPLOY-READY",
+   "reason": "2026-12-11 (reader pass on lane B79's claims, both lenses upheld; the orchestrator's fmt check, which held the row, now passes). Orchestrator checks on 2026-12-11 after lane B79's fmt pass (wave1204-B79 at 0c5a7ebcb, merged as d97b22890): on a copy of that head, l6-sec-7014-bundle-date-protected.patch, l6-sec-10053-kms-split-protected.patch, t5-04-R12-REASON-7203.patch and wave1204-B79-R12-SEC-7014-trust-bundle-post-apply-protected.patch each pass git apply --check and apply in that order; terraform 1.9.8 fmt -check -recursive exits 0 after the first patch alone and after all four; validate Success; root test 153 passed 0 failed. Integration branch at d97b22890: fmt and clippy -D warnings clean; qip-acceptance 1876 passed (including the new guard every_release_patch_leaves_the_tfvars_it_touches_as_terraform_fmt_writes_them), qip-kernel 1455, qip-api 310, qip-deepbrain 520, 0 failed.",
+   "work": "Apply bundle-date then kms-split patches; terraform plan and apply dev (USD 15/month); gcloud kms keys describe qip-dev-attestor-hsm; run sec-9109 script step 3",
    "size": "S",
-   "waits_on": "build lane (fmt-clean bundle-date and post-apply patches), then orchestrator check; then deployment (ready to release)",
-   "reclassified": "2026-12-05, wave 1204 lane A13 (b59c110), after a build pass and two readers",
+   "waits_on": "deployment: Apply bundle-date then kms-split patches; terraform plan and apply dev (USD 15/month); gcloud kms keys describe qip-dev-attestor-hsm; run sec-9109 script step 3",
+   "reclassified": "2026-12-11, orchestrator fmt check passed after lane B79's fmt pass (both reader lenses upheld)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "reader_2026_12_11": {
@@ -7623,11 +7690,7 @@
     "callers": "UPHELD",
     "tests": "UPHELD",
     "tree": "339e99a4d",
-    "orchestrator_check": "FAILED: terraform fmt -check on dev tfvars after l6-sec-7014-bundle-date-protected.patch",
-    "build_work": [
-     "Regenerate l6-sec-7014-bundle-date-protected.patch and wave1204-B79-R12-SEC-7014-trust-bundle-post-apply-protected.patch so dev tfvars passes terraform fmt -check after each",
-     "Add a release_step_patches.rs guard that every tfvars-touching protected patch leaves attribute runs aligned; mutation-verify with the six-space form"
-    ],
+    "orchestrator_check": "PASSED after lane B79's fmt pass (0c5a7ebcb); earlier: FAILED: terraform fmt -check on dev tfvars after l6-sec-7014-bundle-date-protected.patch",
     "release_step_acts": [
      "Apply bundle-date then kms-split patches",
      "terraform plan and apply dev (USD 15/month)",
@@ -7711,12 +7774,12 @@
   },
   {
    "id": "R12-SEC-7014",
-   "class": "BUILD",
-   "reason": "Decision 33 (33.259, 33.261), 2026-12-10: Apply the 7014 bundle-date patch and the kms-split patch, then the dev KMS apply with the four HSM keys (ceiling USD 15/month).",
-   "work": "Apply the 7014 bundle-date patch and the kms-split patch, then the dev KMS apply with the four HSM keys (ceiling USD 15/month).",
+   "class": "DEPLOY-READY",
+   "reason": "2026-12-11 (reader pass on lane B79's claims, both lenses upheld; the orchestrator's fmt check, which held the row, now passes). Orchestrator checks on 2026-12-11 after lane B79's fmt pass (wave1204-B79 at 0c5a7ebcb, merged as d97b22890): on a copy of that head, l6-sec-7014-bundle-date-protected.patch, l6-sec-10053-kms-split-protected.patch, t5-04-R12-REASON-7203.patch and wave1204-B79-R12-SEC-7014-trust-bundle-post-apply-protected.patch each pass git apply --check and apply in that order; terraform 1.9.8 fmt -check -recursive exits 0 after the first patch alone and after all four; validate Success; root test 153 passed 0 failed. Integration branch at d97b22890: fmt and clippy -D warnings clean; qip-acceptance 1876 passed (including the new guard every_release_patch_leaves_the_tfvars_it_touches_as_terraform_fmt_writes_them), qip-kernel 1455, qip-api 310, qip-deepbrain 520, 0 failed.",
+   "work": "Apply 7014 bundle-date, kms-split, t5-04 patches; owner dev apply (4 HSM keys, USD 15/month); render and commit infrastructure/trust/dev.json then apply trust-bundle post-apply patch",
    "size": "S",
-   "waits_on": "build lane (fmt-clean bundle-date and post-apply patches), then orchestrator check; then deployment (ready to release)",
-   "reclassified": "2026-12-06, wave 1204 lane B05 (6200dee)",
+   "waits_on": "deployment: Apply 7014 bundle-date, kms-split, t5-04 patches; owner dev apply (4 HSM keys, USD 15/month); render and commit infrastructure/trust/dev.json then apply trust-bundle post-apply patch",
+   "reclassified": "2026-12-11, orchestrator fmt check passed after lane B79's fmt pass (both reader lenses upheld)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "reader_2026_12_11": {
@@ -7735,11 +7798,7 @@
     "callers": "UPHELD",
     "tests": "UPHELD",
     "tree": "339e99a4d",
-    "orchestrator_check": "FAILED: terraform fmt -check on dev tfvars after l6-sec-7014-bundle-date-protected.patch",
-    "build_work": [
-     "Regenerate l6-sec-7014-bundle-date-protected.patch and wave1204-B79-R12-SEC-7014-trust-bundle-post-apply-protected.patch so dev tfvars passes terraform fmt -check after each",
-     "Add a release_step_patches.rs guard that every tfvars-touching protected patch leaves attribute runs aligned; mutation-verify with the six-space form"
-    ],
+    "orchestrator_check": "PASSED after lane B79's fmt pass (0c5a7ebcb); earlier: FAILED: terraform fmt -check on dev tfvars after l6-sec-7014-bundle-date-protected.patch",
     "release_step_acts": [
      "Apply 7014 bundle-date, kms-split, t5-04 patches",
      "owner dev apply (4 HSM keys, USD 15/month)",
@@ -7793,7 +7852,7 @@
    "reason": "Decision 33 (33.225), 2026-12-10: A person applies the patch and runs node --test scripts/agent-guard.test.mjs. The register's note on R12-SEC-10201 is a separate row's work.",
    "work": "A person applies the patch and runs node --test scripts/agent-guard.test.mjs. The register's note on R12-SEC-10201 is a separate row's work.",
    "size": "S",
-   "waits_on": "build lane (the reader_2026_12_11_b79 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_11_b79p3 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-06, wave 1204 lane B10 (9fe8091)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
@@ -7821,6 +7880,33 @@
     ],
     "release_step_acts": [
      "apply l6-sec-9068 patch once listed under a decision"
+    ]
+   },
+   "reader_2026_12_11_b79p2": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "626405353",
+    "build_work": [
+     "In release_step_patches.rs the_credential_workflows_patch_guards_every_workflow_it_refuses_to_agents, for each refused workflow assert the step holding the dispatch call has no continue-on-error, no step-level if:, no '|| true' on the call, 'set -euo pipefail' before it, and that the call passes --actor and sits inside a loop over both \"$ACTOR\" and \"$TRIGGERING_ACTOR\".",
+     "Mirror the same checks in scripts/agent-guard.test.mjs test 'every workflow refused to agents runs the dispatch judge on itself before authenticating' (inside the 9068 patch hunk).",
+     "Add fixture cases to dispatch_judge_calls tests and dispatchJudgeCalls test for 'if false; then node ...', '|| true' and continue-on-error: true.",
+     "Record mutations in wave1204-B79.json pass_2: add '|| true' to model-pack-publish.yml guard; add continue-on-error: true; replace loop actor with a constant; confirm each fails, restore."
+    ],
+    "release_step_acts": [
+     "apply l6-sec-9068-credential-workflows-protected.patch after t5-04 (33.225, 33.292)"
+    ]
+   },
+   "reader_2026_12_11_b79p3": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "71ebcb6de",
+    "build_work": [
+     "release_step_patches.rs guard_step_findings and scripts/agent-guard.test.mjs guardStepFindings: require the lines strictly between the 'for who in \"$ACTOR\" \"$TRIGGERING_ACTOR\"; do' line and the call to be blank, and the first non-blank line after the call's last continuation to be exactly 'done' (optionally followed only by 'rm -rf .agent-guard'); reject any 'exit', 'break', 'continue', 'return', 'if', 'fi', '&&' line in the step's run block.",
+     "Add fixtures to the_guard_step_checker_refuses_every_neutered_guard and the node twin: multi-line 'if false; then' ... 'fi' around the call; 'exit 0' before the call; '[ \"$who\" = octocat ] && continue' before the call; 'shell: bash {0}' key on the step; each with the assert_ne! premise.",
+     "Record the new mutations (delete the added check, confirm each fixture is admitted, restore) in docs/blueprint/lanes/wave1204-B79.json pass_4, then regenerate nothing in the patch (checker lives in the test files; confirm 9068 patch's agent-guard.test.mjs hunk also carries the strengthened checker and still applies after t5-04)."
+    ],
+    "release_step_acts": [
+     "apply t5-04-R12-REASON-7203.patch then l6-sec-9068-credential-workflows-protected.patch (33.225, 33.292); node --test scripts/agent-guard.test.mjs after applying"
     ]
    }
   },
@@ -7874,12 +7960,12 @@
   },
   {
    "id": "R12-SEC-9122",
-   "class": "BUILD",
-   "reason": "Decision 33 (33.271), 2026-12-10: Apply wave1204-B10-SEC-9122-protected.patch (variables.tf and infra.yml) in the release step.",
-   "work": "Apply wave1204-B10-SEC-9122-protected.patch (variables.tf and infra.yml) in the release step.",
+   "class": "DEPLOY-READY",
+   "reason": "2026-12-11 (reader pass on lane B79's second pass, callers and tests lenses both upheld). Orchestrator checks on 2026-12-11, on a copy of the integration branch at 2886ea4d0 with wave1204-B12-R12-SEC-10002-protected.patch then wave1204-B10-SEC-9122-protected.patch applied (git apply --check clean for both): terraform 1.9.8 fmt -check rc 0, validate Success, test -filter=tests/gitops-iap-members.tftest.hcl 6 passed 0 failed; cargo test -p qip-acceptance identity_separation 8 passed, infrastructure 174 passed, release_step_patches 9 passed, 0 failed each. Unpatched integration branch: qip-acceptance 1875 passed 0 failed, clippy -D warnings clean, terraform root 157 passed, node agent-guard 41 passed.",
+   "work": "apply wave1204-B12-R12-SEC-10002 patch then wave1204-B10-SEC-9122-protected.patch (33.264, 33.271)",
    "size": "S",
-   "waits_on": "build lane (the reader_2026_12_11_b79 build_work), then reader lane; then deployment (ready to release)",
-   "reclassified": "2026-12-06, wave 1204 lane B10 (9fe8091)",
+   "waits_on": "deployment: apply wave1204-B12-R12-SEC-10002 patch then wave1204-B10-SEC-9122-protected.patch (33.264, 33.271)",
+   "reclassified": "2026-12-11, reader pass on lane B79's second pass (callers and tests lenses upheld)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "reader_2026_12_11": {
@@ -7907,6 +7993,11 @@
     "release_step_acts": [
      "apply wave1204-B12-R12-SEC-10002-protected.patch then wave1204-B10-SEC-9122-protected.patch (33.264, 33.271)"
     ]
+   },
+   "reader_2026_12_11_b79p2": {
+    "callers": "UPHELD",
+    "tests": "UPHELD",
+    "tree": "626405353"
    }
   },
   {

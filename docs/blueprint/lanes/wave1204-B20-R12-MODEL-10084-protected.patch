@@ -1,8 +1,16 @@
+Note (lane B79, 2026-12-11): regenerated on top of t5-04-R12-REASON-7203.patch and
+l6-sec-9068-credential-workflows-protected.patch (decisions 33.225, 33.292, then 33.182), which
+this patch must follow: the original failed after t5-04 at model-pack-publish.yml:324. The
+upload step is unchanged and still follows 'attach and verify against the committed bundle'.
+model_pack_upload.rs gains the 2026-12-11 reader's checks: the upload reads the signed pack,
+names it by its sha256, sets -euo pipefail, swallows no failure, has no condition, and runs
+after authentication; and the workflow's region sed yields a usable region in every tfvars.
+
 diff --git a/.github/workflows/model-pack-publish.yml b/.github/workflows/model-pack-publish.yml
-index c8de8df..6af3977 100644
+index 502a627..06dce44 100644
 --- a/.github/workflows/model-pack-publish.yml
 +++ b/.github/workflows/model-pack-publish.yml
-@@ -221,6 +221,7 @@ jobs:
+@@ -229,6 +229,7 @@ jobs:
            project="$(sed -n 's/^project_id[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' "$tfvars" | head -1)"
            number="$(sed -n 's/^project_number[[:space:]]*=[[:space:]]*\([0-9]*\)/\1/p' "$tfvars" | head -1)"
            bundle="$(sed -n 's/^artefact_trust_bundle_file[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' "$tfvars" | head -1)"
@@ -10,7 +18,7 @@ index c8de8df..6af3977 100644
            if [ -z "$project" ] || [ -z "$number" ]; then
              echo "$tfvars carries no project_id/project_number" >&2
              exit 1
-@@ -247,6 +248,7 @@ jobs:
+@@ -255,6 +256,7 @@ jobs:
              echo "provider=projects/${number}/locations/global/workloadIdentityPools/qip-publish-${TARGET_ENVIRONMENT}/providers/github"
              echo "account=qip-${TARGET_ENVIRONMENT}-pack-publisher@${project}.iam.gserviceaccount.com"
              echo "bundle=${bundle}"
@@ -18,9 +26,9 @@ index c8de8df..6af3977 100644
              echo "version=${version}"
            } >> "$GITHUB_OUTPUT"
  
-@@ -324,6 +326,30 @@ jobs:
-           ./target/release/qip model-pack verify \
-             --pack "${RUNNER_TEMP}/signed-pack.json" --trust-bundle "../${BUNDLE}"
+@@ -350,6 +352,30 @@ jobs:
+               --pack "${RUNNER_TEMP}/signed-pack.json" --trust-bundle "../${BUNDLE}"
+           fi
  
 +      # The signed pack goes to the environment's GENERIC repository
 +      # `qip-deployments-<env>` (R12-MODEL-10084), after the two-person
@@ -51,10 +59,10 @@ index c8de8df..6af3977 100644
            name: signed-model-pack
 diff --git a/backend/crates/tests/qip-acceptance/tests/model_pack_upload.rs b/backend/crates/tests/qip-acceptance/tests/model_pack_upload.rs
 new file mode 100644
-index 0000000..33a671f
+index 0000000..a2f6109
 --- /dev/null
 +++ b/backend/crates/tests/qip-acceptance/tests/model_pack_upload.rs
-@@ -0,0 +1,108 @@
+@@ -0,0 +1,250 @@
 +//! R12-MODEL-10084: a signed model pack is uploaded to the deployment
 +//! repository after the two-person signature and its verification, never
 +//! before, and by nothing that skips either.
@@ -91,6 +99,7 @@ index 0000000..33a671f
 +        Err(reason) => return Some(reason),
 +    };
 +    for earlier in [
++        "authenticate as the publisher (workload identity, no key)",
 +        "two people approved this",
 +        "sign under the model-pack key",
 +        "attach and verify against the committed bundle",
@@ -112,6 +121,28 @@ index 0000000..33a671f
 +    }
 +    if step.contains("continue-on-error") {
 +        return Some("the upload step can fail without failing the run".into());
++    }
++    // What is uploaded, under what name, and that a failure stops the run
++    // (a reader of 2026-12-11 on R12-MODEL-10084): the signed pack and
++    // nothing else, under the sha256 of those same bytes.
++    for wanted in [
++        "set -euo pipefail",
++        "digest=\"$(sha256sum \"${RUNNER_TEMP}/signed-pack.json\"",
++        "--package model-pack --version \"sha256-${digest}\"",
++        "--source \"${RUNNER_TEMP}/signed-pack.json\"",
++    ] {
++        if !step.contains(wanted) {
++            return Some(format!("the upload step does not carry `{wanted}`"));
++        }
++    }
++    if step.contains("|| true") {
++        return Some("the upload swallows its own failure".into());
++    }
++    if step
++        .lines()
++        .any(|line| line.starts_with("        if:") || line.starts_with("      - if:"))
++    {
++        return Some("the upload step runs under a condition".into());
 +    }
 +    None
 +}
@@ -162,4 +193,123 @@ index 0000000..33a671f
 +    );
 +    assert_ne!(lax, text, "premise: the mutation changed the text");
 +    assert!(refusal(&lax).is_some_and(|r| r.contains("fail without failing")));
++}
++
++/// The committed workflow with one string replaced, asserting the replacement
++/// happened, so a mutation that no longer matches cannot pass by accident.
++fn mutated(from: &str, to: &str) -> String {
++    let text = workflow();
++    let out = text.replacen(from, to, 1);
++    assert_ne!(
++        out, text,
++        "premise: the mutation `{from}` changed the workflow"
++    );
++    out
++}
++
++#[test]
++fn an_upload_reading_another_file_is_refused() {
++    let other = mutated(
++        "--source \"${RUNNER_TEMP}/signed-pack.json\"",
++        "--source \"${RUNNER_TEMP}/signing-message.bin\"",
++    );
++    assert!(
++        refusal(&other).is_some_and(|r| r.contains("--source")),
++        "{:?}",
++        refusal(&other)
++    );
++}
++
++#[test]
++fn an_upload_that_swallows_failure_is_refused() {
++    let lax = mutated(
++        "--source \"${RUNNER_TEMP}/signed-pack.json\"\n",
++        "--source \"${RUNNER_TEMP}/signed-pack.json\" || true\n",
++    );
++    assert!(
++        refusal(&lax).is_some_and(|r| r.contains("swallows")),
++        "{:?}",
++        refusal(&lax)
++    );
++}
++
++#[test]
++fn an_upload_with_a_condition_is_refused() {
++    let gated = mutated(
++        "      - name: upload the signed pack to the deployment repository\n",
++        "      - name: upload the signed pack to the deployment repository\n        if: false\n",
++    );
++    assert!(
++        refusal(&gated).is_some_and(|r| r.contains("condition")),
++        "{:?}",
++        refusal(&gated)
++    );
++}
++
++#[test]
++fn an_upload_before_authentication_is_refused() {
++    let text = workflow();
++    let upload = step_at(&text, "upload the signed pack to the deployment repository")
++        .unwrap_or_else(|| panic!("premise: the upload step exists"));
++    let auth = step_at(
++        &text,
++        "authenticate as the publisher (workload identity, no key)",
++    )
++    .unwrap_or_else(|| panic!("premise: the authentication step exists"));
++    assert!(upload > auth, "premise: the upload follows authentication");
++    let end = text[upload..]
++        .find("\n      - uses:")
++        .map(|n| upload + n + 1)
++        .unwrap_or(text.len());
++    let block = text[upload..end].to_owned();
++    let mut moved = text.clone();
++    moved.replace_range(upload..end, "");
++    moved.insert_str(auth, &block);
++    assert!(
++        refusal(&moved).is_some_and(|r| r.contains("authenticate as the publisher")),
++        "an upload moved above authentication was admitted: {:?}",
++        refusal(&moved)
++    );
++}
++
++/// The region the upload names comes from the tfvars through the workflow's
++/// own sed expression. Run that expression, as the runner would, over every
++/// environment's tfvars: each must yield one usable region, or the upload
++/// stops on its region check in that environment.
++#[test]
++fn the_workflow_reads_a_usable_region_from_every_environment() {
++    let text = workflow();
++    let line = text
++        .lines()
++        .find(|l| l.trim_start().starts_with("region=\"$(sed -n '"))
++        .expect("premise: the workflow reads the region with sed");
++    let expression = line
++        .split("sed -n '")
++        .nth(1)
++        .and_then(|rest| rest.split('\'').next())
++        .expect("the sed expression is single-quoted");
++    let root = repository_root();
++    let mut environments = 0usize;
++    for env in ["dev", "test", "stage", "prod"] {
++        let tfvars = root.join(format!(
++            "infrastructure/environments/{env}/terraform.tfvars"
++        ));
++        assert!(tfvars.is_file(), "premise: {env} has tfvars");
++        let output = std::process::Command::new("sed")
++            .args(["-n", expression])
++            .arg(&tfvars)
++            .output()
++            .expect("sed runs");
++        let found = String::from_utf8_lossy(&output.stdout);
++        let first = found.lines().next().unwrap_or("");
++        assert!(
++            !first.is_empty()
++                && first
++                    .chars()
++                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'),
++            "{env}: the workflow's region expression yields {first:?}, which the upload refuses"
++        );
++        environments += 1;
++    }
++    assert_eq!(environments, 4, "premise: every environment was read");
 +}

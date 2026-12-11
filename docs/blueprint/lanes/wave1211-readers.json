@@ -2708,6 +2708,333 @@
      "note": "I found no pair where a forecast target and a stress shock name the same quantity in committed records. The committed shocks name abstract factors: equity, rates, credit, volatility, commodity and fx. No forecast target names any of them, and no target names the \"market\" factor either. Every per-instrument shock key is built at runtime and differs by name from the per-instrument forecast targets: \"price:{subject}\" and causal object_id against \"{subject}/close\" and \"{object_id}/return\". The lane's enumeration has one gap. It does not list qip-deepbrain research.rs \"price:{subject}\" conditional shocks. Under the lane's own reasoning for the causal scenario, that gap does not change the result: the key is runtime-generated and its name matches no target."
     }
    ]
+  },
+  "callers:B79p2-1": {
+   "tree": "626405353",
+   "note": "Lane B79's second-pass DEPLOY-READY claims, read at 15:10Z on 2026-12-11.",
+   "rows": [
+    {
+     "id": "R12-SEC-9068",
+     "verdict": "UPHELD",
+     "evidence": [
+      "docs/blueprint/lanes/wave1210-release-step.md:175 (33.292) lists l6-sec-9068 patch under 33.225, after t5-04",
+      "git apply --cached chain t5-04 then l6-sec-9068 on scratch index: both rc=0",
+      "patch adds requestsOidcToken (flow-map, quoted, write-all forms) + 'every workflow that can request an OIDC token is refused to agents' + guard step in model-pack-publish.yml + policy entry",
+      "backend/crates/tests/qip-acceptance/tests/release_step_patches.rs:704 the_credential_workflows_patch_guards_every_workflow_it_refuses_to_agents",
+      "wave1204-B79 pass_2 records node --test 43/43 pass with patches applied and 3 mutations"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "apply l6-sec-9068-credential-workflows-protected.patch after t5-04-R12-REASON-7203.patch (33.292/33.225)",
+      "run node --test scripts/agent-guard.test.mjs"
+     ],
+     "note": "Patch for 33.182 MODEL-10084 conflicts with t5-04 but is a different row."
+    },
+    {
+     "id": "R12-SEC-9122",
+     "verdict": "UPHELD",
+     "evidence": [
+      "wave1210-release-step.md:204 (33.271) lists wave1204-B10-SEC-9122-protected.patch, applied with SEC-10002",
+      "git apply --check rc=0; chained after 10002 patch on scratch index rc=0",
+      "patch changes infra.yml:3009 member_pattern to ^group:..., drops user:<address> from echoes at 172, 2517, 2994, 2997, 3011",
+      "infrastructure.rs:4910 grant_member_test_findings and release_step_patches.rs patch test already in tree; 5 mutations recorded in wave1204-B79.json",
+      "post-deploy check (cargo test a_grant_dispatch; dispatch refusal message) runs on patched committed code"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "apply wave1204-B12-R12-SEC-10002-protected.patch then wave1204-B10-SEC-9122-protected.patch (33.264, 33.271)",
+      "run cargo test -p qip-acceptance --test infrastructure a_grant_dispatch"
+     ]
+    },
+    {
+     "id": "R12-SEC-10002",
+     "verdict": "UPHELD",
+     "evidence": [
+      "wave1210-release-step.md:200 (33.264) lists wave1204-B12-R12-SEC-10002-protected.patch; git apply --check rc=0",
+      "patch carries variables.tf group-only regex, infrastructure/terraform/tests/gitops-iap-members.tftest.hcl, identity_separation.rs fallback removal",
+      "module tests exist: modules/openobserve/tests/openobserve.tftest.hcl; identity_separation.rs:594 member_regexes_parses_every_spelling_of_the_one_form_and_refuses_the_rest",
+      "wave1204-B79.json: terraform test of the new harness with patch applied 6 passed; identity_separation 7 passed in patched worktree",
+      "openobserve serviceAccount: ruling (33.290) recorded in wave1204-B79.json lane record, and identity_separation.rs:731 pins it; openobserve list is outside the root-list strict assertion"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "apply wave1204-B12-R12-SEC-10002-protected.patch (33.264)",
+      "run terraform -chdir=infrastructure/terraform test -filter=tests/gitops-iap-members.tftest.hcl and cargo test -p qip-acceptance --test identity_separation"
+     ],
+     "note": "33.290 text is not in this tree's owner-decisions file; only quoted in the B79 lane record. Owner decision, not a release-step blocker."
+    }
+   ]
+  },
+  "callers:B79p2-2": {
+   "tree": "626405353",
+   "note": "Lane B79's second-pass DEPLOY-READY claims, read at 15:10Z on 2026-12-11.",
+   "rows": [
+    {
+     "id": "R12-SEC-10050",
+     "verdict": "REFUTED",
+     "evidence": [
+      "docs/blueprint/owner-decisions-2026-12-10.md:386 (33.265) says unused roles are exported then removed; no export is committed (docs/ops/iam-usage has no dev.json, dispositions.txt is empty)",
+      "docs/blueprint/lanes/wave1210-release-step.md has no 33.265 entry or R12-SEC-10050 row (grep 33.265|SEC-10050 only hits unrelated :265 line numbers)",
+      "docs/ops/iam-usage/README.md: removal of unused roles is a follow-up change after the recommender window (90d per scripts/iam-usage-export.sh header); that is build work, not a release-step act",
+      "iam_usage.rs:257 every_unused_role_in_a_committed_export_has_a_disposition passes vacuously with zero exports (test prints count, does not assert one)",
+      "script, fixture, services-module Recommender API enablement (modules/services/main.tf:89, foundation/variables.tf:221) and iam_usage.rs:298 exist"
+     ],
+     "build_work": [
+      "Add a 33.265 line to docs/blueprint/lanes/wave1210-release-step.md naming the dev deploy, the post-deploy export run and cost ceiling none",
+      "Reclassify the row: the release step delivers only the measurement; 'only the grants it uses' is met only after a 90-day window, a committed docs/ops/iam-usage/dev.json and dispositions.txt lines plus a follow-up Terraform diff removing unused roles. State this in the row, or mark the row not DEPLOY-READY",
+      "Add an iam_usage.rs test or CI gate that, once dev is deployed, fails when docs/ops/iam-usage/dev.json is absent, so the check cannot pass vacuously (currently zero exports passes)"
+     ],
+     "release_step_acts": [
+      "owner's single dev deploy (33.265)"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test iam_usage"
+     ]
+    },
+    {
+     "id": "R12-GOV-10004",
+     "verdict": "UPHELD",
+     "evidence": [
+      "docs/blueprint/lanes/wave1204-B22-R12-GOV-10004-protected.patch exists; git apply --check exits 0 (OK)",
+      "docs/blueprint/lanes/wave1204-B22-adr-us-eu-resource-locations.md ADR draft exists",
+      "docs/blueprint/lanes/wave1210-release-step.md:176 (33.295) lists ADR numbering, patch apply, bootstrap-foundation.sh, infra.yml up, no new spend",
+      "release_step_patches.rs:802 project_scope_resource_locations_policy_is_gated_narrowed_and_inside_the_folder_set covers gate, var, folder set, root validation, per-env tfvars inside set and region (:872-955)",
+      "dev has project_key_policies_enabled=false (dev tfvars:345) and test/stage/prod project_id=unprovisioned, so the project policy has no live consumer yet; dev check reads the folder policy already committed in infrastructure/foundation/main.tf, so the post-deploy check can run",
+      "note: B79 pass_2 records no mutations or test run for 64d042f; test text in tree is the only evidence"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "number and accept ADR draft (33.287)",
+      "apply wave1204-B22-R12-GOV-10004-protected.patch",
+      "apply infrastructure/foundation via scripts/bootstrap-foundation.sh",
+      "infra.yml up",
+      "post-deploy: gcloud org-policies describe gcp.resourceLocations --folder=<platform folder> --effective"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test release_step_patches project_scope_resource_locations"
+     ]
+    }
+   ]
+  },
+  "tests:B79p2-1": {
+   "tree": "626405353",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-SEC-9068",
+     "verdict": "REFUTED",
+     "evidence": [
+      "release_step_patches.rs:704 the_credential_workflows_patch_guards_every_workflow_it_refuses_to_agents: scratch-applies MODEL_PACK+CREDENTIAL_WORKFLOWS, asserts premise (model-pack-publish.yml listed, >=7 refused), a dispatch call per workflow, own --workflow name, guard before google-github-actions/auth; helper dispatch_judge_calls drops comment lines and joins continuations",
+      "l6-sec-9068 patch adds node requestsOidcToken with fixtures (flow map, quoted, write-all; read/none/commented negatives) and the OIDC scan test with premise",
+      "wave1204-B79.json 9068 mutations (guard commented, wrong --workflow, guard removed, policy entry dropped, flow-map and write-all unread) each failed a named assertion and were restored; wave1210-release-step.md:175 (33.292) lists the patch and order",
+      "GAP: nothing rejects continue-on-error, '|| true', 'if: false' or an enclosing 'if false; then' on the guard step (cicd_governance.rs:181 covers only the window step); dispatch_judge_calls accepts any line starting 'node ... agent-guard.mjs dispatch'. --actor and the loop over github.actor and github.triggering_actor are not asserted, so a guard judging a constant actor survives. Neutering rather than deleting the guard passes every recorded test."
+     ],
+     "build_work": [
+      "In release_step_patches.rs the_credential_workflows_patch_guards_every_workflow_it_refuses_to_agents, for each refused workflow assert the step holding the dispatch call has no continue-on-error, no step-level if:, no '|| true' on the call, 'set -euo pipefail' before it, and that the call passes --actor and sits inside a loop over both \"$ACTOR\" and \"$TRIGGERING_ACTOR\".",
+      "Mirror the same checks in scripts/agent-guard.test.mjs test 'every workflow refused to agents runs the dispatch judge on itself before authenticating' (inside the 9068 patch hunk).",
+      "Add fixture cases to dispatch_judge_calls tests and dispatchJudgeCalls test for 'if false; then node ...', '|| true' and continue-on-error: true.",
+      "Record mutations in wave1204-B79.json pass_2: add '|| true' to model-pack-publish.yml guard; add continue-on-error: true; replace loop actor with a constant; confirm each fails, restore."
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test release_step_patches the_credential_workflows_patch",
+      "cargo test -p qip-acceptance --test release_step_patches",
+      "node --test scripts/agent-guard.test.mjs (tree, then in scratch with the 9068 patch applied)"
+     ],
+     "release_step_acts": [
+      "apply l6-sec-9068-credential-workflows-protected.patch after t5-04 (33.225, 33.292)"
+     ]
+    },
+    {
+     "id": "R12-SEC-9122",
+     "verdict": "UPHELD",
+     "evidence": [
+      "infrastructure.rs:4910 grant_member_test_findings requires exactly one '=~' in the folded grant step, equal to the line 'if ! [[ \"${IAP_MEMBER}\" =~ ${member_pattern} ]]; then', followed by exit 1 in its body; called from a_grant_dispatch_admits_only_a_person_and_only_to_iap (infrastructure.rs:13399)",
+      "infrastructure.rs:4949 the_grant_member_test_reports_a_deleted_a_bypassed_and_a_second_match asserts the committed step passes first (premise), then four in-memory mutations (block deleted, inline (user|group) literal, second match, exit 1 replaced) each must be reported",
+      "release_step_patches.rs:440 the_grant_dispatch_patch_admits_only_a_group_and_never_suggests_a_user: scratch-applies both patches, pins exactly one member_pattern line to ^group:, no 'user:' anywhere, no '(user' or 'user|' on code lines, exactly one =~ against ${member_pattern}, and the patched infrastructure.rs pin; patch git apply --check OK on this tree",
+      "wave1204-B79.json pass_2 records 5 mutations with failing line numbers, all restored"
+     ],
+     "build_work": [],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test infrastructure a_grant_dispatch",
+      "cargo test -p qip-acceptance --test infrastructure the_grant_member_test_reports",
+      "cargo test -p qip-acceptance --test release_step_patches the_grant_dispatch_patch"
+     ],
+     "release_step_acts": [
+      "apply wave1204-B12-R12-SEC-10002 patch then wave1204-B10-SEC-9122-protected.patch (33.264, 33.271)"
+     ],
+     "note": "Residual not blocking: no test evaluates the regex against sample members; the exact-string pin makes that moot."
+    },
+    {
+     "id": "R12-SEC-10002",
+     "verdict": "UPHELD",
+     "evidence": [
+      "modules/openobserve/tests/openobserve.tftest.hcl: admitted group: and serviceAccount: (asserting output.invoker_members), anonymous posture empty, refused user:, user beside group, domain:, principal, principalSet, allUsers, bare address; variables.tf:105 regex matches 33.290",
+      "modules/gitops-gateway/tests/gitops-gateway.tftest.hcl 10 runs incl. smuggling and empty-list admission",
+      "Patch wave1204-B12-R12-SEC-10002-protected.patch adds tests/gitops-iap-members.tftest.hcl (group admitted with module output assert, user, user beside group, domain, serviceAccount, allUsers refused), drops the legacy fallback in identity_separation.rs and tightens variables.tf; git apply --check OK",
+      "identity_separation.rs:594 member_regexes_parses_every_spelling_of_the_one_form_and_refuses_the_rest covers anytrue, '|| true', literal subject, var pattern shapes; B12 and B79 JSON record ~19 mutations with failing tests (openobserve regex, tail check, root regex revert, patched main.tf iap_members emptied) all restored",
+      "release_step_patches.rs the_group_only_root_patch_carries_its_plan_harness_and_drops_the_user_fallback mutation-verified (wave1204-B79.json)"
+     ],
+     "build_work": [],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test identity_separation",
+      "terraform -chdir=infrastructure/terraform/modules/openobserve test",
+      "terraform -chdir=infrastructure/terraform/modules/gitops-gateway test",
+      "cargo test -p qip-acceptance --test release_step_patches the_group_only_root_patch"
+     ],
+     "release_step_acts": [
+      "apply wave1204-B12-R12-SEC-10002-protected.patch (33.264), then terraform -chdir=infrastructure/terraform test -filter=tests/gitops-iap-members.tftest.hcl"
+     ],
+     "note": "Root harness has no smuggling or bare-address run, but the exact-regex pin in identity_separation.rs covers it."
+    }
+   ]
+  },
+  "tests:B79p2-2": {
+   "tree": "626405353",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-GOV-10004",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Test exists: backend/crates/tests/qip-acceptance/tests/release_step_patches.rs:802 project_scope_resource_locations_policy_is_gated_narrowed_and_inside_the_folder_set. It applies the B22 patch in Scratch (:52) with premise asserts, then checks count gate, parent, name, allowed_values, no denied_values/allow_all (:815-835), folder set read from foundation (:838-866), root validation equals folder set (:869-895), per-env tfvars inside set and holding own region, dev gated off sets no value, narrowed>=3 premise (:897-960).",
+      "Mutations recorded in docs/blueprint/lanes/wave1204-B79.json R12-GOV-10004: literal allowed_values and dropped count gate fail at :823, foundation literal :838, validation asia :884, prod asia :925, stage us-in-europe :942, all restored.",
+      "git apply --check of docs/blueprint/lanes/wave1204-B22-R12-GOV-10004-protected.patch exits 0 on this tree. 33.295 present at docs/blueprint/lanes/wave1210-release-step.md:176. Folder half also held by infrastructure.rs:16046 the_folder_holds_shielded_vms_and_the_us_and_eu_resource_locations.",
+      "GAP 1: blocks() finds only the label resource_locations (release_step_patches.rs:807). A second google_org_policy_policy under another label naming project gcp.resourceLocations (widened or in:asia) evades the exactly-one assert; no mutation of that shape recorded.",
+      "GAP 2: patch variable default is never asserted equal to the folder set; the foundation resource's count = local.policies_applied gate (infrastructure/foundation/main.tf:149) is not asserted by the new test and has no recorded mutation. Dev post-deploy check depends on that folder policy applying.",
+      "GAP 3: test/stage/prod narrow to in:eu-locations only, yet committed resources use location global (infrastructure/terraform/modules/public-edge/main.tf:385, infrastructure/terraform/security.tf:104, modules/scc/variables.tf:46). infrastructure.rs:16232 says the folder admits global but the foundation default (variables.tf:236) lists only us/eu groups. No test shows these global resources survive the project policy."
+     ],
+     "build_work": [
+      "In release_step_patches.rs add to project_scope_resource_locations_policy_is_gated_narrowed_and_inside_the_folder_set: scan every google_org_policy_policy block in the patched main.tf and assert exactly one has a name ending gcp.resourceLocations; mutate by adding a second resource with another label and confirm failure.",
+      "Assert patched variables.tf default equals folder_set and that foundation resource_locations has count = local.policies_applied ? 1 : 0; mutate each (default to us only; drop the folder count gate) and confirm failure, restore.",
+      "Add a test (infrastructure.rs) that lists every committed resource with location global (public-edge main.tf:385, security.tf:104, scc) and states, with a doc-comment source, why gcp.resourceLocations at project scope with only in:eu-locations does not refuse them; otherwise add global handling to patch and test.",
+      "Record these mutations in wave1204-B79.json pass_2 with failing line numbers."
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test release_step_patches project_scope_resource_locations",
+      "cargo test -p qip-acceptance --test infrastructure the_folder_holds_shielded_vms_and_the_us_and_eu_resource_locations",
+      "cargo test -p qip-acceptance --test infrastructure no_data_bearing_resource_sits_in_global_or_outside_the_united_states_and_european_union",
+      "cargo test -p qip-acceptance --test release_step_patches"
+     ]
+    }
+   ]
+  },
+  "callers:B79p3-1": {
+   "tree": "71ebcb6de",
+   "note": "Lane B79's third-pass DEPLOY-READY claims, read at 18:30Z on 2026-12-11.",
+   "rows": [
+    {
+     "id": "R12-SEC-9068",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Patches chain: git apply --check ok for t5-04, l6-sec-9068-credential-workflows-protected, wave1204-B20-R12-MODEL-10084 in sequence (scratch copy); 9068 listed at wave1210-release-step.md:176 (33.292) and :174 (33.225).",
+      "Guard step exists after patch (model-pack-publish.yml:142-148), policy lists the workflow, id-token scan now handles flow/quoted forms (agent-guard.test.mjs:596-612).",
+      "Gap: guard_step_findings (release_step_patches.rs:709-805) and guardStepFindings (agent-guard.test.mjs:~490-521) only require set -euo pipefail and the exact 'for who in ...; do' line somewhere BEFORE the call, the call line starting with 'node ', and no ||/;/& on the joined call. Lines between the loop and the call, and lines after it, are never checked. Multi-line 'if false; then' / 'fi', 'exit 0', 'break', or '[ \"$who\" = x ] && continue' placed on their own lines before the call leave all findings empty. The 'if false; then' fixture (release_step_patches.rs:858-865) only passes because it puts '; fi' on the call's own line."
+     ],
+     " build_work": [],
+     "build_work": [
+      "release_step_patches.rs guard_step_findings and scripts/agent-guard.test.mjs guardStepFindings: require the lines strictly between the 'for who in \"$ACTOR\" \"$TRIGGERING_ACTOR\"; do' line and the call to be blank, and the first non-blank line after the call's last continuation to be exactly 'done' (optionally followed only by 'rm -rf .agent-guard'); reject any 'exit', 'break', 'continue', 'return', 'if', 'fi', '&&' line in the step's run block.",
+      "Add fixtures to the_guard_step_checker_refuses_every_neutered_guard and the node twin: multi-line 'if false; then' ... 'fi' around the call; 'exit 0' before the call; '[ \"$who\" = octocat ] && continue' before the call; 'shell: bash {0}' key on the step; each with the assert_ne! premise.",
+      "Record the new mutations (delete the added check, confirm each fixture is admitted, restore) in docs/blueprint/lanes/wave1204-B79.json pass_4, then regenerate nothing in the patch (checker lives in the test files; confirm 9068 patch's agent-guard.test.mjs hunk also carries the strengthened checker and still applies after t5-04)."
+     ],
+     "release_step_acts": [
+      "apply t5-04-R12-REASON-7203.patch then l6-sec-9068-credential-workflows-protected.patch (33.225, 33.292); node --test scripts/agent-guard.test.mjs after applying"
+     ]
+    },
+    {
+     "id": "R12-MODEL-10084",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Chain applies: t5-04, 9068, then wave1204-B20-R12-MODEL-10084-protected.patch all pass git apply --check in sequence on a scratch copy (the 10084 patch alone fails at model-pack-publish.yml:350, by design). Order stated at wave1210-release-step.md:148 and :176.",
+      "qip model-pack signing-message/attach-signature/verify exist with the --pack/--author/--out/--signature-der spellings the workflow uses (qip-cli/src/model_pack.rs:93-143,179-210).",
+      "Test gap: model_pack_upload.rs refusal() inspects only substrings of the named upload step. It never asserts '--location \"$REGION\"', '--project \"$PROJECT\"', or the REGION/PROJECT env bindings to steps.identity.outputs, so hard-coding another region/project or rebinding REGION survives. It also never scans the whole workflow for any other 'gcloud artifacts generic upload' outside the named step (e.g. an unsigned-pack upload before signing under a different step name), and 'set -euo pipefail' / 'sha256sum' substrings would also match a comment. '|| true' is the only swallow form caught ('|| :' , '; true' are not).",
+      "Input gap on committed config: data/model-packs/ does not exist (git ls-files shows no pack), the workflow accepts only data/model-packs/<name>.json; infrastructure/trust/dev.json is not committed and artefact_trust_bundle_file is commented (dev terraform.tfvars:302), so the identity step refuses until 33.259's post-apply hunk (patch wave1204-B79-R12-SEC-7014-trust-bundle-post-apply-protected.patch exists) lands. No committed pack means the dispatch in 33.190 has nothing to publish and the post-deploy download-and-compare (wave1204-B20.json R12-MODEL-10084 post_deploy_check, operator runbook, 'no committed configuration runs this') has nothing to check.",
+      "Not a caller of the uploaded object: nothing in the tree reads qip-deployments-<env> (grep: only modules/registry/main.tf:209 and variables.tf:132); ADR 0721 that would add the fetch is Proposed, not accepted."
+     ],
+     "build_work": [
+      "model_pack_upload.rs refusal(): add checks that the upload step contains '--project \"$PROJECT\"' and '--location \"$REGION\"' and env lines 'PROJECT: ${{ steps.identity.outputs.project }}' and 'REGION: ${{ steps.identity.outputs.region }}'; add tests an_upload_to_another_region_is_refused and an_upload_under_another_project_is_refused with premise assert_ne!.",
+      "model_pack_upload.rs: add test every_generic_upload_in_the_workflow_is_the_named_step: count occurrences of 'artifacts generic upload' in the whole workflow text == 1 and located inside the named step; mutation: add a second upload step before 'sign under the model-pack key'.",
+      "model_pack_upload.rs: strip comment lines before substring checks, and reject '|| :', '; true', 'set +e' in the step; fixtures for each.",
+      "Commit a reviewed pack under data/model-packs/ (or name in an ADR/decision who authors the first pack and when), so the dispatch in 33.190 has an input; add an acceptance test that the pack named by the 33.190 runbook exists and passes 'qip model-pack' parse.",
+      "Add to the 33.190 text in wave1210-release-step.md the exact post-deploy download-and-compare commands with the digest taken from the run's sha256, so the check is runnable from the committed workflow's own output; regenerate the 10084 patch with the strengthened suite and re-run git apply --check after t5-04 and 9068; record mutations in wave1204-B20.json."
+     ],
+     "release_step_acts": [
+      "apply t5-04, then l6-sec-9068 patch, then wave1204-B20-R12-MODEL-10084-protected.patch (33.225, 33.292, 33.182)",
+      "apply dev artefact_signing KMS chain and post-apply trust-bundle patch (33.259)",
+      "dispatch model-pack-publish.yml with second approver (33.190)"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test model_pack_upload --test release_step_patches (on patched copy)",
+      "node --test scripts/agent-guard.test.mjs"
+     ]
+    }
+   ]
+  },
+  "callers:B79p3-2": {
+   "tree": "71ebcb6de",
+   "note": "Lane B79's third-pass DEPLOY-READY claims, read at 18:30Z on 2026-12-11.",
+   "rows": [
+    {
+     "id": "R12-GOV-10004",
+     "verdict": "UPHELD",
+     "evidence": [
+      "docs/blueprint/lanes/wave1204-B22-R12-GOV-10004-protected.patch exists; git apply --check on wt-b79c: OK",
+      "ADR draft exists: docs/blueprint/lanes/wave1204-B22-adr-us-eu-resource-locations.md",
+      "docs/blueprint/lanes/wave1210-release-step.md:177 lists 33.295 (ADR 33.287, patch, bootstrap-foundation.sh, infra.yml up, cost none, dev folder check); owner-decisions-2026-12-10.md:437",
+      "Folder policy already shipped: infrastructure/foundation/main.tf:145-154 gated on policies_applied; foundation/terraform.tfvars:29 org_policies_enabled = true, so dev post-deploy check (gcloud org-policies describe --folder --effective) runs on committed config",
+      "dev tfvars:345 project_key_policies_enabled=false; patch has no dev hunk (patch +++ lists prod/stage/test tfvars, main.tf, variables.tf only); 33.295 states this",
+      "Tests present: release_step_patches.rs:1000 (one resourceLocations holder under any label, count gate, root default equals folder set, validation, per-env tfvars inside set and region group, narrowed>=3); infrastructure.rs:5054 every_global_resource_is_named...",
+      "Mutations recorded for adjacent behaviour in wave1204-B79.json pass_3: second resource (1032), default us-only (1112), folder count=1 (1074), fourth global resource (5083), edge cert ungated (5095)"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "number and accept ADR draft wave1204-B22-adr-us-eu-resource-locations.md (33.287)",
+      "apply wave1204-B22-R12-GOV-10004-protected.patch",
+      "apply infrastructure/foundation via scripts/bootstrap-foundation.sh (owner passes org id at run time)",
+      "infra.yml up",
+      "post-deploy check: gcloud org-policies describe gcp.resourceLocations --folder=<platform folder> --effective lists only in:us-locations and in:eu-locations"
+     ],
+     "tests_to_run": [
+      "release_step_patches::project_scope_resource_locations_policy_is_gated_narrowed_and_inside_the_folder_set",
+      "infrastructure::every_global_resource_is_named_with_the_reason_the_eu_only_project_policy_does_not_refuse_it"
+     ],
+     "note": "Read-only; tests not run per instructions. Prior b79p2 test gaps are closed by a6202d3."
+    }
+   ]
+  },
+  "tests:B79p3-2": {
+   "tree": "71ebcb6de",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-GOV-10004",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/tests/release_step_patches.rs:1000 project_scope_resource_locations_policy_is_gated_narrowed_and_inside_the_folder_set exists, applies patch in Scratch, asserts premise (found.len()==1, one constraint holder across labels, folder policy count gate, folder set == us+eu, root default == folder set, validation set, per-env tfvars inside set and holding own region, dev has no value, narrowed>=3)",
+      "Mutation evidence wave1204-B79.json pass_1 (6 mutations, lines 823/838/884/925/942) and gates_pass_3 (5 mutations: 1032, 1112, 1074, infrastructure.rs:5083, 5095), all restored",
+      "infrastructure.rs:5054 every_global_resource_is_named_... detects global only by exact collapsed line `location = \"global\"` (infrastructure.rs:5069-5071); collapsed() (infrastructure.rs:72-74) only normalises whitespace, so `location=\"global\"` or a one-line `resource \"x\" \"y\" { location = \"global\" }` yields a line that is neither equal nor starts with `resource \"`-owned, and evades the scan; owner tracking also keys only on lines starting with `resource \"` or `variable \"` (5063-5068)",
+      "The 33.295 post-deploy check (gcloud org-policies describe --folder --effective) is in docs/blueprint/owner-decisions-2026-12-10.md:177 and is runnable once foundation applies; no mutation recorded for that test's adjacent gate (the data-bearing test at infrastructure.rs:16330 does read one-line blocks, but the global-named test does not)"
+     ],
+     "build_work": [
+      "infrastructure.rs every_global_resource_is_named_with_the_reason_the_eu_only_project_policy_does_not_refuse_it: replace the line-equality check with a scan that finds `location` assignments in any spelling (regex-free: strip all whitespace, look for `location=\"global\"` as a substring, and attribute it to the nearest preceding `resource \"` / `module \"` / `variable \"` header found anywhere in the line, as no_data_bearing_resource_sits_in_global_... does at :16380); also treat `module` blocks as owners.",
+      "Mutate and record in wave1204-B79.json: (a) add infrastructure/terraform/evade.tf with `resource \"google_secret_manager_secret\" \"s\" { location=\"global\" }` on one line; (b) add `location=\"global\"` without spaces in a multi-line block; (c) a module block passing `location = \"global\"`. Confirm the test fails for each, restore byte-for-byte.",
+      "Add mutation evidence for the patch-side adjacent behaviour not yet mutated in pass 3: root validation dropping `length(var.allowed_resource_locations) > 0` (release_step_patches.rs ~1129) and a dev tfvars hunk setting allowed_resource_locations (the gated_off assertion), and record failing lines."
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test release_step_patches project_scope_resource_locations_policy_is_gated_narrowed_and_inside_the_folder_set",
+      "cargo test -p qip-acceptance --test infrastructure every_global_resource_is_named_with_the_reason_the_eu_only_project_policy_does_not_refuse_it",
+      "cargo test -p qip-acceptance --test infrastructure no_data_bearing_resource_sits_in_global_or_outside_the_united_states_and_european_union",
+      "git -C <tree> apply --check docs/blueprint/lanes/wave1204-B22-R12-GOV-10004-protected.patch"
+     ],
+     "release_step_acts": [
+      "number and accept docs/blueprint/lanes/wave1204-B22-adr-us-eu-resource-locations.md (33.287)",
+      "apply wave1204-B22-R12-GOV-10004-protected.patch (33.295)",
+      "scripts/bootstrap-foundation.sh apply of infrastructure/foundation (33.295)",
+      "infra.yml up (33.295)",
+      "post-deploy: gcloud org-policies describe gcp.resourceLocations --folder=<platform folder> --effective"
+     ],
+     "note": "Main residency test is present, asserts its premise and has recorded mutations. Refuted only because the companion global-resource guard is evaded by one-line or no-space spellings (recurring pattern 2) and has no mutation proving otherwise."
+    }
+   ]
   }
  }
 }

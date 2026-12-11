@@ -577,6 +577,74 @@ fn member_regexes(body: &str, name: &str) -> Vec<Result<String, String>> {
     found
 }
 
+/// `member_regexes` on its own, against fixture variable bodies. A reader on
+/// 2026-12-11 asked what happens to a condition the parser does not
+/// recognise. Two answers, each held here:
+///
+/// * a condition that walks the list with a regex in any shape but the one
+///   form is returned as `Err` and refused by the caller, never skipped;
+/// * a condition that does not walk the list with a regex at all (an
+///   allUsers check, a length cap) is skipped, which is sound because a
+///   variable's validations all have to hold: an extra one can only refuse
+///   more. What a skip cannot do is stand in for the regex, because the
+///   caller refuses a list with no regex validation left.
+///
+/// Reformatting and renaming the loop variable are not shapes; they parse.
+#[test]
+fn member_regexes_parses_every_spelling_of_the_one_form_and_refuses_the_rest() {
+    let strict = "^group:[^@:[:space:]]+@[^@:[:space:]]+$";
+    let body = |condition: &str| {
+        format!(
+            "variable \"iap_members\" {{\n  type = list(string)\n  validation {{\n    \
+             condition = {condition}\n    error_message = \"no\"\n  }}\n}}\n"
+        )
+    };
+    let read = |condition: &str| {
+        let text = body(condition);
+        let inner = variable_body(&text, "iap_members").expect("the fixture parses");
+        member_regexes(inner, "iap_members")
+    };
+
+    // The one form, spelled three ways.
+    for spelling in [
+        format!("alltrue([for member in var.iap_members : can(regex(\"{strict}\", member))])"),
+        format!(
+            "alltrue([\n      for m in var.iap_members :\n      can(regex(\"{strict}\", m))\n    ])"
+        ),
+        format!(
+            "alltrue([ # every member\n for x in var.iap_members : can(regex(\"{strict}\", x)) ])"
+        ),
+    ] {
+        assert_eq!(
+            read(&spelling),
+            vec![Ok(strict.to_string())],
+            "the one form, spelled {spelling:?}, did not parse to its regex"
+        );
+    }
+
+    // Every other shape that walks the list with a regex is an Err.
+    for shape in [
+        format!("anytrue([for m in var.iap_members : can(regex(\"{strict}\", m))])"),
+        format!("alltrue([for m in var.iap_members : can(regex(\"{strict}\", m))]) || true"),
+        format!("alltrue([for m in var.iap_members : can(regex(\"{strict}\", m)) || true])"),
+        format!("alltrue([for m in var.iap_members : can(regex(\"{strict}\", \"group:a@b\"))])"),
+        "alltrue([for m in var.iap_members : can(regex(var.pattern, m))])".to_string(),
+    ] {
+        let parsed = read(&shape);
+        assert!(
+            parsed.len() == 1 && parsed[0].is_err(),
+            "a shape the parser cannot vouch for was read as {parsed:?}: {shape}"
+        );
+    }
+
+    // A condition with no regex is skipped, and with nothing else the list
+    // has no regex to vouch for, which the caller refuses.
+    assert!(
+        read("length(var.iap_members) < 50").is_empty(),
+        "a condition with no regex was read as a regex"
+    );
+}
+
 #[test]
 fn every_workforce_access_list_admits_only_managed_cloud_identity_users_and_groups() {
     // R12-SEC-10002. People reach the console and the GitOps controllers

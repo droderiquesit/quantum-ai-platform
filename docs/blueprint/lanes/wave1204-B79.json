@@ -60,7 +60,10 @@
    "post_deploy_check": "gcloud kms keys describe qip-dev-attestor-hsm --keyring qip-dev --location us-east4 --format='value(versionTemplate.protectionLevel)' prints HSM; a deploy.yml run signs with it; docs/ops/sec-9109-post-apply-real-key-check.sh step 3 finds cryptoKeys/qip-dev-attestor-hsm/cryptoKeyVersions/1 on the qip-dev-build attestor.",
    "remaining": "Applying the patch and the owner's dev apply.",
    "waits_on": "release step (33.260, 33.261)",
-   "paper_boundary": "Paper boundary intact, all three layers untouched by this row: Terraform (variables.tf refuses supervised_live, limited_autonomous_live and autonomous_live), the composition roots (AutonomyLevel::deployable in qip-api, qip-fastbrain, qip-deepbrain), and the type system (qip-edge Cell has no non-paper constructor; qip-cost-router Determinism::Required)."
+   "paper_boundary": "Paper boundary intact, all three layers untouched by this row: Terraform (variables.tf refuses supervised_live, limited_autonomous_live and autonomous_live), the composition roots (AutonomyLevel::deployable in qip-api, qip-fastbrain, qip-deepbrain), and the type system (qip-edge Cell has no non-paper constructor; qip-cost-router Determinism::Required).",
+   "pass_3": {
+    "note": "This row's release sequence (33.263 before 33.260) depends on the bundle-date patch regenerated in pass 3: the old one turned CI's terraform fmt gate red on dev tfvars. The kms-split patch itself was and is fmt-clean."
+   }
   },
   {
    "id": "R12-SEC-10002",
@@ -160,23 +163,78 @@
      "result": "test result: ok. 7 passed; 0 failed"
     }
    ],
-   "decisions_proposed": [
-    {
-     "choice": "OpenObserve access_principals keeps serviceAccount: beside group:",
-     "why": "The row concerns human principals; workload identities are not humans, and a service account cannot be a shared human login here because the org policy iam.disableServiceAccountKeyCreation refuses key creation (infrastructure/terraform/main.tf, infrastructure/foundation/main.tf). user:, domain:, principal: and principalSet: stay refused. Restrictive alternative: group-only, which would cut workload ingestion once OpenObserve is enabled.",
-     "derives_from": "decision 33.264; reader item 1"
-    }
-   ],
+   "decisions_proposed": [],
    "deploy_step": "Release step 8: apply wave1204-B12-R12-SEC-10002-protected.patch (33.264).",
    "post_deploy_check": "terraform -chdir=infrastructure/terraform test -filter=tests/gitops-iap-members.tftest.hcl passes; cargo test -p qip-acceptance --test identity_separation passes with the fallback gone.",
    "remaining": "A person applies the patch.",
    "waits_on": "release step (33.264)",
-   "paper_boundary": "Paper boundary intact, all three layers untouched by this row: Terraform (variables.tf refuses supervised_live, limited_autonomous_live and autonomous_live), the composition roots (AutonomyLevel::deployable in qip-api, qip-fastbrain, qip-deepbrain), and the type system (qip-edge Cell has no non-paper constructor; qip-cost-router Determinism::Required)."
+   "paper_boundary": "Paper boundary intact, all three layers untouched by this row: Terraform (variables.tf refuses supervised_live, limited_autonomous_live and autonomous_live), the composition roots (AutonomyLevel::deployable in qip-api, qip-fastbrain, qip-deepbrain), and the type system (qip-edge Cell has no non-paper constructor; qip-cost-router Determinism::Required).",
+   "pass_2": {
+    "commit": "ef579cd",
+    "built": [
+     "infrastructure/terraform/modules/openobserve/tests/openobserve.tftest.hcl (group: and serviceAccount: admitted through to invoker_members; user:, user: beside a group, domain:, principal:, principalSet:, allUsers and a bare address refused; anonymous posture names no invoker)",
+     "identity_separation.rs: member_regexes_parses_every_spelling_of_the_one_form_and_refuses_the_rest",
+     "wave1204-B12.json: five mutations recorded for this row"
+    ],
+    "decision": "33.290 settles OpenObserve: serviceAccount: kept beside group:; user:, domain:, principal:, principalSet: refused. This amends 33.264 for OpenObserve only.",
+    "mutations": [
+     {
+      "change": "openobserve regex admits user:",
+      "failed": "a_user_member_is_refused; 'Failure! 3 passed, 1 failed, 6 skipped.'",
+      "restored": true
+     },
+     {
+      "change": "openobserve regex drops serviceAccount",
+      "failed": "a_service_account_member_is_admitted_and_reaches_the_invoker_list; 'Failure! 1 passed, 1 failed, 8 skipped.'",
+      "restored": true
+     },
+     {
+      "change": "length==0 || anytrue",
+      "failed": "a_user_member_beside_a_group_is_refused; 'Failure! 4 passed, 1 failed, 5 skipped.'",
+      "restored": true
+     },
+     {
+      "change": "main.tf invoker_members emptied",
+      "failed": "both admission runs; 'Failure! 8 passed, 2 failed.'",
+      "restored": true
+     },
+     {
+      "change": "member_regexes: tail check dropped",
+      "failed": "identity_separation.rs:634, `|| true` read as Ok",
+      "restored": true
+     },
+     {
+      "change": "member_regexes: an unparsed shape skipped instead of Err",
+      "failed": "identity_separation.rs:636, anytrue read as []",
+      "restored": true
+     },
+     {
+      "change": "member_regexes: comments kept",
+      "failed": "identity_separation.rs:618, the commented spelling read as Err",
+      "restored": true
+     }
+    ],
+    "commands": [
+     {
+      "run": "terraform test (modules/openobserve)",
+      "result": "Success! 10 passed, 0 failed."
+     },
+     {
+      "run": "cargo test -p qip-acceptance --test identity_separation",
+      "result": "test result: ok. 8 passed; 0 failed"
+     },
+     {
+      "run": "cargo test -p qip-acceptance --test terraform_plan",
+      "result": "test result: ok. 14 passed; 0 failed"
+     }
+    ],
+    "notes": "A skipped condition (no regex) is sound because a variable's validations conjoin; the caller refuses a list left with no regex validation."
+   }
   },
   {
    "id": "R12-SEC-10050",
-   "claim": "DEPLOY-READY",
-   "reason": "The export the reader asked for exists and is tested offline, every committed export is held to a disposition per unused role, and the API the export reads is enabled by the configuration the owner deploys. 'Only the grants it uses' is measurable only on a deployed project.",
+   "claim": "STILL-PARTIAL",
+   "reason": "The release step delivers only the measurement. 'Only the grants it uses' is met after the deploy, a 90-day observation window, a committed docs/ops/iam-usage/dev.json with a disposition per unused role, and a follow-up Terraform change removing the unused roles; none of that can happen at release.",
    "code": [
     "scripts/iam-usage-export.sh",
     "docs/ops/iam-usage/{README.md,dispositions.txt,fixture/*}",
@@ -236,9 +294,72 @@
    ],
    "deploy_step": "The owner's single dev deploy (33.265), which also enables the Recommender API; then wait out the recommender's observation window.",
    "post_deploy_check": "scripts/iam-usage-export.sh dev writes docs/ops/iam-usage/dev.json; add a dispositions.txt line per unused role (remove the role from its Terraform file or keep it with a reason; the infra identity stays admin-wide by design); cargo test -p qip-acceptance --test iam_usage passes.",
-   "remaining": "Usage measurement on the deployed project, and removing whatever it finds unused. Resource-level grants are outside the recommender, stated in the README.",
-   "waits_on": "deployment (33.265)",
-   "paper_boundary": "Paper boundary intact, all three layers untouched by this row: Terraform (variables.tf refuses supervised_live, limited_autonomous_live and autonomous_live), the composition roots (AutonomyLevel::deployable in qip-api, qip-fastbrain, qip-deepbrain), and the type system (qip-edge Cell has no non-paper constructor; qip-cost-router Determinism::Required)."
+   "remaining": "Usage measurement on the deployed project. Removing what it finds unused is a follow-up change after the observation window, not part of the release step; only the API, the script and the disposition check ride the deploy.",
+   "waits_on": "the owner's dev deploy (33.265), then the 90-day recommender observation window, then a committed export and the follow-up removal diff",
+   "paper_boundary": "Paper boundary intact, all three layers untouched by this row: Terraform (variables.tf refuses supervised_live, limited_autonomous_live and autonomous_live), the composition roots (AutonomyLevel::deployable in qip-api, qip-fastbrain, qip-deepbrain), and the type system (qip-edge Cell has no non-paper constructor; qip-cost-router Determinism::Required).",
+   "pass_2": {
+    "commit": "4c17851",
+    "built": [
+     "scripts/iam-usage-export.sh reads role and members from a binding-object `value`, and skips non-string and non-service-account members",
+     "docs/ops/iam-usage/fixture/recommendations.json: a REPLACE_ROLE whose add is a binding object",
+     "iam_usage.rs asserts the run succeeds and records that replacement",
+     "docs/ops/iam-usage/README.md: removing unused roles is a follow-up change after the observation window, not part of the release step"
+    ],
+    "mutations": [
+     {
+      "change": "binding-object branch dropped",
+      "failed": "iam_usage.rs:169 'a replacement given as a binding object was not recorded'",
+      "restored": true
+     },
+     {
+      "change": "non-string member skip dropped",
+      "failed": "iam_usage.rs:122 'the export script failed on the fixture: Traceback'",
+      "restored": true
+     },
+     {
+      "change": "dismissed-state skip dropped",
+      "failed": "iam_usage.rs:155 'the dismissed logWriter recommendation must not count'",
+      "restored": true
+     }
+    ],
+    "commands": [
+     {
+      "run": "cargo test -p qip-acceptance --test iam_usage",
+      "result": "test result: ok. 4 passed; 0 failed"
+     }
+    ]
+   },
+   "pass_3": {
+    "built": [
+     "wave1210-release-step.md: 33.265 line (deploy, set deployed_on, export, follow-up removal; no cost)",
+     "docs/ops/iam-usage/observation.json: deployed_on null today, window_days 90",
+     "scripts/iam-usage-export.sh records exported_on",
+     "iam_usage.rs: export_due, the_export_is_due_from_the_day_the_window_closes_and_not_before, the_dev_export_is_required_once_the_observation_window_has_passed"
+    ],
+    "mutations": [
+     {
+      "change": "export_due never due",
+      "failed": "iam_usage.rs:411 'day 90 with no export was admitted'",
+      "restored": true
+     },
+     {
+      "change": "an export inside the window accepted",
+      "failed": "iam_usage.rs:415 'an export taken inside the window was admitted as the answer to it'",
+      "restored": true
+     },
+     {
+      "change": "observation.json deployed_on 2026-01-01 with no export",
+      "failed": "iam_usage.rs:462 'dev was deployed 344 days ago and the 90-day window has closed, but no docs/ops/iam-usage/dev.json is committed'",
+      "restored": true
+     }
+    ],
+    "commands": [
+     {
+      "run": "cargo test -p qip-acceptance --test iam_usage",
+      "result": "test result: ok. 6 passed; 0 failed"
+     }
+    ]
+   }
   },
   {
    "id": "R12-SEC-7014",
@@ -288,7 +409,49 @@
    "post_deploy_check": "terraform plan for dev shows google_kms_crypto_key.artefact for policy, halt, envelope and model-pack at HSM with one signer binding each; infrastructure/trust/dev.json committed; docs/ops/sec-9109-post-apply-real-key-check.sh passes.",
    "remaining": "Release steps and the owner's billed apply.",
    "waits_on": "release step and funding (33.259, 33.261)",
-   "paper_boundary": "Paper boundary intact, all three layers untouched by this row: Terraform (variables.tf refuses supervised_live, limited_autonomous_live and autonomous_live), the composition roots (AutonomyLevel::deployable in qip-api, qip-fastbrain, qip-deepbrain), and the type system (qip-edge Cell has no non-paper constructor; qip-cost-router Determinism::Required)."
+   "paper_boundary": "Paper boundary intact, all three layers untouched by this row: Terraform (variables.tf refuses supervised_live, limited_autonomous_live and autonomous_live), the composition roots (AutonomyLevel::deployable in qip-api, qip-fastbrain, qip-deepbrain), and the type system (qip-edge Cell has no non-paper constructor; qip-cost-router Determinism::Required).",
+   "pass_3": {
+    "finding": "The orchestrator found on 2026-12-11 that the bundle-date patch left dev's tfvars unformatted (artefact_signing written with six spaces after the comment block ended the alignment group), and the post-apply patch on top left certificate_authority unaligned beside artefact_trust_bundle_file. CI's terraform fmt -check would have gone red at the release step.",
+    "built": [
+     "l6-sec-7014-bundle-date-protected.patch and wave1204-B79-R12-SEC-7014-trust-bundle-post-apply-protected.patch regenerated through terraform fmt 1.9.8",
+     "release_step_patches.rs: every_release_patch_leaves_the_tfvars_it_touches_as_terraform_fmt_writes_them, over every tfvars-touching patch the release step names or this wave wrote, with the rule first held to the committed fmt-clean tfvars"
+    ],
+    "commands": [
+     {
+      "run": "before: scratch with the old bundle-date patch, terraform fmt -check -diff infrastructure/environments/dev/terraform.tfvars",
+      "result": "exit 3; '-artefact_signing      = { bundle_not_after = \"2027-04-30T00:00:00Z\" }' '+artefact_signing = { ... }'"
+     },
+     {
+      "run": "before: plus kms-split dev hunk and the old post-apply patch, same command",
+      "result": "exit 3; artefact_signing as above and '+certificate_authority      = { location = \"us-east4\", organization = \"Algorik\" }'"
+     },
+     {
+      "run": "after: regenerated bundle-date patch alone, terraform fmt -check on dev tfvars",
+      "result": "exit 0, no output"
+     },
+     {
+      "run": "after: git apply --check then apply, in sequence: bundle-date, kms-split, t5-04, post-apply; terraform fmt -check -recursive infrastructure",
+      "result": "each applied; fmt exit 0, no output"
+     }
+    ],
+    "mutations": [
+     {
+      "change": "bundle-date patch restores `artefact_signing      = {`",
+      "failed": "every_release_patch_leaves_the_tfvars... at release_step_patches.rs:1076, 'l6-sec-7014-bundle-date-protected.patch leaves infrastructure/environments/dev/terraform.tfvars as terraform fmt -check refuses it'",
+      "restored": true
+     },
+     {
+      "change": "post-apply patch leaves `certificate_authority = {` single-spaced",
+      "failed": "same test at release_step_patches.rs:1076, naming the post-apply patch",
+      "restored": true
+     },
+     {
+      "change": "the rule lets a comment line continue a run",
+      "failed": "same test at release_step_patches.rs:1024, premise: the rule flags the committed fmt-clean dev tfvars ('owner = \"platform\"')",
+      "restored": true
+     }
+    ]
+   }
   },
   {
    "id": "R12-SEC-9068",
@@ -369,7 +532,82 @@
    "post_deploy_check": "node --test scripts/agent-guard.test.mjs passes with the patch applied.",
    "remaining": "A person applies the patch. R12-SEC-10201's federation change is that row's work.",
    "waits_on": "release step (33.225)",
-   "paper_boundary": "Paper boundary intact, all three layers untouched by this row: Terraform (variables.tf refuses supervised_live, limited_autonomous_live and autonomous_live), the composition roots (AutonomyLevel::deployable in qip-api, qip-fastbrain, qip-deepbrain), and the type system (qip-edge Cell has no non-paper constructor; qip-cost-router Determinism::Required)."
+   "paper_boundary": "Paper boundary intact, all three layers untouched by this row: Terraform (variables.tf refuses supervised_live, limited_autonomous_live and autonomous_live), the composition roots (AutonomyLevel::deployable in qip-api, qip-fastbrain, qip-deepbrain), and the type system (qip-edge Cell has no non-paper constructor; qip-cost-router Determinism::Required).",
+   "pass_2": {
+    "commit": "aa0d311",
+    "built": [
+     "wave1210-release-step.md line 33.292: the patch under 33.225, after t5-04, before 33.182's MODEL-10084 patch",
+     "backend/crates/tests/qip-acceptance/tests/release_step_patches.rs: the_credential_workflows_patch_guards_every_workflow_it_refuses_to_agents"
+    ],
+    "mutations": [
+     {
+      "change": "9068 patch: model-pack guard call commented out",
+      "failed": "release_step_patches.rs:691 'model-pack-publish.yml is refused to agents and does not run agent-guard.mjs dispatch'",
+      "restored": true
+     },
+     {
+      "change": "9068 patch: guard passes --workflow deploy.yml",
+      "failed": "release_step_patches.rs:696 'runs the dispatch judge under another name'",
+      "restored": true
+     },
+     {
+      "change": "9068 patch: policy line drops model-pack-publish.yml",
+      "failed": "release_step_patches.rs:683 (premise)",
+      "restored": true
+     }
+    ],
+    "commands": [
+     {
+      "run": "node --test scripts/agent-guard.test.mjs, scratch with t5-04 and the 9068 patch applied",
+      "result": "# tests 43 / # pass 43 / # fail 0"
+     }
+    ],
+    "notes": "wave1204-B20-R12-MODEL-10084-protected.patch applies on the bare tree and after 9068 alone, but not after t5-04 (model-pack-publish.yml:324) in either order; 33.182's patch needs regenerating on top of t5-04. Recorded in the 33.292 line; not this lane's patch."
+   },
+   "pass_3": {
+    "commit": "aadd708",
+    "built": [
+     "release_step_patches.rs: guard_step_findings + the_guard_step_checker_refuses_every_neutered_guard",
+     "scripts/agent-guard.test.mjs: guardStepFindings + 'the guard step checker refuses every neutered guard'; used by 'every workflow refused to agents runs the dispatch judge...' (in the tree, which every refused workflow meets and model-pack-publish.yml meets once patched)"
+    ],
+    "mutations": [
+     {
+      "change": "9068 patch: || true on the model-pack guard",
+      "failed": "release_step_patches.rs:931 and node 'not ok 28 every workflow refused to agents...'",
+      "restored": true
+     },
+     {
+      "change": "9068 patch: continue-on-error: true on its step",
+      "failed": "same two",
+      "restored": true
+     },
+     {
+      "change": "9068 patch: --actor octocat",
+      "failed": "same two",
+      "restored": true
+     },
+     {
+      "change": "Rust checker ignores continue-on-error / a caught failure",
+      "failed": "release_step_patches.rs:885 / :884",
+      "restored": true
+     },
+     {
+      "change": "node checker ignores a caught failure / continue-on-error",
+      "failed": "node 'not ok 26 the guard step checker refuses every neutered guard'",
+      "restored": true
+     }
+    ],
+    "commands": [
+     {
+      "run": "node --test scripts/agent-guard.test.mjs (tree)",
+      "result": "# tests 42 / # pass 42 / # fail 0"
+     },
+     {
+      "run": "same with t5-04 and 9068 applied",
+      "result": "# pass 44 / # fail 0"
+     }
+    ]
+   }
   },
   {
    "id": "R12-SEC-9122",
@@ -417,7 +655,43 @@
    "post_deploy_check": "cargo test -p qip-acceptance --test infrastructure a_grant_dispatch passes; an infra.yml grant dispatch with iap_member=user:x@example.com stops with 'not group:<address>. Nothing was granted.'",
    "remaining": "A person applies the patches; PAM keeps user: by ruling.",
    "waits_on": "release step (33.264, 33.271)",
-   "paper_boundary": "Paper boundary intact, all three layers untouched by this row: Terraform (variables.tf refuses supervised_live, limited_autonomous_live and autonomous_live), the composition roots (AutonomyLevel::deployable in qip-api, qip-fastbrain, qip-deepbrain), and the type system (qip-edge Cell has no non-paper constructor; qip-cost-router Determinism::Required)."
+   "paper_boundary": "Paper boundary intact, all three layers untouched by this row: Terraform (variables.tf refuses supervised_live, limited_autonomous_live and autonomous_live), the composition roots (AutonomyLevel::deployable in qip-api, qip-fastbrain, qip-deepbrain), and the type system (qip-edge Cell has no non-paper constructor; qip-cost-router Determinism::Required).",
+   "pass_2": {
+    "commit": "0bd60f5",
+    "built": [
+     "backend/crates/tests/qip-acceptance/tests/infrastructure.rs: grant_member_test_findings, called by a_grant_dispatch_admits_only_a_person_and_only_to_iap",
+     "infrastructure.rs: the_grant_member_test_reports_a_deleted_a_bypassed_and_a_second_match (the committed step mutated in memory; infra.yml is protected)",
+     "backend/crates/tests/qip-acceptance/tests/release_step_patches.rs: the_grant_dispatch_patch_admits_only_a_group_and_never_suggests_a_user now requires one `=~` against ${member_pattern} and no `(user` or `user|` on any code line"
+    ],
+    "mutations": [
+     {
+      "change": "helper ignores the exit",
+      "failed": "infrastructure.rs:5010 'a member test whose mismatch does not exit was admitted'",
+      "restored": true
+     },
+     {
+      "change": "helper reads only the last match",
+      "failed": "infrastructure.rs:4997 'a second regex match in the step was admitted'",
+      "restored": true
+     },
+     {
+      "change": "helper does not compare the match",
+      "failed": "infrastructure.rs:4988 'a member test against an inline literal was admitted'",
+      "restored": true
+     },
+     {
+      "change": "9122 patch rewritten to delete the `if ! [[ ... =~ ${member_pattern} ]]` block",
+      "failed": "release_step_patches.rs:487 'does not test the member exactly once, against ${member_pattern}'",
+      "restored": true
+     },
+     {
+      "change": "9122 patch rewritten to match =~ '^(user|group):...' inline",
+      "failed": "release_step_patches.rs:469 'admits a user through a regex alternation'",
+      "restored": true
+     }
+    ],
+    "notes": "The patch's infrastructure.rs hunk did not change, so the patch was not regenerated; git apply --check exits 0."
+   }
   },
   {
    "id": "R12-SEC-9127",
@@ -676,6 +950,110 @@
    "remaining": "The owner's release acts. Until 33.167 is done, an agent session's token can still merge and the rulesets are the only boundary.",
    "waits_on": "release step (33.45, 33.166, 33.167)",
    "paper_boundary": "Paper boundary intact, all three layers untouched by this row: Terraform (variables.tf refuses supervised_live, limited_autonomous_live and autonomous_live), the composition roots (AutonomyLevel::deployable in qip-api, qip-fastbrain, qip-deepbrain), and the type system (qip-edge Cell has no non-paper constructor; qip-cost-router Determinism::Required)."
+  },
+  {
+   "id": "R12-GOV-10004",
+   "claim": "DEPLOY-READY",
+   "reason": "Moved from lane B22 by the orchestrator. The project-scope gcp.resourceLocations policy in B22's protected patch is now held by a test before and after the patch is applied, the dev hunk is dropped (33.295), and the release acts have a release-step line. What remains is the release itself.",
+   "code": [
+    "docs/blueprint/lanes/wave1204-B22-R12-GOV-10004-protected.patch (regenerated: no dev hunk; resource moved above the Shielded VM comment)",
+    "backend/crates/tests/qip-acceptance/tests/release_step_patches.rs: project_scope_resource_locations_policy_is_gated_narrowed_and_inside_the_folder_set",
+    "docs/blueprint/lanes/wave1210-release-step.md: 33.295"
+   ],
+   "caller": "infra.yml up applies infrastructure/terraform: google_org_policy_policy.resource_locations under project_key_policies_enabled (true by default; test, stage, prod); scripts/bootstrap-foundation.sh applies infrastructure/foundation's folder gcp.resourceLocations, which covers dev.",
+   "tests": [
+    "qip-acceptance::release_step_patches::project_scope_resource_locations_policy_is_gated_narrowed_and_inside_the_folder_set"
+   ],
+   "mutations": [
+    {
+     "change": "patch: allowed_values a literal",
+     "failed": "release_step_patches.rs:823",
+     "restored": true
+    },
+    {
+     "change": "patch: count gate dropped",
+     "failed": "release_step_patches.rs:823",
+     "restored": true
+    },
+    {
+     "change": "patch: prod adds in:asia-locations",
+     "failed": "release_step_patches.rs:925 'prod narrows to in:asia-locations, outside the folder's set'",
+     "restored": true
+    },
+    {
+     "change": "tree: foundation folder policy allows a literal",
+     "failed": "release_step_patches.rs:838",
+     "restored": true
+    },
+    {
+     "change": "patch: root validation admits in:asia-locations",
+     "failed": "release_step_patches.rs:884",
+     "restored": true
+    },
+    {
+     "change": "patch: stage narrows to in:us-locations while running in europe-west2",
+     "failed": "release_step_patches.rs:942",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "scratch worktree with the regenerated patch: terraform validate",
+     "result": "Success! The configuration is valid."
+    },
+    {
+     "run": "same: terraform test",
+     "result": "Success! 145 passed, 0 failed."
+    },
+    {
+     "run": "git apply --check wave1204-B22-R12-GOV-10004-protected.patch",
+     "result": "exit 0"
+    }
+   ],
+   "decisions_proposed": [],
+   "notes": "The reader asked for the test inside the patch's infrastructure.rs; it is in release_step_patches.rs instead, which applies the patch in a scratch copy, so CI holds it now and after the patch lands.",
+   "deploy_step": "33.295: ADR number (33.287), apply the patch, scripts/bootstrap-foundation.sh, then infra.yml up. No new spend.",
+   "post_deploy_check": "gcloud org-policies describe gcp.resourceLocations --folder=<platform folder> --effective lists in:us-locations and in:eu-locations only (dev); for test, stage, prod once applied, the same with --project lists their tfvars value.",
+   "remaining": "The release acts.",
+   "waits_on": "release step (33.287, 33.295)",
+   "paper_boundary": "Paper boundary intact, all three layers untouched by this row: Terraform (variables.tf refuses supervised_live, limited_autonomous_live and autonomous_live), the composition roots (AutonomyLevel::deployable in qip-api, qip-fastbrain, qip-deepbrain), and the type system (qip-edge Cell has no non-paper constructor; qip-cost-router Determinism::Required).",
+   "pass_2": {
+    "commit": "64d042f"
+   },
+   "pass_3": {
+    "commit": "a6202d3",
+    "built": [
+     "release_step_patches.rs: one gcp.resourceLocations across every google_org_policy_policy; root default equals folder set; folder count gate",
+     "infrastructure.rs: every_global_resource_is_named_with_the_reason_the_eu_only_project_policy_does_not_refuse_it, citing docs.cloud.google.com/resource-manager/docs/organization-policy/defining-locations and -supported-services (read 2026-12-11)"
+    ],
+    "mutations": [
+     {
+      "change": "second gcp.resourceLocations resource under another label",
+      "failed": "release_step_patches.rs:1032",
+      "restored": true
+     },
+     {
+      "change": "patch default in:us-locations only",
+      "failed": "release_step_patches.rs:1112",
+      "restored": true
+     },
+     {
+      "change": "folder resource_locations count = 1",
+      "failed": "release_step_patches.rs:1074",
+      "restored": true
+     },
+     {
+      "change": "a fourth global-located resource",
+      "failed": "infrastructure.rs:5083",
+      "restored": true
+     },
+     {
+      "change": "edge certificate ungated",
+      "failed": "infrastructure.rs:5095",
+      "restored": true
+     }
+    ]
+   }
   }
  ],
  "lane_notes": [
@@ -740,6 +1118,136 @@
   {
    "run": "qip-transport",
    "result": "not changed by this lane (a mutation of trust.rs was restored, cmp identical); no qip-transport gate beyond its build inside the runs above"
+  }
+ ],
+ "gates_pass_2": [
+  {
+   "run": "cd backend && cargo fmt --all --check",
+   "result": "EXIT 0"
+  },
+  {
+   "run": "cd backend && cargo clippy -p qip-acceptance --all-targets -- -D warnings",
+   "result": "EXIT 0"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (head 64d042f)",
+   "result": "EXIT 0; 271 'test result:' lines, every one '0 failed'; 1875 passed"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-api --no-fail-fast",
+   "result": "EXIT 0; 23 lines, every one '0 failed'; 310 passed"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-deepbrain --no-fail-fast",
+   "result": "EXIT 0; 35 lines, every one '0 failed'; 520 passed"
+  },
+  {
+   "run": "./scripts/check-secrets.sh",
+   "result": "secret scan: nothing found"
+  },
+  {
+   "run": "./scripts/check-dependencies.sh",
+   "result": "dependency policy: 42 third-party package(s), all permitted"
+  },
+  {
+   "run": "terraform fmt -check (terraform/ and environments/)",
+   "result": "exit 0 both"
+  },
+  {
+   "run": "terraform -chdir=infrastructure/terraform validate",
+   "result": "Success! The configuration is valid."
+  },
+  {
+   "run": "infrastructure/terraform: terraform test (1.9.8)",
+   "result": "Success! 145 passed, 0 failed."
+  },
+  {
+   "run": "modules/openobserve, modules/gitops-gateway: terraform test",
+   "result": "Success! 10 passed, 0 failed. (each)"
+  },
+  {
+   "run": "node --test scripts/agent-guard.test.mjs",
+   "result": "# tests 41 / # pass 41 / # fail 0"
+  }
+ ],
+ "gates_pass_3": [
+  {
+   "run": "cd backend && cargo fmt --all --check",
+   "result": "EXIT 0"
+  },
+  {
+   "run": "cd backend && cargo clippy -p qip-acceptance --all-targets -- -D warnings",
+   "result": "Finished; exit 0"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (head 2a630f3)",
+   "result": "EXIT 0; 271 'test result:' lines, every one '0 failed'; 1876 passed"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-api --no-fail-fast",
+   "result": "EXIT 0; 23 lines, every one '0 failed'; 310 passed"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-deepbrain --no-fail-fast",
+   "result": "EXIT 0; 35 lines, every one '0 failed'; 520 passed"
+  },
+  {
+   "run": "./scripts/check-secrets.sh",
+   "result": "secret scan: nothing found"
+  },
+  {
+   "run": "./scripts/check-dependencies.sh",
+   "result": "dependency policy: 42 third-party package(s), all permitted"
+  },
+  {
+   "run": "terraform fmt -check (terraform/ and environments/)",
+   "result": "exit 0 both"
+  }
+ ],
+ "extra_R12_MODEL_10084": {
+  "note": "Optional item from the orchestrator, built in this lane; the row is lane B20's.",
+  "built": [
+   "wave1204-B20-R12-MODEL-10084-protected.patch regenerated on top of t5-04 and the 9068 patch; applies in that sequence (it does not apply on the bare tree, by design)",
+   "model_pack_upload.rs (in the patch): refusal() requires the signed pack as --source, sha256 naming, set -euo pipefail, no || true, no step-level if:, authentication before upload; four new tests plus the_workflow_reads_a_usable_region_from_every_environment, which runs the workflow's own sed over all four tfvars",
+   "release_step_patches.rs: the_model_pack_upload_patch_applies_after_the_release_chain_it_follows",
+   "wave1204-B20.json: mutations and an operator post-deploy download-and-compare step"
+  ],
+  "commands": [
+   {
+    "run": "patched worktree: cargo test -p qip-acceptance --test model_pack_upload",
+    "result": "test result: ok. 8 passed; 0 failed"
+   },
+   {
+    "run": "git apply --check then apply: t5-04, 9068, MODEL-10084",
+    "result": "ok each"
+   }
+  ],
+  "mutations": "recorded in wave1204-B20.json (five, each failing its named test)"
+ },
+ "gates_pass_4": [
+  {
+   "run": "cargo fmt --all --check",
+   "result": "EXIT 0"
+  },
+  {
+   "run": "cargo clippy -p qip-acceptance --all-targets -- -D warnings",
+   "result": "EXIT 0"
+  },
+  {
+   "run": "cargo test -p qip-acceptance --no-fail-fast",
+   "result": "EXIT 0; 271 'test result:' lines, every one '0 failed'; 1881 passed"
+  },
+  {
+   "run": "cargo test -p qip-api --no-fail-fast",
+   "result": "EXIT 0; 23 lines, every one '0 failed'; 310 passed"
+  },
+  {
+   "run": "cargo test -p qip-deepbrain --no-fail-fast",
+   "result": "EXIT 0; 35 lines, every one '0 failed'; 520 passed"
+  },
+  {
+   "run": "node --test scripts/agent-guard.test.mjs",
+   "result": "# tests 42 / # pass 42 / # fail 0"
   }
  ]
 }

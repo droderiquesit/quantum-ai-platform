@@ -4898,6 +4898,221 @@ fn every_key_rotates_and_the_ones_that_hold_data_cannot_be_destroyed() {
     }
 }
 
+/// Why the grant step's member test does not decide, if it does not.
+///
+/// The step must test the member with exactly one regex match, written
+/// `if ! [[ "${IAP_MEMBER}" =~ ${member_pattern} ]]; then`, and a mismatch
+/// must exit before anything is granted. A reader on 2026-12-11 found the
+/// pattern pin alone passes with that `if` deleted (the pattern assigned and
+/// never used), or with a second, inline `=~ '^(user|group):...'` doing the
+/// matching beside it (R12-SEC-9122). Read on folded commands, so a
+/// continuation line cannot split the test from its body.
+fn grant_member_test_findings(step: &str) -> Vec<String> {
+    let commands = folded_commands(step);
+    let matches: Vec<usize> = commands
+        .iter()
+        .enumerate()
+        .filter(|(_, command)| command.contains("=~"))
+        .map(|(at, _)| at)
+        .collect();
+    let [only] = matches.as_slice() else {
+        return vec![format!(
+            "the grant step tests the member with {} regex match(es); exactly one, against \
+             ${{member_pattern}}, decides: {:?}",
+            matches.len(),
+            matches.iter().map(|&at| &commands[at]).collect::<Vec<_>>()
+        )];
+    };
+    let mut findings = Vec::new();
+    if commands[*only] != "if ! [[ \"${IAP_MEMBER}\" =~ ${member_pattern} ]]; then" {
+        findings.push(format!(
+            "the grant step's one regex match is not the member against ${{member_pattern}}: {}",
+            commands[*only]
+        ));
+    }
+    let body: Vec<&String> = commands[only + 1..]
+        .iter()
+        .take_while(|command| command.as_str() != "fi")
+        .collect();
+    if !body.iter().any(|command| command.as_str() == "exit 1") {
+        findings.push(format!(
+            "a member that does not match the pattern does not stop the step: {body:?}"
+        ));
+    }
+    findings
+}
+
+/// The member test above, driven against the committed grant step mutated in
+/// memory: the workflow file is never touched. Each mutation is one a reader
+/// named, and each must be reported.
+#[test]
+fn the_grant_member_test_reports_a_deleted_a_bypassed_and_a_second_match() {
+    let workflow = read(".github/workflows/infra.yml");
+    let jobs = workflow_jobs(&workflow);
+    let (_, body) = jobs
+        .iter()
+        .find(|(name, _)| name == "terraform")
+        .expect("infra.yml has a `terraform` job");
+    let steps = job_steps(body);
+    let step = steps
+        .iter()
+        .find(|step| step.lines().any(|line| line.trim() == "- name: grant"))
+        .expect("infra.yml has a `grant` step");
+    assert_eq!(
+        grant_member_test_findings(step),
+        Vec::<String>::new(),
+        "premise: the committed grant step passes"
+    );
+    let test = "if ! [[ \"${IAP_MEMBER}\" =~ ${member_pattern} ]]; then";
+    assert!(
+        step.contains(test),
+        "premise: the step holds the test verbatim"
+    );
+    // The `if` block deleted: the pattern is assigned and never used.
+    let at = step.find(test).expect("the test");
+    let end = at
+        + step[at..]
+            .find("\n          fi\n")
+            .expect("the block closes")
+        + "\n          fi\n".len();
+    let deleted = format!("{}{}", &step[..at], &step[end..]);
+    assert!(
+        !grant_member_test_findings(&deleted).is_empty(),
+        "a grant step with no member test was admitted"
+    );
+    // The test kept, but matching an inline user-or-group literal.
+    let inline = step.replace(
+        "=~ ${member_pattern} ]]",
+        "=~ '^(user|group):[^@[:space:]]+@[^@[:space:]]+$' ]]",
+    );
+    assert!(
+        !grant_member_test_findings(&inline).is_empty(),
+        "a member test against an inline literal was admitted"
+    );
+    // A second match beside the real one.
+    let second = step.replace(
+        test,
+        &format!("[[ \"${{IAP_MEMBER}}\" =~ ^user: ]] && echo person\n          {test}"),
+    );
+    assert!(
+        !grant_member_test_findings(&second).is_empty(),
+        "a second regex match in the step was admitted"
+    );
+    // The mismatch no longer exits: the block's `exit 1`, and only that one,
+    // becomes `true` (the case arms above it keep theirs).
+    let silent = {
+        let at = step.find(test).expect("the test");
+        let close = at + step[at..].find("\n          fi\n").expect("closes");
+        let block = step[at..close].replacen("exit 1", "true", 1);
+        assert_ne!(block, step[at..close], "premise: the block exits");
+        format!("{}{}{}", &step[..at], block, &step[close..])
+    };
+    assert!(
+        !grant_member_test_findings(&silent).is_empty(),
+        "a member test whose mismatch does not exit was admitted"
+    );
+}
+
+/// R12-GOV-10004: every committed resource placed in `global`, named, with
+/// the reason a project-scope `gcp.resourceLocations` that allows only
+/// `in:eu-locations` (test, stage and prod, after
+/// `wave1204-B22-R12-GOV-10004-protected.patch`) does not refuse it.
+///
+/// `global` is in neither value group: Google's value-group table lists no
+/// `global` member under `in:eu-locations` or `in:us-locations`, and says
+/// "The `global` location is considered a multi-region."
+/// (docs.cloud.google.com/resource-manager/docs/organization-policy/defining-locations,
+/// read 2026-12-11). What keeps these three plannable is, per resource:
+///
+/// * `modules/public-edge/main.tf` `google_certificate_manager_certificate.edge`.
+///   The same page's Limitations: "This constraint does not affect where
+///   global resources, such as Compute Engine global addresses, or resources
+///   that don't support selecting a location are created." The map and its
+///   entries can be nothing but global ("Except for `CertificateMaps` and
+///   `CertificateMapEntries`, which can be global only, ...", the
+///   supported-services page). It is also behind `count = local.enabled`, and
+///   `hostnames` is empty in all four environments, so nothing is created.
+/// * `security.tf` `google_privileged_access_manager_entitlement.this`.
+///   Privileged Access Manager is not on the supported-services page
+///   (docs.cloud.google.com/resource-manager/docs/organization-policy/defining-locations-supported-services,
+///   read 2026-12-11), which describes the constraint as applying to "a
+///   specific subset of products and resource types"; and an entitlement
+///   holds configuration, not data (the ADR draft's decision 2).
+/// * `modules/scc` `location`, default `global`, the location of its
+///   notification config, mute configs and custom modules. Security Command
+///   Center is not on the supported-services page either; the docs name it
+///   only as a way to discover location violations.
+///
+/// None holds data, and `no_data_bearing_resource_sits_in_global_or_outside_the_united_states_and_european_union`
+/// refuses `global` for every kind that does. This test fails when a fourth
+/// `global` appears, so the next one arrives with its own reason, or with a
+/// change to the patch that admits `global` explicitly, which Secret Manager
+/// automatic replication would need ("Secret Manager requires the `global`
+/// location to be allowed when creating a secret with an automatic
+/// replication policy", the supported-services page).
+#[test]
+fn every_global_resource_is_named_with_the_reason_the_eu_only_project_policy_does_not_refuse_it() {
+    let mut found = Vec::new();
+    for path in files_with_extension("infrastructure", "tf") {
+        let file = path
+            .strip_prefix(repository_root())
+            .map(|p| p.display().to_string())
+            .unwrap_or_default();
+        if file.contains("/.terraform/") {
+            continue;
+        }
+        let text = without_comments(&std::fs::read_to_string(&path).unwrap_or_default());
+        let mut owner = String::new();
+        for line in text.lines() {
+            let line = collapsed(line);
+            if line.starts_with("resource \"") || line.starts_with("variable \"") {
+                owner = line
+                    .trim_end_matches(" {")
+                    .replace('"', "")
+                    .replace("resource ", "")
+                    .replace("variable ", "variable.");
+            }
+            let global = line == "location = \"global\""
+                || (owner == "variable.location" && line == "default = \"global\"");
+            if global {
+                found.push(format!("{file}: {}", owner.replace(' ', ".")));
+            }
+        }
+    }
+    found.sort();
+    assert_eq!(
+        found,
+        [
+            "infrastructure/terraform/modules/public-edge/main.tf: google_certificate_manager_certificate.edge",
+            "infrastructure/terraform/modules/scc/variables.tf: variable.location",
+            "infrastructure/terraform/security.tf: google_privileged_access_manager_entitlement.this",
+        ],
+        "the committed resources placed in `global` are not the three named above; give the \
+         new one its reason the EU-only project policy does not refuse it, or admit `global` in \
+         the residency patch"
+    );
+    let edge = read("infrastructure/terraform/modules/public-edge/main.tf");
+    assert!(
+        edge.contains("resource \"google_certificate_manager_certificate\" \"edge\" {\n  count = local.enabled"),
+        "premise: the edge certificate is still behind local.enabled"
+    );
+    for env in ["dev", "test", "stage", "prod"] {
+        let tfvars = read(&format!(
+            "infrastructure/environments/{env}/terraform.tfvars"
+        ));
+        // `public_edge` defaults to `{}`, whose `hostnames` is `[]`, and
+        // `modules/public-edge` creates nothing without a hostname.
+        assert!(
+            !without_comments(&tfvars)
+                .lines()
+                .map(collapsed)
+                .any(|l| l.starts_with("public_edge ") || l.starts_with("public_edge=")),
+            "{env} sets public_edge, so the global edge certificate may be created; give it its \
+             own residency review"
+        );
+    }
+}
+
 /// R12-SEC-9127, R12-SEC-10053: every signing key in the tree carries
 /// `prevent_destroy = true` inside its own body.
 ///
@@ -13278,6 +13493,11 @@ fn a_grant_dispatch_admits_only_a_person_and_only_to_iap() {
              grant goes ahead: {arm}"
         );
     }
+
+    // The pattern is pinned above; this holds that it is the test the member
+    // actually meets (R12-SEC-9122). See `grant_member_test_findings`.
+    let findings = grant_member_test_findings(step);
+    assert!(findings.is_empty(), "{findings:#?}");
 
     // The role: every binding the step adds carries the IAP accessor role on
     // its own command line, and that is the only role the step names at all.

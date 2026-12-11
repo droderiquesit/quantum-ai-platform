@@ -557,3 +557,21 @@ reviewer refused.
   the dev tfvars hunk of 33.272) and waits on that row's builder. Review:
   none needed; this eases nothing that exists today. Rows: R12-SEC-10055,
   R12-SEC-9129.
+- **33.297** Who authors the first model pack, and when (R12-MODEL-10084).
+  A reader pass on lane B79's third pass (2026-12-11, callers lens) found
+  that `data/model-packs/` holds no pack, so the 33.190 dispatch has no
+  input and the post-deploy download-and-compare has nothing to check.
+  Decided: no agent authors a model pack. The first pack is written by the
+  person who holds the ADR 0110 model-pack author role. It is committed
+  under `data/model-packs/` through a reviewed pull request, as a
+  release-step act after the artefact_signing tranche and the 33.259
+  trust-bundle hunk, and before the 33.190 dispatch. Until that pack
+  exists, the publish workflow keeps refusing, which is the restrictive
+  state. The row's builder still owes three things. First, an acceptance
+  test that every pack committed under `data/model-packs/` parses under
+  `qip model-pack` (premise: it fails on a malformed pack). Second, the
+  exact download-and-compare commands in the 33.190 release-step line,
+  with the digest taken from the run's own sha256. Third, the upload-step
+  checks the reader named. Review: none needed; this eases nothing,
+  because no pack is published until a person writes one. Rows:
+  R12-MODEL-10084.
