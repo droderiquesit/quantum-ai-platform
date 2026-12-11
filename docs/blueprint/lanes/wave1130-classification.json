@@ -3,10 +3,10 @@
  "date": "2026-12-10",
  "open_rows": 917,
  "counts": {
-  "BUILD": 658,
+  "BUILD": 655,
   "DEPLOY-READY": 11,
   "EXTERNAL": 95,
-  "NOT-CLOSABLE": 153
+  "NOT-CLOSABLE": 156
  },
  "deploy_ready_claims_refuted": 20,
  "method": "One classifier per batch of twenty rows read the register row, its assessment and the tree. Every DEPLOY-READY claim went to an independent skeptic who tried to show a clause needed code or a decision rather than the deployment; a refuted claim took the skeptic's class. Three rows the batches missed were classified by the orchestrator from the register and wave1129-decisions.json. On 2026-12-10, under decision 33, every OWNER, EXTERNAL and NOT-CLOSABLE row was re-decided by one agent per batch and reviewed by an independent safety reviewer; rows are moved by the furthest-from-done class any batch or reviewer gave, and five reviewer outcomes were corrected by the orchestrator as recorded in decision 33's ledger. A row flagged candidate 'release' or 'complete' is still BUILD until a reader lane upholds it.",
@@ -621,35 +621,38 @@
   },
   {
    "id": "R12-CAPITAL-10097",
-   "class": "BUILD",
-   "reason": "Decision 33 (33.27, 33.28), 2026-12-10: Enumerate same-quantity forecast target and stress shock bindings from committed records and commit them; RISK count test at MINIMUM_SAMPLE 10. NOT-CLOSABLE if the enumeration is empty.",
-   "waits_on": "build lane, then reader lane",
+   "class": "NOT-CLOSABLE",
+   "reason": "Decision 33.28, 2026-12-11: NOT-CLOSABLE. Lane B81 (f62a94cb3) enumerated committed forecast targets against committed stress shocks and found no pair naming the same quantity, so no binding table can be committed without inventing one. Two independent readers, one starting from each side, tried to refute the enumeration and both upheld it (wave1211-readers.json, enumeration:B81-33.28).",
+   "waits_on": "nothing: not closable unless a committed forecast target and a committed stress shock come to name the same quantity (33.28)",
    "code": "backend/crates/libs/qip-contracts/src/forecast.rs ForecastState",
    "caller": "none (lattice_stage.rs journals it advisorily)",
    "class_before_decision_33": "OWNER",
-   "work": "Enumerate same-quantity forecast target and stress shock bindings from committed records and commit them; RISK count test at MINIMUM_SAMPLE 10. NOT-CLOSABLE if the enumeration is empty."
+   "work": "A committed world-to-forecast binding where a forecast target and a stress shock name the same quantity. The RISK count test at MINIMUM_SAMPLE 10 (33.27) has nothing to gate until one exists.",
+   "reclassified": "2026-12-11, decision 33.28 on lane B81 enumeration, upheld by two readers"
   },
   {
    "id": "R12-CAPITAL-10122",
-   "class": "BUILD",
-   "reason": "Decision 33 (33.27, 33.28, 33.31), 2026-12-10: Implement the 1/(1+d) narrowing-only conversion and the tails-to-RiskEnvelope/HedgePlan path through the committed bindings, with mutations; depends on the binding table.",
-   "waits_on": "build lane, then reader lane",
+   "class": "NOT-CLOSABLE",
+   "reason": "Decision 33.28, 2026-12-11: NOT-CLOSABLE. Lane B81 (f62a94cb3) enumerated committed forecast targets against committed stress shocks and found no pair naming the same quantity, so no binding table can be committed without inventing one. Two independent readers, one starting from each side, tried to refute the enumeration and both upheld it (wave1211-readers.json, enumeration:B81-33.28).",
+   "waits_on": "nothing: not closable unless a committed forecast target and a committed stress shock come to name the same quantity (33.28)",
    "code": "backend/crates/services/qip-capital/src/society.rs narrow_for_disagreement; CentralPlane::allocate",
    "caller": "Platform -> CentralPlane::allocate with the federation spread",
    "tests": "qip-kernel tests/central.rs wider_forecast_disagreement_reduces_the_emitted_grant",
    "mutation_evidence": "docs/blueprint/lanes/b52-25.json (1 - spread -> 1 + spread fired)",
    "class_before_decision_33": "OWNER",
-   "work": "Implement the 1/(1+d) narrowing-only conversion and the tails-to-RiskEnvelope/HedgePlan path through the committed bindings, with mutations; depends on the binding table."
+   "work": "The ForecastState-dispersion conversion of 33.31 and a tail reaching RiskEnvelope and HedgePlan through a committed same-quantity binding. Note for the regrade: for d in [0, 1], 1/(1+d) >= 1 - d, so 33.31's minimum with the existing narrowed grant would never bind on the federation spread. It narrows only where d is a ForecastState dispersion, which needs the binding.",
+   "reclassified": "2026-12-11, decision 33.28 on lane B81 enumeration, upheld by two readers"
   },
   {
    "id": "R12-CAPITAL-10174",
-   "class": "BUILD",
-   "reason": "Decision 33 (33.32), 2026-12-10: Record the three named exit tests in phase-register.json (orchestrator edit); depends on R12-CAPITAL-10122 being built. NOT-CLOSABLE if the binding table is empty.",
-   "waits_on": "build lane, then reader lane",
+   "class": "NOT-CLOSABLE",
+   "reason": "Decision 33.28, 2026-12-11: NOT-CLOSABLE. Lane B81 (f62a94cb3) enumerated committed forecast targets against committed stress shocks and found no pair naming the same quantity, so no binding table can be committed without inventing one. Two independent readers, one starting from each side, tried to refute the enumeration and both upheld it (wave1211-readers.json, enumeration:B81-33.28).",
+   "waits_on": "nothing: not closable unless a committed forecast target and a committed stress shock come to name the same quantity (33.28)",
    "code": "backend/crates/services/qip-capital (society.rs); qip-kernel hedge.rs, survival",
    "tests": "qip-acceptance tests/capital_survival_kernel.rs, capital_shadow_portfolios.rs",
    "class_before_decision_33": "OWNER",
-   "work": "Record the three named exit tests in phase-register.json (orchestrator edit); depends on R12-CAPITAL-10122 being built. NOT-CLOSABLE if the binding table is empty."
+   "work": "Exit test 2 and the phase-register entry.",
+   "reclassified": "2026-12-11, decision 33.28 on lane B81 enumeration, upheld by two readers"
   },
   {
    "id": "R12-CAPITAL-1020",
@@ -716,16 +719,16 @@
   {
    "id": "R12-CAPITAL-1100",
    "class": "BUILD",
-   "reason": "Decision 33 (33.30, 33.34), 2026-12-10: Items 2-5: QIP_VENUE_SETTLEMENT convention in the node template, journal record and series for an admitted settlement, venue-name alignment, QIP_MESH_PEER; typed convention check mutated; edge and capital-fabric tests recorded; ADR 0045 patch.",
-   "work": "Items 2-5: QIP_VENUE_SETTLEMENT convention in the node template, journal record and series for an admitted settlement, venue-name alignment, QIP_MESH_PEER; typed convention check mutated; edge and capital-fabric tests recorded; ADR 0045 patch.",
+   "reason": "Decision 33.34 rules that ADR 0127's two-module boundary meets 'a crate owns', and orders the text-match check replaced by a typed one and mutated, plus items 2 to 5. The typed check is built here and fires on two mutations, one of them a shape the text match passed. Items 2 to 5 are not built. Item 2 (QIP_VENUE_SETTLEMENT in the node template) contradicts Accepted ADR 0530 decision 6 unless it moves with the ledger's setting, which is the draft ADR's proposal C. Items 3 to 5 are changes to qip-edge (a new journal decision for an admission), qip-kernel's SettlementBook venue name, and the node template's mesh peer, outside this lane's crates.",
+   "work": "Items 2 to 5 of the 2026-12-05 gap. (2) Convention config, as proposal C. (3) Cell::admit_settlement journals and counts an admission: a new journal decision in qip-contracts reflex.rs and a series in qip-edge telemetry. The fabric v1 shape (owner decision 26) must be checked before adding a decision variant. (4) Align the node's venue 'simulated-1' with the centre SettlementBook's 'simulated-venue'. (5) QIP_MESH_PEER in the node template, so admit_settlement is reached off the arbitrage path's mesh grant. (7) The edge and capital-fabric behaviour tests recorded and mutated as this row's.",
    "size": "S",
    "code": "backend/crates/libs/qip-contracts/src/settlement.rs; qip-capital-fabric/src/settlement.rs; qip-edge/src/settlement.rs, cell.rs Cell::admit_settlement",
    "caller": "Platform::new (SettlementBook, REASON settlement member); qip-edge-node main.rs feed.attach_settling",
    "tests": "qip-contracts tests/settlement.rs (4); qip-acceptance brain_closure.rs both_settlement_halves_use_the_one_convention_qip_contracts_owns, the_settlement_brain_names_only_contracts_core_and_financial_and_reaches_no_alpha; qip-edge tests/settlement.rs; qip-kernel tests/symbolic_federation.rs a_friday_claims_settlement_lag_is_walked_in_settlement_days_across_the_weekend",
    "mutation_evidence": "docs/blueprint/lanes/wave1128-already-met-evidence.md mutation table #1,#3-#6 (fired)",
    "deploy_step": "Execution node newyork-1, shadow mode (first tranche), once mutation is recorded",
-   "waits_on": "build lane, then reader lane",
-   "reclassified": "2026-12-05, wave 1204 lane A14 (864df0a), after a build pass and two readers",
+   "waits_on": "qip-edge and qip-kernel lanes for 3 and 4; the draft ADR's proposal C for 2; the node template and 33.14 for 5.",
+   "reclassified": "2026-12-11, wave 1204 lane B81 (f62a94cb3)",
    "class_before_decision_33": "OWNER"
   },
   {
@@ -840,11 +843,11 @@
   {
    "id": "R12-CAPITAL-4087",
    "class": "BUILD",
-   "reason": "Decision 33 (33.35, 33.169), 2026-12-10: Follows the Spanner design decision; QIP_LEDGERD_URL and the manifest_wiring edit go in the release patch and are applied with the deployment, so no guard says a ledger exists before one does.",
-   "work": "Deploy qip-ledgerd with the Spanner store, set QIP_LEDGERD_URL (protected patch with the manifest_wiring list edit), then confirm the nine figures read from the deployed ledger.",
+   "reason": "Not DEPLOY-READY. The release patch 33.35 names (QIP_LEDGERD_URL in dev tfvars and the NO_LEDGERD_IS_DEPLOYED edit) would point qip-api at a ledger that does not start on committed configuration: modules/ledgerd writes none of QIP_LEDGER_ENVIRONMENT, QIP_LEDGER_FABRIC_URL, QIP_LEDGER_FABRIC_STREAM, QIP_LEDGER_FABRIC_PARTITIONS or the Spanner names, all of which LedgerConfig::parse requires. Two non-deployment clauses from the 2026-12-05 gap also remain: reserved cash and the mismatch refusal through the route.",
+   "work": "(1) Draft ADR proposal B (ledgerd template completion plus guard) and the 33.17 image patch, then 33.35's QIP_LEDGERD_URL patch. (2) Reserved cash is still a true zero in a route-driven cycle, because no route holds a reservation across a construction. (3) The waterfall-versus-ledger mismatch refusal is reachable through the route only by mutation. (4) Collateral has no producer on paper (ADR 0153 d3).",
    "size": "S",
-   "waits_on": "build lane, then reader lane",
-   "reclassified": "2026-12-05, wave 1204 lane A09 (09ba5d3), after a build pass and two readers",
+   "waits_on": "R12-ARCH-7135 (lane B109; 33.17 and 33.169) and 33.138 (R12-FABRIC-9182) for the ledger to start, and an owner ruling on whether a structurally unreachable mismatch refusal meets the check under decision 26.",
+   "reclassified": "2026-12-11, wave 1204 lane B81 (f62a94cb3)",
    "class_before_decision_33": "OWNER"
   },
   {
@@ -4715,11 +4718,11 @@
   {
    "id": "R12-LEDGER-5011",
    "class": "BUILD",
-   "reason": "Decision 33 (33.169), 2026-12-10: Deploy qip-ledgerd; shared bake item; show a T+2 fill settle.",
-   "waits_on": "build lane, then reader lane; then deployment (ready to release)",
+   "reason": "The reader's first three build items are already in the tree (ADR 0530, after the 2026-11-12 gap text): the node's simulated gateway emits Decision::Settled on its settlement clock, QIP_VENUE_SETTLEMENT is read by qip-edge-node main.rs, QIP_LEDGER_SETTLEMENT_CYCLE_VENUES reaches LedgerStore::with_settlement_cycle_venues through qip-ledgerd lib.rs, and the T+2 end-to-end test exists and was re-mutated here. The integration check is met in process. The deployment clause is not: no committed configuration runs a ledger that starts, feeds it P1, or states a cycle on both sides. That is more than release-step acts, so this is not DEPLOY-READY.",
+   "waits_on": "R12-ARCH-7135 (lane B109) for (1) and (4); R12-FABRIC-9182 (33.138) for (2); 33.14 and 33.15 for (3); acceptance of the draft ADR for (5).",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
-   "work": "Deploy qip-ledgerd; shared bake item; show a T+2 fill settle.",
+   "work": "(1) modules/ledgerd writes none of QIP_LEDGER_ENVIRONMENT, QIP_LEDGER_FABRIC_URL, QIP_LEDGER_FABRIC_STREAM, QIP_LEDGER_FABRIC_PARTITIONS or QIP_LEDGER_SPANNER_*, all required by LedgerConfig::parse, so a deployed ledger exits at start. The root's 'stage' also has no ledger spelling ('staging'), and 'test' has none at all. (2) The broker's partition count is unstated (33.138, R12-FABRIC-9182). (3) No node ships P1 to the broker on committed configuration: there is no QIP_FABRIC_SRV_ZONE in the node template, execution_nodes_enabled is false (33.14, 33.15). (4) The deploy.yml/image.yml qip-ledgerd patch also needs ADR 0010 and infrastructure.rs's qip-ledgerd exclusion entries; it is 33.17/33.134's patch (R12-ARCH-7135, lane B109) and was not duplicated here. (5) The settlement pairing of proposal C.",
    "reader_2026_12_11": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -4731,16 +4734,17 @@
      "ADR 0720 on disk is about fabric SDK and Spanner waiting on measurement; no ledgerd-store acceptance draft exists, write one"
     ],
     "release_step_acts": []
-   }
+   },
+   "reclassified": "2026-12-11, wave 1204 lane B81 (f62a94cb3)"
   },
   {
    "id": "R12-LEDGER-5013",
    "class": "BUILD",
-   "reason": "Decision 33 (33.169), 2026-12-10: Deploy qip-ledgerd (deploy.yml matrix patch); shared bake item.",
-   "waits_on": "build lane, then reader lane; then deployment (ready to release)",
+   "reason": "The property is met and mutation-proven in qip-ledgerd's store, and it is reached from qip-ledgerd's composition root. The global journal does not run on any committed environment, and the release step cannot make it run as committed. modules/ledgerd omits five variables LedgerConfig::parse requires, the broker's partition count is unstated, and the image patch belongs to R12-ARCH-7135. A post-deploy check written today could not run.",
+   "waits_on": "R12-ARCH-7135 (lane B109, 33.17/33.134/33.169) and R12-FABRIC-9182 (33.138).",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
-   "work": "Deploy qip-ledgerd (deploy.yml matrix patch); shared bake item.",
+   "work": "The ledger must start and consume on a committed environment: modules/ledgerd must write QIP_LEDGER_ENVIRONMENT, QIP_LEDGER_FABRIC_URL, QIP_LEDGER_FABRIC_STREAM, QIP_LEDGER_FABRIC_PARTITIONS and the Spanner names (draft ADR proposal B), with a guard like manifest_wiring's required-variable walk. The broker needs a partition count. The deploy.yml/image.yml patch needs ADR 0010 and infrastructure.rs's qip-ledgerd exclusion entries changed with it. Then come the release-step acts: dev tfvars ledgerd, trust_zones[\"ledger\"] and enable_spanner (33.169). The post-deploy check is drafted in the ADR's 'Post-deploy checks' section.",
    "reader_2026_12_11": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -4750,7 +4754,8 @@
      "draft the ADR (numbering claim) for ledgerd store under 33.169; existing 0720 does not cover it"
     ],
     "release_step_acts": []
-   }
+   },
+   "reclassified": "2026-12-11, wave 1204 lane B81 (f62a94cb3)"
   },
   {
    "id": "R12-LEDGER-5014",
@@ -4762,11 +4767,11 @@
   {
    "id": "R12-LEDGER-5018",
    "class": "BUILD",
-   "reason": "Decision 33 (33.169), 2026-12-10: Deploy qip-ledgerd; shared bake item; post-deploy physical inventory posting check.",
-   "waits_on": "build lane, then reader lane; then deployment (ready to release)",
+   "reason": "Two of the reader's four build items are already in the tree, and the unit check is met and mutation-proven. Platform::queue_inventory_moves journals each PhysicalInventory operation before queueing it (ADR 0153 d1), and qip-ledgerd/tests/physical_inventory.rs books one and checks the trial balance. The committed path to the global journal does not exist: no ledger starts as committed, and decision 33.5 reads 'no QIP_FABRIC endpoint for qip-deepbrain', which this lane reads restrictively as also covering the desk-operations shipper.",
+   "waits_on": "R12-ARCH-7135 (lane B109), R12-FABRIC-9182, and an owner ruling on the reach of 33.5.",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
-   "work": "Deploy qip-ledgerd; shared bake item; post-deploy physical inventory posting check.",
+   "work": "The ledger start-up gaps shared with R12-LEDGER-5013, and the deepbrain endpoint under 33.5. The post-deploy check (a dev commerce receipt appears in the inventory subledger and the trial balance closes) is drafted in the ADR and becomes runnable only after both.",
    "reader_2026_12_11": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -4777,7 +4782,8 @@
      "define a post-deploy physical-inventory posting check runnable on the committed dev config (dev commerce plan data/breadth/dev-commerce-paper.json), as a script or workflow step"
     ],
     "release_step_acts": []
-   }
+   },
+   "reclassified": "2026-12-11, wave 1204 lane B81 (f62a94cb3)"
   },
   {
    "id": "R12-LEDGER-5019",
@@ -7642,10 +7648,23 @@
    "id": "R12-SEC-10055",
    "class": "BUILD",
    "reason": "Decision 33 (row ruling), 2026-12-10: Builder: the Artifact Registry egress rule (CI identity and promotion project only) with a tftest, before artifactregistry joins restricted_services. Release step: gcloud access-context-manager policies list/create by the operator; a protected patch sets vpc_service_controls with the number in dry-run mode. Post-deploy check: violation log reviewed over seven days, then a second protected patch enforces.",
-   "waits_on": "build lane, then reader lane",
+   "waits_on": "R12-SEC-9129's builder (foundation access policy, the 33.272 dev tfvars hunk and ADR 0118 amendment draft; 33.296), then the reader_2026_12_11_b81 build_work, then reader lane; then deployment (ready to release)",
    "work": "Builder: the Artifact Registry egress rule (CI identity and promotion project only) with a tftest, before artifactregistry joins restricted_services. Release step: gcloud access-context-manager policies list/create by the operator; a protected patch sets vpc_service_controls with the number in dry-run mode. Post-deploy check: violation log reviewed over seven days, then a second protected patch enforces.",
    "size": "S",
-   "class_before_decision_33": "EXTERNAL"
+   "class_before_decision_33": "EXTERNAL",
+   "reader_2026_12_11_b81": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "f62a94cb3",
+    "build_work": [
+     "Write the protected patch docs/blueprint/lanes/<lane>-R12-SEC-10055-protected.patch: variables.tf default restricted_services gains artifactregistry.googleapis.com (or a dev tfvars hunk lists it explicitly), plus dev tfvars vpc_service_controls with access_policy placeholder path, and confirm git apply --check passes.",
+     "Write the dev tfvars hunk for vpc_service_controls (33.272) as a patch file under docs/blueprint/lanes/ that applies cleanly; reconcile dry-run-first (decision 33 row ruling) with 33.272 'never dry-run' in owner-decisions-2026-12-10.md.",
+     "Add the foundation access-policy resource and output in infrastructure/foundation/main.tf and outputs.tf with a tftest in infrastructure/foundation/tests/, per 33.272.",
+     "Draft the ADR 0118 decision 1 amendment record (docs/adr/0118-*.md or a new draft under docs/blueprint/lanes/) for 33.272.",
+     "Add a tftest in infrastructure/terraform/tests/security.tftest.hcl where restricted_services includes artifactregistry via a committed tfvars, so the rule has a real input; mutate adjacent behaviour (permissions list, resources) to prove it."
+    ],
+    "release_step_acts": []
+   }
   },
   {
    "id": "R12-SEC-10056",

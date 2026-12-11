@@ -2602,6 +2602,112 @@
      "note": "Tests lens only. Policy table and ruleset JSON are held together, but merge_rights is checked, not enforced by code; enforcement is GitHub credentials, so the 403 post-deploy check (planner credential refused) has no in-tree test and is an owner-run check. Earlier reader build_work (integrator role, patch file, guard test) exists."
     }
    ]
+  },
+  "callers:B81-claims": {
+   "tree": "f62a94cb3",
+   "note": "Lane B81's DEPLOY-READY claim on R12-SEC-10055, read at 14:31Z on 2026-12-11.",
+   "rows": [
+    {
+     "id": "R12-SEC-10055",
+     "verdict": "REFUTED",
+     "evidence": [
+      "infrastructure/terraform/security.tf:29 registry_in_perimeter needs artifactregistry.googleapis.com in var.vpc_service_controls.restricted_services; lane record says it stays out of the default list (variables.tf, protected) and its own post-deploy check lists only aiplatform, bigquery, bigtable, secretmanager, spanner, storage. The new registry rule gets no input on any committed or planned configuration.",
+      "No protected patch file for the vpc_service_controls tfvars hunk: no docs/blueprint/lanes/*.patch mentions vpc_service_controls; no SEC-9129 / B83 patch in docs/blueprint/lanes; infrastructure/environments/*/terraform.tfvars has no vpc_service_controls. Nothing exists to run git apply --check on.",
+      "Decision 33.272 (docs/blueprint/owner-decisions-2026-12-10.md:393) says foundation creates the access policy and the perimeter stays enforced (never dry-run); the lane's release path is dry run first. They disagree. infrastructure/foundation/*.tf has no access policy resource, and docs/adr/0118-* has no access-policy amendment draft.",
+      "docs/blueprint/lanes/wave1210-release-step.md:203 lists 33.272 as ADR status line plus tfvars hunk, but neither exists as a file."
+     ],
+     "build_work": [
+      "Write the protected patch docs/blueprint/lanes/<lane>-R12-SEC-10055-protected.patch: variables.tf default restricted_services gains artifactregistry.googleapis.com (or a dev tfvars hunk lists it explicitly), plus dev tfvars vpc_service_controls with access_policy placeholder path, and confirm git apply --check passes.",
+      "Write the dev tfvars hunk for vpc_service_controls (33.272) as a patch file under docs/blueprint/lanes/ that applies cleanly; reconcile dry-run-first (decision 33 row ruling) with 33.272 'never dry-run' in owner-decisions-2026-12-10.md.",
+      "Add the foundation access-policy resource and output in infrastructure/foundation/main.tf and outputs.tf with a tftest in infrastructure/foundation/tests/, per 33.272.",
+      "Draft the ADR 0118 decision 1 amendment record (docs/adr/0118-*.md or a new draft under docs/blueprint/lanes/) for 33.272.",
+      "Add a tftest in infrastructure/terraform/tests/security.tftest.hcl where restricted_services includes artifactregistry via a committed tfvars, so the rule has a real input; mutate adjacent behaviour (permissions list, resources) to prove it."
+     ],
+     "release_step_acts": [],
+     "tests_to_run": [],
+     "note": "Registry rule built and tested in tftest, but no committed configuration restricts artifactregistry, and the protected tfvars patch and ADR amendment do not exist as files."
+    }
+   ]
+  },
+  "enumeration:B81-33.28": {
+   "tree": "f62a94cb3",
+   "note": "Two independent readers tried to refute lane B81's claim that decision 33.28's same-quantity enumeration over committed records is empty: one starting from the forecast targets, one from the stress shocks. Both upheld it; neither found a binding. The forecast-side reader noted the lane's list of targets omitted the ReflexForecast targets, none of which matches a shock.",
+   "results": [
+    {
+     "verdict": "UPHELD",
+     "bindings_found": [],
+     "evidence": [
+      "Tree HEAD f62a94cb3. Claim at docs/blueprint/lanes/wave1204-B81.json (R12-CAPITAL-10097 enumeration); rule at docs/blueprint/owner-decisions-2026-12-10.md:149",
+      "Forecast target, close: backend/crates/runtime/qip-kernel/src/lattice_stage.rs:990 target format!(\"{}/close\", t.subject). The subject is a runtime instrument, emitted via backend/crates/services/qip-world-model/src/lattice.rs:638-683",
+      "Forecast target, return: backend/crates/runtime/qip-kernel/src/platform.rs:23346 '{object_id}/return'; suffix at backend/crates/services/qip-portfolio-engine/src/construction.rs:48",
+      "Forecast targets, categorical propositions: backend/crates/services/qip-world-model/src/federation.rs:1284 target = a.proposition. Propositions at backend/crates/runtime/qip-kernel/src/federation_stage.rs:291-301 (macro:{series}:move-persists / surprise-persists) and :1834-1844 (capital floor-headroom, settlement proceeds-outstanding, capital funding-draw). The lane omits currency_proposition by name, but its 'macro move-persists' covers it",
+      "Forecast targets, other: ReflexTarget fill_probability/queue_movement/adverse_selection/executable_edge at backend/crates/libs/qip-contracts/src/reflex_forecast.rs:54-79 (the lane did not list these). Capital-fabric demand forecast at backend/crates/services/qip-capital-fabric/src/forecast.rs:370",
+      "Stress shocks: FactorShock over equity/rates/credit/volatility/commodity/fx in standard_library, backend/crates/services/qip-simulation-engine/src/scenario.rs:115-192",
+      "Stress shocks, other sources: FutureTree WorldDriver shocks (backend/crates/services/qip-twin/src/futures.rs:167-185) are built from runtime events at backend/crates/runtime/qip-kernel/src/platform.rs:15794 and backend/crates/apps/qip-deepbrain/src/tick_desk.rs:1152, not from committed records. The twin's shock_entity/shock_macro (backend/crates/services/qip-twin/src/business.rs:207-216) have only a test caller (platform.rs:35345)",
+      "Closest pair rejected: backend/crates/libs/qip-risk/src/market_factor.rs:43,58 maps MARKET_FACTOR 'market' to EQUITY_SHOCK 'equity'. A grep found no Forecast/ForecastState whose target is the market factor",
+      "Rates/fx pair rejected: the 'rates' and 'fx' shocks are abstract factor moves. Each macro/currency forecast is a categorical persistence event on one series named at runtime, so they are not the same quantity",
+      "data/ has no shock/stress/scenario/forecast/target term (grep empty). The connector fixtures' 'target' fields are HTTP paths, e.g. backend/crates/services/qip-market-ingestion/src/connectors/fixtures/nyfed-effr.json"
+     ],
+     "forecast_targets_seen": [
+      "{subject}/close",
+      "{object_id}/return",
+      "macro:{series}:move-persists@{cycle}",
+      "macro:{series}:surprise-persists@{cycle}",
+      "{instrument}:next-close-up@{cycle}",
+      "capital:floor-headroom-narrows-next-pass",
+      "capital:funding-draw-next-pass",
+      "settlement:proceeds-outstanding-next-pass",
+      "demand/{kind}@{location}",
+      "reflex: fill_probability, queue_movement, adverse_selection, executable_edge"
+     ],
+     "stress_shocks_seen": [
+      "equity",
+      "rates",
+      "credit",
+      "volatility",
+      "commodity",
+      "fx (scenario.rs standard_library)",
+      "FutureTree WorldDriver shock_sigma (runtime events)",
+      "twin shock_entity/shock_macro (test caller only)",
+      "causal scenario shocks keyed by runtime object_id"
+     ],
+     "note": "I found no pair where a committed forecast target and a committed stress shock name the same quantity, so the enumeration is empty and the claim stands. The lane's list of forecast targets is incomplete: it leaves out the ReflexForecast targets. None of them matches any shock, so the verdict does not change."
+    },
+    {
+     "verdict": "UPHELD",
+     "bindings_found": [],
+     "evidence": [
+      "docs/blueprint/owner-decisions-2026-12-10.md:149 decision 33.28 text: same-quantity rule, committed records, invent none",
+      "docs/blueprint/lanes/wave1204-B81.json rows[6].enumeration (R12-CAPITAL-10097): intersection empty; rows[7],[8] defer to it",
+      "Stress side, committed: backend/crates/services/qip-simulation-engine/src/scenario.rs:112-226 standard_library, FactorShock.factor only in {equity, rates, credit, volatility, commodity, fx}",
+      "backend/crates/libs/qip-risk/src/market_factor.rs:43 MARKET_FACTOR=\"market\", :58 EQUITY_SHOCK=\"equity\": maps a beta key to the shock name. Neither is a forecast target.",
+      "backend/crates/runtime/qip-kernel/src/tail.rs:1181-1205 composed scenarios reuse the library factor names only",
+      "backend/crates/apps/qip-deepbrain/src/research.rs:1588 and :1745 FactorShock(\"price:{subject}\") built at runtime from the price tape. Not in the lane's enumeration.",
+      "backend/crates/runtime/qip-kernel/src/federation_stage.rs:117 STRESS_SCENARIO is a federation member id that forecasts next-close-up from tape fits (:2293). It applies no FactorShock.",
+      "backend/crates/services/qip-twin/src/business.rs:207,216 shock_entity/shock_macro: the only caller is test code at platform.rs:35345",
+      "Forecast side: backend/crates/runtime/qip-kernel/src/lattice_stage.rs:990 \"{subject}/close\"; platform.rs:23346 + qip-portfolio-engine/src/construction.rs:48 \"{object_id}/return\"; federation_stage.rs:291-301,1818 macro:/next-close-up propositions; qip-capital-fabric/src/forecast.rs:369 \"demand/{kind}@{location}\"; qip-contracts/src/reflex_forecast.rs:54 ReflexTarget (fill/queue/adverse/edge)",
+      "thesis_fixture.rs:1-3 is cfg(test) only; qip-learning-engine/src/tournament.rs:1819 \"AAA/direction\" is in tests",
+      "git grep '(equity|rates|credit|volatility|commodity|fx|market)/(close|return)' outside lanes: no hits. data/ and infrastructure/ hold no shock or forecast-target record. The only production include_str JSON, qip-kernel/src/counterfactual_alternatives.json, names neither."
+     ],
+     "forecast_targets_seen": [
+      "{subject}/close (lattice_stage.rs:990)",
+      "{object_id}/return (platform.rs:23346, construction.rs:48)",
+      "{subject}:next-close-up@{cycle} (federation_stage.rs:1818)",
+      "macro:{series}:move-persists / surprise-persists (federation_stage.rs:291-301)",
+      "demand/{kind}@{location} (qip-capital-fabric forecast.rs:369)",
+      "ReflexTarget fill_probability/queue_movement/adverse_selection/executable_edge (reflex_forecast.rs:54)",
+      "CardForecast next-bar return per subject (model_tournament.rs:173)"
+     ],
+     "stress_shocks_seen": [
+      "equity, rates, credit, volatility, commodity, fx (scenario.rs:112-226 standard_library)",
+      "composed library pairs, same factor names (tail.rs:1181)",
+      "causal_scenario over runtime graph object ids (scenario.rs:497-635)",
+      "price:{subject} runtime tape shocks (deepbrain research.rs:1588,1745)",
+      "qip-twin shock_entity/shock_macro (business.rs:207,216; test-only caller)"
+     ],
+     "note": "I found no pair where a forecast target and a stress shock name the same quantity in committed records. The committed shocks name abstract factors: equity, rates, credit, volatility, commodity and fx. No forecast target names any of them, and no target names the \"market\" factor either. Every per-instrument shock key is built at runtime and differs by name from the per-instrument forecast targets: \"price:{subject}\" and causal object_id against \"{subject}/close\" and \"{object_id}/return\". The lane's enumeration has one gap. It does not list qip-deepbrain research.rs \"price:{subject}\" conditional shocks. Under the lane's own reasoning for the causal scenario, that gap does not change the result: the key is runtime-generated and its name matches no target."
+    }
+   ]
   }
  }
 }
