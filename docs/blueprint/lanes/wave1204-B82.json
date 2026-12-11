@@ -204,7 +204,8 @@
     "infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl: QIP_VENUE_QUOTE_LIMITS=${venue_quote_limits}",
     "infrastructure/terraform/modules/execution-node/main.tf: both templatefile calls pass venue_quote_limits",
     "backend/crates/apps/qip-edge-node/src/quote_limits.rs: VenueQuoteLimits::read, apply (unchanged; read by main.rs)",
-    "docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch: root variables.tf optional attribute, root main.tf wiring, dev tfvars venue_quote_limits line, the execution-node-enable dev_node fixture"
+    "docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch: root variables.tf optional attribute, root main.tf wiring, dev tfvars venue_quote_limits line, the execution-node-enable dev_node fixture",
+    "backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs: READ_BUT_NOT_SET entry for qip-edge-node QIP_VENUE_QUOTE_LIMITS deleted, as the guard requires once node.env writes the key"
    ],
    "caller": "infra.yml up applies the root; with the patch, module.execution_node[each] receives each.value.venue_quote_limits and writes it into node.env. qip-edge-node main.rs reads QIP_VENUE_QUOTE_LIMITS through VenueQuoteLimits::read and applies it to the CellConfig it assembles. Cell::work charges the QuoteBudget before the gateway on every pass. On committed configuration no node is provisioned (execution_nodes_enabled = false in dev), so the arm gets input only after the release patch and the node deploy.",
    "tests": [
@@ -599,6 +600,64 @@
    "post_deploy_check": "",
    "remaining": "(1) A qip-ledgerd boot image: a provision script beside infrastructure/images/execution-node and an image.yml entry (protected, decision 33.169). (2) QIP_LEDGER_FABRIC_URL, QIP_LEDGER_FABRIC_STREAM and QIP_LEDGER_FABRIC_PARTITIONS rendered by modules/ledgerd from the broker and the stream catalogue (fabric rows). (3) Dev tfvars ledgerd and enable_spanner (33.169, 33.170, protected). (4) Deploy, then quote qip-ledgerd's start-up naming the Spanner store and a delivery committed through it.",
    "waits_on": "the ledgerd image bake and fabric wiring (other rows), then the release step"
+  }
+ ],
+ "gates": [
+  {
+   "run": "cd backend && cargo fmt --all --check",
+   "result": "exit 0, no output"
+  },
+  {
+   "run": "cd backend && cargo clippy -p qip-kernel -p qip-deepbrain -p qip-edge-node -p qip-acceptance --all-targets -- -D warnings",
+   "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 17s (qip-acceptance rerun after the manifest_wiring fix: Finished `dev` profile [unoptimized] target(s) in 1m 08s)"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-deepbrain --no-fail-fast",
+   "result": "35 test binaries, summed: passed 524, failed 0"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-api --no-fail-fast",
+   "result": "23 test binaries, summed: passed 310, failed 0"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast",
+   "result": "60 test binaries, summed: passed 404, failed 0"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-kernel --no-fail-fast",
+   "result": "96 test binaries, summed: passed 1474, failed 0"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast",
+   "result": "269 test binaries, summed: passed 1860, failed 1. The failure was manifest_wiring::every_read_but_not_set_entry_is_still_read_and_still_unset: 'node.env now sets QIP_VENUE_QUOTE_LIMITS, so the entry for it is obsolete. Delete it'. Fixed by deleting that READ_BUT_NOT_SET entry and its reason, which the guard requires; R12-EXEC-5075's template now writes the key."
+  },
+  {
+   "run": "cd backend && cargo test -p qip-acceptance --test manifest_wiring --test infrastructure --no-fail-fast (after the fix)",
+   "result": "test result: ok. 174 passed; 0 failed; ... / test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 571.95s"
+  },
+  {
+   "run": "./scripts/check-secrets.sh",
+   "result": "secret scan: nothing found"
+  },
+  {
+   "run": "./scripts/check-dependencies.sh",
+   "result": "dependency policy: 42 third-party package(s), all permitted"
+  },
+  {
+   "run": "terraform fmt -check -recursive infrastructure/environments (1.9.8)",
+   "result": "exit 0"
+  },
+  {
+   "run": "cd infrastructure/terraform && terraform test (root suite, 1.9.8)",
+   "result": "Success! 145 passed, 0 failed."
+  },
+  {
+   "run": "cd infrastructure/terraform && terraform validate; terraform fmt -check -recursive .",
+   "result": "Success! The configuration is valid.; exit 0"
+  },
+  {
+   "run": "terraform test in modules/execution-node (quote-limits), modules/data, modules/ledgerd",
+   "result": "Success! 8 passed, 0 failed. / Success! 40 passed, 0 failed. / Success! 13 passed, 0 failed."
   }
  ]
 }
