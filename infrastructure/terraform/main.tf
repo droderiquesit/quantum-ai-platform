@@ -1117,6 +1117,12 @@ module "scc" {
   enable_security_command_center = var.enable_security_command_center
   muted_findings                 = var.scc_muted_findings
 
+  # The findings topic's own key (SEC-046), used only once
+  # finding_notifications is set (R12-SEC-9132).
+  key_ring_id          = module.secrets.key_ring_id
+  project_number       = tostring(local.project_number)
+  kms_protection_level = var.kms_protection_level
+
   depends_on = [module.services]
 }
 

@@ -454,3 +454,39 @@ fn the_dev_perimeter_hunks_plan_exactly_the_values_the_root_harness_proves() {
     );
     let _ = std::fs::remove_dir_all(&scratch);
 }
+
+#[test]
+fn the_access_policy_is_scoped_to_the_platform_folder_and_its_number_is_the_output() {
+    // R12-SEC-9129 (decision 33.272). The foundation's plan harness sees the
+    // policy's single scope but not its value: the folder's id and the
+    // policy's number are assigned at apply, and the harnesses here only
+    // plan. Which folder the scope names, and what the output reports, are
+    // therefore held on the configuration's text.
+    let main: String = read("infrastructure/foundation/main.tf")
+        .split_whitespace()
+        .collect();
+    let outputs: String = read("infrastructure/foundation/outputs.tf")
+        .split_whitespace()
+        .collect();
+    let policy_at = main
+        .find("resource\"google_access_context_manager_access_policy\"\"platform\"{")
+        .expect("premise: the foundation declares the access policy");
+    let policy = &main[policy_at..];
+    let policy = &policy[..policy
+        .find("depends_on")
+        .expect("premise: the block closes")];
+    assert!(
+        policy.contains("scopes=[\"folders/${local.folder_id}\"]"),
+        "the access policy is not scoped to exactly the platform folder: {policy}"
+    );
+    assert!(
+        policy.contains("parent=\"organizations/${var.org_id}\""),
+        "the access policy is not parented on the organisation"
+    );
+    assert!(
+        outputs.contains(
+            "value=local.access_policy_applied?google_access_context_manager_access_policy.platform[0].name:null"
+        ),
+        "access_policy_number does not report the planned policy's number"
+    );
+}

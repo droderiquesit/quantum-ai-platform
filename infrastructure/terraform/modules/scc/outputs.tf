@@ -25,7 +25,7 @@ output "still_needs_an_organisation" {
     [
       "Activation at the organisation, at Premium or Enterprise tier. Nothing in this module evaluates until that is done, and neither this module nor Terraform can check it from a project.",
       "The built-in detectors: Security Health Analytics' own library, Event Threat Detection, Container Threat Detection, VM Threat Detection. All organisation-level services.",
-      "The SCC notification service agent. It is created by the organisation's activation, so finding_notifications takes it as an input; the topic, subscription, publisher grant and project notification config are built here behind that input.",
+      "The SCC notification service agent. It is created by the organisation's activation, so finding_notifications takes it as an input; the topic, its key, the publisher grant and the project notification config are built here behind that input; the subscription is the operator's.",
       "Security posture management and org-level mute rules, which apply across projects by definition.",
     ],
     var.enable_security_command_center ? [] : [
@@ -35,11 +35,6 @@ output "still_needs_an_organisation" {
       "finding_notifications is null, so no finding leaves Security Command Center for a responder.",
     ],
   )
-}
-
-output "findings_subscription" {
-  description = "The subscription a responder pulls this project's active findings from, or null when finding_notifications is null."
-  value       = var.finding_notifications != null ? google_pubsub_subscription.findings[0].id : null
 }
 
 output "findings_topic" {

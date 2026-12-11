@@ -55,16 +55,24 @@ fn the_whole_platform_resolves_to_one_repository_built_from_one_commit() {
 /// an operator, and neither is internal messaging: nothing in the tree
 /// publishes to or subscribes from either.
 ///
+/// A third, by the same rule: `modules/scc`'s `findings` topic, which
+/// Security Command Center's notification agent publishes active findings
+/// to for an operator's responder (R12-SEC-9132, ordered by decision 33's
+/// row ruling). It declares no subscription, and nothing in the tree
+/// publishes to or reads from it.
+///
 /// The trust-zones module once declared two more — `fabric_publish` and
 /// `fabric_attach`, `for_each` over an empty map behind a
 /// `control_fabric_topic` the root could only set to null. They were removed
 /// because inert bindings read as a Pub/Sub control fabric §1.1 contradicts;
 /// the second test refuses the variable coming back.
-const ALLOWED_PUBSUB_RESOURCES: [&str; 4] = [
+const ALLOWED_PUBSUB_RESOURCES: [&str; 6] = [
     "google_pubsub_topic.rotation",
     "google_pubsub_topic_iam_member.rotation_publisher",
     "google_pubsub_topic.asset_changes",
     "google_pubsub_topic_iam_member.asset_changes_publisher",
+    "google_pubsub_topic.findings",
+    "google_pubsub_topic_iam_member.findings_publisher",
 ];
 
 #[test]
