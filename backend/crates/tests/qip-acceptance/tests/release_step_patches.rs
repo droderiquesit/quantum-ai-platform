@@ -35,6 +35,8 @@ const TRUST_BUNDLE: &str =
 const GROUP_ONLY_ROOT: &str = "docs/blueprint/lanes/wave1204-B12-R12-SEC-10002-protected.patch";
 const GROUP_ONLY_GRANT: &str = "docs/blueprint/lanes/wave1204-B10-SEC-9122-protected.patch";
 const MERGE_RIGHTS: &str = "docs/blueprint/lanes/wave1204-B79-R12-GOV-9067-protected.patch";
+const CREDENTIAL_WORKFLOWS: &str =
+    "docs/blueprint/lanes/l6-sec-9068-credential-workflows-protected.patch";
 
 static SCRATCHES: AtomicUsize = AtomicUsize::new(0);
 
@@ -629,4 +631,83 @@ fn the_merge_rights_patch_leaves_only_the_integrator_able_to_merge() {
         tests.contains("no planner role may merge, and only the integrator merges"),
         "the patch lost the node test that holds the policy and rulesets together"
     );
+}
+
+/// The `--workflow` names a workflow's `agent-guard.mjs dispatch` calls pass,
+/// read as the shell runs them: comment lines dropped and backslash
+/// continuations joined, so a guard surviving only in a comment is no guard.
+/// `None` is a call that names no workflow.
+fn dispatch_judge_calls(text: &str) -> Vec<Option<String>> {
+    let code: Vec<&str> = text
+        .lines()
+        .filter(|line| !line.trim_start().starts_with('#'))
+        .collect();
+    let joined = code.join("\n").replace("\\\n", " ");
+    joined
+        .lines()
+        .filter(|line| {
+            let words: Vec<&str> = line.split_whitespace().collect();
+            words
+                .windows(3)
+                .any(|w| w[0] == "node" && w[1].ends_with("agent-guard.mjs") && w[2] == "dispatch")
+        })
+        .map(|line| {
+            let words: Vec<&str> = line.split_whitespace().collect();
+            words
+                .windows(2)
+                .find(|w| w[0] == "--workflow")
+                .map(|w| w[1].to_string())
+        })
+        .collect()
+}
+
+/// R12-SEC-9068 (decisions 33.225 and 33.292). After the t5-04 patch and the
+/// credential-workflows patch, `model-pack-publish.yml` is on the policy's
+/// list of workflows an agent may never start, and every workflow on that list,
+/// the new one included, runs the dispatch judge on itself before anything
+/// authenticates. `scripts/agent-guard.test.mjs` says the same in node once
+/// the patch is applied; this is the half CI runs before then, so the patch
+/// cannot lose its guard step and still pass for the policy line it adds.
+#[test]
+fn the_credential_workflows_patch_guards_every_workflow_it_refuses_to_agents() {
+    let release = Scratch::applying(&[MODEL_PACK, CREDENTIAL_WORKFLOWS]);
+    let policy: serde_json::Value =
+        serde_json::from_str(&release.read("scripts/agent-policy.json"))
+            .expect("the policy parses");
+    let refused: Vec<String> = policy["dispatch_refused_for_agents"]["workflows"]
+        .as_array()
+        .expect("a workflows list")
+        .iter()
+        .filter_map(|w| w.as_str().map(String::from))
+        .collect();
+    assert!(
+        refused.iter().any(|w| w == "model-pack-publish.yml") && refused.len() >= 7,
+        "premise: after the patch the policy refuses model-pack-publish.yml beside the deploying \
+         workflows, found {refused:?}"
+    );
+    for workflow in &refused {
+        let text = release.read(&format!(".github/workflows/{workflow}"));
+        let calls = dispatch_judge_calls(&text);
+        assert!(
+            !calls.is_empty(),
+            "{workflow} is refused to agents and does not run agent-guard.mjs dispatch"
+        );
+        for named in &calls {
+            assert_eq!(
+                named.as_deref(),
+                Some(workflow.as_str()),
+                "{workflow} runs the dispatch judge under another name, so an agent starting it \
+                 is judged as starting something else"
+            );
+        }
+        let guard = text
+            .find(&format!("--workflow {workflow}"))
+            .expect("the guard names the workflow");
+        if let Some(auth) = text.find("google-github-actions/auth") {
+            assert!(
+                guard < auth,
+                "{workflow} authenticates before it refuses an agent"
+            );
+        }
+    }
 }
