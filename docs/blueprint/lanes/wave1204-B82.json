@@ -398,6 +398,91 @@
    "post_deploy_check": "Quote the dev plan showing google_pubsub_subscription.asset_changes_security with message_retention_duration 604800s and google_cloud_asset_project_feed.changes[\"resources\"] and [\"iam_policies\"]. After apply: gcloud asset feeds list --project=<dev>; make one labelled change (for example add a label to the evidence bucket by plan and apply); then gcloud pubsub subscriptions pull qip-dev-asset-changes-security --project=<dev> --limit=1, as the named reader or, while none is named, as the infra identity, and quote the message's asset name.",
    "remaining": "Release-step acts only, plus the reader's name, which is an owner input no record states.",
    "waits_on": "release step (33.163), brief steps 3 and 5"
+  },
+  {
+   "id": "R12-LEDGER-8140",
+   "claim": "DEPLOY-READY",
+   "reason": "modules/data now declares the ledger's backup schedule per decision 33.173: daily, incremental, kept seven days, encrypted as the database is. It sits behind spanner_backup_schedule, off by default and refused without a database, beside the seven-day version_retention_period ADR 0684 already planned. A mocked plan shows both. No committed environment plans either, because enable_spanner is false everywhere. The rest is release-step only: the root variable, wiring and dev line (protected patch), the ADR 0684 amendment, the flip together with decision 33.170's enable_spanner, and the price in the deploy brief.",
+   "code": [
+    "infrastructure/terraform/modules/data/main.tf: google_spanner_backup_schedule.positions; google_spanner_database.positions version_retention_period DDL (unchanged)",
+    "infrastructure/terraform/modules/data/variables.tf: variable spanner_backup_schedule (refused true without enable_spanner)",
+    "docs/blueprint/lanes/wave1204-B82-R12-LEDGER-8140-protected.patch: root variables.tf spanner_backup_schedule, root main.tf module.data wiring, dev tfvars spanner_backup_schedule = false with the flip rule, ADR 0684 amendment section",
+    "docs/blueprint/lanes/wave1204-B82-adr-ledger-backup-schedule.md (Status: Proposed)"
+   ],
+   "caller": "infra.yml up for dev applies the root (decision 33.162 reading); module.data plans the schedule when enable_spanner and spanner_backup_schedule are both true.",
+   "tests": [
+    "infrastructure/terraform/modules/data/tests/spanner_backup.tftest.hcl::the_ledger_plans_a_daily_incremental_backup_kept_seven_days_and_seven_days_of_recovery",
+    "infrastructure/terraform/modules/data/tests/spanner_backup.tftest.hcl::no_schedule_is_planned_unless_named",
+    "infrastructure/terraform/modules/data/tests/spanner_backup.tftest.hcl::a_schedule_with_no_database_is_refused"
+   ],
+   "mutations": [
+    {
+     "change": "retention_duration 604800s to 1209600s",
+     "failed": "run the_ledger_plans_...: 'Error: Test assertion failed'",
+     "restored": true
+    },
+    {
+     "change": "incremental_backup_spec to full_backup_spec",
+     "failed": "run the_ledger_plans_...: 'Error: Test assertion failed'",
+     "restored": true
+    },
+    {
+     "change": "count ignores spanner_backup_schedule",
+     "failed": "run no_schedule_is_planned_unless_named: 'Error: Test assertion failed'",
+     "restored": true
+    },
+    {
+     "change": "no-database validation made always true",
+     "failed": "run a_schedule_with_no_database_is_refused: 'Error: Missing expected failure'",
+     "restored": true
+    },
+    {
+     "change": "encryption_type to GOOGLE_DEFAULT_ENCRYPTION",
+     "failed": "run the_ledger_plans_...: 'Error: Test assertion failed'",
+     "restored": true
+    },
+    {
+     "change": "adjacent: spanner_version_retention 7d to 1h (ADR 0684's PITR, not written by this lane)",
+     "failed": "run the_ledger_plans_...: 'Error: Test assertion failed'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd infrastructure/terraform/modules/data && terraform test (1.9.8)",
+     "result": "Success! 40 passed, 0 failed."
+    },
+    {
+     "run": "cd infrastructure/terraform/modules/data && terraform validate",
+     "result": "Success! The configuration is valid."
+    },
+    {
+     "run": "terraform fmt -check -recursive (modules/data)",
+     "result": "exit 0"
+    },
+    {
+     "run": "patched worktree: terraform fmt -check -recursive infrastructure/terraform infrastructure/environments; terraform validate (root)",
+     "result": "exit 0; Success! The configuration is valid."
+    },
+    {
+     "run": "git apply --check docs/blueprint/lanes/wave1204-B82-R12-LEDGER-8140-protected.patch",
+     "result": "exit 0 (4 files)"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "choice": "02:00 UTC daily and USE_DATABASE_ENCRYPTION, delegated.",
+     "derives_from": "owner decision 33.173 (figures delegated); SEC-046 CMEK on every store"
+    },
+    {
+     "choice": "The module refuses spanner_backup_schedule without enable_spanner, an added refusal.",
+     "derives_from": "owner decision 33.173 ('behind a variable, off by default')"
+    }
+   ],
+   "deploy_step": "Apply wave1204-B82-R12-LEDGER-8140-protected.patch at the release step and number the ADR draft (33.287). In the change that sets dev enable_spanner = true (33.170), also set spanner_backup_schedule = true, after the deploy brief prices backup storage (33.173). Then infra.yml plan and up for dev.",
+   "post_deploy_check": "Quote dev's plan showing module.data.google_spanner_backup_schedule.positions[0] (retention_duration 604800s, cron 0 2 * * *, incremental_backup_spec) and module.data.google_spanner_database.positions[0].ddl holding version_retention_period = '7d'. After apply: gcloud spanner backup-schedules list --instance=<instance> --database=positions --project=<dev>.",
+   "remaining": "Release-step acts only.",
+   "waits_on": "release step (33.170, 33.173) and the deploy brief's price"
   }
  ]
 }

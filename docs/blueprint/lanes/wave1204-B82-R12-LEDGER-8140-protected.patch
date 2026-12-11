@@ -1,0 +1,60 @@
+diff --git a/infrastructure/terraform/variables.tf b/infrastructure/terraform/variables.tf
+--- a/infrastructure/terraform/variables.tf
++++ b/infrastructure/terraform/variables.tf
+@@ -1044,6 +1044,12 @@
+ 
+ variable "enable_spanner" {
+   description = "Cross-region transactions. The last to enable, not the first — AlloyDB is cheaper everywhere a transaction stays in one region."
++  type        = bool
++  default     = false
++}
++
++variable "spanner_backup_schedule" {
++  description = "The ledger database's daily incremental backup, kept seven days (R12-LEDGER-8140, owner decision 33.173). Billed storage, so off unless named; the module refuses it while enable_spanner is false. Its ceiling is priced in the deploy brief."
+   type        = bool
+   default     = false
+ }
+diff --git a/infrastructure/terraform/main.tf b/infrastructure/terraform/main.tf
+--- a/infrastructure/terraform/main.tf
++++ b/infrastructure/terraform/main.tf
+@@ -724,6 +724,9 @@
+   enable_memorystore   = var.enable_memorystore
+   enable_spanner       = var.enable_spanner
+ 
++  # R12-LEDGER-8140, owner decision 33.173: off unless named.
++  spanner_backup_schedule = var.spanner_backup_schedule
++
+   # The deep brain researches and the API reads; neither writes tick history.
+   # Narrower than "every workload", because a component that can write the
+   # archive can obscure what it did.
+diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
+--- a/infrastructure/environments/dev/terraform.tfvars
++++ b/infrastructure/environments/dev/terraform.tfvars
+@@ -381,6 +381,12 @@
+ enable_spanner       = false
+ enable_vertex_ai     = false
+ 
++# The ledger's daily incremental backup, kept seven days (owner decision
++# 33.173, R12-LEDGER-8140). Flipped to true in the same change that sets
++# enable_spanner = true (decision 33.170): the module refuses a schedule
++# with no database, so it cannot go first. Billed; priced in the deploy brief.
++spanner_backup_schedule = false
++
+ # --- Off, and each is a decision rather than an oversight --------------------
+ 
+ # Security Command Center's project-scoped resources. Off because they only
+diff --git a/docs/adr/0684-the-ledger-database-keeps-seven-days-of-version-history-and-declares-no-billed-backup-schedule.md b/docs/adr/0684-the-ledger-database-keeps-seven-days-of-version-history-and-declares-no-billed-backup-schedule.md
+--- a/docs/adr/0684-the-ledger-database-keeps-seven-days-of-version-history-and-declares-no-billed-backup-schedule.md
++++ b/docs/adr/0684-the-ledger-database-keeps-seven-days-of-version-history-and-declares-no-billed-backup-schedule.md
+@@ -48,3 +48,11 @@
+ before the storage cost of the retained versions has been named, which the
+ section above says comes first. Spanner changes its maximum retention, or its
+ billing of retained versions turns out not to be what that section understands.
++
++## Amended
++
++Amended by the ADR drafted as
++`docs/blueprint/lanes/wave1204-B82-adr-ledger-backup-schedule.md` (owner
++decision 33.173), numbered at this release step: the ledger database takes a
++daily incremental backup kept seven days, behind `spanner_backup_schedule`,
++off by default. The seven-day version retention above stands.
