@@ -925,6 +925,30 @@ impl OrderManager {
             return result;
         }
 
+        // 6d. Momentum ignition (R12-GOV-6126, owner decision 13 of
+        //     2026-11-29): after a run of the desk's own marketable orders
+        //     on one side of this book inside the conduct window, an order
+        //     the other way that raises exposure is refused before risk and
+        //     before any broker. Only an order that raises exposure is
+        //     asked about, so a reducing order — a kill switch's or a
+        //     drawdown's unwind — is never refused here. The window is read
+        //     first, so the position walk runs only when a run stands.
+        if let Some(detail) =
+            self.conduct
+                .ignition_refusal(&conduct_venue, &order.object_id, book_side, at)
+            && self.raises_exposure(&order)
+        {
+            let result = refuse(
+                &order,
+                RefusalReason::Conduct {
+                    venue: broker.name().to_string(),
+                    detail,
+                },
+            );
+            self.record_refusal(order, at, result.clone());
+            return result;
+        }
+
         // 7. Pre-trade risk, against the state the order would produce.
         if let Some(counterparty) = counterparty {
             axes.insert(
@@ -1098,6 +1122,14 @@ impl OrderManager {
                 }
                 self.conduct
                     .placed(&conduct_venue, &order.object_id, book_side, at);
+                // The run the momentum-ignition arm reads: an order that
+                // takes rather than rests (every type but a limit, as
+                // `rests_in_a_book` says) and traded. A marketable order the
+                // venue left unfilled moved no price, so it is no run.
+                if !rests_in_a_book(&order.order_type) && !order.fills.is_empty() {
+                    self.conduct
+                        .placed_marketable(&conduct_venue, &order.object_id, book_side, at);
+                }
                 self.orders
                     .insert(order.order_id.as_str().to_string(), order);
                 result
@@ -1561,6 +1593,27 @@ impl OrderManager {
                     })
             })
             .map(|(id, _)| id.clone())
+    }
+
+    /// Whether `order` raises the desk's exposure in its instrument rather
+    /// than only reducing it: anything but an order against a filled
+    /// position on the other side, no larger than that position.
+    ///
+    /// Read from fills, because an unfilled order is not a position. An
+    /// order that crosses zero raises exposure on the new side and counts
+    /// as raising, which is the restrictive reading.
+    fn raises_exposure(&self, order: &Order) -> bool {
+        let position: Decimal = self
+            .orders
+            .values()
+            .filter(|held| held.object_id == order.object_id)
+            .map(|held| held.filled_quantity() * Decimal::from_int(i64::from(held.side.sign())))
+            .sum();
+        let signed = order.quantity * Decimal::from_int(i64::from(order.side.sign()));
+        let reduces = (position.is_positive() && signed.is_negative()
+            || position.is_negative() && signed.is_positive())
+            && signed.abs() <= position.abs();
+        !reduces
     }
 
     fn working_exposure(&mut self) -> Vec<ProposedOrder> {

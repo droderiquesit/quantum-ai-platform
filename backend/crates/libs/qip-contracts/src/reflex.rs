@@ -785,6 +785,32 @@ pub enum Decision {
         cash_units: Vec<String>,
         simulated: bool,
     },
+    /// Inventory drift a closed peer epoch left at one place, journaled as a
+    /// treasury/capital rebalancing task (R12-CAPITAL-5067, ADR 0154
+    /// decision 6).
+    ///
+    /// The peer link's saga raises a task when every leg fill of a fired
+    /// cycle is known and a place's holding differs from its target by more
+    /// than the tolerance; the node carries it here so the drift is a fact on
+    /// the cell's own chain rather than a counter nobody reads. Without it
+    /// drift is left unaddressed and slowly removes the pre-positioned
+    /// inventory later cycles depend on, and nothing records that it
+    /// happened.
+    ///
+    /// `amount` is the signed drift (held minus target) rendered to text, as
+    /// every quantity on this chain is; `epoch_sequence` and `opportunity`
+    /// cite the epoch that closed. A P2 entry, not an outcome: it moves no
+    /// position, and ADR 0154 decision 6 puts it on P2 without widening ADR
+    /// 0100 section 5's P1 row.
+    ///
+    /// Appended last, a new variant, so no sealed entry's serialised form —
+    /// and so no digest — moves.
+    RebalanceTaskRaised {
+        place: String,
+        amount: String,
+        opportunity: String,
+        epoch_sequence: u64,
+    },
 }
 
 /// The id of the decision chain an order belongs to: the cell, the session
@@ -880,6 +906,7 @@ impl Decision {
             Self::ChainOpened { .. } => "chain_opened",
             Self::Settled { .. } => "settled",
             Self::CustodyStatement { .. } => "custody_statement",
+            Self::RebalanceTaskRaised { .. } => "rebalance_task_raised",
         }
     }
 }

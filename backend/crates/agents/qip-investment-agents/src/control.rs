@@ -252,7 +252,15 @@ impl Agent for RiskControl {
                 &["risk_state"],
             ));
         }
-        if let Some(ceiling) = risk.state.survival_gross_ceiling {
+        // Only a ceiling the survival kernel derived at a construction: the
+        // desk is assembled with the empty book's whole equity as a seed so
+        // its risk agent has something to read, and reporting that seed as a
+        // capital fact would state a survival figure nobody computed.
+        if let Some(ceiling) = risk
+            .state
+            .survival_gross_ceiling
+            .filter(|_| risk.survival_ceiling_derived)
+        {
             builder = builder.fact(computed(
                 ctx,
                 "survival_gross_ceiling",
@@ -289,6 +297,28 @@ impl Agent for RiskControl {
                         .values()
                         .filter(|grant| grant.is_positive())
                         .count() as f64,
+                    "count",
+                    &["risk_state"],
+                ));
+        }
+
+        // Compounding (R12-CAPITAL-3020, ADR 0092): the trailing realised
+        // growth of granted capital over its declared window, only once the
+        // window is held. Never a projection, and never reported as zero
+        // before it can be computed.
+        if let Some(compounding) = risk.compounding.filter(|reading| reading.rate.is_finite()) {
+            builder = builder
+                .fact(computed(
+                    ctx,
+                    "capital_compounding_trailing_rate",
+                    compounding.rate,
+                    "ratio",
+                    &["risk_state"],
+                ))
+                .fact(computed(
+                    ctx,
+                    "capital_compounding_window_sessions",
+                    compounding.sessions as f64,
                     "count",
                     &["risk_state"],
                 ));

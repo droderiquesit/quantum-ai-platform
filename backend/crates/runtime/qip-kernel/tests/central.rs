@@ -10673,3 +10673,106 @@ fn a_plane_configured_with_an_authority_block_states_it_on_the_grant_it_issues()
 fn halt_gate() -> qip_risk::gate::DeterministicGate {
     qip_risk::gate::DeterministicGate::minted_by_router_determination("test: reconciliation halt")
 }
+
+/// R12-CAPITAL-3020, ADR 0092: the desk's compounding fact is the trailing
+/// realised growth of granted capital over the declared window of sessions,
+/// read from the central plane's own realised calendar into the desk's risk
+/// view at REASON — and absent until the window is held, never a zero.
+///
+/// The failure this prevents is the one the register recorded: a Capital
+/// Brain scope naming compounding with no compounding fact anywhere, so the
+/// desk could not see whether granted capital was growing.
+#[test]
+fn reason_reads_the_trailing_realised_compounding_rate_into_the_desk_once_its_window_is_held()
+-> Result<()> {
+    use qip_kernel::platform::COMPOUNDING_WINDOW_SESSIONS;
+
+    // A platform whose one strategy held a grant and realised a little under
+    // one per cent of it on each of `sessions` consecutive days.
+    let with_sessions = |sessions: i64| -> Result<Platform> {
+        let (context, _clock) = Context::deterministic(start(), PlatformConfig::default().seed);
+        let mut platform = Platform::new(
+            PlatformConfig::default(),
+            context,
+            Telemetry::silent(),
+            universe(),
+            limits(),
+        )?;
+        let id = StrategyId::new("compounding-alpha");
+        register(platform.central_mut(), &id, CELL)?;
+        walk_to(platform.central_mut(), &id, GateStage::Pilot)?;
+        let grant = issue(platform.central_mut(), &id, CELL, start())?
+            .envelope()
+            .gross_limit();
+        let quantity = grant
+            .checked_div(dec!("1000"))
+            .ok_or_else(|| qip_core::Error::numeric("a thousand divides any grant"))?;
+        for index in 0..sessions {
+            let at = start().saturating_add(Duration::from_days(index));
+            issue(platform.central_mut(), &id, CELL, at)?;
+            let pnl = Decimal::from_f64(0.009 * grant.to_f64())
+                .ok_or_else(|| qip_core::Error::numeric("a finite return"))?;
+            let (orders, fills) = session_fills(&id, &format!("c{index}"), quantity, pnl, at)?;
+            let ingestion = platform.ingest_cell_report(
+                CellReport::new(CELL, at)
+                    .with_orders(orders)
+                    .with_fills(fills),
+                at,
+            )?;
+            assert!(
+                ingestion.settlement.refused.is_empty(),
+                "premise: session {index} settled: {:?}",
+                ingestion.settlement.refused
+            );
+        }
+        Ok(platform)
+    };
+    let window = COMPOUNDING_WINDOW_SESSIONS as i64;
+
+    // One session short of the window: the calendar holds them, and REASON
+    // tells the desk no rate.
+    let mut short = with_sessions(window - 1)?;
+    let early = start().saturating_add(Duration::from_days(window - 1));
+    assert_eq!(
+        short.central().realised_calendar(early).day_count(),
+        COMPOUNDING_WINDOW_SESSIONS - 1,
+        "premise: every session is a day of the calendar"
+    );
+    let _ = short.run_cycle(early);
+    assert!(
+        short.desk_risk_view().compounding.is_none(),
+        "a compounding rate was reported over fewer sessions than the window"
+    );
+
+    // The whole window: REASON reads the calendar's compounded growth in.
+    let mut held = with_sessions(window)?;
+    let measuring_at = start().saturating_add(Duration::from_days(window));
+    let calendar = held.central().realised_calendar(measuring_at);
+    assert_eq!(calendar.day_count(), COMPOUNDING_WINDOW_SESSIONS, "premise");
+    let expected = calendar
+        .days()
+        .filter_map(|day| calendar.desk(day))
+        .filter_map(|day| day.fraction())
+        .fold(1.0_f64, |grown, fraction| grown * (1.0 + fraction))
+        - 1.0;
+    assert!(
+        expected > 0.1,
+        "premise: the fixture grew the book: {expected}"
+    );
+    assert!(
+        held.desk_risk_view().compounding.is_none(),
+        "premise: nothing reads the rate in before REASON runs"
+    );
+    let _ = held.run_cycle(measuring_at);
+    let reading = held
+        .desk_risk_view()
+        .compounding
+        .expect("REASON did not read the trailing rate into the desk once the window was held");
+    assert_eq!(reading.sessions, COMPOUNDING_WINDOW_SESSIONS);
+    assert!(
+        (reading.rate - expected).abs() < 1e-9,
+        "the desk's rate {} is not the calendar's compounded growth {expected}",
+        reading.rate
+    );
+    Ok(())
+}

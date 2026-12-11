@@ -71,12 +71,12 @@
 
 use crate::feed::{FEED_VARIABLE, SIMULATED_FEED};
 use crate::venue::{ADAPTER_VARIABLE, LiveVenueChoice, VenueChoice};
-use qip_brokers::adapter::{PositionSnapshot, VenueAdapter};
+use qip_brokers::adapter::{NativeInstruction, PositionSnapshot, VenueAdapter};
 use qip_brokers::connection::ConnectionPhase;
 use qip_brokers::credential::{
     RequirementKind, VenueCredential, requirements_of_kind, standard_requirements,
 };
-use qip_brokers::exchange::{ExchangeSettings, SimulatedDepth, SimulatedExchange};
+use qip_brokers::exchange::{ExchangeSettings, POST_ONLY, SimulatedDepth, SimulatedExchange};
 use qip_brokers::rest::{RestOrderEntryAdapter, RestOrderStats};
 use qip_contracts::message::BookSide;
 use qip_contracts::replay::ReplayAssumptions;
@@ -190,6 +190,9 @@ struct HeldOrder {
     side: BookSide,
     quantity: Decimal,
     price: Decimal,
+    /// Sent only to rest: through the venue's declared `post_only`
+    /// extension, so the venue rejects it rather than letting it take.
+    resting_only: bool,
 }
 
 /// An order the venue accepted and has not finished with, as the gateway
@@ -203,6 +206,8 @@ struct WorkingOrder {
     /// price — it is the maker — so the difference a poll finds traded is
     /// reported at this price.
     limit: Decimal,
+    /// Whether the venue took it through its native `post_only` door.
+    resting_only: bool,
 }
 
 /// The variable naming the settlement terms the simulated venue settles on
@@ -396,7 +401,14 @@ impl SimulatedGateway {
         seed: u64,
         at: Timestamp,
     ) -> Result<Self> {
-        let mut exchange = SimulatedExchange::new(venue.clone(), settings, seed, at);
+        // The venue declares its native post-only order type (EXEC-012), so
+        // an order the node means only to rest — a requote's replacement —
+        // reaches it through `VenueAdapter::submit_native` and keeps that
+        // meaning at the venue instead of being sent as a plain limit that
+        // could take on arrival. Declaring it changes nothing for a plain
+        // order: those still go through the common contract.
+        let mut exchange =
+            SimulatedExchange::new(venue.clone(), settings, seed, at).with_post_only();
         let enforced = requirements_of_kind(
             &standard_requirements(&venue),
             &[RequirementKind::Account, RequirementKind::SessionCredential],
@@ -721,6 +733,7 @@ impl SimulatedGateway {
             side,
             quantity,
             price,
+            resting_only,
         } = order;
         // The cell names the side of the book it takes: hitting the ask is a
         // buy, hitting the bid is a sell.
@@ -741,7 +754,20 @@ impl SimulatedGateway {
             venue.as_str(),
             at,
         );
-        let fills = self.exchange.submit(&order, at)?;
+        let fills = if resting_only {
+            // Through the venue's own door for its native feature, never the
+            // plain one: `submit_native` refuses an extension the venue did
+            // not declare, and the venue rejects a post-only order that would
+            // take rather than executing it. Sending it plain would let a
+            // replacement meant to rest cross the spread and trade something
+            // the requote never decided to trade.
+            let ticket = self.exchange.ready(at)?;
+            self.exchange
+                .submit_native(&ticket, &order, &NativeInstruction::new(POST_ONLY), at)?
+                .fills
+        } else {
+            self.exchange.submit(&order, at)?
+        };
         let mut reported = Decimal::ZERO;
         for fill in fills {
             debug_assert!(fill.simulated, "a simulated venue produced a live fill");
@@ -760,6 +786,7 @@ impl SimulatedGateway {
                 WorkingOrder {
                     reported,
                     limit: price,
+                    resting_only,
                 },
             );
         }
@@ -1117,22 +1144,18 @@ impl SimulatedGateway {
     }
 }
 
-impl Placer for SimulatedGateway {
-    fn is_simulated(&self) -> bool {
-        // From the venue's own Broker implementation, never from configuration:
-        // the flag that decides whether a fill is paper comes from the thing
-        // that produced the fill.
-        self.exchange.is_simulated()
-    }
-
-    // No `try_place` override, on purpose. `Cell::send` calls `try_place`,
-    // and the trait's default calls `place` below; an override answering
-    // `Ok(true)` without calling it (ad79d50) had the cell book an open order
-    // for every placement while the matching engine received none, so no
-    // order ever filled or rested at the simulated venue. Override it only
-    // when this gateway has a bounded queue that can say "full" — and then
-    // place through it.
-    fn place(
+impl SimulatedGateway {
+    /// Send an order the node means only to rest, through the venue's
+    /// native `post_only` extension (EXEC-012).
+    ///
+    /// The requoter's replacement is the caller: it is minted at the
+    /// resting side of the touch to sit in the book, and a replacement that
+    /// took on arrival would be a trade the requote never decided. Every
+    /// check [`Placer::place`] makes is made here too — the venue named, the
+    /// bound on followed orders, the release schedule — because both go
+    /// through one body and differ only in which venue door they use.
+    #[allow(clippy::too_many_arguments)]
+    pub fn place_resting(
         &mut self,
         order_id: &str,
         object_id: &ObjectId,
@@ -1141,6 +1164,28 @@ impl Placer for SimulatedGateway {
         quantity: Decimal,
         price: Decimal,
         at: Timestamp,
+    ) -> Result<()> {
+        self.place_order(order_id, object_id, venue, side, quantity, price, at, true)
+    }
+
+    /// Whether the venue took a working order through its native
+    /// `post_only` door, or `None` for an order this gateway does not
+    /// follow. The witness a test asks that a replacement kept its meaning.
+    pub fn rests_only(&self, order_id: &str) -> Option<bool> {
+        self.working.get(order_id).map(|order| order.resting_only)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn place_order(
+        &mut self,
+        order_id: &str,
+        object_id: &ObjectId,
+        venue: &VenueId,
+        side: BookSide,
+        quantity: Decimal,
+        price: Decimal,
+        at: Timestamp,
+        resting_only: bool,
     ) -> Result<()> {
         // The venue this order names must be the venue this gateway reaches.
         //
@@ -1184,6 +1229,7 @@ impl Placer for SimulatedGateway {
             side,
             quantity,
             price,
+            resting_only,
         };
         // "Release no earlier than" (ADR 0084 §2). An instant past the pass
         // this gateway is on is a hold, released by the first `advance_to`
@@ -1198,6 +1244,35 @@ impl Placer for SimulatedGateway {
             return Ok(());
         }
         self.submit_now(order, at)
+    }
+}
+
+impl Placer for SimulatedGateway {
+    fn is_simulated(&self) -> bool {
+        // From the venue's own Broker implementation, never from configuration:
+        // the flag that decides whether a fill is paper comes from the thing
+        // that produced the fill.
+        self.exchange.is_simulated()
+    }
+
+    // No `try_place` override, on purpose. `Cell::send` calls `try_place`,
+    // and the trait's default calls `place` below; an override answering
+    // `Ok(true)` without calling it (ad79d50) had the cell book an open order
+    // for every placement while the matching engine received none, so no
+    // order ever filled or rested at the simulated venue. Override it only
+    // when this gateway has a bounded queue that can say "full" — and then
+    // place through it.
+    fn place(
+        &mut self,
+        order_id: &str,
+        object_id: &ObjectId,
+        venue: &VenueId,
+        side: BookSide,
+        quantity: Decimal,
+        price: Decimal,
+        at: Timestamp,
+    ) -> Result<()> {
+        self.place_order(order_id, object_id, venue, side, quantity, price, at, false)
     }
 
     fn unreleased(&mut self) -> Vec<UnreleasedOrder> {
