@@ -447,14 +447,16 @@
   },
   {
    "id": "R12-GOV-6116",
-   "claim": "COMPLETE",
-   "reason": "Paper boundary intact: Terraform variables.tf still refuses the three live autonomy values; AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain is untouched (the new seed read sits after it in both roots); the qip-edge Cell constructor and qip-cost-router Determinism::Required are untouched. Decision 11's CODE_NOW work is built. The Dockerfile copies the committed seed to /etc/qip/eligibility/paper-eligibility.json (no second copy exists). qip-api and qip-deepbrain arm CentralConfig::promotion_eligibility from it for the paper jurisdiction and their catalogue's venues and product classes, read the repository copy only under QIP_DEPLOYMENT=local, and exit 78 when it is unreadable or empty (both proven by running the real binaries). StrategyFactory::promote judges the declared AlphaFamily and refuses a candidate declaring none. The unit check (each of the five subject kinds has a record and an absent one refuses) is qip-compliance's each_of_the_five_subject_kinds_carries_a_record_and_an_absent_one_refuses. The ADR amending ADR 0155 section 22 is drafted for numbering.",
+   "claim": "STILL-PARTIAL",
+   "reason": "Paper boundary intact: variables.tf, AutonomyLevel::deployable in the three roots and the type layer are untouched; the test asserts promotion leaves the autonomy ceiling unchanged. Pass 2 (decision 33.308): the bar sweep's family is declared in committed code beside the sweep (evolution::BAR_SWEEP_ALPHA_FAMILY = MomentumAndTrend) and is EvolutionConfig's default, never read from the environment. On the engine the deployed deep brain builds, the seeded register admits every declared candidate (only the holdout gate judges it), an undeclared sweep is refused naming the declaration, and an unseeded venue is refused per candidate. Pass 2 also fixed a defect pass 1 introduced: a register refusal came back as Error::Denied, which the evolution round treats as a fault, so an armed plane aborted every sweep at its first candidate; it is now Error::Guard. Kept STILL-PARTIAL because on committed configuration the deployed deep brain arms for every venue in its synthetic universe, which lists XCME (and the foundry registers at XSIM); the seed records neither, so every deep brain promotion is refused. Recording either venue is the ADR 0155 section 24 owner act, which decision 33 does not let the orchestrator take.",
    "code": [
     "infrastructure/docker/Dockerfile: COPY data/datasets/paper-eligibility.json /etc/qip/eligibility/paper-eligibility.json",
     "backend/crates/runtime/qip-kernel/src/central/factory.rs: PromotionEligibility::{seed_path, load_seed, from_seed, from_seed_for_universe}, PAPER_ELIGIBILITY_IMAGE_PATH, StrategyFactory::promote (declared alpha family, None refused)",
     "backend/crates/apps/qip-api/src/main.rs: run (config.central.promotion_eligibility, exit 78)",
     "backend/crates/apps/qip-deepbrain/src/main.rs: run (load_seed, exit EX_CONFIG); src/assembly.rs: Inputs::promotion_eligibility, central_config",
-    "docs/blueprint/lanes/wave1204-B23-adr-promotion-by-declared-alpha-family.md (Proposed)"
+    "docs/blueprint/lanes/wave1204-B23-adr-promotion-by-declared-alpha-family.md (Proposed)",
+    "backend/crates/apps/qip-deepbrain/src/evolution.rs: BAR_SWEEP_ALPHA_FAMILY, EvolutionConfig::default (alpha_family), foundry .with_alpha_family",
+    "backend/crates/runtime/qip-kernel/src/central/factory.rs: promote returns register refusals as Error::Guard"
    ],
    "caller": "qip-api main -> run -> PromotionEligibility::load_seed(seed_path(QIP_DEPLOYMENT), catalogue.universe) -> config.central.promotion_eligibility -> CentralPlane -> StrategyFactory::with_promotion_eligibility -> promote. qip-deepbrain main -> load_seed -> assembly::Inputs -> central_config -> PlatformConfig::with_central -> the same promote, reached from the learning promotion path (promote_strategies_with_evidence).",
    "tests": [
@@ -465,7 +467,8 @@
     "qip-api tests/promotion_eligibility.rs::a_deployed_api_without_the_image_seed_exits_78_and_a_local_one_arms_the_repository_seed",
     "qip-deepbrain tests/promotion_eligibility_root.rs::a_deployed_deep_brain_without_the_image_seed_exits_78_naming_it",
     "qip-deepbrain tests/assembly.rs::the_assembled_plane_carries_the_promotion_register_the_root_armed",
-    "qip-compliance tests/eligibility.rs::each_of_the_five_subject_kinds_carries_a_record_and_an_absent_one_refuses (existing, the unit check)"
+    "qip-compliance tests/eligibility.rs::each_of_the_five_subject_kinds_carries_a_record_and_an_absent_one_refuses (existing, the unit check)",
+    "qip-deepbrain::evolution::tests::a_declared_sweep_promotes_through_the_seeded_register_and_an_undeclared_one_is_refused"
    ],
    "mutations": [
     {
@@ -502,6 +505,26 @@
      "change": "qip-deepbrain assembly.rs central_config: promotion_eligibility: None",
      "failed": "the_assembled_plane_carries... panicked at assembly.rs:226: left: None",
      "restored": true
+    },
+    {
+     "change": "evolution.rs: drop .with_alpha_family(self.config.alpha_family) on the foundry",
+     "failed": "a_declared_sweep... panicked at evolution.rs:4463: the register refused a declared candidate: ... declares no alpha family",
+     "restored": true
+    },
+    {
+     "change": "evolution.rs: EvolutionConfig default alpha_family None",
+     "failed": "a_declared_sweep... panicked at evolution.rs:4444: premise: the default config carries the committed declaration, left: None",
+     "restored": true
+    },
+    {
+     "change": "factory.rs: register refusal returned unmapped (Denied) instead of Guard",
+     "failed": "a_declared_sweep... FAILED: the XCME round aborts with the register's error",
+     "restored": true
+    },
+    {
+     "change": "factory.rs: undeclared-family refusal as Error::denied",
+     "failed": "a_declared_sweep... FAILED: the undeclared round aborts",
+     "restored": true
     }
    ],
    "commands": [
@@ -532,16 +555,22 @@
     {
      "run": "cargo clippy -p qip-kernel -p qip-api -p qip-deepbrain -p qip-risk --all-targets -- -D warnings",
      "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 6.76s"
+    },
+    {
+     "run": "cargo test -p qip-deepbrain --lib a_declared_sweep_promotes",
+     "result": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 270 filtered out"
     }
    ],
    "decisions_proposed": [
     "Arm qip-api and qip-deepbrain for the venues and product classes of the catalogue each sizes against (committed: XLON, XNYS, XPAR; equity), all seeded; restrictive: a catalogue venue the seed lacks refuses every promotion rather than being skipped.",
-    "qip-fastbrain is not armed: it builds no CentralConfig and promotes nothing (the wave1129 verifier's note)."
+    "qip-fastbrain is not armed: it builds no CentralConfig and promotes nothing (the wave1129 verifier's note).",
+    "BAR_SWEEP_ALPHA_FAMILY = MomentumAndTrend: the sweep's grammar reads only closed-bar return, momentum, volatility and range features of one instrument, so continuation across bar horizons is the only \u00a726.1 source in reach.",
+    "Open, for the release step or the owner: the deployed deep brain's register is armed for its synthetic universe's venues (XNYS, XCME, OTC) and its foundry registers at XSIM; the seed records only XLON, XNYS and XPAR. Restrictive recommendation: keep it refusing (fail closed) until the owner records a venue under ADR 0155 section 24 or R12-MODEL-1198 moves the foundry to a seeded desk venue."
    ],
    "deploy_step": "",
    "post_deploy_check": "",
-   "remaining": "Number the Proposed ADR. Foundry sweeps declare no alpha family, so an armed deep brain refuses their promotions until a sweep declares one (intended). No committed seed record names a user/entity subject: promotion judges no entity, and adding a record is the ADR 0155 section 24 owner act; the unit check for the entity kind is qip-compliance's existing test.",
-   "waits_on": ""
+   "remaining": "A promotion on the deployed deep brain needs every armed venue seeded (XCME, OTC, or the foundry's XSIM); that is an ADR 0155 section 24 owner grant. Number the Proposed ADR.",
+   "waits_on": "an owner eligibility grant (ADR 0155 section 24) or R12-MODEL-1198"
   }
  ],
  "gates": [

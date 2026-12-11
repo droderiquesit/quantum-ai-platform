@@ -107,15 +107,26 @@ pub struct EvolutionConfig {
     /// constant with a longer name.
     pub learning: LearningConfig,
     /// The alpha family every sweep this engine runs is declared to harvest
-    /// (§26.1's `family`; §19.2's tier input). `None` — the default, and the
-    /// only value the deployed binary produces today — tiers every candidate
-    /// to batch. The operator-facing read is not wired: a new
-    /// `QIP_DEEPBRAIN_*` variable must first be argued in
-    /// `qip-acceptance/tests/manifest_wiring.rs`'s `READ_BUT_NOT_SET` table,
-    /// which is another lane's territory, and a variable read without that
-    /// row fails the wiring suite.
+    /// (§26.1's `family`; §19.2's tier input), and the family the compliance
+    /// register judges its promotions by (R12-GOV-6116). The default is
+    /// [`BAR_SWEEP_ALPHA_FAMILY`], the declaration committed beside the sweep
+    /// it describes. Never read from the environment or a tfvars entry
+    /// (decision 33.308): a deploy setting that named the family would choose
+    /// its own judge. `None` is an undeclared sweep, and an armed register
+    /// refuses its promotions.
     pub alpha_family: Option<AlphaFamily>,
 }
+
+/// The alpha family the deep brain's bar sweep harvests (R12-GOV-6116,
+/// decision 33.308), declared here beside the sweep's definition in
+/// [`EvolutionEngine`]'s foundry: a single-instrument search over closed-bar
+/// features (`return_1`, `momentum_5`, `volatility_10`, `range_frac`,
+/// `above_momentum` — `qip_simulation_engine::harness::bar_catalogue`), so
+/// its rules trade continuation or its absence across bar horizons, which is
+/// `MomentumAndTrend` (§26.1). It sees no order flow, no second venue and no
+/// carry, so no other family's source is in reach of its grammar. Changing
+/// the grammar to reach one is a change to this line in the same commit.
+pub const BAR_SWEEP_ALPHA_FAMILY: AlphaFamily = AlphaFamily::MomentumAndTrend;
 
 impl Default for EvolutionConfig {
     fn default() -> Self {
@@ -128,7 +139,7 @@ impl Default for EvolutionConfig {
             history_cap: 2048,
             challengers: 4,
             learning: LearningConfig::default(),
-            alpha_family: None,
+            alpha_family: Some(BAR_SWEEP_ALPHA_FAMILY),
         }
     }
 }
@@ -4349,6 +4360,175 @@ mod tests {
             next.concentration
                 .as_ref()
                 .is_some_and(ConcentrationVerdict::is_sufficient)
+        );
+        Ok(())
+    }
+
+    /// R12-GOV-6116 (decision 33.308) on the engine the deployed deep brain
+    /// builds (`EvolutionEngine::over_synthetic`, its default config): a
+    /// sweep declaring its family promotes through a plane armed with the
+    /// committed paper seed, by `StrategyFactory::promote`: the register
+    /// admits each declared candidate and only the holdout gate judges it;
+    /// the same sweep undeclared is refused by the register, naming the
+    /// missing declaration. Promotion moves no autonomy level.
+    ///
+    /// The plane is armed for `XNYS` and `equity`, the seeded venue and class
+    /// the deployed seed covers; the deployed root's arming over its whole
+    /// synthetic universe is a separate question the lane record states.
+    ///
+    /// Mutations: drop the `.with_alpha_family(self.config.alpha_family)` on
+    /// the foundry (the declared run is refused by the register); default
+    /// `alpha_family` to `None` (the premise on the default fails); return
+    /// the register's refusal as `Denied` rather than `Guard` in
+    /// `StrategyFactory::promote` (the XCME round aborts with an error).
+    #[test]
+    fn a_declared_sweep_promotes_through_the_seeded_register_and_an_undeclared_one_is_refused()
+    -> Result<()> {
+        // The committed seed, its grant instant moved before this module's
+        // test clock (2025-10) so the records are in force when the engine
+        // promotes; every other field — subjects, jurisdictions, expiry — is
+        // the committed one.
+        let seed = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../../data/datasets/paper-eligibility.json"
+        ))?
+        .replace("2026-10-19T00:00:00Z", "2025-01-01T00:00:00Z");
+        assert!(
+            seed.contains("2025-01-01T00:00:00Z"),
+            "premise: the grant moved"
+        );
+        let armed = qip_kernel::central::PromotionEligibility::from_seed(
+            &seed,
+            "the committed seed",
+            vec!["XNYS".to_string()],
+            vec!["equity".to_string()],
+        )?;
+        let run_armed = |armed: qip_kernel::central::PromotionEligibility,
+                         config: EvolutionConfig|
+         -> Result<(RoundSummary, Platform)> {
+            let config_platform =
+                PlatformConfig::default().with_central(qip_kernel::central::CentralConfig {
+                    promotion_eligibility: Some(armed),
+                    ..qip_kernel::central::CentralConfig::default()
+                });
+            let (context, _clock) = Context::deterministic(start(), config_platform.seed);
+            let mut platform = Platform::new(
+                config_platform,
+                context,
+                Telemetry::silent(),
+                Universe::new(),
+                LimitSet::conservative_default(),
+            )?;
+            let mut engine = engine_with(EvolutionConfig {
+                every_cycles: 1,
+                ..config
+            });
+            let mut now = start();
+            let minutes = (engine.config.minimum_bars as i64 + 30) * 2;
+            for _ in 0..minutes {
+                now = now.saturating_add(Duration::from_mins(1));
+                engine.sense(&mut platform, now)?;
+            }
+            for subject in engine.history.keys().cloned().collect::<Vec<_>>() {
+                back_with_two_admitted_sources(&mut platform, &subject, now)?;
+            }
+            let ceiling_before = platform.autonomy().ceiling();
+            let summary = engine
+                .maybe_turn(&mut platform, 1, now)?
+                .ok_or_else(|| Error::not_found("a round"))?;
+            assert_eq!(
+                platform.autonomy().ceiling(),
+                ceiling_before,
+                "a promotion moved the autonomy ceiling"
+            );
+            Ok((summary, platform))
+        };
+        let run = |config: EvolutionConfig| run_armed(armed.clone(), config);
+
+        let (declared, declared_platform) = run(EvolutionConfig::default())?;
+        assert_eq!(
+            EvolutionConfig::default().alpha_family,
+            Some(BAR_SWEEP_ALPHA_FAMILY),
+            "premise: the default config carries the committed declaration"
+        );
+        assert!(declared.registered >= 1, "premise: {declared:?}");
+        // The register admitted every declared candidate: each one either
+        // promoted or was judged by the holdout gate on its own evidence,
+        // and no refusal is the register's. Whether a synthetic search finds
+        // a strategy that also clears the holdout is the search's question,
+        // not the register's; the kernel's
+        // `a_sweep_that_declares_no_alpha_family_is_refused_even_under_a_seeded_name`
+        // walks one through `promote` to Holdout under the committed seed.
+        assert_eq!(
+            declared.promoted + declared.gate_refused,
+            declared.registered,
+            "{declared:?}"
+        );
+        for refusal in &declared.gate_refusals {
+            assert!(
+                refusal.contains("holdout gate")
+                    && !refusal.contains("not eligible")
+                    && !refusal.contains("alpha family"),
+                "the register refused a declared candidate: {refusal}"
+            );
+        }
+        assert!(
+            declared_platform
+                .central()
+                .factory()
+                .candidates()
+                .all(|c| c.alpha_family() == Some(BAR_SWEEP_ALPHA_FAMILY)),
+            "a registered candidate does not carry the sweep's declaration"
+        );
+
+        let (undeclared, platform) = run(EvolutionConfig {
+            alpha_family: None,
+            ..EvolutionConfig::default()
+        })?;
+        assert!(undeclared.registered >= 1, "premise: {undeclared:?}");
+        assert_eq!(undeclared.promoted, 0, "{undeclared:?}");
+        assert!(
+            platform.central().factory().candidates().all(|candidate| {
+                platform.central().factory().stage_of(candidate.strategy())
+                    == qip_contracts::gate::GateStage::Candidate
+            }),
+            "an undeclared candidate left Candidate"
+        );
+        assert_eq!(
+            undeclared.gate_refused, undeclared.registered,
+            "{undeclared:?}"
+        );
+
+        // A plane armed for a venue the seed does not record (XCME, which the
+        // deployed deep brain's synthetic universe lists) refuses every
+        // declared candidate, and the round completes and counts them rather
+        // than aborting on the register's answer.
+        let unseeded = qip_kernel::central::PromotionEligibility::from_seed(
+            &seed,
+            "the committed seed",
+            vec!["XCME".to_string()],
+            vec!["equity".to_string()],
+        )?;
+        let (refused, _) = run_armed(unseeded, EvolutionConfig::default())?;
+        assert!(refused.registered >= 1, "premise: {refused:?}");
+        assert_eq!(refused.promoted, 0, "{refused:?}");
+        assert_eq!(refused.gate_refused, refused.registered, "{refused:?}");
+        assert!(
+            refused
+                .gate_refusals
+                .iter()
+                .all(|refusal| refusal.contains("venue `XCME` has no eligibility record")),
+            "{:?}",
+            refused.gate_refusals
+        );
+        assert!(
+            !undeclared.gate_refusals.is_empty()
+                && undeclared
+                    .gate_refusals
+                    .iter()
+                    .all(|refusal| refusal.contains("declares no alpha family")),
+            "the refusal was not the register's: {:?}",
+            undeclared.gate_refusals
         );
         Ok(())
     }
