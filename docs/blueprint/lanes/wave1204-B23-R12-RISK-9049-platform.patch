@@ -1,0 +1,74 @@
+diff --git a/backend/crates/runtime/qip-kernel/src/platform.rs b/backend/crates/runtime/qip-kernel/src/platform.rs
+index 9650f9a..7774e48 100644
+--- a/backend/crates/runtime/qip-kernel/src/platform.rs
++++ b/backend/crates/runtime/qip-kernel/src/platform.rs
+@@ -573,6 +573,10 @@ pub struct Platform {
+     /// derive the cells' narrowings from it; replaced on every run, so a
+     /// plan the brain no longer makes is never derived again.
+     hedge_plan: Option<(qip_contracts::HedgePlan, Timestamp)>,
++    /// A non-classical hedge candidate the compute router offered in an
++    /// earlier cycle, judged in the next under ADR 0134 decision 2's
++    /// later-cycle rule (`hedge::judge_late`). Bounded at one.
++    late_hedge: Option<crate::hedge::LateHedge>,
+     /// The precedent recorded beside each hypothesis, most recent last,
+     /// bounded by [`PREDICTION_HISTORY`].
+     precedents: Vec<HypothesisPrecedent>,
+@@ -7601,6 +7605,7 @@ impl Platform {
+             episodes: EpisodicMemory::default(),
+             pending_episodes: Vec::new(),
+             hedge_plan: None,
++            late_hedge: None,
+             precedents: Vec::new(),
+             reasoning: ReasoningEngine::new(config.review),
+             opportunities: OpportunityEngine::new(
+@@ -27309,23 +27314,35 @@ impl Platform {
+             .unwrap_or((Decimal::ZERO, Decimal::ZERO));
+         let report = {
+             let market = self.market.read();
+-            crate::hedge::plan(&crate::hedge::HedgeBrainInputs {
+-                declarations: &self.config.hedge_candidates,
+-                hedge_map: &self.asset_class_registry,
+-                universe: &market.universe,
+-                snapshot: &market.snapshot,
+-                state: &state,
+-                stress: self.stress.as_ref(),
+-                price_history: &self.price_history,
+-                equity: self.capital.equity(),
+-                hedge_capacity,
+-                funding,
+-                tolerance: STRESS_LOSS_TOLERANCE,
+-                cycle: self.cycle,
+-                at: now,
+-            })
++            // The platform's own compute router (decision 33.306 a), so the
++            // hedge job sees the arms the deployment attached.
++            crate::hedge::plan_routed(
++                &crate::hedge::HedgeBrainInputs {
++                    declarations: &self.config.hedge_candidates,
++                    hedge_map: &self.asset_class_registry,
++                    universe: &market.universe,
++                    snapshot: &market.snapshot,
++                    state: &state,
++                    stress: self.stress.as_ref(),
++                    price_history: &self.price_history,
++                    equity: self.capital.equity(),
++                    hedge_capacity,
++                    funding,
++                    tolerance: STRESS_LOSS_TOLERANCE,
++                    cycle: self.cycle,
++                    at: now,
++                },
++                self.constructor.router(),
++                self.late_hedge.as_ref(),
++            )
+         };
+         self.hedge_plan = report.plan.clone().map(|plan| (plan, now));
++        // A candidate offered this cycle waits for the next; one judged this
++        // cycle is spent, whether or not it replaced.
++        self.late_hedge = report
++            .routed
++            .as_ref()
++            .and_then(|routed| routed.late.clone());
+         if let Some(record) = crate::hedge::HedgePlanned::of(&report, self.cycle, now)
+             && let Err(error) = self.journal_record(record, "kernel/hedge-brain", now)
+         {
