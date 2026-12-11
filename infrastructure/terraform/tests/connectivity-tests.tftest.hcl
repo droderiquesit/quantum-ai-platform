@@ -44,7 +44,27 @@ override_module {
   }
 }
 
+# The ledger's database, as modules/data publishes it under enable_spanner.
+# Overridden rather than planned because this harness keeps the root's
+# default region, where modules/data refuses a Spanner instance (ADR 0393),
+# and what these runs prove is the fabric and the ledger machine, not the
+# instance; tests/ledger-spanner.tftest.hcl plans the instance itself in the
+# one region it is placed in.
+override_module {
+  target = module.data
+  outputs = {
+    spanner_instance = "qip-dev-global"
+    spanner_database = "positions"
+  }
+}
+
 variables {
+  # A deployed qip-ledgerd commits to Spanner and refuses a local store
+  # (ADR 0113), and the root refuses a ledger with Spanner off, so every run
+  # that names a ledger needs it on. Set here rather than per run so each
+  # refusal below still fails on its own check.
+  enable_spanner = true
+
   project_id        = "connectivity-plan-harness"
   project_number    = 123456789012
   environment       = "dev"

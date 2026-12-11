@@ -71,3 +71,16 @@ output "google_apis_range" {
   description = "The one range every zone's Google-API egress rule admits, as the module was given it. The root's connectivity tests take their intended destination from here, so the path they check is the path the rule opens and not a second copy of the range."
   value       = var.google_apis_range
 }
+
+# Who holds a role on the ledger database, by binding key, as planned: the
+# zones with a `read` path, and the zones with an `append` path plus the
+# ledger's own writer (`writer-<name>`). Published so the root's harness can
+# assert who reads the book of record — R12-LEDGER-10041's "no analytics
+# workload reads it directly" is a statement about exactly this list.
+output "ledger_grants" {
+  description = "The ledger database's bindings by key: `read` (databaseReader) and `append` (databaseUser). Both empty where no ledger database is declared."
+  value = {
+    read   = sort(keys(google_spanner_database_iam_member.ledger_read))
+    append = sort(keys(google_spanner_database_iam_member.ledger_append))
+  }
+}

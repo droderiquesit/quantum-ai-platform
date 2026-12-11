@@ -16,6 +16,12 @@ variables {
   boot_image       = "projects/test-project/global/images/qip-ledgerd-20261011"
   account_id       = "paper-book"
 
+  ledger_database = {
+    project  = "test-project"
+    instance = "qip-dev-global"
+    database = "positions"
+  }
+
   google_tls_roots_path = "/etc/qip/trust/google-roots.pem"
   workload_certificates = {
     ca_pool              = "projects/test-project/locations/us-east4/caPools/qip-dev-internal"
@@ -153,4 +159,72 @@ run "a_ledger_certificate_living_longer_than_a_day_is_refused" {
   }
 
   expect_failures = [var.workload_certificates]
+}
+
+# ADR 0113 §1: a deployed ledger commits to Spanner and refuses a local store,
+# so the environment file must name the store, the database and the binary's
+# own environment. Until 2026-12-11 it named none of them, and a ledger
+# machine built from this module could only refuse to start.
+# Mutation: delete any one line from the template's `ledgerd.env` heredoc.
+run "the_ledger_is_configured_to_commit_to_its_spanner_database" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for line in [
+        "QIP_LEDGER_ENVIRONMENT=dev\n",
+        "QIP_LEDGER_STORE=spanner\n",
+        "QIP_LEDGER_SPANNER_PROJECT=test-project\n",
+        "QIP_LEDGER_SPANNER_INSTANCE=qip-dev-global\n",
+        "QIP_LEDGER_SPANNER_DATABASE=positions\n",
+        "QIP_GCP_METADATA_SERVER=1\n",
+      ] : strcontains(google_compute_instance.ledgerd.metadata["startup-script"], line)
+    ])
+    error_message = "The ledger's environment file does not name its environment, a Spanner store and the database it commits to, with the machine's own account as the credential."
+  }
+
+  assert {
+    condition     = !strcontains(google_compute_instance.ledgerd.metadata["startup-script"], "QIP_LEDGER_STORE=local")
+    error_message = "A deployed ledger is configured for a local store, which the binary refuses."
+  }
+}
+
+# The platform's `stage` is the binary's `staging`; a straight copy of the
+# platform name would be refused by the binary at start.
+run "stage_is_written_as_the_binarys_staging" {
+  command = plan
+
+  variables {
+    environment = "stage"
+  }
+
+  assert {
+    condition     = strcontains(google_compute_instance.ledgerd.metadata["startup-script"], "QIP_LEDGER_ENVIRONMENT=staging\n")
+    error_message = "stage did not reach the ledger as `staging`."
+  }
+}
+
+# `test` has no counterpart the binary admits; refused rather than guessed.
+run "a_ledger_in_an_environment_the_binary_cannot_name_is_refused" {
+  command = plan
+
+  variables {
+    environment = "test"
+  }
+
+  expect_failures = [google_compute_instance.ledgerd]
+}
+
+run "a_database_name_carrying_shell_syntax_is_refused" {
+  command = plan
+
+  variables {
+    ledger_database = {
+      project  = "test-project"
+      instance = "qip-dev-global"
+      database = "positions$(reboot)"
+    }
+  }
+
+  expect_failures = [var.ledger_database]
 }
