@@ -159,6 +159,41 @@
    "post_deploy_check": "",
    "remaining": "(a) A central-treasury balance reading from qip-ledgerd in qip-api (held by another lane), carrying the applied desk-chain position, and the kernel seam that accepts it under the lag rule. (b) fund_capital_grant asking the treasury to name the grant's source from that balance, refusing the grant as unfunded financing when the reading is absent or lagging. (c) A production caller for qip_treasury::InternalFunding. Each needs mutation-verified tests. The deployed ledger half waits on the qip-ledgerd deploy (R12-LEDGER-8007).",
    "waits_on": "a lane holding qip-api for the ledger balance read; R12-LEDGER-8007 for a deployed ledger"
+  },
+  {
+   "id": "R12-EXEC-1169",
+   "claim": "STILL-PARTIAL",
+   "reason": "Two of the three work items are built in the R12-EXEC-5081 commit (653d858): the references ADR draft (decision 33.111) and the market_factory section in a committed plan nothing mounts (decision 33.112), with the 'only where venue and jurisdiction permit' item now tightened so every factory permission must trace to a carried SIMULATED / paper record. The third, R12-EXEC-5080's inventory management after seeding (slices 2 and 3: the simulated broker consuming a created book's depth, and the kernel routing that fill to MarketFactory::settle_fill), belongs to lane B26 and is not built here. Decision 33.111 says this row is not ready to release without it. The section also cannot be mounted yet: a cold-start deep brain refuses the committed plan's ladder (see R12-EXEC-5081).",
+   "code": [
+    "backend/crates/runtime/qip-kernel/src/market_factory_stage.rs: FactoryPlan::trace",
+    "backend/crates/apps/qip-deepbrain/src/breadth.rs: trace, load, PermissionWatch::refresh",
+    "data/breadth/dev-commerce-and-factory-paper.json",
+    "docs/blueprint/lanes/wave1204-B82-adr-simulated-venue-market-references.md"
+   ],
+   "caller": "qip-deepbrain main.rs: breadth::install then each cycle PermissionWatch::refresh and node::step; on committed configuration dev mounts data/breadth/dev-commerce-paper.json, market_factory null, so no deployed path creates, seeds or risk-manages a market.",
+   "tests": [
+    "qip-deepbrain::breadth::the_committed_plan_creates_a_simulated_market_that_the_validity_review_withdraws",
+    "qip-deepbrain::breadth::an_untraced_factory_permission_refuses_the_plan_and_revokes_on_a_re_read",
+    "qip-deepbrain::breadth::the_committed_factory_plan_holds_one_listed_simulated_market_and_carries_its_records_verbatim"
+   ],
+   "mutations": [
+    {
+     "change": "see R12-EXEC-5081: thirteen mutations of the trace, the review and the committed records",
+     "failed": "each named in the R12-EXEC-5081 row",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "see R12-EXEC-5081",
+     "result": "see R12-EXEC-5081"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "R12-EXEC-5080 slices 2 and 3 (lane B26); the deferred factory install and mount patch recorded under R12-EXEC-5081.",
+   "waits_on": "lane B26 (R12-EXEC-5080); the orchestrator's choice on the deferred install"
   }
  ]
 }
