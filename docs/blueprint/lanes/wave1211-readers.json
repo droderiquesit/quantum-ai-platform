@@ -4566,6 +4566,33 @@
      ]
     }
    ]
+  },
+  "callers:B23p2-1": {
+   "tree": "9141d7d9a",
+   "note": "Lane B23's second pass DEPLOY-READY claims, read on 2026-12-11.",
+   "rows": [
+    {
+     "id": "R12-CAPITAL-4086",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/runtime/qip-kernel/src/platform.rs:14128-14141 survival_figures sets held: reservations.reserved_total(), unbacked: exploration_held(now), ledger: self.ledger_obligations.as_ref(); the lane's own adjacent mutation held: Decimal::ZERO SURVIVED (docs: claim Mutations row 3). survival_gate.rs:598 only reads reserved_total, no test proves a hold lowers what survival releases",
+      "manifest_wiring.rs:1545 still has (\"qip-api\",\"QIP_LEDGERD_URL\",NO_LEDGERD_IS_DEPLOYED): the ledger clause is not wired on any committed configuration",
+      "docs/blueprint/lanes/wave1210-release-step.md:45 lists 33.35 (QIP_LEDGERD_URL in dev tfvars + manifest_wiring edit) under R12-CAPITAL-4087, not 4086; no *.patch under docs/blueprint/lanes contains NO_LEDGERD_IS_DEPLOYED or QIP_LEDGERD_URL, so no protected patch exists for 33.35",
+      "33.17 patch wave1204-B80-R12-LEDGER-10041-ledgerd-protected.patch exists and git apply --check printed no error (it covers the deploy matrix/tfvars, not the URL wiring)"
+     ],
+     "build_work": [
+      "Add a qip-kernel test in tests/survival_gate.rs (e.g. a_proposal_hold_alone_lowers_what_survival_releases_by_exactly_the_hold): reserve a hold backing a proposal via ReservationLedger::reserve, assert the survival ceiling falls by the hold and a gate order into it is refused; mutate survival_figures held: Decimal::ZERO and confirm it fails.",
+      "Write the 33.35 protected patch under docs/blueprint/lanes/ (dev terraform.tfvars QIP_LEDGERD_URL on qip-api plus removal of the NO_LEDGERD_IS_DEPLOYED exception at manifest_wiring.rs:1545) and prove it with git apply --check, ordered after the 33.17 ledgerd patch.",
+      "Re-attribute 33.35 in wave1210-release-step.md to R12-CAPITAL-4086 (or drop the claim): it lists only R12-CAPITAL-4087."
+     ],
+     "release_step_acts": [],
+     "tests_to_run": [
+      "qip-kernel survival_gate (new held-lowers-ceiling test, mutation-verified)",
+      "qip-acceptance manifest_wiring"
+     ],
+     "note": "Gate logic and mutations mostly sound, but one adjacent mutation survived and the 33.35 patch does not exist as a file, so more than release-step acts remain."
+    }
+   ]
   }
  }
 }

@@ -2058,6 +2058,47 @@
     "rows": 8,
     "complete": 0
    }
+  },
+  {
+   "round": 42,
+   "finished": "2026-12-11",
+   "lanes": [
+    {
+     "lane": "B23",
+     "head": "c3ef894e6"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-RISK-9049",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-SEC-9128",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-RISK-4094",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-RISK-4099",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-CAPITAL-4086",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-GOV-6116",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 6,
+    "complete": 0
+   }
   }
  ]
 }

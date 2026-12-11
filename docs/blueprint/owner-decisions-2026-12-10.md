@@ -959,3 +959,44 @@ reviewer refused.
   Review: a security-engineer read of the custom role and the self-grant
   guard before the next reader pass, because this widens a deploy
   identity. Rows: R12-GOV-10005.
+- **33.313** What R12-CAPITAL-4086 still owes before it can be ready to
+  release. A reader pass on lane B23's second pass (2026-12-11, tree
+  9141d7d9a) refuted the row through the callers lens.
+
+  The gate fix holds: a 9.8M order beside a 500k exploration hold on a
+  10M book is refused, and admitted once the hold lapses. Two gaps
+  remain.
+  - One adjacent mutation survived. It sets the `held` survival figure
+    to zero. No test proves that a proposal's own reservation lowers
+    what the survival gate releases.
+  - The row's ledger clause has no patch file. The clause is that
+    qip-api reads obligations from a deployed qip-ledgerd. It rests on
+    33.35 (`QIP_LEDGERD_URL` in dev tfvars and the manifest_wiring
+    `NO_LEDGERD_IS_DEPLOYED` edit). That decision names only
+    R12-CAPITAL-4087, and no protected patch for it exists.
+
+  The ledger is not deployable yet. R12-LEDGER-10041, R12-ARCH-7135 and
+  R12-FABRIC-9182 are all still BUILD.
+
+  Decided:
+  - Lane B23 adds a qip-kernel test showing that a hold backing a
+    proposal, taken through `ReservationLedger::reserve`, lowers the
+    survival ceiling by exactly the hold. It also shows a gate order into
+    that headroom is refused. The `held: Decimal::ZERO` mutation must
+    fail the test.
+  - Lane B23 writes the 33.35 protected patch now, as a file under
+    `docs/blueprint/lanes/`. It covers the dev tfvars line and the
+    manifest_wiring exception removal. It is proven to apply after the
+    33.17 ledgerd patch. The 33.35 line in the release-step file names
+    both R12-CAPITAL-4086 and R12-CAPITAL-4087. The patch is applied
+    only at the release step, once qip-ledgerd has its decided store
+    (33.169), as 33.35 already says.
+  - R12-CAPITAL-4086 stays BUILD, with `waits_on` naming R12-LEDGER-10041,
+    R12-ARCH-7135 and R12-FABRIC-9182. It goes back to the readers once
+    its own two items land. It becomes ready to release when those three
+    rows do. A row whose release act cannot run until other rows are
+    built is not ready to release. This is the same rule that held
+    R12-SEC-10055 until R12-SEC-9129 was built.
+
+  Review: none needed; this adds a test and a release-step patch, and
+  relaxes nothing. Rows: R12-CAPITAL-4086, R12-CAPITAL-4087.
