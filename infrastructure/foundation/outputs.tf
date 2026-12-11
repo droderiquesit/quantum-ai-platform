@@ -39,6 +39,7 @@ output "controls_not_applied" {
   description = "Organisation-level controls this apply did not set, and why."
   value = concat(
     local.org_mode ? [] : ["platform folder: no organisation (no-org mode); projects have no parent"],
+    local.org_mode ? [] : ["security reader and approver groups: no Cloud Identity directory (no-org mode); the asset-change-reader entitlement keeps its placeholders and dev's plan refuses them"],
     local.policies_applied ? [] : [
       "iam.disableServiceAccountKeyCreation (the platform root still sets it per project)",
       "iam.disableServiceAccountKeyUpload (the platform root still sets it per project)",
@@ -51,4 +52,18 @@ output "controls_not_applied" {
     local.policies_applied && length(var.allowed_policy_member_customer_ids) > 0 ? [] : ["iam.allowedPolicyMemberDomains (optional; no customer ids given)"],
     local.firewall_applied ? [] : ["hierarchical firewall policy (the platform root's network firewall policy still denies ingress per network)"],
   )
+}
+
+# Owner decision 33.304: the two addresses the release step copies into the
+# platform root's dev `pam_entitlements["asset-change-reader"]`, in place of
+# group:QIP_SECURITY_READERS and group:QIP_SECURITY_APPROVERS. Null with no
+# organisation, where no group exists.
+output "security_readers_group" {
+  description = "The group that may request the asset-change-reader PAM entitlement, as group:<address>, or null with no organisation."
+  value       = local.org_mode ? "group:${google_cloud_identity_group.security["readers"].group_key[0].id}" : null
+}
+
+output "security_approvers_group" {
+  description = "The group that may approve the asset-change-reader PAM entitlement, as group:<address>, or null with no organisation."
+  value       = local.org_mode ? "group:${google_cloud_identity_group.security["approvers"].group_key[0].id}" : null
 }

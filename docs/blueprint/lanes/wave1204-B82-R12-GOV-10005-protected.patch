@@ -138,10 +138,10 @@ index ee582f0..05be725 100644
  # with other services' agents (modules/secrets), so the identity is forced
 diff --git a/infrastructure/terraform/tests/asset-change-sink.tftest.hcl b/infrastructure/terraform/tests/asset-change-sink.tftest.hcl
 new file mode 100644
-index 0000000..93252c9
+index 0000000..0e9a422
 --- /dev/null
 +++ b/infrastructure/terraform/tests/asset-change-sink.tftest.hcl
-@@ -0,0 +1,143 @@
+@@ -0,0 +1,148 @@
 +# R12-GOV-10005, owner decisions 33.163 and 33.303: the asset-change sink is
 +# readable, and only through PAM.
 +#
@@ -221,9 +221,13 @@ index 0000000..93252c9
 +  }
 +}
 +
-+# The admitting half: the entitlement dev's tfvars declare, with real-shaped
-+# groups, plans one entitlement granting exactly roles/pubsub.subscriber
-+# for at most an hour to the requesters, after an approver approves.
++# The admitting half: dev's committed entitlement, with its two placeholders
++# replaced by the addresses the foundation exports (owner decision 33.304),
++# plans one entitlement under the key asset-change-reader granting exactly
++# roles/pubsub.subscriber for at most an hour to exactly the readers' group,
++# approved by exactly the approvers' group. qip-acceptance's
++# the_dev_asset_change_reader_entitlement_is_the_one_this_harness_plans
++# holds this run's entry to dev's line for line.
 +run "the_asset_change_reader_entitlement_plans_with_named_groups" {
 +  command = plan
 +
@@ -231,8 +235,8 @@ index 0000000..93252c9
 +    pam_entitlements = {
 +      "asset-change-reader" = {
 +        roles                = ["roles/pubsub.subscriber"]
-+        requesters           = ["group:security-readers@example.com"]
-+        approvers            = ["group:security-approvers@example.com"]
++        requesters           = ["group:qip-security-readers@example.org"]
++        approvers            = ["group:qip-security-approvers@example.org"]
 +        max_request_duration = "3600s"
 +      }
 +    }
@@ -243,9 +247,10 @@ index 0000000..93252c9
 +      length(google_privileged_access_manager_entitlement.this) == 1
 +      && toset([for binding in google_privileged_access_manager_entitlement.this["asset-change-reader"].privileged_access[0].gcp_iam_access[0].role_bindings : binding.role]) == toset(["roles/pubsub.subscriber"])
 +      && google_privileged_access_manager_entitlement.this["asset-change-reader"].max_request_duration == "3600s"
-+      && toset(google_privileged_access_manager_entitlement.this["asset-change-reader"].eligible_users[0].principals) == toset(["group:security-readers@example.com"])
++      && toset(google_privileged_access_manager_entitlement.this["asset-change-reader"].eligible_users[0].principals) == toset(["group:qip-security-readers@example.org"])
++      && toset(google_privileged_access_manager_entitlement.this["asset-change-reader"].approval_workflow[0].manual_approvals[0].steps[0].approvers[0].principals) == toset(["group:qip-security-approvers@example.org"])
 +    )
-+    error_message = "the asset-change-reader entitlement must plan exactly roles/pubsub.subscriber, for at most an hour, to the named readers' group"
++    error_message = "the asset-change-reader entitlement must plan exactly roles/pubsub.subscriber, for at most an hour, requested by exactly the readers' group and approved by exactly the approvers' group"
 +  }
 +}
 +
@@ -260,7 +265,7 @@ index 0000000..93252c9
 +      "asset-change-reader" = {
 +        roles                = ["roles/pubsub.subscriber"]
 +        requesters           = ["group:QIP_SECURITY_READERS"]
-+        approvers            = ["group:security-approvers@example.com"]
++        approvers            = ["group:qip-security-approvers@example.org"]
 +        max_request_duration = "3600s"
 +      }
 +    }
@@ -276,7 +281,7 @@ index 0000000..93252c9
 +    pam_entitlements = {
 +      "asset-change-reader" = {
 +        roles                = ["roles/pubsub.subscriber"]
-+        requesters           = ["group:security-readers@example.com"]
++        requesters           = ["group:qip-security-readers@example.org"]
 +        approvers            = ["group:QIP_SECURITY_APPROVERS"]
 +        max_request_duration = "3600s"
 +      }

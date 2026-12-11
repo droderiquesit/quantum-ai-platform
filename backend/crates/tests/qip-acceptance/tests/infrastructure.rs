@@ -17030,3 +17030,124 @@ fn the_spanner_patches_apply_in_release_order_and_leave_spanner_and_its_backup_o
         "the release order leaves spanner_backup_schedule other than true"
     );
 }
+
+/// R12-GOV-10005, owner decisions 33.303 and 33.304: the asset-change-reader
+/// entitlement the root harness plans is dev's committed one, line for line,
+/// with only the two placeholders replaced. The replacements are the group
+/// names the foundation creates.
+///
+/// The harness cannot load dev's tfvars, which sit outside the root, so it
+/// restates the entry. A restatement nothing compares drifts: the harness
+/// could keep planning a one-hour subscriber grant while dev's entry gained a
+/// role or lost its approvers. Dev's entry and the harness are read from the
+/// tree once applied and from the GOV-10005 patch until then, never both.
+///
+/// Mutations: remove the entry from the patch's dev hunk; add a role to it;
+/// rename the foundation's readers group — each fails here.
+#[test]
+fn the_dev_asset_change_reader_entitlement_is_the_one_this_harness_plans() {
+    const PATCH: &str = "docs/blueprint/lanes/wave1204-B82-R12-GOV-10005-protected.patch";
+    const DEV: &str = "infrastructure/environments/dev/terraform.tfvars";
+    const HARNESS: &str = "infrastructure/terraform/tests/asset-change-sink.tftest.hcl";
+    const FOUNDATION: &str = "infrastructure/foundation/main.tf";
+    const RUN: &str = "run \"the_asset_change_reader_entitlement_plans_with_named_groups\"";
+
+    // A file as the tree holds it, or as the patch would create or extend it.
+    let patch = read(PATCH);
+    let from_patch = |path: &str| -> String {
+        patch
+            .split("diff --git ")
+            .filter(|section| section.starts_with(&format!("a/{path} b/{path}")))
+            .flat_map(|section| {
+                section
+                    .lines()
+                    .filter(|line| line.starts_with('+') && !line.starts_with("+++"))
+                    .map(|line| line[1..].to_string())
+                    .collect::<Vec<_>>()
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    // The entry's body: from the brace after its key to the brace that
+    // closes it, one normalised line per attribute.
+    let entry_in = |text: &str| -> Option<Vec<String>> {
+        let key = "\"asset-change-reader\" = {";
+        let open = text.find(key)? + key.len();
+        let mut depth = 1i32;
+        let mut close = None;
+        for (at, c) in text[open..].char_indices() {
+            depth += match c {
+                '{' => 1,
+                '}' => -1,
+                _ => 0,
+            };
+            if depth == 0 {
+                close = Some(open + at);
+                break;
+            }
+        }
+        Some(
+            text[open..close?]
+                .lines()
+                .map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "))
+                .filter(|line| !line.is_empty())
+                .collect(),
+        )
+    };
+    let dev_tree = read(DEV);
+    let dev = entry_in(&dev_tree)
+        .or_else(|| entry_in(&from_patch(DEV)))
+        .expect("dev's asset-change-reader entitlement, in the tree or in the GOV-10005 patch");
+    let harness_text = if repository_root().join(HARNESS).exists() {
+        read(HARNESS)
+    } else {
+        from_patch(HARNESS)
+    };
+    let run = harness_text
+        .split(RUN)
+        .nth(1)
+        .expect("the harness plans the asset-change-reader entitlement");
+    let harness = entry_in(run).expect("the harness run states the entry");
+
+    let foundation = read(FOUNDATION);
+    let group = |key: &str| -> String {
+        foundation
+            .lines()
+            .find(|line| {
+                line.trim_start().starts_with(&format!("{key} ")) && line.contains("name = \"")
+            })
+            .and_then(|line| line.split("name = \"").nth(1))
+            .and_then(|rest| rest.split('"').next())
+            .unwrap_or_else(|| panic!("{FOUNDATION} names no {key} group"))
+            .to_string()
+    };
+    let (readers, approvers) = (group("readers"), group("approvers"));
+    assert_eq!(
+        (readers.as_str(), approvers.as_str()),
+        ("qip-security-readers", "qip-security-approvers"),
+        "premise: the foundation creates the two groups the release step copies"
+    );
+
+    assert!(
+        dev.len() >= 4,
+        "premise: dev's entry states roles, requesters, approvers, duration"
+    );
+    let as_dev: Vec<String> = harness
+        .iter()
+        .map(|line| {
+            line.replace(
+                &format!("group:{readers}@example.org"),
+                "group:QIP_SECURITY_READERS",
+            )
+            .replace(
+                &format!("group:{approvers}@example.org"),
+                "group:QIP_SECURITY_APPROVERS",
+            )
+        })
+        .collect();
+    assert_eq!(
+        dev, as_dev,
+        "dev's asset-change-reader entitlement and the one the root harness plans differ beyond \
+         the two placeholders the foundation's groups replace"
+    );
+}
