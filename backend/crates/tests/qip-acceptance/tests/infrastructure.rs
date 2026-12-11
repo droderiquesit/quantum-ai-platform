@@ -4898,6 +4898,83 @@ fn every_key_rotates_and_the_ones_that_hold_data_cannot_be_destroyed() {
     }
 }
 
+/// R12-SEC-9127, R12-SEC-10053: every signing key in the tree carries
+/// `prevent_destroy = true` inside its own body.
+///
+/// The test above reads `modules/binaryauthorization/main.tf` with a
+/// file-wide `contains`, which one key's lifecycle block satisfies for every
+/// other key in the same file. The kms-split patch
+/// (`docs/blueprint/lanes/l6-sec-10053-kms-split-protected.patch`) puts a
+/// second signing key, `attestor_hsm`, beside the retained `attestor`, and a
+/// reader of 2026-12-11 set the HSM key's `prevent_destroy` to false in a
+/// patched tree: the file-wide match still passed, because the SOFTWARE key's
+/// block said `true`. Destroying the HSM key would make every attestation it
+/// signed unverifiable at once, which is the failure the lifecycle exists to
+/// refuse.
+///
+/// A signing key is any `google_kms_crypto_key` whose body names
+/// `ASYMMETRIC_SIGN`, and every key the Binary Authorization module declares
+/// whatever its body says, so a key whose purpose moved into a variable is
+/// still read. Declarations are found on whitespace-collapsed lines, so an
+/// extra space between the words does not hide one.
+#[test]
+fn every_signing_key_in_the_tree_cannot_be_destroyed_read_inside_its_own_body() {
+    let mut signing = Vec::new();
+    for path in files_with_extension("infrastructure", "tf") {
+        let file = path
+            .strip_prefix(repository_root())
+            .map(|p| p.display().to_string())
+            .unwrap_or_default();
+        if file.contains("/.terraform/") {
+            continue;
+        }
+        let text = without_comments(&std::fs::read_to_string(&path).unwrap_or_default());
+        let lines: Vec<&str> = text.lines().collect();
+        let mut at = 0usize;
+        while at < lines.len() {
+            let line = collapsed(lines[at]);
+            let Some(rest) = line.strip_prefix("resource \"google_kms_crypto_key\" \"") else {
+                at += 1;
+                continue;
+            };
+            let name = rest.split('"').next().unwrap_or_default().to_string();
+            let mut depth = 0usize;
+            let mut body = Vec::new();
+            while let Some(next) = lines.get(at) {
+                depth =
+                    (depth + next.matches('{').count()).saturating_sub(next.matches('}').count());
+                body.push(collapsed(next));
+                at += 1;
+                if depth == 0 {
+                    break;
+                }
+            }
+            let asymmetric = body.iter().any(|l| l.contains("\"ASYMMETRIC_SIGN\""));
+            if asymmetric || file.ends_with("modules/binaryauthorization/main.tf") {
+                signing.push((file.clone(), name, body));
+            }
+        }
+    }
+    let names: Vec<String> = signing.iter().map(|(f, n, _)| format!("{f}:{n}")).collect();
+    for expected in [
+        "infrastructure/terraform/modules/binaryauthorization/main.tf:attestor",
+        "infrastructure/terraform/artefact-signing.tf:artefact",
+    ] {
+        assert!(
+            names.iter().any(|n| n == expected),
+            "premise: the walk did not find {expected}; it found {names:?}"
+        );
+    }
+    for (file, name, body) in &signing {
+        assert!(
+            body.iter().any(|line| line == "prevent_destroy = true"),
+            "{file}: google_kms_crypto_key.{name} is a signing key without \
+             `prevent_destroy = true` in its own body; destroying it makes every signature it \
+             ever made unverifiable at once"
+        );
+    }
+}
+
 #[test]
 fn no_cloud_run_identity_can_be_granted_the_venue_credential_and_only_the_execution_node_holds_its_grant()
  {

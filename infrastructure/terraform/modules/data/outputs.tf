@@ -103,3 +103,18 @@ output "enabled_but_unreachable_without_deployment_support" {
     var.enable_memorystore && var.memorystore_transit_encryption ? "memorystore: adapter exists; the instance requires TLS and qip_storage::redis speaks plaintext — put a TLS-terminating proxy in the VPC or set memorystore_transit_encryption = false" : "",
   ])
 }
+
+# The ledger instance as planned, for the root's harness (R12-LEDGER-8132,
+# 8137): the requirement is a plan of an environment showing the edition, the
+# multi-region configuration and the autoscaler's bounds, and a root harness
+# can read a module's outputs but not its resources. Read from the resource,
+# not from the inputs, so a change to the resource is what the harness sees.
+output "spanner_instance_plan" {
+  description = "The ledger instance's edition, configuration and autoscaling limits as planned, or null when Spanner is not enabled."
+  value = var.enable_spanner ? {
+    edition              = google_spanner_instance.global[0].edition
+    config               = google_spanner_instance.global[0].config
+    min_processing_units = google_spanner_instance.global[0].autoscaling_config[0].autoscaling_limits[0].min_processing_units
+    max_processing_units = google_spanner_instance.global[0].autoscaling_config[0].autoscaling_limits[0].max_processing_units
+  } : null
+}

@@ -303,7 +303,7 @@ Run these in this order. All dispatches go from `main`. `infra.yml`, `deploy.yml
       - `Application never synced` (900s timeout).
       - `synced but is not healthy` (3x200s). Most likely a new binary refuses the committed env (UNVERIFIED); §2.9's start check covers it.
 
-12. **`infra.yml` with `environment=dev`, `action=grant`, `iap_member=user:<owner address>`.**
+12. **`infra.yml` with `environment=dev`, `action=grant`, `iap_member=group:<operators group address>`.**
     - Success: the binding is read back.
     - Failure signature: not recorded by the scouts (UNVERIFIED).
 

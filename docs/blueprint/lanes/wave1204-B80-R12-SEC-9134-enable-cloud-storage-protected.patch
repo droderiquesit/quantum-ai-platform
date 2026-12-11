@@ -1,0 +1,7 @@
+--- a/infrastructure/environments/dev/terraform.tfvars	2026-12-11 13:34:49.887185271 +0000
++++ b/infrastructure/environments/dev/terraform.tfvars	2026-12-11 13:34:49.888602649 +0000
+@@ -376,3 +376,3 @@
+ enable_bigquery      = true
+-enable_cloud_storage = false
++enable_cloud_storage = true # decisions 33.91, 33.273: the lake. The archive retention lock is irreversible; priced as its own line in the deploy brief.
+ enable_alloydb       = false
