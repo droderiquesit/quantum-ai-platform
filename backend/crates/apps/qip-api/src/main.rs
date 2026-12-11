@@ -1744,6 +1744,14 @@ mod tests {
             catalogue.universe,
             LimitSet::conservative_default(),
         )?;
+        // The book trades below, so it first holds the two returns the shipped
+        // tail limits need: three real cycles, each recording the book's own
+        // equity (R12-RISK-4095, owner decision 33.286). A book with fewer is
+        // refused as unmeasured, which is the control working, not the sector
+        // cap this test is about. The premises below still hold the book empty.
+        for _ in 0..3 {
+            platform.run_cycle(now);
+        }
         // Premise: the kernel projected the sector axis for this instrument,
         // and the book is empty, so the order below is the first position.
         let axes = platform.exposure_axes_for(first.object_id.as_str());
