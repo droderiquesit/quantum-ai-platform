@@ -3283,6 +3283,213 @@
      ]
     }
    ]
+  },
+  "callers:B79p4-1": {
+   "tree": "901abb93a",
+   "note": "Lane B79's fourth pass DEPLOY-READY claims, read on 2026-12-11.",
+   "rows": [
+    {
+     "id": "R12-SEC-9068",
+     "verdict": "REFUTED",
+     "evidence": [
+      "l6-sec-9068 patch and t5-04 patch both pass git apply --check on the bare tree",
+      "backend/crates/tests/qip-acceptance/tests/release_step_patches.rs:709-846 guard_step_findings: lines before the loop are only checked for presence of 'set -euo pipefail' and the loop header; nothing refuses 'set +e', 'set +o pipefail', or a function/alias shadowing node (e.g. 'node() { :; }'). Control-flow ban near :835 lists only exit/break/continue/return/if/fi by first word, plus '&&'.",
+      "With 'set +e' before the loop, a failing dispatch for an agent ACTOR is ignored when TRIGGERING_ACTOR passes, so the guard is neutered while the checker admits it. Same gap in scripts/agent-guard.test.mjs guardStepFindings (~:510-540).",
+      "In-tree guard steps (deploy.yml:125-133) are correctly shaped; the gap is the checker, pattern 2."
+     ],
+     "build_work": [
+      "release_step_patches.rs guard_step_findings and scripts/agent-guard.test.mjs guardStepFindings: reject any step line before the call other than the exact allowed set (set -euo pipefail, the loop header); at minimum refuse 'set +e', 'set +o', 'trap', 'alias', and 'node()'/'function node'.",
+      "Add fixtures to the_guard_step_checker_refuses_every_neutered_guard and the node twin: 'set +e' after set -euo pipefail; 'node() { :; }' before the loop; 'alias node=true'; each with the assert_ne! premise, then mutate by removing each new check and confirm the fixture is admitted.",
+      "Regenerate l6-sec-9068 patch hunk for scripts/agent-guard.test.mjs; re-run git apply --check after t5-04."
+     ],
+     "release_step_acts": [
+      "apply t5-04-R12-REASON-7203.patch then l6-sec-9068-credential-workflows-protected.patch (33.225, 33.292); node --test scripts/agent-guard.test.mjs"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test release_step_patches",
+      "node --test scripts/agent-guard.test.mjs"
+     ]
+    },
+    {
+     "id": "R12-MODEL-10084",
+     "verdict": "REFUTED",
+     "evidence": [
+      "data/model-packs/ does not exist (ls data: README.md breadth datasets simulation venue-registrations.template.json). model-pack-publish.yml:70-71,114 takes a pack by path data/model-packs/<name>.json, so the 33.190 dispatch has no input on the committed tree.",
+      "wave1210-release-step.md:152 (33.297) says the ADR 0110 model-pack author writes the first pack and commits it by reviewed PR; that is an owner act other than deploying, so build work not release step.",
+      "committed_model_packs.rs exists in tree and says 'No pack is committed today' (:15-16); it only proves the parser on fixtures.",
+      "wave1204-B20-R12-MODEL-10084-protected.patch fails git apply --check on the bare tree (model-pack-publish.yml:350); applies only after t5-04 and 9068, which I could not chain-check read-only. Chain claim rests on lane record.",
+      "Dependency on 9068 inherits its guard-checker gap (set +e / function shadow)."
+     ],
+     "build_work": [
+      "Commit a reviewed pack data/model-packs/<name>.json (author per ADR 0110/33.297) or decide in an owner decision that the first dispatch is not a release-step act; committed_model_packs.rs should then assert at least one pack exists.",
+      "Fix 9068 checker gap (set +e, node() shadowing) since 10084 patches the same workflow after it.",
+      "Chain-verify t5-04, 9068, 10084 sequentially with git apply --check on a scratch copy and record it."
+     ],
+     "release_step_acts": [
+      "apply t5-04, 9068, then wave1204-B20-R12-MODEL-10084-protected.patch (33.225, 33.292, 33.182)",
+      "apply dev artefact_signing KMS chain and trust-bundle patch (33.259)",
+      "dispatch model-pack-publish.yml with second approver (33.190), then download-and-compare check"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test model_pack_upload",
+      "cargo test -p qip-acceptance --test committed_model_packs"
+     ]
+    }
+   ]
+  },
+  "callers:B79p4-2": {
+   "tree": "901abb93a",
+   "note": "Lane B79's fourth pass DEPLOY-READY claims, read on 2026-12-11.",
+   "rows": [
+    {
+     "id": "R12-GOV-10004",
+     "verdict": "UPHELD",
+     "evidence": [
+      "docs/blueprint/lanes/wave1204-B22-R12-GOV-10004-protected.patch exists; git apply --check printed exit 0 (APPLY_OK) at 901abb93a",
+      "docs/blueprint/lanes/wave1204-B22-adr-us-eu-resource-locations.md exists, Status Proposed, number unassigned (33.287 act)",
+      "Patch adds google_org_policy_policy.resource_locations gated on project_key_policies_enabled; the variable's default is true and only dev sets false (environments/dev/terraform.tfvars:345), so test/stage/prod create it on infra.yml up",
+      "Dev residency comes from infrastructure/foundation/main.tf:145-158 (folder gcp.resourceLocations, default us+eu at foundation/variables.tf:225-240), applied by scripts/bootstrap-foundation.sh; the dev --folder --effective post-deploy check reads this, so it can run",
+      "infrastructure.rs:5054-5108 now strips whitespace, takes the owner from resource/module/variable on any line, and covers the one-line, no-space and module spellings; remaining 'global' strings in infrastructure/ are a spanner resource label and a WIF pool path, not location assignments",
+      "wave1204-B79.json:1113-1134 records mutations (a)(b)(c) failing at infrastructure.rs:5098, and length>0 dropped failing at release_step_patches.rs:1225 and a dev hunk at :1247, all restored",
+      "release_step_patches.rs:1190-1250 covers the root default, the validation, and tfvars values only where the policy exists; wave1210-release-step.md:177 lists 33.295 acts with no new spend"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "number and accept docs/blueprint/lanes/wave1204-B22-adr-us-eu-resource-locations.md (33.287)",
+      "apply docs/blueprint/lanes/wave1204-B22-R12-GOV-10004-protected.patch (33.295)",
+      "scripts/bootstrap-foundation.sh apply of infrastructure/foundation (33.295)",
+      "infra.yml up (33.295)",
+      "post-deploy (dev): gcloud org-policies describe gcp.resourceLocations --folder=<platform folder> --effective lists in:us-locations and in:eu-locations only"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test infrastructure every_global_resource_is_named_with_the_reason_the_eu_only_project_policy_does_not_refuse_it",
+      "cargo test -p qip-acceptance --test release_step_patches"
+     ],
+     "note": "Test/stage/prod project-scope narrowing has no deployed environment and no post-deploy check in the release step. Only the dev folder check is listed, and it is runnable."
+    }
+   ]
+  },
+  "tests:B79p4-2": {
+   "tree": "901abb93a",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-GOV-10004",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Present: infrastructure.rs:5054 every_global_resource_is_named_... strips whitespace (:5090 split_whitespace), owner from resource/module/variable header same line included (:5071-5088); asserts exact 3-entry list (:5100-5107) and premises: edge count gate (:5109) and public_edge unset in 4 envs (:5114).",
+      "Mutations recorded: wave1204-B79.json:1107 pass_4: (a) one-line evade.tf, (b) no-space multiline, (c) module passing global all fail infrastructure.rs:5098; length>0 dropped fails release_step_patches.rs:1225; dev hunk fails :1247. Pass_3 five and earlier six patch-side mutations also recorded (:1004-1100).",
+      "Gap: scan matches only literal location=\"global\" and default=\"global\" for variable.location, and only *.tf files (files_with_extension). Indirection evades it: locals { l = \"global\" } with location = local.l, a module location variable whose tfvars sets \"global\", or a variable other than variable.location defaulting to global. The sibling test at infrastructure.rs:16345 covers only 7 data-bearing kinds, so a non-data resource placed in global through indirection is caught by neither.",
+      "No recorded mutation for indirection, tfvars-supplied global, or a second variable default, so the 'any spelling' claim is mutation-verified only for the three literal spellings.",
+      "Post-deploy gcloud org-policies describe gcp.resourceLocations --folder/--project --effective is runnable once applied; no objection."
+     ],
+     "build_work": [
+      "infrastructure.rs every_global_resource_is_named_...: also flag any `location=` whose RHS is `local.*` or `var.*` (compact form) unless it appears in an allowlist of reviewed expressions, as no_data_bearing_... does with `reviewed` at :16375; and flag any `default=\"global\"` under any variable header, not only variable.location.",
+      "Same test: scan *.tfvars under infrastructure/environments/* and refuse any value equal to \"global\" (e.g. scc location override).",
+      "Mutate and record in wave1204-B79.json: (d) locals { l = \"global\" } + a resource `location = local.l` in a scratch .tf; (e) tfvars setting an scc/module location to \"global\"; (f) `variable \"region2\" { default = \"global\" }`. Confirm each fails, restore byte-for-byte.",
+      "Mutate adjacent patch behaviour not yet recorded: test/stage tfvars hunk in wave1204-B22-R12-GOV-10004-protected.patch dropped (allowed_resource_locations unset in a gated env) and confirm release_step_patches.rs fails."
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test infrastructure every_global_resource_is_named_with_the_reason_the_eu_only_project_policy_does_not_refuse_it",
+      "cargo test -p qip-acceptance --test infrastructure no_data_bearing_resource_sits_in_global_or_outside_the_united_states_and_european_union",
+      "cargo test -p qip-acceptance --test release_step_patches project_scope_resource_locations_policy_is_gated_narrowed_and_inside_the_folder_set",
+      "git apply --check docs/blueprint/lanes/wave1204-B22-R12-GOV-10004-protected.patch"
+     ],
+     "release_step_acts": [
+      "number and accept docs/blueprint/lanes/wave1204-B22-adr-us-eu-resource-locations.md (33.287)",
+      "apply wave1204-B22-R12-GOV-10004-protected.patch (33.295)",
+      "scripts/bootstrap-foundation.sh apply of infrastructure/foundation (33.295)",
+      "infra.yml up (33.295)",
+      "post-deploy: gcloud org-policies describe gcp.resourceLocations --folder=<platform folder> --effective"
+     ]
+    }
+   ]
+  },
+  "callers:B82p2-1": {
+   "tree": "4ffee6917",
+   "note": "Lane B82's second pass DEPLOY-READY claims, read on 2026-12-11.",
+   "rows": [
+    {
+     "id": "R12-EXEC-5075",
+     "verdict": "UPHELD",
+     "evidence": [
+      "git apply --check on docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch: clean; patch has 4 hunks: dev tfvars:270 (venue_quote_limits=simulated-1=2048:1024:256:1024:32:256:60000), root main.tf:818 pass-through each.value.venue_quote_limits, variables.tf:348 optional(string,\"\"), execution-node-enable.tftest.hcl fixture + run the_dev_nodes_quote_limits_reach_both_render_sites",
+      "module input exists: infrastructure/terraform/modules/execution-node/variables.tf:803 (+ validations 825/839/854); both render sites main.tf:470 and :970; output outputs.tf:94-96 (the root run reads it)",
+      "template writes line: modules/execution-node/templates/startup.sh.tftpl:253 QIP_VENUE_QUOTE_LIMITS=${venue_quote_limits}; module harness tests/quote-limits.tftest.hcl:42,62",
+      "binary consumes it: backend/crates/apps/qip-edge-node/src/main.rs:487-490 VenueQuoteLimits::read(env QUOTE_LIMITS_VARIABLE), :595 cell_configuration(...&config.quote_limits); quote_limits.rs:29",
+      "acceptance test the_roots_quote_limit_wiring_and_devs_figure_are_the_decided_ones exists at qip-acceptance/tests/infrastructure.rs:16646, reads tree or patch + lines, covers pass-through, optional attr, dev figure",
+      "wave1210-release-step.md:103 lists 33.113 and R12-EXEC-5075; no ADR needed; dev fixture venue simulated-1 matches tfvars:267"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "apply docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch (applies cleanly)",
+      "dev execution-node deploy (33.15): execution_nodes_enabled=true in dev, terraform apply of committed code"
+     ],
+     "note": "Minor: release-step.md:103 names only the tfvars lines as protected; the patch also carries root main.tf, variables.tf and the root tftest hunk. Not a blocker. Did not run terraform; root run semantics (var.execution_nodes merge in run variables) read, not executed."
+    }
+   ]
+  },
+  "callers:B82p2-2": {
+   "tree": "4ffee6917",
+   "note": "Lane B82's second pass DEPLOY-READY claims, read on 2026-12-11.",
+   "rows": [
+    {
+     "id": "R12-LEDGER-8140",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Module wired: infrastructure/terraform/modules/data/main.tf:807-808 (google_spanner_backup_schedule.positions, count = enable_spanner && spanner_backup_schedule); variables.tf:152 guard; tests/spanner_backup.tftest.hcl exists.",
+      "Figure consistent: deploy-brief-2026-11-29.md:70, wave1210-release-step.md:281, ADR draft :42-48; 0.000410959*730*700 = 210; test at backend/crates/tests/qip-acceptance/tests/infrastructure.rs:16725.",
+      "wave1204-B82-R12-LEDGER-8140-protected.patch passes git apply --check alone; ADR draft wave1204-B82-adr-ledger-backup-schedule.md exists.",
+      "CONFLICT: its dev tfvars hunk has context 'enable_spanner = false' (tfvars line 381). The 33.170 patch wave1204-B80-R12-LEDGER-10041-enable-spanner-protected.patch flips that exact line to true (its hunk @@ -380,3 +388,3). Applied in that order on a copy: 'patch does not apply' for the 8140 patch. Reverse order applies. Each passes --check alone, so the lane's 'git apply --check' gate hid it. wave1210-release-step.md 33.170/33.173 (lines 138-140) states no order.",
+      "The required act 'also set spanner_backup_schedule = true in the change that sets enable_spanner = true' (wave1204-B82.json deploy_step) is in no patch file: the 8140 patch ships it =false and no committed patch flips it to true. A hand edit of protected tfvars is not a listed release-step act."
+     ],
+     "build_work": [
+      "Re-diff docs/blueprint/lanes/wave1204-B82-R12-LEDGER-8140-protected.patch so its tfvars hunk context excludes the 'enable_spanner = false' line (anchor on the '# --- Off, and each is a decision' line only), so it applies before or after the 10041 patch.",
+      "Add a patch file (or extend the 8140 patch with a second sequenced file) that sets spanner_backup_schedule = true in dev tfvars alongside enable_spanner = true; verify with sequential apply on a copy in both orders.",
+      "Write the apply order (10041 enable-spanner, 8140 patch, backup flip) into wave1210-release-step.md lines 138/140.",
+      "Add an acceptance test in qip-acceptance infrastructure.rs that applies the lane patches sequentially to a copy and asserts the result holds both enable_spanner = true and spanner_backup_schedule = true; mutate by restoring the old context line and confirm it fails."
+     ],
+     "release_step_acts": [
+      "apply the protected 8140 and enable-spanner patches (once order-safe)",
+      "number and accept ADR draft wave1204-B82-adr-ledger-backup-schedule.md (33.287)",
+      "owner approves USD 210/month inside the deploy decision (33.173, 33.300)",
+      "infra.yml plan and up for dev, quote the plan, run gcloud spanner backup-schedules list --instance=<instance> --database=positions"
+     ],
+     "tests_to_run": []
+    }
+   ]
+  },
+  "tests:B82p2-1": {
+   "tree": "4ffee6917",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-EXEC-5075",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/tests/infrastructure.rs:16646 the_roots_quote_limit_wiring_and_devs_figure_are_the_decided_ones exists and asserts premise (patch carries main.tf) first",
+      "infrastructure.rs `holds` closure = tree lines OR patch + lines; the patch file stays in docs/blueprint/lanes/ after release, so after the patch is applied, deleting the tree line (main.tf pass-through, variables.tf optional attribute, dev tfvars figure) still passes via the patch text. Recorded mutations (wave1204-B82.json) are all 'patch:' mutations on the unpatched tree; none on the applied tree for the acceptance test",
+      "Root tftest run the_dev_nodes_quote_limits_reach_both_render_sites (patch hunk, execution-node-enable.tftest.hcl) only exists in the patch, not in tree; fixture duplicates the figure instead of reading environments/dev/terraform.tfvars, so post-release a changed dev figure is caught by nothing (acceptance test blind via OR)",
+      "Module tests present: modules/execution-node/tests/quote-limits.tftest.hcl (8 runs, mutation-recorded in wave1204-B82.json) and outputs.tf:94 venue_quote_limits output; those are adequate for the module half",
+      "Matcher `assignment` is line-based on any line of root main.tf, not scoped to module \"execution_node\"; a one-line or other-module line with same key/value satisfies it"
+     ],
+     "build_work": [
+      "In infrastructure.rs the_roots_quote_limit_wiring_and_devs_figure_are_the_decided_ones: make `holds` read the tree only when the tree has the patched form (detect via main.tf containing the pass-through), else the patch; never OR both. Scope the main.tf assertion to lines inside the `module \"execution_node\"` block.",
+      "Add a test (e.g. the_dev_tfvars_quote_limits_match_the_module_harness_after_release) that fails if the tree's dev terraform.tfvars lacks the decided figure once main.tf carries the pass-through; or make the root tftest run read the figure from the tfvars rather than a duplicated fixture string.",
+      "Record mutations on the APPLIED tree for the acceptance test: delete tree main.tf pass-through, delete tree variables.tf optional attribute, change tree dev tfvars figure; each must fail a named test."
+     ],
+     "release_step_acts": [
+      "apply docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch (git apply --check recorded exit 0)",
+      "dev execution-node deploy (33.15)"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test infrastructure quote_limits",
+      "cargo test -p qip-edge-node --test pass decided_simulated_venue_limits",
+      "terraform test -filter=tests/quote-limits.tftest.hcl in infrastructure/terraform/modules/execution-node",
+      "terraform test -filter=tests/execution-node-enable.tftest.hcl in infrastructure/terraform (on patched worktree)"
+     ]
+    }
+   ]
   }
  }
 }

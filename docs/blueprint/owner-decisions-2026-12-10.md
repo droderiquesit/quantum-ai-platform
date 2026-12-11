@@ -632,3 +632,40 @@ reviewer refused.
   which keeps the 33.163 rule of no hand-created subscription. Activating
   SCC Premium at the organisation stays a release-step act on the owner's
   own account. Review: none needed; nothing is eased. Rows: R12-SEC-9132.
+- **33.302** Is the first model pack a release-step act (R12-MODEL-10084)?
+  A reader pass on lane B79's fourth pass (2026-12-11, callers lens) read
+  33.297's "the first pack is written by the ADR 0110 model-pack author" as
+  an owner act other than deploying, and so as build work. Decided: it is a
+  release-step act. A model pack is release content. Writing it, signing
+  it and publishing it are one act of releasing a model, and they happen
+  only as part of a deployment the owner decides. So the row is ready to
+  release once everything an agent can build is built and read: the
+  upload checks, the committed-pack parse test, and the 33.190
+  download-and-compare commands. Until a pack exists,
+  `committed_model_packs.rs` holds the parser to fixtures and asserts
+  nothing about the count, and the publish workflow keeps refusing, which
+  is the restrictive state. The release step adds the count assertion in
+  the same reviewed pull request that commits the first pack. Review: none
+  needed; nothing is eased. Rows: R12-MODEL-10084.
+- **33.303** How a person reads the asset-change subscription without a
+  standing grant (R12-GOV-10005, revising 33.163 and 33.299). Lane B82
+  built 33.299's group grant and found that R12-SEC-10003's guard
+  `no_terraform_source_grants_a_human_or_public_principal_a_standing_role`
+  refuses it. The lane proposed an exact-key admission. That would ease a
+  guard, so it is not taken. Decided: a person reaches the subscription
+  only through a `pam_entitlements` entry, the one route SEC-10003 allows.
+  The entry is `asset-change-reader`, with role `roles/pubsub.subscriber`,
+  requester `group:QIP_SECURITY_READERS`, approver
+  `group:QIP_SECURITY_APPROVERS` and `max_request_duration` "3600s".
+  Both groups are named at the release step, and both placeholders are
+  refused by the entitlement's principal validation until they are. The
+  `asset_change_reader` variable and the
+  `google_pubsub_subscription_iam_member` it fed are dropped from the
+  patch. A PAM grant is project-wide, so it stays equal in effect to the
+  one subscription only because blueprint_arch's
+  `ALLOWED_PUBSUB_RESOURCES` admits exactly one subscription. The builder
+  adds a test asserting that, so a second subscription fails a named test
+  rather than silently widening the reader. The guard refusing any other
+  subscriber grant stays. Review: none needed; SEC-10003's guard is
+  unchanged, and the grant becomes approved, justified and time-bound.
+  Rows: R12-GOV-10005.
