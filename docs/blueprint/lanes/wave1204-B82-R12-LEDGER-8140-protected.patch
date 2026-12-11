@@ -17,7 +17,7 @@ diff --git a/infrastructure/terraform/variables.tf b/infrastructure/terraform/va
 diff --git a/infrastructure/terraform/main.tf b/infrastructure/terraform/main.tf
 --- a/infrastructure/terraform/main.tf
 +++ b/infrastructure/terraform/main.tf
-@@ -724,6 +724,9 @@
+@@ -729,6 +729,9 @@
    enable_memorystore   = var.enable_memorystore
    enable_spanner       = var.enable_spanner
  
@@ -30,19 +30,18 @@ diff --git a/infrastructure/terraform/main.tf b/infrastructure/terraform/main.tf
 diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
 --- a/infrastructure/environments/dev/terraform.tfvars
 +++ b/infrastructure/environments/dev/terraform.tfvars
-@@ -381,6 +381,12 @@
- enable_spanner       = false
- enable_vertex_ai     = false
- 
-+# The ledger's daily incremental backup, kept seven days (owner decision
-+# 33.173, R12-LEDGER-8140). Flipped to true in the same change that sets
-+# enable_spanner = true (decision 33.170): the module refuses a schedule
-+# with no database, so it cannot go first. Billed; priced in the deploy brief.
-+spanner_backup_schedule = false
+@@ -843,3 +843,11 @@
+ # they turned main's ci red on ec1c81ce. The guard is the restrictive half
+ # and stays; turning the cadence on is a reviewed change that either sets it
+ # in the later environments too or narrows the guard with an argument.
 +
- # --- Off, and each is a decision rather than an oversight --------------------
- 
- # Security Command Center's project-scoped resources. Off because they only
++# The ledger database's daily incremental backup, kept seven days (owner
++# decision 33.173, R12-LEDGER-8140; ceiling USD 210/month in the deploy
++# brief, approved inside the deploy decision under 33.300). This patch is
++# applied after wave1204-B80-R12-LEDGER-10041-enable-spanner-protected.patch
++# (33.170): the module refuses a schedule with no database, so the plan
++# stops if this lands first.
++spanner_backup_schedule = true
 diff --git a/docs/adr/0684-the-ledger-database-keeps-seven-days-of-version-history-and-declares-no-billed-backup-schedule.md b/docs/adr/0684-the-ledger-database-keeps-seven-days-of-version-history-and-declares-no-billed-backup-schedule.md
 --- a/docs/adr/0684-the-ledger-database-keeps-seven-days-of-version-history-and-declares-no-billed-backup-schedule.md
 +++ b/docs/adr/0684-the-ledger-database-keeps-seven-days-of-version-history-and-declares-no-billed-backup-schedule.md

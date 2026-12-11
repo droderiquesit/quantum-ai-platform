@@ -16950,3 +16950,83 @@ fn the_asset_change_stream_has_no_subscriber_door_but_its_pam_entitlement() {
         }
     }
 }
+
+/// R12-LEDGER-8140, owner decisions 33.170 and 33.173: the release step
+/// applies two patches to dev's tfvars in a fixed order. First
+/// `wave1204-B80-R12-LEDGER-10041-enable-spanner-protected.patch`, then
+/// `wave1204-B82-R12-LEDGER-8140-protected.patch`, whose module refuses the
+/// backup schedule without the database. Together they must leave Spanner
+/// on and the backup schedule on, with no hand edit of a protected file.
+///
+/// Each patch passed `git apply --check` alone, yet the sequence once
+/// failed: 8140's hunk took `enable_spanner = false` as context, and 10041
+/// flips that exact line. This applies them in order to a scratch copy of
+/// the file, as the release step will. A patch whose reverse applies is
+/// already in the tree and is skipped, so the test holds after release too.
+///
+/// Mutation: restore `enable_spanner       = false` as a context line in the
+/// 8140 patch's tfvars hunk, and the sequence stops at 8140.
+#[test]
+fn the_spanner_patches_apply_in_release_order_and_leave_spanner_and_its_backup_on() {
+    const DEV: &str = "infrastructure/environments/dev/terraform.tfvars";
+    const ORDER: [&str; 2] = [
+        "docs/blueprint/lanes/wave1204-B80-R12-LEDGER-10041-enable-spanner-protected.patch",
+        "docs/blueprint/lanes/wave1204-B82-R12-LEDGER-8140-protected.patch",
+    ];
+    let root = repository_root();
+    let scratch =
+        std::env::temp_dir().join(format!("qip-spanner-release-order-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&scratch);
+    std::fs::create_dir_all(scratch.join("infrastructure/environments/dev")).expect("scratch");
+    std::fs::copy(root.join(DEV), scratch.join(DEV)).expect("dev tfvars copied");
+    let git = |args: &[&str]| -> bool {
+        std::process::Command::new("git")
+            .arg("-C")
+            .arg(&scratch)
+            .args(args)
+            .output()
+            .is_ok_and(|output| output.status.success())
+    };
+    assert!(
+        git(&["init", "-q"]),
+        "premise: git can initialise the scratch copy"
+    );
+    for patch in ORDER {
+        let path = root.join(patch);
+        assert!(
+            path.exists(),
+            "the release order names {patch}, which is not in the tree"
+        );
+        let path = path.to_string_lossy().into_owned();
+        let only_dev = format!("--include={DEV}");
+        if git(&["apply", "--check", "--reverse", &only_dev, &path]) {
+            continue;
+        }
+        assert!(
+            git(&["apply", &only_dev, &path]),
+            "{patch} does not apply to dev's tfvars after the patches before it in the release \
+             order; the release step would stop at it"
+        );
+    }
+    let result = std::fs::read_to_string(scratch.join(DEV)).expect("patched tfvars");
+    let _ = std::fs::remove_dir_all(&scratch);
+    let set = |key: &str| {
+        result.lines().any(|line| {
+            let mut parts = line
+                .split('#')
+                .next()
+                .unwrap_or("")
+                .splitn(2, '=')
+                .map(str::trim);
+            parts.next() == Some(key) && parts.next() == Some("true")
+        })
+    };
+    assert!(
+        set("enable_spanner"),
+        "the release order leaves enable_spanner other than true"
+    );
+    assert!(
+        set("spanner_backup_schedule"),
+        "the release order leaves spanner_backup_schedule other than true"
+    );
+}
