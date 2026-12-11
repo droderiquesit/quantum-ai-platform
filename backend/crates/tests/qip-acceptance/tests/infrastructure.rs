@@ -16278,3 +16278,82 @@ fn no_data_bearing_resource_sits_in_global_or_outside_the_united_states_and_euro
         );
     }
 }
+
+/// R12-EXEC-5075, owner decision 33.113: the execution node's environment
+/// carries the per-venue quote limits under the name the binary reads, from
+/// every place the module renders the startup script, and the decided
+/// figures the module's own harness plans are figures the binary admits.
+///
+/// Three seams a reader would otherwise have to trust. The template line
+/// names the variable by a string the binary does not share, so a rename
+/// on either side would leave the node on the fallback with nothing
+/// failing; the module renders the script twice (the node and its standby),
+/// so a figure passed to one call reaches only that machine; and the
+/// harness's figures could be a combination `RateLimits::new` or
+/// `refusing_at_ratio` refuses, which would plan cleanly and stop the node
+/// at boot.
+///
+/// Mutations: rename the template's key to `QIP_VENUE_QUOTE_LIMIT`; delete
+/// one of the two `venue_quote_limits = var.venue_quote_limits` lines; and
+/// change the harness's ratio interval from 60000 to 0 — each fails here.
+#[test]
+fn the_execution_node_writes_the_quote_limits_the_binary_reads_from_every_render_site() {
+    use qip_contracts::venue::VenueId;
+    use qip_edge_node::quote_limits::{QUOTE_LIMITS_VARIABLE, VenueQuoteLimits};
+
+    let startup = shell_without_comment_lines(&read(NODE_STARTUP));
+    let line = format!("{QUOTE_LIMITS_VARIABLE}=${{venue_quote_limits}}");
+    assert!(
+        startup.lines().any(|candidate| candidate.trim() == line),
+        "{NODE_STARTUP} does not write `{line}` into node.env, so the binary never reads a \
+         stated limit"
+    );
+
+    let module = read(NODE_MODULE);
+    let renders = module
+        .lines()
+        .filter(|candidate| {
+            candidate.contains("templatefile(") && candidate.contains("startup.sh.tftpl")
+        })
+        .count();
+    assert!(
+        renders >= 2,
+        "premise: the node and its standby each render the script"
+    );
+    let passes = module
+        .lines()
+        .filter(|candidate| {
+            let code = candidate.split('#').next().unwrap_or("");
+            let mut parts = code.split('=').map(str::trim);
+            parts.next() == Some("venue_quote_limits")
+                && parts.next() == Some("var.venue_quote_limits")
+        })
+        .count();
+    assert_eq!(
+        passes, renders,
+        "{NODE_MODULE} renders the startup script {renders} time(s) and passes \
+         venue_quote_limits {passes} time(s); a machine rendered without it runs the fallback"
+    );
+
+    let harness =
+        read("infrastructure/terraform/modules/execution-node/tests/quote-limits.tftest.hcl");
+    let decided = harness
+        .split("run \"the_decided_simulated_venue_figures_are_written_to_the_node_byte_for_byte\"")
+        .nth(1)
+        .and_then(|run| run.split("venue_quote_limits = \"").nth(1))
+        .and_then(|rest| rest.split('"').next())
+        .expect("the harness plans the decided figures");
+    assert_eq!(
+        decided, "simulated-1=2048:1024:256:1024:32:256:60000",
+        "the harness no longer plans owner decision 33.113's figures"
+    );
+    let limits = VenueQuoteLimits::read(Some(decided), &[VenueId::new("simulated-1")])
+        .expect("the binary refuses the figures the module plans");
+    let banner = limits.banner_lines();
+    assert_eq!(banner.len(), 1, "premise: one venue stated");
+    assert!(
+        banner[0].ends_with("32 message(s) per trade refused within each 60000 ms"),
+        "the binary did not read the decided ratio as refusing: {}",
+        banner[0]
+    );
+}

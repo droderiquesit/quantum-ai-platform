@@ -1,0 +1,44 @@
+diff --git a/infrastructure/terraform/variables.tf b/infrastructure/terraform/variables.tf
+--- a/infrastructure/terraform/variables.tf
++++ b/infrastructure/terraform/variables.tf
+@@ -348,6 +348,11 @@
+     # module validates both.
+     default_pricing    = optional(string, "")
+     strategy_plan_path = optional(string, "")
++    # Each venue's own quote rate and message-to-trade ratio (R12-EXEC-5075,
++    # owner decision 33.113), written into node.env as QIP_VENUE_QUOTE_LIMITS.
++    # Empty is the cell's fallback ceiling and a ratio that only narrows; the
++    # module validates the form, the venues and the 1,000 ms interval floor.
++    venue_quote_limits = optional(string, "")
+     # Which of this node's venues are abroad, and under what discipline this
+     # region mirrors each instrument (§31.1). Empty is every venue at home,
+     # which is what every node has run as and what a node naming no file runs
+diff --git a/infrastructure/terraform/main.tf b/infrastructure/terraform/main.tf
+--- a/infrastructure/terraform/main.tf
++++ b/infrastructure/terraform/main.tf
+@@ -813,6 +813,8 @@
+   # until one names otherwise.
+   default_pricing    = each.value.default_pricing
+   strategy_plan_path = each.value.strategy_plan_path
++  # R12-EXEC-5075: per node, because the venues it limits are the node's own.
++  venue_quote_limits = each.value.venue_quote_limits
+ 
+   # §31.1, per node for the same reason: which of a cell's venues are abroad is
+   # a property of where that cell sits, not of the environment. Empty is every
+diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
+--- a/infrastructure/environments/dev/terraform.tfvars
++++ b/infrastructure/environments/dev/terraform.tfvars
+@@ -270,6 +270,13 @@
+     region_allocation  = null
+     default_pricing    = ""
+     strategy_plan_path = ""
++    # Owner decision 33.113, the simulated venue's figures: burst 2048, refill
++    # 1024 a second, 256 kept for withdrawals, 1024 for the narrowed floor,
++    # 32 messages per trade over a window of 256, refused within each
++    # 60,000 ms (the decision's starting interval; a pass still trades under
++    # it, qip-edge-node tests/pass.rs). Takes effect only when
++    # execution_nodes_enabled is true.
++    venue_quote_limits = "simulated-1=2048:1024:256:1024:32:256:60000"
+     # §31.1. Empty is every venue in the node's own region, which is the only
+     # state any node has run in. A path here declares which venues are abroad
+     # and the band this region mirrors each instrument under; it cannot widen

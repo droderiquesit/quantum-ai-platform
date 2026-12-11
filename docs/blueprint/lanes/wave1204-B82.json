@@ -194,6 +194,115 @@
    "post_deploy_check": "",
    "remaining": "R12-EXEC-5080 slices 2 and 3 (lane B26); the deferred factory install and mount patch recorded under R12-EXEC-5081.",
    "waits_on": "lane B26 (R12-EXEC-5080); the orchestrator's choice on the deferred install"
+  },
+  {
+   "id": "R12-EXEC-5075",
+   "claim": "DEPLOY-READY",
+   "reason": "The execution node now renders QIP_VENUE_QUOTE_LIMITS from a validated module variable at both of its render sites (node and standby). Decision 33.113's figures are admitted by the binary's reader, a pass under them still trades, and their ratio half refuses past 32 messages per trade. The 60,000 ms interval is the decision's start value and was not shortened. What remains is release-step only: the protected patch carrying the root variable attribute, the root wiring and dev's tfvars line, then the node deploy (decision 33.15).",
+   "code": [
+    "infrastructure/terraform/modules/execution-node/variables.tf: variable venue_quote_limits (form, venue and 1000 ms floor validations)",
+    "infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl: QIP_VENUE_QUOTE_LIMITS=${venue_quote_limits}",
+    "infrastructure/terraform/modules/execution-node/main.tf: both templatefile calls pass venue_quote_limits",
+    "backend/crates/apps/qip-edge-node/src/quote_limits.rs: VenueQuoteLimits::read, apply (unchanged; read by main.rs)",
+    "docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch: root variables.tf optional attribute, root main.tf wiring, dev tfvars venue_quote_limits line, the execution-node-enable dev_node fixture"
+   ],
+   "caller": "infra.yml up applies the root; with the patch, module.execution_node[each] receives each.value.venue_quote_limits and writes it into node.env. qip-edge-node main.rs reads QIP_VENUE_QUOTE_LIMITS through VenueQuoteLimits::read and applies it to the CellConfig it assembles. Cell::work charges the QuoteBudget before the gateway on every pass. On committed configuration no node is provisioned (execution_nodes_enabled = false in dev), so the arm gets input only after the release patch and the node deploy.",
+   "tests": [
+    "infrastructure/terraform/modules/execution-node/tests/quote-limits.tftest.hcl (8 runs: decided figures written to node and standby byte for byte; unset writes the empty key; malformed, shell expansion, foreign venue, sub-second interval and newline injection refused)",
+    "qip-edge-node::pass::the_decided_simulated_venue_limits_are_admitted_and_a_pass_under_them_still_trades",
+    "qip-edge-node::pass::the_decided_simulated_venue_limits_refuse_past_32_messages_per_trade",
+    "qip-acceptance::infrastructure::the_execution_node_writes_the_quote_limits_the_binary_reads_from_every_render_site"
+   ],
+   "mutations": [
+    {
+     "change": "module variables.tf: form-check validation deleted",
+     "failed": "quote-limits.tftest.hcl run a_malformed_entry_is_refused: 'Error: Missing expected failure'",
+     "restored": true
+    },
+    {
+     "change": "module variables.tf: venue-membership validation deleted",
+     "failed": "run a_venue_the_node_does_not_hold_is_refused: 'Error: Missing expected failure'",
+     "restored": true
+    },
+    {
+     "change": "module variables.tf: 1000 ms floor validation deleted",
+     "failed": "run a_ratio_interval_under_one_second_is_refused: 'Error: Missing expected failure'",
+     "restored": true
+    },
+    {
+     "change": "template line deleted",
+     "failed": "runs the_decided_..., a_standby_..., unset_writes_... fail",
+     "restored": true
+    },
+    {
+     "change": "template key renamed to QIP_VENUE_QUOTE_LIMIT",
+     "failed": "qip-acceptance the_execution_node_writes_the_quote_limits_the_binary_reads_from_every_render_site FAILED (infrastructure.rs, the template-line assertion)",
+     "restored": true
+    },
+    {
+     "change": "module main.tf: standby templatefile call loses venue_quote_limits",
+     "failed": "quote-limits.tftest.hcl fails (0 passed, 1 failed, 7 skipped) and the acceptance test FAILED",
+     "restored": true
+    },
+    {
+     "change": "tftest decided figures' interval 60000 to 0",
+     "failed": "acceptance: 'the harness no longer plans owner decision 33.113's figures'",
+     "restored": true
+    },
+    {
+     "change": "qip-edge-node VenueQuoteLimits::read: drop refusing_at_ratio (adjacent code, not written by this lane)",
+     "failed": "both qip-edge-node decided tests FAILED (pass.rs, the ratio-interval premise and the 32-admitted count)",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "terraform test -filter=tests/quote-limits.tftest.hcl (modules/execution-node, terraform 1.9.8)",
+     "result": "Success! 8 passed, 0 failed."
+    },
+    {
+     "run": "terraform validate (modules/execution-node)",
+     "result": "Success! The configuration is valid."
+    },
+    {
+     "run": "terraform fmt -check -recursive (modules/execution-node)",
+     "result": "exit 0"
+    },
+    {
+     "run": "patched worktree: git apply wave1204-B82-R12-EXEC-5075-protected.patch; terraform fmt -check -recursive . and ../environments; terraform test -filter=tests/execution-node-enable.tftest.hcl",
+     "result": "Success! 10 passed, 0 failed."
+    },
+    {
+     "run": "git apply --check docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch",
+     "result": "exit 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast",
+     "result": "summed over every 'test result' line: passed 404, failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --test infrastructure quote_limits",
+     "result": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 172 filtered out"
+    },
+    {
+     "run": "cd backend && cargo clippy -p qip-edge-node -p qip-acceptance --all-targets -- -D warnings",
+     "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 41.16s"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "choice": "Ratio interval recorded as 60,000 ms, delegated: the decision's starting value, under which the decided-figures pass test still trades, so no shorter value was tried.",
+     "derives_from": "owner decision 33.113"
+    },
+    {
+     "choice": "The module refuses a ratio interval under 1,000 ms at plan time, an added refusal taken from 33.113's floor.",
+     "derives_from": "owner decision 33.113"
+    }
+   ],
+   "deploy_step": "Apply docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch at the release step (33.113), then the dev execution-node deploy (33.15, brief step 10: boot image, region_allocation, execution_nodes_enabled).",
+   "post_deploy_check": "On newyork-1's serial console or journal, qip-edge-node's start-up prints 'qip-edge-node: quote limits at simulated-1: burst 2048 refilling at 1024 a second, 256 kept for withdrawals, 32 message(s) per trade refused within each 60000 ms' and no 'awaiting QIP_VENUE_QUOTE_LIMITS for simulated-1' line; /etc/qip/node.env holds QIP_VENUE_QUOTE_LIMITS=simulated-1=2048:1024:256:1024:32:256:60000.",
+   "remaining": "Release-step acts only: the protected patch and the node deploy.",
+   "waits_on": "release step (33.113, 33.15)"
   }
  ]
 }

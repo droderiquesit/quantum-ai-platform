@@ -2854,8 +2854,18 @@ const STATED_LIMITS: &str = "XLON=3:1:0:0:2:64:60000";
 fn node_under_stated_limits(
     pricing: PricingPolicy,
 ) -> Result<(NodeAssembly, SimulatedGateway, SimulatedFeed)> {
+    node_under_declaration(STATED_LIMITS, 3, pricing)
+}
+
+/// [`node_under_stated_limits`] for any declaration, with the burst the
+/// declaration states asserted as the premise.
+fn node_under_declaration(
+    declaration: &str,
+    burst: u32,
+    pricing: PricingPolicy,
+) -> Result<(NodeAssembly, SimulatedGateway, SimulatedFeed)> {
     let venues = [venue()];
-    let config = VenueQuoteLimits::read(Some(STATED_LIMITS), &venues)?
+    let config = VenueQuoteLimits::read(Some(declaration), &venues)?
         .apply(CellConfig::new(CELL, REGION).with_venue(venue()));
     let features = FeatureEngine::new(MarketState::default(), Duration::from_secs(5));
     let allocation = RegionCapital::read(Some("1000000000"))?;
@@ -2876,7 +2886,7 @@ fn node_under_stated_limits(
         node.cell
             .quote_limits_at(&venue())
             .map(RateLimits::capacity),
-        Some(3),
+        Some(burst),
         "the premise failed: the declared limits did not reach the budget the node's cell spends"
     );
     Ok((node, gateway, feed))
@@ -3001,6 +3011,138 @@ fn a_node_sends_a_stream_within_the_venues_stated_rate_and_ratio_in_full() -> Re
         "a stream inside both limits did not reach the venue in full"
     );
     assert_eq!(node.cell.quote_budget()[0].trades, 5, "the premise failed");
+    Ok(())
+}
+
+/// Owner decision 33.113's figures for the simulated venue, in the order
+/// `QIP_VENUE_QUOTE_LIMITS` takes them: burst 2048, refill 1024 a second,
+/// 256 kept for withdrawals, 1024 for the narrowed floor, 32 messages per
+/// trade judged over a window of 256, refused within each 60,000 ms. The
+/// release patch writes exactly this after `<venue>=` in dev's tfvars, and
+/// `execution-node-quote-limits.tftest.hcl` renders it into the node's
+/// environment. The interval is the decision's starting value, 60,000 ms,
+/// and it was not shortened: the two tests below are the measurement the
+/// decision asks for, and a pass still trades under it.
+const DECIDED_SIMULATED_FIGURES: &str = "2048:1024:256:1024:32:256:60000";
+
+fn decided_declaration() -> String {
+    format!("{}={DECIDED_SIMULATED_FIGURES}", venue().as_str())
+}
+
+/// R12-EXEC-5075 under the decided figures: `VenueQuoteLimits::read` (and so
+/// `RateLimits::new` and `refusing_at_ratio`) admits them, and a node under
+/// them still trades — a marketable stream two seconds apart reaches the
+/// venue in full and fills, which is what the committed simulated pass test
+/// does. Decision 33.113 says to tighten the counts if a combination is
+/// refused and never to shorten the interval; neither was needed.
+///
+/// Mutation: in `VenueQuoteLimits::read`, map the `RateLimits::new` result
+/// through without `refusing_at_ratio` and the premise on the ratio interval
+/// fails (`None` where 60,000 ms was decided).
+#[test]
+fn the_decided_simulated_venue_limits_are_admitted_and_a_pass_under_them_still_trades() -> Result<()>
+{
+    let limits = VenueQuoteLimits::read(Some(&decided_declaration()), &[venue()])?;
+    let (mut node, mut gateway, mut feed) =
+        node_under_declaration(&decided_declaration(), 2048, PricingPolicy::Marketable)?;
+    let applied = node
+        .cell
+        .quote_limits_at(&venue())
+        .expect("the decided limits reached the cell");
+    assert_eq!(
+        (
+            applied.refill_per_second(),
+            applied.withdrawal_reserve(),
+            applied.narrowed_reserve(),
+            applied.messages_per_trade_bound(),
+            applied.monitor_window(),
+            applied.ratio_interval(),
+        ),
+        (
+            1024,
+            256,
+            1024,
+            32,
+            256,
+            Some(Duration::from_millis(60_000))
+        ),
+        "the premise failed: the decided figures are not what the cell spends against"
+    );
+    assert_eq!(limits.banner_lines().len(), 1, "premise: one venue stated");
+    let instants: Vec<Timestamp> = (0..5).map(|pass| t(10 + pass * 2)).collect();
+    let refused = refusals_over(&mut node, &mut gateway, &mut feed, &instants)?;
+    assert!(
+        refused.is_empty(),
+        "a pass under the decided limits was refused: {refused:?}"
+    );
+    assert_eq!(
+        gateway.submitted_count(),
+        5,
+        "a pass under the decided limits did not trade"
+    );
+    assert_eq!(
+        node.cell.quote_budget()[0].trades,
+        5,
+        "the orders did not fill"
+    );
+    Ok(())
+}
+
+/// The ratio half under the decided figures refuses rather than monitors
+/// (decision 33.114 declined the narrowing): the budget the node hands its
+/// cell, read through `VenueQuoteLimits` and `apply` as `main.rs` reads it,
+/// admits 32 placements with no trade inside the 60-second interval and
+/// refuses every one after, naming the ratio. That the cell consults this
+/// budget before the gateway is held at the pass level by
+/// `a_node_refuses_quotes_past_the_venues_stated_message_to_trade_ratio_before_the_simulated_venue_sees_them`;
+/// this test holds that the decided figures, not only that test's small
+/// ones, make it fire.
+///
+/// Mutation: in `VenueQuoteLimits::read`, map the `RateLimits::new` result
+/// through without `refusing_at_ratio`, and the count of admitted
+/// placements is no longer 32.
+#[test]
+fn the_decided_simulated_venue_limits_refuse_past_32_messages_per_trade() -> Result<()> {
+    use qip_edge::quoting::{MessageKind, QuoteBudget};
+    let config = VenueQuoteLimits::read(Some(&decided_declaration()), &[venue()])?
+        .apply(CellConfig::new(CELL, REGION).with_venue(venue()));
+    let own = config.venue_quote_limits.clone();
+    assert_eq!(
+        own.len(),
+        1,
+        "premise: the decided limits reached the configuration"
+    );
+    let mut budget = QuoteBudget::per_venue(config.quote_limits, &[venue()], &own);
+    assert_eq!(
+        budget.limits_at(venue().as_str()).map(RateLimits::capacity),
+        Some(2048),
+        "premise: the bucket is the decided one, not the fallback"
+    );
+    let mut refused = Vec::new();
+    let mut admitted = 0;
+    for message in 0..40 {
+        // Twenty milliseconds apart: inside one interval and well under the
+        // burst, so only the ratio can refuse.
+        let admission = budget.admit(
+            &venue(),
+            MessageKind::Placement,
+            at_ms(10_000 + message * 20),
+        );
+        if admission.is_admitted() {
+            admitted += 1;
+        } else {
+            refused.push(format!("{admission:?}"));
+        }
+    }
+    assert_eq!(
+        admitted, 32,
+        "other than 32 messages admitted against no trade: {refused:?}"
+    );
+    assert_eq!(refused.len(), 8, "the excess was not refused once each");
+    assert!(
+        refused.iter().all(|reason| reason.contains("ratio")),
+        "a refusal past the ratio did not name it: {refused:?}"
+    );
     Ok(())
 }
 
