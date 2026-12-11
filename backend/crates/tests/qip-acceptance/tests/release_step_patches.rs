@@ -30,6 +30,7 @@ use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 const BUNDLE_DATE: &str = "docs/blueprint/lanes/l6-sec-7014-bundle-date-protected.patch";
+const NODE_ENABLE: &str = "docs/blueprint/lanes/node-enable-newyork-1-protected.patch";
 const KMS_SPLIT: &str = "docs/blueprint/lanes/l6-sec-10053-kms-split-protected.patch";
 const MODEL_PACK: &str = "docs/blueprint/lanes/t5-04-R12-REASON-7203.patch";
 const TRUST_BUNDLE: &str =
@@ -410,6 +411,47 @@ fn the_post_apply_patch_names_the_dev_trust_bundle_once_and_only_beside_the_file
         committed.len() <= 1,
         "dev assigns artefact_trust_bundle_file more than once"
     );
+}
+
+/// R12-SEC-7014, and lane B82's finding of 2026-12-11: the post-apply trust
+/// bundle patch applies whether or not the node-enable and bundle-date
+/// patches have been applied, before it or after it.
+///
+/// It used to replace the commented template line in place, which made the
+/// bundle-date patch's `artefact_signing` line its leading context and
+/// `execution_nodes_enabled = false` its trailing context. Node-enable flips
+/// the second, so after node-enable the patch stopped applying and the
+/// release step stopped on it. It now adds the line in its own section below
+/// the image-bake block, whose lines no other release patch changes. Each
+/// order leaves dev naming its bundle exactly once.
+#[test]
+fn the_trust_bundle_patch_applies_with_or_without_node_enable_and_the_bundle_date() {
+    let orders: [&[&str]; 10] = [
+        &[TRUST_BUNDLE],
+        &[BUNDLE_DATE, TRUST_BUNDLE],
+        &[NODE_ENABLE, TRUST_BUNDLE],
+        &[NODE_ENABLE, BUNDLE_DATE, TRUST_BUNDLE],
+        &[BUNDLE_DATE, NODE_ENABLE, TRUST_BUNDLE],
+        &[TRUST_BUNDLE, NODE_ENABLE],
+        &[TRUST_BUNDLE, BUNDLE_DATE],
+        &[BUNDLE_DATE, TRUST_BUNDLE, NODE_ENABLE],
+        &[NODE_ENABLE, TRUST_BUNDLE, BUNDLE_DATE],
+        &[TRUST_BUNDLE, BUNDLE_DATE, NODE_ENABLE],
+    ];
+    for order in orders {
+        let release = Scratch::applying(order);
+        let named: Vec<String> = release
+            .read("infrastructure/environments/dev/terraform.tfvars")
+            .lines()
+            .map(code)
+            .filter(|line| line.starts_with("artefact_trust_bundle_file"))
+            .collect();
+        assert_eq!(
+            named,
+            ["artefact_trust_bundle_file = \"infrastructure/trust/dev.json\""],
+            "after {order:?} dev does not name its trust bundle exactly once"
+        );
+    }
 }
 
 /// R12-SEC-10002. The group-only root patch (decision 33.264), whole.

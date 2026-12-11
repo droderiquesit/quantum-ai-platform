@@ -451,6 +451,33 @@
       "restored": true
      }
     ]
+   },
+   "pass_7": {
+    "routing": "lane B82, via the orchestrator: after node-enable-newyork-1 and the bundle-date patch, the trust-bundle post-apply patch stopped applying, and release_step_patches failed at release_step_patches.rs:110",
+    "cause": "the patch replaced the commented template line in place, so its leading context was the bundle-date patch's artefact_signing line and its trailing context execution_nodes_enabled = false, which node-enable flips",
+    "built": [
+     "the patch re-diffed by hand: artefact_trust_bundle_file is added in its own section after `# image_bake_subnet_cidr`, with one context line either side that no release patch changes; the commented template stays",
+     "test the_trust_bundle_patch_applies_with_or_without_node_enable_and_the_bundle_date: ten orders (alone; after bundle-date; after node-enable; after both in either order; before node-enable; before bundle-date; between them both ways; before both), each leaving dev naming its bundle exactly once",
+     "terraform fmt -check on dev tfvars after each of the ten orders: ok"
+    ],
+    "mutations": [
+     {
+      "change": "T1 the previous patch restored",
+      "failed": "release_step_patches.rs:111 '...trust-bundle-post-apply-protected.patch applies neither forward nor in reverse ... it is stale'",
+      "restored": "cmp"
+     },
+     {
+      "change": "T2 a git-generated version whose trailing context is execution_nodes_enabled = false",
+      "failed": "release_step_patches.rs:111, the same",
+      "restored": "cmp"
+     }
+    ],
+    "commands": [
+     {
+      "run": "cargo test -p qip-acceptance --test release_step_patches",
+      "result": "test result: ok. 15 passed; 0 failed"
+     }
+    ]
    }
   },
   {
