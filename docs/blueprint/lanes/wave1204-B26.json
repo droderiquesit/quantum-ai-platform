@@ -16,7 +16,8 @@
    "tests": [
     "qip-edge-node::gateway::an_order_the_node_means_only_to_rest_reaches_the_venue_through_its_native_post_only_door",
     "qip-edge-node::pass::a_node_pass_reprices_a_stale_resting_child_after_draining_gateway_events_first (new assertion: rests_only(replacement) == Some(true); premise rests_only(cell order) == Some(false) in rest_one_order)",
-    "qip-acceptance::order_placement_paths::every_non_test_call_site_of_an_order_sending_method_is_classified_exactly (extended in a follow-up commit: .place_resting(, .place_order(, .submit_native( are scanned tokens; the gated requote row names .place_resting()"
+    "qip-acceptance::order_placement_paths::every_non_test_call_site_of_an_order_sending_method_is_classified_exactly (extended in a follow-up commit: .place_resting(, .place_order(, .submit_native( are scanned tokens; the gated requote row names .place_resting()",
+    "qip-acceptance::order_route_risk_gate::every_call_that_hands_an_order_to_a_venue_is_a_row_in_the_gate_table (detector extended in 949f8ac)"
    ],
    "mutations": [
     {
@@ -42,6 +43,11 @@
     {
      "change": "guard check: Placer::place routed through place_resting",
      "failed": "order_placement_paths::every_non_test_call_site... \"an order-sending call appears at a site no row classifies ... gateway.rs:1275 `.place_resting(` in fn place\"",
+     "restored": true
+    },
+    {
+     "change": "route guard: Placer::place routed through place_resting",
+     "failed": "survived in order_route_risk_gate (a delegation inside a venue method is its admitted shape); caught by order_placement_paths as recorded above",
      "restored": true
     }
    ],
@@ -254,7 +260,8 @@
    "caller": "qip-deepbrain/qip-fastbrain main.rs -> Platform::run_cycle -> ACT -> Platform::submit_released -> OrderManager::submit (step 6d). The desk's default cycle sends marketable orders, so the arm receives input on the committed configuration whenever four orders on one side of one instrument trade inside 60 s.",
    "tests": [
     "qip-execution-engine::execution::after_a_run_of_its_own_marketable_buys_a_sale_opening_a_short_is_refused_and_a_reducing_one_is_not",
-    "qip-execution-engine::execution::a_desk_order_after_repeated_unfilled_withdrawals_on_one_book_side_is_refused_before_the_broker (existing; now also pins that untraded marketable orders form no run)"
+    "qip-execution-engine::execution::a_desk_order_after_repeated_unfilled_withdrawals_on_one_book_side_is_refused_before_the_broker (existing; now also pins that untraded marketable orders form no run)",
+    "qip-acceptance::vertical_slice_ship (its alternating-side queue tests caught the non-consecutive run before 949f8ac)"
    ],
    "mutations": [
     {
@@ -291,6 +298,11 @@
      "change": "adjacent: untraded marketable orders counted in the run",
      "failed": "execution.rs:1963 a_desk_order_after_repeated_unfilled_withdrawals... \"a sale was refused for the bids' pattern\"",
      "restored": true
+    },
+    {
+     "change": "run not ended by an opposite traded order (949f8ac's removal dropped)",
+     "failed": "execution.rs:2870 \"a sale after the unwind ended the run was refused\"",
+     "restored": true
     }
    ],
    "commands": [
@@ -303,8 +315,8 @@
      "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.06s"
     },
     {
-     "run": "cargo test -p qip-kernel --no-fail-fast",
-     "result": "not yet run to completion at this commit (running; recorded in a follow-up commit)"
+     "run": "cargo test -p qip-kernel --no-fail-fast (at 5927a74, before 949f8ac narrowed the ignition run to consecutive orders)",
+     "result": "binaries 96 passed 1473 failed 0"
     }
    ],
    "decisions_proposed": [
@@ -458,8 +470,8 @@
      "result": "no error or warning lines"
     },
     {
-     "run": "cargo test -p qip-kernel --no-fail-fast",
-     "result": "not yet run to completion at this commit (running; recorded in a follow-up commit)"
+     "run": "cargo test -p qip-kernel --no-fail-fast (at 5927a74, before 949f8ac narrowed the ignition run to consecutive orders)",
+     "result": "binaries 96 passed 1473 failed 0"
     }
    ],
    "decisions_proposed": [
@@ -474,6 +486,40 @@
    "post_deploy_check": "",
    "remaining": "A committed configuration with a running cell (the execution node enabled), and twenty sessions of its reports, before the compounding fact has production input. The owner ruling keeps the scope on RiskControl rather than a separate specialist.",
    "waits_on": "an enabled execution node and twenty realised sessions"
+  }
+ ],
+ "gates": [
+  {
+   "run": "cd backend && cargo fmt --all --check",
+   "result": "exit 0 (no diff)"
+  },
+  {
+   "run": "cd backend && cargo clippy -p qip-brokers -p qip-contracts -p qip-edge -p qip-edge-node -p qip-execution-engine -p qip-capital -p qip-investment-agents -p qip-kernel -p qip-acceptance --all-targets -- -D warnings",
+   "result": "Finished `dev` profile [unoptimized] target(s) in 43.86s"
+  },
+  {
+   "run": "cargo test -p qip-acceptance --no-fail-fast (at 949f8ac)",
+   "result": "binaries 269 passed 1854 failed 0"
+  },
+  {
+   "run": "cargo test -p qip-kernel --no-fail-fast (at 5927a74)",
+   "result": "binaries 96 passed 1473 failed 0"
+  },
+  {
+   "run": "cargo test -p qip-execution-engine --no-fail-fast (at 949f8ac)",
+   "result": "passed 167 failed 0"
+  },
+  {
+   "run": "cargo test -p qip-edge-node / qip-investment-agents / qip-capital / qip-brokers / qip-contracts / qip-edge --no-fail-fast (at 5927a74; untouched since)",
+   "result": "402/0, 119/0, 182/0, 105/0, 473/0, 542/0 passed/failed"
+  },
+  {
+   "run": "./scripts/check-secrets.sh",
+   "result": "secret scan: nothing found"
+  },
+  {
+   "run": "./scripts/check-dependencies.sh",
+   "result": "dependency policy: 42 third-party package(s), all permitted"
   }
  ]
 }
