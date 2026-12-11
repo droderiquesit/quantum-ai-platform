@@ -232,6 +232,59 @@
    "post_deploy_check": "",
    "remaining": "(1) Draft ADR proposal B (ledgerd template completion plus guard) and the 33.17 image patch, then 33.35's QIP_LEDGERD_URL patch. (2) Reserved cash is still a true zero in a route-driven cycle, because no route holds a reservation across a construction. (3) The waterfall-versus-ledger mismatch refusal is reachable through the route only by mutation. (4) Collateral has no producer on paper (ADR 0153 d3).",
    "waits_on": "R12-ARCH-7135 (lane B109; 33.17 and 33.169) and 33.138 (R12-FABRIC-9182) for the ledger to start, and an owner ruling on whether a structurally unreachable mismatch refusal meets the check under decision 26."
+  },
+  {
+   "id": "R12-CAPITAL-1100",
+   "claim": "STILL-PARTIAL",
+   "paper_boundary": "Paper boundary intact. The only code change is a qip-acceptance test. Layer 1: variables.tf's refusal of live ceilings is untouched. Layer 2: AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain is untouched. Layer 3: qip-edge Cell's paper-only construction and qip-cost-router's Determinism::Required arm are untouched.",
+   "reason": "Decision 33.34 rules that ADR 0127's two-module boundary meets 'a crate owns', and orders the text-match check replaced by a typed one and mutated, plus items 2 to 5. The typed check is built here and fires on two mutations, one of them a shape the text match passed. Items 2 to 5 are not built. Item 2 (QIP_VENUE_SETTLEMENT in the node template) contradicts Accepted ADR 0530 decision 6 unless it moves with the ledger's setting, which is the draft ADR's proposal C. Items 3 to 5 are changes to qip-edge (a new journal decision for an admission), qip-kernel's SettlementBook venue name, and the node template's mesh peer, outside this lane's crates.",
+   "code": [
+    "backend/crates/tests/qip-acceptance/tests/brain_closure.rs: both_settlement_halves_use_the_one_convention_qip_contracts_owns (rewritten on TypeId)",
+    "backend/crates/services/qip-capital-fabric/src/settlement.rs: SettlementCalendar::convention, ::weekday (read)",
+    "backend/crates/edge/qip-edge/src/settlement.rs: SettlementTerms::convention, ::weekday (read)"
+   ],
+   "caller": "Unchanged from the 2026-12-05 record: Platform::new (SettlementBook, the REASON settlement member) for the centre's half, and qip-edge-node main.rs feed.attach_settling for the cell's half.",
+   "tests": [
+    "qip-acceptance::brain_closure::both_settlement_halves_use_the_one_convention_qip_contracts_owns"
+   ],
+   "mutations": [
+    {
+     "change": "qip-capital-fabric SettlementCalendar::convention made to return a local wrapper OwnConvention (with as_str delegating, so plan.rs compiles). The old text check passes this shape: it writes no 'enum SettlementConvention' and keeps the pub use.",
+     "failed": "brain_closure.rs:734:5 'assertion `left == right` failed: the centre's half (qip-capital-fabric SettlementCalendar::convention) hands back a convention type qip_contracts does not own'",
+     "restored": true
+    },
+    {
+     "change": "qip-edge settlement.rs: the pub use replaced by 'pub type SettlementConvention = OwnConvention;' over a local enum with delegating days, as_str and parse, so qip-edge compiles",
+     "failed": "brain_closure.rs:745:5 'assertion `left == right` failed: a cell's half (qip-edge SettlementTerms::convention) hands back a convention type qip_contracts does not own'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --test brain_closure --no-fail-fast",
+     "result": "test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s"
+    },
+    {
+     "run": "cd backend && cargo clippy -p qip-acceptance --tests -- -D warnings",
+     "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 25s (no warnings)"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "choice": "Item 2 lands only as the draft ADR's proposal C (one root venue_settlement feeding both the node and the ledger, dev T+2), never as a node-only QIP_VENUE_SETTLEMENT.",
+     "restrictive_because": "A node-only cycle makes the first Settled record park the cell in the ledger (ADR 0440 d5). The pair is the only form ADR 0530 admits.",
+     "record": "docs/blueprint/lanes/wave1204-B81-adr-ledgerd-deployed-store.md"
+    },
+    {
+     "choice": "ADR 0045 (33.30): region_allocation = \"1000000\" for newyork-1 is a dev tfvars and ADR status-line change. It is lane B121's (R12-GCP-7002) and was not written here.",
+     "restrictive_because": "It avoids two patches for one tfvars line.",
+     "record": "docs/blueprint/owner-decisions-2026-12-10.md 33.30"
+    }
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Items 2 to 5 of the 2026-12-05 gap. (2) Convention config, as proposal C. (3) Cell::admit_settlement journals and counts an admission: a new journal decision in qip-contracts reflex.rs and a series in qip-edge telemetry. The fabric v1 shape (owner decision 26) must be checked before adding a decision variant. (4) Align the node's venue 'simulated-1' with the centre SettlementBook's 'simulated-venue'. (5) QIP_MESH_PEER in the node template, so admit_settlement is reached off the arbitrage path's mesh grant. (7) The edge and capital-fabric behaviour tests recorded and mutated as this row's.",
+   "waits_on": "qip-edge and qip-kernel lanes for 3 and 4; the draft ADR's proposal C for 2; the node template and 33.14 for 5."
   }
  ],
  "gates": []
