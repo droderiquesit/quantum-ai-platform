@@ -35,6 +35,7 @@ const TRUST_BUNDLE: &str =
 const GROUP_ONLY_ROOT: &str = "docs/blueprint/lanes/wave1204-B12-R12-SEC-10002-protected.patch";
 const GROUP_ONLY_GRANT: &str = "docs/blueprint/lanes/wave1204-B10-SEC-9122-protected.patch";
 const MERGE_RIGHTS: &str = "docs/blueprint/lanes/wave1204-B79-R12-GOV-9067-protected.patch";
+const RESOURCE_LOCATIONS: &str = "docs/blueprint/lanes/wave1204-B22-R12-GOV-10004-protected.patch";
 const CREDENTIAL_WORKFLOWS: &str =
     "docs/blueprint/lanes/l6-sec-9068-credential-workflows-protected.patch";
 
@@ -741,4 +742,211 @@ fn the_credential_workflows_patch_guards_every_workflow_it_refuses_to_agents() {
             );
         }
     }
+}
+
+/// The body of the first top-level block whose header, with comments removed
+/// and whitespace collapsed, is exactly `header`, and how many such blocks
+/// there are. Collapsed so `resource  "x"  "y"  {` is still found.
+fn blocks(text: &str, header: &str) -> Vec<Vec<String>> {
+    let lines: Vec<String> = text.lines().map(code).collect();
+    let mut found = Vec::new();
+    let mut at = 0usize;
+    while at < lines.len() {
+        if lines[at] != header {
+            at += 1;
+            continue;
+        }
+        let mut depth = 0usize;
+        let mut body = Vec::new();
+        while let Some(line) = lines.get(at) {
+            depth = (depth + line.matches('{').count()).saturating_sub(line.matches('}').count());
+            body.push(line.clone());
+            at += 1;
+            if depth == 0 {
+                break;
+            }
+        }
+        found.push(body);
+    }
+    found
+}
+
+/// The location groups a quoted list literal names, as in
+/// `allowed_resource_locations = ["in:eu-locations"]`.
+fn location_groups(text: &str) -> Vec<String> {
+    text.split('"')
+        .skip(1)
+        .step_by(2)
+        .filter(|item| item.starts_with("in:"))
+        .map(String::from)
+        .collect()
+}
+
+/// R12-GOV-10004 (decision 33.295). The project-scope `gcp.resourceLocations`
+/// policy B22's patch adds, held before a person applies it and after.
+///
+/// After the patch: exactly one `google_org_policy_policy.resource_locations`,
+/// gated on `project_key_policies_enabled` like the key policies, named for
+/// the constraint, allowing exactly `var.allowed_resource_locations` and
+/// denying nothing; the variable admits only the groups the folder's own
+/// policy allows; and every environment that sets the value names groups
+/// inside that set which also hold the environment's own region. Dev
+/// sets no value, because dev's `project_key_policies_enabled` is false and
+/// its residency is the folder's: a value there would be read by nothing,
+/// which is why 33.295 dropped that hunk.
+///
+/// The folder half is read from the tree: the variable's allowed set must
+/// equal the folder policy's default set, so the project cannot be told it
+/// may narrow to a group the folder does not hold.
+#[test]
+fn project_scope_resource_locations_policy_is_gated_narrowed_and_inside_the_folder_set() {
+    let release = Scratch::applying(&[RESOURCE_LOCATIONS]);
+
+    let main = release.read("infrastructure/terraform/main.tf");
+    let found = blocks(
+        &main,
+        "resource \"google_org_policy_policy\" \"resource_locations\" {",
+    );
+    assert_eq!(
+        found.len(),
+        1,
+        "after the patch main.tf declares {} resource_locations policies; exactly one",
+        found.len()
+    );
+    let policy = &found[0];
+    for wanted in [
+        "count = var.project_key_policies_enabled ? 1 : 0",
+        "parent = \"projects/${var.project_id}\"",
+        "name = \"projects/${var.project_id}/policies/gcp.resourceLocations\"",
+        "allowed_values = var.allowed_resource_locations",
+    ] {
+        assert!(
+            policy.iter().any(|line| line == wanted),
+            "the project resource_locations policy lacks `{wanted}`: {policy:#?}"
+        );
+    }
+    assert!(
+        !policy
+            .iter()
+            .any(|line| line.contains("denied_values") || line.contains("allow_all")),
+        "the project resource_locations policy denies or allows by something other than the list"
+    );
+
+    // The folder's set, from the tree: the foundation policy allows its own
+    // variable, whose default is the set.
+    let folder_main = release.read("infrastructure/foundation/main.tf");
+    assert!(
+        folder_main
+            .lines()
+            .map(code)
+            .any(|l| l == "name = \"folders/${local.folder_id}/policies/gcp.resourceLocations\"")
+            && folder_main
+                .lines()
+                .map(code)
+                .any(|l| l == "allowed_values = var.allowed_resource_locations"),
+        "the folder's gcp.resourceLocations policy no longer allows its allowed_resource_locations"
+    );
+    let folder_vars = release.read("infrastructure/foundation/variables.tf");
+    let folder_var = blocks(&folder_vars, "variable \"allowed_resource_locations\" {");
+    let folder_default = folder_var
+        .first()
+        .and_then(|body| body.iter().find(|l| l.starts_with("default = ")))
+        .map(|l| location_groups(l))
+        .expect("the foundation declares allowed_resource_locations with a default");
+    let mut folder_set = folder_default.clone();
+    folder_set.sort();
+    assert_eq!(
+        folder_set,
+        ["in:eu-locations", "in:us-locations"],
+        "the folder's residency set is no longer the United States and the European Union"
+    );
+
+    // The root variable admits exactly the folder's groups.
+    let variables = release.read("infrastructure/terraform/variables.tf");
+    let root_var = blocks(&variables, "variable \"allowed_resource_locations\" {");
+    assert_eq!(
+        root_var.len(),
+        1,
+        "the root declares allowed_resource_locations once"
+    );
+    let condition = root_var[0]
+        .iter()
+        .find(|l| l.starts_with("condition = "))
+        .expect("the root variable is validated");
+    let admitted = condition
+        .split("contains([")
+        .nth(1)
+        .and_then(|rest| rest.split("],").next())
+        .map(location_groups)
+        .expect("the validation names the groups it admits with contains([...], v)");
+    let mut admitted_set = admitted.clone();
+    admitted_set.sort();
+    assert_eq!(
+        admitted_set, folder_set,
+        "the project may narrow to a set other than the folder's: {condition}"
+    );
+    assert!(
+        condition.contains("length(var.allowed_resource_locations) > 0")
+            && condition.contains("alltrue([for v in var.allowed_resource_locations : contains(["),
+        "the root validation does not require a non-empty list every member of which is admitted"
+    );
+
+    // Every environment: a value only where the policy exists, inside the
+    // set, and holding the environment's own region and bucket location.
+    let mut narrowed = 0usize;
+    for env in ["dev", "test", "stage", "prod"] {
+        let tfvars = release.read(&format!(
+            "infrastructure/environments/{env}/terraform.tfvars"
+        ));
+        let lines: Vec<String> = tfvars.lines().map(code).collect();
+        let gated_off = lines
+            .iter()
+            .any(|l| l == "project_key_policies_enabled = false");
+        let values: Vec<&String> = lines
+            .iter()
+            .filter(|l| l.starts_with("allowed_resource_locations"))
+            .collect();
+        if gated_off {
+            assert!(
+                values.is_empty(),
+                "{env} sets allowed_resource_locations with project_key_policies_enabled = false: \
+                 a value nothing reads"
+            );
+            continue;
+        }
+        assert_eq!(
+            values.len(),
+            1,
+            "{env} does not name its locations exactly once"
+        );
+        let groups = location_groups(values[0]);
+        assert!(!groups.is_empty(), "{env} names no location group");
+        for group in &groups {
+            assert!(
+                folder_set.contains(group),
+                "{env} narrows to {group}, outside the folder's set"
+            );
+        }
+        let region = lines
+            .iter()
+            .find_map(|l| l.strip_prefix("region = \""))
+            .and_then(|r| r.strip_suffix('"'))
+            .expect("the environment names its region");
+        let region_group = if region.starts_with("europe-") {
+            "in:eu-locations"
+        } else if region.starts_with("us-") {
+            "in:us-locations"
+        } else {
+            panic!("{env}'s region {region} is in neither residency group")
+        };
+        assert!(
+            groups.iter().any(|g| g == region_group),
+            "{env} runs in {region} and narrows to {groups:?}, which refuses its own region"
+        );
+        narrowed += 1;
+    }
+    assert!(
+        narrowed >= 3,
+        "premise: test, stage and prod each narrow, found {narrowed}"
+    );
 }
