@@ -329,6 +329,29 @@
    "remaining": "The ForecastState-dispersion conversion of 33.31 and a tail reaching RiskEnvelope and HedgePlan through a committed same-quantity binding. Note for the regrade: for d in [0, 1], 1/(1+d) >= 1 - d, so 33.31's minimum with the existing narrowed grant would never bind on the federation spread. It narrows only where d is a ForecastState dispersion, which needs the binding.",
    "waits_on": "The binding table (R12-CAPITAL-10097).",
    "enumeration": "See R12-CAPITAL-10097's enumeration: empty."
+  },
+  {
+   "id": "R12-CAPITAL-10174",
+   "claim": "STILL-PARTIAL",
+   "reason": "NOT-CLOSABLE under decision 33.28, which names this row. 33.32's second exit test is a tail reaching RiskEnvelope and HedgePlan through a committed same-quantity binding, and the enumeration yields none, so phase 15's exit test cannot pass as defined. Recording the exit tests in phase-register.json is the orchestrator's edit (33.32) and was not made here.",
+   "paper_boundary": "Paper boundary intact; no code changed by this row. Layer 1: infrastructure/terraform/variables.tf still refuses supervised_live, limited_autonomous_live and autonomous_live. Layer 2: AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain is untouched. Layer 3: qip-edge Cell has no constructor taking a non-paper ceiling, and qip-cost-router's Determinism::Required arm is untouched.",
+   "code": [
+    "docs/architecture/phase-register.json phase 15 (unchanged; orchestrator edit)"
+   ],
+   "caller": "",
+   "tests": [
+    "qip-kernel tests/central.rs wider_forecast_disagreement_reduces_the_emitted_grant (exit test 1, existing)",
+    "exit test 2, a tail through a committed binding: cannot exist, empty table",
+    "exit test 3, the treasury floor fires on committed configuration: not examined by this lane, because 33.28 already closes the row"
+   ],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Exit test 2 and the phase-register entry.",
+   "waits_on": "R12-CAPITAL-10122, and through it the binding table.",
+   "enumeration": "See R12-CAPITAL-10097's enumeration: empty."
   }
  ],
  "gates": []
