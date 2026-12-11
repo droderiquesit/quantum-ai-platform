@@ -85,3 +85,13 @@ output "running" {
 
   value = var.node_count > 0
 }
+
+# R12-EXEC-5075: the quote limits this module hands to both startup-script
+# render sites (node and standby). The rendered script itself is unknown
+# at a root plan, because it interpolates addresses only an apply knows, so
+# a root harness reads the value here; the module's own quote-limits
+# harness proves this value becomes the QIP_VENUE_QUOTE_LIMITS line.
+output "venue_quote_limits" {
+  description = "The QIP_VENUE_QUOTE_LIMITS value both startup-script render sites receive; empty when the node states none."
+  value       = var.venue_quote_limits
+}

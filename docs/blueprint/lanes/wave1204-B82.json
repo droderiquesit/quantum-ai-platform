@@ -198,21 +198,24 @@
   {
    "id": "R12-EXEC-5075",
    "claim": "DEPLOY-READY",
-   "reason": "The execution node now renders QIP_VENUE_QUOTE_LIMITS from a validated module variable at both of its render sites (node and standby). Decision 33.113's figures are admitted by the binary's reader, a pass under them still trades, and their ratio half refuses past 32 messages per trade. The 60,000 ms interval is the decision's start value and was not shortened. What remains is release-step only: the protected patch carrying the root variable attribute, the root wiring and dev's tfvars line, then the node deploy (decision 33.15).",
+   "reason": "The execution node now renders QIP_VENUE_QUOTE_LIMITS from a validated module variable at both of its render sites (node and standby). Decision 33.113's figures are admitted by the binary's reader, a pass under them still trades, and their ratio half refuses past 32 messages per trade. The 60,000 ms interval is the decision's start value and was not shortened. What remains is release-step only: the protected patch (root optional attribute, root pass-through, dev's figure, and the root harness run that plans them together), then the node deploy (decision 33.15). Pass 2 added the root guard the readers found missing: an acceptance test reading the three root pieces from the tree or the patch, and a root tftest run on the patched tree.",
    "code": [
     "infrastructure/terraform/modules/execution-node/variables.tf: variable venue_quote_limits (form, venue and 1000 ms floor validations)",
     "infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl: QIP_VENUE_QUOTE_LIMITS=${venue_quote_limits}",
     "infrastructure/terraform/modules/execution-node/main.tf: both templatefile calls pass venue_quote_limits",
     "backend/crates/apps/qip-edge-node/src/quote_limits.rs: VenueQuoteLimits::read, apply (unchanged; read by main.rs)",
-    "docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch: root variables.tf optional attribute, root main.tf wiring, dev tfvars venue_quote_limits line, the execution-node-enable dev_node fixture",
-    "backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs: READ_BUT_NOT_SET entry for qip-edge-node QIP_VENUE_QUOTE_LIMITS deleted, as the guard requires once node.env writes the key"
+    "backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs: READ_BUT_NOT_SET entry for qip-edge-node QIP_VENUE_QUOTE_LIMITS deleted, as the guard requires once node.env writes the key",
+    "docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch: root variables.tf optional attribute venue_quote_limits, root main.tf pass-through each.value.venue_quote_limits, dev tfvars venue_quote_limits line, and tests/execution-node-enable.tftest.hcl (fixture field plus run the_dev_nodes_quote_limits_reach_both_render_sites). Correction, pass 2: the pass-1 record said the patch carried the dev_node fixture; the committed patch at 6535d06 did not, and now does.",
+    "infrastructure/terraform/modules/execution-node/outputs.tf: output venue_quote_limits (the value both render sites receive)"
    ],
    "caller": "infra.yml up applies the root; with the patch, module.execution_node[each] receives each.value.venue_quote_limits and writes it into node.env. qip-edge-node main.rs reads QIP_VENUE_QUOTE_LIMITS through VenueQuoteLimits::read and applies it to the CellConfig it assembles. Cell::work charges the QuoteBudget before the gateway on every pass. On committed configuration no node is provisioned (execution_nodes_enabled = false in dev), so the arm gets input only after the release patch and the node deploy.",
    "tests": [
     "infrastructure/terraform/modules/execution-node/tests/quote-limits.tftest.hcl (8 runs: decided figures written to node and standby byte for byte; unset writes the empty key; malformed, shell expansion, foreign venue, sub-second interval and newline injection refused)",
     "qip-edge-node::pass::the_decided_simulated_venue_limits_are_admitted_and_a_pass_under_them_still_trades",
     "qip-edge-node::pass::the_decided_simulated_venue_limits_refuse_past_32_messages_per_trade",
-    "qip-acceptance::infrastructure::the_execution_node_writes_the_quote_limits_the_binary_reads_from_every_render_site"
+    "qip-acceptance::infrastructure::the_execution_node_writes_the_quote_limits_the_binary_reads_from_every_render_site",
+    "infrastructure/terraform/tests/execution-node-enable.tftest.hcl::the_dev_nodes_quote_limits_reach_both_render_sites (in the patch)",
+    "qip-acceptance::infrastructure::the_roots_quote_limit_wiring_and_devs_figure_are_the_decided_ones"
    ],
    "mutations": [
     {
@@ -253,6 +256,31 @@
     {
      "change": "qip-edge-node VenueQuoteLimits::read: drop refusing_at_ratio (adjacent code, not written by this lane)",
      "failed": "both qip-edge-node decided tests FAILED (pass.rs, the ratio-interval premise and the 32-admitted count)",
+     "restored": true
+    },
+    {
+     "change": "patch: drop the root main.tf pass-through line",
+     "failed": "the_roots_quote_limit_wiring_and_devs_figure_are_the_decided_ones FAILED (infrastructure.rs, the main.tf assertion)",
+     "restored": true
+    },
+    {
+     "change": "patch: drop the root variables.tf optional attribute",
+     "failed": "the_roots_quote_limit_wiring_and_devs_figure_are_the_decided_ones FAILED (the variables.tf assertion)",
+     "restored": true
+    },
+    {
+     "change": "patch: dev figure 60000 to 59000",
+     "failed": "the_roots_quote_limit_wiring_and_devs_figure_are_the_decided_ones FAILED (the dev tfvars assertion)",
+     "restored": true
+    },
+    {
+     "change": "patched tree: root main.tf pass-through removed",
+     "failed": "execution-node-enable.tftest.hcl run the_dev_nodes_quote_limits_reach_both_render_sites: 'Error: Test assertion failed' (10 passed, 1 failed)",
+     "restored": true
+    },
+    {
+     "change": "patched tree: fixture figure 60000 to 61000",
+     "failed": "same run: 'Error: Test assertion failed'",
      "restored": true
     }
    ],

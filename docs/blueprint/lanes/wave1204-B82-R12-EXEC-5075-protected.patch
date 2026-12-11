@@ -1,34 +1,8 @@
-diff --git a/infrastructure/terraform/variables.tf b/infrastructure/terraform/variables.tf
---- a/infrastructure/terraform/variables.tf
-+++ b/infrastructure/terraform/variables.tf
-@@ -348,6 +348,11 @@
-     # module validates both.
-     default_pricing    = optional(string, "")
-     strategy_plan_path = optional(string, "")
-+    # Each venue's own quote rate and message-to-trade ratio (R12-EXEC-5075,
-+    # owner decision 33.113), written into node.env as QIP_VENUE_QUOTE_LIMITS.
-+    # Empty is the cell's fallback ceiling and a ratio that only narrows; the
-+    # module validates the form, the venues and the 1,000 ms interval floor.
-+    venue_quote_limits = optional(string, "")
-     # Which of this node's venues are abroad, and under what discipline this
-     # region mirrors each instrument (§31.1). Empty is every venue at home,
-     # which is what every node has run as and what a node naming no file runs
-diff --git a/infrastructure/terraform/main.tf b/infrastructure/terraform/main.tf
---- a/infrastructure/terraform/main.tf
-+++ b/infrastructure/terraform/main.tf
-@@ -813,6 +813,8 @@
-   # until one names otherwise.
-   default_pricing    = each.value.default_pricing
-   strategy_plan_path = each.value.strategy_plan_path
-+  # R12-EXEC-5075: per node, because the venues it limits are the node's own.
-+  venue_quote_limits = each.value.venue_quote_limits
- 
-   # §31.1, per node for the same reason: which of a cell's venues are abroad is
-   # a property of where that cell sits, not of the environment. Empty is every
 diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
+index 997de95..b98431d 100644
 --- a/infrastructure/environments/dev/terraform.tfvars
 +++ b/infrastructure/environments/dev/terraform.tfvars
-@@ -270,6 +270,13 @@
+@@ -270,6 +270,13 @@ execution_nodes = {
      region_allocation  = null
      default_pricing    = ""
      strategy_plan_path = ""
@@ -42,3 +16,73 @@ diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/e
      # §31.1. Empty is every venue in the node's own region, which is the only
      # state any node has run in. A path here declares which venues are abroad
      # and the band this region mirrors each instrument under; it cannot widen
+diff --git a/infrastructure/terraform/main.tf b/infrastructure/terraform/main.tf
+index d44724a..0fc6a11 100644
+--- a/infrastructure/terraform/main.tf
++++ b/infrastructure/terraform/main.tf
+@@ -818,6 +818,8 @@ module "execution_node" {
+   # until one names otherwise.
+   default_pricing    = each.value.default_pricing
+   strategy_plan_path = each.value.strategy_plan_path
++  # R12-EXEC-5075: per node, because the venues it limits are the node's own.
++  venue_quote_limits = each.value.venue_quote_limits
+ 
+   # §31.1, per node for the same reason: which of a cell's venues are abroad is
+   # a property of where that cell sits, not of the environment. Empty is every
+diff --git a/infrastructure/terraform/tests/execution-node-enable.tftest.hcl b/infrastructure/terraform/tests/execution-node-enable.tftest.hcl
+index d5f1afb..de97e96 100644
+--- a/infrastructure/terraform/tests/execution-node-enable.tftest.hcl
++++ b/infrastructure/terraform/tests/execution-node-enable.tftest.hcl
+@@ -91,6 +91,7 @@ variables {
+       default_pricing          = ""
+       strategy_plan_path       = ""
+       cross_region_mirror_path = ""
++      venue_quote_limits       = "simulated-1=2048:1024:256:1024:32:256:60000"
+     }
+   }
+ }
+@@ -367,3 +368,28 @@ run "a_complete_node_is_provisioned_once_the_owner_enables_it" {
+     error_message = "The enabled node is not in shadow mode."
+   }
+ }
++
++# R12-EXEC-5075, owner decision 33.113: the root carries a node's quote
++# limits from its execution_nodes entry to the line in node.env the binary
++# reads. The module's own harness proves the template; this run proves the
++# root's pass-through, its optional attribute and dev's figure, which are
++# protected and nothing else plans. The module output is the value both
++# render sites receive; the rendered script is unknown at a root plan. Uses the file-level fixture, dev's entry, with only the two release values set.
++run "the_dev_nodes_quote_limits_reach_both_render_sites" {
++  command = plan
++
++  variables {
++    execution_nodes_enabled = true
++    execution_nodes = {
++      "newyork-1" = merge(var.execution_nodes["newyork-1"], {
++        boot_image        = "projects/node-plan-harness/global/images/qip-execution-node-c4-highcpu-8-0123456789ab-r7"
++        region_allocation = "1000000"
++      })
++    }
++  }
++
++  assert {
++    condition     = module.execution_node["newyork-1"].venue_quote_limits == "simulated-1=2048:1024:256:1024:32:256:60000"
++    error_message = "the dev node's quote limits did not reach the module input both render sites receive: ${jsonencode(module.execution_node["newyork-1"].venue_quote_limits)}"
++  }
++}
+diff --git a/infrastructure/terraform/variables.tf b/infrastructure/terraform/variables.tf
+index 5e7389b..c3c9ab7 100644
+--- a/infrastructure/terraform/variables.tf
++++ b/infrastructure/terraform/variables.tf
+@@ -348,6 +348,11 @@ variable "execution_nodes" {
+     # module validates both.
+     default_pricing    = optional(string, "")
+     strategy_plan_path = optional(string, "")
++    # Each venue's own quote rate and message-to-trade ratio (R12-EXEC-5075,
++    # owner decision 33.113), written into node.env as QIP_VENUE_QUOTE_LIMITS.
++    # Empty is the cell's fallback ceiling and a ratio that only narrows; the
++    # module validates the form, the venues and the 1,000 ms interval floor.
++    venue_quote_limits = optional(string, "")
+     # Which of this node's venues are abroad, and under what discipline this
+     # region mirrors each instrument (§31.1). Empty is every venue at home,
+     # which is what every node has run as and what a node naming no file runs

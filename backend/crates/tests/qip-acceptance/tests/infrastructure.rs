@@ -16627,3 +16627,87 @@ fn the_ledger_machine_names_its_spanner_store_by_the_variables_the_binary_reads(
         );
     }
 }
+
+/// R12-EXEC-5075, owner decision 33.113: the root half of the quote-limit
+/// wiring, which is protected and so lives in
+/// `wave1204-B82-R12-EXEC-5075-protected.patch` until the release step.
+///
+/// Each of the three root pieces is read from the tree once the patch is
+/// applied and from the patch's added lines until then, so this holds on
+/// both sides of the release step. Without it, nothing guarded the root:
+/// the module's harness plans the module alone, and a patch that dropped
+/// the pass-through, the optional attribute or dev's figure would apply
+/// cleanly and leave every node on the fallback.
+///
+/// Mutations, each on the patch file: drop the `each.value` pass-through
+/// line; drop the optional attribute; change dev's ratio interval — each
+/// fails here.
+#[test]
+fn the_roots_quote_limit_wiring_and_devs_figure_are_the_decided_ones() {
+    const PATCH: &str = "docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch";
+    const HARNESS: &str =
+        "infrastructure/terraform/modules/execution-node/tests/quote-limits.tftest.hcl";
+
+    let patch = read(PATCH);
+    let added = |path: &str| -> Vec<String> {
+        let header = format!("diff --git a/{path} b/{path}");
+        patch
+            .split("diff --git ")
+            .filter(|section| format!("diff --git {section}").starts_with(&header))
+            .flat_map(|section| {
+                section
+                    .lines()
+                    .filter(|line| line.starts_with('+') && !line.starts_with("+++"))
+                    .map(|line| line[1..].to_string())
+                    .collect::<Vec<_>>()
+            })
+            .collect()
+    };
+    let holds = |path: &str, wanted: &dyn Fn(&str) -> bool| -> bool {
+        read(path).lines().any(wanted) || added(path).iter().any(|line| wanted(line))
+    };
+    let assignment = |line: &str, key: &str, value: &str| -> bool {
+        let code = line.split('#').next().unwrap_or("");
+        let mut parts = code.splitn(2, '=').map(str::trim);
+        parts.next() == Some(key) && parts.next() == Some(value)
+    };
+
+    assert!(
+        patch.contains("diff --git a/infrastructure/terraform/main.tf"),
+        "premise: the patch carries the root wiring"
+    );
+    assert!(
+        holds("infrastructure/terraform/main.tf", &|line| assignment(
+            line,
+            "venue_quote_limits",
+            "each.value.venue_quote_limits"
+        )),
+        "neither the root main.tf nor {PATCH} passes each.value.venue_quote_limits to the \
+         execution-node module, so no node receives a stated limit"
+    );
+    assert!(
+        holds("infrastructure/terraform/variables.tf", &|line| assignment(
+            line,
+            "venue_quote_limits",
+            "optional(string, \"\")"
+        )),
+        "neither the root variables.tf nor {PATCH} declares execution_nodes' optional \
+         venue_quote_limits attribute"
+    );
+
+    let harness = read(HARNESS);
+    let decided = harness
+        .split("run \"the_decided_simulated_venue_figures_are_written_to_the_node_byte_for_byte\"")
+        .nth(1)
+        .and_then(|run| run.split("venue_quote_limits = \"").nth(1))
+        .and_then(|rest| rest.split('"').next())
+        .expect("the module harness plans the decided figures");
+    let dev_value = format!("\"{decided}\"");
+    assert!(
+        holds(
+            "infrastructure/environments/dev/terraform.tfvars",
+            &|line| assignment(line, "venue_quote_limits", &dev_value)
+        ),
+        "dev's tfvars, applied or in {PATCH}, do not state the decided figures {decided}"
+    );
+}
