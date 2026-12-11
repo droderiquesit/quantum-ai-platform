@@ -575,3 +575,60 @@ reviewer refused.
   checks the reader named. Review: none needed; this eases nothing,
   because no pack is published until a person writes one. Rows:
   R12-MODEL-10084.
+- **33.298** The perimeter's ingress identities, and the route that lets
+  `qip-infra-<env>` edit it (R12-SEC-9129, R12-SEC-10055). Lane B83 raised
+  three proposals and a reader pass on 2026-12-11 found a fourth gap.
+  Decided together. First, ingress stays exactly `qip-ci-<env>` and
+  `qip-infra-<env>`, as 33.272 says, and `qip-plan-<env>` is not admitted
+  and gets no policyReader. The reader confirmed `qip-plan-<env>` has no
+  workflow caller today, so nothing that runs is refused. If one is added
+  later, its plans against an enforced environment are refused, and the
+  remedy is an ADR amending 33.272, not a wider ingress. Second, the dev
+  hunk keeps the `ACCESS_POLICY_NUMBER` placeholder, which the
+  `^[0-9]+$` validation refuses, so a release that forgets to substitute
+  the foundation's `access_policy_number` output plans nothing. Third,
+  "once enforced, never back to dry run" (33.296) is a release review rule,
+  because Terraform cannot see the previous apply: a hunk that sets
+  `enforced = false` where committed tfvars once said `true` is refused at
+  review. Fourth, `perimeter_editors_ready` reaches the foundation by a
+  committed route: a protected patch sets it true in
+  `infrastructure/foundation/terraform.tfvars`, applied by a foundation
+  re-apply after `qip-infra-<env>` exists and before the 9129 patch, with
+  an acceptance test pinning the patch. The release-step file lists, in
+  order: foundation editors patch and re-apply, 9129 patch, 10055 patch,
+  `infra.yml up dev`, then the enforce hunk after seven days of dry run.
+  Review: none needed; nothing is eased. Rows: R12-SEC-9129, R12-SEC-10055.
+- **33.299** Who reads the asset-change subscription (R12-GOV-10005). 33.163
+  grants subscriber to one named security-reader principal, and no record
+  names one. Decided: the principal is a Google group, consistent with
+  33.264's group-only rule, and naming it is a release-step act, because
+  the group lives in the owner's identity directory and is created there
+  at deploy. The protected patch's dev hunk carries
+  `asset_change_reader = "group:QIP_SECURITY_READERS"`, and the variable's
+  validation admits only `^group:[^@\s]+@[^@\s]+\.[a-z]{2,}$`, so the
+  placeholder is refused and a release that forgets to substitute plans
+  nothing. The builder owes a plan run proving the grant arm is reached
+  with a well-formed group (count 1), a run proving the placeholder is
+  refused, a guard refusing any project-level or topic-level subscriber
+  grant, and a rebase of the patch onto the integration branch. Review:
+  none needed; nothing is eased. Rows: R12-GOV-10005.
+- **33.300** Ceilings "to be priced in the deploy brief" (R12-LEDGER-8140
+  under 33.173, R12-SEC-9132 under the 2026-12-10 SCC ruling). A reader
+  pass refuted both rows because no figure exists. Decided: the row's
+  builder prices the ceiling in `docs/blueprint/deploy-brief-2026-11-29.md`
+  and in the release-step line, stating the list rate, its source, the
+  assumed volume and the monthly figure. The owner approves that figure as
+  part of the deploy decision they hold, so no separate decision is
+  needed. A row with a stated figure is ready to release. Review: none
+  needed; nothing is spent before the deploy. Rows: R12-LEDGER-8140,
+  R12-SEC-9132.
+- **33.301** The SCC service agent's organisation number (R12-SEC-9132).
+  The patch hard-codes `service-org-ORG_NUMBER`, which validation refuses.
+  Decided: the number is the foundation's `org_id`, which
+  `bootstrap-foundation.sh` already takes. The foundation exports it as an
+  output, and the release step substitutes it, as it does the access
+  policy number. The post-deploy check uses only
+  `gcloud scc findings list`. No subscription is created out of band,
+  which keeps the 33.163 rule of no hand-created subscription. Activating
+  SCC Premium at the organisation stays a release-step act on the owner's
+  own account. Review: none needed; nothing is eased. Rows: R12-SEC-9132.

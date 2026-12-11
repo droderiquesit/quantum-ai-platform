@@ -3035,6 +3035,254 @@
      "note": "Main residency test is present, asserts its premise and has recorded mutations. Refuted only because the companion global-resource guard is evaded by one-line or no-space spellings (recurring pattern 2) and has no mutation proving otherwise."
     }
    ]
+  },
+  "callers:B82-1": {
+   "tree": "59269a494",
+   "note": "Lane B82's first pass DEPLOY-READY claims, read on 2026-12-11.",
+   "rows": [
+    {
+     "id": "R12-EXEC-5075",
+     "verdict": "UPHELD",
+     "evidence": [
+      "infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl:253 writes QIP_VENUE_QUOTE_LIMITS=${venue_quote_limits}",
+      "infrastructure/terraform/modules/execution-node/main.tf:470 and :970 pass var.venue_quote_limits at both templatefile sites",
+      "infrastructure/terraform/modules/execution-node/variables.tf:803-858 validations; tests/quote-limits.tftest.hcl present",
+      "backend/crates/apps/qip-edge-node/src/main.rs:487 VenueQuoteLimits::read, :595 applied to cell config, :903-906 prints the banner and the 'awaiting QIP_VENUE_QUOTE_LIMITS' line the post-deploy check names",
+      "quote_limits.rs:100-135 reads the 7-field form 'simulated-1=2048:1024:256:1024:32:256:60000' and prints the banner text quoted in the post-deploy check",
+      "dev tfvars:267 declares venue key simulated-1, so the patch's entry names a configured venue",
+      "git apply --check of docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch exits 0 (root variables.tf, main.tf wiring, dev tfvars line)",
+      "wave1210-release-step.md:103 lists 33.113 as protected tfvars patch",
+      "infrastructure.rs:16300 acceptance test exists; manifest_wiring.rs has no QUOTE_LIMITS exception left (commit 59269a494)"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "apply docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch (33.113)",
+      "dev execution-node deploy: boot image, region_allocation, execution_nodes_enabled = true (33.15)",
+      "post-deploy check: serial console or journal shows the 'quote limits at simulated-1' banner and no 'awaiting' line; /etc/qip/node.env holds the figures"
+     ],
+     "note": "Caller chain complete once a node exists. Tree has the module edits already; merge risk in ledgerd module and fabric.tf not touched by this row. Not run: terraform or cargo (read-only)."
+    },
+    {
+     "id": "R12-LEDGER-8140",
+     "verdict": "REFUTED",
+     "evidence": [
+      "infrastructure/terraform/modules/data/main.tf:807-828 google_spanner_backup_schedule.positions, count gated on enable_spanner && spanner_backup_schedule; retention 604800s, cron '0 2 * * *', incremental_backup_spec, USE_DATABASE_ENCRYPTION",
+      "modules/data/variables.tf:131-155 variable with refuse-without-database validation; tests/spanner_backup.tftest.hcl exists",
+      "docs/blueprint/lanes/wave1204-B82-R12-LEDGER-8140-protected.patch applies cleanly (git apply --check OK): root variable, wiring, dev tfvars line, ADR 0684 amendment",
+      "ADR draft exists: docs/blueprint/lanes/wave1204-B82-adr-ledger-backup-schedule.md (Status: Proposed)",
+      "BUT decision 33.173 (owner-decisions-2026-12-10.md:294) and wave1210-release-step.md:279 say the ceiling is 'to be priced in the deploy brief'; docs/blueprint/deploy-brief-2026-11-29.md has no backup line (grep for backup/spanner hits only :69,:70,:107 and none price backup storage); the ADR draft lines 42-44 and 73-74 defer the price to the brief and state no figure",
+      "post-deploy check also needs dev enable_spanner = true (33.170), an owner act that the patch's tfvars line leaves false"
+     ],
+     "build_work": [
+      "Compute the backup storage ceiling and write it into docs/blueprint/deploy-brief-2026-11-29.md (new Spanner backup row: incremental daily, 7-day retention, nam3 storage rate, assumed daily change volume) and into the ADR draft docs/blueprint/lanes/wave1204-B82-adr-ledger-backup-schedule.md as a stated USD/month figure.",
+      "Add the same ceiling to docs/blueprint/lanes/wave1210-release-step.md row 33.173 (currently 'ceiling to be priced in the deploy brief') so the release step has a figure to approve.",
+      "Optionally add an acceptance assertion that the deploy brief names the backup ceiling so the figure cannot silently go missing."
+     ],
+     "release_step_acts": [
+      "apply the protected patch",
+      "number and accept the ADR draft (33.287)",
+      "set enable_spanner and spanner_backup_schedule true together (33.170/33.173)",
+      "infra.yml plan and up for dev, then quote the plan and run gcloud spanner backup-schedules list"
+     ],
+     "note": "Code, test and patch are complete; only the unpriced ceiling blocks UPHELD. Terraform not run (read-only)."
+    }
+   ]
+  },
+  "callers:B82-2": {
+   "tree": "59269a494",
+   "note": "Lane B82's first pass DEPLOY-READY claims, read on 2026-12-11.",
+   "rows": [
+    {
+     "id": "R12-GOV-10005",
+     "verdict": "REFUTED",
+     "evidence": [
+      "docs/blueprint/lanes/wave1204-B82-R12-GOV-10005-protected.patch exists; git apply --check rc=0 on wt-b82",
+      "owner-decisions-2026-12-10.md:284 (33.163) requires a grant to one named security-reader principal; wave1210-release-step.md:134 lists 33.163 as protected",
+      "patch adds dev tfvars asset_change_reader = null (patch line ~269) and google_pubsub_subscription_iam_member.asset_changes_security_reader has count = var.asset_change_reader == null ? 0 : 1 (patch line 78): on every committed configuration the grant arm receives no input, so no reader principal exists",
+      "lane row itself says 'the reader's name, which is an owner input no record states' and 'no record in the tree names the principal'; naming a principal is an owner act other than deploying, not in the release-step act list",
+      "no tree file (audit-logs.tf:87-94 on base has topic with no subscription/retention) declares the sink yet; all of it rides the patch, which is fine, but nothing in the tree or patch consumes the subscription besides a manual gcloud pull",
+      "post-deploy check pulls as infra identity: modules/cicd/main.tf:327 grants roles/pubsub.admin so it can run, but that proves only the infra identity can read, not that the 33.163 reader can"
+     ],
+     "build_work": [
+      "Record the reader principal: obtain owner naming of one user:/group: principal, then add it as asset_change_reader in infrastructure/environments/dev/terraform.tfvars inside wave1204-B82-R12-GOV-10005-protected.patch (replace 'asset_change_reader = null'), and regenerate the patch so git apply --check passes",
+      "Add a plan run in infrastructure/terraform/tests/asset-change-sink.tftest.hcl that loads the committed dev tfvars value (not an inline variables override) and asserts length(google_pubsub_subscription_iam_member.asset_changes_security_reader) == 1, so the grant arm is proven reached on the committed configuration; mutate the tfvars back to null and confirm it fails",
+      "Add a mutation for the adjacent case a project-level google_pubsub_subscription_iam_binding/_policy or google_project_iam_member granting pubsub.subscriber is refused: extend blueprint_arch guard (or an infrastructure acceptance test) to scan for those resource types and member forms, since the guard only counts resource names in ALLOWED_PUBSUB_RESOURCES",
+      "Rebase/verify patch against the integration branch (lane note says it conflicts in ledgerd module and fabric.tf); rerun git apply --check there"
+     ],
+     "release_step_acts": [
+      "apply wave1204-B82-R12-GOV-10005-protected.patch (once reader named and regenerated)",
+      "brief step 3 (enable cloudasset API) and step 5 (infra.yml up dev)",
+      "post-deploy gcloud asset feeds list and pubsub subscriptions pull"
+     ],
+     "tests_to_run": [
+      "terraform test -filter=tests/asset-change-sink.tftest.hcl",
+      "cargo test -p qip-acceptance --test blueprint_arch"
+     ]
+    }
+   ]
+  },
+  "tests:B82-1": {
+   "tree": "59269a494",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-EXEC-5075",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Module half is tested: infrastructure/terraform/modules/execution-node/tests/quote-limits.tftest.hcl has 8 runs (decided figures byte for byte at node and standby, unset empty key, malformed, shell expansion, foreign venue, 999 ms, newline injection). Validations at modules/execution-node/variables.tf:821-859, template line startup.sh.tftpl:253, both templatefile calls main.tf:470 and :970. Lane JSON records mutations (validation deleted, key renamed, standby call dropped) that fail.",
+      "Binary half tested: backend/crates/apps/qip-edge-node/tests/pass.rs:3043 and :3105 assert premises first (applied limits; bucket capacity 2048) then 5 trades and 32 admitted / 8 refused naming ratio. Adjacent mutation (drop refusing_at_ratio) recorded as failing both. Acceptance test infrastructure.rs:16300 covers key name, render-site count and harness figures.",
+      "Gap: the release patch docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch is 44 lines and touches only root variables.tf, root main.tf and dev terraform.tfvars. The lane row says it also carries the execution-node-enable dev_node fixture; grep of the patch (diff headers at lines 1, 16, 28) shows it does not, and infrastructure/terraform/tests/execution-node-enable.tftest.hcl has no venue_quote_limits.",
+      "No test, before or after the patch, proves root wiring: nothing in qip-acceptance or any root tftest names var/each.value venue_quote_limits at the root (grep over qip-acceptance/tests finds only infrastructure.rs:16297-16335, which reads the module's main.tf). Deleting the patch's root main.tf line, the root optional attribute, or the dev tfvars line fails nothing, so the figures can silently never reach module.execution_node.",
+      "The recorded 'terraform test ... 10 passed' on the patched worktree cannot show wiring because the fixture is unchanged and the attribute defaults to empty. Post-deploy banner text matches quote_limits.rs:135 and main.rs:908 string, so check 1 is fine."
+     ],
+     "build_work": [
+      "Add venue_quote_limits = \"simulated-1=2048:1024:256:1024:32:256:60000\" to the dev_node fixture in infrastructure/terraform/tests/execution-node-enable.tftest.hcl and a run asserting module.execution_node[\"newyork-1\"] startup-script (or the module input) carries the QIP_VENUE_QUOTE_LIMITS line; add that file's hunk to wave1204-B82-R12-EXEC-5075-protected.patch and re-run git apply --check.",
+      "Add qip-acceptance infrastructure.rs test (e.g. the_root_passes_each_nodes_quote_limits_to_the_module_and_dev_states_the_decided_figures) asserting root main.tf has venue_quote_limits = each.value.venue_quote_limits, root variables.tf has the optional attribute, and dev tfvars string equals the quote-limits.tftest.hcl decided figures; it must assert on the patched tree (put it in the release step with the patch, or make it read both patched and unpatched forms explicitly).",
+      "Record mutations for the root half: delete the root main.tf pass-through line; delete the root optional attribute; change the dev tfvars figure; each must fail a named test.",
+      "Correct the lane row text: the patch does not currently contain the execution-node-enable fixture."
+     ],
+     "tests_to_run": [
+      "cd infrastructure/terraform/modules/execution-node && terraform test -filter=tests/quote-limits.tftest.hcl",
+      "cd backend && cargo test -p qip-edge-node --test pass the_decided_simulated_venue_limits",
+      "cd backend && cargo test -p qip-acceptance --test infrastructure quote_limits",
+      "cd backend && cargo test -p qip-acceptance --test manifest_wiring"
+     ],
+     "release_step_acts": [
+      "apply docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch (applies cleanly)",
+      "dev execution-node deploy (33.15)"
+     ],
+     "note": "Module and binary tests adequate and mutation-evidenced; root wiring from dev tfvars to module is unguarded and the patch lacks the fixture the lane claims."
+    }
+   ]
+  },
+  "callers:B83-1": {
+   "tree": "bf8876e2d",
+   "note": "Lane B83's first pass DEPLOY-READY claims, read on 2026-12-11.",
+   "rows": [
+    {
+     "id": "R12-SEC-9129",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Patches apply in order: 9129-protected applies to the bare tree; 10055-protected and 9129-enforce-protected fail on the bare tree (terraform.tfvars:864 and :853) but apply cleanly in sequence on a scratch copy.",
+      "ADR draft exists: docs/blueprint/lanes/wave1204-B83-adr-0118-amendment-access-policy.md:3 (Status Proposed).",
+      "Foundation resources exist: infrastructure/foundation/main.tf:458 (policy), :468 (perimeter_editor, for_each gated on var.perimeter_editors_ready), outputs.tf:62 access_policy_number.",
+      "Gap: infrastructure/foundation/variables.tf:256-262 perimeter_editors_ready defaults false. scripts/bootstrap-foundation.sh:219-220 passes only billing_account_id, prefix, org_id as -var. infrastructure/foundation/terraform.tfvars does not set it. No patch file sets it; it appears only in tests, the ADR draft and lane JSON. Without it qip-infra-dev gets no policyEditor (outputs.tf:54), so infra.yml up cannot create the perimeter.",
+      "wave1210-release-step.md:203 lists only 33.272; the 33.296 first-enable/enforce hunks and the editors flag are not listed.",
+      "qip-plan (modules/cicd/main.tf:507) has no workflow caller and infra.yml:122 is workflow_dispatch only, so the qip-plan concern is not operational."
+     ],
+     "build_work": [
+      "Add a protected patch docs/blueprint/lanes/<lane>-R12-SEC-9129-foundation-editors.patch setting perimeter_editors_ready = true in infrastructure/foundation/terraform.tfvars (git apply --check clean), or make scripts/bootstrap-foundation.sh pass -var=perimeter_editors_ready=true on re-apply once qip-infra-<env> exists; add a test in qip-acceptance tenant_foundation pinning it.",
+      "List the 33.296 first-enable and enforce hunks and the editors patch in docs/blueprint/lanes/wave1210-release-step.md by decision number."
+     ],
+     "release_step_acts": [
+      "foundation re-apply",
+      "apply 9129-protected then 10055-protected patches with policy number substituted",
+      "dispatch infra.yml up dev",
+      "apply enforce patch after 7 days",
+      "accept ADR under 33.287"
+     ],
+     "note": "Everything else is built; only the committed route for perimeter_editors_ready is missing."
+    },
+    {
+     "id": "R12-SEC-10055",
+     "verdict": "REFUTED",
+     "evidence": [
+      "10055-protected.patch applies cleanly only after 9129-protected (sequential check passed); it adds artifactregistry.googleapis.com to dev restricted_services, giving security.tf:35 registry_in_perimeter a true input.",
+      "Depends on R12-SEC-9129, which needs perimeter_editors_ready=true (variables.tf:256, no committed route; bootstrap-foundation.sh:219-220) before infra.yml up can create the perimeter.",
+      "registry_promotion_readers empty in dev, so the promotion ingress (security.tf:430) is not rendered; post-deploy check is runnable."
+     ],
+     "build_work": [
+      "Same as R12-SEC-9129: add the protected patch or script flag that sets perimeter_editors_ready=true in infrastructure/foundation, with a test.",
+      "Document in wave1210-release-step.md that 10055-protected applies only after 9129-protected."
+     ],
+     "release_step_acts": [
+      "apply 10055-protected after 9129-protected",
+      "dispatch infra.yml up dev",
+      "post-deploy audit-log review"
+     ],
+     "note": "Blocked only through its dependency on R12-SEC-9129."
+    }
+   ]
+  },
+  "callers:B83-2": {
+   "tree": "bf8876e2d",
+   "note": "Lane B83's first pass DEPLOY-READY claims, read on 2026-12-11.",
+   "rows": [
+    {
+     "id": "R12-SEC-9132",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Patch exists and `git apply --check` passes: docs/blueprint/lanes/wave1204-B83-R12-SEC-9132-protected.patch (prints no error). Module code present: infrastructure/terraform/modules/scc/main.tf:155-215.",
+      "Release-step file does not list this row's patch or any ceiling: wave1210-release-step.md mentions R12-SEC-9132 only at :41 (lane table) and :494 (priority table). No protected-change entry. Row's cited decisions 33.252 (owner-decisions:373) and 33.272 (:393) concern R12-RISK-4097 and R12-SEC-9129, not SCC; 33.296 (:539) is the VPC-SC perimeter.",
+      "Ruling in wave1210-decisions.json:7429 and :7434 says activation proceeds only once the deploy brief states a priced Premium monthly ceiling; ceiling is 'to be priced in the deploy brief', no figure anywhere in the tree.",
+      "Patch tfvars hunk sets service_agent to 'serviceAccount:service-org-ORG_NUMBER@...'; root validation (patch variables.tf) refuses it, so the patch does not plan until the org number is hand-substituted. Org number is unknown until SCC activation (a paid organisation-admin act, not a listed release-step act; ruling :7429 says it stays EXTERNAL if the owner does not administer the org).",
+      "Post-deploy check needs an operator pull subscription on qip-scc-findings 'created out of band'; no google_pubsub_subscription exists in the tree (main.tf:136-138 declines one). The check cannot run on the committed deployed configuration. Also the patch flips enable_security_command_center = true in dev with no priced ceiling.",
+      "modules/scc/ORGANISATION-SCOPED.md step 5 still says the module plans 'a response subscription', contradicting the code which declares none."
+     ],
+     "build_work": [
+      "Price the SCC Premium monthly ceiling (tier, billing basis, org asset count) and add it to docs/blueprint/lanes/wave1210-release-step.md with a protected-change entry naming wave1204-B83-R12-SEC-9132-protected.patch and a decision number that actually covers R12-SEC-9132.",
+      "Remove the ORG_NUMBER hand-substitution: either derive service_agent from a committed input (org number in dev tfvars from a recorded foundation output) or have the owner supply it as a named owner act in the release-step file; the patch must apply and plan without editing.",
+      "Give the post-deploy check something runnable on committed config: add a documented, committed subscription arrangement (e.g. an operator-owned subscription in a committed runbook/script under docs/ops or scripts with a test that it names projects/<id>/topics/qip-scc-findings), or restate the check as only the gcloud scc findings list step.",
+      "Fix infrastructure/terraform/modules/scc/ORGANISATION-SCOPED.md step 5: delete 'a response subscription' so it matches main.tf:136-138 (add a docs-vs-module assertion in qip-acceptance blueprint_arch or security_controls).",
+      "Add a mutation for the unmutated adjacent behaviour: remove google_pubsub_topic_iam_member.findings_publisher depends_on ordering (main.tf:215) and show detectors.tftest.hcl fails; also mutate the retention setting (one week) with a test asserting message_retention_duration."
+     ],
+     "tests_to_run": [
+      "terraform -chdir=infrastructure/terraform/modules/scc test",
+      "git apply --check docs/blueprint/lanes/wave1204-B83-R12-SEC-9132-protected.patch"
+     ],
+     "release_step_acts": []
+    }
+   ]
+  },
+  "callers:B83-3": {
+   "tree": "bf8876e2d",
+   "note": "Lane B83's first pass DEPLOY-READY claims, read on 2026-12-11.",
+   "rows": [
+    {
+     "id": "R12-RISK-4097",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/runtime/qip-kernel/src/cycle.rs:175 counterparty_exposure field (serde default); :192 bridge_exposure_finding returns verdict 'unmeasured', figure/bound None",
+      "backend/crates/runtime/qip-kernel/src/platform.rs:16428 discover_risk fills counterparty_exposure from self.bridges.exposures(now)",
+      "platform.rs:16213 run_cycle calls discover_risk every cycle; run_cycle reached from backend/crates/apps/qip-fastbrain/src/node.rs:197 and qip-api/src/routes.rs:2593",
+      "backend/crates/runtime/qip-kernel/tests/bridges.rs:291-345 tests assert the finding per cycle and sealed on journal entry",
+      "backend/crates/tests/qip-acceptance/tests/order_route_risk_gate.rs:3116 reporting row",
+      "docs/blueprint/owner-decisions-2026-12-10.md:373 decision 33.252 confirms no bridge axis/limit and a per-cycle finding"
+     ],
+     "build_work": [],
+     "release_step_acts": [],
+     "note": "Complete in tree; no patch, ADR or deploy act needed. I did not run tests (reader constraints); test results are the lane's recorded claims."
+    }
+   ]
+  },
+  "tests:B83-3": {
+   "tree": "bf8876e2d",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-RISK-4097",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/runtime/qip-kernel/tests/bridges.rs:309-346 every_cycle_records_bridge_exposure_as_unmeasured_by_construction asserts premise (bridges().is_empty()), verdict/figure/bound, detail text, sealed journal entry, second cycle; good",
+      "bridges.rs:348-365 open-transfer test asserts premise and only '1 open transfer(s), 0 overdue'",
+      "cycle.rs:192-224 bridge_exposure_finding has an overdue branch (filter on exposure.overdue) that no test drives to a nonzero count",
+      "wave1204-B83.json mutations: empty counterparty_exposure, empty-ledger->'within', #[serde(skip)] -- all on written code; none mutates the overdue filter or the open-count branch",
+      "cycle.rs:175 #[serde(default)] for old-journal replay has no test (grep counterparty_exposure finds no other test reader outside bridges.rs)",
+      "order_route_risk_gate.rs:3116 only lists bridge_exposure_finding as reporting row; fine",
+      "claim 'credit, custody, exchange, broker, settlement already have limits' rests on assessment, not new tests"
+     ],
+     "build_work": [
+      "Add test in backend/crates/runtime/qip-kernel/tests/bridges.rs, e.g. an_overdue_open_transfer_is_counted_overdue_in_the_bridge_finding: open a transfer, run_cycle past its deadline (see BridgeLedger::exposures overdue rule), assert detail contains '1 open transfer(s), 1 overdue', and that a not-yet-due transfer reads '0 overdue'. Mutate the filter (exposure.overdue -> !exposure.overdue, or count() -> 0) and confirm failure.",
+      "Add test (qip-kernel cycle unit test or tests/) deserialising a RiskDiscovery/journal JSON without counterparty_exposure and asserting it reads as empty (serde default), plus mutation removing #[serde(default)].",
+      "Add mutation on the open branch (e.g. open.len() -> 0) to the lane record; current mutations only hit the empty-ledger path."
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-kernel --test bridges",
+      "cargo test -p qip-acceptance --test order_route_risk_gate",
+      "cargo test -p qip-kernel --lib cycle"
+     ]
+    }
+   ]
   }
  }
 }
