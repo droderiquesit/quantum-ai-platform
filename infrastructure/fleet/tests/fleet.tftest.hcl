@@ -358,3 +358,92 @@ run "the_fleet_egress_probe_checks_one_needed_path_and_one_direct_route" {
     error_message = "The fleet egress rules must carry no target tag and no target service account, so they govern every address the probes can be sourced from."
   }
 }
+
+# --- The per-model request quota (R12-SEC-9077, decision 33.269) -------------
+#
+# No model id is admitted in the tree; these runs use a stand-in id, which is
+# the point of 33.269's "tested with a stand-in id": the admission commit is
+# one line in `admitted_models`, and everything it brings is proved here.
+
+run "no_model_is_admitted_by_default_and_no_quota_is_declared" {
+  command = plan
+
+  assert {
+    condition     = length(var.admitted_models) == 0 && length(google_cloud_quotas_quota_preference.model_requests) == 0
+    error_message = "A model is admitted, or a quota declared, with nothing admitted in the tree."
+  }
+}
+
+run "an_admitted_model_gets_a_request_quota_of_the_rungs_parallelism_per_minute" {
+  command = plan
+
+  variables {
+    admitted_models = ["stand-in-model-1.0"]
+    enable_apis     = true
+  }
+
+  # Premise: the first rung.
+  assert {
+    condition     = var.parallelism == 8
+    error_message = "Premise: the default rung is not 8."
+  }
+
+  assert {
+    condition     = keys(google_cloud_quotas_quota_preference.model_requests) == ["stand-in-model-1.0"]
+    error_message = "The admitted model has no quota preference, or another model has one."
+  }
+
+  assert {
+    condition = (
+      google_cloud_quotas_quota_preference.model_requests["stand-in-model-1.0"].quota_config[0].preferred_value == "8"
+      && google_cloud_quotas_quota_preference.model_requests["stand-in-model-1.0"].service == "aiplatform.googleapis.com"
+      && google_cloud_quotas_quota_preference.model_requests["stand-in-model-1.0"].quota_id == "GenerateContentRequestsPerMinutePerProjectPerBaseModel"
+      && google_cloud_quotas_quota_preference.model_requests["stand-in-model-1.0"].parent == "projects/algorik-platform-dev"
+    )
+    error_message = "The quota is not eight requests a minute on the Vertex per-base-model rate in this project, so a ninth call would not be refused."
+  }
+
+  assert {
+    condition     = google_cloud_quotas_quota_preference.model_requests["stand-in-model-1.0"].dimensions == tomap({ region = "global", base_model = "stand-in-model-1.0" })
+    error_message = "The quota is not scoped to exactly the admitted model in global."
+  }
+
+  assert {
+    condition     = contains(keys(google_project_service.api), "cloudquotas.googleapis.com")
+    error_message = "The Cloud Quotas API is not enabled with a model admitted."
+  }
+}
+
+run "the_quota_follows_the_rung" {
+  command = plan
+
+  variables {
+    admitted_models = ["stand-in-model-1.0"]
+    parallelism     = 40
+  }
+
+  assert {
+    condition     = google_cloud_quotas_quota_preference.model_requests["stand-in-model-1.0"].quota_config[0].preferred_value == "40"
+    error_message = "The quota does not follow parallelism, so raising the rung leaves the old ceiling in place or the reverse."
+  }
+}
+
+run "a_model_named_by_publisher_path_is_refused" {
+  command = plan
+
+  variables {
+    admitted_models = ["publishers/google/models/stand-in-model-1.0"]
+  }
+
+  expect_failures = [var.admitted_models]
+}
+
+run "a_wildcard_model_is_refused" {
+  command = plan
+
+  variables {
+    admitted_models = ["*"]
+  }
+
+  expect_failures = [var.admitted_models]
+}
