@@ -491,6 +491,105 @@ run "the_pool_admits_only_strong_keys_and_the_template_issues_mutual_tls_leaves"
   }
 }
 
+# R12-SEC-9128, the controls a reader found unasserted (wave 1204 lane B13
+# readers, second pass): revocation, the tier that carries it, the key usage a
+# TLS leaf needs, and the root itself. Each assert names one property so a
+# mutation of any one fails exactly one line.
+run "the_pool_publishes_revocation_and_the_root_signs_only_leaves" {
+  command = plan
+
+  variables {
+    certificate_authority = {
+      location     = "us-east4"
+      organization = "Algorik"
+    }
+  }
+
+  # ENTERPRISE is the tier that tracks issued certificates and can revoke
+  # them; DEVOPS issues untracked, unrevocable certificates, and a workload
+  # key that leaks would then stay trusted until its leaf expires.
+  assert {
+    condition     = google_privateca_ca_pool.internal[0].tier == "ENTERPRISE"
+    error_message = "The pool is not ENTERPRISE tier, so an issued workload certificate cannot be revoked."
+  }
+
+  # A peer can check a leaf only against a CA certificate and a revocation
+  # list it can fetch; a pool that publishes neither leaves revocation
+  # unreachable to the peers that must enforce it.
+  assert {
+    condition     = google_privateca_ca_pool.internal[0].publishing_options[0].publish_crl == true
+    error_message = "The pool does not publish a CRL, so a revoked workload certificate is still accepted by its peers."
+  }
+
+  assert {
+    condition     = google_privateca_ca_pool.internal[0].publishing_options[0].publish_ca_cert == true
+    error_message = "The pool does not publish its CA certificate, so a peer has no published root to verify a leaf against."
+  }
+
+  # The pool's baseline: what any certificate issued from it carries even
+  # outside the template.
+  assert {
+    condition = (
+      google_privateca_ca_pool.internal[0].issuance_policy[0].baseline_values[0].key_usage[0].base_key_usage[0].digital_signature == true
+      && google_privateca_ca_pool.internal[0].issuance_policy[0].baseline_values[0].key_usage[0].base_key_usage[0].key_encipherment == true
+    )
+    error_message = "The pool's baseline key usage is not digital signature and key encipherment."
+  }
+
+  assert {
+    condition = (
+      google_privateca_ca_pool.internal[0].issuance_policy[0].baseline_values[0].key_usage[0].extended_key_usage[0].server_auth == true
+      && google_privateca_ca_pool.internal[0].issuance_policy[0].baseline_values[0].key_usage[0].extended_key_usage[0].client_auth == true
+    )
+    error_message = "The pool's baseline does not admit both server and client authentication, which mutual TLS needs."
+  }
+
+  # An RSA leaf carries its TLS key exchange by key encipherment; a template
+  # without it issues RSA certificates a TLS 1.2 RSA key exchange refuses.
+  assert {
+    condition     = google_privateca_certificate_template.workload[0].predefined_values[0].key_usage[0].base_key_usage[0].key_encipherment == true
+    error_message = "The workload template does not set key encipherment."
+  }
+
+  # The root: self-signed in this pool, an EC P-256 key, a CA that may sign
+  # leaves and revocation lists and nothing below it.
+  assert {
+    condition     = google_privateca_certificate_authority.internal[0].type == "SELF_SIGNED"
+    error_message = "The root is not self-signed inside the pool."
+  }
+
+  assert {
+    condition     = google_privateca_certificate_authority.internal[0].key_spec[0].algorithm == "EC_P256_SHA256"
+    error_message = "The root's key is not EC P-256 with SHA-256."
+  }
+
+  assert {
+    condition = (
+      google_privateca_certificate_authority.internal[0].config[0].x509_config[0].ca_options[0].is_ca == true
+      && google_privateca_certificate_authority.internal[0].config[0].x509_config[0].ca_options[0].max_issuer_path_length == 0
+    )
+    error_message = "The root may sign a subordinate CA; with a path length above zero a leaked intermediate could mint identities."
+  }
+
+  assert {
+    condition = (
+      google_privateca_certificate_authority.internal[0].config[0].x509_config[0].key_usage[0].base_key_usage[0].cert_sign == true
+      && google_privateca_certificate_authority.internal[0].config[0].x509_config[0].key_usage[0].base_key_usage[0].crl_sign == true
+    )
+    error_message = "The root cannot sign certificates and revocation lists both."
+  }
+
+  # Deleting the root with live certificates is refused, and the grace
+  # period is kept, so a mistaken destroy is recoverable.
+  assert {
+    condition = (
+      google_privateca_certificate_authority.internal[0].ignore_active_certificates_on_deletion == false
+      && google_privateca_certificate_authority.internal[0].skip_grace_period == false
+    )
+    error_message = "The root may be deleted with live certificates or without its grace period."
+  }
+}
+
 run "a_workload_certificate_lifetime_of_zero_hours_is_refused" {
   command = plan
 

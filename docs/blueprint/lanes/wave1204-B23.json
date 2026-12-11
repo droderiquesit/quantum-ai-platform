@@ -71,6 +71,110 @@
    "post_deploy_check": "",
    "remaining": "",
    "waits_on": ""
+  },
+  {
+   "id": "R12-SEC-9128",
+   "claim": "DEPLOY-READY",
+   "reason": "Paper boundary intact: Terraform variables.tf still refuses the three live autonomy values; AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain is untouched; the qip-edge Cell constructor and qip-cost-router Determinism::Required are untouched. Every property the second B13 reader pass found unasserted is now asserted in its own plan run: pool tier ENTERPRISE, publish_crl and publish_ca_cert, the pool's baseline key usage (digital signature, key encipherment, server and client auth), the template's key encipherment, and the root CA (self-signed, EC P-256 key, is_ca with path length 0, cert_sign and crl_sign, deletion refused with live certificates and grace period kept). The plan check is met; dev commits certificate_authority, so the pool and root exist after the owner's apply. Each mutation fails exactly the assertion aimed at it.",
+   "code": [
+    "infrastructure/terraform/security.tf: google_privateca_ca_pool.internal, google_privateca_certificate_authority.internal, google_privateca_certificate_template.workload (unchanged)",
+    "infrastructure/terraform/tests/security.tftest.hcl: run the_pool_publishes_revocation_and_the_root_signs_only_leaves"
+   ],
+   "caller": "infrastructure/environments/dev/terraform.tfvars:303 sets certificate_authority = { location = \"us-east4\", organization = \"Algorik\" }; root main.tf -> security.tf count = local.cas_on; infra.yml plan/up applies it.",
+   "tests": [
+    "infrastructure/terraform/tests/security.tftest.hcl::the_pool_publishes_revocation_and_the_root_signs_only_leaves"
+   ],
+   "mutations": [
+    {
+     "change": "T1 pool tier ENTERPRISE -> DEVOPS",
+     "failed": "run the_pool_... fail (T12-T13: run the_pool_admits_only_strong_keys...; T14: run every_security_service_plans_when_named_soundly): Error: Test assertion failed; The pool is not ENTERPRISE tier, so an issued workload certificate cannot be",
+     "restored": true
+    },
+    {
+     "change": "T2 publish_crl true -> false",
+     "failed": "run the_pool_... fail (T12-T13: run the_pool_admits_only_strong_keys...; T14: run every_security_service_plans_when_named_soundly): Error: Test assertion failed; The pool does not publish a CRL, so a revoked workload certificate is still",
+     "restored": true
+    },
+    {
+     "change": "T3 publish_ca_cert true -> false",
+     "failed": "run the_pool_... fail (T12-T13: run the_pool_admits_only_strong_keys...; T14: run every_security_service_plans_when_named_soundly): Error: Test assertion failed; The pool does not publish its CA certificate, so a peer has no published root",
+     "restored": true
+    },
+    {
+     "change": "T4 pool baseline key_encipherment true -> false",
+     "failed": "run the_pool_... fail (T12-T13: run the_pool_admits_only_strong_keys...; T14: run every_security_service_plans_when_named_soundly): Error: Test assertion failed; The pool's baseline key usage is not digital signature and key encipherment.",
+     "restored": true
+    },
+    {
+     "change": "T5 pool baseline client_auth true -> false",
+     "failed": "run the_pool_... fail (T12-T13: run the_pool_admits_only_strong_keys...; T14: run every_security_service_plans_when_named_soundly): Error: Test assertion failed; The pool's baseline does not admit both server and client authentication,",
+     "restored": true
+    },
+    {
+     "change": "T6 template key_encipherment true -> false",
+     "failed": "run the_pool_... fail (T12-T13: run the_pool_admits_only_strong_keys...; T14: run every_security_service_plans_when_named_soundly): Error: Test assertion failed; The workload template does not set key encipherment.",
+     "restored": true
+    },
+    {
+     "change": "T7 root key_spec EC_P256_SHA256 -> RSA_PKCS1_3072_SHA256",
+     "failed": "run the_pool_... fail (T12-T13: run the_pool_admits_only_strong_keys...; T14: run every_security_service_plans_when_named_soundly): Error: Test assertion failed; The root's key is not EC P-256 with SHA-256.",
+     "restored": true
+    },
+    {
+     "change": "T8 root max_issuer_path_length 0 -> 1",
+     "failed": "run the_pool_... fail (T12-T13: run the_pool_admits_only_strong_keys...; T14: run every_security_service_plans_when_named_soundly): Error: Test assertion failed; The root may sign a subordinate CA; with a path length above zero a leaked",
+     "restored": true
+    },
+    {
+     "change": "T9 root crl_sign true -> false",
+     "failed": "run the_pool_... fail (T12-T13: run the_pool_admits_only_strong_keys...; T14: run every_security_service_plans_when_named_soundly): Error: Test assertion failed; The root cannot sign certificates and revocation lists both.",
+     "restored": true
+    },
+    {
+     "change": "T10 root skip_grace_period false -> true",
+     "failed": "run the_pool_... fail (T12-T13: run the_pool_admits_only_strong_keys...; T14: run every_security_service_plans_when_named_soundly): Error: Test assertion failed; The root may be deleted with live certificates or without its grace period.",
+     "restored": true
+    },
+    {
+     "change": "T11 root ignore_active_certificates_on_deletion false -> true",
+     "failed": "run the_pool_... fail (T12-T13: run the_pool_admits_only_strong_keys...; T14: run every_security_service_plans_when_named_soundly): Error: Test assertion failed; The root may be deleted with live certificates or without its grace period.",
+     "restored": true
+    },
+    {
+     "change": "T12 (adjacent) template client_auth true -> false",
+     "failed": "run the_pool_... fail (T12-T13: run the_pool_admits_only_strong_keys...; T14: run every_security_service_plans_when_named_soundly): Error: Test assertion failed; The workload template does not issue digital-signature leaves for both server",
+     "restored": true
+    },
+    {
+     "change": "T13 (adjacent) pool RSA min_modulus_size 3072 -> 1024",
+     "failed": "run the_pool_... fail (T12-T13: run the_pool_admits_only_strong_keys...; T14: run every_security_service_plans_when_named_soundly): Error: Test assertion failed; The pool's admitted key types are not exactly ECDSA P-256 and RSA of at least",
+     "restored": true
+    },
+    {
+     "change": "T14 (adjacent) pool baseline is_ca false -> true",
+     "failed": "run the_pool_... fail (T12-T13: run the_pool_admits_only_strong_keys...; T14: run every_security_service_plans_when_named_soundly): Error: Test assertion failed; The pool may issue a CA certificate; a leaked workload key would then mint",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "terraform test -filter=tests/security.tftest.hcl (terraform 1.9.8, mocked providers)",
+     "result": "Success! 25 passed, 0 failed."
+    },
+    {
+     "run": "terraform fmt -check -recursive (infrastructure/terraform)",
+     "result": "exit 0, no output"
+    },
+    {
+     "run": "terraform validate",
+     "result": "Success! The configuration is valid."
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "Owner's dev apply through infra.yml (plan, then up), which creates the CA pool qip-dev-internal, its root qip-dev-root and the template qip-dev-workload in us-east4 under the committed certificate_authority value (release step; CA Service funded under R12-SEC-10054).",
+   "post_deploy_check": "gcloud privateca pools describe qip-dev-internal --location=us-east4 --format='value(tier,publishingOptions.publishCrl,publishingOptions.publishCaCert)' prints ENTERPRISE True True; gcloud privateca roots describe qip-dev-root --pool=qip-dev-internal --location=us-east4 --format='value(state,keySpec.algorithm)' prints ENABLED EC_P256_SHA256.",
+   "remaining": "Issuing a leaf to a workload needs a requester, which committed dev does not declare (no broker, ledger or execution node; execution_nodes_enabled = false). That is the node/fabric release patch of decisions 33.14 and 33.15, not this row's plan check.",
+   "waits_on": "the owner's dev apply"
   }
  ]
 }
