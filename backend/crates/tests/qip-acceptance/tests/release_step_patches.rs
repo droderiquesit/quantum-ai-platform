@@ -18,7 +18,9 @@
 //!
 //! The release order is `docs/blueprint/lanes/wave1210-release-step.md`'s:
 //! 33.263 (bundle date) before 33.260 (kms split) before 33.225 (t5-04), and
-//! 33.264 (R12-SEC-10002) before 33.271 (R12-SEC-9122).
+//! 33.264 (R12-SEC-10002) before 33.271 (R12-SEC-9122); and, for the dev
+//! perimeter (33.296, 33.298), R12-SEC-9129's first enable before
+//! R12-SEC-10055's registry hunk before the enforcing hunk.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
 
@@ -39,6 +41,24 @@ const RESOURCE_LOCATIONS: &str = "docs/blueprint/lanes/wave1204-B22-R12-GOV-1000
 const MODEL_UPLOAD: &str = "docs/blueprint/lanes/wave1204-B20-R12-MODEL-10084-protected.patch";
 const CREDENTIAL_WORKFLOWS: &str =
     "docs/blueprint/lanes/l6-sec-9068-credential-workflows-protected.patch";
+
+/// The dev VPC Service Controls perimeter's first enable (R12-SEC-9129), the
+/// Artifact Registry hunk that applies only after it (R12-SEC-10055), and the
+/// enforcing hunk seven days later (decisions 33.296, 33.298).
+const PERIMETER_FIRST: &str = "docs/blueprint/lanes/wave1204-B83-R12-SEC-9129-protected.patch";
+const PERIMETER_REGISTRY: &str = "docs/blueprint/lanes/wave1204-B83-R12-SEC-10055-protected.patch";
+
+/// The patches a perimeter hunk applies after, in the release step's order,
+/// or `None` for a patch outside that sequence.
+fn perimeter_predecessors(name: &str) -> Option<&'static [&'static str]> {
+    match name {
+        "wave1204-B83-R12-SEC-10055-protected.patch" => Some(&[PERIMETER_FIRST]),
+        "wave1204-B83-R12-SEC-9129-enforce-protected.patch" => {
+            Some(&[PERIMETER_FIRST, PERIMETER_REGISTRY])
+        }
+        _ => None,
+    }
+}
 
 static SCRATCHES: AtomicUsize = AtomicUsize::new(0);
 
@@ -806,6 +826,51 @@ fn guard_step_findings(text: &str, workflow: &str) -> Vec<String> {
             "{workflow}: the step does not bind ACTOR and TRIGGERING_ACTOR to the run's actors"
         ));
     }
+    // The loop holds the call and nothing else (a reader on 2026-12-11 on the
+    // third pass): no line between `for ...; do` and the call, and after the
+    // call's last continuation only `done`, then at most the clean-up.
+    let header = "for who in \"$ACTOR\" \"$TRIGGERING_ACTOR\"; do";
+    if let Some(open) = code[..call - start].iter().rposition(|l| l == header)
+        && code[open + 1..call - start].iter().any(|l| !l.is_empty())
+    {
+        findings.push(format!(
+            "{workflow}: something runs between the loop's `do` and the dispatch call"
+        ));
+    }
+    let mut last = *call;
+    while last + 1 < end && lines[last].trim_end().ends_with('\\') {
+        last += 1;
+    }
+    let after: Vec<&str> = code[last + 1 - start..]
+        .iter()
+        .map(String::as_str)
+        .filter(|l| !l.is_empty())
+        .collect();
+    if !(after == ["done"] || after == ["done", "rm -rf .agent-guard"]) {
+        findings.push(format!(
+            "{workflow}: after the dispatch call the step runs {after:?}, not `done` and at most \
+             `rm -rf .agent-guard`"
+        ));
+    }
+    // No control flow anywhere in the step that could skip or end the loop.
+    for line in &code {
+        let first = line.split_whitespace().next().unwrap_or("");
+        if ["exit", "break", "continue", "return", "if", "fi"].contains(&first)
+            || line.contains("&&")
+        {
+            findings.push(format!(
+                "{workflow}: the guard step carries control flow that can skip the call: {line}"
+            ));
+        }
+    }
+    // The shell is GitHub's default for `run:`, which is bash with -e; a
+    // `shell:` key can name one that ignores a failing command.
+    if step
+        .iter()
+        .any(|line| indent(line) == item + 2 && line.trim_start().starts_with("shell:"))
+    {
+        findings.push(format!("{workflow}: the guard step names its own shell"));
+    }
     findings
 }
 
@@ -878,6 +943,53 @@ fn the_guard_step_checker_refuses_every_neutered_guard() {
         (
             "call commented",
             good.replace("            node .agent", "            # node .agent"),
+        ),
+        (
+            "multi-line if false around the call",
+            good.replace(
+                "            node .agent",
+                "            if false; then\n            node .agent",
+            )
+            .replace("--workflow x.yml\n", "--workflow x.yml\n            fi\n"),
+        ),
+        (
+            "exit 0 before the call",
+            good.replace(
+                "            node .agent",
+                "            exit 0\n            node .agent",
+            ),
+        ),
+        (
+            "&& continue before the call",
+            good.replace(
+                "            node .agent",
+                "            [ \"$who\" = octocat ] && continue\n            node .agent",
+            ),
+        ),
+        (
+            "shell: bash {0}",
+            good.replace(
+                "        run: |\n",
+                "        shell: bash {0}\n        run: |\n",
+            ),
+        ),
+        (
+            "the loop's actor reassigned before the call",
+            good.replace(
+                "            node .agent",
+                "            who=octocat\n            node .agent",
+            ),
+        ),
+        (
+            "exit 0 before the loop",
+            good.replace(
+                "          set -euo pipefail\n",
+                "          set -euo pipefail\n          exit 0\n",
+            ),
+        ),
+        (
+            "a command after the call inside the loop",
+            good.replace("--workflow x.yml\n", "--workflow x.yml\n            true\n"),
         ),
     ];
     for (how, text) in neutered {
@@ -1312,6 +1424,10 @@ fn every_release_patch_leaves_the_tfvars_it_touches_as_terraform_fmt_writes_them
         };
         let chain: Vec<&str> = if alone {
             vec![relative.as_str()]
+        } else if let Some(before) = perimeter_predecessors(&name) {
+            // The dev perimeter's hunks apply in their own order (33.296,
+            // 33.298): each later one only on the tree the earlier left.
+            before.iter().copied().chain([relative.as_str()]).collect()
         } else {
             vec![BUNDLE_DATE, KMS_SPLIT, MODEL_PACK, relative.as_str()]
         };
@@ -1329,6 +1445,7 @@ fn every_release_patch_leaves_the_tfvars_it_touches_as_terraform_fmt_writes_them
         "l6-sec-7014-bundle-date-protected.patch",
         "wave1204-B79-R12-SEC-7014-trust-bundle-post-apply-protected.patch",
         "l6-sec-10053-kms-split-protected.patch",
+        "wave1204-B83-R12-SEC-9129-enforce-protected.patch",
     ] {
         assert!(
             checked.iter().any(|name| name == wanted),

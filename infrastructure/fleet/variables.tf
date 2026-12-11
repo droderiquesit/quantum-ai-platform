@@ -131,3 +131,27 @@ variable "enable_apis" {
   type        = bool
   default     = false
 }
+
+variable "admitted_models" {
+  description = <<-EOT
+    The Vertex AI base models the fleet may call, each by its bare model id
+    (for example the id ADR 0102's appendix observed, without the
+    `publishers/google/models/` prefix). Empty: no model is admitted, and
+    none is admitted here by default (decision 33.269). A model id enters
+    only by a reviewed commit adding one line to this set, after ADR 0102
+    gate 4 has observed it.
+
+    Each admitted model gets a request quota of `parallelism` per minute in
+    `global` (`google_cloud_quotas_quota_preference.model_requests`), so the
+    project refuses the call a ninth concurrent slot would make at the
+    first rung — a ceiling Google holds, beside the dispatcher's own.
+  EOT
+  type        = set(string)
+  default     = []
+  nullable    = false
+
+  validation {
+    condition     = alltrue([for model in var.admitted_models : can(regex("^[a-z0-9][a-z0-9.-]{0,62}[a-z0-9]$", model))])
+    error_message = "An admitted model is a bare model id: lowercase letters, digits, dots and hyphens. A publisher path, a version suffix with @ or a wildcard is refused, because the quota would then name something other than the model gate 4 observed."
+  }
+}
