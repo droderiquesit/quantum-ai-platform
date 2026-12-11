@@ -16428,18 +16428,6 @@ impl Platform {
         }
     }
 
-    /// Record three equity samples the way three quiet cycles would, for a
-    /// unit test that places an order on a fresh book: the shipped tail
-    /// limits refuse a book with fewer than two returns as unmeasured
-    /// (R12-RISK-4095, owner decision 33.286). Each sample is the book's own
-    /// equity, through `record_equity`; nothing is seeded. Tests only.
-    #[cfg(test)]
-    fn warm_up_equity(&mut self) {
-        for _ in 0..3 {
-            self.record_equity();
-        }
-    }
-
     /// The book's period returns, from the equity series.
     ///
     /// The rule — a step from a non-positive equity is skipped, never divided
@@ -34730,6 +34718,20 @@ mod decide_tests {
     //! between an approved thesis and a sized proposal is private on purpose —
     //! the only public road to the queue is the reason stage's review.
 
+    /// Record three equity samples the way three quiet cycles would, for a
+    /// test that places an order on a fresh book: the shipped tail limits
+    /// refuse a book with fewer than two returns as unmeasured
+    /// (R12-RISK-4095, owner decision 33.286). Each sample is the book's own
+    /// equity, through `record_equity`; nothing is seeded. A free function
+    /// in the test module rather than a `#[cfg(test)]` method on `Platform`:
+    /// the acceptance scans read `impl Platform` up to the first test
+    /// attribute, and a test method there hid every mutator after it.
+    fn warm_up_equity(platform: &mut Platform) {
+        for _ in 0..3 {
+            platform.record_equity();
+        }
+    }
+
     use super::*;
     use qip_financial::universe::Universe;
     use qip_observability::Telemetry;
@@ -36967,7 +36969,7 @@ mod decide_tests {
         let mut platform = gridded_small_book_platform(lot);
         // The book trades below, so it first holds the two returns the shipped
         // tail limits need (R12-RISK-4095).
-        platform.warm_up_equity();
+        warm_up_equity(&mut platform);
         feed_history(&mut platform, "AAPL", 30);
         feed_history(&mut platform, "MSFT", 30);
         platform.pending_theses.push(justified(thesis("AAPL", 0.6)));
@@ -39067,7 +39069,7 @@ mod decide_tests {
         let mut platform = small_book_platform();
         // The book trades below, so it first holds the two returns the shipped
         // tail limits need (R12-RISK-4095).
-        platform.warm_up_equity();
+        warm_up_equity(&mut platform);
         feed_history(&mut platform, "AAPL", 30);
         feed_history(&mut platform, "MSFT", 30);
         platform.pending_theses.push(justified(thesis("AAPL", 0.6)));
@@ -39346,7 +39348,7 @@ mod decide_tests {
         let mut placed = small_book_platform();
         // The book trades below, so it first holds the two returns the shipped
         // tail limits need (R12-RISK-4095).
-        placed.warm_up_equity();
+        warm_up_equity(&mut placed);
         feed_history(&mut placed, "AAPL", 30);
         feed_history(&mut placed, "MSFT", 30);
         placed.pending_theses.push(justified(thesis("AAPL", 0.6)));
@@ -39418,7 +39420,7 @@ mod decide_tests {
             let mut platform = small_book_platform();
             // The book trades below, so it first holds the two returns the shipped
             // tail limits need (R12-RISK-4095).
-            platform.warm_up_equity();
+            warm_up_equity(&mut platform);
             feed_history(&mut platform, "AAPL", 30);
             feed_history(&mut platform, "MSFT", 30);
             platform.pending_theses.push(justified(thesis("AAPL", 0.6)));
@@ -39466,7 +39468,7 @@ mod decide_tests {
         let mut platform = small_book_platform();
         // The book trades below, so it first holds the two returns the shipped
         // tail limits need (R12-RISK-4095).
-        platform.warm_up_equity();
+        warm_up_equity(&mut platform);
         feed_history(&mut platform, "AAPL", 30);
         feed_history(&mut platform, "MSFT", 30);
         platform.pending_theses.push(justified(thesis("AAPL", 0.6)));
@@ -43072,6 +43074,20 @@ mod liquidity_ladder_tests {
     //! the seam is inside the kernel, and asserting it from outside would
     //! prove only that a public wrapper exists.
 
+    /// Record three equity samples the way three quiet cycles would, for a
+    /// test that places an order on a fresh book: the shipped tail limits
+    /// refuse a book with fewer than two returns as unmeasured
+    /// (R12-RISK-4095, owner decision 33.286). Each sample is the book's own
+    /// equity, through `record_equity`; nothing is seeded. A free function
+    /// in the test module rather than a `#[cfg(test)]` method on `Platform`:
+    /// the acceptance scans read `impl Platform` up to the first test
+    /// attribute, and a test method there hid every mutator after it.
+    fn warm_up_equity(platform: &mut Platform) {
+        for _ in 0..3 {
+            platform.record_equity();
+        }
+    }
+
     use super::*;
     use qip_core::dec;
     use qip_financial::asset_class::{InstrumentType, Sector};
@@ -43616,7 +43632,7 @@ mod liquidity_ladder_tests {
         let mut readable = platform_quoting(5.0, dec!("100000"), dec!("900000"));
         // The book trades below, so it first holds the two returns the shipped
         // tail limits need (R12-RISK-4095).
-        readable.warm_up_equity();
+        warm_up_equity(&mut readable);
         let evaluated = readable.risk_state();
         assert_eq!(
             evaluated.liquidatable_within.get("5").copied(),
@@ -43681,7 +43697,7 @@ mod liquidity_ladder_tests {
         let mut liquid = platform_quoting(5.0, dec!("990000"), dec!("10000"));
         // The book trades below, so it first holds the two returns the shipped
         // tail limits need (R12-RISK-4095).
-        liquid.warm_up_equity();
+        warm_up_equity(&mut liquid);
         assert!(
             liquid.risk_state().unevaluated.is_empty(),
             "the premise failed: the liquid book filed a figure as unevaluated"
@@ -43902,7 +43918,7 @@ mod liquidity_ladder_tests {
         let mut platform = platform_quoting(300.0, dec!("990000"), dec!("10000"));
         // The book trades below, so it first holds the two returns the shipped
         // tail limits need (R12-RISK-4095).
-        platform.warm_up_equity();
+        warm_up_equity(&mut platform);
 
         let state = platform.risk_state();
         // The premise, and it is the whole point: the floor was *evaluated*.
