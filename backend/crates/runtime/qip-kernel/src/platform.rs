@@ -16422,6 +16422,12 @@ impl Platform {
                 self.capital.equity().to_f64(),
                 state.book_convexity(),
             ),
+            // Bridge exposure, stated as unmeasured by construction
+            // (R12-RISK-4097, decision 33.252), from the ledger the chain
+            // absorption keeps.
+            counterparty_exposure: vec![crate::cycle::bridge_exposure_finding(
+                &self.bridges.exposures(self.context.now()),
+            )],
         }
         .with_emerging_since(self.last_risk_discovery.as_ref());
         self.last_risk_discovery = Some(discovery.clone());

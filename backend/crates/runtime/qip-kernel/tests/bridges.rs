@@ -282,3 +282,86 @@ fn after_observe_chain_absorbs_a_reorg_the_crypto_onchain_brains_slot_reports_it
     assert_eq!(view.bridged_transfers_failed, 1);
     Ok(())
 }
+
+// --- the per-cycle bridge finding (R12-RISK-4097, decision 33.252) ----------
+//
+// There is no bridge axis and no bridge limit while ADR 0021 forbids
+// transfers. What a cycle records instead is that bridge exposure is
+// unmeasured by construction, every cycle, on the journal entry it seals.
+// Without it the row's "bridge" exposure was an absence a reader had to
+// infer from a doc comment on `with_custody_exposure`.
+
+fn bridge_finding(report: &qip_kernel::cycle::CycleReport) -> &qip_kernel::cycle::ExposureFinding {
+    let bridge: Vec<_> = report
+        .risk_discovery
+        .counterparty_exposure
+        .iter()
+        .filter(|finding| finding.exposure == "bridge")
+        .collect();
+    assert_eq!(
+        bridge.len(),
+        1,
+        "a cycle records exactly one bridge finding"
+    );
+    bridge[0]
+}
+
+#[test]
+fn every_cycle_records_bridge_exposure_as_unmeasured_by_construction() -> Result<()> {
+    let mut platform = platform()?;
+    // Premise: the ledger is empty, as on every committed configuration.
+    assert!(
+        platform.bridges().is_empty(),
+        "premise: no transfer is open"
+    );
+
+    let report = platform.run_cycle(start().saturating_add(Duration::from_days(1)));
+    let finding = bridge_finding(&report);
+    assert_eq!(finding.verdict, "unmeasured");
+    assert_eq!(finding.figure, None, "an unmeasured exposure has no figure");
+    assert_eq!(finding.bound, None, "decision 33.252 sets no bridge limit");
+    assert!(
+        finding.detail.contains("unmeasured by construction")
+            && finding.detail.contains("ADR 0021")
+            && finding.detail.contains("no open transfer"),
+        "the finding does not say why it is unmeasured: {}",
+        finding.detail
+    );
+
+    // Sealed on the entry the cycle replays from, not only on the report.
+    let entries = platform.journal_entries()?;
+    let entry = entries.last().expect("the cycle sealed a journal entry");
+    assert_eq!(
+        entry
+            .risk_discovery
+            .as_ref()
+            .map(|d| &d.counterparty_exposure),
+        Some(&report.risk_discovery.counterparty_exposure)
+    );
+
+    // And again on the next cycle: per cycle, not once.
+    let next = platform.run_cycle(start().saturating_add(Duration::from_days(2)));
+    assert_eq!(bridge_finding(&next).verdict, "unmeasured");
+    Ok(())
+}
+
+#[test]
+fn an_open_transfer_is_counted_in_the_bridge_finding_and_still_given_no_figure() -> Result<()> {
+    let mut platform = platform()?;
+    platform.open_bridge_transfer(transfer(2, "2a")?)?;
+    assert_eq!(platform.bridges().len(), 1, "premise: one transfer is open");
+
+    let report = platform.run_cycle(start().saturating_add(Duration::from_days(1)));
+    let finding = bridge_finding(&report);
+    assert_eq!(finding.verdict, "unmeasured");
+    assert_eq!(
+        finding.figure, None,
+        "an amount in an unpriced asset's units is not a figure"
+    );
+    assert!(
+        finding.detail.contains("1 open transfer(s), 0 overdue"),
+        "the open transfer is not counted: {}",
+        finding.detail
+    );
+    Ok(())
+}

@@ -163,6 +163,54 @@ pub struct RiskDiscovery {
     /// sealed entry written before this field existed still replays.
     #[serde(default)]
     pub market_exposure: Vec<ExposureFinding>,
+    /// Counterparty and venue exposures with no limit of their own, one
+    /// finding each, every cycle (R12-RISK-4097). Today the bridge finding
+    /// alone: credit, custody, exchange, broker and settlement exposure each
+    /// has a limit that reads it, and bridge exposure has none by decision
+    /// 33.252, so its finding is what records it.
+    ///
+    /// Omitted from an old journal entry's JSON and read back as empty, so a
+    /// sealed entry written before this field existed still replays.
+    #[serde(default)]
+    pub counterparty_exposure: Vec<ExposureFinding>,
+}
+
+/// The cycle's bridge finding (R12-RISK-4097, decision 33.252).
+///
+/// There is no bridge axis and no bridge limit while ADR 0021 forbids
+/// transfers: this process instructs none, so an axis would be present and
+/// always empty, which is the `MaxExpectedShortfall` shape. What is recorded
+/// instead is that the exposure is **unmeasured by construction**, every
+/// cycle, so a reader of the journal sees the gap stated rather than an
+/// absence to interpret.
+///
+/// `open` is the platform's bridge ledger as the cycle left it. It is empty
+/// on every committed configuration; if a transfer is ever opened the finding
+/// says how many and how many are overdue, and still gives no figure:
+/// each amount is in its own asset's units with no price attached, and a sum
+/// across assets would be a number nobody could check.
+pub fn bridge_exposure_finding(open: &[qip_chain::bridge::BridgeExposure]) -> ExposureFinding {
+    let detail = if open.is_empty() {
+        "bridge exposure is unmeasured by construction: no bridge axis or limit while ADR 0021 \
+         forbids transfers (decision 33.252); this process instructs none and the bridge \
+         ledger holds no open transfer"
+            .to_string()
+    } else {
+        let overdue = open.iter().filter(|exposure| exposure.overdue).count();
+        format!(
+            "bridge exposure is unmeasured: {} open transfer(s), {overdue} overdue, in their own \
+             assets' units with no price, and no bridge axis or limit while ADR 0021 forbids \
+             transfers (decision 33.252)",
+            open.len()
+        )
+    };
+    ExposureFinding {
+        exposure: "bridge".to_string(),
+        figure: None,
+        bound: None,
+        verdict: "unmeasured".to_string(),
+        detail,
+    }
 }
 
 /// One market exposure's reading, as the journal holds it.
