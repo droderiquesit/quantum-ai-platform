@@ -466,3 +466,107 @@ fn the_grant_dispatch_patch_admits_only_a_group_and_never_suggests_a_user() {
         "after the patch infrastructure.rs's grant-step pin still accepts the user-or-group shape"
     );
 }
+
+/// R12-SEC-9109. The real-key check decision 33.259 asks for after the dev
+/// apply, `docs/ops/sec-9109-post-apply-real-key-check.sh`.
+///
+/// No person can sign a probe on the artefact keys: each key's signer binding
+/// names exactly one identity. So the proof is qip-api's start-up, which with
+/// `QIP_ARTEFACT_SIGNER=kms` signs a probe per class through Cloud KMS and
+/// verifies it against the committed bundle, refusing to start otherwise; the
+/// script reads that start-up's banner back from the deployed service. A
+/// reader refuted earlier lanes for post-deploy checks that could not run on
+/// the committed configuration, and this one has two ways to be that:
+///
+/// * the banner it greps for is not what qip-api prints, so a good deploy
+///   reads as a failure (or a shared-key deploy as a pass); and
+/// * nothing in the committed release turns `kms` on, so qip-api never runs
+///   the proof at all.
+///
+/// Both are held here: the script's pattern is rebuilt from `main.rs`'s
+/// banner line and `SigningPosture::describe`'s format, and after the release
+/// patches dev names the bundle in the form the script checks, which is the
+/// condition under which `catalogue.tf` sets `QIP_ARTEFACT_SIGNER = "kms"`.
+#[test]
+fn the_real_key_check_reads_what_qip_api_prints_and_the_release_turns_kms_on() {
+    let script = qip_acceptance::read("docs/ops/sec-9109-post-apply-real-key-check.sh");
+    let main = qip_acceptance::read("backend/crates/apps/qip-api/src/main.rs");
+    let signing = qip_acceptance::read("backend/crates/apps/qip-api/src/signing.rs");
+
+    let label = main
+        .lines()
+        .find_map(|line| {
+            line.trim()
+                .strip_prefix("println!(\"  ")
+                .and_then(|rest| rest.strip_suffix("{}\", signing.describe());"))
+        })
+        .expect("qip-api prints the signing posture with a `  <label>{}` banner line");
+    let format = signing
+        .lines()
+        .map(str::trim)
+        .find(|line| line.starts_with("\"ECDSA P-256"))
+        .and_then(|line| line.strip_prefix('"'))
+        .expect("SigningPosture::describe's asymmetric format is a literal");
+    let asymmetric = format.split("{}").next().expect("a prefix");
+    let expected = format!("*\"{label}{asymmetric}\"*)");
+    assert!(
+        script.contains(&expected),
+        "the real-key check does not look for {expected}; it would misread qip-api's banner"
+    );
+    for class in ["policy", "halt", "envelope"] {
+        assert!(
+            format.contains(&format!("{class} {{}}")),
+            "premise: the banner names the {class} key version"
+        );
+    }
+    assert!(
+        script.contains("for class in policy halt envelope; do"),
+        "the real-key check does not hold every class qip-api signs to the bundle's version"
+    );
+
+    // The committed release turns kms on: the catalogue's condition, and dev
+    // meeting it once the patches are applied.
+    let catalogue: Vec<String> = qip_acceptance::read("infrastructure/terraform/catalogue.tf")
+        .lines()
+        .map(code)
+        .collect();
+    let gates: Vec<usize> = catalogue
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| *line == "var.artefact_trust_bundle_file == null ? {} : {")
+        .map(|(at, _)| at)
+        .collect();
+    assert!(
+        !gates.is_empty(),
+        "premise: catalogue.tf gates the API's signer on artefact_trust_bundle_file"
+    );
+    assert!(
+        gates.iter().any(|&at| {
+            catalogue[at..(at + 4).min(catalogue.len())]
+                .iter()
+                .any(|line| line == "QIP_ARTEFACT_SIGNER = \"kms\"")
+        }),
+        "naming the trust bundle no longer sets QIP_ARTEFACT_SIGNER=kms for qip-api, so the \
+         real-key proof never runs"
+    );
+    let release = Scratch::applying(&[BUNDLE_DATE, KMS_SPLIT, MODEL_PACK, TRUST_BUNDLE]);
+    let dev = release.read("infrastructure/environments/dev/terraform.tfvars");
+    let named = dev
+        .lines()
+        .filter(|line| {
+            line.starts_with("artefact_trust_bundle_file")
+                && line.contains("= \"infrastructure/trust/dev.json\"")
+        })
+        .count();
+    assert_eq!(
+        named, 1,
+        "after the release patches dev does not name its bundle in the form the real-key check \
+         and the catalogue both read"
+    );
+    assert!(
+        script.contains(
+            "artefact_trust_bundle_file[[:space:]]*=[[:space:]]*\"infrastructure/trust/dev.json\""
+        ),
+        "the real-key check does not look for the bundle line the post-apply patch writes"
+    );
+}
