@@ -1286,6 +1286,41 @@
      }
     ],
     "patch": "unchanged; every restore checked with cmp"
+   },
+   "pass_7": {
+    "decision": "33.310: inventory literals instead of parsing attribute shapes",
+    "merged": "origin/claude/wave1204-integration-1796940926 at 6d2e86e, carrying d9f395103 (B83 R12-SEC-9077 quota preference, fleet/main.tf region = \"global\"); before this pass every_global_... failed on that head, as the reader found",
+    "built": [
+     "global_inventory/global_literals: every string literal whose value is global in any case, in every .tf, .tfvars, .tf.json and .tfvars.json under infrastructure (.terraform skipped), named file: owner whatever key, list or layout holds it; comments are not stripped",
+     "a \\u or \\U escape in any Terraform file is refused, since it could spell global past the inventory; none exists",
+     "location_scan is kept as a second check on location-like attributes (it refuses composed forms the literal inventory cannot see); every global it finds must be in the inventory",
+     "inventory is now five, each with its reason: the spanner instance's label (placement is nam3), the fleet quota preference (dimensions key; preference name must be /global; Cloud Quotas absent from the supported-services list), plus the edge certificate, SCC variable default and PAM entitlement",
+     "fixture test the_global_inventory_finds_every_literal_whatever_its_key_case_or_file writes files to a scratch directory and runs the real walker: location = then \"global\" on the next line, locations = [\"GLOBAL\"] and a quoted \"location\" = \"global\" key, each in .tf and .tfvars, plus a .tf.json and a .tfvars.json; a .md file and a regional literal are not found"
+    ],
+    "sources": [
+     "docs.cloud.google.com/docs/quotas/reference/rest/v1/projects.locations.quotaPreferences: dimensions 'The dimensions that this quota preference applies to.'; name 'The path that follows /locations must be /global.' (read 2026-12-11)",
+     "docs.cloud.google.com/resource-manager/docs/organization-policy/defining-locations: 'This constraint applies to a specific subset of products and resource types.'; 'This constraint does not affect where global resources, such as Compute Engine global addresses, or resources that don't support selecting a location are created.' (read 2026-12-11)",
+     "defining-locations-supported-services: no Cloud Quotas entry where it would sit alphabetically (read 2026-12-11; the page's remainder was read only as an extracted summary, which also names none)"
+    ],
+    "mutations": [
+     {
+      "change": "G1 case fold dropped (line.to_string())",
+      "failed": "infrastructure.rs:5385 'the inventory missed a `global` literal', upper.tf, upper.tfvars and c.tf.json missing",
+      "restored": true
+     },
+     {
+      "change": "G2 tfvars arm dropped from TERRAFORM_SUFFIXES",
+      "failed": "infrastructure.rs:5385, the three .tfvars fixtures missing",
+      "restored": true
+     }
+    ],
+    "commands": [
+     {
+      "run": "cargo test -p qip-acceptance --test infrastructure -- the_global_inventory every_global the_location_scan",
+      "result": "test result: ok. 3 passed; 0 failed"
+     }
+    ],
+    "patch": "unchanged"
    }
   }
  ],
