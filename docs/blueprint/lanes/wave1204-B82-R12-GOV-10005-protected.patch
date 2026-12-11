@@ -20,6 +20,24 @@ index 474c726..588cdcc 100644
  ];
  
  #[test]
+diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
+index 997de95..73ad603 100644
+--- a/infrastructure/environments/dev/terraform.tfvars
++++ b/infrastructure/environments/dev/terraform.tfvars
+@@ -780,6 +780,13 @@ gitops_portal_hostname = ""
+ # is the correct state for a console whose readers have not been named yet.
+ gitops_iap_members = []
+ 
++# The asset-change subscription's one reader (owner decisions 33.163 and
++# 33.299, R12-GOV-10005): a Cloud Identity group, granted
++# roles/pubsub.subscriber on qip-dev-asset-changes-security and nothing else.
++# The value below is a placeholder the variable's validation refuses, so the
++# plan stops until the release step replaces it with the real group's address.
++asset_change_reader = "group:QIP_SECURITY_READERS"
++
+ # --- The domain: not owned, and no longer needed -------------------------------
+ #
+ # **Empty, because nothing in this environment has a name to resolve any
 diff --git a/infrastructure/terraform/audit-logs.tf b/infrastructure/terraform/audit-logs.tf
 index ee582f0..abfd890 100644
 --- a/infrastructure/terraform/audit-logs.tf
@@ -88,10 +106,10 @@ index ee582f0..abfd890 100644
  # with other services' agents (modules/secrets), so the identity is forced
 diff --git a/infrastructure/terraform/tests/asset-change-sink.tftest.hcl b/infrastructure/terraform/tests/asset-change-sink.tftest.hcl
 new file mode 100644
-index 0000000..5eb7ca1
+index 0000000..e23a9fe
 --- /dev/null
 +++ b/infrastructure/terraform/tests/asset-change-sink.tftest.hcl
-@@ -0,0 +1,130 @@
+@@ -0,0 +1,153 @@
 +# R12-GOV-10005, owner decision 33.163: the asset-change sink is readable.
 +#
 +# The change topic had no subscription and no retention, so a change
@@ -193,6 +211,29 @@ index 0000000..5eb7ca1
 +  }
 +}
 +
++# Owner decision 33.299: dev's tfvars hold this placeholder until the
++# release step names the group, and the plan must stop on it rather than
++# grant a principal nobody chose.
++run "the_unreplaced_placeholder_group_is_refused" {
++  command = plan
++
++  variables {
++    asset_change_reader = "group:QIP_SECURITY_READERS"
++  }
++
++  expect_failures = [var.asset_change_reader]
++}
++
++run "a_single_person_is_refused_as_the_reader" {
++  command = plan
++
++  variables {
++    asset_change_reader = "user:analyst@example.com"
++  }
++
++  expect_failures = [var.asset_change_reader]
++}
++
 +run "a_workload_identity_is_refused_as_the_reader" {
 +  command = plan
 +
@@ -223,10 +264,10 @@ index 0000000..5eb7ca1
 +  expect_failures = [var.asset_change_reader]
 +}
 diff --git a/infrastructure/terraform/variables.tf b/infrastructure/terraform/variables.tf
-index 5e7389b..bd8fd60 100644
+index 5e7389b..e7b6c0c 100644
 --- a/infrastructure/terraform/variables.tf
 +++ b/infrastructure/terraform/variables.tf
-@@ -2116,6 +2116,27 @@ variable "sensitive_data_protection" {
+@@ -2116,6 +2116,30 @@ variable "sensitive_data_protection" {
    }
  }
  
@@ -239,35 +280,21 @@ index 5e7389b..bd8fd60 100644
 +    retains seven days of changes, and the infra identity's pubsub.admin is
 +    the only way to read them until a reader is named.
 +
-+    A Cloud Identity user or group, written user:<address> or
-+    group:<address>. The account is a managed identity this repository never
-+    carries, so it is set in the environment's tfvars at the release step.
++    A Cloud Identity group, written group:<address> (owner decision 33.299):
++    a group, so readers join and leave it without a plan, and never one
++    person. The group is a managed identity this repository never carries,
++    so dev's tfvars hold the placeholder group:QIP_SECURITY_READERS, which
++    this validation refuses: the plan stops until the release step names
++    the real group.
 +  EOT
 +  default     = null
 +
 +  validation {
-+    condition     = var.asset_change_reader == null || can(regex("^(user|group):[^@:[:space:]]+@[^@:[:space:]]+$", var.asset_change_reader))
-+    error_message = "asset_change_reader admits only one Cloud Identity principal written user:<address> or group:<address>; a domain:, serviceAccount:, allUsers or bare address is refused."
++    condition     = var.asset_change_reader == null || can(regex("^group:[^@[:space:]]+@[^@[:space:]]+\\.[a-z]{2,}$", var.asset_change_reader))
++    error_message = "asset_change_reader admits only one Cloud Identity group written group:<name>@<domain> (owner decision 33.299); a user:, domain:, serviceAccount:, allUsers, a bare address or the unreplaced placeholder group:QIP_SECURITY_READERS is refused. Name the security readers' group at the release step."
 +  }
 +}
 +
  variable "registry_promotion_readers" {
    description = <<-EOT
      Service accounts in later environments that read this environment's image
-diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
---- a/infrastructure/environments/dev/terraform.tfvars
-+++ b/infrastructure/environments/dev/terraform.tfvars
-@@ -780,6 +780,13 @@
- # is the correct state for a console whose readers have not been named yet.
- gitops_iap_members = []
- 
-+# The asset-change subscription's one reader (owner decision 33.163,
-+# R12-GOV-10005): a Cloud Identity user or group, granted
-+# roles/pubsub.subscriber on qip-dev-asset-changes-security and nothing else.
-+# Null grants nobody; the subscription retains seven days either way. The
-+# principal is named here at the release step; no record in the tree names it.
-+asset_change_reader = null
-+
- # --- The domain: not owned, and no longer needed -------------------------------
- #
- # **Empty, because nothing in this environment has a name to resolve any

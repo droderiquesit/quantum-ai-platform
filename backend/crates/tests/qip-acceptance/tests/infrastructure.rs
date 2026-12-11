@@ -16782,3 +16782,112 @@ fn the_deploy_brief_names_the_ledger_backups_ceiling_and_it_is_the_rate_times_th
         "{ADR} does not state the brief's {stated}"
     );
 }
+
+/// R12-GOV-10005, owner decisions 33.163 and 33.299: the asset-change
+/// subscription is read through one grant, `roles/pubsub.subscriber` on
+/// that subscription to one named group, and through nothing wider.
+///
+/// A subscriber grant anywhere else reads the same change stream by
+/// another door: on the topic it lets the holder attach a subscription of
+/// its own, at the project it reads every topic, and a subscription
+/// `_binding` or `_policy` replaces the member set authoritatively, so it
+/// can drop the named group or add others in one apply. So this refuses
+/// both shapes. A `google_pubsub_subscription_iam_binding` or `_policy`
+/// resource in any form is refused. The role string is refused anywhere in
+/// the Terraform or the environments' tfvars, except inside the one
+/// admitted member resource. A local, a `for_each` map or a PAM entitlement
+/// naming the role is caught as well as a literal `role =` line.
+///
+/// Mutations: declare a `google_pubsub_subscription_iam_binding`; add a
+/// `google_pubsub_topic_iam_member` with the subscriber role; put the role
+/// in a `google_project_iam_member`; put it in a local list — each fails.
+#[test]
+fn the_asset_change_stream_has_no_subscriber_grant_but_the_one_on_its_subscription() {
+    // Quoted, as HCL writes every string: a role is granted by a string
+    // value, and a description that names the role in prose grants nothing.
+    const ROLE: &str = "\"roles/pubsub.subscriber\"";
+    const ADMITTED: &str =
+        "resource \"google_pubsub_subscription_iam_member\" \"asset_changes_security_reader\"";
+    const REFUSED_TYPES: [&str; 2] = [
+        "google_pubsub_subscription_iam_binding",
+        "google_pubsub_subscription_iam_policy",
+    ];
+
+    let mut files = files_with_extension("infrastructure/terraform", "tf");
+    files.extend(files_with_extension(
+        "infrastructure/environments",
+        "tfvars",
+    ));
+    let files: Vec<_> = files
+        .into_iter()
+        .filter(|file| {
+            !file
+                .components()
+                .any(|part| part.as_os_str() == ".terraform")
+        })
+        .collect();
+    assert!(
+        files
+            .iter()
+            .any(|file| file.ends_with("infrastructure/terraform/audit-logs.tf")),
+        "premise: the scan reads audit-logs.tf, where the change topic is declared"
+    );
+    assert!(
+        files
+            .iter()
+            .any(|file| file.ends_with("environments/dev/terraform.tfvars")),
+        "premise: the scan reads the environments' tfvars"
+    );
+
+    let mut admitted_blocks = 0;
+    for file in &files {
+        let text = std::fs::read_to_string(file).expect("terraform is readable");
+        let code: Vec<&str> = text
+            .lines()
+            .map(|line| {
+                let trimmed = line.trim_start();
+                if trimmed.starts_with('#') || trimmed.starts_with("//") {
+                    ""
+                } else {
+                    line
+                }
+            })
+            .collect();
+        for refused in REFUSED_TYPES {
+            assert!(
+                !code.iter().any(|line| line.contains(refused)),
+                "{} names {refused}, which replaces a subscription's readers authoritatively; \
+                 grant the one group with google_pubsub_subscription_iam_member",
+                file.display()
+            );
+        }
+        // Each occurrence of the role must sit inside the admitted block.
+        let mut depth = 0i32;
+        let mut inside_admitted = false;
+        for line in &code {
+            if depth == 0 && line.trim_start().starts_with(ADMITTED) {
+                inside_admitted = true;
+                admitted_blocks += 1;
+            }
+            if line.contains(ROLE) {
+                assert!(
+                    inside_admitted,
+                    "{} grants {ROLE} outside the asset-change subscription's one member \
+                     resource: `{}`. A subscriber grant on the topic, the project or another \
+                     resource is a second door to the change stream (owner decision 33.163)",
+                    file.display(),
+                    line.trim()
+                );
+            }
+            depth += line.matches('{').count() as i32 - line.matches('}').count() as i32;
+            if depth <= 0 {
+                depth = 0;
+                inside_admitted = false;
+            }
+        }
+    }
+    assert!(
+        admitted_blocks <= 1,
+        "the admitted subscriber member is declared {admitted_blocks} times; one group, one grant"
+    );
+}
