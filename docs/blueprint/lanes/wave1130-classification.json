@@ -4429,7 +4429,7 @@
    "reason": "Code, tests and the protected patch are complete: the workloads log bucket leaves `global`, a test refuses any data-bearing resource in `global` or outside the US/EU set, the folder's gcp.resourceLocations and compute.requireShieldedVm are planned and mutation-verified at both the plan and the acceptance level, and the ADR is drafted. Owner decision 33 (owner-decisions-2026-12-10.md) delegates every decision but deployment, and the orchestrator's 33.287 numbers ADR drafts at the release step; what remains is the release patch and the apply.",
    "work": "Deployment only: the release patch and the two applies.",
    "size": "M",
-   "waits_on": "build lane (the reader_2026_12_11_b79p3 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_11_b79p4 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-11, wave 1204 lane B22 (d1d7ae9); claimed DEPLOY-READY, held at BUILD until a reader upholds it; callers lens refuted the claim 2026-12-11",
    "candidate": "release",
    "reader_2026_12_11": {
@@ -4484,6 +4484,24 @@
      "infrastructure.rs every_global_resource_is_named_with_the_reason_the_eu_only_project_policy_does_not_refuse_it: replace the line-equality check with a scan that finds `location` assignments in any spelling (regex-free: strip all whitespace, look for `location=\"global\"` as a substring, and attribute it to the nearest preceding `resource \"` / `module \"` / `variable \"` header found anywhere in the line, as no_data_bearing_resource_sits_in_global_... does at :16380); also treat `module` blocks as owners.",
      "Mutate and record in wave1204-B79.json: (a) add infrastructure/terraform/evade.tf with `resource \"google_secret_manager_secret\" \"s\" { location=\"global\" }` on one line; (b) add `location=\"global\"` without spaces in a multi-line block; (c) a module block passing `location = \"global\"`. Confirm the test fails for each, restore byte-for-byte.",
      "Add mutation evidence for the patch-side adjacent behaviour not yet mutated in pass 3: root validation dropping `length(var.allowed_resource_locations) > 0` (release_step_patches.rs ~1129) and a dev tfvars hunk setting allowed_resource_locations (the gated_off assertion), and record failing lines."
+    ],
+    "release_step_acts": [
+     "number and accept docs/blueprint/lanes/wave1204-B22-adr-us-eu-resource-locations.md (33.287)",
+     "apply wave1204-B22-R12-GOV-10004-protected.patch (33.295)",
+     "scripts/bootstrap-foundation.sh apply of infrastructure/foundation (33.295)",
+     "infra.yml up (33.295)",
+     "post-deploy: gcloud org-policies describe gcp.resourceLocations --folder=<platform folder> --effective"
+    ]
+   },
+   "reader_2026_12_11_b79p4": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "901abb93a",
+    "build_work": [
+     "infrastructure.rs every_global_resource_is_named_...: also flag any `location=` whose RHS is `local.*` or `var.*` (compact form) unless it appears in an allowlist of reviewed expressions, as no_data_bearing_... does with `reviewed` at :16375; and flag any `default=\"global\"` under any variable header, not only variable.location.",
+     "Same test: scan *.tfvars under infrastructure/environments/* and refuse any value equal to \"global\" (e.g. scc location override).",
+     "Mutate and record in wave1204-B79.json: (d) locals { l = \"global\" } + a resource `location = local.l` in a scratch .tf; (e) tfvars setting an scc/module location to \"global\"; (f) `variable \"region2\" { default = \"global\" }`. Confirm each fails, restore byte-for-byte.",
+     "Mutate adjacent patch behaviour not yet recorded: test/stage tfvars hunk in wave1204-B22-R12-GOV-10004-protected.patch dropped (allowed_resource_locations unset in a gated env) and confirm release_step_patches.rs fails."
     ],
     "release_step_acts": [
      "number and accept docs/blueprint/lanes/wave1204-B22-adr-us-eu-resource-locations.md (33.287)",
@@ -5405,7 +5423,7 @@
    "reason": "Decision 33 (33.182), 2026-12-10: Apply the protected model-pack upload step patch and the registry apply at release; read deployment evidence after.",
    "work": "Apply the protected model-pack upload step patch and the registry apply at release; read deployment evidence after.",
    "size": "M",
-   "waits_on": "build lane (the reader_2026_12_11_b79p3 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_11_b79p4 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-10, wave 1204 lane B20 (9c97a0b)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
@@ -5442,6 +5460,21 @@
      "apply t5-04, then l6-sec-9068 patch, then wave1204-B20-R12-MODEL-10084-protected.patch (33.225, 33.292, 33.182)",
      "apply dev artefact_signing KMS chain and post-apply trust-bundle patch (33.259)",
      "dispatch model-pack-publish.yml with second approver (33.190)"
+    ]
+   },
+   "reader_2026_12_11_b79p4": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "901abb93a",
+    "build_work": [
+     "Commit a reviewed pack data/model-packs/<name>.json (author per ADR 0110/33.297) or decide in an owner decision that the first dispatch is not a release-step act; committed_model_packs.rs should then assert at least one pack exists.",
+     "Fix 9068 checker gap (set +e, node() shadowing) since 10084 patches the same workflow after it.",
+     "Chain-verify t5-04, 9068, 10084 sequentially with git apply --check on a scratch copy and record it."
+    ],
+    "release_step_acts": [
+     "apply t5-04, 9068, then wave1204-B20-R12-MODEL-10084-protected.patch (33.225, 33.292, 33.182)",
+     "apply dev artefact_signing KMS chain and trust-bundle patch (33.259)",
+     "dispatch model-pack-publish.yml with second approver (33.190), then download-and-compare check"
     ]
    }
   },
@@ -7924,7 +7957,7 @@
    "reason": "Decision 33 (33.225), 2026-12-10: A person applies the patch and runs node --test scripts/agent-guard.test.mjs. The register's note on R12-SEC-10201 is a separate row's work.",
    "work": "A person applies the patch and runs node --test scripts/agent-guard.test.mjs. The register's note on R12-SEC-10201 is a separate row's work.",
    "size": "S",
-   "waits_on": "build lane (the reader_2026_12_11_b79p3 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_11_b79p4 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-06, wave 1204 lane B10 (9fe8091)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
@@ -7979,6 +8012,19 @@
     ],
     "release_step_acts": [
      "apply t5-04-R12-REASON-7203.patch then l6-sec-9068-credential-workflows-protected.patch (33.225, 33.292); node --test scripts/agent-guard.test.mjs after applying"
+    ]
+   },
+   "reader_2026_12_11_b79p4": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "901abb93a",
+    "build_work": [
+     "release_step_patches.rs guard_step_findings and scripts/agent-guard.test.mjs guardStepFindings: reject any step line before the call other than the exact allowed set (set -euo pipefail, the loop header); at minimum refuse 'set +e', 'set +o', 'trap', 'alias', and 'node()'/'function node'.",
+     "Add fixtures to the_guard_step_checker_refuses_every_neutered_guard and the node twin: 'set +e' after set -euo pipefail; 'node() { :; }' before the loop; 'alias node=true'; each with the assert_ne! premise, then mutate by removing each new check and confirm the fixture is admitted.",
+     "Regenerate l6-sec-9068 patch hunk for scripts/agent-guard.test.mjs; re-run git apply --check after t5-04."
+    ],
+    "release_step_acts": [
+     "apply t5-04-R12-REASON-7203.patch then l6-sec-9068-credential-workflows-protected.patch (33.225, 33.292); node --test scripts/agent-guard.test.mjs"
     ]
    }
   },
