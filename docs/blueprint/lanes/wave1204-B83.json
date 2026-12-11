@@ -33,7 +33,11 @@
     "infrastructure/terraform/tests/security.tftest.hcl::the_dev_second_hunk_enforces_the_same_perimeter_and_keeps_no_dry_run",
     "qip-acceptance::tenant_foundation::the_dev_perimeter_hunks_plan_exactly_the_values_the_root_harness_proves",
     "qip-acceptance::tenant_foundation::the_access_policy_is_scoped_to_the_platform_folder_and_its_number_is_the_output",
-    "qip-acceptance::tenant_foundation::the_foundation_editors_patch_sets_only_perimeter_editors_ready_true"
+    "qip-acceptance::tenant_foundation::the_foundation_editors_patch_sets_only_perimeter_editors_ready_true",
+    "qip-acceptance::release_step_patches::the_release_step_orders_the_perimeter_patches_as_decision_33_298_rules",
+    "qip-acceptance::release_step_patches::the_later_perimeter_hunks_do_not_apply_alone_to_the_committed_dev_tfvars",
+    "qip-acceptance::release_step_patches::no_lanes_patch_returns_a_perimeter_to_dry_run_and_the_review_rule_is_written",
+    "qip-acceptance::release_step_patches::every_release_patch_leaves_the_tfvars_it_touches_as_terraform_fmt_writes_them (perimeter chain)"
    ],
    "mutations": [
     {
@@ -109,6 +113,46 @@
     {
      "change": "pass 2 (survived): doubled space on the lone enforced attribute in the enforcing hunk",
      "failed": "survived: release_step_patches' alignment rule checks runs of aligned attributes, not single-space normalisation; outside this lane's change, and terraform fmt -check on the applied chain is clean",
+     "restored": true
+    },
+    {
+     "change": "pass 3: release-step file lists the enforcing patch before infra.yml up",
+     "failed": "the_release_step_orders_the_perimeter_patches_as_decision_33_298_rules, release_step_patches.rs:1543",
+     "restored": true
+    },
+    {
+     "change": "pass 3: the 33.298 line no longer names the editors patch",
+     "failed": "same test, release_step_patches.rs:1566",
+     "restored": true
+    },
+    {
+     "change": "pass 3: the 10055 patch replaced by a hunk that applies alone",
+     "failed": "the_later_perimeter_hunks_do_not_apply_alone_to_the_committed_dev_tfvars, release_step_patches.rs:1600",
+     "restored": true
+    },
+    {
+     "change": "pass 3: the enforcing hunk sets enforced = false",
+     "failed": "no_lanes_patch_returns_a_perimeter_to_dry_run_and_the_review_rule_is_written, release_step_patches.rs:1653",
+     "restored": true
+    },
+    {
+     "change": "pass 3: perimeter_predecessors order swapped for the enforcing hunk",
+     "failed": "every_release_patch_leaves_the_tfvars_it_touches_as_terraform_fmt_writes_them, release_step_patches.rs:110",
+     "restored": true
+    },
+    {
+     "change": "pass 3: 9129 dropped from 10055's predecessors",
+     "failed": "same test, release_step_patches.rs:110",
+     "restored": true
+    },
+    {
+     "change": "pass 3: artifactregistry.googleapis.com deleted from the 10055 hunk (hunk header corrected so the patch still applies)",
+     "failed": "tenant_foundation::the_dev_perimeter_hunks_plan_exactly_the_values_the_root_harness_proves, tenant_foundation.rs:415",
+     "restored": true
+    },
+    {
+     "change": "pass 3: artifactregistry.googleapis.com deleted from the harness's first-enable run",
+     "failed": "same test, tenant_foundation.rs:422",
      "restored": true
     }
    ],
@@ -232,6 +276,50 @@
     {
      "run": "pass 2, ./scripts/check-dependencies.sh",
      "result": "dependency policy: 42 third-party package(s), all permitted"
+    },
+    {
+     "run": "pass 3, cd backend && cargo fmt --all --check",
+     "result": "exit 0 (no diff printed)"
+    },
+    {
+     "run": "pass 3, cd backend && cargo clippy -p qip-kernel -p qip-acceptance --all-targets -- -D warnings",
+     "result": "Finished `dev` profile [unoptimized] target(s) in 2.08s (exit 0)"
+    },
+    {
+     "run": "pass 3, cd backend && cargo test -p qip-kernel --no-fail-fast",
+     "result": "96 test binaries, every one 'test result: ok', 1459 passed; 0 failed; 0 ignored (exit 0)"
+    },
+    {
+     "run": "pass 3, cd backend && CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 cargo test -p qip-acceptance --no-fail-fast",
+     "result": "272 test binaries, every one 'test result: ok', 1892 passed; 0 failed; 0 ignored (exit 0)"
+    },
+    {
+     "run": "pass 3, terraform -chdir=infrastructure/foundation test (1.9.8)",
+     "result": "Success! 22 passed, 0 failed."
+    },
+    {
+     "run": "pass 3, terraform -chdir=infrastructure/terraform/modules/scc test (1.9.8)",
+     "result": "Success! 9 passed, 0 failed."
+    },
+    {
+     "run": "pass 3, terraform -chdir=infrastructure/terraform test (1.9.8)",
+     "result": "Success! 163 passed, 0 failed."
+    },
+    {
+     "run": "pass 3, terraform fmt -check -recursive infrastructure; validate in four roots (1.9.8)",
+     "result": "exit 0; Success! The configuration is valid. (4 of 4)"
+    },
+    {
+     "run": "pass 3, gitleaks 8.30.0 git (branch commits) and dir docs/blueprint/lanes",
+     "result": "no leaks found (both)"
+    },
+    {
+     "run": "pass 3, ./scripts/check-secrets.sh",
+     "result": "secret scan: nothing found"
+    },
+    {
+     "run": "pass 3, ./scripts/check-dependencies.sh",
+     "result": "dependency policy: 42 third-party package(s), all permitted"
     }
    ],
    "decisions_proposed": [
@@ -259,14 +347,20 @@
    "reason": "Every reader_2026_12_11_b81 build_work item is built: the protected patch puts artifactregistry.googleapis.com into dev's restricted_services in the same hunk set as the perimeter, so local.registry_in_perimeter gets a true input from committed configuration once applied; the 33.272 dev hunk, the foundation policy and the ADR 0118 amendment draft exist (see R12-SEC-9129); and the root harness plans the hunk's exact value, held to the patch by an acceptance test. Honest limit: registry_promotion_readers is empty in dev because no later environment exists, so the promotion rule admits nobody else, and restricting the registry stops no promotion because there is none. Paper boundary intact: the Terraform layer (infrastructure/terraform/variables.tf refusing supervised_live, limited_autonomous_live and autonomous_live), the composition roots' AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and qip-edge's Cell constructors are all untouched.",
    "code": [
     "infrastructure/terraform/security.tf: local.registry_in_perimeter, local.registry_promotion_identities (lane B81, unchanged)",
-    "docs/blueprint/lanes/wave1204-B83-R12-SEC-10055-protected.patch (dev tfvars: artifactregistry.googleapis.com joins restricted_services)"
+    "docs/blueprint/lanes/wave1204-B83-R12-SEC-10055-protected.patch (dev tfvars: artifactregistry.googleapis.com joins restricted_services)",
+    "infrastructure/terraform/security.tf: output registry_promotion_gap (pass 3: the plan states that a restricted registry with no reader closes promotion)"
    ],
    "caller": "infra.yml up applies infrastructure/terraform with environments/dev/terraform.tfvars; once both hunks are applied, var.vpc_service_controls.restricted_services contains artifactregistry.googleapis.com and security.tf derives the promotion rule.",
    "tests": [
     "infrastructure/terraform/tests/security.tftest.hcl::the_dev_first_enable_plans_a_dry_run_with_the_registry_restricted_beside_its_rule",
     "infrastructure/terraform/tests/security.tftest.hcl::a_restricted_registry_admits_exactly_the_promotion_readers_to_read_it",
     "infrastructure/terraform/tests/security.tftest.hcl::promotion_readers_gain_nothing_while_the_registry_is_outside_the_perimeter",
-    "qip-acceptance::tenant_foundation::the_dev_perimeter_hunks_plan_exactly_the_values_the_root_harness_proves"
+    "qip-acceptance::tenant_foundation::the_dev_perimeter_hunks_plan_exactly_the_values_the_root_harness_proves",
+    "qip-acceptance::release_step_patches::the_release_step_orders_the_perimeter_patches_as_decision_33_298_rules",
+    "qip-acceptance::release_step_patches::the_later_perimeter_hunks_do_not_apply_alone_to_the_committed_dev_tfvars",
+    "qip-acceptance::release_step_patches::no_lanes_patch_returns_a_perimeter_to_dry_run_and_the_review_rule_is_written",
+    "qip-acceptance::release_step_patches::every_release_patch_leaves_the_tfvars_it_touches_as_terraform_fmt_writes_them (perimeter chain)",
+    "infrastructure/terraform/tests/security.tftest.hcl::the_dev_first_enable_plans_a_dry_run_with_the_registry_restricted_beside_its_rule (asserts output.registry_promotion_gap)"
    ],
    "mutations": [
     {
@@ -282,6 +376,56 @@
     {
      "change": "acceptance input: harness run drops artifactregistry from the first-enable value",
      "failed": "tenant_foundation.rs:422",
+     "restored": true
+    },
+    {
+     "change": "pass 3: release-step file lists the enforcing patch before infra.yml up",
+     "failed": "the_release_step_orders_the_perimeter_patches_as_decision_33_298_rules, release_step_patches.rs:1543",
+     "restored": true
+    },
+    {
+     "change": "pass 3: the 33.298 line no longer names the editors patch",
+     "failed": "same test, release_step_patches.rs:1566",
+     "restored": true
+    },
+    {
+     "change": "pass 3: the 10055 patch replaced by a hunk that applies alone",
+     "failed": "the_later_perimeter_hunks_do_not_apply_alone_to_the_committed_dev_tfvars, release_step_patches.rs:1600",
+     "restored": true
+    },
+    {
+     "change": "pass 3: the enforcing hunk sets enforced = false",
+     "failed": "no_lanes_patch_returns_a_perimeter_to_dry_run_and_the_review_rule_is_written, release_step_patches.rs:1653",
+     "restored": true
+    },
+    {
+     "change": "pass 3: perimeter_predecessors order swapped for the enforcing hunk",
+     "failed": "every_release_patch_leaves_the_tfvars_it_touches_as_terraform_fmt_writes_them, release_step_patches.rs:110",
+     "restored": true
+    },
+    {
+     "change": "pass 3: 9129 dropped from 10055's predecessors",
+     "failed": "same test, release_step_patches.rs:110",
+     "restored": true
+    },
+    {
+     "change": "pass 3: artifactregistry.googleapis.com deleted from the 10055 hunk (hunk header corrected so the patch still applies)",
+     "failed": "tenant_foundation::the_dev_perimeter_hunks_plan_exactly_the_values_the_root_harness_proves, tenant_foundation.rs:415",
+     "restored": true
+    },
+    {
+     "change": "pass 3: artifactregistry.googleapis.com deleted from the harness's first-enable run",
+     "failed": "same test, tenant_foundation.rs:422",
+     "restored": true
+    },
+    {
+     "change": "pass 3: registry_promotion_gap never set",
+     "failed": "the_dev_first_enable_plans_a_dry_run_with_the_registry_restricted_beside_its_rule",
+     "restored": true
+    },
+    {
+     "change": "pass 3: registry_promotion_gap set even with readers named",
+     "failed": "a_restricted_registry_admits_exactly_the_promotion_readers_to_read_it",
      "restored": true
     }
    ],
@@ -397,6 +541,50 @@
     {
      "run": "pass 2, ./scripts/check-dependencies.sh",
      "result": "dependency policy: 42 third-party package(s), all permitted"
+    },
+    {
+     "run": "pass 3, cd backend && cargo fmt --all --check",
+     "result": "exit 0 (no diff printed)"
+    },
+    {
+     "run": "pass 3, cd backend && cargo clippy -p qip-kernel -p qip-acceptance --all-targets -- -D warnings",
+     "result": "Finished `dev` profile [unoptimized] target(s) in 2.08s (exit 0)"
+    },
+    {
+     "run": "pass 3, cd backend && cargo test -p qip-kernel --no-fail-fast",
+     "result": "96 test binaries, every one 'test result: ok', 1459 passed; 0 failed; 0 ignored (exit 0)"
+    },
+    {
+     "run": "pass 3, cd backend && CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 cargo test -p qip-acceptance --no-fail-fast",
+     "result": "272 test binaries, every one 'test result: ok', 1892 passed; 0 failed; 0 ignored (exit 0)"
+    },
+    {
+     "run": "pass 3, terraform -chdir=infrastructure/foundation test (1.9.8)",
+     "result": "Success! 22 passed, 0 failed."
+    },
+    {
+     "run": "pass 3, terraform -chdir=infrastructure/terraform/modules/scc test (1.9.8)",
+     "result": "Success! 9 passed, 0 failed."
+    },
+    {
+     "run": "pass 3, terraform -chdir=infrastructure/terraform test (1.9.8)",
+     "result": "Success! 163 passed, 0 failed."
+    },
+    {
+     "run": "pass 3, terraform fmt -check -recursive infrastructure; validate in four roots (1.9.8)",
+     "result": "exit 0; Success! The configuration is valid. (4 of 4)"
+    },
+    {
+     "run": "pass 3, gitleaks 8.30.0 git (branch commits) and dir docs/blueprint/lanes",
+     "result": "no leaks found (both)"
+    },
+    {
+     "run": "pass 3, ./scripts/check-secrets.sh",
+     "result": "secret scan: nothing found"
+    },
+    {
+     "run": "pass 3, ./scripts/check-dependencies.sh",
+     "result": "dependency policy: 42 third-party package(s), all permitted"
     }
    ],
    "decisions_proposed": [
@@ -413,7 +601,7 @@
   {
    "id": "R12-RISK-4097",
    "claim": "COMPLETE",
-   "reason": "The bridge half, the only unmet exposure, is now a per-cycle ExposureFinding stating it is unmeasured by construction (33.252: no bridge axis or limit while ADR 0021 forbids transfers), sealed on the journal entry. Credit, custody, exchange, broker and settlement already had limits (assessment). Paper boundary intact: the Terraform layer (infrastructure/terraform/variables.tf refusing supervised_live, limited_autonomous_live and autonomous_live), the composition roots' AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and qip-edge's Cell constructors are all untouched.",
+   "reason": "Readers upheld both lenses on b4d3022ee (pass 3). The bridge half, the only unmet exposure, is now a per-cycle ExposureFinding stating it is unmeasured by construction (33.252: no bridge axis or limit while ADR 0021 forbids transfers), sealed on the journal entry. Credit, custody, exchange, broker and settlement already had limits (assessment). Paper boundary intact: the Terraform layer (infrastructure/terraform/variables.tf refusing supervised_live, limited_autonomous_live and autonomous_live), the composition roots' AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and qip-edge's Cell constructors are all untouched.",
    "code": [
     "backend/crates/runtime/qip-kernel/src/cycle.rs: RiskDiscovery::counterparty_exposure, bridge_exposure_finding",
     "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::discover_risk",
@@ -571,6 +759,50 @@
     {
      "run": "pass 2, ./scripts/check-dependencies.sh",
      "result": "dependency policy: 42 third-party package(s), all permitted"
+    },
+    {
+     "run": "pass 3, cd backend && cargo fmt --all --check",
+     "result": "exit 0 (no diff printed)"
+    },
+    {
+     "run": "pass 3, cd backend && cargo clippy -p qip-kernel -p qip-acceptance --all-targets -- -D warnings",
+     "result": "Finished `dev` profile [unoptimized] target(s) in 2.08s (exit 0)"
+    },
+    {
+     "run": "pass 3, cd backend && cargo test -p qip-kernel --no-fail-fast",
+     "result": "96 test binaries, every one 'test result: ok', 1459 passed; 0 failed; 0 ignored (exit 0)"
+    },
+    {
+     "run": "pass 3, cd backend && CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 cargo test -p qip-acceptance --no-fail-fast",
+     "result": "272 test binaries, every one 'test result: ok', 1892 passed; 0 failed; 0 ignored (exit 0)"
+    },
+    {
+     "run": "pass 3, terraform -chdir=infrastructure/foundation test (1.9.8)",
+     "result": "Success! 22 passed, 0 failed."
+    },
+    {
+     "run": "pass 3, terraform -chdir=infrastructure/terraform/modules/scc test (1.9.8)",
+     "result": "Success! 9 passed, 0 failed."
+    },
+    {
+     "run": "pass 3, terraform -chdir=infrastructure/terraform test (1.9.8)",
+     "result": "Success! 163 passed, 0 failed."
+    },
+    {
+     "run": "pass 3, terraform fmt -check -recursive infrastructure; validate in four roots (1.9.8)",
+     "result": "exit 0; Success! The configuration is valid. (4 of 4)"
+    },
+    {
+     "run": "pass 3, gitleaks 8.30.0 git (branch commits) and dir docs/blueprint/lanes",
+     "result": "no leaks found (both)"
+    },
+    {
+     "run": "pass 3, ./scripts/check-secrets.sh",
+     "result": "secret scan: nothing found"
+    },
+    {
+     "run": "pass 3, ./scripts/check-dependencies.sh",
+     "result": "dependency policy: 42 third-party package(s), all permitted"
     }
    ],
    "decisions_proposed": [],
@@ -582,11 +814,11 @@
   {
    "id": "R12-SEC-9132",
    "claim": "DEPLOY-READY",
-   "reason": "Pass 2 (33.300, 33.301): the foundation exports org_id and the dev hunk takes ORG_NUMBER from it; the config names its topic through the publisher grant so the ordering is a plan-visible reference; step 5 of ORGANISATION-SCOPED.md no longer lists a subscription and is held to the module; SCC Premium PAYG is priced at a USD 155/month dev ceiling from Google's list rates. modules/scc now builds the response path behind its own off-by-default variable: a topic under its own customer-managed key, publisher for the SCC notification agent only, and a project notification config created after the grant; refused while SCC is off or without the key inputs. No subscription is declared: like the rotation and asset-change topics it is the operator's, out of band (ARCH-047/048), and blueprint_arch's ALLOWED_PUBSUB_RESOURCES names the topic and its publisher binding. The root variable, wiring, root harness and dev flip are in a protected patch whose placeholder both validations refuse. Activation is the organisation's release-step act. Paper boundary intact: the Terraform layer (infrastructure/terraform/variables.tf refusing supervised_live, limited_autonomous_live and autonomous_live), the composition roots' AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and qip-edge's Cell constructors are all untouched.",
+   "reason": "Pass 3: decision numbers corrected (33.300 is the ceiling, 33.301 the organisation number); placeholder refusal tested in the module and the patched root; release-step lines, cost row and deploy brief pinned by acceptance tests. Pass 2 (33.301 organisation number, 33.300 ceiling): the foundation exports org_id and the dev hunk takes ORG_NUMBER from it; the config names its topic through the publisher grant so the ordering is a plan-visible reference; step 5 of ORGANISATION-SCOPED.md no longer lists a subscription and is held to the module; SCC Premium PAYG is priced at a USD 155/month dev ceiling from Google's list rates. modules/scc now builds the response path behind its own off-by-default variable: a topic under its own customer-managed key, publisher for the SCC notification agent only, and a project notification config created after the grant; refused while SCC is off or without the key inputs. No subscription is declared: like the rotation and asset-change topics it is the operator's, out of band (ARCH-047/048), and blueprint_arch's ALLOWED_PUBSUB_RESOURCES names the topic and its publisher binding. The root variable, wiring, root harness and dev flip are in a protected patch whose placeholder both validations refuse. Activation is the organisation's release-step act. Paper boundary intact: the Terraform layer (infrastructure/terraform/variables.tf refusing supervised_live, limited_autonomous_live and autonomous_live), the composition roots' AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and qip-edge's Cell constructors are all untouched.",
    "code": [
     "infrastructure/foundation/outputs.tf: org_id",
-    "docs/blueprint/deploy-brief-2026-11-29.md: Security Command Center Premium, pay-as-you-go (decision 33.301)",
-    "docs/blueprint/lanes/wave1210-release-step.md: 33.300 line and 33.301 cost row",
+    "docs/blueprint/deploy-brief-2026-11-29.md: Security Command Center Premium, pay-as-you-go (decision 33.300)",
+    "docs/blueprint/lanes/wave1210-release-step.md: 33.301 substitution line and 33.300 cost row",
     "infrastructure/terraform/modules/scc/main.tf: google_kms_crypto_key.findings, google_kms_crypto_key_iam_member.findings_pubsub_agent, google_pubsub_topic.findings, google_pubsub_topic_iam_member.findings_publisher, google_scc_v2_project_notification_config.findings",
     "infrastructure/terraform/main.tf: module.scc key_ring_id, project_number, kms_protection_level",
     "backend/crates/tests/qip-acceptance/tests/blueprint_arch.rs: ALLOWED_PUBSUB_RESOURCES gains google_pubsub_topic.findings and google_pubsub_topic_iam_member.findings_publisher (guard list, named for the reader)",
@@ -606,7 +838,11 @@
     "qip-acceptance::blueprint_arch::the_scc_administrator_steps_name_exactly_what_the_module_declares",
     "infrastructure/foundation/tests/foundation.tftest.hcl::the_organisation_id_is_an_output_and_null_without_one",
     "infrastructure/foundation/tests/foundation.tftest.hcl::no_org_mode_reports_no_organisation_id",
-    "patch: infrastructure/terraform/tests/scc-notifications.tftest.hcl (3 runs, verified on a scratch copy)"
+    "patch: infrastructure/terraform/tests/scc-notifications.tftest.hcl (3 runs, verified on a scratch copy)",
+    "infrastructure/terraform/modules/scc/tests/detectors.tftest.hcl::a_placeholder_service_agent_is_refused",
+    "qip-acceptance::release_step_patches::the_release_step_and_deploy_brief_carry_the_scc_findings_path_as_decided",
+    "qip-acceptance::release_step_patches::org_number_appears_only_in_the_scc_patchs_dev_hunk_and_its_refusal_test",
+    "qip-acceptance::release_step_patches::the_scc_findings_topic_is_created_only_after_its_key_grant_and_under_that_key"
    ],
    "mutations": [
     {
@@ -647,6 +883,31 @@
     {
      "change": "pass 2: ORGANISATION-SCOPED.md step 5 names a response subscription again",
      "failed": "blueprint_arch::the_scc_administrator_steps_name_exactly_what_the_module_declares, blueprint_arch.rs:511",
+     "restored": true
+    },
+    {
+     "change": "pass 3: module service_agent regex admits ORG_NUMBER",
+     "failed": "a_placeholder_service_agent_is_refused",
+     "restored": true
+    },
+    {
+     "change": "pass 3: root scc_finding_notifications regex admits ORG_NUMBER (patched scratch)",
+     "failed": "the_dev_placeholder_is_refused_until_the_organisation_number_replaces_it",
+     "restored": true
+    },
+    {
+     "change": "pass 3: KMS grant depends_on removed from the topic",
+     "failed": "no plan run (a plan cannot see depends_on); the_scc_findings_topic_is_created_only_after_its_key_grant_and_under_that_key, release_step_patches.rs:1765",
+     "restored": true
+    },
+    {
+     "change": "pass 3: the 33.300 cost row deleted",
+     "failed": "the_release_step_and_deploy_brief_carry_the_scc_findings_path_as_decided, release_step_patches.rs:1519",
+     "restored": true
+    },
+    {
+     "change": "pass 3: ORG_NUMBER written into modules/scc/main.tf",
+     "failed": "org_number_appears_only_in_the_scc_patchs_dev_hunk_and_its_refusal_test, release_step_patches.rs:1735",
      "restored": true
     }
    ],
@@ -770,6 +1031,50 @@
     {
      "run": "pass 2, ./scripts/check-dependencies.sh",
      "result": "dependency policy: 42 third-party package(s), all permitted"
+    },
+    {
+     "run": "pass 3, cd backend && cargo fmt --all --check",
+     "result": "exit 0 (no diff printed)"
+    },
+    {
+     "run": "pass 3, cd backend && cargo clippy -p qip-kernel -p qip-acceptance --all-targets -- -D warnings",
+     "result": "Finished `dev` profile [unoptimized] target(s) in 2.08s (exit 0)"
+    },
+    {
+     "run": "pass 3, cd backend && cargo test -p qip-kernel --no-fail-fast",
+     "result": "96 test binaries, every one 'test result: ok', 1459 passed; 0 failed; 0 ignored (exit 0)"
+    },
+    {
+     "run": "pass 3, cd backend && CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 cargo test -p qip-acceptance --no-fail-fast",
+     "result": "272 test binaries, every one 'test result: ok', 1892 passed; 0 failed; 0 ignored (exit 0)"
+    },
+    {
+     "run": "pass 3, terraform -chdir=infrastructure/foundation test (1.9.8)",
+     "result": "Success! 22 passed, 0 failed."
+    },
+    {
+     "run": "pass 3, terraform -chdir=infrastructure/terraform/modules/scc test (1.9.8)",
+     "result": "Success! 9 passed, 0 failed."
+    },
+    {
+     "run": "pass 3, terraform -chdir=infrastructure/terraform test (1.9.8)",
+     "result": "Success! 163 passed, 0 failed."
+    },
+    {
+     "run": "pass 3, terraform fmt -check -recursive infrastructure; validate in four roots (1.9.8)",
+     "result": "exit 0; Success! The configuration is valid. (4 of 4)"
+    },
+    {
+     "run": "pass 3, gitleaks 8.30.0 git (branch commits) and dir docs/blueprint/lanes",
+     "result": "no leaks found (both)"
+    },
+    {
+     "run": "pass 3, ./scripts/check-secrets.sh",
+     "result": "secret scan: nothing found"
+    },
+    {
+     "run": "pass 3, ./scripts/check-dependencies.sh",
+     "result": "dependency policy: 42 third-party package(s), all permitted"
     }
    ],
    "decisions_proposed": [
@@ -779,10 +1084,10 @@
     },
     {
      "choice": "SCC Premium ceiling USD 155/month for dev, from Google PAYG list rates read 2026-12-11 and the usage assumed in the deploy brief; the USD 15,000/year subscription is not proposed.",
-     "record": "33.301"
+     "record": "33.300"
     }
    ],
-   "deploy_step": "wave1210-release-step.md 33.300 and 33.301: the organisation activates SCC Premium pay-as-you-go (ceiling USD 155/month, docs/blueprint/deploy-brief-2026-11-29.md); apply wave1204-B83-R12-SEC-9132-protected.patch replacing ORG_NUMBER with `terraform -chdir=infrastructure/foundation output -raw org_id`; dispatch infra.yml up for dev.",
+   "deploy_step": "wave1210-release-step.md 33.301 (substitution) and the 33.300 cost row: the organisation activates SCC Premium pay-as-you-go (ceiling USD 155/month, docs/blueprint/deploy-brief-2026-11-29.md); apply wave1204-B83-R12-SEC-9132-protected.patch replacing ORG_NUMBER with `terraform -chdir=infrastructure/foundation output -raw org_id`; dispatch infra.yml up for dev.",
    "post_deploy_check": "gcloud scc findings list projects/101249892564 --location=global --filter='state=\"ACTIVE\"' returns this project's active findings (modules/scc/ORGANISATION-SCOPED.md step 4). No subscription is read; none is declared.",
    "remaining": "Release-step acts and the organisation's paid activation.",
    "waits_on": "Organisation SCC activation; release step."
@@ -1043,6 +1348,7 @@
   "Commit e4025a9's Co-Authored-By line names a model, which the brief forbids in commit messages. It was pushed before this was noticed and cannot be amended without a force-push; every later commit carries a plain Claude attribution."
  ],
  "passes": [
-  "pass 1 at bf8876e2d; pass 2 after readers refuted RISK-4097 tests and SEC-9129, SEC-10055, SEC-9132 callers, worked under decisions 33.298, 33.300 and 33.301 as relayed by the orchestrator (not yet committed to owner-decisions-2026-12-10.md on this branch)"
+  "pass 1 at bf8876e2d; pass 2 after readers refuted RISK-4097 tests and SEC-9129, SEC-10055, SEC-9132 callers, worked under decisions 33.298, 33.300 and 33.301 as relayed by the orchestrator (not yet committed to owner-decisions-2026-12-10.md on this branch)",
+  "pass 3 at 9013810 on b4d3022ee's readers (RISK-4097 upheld; SEC-9129, SEC-10055, SEC-9132 callers upheld, tests refuted), under 33.298, 33.300 and 33.301 as committed on the integration branch"
  ]
 }

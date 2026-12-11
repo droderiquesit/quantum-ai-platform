@@ -1,0 +1,1021 @@
+{
+ "lane": "B82",
+ "branch": "wave1204-B82",
+ "base": "2c4dc8697da162f0dd3e4b073ba2506f7faf0b86",
+ "rows": [
+  {
+   "id": "R12-EXEC-5081",
+   "claim": "STILL-PARTIAL",
+   "reason": "Built: the ADR draft decision 33.111 asks for, three committed SIMULATED / paper records, an unmounted plan with the one approved market (decision 33.112), a trace check that refuses any factory permission not resting on a carried, hashed record, and tests that the committed plan's market is created and then withdrawn by the validity review when its permission lapses or its economics fail. Not deploy-ready: the deep brain installs the plan before its first cycle, the cold book has no returns, and since decision 33.286 the ladder is refused, so mounting this plan today would stop dev's deep brain with exit 78. A test pins that.",
+   "code": [
+    "backend/crates/runtime/qip-kernel/src/market_factory_stage.rs: FactoryPlan::trace, FactoryPlan.records, PermissionRecord, SIMULATED_POSTURE",
+    "backend/crates/apps/qip-deepbrain/src/breadth.rs: trace, load, PermissionWatch::refresh",
+    "data/breadth/dev-commerce-and-factory-paper.json (nothing mounts it)",
+    "data/breadth/market-factory/simulated-venue-rulebook.json, simulated-product-approval.json, simulated-jurisdiction-record.json",
+    "docs/blueprint/lanes/wave1204-B82-adr-simulated-venue-market-references.md (Status: Proposed)"
+   ],
+   "caller": "qip-deepbrain main.rs: breadth::install (load then trace) before the first cycle, and node::run_with calling PermissionWatch::refresh (which traces) then node::step each cycle; the review is MarketFactory::review in the kernel's SIMULATE-stage factory step. On committed configuration dev mounts data/breadth/dev-commerce-paper.json, whose market_factory is null, so the review has no market to review on any deployed path (decision 23 exclusion applies).",
+   "tests": [
+    "qip-deepbrain::breadth::the_committed_plan_creates_a_simulated_market_that_the_validity_review_withdraws",
+    "qip-deepbrain::breadth::the_committed_factory_plan_holds_one_listed_simulated_market_and_carries_its_records_verbatim",
+    "qip-deepbrain::breadth::an_untraced_factory_permission_refuses_the_plan_and_revokes_on_a_re_read",
+    "qip-deepbrain::breadth::the_committed_plan_is_refused_at_a_cold_start_because_the_book_cannot_yet_be_measured",
+    "qip-deepbrain::breadth::a_permission_revoked_in_the_plan_file_withdraws_the_created_market_at_the_next_cycle (fixtures now cite traced records)"
+   ],
+   "mutations": [
+    {
+     "change": "PermissionWatch::refresh: drop trace(&plan)",
+     "failed": "an_untraced_factory_permission_refuses_the_plan_and_revokes_on_a_re_read: 'an untraced register was accepted on a re-read: Some(9)'",
+     "restored": true
+    },
+    {
+     "change": "breadth::load: drop trace(&plan)",
+     "failed": "an_untraced_factory_permission_refuses_the_plan_and_revokes_on_a_re_read: 'free text: an untraced plan loaded'",
+     "restored": true
+    },
+    {
+     "change": "trace_entry: hash comparison disabled",
+     "failed": "an_untraced_factory_permission_refuses_the_plan_and_revokes_on_a_re_read: 'wrong hash: an untraced plan loaded'",
+     "restored": true
+    },
+    {
+     "change": "trace_entry: authority comparison disabled",
+     "failed": "an_untraced_factory_permission_refuses_the_plan_and_revokes_on_a_re_read: 'borrowed record: refused for the wrong reason'",
+     "restored": true
+    },
+    {
+     "change": "trace_entry: posture check disabled",
+     "failed": "an_untraced_factory_permission_refuses_the_plan_and_revokes_on_a_re_read: 'not simulated: an untraced plan loaded'",
+     "restored": true
+    },
+    {
+     "change": "trace_entry: kind check disabled",
+     "failed": "an_untraced_factory_permission_refuses_the_plan_and_revokes_on_a_re_read: 'wrong kind: an untraced plan loaded'",
+     "restored": true
+    },
+    {
+     "change": "trace_entry: permits check disabled",
+     "failed": "an_untraced_factory_permission_refuses_the_plan_and_revokes_on_a_re_read: 'other product: an untraced plan loaded'",
+     "restored": true
+    },
+    {
+     "change": "check_record_path: plain-path refusal disabled",
+     "failed": "an_untraced_factory_permission_refuses_the_plan_and_revokes_on_a_re_read: 'escaping path: refused for the wrong reason'",
+     "restored": true
+    },
+    {
+     "change": "MarketFactory::assess (qip-execution-engine): tolerance check `if !market.rule.admits_mark(mark)?` to `if false` (adjacent behaviour, not written by this lane)",
+     "failed": "the_committed_plan_creates_a_simulated_market_that_the_validity_review_withdraws: 'economics fail: the created market stayed listed'",
+     "restored": true
+    },
+    {
+     "change": "MarketFactory::assess: permission-lapse check `if !missing.is_empty()` to `if false` (adjacent behaviour)",
+     "failed": "the_committed_plan_creates_a_simulated_market_that_the_validity_review_withdraws: 'permission lapses: the created market stayed listed'",
+     "restored": true
+    },
+    {
+     "change": "data/breadth/market-factory/simulated-product-approval.json: one character of the committed record",
+     "failed": "the_committed_factory_plan_holds_one_listed_simulated_market_and_carries_its_records_verbatim: 'the plan carries a different text from the committed data/breadth/market-factory/simulated-product-approval.json'",
+     "restored": true
+    },
+    {
+     "change": "data/breadth/dev-commerce-and-factory-paper.json: commerce quantity 2 to 3",
+     "failed": "the_committed_factory_plan_holds_one_listed_simulated_market_and_carries_its_records_verbatim: \"the committed plan's commerce differs from the mounted plan's\"",
+     "restored": true
+    },
+    {
+     "change": "qip-risk RiskState::with_tail_risk: `returns.len() < 2` to `false`",
+     "failed": "the_committed_plan_is_refused_at_a_cold_start_because_the_book_cannot_yet_be_measured: 'a cold-start deep brain installed the committed factory'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -p qip-deepbrain --no-fail-fast",
+     "result": "35 'test result: ok.' lines, summed 'passed 523 failed 0' (before the cold-start test was added; see the final gate entry)"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-kernel --test breadth --no-fail-fast",
+     "result": "test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.03s"
+    },
+    {
+     "run": "cd backend && cargo clippy -p qip-kernel -p qip-deepbrain --all-targets -- -D warnings",
+     "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 03s"
+    },
+    {
+     "run": "cd backend && cargo fmt --all --check",
+     "result": "no output, exit 0"
+    },
+    {
+     "run": "./scripts/check-secrets.sh",
+     "result": "secret scan: nothing found"
+    },
+    {
+     "run": "./scripts/check-dependencies.sh",
+     "result": "dependency policy: 42 third-party package(s), all permitted"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "choice": "Defer the factory section's install to the first cycle whose book is measured (two returns), keeping every other refusal fatal at start-up; no market exists until then.",
+     "derives_from": "owner decision 33.286 (refuse until measured) and the deep brain's fail-closed install (qip-deepbrain breadth.rs module doc)",
+     "why_not_taken": "It changes when a plan is honoured, which the module doc states as a start-up guarantee; it relaxes no limit, but it is a design choice the orchestrator should take."
+    }
+   ],
+   "deploy_step": "After the deferred install lands: one release patch moving dev's deepbrain_breadth_plan_file to data/breadth/dev-commerce-and-factory-paper.json (protected) and deepbrain.yaml's mount to /etc/qip/7ae9c3c4a7f5a7df/, with the ADR's number, status line and index row.",
+   "post_deploy_check": "",
+   "remaining": "Deferred factory install (qip-deepbrain or qip-kernel install_breadth); then the mount patch; then a deployed cycle line showing the market created and a revocation in the mounted plan withdrawing it.",
+   "waits_on": "orchestrator decision on the deferred install"
+  },
+  {
+   "id": "R12-CAPITAL-1098",
+   "claim": "STILL-PARTIAL",
+   "reason": "The classification's work item (declare reserve floor 100000, leverage ceiling 1.0) contradicts the decision it cites: 33.29, revised by the reviewer, keeps Treasury::undeclared with no configured floor, no leverage decisions and no financing permissions, and says a later floor is built from the survival waterfall by an ADR, never configured. So nothing was declared. What still keeps the row open is decision 33.33's grant path and InternalFunding's missing caller, and the grant path's ledger read sits in qip-api, which another lane holds.",
+   "code": [
+    "backend/crates/services/qip-treasury (CapitalBook, leverage, InternalFunding, financing permissions, plan_funding): unchanged",
+    "backend/crates/runtime/qip-kernel/src/treasury.rs: Treasury::undeclared, Treasury::fund_plan: unchanged",
+    "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::fund_capital_grant (the grant path; names no source today): unchanged"
+   ],
+   "caller": "Platform::new assembles Treasury::undeclared (platform.rs, the `treasury:` field); DECIDE calls Treasury::fund_plan through Platform::plan_pre_positioning. Platform::fund_capital_grant runs when the central plane issues capital, and writes the CapitalGrantFunded operation without asking the treasury which source pays.",
+   "tests": [],
+   "mutations": [],
+   "commands": [
+    {
+     "run": "grep -rn 'Treasury::undeclared\\|Treasury::declared' backend/crates --include=*.rs | grep -v /tests/",
+     "result": "platform.rs:7538 treasury: crate::treasury::Treasury::undeclared(CENTRAL_TREASURY, HOME_REGION); platform.rs:29342 Treasury::declared inside a test-only helper"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "choice": "Correct the classification's work field for this row to 33.29's text: no floor, ceiling or permission is declared; the leverage, floor and permission refusals stay test-only by decision, which is a truthfully declared state under decision 28.",
+     "derives_from": "owner decision 33.29"
+    },
+    {
+     "choice": "Grant path under 33.33: before fund_capital_grant writes CapitalGrantFunded, the kernel asks Treasury::fund for the grant's capital against a SourceBalance of the central treasury built from a qip-ledgerd reading, accepted only when the reading's applied desk-chain position is at or past the last acknowledged ship; an unread or lagging reading supplies zero financing and the existing 'ledger obligations: NOT READ' line is the operator-visible state. The reading is taken in qip-api beside ledger_obligations.rs and handed to the platform each cycle.",
+     "derives_from": "owner decision 33.33, ADR 0123, R12-LEDGER-8138 lag rule"
+    }
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "(a) A central-treasury balance reading from qip-ledgerd in qip-api (held by another lane), carrying the applied desk-chain position, and the kernel seam that accepts it under the lag rule. (b) fund_capital_grant asking the treasury to name the grant's source from that balance, refusing the grant as unfunded financing when the reading is absent or lagging. (c) A production caller for qip_treasury::InternalFunding. Each needs mutation-verified tests. The deployed ledger half waits on the qip-ledgerd deploy (R12-LEDGER-8007).",
+   "waits_on": "a lane holding qip-api for the ledger balance read; R12-LEDGER-8007 for a deployed ledger"
+  },
+  {
+   "id": "R12-EXEC-1169",
+   "claim": "STILL-PARTIAL",
+   "reason": "Two of the three work items are built in the R12-EXEC-5081 commit (653d858): the references ADR draft (decision 33.111) and the market_factory section in a committed plan nothing mounts (decision 33.112), with the 'only where venue and jurisdiction permit' item now tightened so every factory permission must trace to a carried SIMULATED / paper record. The third, R12-EXEC-5080's inventory management after seeding (slices 2 and 3: the simulated broker consuming a created book's depth, and the kernel routing that fill to MarketFactory::settle_fill), belongs to lane B26 and is not built here. Decision 33.111 says this row is not ready to release without it. The section also cannot be mounted yet: a cold-start deep brain refuses the committed plan's ladder (see R12-EXEC-5081).",
+   "code": [
+    "backend/crates/runtime/qip-kernel/src/market_factory_stage.rs: FactoryPlan::trace",
+    "backend/crates/apps/qip-deepbrain/src/breadth.rs: trace, load, PermissionWatch::refresh",
+    "data/breadth/dev-commerce-and-factory-paper.json",
+    "docs/blueprint/lanes/wave1204-B82-adr-simulated-venue-market-references.md"
+   ],
+   "caller": "qip-deepbrain main.rs: breadth::install then each cycle PermissionWatch::refresh and node::step; on committed configuration dev mounts data/breadth/dev-commerce-paper.json, market_factory null, so no deployed path creates, seeds or risk-manages a market.",
+   "tests": [
+    "qip-deepbrain::breadth::the_committed_plan_creates_a_simulated_market_that_the_validity_review_withdraws",
+    "qip-deepbrain::breadth::an_untraced_factory_permission_refuses_the_plan_and_revokes_on_a_re_read",
+    "qip-deepbrain::breadth::the_committed_factory_plan_holds_one_listed_simulated_market_and_carries_its_records_verbatim"
+   ],
+   "mutations": [
+    {
+     "change": "see R12-EXEC-5081: thirteen mutations of the trace, the review and the committed records",
+     "failed": "each named in the R12-EXEC-5081 row",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "see R12-EXEC-5081",
+     "result": "see R12-EXEC-5081"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "R12-EXEC-5080 slices 2 and 3 (lane B26); the deferred factory install and mount patch recorded under R12-EXEC-5081.",
+   "waits_on": "lane B26 (R12-EXEC-5080); the orchestrator's choice on the deferred install"
+  },
+  {
+   "id": "R12-EXEC-5075",
+   "claim": "DEPLOY-READY",
+   "reason": "The execution node now renders QIP_VENUE_QUOTE_LIMITS from a validated module variable at both of its render sites (node and standby). Decision 33.113's figures are admitted by the binary's reader, a pass under them still trades, and their ratio half refuses past 32 messages per trade. The 60,000 ms interval is the decision's start value and was not shortened. What remains is release-step only: the protected patch (root optional attribute, root pass-through, dev's figure, and the root harness run that plans them together), then the node deploy (decision 33.15). Pass 2 added the root guard the readers found missing: an acceptance test reading the three root pieces from the tree or the patch, and a root tftest run on the patched tree. Pass 3: the root acceptance test reads one source only. Once the tree carries any root piece, all three must be in the tree; until then, all three must be in the patch. The main.tf match is scoped to module \"execution_node\" in both cases. Release-step 33.113 now lists the patch's four hunks. Pass 4: the root tests read one effective source. That is the tree once any root piece is in it, and otherwise the tree with the patch applied to a scratch copy, never both. The checks are scoped: the pass-through to module \"execution_node\", the attribute to variable \"execution_nodes\", and dev's figure to the newyork-1 entry. New tests hold the root tftest hunk, the 33.113 line's file list, and decision 33.305's order before node-enable. The dev hunk moved after cross_region_mirror_path, so the two no longer collide in either order.",
+   "code": [
+    "infrastructure/terraform/modules/execution-node/variables.tf: variable venue_quote_limits (form, venue and 1000 ms floor validations)",
+    "infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl: QIP_VENUE_QUOTE_LIMITS=${venue_quote_limits}",
+    "infrastructure/terraform/modules/execution-node/main.tf: both templatefile calls pass venue_quote_limits",
+    "backend/crates/apps/qip-edge-node/src/quote_limits.rs: VenueQuoteLimits::read, apply (unchanged; read by main.rs)",
+    "backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs: READ_BUT_NOT_SET entry for qip-edge-node QIP_VENUE_QUOTE_LIMITS deleted, as the guard requires once node.env writes the key",
+    "docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch: root variables.tf optional attribute venue_quote_limits, root main.tf pass-through each.value.venue_quote_limits, dev tfvars venue_quote_limits line, and tests/execution-node-enable.tftest.hcl (fixture field plus run the_dev_nodes_quote_limits_reach_both_render_sites). Correction, pass 2: the pass-1 record said the patch carried the dev_node fixture; the committed patch at 6535d06 did not, and now does.",
+    "infrastructure/terraform/modules/execution-node/outputs.tf: output venue_quote_limits (the value both render sites receive)"
+   ],
+   "caller": "infra.yml up applies the root; with the patch, module.execution_node[each] receives each.value.venue_quote_limits and writes it into node.env. qip-edge-node main.rs reads QIP_VENUE_QUOTE_LIMITS through VenueQuoteLimits::read and applies it to the CellConfig it assembles. Cell::work charges the QuoteBudget before the gateway on every pass. On committed configuration no node is provisioned (execution_nodes_enabled = false in dev), so the arm gets input only after the release patch and the node deploy.",
+   "tests": [
+    "infrastructure/terraform/modules/execution-node/tests/quote-limits.tftest.hcl (8 runs: decided figures written to node and standby byte for byte; unset writes the empty key; malformed, shell expansion, foreign venue, sub-second interval and newline injection refused)",
+    "qip-edge-node::pass::the_decided_simulated_venue_limits_are_admitted_and_a_pass_under_them_still_trades",
+    "qip-edge-node::pass::the_decided_simulated_venue_limits_refuse_past_32_messages_per_trade",
+    "qip-acceptance::infrastructure::the_execution_node_writes_the_quote_limits_the_binary_reads_from_every_render_site",
+    "infrastructure/terraform/tests/execution-node-enable.tftest.hcl::the_dev_nodes_quote_limits_reach_both_render_sites (in the patch)",
+    "qip-acceptance::infrastructure::the_roots_quote_limit_wiring_and_devs_figure_are_the_decided_ones (pass 3: tree-or-patch, never both)",
+    "qip-acceptance::infrastructure::the_root_quote_limit_tftest_hunk_is_in_the_patch_or_the_tree",
+    "qip-acceptance::infrastructure::the_release_steps_quote_limit_line_names_exactly_the_patchs_files",
+    "qip-acceptance::infrastructure::the_quote_limit_patch_applies_before_node_enable_and_keeps_every_node_field"
+   ],
+   "mutations": [
+    {
+     "change": "module variables.tf: form-check validation deleted",
+     "failed": "quote-limits.tftest.hcl run a_malformed_entry_is_refused: 'Error: Missing expected failure'",
+     "restored": true
+    },
+    {
+     "change": "module variables.tf: venue-membership validation deleted",
+     "failed": "run a_venue_the_node_does_not_hold_is_refused: 'Error: Missing expected failure'",
+     "restored": true
+    },
+    {
+     "change": "module variables.tf: 1000 ms floor validation deleted",
+     "failed": "run a_ratio_interval_under_one_second_is_refused: 'Error: Missing expected failure'",
+     "restored": true
+    },
+    {
+     "change": "template line deleted",
+     "failed": "runs the_decided_..., a_standby_..., unset_writes_... fail",
+     "restored": true
+    },
+    {
+     "change": "template key renamed to QIP_VENUE_QUOTE_LIMIT",
+     "failed": "qip-acceptance the_execution_node_writes_the_quote_limits_the_binary_reads_from_every_render_site FAILED (infrastructure.rs, the template-line assertion)",
+     "restored": true
+    },
+    {
+     "change": "module main.tf: standby templatefile call loses venue_quote_limits",
+     "failed": "quote-limits.tftest.hcl fails (0 passed, 1 failed, 7 skipped) and the acceptance test FAILED",
+     "restored": true
+    },
+    {
+     "change": "tftest decided figures' interval 60000 to 0",
+     "failed": "acceptance: 'the harness no longer plans owner decision 33.113's figures'",
+     "restored": true
+    },
+    {
+     "change": "qip-edge-node VenueQuoteLimits::read: drop refusing_at_ratio (adjacent code, not written by this lane)",
+     "failed": "both qip-edge-node decided tests FAILED (pass.rs, the ratio-interval premise and the 32-admitted count)",
+     "restored": true
+    },
+    {
+     "change": "patch: drop the root main.tf pass-through line",
+     "failed": "the_roots_quote_limit_wiring_and_devs_figure_are_the_decided_ones FAILED (infrastructure.rs, the main.tf assertion)",
+     "restored": true
+    },
+    {
+     "change": "patch: drop the root variables.tf optional attribute",
+     "failed": "the_roots_quote_limit_wiring_and_devs_figure_are_the_decided_ones FAILED (the variables.tf assertion)",
+     "restored": true
+    },
+    {
+     "change": "patch: dev figure 60000 to 59000",
+     "failed": "the_roots_quote_limit_wiring_and_devs_figure_are_the_decided_ones FAILED (the dev tfvars assertion)",
+     "restored": true
+    },
+    {
+     "change": "patched tree: root main.tf pass-through removed",
+     "failed": "execution-node-enable.tftest.hcl run the_dev_nodes_quote_limits_reach_both_render_sites: 'Error: Test assertion failed' (10 passed, 1 failed)",
+     "restored": true
+    },
+    {
+     "change": "patched tree: fixture figure 60000 to 61000",
+     "failed": "same run: 'Error: Test assertion failed'",
+     "restored": true
+    },
+    {
+     "change": "applied tree: delete main.tf's venue_quote_limits = each.value.venue_quote_limits",
+     "failed": "the_roots_quote_limit_wiring_and_devs_figure_are_the_decided_ones FAILED",
+     "restored": true
+    },
+    {
+     "change": "applied tree: delete variables.tf's optional attribute",
+     "failed": "same test FAILED",
+     "restored": true
+    },
+    {
+     "change": "applied tree: dev figure 60000 to 59000",
+     "failed": "same test FAILED",
+     "restored": true
+    },
+    {
+     "change": "patch: pass-through line replaced",
+     "failed": "the_roots_quote_limit_wiring_and_devs_figure_are_the_decided_ones FAILED",
+     "restored": true
+    },
+    {
+     "change": "patch: optional attribute replaced",
+     "failed": "same FAILED",
+     "restored": true
+    },
+    {
+     "change": "patch: dev figure 60000 to 59000",
+     "failed": "same FAILED",
+     "restored": true
+    },
+    {
+     "change": "applied tree: dev figure moved outside the newyork-1 entry (to the top level)",
+     "failed": "same FAILED",
+     "restored": true
+    },
+    {
+     "change": "patch: tftest hunk dropped",
+     "failed": "the_root_quote_limit_tftest_hunk_is_in_the_patch_or_the_tree FAILED",
+     "restored": true
+    },
+    {
+     "change": "patch: fixture figure 60000 to 61000",
+     "failed": "same FAILED",
+     "restored": true
+    },
+    {
+     "change": "patch: run renamed",
+     "failed": "same FAILED",
+     "restored": true
+    },
+    {
+     "change": "applied tree: run removed; fixture figure changed; run renamed (three mutations)",
+     "failed": "the_root_quote_limit_tftest_hunk_is_in_the_patch_or_the_tree FAILED each",
+     "restored": true
+    },
+    {
+     "change": "applied tree: pass-through deleted; attribute deleted; figure changed (three mutations)",
+     "failed": "the_roots_quote_limit_wiring_and_devs_figure_are_the_decided_ones FAILED each",
+     "restored": true
+    },
+    {
+     "change": "release-step 33.113 line: main.tf path replaced by prose",
+     "failed": "the_release_steps_quote_limit_line_names_exactly_the_patchs_files FAILED",
+     "restored": true
+    },
+    {
+     "change": "patch: dev hunk removes cross_region_mirror_path (header recounted)",
+     "failed": "the_quote_limit_patch_applies_before_node_enable_and_keeps_every_node_field FAILED",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "terraform test -filter=tests/quote-limits.tftest.hcl (modules/execution-node, terraform 1.9.8)",
+     "result": "Success! 8 passed, 0 failed."
+    },
+    {
+     "run": "terraform validate (modules/execution-node)",
+     "result": "Success! The configuration is valid."
+    },
+    {
+     "run": "terraform fmt -check -recursive (modules/execution-node)",
+     "result": "exit 0"
+    },
+    {
+     "run": "patched worktree: git apply wave1204-B82-R12-EXEC-5075-protected.patch; terraform fmt -check -recursive . and ../environments; terraform test -filter=tests/execution-node-enable.tftest.hcl",
+     "result": "Success! 10 passed, 0 failed."
+    },
+    {
+     "run": "git apply --check docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch",
+     "result": "exit 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast",
+     "result": "summed over every 'test result' line: passed 404, failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --test infrastructure quote_limits",
+     "result": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 172 filtered out"
+    },
+    {
+     "run": "cd backend && cargo clippy -p qip-edge-node -p qip-acceptance --all-targets -- -D warnings",
+     "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 41.16s"
+    },
+    {
+     "run": "applied tree (5075 patch on the pass-3 tree): cargo test -p qip-acceptance --test infrastructure roots_quote_limit",
+     "result": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 179 filtered out"
+    },
+    {
+     "run": "clean copy at the pass-4 tree: git apply --check then git apply, in order: 10041 enable-spanner, 5075, node-enable-newyork-1, GOV-10005, 8140",
+     "result": "check+apply ok for each of the five"
+    },
+    {
+     "run": "scratch copies, three orders of the five dev-tfvars patches (5075 before or after node-enable)",
+     "result": "every patch applied; one venue_quote_limits line; terraform fmt -check of dev tfvars ok"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "choice": "Ratio interval recorded as 60,000 ms, delegated: the decision's starting value, under which the decided-figures pass test still trades, so no shorter value was tried.",
+     "derives_from": "owner decision 33.113"
+    },
+    {
+     "choice": "The module refuses a ratio interval under 1,000 ms at plan time, an added refusal taken from 33.113's floor.",
+     "derives_from": "owner decision 33.113"
+    }
+   ],
+   "deploy_step": "Apply docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch at the release step (33.113), then the dev execution-node deploy (33.15, brief step 10: boot image, region_allocation, execution_nodes_enabled).",
+   "post_deploy_check": "On newyork-1's serial console or journal, qip-edge-node's start-up prints 'qip-edge-node: quote limits at simulated-1: burst 2048 refilling at 1024 a second, 256 kept for withdrawals, 32 message(s) per trade refused within each 60000 ms' and no 'awaiting QIP_VENUE_QUOTE_LIMITS for simulated-1' line; /etc/qip/node.env holds QIP_VENUE_QUOTE_LIMITS=simulated-1=2048:1024:256:1024:32:256:60000.",
+   "remaining": "Release-step acts only: the protected patch and the node deploy.",
+   "waits_on": "release step (33.113, 33.15)"
+  },
+  {
+   "id": "R12-GOV-10005",
+   "claim": "DEPLOY-READY",
+   "reason": "Reworked under owner decision 33.303 (pass 3). Following decision 33.163, the protected patch declares 7-day retention on the change topic and one pull subscription (7 days, acknowledged messages dropped, no expiry) with no IAM binding of its own. The readers reach it only through a pam_entitlements entry, asset-change-reader: roles/pubsub.subscriber for at most 3600s, requested by group:QIP_SECURITY_READERS and approved by group:QIP_SECURITY_APPROVERS. That is the one route R12-SEC-10003 allows. The asset_change_reader variable, its validation, its dev hunk and its member resource are dropped. The existing PAM principal validation already refuses both placeholders, which have no '@', so it was not tightened; two tftest runs show each refusal. PAM grants project-wide, so blueprint_arch admits exactly one google_pubsub_subscription and a new test holds that by name. With all three patches applied, R12-SEC-10003's no_terraform_source_grants_a_human_or_public_principal_a_standing_role passes unchanged. What remains is release-step only: the patch, the two group addresses replacing the placeholders, and brief steps 3 and 5. Pass 4, under decision 33.304: infrastructure/foundation now creates the two groups, google_cloud_identity_group qip-security-readers and qip-security-approvers, under customers/<directory_customer_id> from data google_organization, with ids <name>@<org domain>. It exports both as group:<address> outputs, null with no organisation. The release step copies those outputs into dev's entry. The root harness plans that entry with the copied addresses and asserts key asset-change-reader with exactly that requester and approver. An acceptance test holds the harness entry to dev's line for line, placeholders aside. Pass 4: the patch is re-diffed on the merged integration head. blueprint_arch's allow-list now holds the integration's findings topic and publisher beside this subscription, 7 entries.",
+   "code": [
+    "infrastructure/terraform/audit-logs.tf (in the patch): google_pubsub_topic.asset_changes message_retention_duration 604800s; google_pubsub_subscription.asset_changes_security, no IAM resource",
+    "infrastructure/environments/dev/terraform.tfvars (in the patch): pam_entitlements \"asset-change-reader\" with placeholder groups",
+    "backend/crates/tests/qip-acceptance/tests/blueprint_arch.rs (in the patch): ALLOWED_PUBSUB_RESOURCES 4 to 5, and exactly_one_pubsub_subscription_is_admitted_because_the_readers_grant_is_project_wide",
+    "backend/crates/tests/qip-acceptance/tests/infrastructure.rs (committed directly): the_asset_change_stream_has_no_subscriber_door_but_its_pam_entitlement, which replaces the pass-2 guard",
+    "infrastructure/terraform/variables.tf: variable pam_entitlements principal validation (unchanged; refuses principals without '@')",
+    "docs/blueprint/lanes/wave1204-B82-R12-GOV-10005-protected.patch",
+    "infrastructure/foundation/main.tf: data google_organization.this, google_project_service.seed_cloudidentity, google_cloud_identity_group.security (readers, approvers)",
+    "infrastructure/foundation/outputs.tf: security_readers_group, security_approvers_group; controls_not_applied names the groups in no-org mode",
+    "backend/crates/tests/qip-acceptance/tests/infrastructure.rs: the_dev_asset_change_reader_entitlement_is_the_one_this_harness_plans"
+   ],
+   "caller": "infra.yml up for dev applies the root (decision 33.162). audit-logs.tf plans the topic and subscription ungated; security.tf plans google_privileged_access_manager_entitlement.this for each pam_entitlements entry (local.pam_on).",
+   "tests": [
+    "infrastructure/terraform/tests/asset-change-sink.tftest.hcl (in the patch): the_change_topic_and_its_one_subscription_retain_a_week_and_never_expire; the_asset_change_reader_entitlement_plans_with_named_groups; the_unreplaced_reader_placeholder_is_refused; the_unreplaced_approver_placeholder_is_refused",
+    "qip-acceptance::blueprint_arch::exactly_one_pubsub_subscription_is_admitted_because_the_readers_grant_is_project_wide (in the patch)",
+    "qip-acceptance::blueprint_arch::terraform_creates_no_pubsub_or_kafka_resource_beyond_the_recorded_rotation_notice",
+    "qip-acceptance::infrastructure::the_asset_change_stream_has_no_subscriber_door_but_its_pam_entitlement",
+    "qip-acceptance::infrastructure::no_terraform_source_grants_a_human_or_public_principal_a_standing_role (unchanged; passes patched and unpatched)",
+    "infrastructure/foundation/tests/foundation.tftest.hcl::the_security_reader_and_approver_groups_are_created_and_exported",
+    "infrastructure/foundation/tests/foundation.tftest.hcl::no_organisation_creates_no_group_and_exports_null",
+    "infrastructure/terraform/tests/asset-change-sink.tftest.hcl::the_asset_change_reader_entitlement_plans_with_named_groups (now asserts the approvers too, with the foundation's addresses)",
+    "qip-acceptance::infrastructure::the_dev_asset_change_reader_entitlement_is_the_one_this_harness_plans"
+   ],
+   "mutations": [
+    {
+     "change": "topic message_retention_duration removed",
+     "failed": "run the_change_topic_and_its_one_subscription_retain_a_week_and_never_expire: 'Error: Test assertion failed'",
+     "restored": true
+    },
+    {
+     "change": "subscription expiration ttl \"\" to \"2678400s\"",
+     "failed": "same run: 'Error: Test assertion failed'",
+     "restored": true
+    },
+    {
+     "change": "retain_acked_messages true",
+     "failed": "same run: 'Error: Test assertion failed'",
+     "restored": true
+    },
+    {
+     "change": "blueprint_arch: admit a second google_pubsub_subscription",
+     "failed": "exactly_one_pubsub_subscription_is_admitted_because_the_readers_grant_is_project_wide FAILED (and terraform_creates_no_pubsub_or_kafka_resource_beyond_the_recorded_rotation_notice FAILED)",
+     "restored": true
+    },
+    {
+     "change": "dev tfvars: a second PAM entitlement granting roles/pubsub.subscriber",
+     "failed": "the_asset_change_stream_has_no_subscriber_door_but_its_pam_entitlement FAILED",
+     "restored": true
+    },
+    {
+     "change": "a google_pubsub_subscription_iam_binding",
+     "failed": "same guard FAILED",
+     "restored": true
+    },
+    {
+     "change": "a standing google_pubsub_subscription_iam_member with the role",
+     "failed": "same guard FAILED",
+     "restored": true
+    },
+    {
+     "change": "a project-level google_project_iam_member with the role",
+     "failed": "same guard FAILED",
+     "restored": true
+    },
+    {
+     "change": "the role hidden in a locals list",
+     "failed": "same guard FAILED",
+     "restored": true
+    },
+    {
+     "change": "patch: dev entry removed (key renamed)",
+     "failed": "the_dev_asset_change_reader_entitlement_is_the_one_this_harness_plans FAILED",
+     "restored": true
+    },
+    {
+     "change": "patch: dev entry gains roles/pubsub.viewer",
+     "failed": "same test FAILED",
+     "restored": true
+    },
+    {
+     "change": "foundation: readers group renamed qip-security-reader",
+     "failed": "same test FAILED; foundation run the_security_reader_and_approver_groups_are_created_and_exported fails",
+     "restored": true
+    },
+    {
+     "change": "foundation: group id ignores the organisation's domain",
+     "failed": "foundation run the_security_reader_and_approver_groups_are_created_and_exported fails (17 passed, 1 failed)",
+     "restored": true
+    },
+    {
+     "change": "foundation: security_readers_group output null",
+     "failed": "same foundation run fails",
+     "restored": true
+    },
+    {
+     "change": "root harness: entry removed from the run's variables (key renamed)",
+     "failed": "run the_asset_change_reader_entitlement_plans_with_named_groups fails (1 passed, 1 failed, 2 skipped)",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "unpatched tree: terraform fmt -check (root, environments); validate; test -filter=tests/pam.tftest.hcl; root terraform test",
+     "result": "fmt exit 0; env fmt exit 0; Success! The configuration is valid.; Success! 18 passed, 0 failed.; Success! 157 passed, 0 failed."
+    },
+    {
+     "run": "unpatched tree: cargo test -p qip-acceptance --test infrastructure --test blueprint_arch --test release_step_patches --no-fail-fast",
+     "result": "test result: ok. 7 passed; 0 failed / test result: ok. 179 passed; 0 failed / test result: ok. 10 passed; 0 failed"
+    },
+    {
+     "run": "all three patches applied: same terraform gates",
+     "result": "fmt exit 0; env fmt exit 0; Success! The configuration is valid.; Success! 18 passed, 0 failed.; Success! 162 passed, 0 failed."
+    },
+    {
+     "run": "all three patches applied: same acceptance suites",
+     "result": "test result: ok. 8 passed; 0 failed (blueprint_arch) / test result: ok. 179 passed; 0 failed (infrastructure, SEC-10003 guard included) / test result: ok. 10 passed; 0 failed (release_step_patches, which does not yet name this lane's patches)"
+    },
+    {
+     "run": "patched worktree: terraform test -filter=tests/asset-change-sink.tftest.hcl",
+     "result": "Success! 4 passed, 0 failed."
+    },
+    {
+     "run": "git apply --check for the 5075, GOV-10005 and 8140 patches; all three applied together",
+     "result": "each exit 0; applied in sequence without conflict"
+    },
+    {
+     "run": "./scripts/check-secrets.sh; gitleaks 8.30.0 dir on each changed file",
+     "result": "secret scan: nothing found; no leaks found (6 files)"
+    },
+    {
+     "run": "pass 4, unpatched: foundation terraform fmt/validate/test; root fmt (root and environments)/validate; pam tftest; root terraform test",
+     "result": "fmt exit 0; Success! The configuration is valid.; Success! 18 passed, 0 failed.; root+env fmt exit 0; Success! The configuration is valid.; Success! 18 passed, 0 failed.; Success! 157 passed, 0 failed."
+    },
+    {
+     "run": "pass 4, unpatched: cargo test -p qip-acceptance --test infrastructure --test blueprint_arch --test release_step_patches --test tenant_foundation --no-fail-fast",
+     "result": "test result: ok. 181 passed / 7 passed / 10 passed / 4 passed (0 failed each)"
+    },
+    {
+     "run": "pass 4, patched (10041, 5075, GOV-10005, 8140 in release order): same terraform gates",
+     "result": "foundation Success! 18 passed, 0 failed.; pam Success! 18 passed, 0 failed.; root Success! 162 passed, 0 failed.; fmt and validate clean"
+    },
+    {
+     "run": "pass 4, patched: same acceptance suites",
+     "result": "test result: ok. 181 passed / 8 passed / 10 passed / 4 passed (0 failed each)"
+    },
+    {
+     "run": "pass 4: ./scripts/check-secrets.sh; gitleaks 8.30.0 dir on each changed file",
+     "result": "secret scan: nothing found; no leaks found (7 files)"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "choice": "Keep the existing PAM principal validation untightened: it already refuses both placeholders.",
+     "derives_from": "owner decision 33.303"
+    },
+    {
+     "choice": "ack_deadline_seconds 60, delegated.",
+     "derives_from": "owner decision 33.163"
+    }
+   ],
+   "deploy_step": "Apply infrastructure/foundation (it creates the two groups) and copy its outputs security_readers_group and security_approvers_group into the patch's dev entry in place of the two placeholders (33.304; the same mechanical copy as 33.298). Then apply wave1204-B82-R12-GOV-10005-protected.patch (33.163, 33.303), then brief steps 3 (enable cloudasset.googleapis.com) and 5 (infra.yml up for dev). The Pub/Sub retention storage ceiling is priced in the deploy brief.",
+   "post_deploy_check": "(1) gcloud pam entitlements describe asset-change-reader --location=global --project=<dev> (gcloud beta pam on an SDK without the GA group): the entitlement exists, granting roles/pubsub.subscriber, with requesters exactly the foundation's security_readers_group and approvers exactly its security_approvers_group. (2) gcloud asset feeds list --project=<dev>: shows qip-dev-resources and qip-dev-iam-policies publishing to qip-dev-asset-changes. (3) After one planned change, gcloud pubsub subscriptions pull qip-dev-asset-changes-security --project=<dev> --limit=1, run as the infra identity (roles/pubsub.admin, modules/cicd), receives an asset-change message; quote its asset name. A person's approved request is an operational use, not part of this check. Note (33.304): the two groups start empty, and an empty group reaches nothing. Putting people into them is part of standing the environment up, at the owner's deploy. A one-person organisation cannot both request and approve, which is why the check does not include an approved request.",
+   "remaining": "Release-step acts only: apply the foundation, copy its two outputs into the patch's dev entry, apply the patch, brief steps 3 and 5.",
+   "waits_on": "release step (33.163, 33.303, 33.304), brief steps 3 and 5"
+  },
+  {
+   "id": "R12-LEDGER-8140",
+   "claim": "DEPLOY-READY",
+   "reason": "modules/data declares the ledger's backup schedule per decision 33.173: daily, incremental, kept seven days, encrypted as the database is. It sits behind spanner_backup_schedule, off by default and refused without a database, beside ADR 0684's seven-day version_retention_period; a mocked plan shows both. Pass 2, under decision 33.300: the deploy brief now prices it. Ceiling USD 210/month, expected USD 48/month, at the nam3 multi-region backup list rate of $0.000410959 per GiB-hour (cloud.google.com/spanner/pricing, 'Backup storage', read 2026-12-11), which is $0.30 per GiB-month at 730 h. Delegated volume: a database of at most 100 GiB changing at most 10 GiB a day. The ceiling is seven full-size backups, 700 GiB. The release-step line and the ADR draft state the same figure, and an acceptance test holds all three to the rate times the volume. The owner approves it inside the deploy decision. Pass 3: the patch's dev hunk now appends at the end of the tfvars, so it no longer takes 10041's enable_spanner line as context, and it sets spanner_backup_schedule = true. The release order 10041 then 8140 is written at 33.170 and 33.173, and an acceptance test applies them in that order. A separate flip patch was tried and dropped, because release_step_patches requires each wave1204 patch to apply alone. Pass 4: the dev hunk moved from the end of the file to just before the Customer identity section. Lane B83's SEC-9129 patch also appends at the end (@@ -843,3), so after 8140 it failed with 'patch failed: ...terraform.tfvars:843'. Now 10041, 5075, GOV-10005, 8140, B83's four patches, the bundle-date patch and B79's trust-bundle patch all apply in sequence. Tests: one per order, and the declaration-and-wiring test.",
+   "code": [
+    "infrastructure/terraform/modules/data/main.tf: google_spanner_backup_schedule.positions; google_spanner_database.positions version_retention_period DDL (unchanged)",
+    "infrastructure/terraform/modules/data/variables.tf: variable spanner_backup_schedule (refused true without enable_spanner)",
+    "docs/blueprint/lanes/wave1204-B82-adr-ledger-backup-schedule.md (Status: Proposed)",
+    "docs/blueprint/deploy-brief-2026-11-29.md: Components row 'Spanner backup of the ledger database' (ceiling $210/month)",
+    "docs/blueprint/lanes/wave1210-release-step.md: 33.173 ceiling line",
+    "docs/blueprint/lanes/wave1204-B82-adr-ledger-backup-schedule.md: decision 3 states USD 210/month",
+    "docs/blueprint/lanes/wave1204-B82-R12-LEDGER-8140-protected.patch: root variables.tf spanner_backup_schedule, root main.tf wiring, dev tfvars spanner_backup_schedule = true appended at end of file (no enable_spanner context), ADR 0684 amendment"
+   ],
+   "caller": "infra.yml up for dev applies the root (decision 33.162 reading); module.data plans the schedule when enable_spanner and spanner_backup_schedule are both true.",
+   "tests": [
+    "infrastructure/terraform/modules/data/tests/spanner_backup.tftest.hcl::the_ledger_plans_a_daily_incremental_backup_kept_seven_days_and_seven_days_of_recovery",
+    "infrastructure/terraform/modules/data/tests/spanner_backup.tftest.hcl::no_schedule_is_planned_unless_named",
+    "infrastructure/terraform/modules/data/tests/spanner_backup.tftest.hcl::a_schedule_with_no_database_is_refused",
+    "qip-acceptance::infrastructure::the_deploy_brief_names_the_ledger_backups_ceiling_and_it_is_the_rate_times_the_volume",
+    "qip-acceptance::infrastructure::the_spanner_patches_apply_in_release_order_and_leave_spanner_and_its_backup_on",
+    "qip-acceptance::infrastructure::the_dev_tfvars_patches_also_apply_with_enable_spanner_after_the_backup_patch",
+    "qip-acceptance::infrastructure::the_dev_tfvars_patches_also_apply_with_node_enable_first",
+    "qip-acceptance::infrastructure::the_ledger_backup_patch_declares_and_wires_the_root_variable"
+   ],
+   "mutations": [
+    {
+     "change": "retention_duration 604800s to 1209600s",
+     "failed": "run the_ledger_plans_...: 'Error: Test assertion failed'",
+     "restored": true
+    },
+    {
+     "change": "incremental_backup_spec to full_backup_spec",
+     "failed": "run the_ledger_plans_...: 'Error: Test assertion failed'",
+     "restored": true
+    },
+    {
+     "change": "count ignores spanner_backup_schedule",
+     "failed": "run no_schedule_is_planned_unless_named: 'Error: Test assertion failed'",
+     "restored": true
+    },
+    {
+     "change": "no-database validation made always true",
+     "failed": "run a_schedule_with_no_database_is_refused: 'Error: Missing expected failure'",
+     "restored": true
+    },
+    {
+     "change": "encryption_type to GOOGLE_DEFAULT_ENCRYPTION",
+     "failed": "run the_ledger_plans_...: 'Error: Test assertion failed'",
+     "restored": true
+    },
+    {
+     "change": "adjacent: spanner_version_retention 7d to 1h (ADR 0684's PITR, not written by this lane)",
+     "failed": "run the_ledger_plans_...: 'Error: Test assertion failed'",
+     "restored": true
+    },
+    {
+     "change": "brief: the backup row's lead cell renamed",
+     "failed": "the_deploy_brief_names_the_ledger_backups_ceiling_and_it_is_the_rate_times_the_volume FAILED",
+     "restored": true
+    },
+    {
+     "change": "brief: ceiling $210 to $150",
+     "failed": "same test FAILED (ceiling not rate x 730 x volume)",
+     "restored": true
+    },
+    {
+     "change": "release-step 33.173 line USD 210 to USD 250",
+     "failed": "same test FAILED",
+     "restored": true
+    },
+    {
+     "change": "ADR draft USD 210 to USD 200",
+     "failed": "same test FAILED",
+     "restored": true
+    },
+    {
+     "change": "8140 patch: tfvars hunk restored to HEAD's old enable_spanner context",
+     "failed": "the_spanner_patches_apply_in_release_order_and_leave_spanner_and_its_backup_on FAILED",
+     "restored": true
+    },
+    {
+     "change": "8140 patch: spanner_backup_schedule = false",
+     "failed": "same test FAILED",
+     "restored": true
+    },
+    {
+     "change": "8140 patch: dev hunk restored to its pre-8647807 form (enable_spanner context, backup false)",
+     "failed": "all three order tests FAILED: the_spanner_patches_apply_in_release_order_and_leave_spanner_and_its_backup_on, the_dev_tfvars_patches_also_apply_with_enable_spanner_after_the_backup_patch, the_dev_tfvars_patches_also_apply_with_node_enable_first",
+     "restored": true
+    },
+    {
+     "change": "8140 patch: main.tf hunk dropped",
+     "failed": "the_ledger_backup_patch_declares_and_wires_the_root_variable FAILED",
+     "restored": true
+    },
+    {
+     "change": "8140 patch regenerated with spanner_backup_schedule default true",
+     "failed": "same FAILED (a first attempt flipped enable_spanner's interleaved default line, survived, and was discarded as the wrong mutation)",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd infrastructure/terraform/modules/data && terraform test (1.9.8)",
+     "result": "Success! 40 passed, 0 failed."
+    },
+    {
+     "run": "cd infrastructure/terraform/modules/data && terraform validate",
+     "result": "Success! The configuration is valid."
+    },
+    {
+     "run": "terraform fmt -check -recursive (modules/data)",
+     "result": "exit 0"
+    },
+    {
+     "run": "patched worktree: terraform fmt -check -recursive infrastructure/terraform infrastructure/environments; terraform validate (root)",
+     "result": "exit 0; Success! The configuration is valid."
+    },
+    {
+     "run": "git apply --check docs/blueprint/lanes/wave1204-B82-R12-LEDGER-8140-protected.patch",
+     "result": "exit 0 (4 files)"
+    },
+    {
+     "run": "scratch copies: apply in sequence (A) 10041, 5075, GOV, 8140; (B) 5075, GOV, 8140, 10041; (C) 8140, 10041, GOV, 5075",
+     "result": "each order: every patch applied; enable_spanner       = true; spanner_backup_schedule = true; terraform fmt -check environments exit 0"
+    },
+    {
+     "run": "scratch copy: 10041 then HEAD's old 8140 patch",
+     "result": "error: patch failed: infrastructure/environments/dev/terraform.tfvars:381 (the readers' finding, reproduced)"
+    },
+    {
+     "run": "clean copy: apply in sequence 10041, 5075, GOV-10005, 8140, B83 SEC-9129, SEC-9129-enforce, SEC-10055, SEC-9132, l6 bundle-date, B79 trust-bundle",
+     "result": "each applied; dev tfvars fmt ok; enable_spanner = true; spanner_backup_schedule = true"
+    },
+    {
+     "run": "before the move: 8140 then B83 SEC-9129",
+     "result": "error: patch failed: infrastructure/environments/dev/terraform.tfvars:843"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "choice": "02:00 UTC daily and USE_DATABASE_ENCRYPTION, delegated.",
+     "derives_from": "owner decision 33.173 (figures delegated); SEC-046 CMEK on every store"
+    },
+    {
+     "choice": "The module refuses spanner_backup_schedule without enable_spanner, an added refusal.",
+     "derives_from": "owner decision 33.173 ('behind a variable, off by default')"
+    },
+    {
+     "choice": "Volume assumed for pricing: a positions database of at most 100 GiB changing at most 10 GiB a day; a measured database over 100 GiB re-prices the schedule before the flip.",
+     "derives_from": "owner decision 33.300 (lane prices it); 33.121 (measured load only from a deployed qip-ledgerd)"
+    }
+   ],
+   "deploy_step": "Apply wave1204-B80-R12-LEDGER-10041-enable-spanner-protected.patch, then wave1204-B82-R12-LEDGER-8140-protected.patch, which sets spanner_backup_schedule = true (33.170, 33.173). Number the ADR draft (33.287). The owner approves the USD 210/month ceiling inside the deploy decision (33.300). Then infra.yml plan and up for dev.",
+   "post_deploy_check": "Quote dev's plan showing module.data.google_spanner_backup_schedule.positions[0] (retention_duration 604800s, cron 0 2 * * *, incremental_backup_spec) and module.data.google_spanner_database.positions[0].ddl holding version_retention_period = '7d'. After apply: gcloud spanner backup-schedules list --instance=<instance> --database=positions --project=<dev>.",
+   "remaining": "Release-step acts only.",
+   "waits_on": "release step (33.170, 33.173) and the deploy brief's price"
+  },
+  {
+   "id": "R12-LEDGER-1197",
+   "claim": "STILL-PARTIAL",
+   "reason": "Decision 33.171's ADR 0130 amendment is drafted, with its release-step patch. No producer was built, because one would post nothing on any committed configuration. The only instruments a cell fill can touch that carry inventory are Market Factory products. Those exist only in qip-deepbrain, and cell reports reach only qip-api (Platform::ingest_cell_report from qip-api/src/mesh.rs). So record and evaluate would live in different binaries, which decision 23 excludes. No fill on a created book exists either until R12-EXEC-5080's slices 2 and 3 (lane B26) land.",
+   "code": [
+    "docs/blueprint/lanes/wave1204-B82-adr-0130-amendment-cell-fill-inventory.md",
+    "docs/blueprint/lanes/wave1204-B82-R12-LEDGER-1197-protected.patch (ADR 0130 amendment section)",
+    "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::queue_inventory_moves (the existing seam the amendment names; unchanged)"
+   ],
+   "caller": "Today: Platform::ingest_cell_report is called only from qip-api (mesh.rs, main.rs); MarketFactory is installed only by qip-deepbrain's breadth::install. No committed environment deploys a cell (execution_nodes_enabled false) or mounts a factory.",
+   "tests": [],
+   "mutations": [],
+   "commands": [
+    {
+     "run": "grep -rln 'ingest_cell_report' backend/crates/apps/*/src",
+     "result": "backend/crates/apps/qip-api/src/mesh.rs; backend/crates/apps/qip-api/src/main.rs"
+    },
+    {
+     "run": "git apply --check docs/blueprint/lanes/wave1204-B82-R12-LEDGER-1197-protected.patch",
+     "result": "exit 0"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "choice": "Before the producer is built, choose how the inventory-bearing instrument set reaches the binary that ingests cell reports: a recorded register of created products published from the deep brain, or cell reports delivered to the deep brain. Restrictive default until then: no producer, so no inventory movement is ever posted from a fill.",
+     "derives_from": "owner decision 33.171; decision 23 (an arm with no input on committed configuration does not count)"
+    }
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "(1) The architecture choice above. (2) R12-EXEC-5080 slices 2 and 3 (lane B26). (3) The producer itself in qip-kernel: a fill on a created product queued as PhysicalInventory through queue_inventory_moves' seam, keyed on the fill id, none for other instruments, each condition mutation-tested. (4) A deployed cell and a mounted factory.",
+   "waits_on": "orchestrator architecture choice; lane B26 (R12-EXEC-5080); R12-EXEC-5081's deferred install"
+  },
+  {
+   "id": "R12-LEDGER-8007",
+   "claim": "STILL-PARTIAL",
+   "reason": "Built the infra half of 'commits through Spanner, refuses a non-Spanner store in production config'. Before this, modules/ledgerd's ledgerd.env wrote no QIP_LEDGER_ENVIRONMENT, store or database, all of which qip-ledgerd's LedgerConfig requires, so a deployed ledger would have refused its configuration at boot. The module now writes the Spanner store by name from module.data's instance and database. It refuses at plan a ledger with no database, or in an environment the binary has no name for (test). Still open: no image bake for qip-ledgerd exists (image.yml bakes the execution node only), and the node's environment still lacks QIP_LEDGER_FABRIC_URL, QIP_LEDGER_FABRIC_STREAM and QIP_LEDGER_FABRIC_PARTITIONS, which LedgerConfig also requires. Those belong to the fabric rows and were not built here.",
+   "code": [
+    "infrastructure/terraform/modules/ledgerd/startup.sh.tftpl: QIP_LEDGER_ENVIRONMENT, QIP_LEDGER_STORE=spanner, QIP_LEDGER_SPANNER_{PROJECT,INSTANCE,DATABASE}",
+    "infrastructure/terraform/modules/ledgerd/main.tf: local.ledger_environments; google_compute_instance.ledgerd preconditions (spanner set; environment named)",
+    "infrastructure/terraform/modules/ledgerd/variables.tf: variable spanner (id validation)",
+    "infrastructure/terraform/fabric.tf: module.ledgerd spanner from module.data on enable_spanner",
+    "backend/crates/apps/qip-ledgerd/src/config.rs: LedgerConfig storage (unchanged; refuses local when deployed)"
+   ],
+   "caller": "infra.yml up applies the root; module.ledgerd (count on var.ledgerd, null in every environment) renders the startup script; the image's qip-ledgerd.service reads /etc/qip/ledgerd.env; LedgerConfig::parse selects LedgerStorage::Spanner.",
+   "tests": [
+    "infrastructure/terraform/modules/ledgerd/tests/ledgerd.tftest.hcl (5 new runs: the Spanner store named, stage written as staging, no database refused, test refused, a database id carrying a newline refused)",
+    "infrastructure/terraform/tests/fabric.tftest.hcl and connectivity-tests.tftest.hcl (fixtures now turn Spanner on in us-east4 beside the declared ledger; assertions unchanged)",
+    "qip-acceptance::infrastructure::the_ledger_machine_names_its_spanner_store_by_the_variables_the_binary_reads"
+   ],
+   "mutations": [
+    {
+     "change": "no-database precondition made vacuous",
+     "failed": "run a_ledger_with_no_spanner_database_is_refused: 'Error: Missing expected failure'",
+     "restored": true
+    },
+    {
+     "change": "environment precondition made vacuous",
+     "failed": "run a_ledger_in_an_environment_the_binary_has_no_name_for_is_refused: 'Error: Missing expected failure'",
+     "restored": true
+    },
+    {
+     "change": "template writes QIP_LEDGER_STORE=local",
+     "failed": "run the_node_commits_to_the_named_spanner_database_and_names_its_environment fails; acceptance test FAILED",
+     "restored": true
+    },
+    {
+     "change": "module maps stage to \"stage\"",
+     "failed": "run stage_is_written_as_the_ledgers_staging fails; acceptance test FAILED",
+     "restored": true
+    },
+    {
+     "change": "template key QIP_LEDGER_SPANNER_DATABASE renamed",
+     "failed": "module run fails; acceptance test FAILED",
+     "restored": true
+    },
+    {
+     "change": "spanner id validation made vacuous",
+     "failed": "run a_database_name_that_could_write_a_second_line_is_refused: 'Error: Missing expected failure'",
+     "restored": true
+    },
+    {
+     "change": "root fabric.tf passes spanner = null",
+     "failed": "root fabric.tftest.hcl run a_named_broker_and_ledger_are_provisioned_in_their_zones: 'Error: Resource precondition failed'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd infrastructure/terraform/modules/ledgerd && terraform test (1.9.8)",
+     "result": "Success! 13 passed, 0 failed."
+    },
+    {
+     "run": "cd infrastructure/terraform && terraform test (whole root suite, with this change)",
+     "result": "Success! 145 passed, 0 failed."
+    },
+    {
+     "run": "cd infrastructure/terraform && terraform validate; terraform fmt -check -recursive .",
+     "result": "Success! The configuration is valid.; exit 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --test infrastructure spanner_store",
+     "result": "test result: ok. 1 passed; 0 failed (with quote_limits: 2 passed; 172 filtered out)"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "choice": "A ledger is refused at plan in Terraform's test environment, which has no ledger spelling in qip-ledgerd (it admits dev, staging, prod), and in any region without a decided Spanner placement, because a ledger there could not have its store. Added refusals only.",
+     "derives_from": "ADR 0113, ADR 0393, qip-ledgerd config.rs"
+    }
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "(1) A qip-ledgerd boot image: a provision script beside infrastructure/images/execution-node and an image.yml entry (protected, decision 33.169). (2) QIP_LEDGER_FABRIC_URL, QIP_LEDGER_FABRIC_STREAM and QIP_LEDGER_FABRIC_PARTITIONS rendered by modules/ledgerd from the broker and the stream catalogue (fabric rows). (3) Dev tfvars ledgerd and enable_spanner (33.169, 33.170, protected). (4) Deploy, then quote qip-ledgerd's start-up naming the Spanner store and a delivery committed through it.",
+   "waits_on": "the ledgerd image bake and fabric wiring (other rows), then the release step"
+  }
+ ],
+ "gates": [
+  {
+   "run": "cd backend && cargo fmt --all --check",
+   "result": "exit 0, no output"
+  },
+  {
+   "run": "cd backend && cargo clippy -p qip-kernel -p qip-deepbrain -p qip-edge-node -p qip-acceptance --all-targets -- -D warnings",
+   "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 17s (qip-acceptance rerun after the manifest_wiring fix: Finished `dev` profile [unoptimized] target(s) in 1m 08s)"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-deepbrain --no-fail-fast",
+   "result": "35 test binaries, summed: passed 524, failed 0"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-api --no-fail-fast",
+   "result": "23 test binaries, summed: passed 310, failed 0"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast",
+   "result": "60 test binaries, summed: passed 404, failed 0"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-kernel --no-fail-fast",
+   "result": "96 test binaries, summed: passed 1474, failed 0"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast",
+   "result": "269 test binaries, summed: passed 1860, failed 1. The failure was manifest_wiring::every_read_but_not_set_entry_is_still_read_and_still_unset: 'node.env now sets QIP_VENUE_QUOTE_LIMITS, so the entry for it is obsolete. Delete it'. Fixed by deleting that READ_BUT_NOT_SET entry and its reason, which the guard requires; R12-EXEC-5075's template now writes the key."
+  },
+  {
+   "run": "cd backend && cargo test -p qip-acceptance --test manifest_wiring --test infrastructure --no-fail-fast (after the fix)",
+   "result": "test result: ok. 174 passed; 0 failed; ... / test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 571.95s"
+  },
+  {
+   "run": "./scripts/check-secrets.sh",
+   "result": "secret scan: nothing found"
+  },
+  {
+   "run": "./scripts/check-dependencies.sh",
+   "result": "dependency policy: 42 third-party package(s), all permitted"
+  },
+  {
+   "run": "terraform fmt -check -recursive infrastructure/environments (1.9.8)",
+   "result": "exit 0"
+  },
+  {
+   "run": "cd infrastructure/terraform && terraform test (root suite, 1.9.8)",
+   "result": "Success! 145 passed, 0 failed."
+  },
+  {
+   "run": "cd infrastructure/terraform && terraform validate; terraform fmt -check -recursive .",
+   "result": "Success! The configuration is valid.; exit 0"
+  },
+  {
+   "run": "terraform test in modules/execution-node (quote-limits), modules/data, modules/ledgerd",
+   "result": "Success! 8 passed, 0 failed. / Success! 40 passed, 0 failed. / Success! 13 passed, 0 failed."
+  }
+ ],
+ "pass2_gates": [
+  {
+   "run": "merged tree fe026e0: terraform fmt -check -recursive . and ../environments; terraform validate",
+   "result": "fmt exit 0; env fmt exit 0; Success! The configuration is valid."
+  },
+  {
+   "run": "merged tree fe026e0: terraform test in modules/ledgerd, modules/data, modules/execution-node, root",
+   "result": "Success! 12 passed, 0 failed. / Success! 40 passed, 0 failed. / Success! 57 passed, 0 failed. / Success! 157 passed, 0 failed."
+  },
+  {
+   "run": "merged tree fe026e0: cargo test -p qip-ledgerd --no-fail-fast",
+   "result": "10 binaries, summed: passed 80, failed 0"
+  },
+  {
+   "run": "merged tree fe026e0: cargo test -p qip-acceptance --no-fail-fast",
+   "result": "271 binaries, summed: passed 1878, failed 0"
+  },
+  {
+   "run": "all three patches plus pass 2 applied on fe026e0: terraform fmt/validate; module tests; root terraform test",
+   "result": "fmt exit 0; env fmt exit 0; Success! The configuration is valid.; execution-node 57, data 40, ledgerd 12 passed; root Success! 165 passed, 0 failed."
+  },
+  {
+   "run": "git apply --check for the 5075, GOV-10005 and 8140 patches on the pass-2 head",
+   "result": "each exit 0"
+  },
+  {
+   "run": "./scripts/check-secrets.sh; ./scripts/check-dependencies.sh",
+   "result": "secret scan: nothing found; dependency policy: 42 third-party package(s), all permitted"
+  },
+  {
+   "run": "gitleaks 8.30.0 (the trunk.yaml pin, release checksum verified): gitleaks git --log-opts=2c4dc869..HEAD --first-parent; gitleaks dir on each pass-2 file",
+   "result": "10 commits scanned ... no leaks found; no leaks found for each of 16 files"
+  }
+ ],
+ "pass3_gates": [
+  {
+   "run": "unpatched tree (pass 3 head): terraform fmt -check root and environments; validate; root terraform test",
+   "result": "fmt exit 0; Success! The configuration is valid.; Success! 157 passed, 0 failed."
+  },
+  {
+   "run": "unpatched tree: modules/data and modules/execution-node terraform test",
+   "result": "Success! 40 passed, 0 failed.; Success! 57 passed, 0 failed."
+  },
+  {
+   "run": "unpatched tree: cargo test -p qip-acceptance --test infrastructure --test blueprint_arch --test release_step_patches --no-fail-fast",
+   "result": "test result: ok. 7 passed / test result: ok. 180 passed / test result: ok. 10 passed (0 failed each)"
+  },
+  {
+   "run": "patched tree (10041, 5075, GOV-10005, 8140 in release order): same terraform gates",
+   "result": "fmt exit 0; Success! The configuration is valid.; Success! 162 passed, 0 failed."
+  },
+  {
+   "run": "patched tree: same acceptance suites",
+   "result": "test result: ok. 8 passed / test result: ok. 180 passed / test result: ok. 10 passed (0 failed each)"
+  },
+  {
+   "run": "manifest_wiring, both trees (before the flip was folded; the change after it touches only dev's last lines)",
+   "result": "test result: ok. 28 passed; 0 failed (unpatched and patched)"
+  },
+  {
+   "run": "./scripts/check-secrets.sh; gitleaks 8.30.0 dir on each pass-3 file",
+   "result": "secret scan: nothing found; no leaks found"
+  }
+ ],
+ "pass4_gates": [
+  {
+   "run": "merge d44ab1d of integration c1a6586; foundation terraform test",
+   "result": "Success! 24 passed, 0 failed."
+  },
+  {
+   "run": "unpatched tree: terraform fmt/validate; modules execution-node, data, ledgerd; root terraform test",
+   "result": "clean; 57, 40, 12 passed; Success! 163 passed, 0 failed."
+  },
+  {
+   "run": "patched tree (10041, 5075, node-enable, GOV-10005, 8140): root terraform test",
+   "result": "Success! 168 passed, 0 failed."
+  },
+  {
+   "run": "unpatched tree: qip-acceptance infrastructure, blueprint_arch, release_step_patches, tenant_foundation, manifest_wiring",
+   "result": "188, 8, 12, 7, 28 passed; 0 failed"
+  },
+  {
+   "run": "patched tree (10041, 5075, GOV-10005, 8140): qip-acceptance infrastructure, blueprint_arch, release_step_patches, tenant_foundation",
+   "result": "188, 9, 12, 7 passed; 0 failed"
+  },
+  {
+   "run": "patched tree also with node-enable-newyork-1 applied",
+   "result": "release_step_patches fails on wave1204-B79-R12-SEC-7014-trust-bundle-post-apply-protected.patch at release_step_patches.rs:110. Isolated on a clean copy: node-enable then bundle-date then B79 trust-bundle fails at the third patch, and none of this lane's patches is involved (node-enable's hunk at -302 and B79's at -304). Reported, not fixed: both are other lanes' patches."
+  },
+  {
+   "run": "git apply --check then apply on a clean copy, release order 10041, 5075, GOV-10005, 8140",
+   "result": "each ok"
+  },
+  {
+   "run": "./scripts/check-secrets.sh; gitleaks 8.30.0 dir on each changed file",
+   "result": "secret scan: nothing found; no leaks found"
+  }
+ ]
+}

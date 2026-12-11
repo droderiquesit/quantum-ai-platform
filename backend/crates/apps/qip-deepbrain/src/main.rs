@@ -306,6 +306,22 @@ fn run() -> Result<()> {
         ),
     )
     .map_err(|error| Error::invalid(format!("configuration: {}", error.message())))?;
+    // Operating permission at promotion (R12-GOV-6116, ADR 0155 section 22
+    // as amended): the committed paper seed the image carries, armed for the
+    // catalogue this node sizes against; the repository copy only under
+    // QIP_DEPLOYMENT=local. Unreadable or empty stops the process, exit 78.
+    let promotion_eligibility = match qip_kernel::central::PromotionEligibility::load_seed(
+        qip_kernel::central::PromotionEligibility::seed_path(
+            std::env::var("QIP_DEPLOYMENT").ok().as_deref(),
+        ),
+        &platform_universe,
+    ) {
+        Ok(armed) => armed,
+        Err(error) => {
+            eprintln!("qip-deepbrain: {}", error.message());
+            std::process::exit(EX_CONFIG);
+        }
+    };
     let qip_deepbrain::assembly::Assembled {
         mut platform,
         brains,
@@ -320,6 +336,7 @@ fn run() -> Result<()> {
         envelope_key,
         deployment,
         central_horizons,
+        promotion_eligibility: Some(promotion_eligibility),
     })?;
 
     // The survival policy, before anything is served (R12-CAPITAL-4089): the

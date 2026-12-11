@@ -467,6 +467,7 @@ resource "google_compute_instance_template" "node" {
       egress_bootstrap           = var.egress_bootstrap
       shadow_mode                = var.shadow_mode
       default_pricing            = var.default_pricing
+      venue_quote_limits         = var.venue_quote_limits
       strategy_plan_path         = var.strategy_plan_path
       cross_region_mirror_path   = var.cross_region_mirror_path
       peer_mesh                  = var.peer_mesh
@@ -966,6 +967,7 @@ resource "google_compute_instance_template" "standby" {
       egress_bootstrap           = var.egress_bootstrap
       shadow_mode                = var.shadow_mode
       default_pricing            = var.default_pricing
+      venue_quote_limits         = var.venue_quote_limits
       strategy_plan_path         = var.strategy_plan_path
       cross_region_mirror_path   = var.cross_region_mirror_path
       peer_mesh                  = var.peer_mesh

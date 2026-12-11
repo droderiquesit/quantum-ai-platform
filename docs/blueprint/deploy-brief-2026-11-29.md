@@ -67,6 +67,7 @@ These come first, whatever tranche is chosen.
 | Event-fabric broker (qip-fabricd) | 8 | $155-190 (estimate) | dev tfvars `trust_zones["control-fabric"]`, `event_fabric_broker`; `.github/workflows/deploy.yml` matrix entry; a new bake path | No bake exists for it today |
 | Cloud Storage buckets | 8 | $0.30-6 | dev tfvars `:377` | The archive bucket's 7-year locked retention is irreversible |
 | Ledger service (qip-ledgerd) | 2 | needs Spanner: $2,705-8,140 | dev tfvars `ledgerd`, `trust_zones["ledger"]`, `enable_spanner` | A deployed ledger refuses a local store and defaults to Spanner (ADR 0113, ADR 0720 d2). Decision 5 and the 2026-10-31 STAY_PARTIAL_DEPLOY ruling hold the instance until an ADR states a measured need and a ceiling. ADR 0707, cited here until 2026-11-30, declines Bigtable, Knowledge Catalog and AlloyDB, not Spanner |
+| Spanner backup of the ledger database (`spanner_backup_schedule`, R12-LEDGER-8140) | 1 | ceiling **$210/month**; expected $48/month | dev tfvars `spanner_backup_schedule = true`, in the same change as `enable_spanner` (patch `wave1204-B82-R12-LEDGER-8140-protected.patch`) | Priced under owner decision 33.300 for decision 33.173: daily incremental backups of `positions` on nam3, each kept 7 days. List rate $0.000410959 per GiB-hour for dual-region and multi-region configurations, all replicas included (cloud.google.com/spanner/pricing, "Backup storage", read 2026-12-11), which is $0.30 per GiB-month at 730 hours. Assumed, and delegated because no ledger has been measured (decision 33.121 takes the measured load from a deployed qip-ledgerd): a database of at most 100 GiB changing at most 10 GiB a day. Expected: one full plus six incrementals, 100 + 6 x 10 = 160 GiB, $48. Ceiling: seven full-size backups, 7 x 100 = 700 GiB, $210, the bound if no increment is smaller than the database. Not counted in 33.121's Spanner ceiling. The owner approves it inside the deploy decision; a measured database over 100 GiB re-prices it before the flip |
 | Bigtable, Spanner, Graph, Dataplex, AlloyDB | 17 | $3,655-17,970 and up | dev tfvars `:378`, `:379`, `:381`; new modules | Declined. Each needs its own ADR with a measured need and a ceiling |
 | Second region, Vertex AI, symbolic compute, org foundation | 28 | unpriced | new ADRs first | Each needs an ADR before any deploy |
 | Workload metrics scrape | 1 | $25-130 (estimate) | dev tfvars `:405`, `:419` | Collector 1.9.2 was refused by Trivy. 1.9.6 is unscanned and has two HIGH advisories open |
@@ -136,7 +137,7 @@ To stop paying later: `down` reaches the node. `down` and `teardown` miss
 the CA pool, the signing keys, fabricd and ledgerd, so the CA pool must be
 removed by hand. HSM keys cannot be deleted.
 
-## Security Command Center Premium, pay-as-you-go (decision 33.301)
+## Security Command Center Premium, pay-as-you-go (decision 33.300)
 
 R12-SEC-9132's findings path (`wave1204-B83-R12-SEC-9132-protected.patch`)
 evaluates only once Security Command Center Premium is active. Premium is

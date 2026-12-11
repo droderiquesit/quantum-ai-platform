@@ -800,6 +800,65 @@ variable "default_pricing" {
   }
 }
 
+variable "venue_quote_limits" {
+  description = <<-EOT
+    Each venue's own message limits, written into `node.env` as
+    `QIP_VENUE_QUOTE_LIMITS` (R12-EXEC-5075, owner decision 33.113):
+    `<venue>=<burst>:<per second>:<withdrawal reserve>:<narrowed reserve>:<messages per trade>:<window>:<ratio interval ms>`,
+    comma-separated, the form `qip_edge_node::quote_limits` reads.
+
+    Empty is the default and the same as unset: every venue keeps the cell's
+    fallback ceiling, and the message-to-trade ratio narrows quoting and
+    refuses nothing, which the node says at start-up ("awaiting
+    QIP_VENUE_QUOTE_LIMITS"). Stated, both limits refuse before the gateway
+    is called. Written even when empty, for the reason `default_pricing`
+    gives. The figures themselves live in the environment's tfvars.
+  EOT
+
+  type    = string
+  default = ""
+
+  validation {
+    # Interpolated into the unquoted heredoc that writes node.env, so the
+    # character class is the injection guard as well as the form check, as
+    # `strategy_plan_path` explains.
+    condition = var.venue_quote_limits == "" || alltrue([
+      for entry in split(",", var.venue_quote_limits) :
+      can(regex("^[A-Za-z0-9._-]+=[0-9]+(:[0-9]+){6}$", entry))
+    ])
+    error_message = <<-EOT
+      venue_quote_limits must be "" or comma-separated
+      `<venue>=<burst>:<per second>:<withdrawal reserve>:<narrowed reserve>:<messages per trade>:<window>:<ratio interval ms>`
+      entries of whole numbers, with no spaces — for example
+      `simulated-1=2048:1024:256:1024:32:256:60000`. The node refuses anything
+      else at start-up; refusing it here puts the mistake in the plan.
+    EOT
+  }
+
+  validation {
+    condition = var.venue_quote_limits == "" || alltrue([
+      for entry in split(",", var.venue_quote_limits) :
+      contains(keys(var.venues), split("=", entry)[0])
+    ])
+    error_message = <<-EOT
+      venue_quote_limits names a venue that is not a key of `venues`. The
+      binary refuses a limit that would bind nothing while reading as one;
+      name the venue in `venues` or remove the entry.
+    EOT
+  }
+
+  validation {
+    # Owner decision 33.113: the ratio interval is never below 1,000 ms. A
+    # shorter interval forgets a burst of untraded messages sooner, so the
+    # ratio refuses less; the floor keeps a typo from easing the limit.
+    condition = var.venue_quote_limits == "" || alltrue([
+      for entry in split(",", var.venue_quote_limits) :
+      try(tonumber(element(split(":", entry), 6)) >= 1000, false)
+    ])
+    error_message = "venue_quote_limits states a ratio interval below 1000 ms, which owner decision 33.113 refuses."
+  }
+}
+
 variable "strategy_plan_path" {
   description = <<-EOT
     The file the node reads its compiled strategy plan from, written into
