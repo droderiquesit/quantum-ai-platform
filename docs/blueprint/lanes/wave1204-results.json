@@ -1568,6 +1568,33 @@
     "rows": 1,
     "complete": 0
    }
+  },
+  {
+   "round": 32,
+   "finished": "2026-12-11",
+   "lanes": [
+    {
+     "lane": "B79",
+     "head": "0c5a7ebcb",
+     "pass": 3
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-SEC-7014",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-SEC-10053",
+     "final_claim": "DEPLOY-READY"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 2,
+    "complete": 0
+   },
+   "note": "fmt pass: both SEC-7014 patches regenerated fmt-clean, which was the orchestrator check holding both rows after the readers upheld them in round 28."
   }
  ]
 }
