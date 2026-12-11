@@ -17205,7 +17205,6 @@ const B82_8140_PATCH: &str = "docs/blueprint/lanes/wave1204-B82-R12-LEDGER-8140-
 const B82_GOV_PATCH: &str = "docs/blueprint/lanes/wave1204-B82-R12-GOV-10005-protected.patch";
 const B82_ENABLE_SPANNER: &str =
     "docs/blueprint/lanes/wave1204-B80-R12-LEDGER-10041-enable-spanner-protected.patch";
-const B82_NODE_ENABLE: &str = "docs/blueprint/lanes/node-enable-newyork-1-protected.patch";
 const B82_DEV: &str = "infrastructure/environments/dev/terraform.tfvars";
 const B82_QUOTE_HARNESS: &str =
     "infrastructure/terraform/modules/execution-node/tests/quote-limits.tftest.hcl";
@@ -17226,9 +17225,15 @@ impl B82Scratch {
         ));
         let _ = std::fs::remove_dir_all(&dir);
         for file in files {
+            let source = repository_root().join(file);
+            // A file a patch creates exists in the tree only once it is
+            // applied; until then there is nothing to copy.
+            if !source.exists() {
+                continue;
+            }
             let target = dir.join(file);
             std::fs::create_dir_all(target.parent().expect("a parent")).expect("scratch dir");
-            std::fs::copy(repository_root().join(file), &target).expect("copy into scratch");
+            std::fs::copy(source, &target).expect("copy into scratch");
         }
         let scratch = Self { dir };
         assert!(
@@ -17490,18 +17495,19 @@ fn the_release_steps_quote_limit_line_names_exactly_the_patchs_files() {
     );
 }
 
-/// Owner decision 33.305: the 5075 patch applies before
-/// `node-enable-newyork-1-protected.patch`, and applying it leaves every
-/// field of dev's newyork-1 entry that the root's `execution_nodes` type
-/// declares, which the node's template reads through the module. A hunk
-/// that took a field as its context and dropped it would leave the node
-/// without it at the release step. Both patches are applied, in that order,
-/// to a scratch copy of the committed tfvars.
+/// Owner decision 33.305: the 5075 patch goes in before the owner fills the
+/// node's fields by hand from `node-enable-newyork-1-protected.patch`, an
+/// owner-fill template outside the committed release chain. Applying 5075 to
+/// the committed tfvars must therefore leave every field of dev's newyork-1
+/// entry that the root's `execution_nodes` type declares, which the node's
+/// template reads through the module, where the owner will fill it. A hunk
+/// that took a field as context and dropped it would leave the owner nothing
+/// to fill.
 ///
 /// Mutation: make the 5075 patch's dev hunk remove `cross_region_mirror_path`.
 /// The field check fails.
 #[test]
-fn the_quote_limit_patch_applies_before_node_enable_and_keeps_every_node_field() {
+fn the_quote_limit_patch_keeps_every_node_field_the_owner_fills() {
     let committed = read(B82_DEV);
     let before = b82_block(&committed, "\"newyork-1\" = {").expect("dev declares newyork-1");
     let declared = read("infrastructure/terraform/variables.tf");
@@ -17550,21 +17556,17 @@ fn the_quote_limit_patch_applies_before_node_enable_and_keeps_every_node_field()
         scratch.apply(B82_5075_PATCH, &[B82_DEV]),
         "{B82_5075_PATCH} does not apply to dev's committed tfvars"
     );
-    assert!(
-        scratch.apply(B82_NODE_ENABLE, &[B82_DEV]),
-        "{B82_NODE_ENABLE} does not apply after {B82_5075_PATCH}, the order decision 33.305 sets"
-    );
     let after_text = scratch.read(B82_DEV);
-    let after = b82_block(&after_text, "\"newyork-1\" = {").expect("newyork-1 after the patches");
+    let after = b82_block(&after_text, "\"newyork-1\" = {").expect("newyork-1 after the patch");
     for field in &fields {
         assert!(
             present(after, field),
-            "applying {B82_5075_PATCH} then {B82_NODE_ENABLE} drops {field} from dev's newyork-1"
+            "applying {B82_5075_PATCH} drops {field} from dev's newyork-1"
         );
     }
     assert!(
         present(after, "venue_quote_limits"),
-        "the patches leave newyork-1 without venue_quote_limits"
+        "the patch leaves newyork-1 without venue_quote_limits"
     );
 }
 
@@ -17757,72 +17759,125 @@ fn the_asset_change_stream_has_no_subscriber_door_but_its_pam_entitlement() {
     }
 }
 
-/// R12-LEDGER-8140, owner decisions 33.170 and 33.173: the release step
-/// applies `wave1204-B80-R12-LEDGER-10041-enable-spanner-protected.patch`
-/// before `wave1204-B82-R12-LEDGER-8140-protected.patch`, whose module
-/// refuses the backup schedule without the database. Every lane patch that
-/// touches dev's tfvars must also apply around them, so the tfvars text
-/// does not force any other order on a person. Three orders are applied in
-/// sequence to a scratch copy, and each must leave Spanner on, the backup on,
-/// the node's quote limits stated and the asset-change-reader entitlement
-/// declared.
+/// The files a patch touches, read from its `diff --git` headers, the files
+/// it creates included (copied only once the tree holds them).
+fn b82_touched(patch: &str) -> Vec<String> {
+    let mut files = Vec::new();
+    for section in read(patch).split("diff --git a/").skip(1) {
+        let path = section.split(" b/").next().unwrap_or("").to_string();
+        if !files.contains(&path) {
+            files.push(path);
+        }
+    }
+    files
+}
+
+/// R12-LEDGER-8140, R12-EXEC-5075 and R12-GOV-10005, owner decisions 33.113,
+/// 33.163, 33.170, 33.173 and 33.303: this lane's protected patches and
+/// 10041's enable-spanner patch, applied in sequence to a scratch copy of
+/// every file they touch: dev's tfvars, the root's variables.tf and main.tf,
+/// audit-logs.tf, blueprint_arch.rs, the root harness and ADR 0684. The
+/// release order is 10041, 5075, GOV-10005, 8140. Two other orders are
+/// applied too, so the text forces no order on a person. The only order that
+/// matters is the plan's: 8140's backup needs 10041's database. Each order
+/// must leave all of these:
+/// - Spanner on and the backup on;
+/// - the node's quote limits stated and the pass-through wired;
+/// - the asset-change-reader entitlement declared;
+/// - the subscription declared and admitted by the Pub/Sub allow-list.
 ///
-/// Each patch once passed `git apply --check` alone while the sequence
-/// failed: 8140's hunk took `enable_spanner = false` as context, and 10041
-/// flips that exact line.
+/// Each patch once passed `git apply --check` alone while a sequence failed:
+/// 8140's hunk took `enable_spanner = false` as context, and 10041 flips
+/// that exact line. `node-enable-newyork-1-protected.patch` is an owner-fill
+/// template outside this chain (decision 33.305) and is not applied.
 ///
-/// Mutation: restore the 8140 patch's pre-8647807 dev hunk, with
-/// `enable_spanner       = false` as context and the backup set false. Each
-/// of the three order tests below fails: where 10041 comes first, 8140 does
-/// not apply; where it comes after, the backup is left off.
-fn b82_release_order_leaves_every_setting(order: [&str; 5]) {
-    let set = |text: &str, key: &str| text.lines().any(|line| b82_assigns(line, key, "true"));
-    let scratch = B82Scratch::of(&[B82_DEV]);
-    for (at, patch) in order.iter().enumerate() {
+/// Mutations: restore the 8140 patch's pre-8647807 dev hunk; drop a context
+/// line from a GOV-10005 hunk. Each of the three order tests fails.
+fn b82_release_order_leaves_every_setting(order: [&str; 4]) {
+    let mut files: Vec<String> = Vec::new();
+    for patch in order {
         assert!(
             repository_root().join(patch).exists(),
             "the order names {patch}, which is not in the tree"
         );
+        for file in b82_touched(patch) {
+            if !files.contains(&file) {
+                files.push(file);
+            }
+        }
+    }
+    let file_refs: Vec<&str> = files.iter().map(String::as_str).collect();
+    for needed in [
+        B82_DEV,
+        "infrastructure/terraform/audit-logs.tf",
+        "backend/crates/tests/qip-acceptance/tests/blueprint_arch.rs",
+        "infrastructure/terraform/main.tf",
+        "infrastructure/terraform/variables.tf",
+    ] {
         assert!(
-            scratch.apply(patch, &[B82_DEV]),
-            "{patch} does not apply to dev's tfvars after {:?}",
+            file_refs.contains(&needed),
+            "premise: the chain touches {needed}"
+        );
+    }
+    let scratch = B82Scratch::of(&file_refs);
+    for (at, patch) in order.iter().enumerate() {
+        assert!(
+            scratch.apply(patch, &file_refs),
+            "{patch} does not apply after {:?}",
             &order[..at]
         );
     }
-    let result = scratch.read(B82_DEV);
+    let set = |text: &str, key: &str| text.lines().any(|line| b82_assigns(line, key, "true"));
+    let dev = scratch.read(B82_DEV);
     assert!(
-        set(&result, "enable_spanner"),
+        set(&dev, "enable_spanner"),
         "{order:?} leaves enable_spanner off"
     );
     assert!(
-        set(&result, "spanner_backup_schedule"),
-        "{order:?} leaves spanner_backup_schedule off"
+        set(&dev, "spanner_backup_schedule"),
+        "{order:?} leaves the backup off"
     );
     assert!(
-        result.contains("venue_quote_limits = \"simulated-1="),
+        dev.contains("venue_quote_limits = \"simulated-1="),
         "{order:?} leaves the node's quote limits unstated"
     );
     assert!(
-        result.contains("\"asset-change-reader\" = {"),
+        dev.contains("\"asset-change-reader\" = {"),
         "{order:?} leaves the asset-change-reader entitlement undeclared"
+    );
+    assert!(
+        scratch
+            .read("infrastructure/terraform/main.tf")
+            .contains("venue_quote_limits = each.value.venue_quote_limits"),
+        "{order:?} leaves the quote-limit pass-through unwired"
+    );
+    assert!(
+        scratch
+            .read("infrastructure/terraform/audit-logs.tf")
+            .contains("resource \"google_pubsub_subscription\" \"asset_changes_security\""),
+        "{order:?} leaves the asset-change subscription undeclared"
+    );
+    assert!(
+        scratch
+            .read("backend/crates/tests/qip-acceptance/tests/blueprint_arch.rs")
+            .contains("\"google_pubsub_subscription.asset_changes_security\""),
+        "{order:?} leaves the subscription out of the Pub/Sub allow-list"
     );
 }
 
-/// The release order itself: 10041, 5075, node-enable, GOV-10005, 8140.
+/// The release order: 10041, 5075, GOV-10005, 8140.
 #[test]
 fn the_spanner_patches_apply_in_release_order_and_leave_spanner_and_its_backup_on() {
     b82_release_order_leaves_every_setting([
         B82_ENABLE_SPANNER,
         B82_5075_PATCH,
-        B82_NODE_ENABLE,
         B82_GOV_PATCH,
         B82_8140_PATCH,
     ]);
 }
 
-/// 10041 last of the Spanner pair's text: the tfvars hunks do not collide
-/// in this order either, though the plan still needs 10041 before the
-/// backup takes effect.
+/// 10041 last: the text does not collide in this order either, though the
+/// plan still needs 10041 before the backup takes effect.
 #[test]
 fn the_dev_tfvars_patches_also_apply_with_enable_spanner_after_the_backup_patch() {
     b82_release_order_leaves_every_setting([
@@ -17830,19 +17885,17 @@ fn the_dev_tfvars_patches_also_apply_with_enable_spanner_after_the_backup_patch(
         B82_GOV_PATCH,
         B82_8140_PATCH,
         B82_ENABLE_SPANNER,
-        B82_NODE_ENABLE,
     ]);
 }
 
-/// node-enable first, 10041 between 5075 and 8140, GOV-10005 last.
+/// 8140 first, GOV-10005 between 10041 and 5075.
 #[test]
-fn the_dev_tfvars_patches_also_apply_with_node_enable_first() {
+fn the_dev_tfvars_patches_also_apply_with_the_backup_patch_first() {
     b82_release_order_leaves_every_setting([
-        B82_NODE_ENABLE,
-        B82_5075_PATCH,
-        B82_ENABLE_SPANNER,
         B82_8140_PATCH,
+        B82_ENABLE_SPANNER,
         B82_GOV_PATCH,
+        B82_5075_PATCH,
     ]);
 }
 
@@ -18004,22 +18057,111 @@ fn the_dev_asset_change_reader_entitlement_is_the_one_this_harness_plans() {
         dev.len() >= 4,
         "premise: dev's entry states roles, requesters, approvers, duration"
     );
-    let as_dev: Vec<String> = harness
-        .iter()
-        .map(|line| {
-            line.replace(
-                &format!("group:{readers}@example.org"),
-                "group:QIP_SECURITY_READERS",
-            )
-            .replace(
-                &format!("group:{approvers}@example.org"),
-                "group:QIP_SECURITY_APPROVERS",
-            )
-        })
-        .collect();
-    assert_eq!(
-        dev, as_dev,
-        "dev's asset-change-reader entitlement and the one the root harness plans differ beyond \
-         the two placeholders the foundation's groups replace"
+    assert!(
+        b82_entitlements_agree(&dev, &harness, &readers, &approvers),
+        "dev's asset-change-reader entitlement {dev:?} and the one the root harness plans \
+         {harness:?} differ beyond the requester and approver groups the foundation creates"
     );
+}
+
+/// Whether two `asset-change-reader` entries agree. Every line must match
+/// exactly except the requester and approver lists. Each of those may hold
+/// either the placeholder dev commits (`group:QIP_SECURITY_READERS`,
+/// `group:QIP_SECURITY_APPROVERS`) or the foundation group's address on any
+/// domain (`group:<readers>@<domain>`). The 33.163 release step copies the
+/// foundation's output over the placeholder, so dev holds one form before
+/// release and the other after, and a release step must not break a gate.
+fn b82_entitlements_agree(
+    dev: &[String],
+    harness: &[String],
+    readers: &str,
+    approvers: &str,
+) -> bool {
+    let canonical = |line: &str| -> String {
+        let accepts = |value: &str, placeholder: &str, name: &str| {
+            value == format!("[\"group:{placeholder}\"]")
+                || value
+                    .strip_prefix(&format!("[\"group:{name}@"))
+                    .and_then(|rest| rest.strip_suffix("\"]"))
+                    .is_some_and(|domain| {
+                        domain.contains('.')
+                            && domain
+                                .chars()
+                                .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
+                    })
+        };
+        let mut parts = line.splitn(2, '=').map(str::trim);
+        match (parts.next(), parts.next()) {
+            (Some("requesters"), Some(value))
+                if accepts(value, "QIP_SECURITY_READERS", readers) =>
+            {
+                "requesters = <the readers' group>".to_string()
+            }
+            (Some("approvers"), Some(value))
+                if accepts(value, "QIP_SECURITY_APPROVERS", approvers) =>
+            {
+                "approvers = <the approvers' group>".to_string()
+            }
+            _ => line.to_string(),
+        }
+    };
+    let dev: Vec<String> = dev.iter().map(|line| canonical(line)).collect();
+    let harness: Vec<String> = harness.iter().map(|line| canonical(line)).collect();
+    dev == harness
+}
+
+/// The comparison `the_dev_asset_change_reader_entitlement_is_the_one_this_harness_plans`
+/// rests on, held to fixtures. Dev before the release copy agrees with the
+/// harness, and so does dev after it, on the organisation's own domain. A
+/// wrong group name, a role added, or the same group on both sides does not
+/// agree.
+#[test]
+fn the_entitlement_comparison_admits_the_placeholder_and_the_copied_address_and_nothing_else() {
+    let entry = |requesters: &str, approvers: &str, roles: &str| -> Vec<String> {
+        vec![
+            format!("roles = {roles}"),
+            format!("requesters = [\"{requesters}\"]"),
+            format!("approvers = [\"{approvers}\"]"),
+            "max_request_duration = \"3600s\"".to_string(),
+        ]
+    };
+    let role = "[\"roles/pubsub.subscriber\"]";
+    let harness = entry(
+        "group:qip-security-readers@example.org",
+        "group:qip-security-approvers@example.org",
+        role,
+    );
+    let agrees = |dev: Vec<String>| {
+        b82_entitlements_agree(
+            &dev,
+            &harness,
+            "qip-security-readers",
+            "qip-security-approvers",
+        )
+    };
+    assert!(agrees(entry(
+        "group:QIP_SECURITY_READERS",
+        "group:QIP_SECURITY_APPROVERS",
+        role
+    )));
+    assert!(agrees(entry(
+        "group:qip-security-readers@algorik.ai",
+        "group:qip-security-approvers@algorik.ai",
+        role
+    )));
+    assert!(!agrees(entry(
+        "group:qip-security-reader@algorik.ai",
+        "group:qip-security-approvers@algorik.ai",
+        role
+    )));
+    assert!(!agrees(entry(
+        "group:QIP_SECURITY_READERS",
+        "group:QIP_SECURITY_APPROVERS",
+        "[\"roles/pubsub.subscriber\", \"roles/pubsub.viewer\"]"
+    )));
+    assert!(!agrees(entry(
+        "group:qip-security-readers@algorik.ai",
+        "group:qip-security-readers@algorik.ai",
+        role
+    )));
 }

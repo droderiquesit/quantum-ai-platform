@@ -140,10 +140,10 @@ index ee582f0..05be725 100644
  # with other services' agents (modules/secrets), so the identity is forced
 diff --git a/infrastructure/terraform/tests/asset-change-sink.tftest.hcl b/infrastructure/terraform/tests/asset-change-sink.tftest.hcl
 new file mode 100644
-index 0000000..0e9a422
+index 0000000..7f90c40
 --- /dev/null
 +++ b/infrastructure/terraform/tests/asset-change-sink.tftest.hcl
-@@ -0,0 +1,148 @@
+@@ -0,0 +1,169 @@
 +# R12-GOV-10005, owner decisions 33.163 and 33.303: the asset-change sink is
 +# readable, and only through PAM.
 +#
@@ -218,8 +218,9 @@ index 0000000..0e9a422
 +      && google_pubsub_subscription.asset_changes_security.retain_acked_messages == false
 +      && google_pubsub_subscription.asset_changes_security.expiration_policy[0].ttl == ""
 +      && length(google_pubsub_subscription.asset_changes_security.push_config) == 0
++      && google_pubsub_subscription.asset_changes_security.ack_deadline_seconds == 60
 +    )
-+    error_message = "the asset change subscription must plan pull-only, seven days retained, acknowledged messages dropped and no expiry"
++    error_message = "the asset change subscription must plan pull-only, seven days retained, acknowledged messages dropped, no expiry and a 60-second acknowledgement deadline"
 +  }
 +}
 +
@@ -285,6 +286,26 @@ index 0000000..0e9a422
 +        roles                = ["roles/pubsub.subscriber"]
 +        requesters           = ["group:qip-security-readers@example.org"]
 +        approvers            = ["group:QIP_SECURITY_APPROVERS"]
++        max_request_duration = "3600s"
++      }
++    }
++  }
++
++  expect_failures = [var.pam_entitlements]
++}
++
++# One group on both sides would let a reader approve their own elevation.
++# The entitlement's own validation refuses a principal named as requester
++# and approver; this proves it does for this entry.
++run "the_same_group_as_requester_and_approver_is_refused" {
++  command = plan
++
++  variables {
++    pam_entitlements = {
++      "asset-change-reader" = {
++        roles                = ["roles/pubsub.subscriber"]
++        requesters           = ["group:qip-security-readers@example.org"]
++        approvers            = ["group:qip-security-readers@example.org"]
 +        max_request_duration = "3600s"
 +      }
 +    }
