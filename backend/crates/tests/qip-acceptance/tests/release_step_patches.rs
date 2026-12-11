@@ -18,7 +18,9 @@
 //!
 //! The release order is `docs/blueprint/lanes/wave1210-release-step.md`'s:
 //! 33.263 (bundle date) before 33.260 (kms split) before 33.225 (t5-04), and
-//! 33.264 (R12-SEC-10002) before 33.271 (R12-SEC-9122).
+//! 33.264 (R12-SEC-10002) before 33.271 (R12-SEC-9122); and, for the dev
+//! perimeter (33.296, 33.298), R12-SEC-9129's first enable before
+//! R12-SEC-10055's registry hunk before the enforcing hunk.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
 
@@ -39,6 +41,24 @@ const RESOURCE_LOCATIONS: &str = "docs/blueprint/lanes/wave1204-B22-R12-GOV-1000
 const MODEL_UPLOAD: &str = "docs/blueprint/lanes/wave1204-B20-R12-MODEL-10084-protected.patch";
 const CREDENTIAL_WORKFLOWS: &str =
     "docs/blueprint/lanes/l6-sec-9068-credential-workflows-protected.patch";
+
+/// The dev VPC Service Controls perimeter's first enable (R12-SEC-9129), the
+/// Artifact Registry hunk that applies only after it (R12-SEC-10055), and the
+/// enforcing hunk seven days later (decisions 33.296, 33.298).
+const PERIMETER_FIRST: &str = "docs/blueprint/lanes/wave1204-B83-R12-SEC-9129-protected.patch";
+const PERIMETER_REGISTRY: &str = "docs/blueprint/lanes/wave1204-B83-R12-SEC-10055-protected.patch";
+
+/// The patches a perimeter hunk applies after, in the release step's order,
+/// or `None` for a patch outside that sequence.
+fn perimeter_predecessors(name: &str) -> Option<&'static [&'static str]> {
+    match name {
+        "wave1204-B83-R12-SEC-10055-protected.patch" => Some(&[PERIMETER_FIRST]),
+        "wave1204-B83-R12-SEC-9129-enforce-protected.patch" => {
+            Some(&[PERIMETER_FIRST, PERIMETER_REGISTRY])
+        }
+        _ => None,
+    }
+}
 
 static SCRATCHES: AtomicUsize = AtomicUsize::new(0);
 
@@ -1312,6 +1332,10 @@ fn every_release_patch_leaves_the_tfvars_it_touches_as_terraform_fmt_writes_them
         };
         let chain: Vec<&str> = if alone {
             vec![relative.as_str()]
+        } else if let Some(before) = perimeter_predecessors(&name) {
+            // The dev perimeter's hunks apply in their own order (33.296,
+            // 33.298): each later one only on the tree the earlier left.
+            before.iter().copied().chain([relative.as_str()]).collect()
         } else {
             vec![BUNDLE_DATE, KMS_SPLIT, MODEL_PACK, relative.as_str()]
         };
@@ -1329,6 +1353,7 @@ fn every_release_patch_leaves_the_tfvars_it_touches_as_terraform_fmt_writes_them
         "l6-sec-7014-bundle-date-protected.patch",
         "wave1204-B79-R12-SEC-7014-trust-bundle-post-apply-protected.patch",
         "l6-sec-10053-kms-split-protected.patch",
+        "wave1204-B83-R12-SEC-9129-enforce-protected.patch",
     ] {
         assert!(
             checked.iter().any(|name| name == wanted),
