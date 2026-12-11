@@ -568,6 +568,22 @@ run "the_security_reader_and_approver_groups_are_created_and_exported" {
     )
     error_message = "the foundation must export both group addresses as group:<address>, the form the PAM entitlement takes"
   }
+
+  # A security group is one only Cloud Identity admins can change the
+  # membership of, and the label is what makes it one; the API the groups
+  # are created through is the seed's to enable.
+  assert {
+    condition = alltrue([
+      for key in ["readers", "approvers"] :
+      contains(keys(google_cloud_identity_group.security[key].labels), "cloudidentity.googleapis.com/groups.security")
+    ])
+    error_message = "each asset-change group must carry the cloudidentity.googleapis.com/groups.security label"
+  }
+
+  assert {
+    condition     = google_project_service.seed_cloudidentity[0].service == "cloudidentity.googleapis.com"
+    error_message = "the seed must enable cloudidentity.googleapis.com for the groups"
+  }
 }
 
 run "no_organisation_creates_no_group_and_exports_null" {
