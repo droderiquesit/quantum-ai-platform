@@ -358,3 +358,37 @@ decision 1). The deployment then sets all four of `QIP_OPERATOR_KEYS_DIR`,
 and `QIP_WEBAUTHN_ORIGIN` for `qip-api`; a partial set stops the process.
 Until then every attested route refuses. This closes R12-CAPITAL-4079 and
 R12-CAPITAL-4088 once their readers have upheld them.
+
+## R12-SEC-9128: the closing mutual-TLS link (decision 33.307)
+
+The link that closes the row is ADR 0112's edge-node to fabricd hop: the dev
+`newyork-1` execution node (`qip-edge-node`) and the event-fabric broker
+(`qip-fabricd`). Both templates already write `QIP_TLS_MODE=cas` and the
+pool, template and lifetime they request with
+(`modules/execution-node/templates/startup.sh.tftpl`,
+`modules/event-fabric-broker/startup.sh.tftpl`), so no tfvars change is
+needed for the TLS mode itself. Each machine comes in through a patch that
+another decision already holds. In order:
+
+1. **The pool.** `certificate_authority` is already committed in dev tfvars
+   (organisation "Algorik", decision 33.151). The owner's infra.yml plan
+   then up creates `qip-dev-internal`, its root `qip-dev-root` and the
+   template `qip-dev-workload` in us-east4. Ceiling USD 250/month (the CA
+   Service pool funded under R12-SEC-10054, not counted again).
+2. **The consumers.** Apply decision 33.14's patch (event_fabric_broker,
+   trust_zones["control-fabric"] and the deploy.yml matrix entry; ceiling
+   USD 190/month, the fabricd estimate in deploy-brief-2026-11-29.md) and
+   decision 33.15's node patch (execution_nodes_enabled = true for
+   newyork-1; ceiling USD 300/month, the node estimate in the same brief),
+   then deploy both. Each machine's grant to request a certificate is
+   derived in security.tf from its service account, with no tfvars entry.
+3. **The evidence run.** Fetch the pool root with
+   `gcloud privateca roots describe qip-dev-root --pool=qip-dev-internal --location=us-east4 --format='value(pemCaCertificates)' > root.pem`,
+   then run
+   `scripts/cas-leaf-evidence.sh --connect <broker address>:<port> --root-pem root.pem --out sec-9128-evidence.json`
+   from the node, and again against the node from the broker. Each run must
+   exit 0, and each evidence file must read `"passed": true`: issuer equal
+   to the pool root, a lifetime equal to the template's 86400s, serverAuth
+   and clientAuth present, and CA:FALSE. Commit both evidence files beside
+   the row. qip-acceptance's `cas_leaf_evidence` suite holds the script's
+   checks to the template.

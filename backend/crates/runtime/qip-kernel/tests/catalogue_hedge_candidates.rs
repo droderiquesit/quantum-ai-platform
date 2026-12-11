@@ -246,6 +246,24 @@ fn a_book_failing_a_library_world_is_planned_a_hedge_from_the_committed_catalogu
     );
     assert_eq!(measures.counterparty_risk, 0.0, "exchange-cleared legs");
     assert!(measures.unwind_feasible);
+
+    // R12-RISK-9049 (decision 33.306 c): the same cycle submitted the hedge
+    // choice to the compute router, and the log carries the router's answer
+    // verified classically beside the plan the cycle acted on. Mutation:
+    // write `routed: None` in `HedgePlanned::of` and this fails.
+    let routed = record
+        .routed
+        .as_ref()
+        .expect("the hedge job's routing is journalled");
+    assert_eq!(routed.job_class, "optimisation");
+    assert!(
+        matches!(
+            routed.verdict,
+            qip_risk::hedge_search::ProposalVerdict::Verified { .. }
+        ),
+        "{:?}",
+        routed.verdict
+    );
     Ok(())
 }
 
