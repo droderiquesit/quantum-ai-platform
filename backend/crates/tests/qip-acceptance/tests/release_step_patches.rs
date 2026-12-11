@@ -783,6 +783,32 @@ fn guard_step_findings(text: &str, workflow: &str) -> Vec<String> {
             "{workflow}: the dispatch call does not judge the loop's actor: {joined}"
         ));
     }
+    // The run block before the call holds exactly `set -euo pipefail`, then
+    // the loop header, and nothing else (a reader on the fourth pass): a
+    // `set +e`, `set +o`, `trap`, `alias node=...`, a `node()` function or
+    // anything else before the call can disarm it while the two required
+    // lines are still present.
+    match code[..call - start].iter().position(|l| l == "run: |") {
+        None => findings.push(format!("{workflow}: the guard step has no `run: |` block")),
+        Some(run) => {
+            let lines: Vec<&str> = code[run + 1..call - start]
+                .iter()
+                .map(String::as_str)
+                .filter(|l| !l.is_empty())
+                .collect();
+            if lines
+                != [
+                    "set -euo pipefail",
+                    "for who in \"$ACTOR\" \"$TRIGGERING_ACTOR\"; do",
+                ]
+            {
+                findings.push(format!(
+                    "{workflow}: the run block before the call is {lines:?}, not exactly \
+                     set -euo pipefail then the loop over both actors"
+                ));
+            }
+        }
+    }
     let before: Vec<&String> = code[..call - start].iter().collect();
     if !before.iter().any(|l| l.as_str() == "set -euo pipefail") {
         findings.push(format!(
@@ -965,6 +991,41 @@ fn the_guard_step_checker_refuses_every_neutered_guard() {
             good.replace(
                 "          set -euo pipefail\n",
                 "          set -euo pipefail\n          exit 0\n",
+            ),
+        ),
+        (
+            "set +e after set -euo pipefail",
+            good.replace(
+                "          set -euo pipefail\n",
+                "          set -euo pipefail\n          set +e\n",
+            ),
+        ),
+        (
+            "set +o errexit",
+            good.replace(
+                "          set -euo pipefail\n",
+                "          set -euo pipefail\n          set +o errexit\n",
+            ),
+        ),
+        (
+            "node() defined before the loop",
+            good.replace(
+                "          set -euo pipefail\n",
+                "          set -euo pipefail\n          node() { :; }\n",
+            ),
+        ),
+        (
+            "alias node=true",
+            good.replace(
+                "          set -euo pipefail\n",
+                "          set -euo pipefail\n          alias node=true\n",
+            ),
+        ),
+        (
+            "a trap",
+            good.replace(
+                "          set -euo pipefail\n",
+                "          set -euo pipefail\n          trap '' ERR\n",
             ),
         ),
         (

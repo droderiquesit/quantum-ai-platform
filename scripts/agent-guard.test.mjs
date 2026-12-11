@@ -516,6 +516,15 @@ function guardStepFindings(text, workflow) {
   if (/\|\||;|&/.test(joined)) findings.push(`${workflow}: the dispatch call's failure is caught: ${joined}`);
   if (!joined.includes('--actor "$who"')) findings.push(`${workflow}: the dispatch call does not judge the loop's actor`);
   const before = code.slice(0, call - start);
+  // The run block before the call holds exactly set -euo pipefail then the
+  // loop header (a reader on the fourth pass): set +e, set +o, trap, alias or
+  // a node() function before the call can disarm it.
+  const run = before.indexOf("run: |");
+  if (run < 0) findings.push(`${workflow}: the guard step has no run: | block`);
+  else {
+    const block = before.slice(run + 1).filter((l) => l !== "");
+    if (JSON.stringify(block) !== JSON.stringify(["set -euo pipefail", 'for who in "$ACTOR" "$TRIGGERING_ACTOR"; do'])) findings.push(`${workflow}: the run block before the call is ${JSON.stringify(block)}`);
+  }
   if (!before.includes("set -euo pipefail")) findings.push(`${workflow}: no set -euo pipefail before the call`);
   if (!before.includes('for who in "$ACTOR" "$TRIGGERING_ACTOR"; do')) findings.push(`${workflow}: the call is not inside a loop over both actors`);
   if (!code.includes("ACTOR: ${{ github.actor }}") || !code.includes("TRIGGERING_ACTOR: ${{ github.triggering_actor }}")) findings.push(`${workflow}: the step does not bind both actors`);
@@ -571,6 +580,11 @@ test("the guard step checker refuses every neutered guard", () => {
     ["shell: bash {0}", good.replace("        run: |\n", "        shell: bash {0}\n        run: |\n")],
     ["the loop's actor reassigned before the call", good.replace("            node .agent", "            who=octocat\n            node .agent")],
     ["exit 0 before the loop", good.replace("          set -euo pipefail\n", "          set -euo pipefail\n          exit 0\n")],
+    ["set +e after set -euo pipefail", good.replace("          set -euo pipefail\n", "          set -euo pipefail\n          set +e\n")],
+    ["set +o errexit", good.replace("          set -euo pipefail\n", "          set -euo pipefail\n          set +o errexit\n")],
+    ["node() defined before the loop", good.replace("          set -euo pipefail\n", "          set -euo pipefail\n          node() { :; }\n")],
+    ["alias node=true", good.replace("          set -euo pipefail\n", "          set -euo pipefail\n          alias node=true\n")],
+    ["a trap", good.replace("          set -euo pipefail\n", "          set -euo pipefail\n          trap '' ERR\n")],
     ["a command after the call inside the loop", good.replace("--workflow x.yml\n", "--workflow x.yml\n            true\n")],
   ]) {
     assert.notEqual(text, good, `premise: the ${how} fixture changed the step`);
