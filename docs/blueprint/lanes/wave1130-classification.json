@@ -4414,7 +4414,7 @@
    "reason": "Code, tests and the protected patch are complete: the workloads log bucket leaves `global`, a test refuses any data-bearing resource in `global` or outside the US/EU set, the folder's gcp.resourceLocations and compute.requireShieldedVm are planned and mutation-verified at both the plan and the acceptance level, and the ADR is drafted. Owner decision 33 (owner-decisions-2026-12-10.md) delegates every decision but deployment, and the orchestrator's 33.287 numbers ADR drafts at the release step; what remains is the release patch and the apply.",
    "work": "Deployment only: the release patch and the two applies.",
    "size": "M",
-   "waits_on": "build lane (the reader_2026_12_11_b79p2 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_11_b79p3 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-11, wave 1204 lane B22 (d1d7ae9); claimed DEPLOY-READY, held at BUILD until a reader upholds it; callers lens refuted the claim 2026-12-11",
    "candidate": "release",
    "reader_2026_12_11": {
@@ -4460,6 +4460,23 @@
      "Record these mutations in wave1204-B79.json pass_2 with failing line numbers."
     ],
     "release_step_acts": []
+   },
+   "reader_2026_12_11_b79p3": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "71ebcb6de",
+    "build_work": [
+     "infrastructure.rs every_global_resource_is_named_with_the_reason_the_eu_only_project_policy_does_not_refuse_it: replace the line-equality check with a scan that finds `location` assignments in any spelling (regex-free: strip all whitespace, look for `location=\"global\"` as a substring, and attribute it to the nearest preceding `resource \"` / `module \"` / `variable \"` header found anywhere in the line, as no_data_bearing_resource_sits_in_global_... does at :16380); also treat `module` blocks as owners.",
+     "Mutate and record in wave1204-B79.json: (a) add infrastructure/terraform/evade.tf with `resource \"google_secret_manager_secret\" \"s\" { location=\"global\" }` on one line; (b) add `location=\"global\"` without spaces in a multi-line block; (c) a module block passing `location = \"global\"`. Confirm the test fails for each, restore byte-for-byte.",
+     "Add mutation evidence for the patch-side adjacent behaviour not yet mutated in pass 3: root validation dropping `length(var.allowed_resource_locations) > 0` (release_step_patches.rs ~1129) and a dev tfvars hunk setting allowed_resource_locations (the gated_off assertion), and record failing lines."
+    ],
+    "release_step_acts": [
+     "number and accept docs/blueprint/lanes/wave1204-B22-adr-us-eu-resource-locations.md (33.287)",
+     "apply wave1204-B22-R12-GOV-10004-protected.patch (33.295)",
+     "scripts/bootstrap-foundation.sh apply of infrastructure/foundation (33.295)",
+     "infra.yml up (33.295)",
+     "post-deploy: gcloud org-policies describe gcp.resourceLocations --folder=<platform folder> --effective"
+    ]
    }
   },
   {
@@ -5341,7 +5358,7 @@
    "reason": "Decision 33 (33.182), 2026-12-10: Apply the protected model-pack upload step patch and the registry apply at release; read deployment evidence after.",
    "work": "Apply the protected model-pack upload step patch and the registry apply at release; read deployment evidence after.",
    "size": "M",
-   "waits_on": "build lane (regenerate the patch on top of t5-04, then the reader_2026_12_11 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_11_b79p3 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-10, wave 1204 lane B20 (9c97a0b)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
@@ -5362,7 +5379,24 @@
      "re-run model_pack_upload acceptance suite and registry module tests after applying"
     ]
    },
-   "orchestrator_check_2026_12_11": "FAILED: docs/blueprint/lanes/wave1204-B20-R12-MODEL-10084-protected.patch does not apply after t5-04-R12-REASON-7203.patch (git apply --check: patch failed at .github/workflows/model-pack-publish.yml:324). Build work: regenerate the patch on top of t5-04, then the reader_2026_12_11 build_work."
+   "orchestrator_check_2026_12_11": "FAILED: docs/blueprint/lanes/wave1204-B20-R12-MODEL-10084-protected.patch does not apply after t5-04-R12-REASON-7203.patch (git apply --check: patch failed at .github/workflows/model-pack-publish.yml:324). Build work: regenerate the patch on top of t5-04, then the reader_2026_12_11 build_work.",
+   "reader_2026_12_11_b79p3": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "71ebcb6de",
+    "build_work": [
+     "model_pack_upload.rs refusal(): add checks that the upload step contains '--project \"$PROJECT\"' and '--location \"$REGION\"' and env lines 'PROJECT: ${{ steps.identity.outputs.project }}' and 'REGION: ${{ steps.identity.outputs.region }}'; add tests an_upload_to_another_region_is_refused and an_upload_under_another_project_is_refused with premise assert_ne!.",
+     "model_pack_upload.rs: add test every_generic_upload_in_the_workflow_is_the_named_step: count occurrences of 'artifacts generic upload' in the whole workflow text == 1 and located inside the named step; mutation: add a second upload step before 'sign under the model-pack key'.",
+     "model_pack_upload.rs: strip comment lines before substring checks, and reject '|| :', '; true', 'set +e' in the step; fixtures for each.",
+     "Commit a reviewed pack under data/model-packs/ (or name in an ADR/decision who authors the first pack and when), so the dispatch in 33.190 has an input; add an acceptance test that the pack named by the 33.190 runbook exists and passes 'qip model-pack' parse.",
+     "Add to the 33.190 text in wave1210-release-step.md the exact post-deploy download-and-compare commands with the digest taken from the run's sha256, so the check is runnable from the committed workflow's own output; regenerate the 10084 patch with the strengthened suite and re-run git apply --check after t5-04 and 9068; record mutations in wave1204-B20.json."
+    ],
+    "release_step_acts": [
+     "apply t5-04, then l6-sec-9068 patch, then wave1204-B20-R12-MODEL-10084-protected.patch (33.225, 33.292, 33.182)",
+     "apply dev artefact_signing KMS chain and post-apply trust-bundle patch (33.259)",
+     "dispatch model-pack-publish.yml with second approver (33.190)"
+    ]
+   }
   },
   {
    "id": "R12-MODEL-10096",
@@ -7580,10 +7614,10 @@
    "id": "R12-SEC-10050",
    "class": "BUILD",
    "reason": "Decision 33 (33.265), 2026-12-10: Post-deploy only: export IAM Recommender or audit-log usage per account, commit it, remove unused roles. Rides the owner's single dev deploy.",
-   "work": "Post-deploy only: export IAM Recommender or audit-log usage per account, commit it, remove unused roles. Rides the owner's single dev deploy.",
+   "work": "After dev is deployed: set deployed_on, run the export after 90 days, commit dev.json and dispositions, and land the removal diff.",
    "size": "S",
-   "waits_on": "build lane (the reader_2026_12_11_b79p2 build_work), then reader lane; then deployment (ready to release)",
-   "reclassified": "2026-12-06, wave 1204 lane B07 (eb64c41)",
+   "waits_on": "deployment of dev, then the 90-day IAM usage window, then a committed docs/ops/iam-usage/dev.json exported after it and the follow-up Terraform diff removing unused roles (lane B79 round 33; the suite fails from day 90 after deployed_on in docs/ops/iam-usage/observation.json until that export is committed)",
+   "reclassified": "2026-12-11, wave 1204 lane B79 (71ebcb6de), STILL-PARTIAL",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "reader_2026_12_11": {
@@ -7818,7 +7852,7 @@
    "reason": "Decision 33 (33.225), 2026-12-10: A person applies the patch and runs node --test scripts/agent-guard.test.mjs. The register's note on R12-SEC-10201 is a separate row's work.",
    "work": "A person applies the patch and runs node --test scripts/agent-guard.test.mjs. The register's note on R12-SEC-10201 is a separate row's work.",
    "size": "S",
-   "waits_on": "build lane (the reader_2026_12_11_b79p2 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_11_b79p3 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-06, wave 1204 lane B10 (9fe8091)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
@@ -7860,6 +7894,19 @@
     ],
     "release_step_acts": [
      "apply l6-sec-9068-credential-workflows-protected.patch after t5-04 (33.225, 33.292)"
+    ]
+   },
+   "reader_2026_12_11_b79p3": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "71ebcb6de",
+    "build_work": [
+     "release_step_patches.rs guard_step_findings and scripts/agent-guard.test.mjs guardStepFindings: require the lines strictly between the 'for who in \"$ACTOR\" \"$TRIGGERING_ACTOR\"; do' line and the call to be blank, and the first non-blank line after the call's last continuation to be exactly 'done' (optionally followed only by 'rm -rf .agent-guard'); reject any 'exit', 'break', 'continue', 'return', 'if', 'fi', '&&' line in the step's run block.",
+     "Add fixtures to the_guard_step_checker_refuses_every_neutered_guard and the node twin: multi-line 'if false; then' ... 'fi' around the call; 'exit 0' before the call; '[ \"$who\" = octocat ] && continue' before the call; 'shell: bash {0}' key on the step; each with the assert_ne! premise.",
+     "Record the new mutations (delete the added check, confirm each fixture is admitted, restore) in docs/blueprint/lanes/wave1204-B79.json pass_4, then regenerate nothing in the patch (checker lives in the test files; confirm 9068 patch's agent-guard.test.mjs hunk also carries the strengthened checker and still applies after t5-04)."
+    ],
+    "release_step_acts": [
+     "apply t5-04-R12-REASON-7203.patch then l6-sec-9068-credential-workflows-protected.patch (33.225, 33.292); node --test scripts/agent-guard.test.mjs after applying"
     ]
    }
   },
