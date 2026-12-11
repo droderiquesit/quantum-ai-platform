@@ -60,7 +60,10 @@
    "post_deploy_check": "gcloud kms keys describe qip-dev-attestor-hsm --keyring qip-dev --location us-east4 --format='value(versionTemplate.protectionLevel)' prints HSM; a deploy.yml run signs with it; docs/ops/sec-9109-post-apply-real-key-check.sh step 3 finds cryptoKeys/qip-dev-attestor-hsm/cryptoKeyVersions/1 on the qip-dev-build attestor.",
    "remaining": "Applying the patch and the owner's dev apply.",
    "waits_on": "release step (33.260, 33.261)",
-   "paper_boundary": "Paper boundary intact, all three layers untouched by this row: Terraform (variables.tf refuses supervised_live, limited_autonomous_live and autonomous_live), the composition roots (AutonomyLevel::deployable in qip-api, qip-fastbrain, qip-deepbrain), and the type system (qip-edge Cell has no non-paper constructor; qip-cost-router Determinism::Required)."
+   "paper_boundary": "Paper boundary intact, all three layers untouched by this row: Terraform (variables.tf refuses supervised_live, limited_autonomous_live and autonomous_live), the composition roots (AutonomyLevel::deployable in qip-api, qip-fastbrain, qip-deepbrain), and the type system (qip-edge Cell has no non-paper constructor; qip-cost-router Determinism::Required).",
+   "pass_3": {
+    "note": "This row's release sequence (33.263 before 33.260) depends on the bundle-date patch regenerated in pass 3: the old one turned CI's terraform fmt gate red on dev tfvars. The kms-split patch itself was and is fmt-clean."
+   }
   },
   {
    "id": "R12-SEC-10002",
@@ -375,7 +378,49 @@
    "post_deploy_check": "terraform plan for dev shows google_kms_crypto_key.artefact for policy, halt, envelope and model-pack at HSM with one signer binding each; infrastructure/trust/dev.json committed; docs/ops/sec-9109-post-apply-real-key-check.sh passes.",
    "remaining": "Release steps and the owner's billed apply.",
    "waits_on": "release step and funding (33.259, 33.261)",
-   "paper_boundary": "Paper boundary intact, all three layers untouched by this row: Terraform (variables.tf refuses supervised_live, limited_autonomous_live and autonomous_live), the composition roots (AutonomyLevel::deployable in qip-api, qip-fastbrain, qip-deepbrain), and the type system (qip-edge Cell has no non-paper constructor; qip-cost-router Determinism::Required)."
+   "paper_boundary": "Paper boundary intact, all three layers untouched by this row: Terraform (variables.tf refuses supervised_live, limited_autonomous_live and autonomous_live), the composition roots (AutonomyLevel::deployable in qip-api, qip-fastbrain, qip-deepbrain), and the type system (qip-edge Cell has no non-paper constructor; qip-cost-router Determinism::Required).",
+   "pass_3": {
+    "finding": "The orchestrator found on 2026-12-11 that the bundle-date patch left dev's tfvars unformatted (artefact_signing written with six spaces after the comment block ended the alignment group), and the post-apply patch on top left certificate_authority unaligned beside artefact_trust_bundle_file. CI's terraform fmt -check would have gone red at the release step.",
+    "built": [
+     "l6-sec-7014-bundle-date-protected.patch and wave1204-B79-R12-SEC-7014-trust-bundle-post-apply-protected.patch regenerated through terraform fmt 1.9.8",
+     "release_step_patches.rs: every_release_patch_leaves_the_tfvars_it_touches_as_terraform_fmt_writes_them, over every tfvars-touching patch the release step names or this wave wrote, with the rule first held to the committed fmt-clean tfvars"
+    ],
+    "commands": [
+     {
+      "run": "before: scratch with the old bundle-date patch, terraform fmt -check -diff infrastructure/environments/dev/terraform.tfvars",
+      "result": "exit 3; '-artefact_signing      = { bundle_not_after = \"2027-04-30T00:00:00Z\" }' '+artefact_signing = { ... }'"
+     },
+     {
+      "run": "before: plus kms-split dev hunk and the old post-apply patch, same command",
+      "result": "exit 3; artefact_signing as above and '+certificate_authority      = { location = \"us-east4\", organization = \"Algorik\" }'"
+     },
+     {
+      "run": "after: regenerated bundle-date patch alone, terraform fmt -check on dev tfvars",
+      "result": "exit 0, no output"
+     },
+     {
+      "run": "after: git apply --check then apply, in sequence: bundle-date, kms-split, t5-04, post-apply; terraform fmt -check -recursive infrastructure",
+      "result": "each applied; fmt exit 0, no output"
+     }
+    ],
+    "mutations": [
+     {
+      "change": "bundle-date patch restores `artefact_signing      = {`",
+      "failed": "every_release_patch_leaves_the_tfvars... at release_step_patches.rs:1076, 'l6-sec-7014-bundle-date-protected.patch leaves infrastructure/environments/dev/terraform.tfvars as terraform fmt -check refuses it'",
+      "restored": true
+     },
+     {
+      "change": "post-apply patch leaves `certificate_authority = {` single-spaced",
+      "failed": "same test at release_step_patches.rs:1076, naming the post-apply patch",
+      "restored": true
+     },
+     {
+      "change": "the rule lets a comment line continue a run",
+      "failed": "same test at release_step_patches.rs:1024, premise: the rule flags the committed fmt-clean dev tfvars ('owner = \"platform\"')",
+      "restored": true
+     }
+    ]
+   }
   },
   {
    "id": "R12-SEC-9068",

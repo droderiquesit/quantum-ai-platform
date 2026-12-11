@@ -950,3 +950,144 @@ fn project_scope_resource_locations_policy_is_gated_narrowed_and_inside_the_fold
         "premise: test, stage and prod each narrow, found {narrowed}"
     );
 }
+
+/// The top-level `name = value` lines `terraform fmt` would realign in a
+/// tfvars text: each unbroken run of single-line attribute lines at column
+/// zero puts its `=` one column past the longest name in the run. A comment
+/// line, a blank line, or an attribute opening a block ends the run, as it
+/// ends `terraform fmt`'s alignment group.
+fn misaligned_attributes(text: &str) -> Vec<String> {
+    fn attribute(line: &str) -> Option<(usize, usize)> {
+        let name_end = line
+            .find(|c: char| !(c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_'))
+            .filter(|&end| end > 0)?;
+        let rest = &line[name_end..];
+        let spaces = rest.len() - rest.trim_start_matches(' ').len();
+        if spaces == 0 || !rest[spaces..].starts_with('=') || rest[spaces..].starts_with("==") {
+            return None;
+        }
+        let code = line.split('#').next().unwrap_or("").trim_end();
+        if code.ends_with('{') || code.ends_with('[') || code.ends_with('(') || code.contains("<<")
+        {
+            return None;
+        }
+        Some((name_end, name_end + spaces))
+    }
+    let mut found = Vec::new();
+    let mut run: Vec<(usize, usize, &str)> = Vec::new();
+    let flush = |run: &mut Vec<(usize, usize, &str)>, found: &mut Vec<String>| {
+        let widest = run.iter().map(|(name, _, _)| *name).max().unwrap_or(0);
+        for (_, equals, line) in run.drain(..) {
+            if equals != widest + 1 {
+                found.push(line.to_string());
+            }
+        }
+    };
+    for line in text.lines() {
+        match attribute(line) {
+            Some((name, equals)) => run.push((name, equals, line)),
+            None => flush(&mut run, &mut found),
+        }
+    }
+    flush(&mut run, &mut found);
+    found
+}
+
+/// The release step applies protected patches to environment tfvars, and
+/// `ci.yml`'s infrastructure job runs `terraform fmt -check` on them. A patch
+/// that leaves a tfvars file unformatted turns that gate red at the moment of
+/// release: the orchestrator found the bundle-date patch did exactly that on
+/// 2026-12-11 (`artefact_signing      = {` after the comment block it added
+/// had ended the alignment group), and the post-apply patch on top of it
+/// misaligned `certificate_authority` too. Neither was visible until a
+/// person ran fmt on the patched file.
+///
+/// Every tfvars-touching patch the release step names, and every patch this
+/// wave wrote (`wave1204-*`), is applied to a scratch copy, alone where it
+/// applies alone and otherwise after the release chain it sits on, and every
+/// tfvars file it touches must keep `terraform fmt`'s alignment. Older lane
+/// patches under `docs/blueprint/lanes` that the release step does not name
+/// are history, several of them stale, and are not read.
+///
+/// The rule is first held to the committed tfvars, which CI keeps
+/// fmt-clean, so a rule that disagreed with `terraform fmt` would fail here
+/// rather than pass a patch fmt rejects.
+#[test]
+fn every_release_patch_leaves_the_tfvars_it_touches_as_terraform_fmt_writes_them() {
+    let root = repository_root();
+    let mut runs_seen = 0usize;
+    for env in ["dev", "test", "stage", "prod"] {
+        let text = qip_acceptance::read(&format!(
+            "infrastructure/environments/{env}/terraform.tfvars"
+        ));
+        assert_eq!(
+            misaligned_attributes(&text),
+            Vec::<String>::new(),
+            "premise: the alignment rule flags the committed, fmt-clean {env} tfvars, so it is \
+             not the rule terraform fmt applies"
+        );
+        runs_seen += text.lines().filter(|l| l.contains(" = ")).count();
+    }
+    assert!(
+        runs_seen > 100,
+        "premise: the committed tfvars hold attributes, {runs_seen}"
+    );
+
+    let listed = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    let lanes = root.join("docs/blueprint/lanes");
+    let mut checked = Vec::new();
+    for entry in std::fs::read_dir(&lanes).expect("the lanes directory") {
+        let path = entry.expect("an entry").path();
+        let Some(name) = path.file_name().and_then(|n| n.to_str()).map(String::from) else {
+            continue;
+        };
+        if !name.ends_with(".patch") || !(listed.contains(&name) || name.starts_with("wave1204-")) {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path).expect("read the patch");
+        let tfvars: Vec<&str> = text
+            .lines()
+            .filter_map(|line| line.strip_prefix("+++ b/"))
+            .filter(|file| file.ends_with(".tfvars"))
+            .collect();
+        if tfvars.is_empty() {
+            continue;
+        }
+        let relative = format!("docs/blueprint/lanes/{name}");
+        let alone = {
+            let probe = Scratch::applying(&[]);
+            for file in &tfvars {
+                let target = probe.dir.join(file);
+                std::fs::create_dir_all(target.parent().expect("a parent")).expect("mkdir");
+                std::fs::copy(root.join(file), &target).expect("copy");
+            }
+            let patch = path.display().to_string();
+            git(&probe.dir, &["apply", "--check", &patch])
+                || git(&probe.dir, &["apply", "--check", "-R", &patch])
+        };
+        let chain: Vec<&str> = if alone {
+            vec![relative.as_str()]
+        } else {
+            vec![BUNDLE_DATE, KMS_SPLIT, MODEL_PACK, relative.as_str()]
+        };
+        let release = Scratch::applying(&chain);
+        for file in &tfvars {
+            let found = misaligned_attributes(&release.read(file));
+            assert!(
+                found.is_empty(),
+                "{name} leaves {file} as terraform fmt -check refuses it; realign: {found:#?}"
+            );
+        }
+        checked.push(name);
+    }
+    for wanted in [
+        "l6-sec-7014-bundle-date-protected.patch",
+        "wave1204-B79-R12-SEC-7014-trust-bundle-post-apply-protected.patch",
+        "l6-sec-10053-kms-split-protected.patch",
+    ] {
+        assert!(
+            checked.iter().any(|name| name == wanted),
+            "premise: {wanted} was checked, checked {checked:?}"
+        );
+    }
+}

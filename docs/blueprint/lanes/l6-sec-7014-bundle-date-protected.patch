@@ -1,5 +1,5 @@
 diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
-index 997de95..467d378 100644
+index 997de95..c548b21 100644
 --- a/infrastructure/environments/dev/terraform.tfvars
 +++ b/infrastructure/environments/dev/terraform.tfvars
 @@ -298,7 +298,12 @@ execution_nodes = {
@@ -12,7 +12,7 @@ index 997de95..467d378 100644
 +# comment rather than the ruling. The earlier horizon is the restrictive one:
 +# the bundle is re-read three months after the shared HMAC key retires on
 +# 2027-01-31 rather than nine.
-+artefact_signing      = { bundle_not_after = "2027-04-30T00:00:00Z" }
++artefact_signing = { bundle_not_after = "2027-04-30T00:00:00Z" }
  # artefact_trust_bundle_file = "infrastructure/trust/dev.json"
  certificate_authority = { location = "us-east4", organization = "Algorik" }
  
