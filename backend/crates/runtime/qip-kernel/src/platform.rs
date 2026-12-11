@@ -38808,6 +38808,56 @@ mod decide_tests {
         );
     }
 
+    /// R12-CAPITAL-4086 (decision 33.313): a hold backing a proposal,
+    /// taken through `ReservationLedger::reserve`, lowers what survival
+    /// releases by exactly the hold — free cash falls by it — while the gate's
+    /// ceiling stands behind it unchanged, because the held proposal's own
+    /// order must still pass (the failure `LedgerFigures::standing`'s module
+    /// documentation records: a ceiling that dropped a proposal's hold vetoed
+    /// the orders the survival kernel had already paid for). Here and not in
+    /// `tests/survival_gate.rs` because a proposal hold is taken only inside
+    /// construction, and the reservation ledger is not public to mutate.
+    ///
+    /// Mutation: `held: Decimal::ZERO` in `Platform::survival_figures` (the
+    /// waterfall no longer reconciles with the ledger, the seed is refused,
+    /// free cash does not fall and the ceiling collapses to the book).
+    #[test]
+    fn a_proposal_hold_alone_lowers_what_survival_releases_by_exactly_the_hold() {
+        let now = Timestamp::from_secs(1_760_000_100);
+        let mut platform = two_sizeable_theses();
+        platform.reseed_survival_ceiling(now);
+        let (free_before, _) = platform
+            .survival_funding_read()
+            .expect("premise: the seed read the funding tier");
+        let ceiling_before = platform
+            .survival_gross_ceiling()
+            .expect("premise: a ceiling");
+        let hold = Decimal::from_int(25_000);
+        platform
+            .reservations
+            .reserve(
+                "prop-held-for-construction",
+                hold,
+                now,
+                Duration::from_hours(1),
+            )
+            .expect("premise: the hold is taken");
+        platform.reseed_survival_ceiling(now);
+        let (free_after, _) = platform
+            .survival_funding_read()
+            .expect("the seed read the funding tier again");
+        assert_eq!(
+            free_before - free_after,
+            hold,
+            "the proposal hold did not lower free cash by exactly the hold"
+        );
+        assert_eq!(
+            platform.survival_gross_ceiling(),
+            Some(ceiling_before),
+            "the gate's ceiling moved; it stands behind a proposal's own hold"
+        );
+    }
+
     fn book_standing(platform: &Platform, now: Timestamp) -> Decimal {
         RiskState::from_figures(&platform.aggregates)
             .gross_exposure

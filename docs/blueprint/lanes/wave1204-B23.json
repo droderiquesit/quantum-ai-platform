@@ -425,8 +425,8 @@
   },
   {
    "id": "R12-CAPITAL-4086",
-   "claim": "DEPLOY-READY",
-   "reason": "Paper boundary intact: Terraform variables.tf, AutonomyLevel::deployable in the three roots and the qip-edge/qip-cost-router type layer are untouched; the fix only lowers a ceiling. Every clause of the integration check is met in-tree (lane B83 released platform.rs, so the patch is applied and deleted). An over-committing plan is refused: a 9.8M order beside a 500k exploration hold on a 10M book is refused naming the survival limit, and admitted once the hold lapses. An ignored obligation is refused (the 2026-11-14 ledger tests). A breached hard limit is refused (the survival-limit veto test). Pass and hold are one act: ReservationLedger::reserve, and a hold now lowers the ceiling the gate reads, in DECIDE, on a ledger reseed and in the router-refusal arm. The one clause a running deployment must meet is the authoritative ledger: qip-api reads obligations from qip-ledgerd only once QIP_LEDGERD_URL is set and a qip-ledgerd is deployed.",
+   "claim": "STILL-PARTIAL",
+   "reason": "Paper boundary intact: Terraform variables.tf, AutonomyLevel::deployable in the three roots and the qip-edge/qip-cost-router type layer are untouched; the fix only lowers a ceiling. Every clause of the integration check is met in-tree (lane B83 released platform.rs, so the patch is applied and deleted). An over-committing plan is refused: a 9.8M order beside a 500k exploration hold on a 10M book is refused naming the survival limit, and admitted once the hold lapses. An ignored obligation is refused (the 2026-11-14 ledger tests). A breached hard limit is refused (the survival-limit veto test). Pass and hold are one act: ReservationLedger::reserve, and a hold now lowers the ceiling the gate reads, in DECIDE, on a ledger reseed and in the router-refusal arm. The one clause a running deployment must meet is the authoritative ledger: qip-api reads obligations from qip-ledgerd only once QIP_LEDGERD_URL is set and a qip-ledgerd is deployed. Decision 33.313: a proposal hold now has its own test (free cash falls by exactly the hold, and the ceiling stands behind it unchanged), and the held: Decimal::ZERO mutation fails it. Two findings stop the DEPLOY-READY reclaim. (1) The test 33.313 suggested asked that the ceiling fall and that an order into the headroom be refused; by design the ceiling stands behind a proposal's own hold (LedgerFigures::standing's documentation records the failure the other way caused), so the test asserts what holds: what survival releases falls by exactly the hold. (2) The 33.35 patch cannot make the post-deploy check pass. qip-api's LedgerObligationsReader accepts only a plaintext http:// URL (ledger_obligations.rs from_lookup), while a deployed qip-ledgerd serves its read API only over mutual TLS with a CA Service client certificate (qip-ledgerd config.rs listen_addr and workload_tls; modules/ledgerd startup QIP_TLS_MODE=cas), and qip-api is not a certificate requester (security.tf cas_requesters: fabricd, ledgerd, edge nodes). Setting QIP_LEDGERD_URL would leave qip-api refused at every cycle, so the patch was not written.",
    "code": [
     "backend/crates/services/qip-survival/src/survival.rs: LedgerFigures::unbacked, LedgerFigures::standing",
     "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::exploration_held, survival_figures (unbacked), stage_decide reseed after the exploration review, lower_survival_ceiling_to_the_book"
@@ -439,7 +439,8 @@
     "qip-survival::survival::tests::a_hold_that_backs_no_proposal_lowers_the_gross_ceiling_by_exactly_the_hold",
     "qip-kernel tests/survival_gate.rs::an_order_into_capital_held_for_exploration_is_refused",
     "qip-kernel tests/survival_gate.rs::the_same_order_is_admitted_once_the_exploration_hold_is_released",
-    "qip-kernel::platform::decide_tests::a_refused_survival_routing_stands_behind_proposal_holds_and_not_the_exploration_budget"
+    "qip-kernel::platform::decide_tests::a_refused_survival_routing_stands_behind_proposal_holds_and_not_the_exploration_budget",
+    "qip-kernel::platform::decide_tests::a_proposal_hold_alone_lowers_what_survival_releases_by_exactly_the_hold"
    ],
    "mutations": [
     {
@@ -486,6 +487,11 @@
      "change": "in-tree platform.rs lower_survival_ceiling_to_the_book: exploration subtraction dropped (survived the gate tests, so a unit test was added)",
      "failed": "a_refused_survival_routing... panicked at platform.rs:38781: left: Some(Decimal(50000))",
      "restored": true
+    },
+    {
+     "change": "platform.rs survival_figures: held: Decimal::ZERO",
+     "failed": "a_proposal_hold_alone... panicked at platform.rs:38849: the proposal hold did not lower free cash by exactly the hold, left: Decimal(0)",
+     "restored": true
     }
    ],
    "commands": [
@@ -515,12 +521,13 @@
     }
    ],
    "decisions_proposed": [
-    "The exploration budget is the one unbacked hold today; a future hold backing no proposal joins Platform::exploration_held rather than being stood behind."
+    "The exploration budget is the one unbacked hold today; a future hold backing no proposal joins Platform::exploration_held rather than being stood behind.",
+    "Open (needs an architecture decision, likely an ADR): how qip-api on Cloud Run reaches qip-ledgerd's mutual-TLS read API. Options: qip-api's egress sidecar originates mutual TLS with a CA Service leaf for qip-api's service account (adds a requester to security.tf and a hop ADR 0112's table lacks), or qip-ledgerd adds a second, read-only listener reachable over Cloud Run's VPC path. Restrictive recommendation until decided: leave QIP_LEDGERD_URL unset (qip-api says NOT READ in its banner) and do not relax qip-ledgerd's listener."
    ],
-   "deploy_step": "Release act 33.35 (dev tfvars QIP_LEDGERD_URL plus qip-acceptance manifest_wiring.rs NO_LEDGERD_IS_DEPLOYED edit, protected) with 33.17 (qip-ledgerd deploy matrix entry, dev tfvars ledgerd, trust_zones[\"ledger\"], enable_spanner), then the owner's deploy.",
-   "post_deploy_check": "qip-api's startup log prints 'ledger obligations: read from <QIP_LEDGERD_URL> before every cycle, in USD' rather than 'ledger obligations: NOT READ'; GET <QIP_LEDGERD_URL>/api/v1/ledger/obligations answers the fold.",
-   "remaining": "The deployed ledger only: decisions 33.35 and 33.17.",
-   "waits_on": "the owner's release step (33.35, 33.17)"
+   "deploy_step": "Not yet a release act: the qip-api to qip-ledgerd transport above needs a decision first, then 33.35 with 33.17.",
+   "post_deploy_check": "",
+   "remaining": "The transport decision for qip-api to qip-ledgerd; then the 33.35 patch, applied after B80's ledgerd patch (33.17) at release.",
+   "waits_on": "an architecture decision on the qip-api to qip-ledgerd link; then R12-LEDGER-10041, R12-ARCH-7135 and R12-FABRIC-9182"
   },
   {
    "id": "R12-GOV-6116",
