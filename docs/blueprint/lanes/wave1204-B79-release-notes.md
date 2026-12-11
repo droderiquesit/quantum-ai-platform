@@ -97,3 +97,18 @@ patch's module and `infrastructure.rs` hunks applied to the tree and
 The extension the reader asked for if (e) or (f) survived is in the tree, not
 in the patch: the new test reads every signing key's own body, holds on
 today's tree, and fires on the patched one.
+
+## R12-SEC-9137: what closes it at release
+
+The reader's two items are built: the date pin
+(`dev_artefact_signing_horizon_is_the_ruled_date_and_after_shared_key_retirement`,
+in `release_step_patches.rs`) and the post-apply hunk as a file
+(`wave1204-B79-R12-SEC-7014-trust-bundle-post-apply-protected.patch`). The
+classes stay disjoint by test today (`no_principal_holds_a_grant_on_keys_of_two_classes`):
+deployment signing granted only to CI, each artefact key to exactly its one
+signer, CMEK keys only to Google service agents. No custody or transfer key
+class exists or is created; that stays empty by refusal (2026-10-31 ruling).
+What remains is the release itself: steps 1, 2, 6 and 7 above, after which
+`terraform -chdir=infrastructure/terraform plan` for dev shows the four
+`qip-dev-artefacts` keys with one-signer bindings and the rendered
+`infrastructure/trust/dev.json` is committed.
