@@ -5,21 +5,22 @@
  "rows": [
   {
    "id": "R12-RISK-9049",
-   "claim": "STILL-PARTIAL",
-   "reason": "Paper boundary intact: Terraform variables.tf, AutonomyLevel::deployable in the three roots and the qip-edge/qip-cost-router type layer are untouched; nothing here places an order. Pass 2 (decision 33.306): route_hedge_choice now takes the router it is given (HedgeRouter, implemented by ComputeRouter); plan_routed takes the router and a carried late candidate; judge_late is ADR 0134 decision 2's later-cycle rule (judged only in a later cycle, re-verified against that cycle's worlds, replacing only past HEDGE_REPLACEMENT_MARGIN = 0.01, a dimensionless fraction of the classical plan's cost); a verified answer from a non-classical arm is carried as RoutedHedge.late; the run_cycle test decodes HedgePlanned from the log and finds routed Verified. Passing Platform::compute_router and the carried candidate from run_hedge_brain edits platform.rs (lane B83), so it is wave1204-B23-R12-RISK-9049-platform.patch (git apply --check exit 0, also after the CAPITAL-4086 patch); applied, the run_cycle test passes. Until it lands, production routes through a classical ComputeRouter built in hedge::plan.",
+   "claim": "COMPLETE",
+   "reason": "Paper boundary intact: Terraform variables.tf, AutonomyLevel::deployable in the three roots and the qip-edge/qip-cost-router type layer are untouched; nothing here places an order. Pass 2 (decision 33.306): route_hedge_choice now takes the router it is given (HedgeRouter, implemented by ComputeRouter); plan_routed takes the router and a carried late candidate; judge_late is ADR 0134 decision 2's later-cycle rule (judged only in a later cycle, re-verified against that cycle's worlds, replacing only past HEDGE_REPLACEMENT_MARGIN = 0.01, a dimensionless fraction of the classical plan's cost); a verified answer from a non-classical arm is carried as RoutedHedge.late; the run_cycle test decodes HedgePlanned from the log and finds routed Verified. Lane B83 released platform.rs, so the wiring is in-tree (patch applied and deleted): run_hedge_brain passes the platform's own ComputeRouter (self.constructor.router()) and the carried late candidate, and stores the next one. A quantum-enabled platform's journalled hedge routing carries that router's assessment, not a bare classical router's.",
    "code": [
     "backend/crates/runtime/qip-kernel/src/hedge.rs: HedgeRouter, plan_routed, route_hedge_choice(router, ..), judge_late, LateHedge, LateVerdict, HEDGE_REPLACEMENT_MARGIN, RoutedHedge::late, HedgeBrainReport::late",
     "backend/crates/libs/qip-risk/src/hedge_search.rs: evaluate_portfolio, single_leg_options, verify_proposal (pass 1)",
-    "docs/blueprint/lanes/wave1204-B23-R12-RISK-9049-platform.patch: Platform::run_hedge_brain calls plan_routed(.., self.constructor.router(), self.late_hedge), Platform::late_hedge"
+    "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::run_hedge_brain (plan_routed with self.constructor.router() and self.late_hedge), Platform::late_hedge"
    ],
-   "caller": "Today: qip-api main -> POST /cycle -> run_cycle -> stage_decide -> run_hedge_brain -> hedge::plan -> plan_routed(ComputeRouter::classical(cycle), None). With the patch: run_hedge_brain -> plan_routed(Platform's ComputeRouter, carried late) -> route_hedge_choice and judge_late; HedgePlanned journals routed.",
+   "caller": "qip-api main -> POST /cycle -> run_cycle -> stage_decide -> run_hedge_brain -> hedge::plan_routed(Platform's ComputeRouter, carried late) -> qip_risk::hedge_search::search (acted on), route_hedge_choice -> ComputeRouter::solve -> verify_proposal, judge_late; HedgePlanned journals routed and late.",
    "tests": [
     "qip-kernel::hedge::tests::the_hedge_choice_is_routed_through_the_compute_router_and_the_classical_plan_is_acted_on",
     "qip-risk::hedge_search::tests::a_proposal_from_another_solver_is_verified_classically_and_a_tie_never_beats_the_baseline",
     "qip-risk::hedge_search::tests::the_routed_choice_set_holds_only_candidates_that_protect_every_failing_world",
     "qip-kernel::hedge::tests::a_late_nonclassical_hedge_candidate_replaces_only_in_a_later_cycle_and_only_past_the_margin",
     "qip-kernel::hedge::tests::the_router_arms_leave_the_classical_plan_acted_on_and_carry_only_a_nonclassical_answer",
-    "qip-kernel tests/catalogue_hedge_candidates.rs::a_book_failing_a_library_world_is_planned_a_hedge_from_the_committed_catalogue (routed asserted from the log)"
+    "qip-kernel tests/catalogue_hedge_candidates.rs::a_book_failing_a_library_world_is_planned_a_hedge_from_the_committed_catalogue (routed asserted from the log)",
+    "qip-kernel tests/catalogue_hedge_candidates.rs::the_hedge_job_is_answered_by_the_platforms_own_compute_router"
    ],
    "mutations": [
     {
@@ -91,6 +92,11 @@
      "change": "plan_routed: ignore judge_late's replacement",
      "failed": "SURVIVED: the replacement is unreachable with constructible inputs, because the classical search is exhaustive over singles and pairs and no committed configuration attaches a non-classical arm that could find a cheaper verified portfolio; judge_late's own boundary test holds the rule",
      "restored": true
+    },
+    {
+     "change": "platform.rs run_hedge_brain passes ComputeRouter::classical(self.cycle) instead of self.constructor.router()",
+     "failed": "the_hedge_job_is_answered_by_the_platforms_own_compute_router panicked at catalogue_hedge_candidates.rs:309: left: \"no quantum provider is configured; the classical solver is the default\"",
+     "restored": true
     }
    ],
    "commands": [
@@ -113,6 +119,10 @@
     {
      "run": "git apply --check wave1204-B23-R12-RISK-9049-platform.patch (alone, and after the CAPITAL-4086 patch)",
      "result": "exit 0 both"
+    },
+    {
+     "run": "cargo test -p qip-kernel --test catalogue_hedge_candidates (in-tree)",
+     "result": "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
     }
    ],
    "decisions_proposed": [
@@ -120,8 +130,8 @@
    ],
    "deploy_step": "",
    "post_deploy_check": "",
-   "remaining": "Apply wave1204-B23-R12-RISK-9049-platform.patch when lane B83 releases platform.rs.",
-   "waits_on": "lane B83's hold on platform.rs"
+   "remaining": "None for the unit check. The platform's storing of the next late candidate (self.late_hedge = ...) is exercised only by the unit tests of route_hedge_choice and judge_late; on committed configuration no arm offers a non-classical hedge answer.",
+   "waits_on": ""
   },
   {
    "id": "R12-SEC-9128",
