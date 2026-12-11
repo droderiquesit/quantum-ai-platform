@@ -565,6 +565,11 @@ module "trust_zones" {
     database = module.data.spanner_database
   } : null
 
+  # The ledger's own writer (ADR 0113), granted on that database alone. Keyed
+  # on `var.ledgerd` so the key is known at plan; the email is the account
+  # `modules/ledgerd` creates in the same apply.
+  ledger_writers = var.ledgerd == null ? {} : { ledgerd = module.ledgerd[0].service_account_email }
+
   # No control-fabric topic is passed, because the module no longer takes
   # one. The control fabric is the Rust Fabric (ADR 0100; §1.1 keeps Pub/Sub
   # out of internal messaging), so the two topic bindings the module once

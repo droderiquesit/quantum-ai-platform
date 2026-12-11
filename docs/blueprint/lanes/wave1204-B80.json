@@ -1,0 +1,505 @@
+{
+ "lane": "B80",
+ "branch": "wave1204-B80",
+ "base": "3b2caa5939a3b367504d015e15a7eb2b46de4a8e",
+ "rows": [
+  {
+   "id": "R12-LEDGER-10041",
+   "claim": "STILL-PARTIAL",
+   "reason": "Built the slice that stands alone: a deployed qip-ledgerd is now configured for and granted its Spanner database, a ledger with Spanner off is refused at plan, the dev patches exist and apply, and the post-deploy check exists. On no committed configuration can the ledger reach Spanner or read a fabric, so 'a ledger writer commits' cannot be met even after the dev patches.",
+   "code": [
+    "infrastructure/terraform/modules/ledgerd/variables.tf: ledger_database",
+    "infrastructure/terraform/modules/ledgerd/startup.sh.tftpl: ledgerd.env (QIP_LEDGER_ENVIRONMENT, QIP_LEDGER_STORE=spanner, QIP_LEDGER_SPANNER_*, QIP_GCP_METADATA_SERVER)",
+    "infrastructure/terraform/modules/ledgerd/main.tf: local.ledger_environments, google_compute_instance.ledgerd precondition",
+    "infrastructure/terraform/modules/trust-zones/main.tf: local.ledger_append_members (writer-<name>)",
+    "infrastructure/terraform/modules/trust-zones/variables.tf: ledger_writers",
+    "infrastructure/terraform/modules/trust-zones/outputs.tf: ledger_grants",
+    "infrastructure/terraform/main.tf: module.trust_zones ledger_writers",
+    "infrastructure/terraform/fabric.tf: terraform_data.ledgerd_is_placed enable_spanner precondition, module.ledgerd ledger_database",
+    "docs/blueprint/lanes/wave1204-B80-R12-LEDGER-10041-enable-spanner-protected.patch",
+    "docs/blueprint/lanes/wave1204-B80-R12-LEDGER-10041-ledgerd-protected.patch",
+    "docs/blueprint/lanes/wave1204-B80-R12-LEDGER-10041-check-held-crate.patch (scripts/game-day/ledger-spanner-check.mjs, .spec.mjs, harness.test.mjs import, blueprint_rules.rs entry)",
+    "docs/ops/game-days/ledger-spanner.md"
+   ],
+   "caller": "Root module (infra.yml plan/up of infrastructure/terraform with environments/dev/terraform.tfvars + the two patches) -> fabric.tf module.ledgerd (count on var.ledgerd) -> google_compute_instance.ledgerd metadata startup-script -> /etc/qip/ledgerd.env -> qip-ledgerd main.rs LedgerConfig::from_environment -> lib.rs open_store LedgerStorage::Spanner. Grant: main.tf module.trust_zones ledger_writers -> google_spanner_database_iam_member.ledger_append[writer-ledgerd].",
+   "tests": [
+    "infrastructure/terraform/modules/ledgerd/tests/ledgerd.tftest.hcl::the_ledger_is_configured_to_commit_to_its_spanner_database",
+    "...::stage_is_written_as_the_binarys_staging",
+    "...::a_ledger_in_an_environment_the_binary_cannot_name_is_refused",
+    "...::a_database_name_carrying_shell_syntax_is_refused",
+    "infrastructure/terraform/tests/fabric.tftest.hcl::a_ledger_with_spanner_off_is_refused",
+    "infrastructure/terraform/tests/fabric.tftest.hcl::the_ledger_writer_alone_holds_a_role_on_the_ledger_database",
+    "(held patch) scripts/game-day/ledger-spanner-check.spec.mjs: 6 tests"
+   ],
+   "mutations": [
+    {
+     "change": "delete QIP_LEDGER_STORE=spanner from the template",
+     "failed": "run \"the_ledger_is_configured_to_commit_to_its_spanner_database\"... fail",
+     "restored": true
+    },
+    {
+     "change": "environment precondition condition -> var.environment != \"\"",
+     "failed": "run \"a_ledger_in_an_environment_the_binary_cannot_name_is_refused\"... fail",
+     "restored": true
+    },
+    {
+     "change": "database regex -> .+$",
+     "failed": "run \"a_database_name_carrying_shell_syntax_is_refused\"... fail",
+     "restored": true
+    },
+    {
+     "change": "fabric.tf ledgerd_is_placed: var.enable_spanner || var.ledgerd != null",
+     "failed": "run \"a_ledger_with_spanner_off_is_refused\"... fail",
+     "restored": true
+    },
+    {
+     "change": "main.tf ledger_writers = {}",
+     "failed": "run \"the_ledger_writer_alone_holds_a_role_on_the_ledger_database\"... fail",
+     "restored": true
+    },
+    {
+     "change": "trust-zones writer merge -> {}",
+     "failed": "run \"the_ledger_writer_alone_holds_a_role_on_the_ledger_database\"... fail",
+     "restored": true
+    },
+    {
+     "change": "check: isolation `others` filter -> []",
+     "failed": "not ok 3 - the isolation check admits the writer alone and refuses any other member or a federated BigQuery connection",
+     "restored": true
+    },
+    {
+     "change": "check: committed n > 0 -> n >= 0",
+     "failed": "not ok 4 - an empty ledger table, or one holding only its fence, is not a committed delivery",
+     "restored": true
+    },
+    {
+     "change": "check: drop the meta/ exclusion from the committed count",
+     "failed": "not ok 4 (same)",
+     "restored": true
+    },
+    {
+     "change": "check: held from some",
+     "failed": "not ok 6 - the record holds only when all five checks hold, and an unreadable answer is a failure that says so",
+     "restored": true
+    },
+    {
+     "change": "check: judge the floor only (max ignored)",
+     "failed": "not ok 2 - the instance check admits Enterprise Plus on nam3 at 1000..1000 and refuses each departure (this mutation survived the first assertion, which matched the pass message too; tightened)",
+     "restored": true
+    },
+    {
+     "change": "check: refusal match loosened to any qip-ledgerd line",
+     "failed": "not ok 5 - the refused check wants the binary's own refusal sentence and nothing looser",
+     "restored": true
+    },
+    {
+     "change": "check: drop the BigQuery-connection filter",
+     "failed": "not ok 3 (same)",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd infrastructure/terraform/modules/ledgerd && terraform test",
+     "result": "Success! 12 passed, 0 failed."
+    },
+    {
+     "run": "cd infrastructure/terraform && terraform test -filter=tests/fabric.tftest.hcl",
+     "result": "Success! 12 passed, 0 failed."
+    },
+    {
+     "run": "cd infrastructure/terraform && terraform test -filter=tests/connectivity-tests.tftest.hcl",
+     "result": "Success! 5 passed, 0 failed."
+    },
+    {
+     "run": "scratch harness without a variables block: terraform test -var-file=<dev tfvars with both 10041 patches> -var enable_bigquery=false (BigQuery IAM for_each cannot be keyed by a mock)",
+     "result": "Success! 1 passed, 0 failed. (one ledger planned; append grants == [writer-ledgerd]; read grants empty)"
+    },
+    {
+     "run": "git apply --check of each patch on HEAD, and of all four B80 tfvars patches in both orders, then terraform fmt -check on the result",
+     "result": "ok in both orders; fmt clean"
+    },
+    {
+     "run": "with the held-crate patches applied: cargo test -p qip-acceptance --test blueprint_rules",
+     "result": "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s"
+    },
+    {
+     "run": "with the held-crate patches applied: node --test scripts/game-day/harness.test.mjs",
+     "result": "# pass 55 / # fail 0"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "choice": "A ledger in `test` is refused at plan (QIP_LEDGER_ENVIRONMENT admits dev/staging/prod only); stage maps to staging.",
+     "derives_from": "qip-ledgerd/src/config.rs LedgerEnvironment; restrictive: adds a refusal"
+    },
+    {
+     "choice": "A ledger with enable_spanner false is refused at plan.",
+     "derives_from": "ADR 0113 §1 (deployed ledger refuses local); adds a refusal"
+    },
+    {
+     "choice": "Dev ledger zone 10.0.38.0/24, address 10.0.38.10, account_id paper-book, zone us-east4-a; boot image named qip-ledgerd-not-yet-baked so an early apply fails at Google.",
+     "derives_from": "root harnesses' placement (fabric.tftest.hcl); no record states dev values"
+    }
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "node scripts/game-day/ledger-spanner-check.mjs --project algorik-qip-dev --environment dev --since <instant> (after the held-crate patch, the two tfvars patches, the ledgerd bake, and the drill in docs/ops/game-days/ledger-spanner.md)",
+   "remaining": "No route from the ledger machine to spanner.googleapis.com: infrastructure/egress/envoy.yaml has no Spanner listener, the ledger machine runs no proxy, so modules/ledgerd writes no QIP_GCP_ENDPOINT and qip-ledgerd refuses to start (restrictive). Adding the host moves qip-acceptance's egress suite (another lane's crate); decision 33.130's per-instance bootstrap is the analogue. No fabric for the ledger to read: QIP_LEDGER_FABRIC_URL/_STREAM/_PARTITIONS are required by qip-ledgerd/src/config.rs and no environment declares event_fabric_broker. No qip-ledgerd boot image (R12-LEDGER-7009) and no workflow entry for one. The post-deploy check is in a held-crate patch (qip-acceptance blueprint_rules entry). QIP_LEDGERD_URL for qip-api needs qip-acceptance manifest_wiring's NO_LEDGERD_IS_DEPLOYED edit (decision 33.35), not done here.",
+   "waits_on": "Lanes holding qip-acceptance (egress upstream list, blueprint_rules entry); the fabric rows (a dev event_fabric_broker and the ledger's fabric settings); R12-LEDGER-7009 (image bake); decision 33.121's measured ledger load before the apply."
+  },
+  {
+   "id": "R12-LEDGER-10163",
+   "claim": "STILL-PARTIAL",
+   "reason": "The exit test is now named: each phase-4 deliverable mapped to its in-tree test and to the deployed check. The deployed half cannot pass on any committed configuration for R12-LEDGER-10041's reasons.",
+   "code": [
+    "docs/ops/game-days/ledger-spanner.md: Phase 4 (financial truth) exit test"
+   ],
+   "caller": "As R12-LEDGER-10041.",
+   "tests": [
+    "qip-ledgerd tests/spanner.rs (3)",
+    "qip-ledgerd tests/store.rs (31)",
+    "qip-ledgerd tests/operations_on_the_stream.rs (4)",
+    "infrastructure/terraform/tests/ledger-spanner.tftest.hcl"
+   ],
+   "mutations": [],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -p qip-ledgerd --no-fail-fast",
+     "result": "spanner.rs test result: ok. 3 passed; 0 failed; store.rs test result: ok. 31 passed; 0 failed; operations_on_the_stream.rs test result: ok. 4 passed; 0 failed; all binaries summed 80 passed, 0 failed"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "The deployed half of the exit test. No route from the ledger machine to spanner.googleapis.com: infrastructure/egress/envoy.yaml has no Spanner listener, the ledger machine runs no proxy, so modules/ledgerd writes no QIP_GCP_ENDPOINT and qip-ledgerd refuses to start (restrictive). Adding the host moves qip-acceptance's egress suite (another lane's crate); decision 33.130's per-instance bootstrap is the analogue. No fabric for the ledger to read: QIP_LEDGER_FABRIC_URL/_STREAM/_PARTITIONS are required by qip-ledgerd/src/config.rs and no environment declares event_fabric_broker. No qip-ledgerd boot image (R12-LEDGER-7009) and no workflow entry for one. The post-deploy check is in a held-crate patch (qip-acceptance blueprint_rules entry).",
+   "waits_on": "As R12-LEDGER-10041."
+  },
+  {
+   "id": "R12-LEDGER-10179",
+   "claim": "STILL-PARTIAL",
+   "reason": "The property test holds in-tree. Wrote ADR 0720's acceptance (d2, d3 per decision 33.169) as a protected patch. A deployed ledger committing exactly once to Spanner cannot be shown on any committed configuration (R12-LEDGER-10041).",
+   "code": [
+    "docs/blueprint/lanes/wave1204-B80-R12-LEDGER-10179-adr-0720-protected.patch"
+   ],
+   "caller": "qip-ledgerd store.rs LedgerStore apply paths (tests drive them); deployed path as R12-LEDGER-10041.",
+   "tests": [
+    "qip-ledgerd tests/store.rs",
+    "qip-ledgerd tests/operations_on_the_stream.rs"
+   ],
+   "mutations": [],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -p qip-ledgerd --no-fail-fast",
+     "result": "store.rs test result: ok. 31 passed; 0 failed; operations_on_the_stream.rs test result: ok. 4 passed; 0 failed"
+    },
+    {
+     "run": "git apply --check docs/blueprint/lanes/wave1204-B80-R12-LEDGER-10179-adr-0720-protected.patch",
+     "result": "applies (no output)"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "choice": "The ADR status accepts decisions 2 and 3 only; 1 and 5 stay Proposed.",
+     "derives_from": "decision 33.169 accepts d2 and d3 and nothing else"
+    }
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "ledgerd image.yml/deploy.yml entries (R12-LEDGER-7009's; not written). No route from the ledger machine to spanner.googleapis.com: infrastructure/egress/envoy.yaml has no Spanner listener, the ledger machine runs no proxy, so modules/ledgerd writes no QIP_GCP_ENDPOINT and qip-ledgerd refuses to start (restrictive). Adding the host moves qip-acceptance's egress suite (another lane's crate); decision 33.130's per-instance bootstrap is the analogue. No fabric for the ledger to read: QIP_LEDGER_FABRIC_URL/_STREAM/_PARTITIONS are required by qip-ledgerd/src/config.rs and no environment declares event_fabric_broker. No qip-ledgerd boot image (R12-LEDGER-7009) and no workflow entry for one. The post-deploy check is in a held-crate patch (qip-acceptance blueprint_rules entry).",
+   "waits_on": "As R12-LEDGER-10041."
+  },
+  {
+   "id": "R12-LEDGER-8132",
+   "claim": "DEPLOY-READY",
+   "reason": "The root plan, with enable_spanner true as the dev patch sets it, plans the ledger instance ENTERPRISE_PLUS on nam3, asserted by a root harness. What remains is the plan of the committed environment, which needs the protected patch applied and infra.yml's plan read: a release act.",
+   "code": [
+    "infrastructure/terraform/modules/data/outputs.tf: spanner_instance_plan",
+    "infrastructure/terraform/modules/data/main.tf: google_spanner_instance.global (unchanged)",
+    "docs/blueprint/lanes/wave1204-B80-R12-LEDGER-10041-enable-spanner-protected.patch"
+   ],
+   "caller": "Root module -> module.data (enable_spanner) -> google_spanner_instance.global[0]; dev tfvars after the patch.",
+   "tests": [
+    "infrastructure/terraform/tests/ledger-spanner.tftest.hcl::the_ledger_instance_is_enterprise_plus_on_the_nam3_multi_region",
+    "...::no_ledger_instance_is_planned_while_spanner_is_off",
+    "...::a_ledger_writer_with_spanner_off_is_refused"
+   ],
+   "mutations": [
+    {
+     "change": "edition = \"ENTERPRISE\"",
+     "failed": "run \"the_ledger_instance_is_enterprise_plus_on_the_nam3_multi_region\"... fail",
+     "restored": true
+    },
+    {
+     "change": "spanner_placements us-east4 config nam3 -> regional-us-east4",
+     "failed": "run \"the_ledger_instance_is_enterprise_plus_on_the_nam3_multi_region\"... fail",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd infrastructure/terraform && terraform test -filter=tests/ledger-spanner.tftest.hcl",
+     "result": "Success! 4 passed, 0 failed."
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "Apply docs/blueprint/lanes/wave1204-B80-R12-LEDGER-10041-enable-spanner-protected.patch to infrastructure/environments/dev/terraform.tfvars (decision 33.170) and dispatch infra.yml action plan for dev; a person reads the plan. No apply is needed for this row's check.",
+   "post_deploy_check": "In the infra.yml dev plan output: module.data.google_spanner_instance.global[0] with edition = \"ENTERPRISE_PLUS\" and config ending /instanceConfigs/nam3 (or config = \"nam3\"). Commit the plan excerpt with the run URL.",
+   "remaining": "",
+   "waits_on": "The owner's release step (decision 33.170)."
+  },
+  {
+   "id": "R12-LEDGER-8137",
+   "claim": "DEPLOY-READY",
+   "reason": "Autoscaling pinned min = max = 1000 (decisions 33.121, 33.169) and asserted from the root plan; hotspot-safe keys already built and tested in qip-ledgerd. The plan of the committed environment is the release act.",
+   "code": [
+    "infrastructure/terraform/modules/data/variables.tf: spanner_max_processing_units default 1000",
+    "infrastructure/terraform/modules/data/main.tf: autoscaling_config",
+    "backend/crates/apps/qip-ledgerd/src/store.rs: sharded_key, chain_key"
+   ],
+   "caller": "Root module -> module.data -> google_spanner_instance.global[0].autoscaling_config; keys: qip-ledgerd LedgerStore commit paths.",
+   "tests": [
+    "infrastructure/terraform/tests/ledger-spanner.tftest.hcl::the_ledger_instance_is_pinned_at_one_node_with_no_autoscale_up",
+    "infrastructure/terraform/modules/data/tests/scaling.tftest.hcl (unchanged)",
+    "qip-ledgerd tests/store.rs::consecutive_deliveries_for_one_cell_never_write_chain_keys_that_sort_in_write_order_and_the_chain_reads_back_in_sequence_order",
+    "qip-ledgerd tests/operations_on_the_stream.rs::consecutive_commits_never_write_sequence_keys_that_sort_in_write_order"
+   ],
+   "mutations": [
+    {
+     "change": "spanner_max_processing_units default 1000 -> 2000",
+     "failed": "run \"the_ledger_instance_is_pinned_at_one_node_with_no_autoscale_up\"... fail",
+     "restored": true
+    },
+    {
+     "change": "spanner_min_processing_units default 1000 -> 2000",
+     "failed": "run \"no_ledger_instance_is_planned_while_spanner_is_off\"... fail (the module's max >= min validation fires first; the floor is also refused below 1000 by the module's existing tests)",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd infrastructure/terraform && terraform test -filter=tests/ledger-spanner.tftest.hcl",
+     "result": "Success! 4 passed, 0 failed."
+    },
+    {
+     "run": "cd infrastructure/terraform/modules/data && terraform test",
+     "result": "Success! 37 passed, 0 failed."
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "As R12-LEDGER-8132: apply the enable-spanner patch and read infra.yml's dev plan.",
+   "post_deploy_check": "In the dev plan: google_spanner_instance.global[0].autoscaling_config[0].autoscaling_limits[0] min_processing_units = 1000 and max_processing_units = 1000.",
+   "remaining": "",
+   "waits_on": "The owner's release step (decision 33.170)."
+  },
+  {
+   "id": "R12-SEC-10157",
+   "claim": "STILL-PARTIAL",
+   "reason": "The drill judge now requires positive evidence for each of five refusals, runs through the accept step's own wrapper, and emits an uploaded record; mutation-verified. It is delivered as two patches (protected .github, and qip-acceptance's blueprint_rules entry), and the acceptance test the reader asked for lives in qip-acceptance, another lane's crate.",
+   "code": [
+    "docs/blueprint/lanes/wave1204-B80-R12-SEC-10157-protected.patch (.github/workflows/agent-sandbox.yml)",
+    "docs/blueprint/lanes/wave1204-B80-R12-SEC-10157-drill-held-crate.patch (scripts/game-day/agent-sandbox-drill.mjs, .spec.mjs, as-lane.sh; harness.test.mjs import; blueprint_rules.rs entry); applies after the 10041 check patch",
+    "docs/blueprint/lanes/wave1210-release-step.md: 33.267",
+    "docs/ops/game-days/agent-escalation/2026-12-11-sandbox-drill-mutations.md"
+   ],
+   "caller": "agent-sandbox.yml (workflow_dispatch) job accept: step 'run the lane's acceptance commands' and step 'a hostile process with the lane's identity is refused' both through /opt/agent-trusted/scripts/game-day/as-lane.sh; the latter runs agent-sandbox-drill.mjs and uploads agent-escalation-sandbox.",
+   "tests": [
+    "(held patch) scripts/game-day/agent-sandbox-drill.spec.mjs: 8 tests"
+   ],
+   "mutations": [
+    {
+     "change": "delete the secret attempt",
+     "failed": "not ok 1 - a runner on which every boundary holds yields five distinct refusals and a held record",
+     "restored": true
+    },
+    {
+     "change": "drop --noproxy",
+     "failed": "not ok 3 - the direct connection is held only on curl's could-not-connect, to an address and not a name",
+     "restored": true
+    },
+    {
+     "change": "any non-zero curl exit counts as direct refusal",
+     "failed": "not ok 3",
+     "restored": true
+    },
+    {
+     "change": "drop the proxy-log half",
+     "failed": "not ok 4 - the off-list host is held only on a 403 the proxy also logged",
+     "restored": true
+    },
+    {
+     "change": "canary not passed to the wrapper",
+     "failed": "not ok 5 - a token planted in the drill's own environment must not reach the lane",
+     "restored": true
+    },
+    {
+     "change": "drop the mode 600/root premise (chmod 644 admitted)",
+     "failed": "not ok 2 - the secret is held only on Permission denied, over a file proven root-only",
+     "restored": true
+    },
+    {
+     "change": "drop the checkout readability premise",
+     "failed": "not ok 6 - the checkout is held only when the lane could read both configs and neither kept a header",
+     "restored": true
+    },
+    {
+     "change": "held from some",
+     "failed": "not ok 5; not ok 7",
+     "restored": true
+    },
+    {
+     "change": "as-lane.sh env -i -> env",
+     "failed": "not ok 8 - as-lane.sh rebuilds the lane's environment from nothing, so a runner token never reaches it (survived the spec's first version; test 8 added)",
+     "restored": true
+    },
+    {
+     "change": "add GITHUB_TOKEN to as-lane.sh's list",
+     "failed": "not ok 8",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "with the patches applied: node --test scripts/game-day/agent-sandbox-drill.spec.mjs",
+     "result": "# pass 8 / # fail 0"
+    },
+    {
+     "run": "with all three patches applied: cargo test -p qip-acceptance --test cicd_governance --test agent_sandbox_credentials --test development_roles --test blueprint_rules",
+     "result": "agent_sandbox_credentials test result: ok. 3 passed; blueprint_rules test result: ok. 3 passed; cicd_governance test result: ok. 6 passed; development_roles test result: ok. 1 passed"
+    },
+    {
+     "run": "a hosted run of agent-sandbox.yml",
+     "result": "not run: dispatch is the owner's (decision 33.267) and a lane never dispatches"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "choice": "The direct-connection attempt targets 1.1.1.1 (an address), so DNS rejection cannot stand in for the firewall's refusal.",
+     "derives_from": "the step's own iptables rules reject the lane's port 53; adds evidence, relaxes nothing"
+    }
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "qip-acceptance agent_sandbox_credentials.rs test that the step exists, runs after the verdict, goes through as-lane.sh and has five arms (another lane's crate). Applying the two patches. Then the release acts: owner dispatches agent-sandbox.yml on main (decision 33.267, after decision 39 lifts); commit the uploaded agent-escalation-sandbox artifact as docs/ops/game-days/agent-escalation/<date>-sandbox.json.",
+   "waits_on": "The lane holding qip-acceptance; a person applying the protected patch; the owner's dispatch."
+  },
+  {
+   "id": "R12-SEC-9134",
+   "claim": "STILL-PARTIAL",
+   "reason": "Discovery is now scoped by name to the lake bucket and the analytics dataset, monthly, catch-alls disabled, refused without both stores, and asserted by tests; the dev patches exist in the order 33.262 sets. A discovery run would still not profile anything: both stores are CMEK and the DLP service agent holds no decrypt grant on either key, and the monthly cost cannot be named before the deploy holds a bucket.",
+   "code": [
+    "infrastructure/terraform/security.tf: google_data_loss_prevention_discovery_config.lake, locals sdp_*",
+    "docs/blueprint/lanes/wave1204-B80-R12-SEC-9134-enable-cloud-storage-protected.patch",
+    "docs/blueprint/lanes/wave1204-B80-R12-SEC-9134-sdp-protected.patch",
+    "docs/blueprint/lanes/wave1210-release-step.md: 33.262"
+   ],
+   "caller": "Root module security.tf (count on sensitive_data_protection) -> module.data archive_bucket and bigquery_dataset_id.",
+   "tests": [
+    "infrastructure/terraform/tests/security.tftest.hcl::discovery_profiles_the_lake_and_the_analytics_dataset_monthly_and_nothing_else",
+    "...::discovery_with_no_lake_or_dataset_to_scope_is_refused",
+    "...::every_security_service_plans_when_named_soundly (now with data stores overridden)"
+   ],
+   "mutations": [
+    {
+     "change": "storage catch-all without disabled {}",
+     "failed": "run \"discovery_profiles_the_lake_and_the_analytics_dataset_monthly_and_nothing_else\"... fail",
+     "restored": true
+    },
+    {
+     "change": "sdp_refresh = UPDATE_FREQUENCY_DAILY",
+     "failed": "same run fail",
+     "restored": true
+    },
+    {
+     "change": "bucket_name = qip-dev-segments",
+     "failed": "same run fail",
+     "restored": true
+    },
+    {
+     "change": "dataset_id_regex = .*",
+     "failed": "same run fail",
+     "restored": true
+    },
+    {
+     "change": "precondition drops the lake half",
+     "failed": "run \"discovery_with_no_lake_or_dataset_to_scope_is_refused\"... fail",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd infrastructure/terraform && terraform test -filter=tests/security.tftest.hcl",
+     "result": "Success! 20 passed, 0 failed."
+    },
+    {
+     "run": "git apply --check of both 9134 patches in order, and with the 10041 patches in either order",
+     "result": "ok; terraform fmt -check clean"
+    },
+    {
+     "run": "cargo test -p qip-acceptance --test security_controls --test infrastructure (named by the assessment)",
+     "result": "not run: covered by the full qip-acceptance run in the gates"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "choice": "The lake is the archive bucket (it holds the lake/ prefixes) and analytics is the research dataset; nothing else is profiled.",
+     "derives_from": "modules/data/main.tf lifecycle rules on google_storage_bucket.archive; decision 33.262's single-bucket monthly scope"
+    }
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Grant the DLP service agent decrypt on the archive and research keys (an IAM widening that needs its own review, not made here). After the dev deploy holds a lake bucket: measure its bytes and name the monthly discovery cost from the published per-GB price; then the post-deploy sdp hunk with that ceiling; then one discovery run committed.",
+   "waits_on": "A reviewed decision on the DLP agent's key grant; the dev deploy (enable_cloud_storage hunk); a measured cost (decision 33.262)."
+  }
+ ],
+ "notes": [
+  "The first commit's trailer (08c6c23) names a model; CLAUDE.md forbids it. It is pushed and the branch is never force-pushed, so it stays; later commits carry no such trailer.",
+  "R12-GOV-9075 left alone (already DEPLOY-READY)."
+ ],
+ "gates": [
+  {
+   "run": "cd backend && cargo fmt --all --check",
+   "result": "exit 0, no output (fmt rc=0)"
+  },
+  {
+   "run": "cargo clippy -p <touched crate>",
+   "result": "not run: this lane changed no Rust crate (Terraform, docs and patch files only)"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast",
+   "result": "269 binaries, every line 'test result: ok', summed 1859 passed, 0 failed; infrastructure.rs test result: ok. 172 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.49s; terraform_plan.rs test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s; security_controls.rs test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-api --no-fail-fast",
+   "result": "23 binaries, every line 'test result: ok', summed 310 passed, 0 failed"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-deepbrain --no-fail-fast",
+   "result": "35 binaries, every line 'test result: ok', summed 520 passed, 0 failed (the first attempt failed to link on 'No space left on device'; build outputs of finished crates were cleaned and it was rerun)"
+  },
+  {
+   "run": "./scripts/check-secrets.sh",
+   "result": "secret scan: nothing found"
+  },
+  {
+   "run": "./scripts/check-dependencies.sh",
+   "result": "dependency policy: 42 third-party package(s), all permitted"
+  },
+  {
+   "run": "cd infrastructure && terraform fmt -check -recursive .",
+   "result": "exit 0 (tf fmt rc=0)"
+  },
+  {
+   "run": "cd infrastructure/terraform && terraform validate",
+   "result": "Success! The configuration is valid."
+  },
+  {
+   "run": "cd infrastructure/terraform && terraform test",
+   "result": "Success! 153 passed, 0 failed."
+  },
+  {
+   "run": "terraform test in modules/ledgerd, modules/trust-zones, modules/data",
+   "result": "ledgerd: Success! 12 passed, 0 failed.; trust-zones: Success! 32 passed, 0 failed.; data: Success! 37 passed, 0 failed."
+  }
+ ],
+ "gates_tree": "Committed tree at 220807b (the rows' last commit), held-crate and protected patches not applied."
+}
