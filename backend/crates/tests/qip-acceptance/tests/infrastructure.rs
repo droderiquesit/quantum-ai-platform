@@ -5062,20 +5062,35 @@ fn every_global_resource_is_named_with_the_reason_the_eu_only_project_policy_doe
             continue;
         }
         let text = without_comments(&std::fs::read_to_string(&path).unwrap_or_default());
+        // Spelling-proof: whitespace removed before the match, so
+        // `location="global"`, `location   =  "global"` and a block written on
+        // one line are all found. The owner is the nearest preceding
+        // `resource "`, `module "` or `variable "` header found anywhere in a
+        // line, the same line included, so a module passing a location and a
+        // one-line resource are attributed too (a reader on 2026-12-11 found
+        // the line-equality form this replaced missed all three).
         let mut owner = String::new();
         for line in text.lines() {
-            let line = collapsed(line);
-            if line.starts_with("resource \"") || line.starts_with("variable \"") {
-                owner = line
-                    .trim_end_matches(" {")
-                    .replace('"', "")
-                    .replace("resource ", "")
-                    .replace("variable ", "variable.");
+            for kind in ["resource \"", "module \"", "variable \""] {
+                if let Some(at) = line.find(kind) {
+                    let labels: Vec<&str> = line[at + kind.len() - 1..]
+                        .split('"')
+                        .skip(1)
+                        .step_by(2)
+                        .take(if kind.starts_with("resource") { 2 } else { 1 })
+                        .collect();
+                    owner = match kind {
+                        "resource \"" => labels.join("."),
+                        "module \"" => format!("module.{}", labels.join(".")),
+                        _ => format!("variable.{}", labels.join(".")),
+                    };
+                }
             }
-            let global = line == "location = \"global\""
-                || (owner == "variable.location" && line == "default = \"global\"");
+            let compact: String = line.split_whitespace().collect();
+            let global = compact.contains("location=\"global\"")
+                || (owner == "variable.location" && compact.contains("default=\"global\""));
             if global {
-                found.push(format!("{file}: {}", owner.replace(' ', ".")));
+                found.push(format!("{file}: {owner}"));
             }
         }
     }

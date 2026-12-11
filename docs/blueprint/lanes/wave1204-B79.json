@@ -1102,6 +1102,44 @@
       "restored": true
      }
     ]
+   },
+   "pass_4": {
+    "built": [
+     "infrastructure.rs every_global_resource_is_named_with_the_reason_the_eu_only_project_policy_does_not_refuse_it: whitespace stripped before matching location=\"global\"; owner is the nearest resource/module/variable header found anywhere in a line, same line included"
+    ],
+    "mutations": [
+     {
+      "change": "(a) new infrastructure/terraform/evade.tf: resource \"google_secret_manager_secret\" \"s\" { location=\"global\" } on one line",
+      "failed": "infrastructure.rs:5098, found list gains 'evade.tf: google_secret_manager_secret.s'",
+      "restored": true
+     },
+     {
+      "change": "(b) modules/registry/main.tf: first location set to location=\"global\" with no spaces, in a multi-line block",
+      "failed": "infrastructure.rs:5098, gains 'modules/registry/main.tf: google_artifact_registry_repository.images'",
+      "restored": true
+     },
+     {
+      "change": "(c) security.tf: module \"evade\" { source = \"./modules/scc\"; location = \"global\" }",
+      "failed": "infrastructure.rs:5098, gains 'security.tf: module.evade'",
+      "restored": true
+     },
+     {
+      "change": "B22 patch: root validation drops length(var.allowed_resource_locations) > 0",
+      "failed": "release_step_patches.rs:1225 (the validation must require a non-empty list)",
+      "restored": true
+     },
+     {
+      "change": "B22 patch with a dev tfvars hunk setting allowed_resource_locations appended",
+      "failed": "release_step_patches.rs:1247 'dev sets allowed_resource_locations with project_key_policies_enabled = false: a value nothing reads'",
+      "restored": true
+     }
+    ],
+    "commands": [
+     {
+      "run": "cargo test -p qip-acceptance --test infrastructure",
+      "result": "test result: ok. 175 passed; 0 failed"
+     }
+    ]
    }
   }
  ],
