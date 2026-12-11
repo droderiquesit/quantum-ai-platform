@@ -696,3 +696,307 @@ reviewer refused.
   rewritten post-deploy check. Review: none needed; nothing is eased.
   The groups start empty, and an empty group reaches nothing. Rows:
   R12-GOV-10005.
+- **33.305** The release order of the 5075 quote-limit patch and the
+  33.15 node patch (R12-EXEC-5075). A reader pass on lane B82's third
+  pass (2026-12-11, callers lens) found that both patches carry context from the
+  same stretch of dev's tfvars. Applying
+  `node-enable-newyork-1-protected.patch` first makes
+  `wave1204-B82-R12-EXEC-5075-protected.patch` fail at
+  `terraform.tfvars:270`. Applying 5075 first makes the node patch fail
+  at `:262`. Decided: 5075 is applied first, because it is a committed,
+  tested patch and the node patch is an owner-fill template. The owner
+  then fills `boot_image`, `region_allocation` and
+  `execution_nodes_enabled` by hand, guided by the template. The
+  33.113 and 33.15 lines in the release-step file state this order.
+  A test applies 5075 to the committed dev tfvars and proves the node
+  fields it leaves behind are still the ones the template names. The
+  owner then never has to discover the clash at deploy time. Review:
+  none needed; no value changes, only the order. Rows: R12-EXEC-5075,
+  R12-ARCH-9014.
+- **33.306** How the hedge choice is routed, and what replaces the
+  classical plan (R12-RISK-9049). A reader pass on lane B23's first pass
+  (2026-12-11, callers lens) found three gaps. `hedge::route_hedge_choice`
+  builds a throwaway `ComputeRouter::classical` per call, so the
+  platform router's standings and benchmark record never see the hedge
+  family. ADR 0134 decision 2's later-cycle replacement rule is not built.
+  `HEDGE_REPLACEMENT_MARGIN` exists only in a lane record.
+
+  Decided: the hedge choice goes through the platform's own router,
+  passed in from `run_hedge_brain`, so arm choice, verification and the
+  benchmark record sit in one place, as ADR 0134 decision 1 requires.
+  The replacement rule is built as ADR 0134 decision 2 states it, and
+  ADR 0134 is not amended to classical-only. The platform router
+  carries the simulated quantum arm on the committed configuration, so
+  a late non-classical candidate is reachable rather than hypothetical.
+  Under the rule, such a candidate is re-verified against the next
+  cycle's worlds. It replaces the classical plan only if it beats that
+  plan by the margin. The margin stays the lane's 0.01, recorded here
+  as a decision rather than left as a lane figure. The builder states
+  its unit in the ADR 0134 slice note. A boundary test pins it: just
+  under the margin does not replace, and just over does. The classical
+  baseline is still computed every cycle (ADR 0006), and it is the plan
+  acted on until a candidate clears the rule.
+
+  The builder owes four things:
+  - the router input;
+  - a `run_cycle`-level test decoding `HedgePlanned` with `routed` verified;
+  - the replacement rule and its boundary test;
+  - mutation tests on the router-error arm, the protected-empty guard and
+    the refused arm.
+
+  Review: none needed; nothing is eased. Rows: R12-RISK-9049.
+- **33.307** Which link closes the CA pool row, and how its leaf is
+  evidenced (R12-SEC-9128). A reader pass on lane B23's first pass
+  (2026-12-11, callers lens) upheld the plan-time assertions on the pool.
+  It found three gaps:
+  - no committed configuration deploys a consumer with
+    `QIP_TLS_MODE=cas`;
+  - no runnable check produces the issued-leaf evidence;
+  - the release-step file has no line for the row.
+  It also read decision 33.151 as leaving the organisation string open.
+  It does not: 33.151 supplied `certificate_authority.organization =
+  "Algorik"` under delegation, so the committed string is final for dev.
+
+  Decided: the closing link rides on machines the release step already
+  stands up, and adds none. Decision 39 named the fabricd broker or an
+  execution node. The builder names the two ends from the hop table
+  (ADR 0112), preferring the 33.15 dev node so no further machine is
+  priced. If a protected tfvars change is needed to make that end write
+  `QIP_TLS_MODE=cas`, it is a patch under `docs/blueprint/lanes/`, with
+  its `git apply --check` quoted. The release-step file gains a
+  SEC-9128 line that orders the pool apply (ceiling USD 250/month under
+  SEC-10054), the consumer deploy, and the evidence run. It names each
+  machine's monthly cost, or cites the 33.15 line where the cost is
+  already named.
+
+  The evidence check is committed and runnable: it fetches the leaf the
+  workload presented, and asserts the issuer is the pool root, the
+  lifetime is the template's, and both serverAuth and clientAuth are
+  present. It writes an evidence file, and an acceptance test holds the
+  script's assertions to the template. The check must not be named
+  `scripts/check-*.sh`, because that pattern is a protected path; a
+  `qip-cli` subcommand or a differently named script both serve.
+
+  Review: none needed; nothing is eased. Rows: R12-SEC-9128.
+- **33.308** Where a strategy's declared alpha family comes from
+  (R12-GOV-6116). A reader pass on lane B23's first pass (2026-12-11,
+  callers lens) found that the promotion register is armed but judges
+  nothing. `EvolutionConfig.alpha_family` is `None` on every deployed
+  configuration, so every foundry candidate reaches
+  `StrategyFactory::promote` undeclared and is refused.
+
+  Decided: the family is declared by the sweep, in committed code
+  beside the sweep's definition, and not by a deployment setting. The
+  family is a property of what a sweep generates, and the register line
+  that judges a candidate is chosen by its family. An environment value
+  would let a deploy setting choose its own judge, so no `QIP_*`
+  variable and no tfvars entry carry it. The deep brain sets
+  `EvolutionConfig.alpha_family` from the declared family of the sweep
+  it runs. A sweep that declares none still has every promotion refused,
+  which is the fail-closed default.
+
+  The builder owes two things:
+  - a deep-brain test on the deployed composition: a sweep with a
+    declared family promotes one candidate through the seeded paper
+    register, and an undeclared one is refused;
+  - a mutation dropping the `with_alpha_family` call.
+
+  Promotion stays a paper-register act and moves no autonomy level. The
+  ADR draft is numbered at release (33.287). Review: none needed; the
+  refusal of an undeclared family is kept. Rows: R12-GOV-6116.
+- **33.309** How the credential workflows' guard and upload jobs are
+  checked (R12-SEC-9068, R12-MODEL-10084). Lane B79's checkers have been
+  refuted at three passes running. Each pass closed the shapes the last
+  reader named, and the next reader found another: environment values at
+  workflow or job level, `defaults:`, members at a deeper indent, a
+  widened dash, and a `GITHUB_ENV` write in an earlier step. A line
+  scanner over YAML cannot be made default-deny by adding refusals, and
+  no YAML parser is on the dependency allow-list.
+
+  Decided: the checkers stop enumerating bad shapes and pin good ones.
+  The guard step's job and the upload job are each held byte-exact to a
+  canonical text committed beside the checker, normalised only for
+  trailing whitespace. That covers every step, every key and every
+  indent, so a `GITHUB_ENV` write in a sibling step changes the text and
+  is refused. The workflow's top-level keys are held to an allow-list:
+  `name`, `on`, `permissions`, `concurrency` and `jobs`. Any `env:` or
+  `defaults:` key, in any form, at any level, is refused.
+
+  Amended the same day on lane B79's question. Three workflows already
+  carry a workflow-level `env:` that every job reads: deploy.yml,
+  image.yml and vendor.yml. drift.yml's guarded plan job carries one
+  `env:`, and two jobs in deploy.yml carry `defaults:`. Refusing all of
+  these would mean rewriting several hundred lines of deploying
+  workflows into step-level env, which adds risk and no protection.
+
+  So `env` joins the top-level allow-list. A workflow-level `env:` is
+  admitted only byte-exact to that workflow's own canonical header,
+  committed beside the checker, so any added, removed or changed key
+  fails, NODE_OPTIONS and BASH_ENV included. A workflow-level
+  `defaults:` is still refused in any form. Inside the guard job and the
+  upload job nothing is admitted beyond their canonical text; drift's
+  `ENVIRONMENT: dev` is pinned inside that text. Other jobs' `env:` and
+  `defaults:` are left alone, because a job-level setting or a
+  `GITHUB_ENV` write reaches only its own job.
+
+  Changing a pinned job or header is still possible, but only by
+  changing its canonical text in the same reviewed diff, which is the
+  point.
+
+  The builder owes:
+  - both checkers, Rust and node twin, rewritten to the pin;
+  - the existing fixtures kept, each still refused;
+  - one fixture and one mutation per pin: an added and a removed key in
+    each workflow header, a workflow-level `defaults:`, and a single
+    changed byte in each pinned job;
+  - the 9068 and 10084 patches regenerated, with the t5-04, 9068, 10084
+    chain re-checked.
+
+  Review: none needed; this tightens the guard. Rows: R12-SEC-9068,
+  R12-MODEL-10084.
+- **33.310** How a `global` location is found (R12-GOV-10004). The
+  location scan has been refuted at three passes running for shapes it
+  did not parse: continuation lines, list forms, quoted keys, capitals,
+  and a line-based tfvars scan. On the merged integration head it also
+  fails outright. B83's `google_cloud_quotas_quota_preference.model_requests`
+  in `infrastructure/fleet/main.tf` carries `region = "global"` as a
+  quota dimension, and the inventory does not name it.
+
+  Decided: the scan stops parsing attribute shapes. It inventories every
+  string literal whose value is `global`, in any letter case, in every
+  `.tf`, `.tfvars` and `.tf.json` file, whatever key, list or layout
+  surrounds it. Each occurrence must be named, with the reason the
+  EU-only project policy does not refuse it.
+
+  The quota preference is named. Its `region = "global"` is a Cloud
+  Quotas dimension, not a resource location, so the resource-locations
+  constraint does not apply to it. The builder confirms that against
+  the constraint's list of supported resources and quotes the source in
+  the reason.
+
+  Interpolated or computed locations stay refused unless they are on
+  the reviewed list, as today.
+
+  The builder owes:
+  - the scan rewritten to the literal inventory;
+  - fixtures for every shape a reader named, each found;
+  - a mutation dropping the case fold and one dropping the tfvars arm;
+  - a pass on the merged integration head.
+
+  Review: none needed; this tightens the guard. Rows: R12-GOV-10004.
+- **33.311** What the `global` literal inventory must also see, and what
+  it deliberately skips (R12-GOV-10004, completing 33.310). A reader
+  pass on lane B79's seventh pass (2026-12-11) upheld the inventory
+  through the callers lens and refuted it through the tests lens. The
+  `\u` escape refusal has no fixture, so deleting it leaves every test
+  green. Heredoc bodies and composed spellings are not seen. `.tftest.hcl`
+  files are not walked.
+
+  Decided:
+  - Heredoc body lines are inventoried: a line whose trimmed, case-folded
+    text is `global` is found.
+  - A string literal that, with every `${...}` removed, case-folds to
+    `global` is found.
+  - A string literal that case-folds to a prefix or suffix of `global`
+    of three or more characters is refused anywhere. That covers `glo`,
+    `glob`, `globa`, `bal`, `obal` and `lobal`. Such a literal has no use
+    in this tree except composing the word, and refusing it beats
+    tracing `join`, `format` and concatenation.
+  - The escape refusal gets a fixture and a mutation.
+  - `.tftest.hcl` files are skipped on purpose, with the reason stated
+    in the test. A test file deploys nothing, and several of them must
+    write `global` to prove it is refused. A fixture pins the skip, so
+    that it reads as a decision and not an omission.
+  - Owner attribution and the `.terraform` skip each get a mutation.
+
+  Review: none needed; this tightens the guard. Rows: R12-GOV-10004.
+- **33.312** How the first Privileged Access Manager entitlement reaches
+  dev (R12-GOV-10005, completing 33.163 and 33.304). A reader pass on lane
+  B82's fifth pass (2026-12-11, tree 42b9ee49c) refuted the row through
+  the callers lens. The GOV-10005 patch makes dev the first environment
+  to declare `pam_entitlements`. That sets `local.pam_on` in
+  `security.tf`, which enables `privilegedaccessmanager.googleapis.com`
+  and creates the entitlement. No committed path enables that API. The
+  infra service account deliberately lacks service-usage admin
+  (`modules/cicd/main.tf`). It also holds no permission to create an
+  entitlement. So `infra.yml up` for dev would be refused at both steps,
+  the same way infra run 127 was refused on the asset feeds.
+
+  Decided:
+  - The API is enabled by hand at the release step, beside `cloudasset`
+    and `bigquery` in the deploy brief's step 3, and named on the 33.163
+    release-step line. A pre-apply check lists the enabled services and
+    refuses to proceed without it. Service-usage admin stays absent from
+    the infra identity. The builder confirms that the root's
+    `google_project_service` for PAM behaves on an already-enabled API
+    the way the existing hand-enabled APIs do, and quotes how.
+  - The infra identity gets a narrow custom role in `modules/cicd`, beside
+    the BigQuery and Cloud Asset one. It holds
+    `privilegedaccessmanager.entitlements.{create,get,list,update,delete}`
+    and only the further permissions the provider's create and read
+    demonstrably need, each named with the call that needs it. Never
+    `roles/privilegedaccessmanager.admin`.
+  - The infra identity, and every service account, can never be an
+    eligible requester or approver of any entitlement. Today's principal
+    validation admits only groups. A committed guard pins that, so that
+    creating entitlements can never become self-grant. Escalation is the
+    risk this permission carries, and the guard is the price of taking it.
+  - A cicd tftest asserts the role's exact permission set. One mutation
+    drops `entitlements.create`, one adds a wildcard, and each fails the
+    test.
+  - An acceptance test (or a patch-applied one, as for 5075): when any
+    environment declares `pam_entitlements`, the cicd role carries
+    `entitlements.create` and the API is on the hand-enable list.
+    Mutations remove each.
+  - Post-deploy check (1) says what the operator sees if the API or the
+    role is missing, and what to do.
+  - Hardening, taken: the subscriber-door test also refuses
+    `roles/pubsub.editor` and `roles/pubsub.admin` to any principal
+    outside the cicd infra role, with a mutation for each.
+  - Who applies `modules/cicd` and when is written into the release step,
+    because the infra identity cannot grant itself a role.
+
+  Review: a security-engineer read of the custom role and the self-grant
+  guard before the next reader pass, because this widens a deploy
+  identity. Rows: R12-GOV-10005.
+- **33.313** What R12-CAPITAL-4086 still owes before it can be ready to
+  release. A reader pass on lane B23's second pass (2026-12-11, tree
+  9141d7d9a) refuted the row through the callers lens.
+
+  The gate fix holds: a 9.8M order beside a 500k exploration hold on a
+  10M book is refused, and admitted once the hold lapses. Two gaps
+  remain.
+  - One adjacent mutation survived. It sets the `held` survival figure
+    to zero. No test proves that a proposal's own reservation lowers
+    what the survival gate releases.
+  - The row's ledger clause has no patch file. The clause is that
+    qip-api reads obligations from a deployed qip-ledgerd. It rests on
+    33.35 (`QIP_LEDGERD_URL` in dev tfvars and the manifest_wiring
+    `NO_LEDGERD_IS_DEPLOYED` edit). That decision names only
+    R12-CAPITAL-4087, and no protected patch for it exists.
+
+  The ledger is not deployable yet. R12-LEDGER-10041, R12-ARCH-7135 and
+  R12-FABRIC-9182 are all still BUILD.
+
+  Decided:
+  - Lane B23 adds a qip-kernel test showing that a hold backing a
+    proposal, taken through `ReservationLedger::reserve`, lowers the
+    survival ceiling by exactly the hold. It also shows a gate order into
+    that headroom is refused. The `held: Decimal::ZERO` mutation must
+    fail the test.
+  - Lane B23 writes the 33.35 protected patch now, as a file under
+    `docs/blueprint/lanes/`. It covers the dev tfvars line and the
+    manifest_wiring exception removal. It is proven to apply after the
+    33.17 ledgerd patch. The 33.35 line in the release-step file names
+    both R12-CAPITAL-4086 and R12-CAPITAL-4087. The patch is applied
+    only at the release step, once qip-ledgerd has its decided store
+    (33.169), as 33.35 already says.
+  - R12-CAPITAL-4086 stays BUILD, with `waits_on` naming R12-LEDGER-10041,
+    R12-ARCH-7135 and R12-FABRIC-9182. It goes back to the readers once
+    its own two items land. It becomes ready to release when those three
+    rows do. A row whose release act cannot run until other rows are
+    built is not ready to release. This is the same rule that held
+    R12-SEC-10055 until R12-SEC-9129 was built.
+
+  Review: none needed; this adds a test and a release-step patch, and
+  relaxes nothing. Rows: R12-CAPITAL-4086, R12-CAPITAL-4087.

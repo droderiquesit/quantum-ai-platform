@@ -505,3 +505,101 @@ fn a_plan_the_ceiling_would_admit_is_refused_once_the_ledger_shows_cash_owed() -
     );
     Ok(())
 }
+
+/// A platform holding five percent of its ten-million book for exploration,
+/// after one cycle has taken the hold, with the clock it runs on.
+fn exploring() -> Result<(Platform, std::sync::Arc<qip_core::time::ManualClock>)> {
+    let config = PlatformConfig::default().with_exploration_share(dec!("0.05"));
+    let (context, clock) = Context::deterministic(start(), config.seed);
+    let mut platform = Platform::new(config, context, Telemetry::silent(), universe(), wide())?;
+    let bars: Vec<SensedRecord> = (0..30)
+        .map(|i| {
+            let at = start().saturating_sub(Duration::from_days(30 - i));
+            SensedRecord::Bar(Box::new(Bar {
+                object_id: object(),
+                venue: "XNYS".to_string(),
+                interval: Interval::Day,
+                open_time: at,
+                open: dec!("100"),
+                high: dec!("100.5"),
+                low: dec!("99.5"),
+                close: dec!("100"),
+                volume: dec!("1000000"),
+                trade_count: 5_000,
+                vwap: Some(dec!("100")),
+                quality: DataQuality::default(),
+            }))
+        })
+        .collect();
+    platform.observe(bars);
+    platform.run_cycle(start());
+    Ok((platform, clock))
+}
+
+/// R12-CAPITAL-4086: a plan that over-commits balances is refused. Half a
+/// million of a ten-million book is held for exploration; the gate's ceiling
+/// stands behind the rest, so a 9.8 million order — inside ten million, past
+/// nine and a half — is refused naming the survival limit. Until this the
+/// ceiling read ten million and the order was admitted beside the hold.
+///
+/// Mutations: leave `unbacked` out of `LedgerFigures::standing` in
+/// qip-survival; feed `unbacked: Decimal::ZERO` from
+/// `Platform::survival_figures`; drop the reseed after the exploration review
+/// in DECIDE (the ceiling reads ten million in each, and the premise on it
+/// fails).
+#[test]
+fn an_order_into_capital_held_for_exploration_is_refused() -> Result<()> {
+    let (mut platform, _clock) = exploring()?;
+    assert_eq!(
+        platform
+            .reservations()
+            .reservation(qip_kernel::exploration::HOLD_ID)
+            .map(|hold| hold.amount),
+        Some(dec!("500000")),
+        "premise: the exploration budget is held"
+    );
+    assert_eq!(platform.survival_gross_ceiling(), Some(dec!("9500000")));
+    let refusal = buy(&mut platform, dec!("98000")).expect_err("an order into the held capital");
+    assert!(
+        refusal.message().contains(SURVIVAL_LIMIT_NAME),
+        "the refusal does not name the survival limit: {}",
+        refusal.message()
+    );
+    Ok(())
+}
+
+/// The admitting half, so a gate that refused everything would fail here:
+/// once the exploration hold lapses (expiry is what releases a hold nobody
+/// resolves) and the ceiling is re-derived, the same 9.8 million order is
+/// admitted. The ceiling is re-derived by a ledger reading, the seam that
+/// reseeds it between cycles.
+///
+/// Mutation: drop the reseed from `Platform::observe_ledger_obligations`
+/// (the ceiling stays at nine and a half million after the hold lapsed, and
+/// the admitting assertion fails).
+#[test]
+fn the_same_order_is_admitted_once_the_exploration_hold_is_released() -> Result<()> {
+    let (mut platform, clock) = exploring()?;
+    assert_eq!(
+        platform.survival_gross_ceiling(),
+        Some(dec!("9500000")),
+        "premise"
+    );
+    let lapsed = start()
+        .saturating_add(qip_kernel::exploration::PROBE_VALIDITY)
+        .saturating_add(Duration::from_secs(1));
+    clock.set(lapsed);
+    platform.observe_ledger_obligations(qip_capital::LedgerObligations::from_balances(
+        &ledger_balances(&[]),
+        "USD",
+        lapsed,
+    )?)?;
+    assert_eq!(
+        platform.reservations().reserved_total(),
+        Decimal::ZERO,
+        "premise: the hold lapsed"
+    );
+    assert_eq!(platform.survival_gross_ceiling(), Some(dec!("10000000")));
+    buy(&mut platform, dec!("98000"))?;
+    Ok(())
+}

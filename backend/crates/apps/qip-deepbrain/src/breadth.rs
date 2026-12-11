@@ -44,6 +44,7 @@ pub fn load(lookup: &dyn Fn(&str) -> Option<String>) -> Result<Option<BreadthPla
         ))
     })?;
     let plan = BreadthPlan::from_json(&text)?;
+    trace(&plan)?;
     if plan.is_empty() {
         return Err(Error::invalid(format!(
             "configuration: {PLAN_VARIABLE}={path} names a plan with no section; unset the \
@@ -51,6 +52,24 @@ pub fn load(lookup: &dyn Fn(&str) -> Option<String>) -> Result<Option<BreadthPla
         )));
     }
     Ok(Some(plan))
+}
+
+/// Refuse a plan whose market_factory section holds a permission that does
+/// not trace to a carried, committed SIMULATED / paper record stating it
+/// (owner decision 33.111, R12-EXEC-5081). Applied wherever the deep brain
+/// reads the plan, at start-up in [`load`] and on every re-read in
+/// [`PermissionWatch::refresh`]: a check made only at start-up would let an
+/// operator's edit replace a traced register with an untraced one, and
+/// the market would keep trading under it.
+///
+/// The deep brain is the only binary that installs a breadth plan, so this
+/// is the whole of the production path; `Platform::install_breadth` itself
+/// stays untraced so the kernel's own tests can build a factory directly.
+pub fn trace(plan: &BreadthPlan) -> Result<()> {
+    match &plan.market_factory {
+        Some(section) => section.trace(),
+        None => Ok(()),
+    }
 }
 
 /// Load and install, returning the banner lines. `None` when no plan is set.
@@ -141,6 +160,7 @@ impl PermissionWatch {
             })
             .and_then(|text| BreadthPlan::from_json(&text))
             .and_then(|plan| {
+                trace(&plan)?;
                 let factory_entries = if factory {
                     Some(
                         plan.market_factory

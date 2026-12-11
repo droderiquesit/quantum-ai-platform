@@ -281,6 +281,117 @@ pub struct PromotionEligibility {
     pub products: Vec<String>,
 }
 
+/// Where a deployed image holds the committed paper eligibility seed: the
+/// Dockerfile copies `data/datasets/paper-eligibility.json` here, so the
+/// register a deployment arms is the one committed with its code, and no
+/// second copy of the seed exists (R12-GOV-6116, 2026-11-29 decision 11).
+pub const PAPER_ELIGIBILITY_IMAGE_PATH: &str = "/etc/qip/eligibility/paper-eligibility.json";
+
+/// The repository's copy of the same seed, read only under
+/// `QIP_DEPLOYMENT=local`, where no image exists to hold it.
+pub const PAPER_ELIGIBILITY_REPO_PATH: &str = "data/datasets/paper-eligibility.json";
+
+/// The one jurisdiction the paper seed grants (ADR 0155 section 24).
+pub const PAPER_JURISDICTION: &str = "paper";
+
+impl PromotionEligibility {
+    /// The seed path a root reads: the image's, or the repository's only when
+    /// the deployment names itself `local`. Any other value, absent included,
+    /// is a deployment and reads the image's path.
+    pub fn seed_path(deployment: Option<&str>) -> &'static str {
+        match deployment.map(str::trim) {
+            Some("local") => PAPER_ELIGIBILITY_REPO_PATH,
+            _ => PAPER_ELIGIBILITY_IMAGE_PATH,
+        }
+    }
+
+    /// Read the seed at `path` and arm it for `universe`. An unreadable file
+    /// is refused naming the path, as an empty or malformed one is: a root
+    /// that cannot arm the register stops (exit 78) rather than promoting
+    /// unarmed. The path is the caller's, chosen by [`Self::seed_path`].
+    pub fn load_seed(path: &str, universe: &qip_financial::Universe) -> Result<Self> {
+        let text = std::fs::read_to_string(path).map_err(|error| {
+            Error::invalid(format!(
+                "configuration: the eligibility seed at {path} cannot be read ({error}); the \
+                 image carries it at {PAPER_ELIGIBILITY_IMAGE_PATH}, and only \
+                 QIP_DEPLOYMENT=local reads {PAPER_ELIGIBILITY_REPO_PATH}"
+            ))
+        })?;
+        Self::from_seed_for_universe(&text, path, universe)
+    }
+
+    /// [`Self::from_seed`] for the venues and product classes `universe` —
+    /// the catalogue the plane sizes against — actually holds, so the register
+    /// is asked about every venue and class a promoted strategy could trade
+    /// and about nothing invented. Ordered and deduplicated.
+    pub fn from_seed_for_universe(
+        text: &str,
+        source: &str,
+        universe: &qip_financial::Universe,
+    ) -> Result<Self> {
+        let venues: BTreeSet<String> = universe.iter().map(|r| r.venue.clone()).collect();
+        let products: BTreeSet<String> = universe
+            .iter()
+            .map(|r| r.asset_class.as_str().to_string())
+            .collect();
+        Self::from_seed(
+            text,
+            source,
+            venues.into_iter().collect(),
+            products.into_iter().collect(),
+        )
+    }
+
+    /// Arm a plane from the seed's text: the paper jurisdiction, the venues
+    /// and products the plane trades. Refuses an empty or unreadable seed, a
+    /// seed with no records, and an empty venue or product list, because each
+    /// would arm a register that admits nothing or checks nothing and the
+    /// root could not tell the operator which.
+    pub fn from_seed(
+        text: &str,
+        source: &str,
+        venues: Vec<String>,
+        products: Vec<String>,
+    ) -> Result<Self> {
+        if text.trim().is_empty() {
+            return Err(Error::invalid(format!(
+                "the eligibility seed at {source} is empty; a promotion register with no \
+                 records refuses everything and says nothing about why"
+            )));
+        }
+        let records: Vec<qip_compliance::eligibility::EligibilityRecord> =
+            serde_json::from_str(text).map_err(|error| {
+                Error::invalid(format!(
+                    "the eligibility seed at {source} is not a list of eligibility records: \
+                     {error}"
+                ))
+            })?;
+        if records.is_empty() {
+            return Err(Error::invalid(format!(
+                "the eligibility seed at {source} holds no records"
+            )));
+        }
+        let register = EligibilityRegister::from_records(records).map_err(|error| {
+            Error::invalid(format!(
+                "the eligibility seed at {source} is refused: {}",
+                error.message()
+            ))
+        })?;
+        if venues.is_empty() || products.is_empty() {
+            return Err(Error::invalid(
+                "a promotion register is armed for the venues and products the plane trades; \
+                 an empty list would check nothing",
+            ));
+        }
+        Ok(Self {
+            register,
+            jurisdiction: PAPER_JURISDICTION.to_string(),
+            venues,
+            products,
+        })
+    }
+}
+
 /// Candidates, their walk up the ladder, and the triggers that push them down.
 #[derive(Debug)]
 pub struct StrategyFactory {
@@ -575,13 +686,36 @@ impl StrategyFactory {
             ))
         })?;
         if let Some(eligibility) = &self.eligibility {
-            eligibility.register.admit_deployment(
-                candidate.family().as_str(),
-                &eligibility.products,
-                &eligibility.venues,
-                &eligibility.jurisdiction,
-                now,
-            )?;
+            // Judged by the alpha family the sweep *declared* (ADR 0155
+            // section 22 as amended; owner ruling 2026-10-31), never by the
+            // sweep's minted name: a lineage `evo-{subject}` is minted per
+            // sweep at run time, and a register entry per lineage would be
+            // written to pass whatever ran. A candidate that declares none is
+            // refused, not judged by a label.
+            //
+            // Both refusals here are a gate's verdict on this candidate, so
+            // they are `Error::Guard`, the class a promotion loop counts as
+            // a refusal and moves past. Returned as `Denied`, the deep
+            // brain's evolution round read the register's answer as a fault
+            // and aborted the round, so an armed plane stopped every sweep
+            // at its first candidate (R12-GOV-6116, found 2026-12-11).
+            let Some(family) = candidate.alpha_family() else {
+                return Err(Error::guard(format!(
+                    "{strategy} declares no alpha family, so the compliance register cannot \
+                     judge whether its strategy may be deployed; declare the family its sweep \
+                     harvests (StrategyCandidate::with_alpha_family) and promote again"
+                )));
+            };
+            eligibility
+                .register
+                .admit_deployment(
+                    family.as_str(),
+                    &eligibility.products,
+                    &eligibility.venues,
+                    &eligibility.jurisdiction,
+                    now,
+                )
+                .map_err(|refusal| Error::guard(refusal.message().to_string()))?;
         }
         let promotion = attempt_promotion(
             &mut self.ledger,

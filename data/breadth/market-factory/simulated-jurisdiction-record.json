@@ -1,0 +1,27 @@
+{
+  "posture": "SIMULATED / paper",
+  "authority": "jurisdiction",
+  "kind": "simulated jurisdiction record",
+  "issued_under": "owner decisions 33.111 and 33.112, docs/blueprint/owner-decisions-2026-12-10.md",
+  "note": "Record of the jurisdiction the paper market is treated as sitting in, for the simulated venue only. It is not a legal opinion, and no lawyer wrote it; it permits nothing outside the simulator.",
+  "permits": [
+    {
+      "action": "create",
+      "venue": "simulated-venue",
+      "product": "OBJ00000000000000000NWSC",
+      "jurisdiction": "US"
+    },
+    {
+      "action": "list",
+      "venue": "simulated-venue",
+      "product": "OBJ00000000000000000NWSC",
+      "jurisdiction": "US"
+    },
+    {
+      "action": "seed",
+      "venue": "simulated-venue",
+      "product": "OBJ00000000000000000NWSC",
+      "jurisdiction": "US"
+    }
+  ]
+}

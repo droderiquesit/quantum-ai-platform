@@ -88,6 +88,210 @@ pub struct MarketEntry {
 pub struct FactoryPlan {
     pub permissions: Vec<PermissionEntry>,
     pub markets: Vec<MarketEntry>,
+    /// The committed records the permissions cite, each carried verbatim so
+    /// a plan mounted as one file (ADR 0245) still holds what its
+    /// permissions rest on. Read by [`FactoryPlan::trace`]; empty in a plan
+    /// that cites nothing, which `trace` refuses.
+    #[serde(default)]
+    pub records: Vec<PermissionRecord>,
+}
+
+/// One committed record a permission cites: its repository path and its
+/// text, byte for byte (owner decision 33.111).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PermissionRecord {
+    /// Repository-relative path of the committed file the text came from.
+    pub path: String,
+    /// The file's text. Its SHA-256 is what a permission's reference names.
+    pub body: String,
+}
+
+/// The posture every cited record must declare. A simulated-venue market's
+/// permissions rest on simulated records, and a record that does not say so
+/// in these words is not one (owner decision 33.111).
+pub const SIMULATED_POSTURE: &str = "SIMULATED / paper";
+
+/// What separates a reference's path from the SHA-256 of the text it names.
+pub const REFERENCE_HASH_SEPARATOR: &str = "#sha256=";
+
+/// The record kind each authority's permission must rest on. A venue id in a
+/// list, an instrument in a plan or a cell's region is none of these.
+fn record_kind(authority: &str) -> Option<&'static str> {
+    match authority {
+        "venue" => Some("simulated venue rulebook entry"),
+        "product" => Some("simulated product approval"),
+        "jurisdiction" => Some("simulated jurisdiction record"),
+        _ => None,
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RecordBody {
+    posture: String,
+    authority: String,
+    kind: String,
+    issued_under: String,
+    /// What the record is and is not, in words a reader checks it against.
+    note: String,
+    permits: Vec<RecordPermit>,
+}
+
+#[derive(Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+struct RecordPermit {
+    action: String,
+    venue: String,
+    product: String,
+    jurisdiction: String,
+}
+
+impl FactoryPlan {
+    /// Refuse the section unless every permission traces to a carried,
+    /// committed record that itself states that permission (owner decision
+    /// 33.111, R12-EXEC-5081).
+    ///
+    /// Until this existed a permission's `reference` was any non-blank
+    /// string, so `"rulebook 4.2"` admitted a market as well as a rulebook
+    /// would, and nothing a reader could open stood behind the venue's,
+    /// the product's or the jurisdiction's consent. Each reference must now
+    /// read `<path>#sha256=<hex>`; the plan must carry a record at that path
+    /// whose text hashes to that hex; the record must declare
+    /// [`SIMULATED_POSTURE`], the permission's own authority, the kind that
+    /// authority rests on, the decision it was issued under, and list the
+    /// permission's action, venue, product and jurisdiction among what it
+    /// permits. A rulebook cannot stand in for a legal opinion, and a hash
+    /// that matches a record permitting something else admits nothing.
+    ///
+    /// Pure: the text is in the plan, so the check needs no file and gives
+    /// the same answer at start-up and on every re-read.
+    pub fn trace(&self) -> Result<()> {
+        let mut records: BTreeMap<&str, &str> = BTreeMap::new();
+        for record in &self.records {
+            check_record_path(&record.path)?;
+            if records
+                .insert(record.path.as_str(), record.body.as_str())
+                .is_some()
+            {
+                return Err(Error::invalid(format!(
+                    "configuration: the market_factory section carries the record `{}` twice; \
+                     carry each committed record once",
+                    record.path
+                )));
+            }
+        }
+        if self.permissions.is_empty() {
+            return Err(Error::invalid(
+                "configuration: the market_factory section records no permission; a factory \
+                 with no traced permission can create nothing",
+            ));
+        }
+        for entry in &self.permissions {
+            trace_entry(entry, &records)?;
+        }
+        Ok(())
+    }
+}
+
+fn check_record_path(path: &str) -> Result<()> {
+    let refused = path.trim().is_empty()
+        || path != path.trim()
+        || path.starts_with('/')
+        || path.contains('\\')
+        || path
+            .split('/')
+            .any(|part| part.is_empty() || part == "." || part == "..");
+    if refused {
+        return Err(Error::invalid(format!(
+            "configuration: a market-factory record path `{path}` is not a plain \
+             repository-relative path; cite the committed file as it sits in the tree"
+        )));
+    }
+    Ok(())
+}
+
+fn trace_entry(entry: &PermissionEntry, records: &BTreeMap<&str, &str>) -> Result<()> {
+    let what = format!(
+        "the {} permission to {} {} at {} in {}",
+        entry.authority, entry.action, entry.product, entry.venue, entry.jurisdiction
+    );
+    let refuse = |why: String| {
+        Err(Error::invalid(format!(
+            "configuration: {what} is untraced: {why}. Cite a committed SIMULATED / paper record \
+             as <path>{REFERENCE_HASH_SEPARATOR}<hex> and carry its text in the section's \
+             records (owner decision 33.111)"
+        )))
+    };
+    let Some((path, hash)) = entry.reference.split_once(REFERENCE_HASH_SEPARATOR) else {
+        return refuse(format!(
+            "its reference `{}` names no record and no hash",
+            entry.reference
+        ));
+    };
+    let well_formed = hash.len() == 64
+        && hash
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte));
+    if !well_formed {
+        return refuse(format!(
+            "`{hash}` is not a lowercase SHA-256 in hexadecimal"
+        ));
+    }
+    check_record_path(path)?;
+    let Some(body) = records.get(path) else {
+        return refuse(format!("the section carries no record at `{path}`"));
+    };
+    let actual = qip_core::hash::sha256_hex(body.as_bytes());
+    if actual != hash {
+        return refuse(format!(
+            "the record at `{path}` hashes to {actual}, not to the {hash} the reference names"
+        ));
+    }
+    let record: RecordBody = match serde_json::from_str(body) {
+        Ok(record) => record,
+        Err(error) => return refuse(format!("the record at `{path}` does not parse: {error}")),
+    };
+    if record.posture != SIMULATED_POSTURE {
+        return refuse(format!(
+            "the record at `{path}` declares posture `{}`, not `{SIMULATED_POSTURE}`",
+            record.posture
+        ));
+    }
+    if record.authority != entry.authority {
+        return refuse(format!(
+            "the record at `{path}` is the {} authority's, not the {}'s",
+            record.authority, entry.authority
+        ));
+    }
+    let Some(kind) = record_kind(&entry.authority) else {
+        return refuse(format!("`{}` is not a creation authority", entry.authority));
+    };
+    if record.kind != kind {
+        return refuse(format!(
+            "the record at `{path}` is a `{}`, and a {} permission rests on a `{kind}`",
+            record.kind, entry.authority
+        ));
+    }
+    if record.issued_under.trim().is_empty() || record.note.trim().is_empty() {
+        return refuse(format!(
+            "the record at `{path}` names no decision it was issued under, or says nothing of \
+             what it is"
+        ));
+    }
+    let wanted = RecordPermit {
+        action: entry.action.clone(),
+        venue: entry.venue.clone(),
+        product: entry.product.clone(),
+        jurisdiction: entry.jurisdiction.clone(),
+    };
+    if !record.permits.contains(&wanted) {
+        return refuse(format!(
+            "the record at `{path}` does not permit {} {} at {} in {}",
+            entry.action, entry.product, entry.venue, entry.jurisdiction
+        ));
+    }
+    Ok(())
 }
 
 /// One factory step, as the event log holds it.

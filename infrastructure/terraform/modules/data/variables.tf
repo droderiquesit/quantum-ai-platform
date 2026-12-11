@@ -128,6 +128,32 @@ variable "enable_spanner" {
   default     = false
 }
 
+variable "spanner_backup_schedule" {
+  description = <<-EOT
+    Whether the ledger's `positions` database takes a scheduled backup
+    (R12-LEDGER-8140, owner decision 33.173): daily, incremental, each kept
+    seven days, beside the seven-day point-in-time recovery the database's
+    `version_retention_period` already holds.
+
+    Off by default and in every committed environment, because a backup is
+    billed storage and its ceiling is priced in the deploy brief, not here.
+    Point-in-time recovery reaches back seven days and no further, and it
+    lives in the database it would recover: a dropped database takes its
+    version history with it. A backup is a separate resource that outlives
+    the database, which is the case recovery is for.
+
+    Refused while `enable_spanner` is false: a schedule with no database is
+    a setting that reads as protection and backs up nothing.
+  EOT
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.spanner_backup_schedule || var.enable_spanner
+    error_message = "spanner_backup_schedule is true while enable_spanner is false; there is no ledger database to back up. Turn both on together, or neither."
+  }
+}
+
 variable "spanner_min_processing_units" {
   description = <<-EOT
     The autoscaler's floor for the ledger's Spanner instance.

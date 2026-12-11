@@ -2131,3 +2131,286 @@ fn the_model_pack_upload_patch_applies_after_the_release_chain_it_follows() {
     ));
     assert!(findings.is_empty(), "{findings:#?}");
 }
+
+// --- The dev perimeter and the SCC findings path, as the release step says
+// --- them (R12-SEC-9129, R12-SEC-10055, R12-SEC-9132; decisions 33.296,
+// --- 33.298, 33.300, 33.301).
+
+const RELEASE_STEP: &str = "docs/blueprint/lanes/wave1210-release-step.md";
+const PERIMETER_EDITORS: &str = "wave1204-B83-R12-SEC-9129-foundation-editors.patch";
+const PERIMETER_ENFORCE: &str = "wave1204-B83-R12-SEC-9129-enforce-protected.patch";
+const SCC_FINDINGS: &str = "wave1204-B83-R12-SEC-9132-protected.patch";
+
+/// The text of the release-step section that opens with `heading`, up to the
+/// next `## ` heading.
+fn release_section(heading: &str) -> String {
+    let text = qip_acceptance::read(RELEASE_STEP);
+    let start = text
+        .find(heading)
+        .unwrap_or_else(|| panic!("premise: {RELEASE_STEP} has the section {heading}"));
+    let rest = &text[start + heading.len()..];
+    let end = rest.find("\n## ").unwrap_or(rest.len());
+    text[start..start + heading.len() + end].to_string()
+}
+
+/// The one line of the release-step file that opens with `prefix`.
+fn release_line(prefix: &str) -> String {
+    let text = qip_acceptance::read(RELEASE_STEP);
+    let lines: Vec<&str> = text.lines().filter(|l| l.starts_with(prefix)).collect();
+    assert_eq!(
+        lines.len(),
+        1,
+        "premise: exactly one release-step line opens with {prefix}"
+    );
+    lines[0].to_string()
+}
+
+#[test]
+fn the_release_step_orders_the_perimeter_patches_as_decision_33_298_rules() {
+    // A person applies these by reading the file top to bottom. A hunk
+    // listed before its predecessor stops the release on a patch that
+    // applies neither way; the enforcing hunk listed before infra.yml up
+    // would enforce a perimeter nobody has watched in dry run.
+    let section = release_section("## The dev VPC Service Controls perimeter");
+    let names = [
+        PERIMETER_EDITORS,
+        PERIMETER_FIRST,
+        PERIMETER_REGISTRY,
+        PERIMETER_ENFORCE,
+    ];
+    let mut at = Vec::new();
+    for name in names {
+        let name = name.rsplit('/').next().unwrap_or(name);
+        assert_eq!(
+            section.matches(name).count(),
+            1,
+            "premise: {name} occurs exactly once in the perimeter section"
+        );
+        at.push((name, section.find(name).unwrap_or(usize::MAX)));
+    }
+    let up = section
+        .find("`infra.yml` `up` for dev")
+        .expect("premise: the section dispatches infra.yml up for dev");
+    at.insert(3, ("infra.yml up dev", up));
+    for pair in at.windows(2) {
+        assert!(
+            pair[0].1 < pair[1].1,
+            "the perimeter section lists {} after {}",
+            pair[0].0,
+            pair[1].0
+        );
+    }
+
+    let decided = release_line("- **33.298**");
+    for name in names {
+        let name = name.rsplit('/').next().unwrap_or(name);
+        assert!(
+            decided.contains(name),
+            "the 33.298 line does not name {name}"
+        );
+    }
+}
+
+#[test]
+fn the_later_perimeter_hunks_do_not_apply_alone_to_the_committed_dev_tfvars() {
+    // 33.296: the registry hunk only after the first enable, the enforcing
+    // hunk only after both. Each is written to fit only the tree its
+    // predecessors leave, so applying one alone fails rather than enabling
+    // a perimeter out of order.
+    let root = repository_root();
+    let dev = "infrastructure/environments/dev/terraform.tfvars";
+    let first = root.join(PERIMETER_FIRST).display().to_string();
+    let probe = Scratch::applying(&[]);
+    let target = probe.dir.join(dev);
+    std::fs::create_dir_all(target.parent().expect("a parent")).expect("mkdir");
+    std::fs::copy(root.join(dev), &target).expect("copy");
+    if git(&probe.dir, &["apply", "--check", "-R", &first]) {
+        // Applied at release already: the order has been lived, not just
+        // listed, and this probe has nothing left to refuse.
+        return;
+    }
+    assert!(
+        git(&probe.dir, &["apply", "--check", &first]),
+        "premise: the first-enable hunk applies alone to the committed dev tfvars"
+    );
+    for later in [
+        PERIMETER_REGISTRY.to_string(),
+        format!("docs/blueprint/lanes/{PERIMETER_ENFORCE}"),
+    ] {
+        let patch = root.join(&later).display().to_string();
+        assert!(
+            !git(&probe.dir, &["apply", "--check", &patch]),
+            "{later} applies alone to the committed dev tfvars, out of the 33.296 order"
+        );
+    }
+}
+
+#[test]
+fn no_lanes_patch_returns_a_perimeter_to_dry_run_and_the_review_rule_is_written() {
+    // 33.296 and 33.298: once enforced, never back to dry run. Terraform
+    // cannot see the previous apply, so the rule is a review rule; this holds
+    // the rule's text and refuses every patch under docs/blueprint/lanes
+    // that would add `enforced = false`, except the first enable it rules.
+    let rule = release_section("## The dev VPC Service Controls perimeter");
+    let compact: String = rule.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        compact.contains("**Review rule (33.296).** Once an environment's committed tfvars has said `enforced = true`")
+            && compact.contains("no later hunk may set it to `false` or remove it")
+            && compact.contains("no environment's final state is a dry run"),
+        "the never-back-to-dry-run review rule is not written in the perimeter section"
+    );
+
+    let lanes = repository_root().join("docs/blueprint/lanes");
+    let mut adding = std::collections::BTreeSet::new();
+    for entry in std::fs::read_dir(&lanes).expect("the lanes directory") {
+        let path = entry.expect("an entry").path();
+        if path.extension().and_then(|e| e.to_str()) != Some("patch") {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path).expect("read the patch");
+        let adds = text
+            .lines()
+            .filter(|line| line.starts_with('+') && !line.starts_with("+++"))
+            .map(|line| line[1..].split_whitespace().collect::<String>())
+            .any(|line| line.starts_with("enforced=false"));
+        if adds {
+            adding.insert(
+                path.file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or_default()
+                    .to_string(),
+            );
+        }
+    }
+    let first = PERIMETER_FIRST
+        .rsplit('/')
+        .next()
+        .unwrap_or(PERIMETER_FIRST)
+        .to_string();
+    assert!(
+        adding.contains(&first),
+        "premise: the first enable's dry run was found by the scan"
+    );
+    assert_eq!(
+        adding,
+        std::collections::BTreeSet::from([first]),
+        "a patch other than the first enable sets enforced = false"
+    );
+}
+
+#[test]
+fn the_release_step_and_deploy_brief_carry_the_scc_findings_path_as_decided() {
+    // 33.301: the organisation number reaches the dev hunk from the
+    // foundation's org_id output. 33.300: the ceiling is priced. 33.301
+    // again: no subscription is created out of band.
+    let substitution = release_line("- **33.301**");
+    assert!(
+        substitution.contains(SCC_FINDINGS)
+            && substitution
+                .contains("terraform -chdir=infrastructure/foundation output -raw org_id"),
+        "the 33.301 line does not name {SCC_FINDINGS} and the foundation's org_id output: {substitution}"
+    );
+    let cost = release_line("| 33.300 |");
+    assert!(
+        cost.contains("USD 155/month")
+            && cost.contains("R12-SEC-9132")
+            && cost.contains(SCC_FINDINGS),
+        "the 33.300 cost row does not carry the USD 155/month SCC ceiling: {cost}"
+    );
+    let brief = qip_acceptance::read("docs/blueprint/deploy-brief-2026-11-29.md");
+    let start = brief
+        .find("## Security Command Center Premium, pay-as-you-go (decision 33.300)")
+        .expect("premise: the deploy brief prices SCC Premium under 33.300");
+    let section = &brief[start..];
+    let section = &section[..section[3..].find("\n## ").map_or(section.len(), |i| i + 3)];
+    assert!(
+        section.contains("**Ceiling: USD 155 per month**"),
+        "the brief's SCC ceiling moved"
+    );
+    let lower = brief.to_lowercase();
+    for step in [
+        "gcloud pubsub",
+        "pubsub subscription",
+        "subscriptions pull",
+        "subscriptions create",
+    ] {
+        assert!(
+            !lower.contains(step),
+            "the deploy brief names a subscription step: {step}"
+        );
+    }
+}
+
+#[test]
+fn org_number_appears_only_in_the_scc_patchs_dev_hunk_and_its_refusal_test() {
+    // The placeholder is safe only where a validation refuses it: the dev
+    // tfvars hunk (refused by the root and the module) and the plan test
+    // proving that refusal. Anywhere else in the patch, or in committed
+    // Terraform, it would be a value nobody substitutes.
+    let text = qip_acceptance::read(&format!("docs/blueprint/lanes/{SCC_FINDINGS}"));
+    let mut file = "";
+    let mut seen = std::collections::BTreeSet::new();
+    for line in text.lines() {
+        if let Some(target) = line.strip_prefix("+++ b/") {
+            file = target;
+            continue;
+        }
+        if line.contains("ORG_NUMBER") {
+            seen.insert(file.to_string());
+        }
+    }
+    assert!(
+        seen.contains("infrastructure/environments/dev/terraform.tfvars"),
+        "premise: the dev hunk carries the ORG_NUMBER placeholder"
+    );
+    assert_eq!(
+        seen,
+        std::collections::BTreeSet::from([
+            "infrastructure/environments/dev/terraform.tfvars".to_string(),
+            "infrastructure/terraform/tests/scc-notifications.tftest.hcl".to_string(),
+        ]),
+        "ORG_NUMBER appears in a file of the patch other than the dev hunk and its refusal test"
+    );
+    for terraform in qip_acceptance::files_with_extension("infrastructure", "tf") {
+        let body = std::fs::read_to_string(&terraform).expect("read");
+        assert!(
+            !body.contains("ORG_NUMBER"),
+            "{} carries the ORG_NUMBER placeholder",
+            terraform.display()
+        );
+    }
+}
+
+#[test]
+fn the_scc_findings_topic_is_created_only_after_its_key_grant_and_under_that_key() {
+    // A plan cannot see depends_on, so the ordering is held on the module's
+    // text: the topic names its own key and waits on Pub/Sub's encrypter
+    // grant, and the grant is on that key. Without the grant first, the
+    // topic's create fails at apply with the agent unable to encrypt.
+    let module: String = qip_acceptance::read("infrastructure/terraform/modules/scc/main.tf")
+        .split_whitespace()
+        .collect();
+    let block = |kind: &str, name: &str| {
+        let open = format!("resource\"{kind}\"\"{name}\"{{");
+        let start = module
+            .find(&open)
+            .unwrap_or_else(|| panic!("premise: {kind}.{name} exists"));
+        let rest = &module[start + open.len()..];
+        rest[..rest.find("resource\"").unwrap_or(rest.len())].to_string()
+    };
+    let topic = block("google_pubsub_topic", "findings");
+    assert!(
+        topic.contains("kms_key_name=google_kms_crypto_key.findings[0].id"),
+        "the findings topic is not encrypted under its own key"
+    );
+    assert!(
+        topic.contains("depends_on=[google_kms_crypto_key_iam_member.findings_pubsub_agent]"),
+        "the findings topic does not wait on Pub/Sub's encrypter grant"
+    );
+    let grant = block("google_kms_crypto_key_iam_member", "findings_pubsub_agent");
+    assert!(
+        grant.contains("crypto_key_id=google_kms_crypto_key.findings[0].id")
+            && grant.contains("role=\"roles/cloudkms.cryptoKeyEncrypterDecrypter\""),
+        "the encrypter grant is not on the findings key"
+    );
+}

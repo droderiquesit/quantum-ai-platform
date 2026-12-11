@@ -535,3 +535,71 @@ run "no_org_mode_reports_no_organisation_id" {
     error_message = "No-org mode reports an organisation id."
   }
 }
+
+# Owner decision 33.304: the foundation creates the asset-change readers'
+# two groups under the organisation's directory, named from its domain, and
+# exports the addresses the release step copies into dev's PAM entitlement.
+run "the_security_reader_and_approver_groups_are_created_and_exported" {
+  command = plan
+
+  override_data {
+    target = data.google_organization.this[0]
+    values = {
+      domain                = "example.org"
+      directory_customer_id = "C0harness"
+    }
+  }
+
+  assert {
+    condition = (
+      keys(google_cloud_identity_group.security) == ["approvers", "readers"]
+      && google_cloud_identity_group.security["readers"].parent == "customers/C0harness"
+      && google_cloud_identity_group.security["approvers"].parent == "customers/C0harness"
+      && google_cloud_identity_group.security["readers"].group_key[0].id == "qip-security-readers@example.org"
+      && google_cloud_identity_group.security["approvers"].group_key[0].id == "qip-security-approvers@example.org"
+    )
+    error_message = "the foundation must create qip-security-readers and qip-security-approvers under the organisation's directory, named from its domain"
+  }
+
+  assert {
+    condition = (
+      output.security_readers_group == "group:qip-security-readers@example.org"
+      && output.security_approvers_group == "group:qip-security-approvers@example.org"
+    )
+    error_message = "the foundation must export both group addresses as group:<address>, the form the PAM entitlement takes"
+  }
+
+  # A security group is one only Cloud Identity admins can change the
+  # membership of, and the label is what makes it one; the API the groups
+  # are created through is the seed's to enable.
+  assert {
+    condition = alltrue([
+      for key in ["readers", "approvers"] :
+      contains(keys(google_cloud_identity_group.security[key].labels), "cloudidentity.googleapis.com/groups.security")
+    ])
+    error_message = "each asset-change group must carry the cloudidentity.googleapis.com/groups.security label"
+  }
+
+  assert {
+    condition     = google_project_service.seed_cloudidentity[0].service == "cloudidentity.googleapis.com"
+    error_message = "the seed must enable cloudidentity.googleapis.com for the groups"
+  }
+}
+
+run "no_organisation_creates_no_group_and_exports_null" {
+  command = plan
+
+  variables {
+    org_id = null
+  }
+
+  assert {
+    condition     = length(google_cloud_identity_group.security) == 0 && output.security_readers_group == null && output.security_approvers_group == null
+    error_message = "with no organisation the foundation must create no group and export null addresses"
+  }
+
+  assert {
+    condition     = length([for control in output.controls_not_applied : control if startswith(control, "security reader and approver groups")]) == 1
+    error_message = "with no organisation controls_not_applied must say the security groups were not created"
+  }
+}

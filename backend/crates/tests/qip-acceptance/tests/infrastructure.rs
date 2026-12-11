@@ -17297,3 +17297,1123 @@ fn no_data_bearing_resource_sits_in_global_or_outside_the_united_states_and_euro
         );
     }
 }
+
+/// R12-EXEC-5075, owner decision 33.113: the execution node's environment
+/// carries the per-venue quote limits under the name the binary reads, from
+/// every place the module renders the startup script, and the decided
+/// figures the module's own harness plans are figures the binary admits.
+///
+/// Three seams a reader would otherwise have to trust. The template line
+/// names the variable by a string the binary does not share, so a rename
+/// on either side would leave the node on the fallback with nothing
+/// failing; the module renders the script twice (the node and its standby),
+/// so a figure passed to one call reaches only that machine; and the
+/// harness's figures could be a combination `RateLimits::new` or
+/// `refusing_at_ratio` refuses, which would plan cleanly and stop the node
+/// at boot.
+///
+/// Mutations: rename the template's key to `QIP_VENUE_QUOTE_LIMIT`; delete
+/// one of the two `venue_quote_limits = var.venue_quote_limits` lines; and
+/// change the harness's ratio interval from 60000 to 0 — each fails here.
+#[test]
+fn the_execution_node_writes_the_quote_limits_the_binary_reads_from_every_render_site() {
+    use qip_contracts::venue::VenueId;
+    use qip_edge_node::quote_limits::{QUOTE_LIMITS_VARIABLE, VenueQuoteLimits};
+
+    let startup = shell_without_comment_lines(&read(NODE_STARTUP));
+    let line = format!("{QUOTE_LIMITS_VARIABLE}=${{venue_quote_limits}}");
+    assert!(
+        startup.lines().any(|candidate| candidate.trim() == line),
+        "{NODE_STARTUP} does not write `{line}` into node.env, so the binary never reads a \
+         stated limit"
+    );
+
+    let module = read(NODE_MODULE);
+    let renders = module
+        .lines()
+        .filter(|candidate| {
+            candidate.contains("templatefile(") && candidate.contains("startup.sh.tftpl")
+        })
+        .count();
+    assert!(
+        renders >= 2,
+        "premise: the node and its standby each render the script"
+    );
+    let passes = module
+        .lines()
+        .filter(|candidate| {
+            let code = candidate.split('#').next().unwrap_or("");
+            let mut parts = code.split('=').map(str::trim);
+            parts.next() == Some("venue_quote_limits")
+                && parts.next() == Some("var.venue_quote_limits")
+        })
+        .count();
+    assert_eq!(
+        passes, renders,
+        "{NODE_MODULE} renders the startup script {renders} time(s) and passes \
+         venue_quote_limits {passes} time(s); a machine rendered without it runs the fallback"
+    );
+
+    let harness =
+        read("infrastructure/terraform/modules/execution-node/tests/quote-limits.tftest.hcl");
+    let decided = harness
+        .split("run \"the_decided_simulated_venue_figures_are_written_to_the_node_byte_for_byte\"")
+        .nth(1)
+        .and_then(|run| run.split("venue_quote_limits = \"").nth(1))
+        .and_then(|rest| rest.split('"').next())
+        .expect("the harness plans the decided figures");
+    assert_eq!(
+        decided, "simulated-1=2048:1024:256:1024:32:256:60000",
+        "the harness no longer plans owner decision 33.113's figures"
+    );
+    let limits = VenueQuoteLimits::read(Some(decided), &[VenueId::new("simulated-1")])
+        .expect("the binary refuses the figures the module plans");
+    let banner = limits.banner_lines();
+    assert_eq!(banner.len(), 1, "premise: one venue stated");
+    assert!(
+        banner[0].ends_with("32 message(s) per trade refused within each 60000 ms"),
+        "the binary did not read the decided ratio as refusing: {}",
+        banner[0]
+    );
+}
+
+/// R12-LEDGER-8007: the ledger machine's environment file names its store
+/// as Spanner, by the variable names `qip-ledgerd` reads, with an
+/// environment spelling the binary admits as deployed.
+///
+/// Until this existed `modules/ledgerd`'s `ledgerd.env` wrote no store, no
+/// database and no `QIP_LEDGER_ENVIRONMENT` at all, which `LedgerConfig`
+/// requires, so a ledger deployed from this tree would have refused its
+/// configuration at boot and committed nothing anywhere. The names are
+/// string literals in the template and constants in the binary, and nothing
+/// but this test makes the two agree.
+///
+/// Mutations: rename the template's `QIP_LEDGER_SPANNER_DATABASE` key; write
+/// `QIP_LEDGER_STORE=local`; spell stage as `stage` in the module's map —
+/// each fails here.
+#[test]
+fn the_ledger_machine_names_its_spanner_store_by_the_variables_the_binary_reads() {
+    use qip_ledgerd::config::{
+        ENVIRONMENT, LedgerEnvironment, SPANNER_DATABASE, SPANNER_INSTANCE, SPANNER_PROJECT, STORE,
+    };
+    const LEDGER_STARTUP: &str = "infrastructure/terraform/modules/ledgerd/startup.sh.tftpl";
+    const LEDGER_MODULE: &str = "infrastructure/terraform/modules/ledgerd/main.tf";
+
+    let startup = shell_without_comment_lines(&read(LEDGER_STARTUP));
+    assert!(
+        startup.contains("cat > /etc/qip/ledgerd.env <<EOF"),
+        "premise: {LEDGER_STARTUP} writes the environment file the unit reads"
+    );
+    for (name, value) in [
+        (ENVIRONMENT, "${ledger_environment}"),
+        (STORE, "spanner"),
+        (SPANNER_PROJECT, "${spanner_project}"),
+        (SPANNER_INSTANCE, "${spanner_instance}"),
+        (SPANNER_DATABASE, "${spanner_database}"),
+    ] {
+        let line = format!("{name}={value}");
+        assert!(
+            startup.lines().any(|candidate| candidate.trim() == line),
+            "{LEDGER_STARTUP} does not write `{line}`; qip-ledgerd would not commit to Spanner"
+        );
+    }
+
+    let module = read(LEDGER_MODULE);
+    let deployed: Vec<&str> = [
+        LedgerEnvironment::Dev,
+        LedgerEnvironment::Staging,
+        LedgerEnvironment::Prod,
+    ]
+    .into_iter()
+    .filter(|environment| environment.is_deployed())
+    .map(LedgerEnvironment::as_str)
+    .collect();
+    assert_eq!(
+        deployed.len(),
+        3,
+        "premise: three deployed ledger environments"
+    );
+    for (terraform, ledger) in [("dev", "dev"), ("stage", "staging"), ("prod", "prod")] {
+        assert!(
+            deployed.contains(&ledger),
+            "premise: {ledger} is a deployed spelling"
+        );
+        let mapped = module.lines().any(|candidate| {
+            let code = candidate.split('#').next().unwrap_or("");
+            let mut parts = code.split('=').map(str::trim);
+            parts.next() == Some(terraform) && parts.next() == Some(&format!("\"{ledger}\""))
+        });
+        assert!(
+            mapped,
+            "{LEDGER_MODULE} does not map Terraform's `{terraform}` to the ledger's `{ledger}`"
+        );
+    }
+}
+
+// --- Lane B82: release-step patches read as they will be applied ----------
+
+const B82_5075_PATCH: &str = "docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch";
+const B82_8140_PATCH: &str = "docs/blueprint/lanes/wave1204-B82-R12-LEDGER-8140-protected.patch";
+const B82_GOV_PATCH: &str = "docs/blueprint/lanes/wave1204-B82-R12-GOV-10005-protected.patch";
+const B82_ENABLE_SPANNER: &str =
+    "docs/blueprint/lanes/wave1204-B80-R12-LEDGER-10041-enable-spanner-protected.patch";
+const B82_DEV: &str = "infrastructure/environments/dev/terraform.tfvars";
+const B82_QUOTE_HARNESS: &str =
+    "infrastructure/terraform/modules/execution-node/tests/quote-limits.tftest.hcl";
+
+/// A scratch copy of `files` from the tree, in a git work tree of its own,
+/// so a release-step patch can be applied to it exactly as a person will.
+struct B82Scratch {
+    dir: std::path::PathBuf,
+}
+
+impl B82Scratch {
+    fn of(files: &[&str]) -> Self {
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "qip-b82-scratch-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        for file in files {
+            let source = repository_root().join(file);
+            // A file a patch creates exists in the tree only once it is
+            // applied; until then there is nothing to copy.
+            if !source.exists() {
+                continue;
+            }
+            let target = dir.join(file);
+            std::fs::create_dir_all(target.parent().expect("a parent")).expect("scratch dir");
+            std::fs::copy(source, &target).expect("copy into scratch");
+        }
+        let scratch = Self { dir };
+        assert!(
+            scratch.git(&["init", "-q"]),
+            "premise: git initialises the scratch copy"
+        );
+        scratch
+    }
+
+    fn git(&self, args: &[&str]) -> bool {
+        std::process::Command::new("git")
+            .arg("-C")
+            .arg(&self.dir)
+            .args(args)
+            .output()
+            .is_ok_and(|output| output.status.success())
+    }
+
+    /// Apply `patch`, limited to the files this copy holds. True when it
+    /// applied, or when its reverse applies because the tree already has it.
+    fn apply(&self, patch: &str, files: &[&str]) -> bool {
+        let path = repository_root().join(patch).to_string_lossy().into_owned();
+        let includes: Vec<String> = files
+            .iter()
+            .map(|file| format!("--include={file}"))
+            .collect();
+        let mut reverse = vec!["apply", "--check", "--reverse"];
+        reverse.extend(includes.iter().map(String::as_str));
+        reverse.push(&path);
+        if self.git(&reverse) {
+            return true;
+        }
+        let mut forward = vec!["apply"];
+        forward.extend(includes.iter().map(String::as_str));
+        forward.push(&path);
+        self.git(&forward)
+    }
+
+    fn read(&self, file: &str) -> String {
+        std::fs::read_to_string(self.dir.join(file)).expect("scratch file")
+    }
+}
+
+impl Drop for B82Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+/// The text inside the braces that follow `key` in `text`, or None.
+fn b82_block<'a>(text: &'a str, key: &str) -> Option<&'a str> {
+    let open = text.find(key)? + key.len();
+    let mut depth = 1i32;
+    for (at, c) in text[open..].char_indices() {
+        depth += match c {
+            '{' => 1,
+            '}' => -1,
+            _ => 0,
+        };
+        if depth == 0 {
+            return Some(&text[open..open + at]);
+        }
+    }
+    None
+}
+
+/// `key = value` on `line`, whitespace-insensitive and ignoring a comment.
+fn b82_assigns(line: &str, key: &str, value: &str) -> bool {
+    let code = line.split('#').next().unwrap_or("");
+    let mut parts = code.splitn(2, '=').map(str::trim);
+    parts.next() == Some(key) && parts.next() == Some(value)
+}
+
+/// Owner decision 33.113's figures, as the module harness plans them.
+fn b82_decided_quote_limits() -> String {
+    let harness = read(B82_QUOTE_HARNESS);
+    let decided = harness
+        .split("run \"the_decided_simulated_venue_figures_are_written_to_the_node_byte_for_byte\"")
+        .nth(1)
+        .and_then(|run| run.split("venue_quote_limits = \"").nth(1))
+        .and_then(|rest| rest.split('"').next())
+        .expect("the module harness plans the decided figures")
+        .to_string();
+    assert_eq!(
+        decided.split(':').count(),
+        7,
+        "premise: seven figures after the venue"
+    );
+    decided
+}
+
+/// The files the 5075 patch touches, as the release step will leave them:
+/// the tree's own text once any root piece of the patch is in the tree,
+/// and otherwise the tree with the patch applied to a scratch copy. One
+/// source, never both: the patch file stays under docs/blueprint/lanes after
+/// release, so reading it beside the tree would let a deleted tree line pass.
+fn b82_quote_limit_files() -> (bool, std::collections::BTreeMap<String, String>) {
+    const FILES: [&str; 4] = [
+        "infrastructure/terraform/main.tf",
+        "infrastructure/terraform/variables.tf",
+        B82_DEV,
+        "infrastructure/terraform/tests/execution-node-enable.tftest.hcl",
+    ];
+    let applied = read(FILES[0]).contains("each.value.venue_quote_limits")
+        || read(FILES[1])
+            .lines()
+            .any(|line| b82_assigns(line, "venue_quote_limits", "optional(string, \"\")"))
+        || read(FILES[2])
+            .lines()
+            .any(|line| line.trim_start().starts_with("venue_quote_limits"));
+    let texts = if applied {
+        FILES
+            .iter()
+            .map(|file| (file.to_string(), read(file)))
+            .collect()
+    } else {
+        let scratch = B82Scratch::of(&FILES);
+        assert!(
+            scratch.apply(B82_5075_PATCH, &FILES),
+            "{B82_5075_PATCH} does not apply to the committed tree"
+        );
+        FILES
+            .iter()
+            .map(|file| (file.to_string(), scratch.read(file)))
+            .collect()
+    };
+    (applied, texts)
+}
+
+/// R12-EXEC-5075, owner decision 33.113: the root half of the quote-limit
+/// wiring, read as the release step leaves it (see `b82_quote_limit_files`).
+/// Three pieces must hold, and each is scoped:
+/// - the pass-through, inside `module "execution_node"` and nowhere else;
+/// - the optional attribute, on `execution_nodes`;
+/// - dev's figure, inside the `"newyork-1"` entry of `execution_nodes`.
+///
+/// A figure written beside the entry binds no node. Without this test the
+/// module's harness plans the module alone, and a patch or tree that
+/// dropped a piece would leave every node on the fallback.
+///
+/// Mutations, on the patch and on a tree with the patch applied: delete the
+/// pass-through; delete the optional attribute; change dev's figure; move
+/// dev's figure outside the entry. Each fails here.
+#[test]
+fn the_roots_quote_limit_wiring_and_devs_figure_are_the_decided_ones() {
+    let decided = b82_decided_quote_limits();
+    let (applied, files) = b82_quote_limit_files();
+    let source = if applied { "the tree" } else { B82_5075_PATCH };
+
+    let main = &files["infrastructure/terraform/main.tf"];
+    let node_module = b82_block(main, "module \"execution_node\" {")
+        .expect("main.tf declares module \"execution_node\"");
+    assert!(
+        node_module.lines().any(|line| b82_assigns(
+            line,
+            "venue_quote_limits",
+            "each.value.venue_quote_limits"
+        )),
+        "{source} does not pass each.value.venue_quote_limits inside module \"execution_node\""
+    );
+
+    let variables = &files["infrastructure/terraform/variables.tf"];
+    let declaration = b82_block(variables, "variable \"execution_nodes\" {")
+        .expect("variables.tf declares execution_nodes");
+    assert!(
+        declaration.lines().any(|line| b82_assigns(
+            line,
+            "venue_quote_limits",
+            "optional(string, \"\")"
+        )),
+        "{source} does not declare execution_nodes' optional venue_quote_limits attribute"
+    );
+
+    let dev = &files[B82_DEV];
+    let entry = b82_block(dev, "\"newyork-1\" = {").expect("dev declares newyork-1");
+    let figure = format!("\"{decided}\"");
+    assert!(
+        entry
+            .lines()
+            .any(|line| b82_assigns(line, "venue_quote_limits", &figure)),
+        "{source} does not state owner decision 33.113's figures {decided} inside dev's \
+         execution_nodes \"newyork-1\" entry"
+    );
+}
+
+/// R12-EXEC-5075: the root harness's half of the patch, read as the release
+/// step leaves it. The `dev_node` fixture carries dev's figure. The run
+/// `the_dev_nodes_quote_limits_reach_both_render_sites` plans the node and
+/// asserts `module.execution_node["newyork-1"]` carries the decided figure.
+/// Losing either leaves the root pass-through planned by nothing.
+///
+/// Mutations, on the patch and on a tree with the patch applied: drop the
+/// tftest hunk; change the fixture's figure; rename the run. Each fails
+/// here.
+#[test]
+fn the_root_quote_limit_tftest_hunk_is_in_the_patch_or_the_tree() {
+    let decided = b82_decided_quote_limits();
+    let (applied, files) = b82_quote_limit_files();
+    let source = if applied { "the tree" } else { B82_5075_PATCH };
+    let harness = &files["infrastructure/terraform/tests/execution-node-enable.tftest.hcl"];
+
+    let fixture = b82_block(harness, "\"newyork-1\" = {").expect("the harness fixture");
+    let figure = format!("\"{decided}\"");
+    assert!(
+        fixture
+            .lines()
+            .any(|line| b82_assigns(line, "venue_quote_limits", &figure)),
+        "{source} leaves the root harness's newyork-1 fixture without the decided figure"
+    );
+    let run = b82_block(
+        harness,
+        "run \"the_dev_nodes_quote_limits_reach_both_render_sites\" {",
+    )
+    .unwrap_or_else(|| {
+        panic!("{source} has no root run the_dev_nodes_quote_limits_reach_both_render_sites")
+    });
+    assert!(
+        run.contains(&format!(
+            "module.execution_node[\"newyork-1\"].venue_quote_limits == \"{decided}\""
+        )),
+        "{source}'s root run does not assert module.execution_node[\"newyork-1\"] carries {decided}"
+    );
+}
+
+/// R12-EXEC-5075: the release-step line for decision 33.113 names exactly the
+/// files the 5075 patch touches, so a person applying it from the checklist
+/// does not leave a hunk behind. The paths are read from the patch's own
+/// `diff --git` headers.
+///
+/// Mutation: drop one path from the 33.113 line; add a hunk for a file the
+/// line does not name. Each fails here.
+#[test]
+fn the_release_steps_quote_limit_line_names_exactly_the_patchs_files() {
+    let patch = read(B82_5075_PATCH);
+    let touched: std::collections::BTreeSet<String> = patch
+        .lines()
+        .filter_map(|line| line.strip_prefix("diff --git a/"))
+        .filter_map(|rest| rest.split(" b/").next())
+        .map(str::to_string)
+        .collect();
+    assert!(
+        touched.len() >= 4,
+        "premise: the patch touches its four files, {touched:?}"
+    );
+    let line = read("docs/blueprint/lanes/wave1210-release-step.md")
+        .lines()
+        .find(|line| line.starts_with("- **33.113**"))
+        .expect("the release step lists 33.113")
+        .to_string();
+    let named: std::collections::BTreeSet<String> = line
+        .split(|c: char| c.is_whitespace() || c == ',' || c == '(' || c == ')')
+        .map(|word| word.trim_end_matches(['.', ';', ':']))
+        .filter(|word| word.starts_with("infrastructure/"))
+        .map(str::to_string)
+        .collect();
+    assert_eq!(
+        named, touched,
+        "the 33.113 release-step line names {named:?}, and the patch touches {touched:?}"
+    );
+}
+
+/// Owner decision 33.305: the 5075 patch goes in before the owner fills the
+/// node's fields by hand from `node-enable-newyork-1-protected.patch`, an
+/// owner-fill template outside the committed release chain. Applying 5075 to
+/// the committed tfvars must therefore leave every field of dev's newyork-1
+/// entry that the root's `execution_nodes` type declares, which the node's
+/// template reads through the module, where the owner will fill it. A hunk
+/// that took a field as context and dropped it would leave the owner nothing
+/// to fill.
+///
+/// Mutation: make the 5075 patch's dev hunk remove `cross_region_mirror_path`.
+/// The field check fails.
+#[test]
+fn the_quote_limit_patch_keeps_every_node_field_the_owner_fills() {
+    let committed = read(B82_DEV);
+    let before = b82_block(&committed, "\"newyork-1\" = {").expect("dev declares newyork-1");
+    let declared = read("infrastructure/terraform/variables.tf");
+    let declaration = b82_block(&declared, "variable \"execution_nodes\" {")
+        .expect("variables.tf declares execution_nodes");
+    let fields: Vec<&str> = [
+        "region",
+        "zone",
+        "subnet_cidr",
+        "machine_type",
+        "boot_image",
+        "venues",
+        "create_egress_nat",
+        "region_allocation",
+        "default_pricing",
+        "strategy_plan_path",
+        "cross_region_mirror_path",
+        "peer_mesh",
+    ]
+    .into_iter()
+    .filter(|field| {
+        declaration
+            .lines()
+            .any(|line| line.trim_start().starts_with(&format!("{field} ")))
+    })
+    .collect();
+    assert!(
+        fields.len() >= 10,
+        "premise: execution_nodes declares the node's fields, {fields:?}"
+    );
+    let present = |text: &str, field: &str| {
+        text.lines().any(|line| {
+            let code = line.split('#').next().unwrap_or("").trim_start();
+            code.starts_with(&format!("{field} ")) && code.contains('=')
+        })
+    };
+    for field in &fields {
+        assert!(
+            present(before, field),
+            "premise: committed dev newyork-1 sets {field}"
+        );
+    }
+
+    let scratch = B82Scratch::of(&[B82_DEV]);
+    assert!(
+        scratch.apply(B82_5075_PATCH, &[B82_DEV]),
+        "{B82_5075_PATCH} does not apply to dev's committed tfvars"
+    );
+    let after_text = scratch.read(B82_DEV);
+    let after = b82_block(&after_text, "\"newyork-1\" = {").expect("newyork-1 after the patch");
+    for field in &fields {
+        assert!(
+            present(after, field),
+            "applying {B82_5075_PATCH} drops {field} from dev's newyork-1"
+        );
+    }
+    assert!(
+        present(after, "venue_quote_limits"),
+        "the patch leaves newyork-1 without venue_quote_limits"
+    );
+}
+
+/// R12-LEDGER-8140, owner decisions 33.173 and 33.300: the ledger's backup
+/// schedule is a billed choice, and limit 3 of decision 33 refuses one with
+/// no ceiling. The deploy brief names the ceiling, with the list rate and
+/// the volume it rests on. The release-step checklist and the ADR draft
+/// state the same figure. The figure is the rate times the stated volume,
+/// not a number typed beside them.
+///
+/// Mutations: delete the brief's row; change its ceiling to $150; change the
+/// release-step line's figure — each fails here.
+#[test]
+fn the_deploy_brief_names_the_ledger_backups_ceiling_and_it_is_the_rate_times_the_volume() {
+    const BRIEF: &str = "docs/blueprint/deploy-brief-2026-11-29.md";
+    const RELEASE: &str = "docs/blueprint/lanes/wave1210-release-step.md";
+    const ADR: &str = "docs/blueprint/lanes/wave1204-B82-adr-ledger-backup-schedule.md";
+    const ROW: &str =
+        "| Spanner backup of the ledger database (`spanner_backup_schedule`, R12-LEDGER-8140) |";
+
+    let brief = read(BRIEF);
+    let row = brief
+        .lines()
+        .find(|line| line.starts_with(ROW))
+        .unwrap_or_else(|| panic!("{BRIEF} has no row pricing the ledger's backup schedule"));
+    let after = |text: &str, marker: &str| -> String {
+        text.split(marker)
+            .nth(1)
+            .unwrap_or_else(|| panic!("the backup row names no `{marker}`: {text}"))
+            .chars()
+            .take_while(|c| c.is_ascii_digit() || *c == '.' || *c == ',')
+            .filter(|c| *c != ',')
+            .collect()
+    };
+    let ceiling: f64 = after(row, "ceiling **$")
+        .parse()
+        .expect("a ceiling in dollars");
+    let rate: f64 = after(row, "List rate $")
+        .parse()
+        .expect("a rate per GiB-hour");
+    let volume: f64 = after(row, "Ceiling: seven full-size backups, 7 x 100 = ")
+        .parse()
+        .expect("the ceiling's volume in GiB");
+    assert!(
+        rate > 0.0 && volume > 0.0,
+        "premise: a positive rate and volume"
+    );
+    let priced = rate * 730.0 * volume;
+    assert!(
+        (priced - ceiling).abs() < 1.0,
+        "the brief's backup ceiling ${ceiling} is not its rate {rate}/GiB-hour x 730 h x \
+         {volume} GiB = ${priced:.2}"
+    );
+    assert!(
+        row.contains("nam3"),
+        "the backup row does not say it prices nam3"
+    );
+
+    let stated = format!("USD {ceiling:.0}/month");
+    let release_line = read(RELEASE)
+        .lines()
+        .find(|line| line.starts_with("| 33.173 |"))
+        .map(str::to_string)
+        .expect("the release step lists 33.173");
+    assert!(
+        release_line.contains(&stated),
+        "{RELEASE}'s 33.173 line does not state the brief's {stated}: {release_line}"
+    );
+    assert!(
+        read(ADR).contains(&format!("**{stated}**")),
+        "{ADR} does not state the brief's {stated}"
+    );
+}
+
+/// R12-GOV-10005, owner decisions 33.163 and 33.303: the asset-change
+/// subscription is read by people only through the `asset-change-reader` PAM
+/// entitlement, which is approved, justified and expires (R12-SEC-10003), and
+/// through no other subscriber door.
+///
+/// A subscriber grant anywhere else reads the same change stream without an
+/// approval. On the subscription or the topic it is standing. At the project
+/// it reads every topic. A subscription `_binding` or `_policy` replaces the
+/// member set authoritatively. So this refuses both shapes. A
+/// `google_pubsub_subscription_iam_binding` or `_policy` resource in any form
+/// is refused. The quoted role string is refused anywhere in the Terraform or
+/// the environments' tfvars, except inside an environment's
+/// `pam_entitlements` entry named `asset-change-reader`. A local, a
+/// `for_each` map, a member resource or a second entitlement naming the role
+/// is caught as well as a literal `role =` line.
+///
+/// Mutations: declare a `google_pubsub_subscription_iam_binding`; add a
+/// `google_pubsub_topic_iam_member` with the subscriber role; put the role
+/// in a `google_project_iam_member`; put it in a local list; grant it in a
+/// second PAM entitlement — each fails.
+#[test]
+fn the_asset_change_stream_has_no_subscriber_door_but_its_pam_entitlement() {
+    // Quoted, as HCL writes every string: a role is granted by a string
+    // value, and a description that names the role in prose grants nothing.
+    const ROLE: &str = "\"roles/pubsub.subscriber\"";
+    const ENTITLEMENTS: &str = "pam_entitlements";
+    const ADMITTED_ENTRY: &str = "\"asset-change-reader\"";
+    const REFUSED_TYPES: [&str; 2] = [
+        "google_pubsub_subscription_iam_binding",
+        "google_pubsub_subscription_iam_policy",
+    ];
+
+    let mut files = files_with_extension("infrastructure/terraform", "tf");
+    files.extend(files_with_extension(
+        "infrastructure/environments",
+        "tfvars",
+    ));
+    let files: Vec<_> = files
+        .into_iter()
+        .filter(|file| {
+            !file
+                .components()
+                .any(|part| part.as_os_str() == ".terraform")
+        })
+        .collect();
+    assert!(
+        files
+            .iter()
+            .any(|file| file.ends_with("infrastructure/terraform/audit-logs.tf")),
+        "premise: the scan reads audit-logs.tf, where the change topic is declared"
+    );
+    assert!(
+        files
+            .iter()
+            .any(|file| file.ends_with("environments/dev/terraform.tfvars")),
+        "premise: the scan reads the environments' tfvars"
+    );
+
+    for file in &files {
+        let text = std::fs::read_to_string(file).expect("terraform is readable");
+        let is_tfvars = file
+            .extension()
+            .is_some_and(|extension| extension == "tfvars");
+        let code: Vec<&str> = text
+            .lines()
+            .map(|line| {
+                let trimmed = line.trim_start();
+                if trimmed.starts_with('#') || trimmed.starts_with("//") {
+                    ""
+                } else {
+                    line
+                }
+            })
+            .collect();
+        for refused in REFUSED_TYPES {
+            assert!(
+                !code.iter().any(|line| line.contains(refused)),
+                "{} names {refused}, which replaces a subscription's readers authoritatively; \
+                 the readers are elevated by the asset-change-reader PAM entitlement",
+                file.display()
+            );
+        }
+        // Where the role may appear: depth 2 or deeper inside a tfvars'
+        // top-level `pam_entitlements` map, within its `asset-change-reader`
+        // entry. Anywhere else, including another entitlement, it is refused.
+        let mut depth = 0i32;
+        let mut in_entitlements = false;
+        let mut in_admitted_entry = false;
+        for line in &code {
+            let trimmed = line.trim_start();
+            if is_tfvars && depth == 0 && trimmed.starts_with(ENTITLEMENTS) {
+                in_entitlements = true;
+            }
+            if in_entitlements && depth == 1 && trimmed.starts_with(ADMITTED_ENTRY) {
+                in_admitted_entry = true;
+            }
+            if line.contains(ROLE) {
+                assert!(
+                    in_admitted_entry,
+                    "{} grants {ROLE} outside the asset-change-reader PAM entitlement: `{}`. \
+                     A subscriber grant anywhere else is a door to the change stream that no \
+                     approval opens (owner decisions 33.163, 33.303)",
+                    file.display(),
+                    line.trim()
+                );
+            }
+            depth += line.matches('{').count() as i32 - line.matches('}').count() as i32;
+            if depth <= 1 {
+                in_admitted_entry = false;
+            }
+            if depth <= 0 {
+                depth = 0;
+                in_entitlements = false;
+            }
+        }
+    }
+}
+
+/// The files a patch touches, read from its `diff --git` headers, the files
+/// it creates included (copied only once the tree holds them).
+fn b82_touched(patch: &str) -> Vec<String> {
+    let mut files = Vec::new();
+    for section in read(patch).split("diff --git a/").skip(1) {
+        let path = section.split(" b/").next().unwrap_or("").to_string();
+        if !files.contains(&path) {
+            files.push(path);
+        }
+    }
+    files
+}
+
+/// R12-LEDGER-8140, R12-EXEC-5075 and R12-GOV-10005, owner decisions 33.113,
+/// 33.163, 33.170, 33.173 and 33.303: this lane's protected patches and
+/// 10041's enable-spanner patch, applied in sequence to a scratch copy of
+/// every file they touch: dev's tfvars, the root's variables.tf and main.tf,
+/// audit-logs.tf, blueprint_arch.rs, the root harness and ADR 0684. The
+/// release order is 10041, 5075, GOV-10005, 8140. Two other orders are
+/// applied too, so the text forces no order on a person. The only order that
+/// matters is the plan's: 8140's backup needs 10041's database. Each order
+/// must leave all of these:
+/// - Spanner on and the backup on;
+/// - the node's quote limits stated and the pass-through wired;
+/// - the asset-change-reader entitlement declared;
+/// - the subscription declared and admitted by the Pub/Sub allow-list.
+///
+/// Each patch once passed `git apply --check` alone while a sequence failed:
+/// 8140's hunk took `enable_spanner = false` as context, and 10041 flips
+/// that exact line. `node-enable-newyork-1-protected.patch` is an owner-fill
+/// template outside this chain (decision 33.305) and is not applied.
+///
+/// Mutations: restore the 8140 patch's pre-8647807 dev hunk; drop a context
+/// line from a GOV-10005 hunk. Each of the three order tests fails.
+fn b82_release_order_leaves_every_setting(order: [&str; 4]) {
+    let mut files: Vec<String> = Vec::new();
+    for patch in order {
+        assert!(
+            repository_root().join(patch).exists(),
+            "the order names {patch}, which is not in the tree"
+        );
+        for file in b82_touched(patch) {
+            if !files.contains(&file) {
+                files.push(file);
+            }
+        }
+    }
+    let file_refs: Vec<&str> = files.iter().map(String::as_str).collect();
+    for needed in [
+        B82_DEV,
+        "infrastructure/terraform/audit-logs.tf",
+        "backend/crates/tests/qip-acceptance/tests/blueprint_arch.rs",
+        "infrastructure/terraform/main.tf",
+        "infrastructure/terraform/variables.tf",
+    ] {
+        assert!(
+            file_refs.contains(&needed),
+            "premise: the chain touches {needed}"
+        );
+    }
+    let scratch = B82Scratch::of(&file_refs);
+    for (at, patch) in order.iter().enumerate() {
+        assert!(
+            scratch.apply(patch, &file_refs),
+            "{patch} does not apply after {:?}",
+            &order[..at]
+        );
+    }
+    let set = |text: &str, key: &str| text.lines().any(|line| b82_assigns(line, key, "true"));
+    let dev = scratch.read(B82_DEV);
+    assert!(
+        set(&dev, "enable_spanner"),
+        "{order:?} leaves enable_spanner off"
+    );
+    assert!(
+        set(&dev, "spanner_backup_schedule"),
+        "{order:?} leaves the backup off"
+    );
+    assert!(
+        dev.contains("venue_quote_limits = \"simulated-1="),
+        "{order:?} leaves the node's quote limits unstated"
+    );
+    assert!(
+        dev.contains("\"asset-change-reader\" = {"),
+        "{order:?} leaves the asset-change-reader entitlement undeclared"
+    );
+    assert!(
+        scratch
+            .read("infrastructure/terraform/main.tf")
+            .contains("venue_quote_limits = each.value.venue_quote_limits"),
+        "{order:?} leaves the quote-limit pass-through unwired"
+    );
+    assert!(
+        scratch
+            .read("infrastructure/terraform/audit-logs.tf")
+            .contains("resource \"google_pubsub_subscription\" \"asset_changes_security\""),
+        "{order:?} leaves the asset-change subscription undeclared"
+    );
+    assert!(
+        scratch
+            .read("backend/crates/tests/qip-acceptance/tests/blueprint_arch.rs")
+            .contains("\"google_pubsub_subscription.asset_changes_security\""),
+        "{order:?} leaves the subscription out of the Pub/Sub allow-list"
+    );
+}
+
+/// The release order: 10041, 5075, GOV-10005, 8140.
+#[test]
+fn the_spanner_patches_apply_in_release_order_and_leave_spanner_and_its_backup_on() {
+    b82_release_order_leaves_every_setting([
+        B82_ENABLE_SPANNER,
+        B82_5075_PATCH,
+        B82_GOV_PATCH,
+        B82_8140_PATCH,
+    ]);
+}
+
+/// 10041 last: the text does not collide in this order either, though the
+/// plan still needs 10041 before the backup takes effect.
+#[test]
+fn the_dev_tfvars_patches_also_apply_with_enable_spanner_after_the_backup_patch() {
+    b82_release_order_leaves_every_setting([
+        B82_5075_PATCH,
+        B82_GOV_PATCH,
+        B82_8140_PATCH,
+        B82_ENABLE_SPANNER,
+    ]);
+}
+
+/// 8140 first, GOV-10005 between 10041 and 5075.
+#[test]
+fn the_dev_tfvars_patches_also_apply_with_the_backup_patch_first() {
+    b82_release_order_leaves_every_setting([
+        B82_8140_PATCH,
+        B82_ENABLE_SPANNER,
+        B82_GOV_PATCH,
+        B82_5075_PATCH,
+    ]);
+}
+
+/// R12-LEDGER-8140, owner decision 33.173: the 8140 patch declares the root
+/// variable and wires it to module "data". Applied to scratch copies of the
+/// root's variables.tf and main.tf, it must leave `variable
+/// "spanner_backup_schedule"` a bool defaulting to false, and module "data"
+/// receiving `spanner_backup_schedule = var.spanner_backup_schedule`. Without
+/// the wiring, dev's `true` would set a root variable nothing reads, and the
+/// plan would show no schedule while reading as if it did.
+///
+/// Mutations: drop the patch's main.tf hunk; flip the declared default to
+/// true. Each fails here.
+#[test]
+fn the_ledger_backup_patch_declares_and_wires_the_root_variable() {
+    const VARIABLES: &str = "infrastructure/terraform/variables.tf";
+    const MAIN: &str = "infrastructure/terraform/main.tf";
+    let tree_variables = read(VARIABLES);
+    let tree_main = read(MAIN);
+    let already = tree_variables.contains("variable \"spanner_backup_schedule\"");
+    assert_eq!(
+        already,
+        tree_main.contains("spanner_backup_schedule = var.spanner_backup_schedule"),
+        "premise: the root declares and wires spanner_backup_schedule together or not at all"
+    );
+    let (variables, main) = if already {
+        (tree_variables, tree_main)
+    } else {
+        let scratch = B82Scratch::of(&[VARIABLES, MAIN]);
+        assert!(
+            scratch.apply(B82_8140_PATCH, &[VARIABLES, MAIN]),
+            "{B82_8140_PATCH} does not apply to the root's variables.tf and main.tf"
+        );
+        (scratch.read(VARIABLES), scratch.read(MAIN))
+    };
+    let declaration = b82_block(&variables, "variable \"spanner_backup_schedule\" {")
+        .expect("the patch declares variable \"spanner_backup_schedule\"");
+    assert!(
+        declaration
+            .lines()
+            .any(|line| b82_assigns(line, "type", "bool")),
+        "spanner_backup_schedule is not a bool"
+    );
+    assert!(
+        declaration
+            .lines()
+            .any(|line| b82_assigns(line, "default", "false")),
+        "spanner_backup_schedule does not default to false; a billed backup is off unless named"
+    );
+    let data = b82_block(&main, "module \"data\" {").expect("main.tf declares module \"data\"");
+    assert!(
+        data.lines().any(|line| b82_assigns(
+            line,
+            "spanner_backup_schedule",
+            "var.spanner_backup_schedule"
+        )),
+        "module \"data\" does not receive spanner_backup_schedule = var.spanner_backup_schedule"
+    );
+}
+
+/// R12-GOV-10005, owner decisions 33.303 and 33.304: the asset-change-reader
+/// entitlement the root harness plans is dev's committed one, line for line,
+/// with only the two placeholders replaced. The replacements are the group
+/// names the foundation creates.
+///
+/// The harness cannot load dev's tfvars, which sit outside the root, so it
+/// restates the entry. A restatement nothing compares drifts: the harness
+/// could keep planning a one-hour subscriber grant while dev's entry gained a
+/// role or lost its approvers. Dev's entry and the harness are read from the
+/// tree once applied and from the GOV-10005 patch until then, never both.
+///
+/// Mutations: remove the entry from the patch's dev hunk; add a role to it;
+/// rename the foundation's readers group — each fails here.
+#[test]
+fn the_dev_asset_change_reader_entitlement_is_the_one_this_harness_plans() {
+    const PATCH: &str = "docs/blueprint/lanes/wave1204-B82-R12-GOV-10005-protected.patch";
+    const DEV: &str = "infrastructure/environments/dev/terraform.tfvars";
+    const HARNESS: &str = "infrastructure/terraform/tests/asset-change-sink.tftest.hcl";
+    const FOUNDATION: &str = "infrastructure/foundation/main.tf";
+    const RUN: &str = "run \"the_asset_change_reader_entitlement_plans_with_named_groups\"";
+
+    // A file as the tree holds it, or as the patch would create or extend it.
+    let patch = read(PATCH);
+    let from_patch = |path: &str| -> String {
+        patch
+            .split("diff --git ")
+            .filter(|section| section.starts_with(&format!("a/{path} b/{path}")))
+            .flat_map(|section| {
+                section
+                    .lines()
+                    .filter(|line| line.starts_with('+') && !line.starts_with("+++"))
+                    .map(|line| line[1..].to_string())
+                    .collect::<Vec<_>>()
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    // The entry's body: from the brace after its key to the brace that
+    // closes it, one normalised line per attribute.
+    let entry_in = |text: &str| -> Option<Vec<String>> {
+        let key = "\"asset-change-reader\" = {";
+        let open = text.find(key)? + key.len();
+        let mut depth = 1i32;
+        let mut close = None;
+        for (at, c) in text[open..].char_indices() {
+            depth += match c {
+                '{' => 1,
+                '}' => -1,
+                _ => 0,
+            };
+            if depth == 0 {
+                close = Some(open + at);
+                break;
+            }
+        }
+        Some(
+            text[open..close?]
+                .lines()
+                .map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "))
+                .filter(|line| !line.is_empty())
+                .collect(),
+        )
+    };
+    let dev_tree = read(DEV);
+    let dev = entry_in(&dev_tree)
+        .or_else(|| entry_in(&from_patch(DEV)))
+        .expect("dev's asset-change-reader entitlement, in the tree or in the GOV-10005 patch");
+    let harness_text = if repository_root().join(HARNESS).exists() {
+        read(HARNESS)
+    } else {
+        from_patch(HARNESS)
+    };
+    let run = harness_text
+        .split(RUN)
+        .nth(1)
+        .expect("the harness plans the asset-change-reader entitlement");
+    let harness = entry_in(run).expect("the harness run states the entry");
+
+    let foundation = read(FOUNDATION);
+    let group = |key: &str| -> String {
+        foundation
+            .lines()
+            .find(|line| {
+                line.trim_start().starts_with(&format!("{key} ")) && line.contains("name = \"")
+            })
+            .and_then(|line| line.split("name = \"").nth(1))
+            .and_then(|rest| rest.split('"').next())
+            .unwrap_or_else(|| panic!("{FOUNDATION} names no {key} group"))
+            .to_string()
+    };
+    let (readers, approvers) = (group("readers"), group("approvers"));
+    assert_eq!(
+        (readers.as_str(), approvers.as_str()),
+        ("qip-security-readers", "qip-security-approvers"),
+        "premise: the foundation creates the two groups the release step copies"
+    );
+
+    assert!(
+        dev.len() >= 4,
+        "premise: dev's entry states roles, requesters, approvers, duration"
+    );
+    assert!(
+        b82_entitlements_agree(&dev, &harness, &readers, &approvers),
+        "dev's asset-change-reader entitlement {dev:?} and the one the root harness plans \
+         {harness:?} differ beyond the requester and approver groups the foundation creates"
+    );
+}
+
+/// Whether two `asset-change-reader` entries agree. Every line must match
+/// exactly except the requester and approver lists. Each of those may hold
+/// either the placeholder dev commits (`group:QIP_SECURITY_READERS`,
+/// `group:QIP_SECURITY_APPROVERS`) or the foundation group's address on any
+/// domain (`group:<readers>@<domain>`). The 33.163 release step copies the
+/// foundation's output over the placeholder, so dev holds one form before
+/// release and the other after, and a release step must not break a gate.
+fn b82_entitlements_agree(
+    dev: &[String],
+    harness: &[String],
+    readers: &str,
+    approvers: &str,
+) -> bool {
+    let canonical = |line: &str| -> String {
+        let accepts = |value: &str, placeholder: &str, name: &str| {
+            value == format!("[\"group:{placeholder}\"]")
+                || value
+                    .strip_prefix(&format!("[\"group:{name}@"))
+                    .and_then(|rest| rest.strip_suffix("\"]"))
+                    .is_some_and(|domain| {
+                        domain.contains('.')
+                            && domain
+                                .chars()
+                                .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
+                    })
+        };
+        let mut parts = line.splitn(2, '=').map(str::trim);
+        match (parts.next(), parts.next()) {
+            (Some("requesters"), Some(value))
+                if accepts(value, "QIP_SECURITY_READERS", readers) =>
+            {
+                "requesters = <the readers' group>".to_string()
+            }
+            (Some("approvers"), Some(value))
+                if accepts(value, "QIP_SECURITY_APPROVERS", approvers) =>
+            {
+                "approvers = <the approvers' group>".to_string()
+            }
+            _ => line.to_string(),
+        }
+    };
+    let dev: Vec<String> = dev.iter().map(|line| canonical(line)).collect();
+    let harness: Vec<String> = harness.iter().map(|line| canonical(line)).collect();
+    dev == harness
+}
+
+/// The comparison `the_dev_asset_change_reader_entitlement_is_the_one_this_harness_plans`
+/// rests on, held to fixtures. Dev before the release copy agrees with the
+/// harness, and so does dev after it, on the organisation's own domain. A
+/// wrong group name, a role added, or the same group on both sides does not
+/// agree.
+#[test]
+fn the_entitlement_comparison_admits_the_placeholder_and_the_copied_address_and_nothing_else() {
+    let entry = |requesters: &str, approvers: &str, roles: &str| -> Vec<String> {
+        vec![
+            format!("roles = {roles}"),
+            format!("requesters = [\"{requesters}\"]"),
+            format!("approvers = [\"{approvers}\"]"),
+            "max_request_duration = \"3600s\"".to_string(),
+        ]
+    };
+    let role = "[\"roles/pubsub.subscriber\"]";
+    let harness = entry(
+        "group:qip-security-readers@example.org",
+        "group:qip-security-approvers@example.org",
+        role,
+    );
+    let agrees = |dev: Vec<String>| {
+        b82_entitlements_agree(
+            &dev,
+            &harness,
+            "qip-security-readers",
+            "qip-security-approvers",
+        )
+    };
+    assert!(agrees(entry(
+        "group:QIP_SECURITY_READERS",
+        "group:QIP_SECURITY_APPROVERS",
+        role
+    )));
+    assert!(agrees(entry(
+        "group:qip-security-readers@algorik.ai",
+        "group:qip-security-approvers@algorik.ai",
+        role
+    )));
+    assert!(!agrees(entry(
+        "group:qip-security-reader@algorik.ai",
+        "group:qip-security-approvers@algorik.ai",
+        role
+    )));
+    assert!(!agrees(entry(
+        "group:QIP_SECURITY_READERS",
+        "group:QIP_SECURITY_APPROVERS",
+        "[\"roles/pubsub.subscriber\", \"roles/pubsub.viewer\"]"
+    )));
+    assert!(!agrees(entry(
+        "group:qip-security-readers@algorik.ai",
+        "group:qip-security-readers@algorik.ai",
+        role
+    )));
+}

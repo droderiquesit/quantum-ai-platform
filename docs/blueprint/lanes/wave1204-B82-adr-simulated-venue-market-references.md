@@ -1,0 +1,136 @@
+# ADR (number to be assigned): A simulated-venue market's permissions rest on committed SIMULATED / paper records the plan carries verbatim and cites by path and SHA-256, and the deep brain refuses any factory permission that does not trace to one
+
+- **Status**: Proposed. Drafted by wave 1204 lane B82 on 2026-12-11. The
+  orchestrator numbers it at the release step (decision 33.287); a lane does
+  not claim an ADR number. Accepted under owner decision 33.111 once
+  numbered; its status line and index row go in the release patch.
+- **Follows**: owner decisions 33.111 and 33.112
+  (`docs/blueprint/owner-decisions-2026-12-10.md`), which accept this record
+  only in the form `docs/blueprint/readiness-2026-11-30.md` section 18
+  recommends; the 2026-10-31 owner ruling on R12-EXEC-5081 recorded in
+  `docs/blueprint/assessment/R12-M5.json`; ADR 0220 decision 3; ADR 0245.
+- **Rows**: R12-EXEC-5081, R12-EXEC-1169 (and, through them, R12-ARCH-1008
+  and R12-CAPITAL-1020, which decision 33.111 names).
+
+## Context
+
+The Market Factory (`qip_execution_engine::market_creation::MarketFactory`)
+creates, lists and seeds a market only under a `CreationAdmission`, which
+`CreationPermissions::admit` mints only when the venue, the product rules and
+the jurisdiction have each recorded a permission for the exact action, venue,
+product and jurisdiction. Each recorded permission carries a `reference`: the
+rulebook entry, product approval or legal opinion it rests on.
+
+Until this record, `CreationPermissions::record` refused only a blank
+reference. `"rulebook 4.2"` admitted a market as well as a rulebook would, and
+nothing a reader could open stood behind it. The 2026-10-31 owner ruling kept
+R12-EXEC-5081 open for exactly this: a factory section needs a venue, product
+and jurisdiction register, and no register should ship whose references
+nobody issued. Decision 33.111 accepts a register only where each permission
+cites a committed record that itself states that permission, marked
+SIMULATED / paper and cited by path and content hash, and says a venue id in a
+list, an instrument in a plan, or a cell's region is not on its own a
+rulebook entry, an approval or a legal opinion.
+
+The breadth plan reaches a deployed deep brain as **one file** (ADR 0245:
+`catalogue.tf` mounts `var.deepbrain_breadth_plan_file` alone under its own
+content-hash directory). A reference that pointed at a second file on disk
+would point at nothing in a deployment.
+
+## Decision
+
+1. **Three committed records, one per authority.** Under
+   `data/breadth/market-factory/`:
+   `simulated-venue-rulebook.json` (authority `venue`, kind
+   `simulated venue rulebook entry`), `simulated-product-approval.json`
+   (`product`, `simulated product approval`) and
+   `simulated-jurisdiction-record.json` (`jurisdiction`,
+   `simulated jurisdiction record`). Each declares
+   `"posture": "SIMULATED / paper"`, the decision it was issued under, a note
+   saying what it is not (no exchange, product committee or lawyer issued
+   it; it permits nothing outside the simulator), and the exact
+   `(action, venue, product, jurisdiction)` tuples it permits.
+2. **The plan carries the records verbatim.** `FactoryPlan.records` holds
+   each record's repository path and its text, byte for byte. Each
+   permission's `reference` reads `<path>#sha256=<hex>`, the SHA-256 of that
+   text. One mounted file therefore holds everything its permissions rest
+   on, and a reader can check the carried text against the committed file
+   by its path.
+3. **The deep brain refuses an untraced permission.**
+   `FactoryPlan::trace` (qip-kernel `market_factory_stage.rs`) refuses the
+   section unless every permission's reference is well formed, names a
+   carried record whose text hashes to the stated hex, and that record
+   declares the SIMULATED / paper posture, the permission's own authority,
+   the kind that authority rests on, a non-blank issuing decision and note,
+   and lists the permission's tuple among what it permits. A record path
+   must be plain and repository-relative. `qip_deepbrain::breadth::trace`
+   applies it at start-up in `load` (exit 78 on refusal) and on every
+   re-read in `PermissionWatch::refresh`, where a refusal revokes every
+   permission so each created market is withdrawn at the next review.
+   `CreationPermissions::record` keeps refusing a blank reference; the
+   trace is the stricter check above it, on the one binary that installs a
+   breadth plan.
+4. **The approved section, and where it lives.** Decision 33.112 approves
+   at most one market, one simulated venue and one product from
+   already-listed instruments, paper only. The section is committed in
+   `data/breadth/dev-commerce-and-factory-paper.json`: the mounted dev plan's
+   commerce and event sections unchanged, plus one market in
+   `OBJ00000000000000000NWSC` (listed in `data/datasets/universe.json`) on
+   `simulated-venue` in jurisdiction `US`, marked by that instrument's own
+   price. It is **not** written into `data/breadth/dev-commerce-paper.json`,
+   which dev mounts today with `market_factory` null, and nothing mounts the
+   new file. The mount moves to it only in the deploying change.
+5. **Figures, all delegated (no record states them).** Reference price
+   142.50 (the universe's committed price). Half spread 0.03: half the
+   universe's `typical_spread_bps` of 4 at that price, 0.0285, rounded up to
+   the 0.01 tick. Level step 0.01 (the tick), level size 1 (the lot), one
+   level a side, inventory 1: the smallest ladder the venue admits. Tolerance
+   0.01: a mark more than 1% from the reference withdraws the market, the
+   tighter end of the in-tree fixtures' 0.05, chosen because a smaller band
+   withdraws sooner and relaxes nothing.
+
+## What the release patch carries, and what it waits on
+
+Per decisions 33.111, 33.112 and ADR 0220 decision 3, in one deploying
+change: this record's number, `Accepted` status line and index row; dev
+`terraform.tfvars` `deepbrain_breadth_plan_file =
+"data/breadth/dev-commerce-and-factory-paper.json"` (protected path); and the
+`infrastructure/gitops/envs/dev/deepbrain.yaml` mount path recomputed from
+the new file's hash (`/etc/qip/7ae9c3c4a7f5a7df/`, by
+`modules/cloudrun`'s `substr(sha256(sha256hex(file)), 0, 16)`), which the
+gitops acceptance suite checks.
+
+**That patch is not written yet, on purpose.** The deep brain installs its
+plan before its first cycle, when the book holds no returns, and since owner
+decision 33.286 the shipped limit set refuses a ladder on a book whose tail
+figures cannot be measured. Applied today, the mount would stop dev's deep
+brain with exit 78 at boot. The test
+`the_committed_plan_is_refused_at_a_cold_start_because_the_book_cannot_yet_be_measured`
+holds this. The mount waits on a deferred install: the factory section is
+installed at the first cycle whose book is measured, with every other
+refusal still stopping the process. That is a change to when a plan is
+honoured, not to any limit, and is proposed rather than taken by this lane.
+
+## Consequences
+
+- A factory section whose permissions cite free text, a stale hash, another
+  authority's record, a non-simulated record, or a record permitting a
+  different tuple stops the deep brain at start-up, and on a re-read
+  withdraws every created market.
+- Editing a committed record changes its hash; the plan's carried text and
+  references must be regenerated with it, and
+  `the_committed_factory_plan_holds_one_listed_simulated_market_and_carries_its_records_verbatim`
+  fails until they are.
+- The event-markets section's permissions are not traced by this record:
+  they belong to R12-COVERAGE-5107 and the event plane, and no committed plan
+  holds an event-markets section.
+
+## What would make this wrong
+
+- A real venue, product committee or jurisdiction entering the register.
+  These records permit only `simulated-venue`, and the factory refuses any
+  other venue (ADR 0003, ADR 0021). A record naming a real authority would
+  need its own ADR and is not admitted by this one.
+- A second binary installing a breadth plan without calling
+  `qip_deepbrain::breadth::trace`. Today the deep brain is the only caller
+  of `Platform::install_breadth` outside tests.

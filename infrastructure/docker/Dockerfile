@@ -128,4 +128,12 @@ COPY --from=build /out/qip /qip
 # execution node's boot image.
 COPY infrastructure/trust/ /etc/qip/trust/
 
+# The committed paper eligibility seed (R12-GOV-6116; ADR 0155 section 22 as
+# amended): the compliance register qip-api and qip-deepbrain judge every
+# promotion against. Baked in for the reason the trust bundle is: the register
+# a deployment arms is the one committed with its code, and a root that
+# cannot read it exits 78 rather than promoting unjudged. One file, never a
+# second copy of the seed.
+COPY data/datasets/paper-eligibility.json /etc/qip/eligibility/paper-eligibility.json
+
 ENTRYPOINT ["/qip"]

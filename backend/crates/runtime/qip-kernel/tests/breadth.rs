@@ -98,6 +98,7 @@ fn factory_plan(mark_source: &str) -> FactoryPlan {
             mark_source: mark_source.to_string(),
             event_contract: false,
         }],
+        records: Vec::new(),
     }
 }
 
