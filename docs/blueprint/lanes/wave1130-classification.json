@@ -713,13 +713,15 @@
   {
    "id": "R12-CAPITAL-3020",
    "class": "BUILD",
-   "reason": "The owner ruled that ADR 0147 decision 8 stands: no specialist, and the facts live on RiskControl (wave1031-owner-rulings-2-2026-10-31.json). RiskControl::analyse now reports cash, funding, margin, the survival ceiling, capital_granted, capital_narrowed_by_society and capital_cells_funded, with mutations in b52-25.json, 1394fb44. Compounding is still not reported, and survival_gross_ceiling reports the assembly seed until the first construction.",
-   "work": "Feed a compounding fact from the capital plane into RiskView and report it on RiskControl under Scope::CapitalPosition only once it is computed. Stop reporting the assembly seed as survival_gross_ceiling before the first construction. Add a mutation-verified test for each.",
+   "reason": "The classification's two work items are built. RiskControl (the owner-ruled holder of the Capital Brain scope, ADR 0147 decision 8) now reports compounding as ADR 0092's trailing realised growth of granted capital with its window, fed at REASON from the central plane's realised calendar, and stops reporting the survival kernel's seed as survival_gross_ceiling until a construction has sized against it. The compounding fact gets input only from cell reports, and no committed configuration runs a cell (dev: execution_nodes_enabled = false), so under decision 23 that clause's production arm has no input yet.",
+   "work": "A committed configuration with a running cell (the execution node enabled), and twenty sessions of its reports, before the compounding fact has production input. The owner ruling keeps the scope on RiskControl rather than a separate specialist.",
    "size": "M",
    "code": "backend/crates/agents/qip-investment-agents/src/control.rs RiskControl::analyse; backend/crates/runtime/qip-kernel/src/platform.rs brief_the_desk_on_risk",
    "caller": "Platform REASON brief_the_desk_on_risk -> desk RiskView",
    "tests": "qip-investment-agents tests/organisation.rs removing_the_risk_control_drops_capital_position_from_coverage, the_risk_control_reports_grants_and_placement_only_once_an_allocation_ran; qip-kernel tests/central.rs the_plane_records_the_grant_beside_the_allocators_total",
-   "mutation_evidence": "docs/blueprint/lanes/b52-25.json; register notes 2026-10-31 (capital facts dropped fired)"
+   "mutation_evidence": "docs/blueprint/lanes/b52-25.json; register notes 2026-10-31 (capital facts dropped fired)",
+   "waits_on": "an enabled execution node and twenty realised sessions",
+   "reclassified": "2026-12-11, wave 1204 lane B26 (bf17e66)"
   },
   {
    "id": "R12-CAPITAL-4076",
@@ -742,9 +744,12 @@
   {
    "id": "R12-CAPITAL-4079",
    "class": "BUILD",
-   "reason": "Ladder, notices, journal and replay are built and mutation-verified (R12-M4.json notes). No composition root calls Platform::declare_redemption_notice; grep of backend/crates/apps finds no caller. A route would be refused anyway: qip-api/src/auth.rs Principal::presence always returns Presence::Unattested, and ADR 0120 (Accepted) per-person WebAuthn verification is not wired into qip-api. qip_compliance::attestation has no caller in any app.",
-   "work": "Wire ADR 0120's per-person WebAuthn verifier into qip-api so Principal::presence can return an attested variant. Then add a qip-api declaration route for Platform::declare_redemption_notice behind it, with a mutation-verified composition-root test. After the code, a person must enrol a key file.",
-   "size": "L"
+   "reason": "Platform::declare_redemption_notice now has a shipped caller, POST /capital/redemption-notices/:notice, taken only on an attested capital key; no committed configuration enrols one, and by ADR 0159 a notice refuses placements rather than feeding the survival reserve.",
+   "work": "No committed environment enrols an operator key or sets QIP_OPERATOR_KEYS_DIR, QIP_OPERATOR_CHALLENGE_KEY, QIP_WEBAUTHN_RP_ID and QIP_WEBAUTHN_ORIGIN, so on every committed configuration the attested arm receives no input and the route refuses every signature (decision 23 exclusion: the admitting arm is unreached). Not built: ADR 0120 decision 2 item 6, the challenge nonce recorded in the event log in the same append as the act; the used-nonce set is ApprovalVerifier's, in memory, and a restart inside a challenge's 120 s life forgets spent nonces. Not built: the Terraform wiring (Cloud Run env for the four variables, a Secret Manager mount for the challenge key) and baking the enrolment directory into the attested image (ADR 0120 decision 1). Also: unfunded commitments' dated calls are not placed on the ladder view, and the clause 'a withdrawal forecast feeds the reserve floor' is met only as the idle-cash router's refusal, since ADR 0159 (design decision D63) has a notice move nothing.",
+   "size": "L",
+   "waits_on": "reader lane (callers and tests lenses), then operator key enrolment at release (decision 33.288)",
+   "reclassified": "2026-12-11, wave 1204 lane B24 (e2fbead)",
+   "candidate": "release"
   },
   {
    "id": "R12-CAPITAL-4081",
@@ -797,9 +802,12 @@
   {
    "id": "R12-CAPITAL-4088",
    "class": "BUILD",
-   "reason": "The five-bound grant, drawdown stop and cell refusals are built and mutation-verified (notes for fe8185a7 and b28acbf3). No shipped binary issues a grant: Platform::issue_capital is reached only from qip-api's capital-grant route. That route needs attested presence, and auth.rs Principal::presence always returns Unattested. ADR 0120 is Accepted, but its verifier is not wired into qip-api.",
-   "work": "Wire ADR 0120's per-person WebAuthn verification into qip-api's Principal::presence, so the capital-grant route can issue a grant. Add a mutation-verified composition-root test that an issued grant reaches a cell carrying all five bounds.",
-   "size": "L"
+   "reason": "The binary path now exists and is driven end to end: two attested capital signatures at qip-api's route issue a grant carrying gross, order, loss, liquidity/leverage and drawdown bounds, and the cell's downlink verifies it. No committed configuration enrols a key, so no deployed binary issues a grant.",
+   "work": "No committed environment enrols an operator key or sets QIP_OPERATOR_KEYS_DIR, QIP_OPERATOR_CHALLENGE_KEY, QIP_WEBAUTHN_RP_ID and QIP_WEBAUTHN_ORIGIN, so on every committed configuration the attested arm receives no input and the route refuses every signature (decision 23 exclusion: the admitting arm is unreached). Not built: ADR 0120 decision 2 item 6, the challenge nonce recorded in the event log in the same append as the act; the used-nonce set is ApprovalVerifier's, in memory, and a restart inside a challenge's 120 s life forgets spent nonces. Not built: the Terraform wiring (Cloud Run env for the four variables, a Secret Manager mount for the challenge key) and baking the enrolment directory into the attested image (ADR 0120 decision 1). Recorded, not refuting (from the assessment): hedge_blind_position and unwind_cycle send risk-reducing exits without the capital or drawdown checks.",
+   "size": "L",
+   "waits_on": "reader lane (callers and tests lenses), then operator key enrolment at release (decision 33.288)",
+   "reclassified": "2026-12-11, wave 1204 lane B24 (e2fbead)",
+   "candidate": "release"
   },
   {
    "id": "R12-CAPITAL-4090",
@@ -822,9 +830,11 @@
   {
    "id": "R12-CAPITAL-5067",
    "class": "BUILD",
-   "reason": "Saga::close raises tasks (qip-peer rebalance.rs, mutation-verified). qip-edge-node now keeps them: scheduler.rs:665 calls rebalance_kept.keep(take(status.rebalance_new)), in src/rebalance_kept.rs. RebalanceKept::take has no non-test caller, and no journal record for a task exists: no Decision variant, no qip-events lock entries, no fabric catalogue row. Owner-decisions-2026-10-31 says the P2 record is its own change.",
-   "work": "Add the P2 rebalance-task record: a Decision variant, entries in qip-events schemas.lock.json and consumers.lock.json, and a fabric catalogue row. Make qip-edge-node journal what RebalanceKept::take yields, with mutation-verified tests.",
-   "size": "M"
+   "reason": "Drift beyond tolerance yields one task per place citing the epoch (qip-peer rebalancing_tasks, raised by the saga), and the node now journals every kept task on the cell's own chain as a P2 Decision::RebalanceTaskRaised entry each turn, so the drift becomes a recorded rebalancing task. The arm that feeds it, the peer link, gets no input on any committed configuration: dev sets peer_mesh = null and declares one execution node, disabled (decision 23).",
+   "work": "A committed configuration under which the peer link runs (peer_mesh set, two execution nodes enabled). No consumer acts on the task beyond the record.",
+   "size": "M",
+   "waits_on": "peer mesh configuration and a second execution node (billed; recommended to stay off)",
+   "reclassified": "2026-12-11, wave 1204 lane B26 (bf17e66)"
   },
   {
    "id": "R12-CAPITAL-5078",
@@ -2702,9 +2712,11 @@
   {
    "id": "R12-EXEC-5071",
    "class": "BUILD",
-   "reason": "The common VenueAdapter contract exists, and native extensions are declared through native_extensions/submit_native. Outside tests, grep finds only the trait (qip-brokers adapter.rs:495, :530) and the SimulatedExchange impl (exchange.rs:1293, :1305). No composition root or cycle stage calls submit_native, so no native feature is reached in production.",
-   "work": "Route a declared native instruction (SimulatedExchange post_only) from the node's pass or the kernel's ACT stage through VenueAdapter::submit_native. Add a mutation-verified test through that production path: remove the extension and the venue-native test fails.",
-   "size": "M"
+   "reason": "A shipped composition root now reaches a venue-native feature through the common contract: qip-edge-node's requote replacement is sent through VenueAdapter::submit_native with the SimulatedExchange's declared post_only extension. That arm runs only when QIP_REPRICE is set, and no committed configuration sets it (the execution node's startup template writes QIP_VENUE_FEED and no QIP_REPRICE), so under decision 23 the production arm gets no input on any committed configuration.",
+   "work": "A committed configuration under which the requoter runs (QIP_REPRICE on the execution node), and the node itself enabled. RestOrderEntryAdapter truthfully declares no native extension; no DEX adapter exists.",
+   "size": "M",
+   "waits_on": "decision on QIP_REPRICE figures (recommended: stay unset), and the execution node being enabled",
+   "reclassified": "2026-12-11, wave 1204 lane B26 (bf17e66)"
   },
   {
    "id": "R12-EXEC-5075",
@@ -2717,9 +2729,11 @@
   {
    "id": "R12-EXEC-5080",
    "class": "BUILD",
-   "reason": "Create, list, seed and publish are built and tested on the simulated venue (MarketFactory, market_creation.rs). Inventory management after seed is absent: grep finds no settle_fill. Decision 13 (owner-decisions-2026-11-29, line 196) fixes the design: debit only, consumed depth never re-listed, ask side withdrawn at zero, and a fill beyond inventory refused as a break.",
-   "work": "Build MarketFactory::settle_fill per decision 13, created-product-only depth consumption in qip-execution-engine broker.rs fill_price, and kernel routing of created-product fills back to the factory. Add mutation-verified tests for each.",
-   "size": "M"
+   "reason": "The first of decision 13's three slices is built: MarketFactory::settle_fill debits a created market's inventory only, never re-lists consumed depth, withdraws and journals the ask side at zero, refuses and journals a fill beyond inventory as a break, and takes fills only on a seeded created product. Nothing calls it yet: created-product depth consumption in SimulatedBroker and the kernel's routing of a created-product fill back to the factory are not built, and the factory itself stays off on every committed plan (owner decision on R12-EXEC-1169: dev's market_factory section is null).",
+   "work": "Slice 2: SimulatedBroker's fill path consuming a created product's resting depth (created products only). Slice 3: the kernel routing a fill on a created product to MarketFactory::settle_fill. Then the factory turned on in a committed breadth plan, which R12-EXEC-1169 keeps off.",
+   "size": "M",
+   "waits_on": "slices 2 and 3 (not built in this lane for budget), and R12-EXEC-1169's deployed factory",
+   "reclassified": "2026-12-11, wave 1204 lane B26 (bf17e66)"
   },
   {
    "id": "R12-EXEC-5081",
@@ -4097,16 +4111,20 @@
   {
    "id": "R12-GOV-6125",
    "class": "BUILD",
-   "reason": "ADR 0120 is accepted. qip-compliance/src/attestation.rs now has AttestedApproval, ApprovalVerifier and check_attested, and approval.rs has grant_attested. Its own module doc says 'Nothing here is wired to an order path'. No app or kernel code calls ApprovalVerifier, check_attested or grant_attested, and the qip-api challenge endpoint (ADR 0120 decision 2, items 1, 2 and 6) is not built.",
-   "work": "Build the qip-api operator-challenge endpoint and the event-logged nonce. Route the production capital grant through grant_attested, so a capital-class intent with only operational authority is refused at a shipped root. Mutation-verify the tests.",
-   "size": "M"
+   "reason": "The capital-class check now runs at a shipped root on an unforgeable attested approval: an operational-ceiling key is refused a capital grant at qip-api's route and a capital key admitted, mutation-verified. No committed configuration enrols a key, so the admitting arm gets no input there, and ADR 0120's nonce-in-event-log item is not built.",
+   "work": "No committed environment enrols an operator key or sets QIP_OPERATOR_KEYS_DIR, QIP_OPERATOR_CHALLENGE_KEY, QIP_WEBAUTHN_RP_ID and QIP_WEBAUTHN_ORIGIN, so on every committed configuration the attested arm receives no input and the route refuses every signature (decision 23 exclusion: the admitting arm is unreached). Not built: ADR 0120 decision 2 item 6, the challenge nonce recorded in the event log in the same append as the act; the used-nonce set is ApprovalVerifier's, in memory, and a restart inside a challenge's 120 s life forgets spent nonces. Not built: the Terraform wiring (Cloud Run env for the four variables, a Secret Manager mount for the challenge key) and baking the enrolment directory into the attested image (ADR 0120 decision 1).",
+   "size": "M",
+   "waits_on": "A person enrolling their own WebAuthn public key by reviewed change (ADR 0120 decision 1; nobody else can write it), at least two people at capital/ for a dual approval; then the deployment wiring above. Code still owed: the nonce-in-event-log item.",
+   "reclassified": "2026-12-11, wave 1204 lane B24 (e2fbead)"
   },
   {
    "id": "R12-GOV-6126",
    "class": "BUILD",
-   "reason": "2026-11-29 decision 13 settles the design. Place-and-cancel and self-trade are built. Not built: quote stuffing at OrderManager::submit, the momentum-ignition refusal, the coordinated-draft check, and a production caller of OrderManager::cancel (no momentum or ignition check exists in qip-execution-engine).",
-   "work": "Give OrderManager::cancel a production caller (unfilled expiry). Add the desk RateLimits refusal, the momentum-ignition refusal of exposure-raising opposite-side orders (never reducing or kill-switch orders), and the coordinated-draft check, each mutation-verified. Declare marking the close absent with the committed-feed reason.",
-   "size": "L"
+   "reason": "One of decision 13's missing pieces is built: momentum ignition. OrderManager::submit step 6d refuses, as RefusalReason::Conduct before risk and the broker, an order that raises exposure after a run of the desk's own traded marketable orders on the other side of the same book inside ConductPolicy's window; a purely reducing order is never refused. Still open: a production caller of OrderManager::cancel (unfilled expiry: desk orders carry no expiry and the kernel ages none, so it needs a TTL figure no record states), the desk RateLimits refusal for quote stuffing, the coordinated-draft check, and marking the close (absent: no committed feed emits Auction or Closed).",
+   "work": "Unfilled expiry calling OrderManager::cancel; the desk RateLimits (quote stuffing) refusal; the coordinated-draft check; marking the close waits on a venue with a close. A marketable limit order is not counted in the run (limits are treated as resting).",
+   "size": "L",
+   "waits_on": "a time-to-live figure for desk orders, and build budget for the remaining three checks",
+   "reclassified": "2026-12-11, wave 1204 lane B26 (bf17e66)"
   },
   {
    "id": "R12-GOV-6127",
@@ -4196,9 +4214,11 @@
   {
    "id": "R12-LEDGER-5004",
    "class": "BUILD",
-   "reason": "The 2026-10-31 ruling (decision 14, ADR_THEN_IMPLEMENT, skeptic's text governs) decided the design. In the tree, desk_ledger.rs ships and reads nothing back, and Platform::observe_ledger_obligations (platform.rs:14153) has no app caller. No ADR titled 'book of record' is in docs/adr, and no desk-ledger break or comparison code exists.",
-   "work": "Claim and write the ruled ADR. Build the qip-api read of /api/v1/ledger/balance after each acknowledged ship, gated on the ledger's applied desk-chain position. Add a Platform comparison that journals a desk-ledger break and refuses desk intake until a recorded correction. Add the vertical-slice and kernel tests the ruling names, mutation-verified.",
-   "size": "L"
+   "reason": "No code. The ruled ADR is drafted as Proposed, following the skeptic's corrected closure (compare only once the ledger's applied desk-chain position reaches the acknowledged ship; trailing is lag, not a break).",
+   "work": "Per the draft: the applied desk-chain position added to qip-ledgerd's balance read (contract change); the qip-api post-ack read with a timeout; a Platform comparison that journals a desk-ledger break and refuses desk intake, lag refused without a break, clearing only on a recorded correction then agreement; the three tests the ruling and skeptic name, mutation-verified. Then deployment of qip-ledgerd, a fabric broker and a desk token.",
+   "size": "L",
+   "waits_on": "The ADR being numbered and accepted; then an L build across qip-ledgerd, qip-api and qip-kernel that this lane's budget did not reach.",
+   "reclassified": "2026-12-11, wave 1204 lane B24 (e2fbead)"
   },
   {
    "id": "R12-LEDGER-5005",
@@ -4387,9 +4407,11 @@
   {
    "id": "R12-LEDGER-8139",
    "class": "BUILD",
-   "reason": "The comparator (qip-contracts ledger/custody.rs compare, halt_for) runs inside LedgerStore::apply, and the custody statement is journaled by qip-edge-node pass.rs:540. The acceptance test custody_reconciliation.rs proves the halt only when the test hand-carries it. In production nothing carries it: consumer::HaltSink has only a test impl (tests/store.rs:2014), and with_halt_sink has no production caller. ADR 0494's 'What remains' names this carrier. The node also has no centre-to-node policy path in committed config: the node.env lacks QIP_MESH_PEER (manifest_wiring.rs:3521).",
-   "work": "Build the production HaltSink from ledgerd to qip-api's halt signer and broadcast_halt, and a delivery path that reaches a deployed cell's PolicyDownlink. Add an integration test where an injected break halts the cell and removing the trip fails it.",
-   "size": "M"
+   "reason": "No code this lane. The comparator, LedgerStore::reconcile_custody and the signed P0 halt path exist; production wiring does not.",
+   "work": "An HTTP HaltSink in qip-ledgerd to an authenticated qip-api intake that signs and calls MeshBackbone::broadcast_halt; ledgerd main.rs wiring with URL and service token; a delivery path to a deployed cell's PolicyDownlink (node.env sets no QIP_MESH_PEER, per the classification); qip-ledgerd is not deployed (var.ledgerd null everywhere). Cash custody is not compared.",
+   "size": "M",
+   "waits_on": "Lane budget: this lane spent its run on ADR 0120's presence foundation for three rows. The carrier is an M build across qip-ledgerd and qip-api with an acceptance test, plus deployment of qip-ledgerd.",
+   "reclassified": "2026-12-11, wave 1204 lane B24 (e2fbead)"
   },
   {
    "id": "R12-LEDGER-8140",
@@ -6694,9 +6716,11 @@
   {
    "id": "R12-SEC-10031",
    "class": "BUILD",
-   "reason": "The mesh is refused and mTLS is ADR 0112's hop table. qip-tls cas mode and startup.sh.tftpl:220 QIP_TLS_MODE=cas exist, and no_service_mesh.rs holds the reflex half. Closure (owner-decisions-2026-11-29.md R12-SEC-10031) needs fabricd running with a pool leaf. No fabricd bake or deploy path exists: image.yml and deploy.yml name no fabricd, and the brief says 'No bake exists for it today'. It also needs R12-API-8113's IAM-invocation evidence (PARTIAL).",
-   "work": "Write the qip-fabricd bake path and the deploy.yml matrix entry as the protected patch the brief's event-fabric tranche names, so a broker can run QIP_TLS_MODE=cas. Then the row waits on the CA pool, node and fabricd deployment and on API-8113's evidence.",
-   "size": "M"
+   "reason": "Not built in this lane. The reflex-outside-the-mesh half holds (no_service_mesh.rs). Warm-service mTLS is ADR 0112's hop table, and it needs qip-fabricd running a CA Service leaf, which needs a fabricd boot image: no bake names qip-fabricd (image.yml, deploy.yml and infrastructure/images/ hold only the execution node), and dev declares no event_fabric_broker. The Cloud Run half waits on R12-API-8113's IAM-invocation evidence, which is PARTIAL (it needs a caller inside a VPC of the dev project).",
+   "work": "A fabricd boot-image bake (an image.yml job and a provision script carrying qip-fabricd.service, both protected or under infrastructure/images), a deploy.yml path for it, an event_fabric_broker block in dev tfvars (protected), then the deployed broker and clients presenting pool leaves; and R12-API-8113's evidence for the Cloud Run hops.",
+   "size": "M",
+   "waits_on": "the fabricd bake path (not written: larger than this lane's budget), R12-API-8113, and deployment",
+   "reclassified": "2026-12-11, wave 1204 lane B26 (bf17e66)"
   },
   {
    "id": "R12-SEC-10050",
@@ -6723,9 +6747,11 @@
   {
    "id": "R12-SEC-10054",
    "class": "BUILD",
-   "reason": "The CA pool, root CA and workload template are declared and tested (security.tftest.hcl, mutation recorded). certificate_authority is set at dev tfvars:303, and the node, ledgerd and broker templates write QIP_TLS_MODE=cas. The check needs Fabric brokers to present pool certificates, but qip-fabricd has no bake or deploy path (image.yml and deploy.yml name none; the brief: 'No bake exists for it today').",
-   "work": "Write the qip-fabricd bake path and the deploy.yml matrix entry patch the brief's event-fabric tranche needs. Then deploy the CA pool, execution node and fabricd, and commit issued-leaf evidence.",
-   "size": "M"
+   "reason": "Not built in this lane. The CA pool, root CA and workload template are declared and plan-tested, and certificate_authority is set in dev tfvars; the check needs Fabric brokers and clients presenting certificates from the pool, and no qip-fabricd boot image is baked by any workflow and dev declares no event_fabric_broker, so no broker exists to present one.",
+   "work": "The fabricd bake path and deploy entry (protected patch), an event_fabric_broker block in dev tfvars (protected), deployment of the CA pool, broker and a client, and committed issued-leaf evidence.",
+   "size": "M",
+   "waits_on": "the fabricd bake path (not written: larger than this lane's budget), and deployment",
+   "reclassified": "2026-12-11, wave 1204 lane B26 (bf17e66)"
   },
   {
    "id": "R12-SEC-10055",
@@ -7764,7 +7790,7 @@
   }
  ],
  "candidates": {
-  "release": 77,
+  "release": 79,
   "complete": 3
  }
 }

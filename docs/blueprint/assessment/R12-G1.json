@@ -3216,7 +3216,7 @@
       "backend/crates/tests/qip-acceptance/tests/custody_reconciliation.rs a_custody_break_halts_the_cell_through_a_signed_p0_halt_and_an_agreeing_statement_does_not",
       "backend/crates/apps/qip-edge-node/src/pass.rs:77 breaks halt the cell"
     ],
-    "gap": "2026-11-12: production wiring. The node does not publish CustodyStatement on P1, qip-ledgerd's consumer does not call reconcile_custody, and no carrier takes a Broken answer to qip-api's halt signer and broadcast_halt. Cash custody is not compared.",
+    "gap": "2026-12-11 (wave 1204, lane B24, e2fbead). Remaining: An HTTP HaltSink in qip-ledgerd to an authenticated qip-api intake that signs and calls MeshBackbone::broadcast_halt; ledgerd main.rs wiring with URL and service token; a delivery path to a deployed cell's PolicyDownlink (node.env sets no QIP_MESH_PEER, per the classification); qip-ledgerd is not deployed (var.ledgerd null everywhere). Cash custody is not compared. Waits on: Lane budget: this lane spent its run on ADR 0120's presence foundation for three rows. The carrier is an M build across qip-ledgerd and qip-api with an acceptance test, plus deployment of qip-ledgerd. Earlier gap text, which may be stale: 2026-11-12: production wiring. The node does not publish CustodyStatement on P1, qip-ledgerd's consumer does not call reconcile_custody, and no carrier takes a Broken answer to qip-api's halt signer and broadcast_halt. Cash custody is not compared.",
     "implemented": true,
     "tested": true,
     "integrated": true,
@@ -3229,7 +3229,7 @@
     "verification": "cargo test -p qip-acceptance --test custody_reconciliation (\"ok. 2 passed; 0 failed\")",
     "work_item": "",
     "size": "M",
-    "notes": "Re-graded 2026-10-11 after the v12 wave-0/1 lanes, by an independent audit: PARTIAL->PARTIAL. Cell-side break now reaches P1; ledger-side reconciliation still absent. 2026-11-12 lane t50-08 (ADR 0442): comparator, store method and P0 halt path landed and tested; five mutations fired (halt_for None, trading filter removed, simulated refusal removed, Pending check removed, cash filter removed), each restored with cp+cmp. Kept PARTIAL: no producer or caller in a binary."
+    "notes": "Re-graded 2026-10-11 after the v12 wave-0/1 lanes, by an independent audit: PARTIAL->PARTIAL. Cell-side break now reaches P1; ledger-side reconciliation still absent. 2026-11-12 lane t50-08 (ADR 0442): comparator, store method and P0 halt path landed and tested; five mutations fired (halt_for None, trading filter removed, simulated refusal removed, Pending check removed, cash filter removed), each restored with cp+cmp. Kept PARTIAL: no producer or caller in a binary. 2026-12-11 (wave 1204, lane B24, e2fbead): No code this lane. The comparator, LedgerStore::reconcile_custody and the signed P0 halt path exist; production wiring does not."
   },
   {
     "id": "R12-LEDGER-8140",
