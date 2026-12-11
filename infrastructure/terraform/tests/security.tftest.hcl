@@ -331,6 +331,12 @@ run "a_restricted_registry_admits_exactly_the_promotion_readers_to_read_it" {
     )
     error_message = "The promotion rule grants something other than the registry's read permissions."
   }
+
+  # With readers named, there is no gap to state.
+  assert {
+    condition     = output.registry_promotion_gap == null
+    error_message = "The plan states a promotion gap although promotion readers are named."
+  }
 }
 
 # A dry run is what the seven-day violation review reads. It must hold the
@@ -815,6 +821,14 @@ run "the_dev_first_enable_plans_a_dry_run_with_the_registry_restricted_beside_it
   assert {
     condition     = length(local.registry_promotion_identities) == 0 && length(var.registry_promotion_readers) == 0
     error_message = "Dev names promotion readers; no later environment exists for them to be."
+  }
+
+  # The consequence, stated by the plan (R12-SEC-10055): the registry is
+  # restricted with no reader named, so promotion to a later environment is
+  # closed until one is.
+  assert {
+    condition     = output.registry_promotion_gap == "artifactregistry.googleapis.com is restricted and registry_promotion_readers is empty: no later environment can read this registry across the perimeter until its CI account and Cloud Run service agent are named there"
+    error_message = "The dev first enable restricts the registry with no promotion reader and the plan does not say what that closes."
   }
 }
 
