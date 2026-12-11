@@ -105,6 +105,7 @@ mod refusal_seam;
 pub mod regime_allocation;
 pub mod regime_transition;
 pub mod replay_divergence;
+pub mod risk_pca;
 pub mod routing_score;
 pub mod rule_review;
 pub mod saga_outcomes;

@@ -175,6 +175,87 @@
    "post_deploy_check": "gcloud privateca pools describe qip-dev-internal --location=us-east4 --format='value(tier,publishingOptions.publishCrl,publishingOptions.publishCaCert)' prints ENTERPRISE True True; gcloud privateca roots describe qip-dev-root --pool=qip-dev-internal --location=us-east4 --format='value(state,keySpec.algorithm)' prints ENABLED EC_P256_SHA256.",
    "remaining": "Issuing a leaf to a workload needs a requester, which committed dev does not declare (no broker, ledger or execution node; execution_nodes_enabled = false). That is the node/fabric release patch of decisions 33.14 and 33.15, not this row's plan check.",
    "waits_on": "the owner's dev apply"
+  },
+  {
+   "id": "R12-RISK-4094",
+   "claim": "STILL-PARTIAL",
+   "reason": "Paper boundary intact: Terraform variables.tf still refuses the three live autonomy values; AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain is untouched; the qip-edge Cell constructor and qip-cost-router Determinism::Required are untouched. The decision-13 model is built: an in-tree PCA over the tape and held set MarketFactor::estimate reads (risk_pca::fit), its window, loadings and variance share, and its qip-ai ModelCard stamped synthetic on a simulated tape. Putting it on RiskDiscovery and CycleJournalEntry, and calling it from Platform::discover_risk, edits cycle.rs and platform.rs, which lane B83 holds; that change and its integration test are written as wave1204-B23-R12-RISK-4094-protected.patch (passes git apply --check), and were applied, tested and mutation-verified in the tree before being reverted.",
+   "code": [
+    "backend/crates/runtime/qip-kernel/src/risk_pca.rs: fit, PrincipalRisk, model_card, PRINCIPAL_RISK_MODEL_ID",
+    "docs/blueprint/lanes/wave1204-B23-R12-RISK-4094-protected.patch: RiskDiscovery::principal, with_emerging_since principal_component branch, Platform::discover_risk fit call, test in tests/central.rs"
+   ],
+   "caller": "With the patch applied: Platform::run_cycle -> discover_risk -> risk_pca::fit(price_history, held) -> RiskDiscovery::principal -> CycleReport::risk_discovery and CycleJournalEntry::risk_discovery. Without it, risk_pca::fit has no production caller.",
+   "tests": [
+    "qip-kernel::risk_pca::tests::a_common_mode_nobody_named_is_the_first_component_and_carries_most_of_the_variance",
+    "qip-kernel::risk_pca::tests::one_name_or_a_flat_tape_is_not_measured",
+    "qip-kernel::risk_pca::tests::the_card_says_the_fit_saw_a_synthetic_tape",
+    "qip-kernel tests/central.rs::the_risk_brains_fitted_component_is_reported_journaled_and_reaches_nothing_the_gate_reads (in the patch)"
+   ],
+   "mutations": [
+    {
+     "change": "risk_pca.rs: column(0) -> column(n - 1)",
+     "failed": "a_common_mode... panicked at risk_pca.rs:252: AAA loads -0.06339648053387839",
+     "restored": true
+    },
+    {
+     "change": "risk_pca.rs: sign fix inverted",
+     "failed": "a_common_mode... panicked at risk_pca.rs:252: AAA loads -0.5693834268132185",
+     "restored": true
+    },
+    {
+     "change": "risk_pca.rs: admit any non-empty series (overlap floor dropped)",
+     "failed": "a_common_mode... panicked at risk_pca.rs:246: assertion left == right failed, left: 5",
+     "restored": true
+    },
+    {
+     "change": "risk_pca.rs: admitted.len() < 2 -> admitted.is_empty()",
+     "failed": "one_name_or_a_flat_tape... panicked at risk_pca.rs:266: assertion failed: fit(&tape, &held).is_none()",
+     "restored": true
+    },
+    {
+     "change": "risk_pca.rs: provenance always market",
+     "failed": "the_card_says... panicked at risk_pca.rs:283: left: [\"market:simulated-depth\"]",
+     "restored": true
+    },
+    {
+     "change": "(patch applied) platform.rs discover_risk: principal: None",
+     "failed": "the_risk_brains_fitted... panicked at tests/central.rs:8353: the cycle's discovery carries the fitted component",
+     "restored": true
+    },
+    {
+     "change": "(patch applied) cycle.rs with_emerging_since: principal branch guarded by false",
+     "failed": "the_risk_brains_fitted... panicked at tests/central.rs:8372: emerging lists only factor and causal_driver",
+     "restored": true
+    },
+    {
+     "change": "(patch applied) platform.rs: fit over every tape name, not the held set",
+     "failed": "the_risk_brains_fitted... panicked at tests/central.rs:8360: obj-AAA-DRV is not held",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-kernel --lib risk_pca",
+     "result": "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 547 filtered out"
+    },
+    {
+     "run": "(patch applied) cargo test -p qip-kernel --test central the_risk_brains_fitted",
+     "result": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 112 filtered out"
+    },
+    {
+     "run": "git apply --check docs/blueprint/lanes/wave1204-B23-R12-RISK-4094-protected.patch",
+     "result": "exit 0"
+    },
+    {
+     "run": "cargo clippy -p qip-kernel --all-targets -- -D warnings",
+     "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 23.88s"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Apply wave1204-B23-R12-RISK-4094-protected.patch once lane B83 releases cycle.rs and platform.rs, then rerun its test. The ModelCard is built by risk_pca::model_card but no running ModelRegistry registers it; registering it in the deep brain's registry is the next slice. The fit has positions to read only once a feed opens them (decision 9), as decision 13's derivation says.",
+   "waits_on": "lane B83's hold on cycle.rs and platform.rs"
   }
  ]
 }
