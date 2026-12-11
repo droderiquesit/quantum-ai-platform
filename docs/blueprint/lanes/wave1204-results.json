@@ -1508,6 +1508,93 @@
     "rows": 9,
     "complete": 0
    }
+  },
+  {
+   "round": 30,
+   "finished": "2026-12-11",
+   "lanes": [
+    {
+     "lane": "B79",
+     "head": "626405353",
+     "pass": 2
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-SEC-9068",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-SEC-9122",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-SEC-10002",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-SEC-10050",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-GOV-10004",
+     "final_claim": "DEPLOY-READY"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 5,
+    "complete": 0
+   },
+   "note": "Second pass on the rows readers refuted in round 28 plus R12-GOV-10004 from lane B22. Rows CAPITAL-1020 and CAPITAL-1099 were not reworked and keep their round-28 record."
+  },
+  {
+   "round": 31,
+   "finished": "2026-12-11",
+   "lanes": [
+    {
+     "lane": "B30",
+     "head": "9d08cabc9"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-CAPITAL-7204",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 1,
+    "complete": 0
+   }
+  },
+  {
+   "round": 32,
+   "finished": "2026-12-11",
+   "lanes": [
+    {
+     "lane": "B79",
+     "head": "0c5a7ebcb",
+     "pass": 3
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-SEC-7014",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-SEC-10053",
+     "final_claim": "DEPLOY-READY"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 2,
+    "complete": 0
+   },
+   "note": "fmt pass: both SEC-7014 patches regenerated fmt-clean, which was the orchestrator check holding both rows after the readers upheld them in round 28."
   }
  ]
 }

@@ -131,7 +131,33 @@
    "tests": [
     "qip-acceptance::identity_separation"
    ],
-   "mutations": [],
+   "mutations": [
+    {
+     "change": "modules/gitops-gateway/variables.tf: iap_members validation gains `|| true` (re-run by lane B79, 2026-12-11; B12's own five were not recorded)",
+     "failed": "qip-acceptance::identity_separation::every_workforce_access_list_admits_only_managed_cloud_identity_users_and_groups, identity_separation.rs:632, 'walks its members with a regex in a shape other than alltrue(...)'",
+     "restored": true
+    },
+    {
+     "change": "modules/gitops-gateway/variables.tf: alltrue -> anytrue (B79)",
+     "failed": "same test, identity_separation.rs:632",
+     "restored": true
+    },
+    {
+     "change": "modules/iap-run/variables.tf: regex ^group: -> ^(user|group): (B79)",
+     "failed": "same test, identity_separation.rs:643, 'holds its members to `^(user|group):...`'",
+     "restored": true
+    },
+    {
+     "change": "worktree with this patch applied: root gitops_iap_members regex reverted to ^(user|group): (B79)",
+     "failed": "same test, identity_separation.rs:634, 'gitops_iap_members holds its members to `^(user|group):...`'",
+     "restored": true
+    },
+    {
+     "change": "modules/gitops-gateway/variables.tf: regex admits (user|group) (B79)",
+     "failed": "modules/gitops-gateway/tests/gitops-gateway.tftest.hcl run a_user_member_is_refused, 'Failure! 2 passed, 1 failed, 7 skipped.'",
+     "restored": true
+    }
+   ],
    "commands": [],
    "decisions_proposed": [],
    "deploy_step": "",

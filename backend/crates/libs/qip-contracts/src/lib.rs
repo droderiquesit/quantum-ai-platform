@@ -60,6 +60,12 @@ pub mod regime;
 pub mod regional_episode;
 pub mod replay;
 pub mod routing;
+// The stress-scenario library (ADR 0464, Consequences; R12-CAPITAL-7204):
+// moved out of `qip-simulation-engine`, whose closure holds `qip-strategy`
+// and `qip-evolution`, so the survival kernel's tail worlds and the Hedge
+// Brain can read the library without reaching an alpha crate. It depends on
+// `qip-core` and `serde` only, as every module here does.
+pub mod scenario;
 pub mod schema;
 pub mod settlement;
 pub mod signal;

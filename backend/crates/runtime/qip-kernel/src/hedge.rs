@@ -698,7 +698,7 @@ fn worlds_of(stress: &StressReport, equity: f64) -> Vec<(String, f64)> {
     }
     if let Some(sequence) = &stress.adversarial {
         add(
-            qip_simulation_engine::scenario::ADVERSARIAL_SCENARIO_NAME,
+            qip_contracts::scenario::ADVERSARIAL_SCENARIO_NAME,
             sequence.result.loss_fraction,
         );
     }
@@ -774,7 +774,7 @@ impl HedgeBrainReport {
 
 /// The library's shocks by scenario name, as (factor, magnitude).
 fn library_shocks() -> BTreeMap<String, Vec<(String, f64)>> {
-    qip_simulation_engine::scenario::standard_library()
+    qip_contracts::scenario::standard_library()
         .into_iter()
         .map(|scenario| {
             (

@@ -35,6 +35,9 @@ const TRUST_BUNDLE: &str =
 const GROUP_ONLY_ROOT: &str = "docs/blueprint/lanes/wave1204-B12-R12-SEC-10002-protected.patch";
 const GROUP_ONLY_GRANT: &str = "docs/blueprint/lanes/wave1204-B10-SEC-9122-protected.patch";
 const MERGE_RIGHTS: &str = "docs/blueprint/lanes/wave1204-B79-R12-GOV-9067-protected.patch";
+const RESOURCE_LOCATIONS: &str = "docs/blueprint/lanes/wave1204-B22-R12-GOV-10004-protected.patch";
+const CREDENTIAL_WORKFLOWS: &str =
+    "docs/blueprint/lanes/l6-sec-9068-credential-workflows-protected.patch";
 
 static SCRATCHES: AtomicUsize = AtomicUsize::new(0);
 
@@ -457,6 +460,37 @@ fn the_grant_dispatch_patch_admits_only_a_group_and_never_suggests_a_user() {
         "after the patch infra.yml still names user: — an operator following it grants one \
          person: {users:#?}"
     );
+    // A regex alternation hides `user:` from the line check above:
+    // `(user|group):` contains no `user:`. Refused on every code line.
+    let alternations: Vec<String> = workflow
+        .lines()
+        .map(code)
+        .filter(|line| line.contains("(user") || line.contains("user|"))
+        .collect();
+    assert!(
+        alternations.is_empty(),
+        "after the patch infra.yml admits a user through a regex alternation: {alternations:#?}"
+    );
+    // And the pinned pattern is the test the member meets: the grant step has
+    // exactly one `=~`, and it dereferences ${member_pattern}.
+    let start = workflow
+        .find("\n      - name: grant\n")
+        .expect("premise: infra.yml has a grant step");
+    let rest = &workflow[start + 1..];
+    let step = &rest[..rest[1..]
+        .find("\n      - name: ")
+        .map_or(rest.len(), |end| end + 1)];
+    let tests: Vec<String> = step
+        .lines()
+        .map(code)
+        .filter(|line| line.contains("=~"))
+        .collect();
+    assert_eq!(
+        tests,
+        ["if ! [[ \"${IAP_MEMBER}\" =~ ${member_pattern} ]]; then"],
+        "after the patch the grant step does not test the member exactly once, against \
+         ${{member_pattern}}"
+    );
     let suite = release.read("backend/crates/tests/qip-acceptance/tests/infrastructure.rs");
     assert!(
         suite.contains("[\"member_pattern='^group:[^@[:space:]]+@[^@[:space:]]+$'\"]"),
@@ -629,4 +663,431 @@ fn the_merge_rights_patch_leaves_only_the_integrator_able_to_merge() {
         tests.contains("no planner role may merge, and only the integrator merges"),
         "the patch lost the node test that holds the policy and rulesets together"
     );
+}
+
+/// The `--workflow` names a workflow's `agent-guard.mjs dispatch` calls pass,
+/// read as the shell runs them: comment lines dropped and backslash
+/// continuations joined, so a guard surviving only in a comment is no guard.
+/// `None` is a call that names no workflow.
+fn dispatch_judge_calls(text: &str) -> Vec<Option<String>> {
+    let code: Vec<&str> = text
+        .lines()
+        .filter(|line| !line.trim_start().starts_with('#'))
+        .collect();
+    let joined = code.join("\n").replace("\\\n", " ");
+    joined
+        .lines()
+        .filter(|line| {
+            let words: Vec<&str> = line.split_whitespace().collect();
+            words
+                .windows(3)
+                .any(|w| w[0] == "node" && w[1].ends_with("agent-guard.mjs") && w[2] == "dispatch")
+        })
+        .map(|line| {
+            let words: Vec<&str> = line.split_whitespace().collect();
+            words
+                .windows(2)
+                .find(|w| w[0] == "--workflow")
+                .map(|w| w[1].to_string())
+        })
+        .collect()
+}
+
+/// R12-SEC-9068 (decisions 33.225 and 33.292). After the t5-04 patch and the
+/// credential-workflows patch, `model-pack-publish.yml` is on the policy's
+/// list of workflows an agent may never start, and every workflow on that list,
+/// the new one included, runs the dispatch judge on itself before anything
+/// authenticates. `scripts/agent-guard.test.mjs` says the same in node once
+/// the patch is applied; this is the half CI runs before then, so the patch
+/// cannot lose its guard step and still pass for the policy line it adds.
+#[test]
+fn the_credential_workflows_patch_guards_every_workflow_it_refuses_to_agents() {
+    let release = Scratch::applying(&[MODEL_PACK, CREDENTIAL_WORKFLOWS]);
+    let policy: serde_json::Value =
+        serde_json::from_str(&release.read("scripts/agent-policy.json"))
+            .expect("the policy parses");
+    let refused: Vec<String> = policy["dispatch_refused_for_agents"]["workflows"]
+        .as_array()
+        .expect("a workflows list")
+        .iter()
+        .filter_map(|w| w.as_str().map(String::from))
+        .collect();
+    assert!(
+        refused.iter().any(|w| w == "model-pack-publish.yml") && refused.len() >= 7,
+        "premise: after the patch the policy refuses model-pack-publish.yml beside the deploying \
+         workflows, found {refused:?}"
+    );
+    for workflow in &refused {
+        let text = release.read(&format!(".github/workflows/{workflow}"));
+        let calls = dispatch_judge_calls(&text);
+        assert!(
+            !calls.is_empty(),
+            "{workflow} is refused to agents and does not run agent-guard.mjs dispatch"
+        );
+        for named in &calls {
+            assert_eq!(
+                named.as_deref(),
+                Some(workflow.as_str()),
+                "{workflow} runs the dispatch judge under another name, so an agent starting it \
+                 is judged as starting something else"
+            );
+        }
+        let guard = text
+            .find(&format!("--workflow {workflow}"))
+            .expect("the guard names the workflow");
+        if let Some(auth) = text.find("google-github-actions/auth") {
+            assert!(
+                guard < auth,
+                "{workflow} authenticates before it refuses an agent"
+            );
+        }
+    }
+}
+
+/// The body of the first top-level block whose header, with comments removed
+/// and whitespace collapsed, is exactly `header`, and how many such blocks
+/// there are. Collapsed so `resource  "x"  "y"  {` is still found.
+fn blocks(text: &str, header: &str) -> Vec<Vec<String>> {
+    let lines: Vec<String> = text.lines().map(code).collect();
+    let mut found = Vec::new();
+    let mut at = 0usize;
+    while at < lines.len() {
+        if lines[at] != header {
+            at += 1;
+            continue;
+        }
+        let mut depth = 0usize;
+        let mut body = Vec::new();
+        while let Some(line) = lines.get(at) {
+            depth = (depth + line.matches('{').count()).saturating_sub(line.matches('}').count());
+            body.push(line.clone());
+            at += 1;
+            if depth == 0 {
+                break;
+            }
+        }
+        found.push(body);
+    }
+    found
+}
+
+/// The location groups a quoted list literal names, as in
+/// `allowed_resource_locations = ["in:eu-locations"]`.
+fn location_groups(text: &str) -> Vec<String> {
+    text.split('"')
+        .skip(1)
+        .step_by(2)
+        .filter(|item| item.starts_with("in:"))
+        .map(String::from)
+        .collect()
+}
+
+/// R12-GOV-10004 (decision 33.295). The project-scope `gcp.resourceLocations`
+/// policy B22's patch adds, held before a person applies it and after.
+///
+/// After the patch: exactly one `google_org_policy_policy.resource_locations`,
+/// gated on `project_key_policies_enabled` like the key policies, named for
+/// the constraint, allowing exactly `var.allowed_resource_locations` and
+/// denying nothing; the variable admits only the groups the folder's own
+/// policy allows; and every environment that sets the value names groups
+/// inside that set which also hold the environment's own region. Dev
+/// sets no value, because dev's `project_key_policies_enabled` is false and
+/// its residency is the folder's: a value there would be read by nothing,
+/// which is why 33.295 dropped that hunk.
+///
+/// The folder half is read from the tree: the variable's allowed set must
+/// equal the folder policy's default set, so the project cannot be told it
+/// may narrow to a group the folder does not hold.
+#[test]
+fn project_scope_resource_locations_policy_is_gated_narrowed_and_inside_the_folder_set() {
+    let release = Scratch::applying(&[RESOURCE_LOCATIONS]);
+
+    let main = release.read("infrastructure/terraform/main.tf");
+    let found = blocks(
+        &main,
+        "resource \"google_org_policy_policy\" \"resource_locations\" {",
+    );
+    assert_eq!(
+        found.len(),
+        1,
+        "after the patch main.tf declares {} resource_locations policies; exactly one",
+        found.len()
+    );
+    let policy = &found[0];
+    for wanted in [
+        "count = var.project_key_policies_enabled ? 1 : 0",
+        "parent = \"projects/${var.project_id}\"",
+        "name = \"projects/${var.project_id}/policies/gcp.resourceLocations\"",
+        "allowed_values = var.allowed_resource_locations",
+    ] {
+        assert!(
+            policy.iter().any(|line| line == wanted),
+            "the project resource_locations policy lacks `{wanted}`: {policy:#?}"
+        );
+    }
+    assert!(
+        !policy
+            .iter()
+            .any(|line| line.contains("denied_values") || line.contains("allow_all")),
+        "the project resource_locations policy denies or allows by something other than the list"
+    );
+
+    // The folder's set, from the tree: the foundation policy allows its own
+    // variable, whose default is the set.
+    let folder_main = release.read("infrastructure/foundation/main.tf");
+    assert!(
+        folder_main
+            .lines()
+            .map(code)
+            .any(|l| l == "name = \"folders/${local.folder_id}/policies/gcp.resourceLocations\"")
+            && folder_main
+                .lines()
+                .map(code)
+                .any(|l| l == "allowed_values = var.allowed_resource_locations"),
+        "the folder's gcp.resourceLocations policy no longer allows its allowed_resource_locations"
+    );
+    let folder_vars = release.read("infrastructure/foundation/variables.tf");
+    let folder_var = blocks(&folder_vars, "variable \"allowed_resource_locations\" {");
+    let folder_default = folder_var
+        .first()
+        .and_then(|body| body.iter().find(|l| l.starts_with("default = ")))
+        .map(|l| location_groups(l))
+        .expect("the foundation declares allowed_resource_locations with a default");
+    let mut folder_set = folder_default.clone();
+    folder_set.sort();
+    assert_eq!(
+        folder_set,
+        ["in:eu-locations", "in:us-locations"],
+        "the folder's residency set is no longer the United States and the European Union"
+    );
+
+    // The root variable admits exactly the folder's groups.
+    let variables = release.read("infrastructure/terraform/variables.tf");
+    let root_var = blocks(&variables, "variable \"allowed_resource_locations\" {");
+    assert_eq!(
+        root_var.len(),
+        1,
+        "the root declares allowed_resource_locations once"
+    );
+    let condition = root_var[0]
+        .iter()
+        .find(|l| l.starts_with("condition = "))
+        .expect("the root variable is validated");
+    let admitted = condition
+        .split("contains([")
+        .nth(1)
+        .and_then(|rest| rest.split("],").next())
+        .map(location_groups)
+        .expect("the validation names the groups it admits with contains([...], v)");
+    let mut admitted_set = admitted.clone();
+    admitted_set.sort();
+    assert_eq!(
+        admitted_set, folder_set,
+        "the project may narrow to a set other than the folder's: {condition}"
+    );
+    assert!(
+        condition.contains("length(var.allowed_resource_locations) > 0")
+            && condition.contains("alltrue([for v in var.allowed_resource_locations : contains(["),
+        "the root validation does not require a non-empty list every member of which is admitted"
+    );
+
+    // Every environment: a value only where the policy exists, inside the
+    // set, and holding the environment's own region and bucket location.
+    let mut narrowed = 0usize;
+    for env in ["dev", "test", "stage", "prod"] {
+        let tfvars = release.read(&format!(
+            "infrastructure/environments/{env}/terraform.tfvars"
+        ));
+        let lines: Vec<String> = tfvars.lines().map(code).collect();
+        let gated_off = lines
+            .iter()
+            .any(|l| l == "project_key_policies_enabled = false");
+        let values: Vec<&String> = lines
+            .iter()
+            .filter(|l| l.starts_with("allowed_resource_locations"))
+            .collect();
+        if gated_off {
+            assert!(
+                values.is_empty(),
+                "{env} sets allowed_resource_locations with project_key_policies_enabled = false: \
+                 a value nothing reads"
+            );
+            continue;
+        }
+        assert_eq!(
+            values.len(),
+            1,
+            "{env} does not name its locations exactly once"
+        );
+        let groups = location_groups(values[0]);
+        assert!(!groups.is_empty(), "{env} names no location group");
+        for group in &groups {
+            assert!(
+                folder_set.contains(group),
+                "{env} narrows to {group}, outside the folder's set"
+            );
+        }
+        let region = lines
+            .iter()
+            .find_map(|l| l.strip_prefix("region = \""))
+            .and_then(|r| r.strip_suffix('"'))
+            .expect("the environment names its region");
+        let region_group = if region.starts_with("europe-") {
+            "in:eu-locations"
+        } else if region.starts_with("us-") {
+            "in:us-locations"
+        } else {
+            panic!("{env}'s region {region} is in neither residency group")
+        };
+        assert!(
+            groups.iter().any(|g| g == region_group),
+            "{env} runs in {region} and narrows to {groups:?}, which refuses its own region"
+        );
+        narrowed += 1;
+    }
+    assert!(
+        narrowed >= 3,
+        "premise: test, stage and prod each narrow, found {narrowed}"
+    );
+}
+
+/// The top-level `name = value` lines `terraform fmt` would realign in a
+/// tfvars text: each unbroken run of single-line attribute lines at column
+/// zero puts its `=` one column past the longest name in the run. A comment
+/// line, a blank line, or an attribute opening a block ends the run, as it
+/// ends `terraform fmt`'s alignment group.
+fn misaligned_attributes(text: &str) -> Vec<String> {
+    fn attribute(line: &str) -> Option<(usize, usize)> {
+        let name_end = line
+            .find(|c: char| !(c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_'))
+            .filter(|&end| end > 0)?;
+        let rest = &line[name_end..];
+        let spaces = rest.len() - rest.trim_start_matches(' ').len();
+        if spaces == 0 || !rest[spaces..].starts_with('=') || rest[spaces..].starts_with("==") {
+            return None;
+        }
+        let code = line.split('#').next().unwrap_or("").trim_end();
+        if code.ends_with('{') || code.ends_with('[') || code.ends_with('(') || code.contains("<<")
+        {
+            return None;
+        }
+        Some((name_end, name_end + spaces))
+    }
+    let mut found = Vec::new();
+    let mut run: Vec<(usize, usize, &str)> = Vec::new();
+    let flush = |run: &mut Vec<(usize, usize, &str)>, found: &mut Vec<String>| {
+        let widest = run.iter().map(|(name, _, _)| *name).max().unwrap_or(0);
+        for (_, equals, line) in run.drain(..) {
+            if equals != widest + 1 {
+                found.push(line.to_string());
+            }
+        }
+    };
+    for line in text.lines() {
+        match attribute(line) {
+            Some((name, equals)) => run.push((name, equals, line)),
+            None => flush(&mut run, &mut found),
+        }
+    }
+    flush(&mut run, &mut found);
+    found
+}
+
+/// The release step applies protected patches to environment tfvars, and
+/// `ci.yml`'s infrastructure job runs `terraform fmt -check` on them. A patch
+/// that leaves a tfvars file unformatted turns that gate red at the moment of
+/// release: the orchestrator found the bundle-date patch did exactly that on
+/// 2026-12-11 (`artefact_signing      = {` after the comment block it added
+/// had ended the alignment group), and the post-apply patch on top of it
+/// misaligned `certificate_authority` too. Neither was visible until a
+/// person ran fmt on the patched file.
+///
+/// Every tfvars-touching patch the release step names, and every patch this
+/// wave wrote (`wave1204-*`), is applied to a scratch copy, alone where it
+/// applies alone and otherwise after the release chain it sits on, and every
+/// tfvars file it touches must keep `terraform fmt`'s alignment. Older lane
+/// patches under `docs/blueprint/lanes` that the release step does not name
+/// are history, several of them stale, and are not read.
+///
+/// The rule is first held to the committed tfvars, which CI keeps
+/// fmt-clean, so a rule that disagreed with `terraform fmt` would fail here
+/// rather than pass a patch fmt rejects.
+#[test]
+fn every_release_patch_leaves_the_tfvars_it_touches_as_terraform_fmt_writes_them() {
+    let root = repository_root();
+    let mut runs_seen = 0usize;
+    for env in ["dev", "test", "stage", "prod"] {
+        let text = qip_acceptance::read(&format!(
+            "infrastructure/environments/{env}/terraform.tfvars"
+        ));
+        assert_eq!(
+            misaligned_attributes(&text),
+            Vec::<String>::new(),
+            "premise: the alignment rule flags the committed, fmt-clean {env} tfvars, so it is \
+             not the rule terraform fmt applies"
+        );
+        runs_seen += text.lines().filter(|l| l.contains(" = ")).count();
+    }
+    assert!(
+        runs_seen > 100,
+        "premise: the committed tfvars hold attributes, {runs_seen}"
+    );
+
+    let listed = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    let lanes = root.join("docs/blueprint/lanes");
+    let mut checked = Vec::new();
+    for entry in std::fs::read_dir(&lanes).expect("the lanes directory") {
+        let path = entry.expect("an entry").path();
+        let Some(name) = path.file_name().and_then(|n| n.to_str()).map(String::from) else {
+            continue;
+        };
+        if !name.ends_with(".patch") || !(listed.contains(&name) || name.starts_with("wave1204-")) {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path).expect("read the patch");
+        let tfvars: Vec<&str> = text
+            .lines()
+            .filter_map(|line| line.strip_prefix("+++ b/"))
+            .filter(|file| file.ends_with(".tfvars"))
+            .collect();
+        if tfvars.is_empty() {
+            continue;
+        }
+        let relative = format!("docs/blueprint/lanes/{name}");
+        let alone = {
+            let probe = Scratch::applying(&[]);
+            for file in &tfvars {
+                let target = probe.dir.join(file);
+                std::fs::create_dir_all(target.parent().expect("a parent")).expect("mkdir");
+                std::fs::copy(root.join(file), &target).expect("copy");
+            }
+            let patch = path.display().to_string();
+            git(&probe.dir, &["apply", "--check", &patch])
+                || git(&probe.dir, &["apply", "--check", "-R", &patch])
+        };
+        let chain: Vec<&str> = if alone {
+            vec![relative.as_str()]
+        } else {
+            vec![BUNDLE_DATE, KMS_SPLIT, MODEL_PACK, relative.as_str()]
+        };
+        let release = Scratch::applying(&chain);
+        for file in &tfvars {
+            let found = misaligned_attributes(&release.read(file));
+            assert!(
+                found.is_empty(),
+                "{name} leaves {file} as terraform fmt -check refuses it; realign: {found:#?}"
+            );
+        }
+        checked.push(name);
+    }
+    for wanted in [
+        "l6-sec-7014-bundle-date-protected.patch",
+        "wave1204-B79-R12-SEC-7014-trust-bundle-post-apply-protected.patch",
+        "l6-sec-10053-kms-split-protected.patch",
+    ] {
+        assert!(
+            checked.iter().any(|name| name == wanted),
+            "premise: {wanted} was checked, checked {checked:?}"
+        );
+    }
 }
