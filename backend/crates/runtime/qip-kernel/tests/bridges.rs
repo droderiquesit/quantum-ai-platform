@@ -365,3 +365,75 @@ fn an_open_transfer_is_counted_in_the_bridge_finding_and_still_given_no_figure()
     );
     Ok(())
 }
+
+/// The platform with its clock, so a test can move `now` past a route's
+/// timeout: the bridge finding reads the platform's own clock, not the
+/// instant handed to `run_cycle`.
+fn platform_with_clock() -> Result<(Platform, std::sync::Arc<qip_core::time::ManualClock>)> {
+    let config = PlatformConfig::default().with_chain_confirmations(1);
+    let (context, clock) = Context::deterministic(start(), config.seed);
+    let platform = Platform::new(config, context, Telemetry::silent(), universe(), limits())?;
+    Ok((platform, clock))
+}
+
+#[test]
+fn a_transfer_past_its_routes_timeout_is_counted_overdue_and_one_inside_it_is_not() -> Result<()> {
+    // Not yet due: opened at `start`, read at `start`, one-hour timeout.
+    let (mut due_later, _clock) = platform_with_clock()?;
+    due_later.open_bridge_transfer(transfer(2, "2a")?)?;
+    let report = due_later.run_cycle(start().saturating_add(Duration::from_days(1)));
+    let finding = bridge_finding(&report);
+    assert!(
+        finding.detail.contains("1 open transfer(s), 0 overdue"),
+        "a transfer inside its timeout was counted overdue: {}",
+        finding.detail
+    );
+
+    // Overdue: the same transfer read two hours later, past the route's
+    // one-hour timeout. Premise first: the ledger itself calls it overdue,
+    // so a finding that said 0 would be the finding's fault.
+    let (mut late, clock) = platform_with_clock()?;
+    late.open_bridge_transfer(transfer(2, "2a")?)?;
+    clock.advance(Duration::from_hours(2));
+    assert_eq!(
+        late.bridges()
+            .overdue(start().saturating_add(Duration::from_hours(2)))
+            .len(),
+        1,
+        "premise: the ledger reads the transfer as overdue two hours on"
+    );
+    let report = late.run_cycle(start().saturating_add(Duration::from_days(1)));
+    let finding = bridge_finding(&report);
+    assert!(
+        finding.detail.contains("1 open transfer(s), 1 overdue"),
+        "a transfer past its timeout was not counted overdue: {}",
+        finding.detail
+    );
+    assert_eq!(finding.verdict, "unmeasured");
+    assert_eq!(finding.figure, None);
+    Ok(())
+}
+
+#[test]
+fn a_journal_entry_sealed_before_counterparty_exposure_existed_reads_back_empty() -> Result<()> {
+    // Entries sealed before R12-RISK-4097 carry no `counterparty_exposure`.
+    // They must still replay, reading the field as empty, rather than fail
+    // to deserialise: a sealed entry cannot be rewritten to add it.
+    let mut platform = platform()?;
+    let report = platform.run_cycle(start().saturating_add(Duration::from_days(1)));
+    let mut json = serde_json::to_value(&report.risk_discovery).expect("serialises");
+    let object = json
+        .as_object_mut()
+        .expect("a RiskDiscovery is a JSON object");
+    assert!(
+        object
+            .remove("counterparty_exposure")
+            .is_some_and(|v| v.as_array().is_some_and(|a| !a.is_empty())),
+        "premise: the current shape carries a non-empty counterparty_exposure"
+    );
+    let old: qip_kernel::cycle::RiskDiscovery =
+        serde_json::from_value(json).expect("an entry without the field still deserialises");
+    assert!(old.counterparty_exposure.is_empty());
+    assert_eq!(old.market_exposure, report.risk_discovery.market_exposure);
+    Ok(())
+}
