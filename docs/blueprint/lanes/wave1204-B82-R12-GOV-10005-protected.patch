@@ -1,17 +1,19 @@
 diff --git a/backend/crates/tests/qip-acceptance/tests/blueprint_arch.rs b/backend/crates/tests/qip-acceptance/tests/blueprint_arch.rs
-index 474c726..16b1997 100644
+index 12a5dec..4ee9ebe 100644
 --- a/backend/crates/tests/qip-acceptance/tests/blueprint_arch.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/blueprint_arch.rs
-@@ -60,13 +60,47 @@ fn the_whole_platform_resolves_to_one_repository_built_from_one_commit() {
+@@ -66,15 +66,49 @@ fn the_whole_platform_resolves_to_one_repository_built_from_one_commit() {
  /// `control_fabric_topic` the root could only set to null. They were removed
  /// because inert bindings read as a Pub/Sub control fabric §1.1 contradicts;
  /// the second test refuses the variable coming back.
--const ALLOWED_PUBSUB_RESOURCES: [&str; 4] = [
-+const ALLOWED_PUBSUB_RESOURCES: [&str; 5] = [
+-const ALLOWED_PUBSUB_RESOURCES: [&str; 6] = [
++const ALLOWED_PUBSUB_RESOURCES: [&str; 7] = [
      "google_pubsub_topic.rotation",
      "google_pubsub_topic_iam_member.rotation_publisher",
      "google_pubsub_topic.asset_changes",
      "google_pubsub_topic_iam_member.asset_changes_publisher",
+     "google_pubsub_topic.findings",
+     "google_pubsub_topic_iam_member.findings_publisher",
 +    // Owner decisions 33.163 and 33.303 (R12-GOV-10005): the change topic's
 +    // one subscription, so a change is retained for an operator rather than
 +    // lost before anybody subscribes. It carries no IAM binding; the readers
