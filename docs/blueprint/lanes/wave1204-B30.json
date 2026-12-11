@@ -1,0 +1,135 @@
+{
+ "lane": "B30",
+ "branch": "wave1204-B30",
+ "base": "2c4dc8697da162f0dd3e4b073ba2506f7faf0b86",
+ "rows": [
+  {
+   "id": "R12-CAPITAL-7204",
+   "claim": "STILL-PARTIAL",
+   "reason": "The scenario library left the alpha-reaching simulation engine (qip_contracts::scenario) and tail.rs moved into qip-survival, where its source scan is replaced by a closure check that also refuses #[path] and include! source; mutation-verified. The Hedge Brain (hedge.rs) cannot move to qip-survival: it is built on qip-risk, a Risk Brain crate ADR 0464 withdrew from qip-survival and brain_closure.rs forbids, and hedge_review.rs reaches qip-agents and qip-world-model through shared_cause.rs. Its placement is a decision, drafted as wave1204-B30-adr-hedge-brain-placement.md.",
+   "code": [
+    "backend/crates/libs/qip-contracts/src/scenario.rs: standard_library, Scenario, FactorShock, ScenarioResult, StressTester (moved unchanged)",
+    "backend/crates/services/qip-simulation-engine/src/lib.rs: pub use qip_contracts::scenario",
+    "backend/crates/services/qip-survival/src/tail.rs: worlds, survival_worlds, TailWorld (moved; imports qip_contracts::scenario)",
+    "backend/crates/runtime/qip-kernel/src/lib.rs: pub use qip_survival::tail",
+    "backend/crates/runtime/qip-kernel/src/hedge.rs: library_shocks, worlds_of read qip_contracts::scenario"
+   ],
+   "caller": "qip-fastbrain src/node.rs platform.run_cycle -> Platform::stage_simulate -> stress_the_book -> crate::tail (= qip_survival::tail via the kernel re-export) -> StressReport.tail_worlds -> StressReport::worlds -> SurvivalGovernor::size in DECIDE. The hedge path is unchanged: stage_decide -> hedge::plan -> library_shocks (now qip_contracts::scenario::standard_library).",
+   "tests": [
+    "qip-acceptance::survival_independence::the_kernel_tail_module_reads_measurements_and_imports_no_alpha_component (rewritten: location, declaration, recursive #[path]/include! refusal, qip-survival closure)",
+    "qip-acceptance::survival_independence::no_survival_or_risk_crate_can_reach_an_alpha_crate",
+    "qip-acceptance::hedge_independence::every_crate_the_hedge_modules_name_reaches_no_alpha_crate_but_the_named_exception (EXCEPTIONS now empty; tail.rs read at its new path)",
+    "qip-acceptance::hedge_independence::the_named_exception_is_still_in_use",
+    "qip-survival::tail::tests (moved from qip-kernel, 45 passed in qip-survival's lib)"
+   ],
+   "mutations": [
+    {
+     "change": "copy qip-survival/src/tail.rs into qip-kernel/src/tail.rs",
+     "failed": "survival_independence::the_kernel_tail_module_reads_measurements_and_imports_no_alpha_component panicked at survival_independence.rs:253:5 (kernel tail.rs exists)",
+     "restored": true
+    },
+    {
+     "change": "#[cfg(any())] above pub mod tail; in qip-survival lib.rs",
+     "failed": "build refused: error[E0432]: unresolved import `qip_survival::tail` (qip-kernel)",
+     "restored": true
+    },
+    {
+     "change": "append #[path = \"tail.rs\"] mod borrowed; to qip-survival lib.rs",
+     "failed": "the_kernel_tail_module_... panicked: lib.rs:28 compiles source from outside qip-survival's directory (`#[path = \"tail.rs\"]`)",
+     "restored": true
+    },
+    {
+     "change": "append const _: u8 = include!(<scratch file>); to qip-survival lib.rs",
+     "failed": "the_kernel_tail_module_... panicked: lib.rs:28 compiles source from outside qip-survival's directory (`const _: u8 = include!(...)`)",
+     "restored": true
+    },
+    {
+     "change": "#[path = \"../tail.rs\"] in a new src/nested/mod.rs declared by lib.rs",
+     "failed": "the_kernel_tail_module_... panicked: src/nested/mod.rs:1 compiles source from outside qip-survival's directory; this mutation SURVIVED before the scan was made recursive, and was rerun after",
+     "restored": true
+    },
+    {
+     "change": "strategy = { package = \"qip-strategy\", path = \"../../edge/qip-strategy\" } in qip-survival [dependencies] (renamed dependency)",
+     "failed": "no_survival_or_risk_crate_can_reach_an_alpha_crate: qip-survival holds survival or risk authority and can reach [\"qip-strategy\"]; the_kernel_tail_module_...: qip-survival, which builds the tail worlds, can reach [\"qip-strategy\"]; hedge_independence: the Hedge Brain names `qip-survival`, whose closure reaches alpha crate `qip-strategy`",
+     "restored": true
+    },
+    {
+     "change": "qip-simulation-engine.workspace = true in qip-survival [dependencies] (alpha reached through a middle crate)",
+     "failed": "same three assertions, each naming qip-strategy",
+     "restored": true
+    },
+    {
+     "change": "qip-evolution.workspace = true in qip-contracts [dependencies] (adjacent: the scenario library's new home)",
+     "failed": "refused by cargo: cyclic package dependency: package `qip-contracts` depends on itself",
+     "restored": true
+    },
+    {
+     "change": "hedge.rs library_shocks reads qip_simulation_engine::scenario::standard_library() again",
+     "failed": "hedge_independence::every_crate_..._named_exception panicked at hedge_independence.rs:163:13: the Hedge Brain names `qip-simulation-engine`, whose closure reaches alpha crate `qip-strategy`",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd backend && cargo fmt --all --check",
+     "result": "no output, exit 0"
+    },
+    {
+     "run": "cargo clippy -p qip-contracts|qip-simulation-engine|qip-survival|qip-kernel|qip-acceptance --all-targets -- -D warnings",
+     "result": "each: Finished `dev` profile [unoptimized + debuginfo] target(s), no warning"
+    },
+    {
+     "run": "cargo test -p qip-contracts --no-fail-fast",
+     "result": "every line test result: ok, 0 failed (e.g. test result: ok. 112 passed; 0 failed)"
+    },
+    {
+     "run": "cargo test -p qip-simulation-engine --no-fail-fast",
+     "result": "every line test result: ok (e.g. test result: ok. 55 passed; 0 failed)"
+    },
+    {
+     "run": "cargo test -p qip-survival --no-fail-fast",
+     "result": "test result: ok. 45 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    },
+    {
+     "run": "cargo test -p qip-kernel --no-fail-fast",
+     "result": "96 binaries, every one test result: ok, 1455 passed, 0 failed (e.g. test result: ok. 112 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.65s)"
+    },
+    {
+     "run": "cargo test -p qip-api --no-fail-fast",
+     "result": "23 binaries, every one test result: ok, 310 passed, 0 failed. The first run failed to link for want of disk (error: linking with `cc` failed); rerun after cargo clean"
+    },
+    {
+     "run": "cargo test -p qip-deepbrain --no-fail-fast",
+     "result": "35 binaries, every one test result: ok, 520 passed, 0 failed (rerun after the same disk failure)"
+    },
+    {
+     "run": "cargo test -p qip-acceptance --no-fail-fast",
+     "result": "269 binaries, every one test result: ok, 1859 passed, 0 failed"
+    },
+    {
+     "run": "./scripts/check-secrets.sh",
+     "result": "secret scan: nothing found"
+    },
+    {
+     "run": "./scripts/check-dependencies.sh",
+     "result": "dependency policy: 42 third-party package(s), all permitted"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "decision": "The Hedge Brain stays in qip-kernel, held by the_hedge_brain_imports_no_alpha_component and hedge_independence.rs, until its placement is decided (Risk Brain module in qip-risk-engine, or its own crate). Restoring qip-risk to qip-survival (reopening ADR 0464) is not recommended.",
+     "derives_from": "ADR 0127 decision 3 and 5, ADR 0464 (qip-risk allowance withdrawn), brain_closure.rs; draft docs/blueprint/lanes/wave1204-B30-adr-hedge-brain-placement.md (Status: Proposed, unnumbered)"
+    },
+    {
+     "decision": "The scenario library is placed in qip_contracts rather than a new crate, so qip-survival's dependency list stays exactly ADR 0464 decision 1's and no lane-placement or protected architecture.rs row is needed. Precedent: ADR 0464 decision 4 (MarketRegime to qip_contracts).",
+     "derives_from": "ADR 0464 decisions 1 and 4"
+    }
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Move hedge.rs (and hedge_review.rs, which it reads) out of the runtime once placed; before that, in every option: feed shared_cause.rs its causal graph as data instead of naming qip_agents::runtime::Upstream and qip_world_model; replace hedge.rs's StressReport input with StressReport::worlds plus qip_contracts::scenario shocks; move cycle::ExposureFinding and the hedge map (AssetClassRegistry) out of the kernel. Then delete the hedge source scan in favour of the moved crate's closure.",
+   "waits_on": "A placement decision for the Hedge Brain (proposed draft in this lane); the shared_cause data seam is code any later lane can build.",
+   "notes": "Paper boundary intact; untouched by this lane: (1) Terraform variables.tf still refuses supervised_live, limited_autonomous_live and autonomous_live; (2) AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain unchanged; (3) qip-edge's Cell and qip-cost-router's Determinism::Required unchanged. The lane changed two qip-acceptance files, not one: hedge_independence.rs read tail.rs at its kernel path and its ratchet demanded the simulation-engine exception be deleted once hedge.rs stopped naming it. Neither is architecture.rs, paper_boundary.rs, lane_placement.rs or arch_001. The traceability matrix's R12-RISK-4121 row still cites qip-kernel/src/tail.rs; the register is not this lane's to edit."
+  }
+ ]
+}
