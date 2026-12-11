@@ -693,6 +693,201 @@ fn dispatch_judge_calls(text: &str) -> Vec<Option<String>> {
         .collect()
 }
 
+/// Why the workflow step holding a workflow's dispatch-judge call would not
+/// stop an agent, if it would not (R12-SEC-9068).
+///
+/// A reader on 2026-12-11 found the guard could be neutered without being
+/// deleted and every test still passed: `continue-on-error: true` on the step,
+/// a step-level `if:` that never holds, `|| true` after the call, a call
+/// wrapped in `if false; then`, no `set -euo pipefail` (so a refusal in the
+/// first loop pass is overwritten by the second), or a constant actor in
+/// place of the two the run was started by. Each is a finding here.
+///
+/// The step is found from the call: the nearest list item (`- `) above it at
+/// a shallower indent, to the next list item at that indent.
+fn guard_step_findings(text: &str, workflow: &str) -> Vec<String> {
+    let lines: Vec<&str> = text.lines().collect();
+    let is_call = |line: &str| {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        !line.trim_start().starts_with('#')
+            && words.windows(3).any(|w| {
+                w[0].ends_with("node") && w[1].ends_with("agent-guard.mjs") && w[2] == "dispatch"
+            })
+    };
+    let calls: Vec<usize> = (0..lines.len()).filter(|&at| is_call(lines[at])).collect();
+    let [call] = calls.as_slice() else {
+        return vec![format!(
+            "{workflow}: {} dispatch-judge call(s), not exactly one",
+            calls.len()
+        )];
+    };
+    let indent = |line: &str| line.len() - line.trim_start().len();
+    let Some(start) = (0..*call).rev().find(|&at| {
+        lines[at].trim_start().starts_with("- ") && indent(lines[at]) < indent(lines[*call])
+    }) else {
+        return vec![format!("{workflow}: the dispatch call is in no step")];
+    };
+    let item = indent(lines[start]);
+    let end = (start + 1..lines.len())
+        .find(|&at| {
+            let line = lines[at];
+            !line.trim().is_empty() && indent(line) <= item && !line.trim_start().starts_with('#')
+        })
+        .unwrap_or(lines.len());
+    let step = &lines[start..end];
+    let code: Vec<String> = step.iter().map(|line| code(line)).collect();
+    let mut findings = Vec::new();
+    if code
+        .iter()
+        .any(|l| l.starts_with("continue-on-error:") || l.starts_with("- continue-on-error:"))
+    {
+        findings.push(format!(
+            "{workflow}: the guard step carries continue-on-error"
+        ));
+    }
+    if step.iter().any(|line| {
+        let trimmed = line.trim_start();
+        (indent(line) == item + 2 && trimmed.starts_with("if:"))
+            || (indent(line) == item && trimmed.starts_with("- if:"))
+    }) {
+        findings.push(format!("{workflow}: the guard step has a step-level if:"));
+    }
+    // The call as the shell runs it: continuation lines joined.
+    let mut joined = String::new();
+    for line in &lines[*call..end] {
+        let trimmed = line.trim();
+        match trimmed.strip_suffix('\\') {
+            Some(head) => {
+                joined.push_str(head);
+                joined.push(' ');
+            }
+            None => {
+                joined.push_str(trimmed);
+                break;
+            }
+        }
+    }
+    if !lines[*call].trim_start().starts_with("node ") {
+        findings.push(format!(
+            "{workflow}: the dispatch call is not a command of its own: {joined}"
+        ));
+    }
+    if joined.contains("||") || joined.contains(';') || joined.contains('&') {
+        findings.push(format!(
+            "{workflow}: the dispatch call's failure is caught: {joined}"
+        ));
+    }
+    if !joined.contains("--actor \"$who\"") {
+        findings.push(format!(
+            "{workflow}: the dispatch call does not judge the loop's actor: {joined}"
+        ));
+    }
+    let before: Vec<&String> = code[..call - start].iter().collect();
+    if !before.iter().any(|l| l.as_str() == "set -euo pipefail") {
+        findings.push(format!(
+            "{workflow}: the guard step does not set -euo pipefail before the call"
+        ));
+    }
+    if !before
+        .iter()
+        .any(|l| l.as_str() == "for who in \"$ACTOR\" \"$TRIGGERING_ACTOR\"; do")
+    {
+        findings.push(format!(
+            "{workflow}: the call is not inside a loop over both actors"
+        ));
+    }
+    if !code.iter().any(|l| l == "ACTOR: ${{ github.actor }}")
+        || !code
+            .iter()
+            .any(|l| l == "TRIGGERING_ACTOR: ${{ github.triggering_actor }}")
+    {
+        findings.push(format!(
+            "{workflow}: the step does not bind ACTOR and TRIGGERING_ACTOR to the run's actors"
+        ));
+    }
+    findings
+}
+
+/// The step checker against a correct guard step and against each way a
+/// reader found to neuter one. Fixture text; no workflow file is touched.
+#[test]
+fn the_guard_step_checker_refuses_every_neutered_guard() {
+    let good = [
+        "      - name: refuse an agent actor",
+        "        env:",
+        "          ACTOR: ${{ github.actor }}",
+        "          TRIGGERING_ACTOR: ${{ github.triggering_actor }}",
+        "        run: |",
+        "          set -euo pipefail",
+        "          for who in \"$ACTOR\" \"$TRIGGERING_ACTOR\"; do",
+        "            node .agent-guard/scripts/agent-guard.mjs dispatch \\",
+        "              --policy .agent-guard/scripts/agent-policy.json \\",
+        "              --actor \"$who\" --workflow x.yml",
+        "          done",
+        "",
+        "      - name: next",
+        "        run: echo next",
+    ]
+    .join("\n");
+    assert_eq!(
+        guard_step_findings(&good, "x.yml"),
+        Vec::<String>::new(),
+        "premise"
+    );
+    let neutered = [
+        (
+            "continue-on-error",
+            good.replace(
+                "        env:\n",
+                "        continue-on-error: true\n        env:\n",
+            ),
+        ),
+        (
+            "step-level if",
+            good.replace("        env:\n", "        if: false\n        env:\n"),
+        ),
+        (
+            "|| true",
+            good.replace("--workflow x.yml", "--workflow x.yml || true"),
+        ),
+        (
+            "if false; then",
+            good.replace(
+                "            node .agent",
+                "            if false; then node .agent",
+            )
+            .replace("--workflow x.yml\n", "--workflow x.yml; fi\n"),
+        ),
+        (
+            "no set -e",
+            good.replace("          set -euo pipefail\n", ""),
+        ),
+        (
+            "constant actor",
+            good.replace("--actor \"$who\"", "--actor octocat"),
+        ),
+        (
+            "one actor",
+            good.replace(" \"$TRIGGERING_ACTOR\"; do", "; do"),
+        ),
+        (
+            "env rebound",
+            good.replace("ACTOR: ${{ github.actor }}", "ACTOR: someone"),
+        ),
+        (
+            "call commented",
+            good.replace("            node .agent", "            # node .agent"),
+        ),
+    ];
+    for (how, text) in neutered {
+        assert_ne!(text, good, "premise: the {how} fixture changed the step");
+        assert!(
+            !guard_step_findings(&text, "x.yml").is_empty(),
+            "a guard step neutered by {how} was admitted"
+        );
+    }
+}
+
 /// R12-SEC-9068 (decisions 33.225 and 33.292). After the t5-04 patch and the
 /// credential-workflows patch, `model-pack-publish.yml` is on the policy's
 /// list of workflows an agent may never start, and every workflow on that list,
@@ -732,6 +927,8 @@ fn the_credential_workflows_patch_guards_every_workflow_it_refuses_to_agents() {
                  is judged as starting something else"
             );
         }
+        let findings = guard_step_findings(&text, workflow);
+        assert!(findings.is_empty(), "{findings:#?}");
         let guard = text
             .find(&format!("--workflow {workflow}"))
             .expect("the guard names the workflow");
