@@ -2828,6 +2828,47 @@ impl Cell {
         Ok(Some(sequence))
     }
 
+    /// Journal one rebalancing task a closed peer epoch raised
+    /// (R12-CAPITAL-5067, ADR 0154 decision 6), answering its sequence.
+    ///
+    /// The node is the caller: it reads the tasks from the peer link's port
+    /// and hands each one here, field by field, because a reflex crate may
+    /// not name the peer link's types (MESH-013). Refuses a task with no
+    /// place, no opportunity or no drift rather than journaling it: a task
+    /// that names nothing to rebalance is a caller bug, and an entry that
+    /// recorded it would read as drift nobody can find.
+    pub fn record_rebalance_task(
+        &mut self,
+        place: &str,
+        amount: Decimal,
+        opportunity: &str,
+        epoch_sequence: u64,
+        now: Timestamp,
+    ) -> Result<u64> {
+        if place.trim().is_empty() || opportunity.trim().is_empty() {
+            return Err(Error::invalid(format!(
+                "a rebalancing task names its place and its opportunity; got place {place:?} and \
+                 opportunity {opportunity:?} from epoch {epoch_sequence}, and it was not journaled"
+            )));
+        }
+        if amount.is_zero() {
+            return Err(Error::invalid(format!(
+                "a rebalancing task for {place} carries no drift; a place holding its target \
+                 needs no task, and it was not journaled"
+            )));
+        }
+        let entry = self.journal.record(
+            Decision::RebalanceTaskRaised {
+                place: place.to_string(),
+                amount: amount.to_string(),
+                opportunity: opportunity.to_string(),
+                epoch_sequence,
+            },
+            now,
+        );
+        Ok(entry.sequence)
+    }
+
     /// The discipline in force, if the cell is still reconciling.
     pub const fn awaiting_reconciliation(&self) -> Option<&ResumeDiscipline> {
         self.resume.as_ref()

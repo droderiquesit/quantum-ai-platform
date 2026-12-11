@@ -52,6 +52,7 @@ pub mod missing;
 pub mod openapi;
 pub mod openobserve;
 pub mod paper_ledger;
+pub mod presence;
 pub mod registration_views;
 pub mod routes;
 pub mod rule_views;

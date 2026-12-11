@@ -398,6 +398,50 @@ fn no_route_dates_an_operator_identity_from_a_value_the_principal_carries() {
         "the number of identities built and the number of instants asked for disagree, so at \
          least one route is dating an identity from somewhere else"
     );
+
+    // ADR 0120's one other dating site, outside the route file and pinned
+    // here so that moving an identity out of `routes.rs` is not a way past
+    // this walk: exactly one construction in `presence.rs`, dated by the
+    // attested approval's own instant, inside a function that takes nothing
+    // but the verifier's product.
+    let presence = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/presence.rs"),
+    )
+    .expect("presence.rs is readable");
+    let lines: Vec<&str> = presence.lines().collect();
+    let sites: Vec<usize> = lines
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| {
+            line.contains("OperatorIdentity::verified(") && !line.trim_start().starts_with("//")
+        })
+        .map(|(index, _)| index)
+        .collect();
+    assert_eq!(
+        sites.len(),
+        1,
+        "presence.rs builds an operator identity at {sites:?}; ADR 0120 allows exactly one"
+    );
+    assert_eq!(
+        lines.get(sites[0] + 3).map(|line| line.trim()),
+        Some("approval.authenticated_at(),"),
+        "presence.rs dates its operator identity from something other than the attested approval"
+    );
+    assert!(
+        presence.contains("pub fn operator_identity(\n    approval: &AttestedApproval,\n)"),
+        "presence.rs's identity builder takes something other than the verifier's product"
+    );
+    // Every route that builds an identity without the refusing accessor
+    // goes through the attested builder, and only the two capital-class
+    // routes do: the capital grant and the redemption notice.
+    assert_eq!(
+        routes
+            .matches("crate::presence::operator_identity(")
+            .count(),
+        2,
+        "the attested identity is reached from a route other than the capital grant and the \
+         redemption notice"
+    );
 }
 
 // --- the brute-force budget -------------------------------------------------
@@ -2254,6 +2298,18 @@ const OPERATOR_CALLS: &[(Method, &str, &str)] = &[
         Method::Post,
         "/strategies/strat-1/capital-grants",
         r#"{"rationale":"the pilot gate passed and the allocator sized it inside the budget"}"#,
+    ),
+    (
+        Method::Post,
+        "/capital/redemption-notices/q4-redemption",
+        r#"{"amount":"250000.00","effective":"2026-12-31T00:00:00Z"}"#,
+    ),
+    // ADR 0120's challenge. On a deployment that enrols nobody it refuses on
+    // the presence sentence, because no act it could lead to can be attested.
+    (
+        Method::Post,
+        "/operator-challenges",
+        r#"{"path":"/api/v1/strategies/strat-1/capital-grants","body_sha256":"0000000000000000000000000000000000000000000000000000000000000000"}"#,
     ),
     (
         Method::Post,

@@ -628,6 +628,8 @@ fn desk_with_purpose(
                 state: RiskState::default(),
                 limits: LimitSet::conservative_default(),
                 grants: None,
+                survival_ceiling_derived: true,
+                compounding: None,
             },
             ComplianceView::default(),
             ResearchMemory::new(),
@@ -1141,6 +1143,8 @@ fn the_credit_analyst_refuses_to_assume_a_duration_it_does_not_have() -> Result<
             state: RiskState::default(),
             limits: LimitSet::conservative_default(),
             grants: None,
+            survival_ceiling_derived: true,
+            compounding: None,
         },
         ComplianceView::default(),
         ResearchMemory::new(),
@@ -1211,6 +1215,8 @@ fn the_alternative_data_analyst_will_not_use_an_unlicensed_dataset() -> Result<(
             state: RiskState::default(),
             limits: LimitSet::conservative_default(),
             grants: None,
+            survival_ceiling_derived: true,
+            compounding: None,
         },
         ComplianceView::default(),
         ResearchMemory::new(),
@@ -1307,6 +1313,8 @@ fn compliance_blocks_a_restricted_name_with_full_conviction() -> Result<()> {
             state: RiskState::default(),
             limits: LimitSet::conservative_default(),
             grants: None,
+            survival_ceiling_derived: true,
+            compounding: None,
         },
         compliance,
         ResearchMemory::new(),
@@ -1437,6 +1445,8 @@ fn the_construction_agent_respects_its_concentration_cap() -> Result<()> {
             state: RiskState::default(),
             limits: LimitSet::conservative_default(),
             grants: None,
+            survival_ceiling_derived: true,
+            compounding: None,
         },
         ComplianceView::default(),
         ResearchMemory::new(),
@@ -1579,6 +1589,8 @@ fn the_learning_agent_cannot_score_an_unresolved_episode() -> Result<()> {
             state: RiskState::default(),
             limits: LimitSet::conservative_default(),
             grants: None,
+            survival_ceiling_derived: true,
+            compounding: None,
         },
         ComplianceView::default(),
         memory,
@@ -1650,6 +1662,8 @@ fn the_learning_agent_reports_the_sample_size_behind_each_hit_rate() -> Result<(
             state: RiskState::default(),
             limits: LimitSet::conservative_default(),
             grants: None,
+            survival_ceiling_derived: true,
+            compounding: None,
         },
         ComplianceView::default(),
         memory,
@@ -1989,6 +2003,16 @@ fn desk_with_grants(
     limits: LimitSet,
     grants: Option<qip_investment_agents::GrantsReading>,
 ) -> Arc<Desk> {
+    desk_with_capital(state, limits, grants, true, None)
+}
+
+fn desk_with_capital(
+    state: RiskState,
+    limits: LimitSet,
+    grants: Option<qip_investment_agents::GrantsReading>,
+    survival_ceiling_derived: bool,
+    compounding: Option<qip_investment_agents::CompoundingReading>,
+) -> Arc<Desk> {
     Arc::new(Desk::new(
         MarketView {
             snapshot: MarketSnapshot::new(now()),
@@ -2010,6 +2034,8 @@ fn desk_with_grants(
             state,
             limits,
             grants,
+            survival_ceiling_derived,
+            compounding,
         },
         ComplianceView::default(),
         ResearchMemory::new(),
@@ -3624,6 +3650,8 @@ fn the_manipulation_probe_examines_a_tape_only_and_a_book_only_instrument() -> R
                 state: RiskState::default(),
                 limits: LimitSet::conservative_default(),
                 grants: None,
+                survival_ceiling_derived: true,
+                compounding: None,
             },
             ComplianceView::default(),
             ResearchMemory::new(),
@@ -3709,6 +3737,8 @@ fn the_manipulation_probe_reports_a_crossed_book_and_a_wash_tape_as_two_findings
                 state: RiskState::default(),
                 limits: LimitSet::conservative_default(),
                 grants: None,
+                survival_ceiling_derived: true,
+                compounding: None,
             },
             ComplianceView::default(),
             ResearchMemory::new(),
@@ -3765,6 +3795,8 @@ fn adversary_desk(
                 state: RiskState::default(),
                 limits: LimitSet::conservative_default(),
                 grants: None,
+                survival_ceiling_derived: true,
+                compounding: None,
             },
             ComplianceView::default(),
             ResearchMemory::new(),
@@ -4945,6 +4977,102 @@ fn the_risk_control_reports_grants_and_placement_only_once_an_allocation_ran() -
         fact_value(finding, "capital_granted").is_none(),
         "a grant nobody made was reported"
     );
+    Ok(())
+}
+
+fn risk_finding_of(desk: Arc<Desk>) -> Result<qip_agents::finding::AgentFinding> {
+    let mut org = organisation(desk)?;
+    let report = org.dispatch(&brief(), now(), &lineage());
+    Ok(report
+        .findings
+        .into_iter()
+        .find(|f| f.agent_id == ids::RISK)
+        .expect("premise: the standard organisation runs the risk control"))
+}
+
+/// R12-CAPITAL-3020: the survival ceiling is a capital fact only once the
+/// survival kernel derived it. The desk is assembled with the empty book's
+/// whole equity as a seed so its risk agent has a ceiling to read before the
+/// first construction; reporting that seed stated a survival figure nobody
+/// computed, which is what the register recorded against this row.
+#[test]
+fn the_survival_ceiling_is_reported_only_once_the_survival_kernel_derived_it() -> Result<()> {
+    let state = RiskState {
+        equity: dec!("10000000"),
+        cash: dec!("10000000"),
+        survival_gross_ceiling: Some(dec!("10000000")),
+        ..RiskState::default()
+    };
+    let seeded = risk_finding_of(desk_with_capital(
+        state.clone(),
+        LimitSet::new("t"),
+        None,
+        false,
+        None,
+    ))?;
+    assert!(
+        fact_value(&seeded, "cash").is_some(),
+        "premise: the risk control reported its capital facts"
+    );
+    assert!(
+        fact_value(&seeded, "survival_gross_ceiling").is_none(),
+        "the assembly seed was reported as a survival ceiling"
+    );
+    let derived = risk_finding_of(desk_with_capital(
+        state,
+        LimitSet::new("t"),
+        None,
+        true,
+        None,
+    ))?;
+    let ceiling = fact_value(&derived, "survival_gross_ceiling")
+        .expect("a derived survival ceiling was not reported");
+    assert!((ceiling - 10_000_000.0).abs() < 1e-6, "{ceiling}");
+    Ok(())
+}
+
+/// R12-CAPITAL-3020, ADR 0092: compounding is reported as the trailing
+/// realised rate with its window, and only once the window is held — never
+/// as a zero before it can be computed.
+#[test]
+fn the_risk_control_reports_compounding_with_its_window_only_once_it_is_computed() -> Result<()> {
+    use qip_investment_agents::CompoundingReading;
+    let state = RiskState {
+        equity: dec!("10000000"),
+        cash: dec!("10000000"),
+        ..RiskState::default()
+    };
+    let none_yet = risk_finding_of(desk_with_capital(
+        state.clone(),
+        LimitSet::new("t"),
+        None,
+        true,
+        None,
+    ))?;
+    assert!(
+        fact_value(&none_yet, "cash").is_some(),
+        "premise: capital facts reported"
+    );
+    assert!(
+        fact_value(&none_yet, "capital_compounding_trailing_rate").is_none(),
+        "a compounding rate nobody computed was reported"
+    );
+    let computed = risk_finding_of(desk_with_capital(
+        state,
+        LimitSet::new("t"),
+        None,
+        true,
+        Some(CompoundingReading {
+            rate: 0.0125,
+            sessions: 20,
+        }),
+    ))?;
+    let rate = fact_value(&computed, "capital_compounding_trailing_rate")
+        .expect("the compounding rate was not reported");
+    assert!((rate - 0.0125).abs() < 1e-12, "{rate}");
+    let window = fact_value(&computed, "capital_compounding_window_sessions")
+        .expect("the rate was reported without its window");
+    assert!((window - 20.0).abs() < 1e-12, "{window}");
     Ok(())
 }
 

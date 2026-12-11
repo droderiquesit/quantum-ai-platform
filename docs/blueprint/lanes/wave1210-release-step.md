@@ -311,3 +311,13 @@ uncited USD 100 in 33.17 and 33.35.
 | 33.276 | Fund replay Cloud Run Job | USD 105/month | R12-TICK-7020, R12-TICK-9036 |
 | 33.283 | Apply patch for enable_replay_pool | USD 105/month | R12-TICK-7020 |
 | 33.285 | Committed paper rule naming promoted distillate as expected edge | ceiling to be priced in the deploy brief (standby node, default off) | R12-WORLD-9023 |
+
+## Operator key enrolment (decision 33.288)
+
+A person enrols their own operator key: a reviewed change adds a file
+holding the public half of a key their authenticator holds (ADR 0120
+decision 1). The deployment then sets all four of `QIP_OPERATOR_KEYS_DIR`,
+`QIP_OPERATOR_CHALLENGE_KEY` (a mounted secret file), `QIP_WEBAUTHN_RP_ID`
+and `QIP_WEBAUTHN_ORIGIN` for `qip-api`; a partial set stops the process.
+Until then every attested route refuses. This closes R12-CAPITAL-4079 and
+R12-CAPITAL-4088 once their readers have upheld them.

@@ -227,6 +227,7 @@ dependencies = [
  "qip-storage",
  "qip-strategy",
  "qip-telemetry-drain",
+ "qip-tls",
  "qip-training",
  "qip-transport",
  "qip-web",

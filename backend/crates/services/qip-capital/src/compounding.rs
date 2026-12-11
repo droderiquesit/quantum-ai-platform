@@ -579,8 +579,145 @@ impl FeeVolumeLedger {
     }
 }
 
+/// The fewest sessions a trailing growth rate is computed over (ADR 0092
+/// §2): the floor the platform already imposes before it judges a return
+/// series (`qip_simulation_engine::baseline::MINIMUM_OBSERVATIONS`, and the
+/// demotion monitor's twenty live observations), adopted rather than chosen
+/// again.
+pub const MINIMUM_TRAILING_SESSIONS: usize = 20;
+
+/// The trailing realised growth of granted capital over a declared window of
+/// sessions (ADR 0092 §1): one unit grown session by session at each day's
+/// attributed P&L over the grant it was made under, less one.
+///
+/// Carries its window, so "trailing" is never read as "recent" without a
+/// number attached. A statistic, so `f64`; never a projection.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TrailingRate {
+    /// Compounded growth over the window, as a fraction (0.01 is one per cent).
+    pub rate: f64,
+    /// The sessions the rate is compounded over.
+    pub sessions: usize,
+}
+
+/// The trailing realised rate over the last `window` of `days`, oldest first,
+/// each `(attributed P&L, grant)` (ADR 0092 §1-§2; R12-CAPITAL-3020's
+/// compounding fact).
+///
+/// Refused rather than shown, with nothing returned: a window under
+/// [`MINIMUM_TRAILING_SESSIONS`], fewer sessions held than the window, and a
+/// day whose grant is not positive. A rate over five days is a measurement of
+/// noise and would be read as one of the book; a rate over the sessions it
+/// happens to have would answer a window nobody declared.
+///
+/// Money is `Decimal` until each day's `pnl / grant`, the crossing
+/// `GrantedDay::fraction` already names: the quotient is taken in `Decimal`
+/// and read into `f64` there, and nothing converts back.
+pub fn trailing_realised_rate(days: &[(Decimal, Decimal)], window: usize) -> Result<TrailingRate> {
+    if window < MINIMUM_TRAILING_SESSIONS {
+        return Err(Error::invalid(format!(
+            "a trailing growth rate needs a window of at least {MINIMUM_TRAILING_SESSIONS} \
+             sessions and {window} was declared; a shorter window measures noise"
+        )));
+    }
+    if days.len() < window {
+        return Err(Error::invalid(format!(
+            "a trailing growth rate over {window} sessions was asked of a book holding {}; \
+             no rate is shown until {window} sessions have been held (floor \
+             {MINIMUM_TRAILING_SESSIONS})",
+            days.len()
+        )));
+    }
+    let mut grown = 1.0_f64;
+    for (pnl, grant) in &days[days.len() - window..] {
+        if !grant.is_positive() {
+            return Err(Error::invalid(format!(
+                "a session with a grant of {grant} has no return; every day in the calendar is \
+                 one on which capital was granted"
+            )));
+        }
+        // The crossing: P&L over grant in `Decimal`, read into `f64` once.
+        let fraction = pnl
+            .checked_div(*grant)
+            .ok_or_else(|| Error::numeric("a session's return could not be divided out"))?
+            .to_f64();
+        grown *= 1.0 + fraction;
+    }
+    let rate = grown - 1.0;
+    if !rate.is_finite() {
+        return Err(Error::numeric(
+            "the compounded trailing rate is not finite; no rate is shown",
+        ));
+    }
+    Ok(TrailingRate {
+        rate,
+        sessions: window,
+    })
+}
+
 #[cfg(test)]
 mod tests {
+    fn session(pnl: &str, grant: &str) -> (Decimal, Decimal) {
+        (
+            Decimal::parse(pnl).unwrap_or(Decimal::ZERO),
+            Decimal::parse(grant).unwrap_or(Decimal::ZERO),
+        )
+    }
+
+    /// ADR 0092 §1: compounded over the declared window, session by session,
+    /// from the last `window` days only — not the mean of daily fractions,
+    /// and not every day held.
+    #[test]
+    fn the_trailing_rate_compounds_the_last_window_of_sessions_and_carries_its_window() {
+        // Twenty-two sessions: two old losing days the window must leave out,
+        // then twenty at one per cent each.
+        let mut days = vec![session("-50", "1000"), session("-50", "1000")];
+        days.extend(std::iter::repeat_n(session("10", "1000"), 20));
+        let rate = trailing_realised_rate(&days, 20).expect("twenty sessions are enough");
+        assert_eq!(rate.sessions, 20, "the rate does not carry its window");
+        let compounded = 1.01_f64.powi(20) - 1.0;
+        assert!(
+            (rate.rate - compounded).abs() < 1e-12,
+            "not compounded over exactly the last twenty: {} vs {compounded}",
+            rate.rate
+        );
+        assert!(
+            (rate.rate - 0.20).abs() > 1e-3,
+            "the arithmetic sum of daily fractions was returned"
+        );
+    }
+
+    /// ADR 0092 §2: a window under twenty, or a book holding fewer sessions
+    /// than the window, is refused rather than shown as a rate over what it has.
+    #[test]
+    fn a_trailing_rate_under_the_floor_or_over_too_few_sessions_is_refused() {
+        let days: Vec<_> = std::iter::repeat_n(session("10", "1000"), 25).collect();
+        assert!(
+            trailing_realised_rate(&days, 20).is_ok(),
+            "premise: twenty of twenty-five is shown"
+        );
+        let short =
+            trailing_realised_rate(&days, 19).expect_err("a nineteen-session window was shown");
+        assert!(
+            short.message().contains("at least 20 sessions"),
+            "{}",
+            short.message()
+        );
+        let young = trailing_realised_rate(&days[..19], 20)
+            .expect_err("a rate over nineteen held sessions was shown");
+        assert!(
+            young.message().contains("holding 19"),
+            "{}",
+            young.message()
+        );
+        let mut ungranted = days.clone();
+        ungranted[24] = session("10", "0");
+        assert!(
+            trailing_realised_rate(&ungranted, 20).is_err(),
+            "a session with no grant was read as a return"
+        );
+    }
+
     use super::*;
     use qip_core::dec;
     use qip_core::time::Duration;

@@ -1217,6 +1217,88 @@
     "rows": 7,
     "complete": 0
    }
+  },
+  {
+   "round": 24,
+   "finished": "2026-12-11",
+   "lanes": [
+    {
+     "lane": "B24",
+     "head": "e2fbead"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-GOV-6125",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-LEDGER-8139",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-CAPITAL-4079",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-CAPITAL-4088",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-LEDGER-5004",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 5,
+    "complete": 0
+   }
+  },
+  {
+   "round": 25,
+   "finished": "2026-12-11",
+   "lanes": [
+    {
+     "lane": "B26",
+     "head": "bf17e66"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-EXEC-5071",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-CAPITAL-5067",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-EXEC-5080",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-GOV-6126",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-SEC-10031",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-SEC-10054",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-CAPITAL-3020",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 7,
+    "complete": 0
+   }
   }
  ]
 }

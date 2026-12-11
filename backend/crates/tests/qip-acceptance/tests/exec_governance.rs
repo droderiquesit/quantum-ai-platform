@@ -144,6 +144,9 @@ fn no_market_is_created_on_a_venue_that_is_not_the_simulated_one() -> Result<()>
         fn withdraw_book(&mut self, _object_id: &str) -> Option<OrderBook> {
             None
         }
+        fn withdraw_asks(&mut self, _object_id: &str) -> Option<Vec<qip_market::book::BookLevel>> {
+            None
+        }
     }
     let refused =
         MarketFactory::for_venue(&LiveSurface).expect_err("a factory was built over a live venue");

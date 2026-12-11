@@ -31,6 +31,11 @@ qip-web.workspace = true
 # serves the spine's endpoints, drains the delta inbox into the platform and
 # dispatches capital envelopes over the durable spool.
 qip-contracts.workspace = true
+# The WebAuthn verifier operator presence is checked by (ADR 0120). A
+# workspace crate the kernel already links, so the shipped graph gains no
+# package; `api_boundary.rs` refuses capital, execution, venue and edge
+# crates, and this is none of them — it verifies, it signs nothing.
+qip-compliance.workspace = true
 qip-mesh.workspace = true
 qip-transport.workspace = true
 qip-telemetry-drain.workspace = true
@@ -48,6 +53,11 @@ qip-market.workspace = true
 qip-portfolio.workspace = true
 
 [dev-dependencies]
+# The operator-presence tests play the authenticator: they generate a P-256
+# key and sign a WebAuthn assertion with `ring`, the library the verifier
+# checks with. A workspace crate; dev-only, so the serving binary can hold no
+# operator's private key.
+qip-tls.workspace = true
 # The tests publish genuine cell deltas and verify dispatched grants with the
 # real cell-side types, so the API's decode is proven against the payloads an
 # edge cell actually writes rather than against a mirror this side also
@@ -64,7 +74,6 @@ qip-ai.workspace = true
 # no grant path and constructs no envelope, which `api_boundary.rs` proves.
 qip-strategy.workspace = true
 qip-lifecycle.workspace = true
-qip-compliance.workspace = true
 qip-capital.workspace = true
 qip-simulation-engine.workspace = true
 # The research read surface is proven premise-first: a test feeds bars into

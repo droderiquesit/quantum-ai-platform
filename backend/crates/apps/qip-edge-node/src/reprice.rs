@@ -784,7 +784,13 @@ impl Requoter {
                 reason: error.message().to_string(),
             };
         }
-        if let Err(error) = venue.place(
+        // Through the venue's native post-only door: the replacement is
+        // priced at the resting side of the touch to sit in the book, and a
+        // venue that let it take on arrival would trade what the requote
+        // never decided to trade (EXEC-012). A venue that declares no such
+        // extension refuses it, and that refusal is reported below like any
+        // other — never retried as a plain limit.
+        if let Err(error) = venue.place_resting(
             &replacement.client_id,
             &order.object_id,
             &order.venue,

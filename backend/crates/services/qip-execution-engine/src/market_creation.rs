@@ -322,6 +322,12 @@ pub enum FactoryAction {
     Seeded,
     Flagged,
     Withdrawn,
+    /// A fill on the created product debited its inventory (decision 13).
+    Debited,
+    /// Inventory reached zero and the ask side was withdrawn (decision 13).
+    AskWithdrawn,
+    /// A fill beyond the inventory left was refused as a break (decision 13).
+    Broken,
 }
 
 impl FactoryAction {
@@ -332,6 +338,9 @@ impl FactoryAction {
             Self::Seeded => "seeded",
             Self::Flagged => "flagged",
             Self::Withdrawn => "withdrawn",
+            Self::Debited => "debited",
+            Self::AskWithdrawn => "ask_withdrawn",
+            Self::Broken => "broken",
         }
     }
 }
@@ -591,6 +600,98 @@ impl MarketFactory {
             now,
         );
         Ok(())
+    }
+
+    /// Settle a fill on a created product against its inventory, answering
+    /// what is left (R12-EXEC-5080, owner decision 13 of 2026-11-29).
+    ///
+    /// `quantity` is what a counterparty bought from the market's ask side.
+    /// Inventory is only debited, never credited, so the figure seed
+    /// committed is the most the market can ever sell. Consumed depth is
+    /// never re-listed here: a re-rest is a fresh seed under new Seed and
+    /// Ladder admissions. At zero the ask side is withdrawn from the venue
+    /// and journaled, so a market with nothing left to sell stops offering.
+    ///
+    /// Refused, with nothing debited: a product this factory did not create
+    /// (only created products carry inventory), a market not seeded or
+    /// already withdrawn, a quantity that is not positive, and a fill beyond
+    /// the inventory left — which is a break, journaled as one, because a
+    /// venue that filled more than the market held sold stock nobody had.
+    pub fn settle_fill(
+        &mut self,
+        product: &str,
+        quantity: Decimal,
+        venue: &mut dyn ListingVenue,
+        now: Timestamp,
+    ) -> Result<Decimal> {
+        self.bound_to(venue)?;
+        let market = self.markets.get(product).ok_or_else(|| {
+            Error::not_found(format!(
+                "{product} is not a market this factory created at {}; only a created product \
+                 carries inventory to debit",
+                self.venue
+            ))
+        })?;
+        if market.stage != MarketStage::Seeded {
+            return Err(Error::invalid(format!(
+                "the market in {product} is {}, and only a seeded market takes fills against \
+                 its inventory",
+                market.stage.as_str()
+            )));
+        }
+        if !quantity.is_positive() {
+            return Err(Error::invalid(format!(
+                "a fill of {quantity} on {product} is not a fill; settle a positive quantity"
+            )));
+        }
+        let rule = market.rule.clone();
+        let held = market.inventory;
+        if quantity > held {
+            self.record(
+                product,
+                FactoryAction::Broken,
+                format!(
+                    "a fill of {quantity} exceeds the {held} of inventory left; refused as a \
+                     break and nothing debited"
+                ),
+                Vec::new(),
+                rule,
+                now,
+            );
+            return Err(Error::denied(format!(
+                "a fill of {quantity} on {product} exceeds the {held} of inventory left; it is \
+                 refused as a break, because the venue sold stock the market did not hold"
+            )));
+        }
+        let left = held - quantity;
+        if let Some(market) = self.markets.get_mut(product) {
+            market.inventory = left;
+        }
+        self.record(
+            product,
+            FactoryAction::Debited,
+            format!("a fill of {quantity} debited inventory from {held} to {left}"),
+            Vec::new(),
+            rule.clone(),
+            now,
+        );
+        if left.is_zero() {
+            let withdrawn = venue.withdraw_asks(product).unwrap_or_default();
+            let levels = withdrawn.len();
+            self.record(
+                product,
+                FactoryAction::AskWithdrawn,
+                format!(
+                    "inventory reached zero; {levels} ask level(s) withdrawn from {} and the bids \
+                     left resting",
+                    self.venue
+                ),
+                Vec::new(),
+                rule,
+                now,
+            );
+        }
+        Ok(left)
     }
 
     /// Re-check every live market and withdraw each that is no longer valid.
@@ -1171,6 +1272,202 @@ mod tests {
         assert!(broker.listed_book(PRODUCT).is_some_and(OrderBook::is_empty));
         Ok(())
     }
+    /// A factory whose market is seeded with `inventory` at the simulated
+    /// venue, its journal drained: the state every settlement test starts
+    /// from, asserted rather than assumed.
+    fn seeded(broker: &mut SimulatedBroker, inventory: &str) -> Result<MarketFactory> {
+        let permissions = permitted()?;
+        let mut factory = listed(broker)?;
+        factory.seed(
+            &admit(&permissions, CreationAction::Seed)?,
+            &ladder()?,
+            d(inventory),
+            broker,
+            at(),
+        )?;
+        factory.drain_journal();
+        assert_eq!(
+            factory.market(PRODUCT).map(|market| market.inventory),
+            Some(d(inventory)),
+            "the premise is a market seeded with {inventory}"
+        );
+        assert!(
+            broker
+                .listed_book(PRODUCT)
+                .is_some_and(|book| !book.asks.is_empty() && !book.bids.is_empty()),
+            "the premise is a ladder resting on both sides"
+        );
+        Ok(factory)
+    }
+
+    fn actions(factory: &mut MarketFactory) -> Vec<FactoryAction> {
+        factory
+            .drain_journal()
+            .iter()
+            .map(|record| record.action)
+            .collect()
+    }
+
+    fn asks(broker: &SimulatedBroker) -> Vec<BookLevel> {
+        broker
+            .listed_book(PRODUCT)
+            .map(|book| book.asks.clone())
+            .unwrap_or_default()
+    }
+
+    /// R12-EXEC-5080, owner decision 13: a fill on a created product debits
+    /// its inventory, and settling it re-lists nothing — consumed depth is
+    /// never put back, a re-rest is a fresh seed under new admissions.
+    ///
+    /// The failure this prevents is inventory set once at seed and never
+    /// managed: a market that keeps offering stock it has already sold.
+    #[test]
+    fn a_fill_on_a_created_product_debits_its_inventory_and_relists_nothing() -> Result<()> {
+        let mut broker = SimulatedBroker::new(SimulationSettings::frictionless(), 7);
+        let mut factory = seeded(&mut broker, "40")?;
+        let before = asks(&broker);
+
+        let left = factory.settle_fill(PRODUCT, d("12"), &mut broker, at())?;
+
+        assert_eq!(left, d("28"));
+        assert_eq!(
+            factory.market(PRODUCT).map(|market| market.inventory),
+            Some(d("28")),
+            "the fill did not debit the market's inventory"
+        );
+        let records = factory.drain_journal();
+        assert_eq!(
+            records
+                .iter()
+                .map(|record| record.action)
+                .collect::<Vec<_>>(),
+            vec![FactoryAction::Debited],
+            "the debit was not journaled, or something else was"
+        );
+        assert!(
+            records[0].detail.contains("from 40 to 28"),
+            "{}",
+            records[0].detail
+        );
+        assert_eq!(
+            asks(&broker),
+            before,
+            "settling a fill changed the resting ask side; depth is never re-listed and the ask \
+             side is withdrawn only at zero"
+        );
+        Ok(())
+    }
+
+    /// At zero the ask side is withdrawn and journaled; the bids stay.
+    #[test]
+    fn a_market_whose_inventory_reaches_zero_withdraws_its_ask_side_and_journals_it() -> Result<()>
+    {
+        let mut broker = SimulatedBroker::new(SimulationSettings::frictionless(), 7);
+        let mut factory = seeded(&mut broker, "30")?;
+
+        assert_eq!(
+            factory.settle_fill(PRODUCT, d("10"), &mut broker, at())?,
+            d("20")
+        );
+        assert!(
+            !asks(&broker).is_empty(),
+            "the ask side was withdrawn while inventory remained"
+        );
+        assert_eq!(
+            factory.settle_fill(PRODUCT, d("20"), &mut broker, at())?,
+            d("0")
+        );
+
+        assert!(
+            asks(&broker).is_empty(),
+            "a market with no inventory left still offers on the ask side"
+        );
+        assert!(
+            broker
+                .listed_book(PRODUCT)
+                .is_some_and(|book| !book.bids.is_empty()),
+            "withdrawing the ask side took the bids with it"
+        );
+        assert_eq!(
+            actions(&mut factory),
+            vec![
+                FactoryAction::Debited,
+                FactoryAction::Debited,
+                FactoryAction::AskWithdrawn
+            ],
+            "the withdrawal at zero was not journaled after the debit that caused it"
+        );
+        Ok(())
+    }
+
+    /// A fill beyond the inventory left is refused as a break, journaled as
+    /// one, and debits nothing; a fill of exactly what is left is admitted.
+    #[test]
+    fn a_fill_beyond_the_inventory_left_is_refused_as_a_break_and_debits_nothing() -> Result<()> {
+        let mut broker = SimulatedBroker::new(SimulationSettings::frictionless(), 7);
+        let mut factory = seeded(&mut broker, "30")?;
+        let before = asks(&broker);
+
+        let refused = factory
+            .settle_fill(PRODUCT, d("31"), &mut broker, at())
+            .expect_err("a fill beyond the inventory left was settled");
+        assert!(
+            refused.message().contains("refused as a break"),
+            "refused for another reason: {}",
+            refused.message()
+        );
+        assert_eq!(
+            factory.market(PRODUCT).map(|market| market.inventory),
+            Some(d("30")),
+            "a refused fill debited inventory"
+        );
+        assert_eq!(actions(&mut factory), vec![FactoryAction::Broken]);
+        assert_eq!(asks(&broker), before, "a refused fill touched the venue");
+
+        // Contrast: exactly what is left settles.
+        assert_eq!(
+            factory.settle_fill(PRODUCT, d("30"), &mut broker, at())?,
+            d("0")
+        );
+        Ok(())
+    }
+
+    /// Only a created, seeded product carries inventory, and only a positive
+    /// fill settles against it.
+    #[test]
+    fn only_a_seeded_created_product_takes_a_positive_fill_against_its_inventory() -> Result<()> {
+        let mut broker = SimulatedBroker::new(SimulationSettings::frictionless(), 7);
+        let mut factory = listed(&mut broker)?;
+        factory.drain_journal();
+        assert!(
+            factory
+                .settle_fill(PRODUCT, d("1"), &mut broker, at())
+                .is_err(),
+            "a listed but unseeded market took a fill against inventory it was never given"
+        );
+        let mut broker = SimulatedBroker::new(SimulationSettings::frictionless(), 7);
+        let mut factory = seeded(&mut broker, "30")?;
+        let refused = factory
+            .settle_fill("NOT-CREATED", d("1"), &mut broker, at())
+            .expect_err("a product the factory did not create was debited");
+        assert!(refused.message().contains("only a created product"));
+        assert!(
+            factory
+                .settle_fill(PRODUCT, d("0"), &mut broker, at())
+                .is_err(),
+            "a zero fill was settled"
+        );
+        assert_eq!(
+            factory.market(PRODUCT).map(|market| market.inventory),
+            Some(d("30"))
+        );
+        assert!(
+            actions(&mut factory).is_empty(),
+            "a refusal was journaled as a step"
+        );
+        Ok(())
+    }
+
     /// A factory created and listed at the simulated venue, under
     /// `permitted()`: the state every seed test below starts from.
     fn listed(broker: &mut SimulatedBroker) -> Result<MarketFactory> {
@@ -1279,6 +1576,11 @@ mod tests {
         }
         fn withdraw_book(&mut self, object_id: &str) -> Option<OrderBook> {
             self.books.remove(object_id)
+        }
+        fn withdraw_asks(&mut self, object_id: &str) -> Option<Vec<BookLevel>> {
+            self.books
+                .get_mut(object_id)
+                .map(|book| std::mem::take(&mut book.asks))
         }
     }
 

@@ -436,3 +436,21 @@ reviewer refused.
   `wave1204-B20-adr-branch-push-plan.md` and
   `wave1204-B22-adr-us-eu-resource-locations.md`. Rows: R12-GOV-10004 and
   each draft's own rows.
+- **33.288** Operator key enrolment (ADR 0120 decision 1), raised by lane B24.
+  `qip-api` now verifies an operator's WebAuthn assertion before a capital
+  grant, a redemption notice or a co-signed grant is accepted. No committed
+  configuration enrols a key, so in every environment each attested route
+  refuses, which is the restrictive posture. Enrolling a key means a person
+  commits the public half of a key that only their own authenticator holds,
+  through a reviewed change. Nobody else can do that for them, and this
+  orchestrator must not invent a key. Enrolment is therefore a release-step
+  act, like applying a protected patch. A row whose only remaining clause is
+  enrolment is a release candidate: it reaches DEPLOY-READY once a reader
+  lane upholds the code and tests, and closes when the person enrols at
+  release. R12-CAPITAL-4079 and R12-CAPITAL-4088 qualify. R12-GOV-6125 does
+  not, because the challenge nonce is not yet recorded in the event log, so
+  it stays BUILD. The release-step list gains the four variables
+  `QIP_OPERATOR_KEYS_DIR`, `QIP_OPERATOR_CHALLENGE_KEY`, `QIP_WEBAUTHN_RP_ID`
+  and `QIP_WEBAUTHN_ORIGIN`, set together. A partial set stops the process.
+  Review: none needed; this decides when an existing refusal lifts and
+  eases nothing. Rows: R12-CAPITAL-4079, R12-CAPITAL-4088, R12-GOV-6125.

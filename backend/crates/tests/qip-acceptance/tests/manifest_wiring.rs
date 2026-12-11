@@ -1456,6 +1456,18 @@ const NO_LEDGERD_IS_DEPLOYED: &str = "qip-api reads qip-ledgerd's obligations \
      deployment with no ledger to read. The entry ends when qip-ledgerd is \
      deployed and the catalogue sets this from a root variable.";
 
+/// ADR 0120's operator presence, which waits on a person enrolling a key.
+const NO_OPERATOR_KEY_IS_ENROLLED: &str = "qip-api verifies an operator's \
+     WebAuthn assertion over a challenge it issued when all four of these are \
+     set (R12-GOV-6125), and no environment enrols an operator: enrolment is a \
+     file per person holding the public half of a key only that person's \
+     authenticator holds, added by a reviewed change (ADR 0120 decision 1), \
+     and nobody can write it for them. All four absent, qip-api says so at \
+     start and every attested route refuses on the presence sentence, which \
+     is the restrictive posture ADR 0065 already holds; a partial set stops \
+     the process. The entry ends when a person's key is enrolled and the \
+     catalogue sets the four from root variables and a mounted challenge key.";
+
 const NO_FABRIC_IS_DEPLOYED_BESIDE_A_NODE: &str = "The node's spool drains to a \
      `qip-fabricd` partition when one is named, and no environment runs a \
      fabric broker an execution node can reach: there is no fabricd in the \
@@ -1546,6 +1558,22 @@ const READ_BUT_NOT_SET: &[(&str, &str, &str)] = &[
         NO_FABRIC_SRV_RESOLVER_IS_NAMED_BY_ANY_DEPLOYMENT,
     ),
     ("qip-api", "QIP_LEDGERD_URL", NO_LEDGERD_IS_DEPLOYED),
+    (
+        "qip-api",
+        "QIP_OPERATOR_KEYS_DIR",
+        NO_OPERATOR_KEY_IS_ENROLLED,
+    ),
+    (
+        "qip-api",
+        "QIP_OPERATOR_CHALLENGE_KEY",
+        NO_OPERATOR_KEY_IS_ENROLLED,
+    ),
+    ("qip-api", "QIP_WEBAUTHN_RP_ID", NO_OPERATOR_KEY_IS_ENROLLED),
+    (
+        "qip-api",
+        "QIP_WEBAUTHN_ORIGIN",
+        NO_OPERATOR_KEY_IS_ENROLLED,
+    ),
     (
         "qip-api",
         "QIP_METRICS_EXPORT_PROJECT",

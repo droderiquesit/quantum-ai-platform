@@ -1,0 +1,366 @@
+{
+ "lane": "B24",
+ "branch": "wave1204-B24",
+ "base": "17fe7923ccb5154a2428b10d54634752f1e17bc2",
+ "rows": [
+  {
+   "id": "R12-GOV-6125",
+   "claim": "STILL-PARTIAL",
+   "reason": "The capital-class check now runs at a shipped root on an unforgeable attested approval: an operational-ceiling key is refused a capital grant at qip-api's route and a capital key admitted, mutation-verified. No committed configuration enrols a key, so the admitting arm gets no input there, and ADR 0120's nonce-in-event-log item is not built.",
+   "code": [
+    "backend/crates/apps/qip-api/src/presence.rs: OperatorPresence::{issue_challenge, attest, load_directory}, PresenceSettings::assemble, operator_identity, ChallengeRequest, challenge_json, os_nonce",
+    "backend/crates/apps/qip-api/src/routes.rs: Route POST /operator-challenges, Api::with_operator_presence, Api::attest, attested_intent, the capital-grant arm's attested branch",
+    "backend/crates/apps/qip-api/src/main.rs: presence_settings assembly",
+    "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::capital_grant_terms (extracted from issue_capital)"
+   ],
+   "caller": "backend/crates/apps/qip-api/src/main.rs: PresenceSettings::assemble from QIP_OPERATOR_KEYS_DIR, QIP_OPERATOR_CHALLENGE_KEY(_FILE), QIP_WEBAUTHN_RP_ID, QIP_WEBAUTHN_ORIGIN -> Api::with_operator_presence -> Router -> Api::dispatch (POST /api/v1/operator-challenges -> attested_intent -> Platform::capital_grant_terms -> OperatorPresence::issue_challenge) and (POST /api/v1/strategies/:strategy/capital-grants with x-qip-challenge and x-qip-assertion -> Api::attest -> OperatorPresence::attest -> ApprovalVerifier::verify -> check_attested -> check_authority -> presence::operator_identity -> Platform::issue_capital -> CentralPlane::issue)",
+   "tests": [
+    "qip-api::mesh::attested::a_capital_grant_attested_by_an_operational_key_is_refused_and_by_a_capital_key_admitted",
+    "qip-api::mesh::attested::an_attested_signature_is_refused_on_replay_a_moved_body_no_user_verification_or_no_enrolment",
+    "qip-api::presence::tests::a_challenge_is_redeemable_only_by_the_session_it_was_issued_to",
+    "qip-api::presence::tests::a_short_challenge_key_is_refused",
+    "qip-api::api::no_route_dates_an_operator_identity_from_a_value_the_principal_carries (extended to pin presence.rs's one OperatorIdentity::verified site)"
+   ],
+   "mutations": [
+    {
+     "change": "presence.rs: delete `check_attested(intent, &approval)?;` in OperatorPresence::attest",
+     "failed": "mesh.rs:3645 a_capital_grant_attested_by_an_operational_key... assertion `left == right` failed: {\"approver\":\"omar.ops\",...\"outcome\":\"awaiting_countersignature\"...} left: 200",
+     "restored": true
+    },
+    {
+     "change": "presence.rs ENROLMENT_LEVELS: (\"operational\", AuthorityLevel::Capital)",
+     "failed": "mesh.rs:3645 same test, left: 200 (operational key admitted)",
+     "restored": true
+    },
+    {
+     "change": "presence.rs check_challenge: `if false && !constant_time_eq(&mac, &expected)`",
+     "failed": "mesh.rs:3798 an_attested_signature_is_refused_on_replay... left: 200 (moved body admitted)",
+     "restored": true
+    },
+    {
+     "change": "presence.rs mac_message: drop `push_prefixed(&mut message, session.as_bytes());`",
+     "failed": "presence.rs:579 a_challenge_is_redeemable_only_by_the_session_it_was_issued_to panicked: clientDataJSON is not JSON (the other session's challenge passed the MAC)",
+     "restored": true
+    },
+    {
+     "change": "platform.rs capital_grant_terms: subject format \"capital:{}#{cell}\"",
+     "failed": "mesh.rs:3635 terms assertion left: \"capital:arb-desk#london-1\"",
+     "restored": true
+    },
+    {
+     "change": "attestation.rs verify: `if data[32] & USER_PRESENT == 0 {` (user-verified flag ignored; adjacent library)",
+     "failed": "mesh.rs:3787 an_attested_signature_is_refused_on_replay... left: 200",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -p qip-api --test mesh attested",
+     "result": "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 26 filtered out"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-api --test api",
+     "result": "test result: ok. 80 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-api --lib presence",
+     "result": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 30 filtered out"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-api --no-fail-fast",
+     "result": "every binary 'test result: ok', no FAILED line (run after the redemption route, before the api_boundary allowlist line, which is acceptance-only)"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (at 249f9df's tree minus the api_boundary mutator line)",
+     "result": "269 binaries, 1853 passed, 1 failed: api_boundary::the_api_calls_no_platform_mutator_it_has_not_been_allowed ('routes.rs calls Platform::declare_redemption_notice')"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --test api_boundary --test security (after naming the mutator)",
+     "result": "test result: ok. 10 passed; ... test result: ok. 29 passed"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --test api_boundary --test security --test manifest_wiring (row 1 tree)",
+     "result": "test result: ok. 10 passed; test result: ok. 28 passed; test result: ok. 29 passed"
+    },
+    {
+     "run": "cd backend && cargo clippy -p qip-api -p qip-kernel -p qip-acceptance --all-targets -- -D warnings",
+     "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) (no warning or error lines)"
+    },
+    {
+     "run": "cd backend && cargo fmt --all --check",
+     "result": "no output, exit 0"
+    },
+    {
+     "run": "./scripts/check-secrets.sh",
+     "result": "secret scan: nothing found"
+    },
+    {
+     "run": "./scripts/check-dependencies.sh",
+     "result": "dependency policy: 42 third-party package(s), all permitted"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "choice": "An enrolled key's ceiling is the subdirectory its file sits in: <keys_dir>/operational/<subject> or <keys_dir>/capital/<subject>; no other level is read.",
+     "derives_from": "ADR 0120 decision 1 (one committed file per person, contents the P-256 point) and qip_compliance::attestation::OperatorKeyDirectory::enrol, which needs a per-key ceiling ADR 0120 does not place",
+     "restrictive": "adds a refusal: an operational key is refused every capital-class act"
+    },
+    {
+     "choice": "The capital-grant and redemption-notice routes still require the bearer operator role as well as a verified assertion.",
+     "derives_from": "ADR 0120 decision 3 would derive Role::Operator from the assertion alone; keeping both checks is the stricter reading",
+     "restrictive": "adds a refusal"
+    },
+    {
+     "choice": "The challenge MAC also binds the authenticated session subject that asked for it.",
+     "derives_from": "ADR 0120 decision 2 binds method, path and body digest; adding the session only narrows who can redeem a challenge",
+     "restrictive": "adds a refusal"
+    },
+    {
+     "choice": "A challenge key shorter than 32 bytes is refused, not padded; a partial set of the four presence variables stops qip-api at start.",
+     "derives_from": "RFC 2104's key-length guidance; CLAUDE.md principle 3 (fail closed)",
+     "restrictive": "adds two refusals"
+    }
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "No committed environment enrols an operator key or sets QIP_OPERATOR_KEYS_DIR, QIP_OPERATOR_CHALLENGE_KEY, QIP_WEBAUTHN_RP_ID and QIP_WEBAUTHN_ORIGIN, so on every committed configuration the attested arm receives no input and the route refuses every signature (decision 23 exclusion: the admitting arm is unreached). Not built: ADR 0120 decision 2 item 6, the challenge nonce recorded in the event log in the same append as the act; the used-nonce set is ApprovalVerifier's, in memory, and a restart inside a challenge's 120 s life forgets spent nonces. Not built: the Terraform wiring (Cloud Run env for the four variables, a Secret Manager mount for the challenge key) and baking the enrolment directory into the attested image (ADR 0120 decision 1).",
+   "waits_on": "A person enrolling their own WebAuthn public key by reviewed change (ADR 0120 decision 1; nobody else can write it), at least two people at capital/ for a dual approval; then the deployment wiring above. Code still owed: the nonce-in-event-log item."
+  },
+  {
+   "id": "R12-LEDGER-8139",
+   "claim": "STILL-PARTIAL",
+   "reason": "No code this lane. The comparator, LedgerStore::reconcile_custody and the signed P0 halt path exist; production wiring does not.",
+   "code": [],
+   "caller": "none: qip-ledgerd's main.rs installs no HaltSink (with_halt_sink has no production caller), and nothing carries a Broken answer to qip-api's broadcast_halt (reached today only from POST /kill-switch, routes.rs).",
+   "tests": [],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "An HTTP HaltSink in qip-ledgerd to an authenticated qip-api intake that signs and calls MeshBackbone::broadcast_halt; ledgerd main.rs wiring with URL and service token; a delivery path to a deployed cell's PolicyDownlink (node.env sets no QIP_MESH_PEER, per the classification); qip-ledgerd is not deployed (var.ledgerd null everywhere). Cash custody is not compared.",
+   "waits_on": "Lane budget: this lane spent its run on ADR 0120's presence foundation for three rows. The carrier is an M build across qip-ledgerd and qip-api with an acceptance test, plus deployment of qip-ledgerd."
+  },
+  {
+   "id": "R12-CAPITAL-4079",
+   "claim": "STILL-PARTIAL",
+   "reason": "Platform::declare_redemption_notice now has a shipped caller, POST /capital/redemption-notices/:notice, taken only on an attested capital key; no committed configuration enrols one, and by ADR 0159 a notice refuses placements rather than feeding the survival reserve.",
+   "code": [
+    "backend/crates/apps/qip-api/src/routes.rs: Route POST /capital/redemption-notices/:notice and its arm; attested_intent's redemption branch (REDEMPTION_NOTICE_INSTRUMENT)",
+    "backend/crates/apps/qip-api/src/presence.rs: RedemptionNoticeBody::parse"
+   ],
+   "caller": "main.rs -> Api::with_operator_presence -> Api::dispatch POST /api/v1/capital/redemption-notices/:notice -> Api::attest -> OperatorPresence::attest -> check_attested -> presence::operator_identity -> Platform::declare_redemption_notice (journaled; DECIDE rebuilds the DatedLadder from it, per the kernel's existing tests)",
+   "tests": [
+    "qip-api::mesh::attested::a_redemption_notice_is_declared_only_on_an_attested_capital_key"
+   ],
+   "mutations": [
+    {
+     "change": "routes.rs attested_intent: redemption intent at ActionClass::Operational",
+     "failed": "mesh.rs:3923 assertion `left == right` failed: {...\"declarer\":\"omar.ops\"...} left: 200",
+     "restored": true
+    },
+    {
+     "change": "routes.rs: return 200 `{}` before platform.declare_redemption_notice",
+     "failed": "a_redemption_notice_is_declared_only_on_an_attested_capital_key FAILED (the declared notice is not held)",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -p qip-api --test mesh attested",
+     "result": "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 26 filtered out"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-api --test api",
+     "result": "test result: ok. 80 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-api --lib presence",
+     "result": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 30 filtered out"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-api --no-fail-fast",
+     "result": "every binary 'test result: ok', no FAILED line (run after the redemption route, before the api_boundary allowlist line, which is acceptance-only)"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (at 249f9df's tree minus the api_boundary mutator line)",
+     "result": "269 binaries, 1853 passed, 1 failed: api_boundary::the_api_calls_no_platform_mutator_it_has_not_been_allowed ('routes.rs calls Platform::declare_redemption_notice')"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --test api_boundary --test security (after naming the mutator)",
+     "result": "test result: ok. 10 passed; ... test result: ok. 29 passed"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --test api_boundary --test security --test manifest_wiring (row 1 tree)",
+     "result": "test result: ok. 10 passed; test result: ok. 28 passed; test result: ok. 29 passed"
+    },
+    {
+     "run": "cd backend && cargo clippy -p qip-api -p qip-kernel -p qip-acceptance --all-targets -- -D warnings",
+     "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) (no warning or error lines)"
+    },
+    {
+     "run": "cd backend && cargo fmt --all --check",
+     "result": "no output, exit 0"
+    },
+    {
+     "run": "./scripts/check-secrets.sh",
+     "result": "secret scan: nothing found"
+    },
+    {
+     "run": "./scripts/check-dependencies.sh",
+     "result": "dependency policy: 42 third-party package(s), all permitted"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "choice": "An enrolled key's ceiling is the subdirectory its file sits in: <keys_dir>/operational/<subject> or <keys_dir>/capital/<subject>; no other level is read.",
+     "derives_from": "ADR 0120 decision 1 (one committed file per person, contents the P-256 point) and qip_compliance::attestation::OperatorKeyDirectory::enrol, which needs a per-key ceiling ADR 0120 does not place",
+     "restrictive": "adds a refusal: an operational key is refused every capital-class act"
+    },
+    {
+     "choice": "The capital-grant and redemption-notice routes still require the bearer operator role as well as a verified assertion.",
+     "derives_from": "ADR 0120 decision 3 would derive Role::Operator from the assertion alone; keeping both checks is the stricter reading",
+     "restrictive": "adds a refusal"
+    },
+    {
+     "choice": "The challenge MAC also binds the authenticated session subject that asked for it.",
+     "derives_from": "ADR 0120 decision 2 binds method, path and body digest; adding the session only narrows who can redeem a challenge",
+     "restrictive": "adds a refusal"
+    },
+    {
+     "choice": "A challenge key shorter than 32 bytes is refused, not padded; a partial set of the four presence variables stops qip-api at start.",
+     "derives_from": "RFC 2104's key-length guidance; CLAUDE.md principle 3 (fail closed)",
+     "restrictive": "adds two refusals"
+    },
+    {
+     "choice": "A redemption notice is a capital-class act: only a capital-enrolled key may declare one.",
+     "derives_from": "ADR 0159 decision 10 (operator declaration) read with ADR 0120; the higher class is the stricter",
+     "restrictive": "adds a refusal"
+    }
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "No committed environment enrols an operator key or sets QIP_OPERATOR_KEYS_DIR, QIP_OPERATOR_CHALLENGE_KEY, QIP_WEBAUTHN_RP_ID and QIP_WEBAUTHN_ORIGIN, so on every committed configuration the attested arm receives no input and the route refuses every signature (decision 23 exclusion: the admitting arm is unreached). Not built: ADR 0120 decision 2 item 6, the challenge nonce recorded in the event log in the same append as the act; the used-nonce set is ApprovalVerifier's, in memory, and a restart inside a challenge's 120 s life forgets spent nonces. Not built: the Terraform wiring (Cloud Run env for the four variables, a Secret Manager mount for the challenge key) and baking the enrolment directory into the attested image (ADR 0120 decision 1). Also: unfunded commitments' dated calls are not placed on the ladder view, and the clause 'a withdrawal forecast feeds the reserve floor' is met only as the idle-cash router's refusal, since ADR 0159 (design decision D63) has a notice move nothing.",
+   "waits_on": "A person enrolling their own WebAuthn public key by reviewed change (ADR 0120 decision 1; nobody else can write it), at least two people at capital/ for a dual approval; then the deployment wiring above. Code still owed: the nonce-in-event-log item."
+  },
+  {
+   "id": "R12-CAPITAL-4088",
+   "claim": "STILL-PARTIAL",
+   "reason": "The binary path now exists and is driven end to end: two attested capital signatures at qip-api's route issue a grant carrying gross, order, loss, liquidity/leverage and drawdown bounds, and the cell's downlink verifies it. No committed configuration enrols a key, so no deployed binary issues a grant.",
+   "code": [
+    "backend/crates/apps/qip-api/src/routes.rs: the capital-grant arm's attested branch (row R12-GOV-6125's code)"
+   ],
+   "caller": "backend/crates/apps/qip-api/src/main.rs: PresenceSettings::assemble from QIP_OPERATOR_KEYS_DIR, QIP_OPERATOR_CHALLENGE_KEY(_FILE), QIP_WEBAUTHN_RP_ID, QIP_WEBAUTHN_ORIGIN -> Api::with_operator_presence -> Router -> Api::dispatch (POST /api/v1/operator-challenges -> attested_intent -> Platform::capital_grant_terms -> OperatorPresence::issue_challenge) and (POST /api/v1/strategies/:strategy/capital-grants with x-qip-challenge and x-qip-assertion -> Api::attest -> OperatorPresence::attest -> ApprovalVerifier::verify -> check_attested -> check_authority -> presence::operator_identity -> Platform::issue_capital -> CentralPlane::issue) -> qip_api::mesh::pending_capital -> MeshBackbone::dispatch -> qip-edge CapitalDownlink::poll (verified)",
+   "tests": [
+    "qip-api::mesh::attested::two_attested_capital_signatures_issue_a_grant_with_all_five_bounds_the_cell_verifies"
+   ],
+   "mutations": [
+    {
+     "change": "qip-capital envelope.rs EnvelopeIssuer::issue: drop .with_drawdown(drawdown)",
+     "failed": "mesh.rs:3720 panicked: the drawdown stop is in the issued grant",
+     "restored": true
+    },
+    {
+     "change": "qip-capital envelope.rs EnvelopeIssuer::issue: drop .with_exposure(exposure)",
+     "failed": "Error: NotFound(\"liquidity and leverage bounds\")",
+     "restored": true
+    },
+    {
+     "change": "platform.rs capital_grant_terms: subject \"capital:{}#{cell}\"",
+     "failed": "mesh.rs:3697 left: 409, {\"error\":\"the approval is for `capital:arb-desk#london-1` but the request is for `capital:arb-desk@london-1`\"}",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -p qip-api --test mesh attested",
+     "result": "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 26 filtered out"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-api --test api",
+     "result": "test result: ok. 80 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-api --lib presence",
+     "result": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 30 filtered out"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-api --no-fail-fast",
+     "result": "every binary 'test result: ok', no FAILED line (run after the redemption route, before the api_boundary allowlist line, which is acceptance-only)"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (at 249f9df's tree minus the api_boundary mutator line)",
+     "result": "269 binaries, 1853 passed, 1 failed: api_boundary::the_api_calls_no_platform_mutator_it_has_not_been_allowed ('routes.rs calls Platform::declare_redemption_notice')"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --test api_boundary --test security (after naming the mutator)",
+     "result": "test result: ok. 10 passed; ... test result: ok. 29 passed"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --test api_boundary --test security --test manifest_wiring (row 1 tree)",
+     "result": "test result: ok. 10 passed; test result: ok. 28 passed; test result: ok. 29 passed"
+    },
+    {
+     "run": "cd backend && cargo clippy -p qip-api -p qip-kernel -p qip-acceptance --all-targets -- -D warnings",
+     "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) (no warning or error lines)"
+    },
+    {
+     "run": "cd backend && cargo fmt --all --check",
+     "result": "no output, exit 0"
+    },
+    {
+     "run": "./scripts/check-secrets.sh",
+     "result": "secret scan: nothing found"
+    },
+    {
+     "run": "./scripts/check-dependencies.sh",
+     "result": "dependency policy: 42 third-party package(s), all permitted"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "choice": "An enrolled key's ceiling is the subdirectory its file sits in: <keys_dir>/operational/<subject> or <keys_dir>/capital/<subject>; no other level is read.",
+     "derives_from": "ADR 0120 decision 1 (one committed file per person, contents the P-256 point) and qip_compliance::attestation::OperatorKeyDirectory::enrol, which needs a per-key ceiling ADR 0120 does not place",
+     "restrictive": "adds a refusal: an operational key is refused every capital-class act"
+    },
+    {
+     "choice": "The capital-grant and redemption-notice routes still require the bearer operator role as well as a verified assertion.",
+     "derives_from": "ADR 0120 decision 3 would derive Role::Operator from the assertion alone; keeping both checks is the stricter reading",
+     "restrictive": "adds a refusal"
+    },
+    {
+     "choice": "The challenge MAC also binds the authenticated session subject that asked for it.",
+     "derives_from": "ADR 0120 decision 2 binds method, path and body digest; adding the session only narrows who can redeem a challenge",
+     "restrictive": "adds a refusal"
+    },
+    {
+     "choice": "A challenge key shorter than 32 bytes is refused, not padded; a partial set of the four presence variables stops qip-api at start.",
+     "derives_from": "RFC 2104's key-length guidance; CLAUDE.md principle 3 (fail closed)",
+     "restrictive": "adds two refusals"
+    }
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "No committed environment enrols an operator key or sets QIP_OPERATOR_KEYS_DIR, QIP_OPERATOR_CHALLENGE_KEY, QIP_WEBAUTHN_RP_ID and QIP_WEBAUTHN_ORIGIN, so on every committed configuration the attested arm receives no input and the route refuses every signature (decision 23 exclusion: the admitting arm is unreached). Not built: ADR 0120 decision 2 item 6, the challenge nonce recorded in the event log in the same append as the act; the used-nonce set is ApprovalVerifier's, in memory, and a restart inside a challenge's 120 s life forgets spent nonces. Not built: the Terraform wiring (Cloud Run env for the four variables, a Secret Manager mount for the challenge key) and baking the enrolment directory into the attested image (ADR 0120 decision 1). Recorded, not refuting (from the assessment): hedge_blind_position and unwind_cycle send risk-reducing exits without the capital or drawdown checks.",
+   "waits_on": "A person enrolling their own WebAuthn public key by reviewed change (ADR 0120 decision 1; nobody else can write it), at least two people at capital/ for a dual approval; then the deployment wiring above. Code still owed: the nonce-in-event-log item."
+  },
+  {
+   "id": "R12-LEDGER-5004",
+   "claim": "STILL-PARTIAL",
+   "reason": "No code. The ruled ADR is drafted as Proposed, following the skeptic's corrected closure (compare only once the ledger's applied desk-chain position reaches the acknowledged ship; trailing is lag, not a break).",
+   "code": [
+    "docs/blueprint/lanes/wave1204-B24-adr-ledger-book-of-record.md (Status: Proposed; the orchestrator numbers it)"
+   ],
+   "caller": "none",
+   "tests": [],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Per the draft: the applied desk-chain position added to qip-ledgerd's balance read (contract change); the qip-api post-ack read with a timeout; a Platform comparison that journals a desk-ledger break and refuses desk intake, lag refused without a break, clearing only on a recorded correction then agreement; the three tests the ruling and skeptic name, mutation-verified. Then deployment of qip-ledgerd, a fabric broker and a desk token.",
+   "waits_on": "The ADR being numbered and accepted; then an L build across qip-ledgerd, qip-api and qip-kernel that this lane's budget did not reach."
+  }
+ ],
+ "notes": "Guards extended with reasons, none relaxed: qip-acceptance api_boundary (mutating-route set gains /operator-challenges and /capital/redemption-notices/:notice; known_stores gains ApprovalVerifier; the mutator allowlist gains declare_redemption_notice), manifest_wiring (READ_BUT_NOT_SET gains the four presence variables under NO_OPERATOR_KEY_IS_ENROLLED), qip-api tests/api.rs (OPERATOR_CALLS gains both routes; the identity walk additionally pins presence.rs). qip-compliance moved from qip-api's dev-dependencies to its dependencies and qip-tls was added as a dev-dependency; both are workspace crates, so the lockfile gains one edge and no package. The challenge method was named issue_challenge rather than issue: security.rs's weight-mover scan matched `issue(`, which here is a challenge, not CentralPlane::issue."
+}

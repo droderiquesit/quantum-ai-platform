@@ -156,6 +156,10 @@ pub struct ConductWatch {
     events: BTreeMap<Key, VecDeque<(Timestamp, Event)>>,
     requotes: BTreeMap<Key, VecDeque<(Timestamp, Requote)>>,
     fills: BTreeMap<FillKey, VecDeque<(Timestamp, ())>>,
+    /// Marketable orders the venue accepted, per side of each book: the run
+    /// the momentum-ignition arm reads (R12-GOV-6126, owner decision 13 of
+    /// 2026-11-29).
+    marketable: BTreeMap<Key, VecDeque<(Timestamp, ())>>,
 }
 
 impl ConductWatch {
@@ -165,7 +169,75 @@ impl ConductWatch {
             events: BTreeMap::new(),
             requotes: BTreeMap::new(),
             fills: BTreeMap::new(),
+            marketable: BTreeMap::new(),
         }
+    }
+
+    /// A marketable order — one that takes rather than rests — the venue
+    /// accepted on this side of this book.
+    pub fn placed_marketable(
+        &mut self,
+        venue: &VenueId,
+        object: &ObjectId,
+        side: BookSide,
+        at: Timestamp,
+    ) {
+        let window = self.policy.window;
+        // A run is consecutive: a traded marketable order on the other side
+        // of this book ends that side's run. Without it a desk alternating
+        // buys and sells — pushing nothing — would count every one of its
+        // sells as a run and be refused its next buy.
+        self.marketable
+            .remove(&(venue.clone(), object.clone(), opposite(side)));
+        let run = self
+            .marketable
+            .entry((venue.clone(), object.clone(), side))
+            .or_default();
+        bounded_push(run, at, window, ());
+    }
+
+    /// Why an order on `side` that raises exposure would complete a
+    /// momentum-ignition pattern, or `None` when it would not (R12-GOV-6126,
+    /// owner decision 13 of 2026-11-29).
+    ///
+    /// The pattern: a run of the desk's own marketable orders on the other
+    /// side of this book inside the policy's window — pushing the price —
+    /// then an order the other way that opens exposure into the move it
+    /// made. The run is the policy's `min_cancellations` orders, the same
+    /// count the place-and-cancel arm needs before it judges, inside the
+    /// same window. The caller asks only for an order that raises exposure:
+    /// a reducing order, which is what a kill switch's or a drawdown's
+    /// unwind is, is never refused by this arm.
+    pub fn ignition_refusal(
+        &mut self,
+        venue: &VenueId,
+        object: &ObjectId,
+        side: BookSide,
+        now: Timestamp,
+    ) -> Option<String> {
+        let window = self.policy.window;
+        let run = self
+            .marketable
+            .get_mut(&(venue.clone(), object.clone(), opposite(side)))?;
+        prune(run, now, window);
+        if run.len() < self.policy.min_cancellations {
+            return None;
+        }
+        Some(format!(
+            "the desk sent {} marketable {} order(s) for {} at {} within {} s, and this order \
+             turns the other way and opens exposure into the move that run made; it would \
+             complete a momentum-ignition pattern, so it is refused until the window holds \
+             fewer than {} (a reducing order is never refused by this rule)",
+            run.len(),
+            match opposite(side) {
+                BookSide::Ask => "buy",
+                BookSide::Bid => "sell",
+            },
+            object.as_str(),
+            venue.as_str(),
+            window.as_millis() / 1_000,
+            self.policy.min_cancellations,
+        ))
     }
 
     /// A requote of an order on this side of this book that had nothing

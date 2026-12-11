@@ -169,6 +169,8 @@ fn desk(universe: Universe, world: WorldModel) -> Arc<Desk> {
             state: RiskState::default(),
             limits: LimitSet::conservative_default(),
             grants: None,
+            survival_ceiling_derived: true,
+            compounding: None,
         },
         ComplianceView::default(),
         ResearchMemory::new(),

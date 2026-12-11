@@ -371,6 +371,108 @@ fn the_gateway_is_simulated_because_the_venue_says_so() -> Result<()> {
     Ok(())
 }
 
+/// R12-EXEC-5071 (EXEC-012): the venue's native post-only order type is
+/// reached from the deployable through the common contract's declared door,
+/// and keeps its native meaning there.
+///
+/// The failure this prevents is the lowest common denominator arriving by
+/// the back door: an order the node means only to rest — the requoter's
+/// replacement — sent as a plain limit, so that a book which moved under it
+/// lets it take on arrival and trade what nobody decided to trade. The
+/// contrast is the proof: the same order at the same price is refused
+/// through `place_resting` with nothing traded, and takes through the plain
+/// `place`. Remove the venue's declared extension and the first premise
+/// below fails, because `submit_native` refuses an undeclared name.
+#[test]
+fn an_order_the_node_means_only_to_rest_reaches_the_venue_through_its_native_post_only_door()
+-> Result<()> {
+    let acme = object("ACME");
+    let xlon = venue("XLON");
+    let mut gateway =
+        permitting_to_seed(SimulatedGateway::new(xlon.clone(), 7, start())?, &[&acme])?;
+    gateway.seed_touch(&acme, Side::Sell, dec!("101"), dec!("50"), t(1))?;
+    gateway.seed_touch(&acme, Side::Buy, dec!("99"), dec!("50"), t(1))?;
+    gateway.advance_to(t(2))?;
+
+    // Premise: a buy behind the ask rests, and the venue took it through the
+    // native door rather than the plain one.
+    gateway.place_resting(
+        "rest-behind",
+        &acme,
+        &xlon,
+        BookSide::Ask,
+        dec!("10"),
+        dec!("100"),
+        t(2),
+    )?;
+    assert_eq!(
+        gateway.rests_only("rest-behind"),
+        Some(true),
+        "a resting-only order was not taken through the venue's post_only extension"
+    );
+    assert!(
+        gateway.venue_holds_open("rest-behind"),
+        "the venue does not hold the post-only order open"
+    );
+    assert!(
+        gateway.execution_reports().is_empty(),
+        "a post-only order priced behind the touch traded"
+    );
+
+    // The native meaning: at the ask it would take, so the venue rejects it
+    // and nothing trades or rests.
+    let refused = gateway
+        .place_resting(
+            "rest-at-ask",
+            &acme,
+            &xlon,
+            BookSide::Ask,
+            dec!("10"),
+            dec!("101"),
+            t(2),
+        )
+        .expect_err("a post-only order that would take on arrival was accepted");
+    assert!(
+        refused
+            .message()
+            .contains("would take liquidity on arrival"),
+        "refused for some reason other than the native post-only rule: {}",
+        refused.message()
+    );
+    assert!(!gateway.venue_holds_open("rest-at-ask"));
+    assert_eq!(gateway.rests_only("rest-at-ask"), None);
+    assert!(
+        gateway.execution_reports().is_empty(),
+        "a refused post-only order traded"
+    );
+
+    // The same order through the common contract's plain door takes the ask
+    // the post-only one left untouched.
+    gateway.place(
+        "plain-at-ask",
+        &acme,
+        &xlon,
+        BookSide::Ask,
+        dec!("10"),
+        dec!("101"),
+        t(2),
+    )?;
+    let reports = gateway.execution_reports();
+    let plain: Vec<_> = reports
+        .iter()
+        .filter(|report| report.order_id == "plain-at-ask")
+        .collect();
+    assert_eq!(plain.len(), 1, "the plain order did not take: {reports:?}");
+    assert_eq!(plain[0].quantity, dec!("10"));
+    assert_eq!(plain[0].price, dec!("101"));
+    assert_eq!(
+        gateway.rests_only("plain-at-ask"),
+        None,
+        "a filled plain order is still followed"
+    );
+    Ok(())
+}
+
 #[test]
 fn an_unlisted_instrument_is_listed_synthetically_and_stamped_as_such() -> Result<()> {
     let subject = object("NEWNAME");
