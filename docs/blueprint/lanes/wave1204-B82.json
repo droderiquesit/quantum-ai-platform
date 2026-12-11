@@ -335,24 +335,23 @@
   },
   {
    "id": "R12-GOV-10005",
-   "claim": "STILL-PARTIAL",
-   "reason": "Decision 33.163's sink is built, all of it in one protected patch, because the subscription and grant cannot land in the tree without the guard admitting them. The patch carries: 7-day retention on the change topic; one declared pull subscription (7 days, acknowledged messages dropped, no expiry); subscriber on that subscription only, to one named user or group, refused for any workload, domain or public member; and blueprint_arch's ALLOWED_PUBSUB_RESOURCES admitting exactly those two. Decision 33.162 makes the Terraform root a shipped root for this row. The remaining acts are the release patch, brief steps 3 and 5, and naming the reader. Pass 2, under decision 33.299: the reader is a group named at the release step. The variable admits only group:<name>@<domain> (^group:[^@[:space:]]+@[^@[:space:]]+\\.[a-z]{2,}$, the decision's pattern in RE2 class form). Dev's hunk sets the placeholder group:QIP_SECURITY_READERS, which that validation refuses, so dev's plan stops until the real group is named. A new acceptance guard refuses any subscription _binding or _policy, and any quoted \"roles/pubsub.subscriber\" anywhere in the Terraform or the tfvars outside the one admitted member resource. That catches topic-level and project-level grants and a role hidden in a local list. Pass 2 FINDING, which stops the row: with the patch applied, qip-acceptance infrastructure::no_terraform_source_grants_a_human_or_public_principal_a_standing_role (R12-SEC-10003) fails. Its message: 'infrastructure/environments/dev/terraform.tfvars grants a human or public principal outside a PAM entitlement: [\"\\\"group:QIP_SECURITY_READERS\\\"\"]'. Decision 33.299 asks for a standing subscriber grant to a named group, and R12-SEC-10003's guard refuses any standing grant to a user, group or domain outside pam_entitlements. The real group named at release trips the guard the same way, not only the placeholder. A PAM entitlement would grant at project level, which 33.163 and this lane's subscriber guard refuse. Admitting the one grant needs a change to the R12-SEC-10003 guard, which eases a guard, so this lane did not make it. The patch is complete and checked, and must not be applied until that ruling.",
+   "claim": "DEPLOY-READY",
+   "reason": "Reworked under owner decision 33.303 (pass 3). Following decision 33.163, the protected patch declares 7-day retention on the change topic and one pull subscription (7 days, acknowledged messages dropped, no expiry) with no IAM binding of its own. The readers reach it only through a pam_entitlements entry, asset-change-reader: roles/pubsub.subscriber for at most 3600s, requested by group:QIP_SECURITY_READERS and approved by group:QIP_SECURITY_APPROVERS. That is the one route R12-SEC-10003 allows. The asset_change_reader variable, its validation, its dev hunk and its member resource are dropped. The existing PAM principal validation already refuses both placeholders, which have no '@', so it was not tightened; two tftest runs show each refusal. PAM grants project-wide, so blueprint_arch admits exactly one google_pubsub_subscription and a new test holds that by name. With all three patches applied, R12-SEC-10003's no_terraform_source_grants_a_human_or_public_principal_a_standing_role passes unchanged. What remains is release-step only: the patch, the two group addresses replacing the placeholders, and brief steps 3 and 5.",
    "code": [
-    "infrastructure/terraform/audit-logs.tf (in the patch): google_pubsub_topic.asset_changes message_retention_duration, google_pubsub_subscription.asset_changes_security, google_pubsub_subscription_iam_member.asset_changes_security_reader",
-    "infrastructure/terraform/variables.tf (in the patch): variable asset_change_reader",
-    "backend/crates/tests/qip-acceptance/tests/blueprint_arch.rs (in the patch): ALLOWED_PUBSUB_RESOURCES 4 to 6",
-    "docs/blueprint/lanes/wave1204-B82-R12-GOV-10005-protected.patch",
-    "backend/crates/tests/qip-acceptance/tests/infrastructure.rs: the_asset_change_stream_has_no_subscriber_grant_but_the_one_on_its_subscription (committed directly; holds on both sides of the release step)"
+    "infrastructure/terraform/audit-logs.tf (in the patch): google_pubsub_topic.asset_changes message_retention_duration 604800s; google_pubsub_subscription.asset_changes_security, no IAM resource",
+    "infrastructure/environments/dev/terraform.tfvars (in the patch): pam_entitlements \"asset-change-reader\" with placeholder groups",
+    "backend/crates/tests/qip-acceptance/tests/blueprint_arch.rs (in the patch): ALLOWED_PUBSUB_RESOURCES 4 to 5, and exactly_one_pubsub_subscription_is_admitted_because_the_readers_grant_is_project_wide",
+    "backend/crates/tests/qip-acceptance/tests/infrastructure.rs (committed directly): the_asset_change_stream_has_no_subscriber_door_but_its_pam_entitlement, which replaces the pass-2 guard",
+    "infrastructure/terraform/variables.tf: variable pam_entitlements principal validation (unchanged; refuses principals without '@')",
+    "docs/blueprint/lanes/wave1204-B82-R12-GOV-10005-protected.patch"
    ],
-   "caller": "infra.yml up for dev applies the root (decision 33.162); audit-logs.tf has no count gate on the feed, topic or subscription, so all three plan on every environment the root applies.",
+   "caller": "infra.yml up for dev applies the root (decision 33.162). audit-logs.tf plans the topic and subscription ungated; security.tf plans google_privileged_access_manager_entitlement.this for each pam_entitlements entry (local.pam_on).",
    "tests": [
-    "infrastructure/terraform/tests/asset-change-sink.tftest.hcl (in the patch; 5 runs: retention and no expiry, a named group granted subscriber on the subscription only, serviceAccount/domain/allUsers refused)",
-    "qip-acceptance::blueprint_arch::terraform_creates_no_pubsub_or_kafka_resource_beyond_the_recorded_rotation_notice (with the patch's two admissions)",
-    "infrastructure/terraform/tests/security.tftest.hcl::the_asset_change_feed_plans_resource_and_iam_policy_changes_to_the_change_topic (unchanged)",
-    "infrastructure/terraform/tests/asset-change-sink.tftest.hcl::the_unreplaced_placeholder_group_is_refused (in the patch)",
-    "infrastructure/terraform/tests/asset-change-sink.tftest.hcl::a_single_person_is_refused_as_the_reader (in the patch)",
-    "infrastructure/terraform/tests/asset-change-sink.tftest.hcl::a_named_group_is_granted_subscriber_on_the_subscription_only (asserts length == 1)",
-    "qip-acceptance::infrastructure::the_asset_change_stream_has_no_subscriber_grant_but_the_one_on_its_subscription"
+    "infrastructure/terraform/tests/asset-change-sink.tftest.hcl (in the patch): the_change_topic_and_its_one_subscription_retain_a_week_and_never_expire; the_asset_change_reader_entitlement_plans_with_named_groups; the_unreplaced_reader_placeholder_is_refused; the_unreplaced_approver_placeholder_is_refused",
+    "qip-acceptance::blueprint_arch::exactly_one_pubsub_subscription_is_admitted_because_the_readers_grant_is_project_wide (in the patch)",
+    "qip-acceptance::blueprint_arch::terraform_creates_no_pubsub_or_kafka_resource_beyond_the_recorded_rotation_notice",
+    "qip-acceptance::infrastructure::the_asset_change_stream_has_no_subscriber_door_but_its_pam_entitlement",
+    "qip-acceptance::infrastructure::no_terraform_source_grants_a_human_or_public_principal_a_standing_role (unchanged; passes patched and unpatched)"
    ],
    "mutations": [
     {
@@ -371,52 +370,27 @@
      "restored": true
     },
     {
-     "change": "reader grant count made 1 unconditionally",
-     "failed": "same run: 'Error: Missing required argument' (0 passed, 1 failed, 4 skipped)",
+     "change": "blueprint_arch: admit a second google_pubsub_subscription",
+     "failed": "exactly_one_pubsub_subscription_is_admitted_because_the_readers_grant_is_project_wide FAILED (and terraform_creates_no_pubsub_or_kafka_resource_beyond_the_recorded_rotation_notice FAILED)",
      "restored": true
     },
     {
-     "change": "reader role widened to roles/pubsub.editor",
-     "failed": "run a_named_group_is_granted_subscriber_on_the_subscription_only: 'Error: Test assertion failed'",
+     "change": "dev tfvars: a second PAM entitlement granting roles/pubsub.subscriber",
+     "failed": "the_asset_change_stream_has_no_subscriber_door_but_its_pam_entitlement FAILED",
      "restored": true
     },
     {
-     "change": "asset_change_reader validation made always true",
-     "failed": "run a_workload_identity_is_refused_as_the_reader: 'Error: Missing expected failure'",
-     "restored": true
-    },
-    {
-     "change": "a topic-level google_pubsub_topic_iam_member reader grant added (adjacent: the guard still refuses it)",
-     "failed": "blueprint_arch::terraform_creates_no_pubsub_or_kafka_resource_beyond_the_recorded_rotation_notice FAILED at blueprint_arch.rs:104",
-     "restored": true
-    },
-    {
-     "change": "a second subscription on the change topic declared (adjacent: the guard still refuses it)",
-     "failed": "same guard test FAILED at blueprint_arch.rs:104",
-     "restored": true
-    },
-    {
-     "change": "validation regex admits user:",
-     "failed": "run a_single_person_is_refused_as_the_reader: 'Error: Missing expected failure'",
-     "restored": true
-    },
-    {
-     "change": "validation regex admits the placeholder (^group:[^[:space:]]+$)",
-     "failed": "run the_unreplaced_placeholder_group_is_refused: 'Error: Missing expected failure'",
-     "restored": true
-    },
-    {
-     "change": "a google_pubsub_subscription_iam_binding added to audit-logs.tf",
-     "failed": "the_asset_change_stream_has_no_subscriber_grant_but_the_one_on_its_subscription FAILED",
-     "restored": true
-    },
-    {
-     "change": "a topic-level google_pubsub_topic_iam_member with roles/pubsub.subscriber",
+     "change": "a google_pubsub_subscription_iam_binding",
      "failed": "same guard FAILED",
      "restored": true
     },
     {
-     "change": "a project-level google_project_iam_member with roles/pubsub.subscriber",
+     "change": "a standing google_pubsub_subscription_iam_member with the role",
+     "failed": "same guard FAILED",
+     "restored": true
+    },
+    {
+     "change": "a project-level google_project_iam_member with the role",
      "failed": "same guard FAILED",
      "restored": true
     },
@@ -428,57 +402,48 @@
    ],
    "commands": [
     {
-     "run": "patched worktree: terraform test -filter=tests/asset-change-sink.tftest.hcl (1.9.8)",
-     "result": "Success! 5 passed, 0 failed."
+     "run": "unpatched tree: terraform fmt -check (root, environments); validate; test -filter=tests/pam.tftest.hcl; root terraform test",
+     "result": "fmt exit 0; env fmt exit 0; Success! The configuration is valid.; Success! 18 passed, 0 failed.; Success! 157 passed, 0 failed."
     },
     {
-     "run": "patched worktree: terraform validate",
-     "result": "Success! The configuration is valid."
+     "run": "unpatched tree: cargo test -p qip-acceptance --test infrastructure --test blueprint_arch --test release_step_patches --no-fail-fast",
+     "result": "test result: ok. 7 passed; 0 failed / test result: ok. 179 passed; 0 failed / test result: ok. 10 passed; 0 failed"
     },
     {
-     "run": "patched worktree: terraform fmt -check -recursive infrastructure/environments infrastructure/terraform",
-     "result": "exit 0"
+     "run": "all three patches applied: same terraform gates",
+     "result": "fmt exit 0; env fmt exit 0; Success! The configuration is valid.; Success! 18 passed, 0 failed.; Success! 162 passed, 0 failed."
     },
     {
-     "run": "patched worktree: cargo test -p qip-acceptance --test blueprint_arch --test infrastructure --test terraform_plan --no-fail-fast",
-     "result": "test result: ok. 7 passed; 0 failed ... / test result: ok. 173 passed; 0 failed ... / test result: ok. 14 passed; 0 failed ..."
-    },
-    {
-     "run": "git apply --check docs/blueprint/lanes/wave1204-B82-R12-GOV-10005-protected.patch",
-     "result": "exit 0 (5 files)"
-    },
-    {
-     "run": "patched worktree (all three patches on fe026e0 plus pass 2): cargo test -p qip-acceptance --test infrastructure --test blueprint_arch --test manifest_wiring --test terraform_plan --no-fail-fast",
-     "result": "blueprint_arch: test result: ok. 7 passed; infrastructure: test result: FAILED. 178 passed; 1 failed (no_terraform_source_grants_a_human_or_public_principal_a_standing_role); manifest_wiring: test result: ok. 28 passed; terraform_plan: test result: ok. 14 passed"
-    },
-    {
-     "run": "unpatched tree (pass 2): cargo test -p qip-acceptance --test infrastructure --test blueprint_arch --test manifest_wiring --no-fail-fast",
-     "result": "test result: ok. 7 passed; 0 failed / test result: ok. 179 passed; 0 failed / test result: ok. 28 passed; 0 failed"
+     "run": "all three patches applied: same acceptance suites",
+     "result": "test result: ok. 8 passed; 0 failed (blueprint_arch) / test result: ok. 179 passed; 0 failed (infrastructure, SEC-10003 guard included) / test result: ok. 10 passed; 0 failed (release_step_patches, which does not yet name this lane's patches)"
     },
     {
      "run": "patched worktree: terraform test -filter=tests/asset-change-sink.tftest.hcl",
-     "result": "Success! 7 passed, 0 failed."
+     "result": "Success! 4 passed, 0 failed."
+    },
+    {
+     "run": "git apply --check for the 5075, GOV-10005 and 8140 patches; all three applied together",
+     "result": "each exit 0; applied in sequence without conflict"
+    },
+    {
+     "run": "./scripts/check-secrets.sh; gitleaks 8.30.0 dir on each changed file",
+     "result": "secret scan: nothing found; no leaks found (6 files)"
     }
    ],
    "decisions_proposed": [
     {
-     "choice": "ack_deadline_seconds 60, delegated: a pull reader has a minute to acknowledge before redelivery, relaxing nothing.",
-     "derives_from": "owner decision 33.163 (figures delegated)"
+     "choice": "Keep the existing PAM principal validation untightened: it already refuses both placeholders.",
+     "derives_from": "owner decision 33.303"
     },
     {
-     "choice": "Placeholder group:QIP_SECURITY_READERS in dev's hunk, refused by validation until replaced.",
-     "derives_from": "owner decision 33.299"
-    },
-    {
-     "choice": "Admit exactly one standing group grant, asset_change_reader in an environment's tfvars, in R12-SEC-10003's guard, held to 33.299's group-only pattern and mutation-tested; refuse every other user:, group: or domain: literal as today.",
-     "derives_from": "owner decisions 33.163, 33.299; R12-SEC-10003; decision 33.3's exact-path admission precedent",
-     "why_not_taken": "It eases a guard, which decision 33 reserves to the orchestrator."
+     "choice": "ack_deadline_seconds 60, delegated.",
+     "derives_from": "owner decision 33.163"
     }
    ],
-   "deploy_step": "Release patch wave1204-B82-R12-GOV-10005-protected.patch (33.163, 33.299), with dev's placeholder asset_change_reader replaced by the security readers' group address. The plan refuses the placeholder. Then brief step 3 (enable cloudasset.googleapis.com) and step 5 (infra.yml up for dev). The Pub/Sub retention storage ceiling is priced in the deploy brief.",
-   "post_deploy_check": "Quote the dev plan showing google_pubsub_subscription.asset_changes_security with message_retention_duration 604800s and google_cloud_asset_project_feed.changes[\"resources\"] and [\"iam_policies\"]. After apply: gcloud asset feeds list --project=<dev>; make one labelled change (for example add a label to the evidence bucket by plan and apply); then gcloud pubsub subscriptions pull qip-dev-asset-changes-security --project=<dev> --limit=1, as a member of the named group, and quote the message's asset name.",
-   "remaining": "A ruling, then possibly a guard change: (a) the restrictive option, which this lane proposes, is an exact-path admission in no_terraform_source_grants_a_human_or_public_principal_a_standing_role for the single key asset_change_reader in infrastructure/environments/*/terraform.tfvars, holding the value to 33.299's group-only pattern, with mutation tests in the style of decision 33.3; or (b) a ruling that the reader is reached through a PAM entitlement scoped by an IAM condition to this one subscription, if Google admits that resource scope. Then release steps 3 and 5.",
-   "waits_on": "an orchestrator ruling reconciling decision 33.299 with R12-SEC-10003's standing-grant guard; then the release step"
+   "deploy_step": "Release patch wave1204-B82-R12-GOV-10005-protected.patch (33.163, 33.303), with the two placeholders in dev's asset-change-reader entitlement replaced by the security readers' and approvers' group addresses; the plan refuses the placeholders. Then brief step 3 (enable cloudasset.googleapis.com) and step 5 (infra.yml up for dev).",
+   "post_deploy_check": "Quote dev's plan showing google_pubsub_subscription.asset_changes_security (message_retention_duration 604800s), google_privileged_access_manager_entitlement.this[\"asset-change-reader\"], and the two asset feeds. After apply: gcloud asset feeds list --project=<dev>. A reader requests the asset-change-reader grant and an approver approves it. Make one labelled change, then run gcloud pubsub subscriptions pull qip-dev-asset-changes-security --project=<dev> --limit=1 and quote the message's asset name.",
+   "remaining": "Release-step acts only, including naming the two groups.",
+   "waits_on": "release step (33.163, 33.303), brief steps 3 and 5"
   },
   {
    "id": "R12-LEDGER-8140",

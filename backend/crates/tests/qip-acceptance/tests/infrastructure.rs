@@ -16783,31 +16783,33 @@ fn the_deploy_brief_names_the_ledger_backups_ceiling_and_it_is_the_rate_times_th
     );
 }
 
-/// R12-GOV-10005, owner decisions 33.163 and 33.299: the asset-change
-/// subscription is read through one grant, `roles/pubsub.subscriber` on
-/// that subscription to one named group, and through nothing wider.
+/// R12-GOV-10005, owner decisions 33.163 and 33.303: the asset-change
+/// subscription is read by people only through the `asset-change-reader` PAM
+/// entitlement, which is approved, justified and expires (R12-SEC-10003), and
+/// through no other subscriber door.
 ///
-/// A subscriber grant anywhere else reads the same change stream by
-/// another door: on the topic it lets the holder attach a subscription of
-/// its own, at the project it reads every topic, and a subscription
-/// `_binding` or `_policy` replaces the member set authoritatively, so it
-/// can drop the named group or add others in one apply. So this refuses
-/// both shapes. A `google_pubsub_subscription_iam_binding` or `_policy`
-/// resource in any form is refused. The role string is refused anywhere in
-/// the Terraform or the environments' tfvars, except inside the one
-/// admitted member resource. A local, a `for_each` map or a PAM entitlement
-/// naming the role is caught as well as a literal `role =` line.
+/// A subscriber grant anywhere else reads the same change stream without an
+/// approval. On the subscription or the topic it is standing. At the project
+/// it reads every topic. A subscription `_binding` or `_policy` replaces the
+/// member set authoritatively. So this refuses both shapes. A
+/// `google_pubsub_subscription_iam_binding` or `_policy` resource in any form
+/// is refused. The quoted role string is refused anywhere in the Terraform or
+/// the environments' tfvars, except inside an environment's
+/// `pam_entitlements` entry named `asset-change-reader`. A local, a
+/// `for_each` map, a member resource or a second entitlement naming the role
+/// is caught as well as a literal `role =` line.
 ///
 /// Mutations: declare a `google_pubsub_subscription_iam_binding`; add a
 /// `google_pubsub_topic_iam_member` with the subscriber role; put the role
-/// in a `google_project_iam_member`; put it in a local list — each fails.
+/// in a `google_project_iam_member`; put it in a local list; grant it in a
+/// second PAM entitlement — each fails.
 #[test]
-fn the_asset_change_stream_has_no_subscriber_grant_but_the_one_on_its_subscription() {
+fn the_asset_change_stream_has_no_subscriber_door_but_its_pam_entitlement() {
     // Quoted, as HCL writes every string: a role is granted by a string
     // value, and a description that names the role in prose grants nothing.
     const ROLE: &str = "\"roles/pubsub.subscriber\"";
-    const ADMITTED: &str =
-        "resource \"google_pubsub_subscription_iam_member\" \"asset_changes_security_reader\"";
+    const ENTITLEMENTS: &str = "pam_entitlements";
+    const ADMITTED_ENTRY: &str = "\"asset-change-reader\"";
     const REFUSED_TYPES: [&str; 2] = [
         "google_pubsub_subscription_iam_binding",
         "google_pubsub_subscription_iam_policy",
@@ -16839,9 +16841,11 @@ fn the_asset_change_stream_has_no_subscriber_grant_but_the_one_on_its_subscripti
         "premise: the scan reads the environments' tfvars"
     );
 
-    let mut admitted_blocks = 0;
     for file in &files {
         let text = std::fs::read_to_string(file).expect("terraform is readable");
+        let is_tfvars = file
+            .extension()
+            .is_some_and(|extension| extension == "tfvars");
         let code: Vec<&str> = text
             .lines()
             .map(|line| {
@@ -16857,37 +16861,42 @@ fn the_asset_change_stream_has_no_subscriber_grant_but_the_one_on_its_subscripti
             assert!(
                 !code.iter().any(|line| line.contains(refused)),
                 "{} names {refused}, which replaces a subscription's readers authoritatively; \
-                 grant the one group with google_pubsub_subscription_iam_member",
+                 the readers are elevated by the asset-change-reader PAM entitlement",
                 file.display()
             );
         }
-        // Each occurrence of the role must sit inside the admitted block.
+        // Where the role may appear: depth 2 or deeper inside a tfvars'
+        // top-level `pam_entitlements` map, within its `asset-change-reader`
+        // entry. Anywhere else, including another entitlement, it is refused.
         let mut depth = 0i32;
-        let mut inside_admitted = false;
+        let mut in_entitlements = false;
+        let mut in_admitted_entry = false;
         for line in &code {
-            if depth == 0 && line.trim_start().starts_with(ADMITTED) {
-                inside_admitted = true;
-                admitted_blocks += 1;
+            let trimmed = line.trim_start();
+            if is_tfvars && depth == 0 && trimmed.starts_with(ENTITLEMENTS) {
+                in_entitlements = true;
+            }
+            if in_entitlements && depth == 1 && trimmed.starts_with(ADMITTED_ENTRY) {
+                in_admitted_entry = true;
             }
             if line.contains(ROLE) {
                 assert!(
-                    inside_admitted,
-                    "{} grants {ROLE} outside the asset-change subscription's one member \
-                     resource: `{}`. A subscriber grant on the topic, the project or another \
-                     resource is a second door to the change stream (owner decision 33.163)",
+                    in_admitted_entry,
+                    "{} grants {ROLE} outside the asset-change-reader PAM entitlement: `{}`. \
+                     A subscriber grant anywhere else is a door to the change stream that no \
+                     approval opens (owner decisions 33.163, 33.303)",
                     file.display(),
                     line.trim()
                 );
             }
             depth += line.matches('{').count() as i32 - line.matches('}').count() as i32;
+            if depth <= 1 {
+                in_admitted_entry = false;
+            }
             if depth <= 0 {
                 depth = 0;
-                inside_admitted = false;
+                in_entitlements = false;
             }
         }
     }
-    assert!(
-        admitted_blocks <= 1,
-        "the admitted subscriber member is declared {admitted_blocks} times; one group, one grant"
-    );
 }
