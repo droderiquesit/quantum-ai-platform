@@ -409,20 +409,21 @@
   },
   {
    "id": "R12-CAPITAL-4086",
-   "claim": "STILL-PARTIAL",
-   "reason": "Paper boundary intact: Terraform variables.tf, AutonomyLevel::deployable in the three roots and the qip-edge/qip-cost-router type layer are untouched; the fix only lowers a ceiling. The over-commit found in pass 1 is fixed in two halves. qip-survival (committed): LedgerFigures::unbacked, the held capital that backs no proposal, is left out of the gross ceiling as a yield-parked hold is, and an over-claimed hold yields no ceiling. platform.rs (held by lane B83, so a patch, wave1204-B23-R12-CAPITAL-4086-platform.patch, git apply --check exit 0): feed the exploration hold as unbacked, reseed after the exploration review in DECIDE, subtract it in the router-refusal arm too, and two survival_gate tests: the 9.8M order is refused while 500k is held (ceiling 9,500,000) and admitted once the hold lapses (ceiling 10,000,000). Applied, all suites pass. STILL-PARTIAL until the patch lands.",
+   "claim": "DEPLOY-READY",
+   "reason": "Paper boundary intact: Terraform variables.tf, AutonomyLevel::deployable in the three roots and the qip-edge/qip-cost-router type layer are untouched; the fix only lowers a ceiling. Every clause of the integration check is met in-tree (lane B83 released platform.rs, so the patch is applied and deleted). An over-committing plan is refused: a 9.8M order beside a 500k exploration hold on a 10M book is refused naming the survival limit, and admitted once the hold lapses. An ignored obligation is refused (the 2026-11-14 ledger tests). A breached hard limit is refused (the survival-limit veto test). Pass and hold are one act: ReservationLedger::reserve, and a hold now lowers the ceiling the gate reads, in DECIDE, on a ledger reseed and in the router-refusal arm. The one clause a running deployment must meet is the authoritative ledger: qip-api reads obligations from qip-ledgerd only once QIP_LEDGERD_URL is set and a qip-ledgerd is deployed.",
    "code": [
     "backend/crates/services/qip-survival/src/survival.rs: LedgerFigures::unbacked, LedgerFigures::standing",
-    "docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-platform.patch: Platform::exploration_held, survival_figures unbacked, stage_decide reseed, lower_survival_ceiling_to_the_book, tests/survival_gate.rs two tests"
+    "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::exploration_held, survival_figures (unbacked), stage_decide reseed after the exploration review, lower_survival_ceiling_to_the_book"
    ],
-   "caller": "qip-api POST /cycle -> Platform::run_cycle -> stage_decide -> construct_from -> survival_figures/seed; exploration::review -> rehold (release then reserve).",
+   "caller": "qip-api main -> POST /cycle -> Platform::run_cycle -> stage_decide -> exploration::review (hold) -> reseed_survival_ceiling -> survival_figures(unbacked) -> SurvivalGovernor -> MaxSurvivalGross in the Risk Gate -> submit_order refused.",
    "tests": [
     "qip-kernel tests/survival_gate.rs::a_plan_the_ceiling_would_admit_is_refused_once_the_ledger_shows_cash_owed",
     "qip-kernel tests/survival_gate.rs::unsettled_cash_and_pledged_collateral_on_the_ledger_lower_what_survival_releases",
     "qip-kernel tests/survival_gate.rs::a_sale_on_the_desk_venues_t_plus_one_calendar_is_withheld_until_it_settles",
     "qip-survival::survival::tests::a_hold_that_backs_no_proposal_lowers_the_gross_ceiling_by_exactly_the_hold",
-    "qip-kernel tests/survival_gate.rs::an_order_into_capital_held_for_exploration_is_refused (in the patch)",
-    "qip-kernel tests/survival_gate.rs::the_same_order_is_admitted_once_the_exploration_hold_is_released (in the patch)"
+    "qip-kernel tests/survival_gate.rs::an_order_into_capital_held_for_exploration_is_refused",
+    "qip-kernel tests/survival_gate.rs::the_same_order_is_admitted_once_the_exploration_hold_is_released",
+    "qip-kernel::platform::decide_tests::a_refused_survival_routing_stands_behind_proposal_holds_and_not_the_exploration_budget"
    ],
    "mutations": [
     {
@@ -441,28 +442,33 @@
      "restored": true
     },
     {
-     "change": "survival.rs standing: unbacked not subtracted",
-     "failed": "(patch applied) an_order_into_capital... and the_same_order... panicked at survival_gate.rs:559/581: left: Some(Decimal(10000000)); unit test panicked at survival.rs:1179: left: Decimal(0)",
+     "change": "in-tree survival.rs standing: unbacked not subtracted",
+     "failed": "an_order_into_capital... panicked at survival_gate.rs:561 and the_same_order... at :583; unit test panicked at survival.rs:1179",
      "restored": true
     },
     {
-     "change": "survival.rs standing: negative-remainder refusal dropped",
-     "failed": "a_hold_that_backs_no_proposal... panicked at survival.rs:1185: left: Some(Decimal(370000))",
+     "change": "in-tree survival.rs standing: negative-remainder refusal dropped",
+     "failed": "a_hold_that_backs_no_proposal... panicked at survival.rs:1185",
      "restored": true
     },
     {
-     "change": "(patch applied) platform.rs survival_figures: unbacked: Decimal::ZERO",
-     "failed": "an_order_into_capital... panicked at survival_gate.rs:559: left: Some(Decimal(10000000))",
+     "change": "in-tree platform.rs survival_figures: unbacked: Decimal::ZERO",
+     "failed": "survival_gate.rs:561 and :583",
      "restored": true
     },
     {
-     "change": "(patch applied) platform.rs stage_decide: reseed after exploration review dropped",
-     "failed": "both new tests panicked at survival_gate.rs:559/581: premise, left: Some(Decimal(10000000))",
+     "change": "in-tree platform.rs stage_decide: reseed after the exploration review dropped",
+     "failed": "survival_gate.rs:561 and :583",
      "restored": true
     },
     {
-     "change": "(patch applied) platform.rs observe_ledger_obligations: reseed dropped",
-     "failed": "the_same_order... panicked at survival_gate.rs:595, plus two 2026-11-14 tests",
+     "change": "in-tree platform.rs observe_ledger_obligations: reseed dropped",
+     "failed": "survival_gate.rs:252 and :499",
+     "restored": true
+    },
+    {
+     "change": "in-tree platform.rs lower_survival_ceiling_to_the_book: exploration subtraction dropped (survived the gate tests, so a unit test was added)",
+     "failed": "a_refused_survival_routing... panicked at platform.rs:38781: left: Some(Decimal(50000))",
      "restored": true
     }
    ],
@@ -484,17 +490,21 @@
      "result": "Finished `dev` profile [unoptimized] target(s) in 51.97s"
     },
     {
-     "run": "git apply --check docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-platform.patch",
-     "result": "exit 0"
+     "run": "cargo test -p qip-kernel --test survival_gate (in-tree)",
+     "result": "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    },
+    {
+     "run": "cargo clippy -p qip-kernel -p qip-survival --all-targets -- -D warnings",
+     "result": "Finished `dev` profile [unoptimized] target(s) in 27.65s"
     }
    ],
    "decisions_proposed": [
     "The exploration budget is the one unbacked hold today; a future hold backing no proposal joins Platform::exploration_held rather than being stood behind."
    ],
-   "deploy_step": "",
-   "post_deploy_check": "",
-   "remaining": "Apply wave1204-B23-R12-CAPITAL-4086-platform.patch when lane B83 releases platform.rs. The qip-ledgerd store decision and QIP_LEDGERD_URL stay with decision 33.35 (release step).",
-   "waits_on": "lane B83's hold on platform.rs; decision 33.35"
+   "deploy_step": "Release act 33.35 (dev tfvars QIP_LEDGERD_URL plus qip-acceptance manifest_wiring.rs NO_LEDGERD_IS_DEPLOYED edit, protected) with 33.17 (qip-ledgerd deploy matrix entry, dev tfvars ledgerd, trust_zones[\"ledger\"], enable_spanner), then the owner's deploy.",
+   "post_deploy_check": "qip-api's startup log prints 'ledger obligations: read from <QIP_LEDGERD_URL> before every cycle, in USD' rather than 'ledger obligations: NOT READ'; GET <QIP_LEDGERD_URL>/api/v1/ledger/obligations answers the fold.",
+   "remaining": "The deployed ledger only: decisions 33.35 and 33.17.",
+   "waits_on": "the owner's release step (33.35, 33.17)"
   },
   {
    "id": "R12-GOV-6116",

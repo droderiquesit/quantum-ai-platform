@@ -11371,6 +11371,17 @@ impl Platform {
 
     // --- idle cash and redemption notices (ADR 0159) -------------------------
 
+    /// The exploration budget's active hold at `now` (§13.2): capital held
+    /// out of opportunity for probes, backing no proposal, and so never
+    /// stood behind by the survival ceiling (R12-CAPITAL-4086). A lapsed
+    /// hold is not held.
+    fn exploration_held(&self, now: Timestamp) -> Decimal {
+        self.reservations
+            .reservation(crate::exploration::HOLD_ID)
+            .filter(|hold| !hold.is_expired(now))
+            .map_or(Decimal::ZERO, |hold| hold.amount)
+    }
+
     /// The part of the reservation ledger's holds that is parked in a yield
     /// instrument at `now`. A lapsed hold is not parked: it has already
     /// returned to the free balance.
@@ -14116,6 +14127,10 @@ impl Platform {
             equity: self.capital.equity(),
             held: self.reservations.reserved_total(),
             parked: self.yield_parked(now),
+            // The exploration budget backs no proposal (R12-CAPITAL-4086):
+            // withheld from opportunity, and left out of what the gate
+            // stands behind, so an order cannot be admitted into it.
+            unbacked: self.exploration_held(now),
             obligations: self.commitments.unfunded_total(now)?,
             deployable,
             gross: RiskState::from_figures(&self.aggregates).gross_exposure,
@@ -14388,10 +14403,15 @@ impl Platform {
     /// exactly where that call would have raised the ceiling.
     fn lower_survival_ceiling_to_the_book(&mut self, now: Timestamp) {
         let gross = RiskState::from_figures(&self.aggregates).gross_exposure;
+        // Neither a parked hold nor the exploration budget backs anything the
+        // book trades (R12-CAPITAL-4086), so neither is stood behind here,
+        // as `LedgerFigures::standing` leaves both out.
         let held = self
             .reservations
             .reserved_total()
             .checked_sub(self.yield_parked(now))
+            .and_then(|held| held.checked_sub(self.exploration_held(now)))
+            .filter(|held| !held.is_negative())
             .unwrap_or(Decimal::ZERO);
         // The same sum `release_nothing` writes, taken first only to decide
         // whether writing it would lower anything. An overflow is a fall to
@@ -24692,6 +24712,11 @@ impl Platform {
             self.capital.equity(),
             now,
         );
+        // The hold just taken (or released) moves what the gate may stand
+        // behind (R12-CAPITAL-4086): re-derive the ceiling now, so a cycle
+        // that constructs nothing does not leave the gate on a ceiling taken
+        // before the exploration budget was held.
+        self.reseed_survival_ceiling(now);
         // Construction expresses approved theses. With none pending there is
         // nothing to size, and that is a normal state. The equity is the
         // tracked number — the same one the risk monitor watches — so a
@@ -38712,6 +38737,54 @@ mod decide_tests {
 
     /// The figure the DECIDE refusal arm may lower the ceiling to: the book's
     /// gross and what is held against it, as the arm computes it.
+    /// R12-CAPITAL-4086, the router-refusal arm: when the survival routing is
+    /// refused, the ceiling falls to what the book stands in, and the
+    /// exploration budget is not part of that — it backs no proposal. A
+    /// proposal hold is stood behind; an exploration hold of the same size
+    /// beside it is not.
+    ///
+    /// Mutation: drop the exploration subtraction in
+    /// `lower_survival_ceiling_to_the_book` (the ceiling stands behind the
+    /// exploration hold too, and the equality fails).
+    #[test]
+    fn a_refused_survival_routing_stands_behind_proposal_holds_and_not_the_exploration_budget() {
+        let now = Timestamp::from_secs(1_760_000_100);
+        let mut platform = two_sizeable_theses();
+        let since = Timestamp::from_secs(1_760_000_000);
+        platform
+            .reservations
+            .reserve(
+                "prop-held",
+                Decimal::from_int(20_000),
+                since,
+                Duration::from_hours(1),
+            )
+            .expect("premise: a proposal hold");
+        platform
+            .reservations
+            .reserve(
+                crate::exploration::HOLD_ID,
+                Decimal::from_int(30_000),
+                since,
+                Duration::from_hours(1),
+            )
+            .expect("premise: an exploration hold");
+        assert!(
+            platform.survival_gross_ceiling().is_some(),
+            "premise: assembly seeded a ceiling"
+        );
+        platform.refuse_book_decision(SURVIVAL_CEILING_SUBJECT);
+        platform.reseed_survival_ceiling(now);
+        let gross = RiskState::from_figures(&platform.aggregates)
+            .gross_exposure
+            .abs();
+        assert_eq!(
+            platform.survival_gross_ceiling(),
+            Some(gross + Decimal::from_int(20_000)),
+            "the refused routing stood behind the exploration budget"
+        );
+    }
+
     fn book_standing(platform: &Platform, now: Timestamp) -> Decimal {
         RiskState::from_figures(&platform.aggregates)
             .gross_exposure
