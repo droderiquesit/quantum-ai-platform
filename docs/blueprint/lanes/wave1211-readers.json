@@ -3404,6 +3404,92 @@
      ]
     }
    ]
+  },
+  "callers:B82p2-1": {
+   "tree": "4ffee6917",
+   "note": "Lane B82's second pass DEPLOY-READY claims, read on 2026-12-11.",
+   "rows": [
+    {
+     "id": "R12-EXEC-5075",
+     "verdict": "UPHELD",
+     "evidence": [
+      "git apply --check on docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch: clean; patch has 4 hunks: dev tfvars:270 (venue_quote_limits=simulated-1=2048:1024:256:1024:32:256:60000), root main.tf:818 pass-through each.value.venue_quote_limits, variables.tf:348 optional(string,\"\"), execution-node-enable.tftest.hcl fixture + run the_dev_nodes_quote_limits_reach_both_render_sites",
+      "module input exists: infrastructure/terraform/modules/execution-node/variables.tf:803 (+ validations 825/839/854); both render sites main.tf:470 and :970; output outputs.tf:94-96 (the root run reads it)",
+      "template writes line: modules/execution-node/templates/startup.sh.tftpl:253 QIP_VENUE_QUOTE_LIMITS=${venue_quote_limits}; module harness tests/quote-limits.tftest.hcl:42,62",
+      "binary consumes it: backend/crates/apps/qip-edge-node/src/main.rs:487-490 VenueQuoteLimits::read(env QUOTE_LIMITS_VARIABLE), :595 cell_configuration(...&config.quote_limits); quote_limits.rs:29",
+      "acceptance test the_roots_quote_limit_wiring_and_devs_figure_are_the_decided_ones exists at qip-acceptance/tests/infrastructure.rs:16646, reads tree or patch + lines, covers pass-through, optional attr, dev figure",
+      "wave1210-release-step.md:103 lists 33.113 and R12-EXEC-5075; no ADR needed; dev fixture venue simulated-1 matches tfvars:267"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "apply docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch (applies cleanly)",
+      "dev execution-node deploy (33.15): execution_nodes_enabled=true in dev, terraform apply of committed code"
+     ],
+     "note": "Minor: release-step.md:103 names only the tfvars lines as protected; the patch also carries root main.tf, variables.tf and the root tftest hunk. Not a blocker. Did not run terraform; root run semantics (var.execution_nodes merge in run variables) read, not executed."
+    }
+   ]
+  },
+  "callers:B82p2-2": {
+   "tree": "4ffee6917",
+   "note": "Lane B82's second pass DEPLOY-READY claims, read on 2026-12-11.",
+   "rows": [
+    {
+     "id": "R12-LEDGER-8140",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Module wired: infrastructure/terraform/modules/data/main.tf:807-808 (google_spanner_backup_schedule.positions, count = enable_spanner && spanner_backup_schedule); variables.tf:152 guard; tests/spanner_backup.tftest.hcl exists.",
+      "Figure consistent: deploy-brief-2026-11-29.md:70, wave1210-release-step.md:281, ADR draft :42-48; 0.000410959*730*700 = 210; test at backend/crates/tests/qip-acceptance/tests/infrastructure.rs:16725.",
+      "wave1204-B82-R12-LEDGER-8140-protected.patch passes git apply --check alone; ADR draft wave1204-B82-adr-ledger-backup-schedule.md exists.",
+      "CONFLICT: its dev tfvars hunk has context 'enable_spanner = false' (tfvars line 381). The 33.170 patch wave1204-B80-R12-LEDGER-10041-enable-spanner-protected.patch flips that exact line to true (its hunk @@ -380,3 +388,3). Applied in that order on a copy: 'patch does not apply' for the 8140 patch. Reverse order applies. Each passes --check alone, so the lane's 'git apply --check' gate hid it. wave1210-release-step.md 33.170/33.173 (lines 138-140) states no order.",
+      "The required act 'also set spanner_backup_schedule = true in the change that sets enable_spanner = true' (wave1204-B82.json deploy_step) is in no patch file: the 8140 patch ships it =false and no committed patch flips it to true. A hand edit of protected tfvars is not a listed release-step act."
+     ],
+     "build_work": [
+      "Re-diff docs/blueprint/lanes/wave1204-B82-R12-LEDGER-8140-protected.patch so its tfvars hunk context excludes the 'enable_spanner = false' line (anchor on the '# --- Off, and each is a decision' line only), so it applies before or after the 10041 patch.",
+      "Add a patch file (or extend the 8140 patch with a second sequenced file) that sets spanner_backup_schedule = true in dev tfvars alongside enable_spanner = true; verify with sequential apply on a copy in both orders.",
+      "Write the apply order (10041 enable-spanner, 8140 patch, backup flip) into wave1210-release-step.md lines 138/140.",
+      "Add an acceptance test in qip-acceptance infrastructure.rs that applies the lane patches sequentially to a copy and asserts the result holds both enable_spanner = true and spanner_backup_schedule = true; mutate by restoring the old context line and confirm it fails."
+     ],
+     "release_step_acts": [
+      "apply the protected 8140 and enable-spanner patches (once order-safe)",
+      "number and accept ADR draft wave1204-B82-adr-ledger-backup-schedule.md (33.287)",
+      "owner approves USD 210/month inside the deploy decision (33.173, 33.300)",
+      "infra.yml plan and up for dev, quote the plan, run gcloud spanner backup-schedules list --instance=<instance> --database=positions"
+     ],
+     "tests_to_run": []
+    }
+   ]
+  },
+  "tests:B82p2-1": {
+   "tree": "4ffee6917",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-EXEC-5075",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/tests/infrastructure.rs:16646 the_roots_quote_limit_wiring_and_devs_figure_are_the_decided_ones exists and asserts premise (patch carries main.tf) first",
+      "infrastructure.rs `holds` closure = tree lines OR patch + lines; the patch file stays in docs/blueprint/lanes/ after release, so after the patch is applied, deleting the tree line (main.tf pass-through, variables.tf optional attribute, dev tfvars figure) still passes via the patch text. Recorded mutations (wave1204-B82.json) are all 'patch:' mutations on the unpatched tree; none on the applied tree for the acceptance test",
+      "Root tftest run the_dev_nodes_quote_limits_reach_both_render_sites (patch hunk, execution-node-enable.tftest.hcl) only exists in the patch, not in tree; fixture duplicates the figure instead of reading environments/dev/terraform.tfvars, so post-release a changed dev figure is caught by nothing (acceptance test blind via OR)",
+      "Module tests present: modules/execution-node/tests/quote-limits.tftest.hcl (8 runs, mutation-recorded in wave1204-B82.json) and outputs.tf:94 venue_quote_limits output; those are adequate for the module half",
+      "Matcher `assignment` is line-based on any line of root main.tf, not scoped to module \"execution_node\"; a one-line or other-module line with same key/value satisfies it"
+     ],
+     "build_work": [
+      "In infrastructure.rs the_roots_quote_limit_wiring_and_devs_figure_are_the_decided_ones: make `holds` read the tree only when the tree has the patched form (detect via main.tf containing the pass-through), else the patch; never OR both. Scope the main.tf assertion to lines inside the `module \"execution_node\"` block.",
+      "Add a test (e.g. the_dev_tfvars_quote_limits_match_the_module_harness_after_release) that fails if the tree's dev terraform.tfvars lacks the decided figure once main.tf carries the pass-through; or make the root tftest run read the figure from the tfvars rather than a duplicated fixture string.",
+      "Record mutations on the APPLIED tree for the acceptance test: delete tree main.tf pass-through, delete tree variables.tf optional attribute, change tree dev tfvars figure; each must fail a named test."
+     ],
+     "release_step_acts": [
+      "apply docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch (git apply --check recorded exit 0)",
+      "dev execution-node deploy (33.15)"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test infrastructure quote_limits",
+      "cargo test -p qip-edge-node --test pass decided_simulated_venue_limits",
+      "terraform test -filter=tests/quote-limits.tftest.hcl in infrastructure/terraform/modules/execution-node",
+      "terraform test -filter=tests/execution-node-enable.tftest.hcl in infrastructure/terraform (on patched worktree)"
+     ]
+    }
+   ]
   }
  }
 }

@@ -2962,7 +2962,7 @@
    "id": "R12-EXEC-5075",
    "class": "BUILD",
    "reason": "Decision 33 (33.113, 33.114), 2026-12-10: Render QIP_VENUE_QUOTE_LIMITS with the stated figures in the execution-node startup template and add a tftest and an acceptance assertion. The tfvars line goes in the release patch.",
-   "waits_on": "build lane (the reader_2026_12_11_b82 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_11_b82p2 build_work), then reader lane; then deployment (ready to release)",
    "class_before_decision_33": "OWNER",
    "work": "Render QIP_VENUE_QUOTE_LIMITS with the stated figures in the execution-node startup template and add a tftest and an acceptance assertion. The tfvars line goes in the release patch.",
    "reader_2026_12_11_b82": {
@@ -2977,6 +2977,20 @@
     ],
     "release_step_acts": [
      "apply docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch (applies cleanly)",
+     "dev execution-node deploy (33.15)"
+    ]
+   },
+   "reader_2026_12_11_b82p2": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "4ffee6917",
+    "build_work": [
+     "In infrastructure.rs the_roots_quote_limit_wiring_and_devs_figure_are_the_decided_ones: make `holds` read the tree only when the tree has the patched form (detect via main.tf containing the pass-through), else the patch; never OR both. Scope the main.tf assertion to lines inside the `module \"execution_node\"` block.",
+     "Add a test (e.g. the_dev_tfvars_quote_limits_match_the_module_harness_after_release) that fails if the tree's dev terraform.tfvars lacks the decided figure once main.tf carries the pass-through; or make the root tftest run read the figure from the tfvars rather than a duplicated fixture string.",
+     "Record mutations on the APPLIED tree for the acceptance test: delete tree main.tf pass-through, delete tree variables.tf optional attribute, change tree dev tfvars figure; each must fail a named test."
+    ],
+    "release_step_acts": [
+     "apply docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch (git apply --check recorded exit 0)",
      "dev execution-node deploy (33.15)"
     ]
    }
@@ -5020,7 +5034,7 @@
    "id": "R12-LEDGER-8140",
    "class": "BUILD",
    "reason": "Decision 33 (33.121, 33.170, 33.173), 2026-12-10: Declare google_spanner_backup_schedule in modules/data (daily, 7-day retention) with a tftest, under a new ADR amending ADR 0684's requirement of an approved figure. The backup storage cost is priced in the deploy brief.",
-   "waits_on": "build lane (the reader_2026_12_11_b82 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_11_b82p2 build_work), then reader lane; then deployment (ready to release)",
    "class_before_decision_33": "OWNER",
    "work": "Declare google_spanner_backup_schedule in modules/data (daily, 7-day retention) with a tftest, under a new ADR amending ADR 0684's requirement of an approved figure. The backup storage cost is priced in the deploy brief.",
    "reader_2026_12_11_b82": {
@@ -5037,6 +5051,23 @@
      "number and accept the ADR draft (33.287)",
      "set enable_spanner and spanner_backup_schedule true together (33.170/33.173)",
      "infra.yml plan and up for dev, then quote the plan and run gcloud spanner backup-schedules list"
+    ]
+   },
+   "reader_2026_12_11_b82p2": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "4ffee6917",
+    "build_work": [
+     "Re-diff docs/blueprint/lanes/wave1204-B82-R12-LEDGER-8140-protected.patch so its tfvars hunk context excludes the 'enable_spanner = false' line (anchor on the '# --- Off, and each is a decision' line only), so it applies before or after the 10041 patch.",
+     "Add a patch file (or extend the 8140 patch with a second sequenced file) that sets spanner_backup_schedule = true in dev tfvars alongside enable_spanner = true; verify with sequential apply on a copy in both orders.",
+     "Write the apply order (10041 enable-spanner, 8140 patch, backup flip) into wave1210-release-step.md lines 138/140.",
+     "Add an acceptance test in qip-acceptance infrastructure.rs that applies the lane patches sequentially to a copy and asserts the result holds both enable_spanner = true and spanner_backup_schedule = true; mutate by restoring the old context line and confirm it fails."
+    ],
+    "release_step_acts": [
+     "apply the protected 8140 and enable-spanner patches (once order-safe)",
+     "number and accept ADR draft wave1204-B82-adr-ledger-backup-schedule.md (33.287)",
+     "owner approves USD 210/month inside the deploy decision (33.173, 33.300)",
+     "infra.yml plan and up for dev, quote the plan, run gcloud spanner backup-schedules list --instance=<instance> --database=positions"
     ]
    }
   },
