@@ -16632,68 +16632,38 @@ fn the_ledger_machine_names_its_spanner_store_by_the_variables_the_binary_reads(
 /// wiring, which is protected and so lives in
 /// `wave1204-B82-R12-EXEC-5075-protected.patch` until the release step.
 ///
-/// Each of the three root pieces is read from the tree once the patch is
-/// applied and from the patch's added lines until then, so this holds on
-/// both sides of the release step. Without it, nothing guarded the root:
-/// the module's harness plans the module alone, and a patch that dropped
-/// the pass-through, the optional attribute or dev's figure would apply
-/// cleanly and leave every node on the fallback.
+/// There are three root pieces: the pass-through inside `module
+/// "execution_node"`, the optional attribute on `execution_nodes`, and dev's
+/// figure. They are read from exactly one place. Once the tree carries any of
+/// them, the release step has applied the patch, and all three must be in the
+/// tree. The patch file stays under `docs/blueprint/lanes` after release, so
+/// reading both would let a deleted tree line pass on the patch's copy. While
+/// the tree carries none, all three must be in the patch's added lines, with
+/// the pass-through in the hunk inside `module "execution_node"`. Without
+/// this, nothing guarded the root: the module's harness plans the module
+/// alone, and a patch or tree that dropped a piece would leave every node on
+/// the fallback.
 ///
-/// Mutations, each on the patch file: drop the `each.value` pass-through
-/// line; drop the optional attribute; change dev's ratio interval — each
-/// fails here.
+/// Mutations on the applied tree: delete the pass-through; delete the
+/// optional attribute; change dev's figure. On the patch, unapplied: drop
+/// each of the three added lines. Each fails here.
 #[test]
 fn the_roots_quote_limit_wiring_and_devs_figure_are_the_decided_ones() {
     const PATCH: &str = "docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch";
     const HARNESS: &str =
         "infrastructure/terraform/modules/execution-node/tests/quote-limits.tftest.hcl";
+    const MAIN: &str = "infrastructure/terraform/main.tf";
+    const VARIABLES: &str = "infrastructure/terraform/variables.tf";
+    const DEV: &str = "infrastructure/environments/dev/terraform.tfvars";
 
-    let patch = read(PATCH);
-    let added = |path: &str| -> Vec<String> {
-        let header = format!("diff --git a/{path} b/{path}");
-        patch
-            .split("diff --git ")
-            .filter(|section| format!("diff --git {section}").starts_with(&header))
-            .flat_map(|section| {
-                section
-                    .lines()
-                    .filter(|line| line.starts_with('+') && !line.starts_with("+++"))
-                    .map(|line| line[1..].to_string())
-                    .collect::<Vec<_>>()
-            })
-            .collect()
-    };
-    let holds = |path: &str, wanted: &dyn Fn(&str) -> bool| -> bool {
-        read(path).lines().any(wanted) || added(path).iter().any(|line| wanted(line))
-    };
     let assignment = |line: &str, key: &str, value: &str| -> bool {
         let code = line.split('#').next().unwrap_or("");
         let mut parts = code.splitn(2, '=').map(str::trim);
         parts.next() == Some(key) && parts.next() == Some(value)
     };
-
-    assert!(
-        patch.contains("diff --git a/infrastructure/terraform/main.tf"),
-        "premise: the patch carries the root wiring"
-    );
-    assert!(
-        holds("infrastructure/terraform/main.tf", &|line| assignment(
-            line,
-            "venue_quote_limits",
-            "each.value.venue_quote_limits"
-        )),
-        "neither the root main.tf nor {PATCH} passes each.value.venue_quote_limits to the \
-         execution-node module, so no node receives a stated limit"
-    );
-    assert!(
-        holds("infrastructure/terraform/variables.tf", &|line| assignment(
-            line,
-            "venue_quote_limits",
-            "optional(string, \"\")"
-        )),
-        "neither the root variables.tf nor {PATCH} declares execution_nodes' optional \
-         venue_quote_limits attribute"
-    );
+    let pass_through =
+        |line: &str| assignment(line, "venue_quote_limits", "each.value.venue_quote_limits");
+    let attribute = |line: &str| assignment(line, "venue_quote_limits", "optional(string, \"\")");
 
     let harness = read(HARNESS);
     let decided = harness
@@ -16702,13 +16672,93 @@ fn the_roots_quote_limit_wiring_and_devs_figure_are_the_decided_ones() {
         .and_then(|run| run.split("venue_quote_limits = \"").nth(1))
         .and_then(|rest| rest.split('"').next())
         .expect("the module harness plans the decided figures");
+    assert_eq!(
+        decided.split(':').count(),
+        7,
+        "premise: seven figures after the venue"
+    );
     let dev_value = format!("\"{decided}\"");
+    let figure = |line: &str| assignment(line, "venue_quote_limits", &dev_value);
+    let names_figure = |line: &str| {
+        line.split('#')
+            .next()
+            .unwrap_or("")
+            .trim_start()
+            .starts_with("venue_quote_limits")
+            && line.contains('"')
+    };
+
+    let node_block = root_module_block("execution_node");
+    let tree_pass = node_block.lines().any(pass_through);
+    let tree_attribute = read(VARIABLES).lines().any(attribute);
+    let dev = read(DEV);
+    let tree_dev = dev.lines().any(names_figure);
+
+    if tree_pass || tree_attribute || tree_dev {
+        // Applied: the tree alone answers, the patch is not read.
+        assert!(
+            tree_pass,
+            "the tree carries part of the quote-limit wiring but {MAIN}'s module \
+             \"execution_node\" block does not pass each.value.venue_quote_limits"
+        );
+        assert!(
+            tree_attribute,
+            "the tree carries part of the quote-limit wiring but {VARIABLES} does not declare \
+             execution_nodes' optional venue_quote_limits attribute"
+        );
+        assert!(
+            dev.lines().any(figure),
+            "{DEV} does not state owner decision 33.113's figures {decided}"
+        );
+        return;
+    }
+
+    // Not yet applied: the patch alone answers.
+    let patch = read(PATCH);
+    let sections: Vec<&str> = patch.split("diff --git ").skip(1).collect();
+    let section = |path: &str| -> Vec<&str> {
+        sections
+            .iter()
+            .copied()
+            .filter(|section| section.starts_with(&format!("a/{path} b/{path}")))
+            .collect()
+    };
+    let added = |text: &str| -> Vec<String> {
+        text.lines()
+            .filter(|line| line.starts_with('+') && !line.starts_with("+++"))
+            .map(|line| line[1..].to_string())
+            .collect()
+    };
+    let main_hunks: Vec<&str> = section(MAIN)
+        .iter()
+        .flat_map(|text| text.split("\n@@").skip(1))
+        .collect();
     assert!(
-        holds(
-            "infrastructure/environments/dev/terraform.tfvars",
-            &|line| assignment(line, "venue_quote_limits", &dev_value)
-        ),
-        "dev's tfvars, applied or in {PATCH}, do not state the decided figures {decided}"
+        !main_hunks.is_empty(),
+        "premise: {PATCH} carries a hunk of {MAIN}"
+    );
+    assert!(
+        main_hunks
+            .iter()
+            .filter(|hunk| hunk
+                .lines()
+                .next()
+                .unwrap_or("")
+                .contains("module \"execution_node\" {"))
+            .any(|hunk| added(hunk).iter().any(|line| pass_through(line))),
+        "{PATCH} does not add the pass-through inside {MAIN}'s module \"execution_node\" block"
+    );
+    assert!(
+        section(VARIABLES)
+            .iter()
+            .any(|text| added(text).iter().any(|line| attribute(line))),
+        "{PATCH} does not add execution_nodes' optional venue_quote_limits attribute"
+    );
+    assert!(
+        section(DEV)
+            .iter()
+            .any(|text| added(text).iter().any(|line| figure(line))),
+        "{PATCH} does not state the decided figures {decided} in {DEV}"
     );
 }
 
