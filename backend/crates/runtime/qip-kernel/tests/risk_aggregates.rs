@@ -173,6 +173,14 @@ fn limits() -> LimitSet {
 /// name at ten percent of it, and the seam test below needs that ceiling
 /// low enough to reach with orders the order-notional limit still admits.
 fn platform_under(initial_equity: Decimal, limits: LimitSet) -> Result<Platform> {
+    let mut platform = cold_platform_under(initial_equity, limits)?;
+    warm_up(&mut platform);
+    Ok(platform)
+}
+
+/// The same platform as assembled, before any cycle: for a premise about
+/// what assembly alone records.
+fn cold_platform_under(initial_equity: Decimal, limits: LimitSet) -> Result<Platform> {
     let config = PlatformConfig::default().with_initial_equity(initial_equity);
     let (context, _clock) = Context::deterministic(start(), config.seed);
     Platform::new(config, context, Telemetry::silent(), universe(), limits)
@@ -1002,11 +1010,12 @@ fn a_cycle_publishes_the_books_value_and_leverage_from_the_state_the_monitor_rul
     // module reads as a series the platform publishes, so the two most basic
     // questions asked of a trading platform, how big the book is and how
     // levered it is, had no answer on any chart.
-    let mut platform = platform(dec!("1000000"))?;
-
     // Premise: neither gauge exists before a cycle, so what is read below was
-    // recorded by this pass rather than at assembly.
-    let before = platform.telemetry().metrics.snapshot();
+    // recorded by a cycle rather than at assembly. Read on the platform as
+    // assembled: the one that trades below first runs the warm-up cycles a
+    // book needs before the tail limits can measure it (R12-RISK-4095).
+    let assembled = cold_platform_under(dec!("1000000"), limits())?;
+    let before = assembled.telemetry().metrics.snapshot();
     assert!(
         before.gauge(names::PORTFOLIO_VALUE, &labels([])).is_none(),
         "the book's value was already on a gauge before any cycle ran"
@@ -1015,6 +1024,19 @@ fn a_cycle_publishes_the_books_value_and_leverage_from_the_state_the_monitor_rul
         before
             .gauge(names::PORTFOLIO_LEVERAGE, &labels([]))
             .is_none()
+    );
+    let mut platform = platform(dec!("1000000"))?;
+    // And the warm-up cycles, over an empty book, published leverage zero,
+    // so the non-zero figure asserted below was recorded by the pass after
+    // the position was taken, not left over from them.
+    assert_eq!(
+        platform
+            .telemetry()
+            .metrics
+            .snapshot()
+            .gauge(names::PORTFOLIO_LEVERAGE, &labels([])),
+        Some(0.0),
+        "premise: the warm-up cycles published an empty book's leverage"
     );
 
     // A real position first. A book with no exposure is levered zero however
@@ -1060,6 +1082,80 @@ fn a_cycle_publishes_the_books_value_and_leverage_from_the_state_the_monitor_rul
         after.gauge(names::PORTFOLIO_LEVERAGE, &labels([])),
         Some(expected),
         "the leverage gauge is not gross over equity"
+    );
+    Ok(())
+}
+
+/// Three quiet cycles before the book trades, so its equity series holds the
+/// two returns the shipped tail limits need (R12-RISK-4095, owner decision
+/// 33.286): a book with fewer is refused as unmeasured. Each sample is the
+/// equity `run_cycle` itself records; nothing is seeded.
+fn warm_up(platform: &mut Platform) {
+    for _ in 0..3 {
+        platform.run_cycle(start());
+    }
+}
+
+/// R12-RISK-4095 (owner decision 33.286): a fresh book cannot be measured, so
+/// the shipped tail limits refuse its orders rather than read an invented
+/// zero; it trades once its own cycles have recorded two returns. The
+/// boundary is driven on both sides through `Platform::submit_order`: no
+/// return refuses, one return still refuses, two admit.
+///
+/// The failure this prevents: `RiskState::with_tail_risk` returned early on
+/// a series shorter than two, leaving `volatility` at the value the state
+/// was built with, so `MaxVolatility` compared a number nobody measured and
+/// passed (wave 1204, lane B15's callers reader).
+///
+/// Mutations: restore the early return in `with_tail_risk` — the fresh book
+/// is admitted; change its `< 2` to `< 1` — the book with one return is
+/// admitted.
+#[test]
+fn a_fresh_book_is_refused_as_unmeasured_until_its_cycles_have_recorded_two_returns() -> Result<()>
+{
+    let limits = limits();
+    // Premise: the shipped set carries the three tail limits this gates.
+    for kind in [
+        "max_volatility",
+        "max_value_at_risk",
+        "max_expected_shortfall",
+    ] {
+        assert!(
+            limits.limits.iter().any(|l| l.kind.label() == kind),
+            "premise: conservative_default carries {kind}"
+        );
+    }
+    let mut platform = cold_platform_under(dec!("1000000"), limits)?;
+
+    let fresh = buy(&mut platform, "AAA", dec!("10"), "cold-0");
+    let refusal = fresh
+        .expect_err("a book with no return was admitted")
+        .to_string();
+    assert!(
+        refusal.contains("volatility could not be evaluated")
+            && refusal.contains("0 return(s) in the series"),
+        "the fresh book was refused, but not as unmeasured: {refusal}"
+    );
+
+    // Two cycles record two equity samples: one return, still too short.
+    platform.run_cycle(start());
+    platform.run_cycle(start());
+    let one = buy(&mut platform, "AAA", dec!("10"), "cold-1");
+    let refusal = one
+        .expect_err("a book with one return was admitted")
+        .to_string();
+    assert!(
+        refusal.contains("1 return(s) in the series"),
+        "the one-return book was refused, but not as unmeasured: {refusal}"
+    );
+
+    // A third sample is the second return; the same order is now measured
+    // and admitted.
+    platform.run_cycle(start());
+    buy(&mut platform, "AAA", dec!("10"), "cold-2")?;
+    assert!(
+        platform.risk_figures().gross_exposure().is_positive(),
+        "the measured book's order was admitted but nothing was booked"
     );
     Ok(())
 }

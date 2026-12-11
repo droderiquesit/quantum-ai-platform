@@ -120,13 +120,25 @@ fn platform_over(universe: Universe, policies: Vec<HedgePolicyDeclaration>) -> R
         .with_initial_equity(Decimal::from_int(10_000_000))
         .with_hedge_policies(policies);
     let (context, _clock) = Context::deterministic(start(), config.seed);
-    Platform::new(
+    let mut platform = Platform::new(
         config,
         context,
         Telemetry::silent(),
         universe,
         LimitSet::conservative_default(),
-    )
+    )?;
+    warm_up(&mut platform);
+    Ok(platform)
+}
+
+/// Three quiet cycles before the book trades, so its equity series holds the
+/// two returns the shipped tail limits need (R12-RISK-4095, owner decision
+/// 33.286): a book with fewer is refused as unmeasured. Each sample is the
+/// equity `run_cycle` itself records; nothing is seeded.
+fn warm_up(platform: &mut Platform) {
+    for _ in 0..3 {
+        platform.run_cycle(start());
+    }
 }
 
 /// Put the book long the hedged sector, through the full control path.

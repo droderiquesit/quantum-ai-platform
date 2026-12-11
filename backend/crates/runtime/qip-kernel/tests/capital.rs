@@ -89,7 +89,9 @@ fn limits() -> LimitSet {
 
 fn platform(config: PlatformConfig) -> Result<Platform> {
     let (context, _clock) = Context::deterministic(start(), config.seed);
-    Platform::new(config, context, Telemetry::silent(), universe(), limits())
+    let mut platform = Platform::new(config, context, Telemetry::silent(), universe(), limits())?;
+    warm_up(&mut platform);
+    Ok(platform)
 }
 
 /// Submit a traceable order through the full control path.
@@ -595,5 +597,15 @@ mod idle {
         assert!(declaration.instruments.is_empty());
         assert!(declaration.routing.is_none());
         Ok(())
+    }
+}
+
+/// Three quiet cycles before the book trades, so its equity series holds the
+/// two returns the shipped tail limits need (R12-RISK-4095, owner decision
+/// 33.286): a book with fewer is refused as unmeasured. Each sample is the
+/// equity `run_cycle` itself records; nothing is seeded.
+fn warm_up(platform: &mut Platform) {
+    for _ in 0..3 {
+        platform.run_cycle(start());
     }
 }

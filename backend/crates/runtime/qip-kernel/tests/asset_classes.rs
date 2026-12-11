@@ -88,13 +88,15 @@ fn universe_of(objects: Vec<FinancialObject>) -> Result<Universe> {
 fn assemble(universe: Universe) -> Result<Platform> {
     let config = PlatformConfig::default();
     let (context, _clock) = Context::deterministic(start(), config.seed);
-    Platform::new(
+    let mut platform = Platform::new(
         config,
         context,
         Telemetry::silent(),
         universe,
         LimitSet::conservative_default(),
-    )
+    )?;
+    warm_up(&mut platform);
+    Ok(platform)
 }
 
 #[test]
@@ -1260,4 +1262,14 @@ fn two_event_contract_buys_in_one_pass_are_not_both_funded_from_the_same_cash() 
         "the second buy was funded from cash the first had claimed: {second:?}"
     );
     Ok(())
+}
+
+/// Three quiet cycles before the book trades, so its equity series holds the
+/// two returns the shipped tail limits need (R12-RISK-4095, owner decision
+/// 33.286): a book with fewer is refused as unmeasured. Each sample is the
+/// equity `run_cycle` itself records; nothing is seeded.
+fn warm_up(platform: &mut Platform) {
+    for _ in 0..3 {
+        platform.run_cycle(start());
+    }
 }
