@@ -42,6 +42,10 @@ pub struct Inputs {
     /// `None` where it states none. Overlaid by [`central_config`]; any
     /// central plane the caller set on `config` is replaced.
     pub central_horizons: Option<HorizonPolicy>,
+    /// The compliance register promotions are judged against (R12-GOV-6116),
+    /// armed by the root from the committed seed. Overlaid by
+    /// [`central_config`] beside the horizons.
+    pub promotion_eligibility: Option<qip_kernel::central::PromotionEligibility>,
 }
 
 /// What assembly produced.
@@ -58,18 +62,23 @@ pub struct Assembled {
 /// the whole-book budget or the drawdown schedule, and a configuration that
 /// had to restate every field to change one would drift from the default it
 /// copied.
-pub fn central_config(horizons: Option<HorizonPolicy>) -> CentralConfig {
+pub fn central_config(
+    horizons: Option<HorizonPolicy>,
+    promotion_eligibility: Option<qip_kernel::central::PromotionEligibility>,
+) -> CentralConfig {
     CentralConfig {
         horizons,
+        promotion_eligibility,
         ..CentralConfig::default()
     }
 }
 
 /// Build the platform as the deployed node does, and harden its trust root.
 pub fn assemble(mut inputs: Inputs) -> Result<Assembled> {
-    inputs.config = inputs
-        .config
-        .with_central(central_config(inputs.central_horizons.take()));
+    inputs.config = inputs.config.with_central(central_config(
+        inputs.central_horizons.take(),
+        inputs.promotion_eligibility.take(),
+    ));
     let mut platform = Platform::with_model_provider(
         inputs.config,
         inputs.context,

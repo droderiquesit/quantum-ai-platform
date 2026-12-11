@@ -516,6 +516,15 @@ function guardStepFindings(text, workflow) {
   if (/\|\||;|&/.test(joined)) findings.push(`${workflow}: the dispatch call's failure is caught: ${joined}`);
   if (!joined.includes('--actor "$who"')) findings.push(`${workflow}: the dispatch call does not judge the loop's actor`);
   const before = code.slice(0, call - start);
+  // The run block before the call holds exactly set -euo pipefail then the
+  // loop header (a reader on the fourth pass): set +e, set +o, trap, alias or
+  // a node() function before the call can disarm it.
+  const run = before.indexOf("run: |");
+  if (run < 0) findings.push(`${workflow}: the guard step has no run: | block`);
+  else {
+    const block = before.slice(run + 1).filter((l) => l !== "");
+    if (JSON.stringify(block) !== JSON.stringify(["set -euo pipefail", 'for who in "$ACTOR" "$TRIGGERING_ACTOR"; do'])) findings.push(`${workflow}: the run block before the call is ${JSON.stringify(block)}`);
+  }
   if (!before.includes("set -euo pipefail")) findings.push(`${workflow}: no set -euo pipefail before the call`);
   if (!before.includes('for who in "$ACTOR" "$TRIGGERING_ACTOR"; do')) findings.push(`${workflow}: the call is not inside a loop over both actors`);
   if (!code.includes("ACTOR: ${{ github.actor }}") || !code.includes("TRIGGERING_ACTOR: ${{ github.triggering_actor }}")) findings.push(`${workflow}: the step does not bind both actors`);
@@ -535,6 +544,34 @@ function guardStepFindings(text, workflow) {
     if (["exit", "break", "continue", "return", "if", "fi"].includes(first) || line.includes("&&")) findings.push(`${workflow}: control flow in the guard step: ${line}`);
   }
   if (step.some((l) => indent(l) === item + 2 && l.trimStart().startsWith("shell:"))) findings.push(`${workflow}: the guard step names its own shell`);
+  // Default-deny on the step's shape: keys name, env and run only; env binds
+  // only ACTOR and TRIGGERING_ACTOR; no defaults at workflow level or in the
+  // guard's own job (defaults.run can change the shell or directory).
+  let inEnv = false;
+  for (const line of step) {
+    const trimmed = line.trimStart();
+    if (trimmed === "" || trimmed.startsWith("#")) continue;
+    const at = indent(line);
+    const key = trimmed.replace(/^- /, "").split(":")[0].trim();
+    if (at === item || at === item + 2) {
+      inEnv = key === "env";
+      if (!["name", "env", "run"].includes(key)) findings.push(`${workflow}: the guard step carries the key ${key}`);
+    } else if (inEnv && at === item + 4 && !["ACTOR", "TRIGGERING_ACTOR"].includes(key)) {
+      findings.push(`${workflow}: the guard step's env binds ${key}`);
+    }
+  }
+  const isDefaults = (line, at) => {
+    const trimmed = line.split("#")[0].trimEnd();
+    return indent(line) === at && (trimmed.trim() === "defaults:" || trimmed.trim().startsWith("defaults: "));
+  };
+  let job = start - 1;
+  while (job >= 0 && !(indent(lines[job]) === 2 && lines[job].trimEnd().endsWith(":") && !lines[job].trimStart().startsWith("#"))) job--;
+  let jobEnd = lines.length;
+  if (job >= 0) {
+    jobEnd = job + 1;
+    while (jobEnd < lines.length && (lines[jobEnd].trim() === "" || indent(lines[jobEnd]) > 2 || lines[jobEnd].trimStart().startsWith("#"))) jobEnd++;
+  }
+  if (lines.some((l) => isDefaults(l, 0)) || (job >= 0 && lines.slice(job, jobEnd).some((l) => isDefaults(l, 4)))) findings.push(`${workflow}: the workflow or the guard's job sets defaults`);
   return findings;
 }
 
@@ -571,6 +608,16 @@ test("the guard step checker refuses every neutered guard", () => {
     ["shell: bash {0}", good.replace("        run: |\n", "        shell: bash {0}\n        run: |\n")],
     ["the loop's actor reassigned before the call", good.replace("            node .agent", "            who=octocat\n            node .agent")],
     ["exit 0 before the loop", good.replace("          set -euo pipefail\n", "          set -euo pipefail\n          exit 0\n")],
+    ["set +e after set -euo pipefail", good.replace("          set -euo pipefail\n", "          set -euo pipefail\n          set +e\n")],
+    ["set +o errexit", good.replace("          set -euo pipefail\n", "          set -euo pipefail\n          set +o errexit\n")],
+    ["node() defined before the loop", good.replace("          set -euo pipefail\n", "          set -euo pipefail\n          node() { :; }\n")],
+    ["alias node=true", good.replace("          set -euo pipefail\n", "          set -euo pipefail\n          alias node=true\n")],
+    ["a trap", good.replace("          set -euo pipefail\n", "          set -euo pipefail\n          trap '' ERR\n")],
+    ["BASH_ENV in env", good.replace("          TRIGGERING_ACTOR: ${{ github.triggering_actor }}\n", "          TRIGGERING_ACTOR: ${{ github.triggering_actor }}\n          BASH_ENV: /tmp/x\n")],
+    ["NODE_OPTIONS in env", good.replace("          TRIGGERING_ACTOR: ${{ github.triggering_actor }}\n", "          TRIGGERING_ACTOR: ${{ github.triggering_actor }}\n          NODE_OPTIONS: --require /tmp/x.js\n")],
+    ["step working-directory", good.replace("        run: |\n", "        working-directory: /tmp/elsewhere\n        run: |\n")],
+    ["job defaults.run.working-directory", `jobs:\n  guard:\n    defaults:\n      run:\n        working-directory: /tmp/elsewhere\n    steps:\n${good}`],
+    ["workflow defaults.run.shell", `defaults:\n  run:\n    shell: bash {0}\njobs:\n  guard:\n    steps:\n${good}`],
     ["a command after the call inside the loop", good.replace("--workflow x.yml\n", "--workflow x.yml\n            true\n")],
   ]) {
     assert.notEqual(text, good, `premise: the ${how} fixture changed the step`);

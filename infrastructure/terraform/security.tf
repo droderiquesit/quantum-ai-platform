@@ -681,3 +681,16 @@ resource "google_data_loss_prevention_discovery_config" "lake" {
 
   depends_on = [google_project_service.security]
 }
+
+# The consequence of restricting Artifact Registry while no promotion reader
+# is named (R12-SEC-10055, decision 33.296), stated by the plan rather than
+# left for a reader to infer: no later environment can read this registry
+# across the perimeter until `registry_promotion_readers` names its CI account
+# and Cloud Run service agent. Dev restricts the registry with the list empty,
+# because no later environment exists; the day one is enabled, this output is
+# the line that says what must change first. Null wherever the registry is
+# not restricted or readers are named.
+output "registry_promotion_gap" {
+  description = "Set when Artifact Registry is inside the perimeter and no promotion reader is named: what a later environment needs before it can read the registry."
+  value       = local.registry_in_perimeter && length(local.registry_promotion_identities) == 0 ? "artifactregistry.googleapis.com is restricted and registry_promotion_readers is empty: no later environment can read this registry across the perimeter until its CI account and Cloud Run service agent are named there" : null
+}

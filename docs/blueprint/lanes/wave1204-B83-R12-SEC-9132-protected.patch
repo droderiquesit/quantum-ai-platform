@@ -11,8 +11,8 @@ index 997de95..4e86cfa 100644
 +
 +# R12-SEC-9132: findings carried to qip-scc-findings for a responder. The
 +# release step replaces ORG_NUMBER with `terraform -chdir=infrastructure/
-+# foundation output -raw org_id` (decision 33.300), once SCC Premium is
-+# activated at the organisation (33.301); the root and the module both
++# foundation output -raw org_id` (decision 33.301), once SCC Premium is
++# active at the organisation (ceiling 33.300); the root and the module both
 +# refuse the placeholder, so nothing plans until it is replaced. Confirm
 +# findings appear for this project afterwards
 +# (modules/scc/ORGANISATION-SCOPED.md, step 4).

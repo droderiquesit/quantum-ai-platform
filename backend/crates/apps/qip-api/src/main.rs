@@ -26,7 +26,7 @@ use qip_core::error::{Error, Result};
 use qip_core::time::Duration;
 use qip_core::{Clock, SystemClock};
 use qip_data_finder::registration::RegistrationRecord;
-use qip_kernel::central::{ArbitragePolicy, CentralConfig, CentralPlane};
+use qip_kernel::central::{ArbitragePolicy, CentralConfig, CentralPlane, PromotionEligibility};
 use qip_kernel::compute_routing::ComputeSettings;
 use qip_kernel::{Platform, PlatformConfig};
 use qip_market_ingestion::connector::journal::StreamJournal;
@@ -189,6 +189,22 @@ fn run() -> Result<()> {
         config = config.with_yield_shelf(shelf);
     }
     config.central.region_dark_after = region_dark_after;
+    // Operating permission at promotion (R12-GOV-6116, ADR 0155 section 22
+    // as amended): the committed paper seed, baked into the image at
+    // /etc/qip/eligibility/, armed for the venues and classes this catalogue
+    // holds. Read from the repository only under QIP_DEPLOYMENT=local. A
+    // seed that cannot be read, or is empty, stops the process with exit 78
+    // rather than leaving every promotion unjudged.
+    config.central.promotion_eligibility = match PromotionEligibility::load_seed(
+        PromotionEligibility::seed_path(std::env::var("QIP_DEPLOYMENT").ok().as_deref()),
+        &catalogue.universe,
+    ) {
+        Ok(armed) => Some(armed),
+        Err(error) => {
+            eprintln!("qip-api: {}", error.message());
+            std::process::exit(78);
+        }
+    };
 
     // The source `POST /cycle` senses, chosen before the platform exists
     // because a tape owns the clock the platform must be assembled on. A
