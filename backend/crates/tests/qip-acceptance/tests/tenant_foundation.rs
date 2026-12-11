@@ -490,3 +490,83 @@ fn the_access_policy_is_scoped_to_the_platform_folder_and_its_number_is_the_outp
         "access_policy_number does not report the planned policy's number"
     );
 }
+
+#[test]
+fn the_foundation_editors_patch_sets_only_perimeter_editors_ready_true() {
+    // R12-SEC-9129 (decisions 33.272 and 33.298). The re-apply that grants
+    // qip-infra-<env> the policy editor role travels as a patch, applied
+    // after the trust bundle is rendered. It must set that one switch true
+    // and nothing else: a patch that also widened another foundation input
+    // would ride into the owner's re-apply unreviewed.
+    let root = repository_root();
+    let name = "docs/blueprint/lanes/wave1204-B83-R12-SEC-9129-foundation-editors.patch";
+    let patch = root.join(name);
+    let text = std::fs::read_to_string(&patch).expect("premise: the editors patch exists");
+    let touched: Vec<&str> = text
+        .lines()
+        .filter_map(|line| line.strip_prefix("+++ b/"))
+        .collect();
+    assert_eq!(
+        touched,
+        vec![FOUNDATION_TFVARS],
+        "the editors patch touches a file other than the foundation's tfvars"
+    );
+    let removed: Vec<&str> = text
+        .lines()
+        .filter(|line| line.starts_with('-') && !line.starts_with("---"))
+        .collect();
+    assert!(
+        removed.is_empty(),
+        "the editors patch removes lines: {removed:?}"
+    );
+    let set: Vec<String> = text
+        .lines()
+        .filter_map(|line| line.strip_prefix('+'))
+        .filter(|line| !line.starts_with("++"))
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(|line| line.split_whitespace().collect::<String>())
+        .collect();
+    assert_eq!(
+        set,
+        vec!["perimeter_editors_ready=true".to_string()],
+        "the editors patch sets something other than perimeter_editors_ready = true"
+    );
+
+    // It applies to the committed file (or has been applied), and the result
+    // holds the switch exactly once.
+    let scratch = std::env::temp_dir().join(format!("qip-9129-editors-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&scratch);
+    let target = scratch.join(FOUNDATION_TFVARS);
+    std::fs::create_dir_all(target.parent().unwrap_or_else(|| panic!("a parent")))
+        .expect("scratch dir");
+    std::fs::copy(root.join(FOUNDATION_TFVARS), &target).expect("copy");
+    let git = |args: &[&str]| {
+        std::process::Command::new("git")
+            .args(args)
+            .arg(&patch)
+            .current_dir(&scratch)
+            .output()
+            .expect("git runs")
+            .status
+            .success()
+    };
+    if !git(&["apply", "--check", "-R"]) {
+        assert!(
+            git(&["apply", "--check"]),
+            "{name} applies neither way: stale"
+        );
+        assert!(git(&["apply"]), "applying {name}");
+    }
+    let applied = std::fs::read_to_string(&target).expect("read");
+    assert_eq!(
+        applied
+            .lines()
+            .filter(|line| line.split_whitespace().collect::<String>()
+                == "perimeter_editors_ready=true")
+            .count(),
+        1,
+        "the applied foundation tfvars does not set perimeter_editors_ready = true exactly once"
+    );
+    let _ = std::fs::remove_dir_all(&scratch);
+}

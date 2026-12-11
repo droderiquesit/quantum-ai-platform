@@ -70,3 +70,14 @@ output "perimeter_ingress_identities" {
   description = "Per enabled environment, the two service accounts its perimeter admits: qip-ci-<env> and qip-infra-<env>."
   value       = local.perimeter_ingress
 }
+
+# The organisation the foundation was applied under, or null in no-org mode.
+# Read back at release by the R12-SEC-9132 dev hunk (decision 33.300), which
+# names the SCC notification service agent by this number:
+# `terraform -chdir=infrastructure/foundation output -raw org_id`. It is a
+# runtime input and is never committed (variables.tf says why); an output
+# is the one place it can be read from without a person retyping it.
+output "org_id" {
+  description = "The organisation id the foundation was applied under, or null in no-org mode."
+  value       = var.org_id
+}

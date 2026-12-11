@@ -464,3 +464,52 @@ fn dev_declares_no_more_data_sources_than_any_later_environment() {
     let commented = format!("{dev}\n# deepbrain_discover_every = \"4\"\n");
     assert!(declared_data_sources(&commented).is_empty());
 }
+
+/// R12-SEC-9132 (decision 33.300): `modules/scc/ORGANISATION-SCOPED.md`'s
+/// step 5 is what an organisation administrator follows, and it once listed
+/// "a response subscription" the module does not declare, which a reader
+/// would go looking for in the project. Each resource step 5 names is held
+/// against the module, in both directions: every one it names is declared,
+/// and the module declares no subscription the step would have to name.
+#[test]
+fn the_scc_administrator_steps_name_exactly_what_the_module_declares() {
+    let doc = qip_acceptance::read("infrastructure/terraform/modules/scc/ORGANISATION-SCOPED.md");
+    let module = qip_acceptance::read("infrastructure/terraform/modules/scc/main.tf");
+    let start = doc
+        .find("5. Carry findings out.")
+        .expect("premise: step 5 exists in ORGANISATION-SCOPED.md");
+    let step: String = doc[start..]
+        .split("\n\n")
+        .next()
+        .unwrap_or_default()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    let declared = |kind: &str| module.contains(&format!("resource \"{kind}\" \"findings"));
+    for (phrase, kind) in [
+        ("a topic", "google_pubsub_topic"),
+        ("customer-managed key", "google_kms_crypto_key"),
+        ("publisher grant", "google_pubsub_topic_iam_member"),
+        (
+            "project notification config",
+            "google_scc_v2_project_notification_config",
+        ),
+    ] {
+        assert!(
+            step.contains(phrase),
+            "step 5 no longer names {phrase}: {step}"
+        );
+        assert!(
+            declared(kind),
+            "step 5 names {phrase} and the module declares no {kind}"
+        );
+    }
+    assert!(
+        !module.contains("resource \"google_pubsub_subscription\""),
+        "the module declares a subscription; step 5 says it declares none"
+    );
+    assert!(
+        !step.contains("response subscription") && step.contains("the module declares none"),
+        "step 5 implies the module declares a subscription: {step}"
+    );
+}

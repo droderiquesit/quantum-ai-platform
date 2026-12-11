@@ -139,6 +139,15 @@ run "findings_stream_to_a_topic_only_the_scc_agent_may_publish_to" {
     error_message = "The notification config does not stream every active, unmuted finding of this project."
   }
 
+  # The config names its topic through the publisher grant, so Terraform
+  # cannot create it before the agent may publish. Naming the topic
+  # resource directly would drop that ordering, and the topic's id is not
+  # known at plan, so this assertion would not evaluate.
+  assert {
+    condition     = google_scc_v2_project_notification_config.findings[0].pubsub_topic == "projects/scc-plan-harness/topics/qip-scc-findings"
+    error_message = "The notification config does not name its topic through the publisher grant."
+  }
+
   assert {
     condition     = google_pubsub_topic.findings[0].message_retention_duration == "604800s"
     error_message = "Findings are retained for other than a week."

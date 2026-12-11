@@ -1,8 +1,8 @@
 diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
-index 997de95..33ff619 100644
+index 997de95..4e86cfa 100644
 --- a/infrastructure/environments/dev/terraform.tfvars
 +++ b/infrastructure/environments/dev/terraform.tfvars
-@@ -388,7 +388,16 @@ enable_vertex_ai     = false
+@@ -388,7 +388,18 @@ enable_vertex_ai     = false
  # project-level act and which nothing here can check. Detectors that are
  # stored and never run read in the console as a project being watched, which
  # is worse than the gap they replace.
@@ -10,9 +10,11 @@ index 997de95..33ff619 100644
 +enable_security_command_center = true
 +
 +# R12-SEC-9132: findings carried to qip-scc-findings for a responder. The
-+# release step replaces ORG_NUMBER with the organisation's number once SCC is
-+# activated there; the module refuses the placeholder, so nothing plans until
-+# it does. Confirm findings appear for this project afterwards
++# release step replaces ORG_NUMBER with `terraform -chdir=infrastructure/
++# foundation output -raw org_id` (decision 33.300), once SCC Premium is
++# activated at the organisation (33.301); the root and the module both
++# refuse the placeholder, so nothing plans until it is replaced. Confirm
++# findings appear for this project afterwards
 +# (modules/scc/ORGANISATION-SCOPED.md, step 4).
 +scc_finding_notifications = {
 +  service_agent = "serviceAccount:service-org-ORG_NUMBER@gcp-sa-scc-notification.iam.gserviceaccount.com"

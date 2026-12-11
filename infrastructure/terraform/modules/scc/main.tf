@@ -139,8 +139,8 @@ resource "google_scc_v2_project_mute_config" "muted" {
 # operator's or a SIEM's, out of band. Nothing in the tree subscribes, so
 # the topic is never internal messaging (ARCH-047, ARCH-048).
 #
-# The order is the point. The config is created after the grant
-# (`depends_on`), because a config whose agent cannot publish is accepted by
+# The order is the point. The config is created after the grant (it names
+# the topic through the grant), because a config whose agent cannot publish is accepted by
 # the API and then delivers nothing, which looks exactly like a project with
 # no findings.
 locals {
@@ -202,15 +202,17 @@ resource "google_pubsub_topic_iam_member" "findings_publisher" {
 resource "google_scc_v2_project_notification_config" "findings" {
   count = local.notifications_on ? 1 : 0
 
-  project      = var.project_id
-  location     = var.location
-  config_id    = "qip-findings"
-  description  = "Every active, unmuted finding in this project, onto qip-scc-findings."
-  pubsub_topic = google_pubsub_topic.findings[0].id
+  project     = var.project_id
+  location    = var.location
+  config_id   = "qip-findings"
+  description = "Every active, unmuted finding in this project, onto qip-scc-findings."
+  # Named through the publisher grant, not the topic, so the config cannot
+  # be created before the agent may publish: the reference is the ordering,
+  # and a plan can see it (detectors.tftest.hcl asserts the value).
+  pubsub_topic = "projects/${var.project_id}/topics/${google_pubsub_topic_iam_member.findings_publisher[0].topic}"
 
   streaming_config {
     filter = "state=\"ACTIVE\" AND mute!=\"MUTED\""
   }
 
-  depends_on = [google_pubsub_topic_iam_member.findings_publisher]
 }

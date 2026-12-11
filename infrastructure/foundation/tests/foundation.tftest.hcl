@@ -511,3 +511,27 @@ run "no_org_mode_plans_no_access_policy" {
     error_message = "No-org mode does not say the access policy is absent."
   }
 }
+
+# Decision 33.300: the R12-SEC-9132 release step reads the organisation's
+# number from this output rather than from a person.
+run "the_organisation_id_is_an_output_and_null_without_one" {
+  command = plan
+
+  assert {
+    condition     = output.org_id == "111122223333"
+    error_message = "org_id does not report the organisation the foundation was planned under."
+  }
+}
+
+run "no_org_mode_reports_no_organisation_id" {
+  command = plan
+
+  variables {
+    org_id = null
+  }
+
+  assert {
+    condition     = output.org_id == null
+    error_message = "No-org mode reports an organisation id."
+  }
+}

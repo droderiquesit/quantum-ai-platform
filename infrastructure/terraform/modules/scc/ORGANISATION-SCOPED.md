@@ -83,7 +83,9 @@ The order that works:
    deliberately in a scratch project if you want a positive control.
 5. Carry findings out. Since R12-SEC-9132 the project-level half is built
    here: set `scc_finding_notifications` to the organisation's SCC
-   notification service agent and this module plans a topic, a response
-   subscription, the agent's publisher grant and a project notification
-   config streaming every active, unmuted finding, in that order. The agent
-   itself exists only after step 1, which is why it is an input.
+   notification service agent and this module plans a topic under its own
+   customer-managed key, the agent's publisher grant and a project
+   notification config streaming every active, unmuted finding, in that
+   order. The agent itself exists only after step 1, which is why it is an
+   input. A subscription is the operator's, out of band; the module declares
+   none.
