@@ -16447,6 +16447,12 @@ impl Platform {
                 self.capital.equity().to_f64(),
                 state.book_convexity(),
             ),
+            // The fitted model, over the tape and held set the factor level
+            // reads; advice that never re-enters `state`.
+            principal: crate::risk_pca::fit(
+                &self.price_history,
+                &state.position_notionals.keys().cloned().collect(),
+            ),
         }
         .with_emerging_since(self.last_risk_discovery.as_ref());
         self.last_risk_discovery = Some(discovery.clone());

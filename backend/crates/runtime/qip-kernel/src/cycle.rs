@@ -163,6 +163,14 @@ pub struct RiskDiscovery {
     /// sealed entry written before this field existed still replays.
     #[serde(default)]
     pub market_exposure: Vec<ExposureFinding>,
+    /// The Risk Brain's fitted model (R12-RISK-4094, decision 13): the first
+    /// principal component of the held book's returns over the window it was
+    /// fitted on, so a common mode no declared factor or driver names is
+    /// visible and replays from the log. `None` when not measured — fewer
+    /// than two held names with enough tape — which is not measured and
+    /// empty. Advice only: nothing reads it back into the risk state.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub principal: Option<crate::risk_pca::PrincipalRisk>,
 }
 
 /// One market exposure's reading, as the journal holds it.
@@ -186,7 +194,7 @@ pub struct ExposureFinding {
 /// One concentration that appeared or grew since the previous cycle.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct EmergingRisk {
-    /// `crowded`, `factor` or `causal_driver`.
+    /// `crowded`, `factor`, `causal_driver` or `principal_component`.
     pub axis: String,
     pub bucket: String,
     /// The previous cycle's gross, `None` when the bucket did not exist then.
@@ -243,6 +251,25 @@ impl RiskDiscovery {
                         current: *current,
                     });
                 }
+            }
+        }
+        // The principal component's share of the book's co-movement, as a
+        // level that emerges when it rises — the same cycle-over-cycle rule
+        // as every other level here. The share is a statistic in [0, 1]; it
+        // crosses into `Decimal` only to sit beside the other levels.
+        if let Some(principal) = &self.principal
+            && let Some(current) = Decimal::from_f64(principal.variance_share)
+        {
+            let prior = previous
+                .and_then(|p| p.principal.as_ref())
+                .and_then(|p| Decimal::from_f64(p.variance_share));
+            if current.is_positive() && prior.is_none_or(|p| current > p) {
+                emerging.push(EmergingRisk {
+                    axis: "principal_component".to_string(),
+                    bucket: principal.model_id.clone(),
+                    previous: prior,
+                    current,
+                });
             }
         }
         self.emerging = emerging;
