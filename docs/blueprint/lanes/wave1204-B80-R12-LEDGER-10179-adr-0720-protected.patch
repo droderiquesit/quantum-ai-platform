@@ -1,0 +1,33 @@
+diff --git a/docs/adr/0720-the-fabric-sdk-keeps-thread-backed-subscriptions-and-an-in-tree-telemetry-hook-and-the-spanner-ledger-waits-on-a-measured-load-and-an-owner-ceiling.md b/docs/adr/0720-the-fabric-sdk-keeps-thread-backed-subscriptions-and-an-in-tree-telemetry-hook-and-the-spanner-ledger-waits-on-a-measured-load-and-an-owner-ceiling.md
+index 0084078..ed94394 100644
+--- a/docs/adr/0720-the-fabric-sdk-keeps-thread-backed-subscriptions-and-an-in-tree-telemetry-hook-and-the-spanner-ledger-waits-on-a-measured-load-and-an-owner-ceiling.md
++++ b/docs/adr/0720-the-fabric-sdk-keeps-thread-backed-subscriptions-and-an-in-tree-telemetry-hook-and-the-spanner-ledger-waits-on-a-measured-load-and-an-owner-ceiling.md
+@@ -1,8 +1,12 @@
+ # ADR 0720: The fabric SDK keeps thread-backed subscriptions and an in-tree telemetry hook, and the Spanner ledger waits on a measured load and an owner ceiling
+ 
+-- **Status**: Proposed 2026-11-16, for the owner. Decision 2 concerns billed
+-  infrastructure (a Spanner Enterprise Plus instance) and names a monthly
+-  ceiling the owner has not stated. Decision 1 amends no Accepted record.
++- **Status**: Decisions 2 and 3 Accepted 2026-12-10 by owner decision
++  33.169 (docs/blueprint/owner-decisions-2026-12-10.md): Spanner Enterprise
++  Plus on nam3, us-east4 leading, one instance for the ledger database and
++  the fabric lease/log database, floor = ceiling = 1000 processing units, a
++  USD 2,705 a month hard stop re-priced for nam3 in the deploy brief before
++  deploy, dev only. Decision 4's closing evidence stands (decision 33.121).
++  Decisions 1 and 5 remain Proposed 2026-11-16, for the owner.
+ - **Date**: 2026-11-16
+ - **Rows**: R12-FABRIC-7045, R12-LEDGER-10041
+ 
+diff --git a/docs/adr/README.md b/docs/adr/README.md
+index 7064d22..6351ac3 100644
+--- a/docs/adr/README.md
++++ b/docs/adr/README.md
+@@ -370,7 +370,7 @@ both did it.
+ | [0717](0717-episode-rows-feed-a-model-of-their-own-and-synthetic-capital-governs-nothing-until-a-measured-lead-is-sized.md) | *Accepted 2026-11-16 under decision 40* — Episode rows feed a model of their own, and synthetic capital governs nothing until a measured lead is sized |
+ | [0718](0718-agent-sessions-get-no-cloud-principal-and-no-per-run-credential-and-write-capable-federation-refuses-agent-actors.md) | *Accepted 2026-11-16 under decision 40* — Agent sessions get no cloud principal and no per-run credential; write-capable federation refuses agent actors and is bound to named workflows, and an unmarked agent push is a stated residual |
+ | [0719](0719-a-private-or-illiquid-position-enters-the-book-by-its-own-route-and-the-five-day-liquidity-floor-is-not-relaxed-for-it-without-the-owner.md) | *Proposed 2026-11-16, for the owner* — A private or illiquid position enters the book by its own route, and the five-day liquidity floor is not relaxed for it without the owner |
+-| [0720](0720-the-fabric-sdk-keeps-thread-backed-subscriptions-and-an-in-tree-telemetry-hook-and-the-spanner-ledger-waits-on-a-measured-load-and-an-owner-ceiling.md) | *Proposed 2026-11-16, for the owner* — The fabric SDK keeps thread-backed subscriptions and an in-tree telemetry hook, and the Spanner ledger waits on a measured load and an owner ceiling |
++| [0720](0720-the-fabric-sdk-keeps-thread-backed-subscriptions-and-an-in-tree-telemetry-hook-and-the-spanner-ledger-waits-on-a-measured-load-and-an-owner-ceiling.md) | *Decisions 2 and 3 Accepted 2026-12-10 (owner decision 33.169); 1 and 5 Proposed* — The fabric SDK keeps thread-backed subscriptions and an in-tree telemetry hook, and the Spanner ledger waits on a measured load and an owner ceiling |
+ | [0721](0721-a-node-stages-a-model-pack-from-the-existing-deployments-bucket-and-refuses-a-bad-signature-before-any-state-changes-and-downward-signing-is-deployment-gated-not-key-gated.md) | *Proposed 2026-11-16, for the owner* — A node may stage a model pack from the existing deployments bucket and refuses a bad signature before any state changes, and downward signing waits on deployment evidence, not on a missing key type |
+ | [0722](0722-zone-loss-and-ood-grant-contraction-wait-on-a-deployed-node-and-a-person-credential.md) | *Proposed 2026-11-16, for the owner* — Zone-loss tolerance waits on a deployed node and a trusted lease store, and the narrowed capital grant waits on a per-person credential |
+ | [0723](0723-tick-label-leakage-stays-guarded-by-refusals-already-in-qip-training-and-the-tick-desk-stays-off-until-the-deep-brain-reads-a-real-lake.md) | *Accepted 2026-11-16 under decision 40* — Tick label leakage stays guarded by the refusals already in qip-training, and the tick desk stays off until the deep brain reads a real lake |
