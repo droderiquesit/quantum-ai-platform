@@ -1,0 +1,131 @@
+{
+ "lane": "B82",
+ "branch": "wave1204-B82",
+ "base": "2c4dc8697da162f0dd3e4b073ba2506f7faf0b86",
+ "rows": [
+  {
+   "id": "R12-EXEC-5081",
+   "claim": "STILL-PARTIAL",
+   "reason": "Built: the ADR draft decision 33.111 asks for, three committed SIMULATED / paper records, an unmounted plan with the one approved market (decision 33.112), a trace check that refuses any factory permission not resting on a carried, hashed record, and tests that the committed plan's market is created and then withdrawn by the validity review when its permission lapses or its economics fail. Not deploy-ready: the deep brain installs the plan before its first cycle, the cold book has no returns, and since decision 33.286 the ladder is refused, so mounting this plan today would stop dev's deep brain with exit 78. A test pins that.",
+   "code": [
+    "backend/crates/runtime/qip-kernel/src/market_factory_stage.rs: FactoryPlan::trace, FactoryPlan.records, PermissionRecord, SIMULATED_POSTURE",
+    "backend/crates/apps/qip-deepbrain/src/breadth.rs: trace, load, PermissionWatch::refresh",
+    "data/breadth/dev-commerce-and-factory-paper.json (nothing mounts it)",
+    "data/breadth/market-factory/simulated-venue-rulebook.json, simulated-product-approval.json, simulated-jurisdiction-record.json",
+    "docs/blueprint/lanes/wave1204-B82-adr-simulated-venue-market-references.md (Status: Proposed)"
+   ],
+   "caller": "qip-deepbrain main.rs: breadth::install (load then trace) before the first cycle, and node::run_with calling PermissionWatch::refresh (which traces) then node::step each cycle; the review is MarketFactory::review in the kernel's SIMULATE-stage factory step. On committed configuration dev mounts data/breadth/dev-commerce-paper.json, whose market_factory is null, so the review has no market to review on any deployed path (decision 23 exclusion applies).",
+   "tests": [
+    "qip-deepbrain::breadth::the_committed_plan_creates_a_simulated_market_that_the_validity_review_withdraws",
+    "qip-deepbrain::breadth::the_committed_factory_plan_holds_one_listed_simulated_market_and_carries_its_records_verbatim",
+    "qip-deepbrain::breadth::an_untraced_factory_permission_refuses_the_plan_and_revokes_on_a_re_read",
+    "qip-deepbrain::breadth::the_committed_plan_is_refused_at_a_cold_start_because_the_book_cannot_yet_be_measured",
+    "qip-deepbrain::breadth::a_permission_revoked_in_the_plan_file_withdraws_the_created_market_at_the_next_cycle (fixtures now cite traced records)"
+   ],
+   "mutations": [
+    {
+     "change": "PermissionWatch::refresh: drop trace(&plan)",
+     "failed": "an_untraced_factory_permission_refuses_the_plan_and_revokes_on_a_re_read: 'an untraced register was accepted on a re-read: Some(9)'",
+     "restored": true
+    },
+    {
+     "change": "breadth::load: drop trace(&plan)",
+     "failed": "an_untraced_factory_permission_refuses_the_plan_and_revokes_on_a_re_read: 'free text: an untraced plan loaded'",
+     "restored": true
+    },
+    {
+     "change": "trace_entry: hash comparison disabled",
+     "failed": "an_untraced_factory_permission_refuses_the_plan_and_revokes_on_a_re_read: 'wrong hash: an untraced plan loaded'",
+     "restored": true
+    },
+    {
+     "change": "trace_entry: authority comparison disabled",
+     "failed": "an_untraced_factory_permission_refuses_the_plan_and_revokes_on_a_re_read: 'borrowed record: refused for the wrong reason'",
+     "restored": true
+    },
+    {
+     "change": "trace_entry: posture check disabled",
+     "failed": "an_untraced_factory_permission_refuses_the_plan_and_revokes_on_a_re_read: 'not simulated: an untraced plan loaded'",
+     "restored": true
+    },
+    {
+     "change": "trace_entry: kind check disabled",
+     "failed": "an_untraced_factory_permission_refuses_the_plan_and_revokes_on_a_re_read: 'wrong kind: an untraced plan loaded'",
+     "restored": true
+    },
+    {
+     "change": "trace_entry: permits check disabled",
+     "failed": "an_untraced_factory_permission_refuses_the_plan_and_revokes_on_a_re_read: 'other product: an untraced plan loaded'",
+     "restored": true
+    },
+    {
+     "change": "check_record_path: plain-path refusal disabled",
+     "failed": "an_untraced_factory_permission_refuses_the_plan_and_revokes_on_a_re_read: 'escaping path: refused for the wrong reason'",
+     "restored": true
+    },
+    {
+     "change": "MarketFactory::assess (qip-execution-engine): tolerance check `if !market.rule.admits_mark(mark)?` to `if false` (adjacent behaviour, not written by this lane)",
+     "failed": "the_committed_plan_creates_a_simulated_market_that_the_validity_review_withdraws: 'economics fail: the created market stayed listed'",
+     "restored": true
+    },
+    {
+     "change": "MarketFactory::assess: permission-lapse check `if !missing.is_empty()` to `if false` (adjacent behaviour)",
+     "failed": "the_committed_plan_creates_a_simulated_market_that_the_validity_review_withdraws: 'permission lapses: the created market stayed listed'",
+     "restored": true
+    },
+    {
+     "change": "data/breadth/market-factory/simulated-product-approval.json: one character of the committed record",
+     "failed": "the_committed_factory_plan_holds_one_listed_simulated_market_and_carries_its_records_verbatim: 'the plan carries a different text from the committed data/breadth/market-factory/simulated-product-approval.json'",
+     "restored": true
+    },
+    {
+     "change": "data/breadth/dev-commerce-and-factory-paper.json: commerce quantity 2 to 3",
+     "failed": "the_committed_factory_plan_holds_one_listed_simulated_market_and_carries_its_records_verbatim: \"the committed plan's commerce differs from the mounted plan's\"",
+     "restored": true
+    },
+    {
+     "change": "qip-risk RiskState::with_tail_risk: `returns.len() < 2` to `false`",
+     "failed": "the_committed_plan_is_refused_at_a_cold_start_because_the_book_cannot_yet_be_measured: 'a cold-start deep brain installed the committed factory'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -p qip-deepbrain --no-fail-fast",
+     "result": "35 'test result: ok.' lines, summed 'passed 523 failed 0' (before the cold-start test was added; see the final gate entry)"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-kernel --test breadth --no-fail-fast",
+     "result": "test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.03s"
+    },
+    {
+     "run": "cd backend && cargo clippy -p qip-kernel -p qip-deepbrain --all-targets -- -D warnings",
+     "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 03s"
+    },
+    {
+     "run": "cd backend && cargo fmt --all --check",
+     "result": "no output, exit 0"
+    },
+    {
+     "run": "./scripts/check-secrets.sh",
+     "result": "secret scan: nothing found"
+    },
+    {
+     "run": "./scripts/check-dependencies.sh",
+     "result": "dependency policy: 42 third-party package(s), all permitted"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "choice": "Defer the factory section's install to the first cycle whose book is measured (two returns), keeping every other refusal fatal at start-up; no market exists until then.",
+     "derives_from": "owner decision 33.286 (refuse until measured) and the deep brain's fail-closed install (qip-deepbrain breadth.rs module doc)",
+     "why_not_taken": "It changes when a plan is honoured, which the module doc states as a start-up guarantee; it relaxes no limit, but it is a design choice the orchestrator should take."
+    }
+   ],
+   "deploy_step": "After the deferred install lands: one release patch moving dev's deepbrain_breadth_plan_file to data/breadth/dev-commerce-and-factory-paper.json (protected) and deepbrain.yaml's mount to /etc/qip/7ae9c3c4a7f5a7df/, with the ADR's number, status line and index row.",
+   "post_deploy_check": "",
+   "remaining": "Deferred factory install (qip-deepbrain or qip-kernel install_breadth); then the mount patch; then a deployed cycle line showing the market created and a revocation in the mounted plan withdrawing it.",
+   "waits_on": "orchestrator decision on the deferred install"
+  }
+ ]
+}
