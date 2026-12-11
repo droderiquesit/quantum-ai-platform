@@ -2504,3 +2504,117 @@ fn the_crawler_zone_leaves_from_an_address_and_gateway_no_other_zone_shares_and_
         "the detector accepts a single shared address"
     );
 }
+
+/// Every `resource "<type>" "<name>"` block in an HCL file, as
+/// `(type, name, body)`, with comments removed and the body found by matching
+/// braces rather than by the next line that starts `resource`.
+///
+/// Brace matching is the point: a rule written on one line, or followed by a
+/// `locals` block, or the last block in its file, is still one block, which a
+/// split on `\nresource ` gets wrong in all three cases.
+fn resource_blocks(text: &str) -> Vec<(String, String, String)> {
+    let text = without_comments(text);
+    let mut blocks = Vec::new();
+    let mut rest = text.as_str();
+    while let Some(start) = rest.find("resource \"") {
+        let header = &rest[start + "resource \"".len()..];
+        let (kind, after_kind) = header.split_once('"').unwrap_or((header, ""));
+        let name = after_kind
+            .trim_start()
+            .strip_prefix('"')
+            .and_then(|tail| tail.split_once('"'))
+            .map_or("", |(name, _)| name);
+        let Some(open) = header.find('{') else { break };
+        let mut depth = 0usize;
+        let mut end = header.len();
+        for (index, character) in header[open..].char_indices() {
+            match character {
+                '{' => depth += 1,
+                '}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        end = open + index + 1;
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        blocks.push((
+            kind.to_string(),
+            name.to_string(),
+            header[open..end].to_string(),
+        ));
+        rest = &header[end..];
+    }
+    blocks
+}
+
+#[test]
+fn every_egress_rule_an_agent_or_crawler_leaves_through_is_audited_allowed_or_denied() {
+    // R12-SEC-10013: "every outbound destination is allowed by policy and
+    // logged". The agent fleet leaves through `infrastructure/fleet`'s VPC and
+    // the crawler leaves through its trust zone, so every egress rule either
+    // declares — allow or deny — must write a firewall log. Until 2026-12-10
+    // the zones' Google-API allow and their zone-to-zone path rules wrote
+    // none, so a crawler's allowed calls were the one class of its outbound
+    // traffic nothing recorded; and the fleet's check named its two rules by
+    // hand, so a third, unlogged egress rule passed it (wave 1204 B08 reader).
+    //
+    // Read over every `.tf` file under each directory, not one named file, so
+    // a rule moved into a second file is still read. A rule whose direction is
+    // not the literal `INGRESS` is treated as egress: a direction computed
+    // from a variable could be either. A `dynamic "log_config"` does not
+    // count: its `for_each` can be empty.
+    let roots = [
+        ("infrastructure/fleet", 2usize),
+        ("infrastructure/terraform/modules/trust-zones", 4usize),
+    ];
+    for (root, floor) in roots {
+        let mut egress_rules = 0usize;
+        for path in files_with_extension(root, "tf") {
+            if path
+                .components()
+                .any(|part| part.as_os_str() == ".terraform")
+            {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path)
+                .unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()));
+            for (kind, name, body) in resource_blocks(&text) {
+                let flat: String = body.split_whitespace().collect();
+                let is_policy_rule = kind.ends_with("firewall_policy_rule");
+                if kind != "google_compute_firewall" && !is_policy_rule {
+                    continue;
+                }
+                // Lower-cased for the direction only: the provider accepts the
+                // value in either case, and `"egress"` is still egress.
+                let lowered = flat.to_ascii_lowercase();
+                let ingress = lowered.contains("direction=\"ingress\"");
+                if ingress || (!is_policy_rule && !lowered.contains("direction=")) {
+                    // A google_compute_firewall with no direction is ingress
+                    // by the provider's default.
+                    continue;
+                }
+                egress_rules += 1;
+                let audited = if is_policy_rule {
+                    flat.contains("enable_logging=true")
+                } else {
+                    flat.contains("log_config{metadata=\"INCLUDE_ALL_METADATA\"}")
+                };
+                assert!(
+                    audited,
+                    "{}: the egress rule `{kind}.{name}` writes no firewall log with \
+                     INCLUDE_ALL_METADATA. Agent and crawler egress must be audited whether it \
+                     is allowed or denied (R12-SEC-10013); add a static log_config block.",
+                    path.display()
+                );
+            }
+        }
+        assert!(
+            egress_rules >= floor,
+            "only {egress_rules} egress rules were read under {root}, fewer than the {floor} \
+             committed there; the walk is not reaching the rules it is meant to audit"
+        );
+    }
+}

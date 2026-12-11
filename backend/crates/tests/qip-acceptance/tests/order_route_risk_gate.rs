@@ -2493,15 +2493,16 @@ fn takes_a_determined_witness(signature: &str) -> bool {
 /// deterministic routing as a parameter, by its type and under any name:
 /// the hard-limit decisions handed a witness by their caller.
 ///
-/// Not every gated decision is a root. A function that mints its gate
-/// inline, asking the router and calling `.gate()` itself before handing
-/// it on, takes no witness parameter and is not walked from here:
+/// A function that mints its gate inline is a root too: it asks the router
+/// and calls `.gate()` itself before handing the gate on, so it takes no
+/// witness parameter, and until 2026-12-10 it was not walked from here.
 /// `Platform::submit_released` (the desk's order path into
 /// `OrderManager::submit`) and the breadth factory's `install_breadth`
-/// (into `admit_ladder`). The advice, model-surface and field scans rooted
-/// here therefore do not cover the order manager's pre-trade path. That is
-/// a known gap, recorded on R12-RISK-3022, not a property these scans
-/// hold.
+/// (into `admit_ladder`) were outside the advice, model-surface and field
+/// scans, so the order manager's pre-trade path was the one gated decision
+/// none of them read (R12-RISK-3022, the round-82 note). A body that calls
+/// `.gate()` — whitespace removed, so a rustfmt-wrapped `\n    .gate()` is
+/// the same call — is a root.
 ///
 /// The roots were once found by `gate: &DeterministicGate` alone, so
 /// `Platform::observe_book_under_routing`, which takes the
@@ -2511,8 +2512,27 @@ fn takes_a_determined_witness(signature: &str) -> bool {
 fn gated_kernel_functions(functions: &[KernelFn]) -> Vec<&KernelFn> {
     functions
         .iter()
-        .filter(|function| takes_a_determined_witness(signature_of(&function.body)))
+        .filter(|function| {
+            takes_a_determined_witness(signature_of(&function.body))
+                || mints_a_gate_inline(&function.body)
+        })
         .collect()
+}
+
+/// Whether `body` mints a deterministic gate itself: a `.gate()` call,
+/// however rustfmt wrapped it, or the method named by path — called as
+/// `DeterministicRouting::gate(&routing)` or passed as
+/// `.map(DeterministicRouting::gate)` — which a `.gate()` match alone reads
+/// as no mint at all.
+fn mints_a_gate_inline(body: &str) -> bool {
+    let flat: String = body.split_whitespace().collect();
+    flat.contains(".gate()")
+        || flat.match_indices("::gate").any(|(at, token)| {
+            matches!(
+                flat[at + token.len()..].chars().next(),
+                Some('(' | ')' | ',' | ';')
+            )
+        })
 }
 
 /// The roots are found by the witness's type, under any parameter name: a
@@ -2570,6 +2590,76 @@ fn the_kernel_walk_roots_every_function_taking_a_gate_or_a_routing_by_type() {
         ]),
         "a decision under a routing reached a model unseen"
     );
+}
+
+/// R12-RISK-3022: a function that mints its gate inline is a root, so the
+/// advice, model-surface and field scans read the order manager's pre-trade
+/// path. On a fixture: a function calling `.gate()` on its own line after a
+/// rustfmt wrap is a root and what it calls is walked; a function that only
+/// names `gate` as a field is not. In the kernel: `Platform::submit_released`
+/// and `install_breadth` are roots.
+///
+/// The failure this prevents: both minted inline and took no witness
+/// parameter, so none of the three scans rooted at a witness read them, and
+/// a model call or an advice read inside the desk's pre-trade path failed
+/// no test.
+///
+/// Mutations: drop the inline-minter clause of `gated_kernel_functions` —
+/// the fixture's `submit` is not a root and the kernel roots lack both;
+/// drop the path-form arm of `mints_a_gate_inline` — `by_path` is not a
+/// root; accept any `::gate` prefix — `gate_kind` becomes one.
+#[test]
+fn the_kernel_walk_roots_every_function_that_mints_its_gate_inline() {
+    let fixture = "impl Platform {\n    \
+                   fn submit(&mut self, now: Timestamp) -> Result<()> {\n        \
+                   let gate = self\n            .determine_pretrade(SCOPE)?\n            \
+                   .gate();\n        self.helper(now);\n        Ok(())\n    }\n    \
+                   fn helper(&self, now: Timestamp) {\n        \
+                   let served = self.model_provider.serve(&artifact);\n    }\n    \
+                   fn named(&self) -> u8 {\n        self.gate_count\n    }\n    \
+                   fn by_path(&mut self) -> Option<u8> {\n        \
+                   let gate = self.pretrade.as_ref().map(DeterministicRouting::gate);\n        \
+                   None\n    }\n    \
+                   fn gate_kind(&self) -> u8 {\n        Self::gate_kind_of(1)\n    }\n}\n";
+    let sources = vec![("fixture.rs".to_string(), code_only(fixture))];
+    let functions = kernel_functions(&sources);
+    let roots: BTreeSet<&str> = gated_kernel_functions(&functions)
+        .into_iter()
+        .map(|root| root.name.as_str())
+        .collect();
+    assert_eq!(
+        roots,
+        BTreeSet::from(["submit", "by_path"]),
+        "the functions minting their gate inline, by method or by path, are not exactly the roots"
+    );
+    let reported: BTreeSet<String> = gated_model_reach(&functions).into_iter().collect();
+    assert_eq!(
+        reported,
+        BTreeSet::from([
+            "submit -> Platform::helper names [\"model_provider\", \"serve\"] (fixture.rs)"
+                .to_string()
+        ]),
+        "a model reached from an inline-minting decision went unseen"
+    );
+
+    let kernel = kernel_sources();
+    let functions = kernel_functions(&kernel);
+    let roots: BTreeSet<(Option<String>, String)> = gated_kernel_functions(&functions)
+        .into_iter()
+        .map(|root| (root.owner.clone(), root.name.clone()))
+        .collect();
+    for (owner, name) in [
+        (Some("Platform"), "submit_released"),
+        (None, "install_breadth"),
+    ] {
+        assert!(
+            roots
+                .iter()
+                .any(|(o, n)| n == name && (owner.is_none() || o.as_deref() == owner)),
+            "`{name}` mints its gate inline and is not a root of the kernel walks; the order \
+             manager's pre-trade path is outside the advice, model and field scans"
+        );
+    }
 }
 
 /// The calls the walk follows, and the ones it says it does not, on a

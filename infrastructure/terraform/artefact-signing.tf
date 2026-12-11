@@ -369,12 +369,15 @@ resource "google_iam_workload_identity_pool_provider" "model_pack_publish" {
   workload_identity_pool_provider_id = "github"
   display_name                       = "GitHub OIDC, publish workflow"
 
-  attribute_condition = join(" && ", [
+  # The same agent-actor terms as the pipeline's provider (ADR 0718
+  # decision 2): a publish triggered by an agent account is refused here
+  # even if the workflow's own guard were edited out.
+  attribute_condition = join(" && ", concat([
     "attribute.repository == '${var.github_repository}'",
     "attribute.environment == '${var.artefact_signing.publish_environment}'",
     "attribute.ref == '${var.artefact_signing.publish_ref}'",
     "attribute.workflow_ref == '${var.github_repository}/.github/workflows/model-pack-publish.yml@${var.artefact_signing.publish_ref}'",
-  ])
+  ], module.cicd.agent_actor_terms))
 
   attribute_mapping = {
     "google.subject"         = "assertion.sub"
@@ -382,6 +385,7 @@ resource "google_iam_workload_identity_pool_provider" "model_pack_publish" {
     "attribute.environment"  = "assertion.environment"
     "attribute.ref"          = "assertion.ref"
     "attribute.workflow_ref" = "assertion.workflow_ref"
+    "attribute.actor"        = "assertion.actor"
   }
 
   oidc {

@@ -1,0 +1,446 @@
+{
+ "lane": "B22",
+ "branch": "wave1204-B22",
+ "base": "db5da68",
+ "rows": [
+  {
+   "id": "R12-SEC-10013",
+   "claim": "STILL-PARTIAL",
+   "reason": "Every agent and crawler egress rule now writes a firewall log, allowed or denied, and a guard refuses an unlogged one in any form; the fleet declares a runnable probe (a needed path expected reachable, a direct route expected unreachable). Nothing is applied, and the crawler half has no probe a configuration can name, because the crawler runs as a Cloud Run revision the manifests own.",
+   "code": [
+    "infrastructure/fleet/main.tf: google_network_management_connectivity_test.egress_probe (fleet-egress-to-google-apis, fleet-egress-to-internet); networkmanagement.googleapis.com added to local.apis",
+    "infrastructure/fleet/outputs.tf: egress_probes",
+    "infrastructure/terraform/modules/trust-zones/main.tf: google_compute_firewall.google_apis and google_compute_firewall.path_egress now carry log_config INCLUDE_ALL_METADATA"
+   ],
+   "caller": "Fleet: infrastructure/fleet is a root the owner applies (README.md); the probes are resources of that root. Crawler: infrastructure/terraform/main.tf module \"trust_zones\" -> modules/trust-zones, applied by infra.yml up; every zone, ingestion-discovery included, gets google_apis and its path_egress rules.",
+   "tests": [
+    "infrastructure/fleet/tests/fleet.tftest.hcl::the_fleet_egress_probe_checks_one_needed_path_and_one_direct_route",
+    "qip-acceptance::egress::every_egress_rule_an_agent_or_crawler_leaves_through_is_audited_allowed_or_denied"
+   ],
+   "mutations": [
+    {
+     "change": "fleet main.tf: drop the fleet-egress-to-internet probe",
+     "failed": "fleet.tftest.hcl line 327 in run the_fleet_egress_probe_checks_one_needed_path_and_one_direct_route: Test assertion failed",
+     "restored": true
+    },
+    {
+     "change": "fleet main.tf: add target_tags = [\"fleet\"] to deny_all_egress",
+     "failed": "fleet.tftest.hcl line 357: Test assertion failed",
+     "restored": true
+    },
+    {
+     "change": "fleet main.tf: forbidden probe destination 1.1.1.1 -> 199.36.153.9 (inside the allowed range)",
+     "failed": "fleet.tftest.hcl line 327: Test assertion failed",
+     "restored": true
+    },
+    {
+     "change": "trust-zones main.tf: delete log_config from google_apis",
+     "failed": "egress.rs: \"infrastructure/terraform/modules/trust-zones/main.tf: the egress rule `google_compute_firewall.google_apis` writes no firewall log with INCLUDE_ALL_METADATA\"",
+     "restored": true
+    },
+    {
+     "change": "new file infrastructure/fleet/sneak.tf: third unlogged egress rule written on few lines (the B08 reader's surviving mutation)",
+     "failed": "egress.rs: \"infrastructure/fleet/sneak.tf: the egress rule `google_compute_firewall.sneak` writes no firewall log\"",
+     "restored": true
+    },
+    {
+     "change": "fleet main.tf: deny_all_egress log_config replaced by dynamic \"log_config\" with for_each = []",
+     "failed": "egress.rs: \"the egress rule `google_compute_firewall.deny_all_egress` writes no firewall log\"",
+     "restored": true
+    },
+    {
+     "change": "new file with direction = var.d and no log_config",
+     "failed": "egress.rs: \"the egress rule `google_compute_firewall.sneak` writes no firewall log\"",
+     "restored": true
+    },
+    {
+     "change": "new file with direction = \"egress\" (lower case) and no log_config",
+     "failed": "egress.rs: \"the egress rule `google_compute_firewall.sneak` writes no firewall log\"",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd infrastructure/fleet && terraform test",
+     "result": "Success! 17 passed, 0 failed."
+    },
+    {
+     "run": "cd infrastructure/terraform/modules/trust-zones && terraform test",
+     "result": "Success! 32 passed, 0 failed."
+    },
+    {
+     "run": "cd infrastructure/terraform && terraform test (rows 1 and 2 applied)",
+     "result": "Success! 145 passed, 0 failed."
+    },
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --test egress --test infrastructure --test security_controls --no-fail-fast",
+     "result": "test result: ok. 28 passed; 0 failed / test result: ok. 171 passed; 0 failed / test result: ok. 12 passed; 0 failed"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "decision": "Log every allowed zone egress (Google APIs and zone-to-zone paths), not only denied traffic. Adds an audit record and relaxes nothing; it adds Cloud Logging volume once applied.",
+     "derives_from": "R12-SEC-10013 statement: 'every outbound destination is allowed by policy and logged'"
+    }
+   ],
+   "deploy_step": "Owner applies infrastructure/fleet (it now also enables networkmanagement.googleapis.com there); infra.yml up applies the platform root's trust-zone log_config changes and the egress-proxy sidecar.",
+   "post_deploy_check": "Fleet half, runnable once the fleet root is applied: gcloud network-management connectivity-tests describe fleet-egress-to-internet --project=<fleet project> --format='value(reachabilityDetails.result)' prints UNREACHABLE, and the same for fleet-egress-to-google-apis prints REACHABLE. Crawler half: none runnable on committed configuration (see remaining).",
+   "remaining": "A runnable probe for the crawler half: the scout workloads are Cloud Run revisions the manifests own, so no Terraform module can name them as a connectivity-test source (infrastructure/terraform/main.tf says so above local.connectivity_tests), and the zone rules apply by tag, so a test from a bare address in the zone subnet would analyse a path no rule governs. Apply of both roots and of the Envoy sidecar, with run URLs.",
+   "waits_on": "Owner apply of infrastructure/fleet; infra.yml up of the platform root including the Envoy egress sidecar; a connectivity-test source for a Cloud Run revision that a committed configuration can name."
+  },
+  {
+   "id": "R12-GOV-10004",
+   "claim": "STILL-PARTIAL",
+   "reason": "The skeptic's corrections to the 2026-10-31 ruling are built: the workloads log bucket leaves `global` for the environment's region, a test refuses any data-bearing resource in `global` or outside the US/EU set, the folder test is mutation-verified, the ADR is drafted and the project-scope half is a checked patch. The folder policies are not planned or applied: the ruling keeps the row open until a plan shows them, and the foundation root is applied only by the owner.",
+   "code": [
+    "infrastructure/terraform/modules/observability/logging.tf: google_logging_project_bucket_config.workloads (location = var.log_bucket_location, id carries the location)",
+    "infrastructure/terraform/modules/observability/variables.tf: log_bucket_location (no default; validation refuses anything but us, eu, us-*, europe-*)",
+    "infrastructure/terraform/main.tf: module \"observability\" log_bucket_location = var.region",
+    "infrastructure/foundation/main.tf: google_org_policy_policy.resource_locations and local.boolean_policies compute.requireShieldedVm (existing, now mutation-verified)"
+   ],
+   "caller": "infra.yml up applies infrastructure/terraform, whose module \"observability\" is instantiated unconditionally in every environment; the foundation root is applied by the owner through scripts/bootstrap-foundation.sh.",
+   "tests": [
+    "qip-acceptance::infrastructure::no_data_bearing_resource_sits_in_global_or_outside_the_united_states_and_european_union",
+    "qip-acceptance::infrastructure::the_folder_holds_shielded_vms_and_the_us_and_eu_resource_locations",
+    "infrastructure/terraform/modules/observability/tests/logging.tftest.hcl::the_workload_log_bucket_sits_in_the_region_it_is_given",
+    "infrastructure/terraform/modules/observability/tests/logging.tftest.hcl::a_global_workload_log_bucket_is_refused",
+    "infrastructure/terraform/modules/observability/tests/logging.tftest.hcl::an_asian_workload_log_bucket_is_refused"
+   ],
+   "mutations": [
+    {
+     "change": "logging.tf: location back to \"global\" (the skeptic's named mutation)",
+     "failed": "infrastructure.rs: \"google_logging_project_bucket_config.workloads holds data in \\\"global\\\", which is outside the United States and European Union set (R12-GOV-10004)\"",
+     "restored": true
+    },
+    {
+     "change": "terraform/variables.tf: bucket_location default \"EU\" -> \"ASIA\"",
+     "failed": "infrastructure.rs: \"infrastructure/terraform/variables.tf default bucket_location = \\\"ASIA\\\": a location every data-bearing resource reading it would inherit is outside the United States and European Union set\"",
+     "restored": true
+    },
+    {
+     "change": "modules/data spanner_placements config nam3 -> nam-eur-asea",
+     "failed": "infrastructure.rs: \"modules/data spanner_placements names \\\"nam-eur-asea\\\", outside the US/EU set\"",
+     "restored": true
+    },
+    {
+     "change": "modules/data archive bucket location = local.anywhere",
+     "failed": "infrastructure.rs: \"google_storage_bucket.archive takes its location from `local.anywhere`, an expression this test has not reviewed\"",
+     "restored": true
+    },
+    {
+     "change": "root main.tf log_bucket_location = \"global\"",
+     "failed": "infrastructure.rs: \"the root must pass var.region as the workload log bucket's location\"",
+     "restored": true
+    },
+    {
+     "change": "new file with a one-line google_storage_bucket at location = \"global\"",
+     "failed": "infrastructure.rs: \"infrastructure/terraform/zz.tf: google_storage_bucket.x holds data in \\\"global\\\"\"",
+     "restored": true
+    },
+    {
+     "change": "foundation main.tf: rename the compute.requireShieldedVm boolean policy",
+     "failed": "the_folder_holds_shielded_vms_and_the_us_and_eu_resource_locations: \"boolean_policies must name compute.requireShieldedVm\"",
+     "restored": true
+    },
+    {
+     "change": "foundation variables.tf: add in:asia-locations to allowed_resource_locations",
+     "failed": "the_folder_holds_shielded_vms_and_the_us_and_eu_resource_locations: \"the default must be exactly the US and EU groups\"",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd infrastructure/terraform/modules/observability && terraform test",
+     "result": "Success! 15 passed, 0 failed."
+    },
+    {
+     "run": "cd infrastructure/terraform && terraform validate",
+     "result": "Success! The configuration is valid."
+    },
+    {
+     "run": "cd infrastructure/terraform && terraform test",
+     "result": "Success! 145 passed, 0 failed."
+    },
+    {
+     "run": "git apply --check docs/blueprint/lanes/wave1204-B22-R12-GOV-10004-protected.patch",
+     "result": "(no output, exit 0)"
+    },
+    {
+     "run": "cd infrastructure/foundation && terraform test",
+     "result": "not run: the foundation root was not changed by this row"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "decision": "The workloads log bucket's id carries its location, so the move replaces the `global` bucket under a new id rather than failing on Google's seven-day reservation of a deleted id. The first apply after this change replaces that bucket in each environment where it exists (dev), and its logs go with it once the deletion window passes.",
+     "derives_from": "owner ruling 2026-10-31 decision 14, skeptic text: 'the same change moves the workloads log bucket to a location inside the set'"
+    },
+    {
+     "decision": "The project-scope allowed_resource_locations defaults to the folder's own set, so an unset value narrows nothing and widens nothing.",
+     "derives_from": "the same ruling, closure step (5)"
+    }
+   ],
+   "deploy_step": "Owner: number and accept docs/blueprint/lanes/wave1204-B22-adr-us-eu-resource-locations.md; a person applies docs/blueprint/lanes/wave1204-B22-R12-GOV-10004-protected.patch; owner runs scripts/bootstrap-foundation.sh (the folder policies) and infra.yml up (the log bucket move).",
+   "post_deploy_check": "gcloud org-policies describe gcp.resourceLocations --folder=<platform folder> prints allowedValues in:us-locations and in:eu-locations; gcloud org-policies describe compute.requireShieldedVm --folder=<platform folder> prints enforce: true; gcloud logging buckets list --project=<project> shows qip-<env>-workloads-<region> in <region> and no global qip-<env>-workloads.",
+   "remaining": "A plan of the foundation root showing both folder policies (the ruling's closing condition); the ADR's number and acceptance; the protected patch applied.",
+   "waits_on": "The owner: ADR numbering, the protected patch, and an apply of infrastructure/foundation through scripts/bootstrap-foundation.sh."
+  },
+  {
+   "id": "R12-RISK-3022",
+   "claim": "STILL-PARTIAL",
+   "reason": "Two of the three code gaps the round-82 note and the classification name are closed: the kernel walks now root every function that mints its gate inline (Platform::submit_released and install_breadth among them), and the copy/decode scan reaches every production type holding a witness, found by what it holds. The field-taint scan is not widened, and ground (a), the mesh halt reached only through qip-api's mesh, still waits on a configured cell.",
+   "code": [
+    "backend/crates/tests/qip-acceptance/tests/order_route_risk_gate.rs: gated_kernel_functions, mints_a_gate_inline",
+    "backend/crates/tests/qip-acceptance/tests/model_promotion_clearance.rs: witness_holders, crate_of"
+   ],
+   "caller": "Platform::submit_released is reached from the ACT stage and from qip-api's order route (main.rs); install_breadth from the breadth market factory the kernel installs. Both mint their DeterministicGate inline through Platform::determine_pretrade and are now roots of the advice (no_gated_kernel_decision_reads_the_risk_brains_advice), model-surface (no_gated_kernel_decision_reaches_a_model_serving_surface) and field (no_gated_kernel_decision_reads_a_field_the_risk_brains_advice_was_copied_into) scans, all of which pass on the tree.",
+   "tests": [
+    "qip-acceptance::order_route_risk_gate::the_kernel_walk_roots_every_function_that_mints_its_gate_inline",
+    "qip-acceptance::model_promotion_clearance::no_type_holding_a_deterministic_witness_can_be_copied_defaulted_or_decoded"
+   ],
+   "mutations": [
+    {
+     "change": "gated_kernel_functions: drop the mints_a_gate_inline clause",
+     "failed": "order_route_risk_gate.rs:2615 \"the function minting its gate inline is not a root\"",
+     "restored": true
+    },
+    {
+     "change": "mints_a_gate_inline: drop the path-form arm (DeterministicRouting::gate)",
+     "failed": "\"the functions minting their gate inline, by method or by path, are not exactly the roots\" left: {\"submit\"}",
+     "restored": true
+    },
+    {
+     "change": "mints_a_gate_inline: accept any `::gate` prefix",
+     "failed": "same assertion, left: {\"by_path\", \"gate_kind\", \"submit\"}",
+     "restored": true
+    },
+    {
+     "change": "router.rs: impl Clone for Routing (hand-written)",
+     "failed": "\"backend/crates/services/qip-cost-router/src/router.rs implements `Clone` for `Routing` by hand, and `Routing` holds a deterministic witness\"",
+     "restored": true
+    },
+    {
+     "change": "platform.rs: impl From<u64> for ReasonRouting",
+     "failed": "\"backend/crates/runtime/qip-kernel/src/platform.rs implements `From` for `ReasonRouting` by hand\"",
+     "restored": true
+    },
+    {
+     "change": "gate.rs: new #[derive(Clone, Debug)] pub struct Held { gate: Option<Arc<DeterministicGate>> }",
+     "failed": "\"backend/crates/libs/qip-risk/src/gate.rs: `Held` holds a deterministic witness and derives [\\\"Clone\\\"]\"",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --test order_route_risk_gate",
+     "result": "test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --test model_promotion_clearance",
+     "result": "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    },
+    {
+     "run": "cd backend && cargo clippy -p qip-acceptance --all-targets -- -D warnings",
+     "result": "Finished `dev` profile [unoptimized + debuginfo] target(s)"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Widen the field-taint scan to advice passed through a helper's return, a collection, a conditional assignment, a destructured self and a &mut handoff (not attempted in this lane). Ground (a): CentralPlane::ingest's gated halt is reached in production only through qip-api's mesh, which no committed environment configures.",
+   "waits_on": "A builder for the field-taint widening; for ground (a), a configured cell (owner-decisions-2026-11-28.md, 'Not decided here')."
+  },
+  {
+   "id": "R12-SEC-10201",
+   "claim": "STILL-PARTIAL",
+   "reason": "ADR 0718 decisions 2 to 4 are built: the pipeline's and the model-pack publish federation refuse a token whose actor matches an agent actor pattern, and the CI and infrastructure accounts are reachable only from named workflows that run the dispatch judge, held by the test the ADR names. ADR 0718 decision 5 keeps the row open: an agent pushing as its person carries no marker and cannot be refused, and no hosted run has yet shown an agent-actor token refused.",
+   "code": [
+    "infrastructure/terraform/modules/cicd/main.tf: google_iam_workload_identity_pool_provider.github attribute_condition and attribute_mapping (attribute.actor); locals agent_policy, agent_actor_terms, ci_workflows, infra_workflows, judged_workflows; terraform_data.impersonation_is_judged; google_service_account_iam_member.github_impersonation and infra_impersonation (for_each over named workflows)",
+    "infrastructure/terraform/modules/cicd/outputs.tf: agent_actor_terms",
+    "infrastructure/terraform/artefact-signing.tf: google_iam_workload_identity_pool_provider.model_pack_publish attribute_condition and attribute.actor mapping",
+    "docs/blueprint/lanes/wave1204-B12-R12-CICD-9066-protected.patch: rebased onto the new condition (its job_workflow_ref term sits between the branch term and the actor terms)"
+   ],
+   "caller": "infra.yml up applies infrastructure/terraform, whose module \"cicd\" is instantiated unconditionally; artefact-signing.tf's provider exists where artefact signing is on. The provider condition is evaluated by Google on every token exchange that deploy.yml, vendor.yml, drift.yml, fleet.yml, image.yml, infra.yml and model-pack-publish.yml make.",
+   "tests": [
+    "qip-acceptance::workload_identity::every_federation_a_write_capable_account_trusts_refuses_an_agent_actor_and_no_binding_admits_the_whole_repository",
+    "qip-acceptance::deploy_provenance::only_a_branch_of_this_repository_can_obtain_the_signing_identity (tightened)",
+    "qip-acceptance::identity_separation::only_this_repositorys_github_tokens_can_act_as_the_signing_identities (tightened)",
+    "qip-acceptance::workload_identity::the_plan_account_is_impersonated_by_the_same_principal_set_as_the_ci_account_and_no_wider (reformulated, see decisions_proposed)",
+    "infrastructure/terraform/modules/cicd/tests/agent-actor.tftest.hcl (2 runs)",
+    "infrastructure/terraform/modules/cicd/tests/plan-identity.tftest.hcl::the_pool_still_admits_only_branch_refs_of_this_repository (tightened)"
+   ],
+   "mutations": [
+    {
+     "change": "cicd main.tf: replace local.agent_actor_terms with [] in the provider condition (the ADR's first named mutation)",
+     "failed": "workload_identity.rs:526 \"the GitHub provider's condition is not the repository term, the branch term and the agent actor terms\"",
+     "restored": true
+    },
+    {
+     "change": "cicd main.tf: widen github_impersonation's member back to attribute.repository (the ADR's second named mutation)",
+     "failed": "workload_identity.rs:580 \"github_impersonation admits a principal set other than one named workflow\"",
+     "restored": true
+    },
+    {
+     "change": "artefact-signing.tf: drop module.cicd.agent_actor_terms from the model-pack provider",
+     "failed": "workload_identity.rs:554 \"the model-pack publish provider does not refuse an agent actor\"",
+     "restored": true
+    },
+    {
+     "change": "cicd main.tf: bind ci_workflows to \"ci\" as well (a workflow the dispatch judge does not cover)",
+     "failed": "workload_identity.rs:585 \"the workflows bound for github_impersonation are not ci_workflows=[\\\"deploy\\\",\\\"vendor\\\"]\"",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd infrastructure/terraform/modules/cicd && terraform test",
+     "result": "Success! 5 passed, 0 failed."
+    },
+    {
+     "run": "same, with wave1204-B12-R12-CICD-9066-protected.patch applied, then reversed",
+     "result": "Success! 5 passed, 0 failed."
+    },
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --test workload_identity",
+     "result": "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --test identity_separation",
+     "result": "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --test deploy_provenance --test workload_identity (B12 patch applied)",
+     "result": "test result: ok. 20 passed; 0 failed / test result: ok. 8 passed; 0 failed"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "decision": "The plan account's test asserted its grant equal to the CI account's. Decision 3 narrows the CI grant to two workflows, so equality would widen CI back to the repository. The test now asserts the plan member is exactly the repository principal set (the '/*' mutation it documented still fails it) and the new test holds CI narrower. The plan account is read-only and outside decision 3.",
+     "derives_from": "ADR 0718 decision 3"
+    },
+    {
+     "decision": "Bindings key on the token's `workflow` claim (the workflow file's `name:`), already mapped and applied, rather than a new mapping of job_workflow_ref; the test asserts each bound workflow's `name:` equals its file stem, carries the guard step and is listed in dispatch_refused_for_agents.",
+     "derives_from": "ADR 0718 decision 3"
+    },
+    {
+     "decision": "Actor patterns become case-insensitive RE2 `matches` terms generated from scripts/agent-policy.json, so the federation and the guard read one list.",
+     "derives_from": "ADR 0718 decision 2; agent_markers.comment 'Matching is case-insensitive on the whole value'"
+    }
+   ],
+   "deploy_step": "infra.yml up on dev applies the new provider condition and the per-workflow bindings (the single bindings are replaced).",
+   "post_deploy_check": "gcloud iam workload-identity-pools providers describe github --location=global --workload-identity-pool=<pool> --project=<project> --format='value(attributeCondition)' prints the two actor terms; then a workflow dispatched by an account matching an actor pattern, with its guard step removed on a scratch branch, fails at google-github-actions/auth with an attribute-condition refusal (the hosted run ADR 0718 decision 5 waits on).",
+   "remaining": "ADR 0718 decision 5's residual: an agent pushing as its person, with no marker, is indistinguishable from that person; closing it needs agents to push under their own GitHub identity (owner). A hosted run showing an agent-actor token refused.",
+   "waits_on": "The owner (an agent GitHub identity) and a dispatched hosted run after infra.yml up."
+  },
+  {
+   "id": "R12-SEC-9131",
+   "claim": "STILL-PARTIAL",
+   "reason": "Not built in this lane. The lane's budget went to rows ranked above it; no code changed for this row.",
+   "code": [],
+   "caller": "",
+   "tests": [],
+   "mutations": [],
+   "commands": [
+    {
+     "run": "none",
+     "result": "not run: no change was made for this row"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "The classification's work, unchanged: folder egress rules in infrastructure/foundation/main.tf google_compute_firewall_policy.platform (goto_next for private ranges, Google API VIPs, a foundation copy of local.github_ranges, external_egress, venue and peer CIDRs; deny and log the rest) with foundation.tftest.hcl runs, and an acceptance test holding the foundation and platform allowlists equal, mutation-verified. The foundation root is applied only by the owner (scripts/bootstrap-foundation.sh).",
+   "waits_on": "A builder; then the owner's apply of infrastructure/foundation."
+  },
+  {
+   "id": "R12-SEC-9064",
+   "claim": "STILL-PARTIAL",
+   "reason": "Not built in this lane (size L, ranked 27th of the plan). No code changed for this row.",
+   "code": [],
+   "caller": "",
+   "tests": [],
+   "mutations": [],
+   "commands": [
+    {
+     "run": "none",
+     "result": "not run: no change was made for this row"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "The classification's work, unchanged: draft the ADR (the scout zone gets its own VPC with no peering, VPN or route; its project waits for the second region), build that network, its egress router and a Google API grant in modules/trust-zones (which still maps ingestion-discovery to var.service_network_id), and add mutation-verified peering, VPN and route checks to egress.rs; mutation-verify the 2026-11-14 tests.",
+   "waits_on": "A builder; ADR numbering by the orchestrator."
+  },
+  {
+   "id": "R12-RISK-4095",
+   "claim": "STILL-PARTIAL",
+   "reason": "The cold-start fix the classification asks for is written and its unit test passes, but it refuses every order a fresh book places under the shipped conservative_default set until two equity returns exist, and 56 qip-kernel tests failed with it (first-cycle orders refused). That is a desk-wide behaviour change, not a lane's call, so it is parked as a patch and the tree is unchanged.",
+   "code": [
+    "docs/blueprint/lanes/wave1204-B22-R12-RISK-4095-cold-start.patch: qip-risk limits.rs RiskState::with_tail_risk files VOLATILITY_FIGURE, VALUE_AT_RISK_FIGURE and EXPECTED_SHORTFALL_FIGURE unevaluated for a series of fewer than two returns; risk.rs a_series_too_short_to_measure_files_every_tail_figure_unevaluated"
+   ],
+   "caller": "Platform::risk_state (qip-kernel platform.rs) calls RiskState::from_figures(..).with_tail_risk(self.monitor.limits(), &returns), read by PreTradeChecker::check on every order of the ACT stage and qip-api's order route.",
+   "tests": [
+    "qip-risk::risk::a_series_too_short_to_measure_files_every_tail_figure_unevaluated (in the patch)"
+   ],
+   "mutations": [],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -p qip-risk --test risk (patch applied)",
+     "result": "test result: ok. 65 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-kernel --no-fail-fast (patch applied; stopped once the count was clear)",
+     "result": "test result: FAILED. 557 passed; 7 failed (lib); 56 failed across the binaries that finished, e.g. platform::decide_tests::a_sized_proposal_is_signed_by_two_controls_and_released_as_orders"
+    },
+    {
+     "run": "git apply --check docs/blueprint/lanes/wave1204-B22-R12-RISK-4095-cold-start.patch",
+     "result": "(no output, exit 0)"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "The owner's choice of cold-start semantics: (a) refuse until two returns (the patch; the 56 kernel tests then need return histories seeded, not weakened); (b) seed the volatility figure from a stated prior instead of zero; or (c) exempt the tail limits until a stated warm-up and journal that exemption as a finding. Then the cycle-level test and boundary fixture, the nonzero gamma/vega finding on a non-linear book, and the price/factor/causal mutations cited by file:line, which were not attempted here.",
+   "waits_on": "An owner decision on cold-start tail-limit semantics (the patch implements the restrictive one); then a builder."
+  }
+ ],
+ "gates": [
+  {
+   "run": "cd backend && cargo fmt --all --check",
+   "result": "(no output, exit 0)"
+  },
+  {
+   "run": "cd backend && cargo clippy -p qip-acceptance --all-targets -- -D warnings",
+   "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.95s"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast",
+   "result": "every binary 'test result: ok'; summed: 1859 passed, 0 failed"
+  },
+  {
+   "run": "cd backend && cargo clippy/test -p qip-risk",
+   "result": "not run on the final tree: no qip-risk change remains (row 7 is a parked patch)"
+  },
+  {
+   "run": "./scripts/check-secrets.sh",
+   "result": "secret scan: nothing found"
+  },
+  {
+   "run": "./scripts/check-dependencies.sh",
+   "result": "dependency policy: 42 third-party package(s), all permitted"
+  },
+  {
+   "run": "cd infrastructure/terraform && terraform validate && terraform test",
+   "result": "Success! The configuration is valid. / Success! 145 passed, 0 failed."
+  },
+  {
+   "run": "terraform test in infrastructure/fleet, modules/trust-zones, modules/observability, modules/cicd",
+   "result": "Success! 17 / 32 / 15 / 6 passed, 0 failed"
+  },
+  {
+   "run": "terraform fmt -check",
+   "result": "clean in every directory touched"
+  }
+ ]
+}

@@ -12,10 +12,20 @@
 # drop lines on a guess. The node is not deployed; when one is, the shape can
 # be read and the exclusion written against evidence.
 
+# In the environment's own region, never `global` (R12-GOV-10004; owner
+# ruling of 2026-10-31, decision 14, as the skeptic corrected it). `global` is
+# neither the United States nor the European Union, and this bucket holds
+# every workload's logs, so it is data and not configuration: a folder that
+# admitted `global` for it would admit any global resource, and the residency
+# set would read as met while the logs sat outside it. The location is in the
+# bucket's id because a deleted log bucket keeps its id reserved for seven
+# days, so moving the bucket under the old id would fail at apply; under a new
+# id the old `global` bucket is replaced, and its logs go with it once the
+# deletion window passes. That replacement is the move the ruling ordered.
 resource "google_logging_project_bucket_config" "workloads" {
   project        = var.project_id
-  location       = "global"
-  bucket_id      = "qip-${var.environment}-workloads"
+  location       = var.log_bucket_location
+  bucket_id      = "qip-${var.environment}-workloads-${var.log_bucket_location}"
   retention_days = var.log_retention_days
   description    = "The platform's workload logs, kept for ${var.log_retention_days} days."
 }

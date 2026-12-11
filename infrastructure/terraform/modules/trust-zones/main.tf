@@ -328,6 +328,15 @@ resource "google_compute_firewall" "google_apis" {
 
   destination_ranges = [var.google_apis_range]
   target_tags        = [local.zone_tag[each.key]]
+
+  # Every egress a zone is allowed is written down, not only every egress it
+  # is refused: an allowed call is then a record rather than an inference from
+  # the absence of a denial (R12-SEC-10013). Without this, a crawler zone's
+  # calls to Google's APIs were the one class of its outbound traffic no log
+  # held.
+  log_config {
+    metadata = "INCLUDE_ALL_METADATA"
+  }
 }
 
 # --- the permitted paths ------------------------------------------------------
@@ -357,6 +366,11 @@ resource "google_compute_firewall" "path_egress" {
 
   destination_ranges = [lookup(local.zone_cidr, each.value.to, "192.0.2.0/32")]
   target_tags        = [lookup(local.zone_tag, each.value.from, "qip-${var.environment}-tz-undeclared")]
+
+  # Audited like every other egress rule of a zone (R12-SEC-10013).
+  log_config {
+    metadata = "INCLUDE_ALL_METADATA"
+  }
 
   lifecycle {
     precondition {

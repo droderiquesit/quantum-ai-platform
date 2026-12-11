@@ -1,0 +1,313 @@
+# Wave 1210: what the release step carries
+
+Owner decision 33 (2026-12-10) keeps one decision with the owner: whether and
+when to deploy. Everything else is decided in
+`docs/blueprint/owner-decisions-2026-12-10.md`. Two kinds of choice there
+still need the owner's release step, because the orchestrator may not do
+either one:
+
+- **A protected file changed.** Agents do not edit `.github/**`, `.claude/**`,
+  `scripts/check-*.sh`, the dependency allow-list, `infrastructure/terraform/variables.tf`,
+  `infrastructure/environments/**`, an existing ADR, or the guard suites. Each
+  such change is written as a patch and applied by a person at release.
+- **Money spent.** Each cost-bearing choice is a design that is off by
+  default, and its monthly ceiling is listed below. Nothing is spent until the
+  owner deploys the environment it belongs to.
+
+This file is the checklist for that step. It is generated from
+`wave1210-decisions.json`, and each line names the decision that holds the
+rationale. A patch line describes the change to make. The patch file itself
+is written by the builder lane that builds the row, as
+`wave1204-<lane>-<row>-protected.patch`, and is not ready until that lane
+and its reader have run.
+
+## Protected changes (189 decisions)
+
+- **33.1** Accept ADR 0725: Status line of docs/adr/0725-... changed to Accepted (existing ADR file, protected), applied in the release step. Rows: R12-AGENCY-3028.
+- **33.2** Name ADR 0417's producer: New ADR file plus its docs/adr/README.md index row, as a protected patch (the index is protected). Rows: R12-AGENCY-7027.
+- **33.3** Apply lane_placement.rs guard patch: qip-acceptance tests/lane_placement.rs: one exact-path admission plus mutation tests, folded into the release step. Rows: R12-AGENCY-7027.
+- **33.4** Accept ADR admitting ResearchTaskRaised topic: New ADR file and index row as a protected patch. Rows: R12-AMBIENT-10108.
+- **33.5** Apply patch granting deepbrain produce on research stream: Event-fabric catalogue and dev tfvars patch: deepbrain produce on one research stream and its QIP_FABRIC endpoint. Rows: R12-AMBIENT-10108.
+- **33.7** Set QIP_DEEPBRAIN_REFETCH_EVERY: deepbrain environment entry in infrastructure/environments/dev/terraform.tfvars (protected), folded into the release step. Rows: R12-AMBIENT-1040.
+- **33.8** Accept held per-subject value design: The four environment tfvars files (protected), as one patch in the release step. Rows: R12-AMBIENT-3073.
+- **33.10** Accept priced ADR for LB, Cloud Armor, CDN: New ADR file and index row (protected patch). Rows: R12-API-9057 and R12-API-9058.
+- **33.13** Accept ADR splitting cognitive services out of qip-kernel: New ADR file and index row (protected patch). Rows: R12-ARCH-1001, R12-ARCH-9012.
+- **33.14** Choose centre-to-node path: dev tfvars trust_zones["control-fabric"], event_fabric_broker and the deploy.yml matrix entry (protected), one patch in the release step. Rows: R12-ARCH-1001, R12-CONTRACT-7063.
+- **33.15** Choose committed strategy and pricing for execution node: dev tfvars node patch: boot_image, region_allocation, execution_nodes_enabled, bake subnet (protected), folded into brief step 10. Rows: R12-ARCH-9014, R12-OBS-9159.
+- **33.16** Accept ADR adding Lane 2 advisory slot to PolicyPayload: New ADR file, ADR 0035 status line and index rows (protected), plus dev tfvars second-node declaration with execution_nodes_enabled false. Rows: R12-ARCH-1191.
+- **33.17** Apply qip-ledgerd deploy matrix and dev tfvars patch: .github/workflows/deploy.yml matrix entry for qip-ledgerd; dev tfvars ledgerd, trust_zones["ledger"], enable_spanner; new ADR and index row. Rows: R12-ARCH-7135.
+- **33.19** Accept ADR amending ADR 0183 (non-listed asset classes): Amendment text for ADR 0183 and status line of ADR 0719 (existing ADR files, protected), in the release step. Rows: R12-ASSET-1015.
+- **33.20** Accept ADR 0756: docs/blueprint/lanes/wave1204-B21-R12-ASSET-1160-protected.patch (ADR file and index row), status line Accepted. Rows: R12-ASSET-1160.
+- **33.21** Apply patch wave1204-B21-R12-ASSET-1160: wave1204-B21-R12-ASSET-1160-protected.patch applied as part of the release step. Rows: R12-ASSET-1160.
+- **33.25** Rule ADR 0183 exit-plan covers every submit path: Amendment note on ADR 0183 (existing ADR file, protected), in the release step. Rows: R12-ASSET-4069.
+- **33.26** Accept amendment to ADR 0228 decision 4: ADR 0228 amendment text (existing ADR file, protected), in the release step. Rows: R12-ASSET-4070.
+- **33.30** Accept ADR 0045: ADR 0045 status line and dev tfvars region_allocation (protected), in the release step. Rows: R12-CAPITAL-1100, R12-GCP-7002.
+- **33.35** Set QIP_LEDGERD_URL in dev tfvars: dev tfvars QIP_LEDGERD_URL and qip-acceptance manifest_wiring.rs NO_LEDGERD_IS_DEPLOYED edit (protected), release step. Rows: R12-CAPITAL-4087.
+- **33.36** Accept ADR fixing funding/collateral optimiser objective: New ADR file and index row (protected patch). Rows: R12-CAPITAL-4090.
+- **33.39** Accept ADR amending ADR 0148 decision 6: ADR 0148 amendment text (existing ADR file, protected), in the release step. Rows: R12-CAPITAL-9051.
+- **33.40** Fund Cloud Build private pool: dev tfvars cloud_build_private_pool_enabled = true and infrastructure/terraform/build-pool.tf no_external_ip = true (both protected), applied after dev serves. Rows: R12-CICD-10045, R12-CICD-10160, R12-CICD-8008, R12-CICD-9097, R12-GCP-10012.
+- **33.42** Set secondary_region and fund it: dev tfvars secondary_region (protected), release step. Rows: R12-CICD-10046, R12-RES-9177.
+- **33.44** Fund agent fleet at ADR 0102 ceiling: ADR 0102 status line (existing ADR file, protected), release step. Rows: R12-CICD-9076, R12-SEC-9077.
+- **33.45** POST rulesets as repository admin: .github/rulesets/main-integrity.json and main-review.json changes (protected), plus the admin POST, in the release step. Rows: R12-CICD-9101, R12-GOV-9067.
+- **33.46** Set releaseStandingURL and credential for paper Stage: infrastructure/gitops/kargo stage config releaseStandingURL (set from the apply output at release), protected path. Rows: R12-CICD-9111, R12-CICD-9112.
+- **33.47** Accept ADR stating secondary registry monthly ceiling: New ADR file and index row (protected patch). Rows: R12-CICD-10046.
+- **33.48** Apply patch l9-CICD-10117: l9-CICD-10117.patch, release step. Rows: R12-CICD-10117.
+- **33.52** Apply patch wave1204-B12-R12-CICD-9066: wave1204-B12-R12-CICD-9066-protected.patch, release step. Rows: R12-CICD-9066.
+- **33.53** Apply WIF provider terraform: The same patch as the previous decision; the apply is an infra.yml dispatch. Rows: R12-CICD-9066.
+- **33.54** Accept ADR for per-task ephemeral identity: ADR 0713 status line (existing ADR file, protected), release step. Rows: R12-CICD-9076.
+- **33.55** Apply agent-sandbox.yml spend step patch: agent-sandbox.yml and agent-guard spend patch, release step. Rows: R12-CICD-9082.
+- **33.56** Rule lane-manifest ownership: scripts/agent-policy.json lane_manifest path and trailer_required_after, with l9-CICD-9083.patch (protected), release step. Rows: R12-CICD-9083.
+- **33.59** Apply deploy.yml _REPRODUCIBLE=tree patch: deploy.yml _REPRODUCIBLE=tree patch, release step. Rows: R12-CICD-9097.
+- **33.60** Apply patch wave1204-A01-R12-CICD-9098: wave1204-A01-R12-CICD-9098-protected.patch plus the assertion, release step. Rows: R12-CICD-9098.
+- **33.61** Add test-job contexts to main-integrity.json: .github/rulesets/main-integrity.json (protected), with the admin POST. Rows: R12-CICD-9101.
+- **33.62** Accept ADR for plan-only identity: New ADR file and index row (protected patch). Rows: R12-CICD-9103.
+- **33.63** Apply plan.yml patch: plan.yml and its acceptance suite, release step. Rows: R12-CICD-9103.
+- **33.64** Apply plan-only identity and state-read grant: scripts bootstrap grant (protected), release step. Rows: R12-CICD-9103.
+- **33.66** Apply deploy.yml SBOM/provenance patch: deploy.yml SBOM/provenance attach patch, applied after the probe passes. Rows: R12-CICD-9108.
+- **33.67** Accept ADR 0713 or Config Connector substitution: ADR 0713 status line (existing ADR file, protected), release step. Rows: R12-CICD-9111.
+- **33.69** Provision second environment for refusal step: .github/workflows/deploy.yml negative-control input and its acceptance test (protected), release step. Rows: R12-CICD-9112.
+- **33.71** State CapitalEnvelope owner, mandate, collateral: ADR 0126 amendment text (existing ADR file, protected), release step. Rows: R12-CONTRACT-7066.
+- **33.74** Rule OpportunityToken crosses between brains: ADR 0154 note (existing ADR file, protected), release step. Rows: R12-CONTRACT-7068.
+- **33.76** Name ADR 0192 benchmark row for second capability class: ADR 0192 benchmark table row (existing ADR file, protected), release step. Rows: R12-COVERAGE-7170.
+- **33.79** Enable discovery cadence deepbrain_discover_every: infrastructure/environments/test/terraform.tfvars: deepbrain_discover_every = "288"; source_candidates_file = "data/datasets/source-candidates.json". Status-line note on ADR 0180 d2 (existing file) pointing to the new ADR. ADR index row for the new ADR (number claimed in docs/adr/README.md first). Rows: R12-AMBIENT-3073, R12-AMBIENT-3106, R12-AMBIENT-9033, R12-COVERAGE-7151, R12-DATA-1102, R12-DATA-1103, R12-DATA-1106, R12-DATA-2003, R12-DATA-2015, R12-DATA-2018, R12-DATA-2019, R12-DATA-2023, R12-DATA-2026, R12-DATA-2027, R12-DATA-2028, R12-DATA-2029, R12-EVID-1154.
+- **33.80** Accept and fund Bigtable ADR: Status-line patches on ADR 0707 d1 and ADR 0708 d4 (existing files) marking Bigtable reopened by the new ADR; ADR index row. Admitting bigtable to the storage_target validation list in infrastructure/terraform/variables.tf when the adapter lands. Rows: R12-ARCH-8029, R12-DATA-10035, R12-DATA-10080, R12-DATA-10164, R12-DATA-10206, R12-DATA-8006, R12-DATA-8016, R12-DATA-8122, R12-DATA-8126, R12-DATA-9053, R12-DATA-9184, R12-FABRIC-8080, R12-MODEL-10083, R12-RES-9174.
+- **33.81** Mount candidate source catalogue: infrastructure/terraform/main.tf secret_names entry for the candidates container; .github/workflows/infra.yml seed step writing it; the deepbrain.yaml GitOps manifest volume mount; test tfvars source_candidates_file (shared with the cadence patch). Rows: R12-COVERAGE-7151, R12-DATA-1102, R12-DATA-1103, R12-DATA-2003, R12-DATA-2018, R12-DATA-2026, R12-DATA-2027, R12-DATA-2028, R12-DATA-2029.
+- **33.82** Accept gRPC client ADR: scripts/dependency-allowlist.txt: one line per package of the tonic/prost closure as printed by cargo tree at implementation, each naming the new ADR. check-dependencies.sh itself is not edited. ADR index row. Rows: R12-DATA-10035, R12-DATA-10080, R12-DATA-10206, R12-DATA-8016, R12-DATA-8122, R12-DATA-8126, R12-DATA-9053, R12-FABRIC-8080.
+- **33.83** Accept Spanner Graph / graph store ADR: infrastructure/terraform/variables.tf: new enable_spanner_graph variable default false and its wiring; status lines on ADR 0709 d3 and ADR 0714 d2 (existing files); ADR index row; dev tfvars flip applied only at the owner's deploy. Rows: R12-CICD-10168, R12-DATA-8006, R12-DATA-8015, R12-DATA-9052, R12-MODEL-10083, R12-MODEL-10167, R12-WORLD-8129.
+- **33.84** Accept Knowledge Catalog ADR: infrastructure/terraform/variables.tf: enable_knowledge_catalog default false; status lines on ADR 0707 d2 and ADR 0709 d1; ADR index row. Rows: R12-DATA-10037, R12-DATA-10164, R12-DATA-8006, R12-DATA-8128, R12-GCP-8037.
+- **33.85** Sanction probe egress route for discovery: Scout module move and switch as in the scout-patch decision; new ADR amending ADR 0144 to cover discovery probes; envoy.yaml listeners are not protected and are built by the BUILD lane. Rows: R12-DATA-1102, R12-DATA-1103, R12-DATA-2023.
+- **33.86** Admit a Spanner client under ADR 0109: none Rows: R12-DATA-8015, R12-DATA-9052.
+- **33.87** Flip enable_bigtable: infrastructure/environments/dev/terraform.tfvars: enable_bigtable = true, applied only in the release step. Rows: R12-DATA-10206.
+- **33.88** State legal retention obligations for financial records: none (statement goes in the retention policy under docs/ops and a test pinning financial classes to the locked archive class) Rows: R12-DATA-1039.
+- **33.89** State venue licence terms for tick retention: none Rows: R12-DATA-1039.
+- **33.90** Accept ADR amending ADR 0180 d1: Status-line note on ADR 0180 d1 (existing file); ADR index row. Rows: R12-DATA-1106.
+- **33.91** Answer decision 14 ruling on Cloud Storage: infrastructure/environments/dev/terraform.tfvars: enable_cloud_storage = true (line 377) and storage_target for the lake, applied at release. Rows: R12-DATA-7013.
+- **33.92** Accept Vertex store ADR: variables.tf: enable_model_registry default false; status line on ADR 0708 d1; ADR index row. Rows: R12-DATA-8006.
+- **33.93** Rule on scout bucket exception: qip-acceptance infrastructure.rs service-account register lines for the scout and trigger accounts; data_infrastructure_guards.rs BUCKET_CLASSES entry for the new class; both are additions that tighten the register. Rows: R12-DATA-8112.
+- **33.94** Apply b52-14-scout-terraform patch: infrastructure/terraform/variables.tf enable_scout default false; test tfvars enable_scout = true; the guard-suite register lines named in the bucket decision. Rows: R12-DATA-8112.
+- **33.95** Approve billed dev apply and load of resolved_outcomes: covered by the Cloud Storage switch patch; no further patch. Rows: R12-DATA-8127.
+- **33.96** Accept ADR superseding ADR 0113 AlloyDB clause: variables.tf enable_alloydb default false; status lines on ADR 0113 AlloyDB clause and ADR 0707 d3; ADR index row. Rows: R12-DATA-8130.
+- **33.97** Admit Postgres-wire-and-TLS client: scripts/dependency-allowlist.txt lines for the tokio-postgres closure, each naming the new ADR; ADR index row. Rows: R12-DATA-8130.
+- **33.98** State Spanner autoscaling floor: dev tfvars enable_spanner = true applied at release; the ledger store ADR under ADR 0720 d3 is the new ADR, ADR index row. Rows: R12-DATA-9185.
+- **33.99** Enable execution node with bucket storage target: dev tfvars boot_image (:265), region_allocation (:270), execution_nodes_enabled (:305), bake subnet (:327), enable_cloud_storage (:377), as listed in the brief. Rows: R12-DATA-9187.
+- **33.100** Read compaction clause against ADR 0181: none Rows: R12-DATA-9187.
+- **33.101** Enable connector arm deepbrain_connector: infrastructure/environments/test/terraform.tfvars: deepbrain_connector with the named source and the proxy base_url, enable_scout = true. Dev line 549 stays commented. Rows: R12-DATA-7021, R12-EVID-10106, R12-EVID-10107, R12-EVID-1038, R12-EVID-1107, R12-EVID-1108, R12-EVID-1109, R12-EVID-1110, R12-EVID-1111, R12-EVID-1112, R12-EVID-1154, R12-EVID-2032, R12-EVID-2033, R12-EVID-2036, R12-EVID-2038, R12-EXPAND-6011, R12-EXPAND-6027, R12-EXPAND-6029.
+- **33.102** Accept ADR opening cognition-zone egress with NAT cost: infrastructure/environments/{dev,test,stage,prod}/terraform.tfvars: add the scout job and its external_egress entry with identical data-source keys in all four environments, so blueprint_arch dev_declares_no_more_data_sources_than_any_later_environment still holds (R12-GCP-10144). infrastructure/terraform/variables.tf: the scout enable variable, default off. docs/adr/README.md row and the new ADR's Accepted status line, after its number is claimed in the index. Rows: R12-DATA-7021, R12-EVID-10106, R12-EVID-10107, R12-EVID-1038, R12-EVID-1107, R12-EVID-1108, R12-EVID-1109, R12-EVID-1110, R12-EVID-1111, R12-EVID-1112, R12-EVID-1154, R12-EVID-1200, R12-EVID-2032, R12-EVID-2033, R12-EXPAND-6027.
+- **33.103** Accept ADR in lanes/R12-EVID-2031-adr.md: Claim the next ADR number in docs/adr/README.md in its own commit, then write the ADR file as Accepted. Index row and status line are applied in the release patch. Rows: R12-EVID-1200, R12-EVID-2031.
+- **33.104** Admit second licensed source on shared subject: None beyond decision 1's patch. If the second host is added to envoy.yaml, it is an exact-host entry like the NWS one. Rows: R12-EVID-1109.
+- **33.105** Add NWS listener to envoy.yaml: None. envoy.yaml is not a protected file, but a gitops or egress acceptance test must pin the host list. If one under .claude, .github or scripts/check-*.sh is needed, it goes in the release patch. Rows: R12-EVID-1111.
+- **33.106** Choose ADR option for single-source world records: New ADR claimed in the index; its Accepted status line goes in the release patch. Rows: R12-EVID-2030.
+- **33.108** Name chain and proof format for chain-proof authenticity: ADR 0139 follow-on recorded as a new ADR; index row and status line in the release patch. Rows: R12-EVID-2034.
+- **33.110** Choose operator qip-cli admission route: None. Rows: R12-EVID-2038.
+- **33.111** Accept ADR for simulated-venue market references (market_factory): New ADR claimed in the index; Accepted status line and index row in the release patch. If the deployed deepbrain.yaml mount lives under infrastructure/environments, that mount goes in the same patch. Rows: R12-ARCH-1008, R12-CAPITAL-1020, R12-EXEC-1169, R12-EXEC-5081.
+- **33.113** State per-venue quote limits: infrastructure/environments/*/terraform.tfvars and the execution-node startup.sh.tftpl render the variable. The tfvars lines go in the release patch. The template line and its tftest are lane work. Rows: R12-EXEC-5075.
+- **33.118** Accept ADR amending ADR 0192 d1: Amendment recorded as a new ADR; index row and status line in the release patch (ADR 0192 itself is not edited). Rows: R12-EXPAND-1014.
+- **33.119** Accept ADR amending ADR 0193 d3: New amending ADR; index row and status line in the release patch. Rows: R12-EXPAND-6066.
+- **33.120** Accept ADR amending ADR 0346 decision 5: New amending ADR; index row and status line in the release patch. Rows: R12-EXPAND-6067.
+- **33.121** Accept and fund Spanner (ledger store / managed log) ADR: infrastructure/environments/{dev,test,stage,prod}/terraform.tfvars: enable_spanner, ledgerd, event_fabric_broker with three addresses, trust_zones["ledger"], standby_enabled only after the node deploy. infrastructure/terraform/variables.tf: spanner max processing units default 1000. docs/adr/README.md row and the new ADR's Accepted status line. A superseding record for ADR 0035 and ADR 0684's backup figure as new ADRs. Image bake step in .github/workflows if one is needed. Rows: R12-ARCH-8029, R12-COVERAGE-7192, R12-DATA-8014, R12-DATA-9052, R12-DATA-9185, R12-FABRIC-10027, R12-FABRIC-10161, R12-FABRIC-10178, R12-FABRIC-7011, R12-FABRIC-7035, R12-FABRIC-7054, R12-FABRIC-7136, R12-FABRIC-8027, R12-FABRIC-8073, R12-FABRIC-8075, R12-FABRIC-8076, R12-FABRIC-8080, R12-FABRIC-8085, R12-FABRIC-8086, R12-FABRIC-8091, R12-FABRIC-8092, R12-FABRIC-8096, R12-FABRIC-9118, R12-FABRIC-9182, R12-GCP-8037, R12-LEDGER-10041, R12-LEDGER-10163, R12-LEDGER-10179, R12-LEDGER-7009, R12-LEDGER-8007, R12-LEDGER-8132, R12-LEDGER-8137, R12-LEDGER-8140, R12-OBS-9146, R12-REFLEX-10024, R12-RES-10152, R12-RES-7112, R12-RES-8038, R12-RES-8103, R12-RES-9168, R12-RES-9169.
+- **33.122** Accept ADR moving P2 above RF1: docs/adr/0111 status/amendment line (existing ADR); the new ADR number is claimed in the shared index by the orchestrator. Rows: R12-FABRIC-10178, R12-FABRIC-8093.
+- **33.124** Set event_fabric_broker in prod tfvars: infrastructure/environments/prod/terraform.tfvars: event_fabric_broker (5 addresses, 3 zones, managed_log), trust_zones["control-fabric"], enable_spanner=true, spanner_min/max_processing_units=1000. Rows: R12-FABRIC-8004, R12-FABRIC-8096.
+- **33.125** State fabric SRV resolver address: If fabric_087's expected list lives in a guard suite, a protected patch adds the four names to it. Rows: R12-FABRIC-10016.
+- **33.128** Fund test environment running fabricd: infrastructure/environments/test/terraform.tfvars (see next decision). Rows: R12-FABRIC-10145.
+- **33.129** Set event_fabric_broker in test tfvars: infrastructure/environments/test/terraform.tfvars: event_fabric_broker (1 address) and trust_zones["control-fabric"]. Rows: R12-FABRIC-10145.
+- **33.130** Decide egress proxy for fabric broker: infrastructure/environments/dev/terraform.tfvars enable_cloud_storage=true; .github/workflows/deploy.yml job for fabricd (decision 12). Rows: R12-FABRIC-10156.
+- **33.131** Approve baked broker image: .github/workflows/image.yml matrix entry for the fabricd image. Rows: R12-FABRIC-7011.
+- **33.132** Set event_fabric_broker in dev tfvars: infrastructure/environments/dev/terraform.tfvars event_fabric_broker (3 addresses) and trust_zones["control-fabric"]. Rows: R12-FABRIC-7011.
+- **33.133** Accept ADR widening CPUAffinity: docs/adr/0082 amendment note (existing ADR). Rows: R12-FABRIC-7058.
+- **33.134** Authorise qip-fabricd in deploy.yml matrix: .github/workflows/deploy.yml matrix entries for qip-fabricd and qip-ledgerd. Rows: R12-FABRIC-8004.
+- **33.135** Accept ADR amending ADR 0111 s2 for P3 RF2/3: docs/adr/0111 amendment (existing ADR). Rows: R12-FABRIC-8094.
+- **33.136** Apply patch l6-ncc-hubs-parked: docs/blueprint/lanes/l6-ncc-hubs-parked.patch applied; it carries the gcp_placement guard update. Rows: R12-FABRIC-8099.
+- **33.139** Accept and fund BigQuery: docs/adr/0707 status/amendment line; scripts/dependency-allowlist.txt lines for tonic and prost naming the admitting ADR; dev tfvars enable_bigtable stays false until the owner flips it. Rows: R12-FINOPS-9186, R12-MODEL-10083.
+- **33.141** Set event_fabric_broker in protected tfvars: Same dev tfvars patch as decision 10. Rows: R12-FINOPS-10028.
+- **33.143** Apply patch wave1204-B12-R12-FINOPS-8040: wave1204-B12-R12-FINOPS-8040-protected.patch (.github/workflows/image.yml). Rows: R12-FINOPS-8040.
+- **33.144** Enable Spanner or Bigtable via measured-need ADR: dev tfvars enable_spanner=true (decision 47). Rows: R12-FINOPS-8041.
+- **33.145** Apply patch wave1204-A13-R12-FINOPS-9189: wave1204-A13-R12-FINOPS-9189 patch. Rows: R12-FINOPS-9189.
+- **33.146** Apply HA VPN fallback root wiring patch: HA VPN fallback root wiring patch (infrastructure/terraform/variables.tf and main.tf). Rows: R12-GCP-10011.
+- **33.147** Apply protected patch build-pool.tf (no_external_ip = true): infrastructure/terraform/build-pool.tf (passes no_external_ip = true). Rows: R12-GCP-10012.
+- **33.148** Apply protected dev tfvars patch declaring fabric broker or ledgerd: infrastructure/environments/dev/terraform.tfvars. Rows: R12-GCP-10060.
+- **33.151** Supply certificate_authority.organization: docs/adr/0045 status line Proposed to Accepted; dev tfvars region_allocation and certificate_authority.organization. Rows: R12-GCP-7002.
+- **33.153** Apply prod tfvars patch declaring execution regions: docs/adr/0035 status/supersession line; infrastructure/environments/prod/terraform.tfvars execution_nodes. Rows: R12-GCP-8035.
+- **33.155** Accept ADR amending ADR 0118 (engineering and security planes): docs/adr/0118 amendment line. Rows: R12-GCP-8051.
+- **33.156** Amend ADR 0113 section 4: docs/adr/0113 s4 amendment line. Rows: R12-GCP-8051.
+- **33.158** Choose which object is the risk envelope: infrastructure/environments/dev/terraform.tfvars only if the floor is set there rather than in catalogue.tf. Rows: R12-GCP-8106.
+- **33.161** Apply infra.yml destroy-window patch: infra.yml destroy-window patch. Rows: R12-GCP-9120.
+- **33.163** Choose how asset_changes sink becomes readable: blueprint_arch ALLOWED_PUBSUB_RESOURCES guard suite addition. Rows: R12-GOV-10005.
+- **33.166** Narrow decision 35 so planner roles lose merge rights: scripts/agent-policy.json integrator role; .github/rulesets/main-integrity.json and main-review.json POSTed by the owner. Rows: R12-GOV-9067.
+- **33.168** Apply patch l5-edge-GOV-9075: l5-edge-GOV-9075.patch Rows: R12-GOV-9075.
+- **33.169** Decide store for deployed qip-ledgerd: docs/adr/0720 status Proposed to Accepted; dev tfvars ledgerd, trust_zones["ledger"], enable_spanner, spanner units, QIP_LEDGERD_URL; deploy.yml and image.yml entries. Rows: R12-ARCH-7135, R12-CAPITAL-1099, R12-CAPITAL-4087, R12-CONTRACT-7089, R12-COVERAGE-7184, R12-GCP-8105, R12-LEDGER-10179, R12-LEDGER-5011, R12-LEDGER-5013, R12-LEDGER-5018, R12-MESH-5066, R12-OBS-9162, R12-REFLEX-5047.
+- **33.170** Apply enable_spanner tfvars patch: infrastructure/environments/dev/terraform.tfvars. Rows: R12-LEDGER-10041, R12-LEDGER-10163, R12-LEDGER-7009, R12-LEDGER-8007, R12-LEDGER-8132, R12-LEDGER-8137, R12-LEDGER-8140.
+- **33.171** Amend ADR 0130 decision 5: docs/adr/0130 decision 5 amendment line. Rows: R12-LEDGER-1197.
+- **33.173** Approve Spanner backup retention and cost: docs/adr/0684 amendment line. Rows: R12-LEDGER-8140.
+- **33.174** Supersede ADR 0035: second region and execution node: Release-step patch: ADR 0035 status line to 'superseded in part by <new ADR>'; infrastructure/environments/dev/terraform.tfvars execution_nodes entries for europe-west3 and asia-northeast1 (execution_nodes_enabled stays false until the owner's deploy), secondary/mirror region and peer_mesh with fronting addresses and clock_bound_ms; region_allocation per node at the most restrictive positive value, delegated; qip-acceptance gcp_placement.rs guard moved in the same change as the rule check the ADR names; apply the parked NCC patch regenerated with filter validation. Rows: R12-ARCH-1070, R12-ARCH-1191, R12-CONTRACT-7092, R12-COVERAGE-7158, R12-COVERAGE-7192, R12-FABRIC-10027, R12-FABRIC-7046, R12-FABRIC-8083, R12-FABRIC-8093, R12-FABRIC-8099, R12-GCP-10009, R12-GCP-8035, R12-GCP-8036, R12-GCP-8051, R12-GCP-8053, R12-GCP-8056, R12-GCP-8057, R12-GCP-8058, R12-MESH-10075, R12-MESH-10113, R12-MESH-10166, R12-MESH-1018, R12-MESH-1072, R12-MESH-1073, R12-MESH-1074, R12-MESH-1075, R12-MESH-1166, R12-MESH-1167, R12-MESH-1190, R12-MESH-5042, R12-MESH-5052, R12-MESH-5065, R12-MESH-5069, R12-MESH-8003, R12-OBS-9148, R12-OBS-9160, R12-REFLEX-1196, R12-REFLEX-8063, R12-REFLEX-9180, R12-RES-10151, R12-RES-7095, R12-RES-7114, R12-RES-8039, R12-RES-9171.
+- **33.175** Supply committed ArbitragePolicy: None for the policy file itself (new data file). The env wiring is the patch in the next decision. Rows: R12-MESH-10113, R12-MESH-1167, R12-MESH-5042, R12-MESH-5053, R12-MESH-5055, R12-MESH-5056, R12-MESH-5057, R12-MESH-5066.
+- **33.176** Ship ArbitragePolicy path to edge node: Release-step patch: variables.tf new root variable and infrastructure/environments/dev/terraform.tfvars value for the policy secret volume and QIP_ARBITRAGE_POLICY_PATH on qip-api; remove the QIP_ARBITRAGE_POLICY_PATH exception in qip-acceptance manifest_wiring.rs in the same change that proves the fabric path; keeps the dev-declares-no-data-source guard untouched. Rows: R12-MESH-10113, R12-MESH-1167, R12-MESH-5042, R12-MESH-5053, R12-MESH-5055, R12-MESH-5057, R12-QUANT-4033.
+- **33.177** Admit quinn under ADR 0109: scripts/dependency-allowlist.txt lines for quinn and its transitive closure naming the new ADR; Cargo.toml/Cargo.lock change; ADR status line. check-dependencies.sh must still say 'all permitted'. Rows: R12-MESH-10075, R12-MESH-8003.
+- **33.178** Accept ADR 0689: ADR 0689 status line to 'Accepted in part (items 1 and 4)' and an amendment note under ADR 0008, in the release patch. Rows: R12-MESH-5062, R12-REFLEX-7061.
+- **33.179** Accept ADR 0681: ADR 0681 status line from Proposed to Accepted, in the release patch. Rows: R12-MESH-5055.
+- **33.181** Fund Vertex AI training: infrastructure/environments/dev/terraform.tfvars enable_vertex_ai = true (and the budget alert value) at deploy; ADR 0716 d3 note 'funded by <new ADR>' in the release patch. Rows: R12-FINOPS-10139, R12-FINOPS-9188, R12-MODEL-10064, R12-MODEL-1082, R12-MODEL-9002.
+- **33.182** Apply model-pack upload step patch: .github/workflows/deploy.yml upload step plus the ordering suite, as the existing R12-CICD-10046 patch against the post-9068 workflow; applied at release, then deployment evidence. Rows: R12-MODEL-10084.
+- **33.183** Rule ADR 0122 lockfile needs own ADR 0109 admission: New allow-list file and any change to scripts/check-dependencies.sh or scripts/dependency-allowlist.txt are protected: supplied as a patch applied at release. Rows: R12-MODEL-1082.
+- **33.184** Register StrategyFoundry candidates at desk broker venue: If the paper seed register lives in a protected path, a patch adding the desk venue as one named paper-jurisdiction entry. Rows: R12-MODEL-1198.
+- **33.187** Accept ADR amending ADR 0436 / extending ADR 0648: ADR 0436 and ADR 0648 status lines get 'amended by <new ADR>' in the release patch. Rows: R12-MODEL-4022.
+- **33.190** Dispatch model-pack-publish with second approver: Release step: dev tfvars artefact_signing horizon (:301 bundle_not_after 2027-04-30T00:00:00Z per brief) and artefact_trust_bundle_file; no new patch for the dispatch itself. Rows: R12-MODEL-9009.
+- **33.191** Provide strategy plan with inline model: dev tfvars strategy_plan_path set in the node patch (see decision 'Set strategy_plan_path in dev tfvars'). Rows: R12-MODEL-9009.
+- **33.192** Deploy execution node newyork-1: Dev tfvars: boot_image :265, region_allocation :270, execution_nodes_enabled :305, bake subnet :327; image.yml bake of an attested qip-edge-node image; CA Service pool first (brief steps 9-10). Rows: R12-ARCH-9014, R12-COVERAGE-7149, R12-FINOPS-8040, R12-OBS-1172, R12-OBS-9155.
+- **33.193** Accept and fund OTLP collector: ADR 0156 amendment status line; gitops/tfvars wiring of QIP_OPENOBSERVE_URL in the release step. Rows: R12-OBS-10089, R12-OBS-7115.
+- **33.194** Deploy qip-api and a reporting cell: Dev tfvars node patch; QIP_MESH_CELLS on qip-api in the gitops/deploy manifests; Kargo resume under ADR 0093. Rows: R12-OBS-1172.
+- **33.195** Accept ADR amending ADR 0156 decision 4 (QIP_OPENOBSERVE_URL): ADR 0156 status/amendment line; manifest_wiring guard suite update requiring IAP and credential when the URL is set. Rows: R12-OBS-7017.
+- **33.196** Accept priced OpenObserve ingestion: none beyond the collector wiring patch. Rows: R12-OBS-7017.
+- **33.197** Approve ADR 0033 IAP posture: ADR 0033 status line; infrastructure IAP wiring in the release step. Rows: R12-OBS-7017.
+- **33.198** Choose wallet statement or mesh for objective: docs/blueprint/lanes/wave1204-A14-R12-OBS-7127-protected.patch (observability.md rule text) applied in the release step. Rows: R12-OBS-7127.
+- **33.201** Accept ADR 0683: docs/adr/0683 status line to Accepted (existing ADR file, protected). Rows: R12-OBS-9074.
+- **33.203** Set strategy_plan_path in dev tfvars: infrastructure/environments/dev/terraform.tfvars strategy_plan_path (currently "" at :272), added to the node patch. Rows: R12-OBS-9152.
+- **33.204** Deploy qip-api and set dev Stage releaseStandingURL: infrastructure/gitops/kargo dev Stage releaseStandingURL (release step). Rows: R12-OBS-9156.
+- **33.206** Provide centre link for capital grant and region allocation: docs/adr/0045 status line to Accepted; dev tfvars region_allocation :270 in the node patch. Rows: R12-OBS-9159.
+- **33.211** Accept ADR 0236: docs/adr/0236 status line; README row. Rows: R12-OBS-9165.
+- **33.212** Apply workflow recording-steps patch: .github/workflows/ci.yml, deploy.yml, drift.yml recording steps (written by the build lane). Rows: R12-OBS-9165.
+- **33.213** Admit GPU/TPU router arm and fund Vertex accelerator: ADR 0122 d4 amendment record and ADR 0706 status lines; enable_vertex_ai stays false in dev tfvars until the owner's deploy patch. Rows: R12-MODEL-7007, R12-QUANT-10066, R12-QUANT-10095, R12-QUANT-1013, R12-QUANT-10173, R12-QUANT-10190, R12-QUANT-10208, R12-QUANT-9041, R12-QUANT-9043, R12-QUANT-9044.
+- **33.214** Admit TPU dependency record: Dependency allow-list line naming the ADR, if the offline lane's pins are tracked in scripts/dependency-allowlist.txt. Rows: R12-QUANT-10066, R12-QUANT-10173.
+- **33.215** Accept ADR for Spot queue-scaled job pool: none unless enabling it needs tfvars; that is the owner's later patch. Rows: R12-QUANT-10067.
+- **33.216** Accept ADR amending ADR 0150 A6: QIP_ARBITRAGE_POLICY_PATH set in the node patch; ADR 0150 amendment status line. Rows: R12-QUANT-4033.
+- **33.217** Admit evidence-graph clustering family: ADR 0150 A2 note status line. Rows: R12-QUANT-4039.
+- **33.219** Admit IBM QPU hardware (O06): Egress allow-list host for the provider in the release step, if the egress bootstrap is protected. Rows: R12-QUANT-4046.
+- **33.224** Admit JAX/PyTorch stack: Dependency allow-list line naming the ADR, if the offline lane's pins are tracked in scripts/dependency-allowlist.txt. Rows: R12-QUANT-9044.
+- **33.225** Apply model-pack-publish.yml patch (t5-04, decision 17): .github/workflows/model-pack-publish.yml via docs/blueprint/lanes/t5-04-R12-REASON-7203.patch Rows: R12-REASON-10099, R12-REASON-7203, R12-SEC-9068.
+- **33.230** Accept ADR 0722 d1 sequence: docs/adr/0722 status line to Accepted. Rows: R12-REFLEX-10024.
+- **33.231** Cost and approve C4 fabric broker: Dev tfvars trust_zones[control-fabric] and event_fabric_broker; deploy.yml matrix entry; bake path (release step). Rows: R12-REFLEX-10024.
+- **33.232** Accept ADR 0721: docs/adr/0721 status line to Accepted; ADR 0110 amendment note. Rows: R12-REFLEX-10085.
+- **33.234** Accept ADR amending ADR 0207 d3: ADR 0207 amendment status line; ADR 0612 extension. Rows: R12-REFLEX-6012.
+- **33.236** Accept ADR naming cost of -lssd local-SSD shape: ADR 0211 amendment status line. Rows: R12-REFLEX-8065.
+- **33.237** Declare second node in protected tfvars: Dev tfvars execution_nodes second entry; ADR 0035 supersession record status line. Rows: R12-REFLEX-9180.
+- **33.238** Fund fenced standby execution node: Dev tfvars standby_enabled and zone (release step). Rows: R12-REFLEX-10024, R12-REFLEX-9117, R12-RES-10152, R12-RES-8038, R12-RES-9168, R12-WORLD-9023.
+- **33.240** Accept ADR for automatic revert on refused gate: .github/workflows/deploy.yml revert step; infrastructure/gitops slo-gate wiring; ADR record status line. Rows: R12-RES-10119.
+- **33.241** Accept ADR 0237: docs/adr/0237 status line; README row. Rows: R12-RES-10130.
+- **33.242** Enable gitops and workloads in stage tfvars: infrastructure/environments/stage/terraform.tfvars gitops and workloads enabled. Rows: R12-RES-10148.
+- **33.243** Fund a stage deployment: Same stage tfvars patch. Rows: R12-RES-10148.
+- **33.244** Deploy both regions and dispatch quarterly drill: ADR 0035 supersession record status line; dev tfvars second region; drill schedule dispatch in .github (release step). Rows: R12-RES-10151.
+- **33.246** Apply infra.yml monthly test rebuild patch: .github/workflows/infra.yml monthly schedule for test (up then teardown). Rows: R12-RES-10158.
+- **33.247** Fund monthly test-environment rebuild: Same infra.yml patch. Rows: R12-RES-10158.
+- **33.251** Accept priced ADR for three brokers per region: Dev tfvars three broker_zones (release step). Rows: R12-RES-9169.
+- **33.253** Accept ADR recording platform-credential expiry: ADR status line. Rows: R12-RISK-4101.
+- **33.254** Apply patch l1-risk-4101 image.yml: .github/workflows/image.yml via l1-risk-4101 patch. Rows: R12-RISK-4101.
+- **33.255** Accept ADR amending ADR 0146 decision 6: ADR 0146 amendment status line. Rows: R12-RISK-4103.
+- **33.259** Apply artefact_signing KMS in dev: Release step applies, in order: docs/blueprint/lanes/l6-sec-7014-bundle-date-protected.patch, then l6-sec-10053-kms-split-protected.patch, then t5-04-R12-REASON-7203.patch (model-pack-publish.yml signing step), then the dev tfvars hunk enabling artefact_signing. Post-apply: tfvars hunk uncommenting artefact_trust_bundle_file. Rows: R12-MODEL-9009, R12-REASON-10099, R12-REASON-7203, R12-SEC-7014, R12-SEC-9109, R12-SEC-9127, R12-SEC-9137.
+- **33.260** Apply patch l6-sec-10053-kms-split: docs/blueprint/lanes/l6-sec-10053-kms-split-protected.patch (variables.tf, dev and test tfvars, deploy.yml, vendor.yml) applied at release after the 7014 bundle-date patch. Rows: R12-SEC-10053, R12-SEC-9109, R12-SEC-9127, R12-SEC-9137.
+- **33.261** Fund HSM keys: None beyond decisions 1, 2 and 5; the funding is the deploy brief line. Rows: R12-SEC-10053, R12-SEC-7014, R12-SEC-9137.
+- **33.262** Fund DLP discovery: Dev tfvars hunk setting sensitive_data_protection = {} (infrastructure/environments/dev/terraform.tfvars), applied at release after the enable_cloud_storage hunk. Rows: R12-SEC-10056, R12-SEC-9134.
+- **33.263** Apply patch l6-sec-7014-bundle-date: docs/blueprint/lanes/l6-sec-7014-bundle-date-protected.patch (dev tfvars :301) applied before decision 2's patch. Rows: R12-SEC-9109, R12-SEC-9137.
+- **33.264** Apply patch wave1204-B12-R12-SEC-10002: docs/blueprint/lanes/wave1204-B12-R12-SEC-10002-protected.patch (infrastructure/terraform/variables.tf). Rows: R12-SEC-10002.
+- **33.266** Rule how logs half is met given OBS-020: None. The new ADR is a new file; its Accepted status line, if kept Proposed by the builder, goes into the release patch. Rows: R12-SEC-10056.
+- **33.267** Authorise dispatching agent-sandbox.yml on main: docs/blueprint/lanes/l6-sec-10157-protected.patch only if the step is absent on main. Rows: R12-SEC-10157.
+- **33.269** Admit Vertex model id and turn fleet billing on: docs/adr/0102 Status line and docs/adr/README.md row set to Accepted, applied at release. Rows: R12-SEC-9077.
+- **33.271** Apply SEC-9122 patch: docs/blueprint/lanes/wave1204-B10-SEC-9122-protected.patch (variables.tf, .github/workflows/infra.yml), applied with the SEC-10002 patch. Rows: R12-SEC-9122.
+- **33.272** Accept record amending ADR 0118 decision 1: ADR status line (Accepted) plus a dev tfvars hunk setting vpc_service_controls.access_policy to the number the foundation apply prints. Rows: R12-SEC-9129.
+- **33.273** Enable enable_cloud_storage: Dev tfvars hunk: enable_cloud_storage = true, storage_target. A .github workflow patch adding a fabricd image build. Rows: R12-DATA-7013, R12-FABRIC-10156, R12-TICK-2042, R12-TICK-2055.
+- **33.274** Turn on tick desk: docs/adr/0151 Status line (superseded) in the release patch; dev tfvars hunk rendering the two variables. Rows: R12-CONTRACT-7072, R12-TICK-2069, R12-TICK-2083.
+- **33.275** Accept ADR for lake_market bucket split: New ADR Status line to Accepted and README row in the release patch; guard suite change is part of the builder's patch. Rows: R12-TICK-2055, R12-TICK-2056.
+- **33.276** Fund replay Cloud Run Job: See decision 25. Rows: R12-TICK-7020, R12-TICK-9036.
+- **33.277** Accept ADR amending ADR 0118 decision 2: New ADR Status line to Accepted and README row (release patch). Rows: R12-TICK-10146.
+- **33.278** Apply variables.tf patch for replay preconditions: New patch for infrastructure/terraform/variables.tf, written under docs/blueprint/lanes/, applied at release before the replay-pool patch. Rows: R12-TICK-10146.
+- **33.280** Choose tick retention config: Only if the value is rendered from a tfvars key; otherwise the template change is unprotected. Rows: R12-TICK-2050.
+- **33.282** Accept ADR 0609: docs/adr/0609 Status line and docs/adr/README.md row to Accepted (release patch). Rows: R12-TICK-2084.
+- **33.283** Apply patch for enable_replay_pool: New patch for infrastructure/terraform/variables.tf and infrastructure/environments/dev/terraform.tfvars, under docs/blueprint/lanes/, applied at release. Rows: R12-TICK-7020.
+- **33.284** Accept amendment of ADR 0444 decision 5: New amendment record Status line to Accepted and README row (release patch); ADR 0444 file itself is not edited. Rows: R12-WORLD-3034.
+- **33.285** Committed paper rule naming promoted distillate as expected edge: None expected; a dev tfvars hunk only if the standby flag is turned on at release. Rows: R12-WORLD-9023.
+
+## Cost ceilings (88 decisions)
+
+Every figure is a ceiling, not a forecast, and every line is off by default.
+"To be priced in the deploy brief" means no committed record states a price.
+The deploy brief must price that line before the deployment that turns it on.
+The Spanner figure is the cited USD 2,705-2,800 a month. It supersedes the
+uncited USD 100 in 33.17 and 33.35.
+
+| Decision | What | Monthly ceiling | Rows |
+|---|---|---|---|
+| 33.5 | Apply patch granting deepbrain produce on research stream | USD 190 per month (fabricd estimate in deploy-brief-2026-11-29.md, upper end), off by default, spent only on the owner's deploy | R12-AMBIENT-10108 |
+| 33.10 | Accept priced ADR for LB, Cloud Armor, CDN | ceiling to be priced in the deploy brief; off by default | R12-API-9057 and R12-API-9058 |
+| 33.12 | Choose invoker-check route | ceiling to be priced in the deploy brief; one-off, billed per second, deleted after the run | R12-API-8113 |
+| 33.14 | Choose centre-to-node path | USD 190 per month (fabricd estimate, deploy-brief-2026-11-29.md), off by default | R12-ARCH-1001, R12-CONTRACT-7063 |
+| 33.15 | Choose committed strategy and pricing for execution node | USD 300 per month (execution node newyork-1 estimate, deploy-brief-2026-11-29.md), off by default | R12-ARCH-9014, R12-OBS-9159 |
+| 33.16 | Accept ADR adding Lane 2 advisory slot to PolicyPayload | USD 300 per month for the second node (same estimate as the first, deploy-brief-2026-11-29.md), off by default | R12-ARCH-1191 |
+| 33.17 | Apply qip-ledgerd deploy matrix and dev tfvars patch | USD 100 per month (100 processing units regional at assumed list price about USD 0.09/hour plus storage; not fetched, to be re-priced in the deploy brief; the deploy stops if the plan prices higher), off by default | R12-ARCH-7135 |
+| 33.35 | Set QIP_LEDGERD_URL in dev tfvars | within the ledgerd line, USD 100 per month (decision 16) | R12-CAPITAL-4087 |
+| 33.40 | Fund Cloud Build private pool | ceiling to be priced in the deploy brief; per-minute billing, nothing standing, off by default | R12-CICD-10045, R12-CICD-10160, R12-CICD-8008, R12-CICD-9097, R12-GCP-10012 |
+| 33.41 | Deploy base services to dev | USD 730 per month for base services; USD 1290 for the first tranche (deploy-brief-2026-11-29.md); off until the owner dispatches | R12-CICD-10088, R12-CICD-10117, R12-CICD-7119, R12-GCP-7005 |
+| 33.42 | Set secondary_region and fund it | USD 10 per month (about 20 GB at assumed list price plus key; to be re-priced in the deploy brief) | R12-CICD-10046, R12-RES-9177 |
+| 33.43 | Resume Kargo/Argo CD control plane (ADR 0093 suspension) | within the base services line, USD 730 per month (deploy-brief-2026-11-29.md) | R12-CICD-10118, R12-OBS-1172 |
+| 33.44 | Fund agent fleet at ADR 0102 ceiling | USD 775 per month (USD 25 per day, ADR 0102), off by default | R12-CICD-9076, R12-SEC-9077 |
+| 33.47 | Accept ADR stating secondary registry monthly ceiling | USD 10 per month | R12-CICD-10046 |
+| 33.65 | Resume billing and redeploy dev | USD 1290 per month first tranche (deploy-brief-2026-11-29.md), spent only on the owner's deploy | R12-CICD-9108 |
+| 33.69 | Provision second environment for refusal step | ceiling to be priced in the deploy brief; build minutes only | R12-CICD-9112 |
+| 33.79 | Enable discovery cadence deepbrain_discover_every | ceiling to be priced in the deploy brief; off by default (null in every committed tfvars until the release patch); test baseline $475-730/month per deploy-brief-2026-11-29.md base-services row applies only if the owner deploys test | R12-AMBIENT-3073, R12-AMBIENT-3106, R12-AMBIENT-9033, R12-COVERAGE-7151, R12-DATA-1102, R12-DATA-1103, R12-DATA-1106, R12-DATA-2003, R12-DATA-2015, R12-DATA-2018, R12-DATA-2019, R12-DATA-2023, R12-DATA-2026, R12-DATA-2027, R12-DATA-2028, R12-DATA-2029, R12-EVID-1154 |
+| 33.80 | Accept and fund Bigtable ADR | $9,830/month (billed-plan-2026-10-19.md item 6, autoscaler ceiling); expected $950-1,300/month at the floor (ADR 0708:28); off by default, spent only on the owner's deploy | R12-ARCH-8029, R12-DATA-10035, R12-DATA-10080, R12-DATA-10164, R12-DATA-10206, R12-DATA-8006, R12-DATA-8016, R12-DATA-8122, R12-DATA-8126, R12-DATA-9053, R12-DATA-9184, R12-FABRIC-8080, R12-MODEL-10083, R12-RES-9174 |
+| 33.83 | Accept Spanner Graph / graph store ADR | $8,140/month (billed-plan-2026-10-19.md item 7, as applied by owner-decisions-2026-11-29.md:460); off by default | R12-CICD-10168, R12-DATA-8006, R12-DATA-8015, R12-DATA-9052, R12-MODEL-10083, R12-MODEL-10167, R12-WORLD-8129 |
+| 33.84 | Accept Knowledge Catalog ADR | ceiling to be priced in the deploy brief; off by default | R12-DATA-10037, R12-DATA-10164, R12-DATA-8006, R12-DATA-8128, R12-GCP-8037 |
+| 33.85 | Sanction probe egress route for discovery | ceiling to be priced in the deploy brief (one Cloud Run job, a scheduler trigger and one bucket; no NAT); off by default | R12-DATA-1102, R12-DATA-1103, R12-DATA-2023 |
+| 33.87 | Flip enable_bigtable | $9,830/month (billed-plan-2026-10-19.md item 6) at the autoscaler ceiling; expected $950-1,300 | R12-DATA-10206 |
+| 33.91 | Answer decision 14 ruling on Cloud Storage | $6/month (deploy-brief-2026-11-29.md Cloud Storage buckets row); off by default | R12-DATA-7013 |
+| 33.92 | Accept Vertex store ADR | ceiling to be priced in the deploy brief; off by default | R12-DATA-8006 |
+| 33.94 | Apply b52-14-scout-terraform patch | ceiling to be priced in the deploy brief; off by default | R12-DATA-8112 |
+| 33.95 | Approve billed dev apply and load of resolved_outcomes | ceiling to be priced in the deploy brief | R12-DATA-8127 |
+| 33.96 | Accept ADR superseding ADR 0113 AlloyDB clause | ceiling to be priced in the deploy brief; off by default | R12-DATA-8130 |
+| 33.98 | State Spanner autoscaling floor | $8,140/month (billed-plan-2026-10-19.md item 7); off by default | R12-DATA-9185 |
+| 33.99 | Enable execution node with bucket storage target | $306/month ($255-300 node estimate plus $6 Cloud Storage, deploy-brief-2026-11-29.md); off by default | R12-DATA-9187 |
+| 33.101 | Enable connector arm deepbrain_connector | ceiling to be priced in the deploy brief (scout job, scheduler, bucket; no NAT); off by default | R12-DATA-7021, R12-EVID-10106, R12-EVID-10107, R12-EVID-1038, R12-EVID-1107, R12-EVID-1108, R12-EVID-1109, R12-EVID-1110, R12-EVID-1111, R12-EVID-1112, R12-EVID-1154, R12-EVID-2032, R12-EVID-2033, R12-EVID-2036, R12-EVID-2038, R12-EXPAND-6011, R12-EXPAND-6027, R12-EXPAND-6029 |
+| 33.102 | Accept ADR opening cognition-zone egress with NAT cost | USD 10/month (one NAT gateway plus one static IP plus at most 20 GiB data; $5-6 per billed-plan-2026-10-19.md:236, margin added). Off by default, spent only when the owner deploys. | R12-DATA-7021, R12-EVID-10106, R12-EVID-10107, R12-EVID-1038, R12-EVID-1107, R12-EVID-1108, R12-EVID-1109, R12-EVID-1110, R12-EVID-1111, R12-EVID-1112, R12-EVID-1154, R12-EVID-1200, R12-EVID-2032, R12-EVID-2033, R12-EXPAND-6027 |
+| 33.121 | Accept and fund Spanner (ledger store / managed log) ADR | USD 2,800/month hard ceiling (1 node = $2,705 at the cited rate plus storage, per billed-plan-2026-10-19.md section 7; confirm the nam3 rate in the deploy brief). Backup storage and the brokers' VMs are priced in the deploy brief and are not counted in this ceiling. Off by default, spent only when the owner deploys. | R12-ARCH-8029, R12-COVERAGE-7192, R12-DATA-8014, R12-DATA-9052, R12-DATA-9185, R12-FABRIC-10027, R12-FABRIC-10161, R12-FABRIC-10178, R12-FABRIC-7011, R12-FABRIC-7035, R12-FABRIC-7054, R12-FABRIC-7136, R12-FABRIC-8027, R12-FABRIC-8073, R12-FABRIC-8075, R12-FABRIC-8076, R12-FABRIC-8080, R12-FABRIC-8085, R12-FABRIC-8086, R12-FABRIC-8091, R12-FABRIC-8092, R12-FABRIC-8096, R12-FABRIC-9118, R12-FABRIC-9182, R12-GCP-8037, R12-LEDGER-10041, R12-LEDGER-10163, R12-LEDGER-10179, R12-LEDGER-7009, R12-LEDGER-8007, R12-LEDGER-8132, R12-LEDGER-8137, R12-LEDGER-8140, R12-OBS-9146, R12-REFLEX-10024, R12-RES-10152, R12-RES-7112, R12-RES-8038, R12-RES-8103, R12-RES-9168, R12-RES-9169 |
+| 33.122 | Accept ADR moving P2 above RF1 | $0 incremental; rides the one nam3 Spanner instance capped at $2,705/month (decision 47) | R12-FABRIC-10178, R12-FABRIC-8093 |
+| 33.123 | Record monthly price for fabric broker machines | $190 per broker per month; prod set $950 | R12-FABRIC-8004, R12-FABRIC-8096 |
+| 33.124 | Set event_fabric_broker in prod tfvars | $3,655/month prod if ever applied (5 brokers $950 + Spanner floor $2,705); not applicable while prod stays refused | R12-FABRIC-8004, R12-FABRIC-8096 |
+| 33.128 | Fund test environment running fabricd | $920/month (baseline $730 upper bound + one broker $190) | R12-FABRIC-10145 |
+| 33.129 | Set event_fabric_broker in test tfvars | $190/month | R12-FABRIC-10145 |
+| 33.130 | Decide egress proxy for fabric broker | $6/month (archive buckets, brief) | R12-FABRIC-10156 |
+| 33.131 | Approve baked broker image | ceiling to be priced in the deploy brief (image storage only) | R12-FABRIC-7011 |
+| 33.132 | Set event_fabric_broker in dev tfvars | $570/month brokers (3 x $190) on top of the shared $2,705 instance | R12-FABRIC-7011 |
+| 33.135 | Accept ADR amending ADR 0111 s2 for P3 RF2/3 | $0 incremental on the $2,705 instance | R12-FABRIC-8094 |
+| 33.136 | Apply patch l6-ncc-hubs-parked | ceiling to be priced in the deploy brief | R12-FABRIC-8099 |
+| 33.139 | Accept and fund BigQuery | BigQuery $4,380/month hard cap; Bigtable $1,300/month if enabled; Spanner Graph $0 incremental | R12-FINOPS-9186, R12-MODEL-10083 |
+| 33.140 | Rule whether ledgerd falls under GCP-015 | ceiling to be priced in the deploy brief (one e2-standard-2 reservation) | R12-FINOPS-10028 |
+| 33.141 | Set event_fabric_broker in protected tfvars | $570/month (decision 10) | R12-FINOPS-10028 |
+| 33.144 | Enable Spanner or Bigtable via measured-need ADR | $2,705/month (shared with decision 47) | R12-FINOPS-8041 |
+| 33.146 | Apply HA VPN fallback root wiring patch | ceiling to be priced in the deploy brief | R12-GCP-10011 |
+| 33.147 | Apply protected patch build-pool.tf (no_external_ip = true) | ceiling to be priced in the deploy brief | R12-GCP-10012 |
+| 33.148 | Apply protected dev tfvars patch declaring fabric broker or ledgerd | $3,275/month dev (brokers $570 + Spanner $2,705), plus the ledger machine | R12-GCP-10060 |
+| 33.153 | Apply prod tfvars patch declaring execution regions | $900/month if ever applied (3 x $300, deploy brief upper bound) | R12-GCP-8035 |
+| 33.158 | Choose which object is the risk envelope | $130/month (one Cloud Run service floor; deploy brief $380-385 for three brains) | R12-GCP-8106 |
+| 33.169 | Decide store for deployed qip-ledgerd | $2,705/month hard stop | R12-ARCH-7135, R12-CAPITAL-1099, R12-CAPITAL-4087, R12-CONTRACT-7089, R12-COVERAGE-7184, R12-GCP-8105, R12-LEDGER-10179, R12-LEDGER-5011, R12-LEDGER-5013, R12-LEDGER-5018, R12-MESH-5066, R12-OBS-9162, R12-REFLEX-5047 |
+| 33.170 | Apply enable_spanner tfvars patch | $2,705/month | R12-LEDGER-10041, R12-LEDGER-10163, R12-LEDGER-7009, R12-LEDGER-8007, R12-LEDGER-8132, R12-LEDGER-8137, R12-LEDGER-8140 |
+| 33.173 | Approve Spanner backup retention and cost | ceiling to be priced in the deploy brief | R12-LEDGER-8140 |
+| 33.174 | Supersede ADR 0035: second region and execution node | Per added node about USD 255-300 (deploy-brief-2026-11-29 estimate, us-east4; non-US uplift 10-13% per same brief) plus fronting forwarding rule; mirror broker USD 155-190 (brief estimate); standby Cloud Run near zero at min-instances 0; NCC hub and inter-region data transfer: ceiling to be priced in the deploy brief. Tranche A (one extra node, mirror, fronting) is roughly USD 410-490 per month on those estimates; tranche B adds one node. All off by default, spent only when the owner deploys. | R12-ARCH-1070, R12-ARCH-1191, R12-CONTRACT-7092, R12-COVERAGE-7158, R12-COVERAGE-7192, R12-FABRIC-10027, R12-FABRIC-7046, R12-FABRIC-8083, R12-FABRIC-8093, R12-FABRIC-8099, R12-GCP-10009, R12-GCP-8035, R12-GCP-8036, R12-GCP-8051, R12-GCP-8053, R12-GCP-8056, R12-GCP-8057, R12-GCP-8058, R12-MESH-10075, R12-MESH-10113, R12-MESH-10166, R12-MESH-1018, R12-MESH-1072, R12-MESH-1073, R12-MESH-1074, R12-MESH-1075, R12-MESH-1166, R12-MESH-1167, R12-MESH-1190, R12-MESH-5042, R12-MESH-5052, R12-MESH-5065, R12-MESH-5069, R12-MESH-8003, R12-OBS-9148, R12-OBS-9160, R12-REFLEX-1196, R12-REFLEX-8063, R12-REFLEX-9180, R12-RES-10151, R12-RES-7095, R12-RES-7114, R12-RES-8039, R12-RES-9171 |
+| 33.181 | Fund Vertex AI training | USD 300 per month (delegated: at most USD 10 per day), inside ADR 0102's USD 25/day = USD 750/month outer ceiling; enforced by a budget alert and QueueQuotas; off by default | R12-FINOPS-10139, R12-FINOPS-9188, R12-MODEL-10064, R12-MODEL-1082, R12-MODEL-9002 |
+| 33.192 | Deploy execution node newyork-1 | $300/month (upper end of deploy-brief-2026-11-29 estimate) | R12-ARCH-9014, R12-COVERAGE-7149, R12-FINOPS-8040, R12-OBS-1172, R12-OBS-9155 |
+| 33.193 | Accept and fund OTLP collector | $130/month (upper bound of the brief's workload-metrics row, an estimate; to be priced exactly in the deploy brief) | R12-OBS-10089, R12-OBS-7115 |
+| 33.194 | Deploy qip-api and a reporting cell | $730/month base services plus $300/month node (deploy-brief-2026-11-29), not additional to those decisions | R12-OBS-1172 |
+| 33.196 | Accept priced OpenObserve ingestion | $130/month shared with the OTLP collector decision (not additive) | R12-OBS-7017 |
+| 33.197 | Approve ADR 0033 IAP posture | ceiling to be priced in the deploy brief (one HTTPS load balancer plus IAP; no price is cited in the tree) | R12-OBS-7017 |
+| 33.204 | Deploy qip-api and set dev Stage releaseStandingURL | inside the base tranche, $730/month (deploy-brief-2026-11-29) | R12-OBS-9156 |
+| 33.208 | Rule partition under-replication measurement | $2,705/month managed-log floor, shared with the Spanner log decision and not additive (ADR 0720 line 76; deploy-brief-2026-11-29) | R12-OBS-9160 |
+| 33.213 | Admit GPU/TPU router arm and fund Vertex accelerator | ceiling to be priced in the deploy brief; runtime budget literal stays 0 until then | R12-MODEL-7007, R12-QUANT-10066, R12-QUANT-10095, R12-QUANT-1013, R12-QUANT-10173, R12-QUANT-10190, R12-QUANT-10208, R12-QUANT-9041, R12-QUANT-9043, R12-QUANT-9044 |
+| 33.215 | Accept ADR for Spot queue-scaled job pool | ceiling to be priced in the deploy brief; max instances 0 until the measurement is recorded | R12-QUANT-10067 |
+| 33.219 | Admit IBM QPU hardware (O06) | $0/month (free-tier usage only; any paid plan needs a new record, and no price is cited in the tree) | R12-QUANT-4046 |
+| 33.227 | Accept ADR funding dedicated symbolic compute | $130/month (one Cloud Run service, derived from the brief's $380-385 for three brains) | R12-REASON-9005 |
+| 33.228 | Accept ADR for cross-zone lease store | $6/month (upper end of the brief's Cloud Storage buckets row) | R12-REFLEX-10024, R12-RES-8038 |
+| 33.231 | Cost and approve C4 fabric broker | $190/month (upper end of the brief's estimate) | R12-REFLEX-10024 |
+| 33.236 | Accept ADR naming cost of -lssd local-SSD shape | ceiling to be priced in the deploy brief | R12-REFLEX-8065 |
+| 33.237 | Declare second node in protected tfvars | $300/month (deploy-brief-2026-11-29 node estimate) | R12-REFLEX-9180 |
+| 33.238 | Fund fenced standby execution node | $300/month per standby (node estimate, deploy-brief-2026-11-29) | R12-REFLEX-10024, R12-REFLEX-9117, R12-RES-10152, R12-RES-8038, R12-RES-9168, R12-WORLD-9023 |
+| 33.242 | Enable gitops and workloads in stage tfvars | $730/month (deploy-brief-2026-11-29 base services upper bound) | R12-RES-10148 |
+| 33.243 | Fund a stage deployment | $730/month | R12-RES-10148 |
+| 33.244 | Deploy both regions and dispatch quarterly drill | $3,195/month for the second region | R12-RES-10151 |
+| 33.247 | Fund monthly test-environment rebuild | $25/month | R12-RES-10158 |
+| 33.251 | Accept priced ADR for three brokers per region | $3,085/month per region ($2,705 managed log plus two extra brokers at $190) | R12-RES-9169 |
+| 33.259 | Apply artefact_signing KMS in dev | USD 15/month (the four HSM signing keys at USD 10-11 per owner-decisions-2026-11-29.md :410, plus one attestor HSM key version; the extra headroom is delegated) | R12-MODEL-9009, R12-REASON-10099, R12-REASON-7203, R12-SEC-7014, R12-SEC-9109, R12-SEC-9127, R12-SEC-9137 |
+| 33.260 | Apply patch l6-sec-10053-kms-split | Within the USD 15/month HSM ceiling set under decision 1 | R12-SEC-10053, R12-SEC-9109, R12-SEC-9127, R12-SEC-9137 |
+| 33.261 | Fund HSM keys | USD 15/month | R12-SEC-10053, R12-SEC-7014, R12-SEC-9137 |
+| 33.262 | Fund DLP discovery | ceiling to be priced in the deploy brief | R12-SEC-10056, R12-SEC-9134 |
+| 33.269 | Admit Vertex model id and turn fleet billing on | USD 750/month (ADR 0102's USD 25/day x 30), off by default | R12-SEC-9077 |
+| 33.270 | Decide separate gateway identity for aiplatform.user | ceiling to be priced in the deploy brief (scale-to-zero Cloud Run, no minimum instances) | R12-SEC-9078 |
+| 33.273 | Enable enable_cloud_storage | ceiling to be priced in the deploy brief (storage billed on bytes held; the 30-day Coldline and 90-day Delete rules bound it) | R12-DATA-7013, R12-FABRIC-10156, R12-TICK-2042, R12-TICK-2055 |
+| 33.274 | Turn on tick desk | ceiling to be priced in the deploy brief (deep brain compute already in the dev deploy; no licence) | R12-CONTRACT-7072, R12-TICK-2069, R12-TICK-2083 |
+| 33.276 | Fund replay Cloud Run Job | USD 105/month | R12-TICK-7020, R12-TICK-9036 |
+| 33.283 | Apply patch for enable_replay_pool | USD 105/month | R12-TICK-7020 |
+| 33.285 | Committed paper rule naming promoted distillate as expected edge | ceiling to be priced in the deploy brief (standby node, default off) | R12-WORLD-9023 |

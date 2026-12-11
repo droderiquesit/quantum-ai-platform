@@ -310,3 +310,51 @@ run "both_fleet_egress_rules_write_firewall_logs" {
     error_message = "Each fleet egress firewall rule must carry a log_config with INCLUDE_ALL_METADATA, so fleet egress is audited (R12-SEC-10013)."
   }
 }
+
+# R12-SEC-10013: the runnable probe. One path the worker needs and one direct
+# route that must not exist are declared as connectivity tests, from an
+# address inside the fleet subnet, so that after apply Google's own analysis
+# says whether a direct route fails. A suite that kept only the reachable
+# probe would never notice the deny rule had gone.
+run "the_fleet_egress_probe_checks_one_needed_path_and_one_direct_route" {
+  command = plan
+
+  variables {
+    enable_apis = true
+  }
+
+  assert {
+    condition = output.egress_probes == {
+      "fleet-egress-to-google-apis" = { destination = "199.36.153.8", port = 443, expect = "reachable" }
+      "fleet-egress-to-internet"    = { destination = "1.1.1.1", port = 443, expect = "unreachable" }
+    }
+    error_message = "The fleet must declare exactly two egress probes: Google APIs on 443 expected reachable, and 1.1.1.1 on 443 expected unreachable (R12-SEC-10013)."
+  }
+
+  assert {
+    condition = alltrue([
+      for probe in google_network_management_connectivity_test.egress_probe :
+      probe.source[0].ip_address == "10.77.0.10" && probe.protocol == "TCP"
+    ])
+    error_message = "Each probe is sourced from an address inside the fleet subnet over TCP, so it analyses the rules that govern the Job."
+  }
+
+  assert {
+    condition     = contains(keys(google_project_service.api), "networkmanagement.googleapis.com")
+    error_message = "The probes need networkmanagement.googleapis.com among the fleet's APIs."
+  }
+
+  # The probe's forbidden destination must stay outside the one range the
+  # allow rule admits, or the unreachable probe would analyse an allowed path.
+  assert {
+    condition     = cidrhost("1.1.1.1/30", 0) != cidrhost(one(google_compute_firewall.allow_google_apis_egress.destination_ranges), 0)
+    error_message = "The forbidden probe destination lies inside the allowed range."
+  }
+
+  # Neither egress rule may be narrowed to a tag: a tagged rule would no
+  # longer govern the bare address the probes are sourced from.
+  assert {
+    condition     = length(coalesce(google_compute_firewall.allow_google_apis_egress.target_tags, [])) == 0 && length(coalesce(google_compute_firewall.deny_all_egress.target_tags, [])) == 0 && length(coalesce(google_compute_firewall.allow_google_apis_egress.target_service_accounts, [])) == 0 && length(coalesce(google_compute_firewall.deny_all_egress.target_service_accounts, [])) == 0
+    error_message = "The fleet egress rules must carry no target tag and no target service account, so they govern every address the probes can be sourced from."
+  }
+}

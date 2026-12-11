@@ -476,9 +476,133 @@ fn the_plan_account_is_impersonated_by_the_same_principal_set_as_the_ci_account_
             .any(|l| l.ends_with("/attribute.repository/${var.github_repository}\"")),
         "the plan account's member is not this repository's principal set: {plan:?}"
     );
-    assert_eq!(
-        plan,
-        body("github_impersonation"),
-        "the plan account is reached more widely than the CI account"
+    // Until 2026-12-10 this asserted the plan grant equal to the CI grant.
+    // ADR 0718 decision 3 narrowed the CI grant to two named workflows, so
+    // equality would now widen the CI account back to the repository. The
+    // property kept is the one the equality stood for: the plan account's
+    // member is exactly this repository's principal set, nothing wider, and
+    // the CI account's is narrower still (held by the test below).
+    assert!(
+        plan.contains(
+            &"member = \"principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repository/${var.github_repository}\""
+                .to_string()
+        ),
+        "the plan account's member is not exactly this repository's principal set: {plan:?}"
     );
+}
+
+/// ADR 0718 decisions 2 and 3 (R12-SEC-10201), the test the record names.
+/// Every federation a write-capable account trusts refuses a token whose
+/// actor matches an agent actor pattern, keeping its repository and branch
+/// terms, and no binding on a write-capable account admits the whole
+/// repository: the CI and infrastructure accounts are each reachable only
+/// from named workflows that `dispatch_refused_for_agents` lists and whose
+/// file carries the guard step and the matching `name:`.
+///
+/// The failure this prevents: both accounts admitted every token from this
+/// repository, so a workflow anyone pushed, started by an agent account,
+/// could act as the account that deploys or applies; and no federation
+/// refused an agent actor at all.
+///
+/// Mutations: drop `local.agent_actor_terms` from the provider's condition;
+/// widen `github_impersonation` back to `attribute.repository`; drop the
+/// actor term from the model-pack provider; bind a workflow without the
+/// guard step.
+#[test]
+fn every_federation_a_write_capable_account_trusts_refuses_an_agent_actor_and_no_binding_admits_the_whole_repository()
+ {
+    let cicd = read(CICD);
+    let flat: String = cicd.split_whitespace().collect();
+    let policy = read("scripts/agent-policy.json");
+
+    // Premise: the policy names agent actor patterns.
+    assert!(
+        policy.contains("\"actor_patterns\""),
+        "premise: scripts/agent-policy.json names actor_patterns"
+    );
+
+    // The pipeline's provider: repository, branch, then the actor terms,
+    // with attribute.actor mapped.
+    assert!(
+        flat.contains(
+            "attribute_condition=join(\"&&\",concat([\"attribute.repository=='${var.github_repository}'\",\"attribute.ref.startsWith('refs/heads/')\","
+        ) && flat.contains("],local.agent_actor_terms,))"),
+        "the GitHub provider's condition is not the repository term, the branch term and \
+         the agent actor terms"
+    );
+    assert!(
+        flat.contains("forpatterninlocal.agent_policy.agent_markers.actor_patterns")
+            && flat.contains("\"!attribute.actor.matches('(?i)^"),
+        "agent_actor_terms is not one refusal per actor pattern of the policy file"
+    );
+    assert!(
+        flat.contains("\"attribute.actor\"=\"assertion.actor\""),
+        "attribute.actor is not mapped, so a condition naming it is refused at apply"
+    );
+
+    // The model-pack publish provider takes the same terms.
+    let signing: String = read("infrastructure/terraform/artefact-signing.tf")
+        .split_whitespace()
+        .collect();
+    let provider = signing
+        .split("resource\"google_iam_workload_identity_pool_provider\"\"model_pack_publish\"")
+        .nth(1)
+        .expect("premise: the model-pack provider is declared")
+        .split("oidc{")
+        .next()
+        .unwrap_or_default();
+    assert!(
+        provider.contains("],module.cicd.agent_actor_terms))")
+            && provider.contains("\"attribute.actor\"=\"assertion.actor\""),
+        "the model-pack publish provider does not refuse an agent actor"
+    );
+
+    // The write-capable bindings: named workflows only.
+    for (resource, expected) in [
+        (
+            "github_impersonation",
+            "ci_workflows=[\"deploy\",\"vendor\"]",
+        ),
+        (
+            "infra_impersonation",
+            "infra_workflows=[\"drift\",\"fleet\",\"image\",\"infra\"]",
+        ),
+    ] {
+        let body = flat
+            .split(&format!(
+                "resource\"google_service_account_iam_member\"\"{resource}\"{{"
+            ))
+            .nth(1)
+            .unwrap_or_else(|| panic!("premise: {resource} is declared"))
+            .split("resource\"")
+            .next()
+            .unwrap_or_default();
+        assert!(
+            body.contains("/attribute.workflow/${each.value}\"")
+                && !body.contains("attribute.repository"),
+            "{resource} admits a principal set other than one named workflow: {body}"
+        );
+        assert!(
+            flat.contains(expected),
+            "the workflows bound for {resource} are not {expected}"
+        );
+    }
+    for workflow in ["deploy", "vendor", "drift", "fleet", "image", "infra"] {
+        assert!(
+            policy.contains(&format!("\"{workflow}.yml\"")),
+            "{workflow}.yml is bound to a write-capable account and not listed in \
+             dispatch_refused_for_agents"
+        );
+        let file = read(&format!(".github/workflows/{workflow}.yml"));
+        assert!(
+            file.lines().any(|l| l == format!("name: {workflow}")),
+            "{workflow}.yml's `name:` is not {workflow}, so the token's workflow claim would \
+             not match its binding"
+        );
+        assert!(
+            file.contains("- name: refuse an agent actor")
+                && file.contains("agent-guard.mjs dispatch"),
+            "{workflow}.yml is bound to a write-capable account and runs no dispatch judge"
+        );
+    }
 }

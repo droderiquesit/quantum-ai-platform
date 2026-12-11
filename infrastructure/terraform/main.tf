@@ -581,7 +581,11 @@ module "observability" {
 
   project_id  = var.project_id
   environment = var.environment
-  labels      = local.labels
+  # The workload log bucket sits in the region the environment runs in
+  # (R12-GOV-10004): inside the United States and European Union set, never
+  # `global`.
+  log_bucket_location = var.region
+  labels              = local.labels
 
   # Whether the workload alerts can exist yet — see the variable, and
   # modules/observability/NOT-SCRAPED.md for what scrapes what.
