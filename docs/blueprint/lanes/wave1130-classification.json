@@ -1409,19 +1409,26 @@
    "reason": "Decision 33 (33.62, 33.63, 33.64), 2026-12-10: Claim the ADR number in the index, apply the plan.yml patch and the identity and state-read grant at release.",
    "work": "Claim the ADR number in the index, apply the plan.yml patch and the identity and state-read grant at release.",
    "size": "M",
-   "waits_on": "build lane, then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (harden plan_workflow.rs in the protected patch; pin the bootstrap state-read grant in qip-acceptance), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-10, wave 1204 lane B20 (9c97a0b)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "reader_2026_12_11": {
     "callers": "UPHELD",
-    "tests": "not read",
-    "build_work": [],
+    "tests": "REFUTED",
+    "build_work": [
+     "plan_workflow.rs refusal(): replace the trigger denylist (patch:121-136) with an allowlist read from the `on:` block, in the shape of prod_guard.rs:43-64 on_block/triggers, so the triggers must equal [\"push\"]. Add tests a_plan_workflow_with_a_quoted_pull_request_key_is_refused (`  \"pull_request\":`) and a_plan_workflow_that_fires_on_merge_group_or_issue_comment_is_refused",
+     "plan_workflow.rs: add a_plan_workflow_that_does_not_fire_on_infrastructure_changes_is_refused. It asserts that `paths:` under push lists `infrastructure/**` and every file outside infrastructure/ that the Terraform root reads through file(\"${path.module}/../...\"). Today that file is scripts/agent-policy.json (modules/cicd/main.tf:104). Add that path to plan.yml's paths in the protected patch. Mutation: drop `infrastructure/**`, and the test must fail",
+     "plan_workflow.rs: replace the write-identity denylist (patch:146-157) with an allowlist. Every `service_account:` is `${{ steps.identity.outputs.account }}`, the only `account=` echo is `qip-plan-${ENVIRONMENT}@`, and `name: plan` is pinned. Add a test that injects `echo \"ci=qip-ci-${ENVIRONMENT}@...\"` and points service_account at it",
+     "plan_workflow.rs: run the apply/destroy/import/state rm/force-unlock scan over commands folded across `\\` continuations, like the folding at infrastructure.rs:9735-9745. Add a test that appends `terraform -chdir=infrastructure/terraform \\\\\\n  apply -auto-approve`",
+     "new acceptance test, for example in workload_identity.rs: the scripts/bootstrap-deploy.sh grant to plan_sa is exactly roles/storage.objectViewer on gs://${STATE_BUCKET}. Mutation: change it to objectAdmin, and the test must fail",
+     "optional: refuse `${{vars.` (no space) in plan_workflow.rs, or add plan.yml to infrastructure.rs:6992 no_workflow_depends_on_a_repository_variable"
+    ],
     "release_step_acts": [
-     "copy ADR draft to docs/adr/0231-*.md, fill index row, set Accepted (33.62, 33.287)",
-     "git apply wave1204-B20-R12-CICD-9103-protected.patch (33.63)",
-     "terraform apply of modules/cicd so qip-plan-dev exists, then run scripts/bootstrap-deploy.sh state-read grant (33.64, 33.288)",
-     "post-deploy: push a branch touching infrastructure/** and confirm plan run succeeds"
+     "copy the ADR draft lanes/wave1204-B20-adr-branch-push-plan.md to docs/adr/0231-*.md, fill the index row, set Accepted (33.62)",
+     "git apply docs/blueprint/lanes/wave1204-B20-R12-CICD-9103-protected.patch, re-cut with the build_work fixes (33.63)",
+     "terraform apply of modules/cicd for dev, then scripts/bootstrap-deploy.sh for the state-read grant (33.64)",
+     "post-deploy: push a branch touching infrastructure/** and confirm the plan run succeeds"
     ]
    }
   },

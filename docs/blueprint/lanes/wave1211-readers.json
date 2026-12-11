@@ -2025,6 +2025,51 @@
      "note": "Patch applies and the 3 ordering tests plus the registry tftests give real coverage, but the upload guard is narrow (shape of source/version/failure-swallowing/auth ordering unguarded) and tests live only in the unapplied patch. Build work remains: strengthen the suite and regenerate the patch."
     }
    ]
+  },
+  "tests:B104-1:R12-CICD-9103": {
+   "tree": "3b2caa593",
+   "note": "The tests lens of B104-1 returned no verdict for this row; it was read alone at 13:05Z on 2026-12-11.",
+   "rows": [
+    {
+     "id": "R12-CICD-9103",
+     "verdict": "REFUTED",
+     "note": "The tests exist. plan_workflow.rs is in the protected patch, which passes `git apply --check`. modules/cicd/tests/plan-identity.tftest.hcl is in the tree. Both assert their premise, and mutations are recorded. The Terraform side is held well: workload_identity.rs pins the plan roles exactly. plan_workflow.rs, which the ADR draft calls the control on the workflow side, is too weak in four places. (1) The trigger check is a denylist, so unlisted or quoted triggers pass it. (2) No test reads `paths:`, which is the requirement's own line ('touching infrastructure'). That filter also leaves out scripts/agent-policy.json, which Terraform reads into the pool condition. (3) The write-identity denylist misses qip-ci- and qip-build-, the real write accounts. (4) The apply scan checks one line at a time, so a backslash continuation evades it. Separately, no test pins the bootstrap script's plan grant to objectViewer. The callers reader's example, `on: [push, pull_request]`, is not itself an evasion: refusal() returns 'no `push:` trigger' and prod_guard's on_block panics on it. The underlying denylist gap is still real.",
+     "evidence": [
+      "git apply --check docs/blueprint/lanes/wave1204-B20-R12-CICD-9103-protected.patch: OK (run in wt-read)",
+      "patch:121-136 (plan_workflow.rs:21-36) trigger scan is a 5-name denylist matched at line start; `\"pull_request\":`, `pull_request_review:`, `merge_group:`, `issue_comment:` and `workflow_call:` all pass it. merge_group and issue_comment carry refs/heads/ refs, so the pool admits them",
+      "patch:137 (plan_workflow.rs:37) refuses flow-style `on: [push, pull_request]` as 'no push: trigger'; prod_guard.rs:43-47 on_block also asserts a literal `on:` line. So the callers reader's example is caught, but for the wrong reason",
+      "patch:31-33 (plan.yml:25-27) paths filter: no plan_workflow test reads `paths:`. Mutating `infrastructure/**` survives all 6 tests",
+      "modules/cicd/main.tf:104 file(\"${path.module}/../../../../scripts/agent-policy.json\") feeds attribute_condition (:112) and a precondition (:139). plan.yml paths omit scripts/agent-policy.json, so a push that changes the pool condition gets no plan",
+      "patch:146-157 (plan_workflow.rs:46-57) write-identity denylist is qip-infra-, qip-deploy (no such account), GCP_*. It omits qip-ci- (deploy.yml:717) and qip-build- (deploy.yml:730). has(\"qip-plan-\") is satisfied by plan.yml:73 alone, so a second output for qip-ci- wired to service_account (plan.yml:78) survives",
+      "the test never pins `name: plan` (plan.yml:20). ci_impersonation binds attribute.workflow names (main.tf:155, workload_identity.rs:561-589), so plan.yml renamed `name: deploy` would reach qip-ci",
+      "patch:164-174 (plan_workflow.rs:64-74) apply/destroy scan needs `terraform` and the verb on one line. The `\\` continuation that plan.yml:87-88 itself uses evades it",
+      "scripts/bootstrap-deploy.sh:377-379 plan_sa grant roles/storage.objectViewer: no test references plan_sa or plan_service_account. infrastructure.rs:6300 no_workload_identity_can_delete_from_the_evidence_bucket scans only .tf/.tfvars, so objectAdmin there survives",
+      "patch:175 (plan_workflow.rs:75) checks only the spaced `${{ vars.` form. infrastructure.rs:6992-7004 no_workflow_depends_on_a_repository_variable is a fixed list that excludes plan.yml",
+      "adequate: plan-identity.tftest.hcl:17-43 (premise, role regex, custom-role get/list), :46-59 (pool refs/heads/ prefix), :65-72 (expect_failures); workload_identity.rs:403 exact plan role set; workload_identity.rs:445-487 impersonation member; identity_separation.rs:668-718",
+      "recorded mutations, lanes/wave1204-B20.json:42-75: roles/editor (tftest), condition widened to refs/ (tftest), test checks renamed (plan_workflow). None mutates plan.yml's paths, service_account, name, a multi-line apply, or the bootstrap grant"
+     ],
+     "build_work": [
+      "plan_workflow.rs refusal(): replace the trigger denylist (patch:121-136) with an allowlist read from the `on:` block, in the shape of prod_guard.rs:43-64 on_block/triggers, so the triggers must equal [\"push\"]. Add tests a_plan_workflow_with_a_quoted_pull_request_key_is_refused (`  \"pull_request\":`) and a_plan_workflow_that_fires_on_merge_group_or_issue_comment_is_refused",
+      "plan_workflow.rs: add a_plan_workflow_that_does_not_fire_on_infrastructure_changes_is_refused. It asserts that `paths:` under push lists `infrastructure/**` and every file outside infrastructure/ that the Terraform root reads through file(\"${path.module}/../...\"). Today that file is scripts/agent-policy.json (modules/cicd/main.tf:104). Add that path to plan.yml's paths in the protected patch. Mutation: drop `infrastructure/**`, and the test must fail",
+      "plan_workflow.rs: replace the write-identity denylist (patch:146-157) with an allowlist. Every `service_account:` is `${{ steps.identity.outputs.account }}`, the only `account=` echo is `qip-plan-${ENVIRONMENT}@`, and `name: plan` is pinned. Add a test that injects `echo \"ci=qip-ci-${ENVIRONMENT}@...\"` and points service_account at it",
+      "plan_workflow.rs: run the apply/destroy/import/state rm/force-unlock scan over commands folded across `\\` continuations, like the folding at infrastructure.rs:9735-9745. Add a test that appends `terraform -chdir=infrastructure/terraform \\\\\\n  apply -auto-approve`",
+      "new acceptance test, for example in workload_identity.rs: the scripts/bootstrap-deploy.sh grant to plan_sa is exactly roles/storage.objectViewer on gs://${STATE_BUCKET}. Mutation: change it to objectAdmin, and the test must fail",
+      "optional: refuse `${{vars.` (no space) in plan_workflow.rs, or add plan.yml to infrastructure.rs:6992 no_workflow_depends_on_a_repository_variable"
+     ],
+     "release_step_acts": [
+      "copy the ADR draft lanes/wave1204-B20-adr-branch-push-plan.md to docs/adr/0231-*.md, fill the index row, set Accepted (33.62)",
+      "git apply docs/blueprint/lanes/wave1204-B20-R12-CICD-9103-protected.patch, re-cut with the build_work fixes (33.63)",
+      "terraform apply of modules/cicd for dev, then scripts/bootstrap-deploy.sh for the state-read grant (33.64)",
+      "post-deploy: push a branch touching infrastructure/** and confirm the plan run succeeds"
+     ],
+     "tests_to_run": [
+      "(in a scratch copy after git apply of the protected patch) cd backend && cargo test -p qip-acceptance --test plan_workflow --no-fail-fast",
+      "cd backend && cargo test -p qip-acceptance --test prod_guard --test workload_identity --test identity_separation --test pipeline_waivers --no-fail-fast",
+      "cd backend && cargo test -p qip-acceptance --test infrastructure --test security_controls --test gitops --test blueprint_arch --no-fail-fast",
+      "cd infrastructure/terraform/modules/cicd && terraform init -backend=false -input=false && terraform test"
+     ]
+    }
+   ]
   }
  }
 }
