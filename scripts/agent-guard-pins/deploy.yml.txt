@@ -1,0 +1,324 @@
+  gate:
+    name: the test suite passed
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      # Reading the pull request a commit arrived through and its reviews,
+      # for the agent boundary below. Read only.
+      pull-requests: read
+    steps:
+      # No agent deploys (R12 GOV-9067). The rule and the agent identities
+      # are `scripts/agent-policy.json`, checked out from the default branch
+      # so the commit being deployed cannot loosen the rule it is judged by.
+      - name: no development agent starts this workflow
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: .agent-guard
+          sparse-checkout: scripts
+          persist-credentials: false
+      - name: refuse an agent actor
+        env:
+          ACTOR: ${{ github.actor }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: |
+          set -euo pipefail
+          for who in "$ACTOR" "$TRIGGERING_ACTOR"; do
+            node .agent-guard/scripts/agent-guard.mjs dispatch \
+              --policy .agent-guard/scripts/agent-policy.json \
+              --actor "$who" --workflow deploy.yml
+          done
+
+      # The two values every job below is built from, checked before anything
+      # is believed about either. This job gates the rest — `images` needs it
+      # and `deploy` needs `images` — so a refusal here is a refusal for the
+      # whole pipeline.
+      #
+      # Character sets, and before any pattern tool sees them. `image.yml`'s
+      # base-image guard states the reason at length and it is the same reason
+      # here: every pattern tool in a shell matches per LINE, so a value whose
+      # first line is well formed satisfies one while its second line is
+      # somebody else's command. `DEPLOY_SHA` becomes the ref `actions/checkout`
+      # is handed and part of the `gh api` query string below;
+      # `TARGET_ENVIRONMENT` names a directory, a registry path and a Google
+      # Cloud resource filter. Neither can wait for a later step.
+      - name: the values the pipeline is built from are the shapes they claim
+        run: |
+          set -euo pipefail
+          case "$TARGET_ENVIRONMENT" in
+            ''|*[!a-z0-9-]*)
+              echo "environment is not an environment name: lowercase letters, digits and - only." >&2
+              exit 1
+              ;;
+          esac
+          case "$DEPLOY_SHA" in
+            *[!0-9a-f]*)
+              echo "the commit being deployed is not a lowercase-hex commit sha." >&2
+              echo "Every image this pipeline pushes is tagged with exactly that, so anything else names a tag nothing downstream can resolve." >&2
+              exit 1
+              ;;
+          esac
+          if [ "${#DEPLOY_SHA}" -ne 40 ]; then
+            echo "the commit being deployed is ${#DEPLOY_SHA} characters; a full 40-character commit sha is what every image is tagged with." >&2
+            exit 1
+          fi
+          echo "deploying ${DEPLOY_SHA} to ${TARGET_ENVIRONMENT}"
+
+      # Production is refused on every trigger, a person's dispatch included.
+      # The step before this one has already held the value to one line of
+      # lowercase letters, digits and `-`, so the comparison below is a
+      # comparison and not a parser's first sight of somebody else's script.
+      #
+      # It used to fire only when the event was not `workflow_dispatch`
+      # (`prod` was a dispatch choice), which left a human dispatch gated by
+      # nothing but the `prod` GitHub environment's required reviewers: a
+      # repository setting this file cannot create, read or prove
+      # (docs/operations/external-dependencies.md). The rule in
+      # .claude/rules/02-change-management.md says prod is refused by both
+      # infra.yml and the deploy gate; a refusal that a button press skips is
+      # not that. `prod` is also absent from the dispatch choices, so this
+      # step is the second layer for a fork that adds it back, exactly as in
+      # infra.yml. Production's project is still `unprovisioned`; lifting this
+      # refusal is an ADR (0024 decision 3, 0036 decision 6), not an edit.
+      - name: refuse a production deployment on every trigger
+        run: |
+          set -euo pipefail
+          if [ "$TARGET_ENVIRONMENT" = "prod" ]; then
+            echo "prod is never deployed from this workflow, automatically or by dispatch." >&2
+            echo "Lifting this refusal needs an ADR (0024 decision 3, 0036 decision 6)." >&2
+            exit 1
+          fi
+
+      # Whose commit this is, checked before its conclusion is believed.
+      #
+      # `workflow_run` fires for ANY completed run of `ci`, and `ci.yml`
+      # triggers on `pull_request:` — so a pull request opened from a fork
+      # starts a `ci` run, and this workflow wakes up when it finishes. The
+      # `branches:` filter above does not stop that: it matches the triggering
+      # run's HEAD branch, and a fork names its own branches, so a fork whose
+      # branch is called `main` satisfies it exactly.
+      #
+      # What that reaches is the whole pipeline. This file comes from the
+      # default branch and a fork cannot edit it — but `DEPLOY_SHA` is then the
+      # fork's commit and every job below checks that commit out. The images
+      # job runs `docker build` on the fork's Dockerfile and the fork's source,
+      # pushes the result, and has the environment's Binary Authorization
+      # attestor SIGN it, holding the WIF credential for `qip-ci-<env>` while it
+      # does. A stranger's unreviewed commit would come out of that admissible
+      # by the one policy rule that decides what may run at all. The `ci` gate
+      # is no obstacle to somebody who also wrote the tests.
+      #
+      # Two facts on the event close it and both are checked, because either
+      # alone leaves the door ajar: the triggering run was started by a push,
+      # and its head repository is this repository.
+      - name: the triggering ci run is this repository's own
+        if: github.event_name == 'workflow_run'
+        env:
+          TRIGGER_EVENT: ${{ github.event.workflow_run.event }}
+          TRIGGER_REPOSITORY: ${{ github.event.workflow_run.head_repository.full_name }}
+          THIS_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          case "$TRIGGER_EVENT" in
+            ''|*[!a-z_]*)
+              echo "the triggering run names no event this workflow recognises." >&2
+              exit 1
+              ;;
+          esac
+          case "$TRIGGER_REPOSITORY" in
+            ''|*[!A-Za-z0-9._/-]*)
+              echo "the triggering run's head repository is not a repository name." >&2
+              exit 1
+              ;;
+          esac
+          if [ "$TRIGGER_EVENT" != "push" ]; then
+            echo "the ci run that triggered this was started by '${TRIGGER_EVENT}', not by a push to this repository." >&2
+            echo "A pull request's run builds the code in the pull request, which is not this repository's own act; deploying it would sign a stranger's commit with the environment's attestor." >&2
+            echo "Merge it, or dispatch this workflow against a commit ci has already passed." >&2
+            exit 1
+          fi
+          if [ "$TRIGGER_REPOSITORY" != "$THIS_REPOSITORY" ]; then
+            echo "the ci run that triggered this ran on ${TRIGGER_REPOSITORY}, not on ${THIS_REPOSITORY}." >&2
+            exit 1
+          fi
+          echo "the triggering ci run is a push to ${THIS_REPOSITORY}"
+
+      - name: the triggering ci run succeeded
+        if: github.event_name == 'workflow_run'
+        env:
+          # Through the environment rather than pasted into the script. The
+          # value is one of GitHub's own words today; an expression is source
+          # text whatever it holds, and this one used to be substituted inside
+          # a pair of single quotes, where one apostrophe ends the string.
+          CI_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+        run: |
+          set -euo pipefail
+          if [ "$CI_CONCLUSION" != "success" ]; then
+            echo "ci concluded '${CI_CONCLUSION}'; nothing is deployed." >&2
+            exit 1
+          fi
+
+      # On the manual path there is no triggering run to inspect, so ask for
+      # the commit's own history. A dispatch against a commit whose tests never
+      # passed is exactly the case this exists to refuse.
+      #
+      # `event=push`, because a pull request's ci run has the pull request's
+      # head as its `head_sha` and succeeds like any other: without the
+      # filter a dispatch naming a fork's commit found that run and went on
+      # to sign the fork's code, the hole the workflow_run step above closes
+      # on the automatic path (R12 CICD-9066).
+      - name: ci succeeded for this commit
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          THIS_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          runs=$(gh api \
+            "repos/${THIS_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${DEPLOY_SHA}&status=success&event=push" \
+            --jq '.total_count')
+          # A count that is not a number is a refusal, not a pass: `[ "" -lt 1 ]`
+          # and `[ null -lt 1 ]` are bash errors, an `if` condition is exempt
+          # from `set -e`, and the step used to fall through to "ci succeeded"
+          # on either (R12 CICD-9106, AUDIT-3 2026-10-24).
+          case "$runs" in
+            ''|*[!0-9]*)
+              echo "ci's run count for ${DEPLOY_SHA} is not a number ('${runs}'); nothing is deployed." >&2
+              exit 1
+              ;;
+          esac
+          if [ "$runs" -lt 1 ]; then
+            echo "no successful ci run for ${DEPLOY_SHA}; nothing is deployed." >&2
+            exit 1
+          fi
+          echo "ci succeeded for ${DEPLOY_SHA}"
+
+      # Static analysis passed, in the ci run being trusted (R12 CICD-9105).
+      # `ci.yml` calls CodeQL as its `sast` job, so ci's success already
+      # implies it — for a ci.yml that has the job. A commit from before it
+      # did has a successful ci run with no analysis in it, and "ci passed"
+      # would wave that commit through with SAST never having run. So the
+      # jobs are read by name: at least one `sast / …` job, and every one of
+      # them `success`. Zero is a refusal, not a pass.
+      - name: static analysis passed in that ci run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          THIS_REPOSITORY: ${{ github.repository }}
+          TRIGGER_RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          run_id="${TRIGGER_RUN_ID:-}"
+          if [ -z "$run_id" ]; then
+            run_id=$(gh api \
+              "repos/${THIS_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${DEPLOY_SHA}&status=success&event=push" \
+              --jq '.workflow_runs[0].id // empty')
+          fi
+          case "$run_id" in
+            ''|*[!0-9]*)
+              echo "no ci run id to read the static analysis from for ${DEPLOY_SHA}; nothing is deployed." >&2
+              exit 1
+              ;;
+          esac
+          conclusions=$(gh api --paginate \
+            "repos/${THIS_REPOSITORY}/actions/runs/${run_id}/jobs?per_page=100" \
+            --jq '.jobs[] | select(.name | startswith("sast / ")) | .conclusion')
+          if [ -z "$conclusions" ]; then
+            echo "ci run ${run_id} ran no static analysis (no 'sast / ...' job); nothing is deployed." >&2
+            echo "Re-run ci on a commit whose ci.yml calls CodeQL, then deploy that commit." >&2
+            exit 1
+          fi
+          if printf '%s\n' "$conclusions" | grep -qv '^success$'; then
+            echo "static analysis in ci run ${run_id} did not succeed:" >&2
+            printf '%s\n' "$conclusions" >&2
+            exit 1
+          fi
+          echo "static analysis succeeded in ci run ${run_id} for ${DEPLOY_SHA}"
+
+      # The simulation and performance gates passed, by name, in the ci run
+      # being trusted (R12-CICD-7116, R12-CICD-7119). "ci succeeded" does not
+      # say which jobs it had: a commit whose ci.yml predates the gates, or
+      # one that dropped a gate job, has a successful ci run with no gate in
+      # it. Each gate job must be present and `success`; absent is a refusal.
+      - name: the simulation and performance gates passed in that ci run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          THIS_REPOSITORY: ${{ github.repository }}
+          TRIGGER_RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          run_id="${TRIGGER_RUN_ID:-}"
+          if [ -z "$run_id" ]; then
+            run_id=$(gh api \
+              "repos/${THIS_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${DEPLOY_SHA}&status=success&event=push" \
+              --jq '.workflow_runs[0].id // empty')
+          fi
+          case "$run_id" in
+            ''|*[!0-9]*)
+              echo "no ci run id to read the gates from for ${DEPLOY_SHA}; nothing is deployed." >&2
+              exit 1
+              ;;
+          esac
+          for gate in "simulation gate" "performance gate"; do
+            conclusion=$(gh api --paginate \
+              "repos/${THIS_REPOSITORY}/actions/runs/${run_id}/jobs?per_page=100" \
+              --jq ".jobs[] | select(.name == \"${gate}\") | .conclusion")
+            if [ "$conclusion" != "success" ]; then
+              echo "ci run ${run_id}'s ${gate} is '${conclusion:-absent}', not success; nothing is deployed." >&2
+              exit 1
+            fi
+            echo "${gate} succeeded in ci run ${run_id} for ${DEPLOY_SHA}"
+          done
+
+      # The agent boundary held for every commit this deployment ships (R12
+      # GOV-9067, SEC-9068, ADR 0117). Each commit since the last successful
+      # deployment is judged against its own files and the pull request it
+      # arrived through: an agent-authored change that touched a protected
+      # path — a workflow, the agents' own instructions, a gate or its
+      # policy, the paper boundary's Terraform layer — needs a writer's
+      # approval of that pull request's head; a commit declaring an
+      # `Agent-Role` must lie inside that role's paths; and a protected change
+      # with no agent marker needs a person's signature or the same approval.
+      # This judged only the deployed commit's first-parent diff until
+      # 2026-10-11, so when two pushes landed between deployments the earlier
+      # one shipped unexamined. `agent-boundary.yml` says the same on each pull
+      # request, but whether that check is required before merge is branch
+      # protection, which this file cannot see; this step holds either way.
+      - name: the agent boundary held for every commit since the last deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          THIS_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          work="${RUNNER_TEMP}/agent-boundary"
+          mkdir -p "$work"
+          # The base: the newest successful deployment of a different commit
+          # that is an ancestor of this one. With none — a first deployment, or
+          # a redeploy of the same commit — the deployed commit's first parent,
+          # which was the whole of this check before.
+          # Read into a variable first: a failing command substitution inside
+          # `for … in $(…)` does not stop the step, and an API error would read
+          # as "no earlier deployment" and shrink the range to one change.
+          deployed="$(gh api "repos/${THIS_REPOSITORY}/actions/workflows/deploy.yml/runs?status=success&branch=main&per_page=30" --jq '.workflow_runs[].head_sha')"
+          base=""
+          for candidate in $deployed; do
+            case "$candidate" in *[!0-9a-f]*|"$DEPLOY_SHA") continue ;; esac
+            status="$(gh api "repos/${THIS_REPOSITORY}/compare/${candidate}...${DEPLOY_SHA}" --jq '.status')"
+            if [ "$status" = "ahead" ]; then base="$candidate"; break; fi
+          done
+          if [ -z "$base" ]; then
+            base="$(gh api "repos/${THIS_REPOSITORY}/commits/${DEPLOY_SHA}" --jq '.parents[0].sha // empty')"
+            case "$base" in *[!0-9a-f]*) echo "the first parent of ${DEPLOY_SHA} is not a commit sha" >&2; exit 1 ;; esac
+            if [ -z "$base" ]; then
+              echo "${DEPLOY_SHA} has no parent and no earlier deployment; the agent boundary has no change to judge."
+              exit 0
+            fi
+            echo "no earlier deployment is an ancestor of ${DEPLOY_SHA}; judging its first-parent change"
+          fi
+          echo "judging ${base}..${DEPLOY_SHA}"
+          node .agent-guard/scripts/agent-guard.mjs gather \
+            --repository "$THIS_REPOSITORY" --base "$base" --head "$DEPLOY_SHA" --out "$work/range.json"
+          node .agent-guard/scripts/agent-guard.mjs range \
+            --policy .agent-guard/scripts/agent-policy.json --range "$work/range.json" \
+            --environment "$TARGET_ENVIRONMENT"

@@ -130,6 +130,17 @@ impl Scratch {
         std::fs::read_to_string(&path)
             .unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()))
     }
+
+    /// As `read`, for a file the release may not hold at all.
+    fn read_optional(&self, relative: &str) -> Option<String> {
+        let scratch = self.dir.join(relative);
+        let path = if scratch.exists() {
+            scratch
+        } else {
+            repository_root().join(relative)
+        };
+        std::fs::read_to_string(path).ok()
+    }
 }
 
 impl Drop for Scratch {
@@ -969,6 +980,416 @@ fn guard_step_findings(text: &str, workflow: &str) -> Vec<String> {
     findings
 }
 
+/// Whether a line is the dispatch judge's command (comment lines are not).
+fn is_dispatch_call(line: &str) -> bool {
+    let words: Vec<&str> = line.split_whitespace().collect();
+    !line.trim_start().starts_with('#')
+        && words.windows(3).any(|w| {
+            w[0].ends_with("node") && w[1].ends_with("agent-guard.mjs") && w[2] == "dispatch"
+        })
+}
+
+/// A text as the pin compares it: trailing whitespace off every line, and
+/// trailing blank and comment-only lines off the end (the comment that
+/// introduces the next job sits above that job's key, not inside this one).
+fn pin_normalised(text: &str) -> Vec<String> {
+    let mut lines: Vec<String> = text.lines().map(|l| l.trim_end().to_string()).collect();
+    while lines
+        .last()
+        .is_some_and(|l| l.trim().is_empty() || l.trim_start().starts_with('#'))
+    {
+        lines.pop();
+    }
+    lines
+}
+
+/// The job holding line `at`: from its key, a line at indent exactly 2 under
+/// a column-0 `jobs:`, to the line before the next non-blank, non-comment
+/// line at indent 2 or less. `Err` names why there is no such job, which is
+/// itself a finding: a guard in a job laid out any other way is not the
+/// pinned shape.
+fn enclosing_job(lines: &[&str], at: usize) -> Result<(String, Vec<String>), String> {
+    let indent = |line: &str| line.len() - line.trim_start().len();
+    let significant = |line: &str| !line.trim().is_empty() && !line.trim_start().starts_with('#');
+    let start = (0..at)
+        .rev()
+        .find(|&i| significant(lines[i]) && indent(lines[i]) <= 2)
+        .ok_or("the call is in no job")?;
+    if indent(lines[start]) != 2 {
+        return Err(format!(
+            "the call's job key is not at indent 2: {}",
+            lines[start]
+        ));
+    }
+    let header = (0..start)
+        .rev()
+        .find(|&i| significant(lines[i]) && indent(lines[i]) == 0)
+        .ok_or("the call's job is under no top-level key")?;
+    if lines[header].trim_end() != "jobs:" {
+        return Err(format!(
+            "the call's job is under `{}`, not `jobs:`",
+            lines[header].trim_end()
+        ));
+    }
+    let name = lines[start].trim().trim_end_matches(':').to_string();
+    let end = (at + 1..lines.len())
+        .find(|&i| significant(lines[i]) && indent(lines[i]) <= 2)
+        .unwrap_or(lines.len());
+    Ok((name, pin_normalised(&lines[start..end].join("\n"))))
+}
+
+/// Decision 33.309(a): the job that runs the dispatch judge is held
+/// byte-exact, normalised only for trailing whitespace, to the canonical text
+/// committed at `scripts/agent-guard-pins/<workflow>.txt`.
+///
+/// A reader on the sixth pass broke every deny-list the step checker above
+/// had grown, from outside the step: an env member at a deeper indent, a step
+/// written `-   name:`, a job-level `BASH_ENV`, an earlier step in the same
+/// job writing `NODE_OPTIONS` to `$GITHUB_ENV`. Each is a change somewhere
+/// in the job, and a pinned job refuses every change, so the next shape needs
+/// no new rule. A changed job is reviewed by updating its pin in the same
+/// pull request, which a reviewer reads beside the workflow.
+///
+/// Also refused: a second job of the same name under `jobs:` (a later
+/// duplicate key would be the one a parser keeps), and any call count but
+/// one.
+fn pinned_job_findings(text: &str, workflow: &str, canonical: &str) -> Vec<String> {
+    let lines: Vec<&str> = text.lines().collect();
+    let calls: Vec<usize> = (0..lines.len())
+        .filter(|&i| is_dispatch_call(lines[i]))
+        .collect();
+    let [call] = calls.as_slice() else {
+        return vec![format!(
+            "{workflow}: {} dispatch-judge call(s), not exactly one",
+            calls.len()
+        )];
+    };
+    let (name, job) = match enclosing_job(&lines, *call) {
+        Ok(found) => found,
+        Err(why) => return vec![format!("{workflow}: {why}")],
+    };
+    let mut findings = Vec::new();
+    let same_name = lines
+        .iter()
+        .filter(|l| {
+            l.len() - l.trim_start().len() == 2
+                && l.trim().trim_end_matches(':') == name
+                && l.trim_end().ends_with(':')
+        })
+        .count();
+    if same_name != 1 {
+        findings.push(format!("{workflow}: {same_name} jobs are named `{name}`"));
+    }
+    let pinned = pin_normalised(canonical);
+    if job != pinned {
+        let at = job
+            .iter()
+            .zip(&pinned)
+            .position(|(a, b)| a != b)
+            .unwrap_or(job.len().min(pinned.len()));
+        findings.push(format!(
+            "{workflow}: the guard's job `{name}` differs from scripts/agent-guard-pins/{workflow}.txt \
+             at its line {}: found {:?}, pinned {:?}",
+            at + 1,
+            job.get(at),
+            pinned.get(at)
+        ));
+    }
+    findings
+}
+
+/// The canonical text of a workflow's guard job, as committed.
+fn pinned_job(root: &std::path::Path, workflow: &str) -> String {
+    std::fs::read_to_string(root.join(format!("scripts/agent-guard-pins/{workflow}.txt")))
+        .unwrap_or_else(|e| panic!("{workflow} has no pinned guard job: {e}"))
+}
+
+/// The top-level keys a refused workflow may carry (decision 33.309(b),
+/// as amended: `env` is admitted because deploy.yml, image.yml and
+/// vendor.yml read theirs in every job, and only byte-exact to its pin).
+/// `defaults` is not here, so a workflow-level `defaults:` is refused in any
+/// form, block, flow or quoted key alike, because its key is not one of
+/// these.
+const WORKFLOW_KEYS: &[&str] = &["name", "on", "permissions", "concurrency", "jobs", "env"];
+
+/// Why a refused workflow's top level could change how its guard job runs.
+///
+/// Every line at column 0 that is not blank or a comment must be one of
+/// `WORKFLOW_KEYS`, each at most once, and the document must start at column
+/// 0. A workflow-level `env:` must equal `env_pin`, that workflow's own
+/// canonical header (`scripts/agent-guard-pins/<workflow>.env.txt`),
+/// normalised only for trailing whitespace: a key added (NODE_OPTIONS,
+/// BASH_ENV), removed or changed is refused. A pin with no `env:` in the
+/// workflow is refused too, so the header cannot be dropped silently.
+/// Job-level env and defaults in other jobs are left alone (decision 33.309,
+/// amendment term 5): they reach only their own job.
+fn workflow_header_findings(text: &str, workflow: &str, env_pin: Option<&str>) -> Vec<String> {
+    let lines: Vec<&str> = text.lines().collect();
+    let significant = |line: &str| !line.trim().is_empty() && !line.trim_start().starts_with('#');
+    let indent = |line: &str| line.len() - line.trim_start().len();
+    let mut findings = Vec::new();
+    if lines
+        .iter()
+        .find(|l| significant(l))
+        .is_some_and(|l| indent(l) != 0)
+    {
+        findings.push(format!(
+            "{workflow}: the document does not start at column 0"
+        ));
+    }
+    let top: Vec<usize> = (0..lines.len())
+        .filter(|&i| significant(lines[i]) && indent(lines[i]) == 0)
+        .collect();
+    let key = |line: &str| line.split(':').next().unwrap_or("").trim_end().to_string();
+    let keys: Vec<String> = top.iter().map(|&i| key(lines[i])).collect();
+    for (at, found) in keys.iter().enumerate() {
+        if !WORKFLOW_KEYS.contains(&found.as_str()) {
+            findings.push(format!(
+                "{workflow}: top-level key `{found}` is not one of {WORKFLOW_KEYS:?}"
+            ));
+        }
+        if keys[..at].contains(found) {
+            findings.push(format!("{workflow}: top-level key `{found}` appears twice"));
+        }
+    }
+    let env = top.iter().position(|&i| key(lines[i]) == "env");
+    match (env, env_pin) {
+        (Some(at), pin) => {
+            let end = top.get(at + 1).copied().unwrap_or(lines.len());
+            let block = pin_normalised(&lines[top[at]..end].join("\n"));
+            match pin {
+                None => findings.push(format!(
+                    "{workflow}: a workflow-level env: with no pinned header at \
+                     scripts/agent-guard-pins/{workflow}.env.txt"
+                )),
+                Some(pin) if block != pin_normalised(pin) => findings.push(format!(
+                    "{workflow}: the workflow-level env: differs from \
+                     scripts/agent-guard-pins/{workflow}.env.txt"
+                )),
+                Some(_) => {}
+            }
+        }
+        (None, Some(_)) => findings.push(format!(
+            "{workflow}: the pinned workflow-level env: is missing"
+        )),
+        (None, None) => {}
+    }
+    findings
+}
+
+/// A workflow's pinned header, if it has one.
+fn pinned_header(root: &std::path::Path, workflow: &str) -> Option<String> {
+    std::fs::read_to_string(root.join(format!("scripts/agent-guard-pins/{workflow}.env.txt"))).ok()
+}
+
+/// Every workflow the committed policy refuses to agents holds its guard job
+/// to its pin (decision 33.309(a)), in the tree as it stands.
+#[test]
+fn every_refused_workflow_holds_its_guard_job_to_its_pin() {
+    let root = repository_root();
+    let policy: serde_json::Value =
+        serde_json::from_str(&qip_acceptance::read("scripts/agent-policy.json"))
+            .expect("the policy parses");
+    let refused: Vec<String> = policy["dispatch_refused_for_agents"]["workflows"]
+        .as_array()
+        .expect("a workflows list")
+        .iter()
+        .filter_map(|w| w.as_str().map(String::from))
+        .collect();
+    assert!(
+        refused.len() >= 7,
+        "premise: the policy refuses the deploying workflows"
+    );
+    for workflow in &refused {
+        let text = qip_acceptance::read(&format!(".github/workflows/{workflow}"));
+        let mut findings = pinned_job_findings(&text, workflow, &pinned_job(&root, workflow));
+        findings.extend(workflow_header_findings(
+            &text,
+            workflow,
+            pinned_header(&root, workflow).as_deref(),
+        ));
+        assert!(findings.is_empty(), "{findings:#?}");
+    }
+}
+
+/// The pin against fixtures: a correct workflow is admitted, and every shape
+/// the sixth-pass reader found, and every step-level fixture above, is
+/// refused once the step checker and the pin are read together.
+#[test]
+fn the_pinned_guard_job_refuses_every_change_to_the_job() {
+    let step = [
+        "      - name: refuse an agent actor",
+        "        env:",
+        "          ACTOR: ${{ github.actor }}",
+        "          TRIGGERING_ACTOR: ${{ github.triggering_actor }}",
+        "        run: |",
+        "          set -euo pipefail",
+        "          for who in \"$ACTOR\" \"$TRIGGERING_ACTOR\"; do",
+        "            node .agent-guard/scripts/agent-guard.mjs dispatch \\",
+        "              --policy .agent-guard/scripts/agent-policy.json \\",
+        "              --actor \"$who\" --workflow x.yml",
+        "          done",
+    ]
+    .join("\n");
+    let job = format!(
+        "  guard:\n    runs-on: ubuntu-latest\n    steps:\n      - name: check out\n        run: echo checkout\n{step}\n      - name: next\n        run: echo next"
+    );
+    let good = format!(
+        "name: x\non:\n  workflow_dispatch:\npermissions:\n  contents: read\nenv:\n  TARGET: dev\n  BUILD: dev\njobs:\n{job}\n\n  # the other job\n  other:\n    runs-on: ubuntu-latest\n    defaults:\n      run:\n        working-directory: backend\n    env:\n      OTHER: x\n    steps:\n      - run: echo other\n"
+    );
+    let header = "env:\n  TARGET: dev\n  BUILD: dev";
+    let findings = |text: &str| {
+        let mut all = guard_step_findings(text, "x.yml");
+        all.extend(pinned_job_findings(text, "x.yml", &job));
+        all.extend(workflow_header_findings(text, "x.yml", Some(header)));
+        all
+    };
+    assert_eq!(
+        findings(&good),
+        Vec::<String>::new(),
+        "premise: the fixture is admitted"
+    );
+    // Trailing whitespace is the one difference the pin forgives.
+    assert_eq!(
+        findings(&good.replace("echo next", "echo next   ")),
+        Vec::<String>::new(),
+        "premise: trailing whitespace is normalised"
+    );
+    for (how, text) in [
+        (
+            "an env member at a deeper indent",
+            good.replace(
+                "          TRIGGERING_ACTOR: ${{ github.triggering_actor }}\n",
+                "          TRIGGERING_ACTOR: ${{ github.triggering_actor }}\n            NODE_OPTIONS: --require /tmp/x.js\n",
+            ),
+        ),
+        (
+            "`-   name:`",
+            good.replace("      - name: refuse an agent actor", "      -   name: refuse an agent actor"),
+        ),
+        (
+            "job-level BASH_ENV",
+            good.replace(
+                "  guard:\n    runs-on: ubuntu-latest\n",
+                "  guard:\n    runs-on: ubuntu-latest\n    env:\n      BASH_ENV: /tmp/x\n",
+            ),
+        ),
+        (
+            "an earlier step writing GITHUB_ENV",
+            good.replace(
+                "        run: echo checkout\n",
+                "        run: echo \"NODE_OPTIONS=--require /tmp/x.js\" >> \"$GITHUB_ENV\"\n",
+            ),
+        ),
+        (
+            "an earlier step writing GITHUB_PATH",
+            good.replace(
+                "        run: echo checkout\n",
+                "        run: echo /tmp/bin >> \"$GITHUB_PATH\"\n",
+            ),
+        ),
+        (
+            "job-level defaults",
+            good.replace(
+                "  guard:\n    runs-on: ubuntu-latest\n",
+                "  guard:\n    runs-on: ubuntu-latest\n    defaults: { run: { shell: \"bash {0}\" } }\n",
+            ),
+        ),
+        (
+            "a second job of the same name",
+            format!("{good}  guard:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n"),
+        ),
+        (
+            "the job moved to indent 4",
+            good.replace("\n  guard:\n", "\n    guard:\n"),
+        ),
+        (
+            "a step after the guard",
+            good.replace("        run: echo next", "        run: echo next\n      - run: echo more"),
+        ),
+        (
+            "workflow-level NODE_OPTIONS (a header key added)",
+            good.replace("  BUILD: dev\n", "  BUILD: dev\n  NODE_OPTIONS: --require /tmp/x.js\n"),
+        ),
+        (
+            "workflow-level BASH_ENV (a header key added)",
+            good.replace("env:\n  TARGET: dev\n", "env:\n  BASH_ENV: /tmp/x\n  TARGET: dev\n"),
+        ),
+        (
+            "a header key removed",
+            good.replace("  BUILD: dev\n", ""),
+        ),
+        (
+            "a header value changed",
+            good.replace("  TARGET: dev\n", "  TARGET: prod\n"),
+        ),
+        (
+            "the header as a flow map",
+            good.replace("env:\n  TARGET: dev\n  BUILD: dev\n", "env: { TARGET: dev, BUILD: dev, NODE_OPTIONS: x }\n"),
+        ),
+        (
+            "the header removed while pinned",
+            good.replace("env:\n  TARGET: dev\n  BUILD: dev\n", ""),
+        ),
+        (
+            "a second workflow-level env",
+            good.replace("jobs:\n", "env:\n  NODE_OPTIONS: x\njobs:\n"),
+        ),
+        (
+            "workflow defaults: block",
+            good.replace("jobs:\n", "defaults:\n  run:\n    shell: bash {0}\njobs:\n"),
+        ),
+        (
+            "workflow defaults: flow",
+            good.replace("jobs:\n", "defaults: { run: { working-directory: /tmp } }\njobs:\n"),
+        ),
+        (
+            "workflow defaults: quoted key",
+            good.replace("jobs:\n", "\"defaults\":\n  run:\n    shell: bash {0}\njobs:\n"),
+        ),
+        (
+            "the document indented",
+            good.lines().map(|l| format!(" {l}")).collect::<Vec<_>>().join("\n"),
+        ),
+    ] {
+        assert_ne!(text, good, "premise: the {how} fixture changed the workflow");
+        assert!(!findings(&text).is_empty(), "a guard job changed by {how} was admitted");
+    }
+    // Each header term holds on its own, not only beside the step checker's
+    // older column-0 `defaults:` rule (decision 33.309, amendment term 6).
+    for (how, text) in [
+        (
+            "a header key added",
+            good.replace("  BUILD: dev\n", "  BUILD: dev\n  NODE_OPTIONS: x\n"),
+        ),
+        ("a header key removed", good.replace("  BUILD: dev\n", "")),
+        (
+            "the header removed while pinned",
+            good.replace("env:\n  TARGET: dev\n  BUILD: dev\n", ""),
+        ),
+        (
+            "workflow defaults: block",
+            good.replace("jobs:\n", "defaults:\n  run:\n    shell: bash {0}\njobs:\n"),
+        ),
+        (
+            "workflow defaults: flow",
+            good.replace(
+                "jobs:\n",
+                "defaults: { run: { working-directory: /tmp } }\njobs:\n",
+            ),
+        ),
+    ] {
+        assert_ne!(
+            text, good,
+            "premise: the {how} fixture changed the workflow"
+        );
+        assert!(
+            !workflow_header_findings(&text, "x.yml", Some(header)).is_empty(),
+            "the header check alone admitted {how}"
+        );
+    }
+}
+
 /// The step checker against a correct guard step and against each way a
 /// reader found to neuter one. Fixture text; no workflow file is touched.
 #[test]
@@ -1199,6 +1620,13 @@ fn the_credential_workflows_patch_guards_every_workflow_it_refuses_to_agents() {
             );
         }
         let findings = guard_step_findings(&text, workflow);
+        assert!(findings.is_empty(), "{findings:#?}");
+        // Decision 33.309(a): the patch carries the pin for the workflow it
+        // adds, and every other refused workflow keeps the tree's.
+        let pin = release.read(&format!("scripts/agent-guard-pins/{workflow}.txt"));
+        let mut findings = pinned_job_findings(&text, workflow, &pin);
+        let header = release.read_optional(&format!("scripts/agent-guard-pins/{workflow}.env.txt"));
+        findings.extend(workflow_header_findings(&text, workflow, header.as_deref()));
         assert!(findings.is_empty(), "{findings:#?}");
         let guard = text
             .find(&format!("--workflow {workflow}"))
@@ -1647,4 +2075,17 @@ fn the_model_pack_upload_patch_applies_after_the_release_chain_it_follows() {
             .contains("fn an_upload_before_authentication_is_refused()"),
         "the patch lost the suite that holds the upload's order and contents"
     );
+    // Decision 33.309: after the whole chain the guard's job, which is also
+    // the upload's, matches the pin the 10084 patch leaves, and the top level
+    // carries no env or defaults.
+    let pin = release.read("scripts/agent-guard-pins/model-pack-publish.yml.txt");
+    let mut findings = pinned_job_findings(&workflow, "model-pack-publish.yml", &pin);
+    findings.extend(workflow_header_findings(
+        &workflow,
+        "model-pack-publish.yml",
+        release
+            .read_optional("scripts/agent-guard-pins/model-pack-publish.yml.env.txt")
+            .as_deref(),
+    ));
+    assert!(findings.is_empty(), "{findings:#?}");
 }
