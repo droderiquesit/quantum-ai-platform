@@ -45,9 +45,15 @@ override_module {
 }
 
 variables {
-  project_id        = "connectivity-plan-harness"
-  project_number    = 123456789012
-  environment       = "dev"
+  project_id     = "connectivity-plan-harness"
+  project_number = 123456789012
+  environment    = "dev"
+  # R12-LEDGER-8007: modules/ledgerd refuses a ledger planned with no Spanner
+  # database, so every run that declares one turns Spanner on beside it, as
+  # the release step does (owner decisions 33.121, 33.170). us-east4 is the
+  # one region holding a decided ledger placement (ADR 0393), and where dev runs.
+  enable_spanner    = true
+  region            = "us-east4"
   owner             = "platform"
   github_repository = "example/example"
 
@@ -96,7 +102,7 @@ run "a_declared_broker_and_ledger_each_get_an_intended_and_a_forbidden_path" {
 
   variables {
     event_fabric_broker = {
-      zone             = "europe-west2-a"
+      zone             = "us-east4-a"
       boot_image       = "projects/connectivity-plan-harness/global/images/qip-fabricd-20261011"
       internal_address = "10.0.36.10"
       dns_domain       = "fabric.qip-dev.internal"
@@ -205,7 +211,7 @@ run "an_egress_range_holding_the_forbidden_destination_is_refused" {
       "management"           = { region = "us-east4", subnet_cidr = "10.0.35.0/24" }
       "control-fabric"       = { region = "us-east4", subnet_cidr = "10.0.36.0/24" }
       "ledger"               = { region = "us-east4", subnet_cidr = "10.0.38.0/24" }
-      "optimisation"         = { region = "europe-west2", subnet_cidr = "10.0.39.0/24" }
+      "optimisation"         = { region = "us-east4", subnet_cidr = "10.0.39.0/24" }
     }
     ledgerd = {
       zone             = "us-east4-a"
@@ -240,7 +246,7 @@ run "an_egress_range_elsewhere_is_admitted_beside_the_tests" {
       "management"           = { region = "us-east4", subnet_cidr = "10.0.35.0/24" }
       "control-fabric"       = { region = "us-east4", subnet_cidr = "10.0.36.0/24" }
       "ledger"               = { region = "us-east4", subnet_cidr = "10.0.38.0/24" }
-      "optimisation"         = { region = "europe-west2", subnet_cidr = "10.0.39.0/24" }
+      "optimisation"         = { region = "us-east4", subnet_cidr = "10.0.39.0/24" }
     }
     ledgerd = {
       zone             = "us-east4-a"

@@ -61,11 +61,34 @@ resource "google_compute_disk" "archive" {
   labels = merge(var.labels, { component = "ledgerd", qip_journal = "true" })
 }
 
+# The ledger's own name for each Terraform environment it may run in
+# (qip-ledgerd config.rs, QIP_LEDGER_ENVIRONMENT). `test` has none: the
+# binary admits workstation, dev, staging and prod, and a ledger planned in
+# `test` would boot into a refusal, so the plan refuses it first.
+locals {
+  ledger_environments = {
+    dev   = "dev"
+    stage = "staging"
+    prod  = "prod"
+  }
+}
+
 resource "google_compute_instance" "ledgerd" {
   project      = var.project_id
   name         = "qip-${var.environment}-ledgerd"
   zone         = var.zone
   machine_type = var.machine_type
+
+  lifecycle {
+    precondition {
+      condition     = var.spanner != null
+      error_message = "The ledger machine is planned with no Spanner database. qip-ledgerd refuses a local store in every deployed environment (ADR 0113), so it would boot and post nothing; set enable_spanner = true in the same change that declares ledgerd (owner decisions 33.121, 33.170)."
+    }
+    precondition {
+      condition     = contains(keys(local.ledger_environments), var.environment)
+      error_message = "qip-ledgerd runs only as dev, staging or prod; there is no ledger environment for this Terraform environment, so the machine would refuse its configuration at boot."
+    }
+  }
 
   boot_disk {
     auto_delete = true
@@ -116,6 +139,10 @@ resource "google_compute_instance" "ledgerd" {
       cas_lifetime_secs        = var.workload_certificates.lifetime_secs
       cas_trust_roots_base64   = base64encode(var.workload_certificates.trust_roots_pem)
       google_tls_roots_path    = var.google_tls_roots_path
+      ledger_environment       = lookup(local.ledger_environments, var.environment, "")
+      spanner_project          = var.project_id
+      spanner_instance         = var.spanner == null ? "" : var.spanner.instance
+      spanner_database         = var.spanner == null ? "" : var.spanner.database
     })
     block-project-ssh-keys = "true"
   }

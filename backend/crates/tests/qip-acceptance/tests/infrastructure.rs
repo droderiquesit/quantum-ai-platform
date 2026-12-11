@@ -16357,3 +16357,76 @@ fn the_execution_node_writes_the_quote_limits_the_binary_reads_from_every_render
         banner[0]
     );
 }
+
+/// R12-LEDGER-8007: the ledger machine's environment file names its store
+/// as Spanner, by the variable names `qip-ledgerd` reads, with an
+/// environment spelling the binary admits as deployed.
+///
+/// Until this existed `modules/ledgerd`'s `ledgerd.env` wrote no store, no
+/// database and no `QIP_LEDGER_ENVIRONMENT` at all, which `LedgerConfig`
+/// requires, so a ledger deployed from this tree would have refused its
+/// configuration at boot and committed nothing anywhere. The names are
+/// string literals in the template and constants in the binary, and nothing
+/// but this test makes the two agree.
+///
+/// Mutations: rename the template's `QIP_LEDGER_SPANNER_DATABASE` key; write
+/// `QIP_LEDGER_STORE=local`; spell stage as `stage` in the module's map —
+/// each fails here.
+#[test]
+fn the_ledger_machine_names_its_spanner_store_by_the_variables_the_binary_reads() {
+    use qip_ledgerd::config::{
+        ENVIRONMENT, LedgerEnvironment, SPANNER_DATABASE, SPANNER_INSTANCE, SPANNER_PROJECT, STORE,
+    };
+    const LEDGER_STARTUP: &str = "infrastructure/terraform/modules/ledgerd/startup.sh.tftpl";
+    const LEDGER_MODULE: &str = "infrastructure/terraform/modules/ledgerd/main.tf";
+
+    let startup = shell_without_comment_lines(&read(LEDGER_STARTUP));
+    assert!(
+        startup.contains("cat > /etc/qip/ledgerd.env <<EOF"),
+        "premise: {LEDGER_STARTUP} writes the environment file the unit reads"
+    );
+    for (name, value) in [
+        (ENVIRONMENT, "${ledger_environment}"),
+        (STORE, "spanner"),
+        (SPANNER_PROJECT, "${spanner_project}"),
+        (SPANNER_INSTANCE, "${spanner_instance}"),
+        (SPANNER_DATABASE, "${spanner_database}"),
+    ] {
+        let line = format!("{name}={value}");
+        assert!(
+            startup.lines().any(|candidate| candidate.trim() == line),
+            "{LEDGER_STARTUP} does not write `{line}`; qip-ledgerd would not commit to Spanner"
+        );
+    }
+
+    let module = read(LEDGER_MODULE);
+    let deployed: Vec<&str> = [
+        LedgerEnvironment::Dev,
+        LedgerEnvironment::Staging,
+        LedgerEnvironment::Prod,
+    ]
+    .into_iter()
+    .filter(|environment| environment.is_deployed())
+    .map(LedgerEnvironment::as_str)
+    .collect();
+    assert_eq!(
+        deployed.len(),
+        3,
+        "premise: three deployed ledger environments"
+    );
+    for (terraform, ledger) in [("dev", "dev"), ("stage", "staging"), ("prod", "prod")] {
+        assert!(
+            deployed.contains(&ledger),
+            "premise: {ledger} is a deployed spelling"
+        );
+        let mapped = module.lines().any(|candidate| {
+            let code = candidate.split('#').next().unwrap_or("");
+            let mut parts = code.split('=').map(str::trim);
+            parts.next() == Some(terraform) && parts.next() == Some(&format!("\"{ledger}\""))
+        });
+        assert!(
+            mapped,
+            "{LEDGER_MODULE} does not map Terraform's `{terraform}` to the ledger's `{ledger}`"
+        );
+    }
+}

@@ -43,7 +43,10 @@ mountpoint -q "$archive_path" || { echo "refusing to start: $archive_path is not
 
 # The composition root reads its configuration from the environment
 # (qip-ledgerd/src/config.rs); the unit reads this file. No credential is in
-# it: the book name and the consumer group are configuration.
+# it: the book name and the consumer group are configuration. The store is
+# written as `spanner`, never left to the binary's default, so the file a
+# reviewer reads says where the ledger of record commits (R12-LEDGER-8007);
+# the machine's own identity is what Spanner authenticates.
 install -d -m 0700 /etc/qip
 
 # The CA Service pool's CA certificates the broker's certificate chains to
@@ -67,6 +70,11 @@ QIP_CAS_CERTIFICATE_TEMPLATE=${cas_certificate_template}
 QIP_CAS_LIFETIME_SECS=${cas_lifetime_secs}
 QIP_TLS_TRUST_ROOTS_PATH=/etc/qip/tls-trust-roots.pem
 QIP_GOOGLE_TLS_ROOTS_PATH=${google_tls_roots_path}
+QIP_LEDGER_ENVIRONMENT=${ledger_environment}
+QIP_LEDGER_STORE=spanner
+QIP_LEDGER_SPANNER_PROJECT=${spanner_project}
+QIP_LEDGER_SPANNER_INSTANCE=${spanner_instance}
+QIP_LEDGER_SPANNER_DATABASE=${spanner_database}
 EOF
 chmod 0600 /etc/qip/ledgerd.env
 

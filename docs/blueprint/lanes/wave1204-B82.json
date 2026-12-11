@@ -516,6 +516,89 @@
    "post_deploy_check": "",
    "remaining": "(1) The architecture choice above. (2) R12-EXEC-5080 slices 2 and 3 (lane B26). (3) The producer itself in qip-kernel: a fill on a created product queued as PhysicalInventory through queue_inventory_moves' seam, keyed on the fill id, none for other instruments, each condition mutation-tested. (4) A deployed cell and a mounted factory.",
    "waits_on": "orchestrator architecture choice; lane B26 (R12-EXEC-5080); R12-EXEC-5081's deferred install"
+  },
+  {
+   "id": "R12-LEDGER-8007",
+   "claim": "STILL-PARTIAL",
+   "reason": "Built the infra half of 'commits through Spanner, refuses a non-Spanner store in production config'. Before this, modules/ledgerd's ledgerd.env wrote no QIP_LEDGER_ENVIRONMENT, store or database, all of which qip-ledgerd's LedgerConfig requires, so a deployed ledger would have refused its configuration at boot. The module now writes the Spanner store by name from module.data's instance and database. It refuses at plan a ledger with no database, or in an environment the binary has no name for (test). Still open: no image bake for qip-ledgerd exists (image.yml bakes the execution node only), and the node's environment still lacks QIP_LEDGER_FABRIC_URL, QIP_LEDGER_FABRIC_STREAM and QIP_LEDGER_FABRIC_PARTITIONS, which LedgerConfig also requires. Those belong to the fabric rows and were not built here.",
+   "code": [
+    "infrastructure/terraform/modules/ledgerd/startup.sh.tftpl: QIP_LEDGER_ENVIRONMENT, QIP_LEDGER_STORE=spanner, QIP_LEDGER_SPANNER_{PROJECT,INSTANCE,DATABASE}",
+    "infrastructure/terraform/modules/ledgerd/main.tf: local.ledger_environments; google_compute_instance.ledgerd preconditions (spanner set; environment named)",
+    "infrastructure/terraform/modules/ledgerd/variables.tf: variable spanner (id validation)",
+    "infrastructure/terraform/fabric.tf: module.ledgerd spanner from module.data on enable_spanner",
+    "backend/crates/apps/qip-ledgerd/src/config.rs: LedgerConfig storage (unchanged; refuses local when deployed)"
+   ],
+   "caller": "infra.yml up applies the root; module.ledgerd (count on var.ledgerd, null in every environment) renders the startup script; the image's qip-ledgerd.service reads /etc/qip/ledgerd.env; LedgerConfig::parse selects LedgerStorage::Spanner.",
+   "tests": [
+    "infrastructure/terraform/modules/ledgerd/tests/ledgerd.tftest.hcl (5 new runs: the Spanner store named, stage written as staging, no database refused, test refused, a database id carrying a newline refused)",
+    "infrastructure/terraform/tests/fabric.tftest.hcl and connectivity-tests.tftest.hcl (fixtures now turn Spanner on in us-east4 beside the declared ledger; assertions unchanged)",
+    "qip-acceptance::infrastructure::the_ledger_machine_names_its_spanner_store_by_the_variables_the_binary_reads"
+   ],
+   "mutations": [
+    {
+     "change": "no-database precondition made vacuous",
+     "failed": "run a_ledger_with_no_spanner_database_is_refused: 'Error: Missing expected failure'",
+     "restored": true
+    },
+    {
+     "change": "environment precondition made vacuous",
+     "failed": "run a_ledger_in_an_environment_the_binary_has_no_name_for_is_refused: 'Error: Missing expected failure'",
+     "restored": true
+    },
+    {
+     "change": "template writes QIP_LEDGER_STORE=local",
+     "failed": "run the_node_commits_to_the_named_spanner_database_and_names_its_environment fails; acceptance test FAILED",
+     "restored": true
+    },
+    {
+     "change": "module maps stage to \"stage\"",
+     "failed": "run stage_is_written_as_the_ledgers_staging fails; acceptance test FAILED",
+     "restored": true
+    },
+    {
+     "change": "template key QIP_LEDGER_SPANNER_DATABASE renamed",
+     "failed": "module run fails; acceptance test FAILED",
+     "restored": true
+    },
+    {
+     "change": "spanner id validation made vacuous",
+     "failed": "run a_database_name_that_could_write_a_second_line_is_refused: 'Error: Missing expected failure'",
+     "restored": true
+    },
+    {
+     "change": "root fabric.tf passes spanner = null",
+     "failed": "root fabric.tftest.hcl run a_named_broker_and_ledger_are_provisioned_in_their_zones: 'Error: Resource precondition failed'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd infrastructure/terraform/modules/ledgerd && terraform test (1.9.8)",
+     "result": "Success! 13 passed, 0 failed."
+    },
+    {
+     "run": "cd infrastructure/terraform && terraform test (whole root suite, with this change)",
+     "result": "Success! 145 passed, 0 failed."
+    },
+    {
+     "run": "cd infrastructure/terraform && terraform validate; terraform fmt -check -recursive .",
+     "result": "Success! The configuration is valid.; exit 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --test infrastructure spanner_store",
+     "result": "test result: ok. 1 passed; 0 failed (with quote_limits: 2 passed; 172 filtered out)"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "choice": "A ledger is refused at plan in Terraform's test environment, which has no ledger spelling in qip-ledgerd (it admits dev, staging, prod), and in any region without a decided Spanner placement, because a ledger there could not have its store. Added refusals only.",
+     "derives_from": "ADR 0113, ADR 0393, qip-ledgerd config.rs"
+    }
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "(1) A qip-ledgerd boot image: a provision script beside infrastructure/images/execution-node and an image.yml entry (protected, decision 33.169). (2) QIP_LEDGER_FABRIC_URL, QIP_LEDGER_FABRIC_STREAM and QIP_LEDGER_FABRIC_PARTITIONS rendered by modules/ledgerd from the broker and the stream catalogue (fabric rows). (3) Dev tfvars ledgerd and enable_spanner (33.169, 33.170, protected). (4) Deploy, then quote qip-ledgerd's start-up naming the Spanner store and a delivery committed through it.",
+   "waits_on": "the ledgerd image bake and fabric wiring (other rows), then the release step"
   }
  ]
 }

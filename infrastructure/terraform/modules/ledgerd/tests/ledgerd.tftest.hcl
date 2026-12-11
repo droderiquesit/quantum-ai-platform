@@ -15,6 +15,7 @@ variables {
   internal_address = "10.0.21.10"
   boot_image       = "projects/test-project/global/images/qip-ledgerd-20261011"
   account_id       = "paper-book"
+  spanner          = { instance = "qip-dev-global", database = "positions" }
 
   google_tls_roots_path = "/etc/qip/trust/google-roots.pem"
   workload_certificates = {
@@ -153,4 +154,67 @@ run "a_ledger_certificate_living_longer_than_a_day_is_refused" {
   }
 
   expect_failures = [var.workload_certificates]
+}
+
+# R12-LEDGER-8007: the node is told to commit to Spanner, by name, and is
+# never left to the binary's default; a ledger planned with no database, or
+# in an environment the binary has no name for, is refused at plan time.
+run "the_node_commits_to_the_named_spanner_database_and_names_its_environment" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for line in [
+        "\nQIP_LEDGER_ENVIRONMENT=dev\n",
+        "\nQIP_LEDGER_STORE=spanner\n",
+        "\nQIP_LEDGER_SPANNER_PROJECT=test-project\n",
+        "\nQIP_LEDGER_SPANNER_INSTANCE=qip-dev-global\n",
+        "\nQIP_LEDGER_SPANNER_DATABASE=positions\n",
+      ] : strcontains(google_compute_instance.ledgerd.metadata["startup-script"], line)
+    ])
+    error_message = "the ledger's environment file does not name its Spanner store and environment, so the binary would refuse to start or commit nowhere"
+  }
+}
+
+run "stage_is_written_as_the_ledgers_staging" {
+  command = plan
+
+  variables {
+    environment = "stage"
+  }
+
+  assert {
+    condition     = strcontains(google_compute_instance.ledgerd.metadata["startup-script"], "\nQIP_LEDGER_ENVIRONMENT=staging\n")
+    error_message = "stage must be written as the ledger's `staging`, the only spelling qip-ledgerd admits"
+  }
+}
+
+run "a_ledger_with_no_spanner_database_is_refused" {
+  command = plan
+
+  variables {
+    spanner = null
+  }
+
+  expect_failures = [google_compute_instance.ledgerd]
+}
+
+run "a_ledger_in_an_environment_the_binary_has_no_name_for_is_refused" {
+  command = plan
+
+  variables {
+    environment = "test"
+  }
+
+  expect_failures = [google_compute_instance.ledgerd]
+}
+
+run "a_database_name_that_could_write_a_second_line_is_refused" {
+  command = plan
+
+  variables {
+    spanner = { instance = "qip-dev-global", database = "positions\nQIP_LEDGER_STORE=local" }
+  }
+
+  expect_failures = [var.spanner]
 }

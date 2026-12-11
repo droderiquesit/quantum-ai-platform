@@ -186,3 +186,30 @@ variable "google_tls_roots_path" {
     error_message = "google_tls_roots_path is /etc/qip/trust/<name>.pem."
   }
 }
+
+variable "spanner" {
+  description = <<-EOT
+    The ledger's Spanner instance and database, which the node is told to
+    commit to (R12-LEDGER-8007, ADR 0113). The root passes module.data's
+    instance and positions database, or null when enable_spanner is false.
+
+    Null is refused at plan time by a precondition on the machine, not
+    defaulted to anything: qip-ledgerd refuses a local store in every
+    deployed environment, so a ledger planned without a database is a
+    machine that boots, refuses its configuration and posts nothing, and
+    the plan is where that should be read.
+  EOT
+  type = object({
+    instance = string
+    database = string
+  })
+  default = null
+
+  validation {
+    condition = var.spanner == null || (
+      can(regex("^[a-z][a-z0-9-]{1,62}[a-z0-9]$", var.spanner.instance))
+      && can(regex("^[a-z][a-z0-9_-]{0,28}[a-z0-9]$", var.spanner.database))
+    )
+    error_message = "spanner.instance and spanner.database must be Spanner resource ids (lowercase letters, digits, '-' or '_'); they are written into the node's environment file."
+  }
+}

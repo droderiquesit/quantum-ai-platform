@@ -204,6 +204,13 @@ module "ledgerd" {
   account_id            = var.ledgerd.account_id
   fabric_consumer_group = var.ledgerd.fabric_consumer_group
 
+  # R12-LEDGER-8007: the database the ledger of record commits to, on the
+  # same switch module.data creates it under; null is refused by the module.
+  spanner = var.enable_spanner ? {
+    instance = module.data.spanner_instance
+    database = module.data.spanner_database
+  } : null
+
   # ADR 0112: the ledger's fabric client is mutual TLS on a CA Service
   # workload certificate; `ledgerd_is_placed` makes these non-null.
   google_tls_roots_path = local.google_roots_image_path

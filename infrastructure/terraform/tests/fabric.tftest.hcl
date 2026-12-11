@@ -39,9 +39,15 @@ override_module {
 }
 
 variables {
-  project_id        = "fabric-plan-harness"
-  project_number    = 123456789012
-  environment       = "dev"
+  project_id     = "fabric-plan-harness"
+  project_number = 123456789012
+  environment    = "dev"
+  # R12-LEDGER-8007: modules/ledgerd refuses a ledger planned with no Spanner
+  # database, so every run that declares one turns Spanner on beside it, as
+  # the release step does (owner decisions 33.121, 33.170). us-east4 is the
+  # one region holding a decided ledger placement (ADR 0393), and where dev runs.
+  enable_spanner    = true
+  region            = "us-east4"
   owner             = "platform"
   github_repository = "example/example"
 
@@ -81,15 +87,15 @@ run "neither_is_provisioned_unless_an_environment_names_it" {
 }
 
 # The admitting half: named, both plan to the end.
-# The brokers' zones are the root's default region's (europe-west2): the module
-# refuses a broker zone outside var.region (FABRIC-008), and this harness
-# leaves the region at its default because its trust bundle is keyed to it.
+# The brokers' zones are var.region's (us-east4, set above because the ledger
+# needs a Spanner placement there): the module refuses a broker zone outside
+# var.region (FABRIC-008).
 run "a_named_broker_and_ledger_are_provisioned_in_their_zones" {
   command = plan
 
   variables {
     event_fabric_broker = {
-      zone             = "europe-west2-a"
+      zone             = "us-east4-a"
       boot_image       = "projects/fabric-plan-harness/global/images/qip-fabricd-20261011"
       internal_address = "10.0.36.10"
       dns_domain       = "fabric.qip-dev.internal"
@@ -145,7 +151,7 @@ run "a_broker_and_ledger_with_no_certificate_authority_are_refused" {
   variables {
     certificate_authority = null
     event_fabric_broker = {
-      zone             = "europe-west2-a"
+      zone             = "us-east4-a"
       boot_image       = "projects/fabric-plan-harness/global/images/qip-fabricd-20261011"
       internal_address = "10.0.36.10"
       dns_domain       = "fabric.qip-dev.internal"
@@ -169,7 +175,7 @@ run "a_broker_with_no_client_to_admit_is_refused" {
 
   variables {
     event_fabric_broker = {
-      zone             = "europe-west2-a"
+      zone             = "us-east4-a"
       boot_image       = "projects/fabric-plan-harness/global/images/qip-fabricd-20261011"
       internal_address = "10.0.36.10"
       dns_domain       = "fabric.qip-dev.internal"
@@ -186,11 +192,11 @@ run "three_brokers_behind_the_spanner_lease_are_provisioned" {
 
   variables {
     event_fabric_broker = {
-      zone                 = "europe-west2-a"
+      zone                 = "us-east4-a"
       boot_image           = "projects/fabric-plan-harness/global/images/qip-fabricd-20261011"
       internal_address     = "10.0.36.10"
       additional_addresses = ["10.0.36.11", "10.0.36.12"]
-      additional_zones     = ["europe-west2-b", "europe-west2-c"]
+      additional_zones     = ["us-east4-b", "us-east4-c"]
       dns_domain           = "fabric.qip-dev.internal"
       managed_log = {
         spanner_database = "projects/fabric-plan-harness/instances/qip-dev/databases/fabric"
@@ -223,11 +229,11 @@ run "additional_brokers_without_a_zone_each_are_refused" {
 
   variables {
     event_fabric_broker = {
-      zone                 = "europe-west2-a"
+      zone                 = "us-east4-a"
       boot_image           = "projects/fabric-plan-harness/global/images/qip-fabricd-20261011"
       internal_address     = "10.0.36.10"
       additional_addresses = ["10.0.36.11", "10.0.36.12"]
-      additional_zones     = ["europe-west2-b"]
+      additional_zones     = ["us-east4-b"]
       dns_domain           = "fabric.qip-dev.internal"
       managed_log = {
         spanner_database = "projects/fabric-plan-harness/instances/qip-dev/databases/fabric"
@@ -257,7 +263,7 @@ run "a_broker_outside_a_declared_control_fabric_zone_is_refused" {
       "ledger"               = { region = "us-east4", subnet_cidr = "10.0.38.0/24" }
     }
     event_fabric_broker = {
-      zone             = "europe-west2-a"
+      zone             = "us-east4-a"
       boot_image       = "projects/fabric-plan-harness/global/images/qip-fabricd-20261011"
       internal_address = "10.0.36.10"
       dns_domain       = "fabric.qip-dev.internal"
@@ -301,7 +307,7 @@ run "a_public_discovery_domain_is_refused" {
 
   variables {
     event_fabric_broker = {
-      zone             = "europe-west2-a"
+      zone             = "us-east4-a"
       boot_image       = "projects/fabric-plan-harness/global/images/qip-fabricd-20261011"
       internal_address = "10.0.36.10"
       dns_domain       = "fabric.algorik.ai"
@@ -320,7 +326,7 @@ run "the_three_socket_owning_binaries_and_only_they_may_request_certificates" {
 
   variables {
     event_fabric_broker = {
-      zone             = "europe-west2-a"
+      zone             = "us-east4-a"
       boot_image       = "projects/fabric-plan-harness/global/images/qip-fabricd-20261011"
       internal_address = "10.0.36.10"
       dns_domain       = "fabric.qip-dev.internal"
