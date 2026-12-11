@@ -472,3 +472,65 @@ resource "google_access_context_manager_access_policy_iam_member" "perimeter_edi
   role   = "roles/accesscontextmanager.policyEditor"
   member = "serviceAccount:qip-infra-${each.key}@${var.prefix}-${each.key}.iam.gserviceaccount.com"
 }
+
+# --- The security readers' groups (owner decision 33.304, R12-GOV-10005) -------
+#
+# The asset-change subscription is read only through the platform root's
+# `asset-change-reader` PAM entitlement (decision 33.303), which names one
+# group that may request it and one that may approve it. A group address is
+# an organisation's, and the platform root never carries one, so the
+# foundation, which already runs with the organisation's rights, creates
+# both and exports their addresses. The release step copies the two outputs
+# into dev's entitlement in place of its placeholders, the same mechanical
+# copy as decision 33.298's access-policy number.
+#
+# Org mode only: an account with no organisation has no Cloud Identity
+# directory to hold a group, so the outputs are null and
+# `controls_not_applied` says so.
+
+data "google_organization" "this" {
+  count        = local.org_mode ? 1 : 0
+  organization = "organizations/${var.org_id}"
+}
+
+locals {
+  security_groups = {
+    readers   = { name = "qip-security-readers", purpose = "May request the asset-change-reader PAM entitlement: read the platform's asset-change subscription for at most an hour, after an approver approves." }
+    approvers = { name = "qip-security-approvers", purpose = "May approve a request for the asset-change-reader PAM entitlement. A requester is never their own approver (the entitlement refuses a principal on both sides)." }
+  }
+}
+
+# Groups are created through the Cloud Identity API, billed to the seed
+# (`user_project_override`), so the seed enables it. Not in `seed_apis`:
+# those are the APIs the bootstrap script turns on before Terraform can run,
+# and this one is needed only by the groups below.
+resource "google_project_service" "seed_cloudidentity" {
+  count = local.org_mode ? 1 : 0
+
+  project = google_project.seed.project_id
+  service = "cloudidentity.googleapis.com"
+
+  disable_on_destroy         = false
+  disable_dependent_services = false
+}
+
+resource "google_cloud_identity_group" "security" {
+  for_each = local.org_mode ? local.security_groups : {}
+
+  parent       = "customers/${data.google_organization.this[0].directory_customer_id}"
+  display_name = each.value.name
+  description  = each.value.purpose
+
+  group_key {
+    id = "${each.value.name}@${data.google_organization.this[0].domain}"
+  }
+
+  # A security group: membership a Cloud Identity admin manages, with no
+  # mailing-list or discussion features.
+  labels = {
+    "cloudidentity.googleapis.com/groups.discussion_forum" = ""
+    "cloudidentity.googleapis.com/groups.security"         = ""
+  }
+
+  depends_on = [google_project_service.seed_cloudidentity]
+}

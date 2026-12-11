@@ -355,14 +355,17 @@
   {
    "id": "R12-GOV-10005",
    "claim": "DEPLOY-READY",
-   "reason": "Reworked under owner decision 33.303 (pass 3). Following decision 33.163, the protected patch declares 7-day retention on the change topic and one pull subscription (7 days, acknowledged messages dropped, no expiry) with no IAM binding of its own. The readers reach it only through a pam_entitlements entry, asset-change-reader: roles/pubsub.subscriber for at most 3600s, requested by group:QIP_SECURITY_READERS and approved by group:QIP_SECURITY_APPROVERS. That is the one route R12-SEC-10003 allows. The asset_change_reader variable, its validation, its dev hunk and its member resource are dropped. The existing PAM principal validation already refuses both placeholders, which have no '@', so it was not tightened; two tftest runs show each refusal. PAM grants project-wide, so blueprint_arch admits exactly one google_pubsub_subscription and a new test holds that by name. With all three patches applied, R12-SEC-10003's no_terraform_source_grants_a_human_or_public_principal_a_standing_role passes unchanged. What remains is release-step only: the patch, the two group addresses replacing the placeholders, and brief steps 3 and 5.",
+   "reason": "Reworked under owner decision 33.303 (pass 3). Following decision 33.163, the protected patch declares 7-day retention on the change topic and one pull subscription (7 days, acknowledged messages dropped, no expiry) with no IAM binding of its own. The readers reach it only through a pam_entitlements entry, asset-change-reader: roles/pubsub.subscriber for at most 3600s, requested by group:QIP_SECURITY_READERS and approved by group:QIP_SECURITY_APPROVERS. That is the one route R12-SEC-10003 allows. The asset_change_reader variable, its validation, its dev hunk and its member resource are dropped. The existing PAM principal validation already refuses both placeholders, which have no '@', so it was not tightened; two tftest runs show each refusal. PAM grants project-wide, so blueprint_arch admits exactly one google_pubsub_subscription and a new test holds that by name. With all three patches applied, R12-SEC-10003's no_terraform_source_grants_a_human_or_public_principal_a_standing_role passes unchanged. What remains is release-step only: the patch, the two group addresses replacing the placeholders, and brief steps 3 and 5. Pass 4, under decision 33.304: infrastructure/foundation now creates the two groups, google_cloud_identity_group qip-security-readers and qip-security-approvers, under customers/<directory_customer_id> from data google_organization, with ids <name>@<org domain>. It exports both as group:<address> outputs, null with no organisation. The release step copies those outputs into dev's entry. The root harness plans that entry with the copied addresses and asserts key asset-change-reader with exactly that requester and approver. An acceptance test holds the harness entry to dev's line for line, placeholders aside.",
    "code": [
     "infrastructure/terraform/audit-logs.tf (in the patch): google_pubsub_topic.asset_changes message_retention_duration 604800s; google_pubsub_subscription.asset_changes_security, no IAM resource",
     "infrastructure/environments/dev/terraform.tfvars (in the patch): pam_entitlements \"asset-change-reader\" with placeholder groups",
     "backend/crates/tests/qip-acceptance/tests/blueprint_arch.rs (in the patch): ALLOWED_PUBSUB_RESOURCES 4 to 5, and exactly_one_pubsub_subscription_is_admitted_because_the_readers_grant_is_project_wide",
     "backend/crates/tests/qip-acceptance/tests/infrastructure.rs (committed directly): the_asset_change_stream_has_no_subscriber_door_but_its_pam_entitlement, which replaces the pass-2 guard",
     "infrastructure/terraform/variables.tf: variable pam_entitlements principal validation (unchanged; refuses principals without '@')",
-    "docs/blueprint/lanes/wave1204-B82-R12-GOV-10005-protected.patch"
+    "docs/blueprint/lanes/wave1204-B82-R12-GOV-10005-protected.patch",
+    "infrastructure/foundation/main.tf: data google_organization.this, google_project_service.seed_cloudidentity, google_cloud_identity_group.security (readers, approvers)",
+    "infrastructure/foundation/outputs.tf: security_readers_group, security_approvers_group; controls_not_applied names the groups in no-org mode",
+    "backend/crates/tests/qip-acceptance/tests/infrastructure.rs: the_dev_asset_change_reader_entitlement_is_the_one_this_harness_plans"
    ],
    "caller": "infra.yml up for dev applies the root (decision 33.162). audit-logs.tf plans the topic and subscription ungated; security.tf plans google_privileged_access_manager_entitlement.this for each pam_entitlements entry (local.pam_on).",
    "tests": [
@@ -370,7 +373,11 @@
     "qip-acceptance::blueprint_arch::exactly_one_pubsub_subscription_is_admitted_because_the_readers_grant_is_project_wide (in the patch)",
     "qip-acceptance::blueprint_arch::terraform_creates_no_pubsub_or_kafka_resource_beyond_the_recorded_rotation_notice",
     "qip-acceptance::infrastructure::the_asset_change_stream_has_no_subscriber_door_but_its_pam_entitlement",
-    "qip-acceptance::infrastructure::no_terraform_source_grants_a_human_or_public_principal_a_standing_role (unchanged; passes patched and unpatched)"
+    "qip-acceptance::infrastructure::no_terraform_source_grants_a_human_or_public_principal_a_standing_role (unchanged; passes patched and unpatched)",
+    "infrastructure/foundation/tests/foundation.tftest.hcl::the_security_reader_and_approver_groups_are_created_and_exported",
+    "infrastructure/foundation/tests/foundation.tftest.hcl::no_organisation_creates_no_group_and_exports_null",
+    "infrastructure/terraform/tests/asset-change-sink.tftest.hcl::the_asset_change_reader_entitlement_plans_with_named_groups (now asserts the approvers too, with the foundation's addresses)",
+    "qip-acceptance::infrastructure::the_dev_asset_change_reader_entitlement_is_the_one_this_harness_plans"
    ],
    "mutations": [
     {
@@ -417,6 +424,36 @@
      "change": "the role hidden in a locals list",
      "failed": "same guard FAILED",
      "restored": true
+    },
+    {
+     "change": "patch: dev entry removed (key renamed)",
+     "failed": "the_dev_asset_change_reader_entitlement_is_the_one_this_harness_plans FAILED",
+     "restored": true
+    },
+    {
+     "change": "patch: dev entry gains roles/pubsub.viewer",
+     "failed": "same test FAILED",
+     "restored": true
+    },
+    {
+     "change": "foundation: readers group renamed qip-security-reader",
+     "failed": "same test FAILED; foundation run the_security_reader_and_approver_groups_are_created_and_exported fails",
+     "restored": true
+    },
+    {
+     "change": "foundation: group id ignores the organisation's domain",
+     "failed": "foundation run the_security_reader_and_approver_groups_are_created_and_exported fails (17 passed, 1 failed)",
+     "restored": true
+    },
+    {
+     "change": "foundation: security_readers_group output null",
+     "failed": "same foundation run fails",
+     "restored": true
+    },
+    {
+     "change": "root harness: entry removed from the run's variables (key renamed)",
+     "failed": "run the_asset_change_reader_entitlement_plans_with_named_groups fails (1 passed, 1 failed, 2 skipped)",
+     "restored": true
     }
    ],
    "commands": [
@@ -447,6 +484,26 @@
     {
      "run": "./scripts/check-secrets.sh; gitleaks 8.30.0 dir on each changed file",
      "result": "secret scan: nothing found; no leaks found (6 files)"
+    },
+    {
+     "run": "pass 4, unpatched: foundation terraform fmt/validate/test; root fmt (root and environments)/validate; pam tftest; root terraform test",
+     "result": "fmt exit 0; Success! The configuration is valid.; Success! 18 passed, 0 failed.; root+env fmt exit 0; Success! The configuration is valid.; Success! 18 passed, 0 failed.; Success! 157 passed, 0 failed."
+    },
+    {
+     "run": "pass 4, unpatched: cargo test -p qip-acceptance --test infrastructure --test blueprint_arch --test release_step_patches --test tenant_foundation --no-fail-fast",
+     "result": "test result: ok. 181 passed / 7 passed / 10 passed / 4 passed (0 failed each)"
+    },
+    {
+     "run": "pass 4, patched (10041, 5075, GOV-10005, 8140 in release order): same terraform gates",
+     "result": "foundation Success! 18 passed, 0 failed.; pam Success! 18 passed, 0 failed.; root Success! 162 passed, 0 failed.; fmt and validate clean"
+    },
+    {
+     "run": "pass 4, patched: same acceptance suites",
+     "result": "test result: ok. 181 passed / 8 passed / 10 passed / 4 passed (0 failed each)"
+    },
+    {
+     "run": "pass 4: ./scripts/check-secrets.sh; gitleaks 8.30.0 dir on each changed file",
+     "result": "secret scan: nothing found; no leaks found (7 files)"
     }
    ],
    "decisions_proposed": [
@@ -459,10 +516,10 @@
      "derives_from": "owner decision 33.163"
     }
    ],
-   "deploy_step": "Release patch wave1204-B82-R12-GOV-10005-protected.patch (33.163, 33.303), with the two placeholders in dev's asset-change-reader entitlement replaced by the security readers' and approvers' group addresses; the plan refuses the placeholders. Then brief step 3 (enable cloudasset.googleapis.com) and step 5 (infra.yml up for dev).",
-   "post_deploy_check": "Quote dev's plan showing google_pubsub_subscription.asset_changes_security (message_retention_duration 604800s), google_privileged_access_manager_entitlement.this[\"asset-change-reader\"], and the two asset feeds. After apply: gcloud asset feeds list --project=<dev>. A reader requests the asset-change-reader grant and an approver approves it. Make one labelled change, then run gcloud pubsub subscriptions pull qip-dev-asset-changes-security --project=<dev> --limit=1 and quote the message's asset name.",
-   "remaining": "Release-step acts only, including naming the two groups.",
-   "waits_on": "release step (33.163, 33.303), brief steps 3 and 5"
+   "deploy_step": "Apply infrastructure/foundation (it creates the two groups) and copy its outputs security_readers_group and security_approvers_group into the patch's dev entry in place of the two placeholders (33.304; the same mechanical copy as 33.298). Then apply wave1204-B82-R12-GOV-10005-protected.patch (33.163, 33.303), then brief steps 3 (enable cloudasset.googleapis.com) and 5 (infra.yml up for dev). The Pub/Sub retention storage ceiling is priced in the deploy brief.",
+   "post_deploy_check": "(1) gcloud pam entitlements describe asset-change-reader --location=global --project=<dev> (gcloud beta pam on an SDK without the GA group): the entitlement exists, granting roles/pubsub.subscriber, with requesters exactly the foundation's security_readers_group and approvers exactly its security_approvers_group. (2) gcloud asset feeds list --project=<dev>: shows qip-dev-resources and qip-dev-iam-policies publishing to qip-dev-asset-changes. (3) After one planned change, gcloud pubsub subscriptions pull qip-dev-asset-changes-security --project=<dev> --limit=1, run as the infra identity (roles/pubsub.admin, modules/cicd), receives an asset-change message; quote its asset name. A person's approved request is an operational use, not part of this check.",
+   "remaining": "Release-step acts only: apply the foundation, copy its two outputs into the patch's dev entry, apply the patch, brief steps 3 and 5.",
+   "waits_on": "release step (33.163, 33.303, 33.304), brief steps 3 and 5"
   },
   {
    "id": "R12-LEDGER-8140",
