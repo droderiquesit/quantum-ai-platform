@@ -1010,6 +1010,30 @@ fn project_scope_resource_locations_policy_is_gated_narrowed_and_inside_the_fold
         "after the patch main.tf declares {} resource_locations policies; exactly one",
         found.len()
     );
+    // Exactly one policy in the whole root names the constraint, under any
+    // label: a second `gcp.resourceLocations` resource beside this one would
+    // be a second writer of the same project policy, and whichever applied
+    // last would win.
+    let constraint_holders: Vec<String> = main
+        .lines()
+        .map(code)
+        .filter(|line| line.starts_with("resource \"google_org_policy_policy\" \""))
+        .filter_map(|header| {
+            let label = header.split('"').nth(3)?.to_string();
+            let body = blocks(&main, &header);
+            body.iter()
+                .flatten()
+                .any(|l| {
+                    l.starts_with("name = ") && l.ends_with("/policies/gcp.resourceLocations\"")
+                })
+                .then_some(label)
+        })
+        .collect();
+    assert_eq!(
+        constraint_holders,
+        ["resource_locations"],
+        "after the patch the root holds gcp.resourceLocations under other or more labels"
+    );
     let policy = &found[0];
     for wanted in [
         "count = var.project_key_policies_enabled ? 1 : 0",
@@ -1043,6 +1067,17 @@ fn project_scope_resource_locations_policy_is_gated_narrowed_and_inside_the_fold
                 .any(|l| l == "allowed_values = var.allowed_resource_locations"),
         "the folder's gcp.resourceLocations policy no longer allows its allowed_resource_locations"
     );
+    let folder_policy = blocks(
+        &folder_main,
+        "resource \"google_org_policy_policy\" \"resource_locations\" {",
+    );
+    assert!(
+        folder_policy.len() == 1
+            && folder_policy[0]
+                .iter()
+                .any(|l| l == "count = local.policies_applied ? 1 : 0"),
+        "the folder's resource_locations policy is not gated exactly on local.policies_applied"
+    );
     let folder_vars = release.read("infrastructure/foundation/variables.tf");
     let folder_var = blocks(&folder_vars, "variable \"allowed_resource_locations\" {");
     let folder_default = folder_var
@@ -1065,6 +1100,18 @@ fn project_scope_resource_locations_policy_is_gated_narrowed_and_inside_the_fold
         root_var.len(),
         1,
         "the root declares allowed_resource_locations once"
+    );
+    // The root's default is the folder's set: an environment that sets no
+    // value narrows nothing and widens nothing.
+    let mut root_default = root_var[0]
+        .iter()
+        .find(|l| l.starts_with("default = "))
+        .map(|l| location_groups(l))
+        .expect("the root variable has a default");
+    root_default.sort();
+    assert_eq!(
+        root_default, folder_set,
+        "the root's allowed_resource_locations default is not the folder's set"
     );
     let condition = root_var[0]
         .iter()
