@@ -116,6 +116,32 @@ run "the_ledger_instance_is_enterprise_plus_on_the_nam3_multi_region" {
   }
 }
 
+# R12-LEDGER-8137, decisions 33.121 and 33.169: managed autoscaling with a
+# floor sized for the close, pinned min = max = 1000 processing units — the
+# floor is the funded node and the ceiling admits no autoscale-up. Mutation: raise `spanner_max_processing_units`' default
+# in modules/data/variables.tf to 2000.
+run "the_ledger_instance_is_pinned_at_one_node_with_no_autoscale_up" {
+  command = plan
+
+  variables {
+    enable_spanner = true
+  }
+
+  assert {
+    condition     = module.data.spanner_instance_plan != null
+    error_message = "Premise: no ledger instance was planned with enable_spanner true."
+  }
+
+  assert {
+    condition     = module.data.spanner_instance_plan.min_processing_units == 1000
+    error_message = "The ledger's autoscaling floor is not the funded 1000 processing units."
+  }
+
+  assert {
+    condition     = module.data.spanner_instance_plan.max_processing_units == 1000
+    error_message = "The ledger's autoscaler may scale above the funded node (decision 33.169: min = max = 1000)."
+  }
+}
 
 # The refusing half: a ledger writer with no Spanner to commit to is refused
 # at plan, because the deployed binary refuses a local store (ADR 0113 §1).
