@@ -413,6 +413,37 @@ fn register_in_family(
     Ok(())
 }
 
+/// [`register_in_family`] for a sweep that declares the alpha family it
+/// harvests: the declaration the compliance register judges a promotion by
+/// (R12-GOV-6116), apart from the sweep's minted name.
+fn register_declaring(
+    plane: &mut CentralPlane,
+    id: &StrategyId,
+    cell: &str,
+    sweep: &str,
+    alpha: qip_kernel::central::factory::AlphaFamily,
+) -> Result<()> {
+    let (compiled, program) = compile(id.as_str())?;
+    let candidate = StrategyCandidate::new(
+        compiled,
+        program,
+        StrategyFamily::new(sweep)?,
+        cell,
+        venue(),
+        start(),
+    )?
+    .with_alpha_family(alpha)
+    .with_evidence(full_evidence(id, cell)?)
+    .with_model("microprice-distilled@3")
+    .with_evidence_artifacts(vec![
+        format!("sha256:holdout-{id}"),
+        format!("sha256:shadow-{id}"),
+    ]);
+    plane.factory_mut().register(candidate)?;
+    plane.set_proposal(proposal(id, cell)?);
+    Ok(())
+}
+
 /// Walk a registered candidate up to a rung, collecting a dual approval where
 /// the rung demands one.
 fn walk_to(plane: &mut CentralPlane, id: &StrategyId, target: GateStage) -> Result<()> {
@@ -8700,7 +8731,13 @@ fn a_promotion_naming_a_venue_with_no_eligibility_record_is_refused_while_the_co
     // Premise: the seeded simulated venue and family promote.
     let id = strategy();
     let mut seeded = armed_plane(seed.clone(), &["XNYS"])?;
-    register_in_family(&mut seeded, &id, CELL, "momentum_and_trend")?;
+    register_declaring(
+        &mut seeded,
+        &id,
+        CELL,
+        "evo-obj-AAA",
+        qip_kernel::central::factory::AlphaFamily::MomentumAndTrend,
+    )?;
     seeded
         .factory_mut()
         .promote(&id, None, "the seed admits it", inside_seed())?;
@@ -8708,7 +8745,13 @@ fn a_promotion_naming_a_venue_with_no_eligibility_record_is_refused_while_the_co
 
     // A venue nobody recorded refuses, naming it.
     let mut unrecorded = armed_plane(seed.clone(), &["XNYS", "XFAKE"])?;
-    register_in_family(&mut unrecorded, &id, CELL, "momentum_and_trend")?;
+    register_declaring(
+        &mut unrecorded,
+        &id,
+        CELL,
+        "evo-obj-AAA",
+        qip_kernel::central::factory::AlphaFamily::MomentumAndTrend,
+    )?;
     let refused = unrecorded
         .factory_mut()
         .promote(&id, None, "no record for the venue", inside_seed())
@@ -8718,7 +8761,13 @@ fn a_promotion_naming_a_venue_with_no_eligibility_record_is_refused_while_the_co
 
     // The seed is fail-closed in time: past its expiry nothing promotes.
     let mut late = armed_plane(seed, &["XNYS"])?;
-    register_in_family(&mut late, &id, CELL, "momentum_and_trend")?;
+    register_declaring(
+        &mut late,
+        &id,
+        CELL,
+        "evo-obj-AAA",
+        qip_kernel::central::factory::AlphaFamily::MomentumAndTrend,
+    )?;
     let expired = late
         .factory_mut()
         .promote(
@@ -8736,36 +8785,158 @@ fn a_promotion_naming_a_venue_with_no_eligibility_record_is_refused_while_the_co
 #[test]
 fn a_family_cleared_in_the_product_catalogue_but_unrecorded_in_the_compliance_register_cannot_be_promoted()
 -> Result<()> {
-    // `central-tests` is not in the seed: whatever a catalogue says about
-    // offering it, the register that answers "may the operator deploy it" has
-    // no record, and no record is ineligible.
+    // The declared family is judged, and one the register holds no record
+    // for is ineligible whatever a catalogue says about offering it. The seed
+    // with its `volatility` record removed stands in for a register that has
+    // not recorded a family.
+    use qip_kernel::central::factory::AlphaFamily;
     let id = strategy();
-    let mut plane = armed_plane(paper_seed(), &["XNYS"])?;
-    register_in_family(&mut plane, &id, CELL, "central-tests")?;
+    let without: Vec<_> = paper_seed()
+        .into_iter()
+        .filter(|record| record.subject.id != "volatility")
+        .collect();
+    assert_eq!(
+        without.len() + 1,
+        paper_seed().len(),
+        "premise: the seed records volatility once"
+    );
+    let mut plane = armed_plane(without, &["XNYS"])?;
+    register_declaring(
+        &mut plane,
+        &id,
+        CELL,
+        "evo-obj-AAA",
+        AlphaFamily::Volatility,
+    )?;
     let refused = plane
         .factory_mut()
         .promote(&id, None, "unrecorded family", inside_seed())
         .unwrap_err()
         .to_string();
     assert!(
-        refused.contains("central-tests") && refused.contains("no eligibility record"),
+        refused.contains("volatility") && refused.contains("no eligibility record"),
         "{refused}"
     );
 
-    // Premise: the same family promotes once a record exists, so the refusal
-    // above was the register's and not something else's.
-    let mut records = paper_seed();
-    let mut recorded = records[0].clone();
-    recorded.subject = qip_compliance::eligibility::Subject::new(
-        qip_compliance::eligibility::SubjectKind::Strategy,
-        "central-tests",
-    );
-    records.push(recorded);
-    let mut plane = armed_plane(records, &["XNYS"])?;
-    register_in_family(&mut plane, &id, CELL, "central-tests")?;
+    // Premise: the same declaration promotes against the committed seed, so
+    // the refusal above was the register's and not something else's.
+    let mut plane = armed_plane(paper_seed(), &["XNYS"])?;
+    register_declaring(
+        &mut plane,
+        &id,
+        CELL,
+        "evo-obj-AAA",
+        AlphaFamily::Volatility,
+    )?;
     plane
         .factory_mut()
         .promote(&id, None, "recorded family", inside_seed())?;
+    Ok(())
+}
+
+/// R12-GOV-6116, the owner's 2026-10-31 ruling: promotion is judged by the
+/// alpha family the sweep declared, and a sweep that declares none is
+/// refused. The sweep here is *named* `momentum_and_trend`, a strategy the
+/// seed records, so a register that judged the sweep's name would admit it;
+/// declaring nothing must refuse it all the same, and the same sweep with a
+/// declared family promotes.
+///
+/// Mutations: default an undeclared family to `MomentumAndTrend` in
+/// `StrategyFactory::promote` (the undeclared candidate is admitted); judge
+/// `candidate.family()` again (the declared sweep `evo-obj-AAA` has no record
+/// and the admitting halves of the two tests above fail).
+#[test]
+fn a_sweep_that_declares_no_alpha_family_is_refused_even_under_a_seeded_name() -> Result<()> {
+    let id = strategy();
+    let mut plane = armed_plane(paper_seed(), &["XNYS"])?;
+    register_in_family(&mut plane, &id, CELL, "momentum_and_trend")?;
+    assert_eq!(
+        plane
+            .factory()
+            .candidate(&id)
+            .and_then(|c| c.alpha_family()),
+        None,
+        "premise: the candidate declares no family"
+    );
+    let refused = plane
+        .factory_mut()
+        .promote(&id, None, "no declaration", inside_seed())
+        .unwrap_err()
+        .to_string();
+    assert!(refused.contains("declares no alpha family"), "{refused}");
+    assert_eq!(plane.factory().stage_of(&id), GateStage::Candidate);
+
+    let mut declared = armed_plane(paper_seed(), &["XNYS"])?;
+    register_declaring(
+        &mut declared,
+        &id,
+        CELL,
+        "momentum_and_trend",
+        qip_kernel::central::factory::AlphaFamily::MomentumAndTrend,
+    )?;
+    declared
+        .factory_mut()
+        .promote(&id, None, "declared", inside_seed())?;
+    assert_eq!(declared.factory().stage_of(&id), GateStage::Holdout);
+    Ok(())
+}
+
+/// The arming a composition root does (R12-GOV-6116): the committed seed's
+/// text becomes a register for the paper jurisdiction, and an empty seed, a
+/// seed of no records, a malformed one, or an arming that names no venue is
+/// refused rather than armed to admit or check nothing. The image path is
+/// read unless the deployment names itself `local`.
+///
+/// Mutations: drop the no-records refusal in `from_seed` (`[]` arms a
+/// register); read the image path under `local` too (the repository-path
+/// assertion fails).
+#[test]
+fn a_root_arms_promotion_from_the_committed_seed_and_refuses_an_empty_one() -> Result<()> {
+    use qip_kernel::central::PromotionEligibility;
+    use qip_kernel::central::factory::{
+        PAPER_ELIGIBILITY_IMAGE_PATH, PAPER_ELIGIBILITY_REPO_PATH, PAPER_JURISDICTION,
+    };
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../../data/datasets/paper-eligibility.json"
+    );
+    let text = std::fs::read_to_string(path).expect("the committed paper seed is readable");
+    let armed = PromotionEligibility::from_seed(
+        &text,
+        path,
+        vec!["XNYS".to_string()],
+        vec!["equity".to_string()],
+    )?;
+    assert_eq!(armed.jurisdiction, PAPER_JURISDICTION);
+    assert_eq!(armed.register.len(), paper_seed().len());
+
+    for empty in ["", "   \n", "[]"] {
+        assert!(
+            PromotionEligibility::from_seed(empty, "t", vec!["XNYS".into()], vec!["equity".into()])
+                .is_err(),
+            "{empty:?} armed a register"
+        );
+    }
+    assert!(
+        PromotionEligibility::from_seed("{", "t", vec!["XNYS".into()], vec!["equity".into()])
+            .is_err()
+    );
+    assert!(
+        PromotionEligibility::from_seed(&text, "t", Vec::new(), vec!["equity".into()]).is_err()
+    );
+
+    assert_eq!(
+        PromotionEligibility::seed_path(None),
+        PAPER_ELIGIBILITY_IMAGE_PATH
+    );
+    assert_eq!(
+        PromotionEligibility::seed_path(Some("dev")),
+        PAPER_ELIGIBILITY_IMAGE_PATH
+    );
+    assert_eq!(
+        PromotionEligibility::seed_path(Some("local")),
+        PAPER_ELIGIBILITY_REPO_PATH
+    );
     Ok(())
 }
 

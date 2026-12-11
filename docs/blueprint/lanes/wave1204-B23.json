@@ -404,6 +404,104 @@
    "post_deploy_check": "",
    "remaining": "(1) The over-commit at the gate above: fix in platform.rs ordering or qip-survival's ceiling, then the over-commit and pass-and-hold tests. (2) The store decision for a deployed qip-ledgerd and QIP_LEDGERD_URL (decision 33.35, release step).",
    "waits_on": "lane B83's hold on platform.rs; decision 33.35 for the ledger"
+  },
+  {
+   "id": "R12-GOV-6116",
+   "claim": "COMPLETE",
+   "reason": "Paper boundary intact: Terraform variables.tf still refuses the three live autonomy values; AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain is untouched (the new seed read sits after it in both roots); the qip-edge Cell constructor and qip-cost-router Determinism::Required are untouched. Decision 11's CODE_NOW work is built. The Dockerfile copies the committed seed to /etc/qip/eligibility/paper-eligibility.json (no second copy exists). qip-api and qip-deepbrain arm CentralConfig::promotion_eligibility from it for the paper jurisdiction and their catalogue's venues and product classes, read the repository copy only under QIP_DEPLOYMENT=local, and exit 78 when it is unreadable or empty (both proven by running the real binaries). StrategyFactory::promote judges the declared AlphaFamily and refuses a candidate declaring none. The unit check (each of the five subject kinds has a record and an absent one refuses) is qip-compliance's each_of_the_five_subject_kinds_carries_a_record_and_an_absent_one_refuses. The ADR amending ADR 0155 section 22 is drafted for numbering.",
+   "code": [
+    "infrastructure/docker/Dockerfile: COPY data/datasets/paper-eligibility.json /etc/qip/eligibility/paper-eligibility.json",
+    "backend/crates/runtime/qip-kernel/src/central/factory.rs: PromotionEligibility::{seed_path, load_seed, from_seed, from_seed_for_universe}, PAPER_ELIGIBILITY_IMAGE_PATH, StrategyFactory::promote (declared alpha family, None refused)",
+    "backend/crates/apps/qip-api/src/main.rs: run (config.central.promotion_eligibility, exit 78)",
+    "backend/crates/apps/qip-deepbrain/src/main.rs: run (load_seed, exit EX_CONFIG); src/assembly.rs: Inputs::promotion_eligibility, central_config",
+    "docs/blueprint/lanes/wave1204-B23-adr-promotion-by-declared-alpha-family.md (Proposed)"
+   ],
+   "caller": "qip-api main -> run -> PromotionEligibility::load_seed(seed_path(QIP_DEPLOYMENT), catalogue.universe) -> config.central.promotion_eligibility -> CentralPlane -> StrategyFactory::with_promotion_eligibility -> promote. qip-deepbrain main -> load_seed -> assembly::Inputs -> central_config -> PlatformConfig::with_central -> the same promote, reached from the learning promotion path (promote_strategies_with_evidence).",
+   "tests": [
+    "qip-kernel tests/central.rs::a_sweep_that_declares_no_alpha_family_is_refused_even_under_a_seeded_name",
+    "qip-kernel tests/central.rs::a_root_arms_promotion_from_the_committed_seed_and_refuses_an_empty_one",
+    "qip-kernel tests/central.rs::a_family_cleared_in_the_product_catalogue_but_unrecorded_in_the_compliance_register_cannot_be_promoted (now declares Volatility)",
+    "qip-kernel tests/central.rs::a_promotion_naming_a_venue_with_no_eligibility_record_is_refused_while_the_committed_paper_seed_admits_the_simulated_venues_and_only_the_paper_jurisdiction (now declares MomentumAndTrend)",
+    "qip-api tests/promotion_eligibility.rs::a_deployed_api_without_the_image_seed_exits_78_and_a_local_one_arms_the_repository_seed",
+    "qip-deepbrain tests/promotion_eligibility_root.rs::a_deployed_deep_brain_without_the_image_seed_exits_78_naming_it",
+    "qip-deepbrain tests/assembly.rs::the_assembled_plane_carries_the_promotion_register_the_root_armed",
+    "qip-compliance tests/eligibility.rs::each_of_the_five_subject_kinds_carries_a_record_and_an_absent_one_refuses (existing, the unit check)"
+   ],
+   "mutations": [
+    {
+     "change": "factory.rs promote: undeclared family defaults to MomentumAndTrend",
+     "failed": "a_sweep_that_declares_no_alpha_family... panicked at central.rs:8863: called unwrap_err() on an Ok value: Promotion { from: Candidate, to: Holdout ... }",
+     "restored": true
+    },
+    {
+     "change": "factory.rs promote: judge candidate.family() again",
+     "failed": "a_family_cleared... panicked at central.rs:8816: strategy `evo-obj-AAA` has no eligibility record (and a_promotion_naming_a_venue... failed)",
+     "restored": true
+    },
+    {
+     "change": "factory.rs seed_path: local reads the image path",
+     "failed": "a_root_arms... panicked at central.rs:8935: left: \"/etc/qip/eligibility/paper-eligibility.json\"",
+     "restored": true
+    },
+    {
+     "change": "factory.rs from_seed: no-records refusal disabled",
+     "failed": "a_root_arms... panicked at central.rs:8913: \"[]\" armed a register",
+     "restored": true
+    },
+    {
+     "change": "qip-api main.rs: Err arm arms None",
+     "failed": "a_deployed_api... panicked at promotion_eligibility.rs:56: exit not 78; stderr: QIP_DEPLOYMENT is not set",
+     "restored": true
+    },
+    {
+     "change": "qip-deepbrain main.rs: seed_path(Some(\"local\")) whatever the deployment",
+     "failed": "a_deployed_deep_brain... panicked at promotion_eligibility_root.rs:52: stderr names the signing-key refusal, not the image seed",
+     "restored": true
+    },
+    {
+     "change": "qip-deepbrain assembly.rs central_config: promotion_eligibility: None",
+     "failed": "the_assembled_plane_carries... panicked at assembly.rs:226: left: None",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-kernel --test central -- a_family_cleared a_promotion_naming a_sweep_that_declares a_root_arms",
+     "result": "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 110 filtered out"
+    },
+    {
+     "run": "cargo test -p qip-api --test promotion_eligibility",
+     "result": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    },
+    {
+     "run": "cargo test -p qip-deepbrain --test promotion_eligibility_root",
+     "result": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    },
+    {
+     "run": "cargo test -p qip-deepbrain --test assembly",
+     "result": "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    },
+    {
+     "run": "QIP_UNIVERSE_PATH=data/datasets/universe.json target/debug/qip-api (no QIP_DEPLOYMENT)",
+     "result": "image-path exit=78; qip-api: configuration: the eligibility seed at /etc/qip/eligibility/paper-eligibility.json cannot be read"
+    },
+    {
+     "run": "QIP_DEPLOYMENT=dev target/debug/qip-deepbrain; QIP_DEPLOYMENT=local likewise",
+     "result": "deepbrain dev exit=78 (eligibility seed cannot be read); deepbrain local exit=124 (still serving at the 40 s timeout)"
+    },
+    {
+     "run": "cargo clippy -p qip-kernel -p qip-api -p qip-deepbrain -p qip-risk --all-targets -- -D warnings",
+     "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 6.76s"
+    }
+   ],
+   "decisions_proposed": [
+    "Arm qip-api and qip-deepbrain for the venues and product classes of the catalogue each sizes against (committed: XLON, XNYS, XPAR; equity), all seeded; restrictive: a catalogue venue the seed lacks refuses every promotion rather than being skipped.",
+    "qip-fastbrain is not armed: it builds no CentralConfig and promotes nothing (the wave1129 verifier's note)."
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Number the Proposed ADR. Foundry sweeps declare no alpha family, so an armed deep brain refuses their promotions until a sweep declares one (intended). No committed seed record names a user/entity subject: promotion judges no entity, and adding a record is the ADR 0155 section 24 owner act; the unit check for the entity kind is qip-compliance's existing test.",
+   "waits_on": ""
   }
  ]
 }
