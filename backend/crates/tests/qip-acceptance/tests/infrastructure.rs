@@ -16711,3 +16711,74 @@ fn the_roots_quote_limit_wiring_and_devs_figure_are_the_decided_ones() {
         "dev's tfvars, applied or in {PATCH}, do not state the decided figures {decided}"
     );
 }
+
+/// R12-LEDGER-8140, owner decisions 33.173 and 33.300: the ledger's backup
+/// schedule is a billed choice, and limit 3 of decision 33 refuses one with
+/// no ceiling. The deploy brief names the ceiling, with the list rate and
+/// the volume it rests on. The release-step checklist and the ADR draft
+/// state the same figure. The figure is the rate times the stated volume,
+/// not a number typed beside them.
+///
+/// Mutations: delete the brief's row; change its ceiling to $150; change the
+/// release-step line's figure — each fails here.
+#[test]
+fn the_deploy_brief_names_the_ledger_backups_ceiling_and_it_is_the_rate_times_the_volume() {
+    const BRIEF: &str = "docs/blueprint/deploy-brief-2026-11-29.md";
+    const RELEASE: &str = "docs/blueprint/lanes/wave1210-release-step.md";
+    const ADR: &str = "docs/blueprint/lanes/wave1204-B82-adr-ledger-backup-schedule.md";
+    const ROW: &str =
+        "| Spanner backup of the ledger database (`spanner_backup_schedule`, R12-LEDGER-8140) |";
+
+    let brief = read(BRIEF);
+    let row = brief
+        .lines()
+        .find(|line| line.starts_with(ROW))
+        .unwrap_or_else(|| panic!("{BRIEF} has no row pricing the ledger's backup schedule"));
+    let after = |text: &str, marker: &str| -> String {
+        text.split(marker)
+            .nth(1)
+            .unwrap_or_else(|| panic!("the backup row names no `{marker}`: {text}"))
+            .chars()
+            .take_while(|c| c.is_ascii_digit() || *c == '.' || *c == ',')
+            .filter(|c| *c != ',')
+            .collect()
+    };
+    let ceiling: f64 = after(row, "ceiling **$")
+        .parse()
+        .expect("a ceiling in dollars");
+    let rate: f64 = after(row, "List rate $")
+        .parse()
+        .expect("a rate per GiB-hour");
+    let volume: f64 = after(row, "Ceiling: seven full-size backups, 7 x 100 = ")
+        .parse()
+        .expect("the ceiling's volume in GiB");
+    assert!(
+        rate > 0.0 && volume > 0.0,
+        "premise: a positive rate and volume"
+    );
+    let priced = rate * 730.0 * volume;
+    assert!(
+        (priced - ceiling).abs() < 1.0,
+        "the brief's backup ceiling ${ceiling} is not its rate {rate}/GiB-hour x 730 h x \
+         {volume} GiB = ${priced:.2}"
+    );
+    assert!(
+        row.contains("nam3"),
+        "the backup row does not say it prices nam3"
+    );
+
+    let stated = format!("USD {ceiling:.0}/month");
+    let release_line = read(RELEASE)
+        .lines()
+        .find(|line| line.starts_with("| 33.173 |"))
+        .map(str::to_string)
+        .expect("the release step lists 33.173");
+    assert!(
+        release_line.contains(&stated),
+        "{RELEASE}'s 33.173 line does not state the brief's {stated}: {release_line}"
+    );
+    assert!(
+        read(ADR).contains(&format!("**{stated}**")),
+        "{ADR} does not state the brief's {stated}"
+    );
+}

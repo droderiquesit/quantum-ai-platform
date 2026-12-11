@@ -39,9 +39,15 @@ the database it copies.
    environment. The module refuses it true while `enable_spanner` is false,
    so a schedule with no database cannot read as protection.
 3. Dev turns it on in the same change that sets `enable_spanner = true`
-   (decision 33.170), never before, and only after the deploy brief prices
-   its storage under its own ceiling. Decision 33.121's USD 2,800 Spanner
-   ceiling does not count backup storage.
+   (decision 33.170), never before. Its own ceiling is **USD 210/month**,
+   priced in the deploy brief under decision 33.300 (expected USD 48/month).
+   That rests on the nam3 multi-region backup rate, $0.000410959 per
+   GiB-hour, which is $0.30 per GiB-month at 730 hours
+   (cloud.google.com/spanner/pricing, read 2026-12-11). It also rests on a
+   delegated bound of a 100 GiB database changing at most 10 GiB a day:
+   seven full-size backups are 700 GiB. Decision 33.121's USD 2,800 Spanner
+   ceiling does not count backup storage. A measured database over 100 GiB
+   re-prices the schedule before the flip.
 4. The two windows are equal on purpose: seven days of backups beside seven
    days of version history, so neither outlasts the other without anyone
    noticing.
@@ -71,5 +77,6 @@ The seven-day `version_retention_period` stands unchanged.
 - Spanner refuses an incremental schedule with database-matching CMEK on
   the instance's configuration. The plan at release shows it; the fallback
   is `full_backup_spec`, which costs more and so needs its own price.
-- The deploy brief prices backup storage above what the desk will pay. The
-  variable then stays false, and the row stays open.
+- The owner declines USD 210/month inside the deploy decision, or a deployed
+  ledger measures over 100 GiB. The variable then stays false until it is
+  re-priced, and the row stays open.

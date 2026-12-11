@@ -431,18 +431,22 @@
   {
    "id": "R12-LEDGER-8140",
    "claim": "DEPLOY-READY",
-   "reason": "modules/data now declares the ledger's backup schedule per decision 33.173: daily, incremental, kept seven days, encrypted as the database is. It sits behind spanner_backup_schedule, off by default and refused without a database, beside the seven-day version_retention_period ADR 0684 already planned. A mocked plan shows both. No committed environment plans either, because enable_spanner is false everywhere. The rest is release-step only: the root variable, wiring and dev line (protected patch), the ADR 0684 amendment, the flip together with decision 33.170's enable_spanner, and the price in the deploy brief.",
+   "reason": "modules/data declares the ledger's backup schedule per decision 33.173: daily, incremental, kept seven days, encrypted as the database is. It sits behind spanner_backup_schedule, off by default and refused without a database, beside ADR 0684's seven-day version_retention_period; a mocked plan shows both. Pass 2, under decision 33.300: the deploy brief now prices it. Ceiling USD 210/month, expected USD 48/month, at the nam3 multi-region backup list rate of $0.000410959 per GiB-hour (cloud.google.com/spanner/pricing, 'Backup storage', read 2026-12-11), which is $0.30 per GiB-month at 730 h. Delegated volume: a database of at most 100 GiB changing at most 10 GiB a day. The ceiling is seven full-size backups, 700 GiB. The release-step line and the ADR draft state the same figure, and an acceptance test holds all three to the rate times the volume. The owner approves it inside the deploy decision.",
    "code": [
     "infrastructure/terraform/modules/data/main.tf: google_spanner_backup_schedule.positions; google_spanner_database.positions version_retention_period DDL (unchanged)",
     "infrastructure/terraform/modules/data/variables.tf: variable spanner_backup_schedule (refused true without enable_spanner)",
     "docs/blueprint/lanes/wave1204-B82-R12-LEDGER-8140-protected.patch: root variables.tf spanner_backup_schedule, root main.tf module.data wiring, dev tfvars spanner_backup_schedule = false with the flip rule, ADR 0684 amendment section",
-    "docs/blueprint/lanes/wave1204-B82-adr-ledger-backup-schedule.md (Status: Proposed)"
+    "docs/blueprint/lanes/wave1204-B82-adr-ledger-backup-schedule.md (Status: Proposed)",
+    "docs/blueprint/deploy-brief-2026-11-29.md: Components row 'Spanner backup of the ledger database' (ceiling $210/month)",
+    "docs/blueprint/lanes/wave1210-release-step.md: 33.173 ceiling line",
+    "docs/blueprint/lanes/wave1204-B82-adr-ledger-backup-schedule.md: decision 3 states USD 210/month"
    ],
    "caller": "infra.yml up for dev applies the root (decision 33.162 reading); module.data plans the schedule when enable_spanner and spanner_backup_schedule are both true.",
    "tests": [
     "infrastructure/terraform/modules/data/tests/spanner_backup.tftest.hcl::the_ledger_plans_a_daily_incremental_backup_kept_seven_days_and_seven_days_of_recovery",
     "infrastructure/terraform/modules/data/tests/spanner_backup.tftest.hcl::no_schedule_is_planned_unless_named",
-    "infrastructure/terraform/modules/data/tests/spanner_backup.tftest.hcl::a_schedule_with_no_database_is_refused"
+    "infrastructure/terraform/modules/data/tests/spanner_backup.tftest.hcl::a_schedule_with_no_database_is_refused",
+    "qip-acceptance::infrastructure::the_deploy_brief_names_the_ledger_backups_ceiling_and_it_is_the_rate_times_the_volume"
    ],
    "mutations": [
     {
@@ -473,6 +477,26 @@
     {
      "change": "adjacent: spanner_version_retention 7d to 1h (ADR 0684's PITR, not written by this lane)",
      "failed": "run the_ledger_plans_...: 'Error: Test assertion failed'",
+     "restored": true
+    },
+    {
+     "change": "brief: the backup row's lead cell renamed",
+     "failed": "the_deploy_brief_names_the_ledger_backups_ceiling_and_it_is_the_rate_times_the_volume FAILED",
+     "restored": true
+    },
+    {
+     "change": "brief: ceiling $210 to $150",
+     "failed": "same test FAILED (ceiling not rate x 730 x volume)",
+     "restored": true
+    },
+    {
+     "change": "release-step 33.173 line USD 210 to USD 250",
+     "failed": "same test FAILED",
+     "restored": true
+    },
+    {
+     "change": "ADR draft USD 210 to USD 200",
+     "failed": "same test FAILED",
      "restored": true
     }
    ],
@@ -506,9 +530,13 @@
     {
      "choice": "The module refuses spanner_backup_schedule without enable_spanner, an added refusal.",
      "derives_from": "owner decision 33.173 ('behind a variable, off by default')"
+    },
+    {
+     "choice": "Volume assumed for pricing: a positions database of at most 100 GiB changing at most 10 GiB a day; a measured database over 100 GiB re-prices the schedule before the flip.",
+     "derives_from": "owner decision 33.300 (lane prices it); 33.121 (measured load only from a deployed qip-ledgerd)"
     }
    ],
-   "deploy_step": "Apply wave1204-B82-R12-LEDGER-8140-protected.patch at the release step and number the ADR draft (33.287). In the change that sets dev enable_spanner = true (33.170), also set spanner_backup_schedule = true, after the deploy brief prices backup storage (33.173). Then infra.yml plan and up for dev.",
+   "deploy_step": "Apply wave1204-B82-R12-LEDGER-8140-protected.patch at the release step and number the ADR draft (33.287). The owner approves the USD 210/month backup ceiling inside the deploy decision (33.300). In the change that sets dev enable_spanner = true (33.170), also set spanner_backup_schedule = true. Then infra.yml plan and up for dev.",
    "post_deploy_check": "Quote dev's plan showing module.data.google_spanner_backup_schedule.positions[0] (retention_duration 604800s, cron 0 2 * * *, incremental_backup_spec) and module.data.google_spanner_database.positions[0].ddl holding version_retention_period = '7d'. After apply: gcloud spanner backup-schedules list --instance=<instance> --database=positions --project=<dev>.",
    "remaining": "Release-step acts only.",
    "waits_on": "release step (33.170, 33.173) and the deploy brief's price"
