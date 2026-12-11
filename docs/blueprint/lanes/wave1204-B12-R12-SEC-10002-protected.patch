@@ -1,3 +1,211 @@
+Note (lane B79, 2026-12-11): regenerated from the B12 patch. Beside the original
+variables.tf hunk it now adds infrastructure/terraform/tests/gitops-iap-members.tftest.hcl,
+a planned harness for the root list that only passes once the list is group-only, and
+drops identity_separation.rs's fallback admitting the root's user-or-group form.
+Apply before wave1204-B10-SEC-9122-protected.patch (decisions 33.264, 33.271).
+
+diff --git a/backend/crates/tests/qip-acceptance/tests/identity_separation.rs b/backend/crates/tests/qip-acceptance/tests/identity_separation.rs
+index cfd2ba9..adcf7d5 100644
+--- a/backend/crates/tests/qip-acceptance/tests/identity_separation.rs
++++ b/backend/crates/tests/qip-acceptance/tests/identity_separation.rs
+@@ -607,11 +607,9 @@ fn every_workforce_access_list_admits_only_managed_cloud_identity_users_and_grou
+     ];
+     let mut group_only = 0usize;
+     for (path, name) in lists {
+-        // The two modules are group-only (R12-SEC-9122). The root list is a
+-        // protected path (variables.tf) whose group-only form waits on
+-        // docs/blueprint/lanes/wave1204-B10-SEC-9122-protected.patch, so it
+-        // may still be the user-or-group form until a person applies it.
+-        let root = path == "infrastructure/terraform/variables.tf";
++        // All three lists are group-only (R12-SEC-9122, R12-SEC-10002); the
++        // root's became so when this patch was applied, and its fallback to
++        // the user-or-group form went with it.
+         let text = &tree
+             .iter()
+             .find(|(file, _)| file == path)
+@@ -620,7 +618,6 @@ fn every_workforce_access_list_admits_only_managed_cloud_identity_users_and_grou
+         let body = variable_body(text, name)
+             .unwrap_or_else(|| panic!("premise: {path} declares no variable {name}"));
+         let strict = "^group:[^@:[:space:]]+@[^@:[:space:]]+$";
+-        let legacy = "^(user|group):[^@:[:space:]]+@[^@:[:space:]]+$";
+         let regexes = member_regexes(body, name);
+         assert!(
+             !regexes.is_empty(),
+@@ -634,23 +631,17 @@ fn every_workforce_access_list_admits_only_managed_cloud_identity_users_and_grou
+                      alltrue([for x in var.{name} : can(regex(\"<literal>\", x))]): {condition}"
+                 )
+             });
+-            if regex == strict {
+-                group_only += 1;
+-            } else {
+-                // Only the root list may still carry the old form, and only
+-                // until the protected patch is applied; the next test holds the
+-                // patch to group-only.
+-                assert!(
+-                    root && regex == legacy,
+-                    "{path}: {name} holds its members to `{regex}`, not to a Cloud Identity \
+-                     group: principal, so a user, domain-wide or service-account grant would plan"
+-                );
+-            }
++            assert!(
++                regex == strict,
++                "{path}: {name} holds its members to `{regex}`, not to a Cloud Identity \
++                 group: principal, so a user, domain-wide or service-account grant would plan"
++            );
++            group_only += 1;
+         }
+     }
+     assert!(
+-        group_only >= 2,
+-        "premise: both module access lists are group-only, found {group_only}"
++        group_only >= 3,
++        "premise: the two module lists and the root list are group-only, found {group_only}"
+     );
+     let observe = &tree
+         .iter()
+diff --git a/infrastructure/terraform/tests/gitops-iap-members.tftest.hcl b/infrastructure/terraform/tests/gitops-iap-members.tftest.hcl
+new file mode 100644
+index 0000000..257151f
+--- /dev/null
++++ b/infrastructure/terraform/tests/gitops-iap-members.tftest.hcl
+@@ -0,0 +1,137 @@
++# The root's GitOps access list, planned (R12-SEC-10002, R12-SEC-9122).
++#
++# `gitops_iap_members` is checked at the root before the GitOps Gateway
++# module is reached, so the root's validation is the first gate a member
++# meets. Group-only under owner decision 14 (2026-10-31) and decision 33.264
++# (2026-12-10): a `user:` is one person's grant that no group review sees, and
++# it is the shape a shared account would be written in. The module's own
++# harness (`modules/gitops-gateway/tests`) proves the module's gate; this one
++# proves the root's, and that a member the root admits arrives at the module
++# unchanged rather than being dropped or rewritten on the way.
++#
++# Every refusal is paired with an admission. A gate proven only to refuse may
++# refuse everything, and a root that refused every group would leave the
++# controllers reachable by nobody once an operator is named.
++#
++# Mocked providers, `command = plan` throughout: nothing is created.
++
++mock_provider "google" {}
++mock_provider "google-beta" {}
++
++variables {
++  project_id        = "gitops-iap-harness"
++  project_number    = 123456789012
++  environment       = "dev"
++  owner             = "platform"
++  github_repository = "example/example"
++
++  # The four zones dev declares. The catalogue refuses a workload whose zone
++  # this environment did not declare, so a harness with no zones would fail on
++  # that precondition long before it reached a key.
++  trust_zones = {
++    "application-identity" = { region = "us-east4", subnet_cidr = "10.0.32.0/24" }
++    "cognition"            = { region = "us-east4", subnet_cidr = "10.0.33.0/24" }
++    "intelligence"         = { region = "us-east4", subnet_cidr = "10.0.34.0/24" }
++    "management"           = { region = "us-east4", subnet_cidr = "10.0.35.0/24" }
++  }
++}
++
++# --- admitted ---------------------------------------------------------------
++
++run "a_group_member_is_admitted_at_the_root_and_reaches_the_gateway" {
++  command = plan
++
++  override_module {
++    target = module.ai
++    outputs = {
++      training_bucket         = "harness-training"
++      metadata_store_id       = "projects/gitops-iap-harness/locations/us-east4/metadataStores/harness"
++      serving_endpoint_id     = null
++      reachable_by_this_build = false
++    }
++  }
++  override_module {
++    target = module.evidence
++    outputs = {
++      bucket_name       = "harness-evidence"
++      bucket_url        = "gs://harness-evidence"
++      encryption_key_id = "projects/gitops-iap-harness/locations/us-east4/keyRings/harness/cryptoKeys/evidence"
++    }
++  }
++  override_module {
++    target = module.registry
++    outputs = {
++      repository_id   = "projects/gitops-iap-harness/locations/us-east4/repositories/harness"
++      repository_name = "harness"
++      image_prefix    = "us-east4-docker.pkg.dev/gitops-iap-harness/harness"
++    }
++  }
++
++  variables {
++    region                        = "us-east4"
++    gitops_master_ipv4_cidr_block = "172.16.0.32/28"
++    gitops_enabled                = true
++    gitops_gateway_enabled        = true
++    gitops_argocd_hostname        = "argocd.example.com"
++    gitops_kargo_hostname         = "kargo.example.com"
++    gitops_iap_members            = ["group:gitops-operators@example.com"]
++  }
++
++  assert {
++    condition     = module.gitops_gateway[0].iap_members == tolist(["group:gitops-operators@example.com"])
++    error_message = "the group the root admitted did not reach the GitOps Gateway unchanged"
++  }
++}
++
++# --- refused ----------------------------------------------------------------
++# One run per shape: a run stops at its first failure.
++
++run "a_user_member_is_refused_at_the_root" {
++  command = plan
++
++  variables {
++    gitops_iap_members = ["user:someone@example.com"]
++  }
++
++  expect_failures = [var.gitops_iap_members]
++}
++
++run "a_user_member_beside_a_group_is_refused_at_the_root" {
++  command = plan
++
++  variables {
++    gitops_iap_members = ["group:gitops-operators@example.com", "user:someone@example.com"]
++  }
++
++  expect_failures = [var.gitops_iap_members]
++}
++
++run "a_domain_member_is_refused_at_the_root" {
++  command = plan
++
++  variables {
++    gitops_iap_members = ["domain:example.com"]
++  }
++
++  expect_failures = [var.gitops_iap_members]
++}
++
++run "a_service_account_member_is_refused_at_the_root" {
++  command = plan
++
++  variables {
++    gitops_iap_members = ["serviceAccount:robot@gitops-iap-harness.iam.gserviceaccount.com"]
++  }
++
++  expect_failures = [var.gitops_iap_members]
++}
++
++run "all_users_is_refused_at_the_root" {
++  command = plan
++
++  variables {
++    gitops_iap_members = ["allUsers"]
++  }
++
++  expect_failures = [var.gitops_iap_members]
++}
 diff --git a/infrastructure/terraform/variables.tf b/infrastructure/terraform/variables.tf
 index 5e7389b..75c414a 100644
 --- a/infrastructure/terraform/variables.tf

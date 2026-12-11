@@ -32,6 +32,7 @@ const KMS_SPLIT: &str = "docs/blueprint/lanes/l6-sec-10053-kms-split-protected.p
 const MODEL_PACK: &str = "docs/blueprint/lanes/t5-04-R12-REASON-7203.patch";
 const TRUST_BUNDLE: &str =
     "docs/blueprint/lanes/wave1204-B79-R12-SEC-7014-trust-bundle-post-apply-protected.patch";
+const GROUP_ONLY_ROOT: &str = "docs/blueprint/lanes/wave1204-B12-R12-SEC-10002-protected.patch";
 
 static SCRATCHES: AtomicUsize = AtomicUsize::new(0);
 
@@ -371,5 +372,48 @@ fn the_post_apply_patch_names_the_dev_trust_bundle_once_and_only_beside_the_file
     assert!(
         committed.len() <= 1,
         "dev assigns artefact_trust_bundle_file more than once"
+    );
+}
+
+/// R12-SEC-10002. The group-only root patch (decision 33.264), whole.
+///
+/// `identity_separation.rs` checks the patch's `variables.tf` hunk on its own.
+/// This applies all of it, because since 2026-12-11 it carries two more
+/// files: the root's plan harness, which refuses a `user:` at the root and can
+/// only pass once the list is group-only, and the removal of
+/// `identity_separation.rs`'s fallback admitting the root's user-or-group form
+/// (a reader found that fallback would keep admitting the regressed form
+/// after the patch had landed). A patch that lost either would still pass the
+/// hunk check.
+#[test]
+fn the_group_only_root_patch_carries_its_plan_harness_and_drops_the_user_fallback() {
+    let release = Scratch::applying(&[GROUP_ONLY_ROOT]);
+    let harness = release.read("infrastructure/terraform/tests/gitops-iap-members.tftest.hcl");
+    let runs: Vec<String> = harness
+        .lines()
+        .map(code)
+        .filter(|line| line.starts_with("run \""))
+        .collect();
+    for wanted in [
+        "run \"a_user_member_is_refused_at_the_root\" {",
+        "run \"a_group_member_is_admitted_at_the_root_and_reaches_the_gateway\" {",
+    ] {
+        assert!(
+            runs.iter().any(|run| run == wanted),
+            "the root harness lost `{wanted}`; it has {runs:?}"
+        );
+    }
+    assert!(
+        harness.contains("expect_failures = [var.gitops_iap_members]"),
+        "the root harness refuses nothing at the root variable"
+    );
+    let suite = release.read("backend/crates/tests/qip-acceptance/tests/identity_separation.rs");
+    assert!(
+        suite.contains("\"^group:[^@:[:space:]]+@[^@:[:space:]]+$\""),
+        "premise: the suite still names the group-only form"
+    );
+    assert!(
+        !suite.contains("\"^(user|group):[^@:[:space:]]+@[^@:[:space:]]+$\""),
+        "after the patch identity_separation.rs still admits the root's user-or-group form"
     );
 }
