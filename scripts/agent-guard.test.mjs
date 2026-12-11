@@ -463,11 +463,50 @@ test("a sandbox workflow that leaves the lane's network open in any one way is r
 // and it exists so a workflow added to the list without the step, or a
 // step naming the wrong file, fails here. Mutation: delete the guard from
 // infra.yml, or name fleet.yml in image.yml's guard.
+// The judge's command, as the shell runs it: comment lines dropped and
+// backslash continuations joined, so a guard that survives only in a comment
+// or in a disabled copy is not a guard (a reader on 2026-12-11 asked for this
+// on R12-SEC-9068). Returns the --workflow name each dispatch call passes.
+function dispatchJudgeCalls(text) {
+  const code = text
+    .split("\n")
+    .filter((line) => !/^\s*#/.test(line))
+    .join("\n")
+    .replace(/\\\n\s*/g, " ");
+  const calls = [];
+  for (const line of code.split("\n")) {
+    if (!/\bnode\s+\S*agent-guard\.mjs\s+dispatch\b/.test(line)) continue;
+    const named = line.match(/--workflow\s+(\S+)/);
+    calls.push(named ? named[1] : null);
+  }
+  return calls;
+}
+
+test("the dispatch judge is read from the command, not from a comment or another workflow's name", () => {
+  const live = [
+    "      - run: |",
+    "          node .agent-guard/scripts/agent-guard.mjs dispatch \\",
+    "            --policy .agent-guard/scripts/agent-policy.json \\",
+    '            --actor "$who" --workflow deploy.yml',
+  ].join("\n");
+  assert.deepEqual(dispatchJudgeCalls(live), ["deploy.yml"]);
+  const commented = live.split("\n").map((line, i) => (i === 0 ? line : `#${line}`)).join("\n");
+  assert.deepEqual(dispatchJudgeCalls(commented), [], "a commented-out guard was read as a guard");
+  assert.deepEqual(dispatchJudgeCalls(live.replace("deploy.yml", "infra.yml")), ["infra.yml"]);
+  assert.deepEqual(dispatchJudgeCalls(live.replace(" dispatch", " range")), [], "another subcommand was read as dispatch");
+});
+
 test("every workflow refused to agents runs the dispatch judge on itself before authenticating", () => {
-  for (const workflow of POLICY.dispatch_refused_for_agents.workflows) {
+  const refused = POLICY.dispatch_refused_for_agents.workflows;
+  assert.ok(refused.length >= 6, `premise: the policy refuses the deploying workflows, found ${refused}`);
+  for (const workflow of refused) {
     const text = readFileSync(new URL(`../.github/workflows/${workflow}`, import.meta.url), "utf8");
-    const guard = text.indexOf(`--actor "$who" --workflow ${workflow}\n`);
-    assert.ok(guard > 0, `${workflow} does not run agent-guard.mjs dispatch on itself`);
+    const calls = dispatchJudgeCalls(text);
+    assert.ok(calls.length > 0, `${workflow} does not run agent-guard.mjs dispatch`);
+    for (const named of calls) {
+      assert.equal(named, workflow, `${workflow} runs the dispatch judge under another workflow's name, ${named}`);
+    }
+    const guard = text.indexOf(`--workflow ${workflow}`);
     const auth = text.indexOf("google-github-actions/auth");
     assert.ok(auth < 0 || guard < auth, `${workflow} authenticates before it refuses an agent`);
   }

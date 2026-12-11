@@ -176,6 +176,11 @@ resource "terraform_data" "ledgerd_is_placed" {
     }
 
     precondition {
+      condition     = var.enable_spanner
+      error_message = "ledgerd is set and enable_spanner is false. A deployed qip-ledgerd commits to Spanner and refuses a local store (ADR 0113 §1), so a ledger with no database is a machine that can only refuse to start. Set enable_spanner = true in the same change."
+    }
+
+    precondition {
       condition     = var.certificate_authority != null && var.google_tls_roots_file != null
       error_message = "ledgerd is set and the environment has no certificate_authority or no google_tls_roots_file. qip-ledgerd's fabric client is mutual TLS on a CA Service certificate (ADR 0112) and refuses plaintext outside a developer's machine."
     }
@@ -204,12 +209,13 @@ module "ledgerd" {
   account_id            = var.ledgerd.account_id
   fabric_consumer_group = var.ledgerd.fabric_consumer_group
 
-  # R12-LEDGER-8007: the database the ledger of record commits to, on the
-  # same switch module.data creates it under; null is refused by the module.
-  spanner = var.enable_spanner ? {
+  # The store of record (ADR 0113): the instance and database modules/data
+  # creates under enable_spanner, which `ledgerd_is_placed` requires.
+  ledger_database = {
+    project  = var.project_id
     instance = module.data.spanner_instance
     database = module.data.spanner_database
-  } : null
+  }
 
   # ADR 0112: the ledger's fabric client is mutual TLS on a CA Service
   # workload certificate; `ledgerd_is_placed` makes these non-null.

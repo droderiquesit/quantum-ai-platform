@@ -44,16 +44,30 @@ override_module {
   }
 }
 
+# The ledger's database, as modules/data publishes it under enable_spanner.
+# Overridden rather than planned because this harness keeps the root's
+# default region, where modules/data refuses a Spanner instance (ADR 0393),
+# and what these runs prove is the fabric and the ledger machine, not the
+# instance; tests/ledger-spanner.tftest.hcl plans the instance itself in the
+# one region it is placed in.
+override_module {
+  target = module.data
+  outputs = {
+    spanner_instance = "qip-dev-global"
+    spanner_database = "positions"
+  }
+}
+
 variables {
-  project_id     = "connectivity-plan-harness"
-  project_number = 123456789012
-  environment    = "dev"
-  # R12-LEDGER-8007: modules/ledgerd refuses a ledger planned with no Spanner
-  # database, so every run that declares one turns Spanner on beside it, as
-  # the release step does (owner decisions 33.121, 33.170). us-east4 is the
-  # one region holding a decided ledger placement (ADR 0393), and where dev runs.
-  enable_spanner    = true
-  region            = "us-east4"
+  # A deployed qip-ledgerd commits to Spanner and refuses a local store
+  # (ADR 0113), and the root refuses a ledger with Spanner off, so every run
+  # that names a ledger needs it on. Set here rather than per run so each
+  # refusal below still fails on its own check.
+  enable_spanner = true
+
+  project_id        = "connectivity-plan-harness"
+  project_number    = 123456789012
+  environment       = "dev"
   owner             = "platform"
   github_repository = "example/example"
 
@@ -102,7 +116,7 @@ run "a_declared_broker_and_ledger_each_get_an_intended_and_a_forbidden_path" {
 
   variables {
     event_fabric_broker = {
-      zone             = "us-east4-a"
+      zone             = "europe-west2-a"
       boot_image       = "projects/connectivity-plan-harness/global/images/qip-fabricd-20261011"
       internal_address = "10.0.36.10"
       dns_domain       = "fabric.qip-dev.internal"
@@ -211,7 +225,7 @@ run "an_egress_range_holding_the_forbidden_destination_is_refused" {
       "management"           = { region = "us-east4", subnet_cidr = "10.0.35.0/24" }
       "control-fabric"       = { region = "us-east4", subnet_cidr = "10.0.36.0/24" }
       "ledger"               = { region = "us-east4", subnet_cidr = "10.0.38.0/24" }
-      "optimisation"         = { region = "us-east4", subnet_cidr = "10.0.39.0/24" }
+      "optimisation"         = { region = "europe-west2", subnet_cidr = "10.0.39.0/24" }
     }
     ledgerd = {
       zone             = "us-east4-a"
@@ -246,7 +260,7 @@ run "an_egress_range_elsewhere_is_admitted_beside_the_tests" {
       "management"           = { region = "us-east4", subnet_cidr = "10.0.35.0/24" }
       "control-fabric"       = { region = "us-east4", subnet_cidr = "10.0.36.0/24" }
       "ledger"               = { region = "us-east4", subnet_cidr = "10.0.38.0/24" }
-      "optimisation"         = { region = "us-east4", subnet_cidr = "10.0.39.0/24" }
+      "optimisation"         = { region = "europe-west2", subnet_cidr = "10.0.39.0/24" }
     }
     ledgerd = {
       zone             = "us-east4-a"

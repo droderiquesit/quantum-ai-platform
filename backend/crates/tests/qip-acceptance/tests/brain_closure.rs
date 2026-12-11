@@ -696,36 +696,76 @@ fn the_asset_brain_reaches_no_alpha_and_no_other_brain_and_its_one_dependent_is_
     );
 }
 
-/// R12-CAPITAL-1100, owner decision 36: the two halves of the Settlement
-/// Brain share one `SettlementConvention`, owned by `qip_contracts`. Each half
-/// once defined its own enum, two claims about one fact; the centre and a cell
-/// could then disagree about the day proceeds land with both compiling.
+/// R12-CAPITAL-1100, owner decision 36 and decision 33.34: the two halves of
+/// the Settlement Brain share one `SettlementConvention`, owned by
+/// `qip_contracts`. Each half once defined its own enum, two claims about one
+/// fact; the centre and a cell could then disagree about the day proceeds
+/// land with both compiling.
 ///
-/// Mutation: re-add `pub enum SettlementConvention { T0, T1, T2 }` to
-/// `qip-edge/src/settlement.rs` (replacing the `pub use`) — the edge half then
-/// defines its own and this test fails.
+/// Checked on types, not on text. The check this replaced read the source for
+/// `enum SettlementConvention` and a `pub use` line, which three shapes evade:
+/// a `type SettlementConvention = Own;` alias beside the `pub use` removed, an
+/// enum under another name that a half's terms carry instead, and a second
+/// definition in a file the text walk did not read. Here the property is the
+/// one that matters, read from what each half's own terms hand back: the type
+/// `SettlementCalendar::convention` (the centre's half) and
+/// `SettlementTerms::convention` (a cell's half) return is
+/// `qip_contracts::settlement::SettlementConvention` itself, and the type each
+/// half's `weekday` constructor takes is the same one. Any local type in
+/// either position fails, whatever it is called or wherever it lives.
+///
+/// Mutations, each fails this test at an assertion (recorded in
+/// `docs/blueprint/lanes/wave1204-B81.json`): `qip-capital-fabric`'s
+/// `SettlementCalendar::convention` made to return a local wrapper type, a
+/// shape the text match passed because no `enum SettlementConvention` was
+/// written; and `qip-edge`'s `pub use` replaced by
+/// `pub type SettlementConvention = OwnConvention;` over a local enum with
+/// delegating methods, so that the crate still compiles.
 #[test]
 fn both_settlement_halves_use_the_one_convention_qip_contracts_owns() {
-    let root = qip_acceptance::repository_root().join("backend/crates");
-    let owner = std::fs::read_to_string(root.join("libs/qip-contracts/src/settlement.rs")).unwrap();
-    assert!(
-        owner.contains("pub enum SettlementConvention"),
-        "premise: qip-contracts owns the definition"
-    );
-    for half in [
-        "services/qip-capital-fabric/src/settlement.rs",
-        "edge/qip-edge/src/settlement.rs",
-    ] {
-        let text = production(&root.join(half));
-        assert!(
-            text.contains("pub use qip_contracts::settlement::SettlementConvention;"),
-            "{half} re-exports the shared convention"
-        );
-        assert!(
-            !text.contains("enum SettlementConvention"),
-            "{half} defines its own SettlementConvention; the halves must share qip_contracts'"
-        );
+    use qip_contracts::settlement::SettlementConvention as Owned;
+    use std::any::TypeId;
+
+    fn returned<A, R: 'static>(_: fn(&A) -> R) -> TypeId {
+        TypeId::of::<R>()
     }
+    fn taken<A: 'static, R>(_: fn(A) -> R) -> TypeId {
+        TypeId::of::<A>()
+    }
+
+    let owned = TypeId::of::<Owned>();
+    assert_eq!(
+        returned(qip_capital_fabric::settlement::SettlementCalendar::convention),
+        owned,
+        "the centre's half (qip-capital-fabric SettlementCalendar::convention) hands back a \
+         convention type qip_contracts does not own"
+    );
+    assert_eq!(
+        taken(qip_capital_fabric::settlement::SettlementCalendar::weekday),
+        owned,
+        "the centre's half builds its calendar from a convention type qip_contracts does not own"
+    );
+    assert_eq!(
+        returned(qip_edge::settlement::SettlementTerms::convention),
+        TypeId::of::<Option<Owned>>(),
+        "a cell's half (qip-edge SettlementTerms::convention) hands back a convention type \
+         qip_contracts does not own"
+    );
+    assert_eq!(
+        taken(qip_edge::settlement::SettlementTerms::weekday),
+        owned,
+        "a cell's half builds its terms from a convention type qip_contracts does not own"
+    );
+    // And the name each half exports is that type, so a caller writing
+    // `qip_edge::settlement::SettlementConvention` gets the shared one.
+    assert_eq!(
+        TypeId::of::<qip_capital_fabric::settlement::SettlementConvention>(),
+        owned
+    );
+    assert_eq!(
+        TypeId::of::<qip_edge::settlement::SettlementConvention>(),
+        owned
+    );
 }
 
 /// The crates that perform execution mechanics: the desk's order manager,

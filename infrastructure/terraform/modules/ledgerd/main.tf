@@ -28,8 +28,13 @@ resource "google_service_account" "ledgerd" {
 # never be one. The machine authenticates as the account above through the
 # metadata server.
 
-# Logs and metrics, and nothing else. The ledger reads the fabric over the
-# network and writes its own disk; it needs no Google API beyond telemetry.
+# Logs and metrics, and nothing else at project scope. The ledger reads the
+# fabric over the network and writes its own disk. Its one other grant is on
+# the ledger database alone, and it is not made here: the root hands this
+# account to `modules/trust-zones` as the ledger's writer, so the only
+# `spanner.databaseUser` binding in the tree stays the one that module makes
+# against the one database, and nothing in this file can widen it to the
+# project.
 resource "google_project_iam_member" "logging" {
   project = var.project_id
   role    = "roles/logging.logWriter"
@@ -61,10 +66,12 @@ resource "google_compute_disk" "archive" {
   labels = merge(var.labels, { component = "ledgerd", qip_journal = "true" })
 }
 
-# The ledger's own name for each Terraform environment it may run in
-# (qip-ledgerd config.rs, QIP_LEDGER_ENVIRONMENT). `test` has none: the
-# binary admits workstation, dev, staging and prod, and a ledger planned in
-# `test` would boot into a refusal, so the plan refuses it first.
+# The ledger binary's own name for the environment it runs in (ADR 0113 §1,
+# `qip-ledgerd/src/config.rs`): `dev`, `staging` or `prod`. The platform's
+# environments are dev, test, stage and prod; `test` has no counterpart the
+# binary admits, and guessing one would put a test ledger under a name its
+# refusals were not written for, so a ledger in `test` is refused at plan
+# rather than mapped.
 locals {
   ledger_environments = {
     dev   = "dev"
@@ -78,17 +85,6 @@ resource "google_compute_instance" "ledgerd" {
   name         = "qip-${var.environment}-ledgerd"
   zone         = var.zone
   machine_type = var.machine_type
-
-  lifecycle {
-    precondition {
-      condition     = var.spanner != null
-      error_message = "The ledger machine is planned with no Spanner database. qip-ledgerd refuses a local store in every deployed environment (ADR 0113), so it would boot and post nothing; set enable_spanner = true in the same change that declares ledgerd (owner decisions 33.121, 33.170)."
-    }
-    precondition {
-      condition     = contains(keys(local.ledger_environments), var.environment)
-      error_message = "qip-ledgerd runs only as dev, staging or prod; there is no ledger environment for this Terraform environment, so the machine would refuse its configuration at boot."
-    }
-  }
 
   boot_disk {
     auto_delete = true
@@ -140,9 +136,9 @@ resource "google_compute_instance" "ledgerd" {
       cas_trust_roots_base64   = base64encode(var.workload_certificates.trust_roots_pem)
       google_tls_roots_path    = var.google_tls_roots_path
       ledger_environment       = lookup(local.ledger_environments, var.environment, "")
-      spanner_project          = var.project_id
-      spanner_instance         = var.spanner == null ? "" : var.spanner.instance
-      spanner_database         = var.spanner == null ? "" : var.spanner.database
+      spanner_project          = var.ledger_database.project
+      spanner_instance         = var.ledger_database.instance
+      spanner_database         = var.ledger_database.database
     })
     block-project-ssh-keys = "true"
   }
@@ -163,4 +159,11 @@ resource "google_compute_instance" "ledgerd" {
   }
 
   labels = merge(var.labels, { component = "ledgerd" })
+
+  lifecycle {
+    precondition {
+      condition     = contains(keys(local.ledger_environments), var.environment)
+      error_message = "qip-ledgerd names its environment `dev`, `staging` or `prod` (QIP_LEDGER_ENVIRONMENT), and this platform's ${var.environment} has no counterpart it admits. A ledger is declared in dev, stage or prod only; mapping another environment onto one of those names would put its ledger under refusals written for a different one."
+    }
+  }
 }

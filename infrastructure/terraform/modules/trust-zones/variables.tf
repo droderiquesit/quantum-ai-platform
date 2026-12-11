@@ -443,3 +443,24 @@ variable "ledger_database" {
 
   default = null
 }
+
+# The ledger's sole writer, `qip-ledgerd` (ADR 0100 §2). Its account is not a
+# zone identity: the ledger zone has no path *to* the ledger, so the path
+# grants above could never reach it, and a deployed ledger whose own account
+# held nothing on its database could only refuse to start (ADR 0113).
+# Granted `roles/spanner.databaseUser` on the ledger database alone, through
+# the same resource as the zones' appenders, so the tree still makes that
+# binding in exactly one place. Empty unless the root declares a ledger; the
+# root refuses a ledger with no database (`ledgerd_is_placed` in fabric.tf),
+# so the refusal lives once, where the switch is.
+variable "ledger_writers" {
+  description = "The ledger writer's service account by a short name (`ledgerd`), granted databaseUser on `ledger_database` alone. Empty where no ledger is declared."
+  type        = map(string)
+  default     = {}
+  nullable    = false
+
+  validation {
+    condition     = alltrue([for name, _ in var.ledger_writers : can(regex("^[a-z][a-z0-9-]{0,20}$", name))])
+    error_message = "A ledger writer's key is a short lowercase name such as `ledgerd`."
+  }
+}

@@ -1,0 +1,20 @@
+--- a/infrastructure/environments/dev/terraform.tfvars	2026-12-11 13:34:49.921899233 +0000
++++ b/infrastructure/environments/dev/terraform.tfvars	2026-12-11 13:34:49.923452598 +0000
+@@ -370,3 +370,11 @@
+ 
+-# Every managed service off except BigQuery. Development runs on memory, which
++# Spanner is on for the ledger of record (owner decisions 33.169 and 33.170,
++# 2026-12-10; ADR 0720 d2 and d3): one Enterprise Plus instance on nam3,
++# us-east4 leading, at a fixed 1000 processing units (modules/data's floor
++# and ceiling). Hard stop USD 2,705 a month, re-priced for nam3 in the deploy
++# brief first; if that price is higher the flip does not happen (33.121).
++# Dev only. It carries no reader: no zone declares a path to the ledger, so
++# the only binding on the database is the ledger writer's.
++#
++# Every other managed service off except BigQuery. Development runs on memory, which
+ # is what the implemented storage targets are for on an instance with no
+@@ -380,3 +388,3 @@
+ enable_memorystore   = false
+-enable_spanner       = false
++enable_spanner       = true
+ enable_vertex_ai     = false

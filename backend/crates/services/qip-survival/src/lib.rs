@@ -19,3 +19,9 @@
 
 pub mod confidence;
 pub mod survival;
+/// The tail worlds the survival kernel withholds against, moved out of
+/// `qip-kernel` (R12-CAPITAL-7204) once the scenario library it shocks with
+/// left the alpha-reaching simulation engine for `qip_contracts::scenario`.
+/// In the runtime its independence from alpha was a scan of its source for an
+/// alpha crate's name; here it is this crate's dependency closure.
+pub mod tail;

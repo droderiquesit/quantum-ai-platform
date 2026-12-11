@@ -217,6 +217,8 @@ variable "platform_apis" {
     "containeranalysis.googleapis.com",
     "containerscanning.googleapis.com",
     "cloudasset.googleapis.com",
+    # R12-SEC-10050: read by scripts/iam-usage-export.sh after a deploy.
+    "recommender.googleapis.com",
   ]
 }
 

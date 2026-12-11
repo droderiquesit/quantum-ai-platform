@@ -79,6 +79,14 @@ locals {
     # root's audit-logs.tf, and the 35-day asset history the API keeps
     # without one.
     "cloudasset.googleapis.com" = "the asset-change feeds in the root audit-logs.tf"
+    # The IAM Recommender (R12-SEC-10050). No Terraform resource calls it:
+    # scripts/iam-usage-export.sh reads each service account's unused-role
+    # findings from it after a deploy, and docs/ops/iam-usage holds every
+    # finding to a disposition. Off, the export's first call fails with
+    # SERVICE_DISABLED and "only the grants it uses" stays unmeasured. The
+    # API is free; findings start accruing from the moment it is on, which
+    # is why it is always on rather than switched on when someone looks.
+    "recommender.googleapis.com" = "scripts/iam-usage-export.sh, read after a deploy; no resource here"
   }
 
   # Conditional, keyed the same way and merged in only when the flag that

@@ -1,0 +1,42 @@
+[
+  {
+    "recommenderSubtype": "REMOVE_ROLE",
+    "stateInfo": {"state": "ACTIVE"},
+    "content": {"operationGroups": [{"operations": [
+      {"action": "remove", "path": "/iamPolicy/bindings/*/members/*",
+       "pathFilters": {"/iamPolicy/bindings/*/members/*": "serviceAccount:qip-dev-api@example-project.iam.gserviceaccount.com",
+                       "/iamPolicy/bindings/*/role": "roles/storage.objectViewer"}}
+    ]}]}
+  },
+  {
+    "recommenderSubtype": "REPLACE_ROLE",
+    "stateInfo": {"state": "ACTIVE"},
+    "content": {"operationGroups": [{"operations": [
+      {"action": "add", "path": "/iamPolicy/bindings/*/members/-", "value": "serviceAccount:qip-dev-deepbrain@example-project.iam.gserviceaccount.com",
+       "pathFilters": {"/iamPolicy/bindings/*/role": "roles/monitoring.timeSeriesWriter"}},
+      {"action": "remove", "path": "/iamPolicy/bindings/*/members/*",
+       "pathFilters": {"/iamPolicy/bindings/*/members/*": "serviceAccount:qip-dev-deepbrain@example-project.iam.gserviceaccount.com",
+                       "/iamPolicy/bindings/*/role": "roles/monitoring.metricWriter"}}
+    ]}]}
+  },
+  {
+    "recommenderSubtype": "REMOVE_ROLE",
+    "stateInfo": {"state": "DISMISSED"},
+    "content": {"operationGroups": [{"operations": [
+      {"action": "remove", "path": "/iamPolicy/bindings/*/members/*",
+       "pathFilters": {"/iamPolicy/bindings/*/members/*": "serviceAccount:qip-dev-api@example-project.iam.gserviceaccount.com",
+                       "/iamPolicy/bindings/*/role": "roles/logging.logWriter"}}
+    ]}]}
+  },
+  {
+    "recommenderSubtype": "REPLACE_ROLE",
+    "stateInfo": {"state": "ACTIVE"},
+    "content": {"operationGroups": [{"operations": [
+      {"action": "add", "path": "/iamPolicy/bindings/-",
+       "value": {"role": "roles/storage.objectCreator", "members": ["serviceAccount:qip-dev-api@example-project.iam.gserviceaccount.com", {"unexpected": "shape"}, "user:someone@example.com"]}},
+      {"action": "remove", "path": "/iamPolicy/bindings/*/members/*",
+       "pathFilters": {"/iamPolicy/bindings/*/members/*": "serviceAccount:qip-dev-api@example-project.iam.gserviceaccount.com",
+                       "/iamPolicy/bindings/*/role": "roles/storage.objectViewer"}}
+    ]}]}
+  }
+]

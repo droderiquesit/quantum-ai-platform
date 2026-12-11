@@ -38,16 +38,30 @@ override_module {
   }
 }
 
+# The ledger's database, as modules/data publishes it under enable_spanner.
+# Overridden rather than planned because this harness keeps the root's
+# default region, where modules/data refuses a Spanner instance (ADR 0393),
+# and what these runs prove is the fabric and the ledger machine, not the
+# instance; tests/ledger-spanner.tftest.hcl plans the instance itself in the
+# one region it is placed in.
+override_module {
+  target = module.data
+  outputs = {
+    spanner_instance = "qip-dev-global"
+    spanner_database = "positions"
+  }
+}
+
 variables {
-  project_id     = "fabric-plan-harness"
-  project_number = 123456789012
-  environment    = "dev"
-  # R12-LEDGER-8007: modules/ledgerd refuses a ledger planned with no Spanner
-  # database, so every run that declares one turns Spanner on beside it, as
-  # the release step does (owner decisions 33.121, 33.170). us-east4 is the
-  # one region holding a decided ledger placement (ADR 0393), and where dev runs.
-  enable_spanner    = true
-  region            = "us-east4"
+  # A deployed qip-ledgerd commits to Spanner and refuses a local store
+  # (ADR 0113), and the root refuses a ledger with Spanner off, so every run
+  # that names a ledger needs it on. Set here rather than per run so each
+  # refusal below still fails on its own check.
+  enable_spanner = true
+
+  project_id        = "fabric-plan-harness"
+  project_number    = 123456789012
+  environment       = "dev"
   owner             = "platform"
   github_repository = "example/example"
 
@@ -87,15 +101,15 @@ run "neither_is_provisioned_unless_an_environment_names_it" {
 }
 
 # The admitting half: named, both plan to the end.
-# The brokers' zones are var.region's (us-east4, set above because the ledger
-# needs a Spanner placement there): the module refuses a broker zone outside
-# var.region (FABRIC-008).
+# The brokers' zones are the root's default region's (europe-west2): the module
+# refuses a broker zone outside var.region (FABRIC-008), and this harness
+# leaves the region at its default because its trust bundle is keyed to it.
 run "a_named_broker_and_ledger_are_provisioned_in_their_zones" {
   command = plan
 
   variables {
     event_fabric_broker = {
-      zone             = "us-east4-a"
+      zone             = "europe-west2-a"
       boot_image       = "projects/fabric-plan-harness/global/images/qip-fabricd-20261011"
       internal_address = "10.0.36.10"
       dns_domain       = "fabric.qip-dev.internal"
@@ -151,7 +165,7 @@ run "a_broker_and_ledger_with_no_certificate_authority_are_refused" {
   variables {
     certificate_authority = null
     event_fabric_broker = {
-      zone             = "us-east4-a"
+      zone             = "europe-west2-a"
       boot_image       = "projects/fabric-plan-harness/global/images/qip-fabricd-20261011"
       internal_address = "10.0.36.10"
       dns_domain       = "fabric.qip-dev.internal"
@@ -175,7 +189,7 @@ run "a_broker_with_no_client_to_admit_is_refused" {
 
   variables {
     event_fabric_broker = {
-      zone             = "us-east4-a"
+      zone             = "europe-west2-a"
       boot_image       = "projects/fabric-plan-harness/global/images/qip-fabricd-20261011"
       internal_address = "10.0.36.10"
       dns_domain       = "fabric.qip-dev.internal"
@@ -192,11 +206,11 @@ run "three_brokers_behind_the_spanner_lease_are_provisioned" {
 
   variables {
     event_fabric_broker = {
-      zone                 = "us-east4-a"
+      zone                 = "europe-west2-a"
       boot_image           = "projects/fabric-plan-harness/global/images/qip-fabricd-20261011"
       internal_address     = "10.0.36.10"
       additional_addresses = ["10.0.36.11", "10.0.36.12"]
-      additional_zones     = ["us-east4-b", "us-east4-c"]
+      additional_zones     = ["europe-west2-b", "europe-west2-c"]
       dns_domain           = "fabric.qip-dev.internal"
       managed_log = {
         spanner_database = "projects/fabric-plan-harness/instances/qip-dev/databases/fabric"
@@ -229,11 +243,11 @@ run "additional_brokers_without_a_zone_each_are_refused" {
 
   variables {
     event_fabric_broker = {
-      zone                 = "us-east4-a"
+      zone                 = "europe-west2-a"
       boot_image           = "projects/fabric-plan-harness/global/images/qip-fabricd-20261011"
       internal_address     = "10.0.36.10"
       additional_addresses = ["10.0.36.11", "10.0.36.12"]
-      additional_zones     = ["us-east4-b"]
+      additional_zones     = ["europe-west2-b"]
       dns_domain           = "fabric.qip-dev.internal"
       managed_log = {
         spanner_database = "projects/fabric-plan-harness/instances/qip-dev/databases/fabric"
@@ -263,7 +277,7 @@ run "a_broker_outside_a_declared_control_fabric_zone_is_refused" {
       "ledger"               = { region = "us-east4", subnet_cidr = "10.0.38.0/24" }
     }
     event_fabric_broker = {
-      zone             = "us-east4-a"
+      zone             = "europe-west2-a"
       boot_image       = "projects/fabric-plan-harness/global/images/qip-fabricd-20261011"
       internal_address = "10.0.36.10"
       dns_domain       = "fabric.qip-dev.internal"
@@ -307,7 +321,7 @@ run "a_public_discovery_domain_is_refused" {
 
   variables {
     event_fabric_broker = {
-      zone             = "us-east4-a"
+      zone             = "europe-west2-a"
       boot_image       = "projects/fabric-plan-harness/global/images/qip-fabricd-20261011"
       internal_address = "10.0.36.10"
       dns_domain       = "fabric.algorik.ai"
@@ -326,7 +340,7 @@ run "the_three_socket_owning_binaries_and_only_they_may_request_certificates" {
 
   variables {
     event_fabric_broker = {
-      zone             = "us-east4-a"
+      zone             = "europe-west2-a"
       boot_image       = "projects/fabric-plan-harness/global/images/qip-fabricd-20261011"
       internal_address = "10.0.36.10"
       dns_domain       = "fabric.qip-dev.internal"
@@ -383,5 +397,58 @@ run "the_three_socket_owning_binaries_and_only_they_may_request_certificates" {
       "qip-exec-newyork-1-dev.fabric-plan-harness.iam.gserviceaccount.com",
     ])
     error_message = "The broker does not admit exactly the ledger and the node, by the SANs their certificates carry."
+  }
+}
+
+# ADR 0113: a deployed ledger commits to Spanner. A ledger declared with
+# Spanner off is refused at plan, naming the switch, rather than planned as a
+# machine that can only refuse to start. Mutation: delete the
+# `var.enable_spanner` precondition from `ledgerd_is_placed` in fabric.tf.
+run "a_ledger_with_spanner_off_is_refused" {
+  command = plan
+
+  variables {
+    enable_spanner = false
+    ledgerd = {
+      zone             = "us-east4-a"
+      boot_image       = "projects/fabric-plan-harness/global/images/qip-ledgerd-20261011"
+      internal_address = "10.0.38.10"
+      account_id       = "paper-book"
+    }
+  }
+
+  expect_failures = [terraform_data.ledgerd_is_placed]
+}
+
+# The ledger's own account holds databaseUser on the ledger database, and in
+# an environment declaring no path to the ledger nothing else holds anything
+# on it: no reader, so no analytics workload reads the book of record
+# directly (R12-LEDGER-10041). Mutation: drop `ledger_writers` from the
+# trust_zones call in main.tf, or merge the writer into the read members.
+run "the_ledger_writer_alone_holds_a_role_on_the_ledger_database" {
+  command = plan
+
+  variables {
+    ledgerd = {
+      zone             = "us-east4-a"
+      boot_image       = "projects/fabric-plan-harness/global/images/qip-ledgerd-20261011"
+      internal_address = "10.0.38.10"
+      account_id       = "paper-book"
+    }
+  }
+
+  assert {
+    condition     = length(module.ledgerd) == 1
+    error_message = "Premise: the ledger was not planned, so the grants below say nothing."
+  }
+
+  assert {
+    condition     = tolist(module.trust_zones.ledger_grants.append) == tolist(["writer-ledgerd"])
+    error_message = "The ledger's writer does not hold databaseUser on the ledger database, or something else does."
+  }
+
+  assert {
+    condition     = length(module.trust_zones.ledger_grants.read) == 0
+    error_message = "Something reads the ledger database in an environment declaring no read path to it."
   }
 }

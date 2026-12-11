@@ -43,10 +43,18 @@ mountpoint -q "$archive_path" || { echo "refusing to start: $archive_path is not
 
 # The composition root reads its configuration from the environment
 # (qip-ledgerd/src/config.rs); the unit reads this file. No credential is in
-# it: the book name and the consumer group are configuration. The store is
-# written as `spanner`, never left to the binary's default, so the file a
-# reviewer reads says where the ledger of record commits (R12-LEDGER-8007);
-# the machine's own identity is what Spanner authenticates.
+# it: the book name and the consumer group are configuration.
+#
+# The store is Spanner, always (ADR 0113 §1): the binary refuses `local` in a
+# deployed environment, and the credential is the machine's own account
+# through the metadata server, never a key. There is deliberately no
+# QIP_GCP_ENDPOINT yet. The binary's client speaks plaintext to a
+# TLS-terminating proxy, and the one committed egress bootstrap
+# (infrastructure/egress/envoy.yaml) has no listener for
+# spanner.googleapis.com, so no value written here could reach the database.
+# Without one qip-ledgerd refuses to start rather than post anywhere else,
+# which is the restrictive failure; the change that gives this machine a
+# proxy with a Spanner route adds the line.
 install -d -m 0700 /etc/qip
 
 # The CA Service pool's CA certificates the broker's certificate chains to
@@ -75,6 +83,7 @@ QIP_LEDGER_STORE=spanner
 QIP_LEDGER_SPANNER_PROJECT=${spanner_project}
 QIP_LEDGER_SPANNER_INSTANCE=${spanner_instance}
 QIP_LEDGER_SPANNER_DATABASE=${spanner_database}
+QIP_GCP_METADATA_SERVER=1
 EOF
 chmod 0600 /etc/qip/ledgerd.env
 

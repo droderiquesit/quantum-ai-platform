@@ -1,6 +1,6 @@
 [package]
 name = "qip-simulation-engine"
-description = "SIMULATE: point-in-time backtesting, Monte Carlo and the scenario library."
+description = "SIMULATE: point-in-time backtesting and Monte Carlo; the scenario library it stresses with is qip_contracts::scenario."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

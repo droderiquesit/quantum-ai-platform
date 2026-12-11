@@ -1345,6 +1345,256 @@
     "complete": 0
    },
    "note": "R12-RISK-3022 recorded by hand: the script's heuristic read 'not attempted in this lane', a clause about one item of its remainder, as the row not being attempted. R12-GOV-10004's DEPLOY-READY claim is held at BUILD with candidate 'release' until a reader lane upholds it."
+  },
+  {
+   "round": 27,
+   "finished": "2026-12-11",
+   "lanes": [
+    {
+     "lane": "B80",
+     "head": "c0dc3146b"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-LEDGER-10041",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-LEDGER-10163",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-LEDGER-10179",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-LEDGER-8132",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-LEDGER-8137",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-SEC-10157",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-SEC-9134",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 7,
+    "complete": 0
+   }
+  },
+  {
+   "round": 28,
+   "finished": "2026-12-11",
+   "lanes": [
+    {
+     "lane": "B79",
+     "head": "339e99a4d"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-SEC-10053",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-SEC-10002",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-SEC-10050",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-SEC-7014",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-SEC-9068",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-SEC-9122",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-SEC-9127",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-SEC-9137",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-SEC-9109",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-CAPITAL-1020",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-CAPITAL-1099",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-GOV-9067",
+     "final_claim": "DEPLOY-READY"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 12,
+    "complete": 0
+   }
+  },
+  {
+   "round": 29,
+   "finished": "2026-12-11",
+   "lanes": [
+    {
+     "lane": "B81",
+     "head": "f62a94cb3"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-LEDGER-5011",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-LEDGER-5013",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-LEDGER-5018",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-SEC-10055",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-CAPITAL-4087",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-CAPITAL-1100",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-CAPITAL-10097",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-CAPITAL-10122",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-CAPITAL-10174",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 9,
+    "complete": 0
+   }
+  },
+  {
+   "round": 30,
+   "finished": "2026-12-11",
+   "lanes": [
+    {
+     "lane": "B79",
+     "head": "626405353",
+     "pass": 2
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-SEC-9068",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-SEC-9122",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-SEC-10002",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-SEC-10050",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-GOV-10004",
+     "final_claim": "DEPLOY-READY"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 5,
+    "complete": 0
+   },
+   "note": "Second pass on the rows readers refuted in round 28 plus R12-GOV-10004 from lane B22. Rows CAPITAL-1020 and CAPITAL-1099 were not reworked and keep their round-28 record."
+  },
+  {
+   "round": 31,
+   "finished": "2026-12-11",
+   "lanes": [
+    {
+     "lane": "B30",
+     "head": "9d08cabc9"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-CAPITAL-7204",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 1,
+    "complete": 0
+   }
+  },
+  {
+   "round": 32,
+   "finished": "2026-12-11",
+   "lanes": [
+    {
+     "lane": "B79",
+     "head": "0c5a7ebcb",
+     "pass": 3
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-SEC-7014",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-SEC-10053",
+     "final_claim": "DEPLOY-READY"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 2,
+    "complete": 0
+   },
+   "note": "fmt pass: both SEC-7014 patches regenerated fmt-clean, which was the orchestrator check holding both rows after the readers upheld them in round 28."
   }
  ]
 }

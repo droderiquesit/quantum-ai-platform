@@ -4898,6 +4898,198 @@ fn every_key_rotates_and_the_ones_that_hold_data_cannot_be_destroyed() {
     }
 }
 
+/// Why the grant step's member test does not decide, if it does not.
+///
+/// The step must test the member with exactly one regex match, written
+/// `if ! [[ "${IAP_MEMBER}" =~ ${member_pattern} ]]; then`, and a mismatch
+/// must exit before anything is granted. A reader on 2026-12-11 found the
+/// pattern pin alone passes with that `if` deleted (the pattern assigned and
+/// never used), or with a second, inline `=~ '^(user|group):...'` doing the
+/// matching beside it (R12-SEC-9122). Read on folded commands, so a
+/// continuation line cannot split the test from its body.
+fn grant_member_test_findings(step: &str) -> Vec<String> {
+    let commands = folded_commands(step);
+    let matches: Vec<usize> = commands
+        .iter()
+        .enumerate()
+        .filter(|(_, command)| command.contains("=~"))
+        .map(|(at, _)| at)
+        .collect();
+    let [only] = matches.as_slice() else {
+        return vec![format!(
+            "the grant step tests the member with {} regex match(es); exactly one, against \
+             ${{member_pattern}}, decides: {:?}",
+            matches.len(),
+            matches.iter().map(|&at| &commands[at]).collect::<Vec<_>>()
+        )];
+    };
+    let mut findings = Vec::new();
+    if commands[*only] != "if ! [[ \"${IAP_MEMBER}\" =~ ${member_pattern} ]]; then" {
+        findings.push(format!(
+            "the grant step's one regex match is not the member against ${{member_pattern}}: {}",
+            commands[*only]
+        ));
+    }
+    let body: Vec<&String> = commands[only + 1..]
+        .iter()
+        .take_while(|command| command.as_str() != "fi")
+        .collect();
+    if !body.iter().any(|command| command.as_str() == "exit 1") {
+        findings.push(format!(
+            "a member that does not match the pattern does not stop the step: {body:?}"
+        ));
+    }
+    findings
+}
+
+/// The member test above, driven against the committed grant step mutated in
+/// memory: the workflow file is never touched. Each mutation is one a reader
+/// named, and each must be reported.
+#[test]
+fn the_grant_member_test_reports_a_deleted_a_bypassed_and_a_second_match() {
+    let workflow = read(".github/workflows/infra.yml");
+    let jobs = workflow_jobs(&workflow);
+    let (_, body) = jobs
+        .iter()
+        .find(|(name, _)| name == "terraform")
+        .expect("infra.yml has a `terraform` job");
+    let steps = job_steps(body);
+    let step = steps
+        .iter()
+        .find(|step| step.lines().any(|line| line.trim() == "- name: grant"))
+        .expect("infra.yml has a `grant` step");
+    assert_eq!(
+        grant_member_test_findings(step),
+        Vec::<String>::new(),
+        "premise: the committed grant step passes"
+    );
+    let test = "if ! [[ \"${IAP_MEMBER}\" =~ ${member_pattern} ]]; then";
+    assert!(
+        step.contains(test),
+        "premise: the step holds the test verbatim"
+    );
+    // The `if` block deleted: the pattern is assigned and never used.
+    let at = step.find(test).expect("the test");
+    let end = at
+        + step[at..]
+            .find("\n          fi\n")
+            .expect("the block closes")
+        + "\n          fi\n".len();
+    let deleted = format!("{}{}", &step[..at], &step[end..]);
+    assert!(
+        !grant_member_test_findings(&deleted).is_empty(),
+        "a grant step with no member test was admitted"
+    );
+    // The test kept, but matching an inline user-or-group literal.
+    let inline = step.replace(
+        "=~ ${member_pattern} ]]",
+        "=~ '^(user|group):[^@[:space:]]+@[^@[:space:]]+$' ]]",
+    );
+    assert!(
+        !grant_member_test_findings(&inline).is_empty(),
+        "a member test against an inline literal was admitted"
+    );
+    // A second match beside the real one.
+    let second = step.replace(
+        test,
+        &format!("[[ \"${{IAP_MEMBER}}\" =~ ^user: ]] && echo person\n          {test}"),
+    );
+    assert!(
+        !grant_member_test_findings(&second).is_empty(),
+        "a second regex match in the step was admitted"
+    );
+    // The mismatch no longer exits: the block's `exit 1`, and only that one,
+    // becomes `true` (the case arms above it keep theirs).
+    let silent = {
+        let at = step.find(test).expect("the test");
+        let close = at + step[at..].find("\n          fi\n").expect("closes");
+        let block = step[at..close].replacen("exit 1", "true", 1);
+        assert_ne!(block, step[at..close], "premise: the block exits");
+        format!("{}{}{}", &step[..at], block, &step[close..])
+    };
+    assert!(
+        !grant_member_test_findings(&silent).is_empty(),
+        "a member test whose mismatch does not exit was admitted"
+    );
+}
+
+/// R12-SEC-9127, R12-SEC-10053: every signing key in the tree carries
+/// `prevent_destroy = true` inside its own body.
+///
+/// The test above reads `modules/binaryauthorization/main.tf` with a
+/// file-wide `contains`, which one key's lifecycle block satisfies for every
+/// other key in the same file. The kms-split patch
+/// (`docs/blueprint/lanes/l6-sec-10053-kms-split-protected.patch`) puts a
+/// second signing key, `attestor_hsm`, beside the retained `attestor`, and a
+/// reader of 2026-12-11 set the HSM key's `prevent_destroy` to false in a
+/// patched tree: the file-wide match still passed, because the SOFTWARE key's
+/// block said `true`. Destroying the HSM key would make every attestation it
+/// signed unverifiable at once, which is the failure the lifecycle exists to
+/// refuse.
+///
+/// A signing key is any `google_kms_crypto_key` whose body names
+/// `ASYMMETRIC_SIGN`, and every key the Binary Authorization module declares
+/// whatever its body says, so a key whose purpose moved into a variable is
+/// still read. Declarations are found on whitespace-collapsed lines, so an
+/// extra space between the words does not hide one.
+#[test]
+fn every_signing_key_in_the_tree_cannot_be_destroyed_read_inside_its_own_body() {
+    let mut signing = Vec::new();
+    for path in files_with_extension("infrastructure", "tf") {
+        let file = path
+            .strip_prefix(repository_root())
+            .map(|p| p.display().to_string())
+            .unwrap_or_default();
+        if file.contains("/.terraform/") {
+            continue;
+        }
+        let text = without_comments(&std::fs::read_to_string(&path).unwrap_or_default());
+        let lines: Vec<&str> = text.lines().collect();
+        let mut at = 0usize;
+        while at < lines.len() {
+            let line = collapsed(lines[at]);
+            let Some(rest) = line.strip_prefix("resource \"google_kms_crypto_key\" \"") else {
+                at += 1;
+                continue;
+            };
+            let name = rest.split('"').next().unwrap_or_default().to_string();
+            let mut depth = 0usize;
+            let mut body = Vec::new();
+            while let Some(next) = lines.get(at) {
+                depth =
+                    (depth + next.matches('{').count()).saturating_sub(next.matches('}').count());
+                body.push(collapsed(next));
+                at += 1;
+                if depth == 0 {
+                    break;
+                }
+            }
+            let asymmetric = body.iter().any(|l| l.contains("\"ASYMMETRIC_SIGN\""));
+            if asymmetric || file.ends_with("modules/binaryauthorization/main.tf") {
+                signing.push((file.clone(), name, body));
+            }
+        }
+    }
+    let names: Vec<String> = signing.iter().map(|(f, n, _)| format!("{f}:{n}")).collect();
+    for expected in [
+        "infrastructure/terraform/modules/binaryauthorization/main.tf:attestor",
+        "infrastructure/terraform/artefact-signing.tf:artefact",
+    ] {
+        assert!(
+            names.iter().any(|n| n == expected),
+            "premise: the walk did not find {expected}; it found {names:?}"
+        );
+    }
+    for (file, name, body) in &signing {
+        assert!(
+            body.iter().any(|line| line == "prevent_destroy = true"),
+            "{file}: google_kms_crypto_key.{name} is a signing key without \
+             `prevent_destroy = true` in its own body; destroying it makes every signature it \
+             ever made unverifiable at once"
+        );
+    }
+}
+
 #[test]
 fn no_cloud_run_identity_can_be_granted_the_venue_credential_and_only_the_execution_node_holds_its_grant()
  {
@@ -13201,6 +13393,11 @@ fn a_grant_dispatch_admits_only_a_person_and_only_to_iap() {
              grant goes ahead: {arm}"
         );
     }
+
+    // The pattern is pinned above; this holds that it is the test the member
+    // actually meets (R12-SEC-9122). See `grant_member_test_findings`.
+    let findings = grant_member_test_findings(step);
+    assert!(findings.is_empty(), "{findings:#?}");
 
     // The role: every binding the step adds carries the IAP accessor role on
     // its own command line, and that is the only role the step names at all.

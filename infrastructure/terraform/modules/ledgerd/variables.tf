@@ -187,29 +187,33 @@ variable "google_tls_roots_path" {
   }
 }
 
-variable "spanner" {
-  description = <<-EOT
-    The ledger's Spanner instance and database, which the node is told to
-    commit to (R12-LEDGER-8007, ADR 0113). The root passes module.data's
-    instance and positions database, or null when enable_spanner is false.
+# The store of record (ADR 0113 §1). `qip-ledgerd` refuses `local` in any
+# deployed environment and refuses to start on a Spanner database it cannot
+# reach, so a ledger machine whose environment file named no database was a
+# machine that could only ever refuse to start: until 2026-12-11 this module
+# wrote neither `QIP_LEDGER_ENVIRONMENT` nor any `QIP_LEDGER_SPANNER_*`
+# variable, and the root had no way to hand it one. Required, not nullable,
+# for the binary's own reason — there is no deployed ledger without it.
+#
+# Every field is substituted into a root-run script, so each is held to the
+# identifier shape Spanner itself admits; a newline or `$(...)` here would be
+# a line or a command nobody reviewed.
+variable "ledger_database" {
+  description = "The Spanner database the ledger commits to: the project, the instance and the database, by id (QIP_LEDGER_SPANNER_PROJECT, _INSTANCE, _DATABASE)."
 
-    Null is refused at plan time by a precondition on the machine, not
-    defaulted to anything: qip-ledgerd refuses a local store in every
-    deployed environment, so a ledger planned without a database is a
-    machine that boots, refuses its configuration and posts nothing, and
-    the plan is where that should be read.
-  EOT
   type = object({
+    project  = string
     instance = string
     database = string
   })
-  default = null
+  nullable = false
 
   validation {
-    condition = var.spanner == null || (
-      can(regex("^[a-z][a-z0-9-]{1,62}[a-z0-9]$", var.spanner.instance))
-      && can(regex("^[a-z][a-z0-9_-]{0,28}[a-z0-9]$", var.spanner.database))
+    condition = (
+      can(regex("^[a-z][a-z0-9-]{4,28}[a-z0-9]$", var.ledger_database.project))
+      && can(regex("^[a-z][a-z0-9-]{0,62}[a-z0-9]$", var.ledger_database.instance))
+      && can(regex("^[a-z][a-z0-9_-]{0,28}[a-z0-9]$", var.ledger_database.database))
     )
-    error_message = "spanner.instance and spanner.database must be Spanner resource ids (lowercase letters, digits, '-' or '_'); they are written into the node's environment file."
+    error_message = "ledger_database names a project id, an instance id and a database id, each a plain identifier. It is null-free on purpose: a deployed qip-ledgerd refuses a local store, so a ledger machine with no database is a machine that can only refuse to start (ADR 0113). The root fills it from modules/data, which publishes the instance and database only while enable_spanner is true."
   }
 }

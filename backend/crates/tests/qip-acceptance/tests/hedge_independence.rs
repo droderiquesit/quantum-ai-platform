@@ -10,12 +10,16 @@
 //! dependency closure to be free of alpha crates, so a new import that
 //! reaches alpha through a middle crate fails here.
 //!
-//! One crate is excepted and named: `qip-simulation-engine`, whose scenario
-//! library `hedge.rs` reads and which reaches `qip-strategy` and
-//! `qip-evolution`. It is the whole residual of R12-CAPITAL-7204's Hedge Brain
-//! half. The exception is a ratchet: when the scenario library leaves that
-//! crate and `hedge.rs` stops naming it, `the_named_exception_is_still_in_use`
-//! fails until the exception is deleted, so it cannot outlive its cause.
+//! One crate was excepted and named: `qip-simulation-engine`, whose scenario
+//! library `hedge.rs` read and which reaches `qip-strategy` and
+//! `qip-evolution`. The library moved to `qip_contracts::scenario`
+//! (R12-CAPITAL-7204, lane B30), `hedge.rs` reads it there, and the exception
+//! is deleted, as `the_named_exception_is_still_in_use` demanded. The list is
+//! kept, empty, so a future exception is a reviewed line with that ratchet
+//! already beside it. `tail.rs` left the kernel for `qip-survival` in the same
+//! lane and is still read here, at its new path: the hedge reads its worlds.
+//! What is still open of the Hedge Brain half is `platform` and
+//! `shared_cause`, pinned below.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
 
@@ -35,15 +39,17 @@ const ALPHA: [&str; 11] = [
     "qip-strategy",
 ];
 
-/// Crates a hedge module may name though their closure reaches alpha.
-const EXCEPTIONS: [&str; 1] = ["qip-simulation-engine"];
+/// Crates a hedge module may name though their closure reaches alpha. Empty
+/// since the scenario library left `qip-simulation-engine`.
+const EXCEPTIONS: [&str; 0] = [];
 
-/// The kernel modules that make up the Hedge Brain and the modules it reads.
+/// The kernel modules that make up the Hedge Brain and the modules it reads,
+/// and `tail.rs`, which it reads from `qip-survival` since R12-CAPITAL-7204.
 const MODULES: [&str; 5] = [
     "runtime/qip-kernel/src/cross_margin.rs",
     "runtime/qip-kernel/src/hedge.rs",
     "runtime/qip-kernel/src/hedge_review.rs",
-    "runtime/qip-kernel/src/tail.rs",
+    "services/qip-survival/src/tail.rs",
     "runtime/qip-kernel/src/asset_class_registry.rs",
 ];
 
@@ -167,7 +173,8 @@ fn every_crate_the_hedge_modules_name_reaches_no_alpha_crate_but_the_named_excep
 /// is a new way for the hedge to read something the kernel composed from alpha
 /// output, so it is added here by a reviewed change or the test fails.
 ///
-/// `platform` is the second named residual beside `qip-simulation-engine`:
+/// `platform` is a named residual (`qip-simulation-engine` was the other until
+/// the scenario library moved to `qip_contracts`):
 /// `hedge.rs` reads `StressReport` from it and `asset_class_registry.rs` names
 /// `Platform`, and `platform.rs` composes every alpha component. `confidence`
 /// and `survival` are the kernel's re-exports of `qip-survival` (ADR 0464).
