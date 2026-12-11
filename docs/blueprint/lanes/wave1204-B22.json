@@ -427,6 +427,10 @@
     {
      "run": "cd backend && cargo fmt --all --check",
      "result": "(no output, exit 0)"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (at 0b4a401)",
+     "result": "summed 1859 passed, 0 failed"
     }
    ],
    "decisions_proposed": [
@@ -452,11 +456,11 @@
   },
   {
    "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast",
-   "result": "every binary 'test result: ok'; summed: 1859 passed, 0 failed"
+   "result": "every binary 'test result: ok'; summed 1859 passed, 0 failed (at 0b4a401)"
   },
   {
-   "run": "cd backend && cargo clippy/test -p qip-risk",
-   "result": "not run on the final tree: no qip-risk change remains (row 7 is a parked patch)"
+   "run": "cd backend && cargo test -p qip-risk / -p qip-kernel --no-fail-fast",
+   "result": "qip-risk 209 passed, 0 failed; qip-kernel 1472 passed, 0 failed"
   },
   {
    "run": "./scripts/check-secrets.sh",
