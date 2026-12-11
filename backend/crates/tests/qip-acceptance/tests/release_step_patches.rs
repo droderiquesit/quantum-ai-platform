@@ -33,6 +33,7 @@ const MODEL_PACK: &str = "docs/blueprint/lanes/t5-04-R12-REASON-7203.patch";
 const TRUST_BUNDLE: &str =
     "docs/blueprint/lanes/wave1204-B79-R12-SEC-7014-trust-bundle-post-apply-protected.patch";
 const GROUP_ONLY_ROOT: &str = "docs/blueprint/lanes/wave1204-B12-R12-SEC-10002-protected.patch";
+const GROUP_ONLY_GRANT: &str = "docs/blueprint/lanes/wave1204-B10-SEC-9122-protected.patch";
 
 static SCRATCHES: AtomicUsize = AtomicUsize::new(0);
 
@@ -415,5 +416,53 @@ fn the_group_only_root_patch_carries_its_plan_harness_and_drops_the_user_fallbac
     assert!(
         !suite.contains("\"^(user|group):[^@:[:space:]]+@[^@:[:space:]]+$\""),
         "after the patch identity_separation.rs still admits the root's user-or-group form"
+    );
+}
+
+/// R12-SEC-9122. The IAP grant dispatch, group-only (decision 33.271).
+///
+/// `infra.yml`'s `grant` action writes a person's access to the console
+/// through gcloud, outside Terraform, so the root variable's group-only rule
+/// does not reach it: the workflow's own `member_pattern` is the gate. A
+/// reader on 2026-12-11 found the patch tightening that pattern left the
+/// "member refused" message telling an operator to re-dispatch with
+/// `user:<address>`, and nothing checking the patch did what it says. After
+/// the release-order patches, the workflow must pin the member to exactly one
+/// group-only pattern and say `user:` nowhere, so no message or hint steers
+/// an operator back to one person's grant; and `infrastructure.rs`'s pin,
+/// which accepted either shape while the workflow was unpatched, must accept
+/// only the group-only one.
+#[test]
+fn the_grant_dispatch_patch_admits_only_a_group_and_never_suggests_a_user() {
+    let release = Scratch::applying(&[GROUP_ONLY_ROOT, GROUP_ONLY_GRANT]);
+    let workflow = release.read(".github/workflows/infra.yml");
+    let patterns: Vec<String> = workflow
+        .lines()
+        .map(code)
+        .filter(|line| line.contains("member_pattern="))
+        .collect();
+    assert_eq!(
+        patterns,
+        ["member_pattern='^group:[^@[:space:]]+@[^@[:space:]]+$'"],
+        "after the patch infra.yml does not pin the IAP member to exactly one group-only \
+         pattern"
+    );
+    let users: Vec<&str> = workflow
+        .lines()
+        .filter(|line| line.contains("user:"))
+        .collect();
+    assert!(
+        users.is_empty(),
+        "after the patch infra.yml still names user: — an operator following it grants one \
+         person: {users:#?}"
+    );
+    let suite = release.read("backend/crates/tests/qip-acceptance/tests/infrastructure.rs");
+    assert!(
+        suite.contains("[\"member_pattern='^group:[^@[:space:]]+@[^@[:space:]]+$'\"]"),
+        "premise: the patched pin names the group-only pattern"
+    );
+    assert!(
+        !suite.contains("\"^(user|group):[^@[:space:]]+@[^@[:space:]]+$\""),
+        "after the patch infrastructure.rs's grant-step pin still accepts the user-or-group shape"
     );
 }

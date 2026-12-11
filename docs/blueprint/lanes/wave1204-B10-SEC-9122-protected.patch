@@ -3,10 +3,16 @@ gitops_iap_members change as wave1204-B12-R12-SEC-10002-protected.patch, so the 
 both be applied. Apply wave1204-B12-R12-SEC-10002-protected.patch for variables.tf, then this one
 for .github/workflows/infra.yml.
 
+Note (lane B79, 2026-12-11): regenerated. The 'member refused' message and the apps action's
+grant hint no longer tell an operator to grant user:<address>, and infrastructure.rs's
+grant-step pin is group-only alone (decision 33.271), which it could not be before infra.yml
+is: it accepted either shape until now.
+
 diff --git a/.github/workflows/infra.yml b/.github/workflows/infra.yml
+index 4083699..1250679 100644
 --- a/.github/workflows/infra.yml
 +++ b/.github/workflows/infra.yml
-@@ -169,7 +169,7 @@
+@@ -169,7 +169,7 @@ on:
          default: false
          type: boolean
        iap_member:
@@ -15,7 +21,18 @@ diff --git a/.github/workflows/infra.yml b/.github/workflows/infra.yml
          required: false
          default: ""
          type: string
-@@ -2991,7 +2991,7 @@
+@@ -2513,8 +2513,8 @@ jobs:
+             --project "${GCP_PROJECT}" --region "$region" \
+             --format='value(status.url)' 2>/dev/null || true)"
+           echo "the console answers at: ${url:-unread; terraform output console_front_door derives it}"
+-          echo "Nobody is admitted yet. The access list is empty on purpose; grant a person with:"
+-          echo "  gcloud iap web add-iam-policy-binding --project=${GCP_PROJECT} --resource-type=cloud-run --region=${region} --service=${service} --role=roles/iap.httpsResourceAccessor --member='user:YOU@example.com'"
++          echo "Nobody is admitted yet. The access list is empty on purpose; grant a Cloud Identity group with:"
++          echo "  gcloud iap web add-iam-policy-binding --project=${GCP_PROJECT} --resource-type=cloud-run --region=${region} --service=${service} --role=roles/iap.httpsResourceAccessor --member='group:YOUR-GROUP@example.com'"
+ 
+       - name: suspend
+         if: inputs.action == 'suspend'
+@@ -2991,24 +2991,24 @@ jobs:
            # shape, as a whole-string match.
            case "${IAP_MEMBER}" in
              "")
@@ -23,8 +40,10 @@ diff --git a/.github/workflows/infra.yml b/.github/workflows/infra.yml
 +              echo "::error title=no member::grant needs iap_member: the Google identity to admit, as group:<address>. Nothing was granted." >&2
                exit 1 ;;
              *[!A-Za-z0-9.@_:+-]*)
-               echo "::error title=member refused::iap_member holds a character outside A-Z, a-z, 0-9, . @ _ : + and - — most likely a quote, a space or a trailing newline from a paste. Nothing was granted; re-dispatch with the bare user:<address> or group:<address>." >&2
-@@ -3000,15 +3000,15 @@
+-              echo "::error title=member refused::iap_member holds a character outside A-Z, a-z, 0-9, . @ _ : + and - — most likely a quote, a space or a trailing newline from a paste. Nothing was granted; re-dispatch with the bare user:<address> or group:<address>." >&2
++              echo "::error title=member refused::iap_member holds a character outside A-Z, a-z, 0-9, . @ _ : + and - — most likely a quote, a space or a trailing newline from a paste. Nothing was granted; re-dispatch with the bare group:<address>." >&2
+               exit 1 ;;
+             serviceAccount:*)
                echo "::error title=not a person::iap_member names a service account, and the console is for people. A workload that needs the portal is a different design, not a grant here. Nothing was granted." >&2
                exit 1 ;;
              domain:*)
@@ -43,3 +62,49 @@ diff --git a/.github/workflows/infra.yml b/.github/workflows/infra.yml
              exit 1
            fi
            tfvars="infrastructure/environments/${ENVIRONMENT}/terraform.tfvars"
+diff --git a/backend/crates/tests/qip-acceptance/tests/infrastructure.rs b/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
+index c07fcf8..85b7cb1 100644
+--- a/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
++++ b/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
+@@ -13223,21 +13223,27 @@ fn a_grant_dispatch_admits_only_a_person_and_only_to_iap() {
+         "the grant step no longer binds iap_member in its `env:`; an expression inside `run:` \
+          is text the runner pastes in before bash parses it"
+     );
+-    // The shape, as a whole-string match: `user:` or `group:`, one `@`, no
+-    // whitespace. A per-line tool would admit a second line.
+-    // R12-SEC-9122: group-only once the protected patch
+-    // (docs/blueprint/lanes/wave1204-B10-SEC-9122-protected.patch) is applied.
+-    // Either form refuses a domain, a service account and the public; the
+-    // group-only form also refuses one person's account.
+-    let shape = if step.contains("^group:[^@[:space:]]+@[^@[:space:]]+$") {
+-        "^group:[^@[:space:]]+@[^@[:space:]]+$"
+-    } else {
+-        "^(user|group):[^@[:space:]]+@[^@[:space:]]+$"
+-    };
++    // The shape, as a whole-string match: `group:`, one `@`, no whitespace.
++    // A per-line tool would admit a second line. Group-only since
++    // R12-SEC-9122 (decision 33.271): one person's account is refused as well
++    // as a domain, a service account and the public, and the user-or-group
++    // form this pin accepted until the patch landed is refused with it.
++    let patterns: Vec<String> = step
++        .lines()
++        .map(str::trim)
++        .filter(|line| line.starts_with("member_pattern="))
++        .map(str::to_string)
++        .collect();
++    assert_eq!(
++        patterns,
++        ["member_pattern='^group:[^@[:space:]]+@[^@[:space:]]+$'"],
++        "the grant step does not pin the member to exactly one group-only pattern, so a value \
++         that is not a group reaches gcloud"
++    );
+     assert!(
+-        step.contains(shape),
+-        "the grant step no longer pins the member to `{shape}`, so a value that is not a \
+-         person or a group reaches gcloud"
++        !step.contains("user:"),
++        "the grant step still names `user:`, in a pattern or in a message telling an operator \
++         to grant one person"
+     );
+ 
+     // The three kinds of member that are not a person, each refused by name
