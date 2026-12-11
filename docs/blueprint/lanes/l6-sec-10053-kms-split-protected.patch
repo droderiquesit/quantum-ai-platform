@@ -829,3 +829,16 @@ index 5e7389b..5705d29 100644
    }
  }
  
+diff --git a/scripts/agent-guard-pins/vendor.yml.txt b/scripts/agent-guard-pins/vendor.yml.txt
+index f77b8c7..90da9b6 100644
+--- a/scripts/agent-guard-pins/vendor.yml.txt
++++ b/scripts/agent-guard-pins/vendor.yml.txt
+@@ -120,7 +120,7 @@
+             echo "provider=projects/$number/locations/global/workloadIdentityPools/qip-github-${TARGET_ENVIRONMENT}/providers/github"
+             echo "account=qip-ci-${TARGET_ENVIRONMENT}@$project.iam.gserviceaccount.com"
+             echo "attestor=${ring}-build"
+-            echo "key_version=projects/$project/locations/$region/keyRings/$ring/cryptoKeys/${ring}-attestor/cryptoKeyVersions/1"
++            echo "key_version=projects/$project/locations/$region/keyRings/$ring/cryptoKeys/${ring}-attestor-hsm/cryptoKeyVersions/1"
+           } >> "$GITHUB_OUTPUT"
+ 
+       - name: authenticate without a key
