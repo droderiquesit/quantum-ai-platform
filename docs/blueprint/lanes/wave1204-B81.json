@@ -51,6 +51,38 @@
    "post_deploy_check": "",
    "remaining": "(1) modules/ledgerd writes none of QIP_LEDGER_ENVIRONMENT, QIP_LEDGER_FABRIC_URL, QIP_LEDGER_FABRIC_STREAM, QIP_LEDGER_FABRIC_PARTITIONS or QIP_LEDGER_SPANNER_*, all required by LedgerConfig::parse, so a deployed ledger exits at start. The root's 'stage' also has no ledger spelling ('staging'), and 'test' has none at all. (2) The broker's partition count is unstated (33.138, R12-FABRIC-9182). (3) No node ships P1 to the broker on committed configuration: there is no QIP_FABRIC_SRV_ZONE in the node template, execution_nodes_enabled is false (33.14, 33.15). (4) The deploy.yml/image.yml qip-ledgerd patch also needs ADR 0010 and infrastructure.rs's qip-ledgerd exclusion entries; it is 33.17/33.134's patch (R12-ARCH-7135, lane B109) and was not duplicated here. (5) The settlement pairing of proposal C.",
    "waits_on": "R12-ARCH-7135 (lane B109) for (1) and (4); R12-FABRIC-9182 (33.138) for (2); 33.14 and 33.15 for (3); acceptance of the draft ADR for (5)."
+  },
+  {
+   "id": "R12-LEDGER-5013",
+   "claim": "STILL-PARTIAL",
+   "paper_boundary": "Paper boundary intact; this row changed no code. Layer 1: infrastructure/terraform/variables.tf still refuses supervised_live, limited_autonomous_live and autonomous_live. Layer 2: AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain is untouched. Layer 3: qip-edge Cell has no constructor taking a non-paper ceiling, and qip-cost-router's Determinism::Required arm is untouched.",
+   "reason": "The property is met and mutation-proven in qip-ledgerd's store, and it is reached from qip-ledgerd's composition root. The global journal does not run on any committed environment, and the release step cannot make it run as committed. modules/ledgerd omits five variables LedgerConfig::parse requires, the broker's partition count is unstated, and the image patch belongs to R12-ARCH-7135. A post-deploy check written today could not run.",
+   "code": [
+    "backend/crates/apps/qip-ledgerd/src/store.rs: LedgerStore::apply, duplicate_or_conflict",
+    "backend/crates/apps/qip-ledgerd/src/consumer.rs"
+   ],
+   "caller": "qip-ledgerd main.rs reaches LedgerConfig::from_env, then lib.rs start, then the consumer's partition workers, then LedgerStore::apply, then duplicate_or_conflict for a record at or behind the tail. qip-ledgerd runs on no committed environment (variables.tf ledgerd = null everywhere).",
+   "tests": [
+    "qip-ledgerd::store::for_any_duplication_redelivery_and_crash_between_records_the_balances_equal_a_single_clean_delivery (existing)"
+   ],
+   "mutations": [
+    {
+     "change": "store.rs apply: the 'record at or behind the tail' boundary 'position.first >= next' made 'position.first.saturating_add(1) >= next', so a redelivery of the last record is applied as new instead of deduplicated (this lane's own, adjacent to the dedup branch)",
+     "failed": "qip-core testing.rs:53:17 'property `crash between records leaves balances equal to a clean delivery` failed on case 0 (seed 0x5eed1234abcd0001): a clean chain left cells parked: {\"cell-b\": Park { ... reason: Integrity, offset: 11 ...'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -p qip-ledgerd --no-fail-fast",
+     "result": "tests/store.rs: test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.01s (also lib 20 passed, fabric 12, history 7, operations_on_the_stream 4, physical_inventory 1, read_api_tls 2, spanner 3; each 'test result: ok.')"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "The ledger must start and consume on a committed environment: modules/ledgerd must write QIP_LEDGER_ENVIRONMENT, QIP_LEDGER_FABRIC_URL, QIP_LEDGER_FABRIC_STREAM, QIP_LEDGER_FABRIC_PARTITIONS and the Spanner names (draft ADR proposal B), with a guard like manifest_wiring's required-variable walk. The broker needs a partition count. The deploy.yml/image.yml patch needs ADR 0010 and infrastructure.rs's qip-ledgerd exclusion entries changed with it. Then come the release-step acts: dev tfvars ledgerd, trust_zones[\"ledger\"] and enable_spanner (33.169). The post-deploy check is drafted in the ADR's 'Post-deploy checks' section.",
+   "waits_on": "R12-ARCH-7135 (lane B109, 33.17/33.134/33.169) and R12-FABRIC-9182 (33.138)."
   }
  ],
  "gates": []
