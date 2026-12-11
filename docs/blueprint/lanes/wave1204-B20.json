@@ -29,6 +29,18 @@
      "change": "cross-variable validation disabled",
      "failed": "Resource precondition failed",
      "restored": true
+    },
+    {
+     "lane": "B79 pass 7",
+     "change": "U4 upload_job_findings pin comparison dropped",
+     "failed": "model_pack_upload.rs:588 'an upload job changed by an earlier step writing GITHUB_ENV was admitted'",
+     "restored": true
+    },
+    {
+     "lane": "B79 pass 7",
+     "change": "U5 env added to WORKFLOW_KEYS",
+     "failed": "model_pack_upload.rs:588 'an upload job changed by a workflow-level env was admitted'",
+     "restored": true
     }
    ],
    "commands": [],
