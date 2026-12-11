@@ -3490,6 +3490,43 @@
      ]
     }
    ]
+  },
+  "callers:B82p3-1": {
+   "tree": "fe71fb877",
+   "note": "Lane B82's third pass DEPLOY-READY claims, read on 2026-12-11.",
+   "rows": [
+    {
+     "id": "R12-GOV-10005",
+     "verdict": "REFUTED",
+     "evidence": [
+      "docs/blueprint/lanes/wave1204-B82-R12-GOV-10005-protected.patch applies cleanly (git apply --check OK; also together with 5075 and 8140 patches).",
+      "The patch's dev tfvars hunk sets pam_entitlements requesters group:QIP_SECURITY_READERS and approvers group:QIP_SECURITY_APPROVERS, which have no '@'. The patch's own comment says the entitlement's validation refuses them, 'so dev's plan stops until the release step names the two groups'. After the patch is applied, the committed dev config does not plan.",
+      "docs/blueprint/lanes/wave1204-B82.json:443 deploy_step: the placeholders must be 'replaced by the security readers' and approvers' group addresses' before infra.yml up. Decision 33.303 (owner-decisions-2026-12-10.md:650-668) says 'Both groups are named at the release step'.",
+      "Naming the two groups is an owner act other than deploying. It is not a patch application, ADR numbering, terraform apply or key enrolment. The group addresses appear nowhere in the tree, and the patch file would need editing before it can be released.",
+      "Post-deploy check (B82.json:444) needs a reader to request the grant and an approver to approve it. Both depend on the unnamed groups existing and holding members. The rest of the check is runnable: feed resource at audit-logs.tf:124, cloudasset API step in deploy-brief-2026-11-29.md:118.",
+      "Guard the_asset_change_stream_has_no_subscriber_door_but_its_pam_entitlement exists in infrastructure.rs:16922. Tests and the ALLOWED_PUBSUB_RESOURCES change are inside the patch."
+     ],
+     "build_work": [
+      "Owner supplies the two real group addresses, which must exist in the identity provider: one requester group and one approver group, disjoint.",
+      "Edit the dev pam_entitlements hunk in wave1204-B82-R12-GOV-10005-protected.patch to use those addresses, then regenerate the patch so git apply --check passes against the integration branch.",
+      "In infrastructure/terraform/tests/asset-change-sink.tftest.hcl, add a plan run that loads the committed dev tfvars (no inline variables override) and asserts google_privileged_access_manager_entitlement.this has the key asset-change-reader. This proves the committed config plans and is not placeholder-refused.",
+      "Mutation to cover: revert the tfvars entry to a placeholder or remove it, and confirm that run fails."
+     ],
+     "release_step_acts": [
+      "apply the regenerated GOV-10005 protected patch",
+      "brief step 3 (enable cloudasset API)",
+      "brief step 5 (infra.yml up dev)",
+      "post-deploy gcloud asset feeds list and pubsub pull"
+     ],
+     "tests_to_run": [
+      "terraform test -filter=tests/asset-change-sink.tftest.hcl",
+      "terraform test -filter=tests/pam.tftest.hcl",
+      "qip-acceptance blueprint_arch",
+      "qip-acceptance infrastructure"
+     ],
+     "note": "Patch and ADR work are done; only the owner-named groups are missing, and they are not a release-step act."
+    }
+   ]
   }
  }
 }

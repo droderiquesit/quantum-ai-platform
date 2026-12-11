@@ -4540,7 +4540,7 @@
    "verified": "REFUTED",
    "verify_reason": "Applied literally, decision 29 clause 2 fails. It requires code reached from a main.rs under backend/crates/apps/ or a kernel cycle stage. This code is reached only by the Terraform root, which the classifier itself concedes. Whether a Terraform-only row qualifies is an owner ruling no record gives (clause 5). The 'sink is readable' clause also waits on more than the deployment. google_pubsub_topic.asset_changes has no subscription and no message_retention_duration, so a change published before someone subscribes is lost. Only the infra service account holds roles/pubsub.admin (modules/cicd/main.tf). audit-logs.tf says the subscription is 'an operator's or a SIEM's, out of band'. Declaring one in Terraform would widen blueprint_arch.rs ALLOWED_PUBSUB_RESOURCES, which pins exactly four Pub/Sub resources under ARCH-047/048. That is a guard change. No step in the deploy brief creates a subscription or grants a reader, so the post_deploy_check rests on an act outside the package. Met: the feed and topic are declared with no gate, and both named tests exist and assert their premise. security_controls.rs:180 pins asset_types [\".*\"]. Mutations are recorded in the register notes (lane L6). Brief steps 3 and 5 cover the API enablement and the apply.",
    "class_before_decision_33": "OWNER",
-   "waits_on": "build lane (the reader_2026_12_11_b82 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_11_b82p3 build_work), then reader lane; then deployment (ready to release)",
    "reader_2026_12_11_b82": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -4555,6 +4555,23 @@
      "apply wave1204-B82-R12-GOV-10005-protected.patch (once reader named and regenerated)",
      "brief step 3 (enable cloudasset API) and step 5 (infra.yml up dev)",
      "post-deploy gcloud asset feeds list and pubsub subscriptions pull"
+    ]
+   },
+   "reader_2026_12_11_b82p3": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "fe71fb877",
+    "build_work": [
+     "Owner supplies the two real group addresses, which must exist in the identity provider: one requester group and one approver group, disjoint.",
+     "Edit the dev pam_entitlements hunk in wave1204-B82-R12-GOV-10005-protected.patch to use those addresses, then regenerate the patch so git apply --check passes against the integration branch.",
+     "In infrastructure/terraform/tests/asset-change-sink.tftest.hcl, add a plan run that loads the committed dev tfvars (no inline variables override) and asserts google_privileged_access_manager_entitlement.this has the key asset-change-reader. This proves the committed config plans and is not placeholder-refused.",
+     "Mutation to cover: revert the tfvars entry to a placeholder or remove it, and confirm that run fails."
+    ],
+    "release_step_acts": [
+     "apply the regenerated GOV-10005 protected patch",
+     "brief step 3 (enable cloudasset API)",
+     "brief step 5 (infra.yml up dev)",
+     "post-deploy gcloud asset feeds list and pubsub pull"
     ]
    }
   },
