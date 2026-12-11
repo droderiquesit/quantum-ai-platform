@@ -1397,6 +1397,65 @@
      }
     ],
     "patch": "unchanged"
+   },
+   "pass_8": {
+    "decision": "33.311: the scope of the literal inventory",
+    "built": [
+     "line_literals parses each string literal on a line, escapes read as the escaped character, every ${...} and %{...} removed and the literals nested in an interpolation included; \"glo${\"\"}bal\" is read as global",
+     "heredoc bodies under <<EOT and <<-EOT are read: a body line whose trimmed, case-folded text, interpolation removed, is global is found",
+     "is_global_fragment: a literal that case-folds to glo, glob, globa, bal, obal or lobal is refused anywhere; the tree holds none",
+     "escaped_files: the \\u/\\U check factored into one helper, used by the tree test and the new fixture test",
+     ".tftest.hcl is skipped on purpose and the reason is in the test's doc: a test deploys nothing, and several must write global to prove it is refused; fixture fx/skip.tftest.hcl pins the skip, beside fx/.terraform/modules/m/main.tf for the .terraform skip",
+     "new tests the_global_inventory_refuses_a_unicode_escape (fx/esc.tf, location = \"\\u0067lobal\") and the_global_inventory_refuses_a_fragment_of_global (join(\"\", [\"glo\",\"bal\"]) under a dimensions map in .tf, join(\"\", [\"GLOB\",\"al\"]) and \"lobal\" in .tfvars); fixtures added to the inventory test for interpolation and both heredoc forms, with a heredoc line that only contains the word, which is not found"
+    ],
+    "mutations": [
+     {
+      "change": "E1 escape check deleted (escaped_files filter returns false)",
+      "failed": "infrastructure.rs:5635 the_global_inventory_refuses_a_unicode_escape 'a `\\u` escape spelling global was admitted'",
+      "restored": "restored, checked with cmp"
+     },
+     {
+      "change": "E2 owner attribution broken (if false && starts_block)",
+      "failed": "infrastructure.rs:5572 the_global_inventory_finds_every_literal_... and :5606 the_global_inventory_refuses_a_fragment_of_global",
+      "restored": "restored, checked with cmp"
+     },
+     {
+      "change": "E3 .terraform skip dropped",
+      "failed": "infrastructure.rs:5572 'the inventory missed a `global` literal, or named one nobody wrote'",
+      "restored": "restored, checked with cmp"
+     },
+     {
+      "change": "E4 .tf.json alone dropped from TERRAFORM_SUFFIXES",
+      "failed": "infrastructure.rs:5572",
+      "restored": "restored, checked with cmp"
+     },
+     {
+      "change": "E5 heredoc arm dropped",
+      "failed": "infrastructure.rs:5572",
+      "restored": "restored, checked with cmp"
+     },
+     {
+      "change": "E6 fragment arm dropped",
+      "failed": "infrastructure.rs:5606 'a fragment of `global` was admitted'",
+      "restored": "restored, checked with cmp"
+     },
+     {
+      "change": "E7 interpolation arm dropped",
+      "failed": "infrastructure.rs:5572",
+      "restored": "restored, checked with cmp"
+     }
+    ],
+    "commands": [
+     {
+      "run": "cargo test -p qip-acceptance --test infrastructure",
+      "result": "test result: ok. 179 passed; 0 failed"
+     },
+     {
+      "run": "cargo clippy -p qip-acceptance --all-targets -- -D warnings",
+      "result": "EXIT 0"
+     }
+    ],
+    "inventory": "unchanged: the same five literals, no fragment, no escape"
    }
   }
  ],
