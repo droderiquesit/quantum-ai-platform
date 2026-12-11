@@ -459,6 +459,37 @@ fn the_grant_dispatch_patch_admits_only_a_group_and_never_suggests_a_user() {
         "after the patch infra.yml still names user: — an operator following it grants one \
          person: {users:#?}"
     );
+    // A regex alternation hides `user:` from the line check above:
+    // `(user|group):` contains no `user:`. Refused on every code line.
+    let alternations: Vec<String> = workflow
+        .lines()
+        .map(code)
+        .filter(|line| line.contains("(user") || line.contains("user|"))
+        .collect();
+    assert!(
+        alternations.is_empty(),
+        "after the patch infra.yml admits a user through a regex alternation: {alternations:#?}"
+    );
+    // And the pinned pattern is the test the member meets: the grant step has
+    // exactly one `=~`, and it dereferences ${member_pattern}.
+    let start = workflow
+        .find("\n      - name: grant\n")
+        .expect("premise: infra.yml has a grant step");
+    let rest = &workflow[start + 1..];
+    let step = &rest[..rest[1..]
+        .find("\n      - name: ")
+        .map_or(rest.len(), |end| end + 1)];
+    let tests: Vec<String> = step
+        .lines()
+        .map(code)
+        .filter(|line| line.contains("=~"))
+        .collect();
+    assert_eq!(
+        tests,
+        ["if ! [[ \"${IAP_MEMBER}\" =~ ${member_pattern} ]]; then"],
+        "after the patch the grant step does not test the member exactly once, against \
+         ${{member_pattern}}"
+    );
     let suite = release.read("backend/crates/tests/qip-acceptance/tests/infrastructure.rs");
     assert!(
         suite.contains("[\"member_pattern='^group:[^@[:space:]]+@[^@[:space:]]+$'\"]"),
