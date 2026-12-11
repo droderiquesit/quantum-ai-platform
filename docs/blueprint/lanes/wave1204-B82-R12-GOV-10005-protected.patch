@@ -1,0 +1,273 @@
+diff --git a/backend/crates/tests/qip-acceptance/tests/blueprint_arch.rs b/backend/crates/tests/qip-acceptance/tests/blueprint_arch.rs
+index 474c726..588cdcc 100644
+--- a/backend/crates/tests/qip-acceptance/tests/blueprint_arch.rs
++++ b/backend/crates/tests/qip-acceptance/tests/blueprint_arch.rs
+@@ -60,11 +60,16 @@ fn the_whole_platform_resolves_to_one_repository_built_from_one_commit() {
+ /// `control_fabric_topic` the root could only set to null. They were removed
+ /// because inert bindings read as a Pub/Sub control fabric §1.1 contradicts;
+ /// the second test refuses the variable coming back.
+-const ALLOWED_PUBSUB_RESOURCES: [&str; 4] = [
++const ALLOWED_PUBSUB_RESOURCES: [&str; 6] = [
+     "google_pubsub_topic.rotation",
+     "google_pubsub_topic_iam_member.rotation_publisher",
+     "google_pubsub_topic.asset_changes",
+     "google_pubsub_topic_iam_member.asset_changes_publisher",
++    // Owner decision 33.163 (R12-GOV-10005): the change topic's one reader,
++    // so a change is retained for an operator rather than lost before
++    // anybody subscribes, and its one grant, on the subscription only.
++    "google_pubsub_subscription.asset_changes_security",
++    "google_pubsub_subscription_iam_member.asset_changes_security_reader",
+ ];
+ 
+ #[test]
+diff --git a/infrastructure/terraform/audit-logs.tf b/infrastructure/terraform/audit-logs.tf
+index ee582f0..abfd890 100644
+--- a/infrastructure/terraform/audit-logs.tf
++++ b/infrastructure/terraform/audit-logs.tf
+@@ -52,8 +52,10 @@ resource "google_project_iam_audit_config" "runtime_changes" {
+ # notice), it is not a contradiction of ADR 0011: it carries no platform
+ # data and no state between cells and the centre, only a notice from a
+ # Google control plane to an operator, which is the one use `blueprint_arch`'s
+-# allow-list admits. Nothing in the tree subscribes; the subscription is an
+-# operator's or a SIEM's, out of band, exactly as the rotation topic's is.
++# allow-list admits. One subscription reads it, declared here rather than
++# made by hand (owner decision 33.163, R12-GOV-10005): until it existed a
++# change published before anybody subscribed was lost, because a topic with
++# no subscription and no retention keeps nothing.
+ #
+ # The topic is encrypted with its own customer-managed key, as every store
+ # here is (SEC-046). The key is not `prevent_destroy`: a notice already
+@@ -91,9 +93,48 @@ resource "google_pubsub_topic" "asset_changes" {
+ 
+   kms_key_name = google_kms_crypto_key.asset_feed.id
+ 
++  # Seven days, delegated (owner decision 33.163): a change published while
++  # the subscription below did not yet exist, or was recreated, can still be
++  # replayed into it by seek, for the week an operator has to notice.
++  message_retention_duration = "604800s"
++
+   depends_on = [google_kms_crypto_key_iam_member.asset_feed_pubsub_agent]
+ }
+ 
++# The one reader of the change topic (owner decision 33.163). Seven days of
++# unacknowledged messages, acknowledged ones dropped, and no expiry: a
++# subscription Pub/Sub deletes after 31 idle days is a sink that silently
++# stops being one in exactly the quiet month nobody changed anything. Pull
++# only; no push endpoint, so the messages leave the project only to a
++# principal granted below.
++resource "google_pubsub_subscription" "asset_changes_security" {
++  project = var.project_id
++  name    = "qip-${var.environment}-asset-changes-security"
++  topic   = google_pubsub_topic.asset_changes.id
++  labels  = local.labels
++
++  message_retention_duration = "604800s"
++  retain_acked_messages      = false
++  ack_deadline_seconds       = 60
++
++  expiration_policy {
++    ttl = ""
++  }
++}
++
++# Subscriber on this subscription only, to the one security-reader principal
++# the environment names, and to nobody when it names none. No topic-level or
++# project-level grant: either would let the reader attach a subscription of
++# its own, or read every topic in the project.
++resource "google_pubsub_subscription_iam_member" "asset_changes_security_reader" {
++  count = var.asset_change_reader == null ? 0 : 1
++
++  project      = var.project_id
++  subscription = google_pubsub_subscription.asset_changes_security.name
++  role         = "roles/pubsub.subscriber"
++  member       = var.asset_change_reader
++}
++
+ # Cloud Asset Inventory publishes as its own service agent, and the agent is
+ # created lazily: the first real apply in this repository lost that race twice
+ # with other services' agents (modules/secrets), so the identity is forced
+diff --git a/infrastructure/terraform/tests/asset-change-sink.tftest.hcl b/infrastructure/terraform/tests/asset-change-sink.tftest.hcl
+new file mode 100644
+index 0000000..5eb7ca1
+--- /dev/null
++++ b/infrastructure/terraform/tests/asset-change-sink.tftest.hcl
+@@ -0,0 +1,130 @@
++# R12-GOV-10005, owner decision 33.163: the asset-change sink is readable.
++#
++# The change topic had no subscription and no retention, so a change
++# published before an operator subscribed was lost, and the only principal
++# able to subscribe was the infra identity. These runs plan the declared
++# subscription and its one grant: seven days retained on the topic and on
++# the subscription, acknowledged messages dropped, no expiry, subscriber on
++# the subscription alone, to a named user or group and to nobody when none
++# is named; and a workload, domain or public member refused at plan time.
++# The preamble is security.tftest.hcl's.
++
++mock_provider "google" {}
++mock_provider "google-beta" {}
++
++override_module {
++  target = module.ai
++  outputs = {
++    training_bucket         = "harness-training"
++    metadata_store_id       = "projects/security-plan-harness/locations/us-east4/metadataStores/harness"
++    serving_endpoint_id     = null
++    reachable_by_this_build = false
++  }
++}
++
++override_module {
++  target = module.evidence
++  outputs = {
++    bucket_name       = "harness-evidence"
++    bucket_url        = "gs://harness-evidence"
++    encryption_key_id = "projects/security-plan-harness/locations/us-east4/keyRings/harness/cryptoKeys/evidence"
++  }
++}
++
++override_module {
++  target = module.registry
++  outputs = {
++    repository_id   = "projects/security-plan-harness/locations/us-east4/repositories/harness"
++    repository_name = "harness"
++    image_prefix    = "us-east4-docker.pkg.dev/security-plan-harness/harness"
++  }
++}
++
++variables {
++  project_id        = "security-plan-harness"
++  project_number    = 123456789012
++  environment       = "dev"
++  owner             = "platform"
++  github_repository = "example/example"
++
++  trust_zones = {
++    "application-identity" = { region = "us-east4", subnet_cidr = "10.0.32.0/24" }
++    "cognition"            = { region = "us-east4", subnet_cidr = "10.0.33.0/24" }
++    "intelligence"         = { region = "us-east4", subnet_cidr = "10.0.34.0/24" }
++    "management"           = { region = "us-east4", subnet_cidr = "10.0.35.0/24" }
++  }
++}
++
++
++run "the_change_topic_and_its_one_subscription_retain_a_week_and_never_expire" {
++  command = plan
++
++  assert {
++    condition     = google_pubsub_topic.asset_changes.message_retention_duration == "604800s"
++    error_message = "the asset change topic must retain seven days of messages, or a change published before a reader attaches is lost"
++  }
++
++  assert {
++    condition = (
++      google_pubsub_subscription.asset_changes_security.name == "qip-dev-asset-changes-security"
++      && google_pubsub_subscription.asset_changes_security.message_retention_duration == "604800s"
++      && google_pubsub_subscription.asset_changes_security.retain_acked_messages == false
++      && google_pubsub_subscription.asset_changes_security.expiration_policy[0].ttl == ""
++      && length(google_pubsub_subscription.asset_changes_security.push_config) == 0
++    )
++    error_message = "the asset change subscription must plan pull-only, seven days retained, acknowledged messages dropped and no expiry"
++  }
++
++  assert {
++    condition     = length(google_pubsub_subscription_iam_member.asset_changes_security_reader) == 0
++    error_message = "with no reader named, nobody may be granted the asset change subscription"
++  }
++}
++
++run "a_named_group_is_granted_subscriber_on_the_subscription_only" {
++  command = plan
++
++  variables {
++    asset_change_reader = "group:security-readers@example.com"
++  }
++
++  assert {
++    condition = (
++      length(google_pubsub_subscription_iam_member.asset_changes_security_reader) == 1
++      && google_pubsub_subscription_iam_member.asset_changes_security_reader[0].role == "roles/pubsub.subscriber"
++      && google_pubsub_subscription_iam_member.asset_changes_security_reader[0].member == "group:security-readers@example.com"
++      && google_pubsub_subscription_iam_member.asset_changes_security_reader[0].subscription == "qip-dev-asset-changes-security"
++    )
++    error_message = "the named reader must hold roles/pubsub.subscriber on the asset change subscription and nothing else"
++  }
++}
++
++run "a_workload_identity_is_refused_as_the_reader" {
++  command = plan
++
++  variables {
++    asset_change_reader = "serviceAccount:reader@security-plan-harness.iam.gserviceaccount.com"
++  }
++
++  expect_failures = [var.asset_change_reader]
++}
++
++run "a_whole_domain_is_refused_as_the_reader" {
++  command = plan
++
++  variables {
++    asset_change_reader = "domain:example.com"
++  }
++
++  expect_failures = [var.asset_change_reader]
++}
++
++run "the_public_is_refused_as_the_reader" {
++  command = plan
++
++  variables {
++    asset_change_reader = "allUsers"
++  }
++
++  expect_failures = [var.asset_change_reader]
++}
+diff --git a/infrastructure/terraform/variables.tf b/infrastructure/terraform/variables.tf
+index 5e7389b..bd8fd60 100644
+--- a/infrastructure/terraform/variables.tf
++++ b/infrastructure/terraform/variables.tf
+@@ -2116,6 +2116,27 @@ variable "sensitive_data_protection" {
+   }
+ }
+ 
++variable "asset_change_reader" {
++  type        = string
++  description = <<-EOT
++    The one security-reader principal granted roles/pubsub.subscriber on
++    the asset-change subscription, and on nothing else (owner decision
++    33.163, R12-GOV-10005). Null grants nobody: the subscription still
++    retains seven days of changes, and the infra identity's pubsub.admin is
++    the only way to read them until a reader is named.
++
++    A Cloud Identity user or group, written user:<address> or
++    group:<address>. The account is a managed identity this repository never
++    carries, so it is set in the environment's tfvars at the release step.
++  EOT
++  default     = null
++
++  validation {
++    condition     = var.asset_change_reader == null || can(regex("^(user|group):[^@:[:space:]]+@[^@:[:space:]]+$", var.asset_change_reader))
++    error_message = "asset_change_reader admits only one Cloud Identity principal written user:<address> or group:<address>; a domain:, serviceAccount:, allUsers or bare address is refused."
++  }
++}
++
+ variable "registry_promotion_readers" {
+   description = <<-EOT
+     Service accounts in later environments that read this environment's image
+diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
+--- a/infrastructure/environments/dev/terraform.tfvars
++++ b/infrastructure/environments/dev/terraform.tfvars
+@@ -780,6 +780,13 @@
+ # is the correct state for a console whose readers have not been named yet.
+ gitops_iap_members = []
+ 
++# The asset-change subscription's one reader (owner decision 33.163,
++# R12-GOV-10005): a Cloud Identity user or group, granted
++# roles/pubsub.subscriber on qip-dev-asset-changes-security and nothing else.
++# Null grants nobody; the subscription retains seven days either way. The
++# principal is named here at the release step; no record in the tree names it.
++asset_change_reader = null
++
+ # --- The domain: not owned, and no longer needed -------------------------------
+ #
+ # **Empty, because nothing in this environment has a name to resolve any

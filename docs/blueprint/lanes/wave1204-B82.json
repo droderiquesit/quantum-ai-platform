@@ -303,6 +303,101 @@
    "post_deploy_check": "On newyork-1's serial console or journal, qip-edge-node's start-up prints 'qip-edge-node: quote limits at simulated-1: burst 2048 refilling at 1024 a second, 256 kept for withdrawals, 32 message(s) per trade refused within each 60000 ms' and no 'awaiting QIP_VENUE_QUOTE_LIMITS for simulated-1' line; /etc/qip/node.env holds QIP_VENUE_QUOTE_LIMITS=simulated-1=2048:1024:256:1024:32:256:60000.",
    "remaining": "Release-step acts only: the protected patch and the node deploy.",
    "waits_on": "release step (33.113, 33.15)"
+  },
+  {
+   "id": "R12-GOV-10005",
+   "claim": "DEPLOY-READY",
+   "reason": "Decision 33.163's sink is built, all of it in one protected patch, because the subscription and grant cannot land in the tree without the guard admitting them. The patch carries: 7-day retention on the change topic; one declared pull subscription (7 days, acknowledged messages dropped, no expiry); subscriber on that subscription only, to one named user or group, refused for any workload, domain or public member; and blueprint_arch's ALLOWED_PUBSUB_RESOURCES admitting exactly those two. Decision 33.162 makes the Terraform root a shipped root for this row. The remaining acts are the release patch, brief steps 3 and 5, and naming the reader.",
+   "code": [
+    "infrastructure/terraform/audit-logs.tf (in the patch): google_pubsub_topic.asset_changes message_retention_duration, google_pubsub_subscription.asset_changes_security, google_pubsub_subscription_iam_member.asset_changes_security_reader",
+    "infrastructure/terraform/variables.tf (in the patch): variable asset_change_reader",
+    "backend/crates/tests/qip-acceptance/tests/blueprint_arch.rs (in the patch): ALLOWED_PUBSUB_RESOURCES 4 to 6",
+    "docs/blueprint/lanes/wave1204-B82-R12-GOV-10005-protected.patch"
+   ],
+   "caller": "infra.yml up for dev applies the root (decision 33.162); audit-logs.tf has no count gate on the feed, topic or subscription, so all three plan on every environment the root applies.",
+   "tests": [
+    "infrastructure/terraform/tests/asset-change-sink.tftest.hcl (in the patch; 5 runs: retention and no expiry, a named group granted subscriber on the subscription only, serviceAccount/domain/allUsers refused)",
+    "qip-acceptance::blueprint_arch::terraform_creates_no_pubsub_or_kafka_resource_beyond_the_recorded_rotation_notice (with the patch's two admissions)",
+    "infrastructure/terraform/tests/security.tftest.hcl::the_asset_change_feed_plans_resource_and_iam_policy_changes_to_the_change_topic (unchanged)"
+   ],
+   "mutations": [
+    {
+     "change": "topic message_retention_duration removed",
+     "failed": "run the_change_topic_and_its_one_subscription_retain_a_week_and_never_expire: 'Error: Test assertion failed'",
+     "restored": true
+    },
+    {
+     "change": "subscription expiration ttl \"\" to \"2678400s\"",
+     "failed": "same run: 'Error: Test assertion failed'",
+     "restored": true
+    },
+    {
+     "change": "retain_acked_messages true",
+     "failed": "same run: 'Error: Test assertion failed'",
+     "restored": true
+    },
+    {
+     "change": "reader grant count made 1 unconditionally",
+     "failed": "same run: 'Error: Missing required argument' (0 passed, 1 failed, 4 skipped)",
+     "restored": true
+    },
+    {
+     "change": "reader role widened to roles/pubsub.editor",
+     "failed": "run a_named_group_is_granted_subscriber_on_the_subscription_only: 'Error: Test assertion failed'",
+     "restored": true
+    },
+    {
+     "change": "asset_change_reader validation made always true",
+     "failed": "run a_workload_identity_is_refused_as_the_reader: 'Error: Missing expected failure'",
+     "restored": true
+    },
+    {
+     "change": "a topic-level google_pubsub_topic_iam_member reader grant added (adjacent: the guard still refuses it)",
+     "failed": "blueprint_arch::terraform_creates_no_pubsub_or_kafka_resource_beyond_the_recorded_rotation_notice FAILED at blueprint_arch.rs:104",
+     "restored": true
+    },
+    {
+     "change": "a second subscription on the change topic declared (adjacent: the guard still refuses it)",
+     "failed": "same guard test FAILED at blueprint_arch.rs:104",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "patched worktree: terraform test -filter=tests/asset-change-sink.tftest.hcl (1.9.8)",
+     "result": "Success! 5 passed, 0 failed."
+    },
+    {
+     "run": "patched worktree: terraform validate",
+     "result": "Success! The configuration is valid."
+    },
+    {
+     "run": "patched worktree: terraform fmt -check -recursive infrastructure/environments infrastructure/terraform",
+     "result": "exit 0"
+    },
+    {
+     "run": "patched worktree: cargo test -p qip-acceptance --test blueprint_arch --test infrastructure --test terraform_plan --no-fail-fast",
+     "result": "test result: ok. 7 passed; 0 failed ... / test result: ok. 173 passed; 0 failed ... / test result: ok. 14 passed; 0 failed ..."
+    },
+    {
+     "run": "git apply --check docs/blueprint/lanes/wave1204-B82-R12-GOV-10005-protected.patch",
+     "result": "exit 0 (5 files)"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "choice": "Name the reader at the release step as one group: principal in dev's asset_change_reader. The patch commits it as null, because no record in the tree names the principal and the repository never carries a managed identity. Until it is named, the post-deploy check reads through the infra identity, which already holds roles/pubsub.admin (modules/cicd).",
+     "derives_from": "owner decision 33.163; variables.tf gitops_iap_members' user:/group: rule (R12-SEC-10002)"
+    },
+    {
+     "choice": "ack_deadline_seconds 60, delegated: a pull reader has a minute to acknowledge before redelivery, relaxing nothing.",
+     "derives_from": "owner decision 33.163 (figures delegated)"
+    }
+   ],
+   "deploy_step": "Release patch wave1204-B82-R12-GOV-10005-protected.patch (33.163), with the reader principal set in dev tfvars if the owner names one; then brief step 3 (enable cloudasset.googleapis.com) and step 5 (infra.yml up for dev). The Pub/Sub retention storage ceiling is priced in the deploy brief.",
+   "post_deploy_check": "Quote the dev plan showing google_pubsub_subscription.asset_changes_security with message_retention_duration 604800s and google_cloud_asset_project_feed.changes[\"resources\"] and [\"iam_policies\"]. After apply: gcloud asset feeds list --project=<dev>; make one labelled change (for example add a label to the evidence bucket by plan and apply); then gcloud pubsub subscriptions pull qip-dev-asset-changes-security --project=<dev> --limit=1, as the named reader or, while none is named, as the infra identity, and quote the message's asset name.",
+   "remaining": "Release-step acts only, plus the reader's name, which is an owner input no record states.",
+   "waits_on": "release step (33.163), brief steps 3 and 5"
   }
  ]
 }
