@@ -1203,5 +1203,51 @@
    "run": "terraform fmt -check (terraform/ and environments/)",
    "result": "exit 0 both"
   }
+ ],
+ "extra_R12_MODEL_10084": {
+  "note": "Optional item from the orchestrator, built in this lane; the row is lane B20's.",
+  "built": [
+   "wave1204-B20-R12-MODEL-10084-protected.patch regenerated on top of t5-04 and the 9068 patch; applies in that sequence (it does not apply on the bare tree, by design)",
+   "model_pack_upload.rs (in the patch): refusal() requires the signed pack as --source, sha256 naming, set -euo pipefail, no || true, no step-level if:, authentication before upload; four new tests plus the_workflow_reads_a_usable_region_from_every_environment, which runs the workflow's own sed over all four tfvars",
+   "release_step_patches.rs: the_model_pack_upload_patch_applies_after_the_release_chain_it_follows",
+   "wave1204-B20.json: mutations and an operator post-deploy download-and-compare step"
+  ],
+  "commands": [
+   {
+    "run": "patched worktree: cargo test -p qip-acceptance --test model_pack_upload",
+    "result": "test result: ok. 8 passed; 0 failed"
+   },
+   {
+    "run": "git apply --check then apply: t5-04, 9068, MODEL-10084",
+    "result": "ok each"
+   }
+  ],
+  "mutations": "recorded in wave1204-B20.json (five, each failing its named test)"
+ },
+ "gates_pass_4": [
+  {
+   "run": "cargo fmt --all --check",
+   "result": "EXIT 0"
+  },
+  {
+   "run": "cargo clippy -p qip-acceptance --all-targets -- -D warnings",
+   "result": "EXIT 0"
+  },
+  {
+   "run": "cargo test -p qip-acceptance --no-fail-fast",
+   "result": "EXIT 0; 271 'test result:' lines, every one '0 failed'; 1881 passed"
+  },
+  {
+   "run": "cargo test -p qip-api --no-fail-fast",
+   "result": "EXIT 0; 23 lines, every one '0 failed'; 310 passed"
+  },
+  {
+   "run": "cargo test -p qip-deepbrain --no-fail-fast",
+   "result": "EXIT 0; 35 lines, every one '0 failed'; 520 passed"
+  },
+  {
+   "run": "node --test scripts/agent-guard.test.mjs",
+   "result": "# tests 42 / # pass 42 / # fail 0"
+  }
  ]
 }

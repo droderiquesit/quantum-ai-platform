@@ -283,12 +283,37 @@
      "change": "ordering check disabled / repo renamed in workflow",
      "failed": "model_pack_upload tests",
      "restored": true
+    },
+    {
+     "change": "(lane B79, 2026-12-11, patched worktree) refusal() no longer requires --source of the signed pack",
+     "failed": "model_pack_upload::an_upload_reading_another_file_is_refused; 'test result: FAILED. 7 passed; 1 failed'",
+     "restored": true
+    },
+    {
+     "change": "(B79) refusal() ignores || true",
+     "failed": "model_pack_upload::an_upload_that_swallows_failure_is_refused",
+     "restored": true
+    },
+    {
+     "change": "(B79) refusal() ignores a step-level if:",
+     "failed": "model_pack_upload::an_upload_with_a_condition_is_refused",
+     "restored": true
+    },
+    {
+     "change": "(B79) authentication dropped from refusal()'s earlier-steps list",
+     "failed": "model_pack_upload::an_upload_before_authentication_is_refused",
+     "restored": true
+    },
+    {
+     "change": "(B79) the patch's upload step renamed",
+     "failed": "qip-acceptance::release_step_patches::the_model_pack_upload_patch_applies_after_the_release_chain_it_follows, release_step_patches.rs:1358 'the patched workflow has 0 upload steps'",
+     "restored": true
     }
    ],
    "commands": [],
    "decisions_proposed": [],
    "deploy_step": "",
-   "post_deploy_check": "",
+   "post_deploy_check": " Operator runbook step (lane B79, 2026-12-11), after the first model-pack-publish.yml run in dev: gcloud artifacts generic download --project <dev project_id> --location <dev region> --repository qip-deployments-dev --package model-pack --version sha256-<digest> --destination <dir>, then sha256sum the downloaded file and compare it with <digest> and with the signed-model-pack run artifact; both must match. No committed configuration runs this automatically.",
    "remaining": "Patch apply; apply registry; deployment evidence.",
    "waits_on": "A person applying the patch; R12-CICD-10046 PARTIAL"
   }

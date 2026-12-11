@@ -36,6 +36,7 @@ const GROUP_ONLY_ROOT: &str = "docs/blueprint/lanes/wave1204-B12-R12-SEC-10002-p
 const GROUP_ONLY_GRANT: &str = "docs/blueprint/lanes/wave1204-B10-SEC-9122-protected.patch";
 const MERGE_RIGHTS: &str = "docs/blueprint/lanes/wave1204-B79-R12-GOV-9067-protected.patch";
 const RESOURCE_LOCATIONS: &str = "docs/blueprint/lanes/wave1204-B22-R12-GOV-10004-protected.patch";
+const MODEL_UPLOAD: &str = "docs/blueprint/lanes/wave1204-B20-R12-MODEL-10084-protected.patch";
 const CREDENTIAL_WORKFLOWS: &str =
     "docs/blueprint/lanes/l6-sec-9068-credential-workflows-protected.patch";
 
@@ -1334,4 +1335,41 @@ fn every_release_patch_leaves_the_tfvars_it_touches_as_terraform_fmt_writes_them
             "premise: {wanted} was checked, checked {checked:?}"
         );
     }
+}
+
+/// R12-MODEL-10084 (decision 33.182). The upload patch applies after t5-04
+/// and the credential-workflows patch, in that order, and leaves exactly one
+/// upload step, after `attach and verify against the committed bundle`. The
+/// patch failed after t5-04 until 2026-12-11 (model-pack-publish.yml:324) and
+/// nothing in CI said so; its own suite, model_pack_upload.rs, runs only once
+/// it is applied.
+#[test]
+fn the_model_pack_upload_patch_applies_after_the_release_chain_it_follows() {
+    let release = Scratch::applying(&[MODEL_PACK, CREDENTIAL_WORKFLOWS, MODEL_UPLOAD]);
+    let workflow = release.read(".github/workflows/model-pack-publish.yml");
+    let at = |name: &str| -> Vec<usize> {
+        workflow
+            .match_indices(&format!("- name: {name}\n"))
+            .map(|(at, _)| at)
+            .collect()
+    };
+    let upload = at("upload the signed pack to the deployment repository");
+    let verify = at("attach and verify against the committed bundle");
+    assert_eq!(
+        upload.len(),
+        1,
+        "the patched workflow has {} upload steps",
+        upload.len()
+    );
+    assert_eq!(verify.len(), 1, "premise: one verify step");
+    assert!(
+        upload[0] > verify[0],
+        "the patched workflow uploads before it verifies the signed pack"
+    );
+    assert!(
+        release
+            .read("backend/crates/tests/qip-acceptance/tests/model_pack_upload.rs")
+            .contains("fn an_upload_before_authentication_is_refused()"),
+        "the patch lost the suite that holds the upload's order and contents"
+    );
 }
