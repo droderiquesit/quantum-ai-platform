@@ -511,6 +511,69 @@ pub fn operator_identity(
     )
 }
 
+/// The body of `POST /capital/redemption-notices/:notice`: an amount as a
+/// decimal string and the instant it falls due, and nothing else. The
+/// declarer is never in the body; it is the person whose key attested.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RedemptionNoticeBody {
+    /// The amount as the caller wrote it, checked to parse as an exact
+    /// decimal. Text rather than a money type, because the application
+    /// layer holds no field typed as money (`api_boundary.rs`); the route
+    /// parses it once more into a local at the kernel call.
+    pub amount: String,
+    pub effective: Timestamp,
+}
+
+impl RedemptionNoticeBody {
+    const FIELDS: [&'static str; 2] = ["amount", "effective"];
+
+    /// Parse, refusing an unknown key by position, a JSON number for the
+    /// amount (a float a parser rounded is not the amount declared), and an
+    /// instant that is not RFC 3339.
+    pub fn parse(body: &str) -> std::result::Result<Self, String> {
+        let value: serde_json::Value = serde_json::from_str(body).map_err(|_| {
+            "the body is not JSON; send {\"amount\": \"250000.00\", \"effective\": \
+             \"2026-12-31T00:00:00Z\"}"
+                .to_string()
+        })?;
+        let object = value
+            .as_object()
+            .ok_or_else(|| "the body is not a JSON object".to_string())?;
+        if let Some(position) = object
+            .keys()
+            .position(|key| !Self::FIELDS.contains(&key.as_str()))
+        {
+            return Err(format!(
+                "key {} of the body is not one of {:?}",
+                position + 1,
+                Self::FIELDS
+            ));
+        }
+        let amount = match object.get("amount") {
+            Some(serde_json::Value::String(text)) => {
+                let text = text.trim();
+                if qip_core::Decimal::parse(text).is_none() {
+                    return Err("`amount` is not a decimal".to_string());
+                }
+                text.to_string()
+            }
+            Some(_) => {
+                return Err(
+                    "`amount` must be a JSON string such as \"250000.00\", never a number"
+                        .to_string(),
+                );
+            }
+            None => return Err("`amount` is required".to_string()),
+        };
+        let effective = object
+            .get("effective")
+            .and_then(serde_json::Value::as_str)
+            .and_then(Timestamp::parse_rfc3339)
+            .ok_or_else(|| "`effective` is required as an RFC 3339 instant".to_string())?;
+        Ok(Self { amount, effective })
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic)]
 mod tests {

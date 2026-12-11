@@ -3854,6 +3854,98 @@ mod attested {
         Ok(())
     }
 
+    /// One attested act by `person` at `path` with `body`, through the
+    /// challenge route and the act's own route.
+    fn attested_act(api: &Api, person: &Authenticator, path: &str, body: &str) -> Result<Response> {
+        let mut asked = request(Method::Post, "/api/v1/operator-challenges");
+        asked.body = format!(
+            r#"{{"path":"{path}","body_sha256":"{}"}}"#,
+            to_hex(&sha256(body.as_bytes()))
+        )
+        .into_bytes();
+        let response = api.handle(&asked);
+        let issued = body_json(&response)?;
+        assert_eq!(response.status, 200, "{issued}");
+        let mut sent = request(Method::Post, path);
+        sent.body = body.as_bytes().to_vec();
+        sent.headers
+            .insert(CHALLENGE_HEADER.to_string(), text(&issued, "header"));
+        sent.headers.insert(
+            ASSERTION_HEADER.to_string(),
+            person.assert(&text(&issued, "sign"), 0x05),
+        );
+        Ok(api.handle(&sent))
+    }
+
+    /// R12-CAPITAL-4079's missing caller: a redemption notice declared at
+    /// the shipped route by a person whose capital key attested it, held by
+    /// the platform under that person's name, while the same act from a key
+    /// enrolled at `operational`, or from a bearer token with no assertion,
+    /// is refused and holds nothing. What a held notice does to the ladder
+    /// and the idle-cash router is the kernel's, proven in
+    /// `qip-kernel/tests/capital.rs`.
+    #[test]
+    fn a_redemption_notice_is_declared_only_on_an_attested_capital_key() -> Result<()> {
+        let operational = Authenticator::new("omar.ops");
+        let alice = Authenticator::new("alice.chen");
+        let dir = enrol(
+            "redemption",
+            &[("operational", &operational), ("capital", &alice)],
+        );
+        let centre = rig(64)?;
+        let platform = centre.platform.clone();
+        let api = centre.api.with_operator_presence(presence(&dir));
+        let path = "/api/v1/capital/redemption-notices/q4-redemption";
+        let body = r#"{"amount":"250000.00","effective":"2025-12-31T00:00:00Z"}"#;
+        let held = || -> Result<usize> {
+            Ok(platform
+                .lock()
+                .map_err(|_| Error::invalid("the platform lock is poisoned"))?
+                .redemption_notices()
+                .len())
+        };
+        assert_eq!(held()?, 0, "premise: no notice is held");
+
+        // A bearer token alone: the presence sentence, nothing held.
+        let mut bare = request(Method::Post, path);
+        bare.body = body.as_bytes().to_vec();
+        let response = api.handle(&bare);
+        assert_eq!(response.status, 403);
+        assert!(
+            body_json(&response)?
+                .to_string()
+                .contains("a standing bearer token cannot carry it")
+        );
+
+        // An operational key: verifies, refused on authority, nothing held.
+        let response = attested_act(&api, &operational, path, body)?;
+        let refusal = body_json(&response)?.to_string();
+        assert_eq!(response.status, 403, "{refusal}");
+        assert!(
+            refusal.contains("requires authority level capital"),
+            "{refusal}"
+        );
+        assert_eq!(held()?, 0, "a refused declaration holds nothing");
+
+        // A capital key: held, in the attested person's name.
+        let response = attested_act(&api, &alice, path, body)?;
+        let json = body_json(&response)?;
+        assert_eq!(response.status, 200, "{json}");
+        let guard = platform
+            .lock()
+            .map_err(|_| Error::invalid("the platform lock is poisoned"))?;
+        let notice = guard
+            .redemption_notices()
+            .get("q4-redemption")
+            .ok_or_else(|| Error::not_found("the declared notice"))?;
+        assert_eq!(notice.declarer, "alice.chen");
+        assert_eq!(notice.amount, dec!("250000.00"));
+        assert_eq!(notice.effective.to_rfc3339(), "2025-12-31T00:00:00.000Z");
+        drop(guard);
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
     fn request_to(_api: &Api, path: &str) -> Request {
         request(Method::Post, path)
     }

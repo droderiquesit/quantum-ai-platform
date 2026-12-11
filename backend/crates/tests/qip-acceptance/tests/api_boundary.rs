@@ -1036,6 +1036,14 @@ fn every_mutating_route_is_reviewed_here_and_each_raises_a_typed_intent() {
         // it makes *harder* to give: an enrolled key's assertion over terms
         // the allocator states, in place of a bearer token that is refused.
         ("Post", "/operator-challenges"),
+        // The sixteenth (ADR 0159 decisions 9 and 10; R12-CAPITAL-4079): a
+        // redemption notice. The declarer is the person whose capital key
+        // attested it, never the body; the body is an amount as a decimal
+        // string and a due instant and nothing else; and a notice moves no
+        // money — its one effect is an outflow on the ladder that can only
+        // *refuse* an idle-cash placement, so the most a caller can do with
+        // it is make the platform hold more back.
+        ("Post", "/capital/redemption-notices/:notice"),
     ]
     .into_iter()
     .map(|(method, pattern)| (method.to_string(), pattern.to_string()))
@@ -1383,6 +1391,16 @@ fn the_api_calls_no_platform_mutator_it_has_not_been_allowed() {
         // envelope is whatever the allocator sized under the platform's own
         // drawdown, and it bounds paper orders at a simulated desk.
         "issue_capital",
+        // `declare_redemption_notice` — a dated withdrawal notice (ADR 0159
+        // decisions 9 and 10; R12-CAPITAL-4079), reached only from the
+        // attested route: the declarer is the person whose capital-enrolled
+        // key verified (ADR 0120), never the body or the bearer token's role
+        // subject, and the kernel refuses an identity older than its
+        // freshness window. `&mut` is for the journal, which records the
+        // notice and what it supersedes before it is adopted, and the notice
+        // table. A notice moves no money: its one effect is an outflow on the
+        // ladder that can only refuse an idle-cash placement.
+        "declare_redemption_notice",
         "decide_eligibility",
         // `expect_inflow` and `cancel_inflow` — the §40.12 declaration and
         // its withdrawal (ADR 0085), the same class as `decide_eligibility`

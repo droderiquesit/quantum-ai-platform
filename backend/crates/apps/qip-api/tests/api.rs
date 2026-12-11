@@ -432,13 +432,15 @@ fn no_route_dates_an_operator_identity_from_a_value_the_principal_carries() {
         "presence.rs's identity builder takes something other than the verifier's product"
     );
     // Every route that builds an identity without the refusing accessor
-    // goes through the attested builder, and only the capital-grant route does.
+    // goes through the attested builder, and only the two capital-class
+    // routes do: the capital grant and the redemption notice.
     assert_eq!(
         routes
             .matches("crate::presence::operator_identity(")
             .count(),
-        1,
-        "the attested identity is reached from a route other than the capital grant"
+        2,
+        "the attested identity is reached from a route other than the capital grant and the \
+         redemption notice"
     );
 }
 
@@ -2296,6 +2298,11 @@ const OPERATOR_CALLS: &[(Method, &str, &str)] = &[
         Method::Post,
         "/strategies/strat-1/capital-grants",
         r#"{"rationale":"the pilot gate passed and the allocator sized it inside the budget"}"#,
+    ),
+    (
+        Method::Post,
+        "/capital/redemption-notices/q4-redemption",
+        r#"{"amount":"250000.00","effective":"2026-12-31T00:00:00Z"}"#,
     ),
     // ADR 0120's challenge. On a deployment that enrols nobody it refuses on
     // the presence sentence, because no act it could lead to can be attested.
