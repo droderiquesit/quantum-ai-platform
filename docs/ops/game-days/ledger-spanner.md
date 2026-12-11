@@ -69,3 +69,24 @@ until it is applied: `qip-acceptance`'s `blueprint_rules` suite refuses a new
 non-Rust tool without its entry in the accepted set, the patch carries that
 entry, and that crate is held by another lane.
 
+## Phase 4 (financial truth) exit test — R12-LEDGER-10163
+
+Phase 4's deliverables, each with the check that proves it in the tree, and
+the one exit test that only a deployment can run. The exit test passes when
+**both** halves pass on the same commit:
+
+| Deliverable | In-tree check | Deployed check |
+|---|---|---|
+| Spanner ledger writer | `qip-ledgerd` `tests/spanner.rs`: `a_ledger_on_spanner_books_each_delivery_in_one_transaction_and_holds_what_the_local_store_holds`, `a_deployed_ledger_starts_only_on_a_spanner_database_it_can_reach` | `committed`, `refused` |
+| Writer fencing | `tests/spanner.rs`: `a_second_writer_claiming_the_spanner_ledger_fences_the_first_out` | `fenced` |
+| Idempotency (exactly once in effect) | `tests/store.rs` and `tests/operations_on_the_stream.rs` property tests (R12-LEDGER-10179) | `committed` |
+| Hotspot-safe keys | `tests/store.rs`: `consecutive_deliveries_for_one_cell_never_write_chain_keys_that_sort_in_write_order_and_the_chain_reads_back_in_sequence_order`; `tests/operations_on_the_stream.rs`: `consecutive_commits_never_write_sequence_keys_that_sort_in_write_order` | — |
+| Reconciliation | `tests/store.rs`: `a_custody_statement_on_the_stream_that_agrees_with_the_booked_fills_records_no_break` and its refusing neighbours | — |
+| Capital and risk envelope contracts | `qip-contracts` `capital.rs`, `risk_envelope.rs` unit tests | — |
+| The store itself | `infrastructure/terraform/tests/ledger-spanner.tftest.hcl` (Enterprise Plus, nam3, 1000..1000) | `instance`, `isolation` |
+
+In-tree half: `cd backend && cargo test -p qip-ledgerd --no-fail-fast` and
+`cargo test -p qip-contracts --no-fail-fast`; `terraform test` in
+`infrastructure/terraform`. Deployed half: the check above, all five held.
+Until the deployed half has run, the phase has not met its exit test, and
+nothing later may claim it has.
