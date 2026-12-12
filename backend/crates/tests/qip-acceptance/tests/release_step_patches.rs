@@ -3540,6 +3540,11 @@ fn the_lane_manifest_patch_and_its_release_command_leave_both_node_suites_passin
     let suites = Command::new("node")
         .args([
             "--test",
+            // The assertions below read TAP (`ok N - name`, `# fail 0`). Node
+            // 23 made `spec` the default reporter even when stdout is a pipe,
+            // so without this flag both suites pass and this test still fails
+            // on CI's Node 24.
+            "--test-reporter=tap",
             // The sequence test re-applies every workflow patch to files this
             // scratch does not copy (backend sources); the plain node run in
             // ci.yml's scripts job runs it on the whole tree.
@@ -3550,6 +3555,9 @@ fn the_lane_manifest_patch_and_its_release_command_leave_both_node_suites_passin
         ])
         .current_dir(dir)
         .env_remove("NODE_TEST_CONTEXT")
+        // An ambient NODE_OPTIONS reporter would clash with the one named
+        // above (node refuses two reporters with one destination).
+        .env_remove("NODE_OPTIONS")
         .output()
         .expect("node runs");
     let out = String::from_utf8_lossy(&suites.stdout);
