@@ -1094,6 +1094,10 @@ pub struct PolicySigners {
 }
 
 /// One dispatch's signer, chosen once per call.
+/// The phrase a halt for a cell this backbone does not serve is refused
+/// with, so a carrier can tell it from a transient failure.
+pub const UNKNOWN_CELL: &str = "no such cell is served by this backbone";
+
 enum Signing {
     Asymmetric(Arc<dyn qip_contracts::trust::ArtefactSigner>),
     Shared(Vec<u8>),
@@ -1408,22 +1412,14 @@ impl MeshBackbone {
     /// own halted flag re-carries the state for any cell that missed this.
     pub fn broadcast_halt(&mut self, reason: &str, now: Timestamp) -> PolicySummary {
         let mut summary = PolicySummary::default();
-        let signing = match (&self.signers, &self.policy_key) {
-            (Some(signers), _) => Signing::Asymmetric(Arc::clone(&signers.halt)),
-            // A halt is refused here too, deliberately: past the date every
-            // cell refuses a shared-key halt at `TrustRoot::check`, so
-            // signing one sends nothing a cell would act on, and the
-            // payload's own halted flag rides the same key. The refusal in
-            // the summary is what tells the operator to move to `kms`.
-            (None, Some(key)) => match self.shared_key_at(key, now) {
-                Ok(key) => Signing::Shared(key),
-                Err(refusal) => {
-                    summary.errors.push(refusal);
-                    return summary;
-                }
-            },
-            (None, None) => {
+        let signing = match self.halt_signing(now) {
+            Ok(Some(signing)) => signing,
+            Ok(None) => {
                 summary.unsigned = self.lanes.len();
+                return summary;
+            }
+            Err(refusal) => {
+                summary.errors.push(refusal);
                 return summary;
             }
         };
@@ -1445,6 +1441,91 @@ impl MeshBackbone {
                 Ok(PolicySend::CircuitOpen) => summary.circuit_open += 1,
                 Err(error) => summary.errors.push(format!("{cell}: {}", error.message())),
             }
+        }
+        summary
+    }
+
+    /// The key a halt is signed with now: the halt class signer, the shared
+    /// key while it stands, `Ok(None)` when neither is installed, or the
+    /// refusal naming what to set instead.
+    fn halt_signing(&self, now: Timestamp) -> std::result::Result<Option<Signing>, String> {
+        match (&self.signers, &self.policy_key) {
+            (Some(signers), _) => Ok(Some(Signing::Asymmetric(Arc::clone(&signers.halt)))),
+            // A halt is refused here too, deliberately: past the date every
+            // cell refuses a shared-key halt at `TrustRoot::check`, so
+            // signing one sends nothing a cell would act on, and the
+            // payload's own halted flag rides the same key. The refusal in
+            // the summary is what tells the operator to move to `kms`.
+            (None, Some(key)) => self
+                .shared_key_at(key, now)
+                .map(|key| Some(Signing::Shared(key))),
+            (None, None) => Ok(None),
+        }
+    }
+
+    /// Sign one cell's halt as the ledger built it, and send it to that cell
+    /// alone (R12-LEDGER-10185).
+    ///
+    /// The command arrives unsigned from `qip-ledgerd`'s custody
+    /// reconciliation: its cell, instant and reason are deterministic from the
+    /// statement that broke, so the centre signs those bytes unchanged rather
+    /// than restating them, and the halt a cell receives is the one the
+    /// ledger's journal records. One cell, not every cell: a custody break is
+    /// a fact about one cell's venue, and halting the whole mesh for it would
+    /// be the global kill switch, which is an operator's act.
+    ///
+    /// `sent` is 1 only when the cell's courier took it. Anything else —
+    /// no signer, a cell this backbone does not serve, an open circuit — is a
+    /// summary with nothing sent, and the caller leaves the halt in the
+    /// ledger's outbox to be offered again.
+    pub fn halt_cell(&mut self, command: &HaltCommand, now: Timestamp) -> PolicySummary {
+        let mut summary = PolicySummary::default();
+        if !command.signature.is_empty() {
+            summary.errors.push(format!(
+                "{}: the halt arrived signed; the centre signs halts, and a carrier that \
+                 presents a signature is presenting one nobody here made",
+                command.cell
+            ));
+            return summary;
+        }
+        let signing = match self.halt_signing(now) {
+            Ok(Some(signing)) => signing,
+            Ok(None) => {
+                summary.unsigned = 1;
+                return summary;
+            }
+            Err(refusal) => {
+                summary.errors.push(refusal);
+                return summary;
+            }
+        };
+        let Some(lane) = self.lanes.get_mut(&command.cell) else {
+            summary.errors.push(format!(
+                "{}: {UNKNOWN_CELL}; this backbone serves {}",
+                command.cell,
+                self.lanes.keys().cloned().collect::<Vec<_>>().join(", ")
+            ));
+            return summary;
+        };
+        let signed = match &signing {
+            Signing::Asymmetric(signer) => command.clone().signed_by(signer.as_ref()),
+            Signing::Shared(key) => command.clone().signed(key),
+        };
+        let signed = match signed {
+            Ok(signed) => signed,
+            Err(error) => {
+                summary
+                    .errors
+                    .push(format!("{}: {}", command.cell, error.message()));
+                return summary;
+            }
+        };
+        match lane.courier.send_halt(signed, now) {
+            Ok(PolicySend::Delivered) => summary.sent += 1,
+            Ok(PolicySend::CircuitOpen) => summary.circuit_open += 1,
+            Err(error) => summary
+                .errors
+                .push(format!("{}: {}", command.cell, error.message())),
         }
         summary
     }

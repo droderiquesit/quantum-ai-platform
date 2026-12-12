@@ -1,0 +1,411 @@
+diff --git a/backend/crates/apps/qip-ledgerd/src/consumer.rs b/backend/crates/apps/qip-ledgerd/src/consumer.rs
+index 24816a9..885df32 100644
+--- a/backend/crates/apps/qip-ledgerd/src/consumer.rs
++++ b/backend/crates/apps/qip-ledgerd/src/consumer.rs
+@@ -475,6 +475,15 @@ impl PartitionWorker {
+     /// Offer every outboxed halt to the sink; a refusal is reported and the
+     /// halt stays queued.
+     fn carry_halts(&mut self) {
++        // Decision 33.341: the age of the oldest halt the centre has not
++        // acknowledged, on every step and whether or not a sink exists, so
++        // a halt nobody pulls is a number that grows.
++        match self.store.oldest_unacknowledged_halt_age_seconds() {
++            Ok(seconds) => self
++                .telemetry
++                .custody_halt_oldest_unacknowledged_seconds(seconds),
++            Err(error) => self.report(Some(format!("custody halt age not read: {error}"))),
++        }
+         let Some(sink) = self.halt_sink.clone() else {
+             return;
+         };
+diff --git a/backend/crates/apps/qip-ledgerd/src/read_api.rs b/backend/crates/apps/qip-ledgerd/src/read_api.rs
+index 4b7a6c4..3e6b742 100644
+--- a/backend/crates/apps/qip-ledgerd/src/read_api.rs
++++ b/backend/crates/apps/qip-ledgerd/src/read_api.rs
+@@ -273,6 +273,22 @@ impl ReadApi {
+                     .obligations(unit, qip_core::Timestamp::from_secs(as_of))?;
+                 Ok(Response::json(200, serde_json::to_string(&obligations)?))
+             }
++            // R12-LEDGER-10185, decision 33.341: the custody halts the
++            // centre has not acknowledged, for qip-api to sign and send to
++            // the one cell each names. Pulled over the 33.339 link, so no
++            // path reaches into qip-api's Cloud Run service.
++            "/api/v1/ledger/custody-halts" => {
++                let halts: Vec<serde_json::Value> = self
++                    .store
++                    .unacknowledged_custody_halts()?
++                    .into_iter()
++                    .map(|(key, halt)| serde_json::json!({ "key": key, "halt": halt }))
++                    .collect();
++                Ok(Response::json(
++                    200,
++                    serde_json::json!({ "halts": halts }).to_string(),
++                ))
++            }
+             "/api/v1/ledger/trial-balance" => {
+                 let totals: BTreeMap<String, String> = self
+                     .store
+@@ -289,12 +305,48 @@ impl ReadApi {
+     }
+ }
+ 
++/// The one route the read API accepts a write on (decision 33.341).
++pub const CUSTODY_HALT_ACK_PATH: &str = "/api/v1/ledger/custody-halts/ack";
++
++/// The body of an acknowledgement: which halt, raised when.
++#[derive(serde::Deserialize)]
++#[serde(deny_unknown_fields)]
++struct HaltAck {
++    key: String,
++    issued_at: qip_core::Timestamp,
++}
++
++impl ReadApi {
++    /// `POST /api/v1/ledger/custody-halts/ack`: the centre signed and sent
++    /// the halt. Appended beside it; nothing is deleted. Recorded as the
++    /// admitted peer that made it, from the server's own identity header.
++    fn acknowledge(&self, request: &Request) -> Result<Response> {
++        let ack: HaltAck = serde_json::from_slice(&request.body)
++            .map_err(|error| Error::invalid(format!("not an acknowledgement: {error}")))?;
++        let by = request
++            .header(qip_transport::server::PEER_IDENTITY_HEADER)
++            .unwrap_or("unauthenticated");
++        let outcome = self
++            .store
++            .acknowledge_custody_halt(&ack.key, ack.issued_at, by)?;
++        Ok(Response::json(
++            200,
++            serde_json::json!({ "acknowledged": outcome.as_str() }).to_string(),
++        ))
++    }
++}
++
+ impl Handler for ReadApi {
+     fn handle(&self, request: &Request) -> Response {
++        if request.method == Method::Post && request.path == CUSTODY_HALT_ACK_PATH {
++            return self
++                .acknowledge(request)
++                .unwrap_or_else(|error| error_response(&error));
++        }
+         if !matches!(request.method, Method::Get | Method::Head) {
+             return Response::json(
+                 405,
+-                r#"{"error":"the ledger read API is read-only; every route is a GET"}"#,
++                r#"{"error":"the ledger read API is read-only; every route is a GET but the custody-halt acknowledgement"}"#,
+             );
+         }
+         self.route(request)
+@@ -538,4 +590,31 @@ y+tWW22AN6xQlVPo3gIgJH4TQbQ5DbBEaFi8NBD1YPhsi93qd8LFwl7M9NuVuYo=
+         post.method = Method::Post;
+         assert_eq!(api.handle(&post).status, 405);
+     }
++
++    /// R12-LEDGER-10185, decision 33.341: the read API's one write. The
++    /// outbox is a GET; the acknowledgement is a POST on its own route and
++    /// nowhere else; an unknown halt is refused as not found, a body that
++    /// is not an acknowledgement as invalid.
++    ///
++    /// Mutation: admit a POST on every route (the balance POST is no longer
++    /// 405).
++    #[test]
++    fn the_custody_halt_outbox_is_read_and_acknowledged_on_its_own_route_alone() {
++        let api = api();
++        let outbox = api.handle(&get("/api/v1/ledger/custody-halts", &[]));
++        assert_eq!(outbox.status, 200);
++        assert_eq!(
++            serde_json::from_slice::<serde_json::Value>(&outbox.body).expect("json"),
++            serde_json::json!({ "halts": [] })
++        );
++        let mut ack = get(CUSTODY_HALT_ACK_PATH, &[]);
++        ack.method = Method::Post;
++        ack.body = br#"{"key":"custody_halt/cell-a/XSIM","issued_at":1790000000}"#.to_vec();
++        assert_eq!(api.handle(&ack).status, 404);
++        ack.body = br#"{"key":"custody_halt/cell-a/XSIM"}"#.to_vec();
++        assert_eq!(api.handle(&ack).status, 400);
++        let mut elsewhere = get("/api/v1/ledger/balance", &[]);
++        elsewhere.method = Method::Post;
++        assert_eq!(api.handle(&elsewhere).status, 405);
++    }
+ }
+diff --git a/backend/crates/apps/qip-ledgerd/src/store.rs b/backend/crates/apps/qip-ledgerd/src/store.rs
+index e008531..7474923 100644
+--- a/backend/crates/apps/qip-ledgerd/src/store.rs
++++ b/backend/crates/apps/qip-ledgerd/src/store.rs
+@@ -140,6 +140,13 @@ const PREFIX_CUSTODY: &str = "custody/";
+ /// the batch that journals the break, so a break the ledger holds is never
+ /// a halt nobody was told to send; deleted only once a carrier has taken it.
+ const PREFIX_CUSTODY_HALT: &str = "custody_halt/";
++/// `custody_halt_ack/<cell>/<venue>`: qip-api's acknowledgement that it
++/// signed and sent the halt at the same suffix under [`PREFIX_CUSTODY_HALT`]
++/// (R12-LEDGER-10185, decision 33.341). Appended beside the halt, never in
++/// its place: nothing is deleted, and the acknowledgement names the halt's
++/// `issued_at`, so a later break re-raising the same cell and venue is a new
++/// halt the old acknowledgement does not cover.
++const PREFIX_CUSTODY_HALT_ACK: &str = "custody_halt_ack/";
+ /// The fills of one order whose cash waits on the venue's `Settled`
+ /// record, keyed `pending/<cell>/<order>` (ADR 0440). Bounded by the orders
+ /// in settlement: a settlement deletes its order's row in the batch that
+@@ -1882,6 +1889,88 @@ impl LedgerStore {
+         Ok(halts)
+     }
+ 
++    /// How long the oldest unacknowledged halt has waited, by the store's
++    /// clock, or zero when none waits.
++    pub fn oldest_unacknowledged_halt_age_seconds(&self) -> Result<f64> {
++        self.oldest_unacknowledged_halt_age_seconds_at(self.clock.now())
++    }
++
++    /// [`Self::oldest_unacknowledged_halt_age_seconds`] as of `now`.
++    pub fn oldest_unacknowledged_halt_age_seconds_at(&self, now: Timestamp) -> Result<f64> {
++        Ok(self
++            .unacknowledged_custody_halts()?
++            .iter()
++            .map(|(_, halt)| {
++                now.as_secs()
++                    .saturating_sub(halt.issued_at.as_secs())
++                    .max(0)
++            })
++            .max()
++            // Whole seconds to a gauge: a statistic, so an f64.
++            .map_or(0.0, |seconds| seconds as f64))
++    }
++
++    /// Halts not yet acknowledged by the centre, in key order: every halt
++    /// whose acknowledgement is absent or names a different `issued_at`
++    /// (R12-LEDGER-10185). Every one keeps being offered until acknowledged.
++    pub fn unacknowledged_custody_halts(&self) -> Result<Vec<(String, HaltCommand)>> {
++        let mut halts = Vec::new();
++        for (key, halt) in self.pending_custody_halts()? {
++            let acknowledged = self
++                .read::<HaltAcknowledgement>(&acknowledgement_key(&key)?)?
++                .is_some_and(|ack| ack.issued_at == halt.issued_at);
++            if !acknowledged {
++                halts.push((key, halt));
++            }
++        }
++        Ok(halts)
++    }
++
++    /// Record that the centre signed and sent the halt at `key` raised at
++    /// `issued_at` (decision 33.341: the one write the centre makes here),
++    /// stamped by the store's clock.
++    /// An unknown key is refused; an acknowledgement for a halt since
++    /// re-raised at another instant is refused and the new halt stays
++    /// offered; a repeated acknowledgement changes nothing.
++    pub fn acknowledge_custody_halt(
++        &self,
++        key: &str,
++        issued_at: Timestamp,
++        by: &str,
++    ) -> Result<Acknowledged> {
++        let at = self.clock.now();
++        let ack_key = acknowledgement_key(key)?;
++        let _writer = self.writer.lock().unwrap_or_else(|e| e.into_inner());
++        let Some(halt) = self.read::<HaltCommand>(key)? else {
++            return Err(Error::not_found(format!(
++                "no custody halt at {key:?}; nothing was acknowledged"
++            )));
++        };
++        if halt.issued_at != issued_at {
++            return Err(Error::invalid(format!(
++                "the halt at {key:?} was raised at {} and the acknowledgement names {}; it was \
++                 re-raised since it was read, and the new halt stays offered",
++                halt.issued_at.as_secs(),
++                issued_at.as_secs()
++            )));
++        }
++        if self
++            .read::<HaltAcknowledgement>(&ack_key)?
++            .is_some_and(|ack| ack.issued_at == issued_at)
++        {
++            return Ok(Acknowledged::Already);
++        }
++        self.store.commit(LedgerBatch::new().put_as(
++            ack_key,
++            &HaltAcknowledgement {
++                issued_at,
++                acknowledged_at: at,
++                by: by.to_string(),
++            },
++        )?)?;
++        Ok(Acknowledged::Recorded)
++    }
++
+     /// Drop one halt from the outbox, once a carrier has taken it. `key` is
+     /// the key [`Self::pending_custody_halts`] returned. A halt not in the
+     /// outbox is not an error: two carriers may race to clear it.
+@@ -2405,6 +2494,40 @@ fn refuse_blank(what: &str, value: &str) -> Result<()> {
+     Ok(())
+ }
+ 
++/// The acknowledgement row beside the halt at `key`.
++fn acknowledgement_key(key: &str) -> Result<String> {
++    key.strip_prefix(PREFIX_CUSTODY_HALT)
++        .filter(|suffix| !suffix.is_empty())
++        .map(|suffix| format!("{PREFIX_CUSTODY_HALT_ACK}{suffix}"))
++        .ok_or_else(|| Error::invalid(format!("{key:?} is not a custody halt key")))
++}
++
++/// What the centre acknowledged, and when, and as whom.
++#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
++pub struct HaltAcknowledgement {
++    pub issued_at: Timestamp,
++    pub acknowledged_at: Timestamp,
++    pub by: String,
++}
++
++/// The outcome of an acknowledgement.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum Acknowledged {
++    /// Written now.
++    Recorded,
++    /// Already on record for this halt; nothing was written.
++    Already,
++}
++
++impl Acknowledged {
++    pub const fn as_str(self) -> &'static str {
++        match self {
++            Self::Recorded => "recorded",
++            Self::Already => "already",
++        }
++    }
++}
++
+ fn decode<T: DeserializeOwned>(value: serde_json::Value) -> Result<T> {
+     serde_json::from_value(value).map_err(|e| {
+         Error::schema(format!(
+diff --git a/backend/crates/apps/qip-ledgerd/src/telemetry.rs b/backend/crates/apps/qip-ledgerd/src/telemetry.rs
+index 5343d6c..fe174fe 100644
+--- a/backend/crates/apps/qip-ledgerd/src/telemetry.rs
++++ b/backend/crates/apps/qip-ledgerd/src/telemetry.rs
+@@ -17,6 +17,11 @@ pub struct LedgerTelemetry {
+     metrics: Arc<Metrics>,
+ }
+ 
++/// The age gauge of decision 33.341. Named here rather than in
++/// `qip-observability`'s catalogue because this binary is its only writer.
++pub const CUSTODY_HALT_OLDEST_UNACKNOWLEDGED_SECONDS: &str =
++    "qip_ledger_custody_halt_oldest_unacknowledged_seconds";
++
+ impl LedgerTelemetry {
+     /// Construct a recorder and describe every metric it records.
+     ///
+@@ -135,6 +140,18 @@ impl LedgerTelemetry {
+         );
+     }
+ 
++    /// How long the oldest custody halt the centre has not acknowledged has
++    /// waited (R12-LEDGER-10185, decision 33.341), zero when none waits.
++    /// Read on every step, so it grows while a halt sits unsent and not
++    /// only when a halt changes.
++    pub fn custody_halt_oldest_unacknowledged_seconds(&self, seconds: f64) {
++        self.metrics.gauge(
++            CUSTODY_HALT_OLDEST_UNACKNOWLEDGED_SECONDS,
++            Labels::new(),
++            seconds,
++        );
++    }
++
+     /// A commit was refused because it would unbalance a ledger partition.
+     pub fn unbalanced_refused(&self) {
+         let labels = Labels::new();
+diff --git a/backend/crates/apps/qip-ledgerd/tests/store.rs b/backend/crates/apps/qip-ledgerd/tests/store.rs
+index 4a4fa3a..8760c5b 100644
+--- a/backend/crates/apps/qip-ledgerd/tests/store.rs
++++ b/backend/crates/apps/qip-ledgerd/tests/store.rs
+@@ -2398,3 +2398,94 @@ fn a_park_inherited_across_a_restart_is_aged_from_when_it_was_parked() {
+     drop(reopened);
+     let _ = std::fs::remove_dir_all(&dir);
+ }
++
++/// R12-LEDGER-10185, decision 33.341: the centre pulls the custody halts it
++/// has not acknowledged and acknowledges each one it sent. The
++/// acknowledgement is appended beside the halt and deletes nothing; an
++/// unknown key is refused; an acknowledgement naming another `issued_at`
++/// is refused and the halt stays offered; a repeat changes nothing; and a
++/// later break re-raising the same cell and venue is offered again, because
++/// the old acknowledgement names the old halt.
++///
++/// Mutations: acknowledge by key alone, ignoring `issued_at` (the stale
++/// acknowledgement is admitted and the re-raised halt is never offered);
++/// report the oldest age as zero (the gauge figure assertion fails);
++/// delete the halt on acknowledgement (the outbox-kept assertion fails);
++/// write a second acknowledgement row on a repeat (the repeat is `Recorded`).
++#[test]
++fn the_centre_acknowledges_a_custody_halt_beside_it_and_a_re_raised_halt_is_offered_again() {
++    use qip_ledgerd::store::Acknowledged;
++    let (store, _metrics, mut j, held, _dir) = holding_ten("custody-halt-ack");
++    let wrong = held.checked_sub(Decimal::from_int(3)).expect("arithmetic");
++    let broken = j.outcome(custody(&[(OBJECT, &wrong.to_string())], true));
++    store.apply(&at(2, &broken)).expect("apply");
++    let offered = store.unacknowledged_custody_halts().expect("outbox");
++    assert_eq!(offered.len(), 1, "premise: the break queued a halt");
++    let (key, halt) = offered[0].clone();
++    // The gauge's figure: how long the oldest unacknowledged halt has
++    // waited, as of an instant two minutes after it was raised.
++    let later = Timestamp::from_secs(halt.issued_at.as_secs() + 120);
++    let age = store
++        .oldest_unacknowledged_halt_age_seconds_at(later)
++        .expect("age");
++    assert!(
++        (age - 120.0).abs() < 1e-9,
++        "the oldest halt's age was {age}"
++    );
++
++    let unknown = store
++        .acknowledge_custody_halt("custody_halt/cell-z/NOWHERE", halt.issued_at, "qip-api")
++        .expect_err("an unknown key");
++    assert_eq!(unknown.code(), "not_found", "{}", unknown.message());
++    let stale = store
++        .acknowledge_custody_halt(
++            &key,
++            Timestamp::from_secs(halt.issued_at.as_secs() - 1),
++            "qip-api",
++        )
++        .expect_err("an acknowledgement for another raising");
++    assert!(stale.message().contains("re-raised"), "{}", stale.message());
++    assert_eq!(
++        store.unacknowledged_custody_halts().expect("outbox").len(),
++        1
++    );
++
++    assert_eq!(
++        store
++            .acknowledge_custody_halt(&key, halt.issued_at, "qip-api")
++            .expect("acknowledged"),
++        Acknowledged::Recorded
++    );
++    assert!(
++        store
++            .unacknowledged_custody_halts()
++            .expect("outbox")
++            .is_empty()
++    );
++    let age = store
++        .oldest_unacknowledged_halt_age_seconds_at(later)
++        .expect("age");
++    assert!(age.abs() < 1e-9, "an acknowledged halt still ages: {age}");
++    assert_eq!(
++        store.pending_custody_halts().expect("outbox").len(),
++        1,
++        "the acknowledgement deleted the halt; it is appended beside it"
++    );
++    assert_eq!(
++        store
++            .acknowledge_custody_halt(&key, halt.issued_at, "qip-api")
++            .expect("a repeat"),
++        Acknowledged::Already
++    );
++
++    // A later statement breaks again at the same cell and venue.
++    let worse = held.checked_sub(Decimal::from_int(5)).expect("arithmetic");
++    let again = j.outcome(custody(&[(OBJECT, &worse.to_string())], true));
++    store.apply(&at(3, &again)).expect("apply");
++    let reoffered = store.unacknowledged_custody_halts().expect("outbox");
++    assert_eq!(reoffered.len(), 1, "the re-raised halt was not offered");
++    assert_ne!(
++        reoffered[0].1.issued_at, halt.issued_at,
++        "premise: the second break raised a new halt"
++    );
++}
