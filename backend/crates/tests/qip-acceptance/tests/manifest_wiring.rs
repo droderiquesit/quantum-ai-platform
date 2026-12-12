@@ -1453,16 +1453,6 @@ const NO_OPERATOR_KEY_IS_ENROLLED: &str = "qip-api verifies an operator's \
      the process. The entry ends when a person's key is enrolled and the \
      catalogue sets the four from root variables and a mounted challenge key.";
 
-const NO_FABRIC_IS_DEPLOYED_BESIDE_A_NODE: &str = "The node's spool drains to a \
-     `qip-fabricd` partition when one is named, and no environment runs a \
-     fabric broker an execution node can reach: there is no fabricd in the \
-     catalogue and no token for one in Secret Manager. Absent, the node says \
-     so at start, its spool drains to the tick lake alone and its journal \
-     reaches the store through the relay, so nothing is lost by the gap — the \
-     outcomes simply have no fabric partition yet. The entry ends when a \
-     fabric broker is deployed beside the nodes, and its token is mounted as \
-     a file like the envelope key.";
-
 const NO_FABRIC_IS_DEPLOYED_FOR_THE_DESK_TO_SHIP_TO: &str = "The fast brain ships \
      the desk's booked fills to a `qip-fabricd` partition when one is named, and \
      no environment runs a fabric broker a Cloud Run service can reach \
@@ -1646,21 +1636,6 @@ const READ_BUT_NOT_SET: &[(&str, &str, &str)] = &[
         "qip-edge-node",
         "QIP_REPLAY_CONTROL_ARCHIVE",
         THE_REPLAY_ARCHIVE_IS_NAMED_BY_THE_OPERATOR_WHO_REPLAYS,
-    ),
-    (
-        "qip-edge-node",
-        "QIP_FABRIC_URL",
-        NO_FABRIC_IS_DEPLOYED_BESIDE_A_NODE,
-    ),
-    (
-        "qip-edge-node",
-        "QIP_FABRIC_TOKEN",
-        NO_FABRIC_IS_DEPLOYED_BESIDE_A_NODE,
-    ),
-    (
-        "qip-edge-node",
-        "QIP_FABRIC_PARTITION",
-        NO_FABRIC_IS_DEPLOYED_BESIDE_A_NODE,
     ),
     // qip-api's and the deep brain's desks ship their fills through the same
     // shared shipper (`qip_desk_ship::build`) on their own chains, reading the

@@ -238,6 +238,23 @@ resource "google_secret_manager_secret_iam_member" "venue_credential" {
   member    = "serviceAccount:${google_service_account.node.email}"
 }
 
+# The node's fabric token (decision 33.331): one secret per cell, readable by
+# this node's service account and by nothing else. The secret itself is
+# created by `modules/secrets`, with every other platform secret, so it
+# carries the same customer-managed key, rotation schedule and rotation topic;
+# this module holds only the grant. The broker never reads it; it holds only
+# the token's sha256 in its identities file. The secret's first version is
+# written at release, by a person, and never by Terraform: a token in state is
+# a token in every plan.
+resource "google_secret_manager_secret_iam_member" "fabric_token" {
+  count = var.fabric == null ? 0 : 1
+
+  project   = var.project_id
+  secret_id = var.fabric.token_secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.node.email}"
+}
+
 # Shadow mode's whole purpose is producing evidence — a node "matching the pod's
 # decisions", in ADR 0020's words — and evidence that cannot leave the machine
 # is not evidence anyone can check. These two are the narrowest roles that let
@@ -458,6 +475,9 @@ resource "google_compute_instance_template" "node" {
     serial-port-enable     = "FALSE"
 
     startup-script = templatefile("${path.module}/templates/startup.sh.tftpl", {
+      fabric_url                 = try(var.fabric.url, "")
+      fabric_partition           = try(var.fabric.partition, 0)
+      fabric_token_secret_id     = try(var.fabric.token_secret_id, "")
       project_id                 = var.project_id
       node_id                    = var.node_id
       region                     = var.region
@@ -958,6 +978,9 @@ resource "google_compute_instance_template" "standby" {
     serial-port-enable     = "FALSE"
 
     startup-script = templatefile("${path.module}/templates/startup.sh.tftpl", {
+      fabric_url                 = try(var.fabric.url, "")
+      fabric_partition           = try(var.fabric.partition, 0)
+      fabric_token_secret_id     = try(var.fabric.token_secret_id, "")
       project_id                 = var.project_id
       node_id                    = var.node_id
       region                     = var.region

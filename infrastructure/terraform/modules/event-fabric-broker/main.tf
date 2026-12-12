@@ -117,6 +117,8 @@ resource "google_compute_instance_template" "event_fabric_broker" {
       cas_trust_roots_base64     = base64encode(var.workload_certificates.trust_roots_pem)
       google_tls_roots_path      = var.google_tls_roots_path
       admitted_peers             = join(",", var.admitted_peers)
+      identities_base64          = base64encode(join("", [for identity in sort(keys(var.identities)) : "${identity} ${var.identities[identity]}\n"]))
+      has_identities             = length(var.identities) > 0
       managed_log_database       = var.managed_log == null ? "" : var.managed_log.spanner_database
       managed_log_lease_ttl_ms   = var.managed_log == null ? 0 : var.managed_log.lease_ttl_ms
     })

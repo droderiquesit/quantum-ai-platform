@@ -417,3 +417,23 @@ variable "managed_log" {
     error_message = "managed_log.lease_ttl_ms is a whole number of milliseconds from 1500 to 120000, the bounds qip-fabricd enforces."
   }
 }
+
+variable "identities" {
+  description = <<-EOT
+    The sha256 of each producer's bearer token, by identity (decision 33.331):
+    written to the broker's identities file, `<identity> <sha256>` per line,
+    the format `qip-fabricd` already reads. The broker holds hashes only;
+    each token is its node's Secret Manager secret, which the broker cannot
+    read. Empty admits no token. The hash lines are written at release.
+  EOT
+
+  type     = map(string)
+  default  = {}
+  nullable = false
+
+  validation {
+    condition     = alltrue([for identity, hash in var.identities : can(regex("^[a-z0-9][a-z0-9:._-]*$", identity)) && can(regex("^[0-9a-f]{64}$", hash))])
+    error_message = "identities maps an identity (lowercase letters, digits and : . _ -) to the lowercase hex sha256 of its token, 64 characters. A token itself is never a value here."
+  }
+}
+

@@ -443,8 +443,11 @@ fn no_development_or_agent_identity_holds_a_grant_on_any_secret() {
     // `0a392064` it verifies grants against the trust bundle baked into its
     // image (ADR 0110), and a read on the shared key would be a grant to mint
     // what that bundle verifies. So its absence is the property now, and the
-    // node's only secret grant is the venue credential. This listed
+    // node's only secret grant was the venue credential. This listed
     // `capital_envelope_key` as a grant that must exist until 2026-10-11.
+    // Since decision 33.331 the node also reads its own fabric token, which
+    // authenticates it to the broker and moves no capital;
+    // `the_fabric_token_is_read_by_the_node_alone` holds who reads it.
     let node_secret_grants: Vec<_> = manager_grants
         .iter()
         .filter(|(file, _, _, _)| file.ends_with("modules/execution-node/main.tf"))
@@ -452,7 +455,7 @@ fn no_development_or_agent_identity_holds_a_grant_on_any_secret() {
         .collect();
     assert_eq!(
         node_secret_grants,
-        ["venue_credential"],
+        ["venue_credential", "fabric_token"],
         "the execution node holds a secret grant beside the venue credential; a node that can \
          read the capital envelope key can mint the envelopes it is meant to verify (ADR 0110)"
     );
@@ -476,6 +479,51 @@ fn no_development_or_agent_identity_holds_a_grant_on_any_secret() {
             );
         }
     }
+}
+
+#[test]
+fn the_fabric_token_is_read_by_the_node_alone() {
+    // R12-SEC-9128 (b), decision 33.331. Each cell's fabric token is a
+    // Secret Manager secret `qip-fabric-token-<cell>`, and `secretAccessor`
+    // on it goes to that node's own account and to nothing else -- not the
+    // broker, which holds only the token's sha256, and not any workload or
+    // pipeline. A broker that could read the token could present it, and a
+    // producer identity two machines can assert is not an identity.
+    //
+    // The terraform harness plans the grant and cannot see its member (the
+    // account's email is computed at apply), so the member is held here, on
+    // the text. Mutation: add a second member, or grant the token to the
+    // broker's account in `modules/event-fabric-broker`, and this fails.
+    let fabric_grants: Vec<_> = grants()
+        .into_iter()
+        .filter(|(_, kind, name, body)| {
+            kind.starts_with("google_secret_manager_secret_iam")
+                && (name.contains("fabric")
+                    || body.contains("fabric_token")
+                    || body.contains("fabric.token")
+                    || body.contains("qip-fabric-token"))
+        })
+        .collect();
+    let located: Vec<String> = fabric_grants
+        .iter()
+        .map(|(file, kind, name, _)| format!("{file}:{kind}.{name}"))
+        .collect();
+    assert_eq!(
+        located,
+        ["infrastructure/terraform/modules/execution-node/main.tf:\
+          google_secret_manager_secret_iam_member.fabric_token"],
+        "the fabric token is granted somewhere other than the execution node's own grant"
+    );
+    let (_, _, _, body) = &fabric_grants[0];
+    assert_eq!(
+        principals(body),
+        ["\"serviceAccount:${google_service_account.node.email}\""],
+        "the fabric token's grant names someone other than the node's own account"
+    );
+    assert!(
+        body.contains("role      = \"roles/secretmanager.secretAccessor\""),
+        "the node's grant on its fabric token is not read-only secretAccessor"
+    );
 }
 
 #[test]
