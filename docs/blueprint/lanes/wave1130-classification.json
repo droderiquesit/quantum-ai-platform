@@ -3,8 +3,8 @@
  "date": "2026-12-10",
  "open_rows": 916,
  "counts": {
-  "BUILD": 645,
-  "DEPLOY-READY": 20,
+  "BUILD": 644,
+  "DEPLOY-READY": 21,
   "EXTERNAL": 95,
   "NOT-CLOSABLE": 156
  },
@@ -1212,7 +1212,7 @@
    "caller": "infra.yml up/apps; deploy.yml",
    "tests": "deploy_provenance.rs::an_infrastructure_apply_of_a_commit_ci_has_not_passed_is_refused; deploy_provenance.rs::a_ci_run_started_by_a_pull_request_or_from_a_fork_cannot_start_a_deployment; deploy_provenance.rs::only_a_branch_of_this_repository_can_obtain_the_signing_identity",
    "mutation_evidence": "Only for an_infrastructure_apply_of_a_commit_ci_has_not_passed_is_refused: docs/blueprint/assessment/R12-G2.json R12-CICD-9066 notes",
-   "waits_on": "build lane, then reader lane; then deployment (ready to release)",
+   "waits_on": "decision 33.321 (the deploy.yml pin is extended to every identity so a file carrying name: deploy no longer passes), lane B79; build lane, then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-06, wave 1204 lane B12 (f4f5d2b)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
@@ -1430,7 +1430,7 @@
    "reason": "Decision 33 (33.62, 33.63, 33.64), 2026-12-10: Claim the ADR number in the index, apply the plan.yml patch and the identity and state-read grant at release.",
    "work": "Claim the ADR number in the index, apply the plan.yml patch and the identity and state-read grant at release.",
    "size": "M",
-   "waits_on": "decision 33.319: lane B79 adding plan.yml to dispatch_refused_for_agents with its guard step and pins, and a security-engineer read of push-time credential exposure; build lane (harden plan_workflow.rs in the protected patch; pin the bootstrap state-read grant in qip-acceptance), then reader lane; then deployment (ready to release)",
+   "waits_on": "decision 33.321 (every workload identity bound to its workflow file at the default branch, by job_workflow_ref; plan.yml dispatched from the default branch), lane B79 building it in modules/cicd, then a security read; decision 33.319: lane B79 adding plan.yml to dispatch_refused_for_agents with its guard step and pins, and a security-engineer read of push-time credential exposure; build lane (harden plan_workflow.rs in the protected patch; pin the bootstrap state-read grant in qip-acceptance), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-10, wave 1204 lane B20 (9c97a0b)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
@@ -4472,12 +4472,12 @@
   },
   {
    "id": "R12-GOV-10004",
-   "class": "BUILD",
-   "reason": "Code, tests and the protected patch are complete: the workloads log bucket leaves `global`, a test refuses any data-bearing resource in `global` or outside the US/EU set, the folder's gcp.resourceLocations and compute.requireShieldedVm are planned and mutation-verified at both the plan and the acceptance level, and the ADR is drafted. Owner decision 33 (owner-decisions-2026-12-10.md) delegates every decision but deployment, and the orchestrator's 33.287 numbers ADR drafts at the release step; what remains is the release patch and the apply.",
-   "work": "Deployment only: the release patch and the two applies.",
+   "class": "DEPLOY-READY",
+   "reason": "2026-12-12 (reader pass on lane B79's pass 9 at ccba3a70f, callers and tests lenses both upheld). Orchestrator checks on 7c15fedf6 (gate G42): release_step_patches 22 passed 0 failed, project_scope_resource_locations_policy_is_gated_narrowed_and_inside_the_folder_set 1 passed, infrastructure 193 passed 0 failed, git apply --check of the GOV-10004 patch clean.",
+   "work": "Number and accept the ADR draft wave1204-B22-adr-us-eu-resource-locations.md (33.287); Apply wave1204-B22-R12-GOV-10004-protected.patch (33.295); Run scripts/bootstrap-foundation.sh to apply infrastructure/foundation; Dispatch infra.yml up; Post-deploy: gcloud org-policies describe gcp.resourceLocations --folder=<platform folder> --effective lists in:us-locations and in:eu-locations only",
    "size": "M",
-   "waits_on": "reader lane on lane B79's pass 9 (decision 33.316 mutations re-run at current lines, three added); then deployment (ready to release)",
-   "reclassified": "2026-12-11, wave 1204 lane B22 (d1d7ae9); claimed DEPLOY-READY, held at BUILD until a reader upholds it; callers lens refuted the claim 2026-12-11",
+   "waits_on": "deployment: Number and accept the ADR draft wave1204-B22-adr-us-eu-resource-locations.md (33.287); Apply wave1204-B22-R12-GOV-10004-protected.patch (33.295); Run scripts/bootstrap-foundation.sh to apply infrastructure/foundation; Dispatch infra.yml up; Post-deploy: gcloud org-policies describe gcp.resourceLocations --folder=<platform folder> --effective lists in:us-locations and in:eu-locations only",
+   "reclassified": "2026-12-12, reader pass on lane B79's pass 9 at ccba3a70f (callers and tests lenses upheld)",
    "candidate": "release",
    "reader_2026_12_11": {
     "callers": "REFUTED",
@@ -4625,6 +4625,11 @@
      "infra.yml up",
      "gcloud org-policies describe gcp.resourceLocations --folder=<platform folder> --effective"
     ]
+   },
+   "reader_2026_12_12_b79p9": {
+    "callers": "UPHELD",
+    "tests": "UPHELD",
+    "tree": "7c15fedf6"
    }
   },
   {
@@ -8278,7 +8283,7 @@
    "reason": "Decision 33 (33.225), 2026-12-10: A person applies the patch and runs node --test scripts/agent-guard.test.mjs. The register's note on R12-SEC-10201 is a separate row's work.",
    "work": "A person applies the patch and runs node --test scripts/agent-guard.test.mjs. The register's note on R12-SEC-10201 is a separate row's work.",
    "size": "S",
-   "waits_on": "decision 33.319 (plan.yml joins dispatch_refused_for_agents so the full workflow sequence passes node test 31); build lane (the reader_2026_12_11_b79p8 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "decision 33.321 (every workload identity bound to its workflow file at the default branch, by job_workflow_ref; plan.yml dispatched from the default branch), lane B79 building it in modules/cicd, then a security read; decision 33.319 (plan.yml joins dispatch_refused_for_agents so the full workflow sequence passes node test 31); build lane (the reader_2026_12_11_b79p8 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-06, wave 1204 lane B10 (9fe8091)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",

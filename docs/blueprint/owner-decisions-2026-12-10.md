@@ -1245,3 +1245,67 @@ reviewer refused.
 
   Review: none needed. The gate turns on as 33.56 requires, and against
   lanes that exist. Rows: R12-CICD-9083.
+- **33.321** Every workload identity is bound to a workflow file read
+  from the default branch, not to a workflow's `name:` (R12-SEC-9068,
+  R12-CICD-9103, R12-CICD-9066; amends 33.319). The security read that
+  33.319 commissioned answered a wider question than it was asked. Its
+  finding was checked against the tree before this was written.
+  - `modules/cicd/main.tf` binds `qip-ci` and `qip-infra` to
+    `attribute.workflow/<name>`. That is the `name:` line of whichever
+    file ran.
+  - The provider admits any `refs/heads/` ref of this repository. Its
+    actor term cannot tell an agent from the owner, because agents push
+    as the owner's user.
+  - So a branch push carrying a new file with `name: infra` and
+    `id-token: write` runs from that branch and mints `qip-infra-<env>`.
+    That identity holds `secretmanager.admin` and `projectIamAdmin`. No
+    guard step runs, because the pushed copy need not contain one.
+  - The plan identity, which CICD-9103 adds, is bound to the whole
+    repository, and reads the state bucket.
+  - CICD-9066's patch pins `deploy.yml` to the default branch, but only
+    when the token's file is `deploy.yml`. A different file carrying
+    `name: deploy` passes it.
+
+  This is a defect in the credential boundary, not in the paper-trading
+  boundary. Nothing read shows a path from these identities to a live
+  order. It is still the control that keeps an agent from the cloud
+  projects, and it does not hold.
+
+  Decided:
+  - The provider maps `job_workflow_ref`. Every impersonation member in
+    `modules/cicd`, for the ci, infra and plan identities alike, is
+    admitted only for a token whose `job_workflow_ref` names that
+    identity's workflow file, by path, at
+    `refs/heads/<default_branch>`. The `name:` claim decides nothing.
+    The lane chooses the mechanics: a member keyed on a mapped
+    attribute, or a provider condition naming the allowed files, or
+    both. Either way, the property holds for every identity, not for
+    `deploy.yml` alone.
+  - `plan.yml` stops running on `push`. It is dispatched from the
+    default branch with the branch to plan as an input. Its guard step,
+    from 33.319, runs first and refuses an agent-authored head. Only
+    then does it authenticate. The 9103 patch is regenerated to match.
+    A real plan of an agent's branch is given up on purpose, because
+    planning a configuration runs code that configuration controls,
+    under the credential.
+  - An acceptance test reads `modules/cicd` and fails if any
+    `workloadIdentityUser` member is keyed on `attribute.workflow`, on
+    `attribute.repository`, or on a ref other than the default branch.
+    A `terraform test` in the module asserts the same on the rendered
+    members. Three mutations, each with a restore proof:
+    - restoring one `attribute.workflow` member;
+    - widening a pin to `refs/heads/*`;
+    - binding the plan identity to the repository again.
+  - A security-engineer read of the built change, by a reader that did
+    not write it.
+  - The change lives in `modules/cicd`, which is not protected, so a
+    lane builds it in-tree. It takes effect only when `modules/cicd` is
+    applied. That apply is a deployment, and the release step lists it
+    first among the identity changes.
+
+  Until that apply, the exposure stands in every project where
+  `modules/cicd` has been applied. The release step says so in its
+  first line.
+
+  Review: security read, as above. Rows: R12-SEC-9068, R12-CICD-9103,
+  R12-CICD-9066.

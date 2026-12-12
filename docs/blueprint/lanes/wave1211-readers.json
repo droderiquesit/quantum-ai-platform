@@ -4833,6 +4833,65 @@
      ]
     }
    ]
+  },
+  "callers:B79p9-1": {
+   "tree": "7c15fedf6",
+   "note": "Lane B79's pass 9 at ccba3a70f DEPLOY-READY and COMPLETE claims, read on 2026-12-12.",
+   "rows": [
+    {
+     "id": "R12-GOV-10004",
+     "verdict": "UPHELD",
+     "evidence": [
+      "docs/blueprint/lanes/wave1204-B22-R12-GOV-10004-protected.patch exists; git apply --check exit 0 on the worktree, and also on a scratch copy of infrastructure/ after the other pending patches that touch root variables.tf or test/stage/prod tfvars (SEC-10053, SEC-10002, GCP-10011, EXEC-5075, LEDGER-8140, SEC-9132) were applied first",
+      "The patch touches no .github/workflows file, so the pin sequence at wave1210-release-step.md:396 does not apply to it",
+      "ADR draft exists: docs/blueprint/lanes/wave1204-B22-adr-us-eu-resource-locations.md:3 (Status: Proposed); numbering it is 33.287, a release-step act",
+      "Release acts listed at wave1210-release-step.md:177 (33.295): ADR number, apply patch, scripts/bootstrap-foundation.sh, infra.yml up, no new spend",
+      "Folder policy already shipped: infrastructure/foundation/main.tf:145-154 (gcp.resourceLocations, allowed_values = var.allowed_resource_locations, count = policies_applied); foundation/terraform.tfvars:29 org_policies_enabled = true; variables.tf:225 default is us+eu",
+      "Project-scope resource is gated on project_key_policies_enabled; dev sets false at environments/dev/terraform.tfvars:345, so the patch rightly has no dev hunk",
+      "Test project_scope_resource_locations_policy_is_gated_narrowed_and_inside_the_folder_set at release_step_patches.rs:1857 applies the patch in a scratch copy. Asserts at :1890 (one label), :1902 (required lines), :1911 (denied_values/allow_all), :1917/:1932 (folder), :1970 (root default), :1986/:1990 (validation), :2012-2015 (dev value nothing reads), :2019, :2027-2029 (outside folder set), :2044-2046 (region), :2052 (premise)",
+      "wave1204-B79.json R12-GOV-10004 pass_9 re-runs M1-M13 at current lines with cmp-restore and adds N1 (denied_values), N2/N2b (narrowed to us while in europe-west2), N3 (dev value); each cited assertion exists in the test file",
+      "No production arm without input: the policy is Terraform config consumed by infra.yml up and the foundation bootstrap, with no runtime caller needed"
+     ],
+     "build_work": [],
+     "note": "Post-deploy check (gcloud org-policies describe gcp.resourceLocations --folder=<platform folder> --effective) runs only if the owner bootstraps in organisation mode. org_id is passed at run time by bootstrap-foundation.sh and is not committed, so the folder exists only in that mode. That is the owner's choice at the release step, not build work.",
+     "release_step_acts": [
+      "Number and accept the ADR draft wave1204-B22-adr-us-eu-resource-locations.md (33.287)",
+      "Apply wave1204-B22-R12-GOV-10004-protected.patch (33.295)",
+      "Run scripts/bootstrap-foundation.sh to apply infrastructure/foundation",
+      "Dispatch infra.yml up",
+      "Post-deploy: gcloud org-policies describe gcp.resourceLocations --folder=<platform folder> --effective lists in:us-locations and in:eu-locations only"
+     ],
+     "tests_to_run": [
+      "qip-acceptance release_step_patches::project_scope_resource_locations_policy_is_gated_narrowed_and_inside_the_folder_set"
+     ]
+    }
+   ]
+  },
+  "tests:B79p9-1": {
+   "tree": "7c15fedf6",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-GOV-10004",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/tests/release_step_patches.rs:1857 test project_scope_resource_locations_policy_is_gated_narrowed_and_inside_the_folder_set applies RESOURCE_LOCATIONS (:41) in Scratch, so it holds before and after the patch",
+      "Premise asserts: found.len()==1 (:1862), constraint_holders==[resource_locations] (:1890), narrowed>=3 (:2051 area), folder default set == [eu,us], root default == folder set, root validation set == folder set",
+      "Adjacent coverage: denied_values/allow_all refused (:1907-1910), dev gated_off values.is_empty (:2004-2014), per-env region vs group (:2027-2044), non-empty validation, folder count gate (:1932)",
+      "docs/blueprint/lanes/wave1204-B79.json R12-GOV-10004.pass_9.mutations: 16 mutations (M1-M13, N1, N2, N2b) at current lines 1890-2044, each 'restored, checked with cmp', incl. the three added by 33.316 (N3 dev value, N1 denied_values, N2/N2b us-locations in europe-west2)",
+      "Patch has no dev hunk (patch lines 20,33,46 are test/stage/prod); dev tfvars:345 project_key_policies_enabled = false matches gated_off, and code() (:163) collapses whitespace so spacing variants do not evade",
+      "Pass 9 gates: qip-acceptance 273 result lines all 0 failed, 1916 passed (B79 gates pass 9)"
+     ],
+     "build_work": [],
+     "note": "Tests present, premise-first, mutation-verified at current lines, adjacent behaviour covered. Residual: the denied_values check is substring on lines in the resource block only; acceptable. Orchestrator should re-run to confirm.",
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test release_step_patches project_scope_resource_locations",
+      "cargo test -p qip-acceptance --test release_step_patches every_release_patch_leaves_the_tfvars",
+      "cargo test -p qip-acceptance --test infrastructure every_global_resource_is_named",
+      "git apply --check docs/blueprint/lanes/wave1204-B22-R12-GOV-10004-protected.patch"
+     ]
+    }
+   ]
   }
  }
 }
