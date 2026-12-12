@@ -278,6 +278,22 @@
    "remaining": "Apply docs/blueprint/lanes/wave1204-B28-R12-SEC-9065-kernel.patch: RawEvent.body becomes a private Untrusted (envelope.rs), qip-kernel tests/evidence_intake.rs maps through validate_body, envelope.rs joins INSPECT_ALLOWED. Until then the field is public and the acceptance scan is the only net, which an alias (`let e = event; e.body`) evades. Decision 13 item 1 stays a tested type with no production model request over fetched content, as the register says.",
    "waits_on": "the lane holding qip-kernel, for the patch",
    "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched; the change narrows how ingestion reads fetched content and reaches no order or capital path."
+  },
+  {
+   "id": "R12-CAPITAL-4085",
+   "claim": "STILL-PARTIAL",
+   "reason": "Nothing built. All three remaining clauses are in qip-kernel, which lanes B23 and B83 hold, and none is in qip-capital: CentralPlane::set_society_inputs (central/plane.rs) still has no non-test caller, so nine agents abstain on every default path; CentralPlane::allocate is reached per cycle only from plan_pre_positioning, which returns early when forecast_lanes == 0; and arm_horizon_gate budgets with the allocator's unnarrowed figures. A patch against platform.rs was not written: the file is roughly 34,000 lines under concurrent edit, and an L-sized patch to it would not apply by the time it was read.",
+   "code": [],
+   "caller": "None new. Verified on this base: `grep -rn set_society_inputs backend/crates --include=*.rs | grep -v /tests/` prints only the definition at central/plane.rs:2057; plan_pre_positioning's first branch is `if forecast_lanes == 0 { return (...) }`.",
+   "tests": [],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "In qip-kernel: (1) build SocietyInputs each cycle from figures the platform already holds (the survival waterfall's released budget and each cell's capital ceiling from the region share) and hand them to CentralPlane::set_society_inputs; (2) call CentralPlane::allocate every cycle, not only from plan_pre_positioning; (3) make arm_horizon_gate read the settled plan instead of calling the allocator; then a mutation-verified test through the cycle that all ten plans are recorded before the choice. The six agents with no input on record (treasury, liquidity, funding, leverage, collateral, venue-allocation) and tax-aware keep abstaining by name until their inputs exist.",
+   "waits_on": "the lane holding qip-kernel (B23/B83)",
+   "paper_boundary": "Intact; no code changed for this row. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched."
   }
  ]
 }
