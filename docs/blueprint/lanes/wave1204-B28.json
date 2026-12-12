@@ -800,6 +800,84 @@
    "remaining": "An authenticated qip-api route (operator identity, as AutonomyController changes carry) calling Platform::declare_event_outcome. The print-only pricing refusal of ADR 0658 decision 3, which needs the kernel's source of a simulated-exchange print named. Rebuilding declared_outcomes from the journal at restart.",
    "waits_on": "a lane holding qip-api; a design note on the print source for decision 3",
    "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched. Settlement books into the paper book only and creates no order."
+  },
+  {
+   "id": "R12-COVERAGE-7178",
+   "claim": "STILL-PARTIAL",
+   "reason": "Both named pieces of the fusion half are built. (1) qip-kernel quote_trace::QuoteTraces is a bounded quote-trace history: TRACE_POINTS per instrument and venue, TRACED_PAIRS pairs, and a new pair past the bound is refused, not evicted. A point exists only where a quote or a book stated both sides, and a read of a spread never observed is refused, not answered with zero. (2) UNDERSTAND calls fusion::fuse over the world graph and those traces as of the cycle instant (Platform::understand_fusion) and journals FusedStateRecorded read-only on WorldModelUpdated, so fuse's clears_spread reads only an observed spread. The row is a composite: its check needs every constituent COMPLETE and an acceptance suite over the composite. R12-WORLD-9035 (journal WorldBranch records) and R12-WORLD-9037 (a shipped caller of the business twin) are not built here.",
+   "code": [
+    "backend/crates/runtime/qip-kernel/src/quote_trace.rs: QuoteTraces (record, spread_at, traces), TRACE_POINTS, TRACED_PAIRS",
+    "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::trace_quote (on Quote and Book in observe), Platform::understand_fusion (in stage_understand), FusedStateRecorded"
+   ],
+   "caller": "run_cycle -> stage_understand -> understand_fusion -> fusion::fuse(world.graph(), quote_traces.traces(now)) -> journal_record(FusedStateRecorded). The traces are fed by Platform::observe on SensedRecord::Quote and SensedRecord::Book. The fusion configuration is the tick desk's committed one (qip-deepbrain tick_desk.rs).",
+   "tests": [
+    "qip-kernel::quote_trace::tests::a_trace_holds_only_observed_spreads_and_an_unobserved_read_is_refused",
+    "qip-kernel::quote_trace::tests::traces_are_bounded_in_points_and_in_pairs",
+    "qip-kernel::platform::decide_tests::understand_fuses_the_world_with_observed_quote_traces_and_journals_the_fused_state"
+   ],
+   "mutations": [
+    {
+     "change": "stage_understand does not call understand_fusion",
+     "failed": "platform.rs:35432 UNDERSTAND journaled no fused state",
+     "restored": true
+    },
+    {
+     "change": "observe does not trace a quote",
+     "failed": "platform.rs:35414 (traced pairs)",
+     "restored": true
+    },
+    {
+     "change": "the platform's crossed-quote guard removed",
+     "failed": "platform.rs:35415 a crossed quote is not a trace-bound refusal",
+     "restored": true
+    },
+    {
+     "change": "an unobserved spread read as 0.0",
+     "failed": "quote_trace.rs:136",
+     "restored": true
+    },
+    {
+     "change": "a crossed quote traced",
+     "failed": "quote_trace.rs:146",
+     "restored": true
+    },
+    {
+     "change": "the point bound doubled",
+     "failed": "quote_trace.rs:166",
+     "restored": true
+    },
+    {
+     "change": "the pair bound doubled",
+     "failed": "quote_trace.rs:182",
+     "restored": true
+    },
+    {
+     "change": "survived first: the platform's crossed-quote guard removed, because the trace also refuses it; the test now pins that a crossed quote is not counted as a bound refusal",
+     "failed": "survived; re-aimed as above",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-kernel --no-fail-fast",
+     "result": "97 test result lines, summed: 1501 passed, 0 failed"
+    },
+    {
+     "run": "cargo clippy -p qip-kernel --all-targets -- -D warnings",
+     "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 18.53s"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "decision": "The cycle fuses with the tick desk's committed FusionConfig (2 hops, 5 bps, 5 minutes, 0.5, 0.4, 1024 events) rather than a second set of figures.",
+     "record": "qip-deepbrain tick_desk.rs; no new figure"
+    }
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "R12-WORLD-9035 (journal WorldBranch records), R12-WORLD-9037 (a shipped caller of business_twin), and an acceptance suite proving the composite, with the constituents enumerated. On the committed configuration no quote feed reaches a deployed kernel until a connector is enabled, so the traces are empty there and the fused state records zero traced pairs.",
+   "waits_on": "the two constituent rows",
+   "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched. The fused state is journaled read-only and reaches no order or sizing path."
   }
  ],
  "gates": [

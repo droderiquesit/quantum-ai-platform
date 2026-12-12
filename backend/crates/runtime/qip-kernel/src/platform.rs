@@ -1496,6 +1496,13 @@ pub struct Platform {
     /// Quoted spread history per instrument, in basis points — the series the
     /// liquidity-deterioration detector reads. A statistic, so `f64`.
     spread_history: BTreeMap<String, Vec<f64>>,
+    /// What fusion reads (R12-COVERAGE-7178): per instrument and venue, the
+    /// mid and the spread each quote or book actually stated, bounded. A
+    /// point exists only where both sides were observed.
+    quote_traces: crate::quote_trace::QuoteTraces,
+    /// Quotes the trace refused for its pair bound, so a refusal is a count
+    /// on the stage sentence rather than a silent gap in the tape.
+    quote_traces_refused: u64,
     /// The instant each entry of `spread_history` was quoted, index for index.
     ///
     /// The spread series is a bare `f64` statistic and carried no time, so a
@@ -6129,6 +6136,28 @@ impl EventBody for EventContractSettled {
 
 const EVENT_CONTRACT_SETTLEMENT_ORIGIN: &str = "kernel/event-contract-settlement";
 
+/// The fused world-and-market state one UNDERSTAND pass computed
+/// (R12-COVERAGE-7178): what was fused, how much reacted, how much did not
+/// react as expected, and the fused state's own digest, so a replay can
+/// recompute it from the same graph and traces and compare.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FusedStateRecorded {
+    pub cycle: u64,
+    pub as_of: Timestamp,
+    pub traced_pairs: usize,
+    pub events: usize,
+    pub reactions: usize,
+    pub mismatches: usize,
+    pub digest: String,
+}
+
+impl EventBody for FusedStateRecorded {
+    const TOPIC: Topic = Topic::WorldModelUpdated;
+    const SCHEMA_VERSION: u32 = 1;
+}
+
+const FUSION_ORIGIN: &str = "kernel/fusion";
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PrivateCommitmentMade {
     pub operation: qip_contracts::ledger_operation::LedgerOperation,
@@ -7737,6 +7766,8 @@ impl Platform {
             claim_scores: qip_evolution::scoring::Scoreboard::strategies(),
             volume_history: BTreeMap::new(),
             spread_history: BTreeMap::new(),
+            quote_traces: crate::quote_trace::QuoteTraces::new(),
+            quote_traces_refused: 0,
             spread_observed_at: BTreeMap::new(),
             venue_status: BTreeMap::new(),
             observation_history: BTreeMap::new(),
@@ -14964,6 +14995,13 @@ impl Platform {
                 }
                 SensedRecord::Quote(quote) => {
                     self.ensure_world_object(quote.object_id.as_str(), quote.at);
+                    self.trace_quote(
+                        quote.object_id.as_str(),
+                        &quote.venue,
+                        quote.at,
+                        quote.bid,
+                        quote.ask,
+                    );
                     self.market
                         .update(|market| market.snapshot.apply_quote(quote.clone()));
                     if let Some(bps) = spread_bps(quote.bid, quote.ask) {
@@ -14992,6 +15030,15 @@ impl Platform {
                 }
                 SensedRecord::Book(book) => {
                     self.ensure_world_object(book.object_id.as_str(), book.at);
+                    if let (Some(bid), Some(ask)) = (book.best_bid(), book.best_ask()) {
+                        self.trace_quote(
+                            book.object_id.as_str(),
+                            &book.venue,
+                            book.at,
+                            bid.price,
+                            ask.price,
+                        );
+                    }
                     if let (Some(spread), Some(mid)) = (book.spread(), book.mid())
                         && mid.is_positive()
                     {
@@ -17676,6 +17723,9 @@ impl Platform {
         // only the lattice's tactical staleness, which vetoes a thesis on an
         // expired forecast or narrows its bound (R12-WORLD-9024).
         let (now_detail, now_problems) = self.understand_now(now);
+        // R12-COVERAGE-7178: world intelligence and market microstructure,
+        // fused as of this instant and journaled read-only.
+        let (fusion_detail, fusion_problem) = self.understand_fusion(now);
         let mut outcome = StageOutcome::ran(
             Stage::Understand,
             state.object_count + state.entity_count,
@@ -17684,7 +17734,7 @@ impl Platform {
                  {} causal claim(s), {} readable feature value(s), {} document(s)\
                   {contradiction_detail}{contest_detail}{liquidity}{events}{chain}{credit}{financing}{precedence_detail}{crossing_detail}{review_detail}\
                  {second_order_detail}{statistics_detail}{routing_detail}{federation_detail}\
-                 {now_detail}",
+                 {now_detail}{fusion_detail}",
                 state.object_count,
                 state.entity_count,
                 state.relationship_count,
@@ -17711,7 +17761,110 @@ impl Platform {
         for problem in now_problems {
             outcome = outcome.with_problem(problem);
         }
+        if let Some(problem) = fusion_problem {
+            outcome = outcome.with_problem(problem);
+        }
         outcome
+    }
+
+    /// Record one observed quote into the fusion trace. A quote that states
+    /// no spread (crossed, or a side at zero) is not traced — the trace holds
+    /// observed spreads only — and a quote refused for the pair bound is
+    /// counted, so the gap shows on the stage sentence.
+    fn trace_quote(
+        &mut self,
+        instrument: &str,
+        venue: &str,
+        at: Timestamp,
+        bid: Decimal,
+        ask: Decimal,
+    ) {
+        // Prices cross into statistics here: fusion measures moves in basis
+        // points, and the trace is its input, never a money figure.
+        let (bid, ask) = (bid.to_f64(), ask.to_f64());
+        if (bid + ask) / 2.0 <= 0.0 || ask < bid {
+            return;
+        }
+        if self
+            .quote_traces
+            .record(instrument, venue, at, bid, ask)
+            .is_err()
+        {
+            self.quote_traces_refused = self.quote_traces_refused.saturating_add(1);
+        }
+    }
+
+    /// Fuse the world graph with the observed quote traces as of `now`
+    /// (R12-COVERAGE-7178) and journal the fused state, read-only: nothing
+    /// downstream sizes on it. The configuration is the tick desk's
+    /// (`qip-deepbrain` tick_desk.rs), the one fusion configuration already
+    /// committed, so the cycle and the desk fuse by one rule.
+    fn understand_fusion(&mut self, now: Timestamp) -> (String, Option<String>) {
+        let config = crate::fusion::FusionConfig {
+            max_hops: 2,
+            reaction_threshold_bps: 5.0,
+            reaction_window: Duration::from_mins(5),
+            expect_reaction_above: 0.5,
+            weak_evidence_below: 0.4,
+            max_events: 1_024,
+        };
+        let traces = self.quote_traces.traces(now);
+        let fused = {
+            let world = self.world.read();
+            crate::fusion::fuse(world.graph(), &traces, now, &config)
+        };
+        let fused = match fused {
+            Ok(fused) => fused,
+            Err(error) => {
+                return (
+                    "; fusion: not run".to_string(),
+                    Some(format!(
+                        "world and market were not fused this cycle: {}",
+                        error.message()
+                    )),
+                );
+            }
+        };
+        let reactions = fused
+            .events
+            .iter()
+            .map(|e| e.reactions.len())
+            .sum::<usize>();
+        let mismatches = fused
+            .events
+            .iter()
+            .map(|e| e.mismatches.len())
+            .sum::<usize>();
+        let record = FusedStateRecorded {
+            cycle: self.cycle,
+            as_of: now,
+            traced_pairs: traces.len(),
+            events: fused.events.len(),
+            reactions,
+            mismatches,
+            digest: fused.digest.clone(),
+        };
+        let journaled = self.journal_record(record, FUSION_ORIGIN, now);
+        let detail = format!(
+            "; fusion: {} event(s) over {} traced pair(s), {reactions} reaction(s), \
+             {mismatches} mismatch(es){}",
+            fused.events.len(),
+            traces.len(),
+            if self.quote_traces_refused > 0 {
+                format!(
+                    ", {} quote(s) refused for the trace bound",
+                    self.quote_traces_refused
+                )
+            } else {
+                String::new()
+            }
+        );
+        (
+            detail,
+            journaled
+                .err()
+                .map(|error| format!("the fused state was not journaled: {}", error.message())),
+        )
     }
 
     /// Gather what the NOW Brain and the forecast lattice read, run both,
@@ -35225,6 +35378,67 @@ mod decide_tests {
             LimitSet::conservative_default(),
         )
         .expect("the platform assembles")
+    }
+
+    /// R12-COVERAGE-7178: UNDERSTAND fuses the world graph with the quote
+    /// traces the platform observed and journals the fused state, read-only.
+    /// Every point fusion reads carries a spread somebody observed: a quote
+    /// stating both sides is traced, a crossed one is not.
+    ///
+    /// Mutations: drop the `understand_fusion` call and no fused state is
+    /// journaled; drop the `trace_quote` call on a quote and the traced-pair
+    /// count is zero; trace a crossed quote and its zero-or-negative spread
+    /// reaches the trace.
+    #[test]
+    fn understand_fuses_the_world_with_observed_quote_traces_and_journals_the_fused_state() {
+        use qip_financial::quality::DataQuality;
+        use qip_market::quote::Quote;
+        let mut platform = platform();
+        let at = Timestamp::from_secs(1_760_000_100);
+        let quote = |venue: &str, bid: i64, ask: i64| {
+            SensedRecord::Quote(Quote {
+                object_id: ObjectId::from_string("AAPL"),
+                venue: venue.to_string(),
+                at,
+                capture_time: at,
+                sequence: None,
+                bid: Decimal::from_int(bid),
+                ask: Decimal::from_int(ask),
+                bid_size: Decimal::from_int(500),
+                ask_size: Decimal::from_int(500),
+                quality: DataQuality::default(),
+            })
+        };
+        platform.observe(vec![quote("XNYS", 99, 101), quote("XNAS", 102, 100)]);
+        let traces = platform.quote_traces.traces(at);
+        assert_eq!(traces.len(), 1, "only the quote stating a spread is traced");
+        assert_eq!(
+            platform.quote_traces_refused, 0,
+            "a crossed quote is not a trace-bound refusal and must not be counted as one"
+        );
+        assert!(
+            traces[0].points.iter().all(|p| p.spread_bps > 0.0),
+            "a point without an observed spread reached the trace"
+        );
+        let fused = |platform: &Platform| -> Vec<FusedStateRecorded> {
+            platform
+                .event_log()
+                .events()
+                .filter(|e| e.lineage.producer == FUSION_ORIGIN)
+                .filter_map(|e| serde_json::from_value(e.payload["event"]["payload"].clone()).ok())
+                .collect()
+        };
+        assert!(
+            fused(&platform).is_empty(),
+            "premise: nothing fused before UNDERSTAND"
+        );
+        let outcome = platform.stage_understand(at);
+        assert!(outcome.detail.contains("fusion: "), "{}", outcome.detail);
+        let recorded = fused(&platform);
+        assert_eq!(recorded.len(), 1, "UNDERSTAND journaled no fused state");
+        assert_eq!(recorded[0].traced_pairs, 1);
+        assert_eq!(recorded[0].as_of, at);
+        assert!(!recorded[0].digest.is_empty());
     }
 
     /// R12-CAPITAL-4085, decision 33.344: the tax-aware agent's figure is the
