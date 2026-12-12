@@ -7,11 +7,48 @@ use qip_storage::{Durability, DurableStore, EngineConfig};
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
+
+/// The nearest-rank percentile of `sorted`: the smallest sample with at least
+/// `percent`% of the samples at or below it.
+///
+/// Both latency tests here said "p99" and read `sorted[n * 99 / 100]`, which
+/// for 100 samples is index 99 — the maximum, not the 99th percentile. So a
+/// single fsync stall on a shared CI runner failed the synchronous test
+/// (PR #333: "p99 latency 167.01ms is unexpectedly high"), and the bound was
+/// a bound on the worst write, which the test never claimed to measure.
+fn percentile(sorted: &[Duration], percent: usize) -> Duration {
+    assert!(!sorted.is_empty(), "premise: there are samples to rank");
+    assert!(
+        sorted.windows(2).all(|pair| pair[0] <= pair[1]),
+        "premise: the samples are sorted"
+    );
+    let rank = (sorted.len() * percent).div_ceil(100).max(1);
+    sorted[rank - 1]
+}
+
+/// A directory no other test process is using. The fixed `/tmp/fabric-bench-*`
+/// names were shared by every concurrent run on one machine, and each run
+/// removes its directory at start and end.
+fn work_dir(name: &str) -> PathBuf {
+    PathBuf::from("/tmp").join(format!("{name}-{}", std::process::id()))
+}
+
+#[test]
+fn the_percentile_is_nearest_rank_and_not_the_maximum() {
+    let mut samples: Vec<Duration> = (1..=100).map(Duration::from_millis).collect();
+    // One stall among a hundred writes, as on the runner that failed.
+    samples[99] = Duration::from_millis(167);
+    samples.sort();
+    assert_eq!(percentile(&samples, 99), Duration::from_millis(99));
+    assert_eq!(percentile(&samples, 50), Duration::from_millis(50));
+    assert_eq!(percentile(&samples, 100), Duration::from_millis(167));
+    assert_eq!(percentile(&samples[..1], 99), Duration::from_millis(1));
+}
 
 #[test]
 fn fabric_bench_synchronous_mode_records_append_latencies() {
-    let work_dir = PathBuf::from("/tmp/fabric-bench-sync");
+    let work_dir = work_dir("fabric-bench-sync");
     let _ = fs::remove_dir_all(&work_dir);
 
     let clock = SystemClock;
@@ -31,7 +68,7 @@ fn fabric_bench_synchronous_mode_records_append_latencies() {
     }
 
     latencies.sort();
-    let p99 = latencies[(record_count * 99) / 100];
+    let p99 = percentile(&latencies, 99);
 
     // p99 should be reasonably fast for 100 small records (less than 100ms)
     assert!(
@@ -45,7 +82,7 @@ fn fabric_bench_synchronous_mode_records_append_latencies() {
 
 #[test]
 fn fabric_bench_os_buffered_mode_records_append_latencies() {
-    let work_dir = PathBuf::from("/tmp/fabric-bench-buffered");
+    let work_dir = work_dir("fabric-bench-buffered");
     let _ = fs::remove_dir_all(&work_dir);
 
     let clock = SystemClock;
@@ -65,7 +102,7 @@ fn fabric_bench_os_buffered_mode_records_append_latencies() {
     }
 
     latencies.sort();
-    let p99 = latencies[(record_count * 99) / 100];
+    let p99 = percentile(&latencies, 99);
 
     // p99 should be very fast for os-buffered writes (typically under 10ms)
     assert!(
@@ -82,8 +119,8 @@ fn fabric_bench_modes_show_measurable_performance_difference() {
     let sync_latencies = measure_mode_latencies(Durability::Synchronous, 50);
     let buffered_latencies = measure_mode_latencies(Durability::OsBuffered, 50);
 
-    let sync_p50 = sync_latencies[sync_latencies.len() / 2];
-    let buffered_p50 = buffered_latencies[buffered_latencies.len() / 2];
+    let sync_p50 = percentile(&sync_latencies, 50);
+    let buffered_p50 = percentile(&buffered_latencies, 50);
 
     // OS-buffered should generally be faster than synchronous (fsync) mode
     // Note: on a slow disk or under load, this may not always hold, but on
@@ -105,12 +142,8 @@ fn fabric_bench_modes_show_measurable_performance_difference() {
     );
 }
 
-fn measure_mode_latencies(durability: Durability, record_count: usize) -> Vec<std::time::Duration> {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    let work_dir = PathBuf::from(format!("/tmp/fabric-bench-measure-{}", nanos));
+fn measure_mode_latencies(durability: Durability, record_count: usize) -> Vec<Duration> {
+    let work_dir = work_dir(&format!("fabric-bench-measure-{durability:?}"));
     let _ = fs::remove_dir_all(&work_dir);
 
     let clock = SystemClock;
@@ -128,5 +161,8 @@ fn measure_mode_latencies(durability: Durability, record_count: usize) -> Vec<st
     }
 
     let _ = fs::remove_dir_all(&work_dir);
+    // Read as a percentile below, which needs the samples in order; the
+    // "p50" here was the 25th write in arrival order, not a median.
+    latencies.sort();
     latencies
 }

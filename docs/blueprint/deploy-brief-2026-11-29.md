@@ -115,10 +115,24 @@ The order matters. Each step's plan refuses until the one before it is done.
 1. Record a decision lifting decision 39 for dev, naming the tranche and its
    monthly cost. Re-enable billing on the dev project.
 2. Clear the readiness list above.
-3. Enable the `cloudasset` and `bigquery` APIs by hand, because the infra
-   service account lacks service-usage admin. Fill the GitHub App secret
-   slots by hand. `infra.yml seed` does not write them, and the paper Alpaca
-   pair is already seeded.
+3. Enable the `cloudasset`, `bigquery` and `privilegedaccessmanager` APIs by
+   hand, because the infra service account lacks service-usage admin. The
+   third is there since owner decision 33.312: dev's
+   `pam_entitlements["asset-change-reader"]` (R12-GOV-10005) turns on
+   `security.tf`'s PAM enablement, and no committed path enables it.
+   Before step 5, run
+   `scripts/require-enabled-apis.sh <dev project> cloudasset.googleapis.com bigquery.googleapis.com privilegedaccessmanager.googleapis.com`.
+   It refuses with the missing API named, and step 5 waits until it passes.
+   Terraform adopts an API that is already on without calling enable
+   (provider v6.50.0, `resourceGoogleProjectServiceCreate`), so the hand
+   enable and the configuration do not conflict. PAM's documentation also
+   says its organisation-level service agent must hold
+   `roles/privilegedaccessmanager.serviceAgent` ("Set up PAM" in the
+   console). That is an organisation grant, outside every identity this
+   repository holds, and it is the owner's; it is unverified whether an
+   entitlement create is refused without it.
+   Fill the GitHub App secret slots by hand. `infra.yml seed` does not write
+   them, and the paper Alpaca pair is already seeded.
 4. Apply the protected patches for the signing horizon and R12-SEC-10053.
 5. Dispatch `infra.yml up` for dev, inside the change window (Tue-Thu
    14:00-20:00, Fri 18:00-23:59, Sat 00:00-03:00 UTC), and read the plan

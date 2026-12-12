@@ -4,6 +4,16 @@ variable "project_id" {
 
 variable "environment" {
   type = string
+
+  # The same four the root admits, held here too because this module writes
+  # the name into custom role ids (`qipInfraEntitlements_<env>` and its
+  # siblings), which hold only letters, digits, `_` and `.`. Without it,
+  # `pre-prod` is refused by the provider's role_id check once per custom
+  # role, naming five ids and not the one input that caused them.
+  validation {
+    condition     = contains(["dev", "test", "stage", "prod"], var.environment)
+    error_message = "The environment must be dev, test, stage or prod; it is written into this module's custom role ids."
+  }
 }
 
 variable "github_repository" {
