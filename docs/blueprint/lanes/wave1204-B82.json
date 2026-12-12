@@ -25,7 +25,8 @@
     "qip-deepbrain::breadth::the_committed_plan_defers_its_factory_at_a_cold_start_and_installs_it_once_the_book_is_measured (replaces the_committed_plan_is_refused_at_a_cold_start_because_the_book_cannot_yet_be_measured, which pinned the exit-78 behaviour and said it would fail the day the install deferred)",
     "qip-deepbrain::breadth::a_permission_withdrawn_while_the_factory_waits_is_one_it_never_seeds_under",
     "qip-deepbrain::breadth::a_factory_refused_for_any_reason_but_the_book_is_refused_at_a_cold_start",
-    "qip-deepbrain::breadth::the_health_body_names_the_factory_deferred_installed_or_refused_and_readiness_ignores_it (decision 33.317)"
+    "qip-deepbrain::breadth::the_health_body_names_the_factory_deferred_installed_or_refused_and_readiness_ignores_it (decision 33.317)",
+    "qip-deepbrain::breadth::the_run_loop_moves_the_health_body_from_deferred_to_installed_as_it_installs_the_factory (drives node::run_with)"
    ],
    "mutations": [
     {
@@ -127,6 +128,11 @@
      "change": "NodeStatus::observe_market_factory: refused answers Deferred",
      "failed": "the_health_body_...: 'a refused factory is reported as something else'",
      "restored": true
+    },
+    {
+     "change": "node::run_with: delete set_status(.. breadth::observe_factory ..) after the refresh",
+     "failed": "the_run_loop_moves_...: 'the run loop installed the factory and the health body still says otherwise'",
+     "restored": true
     }
    ],
    "commands": [
@@ -195,8 +201,8 @@
      "result": "exit 0"
     },
     {
-     "run": "33.317: not covered",
-     "result": "the run loop's observe_factory call in node::run_with is not driven by the test; main's call and the function itself are"
+     "run": "33.317: run-loop coverage",
+     "result": "the run loop's observe_factory call is driven through node::run_with (four cycles, the watch in Loops) and mutation-verified; previously recorded as not covered"
     }
    ],
    "decisions_proposed": [

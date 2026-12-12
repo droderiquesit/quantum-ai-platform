@@ -1279,3 +1279,101 @@ fn the_health_body_names_the_factory_deferred_installed_or_refused_and_readiness
     );
     Ok(())
 }
+
+/// Owner decision 33.317, the run loop's half: `node::run_with` refreshes
+/// the permission watch before each cycle and then records the factory's
+/// state on the node's status, so a factory deferred at start-up reads
+/// `installed` on the health body once the loop's own cycles have measured
+/// the book and its own refresh has installed it. Driven through
+/// `run_with` with the watch in `Loops`, on the platform's clock, with
+/// nothing but the loop touching the status after `main`'s first
+/// observation.
+///
+/// Mutation: delete the `set_status(.. observe_factory ..)` call after the
+/// refresh in `node::run_with` and the status still reads `deferred` after
+/// the factory was installed.
+#[test]
+fn the_run_loop_moves_the_health_body_from_deferred_to_installed_as_it_installs_the_factory()
+-> Result<()> {
+    use qip_core::{Clock, Context, ManualClock};
+    use qip_deepbrain::breadth::{PermissionWatch, observe_factory};
+    use qip_deepbrain::config::DeepBrainConfig;
+    use qip_deepbrain::node::{self, Loops};
+    use qip_deepbrain::status::{MarketFactoryState, NodeStatus};
+    use qip_storage::{ChainArchive, MemoryKeyValueStore};
+    use std::sync::atomic::AtomicBool;
+    use std::sync::{Arc, Mutex};
+
+    let clock: Arc<dyn Clock> = Arc::new(ManualClock::new(start()));
+    let config = PlatformConfig::default();
+    let context = Context::new(clock.clone(), config.seed);
+    let mut platform = Platform::new(
+        config,
+        context,
+        Telemetry::silent(),
+        Universe::new(),
+        LimitSet::conservative_default(),
+    )?;
+    let path = plan_file("run-loop-health", &committed_plan_text())?;
+    let set = lookup(BTreeMap::from([(PLAN_VARIABLE.to_string(), path)]));
+    install(&mut platform, &set, start())?.expect("a plan was set");
+    assert!(
+        platform.market_factory_deferred(),
+        "premise: a cold start defers"
+    );
+
+    // Four cycles: three measure the book, and the fourth's refresh, which
+    // runs before its cycle, installs the factory.
+    let node_config = DeepBrainConfig {
+        cycle_interval: qip_core::Duration::from_millis(1),
+        max_cycles: Some(4),
+        ..DeepBrainConfig::default()
+    };
+    let roster = qip_deepbrain::roster::clear(start())?;
+    let status = Arc::new(Mutex::new(NodeStatus::opening(
+        &roster,
+        &node_config,
+        start(),
+    )));
+    observe_factory(&mut status.lock().expect("a fresh lock"), &platform);
+    let factory_state = |status: &Arc<Mutex<NodeStatus>>| {
+        status
+            .lock()
+            .expect("the status is readable")
+            .view(start())
+            .market_factory
+    };
+    assert_eq!(
+        factory_state(&status),
+        Some(MarketFactoryState::Deferred),
+        "premise: main's observation reads deferred"
+    );
+
+    let mut watch = PermissionWatch::from_lookup(&set).expect("a plan is named");
+    let archive = ChainArchive::open(Arc::new(MemoryKeyValueStore::default()))?;
+    node::run_with(
+        &mut platform,
+        &archive,
+        &node_config,
+        &status,
+        &Arc::new(AtomicBool::new(false)),
+        &clock,
+        0,
+        None,
+        Loops {
+            permissions: Some(&mut watch),
+            ..Loops::default()
+        },
+        |_| {},
+    )?;
+    assert!(
+        platform.market_factory().is_some() && !platform.market_factory_deferred(),
+        "premise: the loop's own refresh installed the factory"
+    );
+    assert_eq!(
+        factory_state(&status),
+        Some(MarketFactoryState::Installed),
+        "the run loop installed the factory and the health body still says otherwise"
+    );
+    Ok(())
+}
