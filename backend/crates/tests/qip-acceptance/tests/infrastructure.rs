@@ -5241,15 +5241,111 @@ fn terraform_files(base: &std::path::Path, under: &str) -> Vec<std::path::PathBu
     found
 }
 
+/// The string literals on one line, each as Terraform would evaluate it with
+/// every `${...}` and `%{...}` removed, the literals nested inside an
+/// interpolation included, and the marker of a heredoc that opens on the
+/// line, if one does.
+///
+/// Decision 33.311(3): `"glo${""}bal"` is `global` once its interpolation is
+/// removed, so it is read that way. An escape is read as the character it
+/// escapes; a `\u` escape never reaches here, because `escaped_files`
+/// refuses every Terraform file holding one.
+fn line_literals(line: &str) -> (Vec<String>, Option<String>) {
+    fn string(c: &[char], i: &mut usize, out: &mut Vec<String>) {
+        *i += 1;
+        let mut value = String::new();
+        while *i < c.len() {
+            match c[*i] {
+                '\\' => {
+                    if let Some(&next) = c.get(*i + 1) {
+                        value.push(next);
+                    }
+                    *i += 2;
+                }
+                '"' => {
+                    *i += 1;
+                    break;
+                }
+                '$' | '%' if c.get(*i + 1) == Some(&'{') => {
+                    *i += 2;
+                    expression(c, i, out);
+                }
+                other => {
+                    value.push(other);
+                    *i += 1;
+                }
+            }
+        }
+        out.push(value);
+    }
+    fn expression(c: &[char], i: &mut usize, out: &mut Vec<String>) {
+        let mut depth = 1usize;
+        while *i < c.len() {
+            match c[*i] {
+                '"' => string(c, i, out),
+                '{' => {
+                    depth += 1;
+                    *i += 1;
+                }
+                '}' => {
+                    *i += 1;
+                    depth -= 1;
+                    if depth == 0 {
+                        return;
+                    }
+                }
+                _ => *i += 1,
+            }
+        }
+    }
+    let c: Vec<char> = line.chars().collect();
+    let mut out = Vec::new();
+    let mut heredoc = None;
+    let mut i = 0usize;
+    while i < c.len() {
+        if c[i] == '"' {
+            string(&c, &mut i, &mut out);
+        } else if c[i] == '<' && c.get(i + 1) == Some(&'<') {
+            let mut j = i + 2;
+            if c.get(j) == Some(&'-') {
+                j += 1;
+            }
+            let marker: String = c[j..]
+                .iter()
+                .take_while(|ch| ch.is_ascii_alphanumeric() || **ch == '_')
+                .collect();
+            if !marker.is_empty() {
+                heredoc = Some(marker.clone());
+            }
+            i = j + marker.len().max(1);
+        } else {
+            i += 1;
+        }
+    }
+    (out, heredoc)
+}
+
+/// Whether a literal, case-folded, is a piece of `global` of three or more
+/// characters from either end (decision 33.311(4)): `glo`, `glob`, `globa`,
+/// `bal`, `obal`, `lobal`. Each is refused anywhere, because joined to its
+/// other half, `join("", ["glo", "bal"])`, it is `global` no literal shows.
+fn is_global_fragment(folded: &str) -> bool {
+    (3..6).contains(&folded.len()) && ("global".starts_with(folded) || "global".ends_with(folded))
+}
+
 /// Every string literal whose value is `global`, in any case, named
-/// `file: owner`.
+/// `file: owner` (`.0`), and every fragment of `global` (`.1`).
 ///
 /// Decision 33.310 replaced reading attribute shapes with this: the literal
 /// is found whatever key, list, object or line layout holds it, so
 /// `location =` with the value on the next line, `locations = ["GLOBAL"]`,
 /// a quoted `"location" = "global"` key, `coalesce(var.x, "global")` and a
-/// variable's `default = "global"` are all found the same way. Comments are
-/// not stripped, so a commented `"global"` must be named too; none is today.
+/// variable's `default = "global"` are all found the same way. Decision
+/// 33.311 adds the forms a literal hides in: a value that is `global` once
+/// its `${...}` are removed, and a heredoc line whose trimmed, case-folded
+/// text is `global` (after the same removal), in `<<EOT` and `<<-EOT` alike.
+/// Comments are read as code, so a commented `"global"` must be named too;
+/// none is today.
 ///
 /// The owner is the top-level block the literal sits in, read from the last
 /// line at column 0: `resource "a" "b"` gives `a.b`, `data` gives `data.a.b`,
@@ -5257,16 +5353,34 @@ fn terraform_files(base: &std::path::Path, under: &str) -> Vec<std::path::PathBu
 /// `output.o`, and any other line (a tfvars assignment) gives its key with
 /// quotes removed. A JSON file has no such layout and is named
 /// `file: json`.
-///
-/// What a literal inventory cannot see is a value composed at plan time,
-/// `"glo${""}bal"` or a `%{}` directive; `location_scan` above refuses those
-/// forms on every location-like attribute, and an escaped `\u` in any
-/// Terraform text is refused below.
-fn global_literals(text: &str, file: &str) -> Vec<String> {
+fn global_scan(text: &str, file: &str) -> (Vec<String>, Vec<String>) {
     let json = file.ends_with(".json");
     let mut owner = String::new();
     let mut found = Vec::new();
+    let mut fragments = Vec::new();
+    let mut heredoc: Option<String> = None;
+    let name = |owner: &str| {
+        if json {
+            format!("{file}: json")
+        } else {
+            format!("{file}: {owner}")
+        }
+    };
     for line in text.lines() {
+        if let Some(marker) = &heredoc {
+            if line.trim() == marker {
+                heredoc = None;
+            } else {
+                let (inner, _) = line_literals(&format!("\"{}\"", line.replace('"', "\\\"")));
+                if inner
+                    .first()
+                    .is_some_and(|body| body.trim().eq_ignore_ascii_case("global"))
+                {
+                    found.push(name(&owner));
+                }
+            }
+            continue;
+        }
         let starts_block = line
             .chars()
             .next()
@@ -5291,41 +5405,89 @@ fn global_literals(text: &str, file: &str) -> Vec<String> {
                     .to_string(),
             };
         }
-        let folded = line.to_ascii_lowercase();
-        for _ in folded.matches("\"global\"") {
-            found.push(if json {
-                format!("{file}: json")
-            } else {
-                format!("{file}: {owner}")
-            });
+        let (literals, opens) = line_literals(line);
+        for literal in literals {
+            let folded = literal.to_ascii_lowercase();
+            if folded == "global" {
+                found.push(name(&owner));
+            } else if is_global_fragment(&folded) {
+                fragments.push(format!("{}: \"{literal}\"", name(&owner)));
+            }
         }
+        heredoc = opens;
     }
-    found
+    (found, fragments)
 }
 
 /// The inventory over every Terraform file under `base/under`, each named
-/// by its path relative to `base`.
-fn global_inventory(base: &std::path::Path, under: &str) -> Vec<String> {
+/// by its path relative to `base`: the `global` literals, then the
+/// fragments of `global` (which must be none).
+fn global_inventory(base: &std::path::Path, under: &str) -> (Vec<String>, Vec<String>) {
     let mut found = Vec::new();
+    let mut fragments = Vec::new();
     for path in terraform_files(base, under) {
         let file = path
             .strip_prefix(base)
             .map(|p| p.display().to_string())
             .unwrap_or_default();
         let raw = std::fs::read_to_string(&path).unwrap_or_default();
-        found.extend(global_literals(&raw, &file));
+        let (globals, pieces) = global_scan(&raw, &file);
+        found.extend(globals);
+        fragments.extend(pieces);
     }
     found.sort();
-    found
+    fragments.sort();
+    (found, fragments)
 }
 
-/// The inventory on fixtures written to disk, so the walker's suffix list
-/// and the case fold are each proven by a file they must read.
+/// The Terraform files under `base/under` holding a `\u` or `\U` escape,
+/// which could spell `global` past the inventory (decision 33.311(1)).
+fn escaped_files(base: &std::path::Path, under: &str) -> Vec<String> {
+    terraform_files(base, under)
+        .into_iter()
+        .filter(|path| {
+            let raw = std::fs::read_to_string(path).unwrap_or_default();
+            raw.contains("\\u") || raw.contains("\\U")
+        })
+        .map(|path| {
+            path.strip_prefix(base)
+                .map(|p| p.display().to_string())
+                .unwrap_or_default()
+        })
+        .collect()
+}
+
+/// A scratch directory of fixture files, removed when dropped.
+struct Fixtures(std::path::PathBuf);
+
+impl Fixtures {
+    fn new(tag: &str, files: &[(&str, &str)]) -> Fixtures {
+        let base = std::env::temp_dir().join(format!("qip-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        for (name, text) in files {
+            let path = base.join(name);
+            std::fs::create_dir_all(path.parent().expect("a parent")).expect("a scratch directory");
+            std::fs::write(path, text).expect("a fixture");
+        }
+        Fixtures(base)
+    }
+}
+
+impl Drop for Fixtures {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// The inventory on fixtures written to disk, so the walker's suffix list,
+/// its skips and each reading arm are proven by a file they must read.
+///
+/// `.tftest.hcl` files are skipped on purpose (decision 33.311(5)): a test
+/// deploys nothing, and several must write `global` to prove the module under
+/// test refuses it, so inventorying them would name values no plan creates.
+/// The `fx/skip.tftest.hcl` fixture pins that skip.
 #[test]
 fn the_global_inventory_finds_every_literal_whatever_its_key_case_or_file() {
-    let base = std::env::temp_dir().join(format!("qip-global-inventory-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&base);
-    std::fs::create_dir_all(base.join("fx")).expect("a scratch directory");
     let fixtures = [
         (
             "fx/split.tf",
@@ -5367,30 +5529,118 @@ fn the_global_inventory_finds_every_literal_whatever_its_key_case_or_file() {
             "{ \"region\": \"global\" }\n",
             "fx/v.tfvars.json: json",
         ),
+        (
+            "fx/interpolated.tf",
+            "resource \"google_x\" \"f\" {\n  location = \"glo${\"\"}bal\"\n}\n",
+            "fx/interpolated.tf: google_x.f",
+        ),
+        (
+            "fx/heredoc.tf",
+            "resource \"google_x\" \"g\" {\n  location = <<EOT\nGlobal\nEOT\n}\n",
+            "fx/heredoc.tf: google_x.g",
+        ),
+        (
+            "fx/indented-heredoc.tf",
+            "resource \"google_x\" \"h\" {\n  location = <<-EOT\n    global\n    EOT\n}\n",
+            "fx/indented-heredoc.tf: google_x.h",
+        ),
     ];
-    for (name, text, _) in &fixtures {
-        std::fs::write(base.join(name), text).expect("a fixture");
-    }
-    // A file Terraform does not read, and a regional literal, are not found.
-    std::fs::write(base.join("fx/notes.md"), "location = \"global\"\n").expect("a fixture");
-    std::fs::write(
-        base.join("fx/regional.tf"),
-        "resource \"google_x\" \"e\" {\n  location = \"europe-west2\"\n  name = \"global-ish\"\n}\n",
-    )
-    .expect("a fixture");
-    let found = global_inventory(&base, "fx");
-    let _ = std::fs::remove_dir_all(&base);
+    let mut files: Vec<(&str, &str)> = fixtures.iter().map(|(n, t, _)| (*n, *t)).collect();
+    files.extend([
+        // Not read: a file Terraform does not read, a downloaded module, and
+        // a Terraform test (see above). A regional literal, a word that only
+        // contains `global`, and a heredoc line that is more than `global`
+        // are read and not found.
+        ("fx/notes.md", "location = \"global\"\n"),
+        (
+            "fx/.terraform/modules/m/main.tf",
+            "resource \"google_x\" \"i\" {\n  location = \"global\"\n}\n",
+        ),
+        (
+            "fx/skip.tftest.hcl",
+            "run \"refuses_global\" {\n  variables {\n    location = \"global\"\n  }\n  expect_failures = [var.location]\n}\n",
+        ),
+        (
+            "fx/regional.tf",
+            "resource \"google_x\" \"e\" {\n  location = \"europe-west2\"\n  name = \"global-ish\"\n  description = <<EOT\nthe global edge\nEOT\n}\n",
+        ),
+    ]);
+    let scratch = Fixtures::new("global-inventory", &files);
+    let (found, fragments) = global_inventory(&scratch.0, "fx");
     let mut expected: Vec<String> = fixtures.iter().map(|(_, _, e)| e.to_string()).collect();
     expected.sort();
     assert_eq!(
         found, expected,
         "the inventory missed a `global` literal, or named one nobody wrote"
     );
+    assert_eq!(
+        fragments,
+        Vec::<String>::new(),
+        "premise: no fragment fixture"
+    );
     // The label of a resource is a literal too, and named by the resource.
     assert_eq!(
-        global_literals("resource \"google_y\" \"global\" {\n}\n", "f.tf"),
+        global_scan("resource \"google_y\" \"global\" {\n}\n", "f.tf").0,
         ["f.tf: google_y.global"],
         "a resource labelled global was not named"
+    );
+}
+
+/// Decision 33.311(4): a piece of `global` is refused wherever it is
+/// written, under a key that is no location and in a tfvars alike.
+#[test]
+fn the_global_inventory_refuses_a_fragment_of_global() {
+    let scratch = Fixtures::new(
+        "global-fragments",
+        &[
+            (
+                "fx/quota.tf",
+                "resource \"google_q\" \"a\" {\n  dimensions = {\n    region = join(\"\", [\"glo\", \"bal\"])\n  }\n}\n",
+            ),
+            ("fx/env.tfvars", "region = join(\"\", [\"GLOB\", \"al\"])\n"),
+            ("fx/suffix.tfvars", "tail = \"lobal\"\n"),
+        ],
+    );
+    let (found, fragments) = global_inventory(&scratch.0, "fx");
+    assert_eq!(found, Vec::<String>::new(), "premise: no whole literal");
+    assert_eq!(
+        fragments,
+        [
+            "fx/env.tfvars: region: \"GLOB\"",
+            "fx/quota.tf: google_q.a: \"bal\"",
+            "fx/quota.tf: google_q.a: \"glo\"",
+            "fx/suffix.tfvars: tail: \"lobal\"",
+        ],
+        "a fragment of `global` was admitted"
+    );
+}
+
+/// Decision 33.311(1): a `\u` escape in a Terraform file is refused, by the
+/// helper the tree test uses.
+#[test]
+fn the_global_inventory_refuses_a_unicode_escape() {
+    let scratch = Fixtures::new(
+        "global-escape",
+        &[
+            (
+                "fx/esc.tf",
+                "resource \"google_x\" \"a\" {\n  location = \"\\u0067lobal\"\n}\n",
+            ),
+            (
+                "fx/plain.tf",
+                "resource \"google_x\" \"b\" {\n  location = \"europe-west2\"\n}\n",
+            ),
+        ],
+    );
+    assert_eq!(
+        escaped_files(&scratch.0, "fx"),
+        ["fx/esc.tf"],
+        "a `\\u` escape spelling global was admitted"
+    );
+    assert_eq!(
+        global_inventory(&scratch.0, "fx").0,
+        Vec::<String>::new(),
+        "premise: the escape hides the literal from the inventory, which is why it is refused"
     );
 }
 
@@ -5488,16 +5738,12 @@ fn tfvars_global_values(text: &str) -> Vec<String> {
 fn every_global_resource_is_named_with_the_reason_the_eu_only_project_policy_does_not_refuse_it() {
     let mut scanned_globals = Vec::new();
     let mut unreviewed = Vec::new();
-    let mut escaped = Vec::new();
     for path in terraform_files(&repository_root(), "infrastructure") {
         let file = path
             .strip_prefix(repository_root())
             .map(|p| p.display().to_string())
             .unwrap_or_default();
         let raw = std::fs::read_to_string(&path).unwrap_or_default();
-        if raw.contains("\\u") || raw.contains("\\U") {
-            escaped.push(file.clone());
-        }
         if file.ends_with(".tf") {
             let (globals, refused) = location_scan(&raw, &file);
             scanned_globals.extend(globals);
@@ -5505,14 +5751,20 @@ fn every_global_resource_is_named_with_the_reason_the_eu_only_project_policy_doe
         }
     }
     assert_eq!(
-        escaped,
+        escaped_files(&repository_root(), "infrastructure"),
         Vec::<String>::new(),
         "a Terraform file holds a \\u escape, which can spell `global` past the literal \
          inventory; write the character"
     );
     // Decision 33.310: the inventory is every `global` literal, in any case,
     // in every .tf, .tfvars and JSON file, whatever holds it.
-    let found = global_inventory(&repository_root(), "infrastructure");
+    let (found, fragments) = global_inventory(&repository_root(), "infrastructure");
+    assert_eq!(
+        fragments,
+        Vec::<String>::new(),
+        "a piece of `global` is written in the Terraform, which joined to its other half is \
+         `global` no literal shows; write the value whole and name it below"
+    );
     for site in &scanned_globals {
         assert!(
             found.contains(site),

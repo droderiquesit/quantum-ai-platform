@@ -910,3 +910,204 @@ reviewer refused.
   - Owner attribution and the `.terraform` skip each get a mutation.
 
   Review: none needed; this tightens the guard. Rows: R12-GOV-10004.
+- **33.312** How the first Privileged Access Manager entitlement reaches
+  dev (R12-GOV-10005, completing 33.163 and 33.304). A reader pass on lane
+  B82's fifth pass (2026-12-11, tree 42b9ee49c) refuted the row through
+  the callers lens. The GOV-10005 patch makes dev the first environment
+  to declare `pam_entitlements`. That sets `local.pam_on` in
+  `security.tf`, which enables `privilegedaccessmanager.googleapis.com`
+  and creates the entitlement. No committed path enables that API. The
+  infra service account deliberately lacks service-usage admin
+  (`modules/cicd/main.tf`). It also holds no permission to create an
+  entitlement. So `infra.yml up` for dev would be refused at both steps,
+  the same way infra run 127 was refused on the asset feeds.
+
+  Decided:
+  - The API is enabled by hand at the release step, beside `cloudasset`
+    and `bigquery` in the deploy brief's step 3, and named on the 33.163
+    release-step line. A pre-apply check lists the enabled services and
+    refuses to proceed without it. Service-usage admin stays absent from
+    the infra identity. The builder confirms that the root's
+    `google_project_service` for PAM behaves on an already-enabled API
+    the way the existing hand-enabled APIs do, and quotes how.
+  - The infra identity gets a narrow custom role in `modules/cicd`, beside
+    the BigQuery and Cloud Asset one. It holds
+    `privilegedaccessmanager.entitlements.{create,get,list,update,delete}`
+    and only the further permissions the provider's create and read
+    demonstrably need, each named with the call that needs it. Never
+    `roles/privilegedaccessmanager.admin`.
+  - The infra identity, and every service account, can never be an
+    eligible requester or approver of any entitlement. Today's principal
+    validation admits only groups. A committed guard pins that, so that
+    creating entitlements can never become self-grant. Escalation is the
+    risk this permission carries, and the guard is the price of taking it.
+  - A cicd tftest asserts the role's exact permission set. One mutation
+    drops `entitlements.create`, one adds a wildcard, and each fails the
+    test.
+  - An acceptance test (or a patch-applied one, as for 5075): when any
+    environment declares `pam_entitlements`, the cicd role carries
+    `entitlements.create` and the API is on the hand-enable list.
+    Mutations remove each.
+  - Post-deploy check (1) says what the operator sees if the API or the
+    role is missing, and what to do.
+  - Hardening, taken: the subscriber-door test also refuses
+    `roles/pubsub.editor` and `roles/pubsub.admin` to any principal
+    outside the cicd infra role, with a mutation for each.
+  - Who applies `modules/cicd` and when is written into the release step,
+    because the infra identity cannot grant itself a role.
+
+  Review: a security-engineer read of the custom role and the self-grant
+  guard before the next reader pass, because this widens a deploy
+  identity. Rows: R12-GOV-10005.
+- **33.313** What R12-CAPITAL-4086 still owes before it can be ready to
+  release. A reader pass on lane B23's second pass (2026-12-11, tree
+  9141d7d9a) refuted the row through the callers lens.
+
+  The gate fix holds: a 9.8M order beside a 500k exploration hold on a
+  10M book is refused, and admitted once the hold lapses. Two gaps
+  remain.
+  - One adjacent mutation survived. It sets the `held` survival figure
+    to zero. No test proves that a proposal's own reservation lowers
+    what the survival gate releases.
+  - The row's ledger clause has no patch file. The clause is that
+    qip-api reads obligations from a deployed qip-ledgerd. It rests on
+    33.35 (`QIP_LEDGERD_URL` in dev tfvars and the manifest_wiring
+    `NO_LEDGERD_IS_DEPLOYED` edit). That decision names only
+    R12-CAPITAL-4087, and no protected patch for it exists.
+
+  The ledger is not deployable yet. R12-LEDGER-10041, R12-ARCH-7135 and
+  R12-FABRIC-9182 are all still BUILD.
+
+  Decided:
+  - Lane B23 adds a qip-kernel test showing that a hold backing a
+    proposal, taken through `ReservationLedger::reserve`, lowers the
+    survival ceiling by exactly the hold. It also shows a gate order into
+    that headroom is refused. The `held: Decimal::ZERO` mutation must
+    fail the test.
+  - Lane B23 writes the 33.35 protected patch now, as a file under
+    `docs/blueprint/lanes/`. It covers the dev tfvars line and the
+    manifest_wiring exception removal. It is proven to apply after the
+    33.17 ledgerd patch. The 33.35 line in the release-step file names
+    both R12-CAPITAL-4086 and R12-CAPITAL-4087. The patch is applied
+    only at the release step, once qip-ledgerd has its decided store
+    (33.169), as 33.35 already says.
+  - R12-CAPITAL-4086 stays BUILD, with `waits_on` naming R12-LEDGER-10041,
+    R12-ARCH-7135 and R12-FABRIC-9182. It goes back to the readers once
+    its own two items land. It becomes ready to release when those three
+    rows do. A row whose release act cannot run until other rows are
+    built is not ready to release. This is the same rule that held
+    R12-SEC-10055 until R12-SEC-9129 was built.
+
+  Review: none needed; this adds a test and a release-step patch, and
+  relaxes nothing. Rows: R12-CAPITAL-4086, R12-CAPITAL-4087.
+- **33.314** What the hold test for R12-CAPITAL-4086 asserts (amending
+  33.313's first item). Lane B23 built
+  `a_proposal_hold_alone_lowers_what_survival_releases_by_exactly_the_hold`
+  (27fc3e70a), and the `held: Decimal::ZERO` mutation now fails it. The
+  lane showed that 33.313 asked for the wrong assertion. A proposal's own
+  ceiling must stand behind its own hold, or that proposal's order would
+  be vetoed by its own reservation, which is the failure
+  `LedgerFigures::standing` documents.
+
+  Decided:
+  - For the proposal that holds the reservation, the test asserts that
+    free cash falls by exactly the hold and that the ceiling for that
+    proposal is unchanged. This is what the lane built, and it stands.
+  - The over-commit property 33.313 was after is asserted for a different
+    proposal. A second proposal, sized into the headroom the first hold
+    consumed, is refused naming the survival limit. It is admitted once
+    the first hold is released. The `held: Decimal::ZERO` mutation must
+    fail this test too. If the design makes a second proposal's refusal
+    impossible to reach, the lane shows why in the test's doc comment,
+    and the reader judges it.
+
+  Review: none needed; this states the property precisely and relaxes
+  nothing. Rows: R12-CAPITAL-4086.
+- **33.315** How qip-api reaches a deployed qip-ledgerd (R12-CAPITAL-4086,
+  R12-CAPITAL-4087; amends how 33.35 is applied). Lane B23 found that the
+  33.35 patch cannot be written as decided:
+  - qip-api's `LedgerObligationsReader` accepts only a plaintext
+    `http://` URL.
+  - A deployed qip-ledgerd serves its read API only over mutual TLS with
+    a CA Service client certificate (`QIP_TLS_MODE=cas`).
+  - qip-api is not among `cas_requesters` in `security.tf`, which names
+    fabricd, ledgerd and the edge nodes.
+  So setting `QIP_LEDGERD_URL` would have qip-api refused on every cycle.
+
+  Decided:
+  - No second, plaintext ledgerd listener. Plaintext stays refused off
+    loopback. A plaintext path beside an mTLS one would make the mTLS
+    one decorative.
+  - qip-api becomes a CA Service requester. It reads qip-ledgerd over
+    mutual TLS using the in-tree client the other requesters already use
+    (`qip-tls`'s workload TLS), with an explicit timeout.
+    - `LedgerObligationsReader` accepts an `https://` URL with a
+      client-certificate source.
+    - It refuses an `http://` URL whose host is not loopback.
+    - A missing or unreadable certificate stops the process at start-up,
+      instead of the reader falling back to plaintext.
+  - `security.tf` gains a `qip-api` entry in `cas_requesters` and
+    `cas_requester_emails`, conditional on `var.ledgerd`, like the
+    others. The SAN check names it.
+  - The hop is recorded as an amendment to ADR 0112, drafted beside the
+    lane record and numbered at release (33.287).
+  - The 33.35 protected patch sets `QIP_LEDGERD_URL` to the `https://`
+    address and the certificate paths, and removes the manifest_wiring
+    exception. It is applied only once qip-ledgerd has its decided store
+    (33.169).
+  - Tests: refusal of a non-loopback `http://`; refusal of a missing
+    certificate; a round trip over the in-tree TLS test fixture; and a
+    root tftest showing qip-api among the requesters exactly when ledgerd
+    is declared. Each test is mutation-verified.
+
+  Review: a security-engineer read before the next reader pass, because
+  this adds a workload identity to the certificate authority. Rows:
+  R12-CAPITAL-4086, R12-CAPITAL-4087.
+- **33.316** Guard-job pins and the release patches that edit pinned jobs
+  (R12-SEC-9068, R12-MODEL-10084, R12-GOV-10004; affects the release
+  patches of R12-CICD-9066, R12-SEC-9122, R12-FINOPS-8040, R12-SEC-10053
+  and R12-GCP-9120). A reader pass on lane B79's eighth pass (2026-12-11,
+  tree b7019c73d) found a defect in the release chain. Lane B79's
+  33.309 (b') work pins each refused workflow's guard job byte-exact to
+  `scripts/agent-guard-pins/<workflow>.txt`. Five release patches already
+  judged ready to release edit a pinned job, and none updates its pin:
+  - `wave1204-B12-R12-CICD-9066-protected.patch`, deploy.yml gate;
+  - `wave1204-B10-SEC-9122-protected.patch`, infra.yml terraform;
+  - `wave1204-B12-R12-FINOPS-8040-protected.patch`, image.yml bake;
+  - `l6-sec-10053-kms-split-protected.patch`, vendor.yml mirror;
+  - `wave1204-B11-R12-GCP-9120-protected.patch`, infra.yml terraform.
+  Applied at release, each would turn
+  `every_refused_workflow_holds_its_guard_job_to_its_pin`, and the node
+  twin, red. Only the 9068 and 10084 patches were tested with the pins.
+  So the readers refuted SEC-9068 and MODEL-10084 through the callers
+  lens, and GOV-10004 through the tests lens for this and for stale
+  mutation records.
+
+  Decided:
+  - The pins stay. A pin that a release patch can silently overtake is
+    the gap 33.309 closed.
+  - Every release patch that edits a pinned guard job carries the
+    matching pin hunk in the same patch. Lane B79 owns the pins, so it
+    regenerates the five patches above. It also regenerates any further
+    patch the new test below finds.
+  - A committed test in `release_step_patches.rs`, with a node twin,
+    applies every pending release patch in the order
+    `wave1210-release-step.md` states, on a scratch copy. After each
+    patch that touches `.github/workflows/`, it runs the pinned-job and
+    header checks. Mutation: drop one pin hunk, and the test fails.
+  - `wave1210-release-step.md` states the workflow-touching patches as
+    one checked sequence.
+  - A regenerated patch whose only change is its pin hunk and that hunk's
+    context keeps its row's class. The new test is its evidence. Any
+    other change sends that row back to the readers.
+  - For GOV-10004, lane B79 re-runs the row's mutations against the
+    current `release_step_patches.rs` and records their current lines.
+    It adds three mutations, each with a restore proof:
+    - a dev value with the gate off;
+    - `denied_values` in the policy;
+    - a region outside the narrowed group.
+  - SEC-9068, MODEL-10084 and GOV-10004 go back to the readers once
+    these land.
+
+  Review: none needed; this tightens the release chain and relaxes
+  nothing. Rows: R12-SEC-9068, R12-MODEL-10084, R12-GOV-10004.

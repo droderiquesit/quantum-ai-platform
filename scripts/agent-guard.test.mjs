@@ -575,6 +575,157 @@ function guardStepFindings(text, workflow) {
   return findings;
 }
 
+// Decision 33.309(a), the twin of `pinned_job_findings` in
+// qip-acceptance's release_step_patches.rs: the job that runs the dispatch
+// judge is held byte-exact, normalised only for trailing whitespace, to
+// scripts/agent-guard-pins/<workflow>.txt. A reader on the sixth pass broke
+// each deny-list from outside the step (an env member at a deeper indent,
+// `-   name:`, a job-level BASH_ENV, an earlier step writing GITHUB_ENV); a
+// pinned job refuses every change, so the next shape needs no new rule.
+function pinNormalised(text) {
+  const lines = text.split("\n").map((line) => line.trimEnd());
+  while (lines.length && (lines.at(-1).trim() === "" || lines.at(-1).trimStart().startsWith("#"))) lines.pop();
+  return lines;
+}
+
+function pinnedJobFindings(text, workflow, canonical) {
+  const lines = text.split("\n");
+  const indent = (line) => line.length - line.trimStart().length;
+  const significant = (line) => line.trim() !== "" && !line.trimStart().startsWith("#");
+  const isCall = (line) => {
+    const words = line.trim().split(/\s+/);
+    return !line.trimStart().startsWith("#") && words.some((w, i) => w.endsWith("node") && (words[i + 1] ?? "").endsWith("agent-guard.mjs") && words[i + 2] === "dispatch");
+  };
+  const calls = lines.flatMap((line, i) => (isCall(line) ? [i] : []));
+  if (calls.length !== 1) return [`${workflow}: ${calls.length} dispatch-judge call(s), not exactly one`];
+  const [call] = calls;
+  let start = -1;
+  for (let i = call - 1; i >= 0; i--) if (significant(lines[i]) && indent(lines[i]) <= 2) { start = i; break; }
+  if (start < 0) return [`${workflow}: the call is in no job`];
+  if (indent(lines[start]) !== 2) return [`${workflow}: the call's job key is not at indent 2: ${lines[start]}`];
+  let header = -1;
+  for (let i = start - 1; i >= 0; i--) if (significant(lines[i]) && indent(lines[i]) === 0) { header = i; break; }
+  if (header < 0 || lines[header].trimEnd() !== "jobs:") return [`${workflow}: the call's job is not under \`jobs:\``];
+  const name = lines[start].trim().replace(/:$/, "");
+  let end = lines.length;
+  for (let i = call + 1; i < lines.length; i++) if (significant(lines[i]) && indent(lines[i]) <= 2) { end = i; break; }
+  const findings = [];
+  const sameName = lines.filter((l) => indent(l) === 2 && l.trimEnd().endsWith(":") && l.trim().replace(/:$/, "") === name).length;
+  if (sameName !== 1) findings.push(`${workflow}: ${sameName} jobs are named \`${name}\``);
+  const job = pinNormalised(lines.slice(start, end).join("\n"));
+  const pinned = pinNormalised(canonical);
+  if (job.join("\n") !== pinned.join("\n")) {
+    let at = job.findIndex((line, i) => line !== pinned[i]);
+    if (at < 0) at = Math.min(job.length, pinned.length);
+    findings.push(`${workflow}: the guard's job \`${name}\` differs from scripts/agent-guard-pins/${workflow}.txt at its line ${at + 1}: found ${JSON.stringify(job[at])}, pinned ${JSON.stringify(pinned[at])}`);
+  }
+  return findings;
+}
+
+// Decision 33.309(b), as amended, the twin of `workflow_header_findings`:
+// every column-0 key is one of these, once each, and the document starts at
+// column 0. `defaults` is not here, so a workflow-level defaults: is refused
+// in any form. A workflow-level env: must equal that workflow's own pinned
+// header, scripts/agent-guard-pins/<workflow>.env.txt; a pin with no env:
+// in the workflow is refused too. Other jobs' env and defaults are left
+// alone: they reach only their own job.
+const WORKFLOW_KEYS = ["name", "on", "permissions", "concurrency", "jobs", "env"];
+
+function workflowHeaderFindings(text, workflow, envPin) {
+  const lines = text.split("\n");
+  const significant = (line) => line.trim() !== "" && !line.trimStart().startsWith("#");
+  const indent = (line) => line.length - line.trimStart().length;
+  const findings = [];
+  const first = lines.find(significant);
+  if (first !== undefined && indent(first) !== 0) findings.push(`${workflow}: the document does not start at column 0`);
+  const top = lines.flatMap((line, i) => (significant(line) && indent(line) === 0 ? [i] : []));
+  const key = (line) => line.split(":")[0].trimEnd();
+  const keys = top.map((i) => key(lines[i]));
+  keys.forEach((found, at) => {
+    if (!WORKFLOW_KEYS.includes(found)) findings.push(`${workflow}: top-level key \`${found}\` is not one of ${WORKFLOW_KEYS}`);
+    if (keys.slice(0, at).includes(found)) findings.push(`${workflow}: top-level key \`${found}\` appears twice`);
+  });
+  const env = keys.indexOf("env");
+  if (env >= 0) {
+    const end = top[env + 1] ?? lines.length;
+    const block = pinNormalised(lines.slice(top[env], end).join("\n")).join("\n");
+    if (envPin === undefined) findings.push(`${workflow}: a workflow-level env: with no pinned header at scripts/agent-guard-pins/${workflow}.env.txt`);
+    else if (block !== pinNormalised(envPin).join("\n")) findings.push(`${workflow}: the workflow-level env: differs from scripts/agent-guard-pins/${workflow}.env.txt`);
+  } else if (envPin !== undefined) {
+    findings.push(`${workflow}: the pinned workflow-level env: is missing`);
+  }
+  return findings;
+}
+
+const pinnedHeader = (workflow) => {
+  try {
+    return readFileSync(new URL(`./agent-guard-pins/${workflow}.env.txt`, import.meta.url), "utf8");
+  } catch {
+    return undefined;
+  }
+};
+
+const pinnedJob = (workflow) => readFileSync(new URL(`./agent-guard-pins/${workflow}.txt`, import.meta.url), "utf8");
+
+test("the pinned guard job refuses every change to the job", () => {
+  const step = [
+    "      - name: refuse an agent actor",
+    "        env:",
+    "          ACTOR: ${{ github.actor }}",
+    "          TRIGGERING_ACTOR: ${{ github.triggering_actor }}",
+    "        run: |",
+    "          set -euo pipefail",
+    '          for who in "$ACTOR" "$TRIGGERING_ACTOR"; do',
+    "            node .agent-guard/scripts/agent-guard.mjs dispatch \\",
+    "              --policy .agent-guard/scripts/agent-policy.json \\",
+    '              --actor "$who" --workflow x.yml',
+    "          done",
+  ].join("\n");
+  const job = `  guard:\n    runs-on: ubuntu-latest\n    steps:\n      - name: check out\n        run: echo checkout\n${step}\n      - name: next\n        run: echo next`;
+  const good = `name: x\non:\n  workflow_dispatch:\npermissions:\n  contents: read\nenv:\n  TARGET: dev\n  BUILD: dev\njobs:\n${job}\n\n  # the other job\n  other:\n    runs-on: ubuntu-latest\n    defaults:\n      run:\n        working-directory: backend\n    env:\n      OTHER: x\n    steps:\n      - run: echo other\n`;
+  const header = "env:\n  TARGET: dev\n  BUILD: dev";
+  const findings = (text) => [...guardStepFindings(text, "x.yml"), ...pinnedJobFindings(text, "x.yml", job), ...workflowHeaderFindings(text, "x.yml", header)];
+  assert.deepEqual(findings(good), [], "premise: the fixture is admitted");
+  assert.deepEqual(findings(good.replace("echo next", "echo next   ")), [], "premise: trailing whitespace is normalised");
+  for (const [how, text] of [
+    ["an env member at a deeper indent", good.replace("          TRIGGERING_ACTOR: ${{ github.triggering_actor }}\n", "          TRIGGERING_ACTOR: ${{ github.triggering_actor }}\n            NODE_OPTIONS: --require /tmp/x.js\n")],
+    ["`-   name:`", good.replace("      - name: refuse an agent actor", "      -   name: refuse an agent actor")],
+    ["job-level BASH_ENV", good.replace("  guard:\n    runs-on: ubuntu-latest\n", "  guard:\n    runs-on: ubuntu-latest\n    env:\n      BASH_ENV: /tmp/x\n")],
+    ["an earlier step writing GITHUB_ENV", good.replace("        run: echo checkout\n", '        run: echo "NODE_OPTIONS=--require /tmp/x.js" >> "$GITHUB_ENV"\n')],
+    ["an earlier step writing GITHUB_PATH", good.replace("        run: echo checkout\n", '        run: echo /tmp/bin >> "$GITHUB_PATH"\n')],
+    ["job-level defaults", good.replace("  guard:\n    runs-on: ubuntu-latest\n", '  guard:\n    runs-on: ubuntu-latest\n    defaults: { run: { shell: "bash {0}" } }\n')],
+    ["a second job of the same name", `${good}  guard:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n`],
+    ["the job moved to indent 4", good.replace("\n  guard:\n", "\n    guard:\n")],
+    ["a step after the guard", good.replace("        run: echo next", "        run: echo next\n      - run: echo more")],
+    ["workflow-level NODE_OPTIONS (a header key added)", good.replace("  BUILD: dev\n", "  BUILD: dev\n  NODE_OPTIONS: --require /tmp/x.js\n")],
+    ["workflow-level BASH_ENV (a header key added)", good.replace("env:\n  TARGET: dev\n", "env:\n  BASH_ENV: /tmp/x\n  TARGET: dev\n")],
+    ["a header key removed", good.replace("  BUILD: dev\n", "")],
+    ["a header value changed", good.replace("  TARGET: dev\n", "  TARGET: prod\n")],
+    ["the header as a flow map", good.replace("env:\n  TARGET: dev\n  BUILD: dev\n", "env: { TARGET: dev, BUILD: dev, NODE_OPTIONS: x }\n")],
+    ["the header removed while pinned", good.replace("env:\n  TARGET: dev\n  BUILD: dev\n", "")],
+    ["a second workflow-level env", good.replace("jobs:\n", "env:\n  NODE_OPTIONS: x\njobs:\n")],
+    ["workflow defaults: block", good.replace("jobs:\n", "defaults:\n  run:\n    shell: bash {0}\njobs:\n")],
+    ["workflow defaults: flow", good.replace("jobs:\n", "defaults: { run: { working-directory: /tmp } }\njobs:\n")],
+    ["workflow defaults: quoted key", good.replace("jobs:\n", '"defaults":\n  run:\n    shell: bash {0}\njobs:\n')],
+    ["the document indented", good.split("\n").map((l) => ` ${l}`).join("\n")],
+  ]) {
+    assert.notEqual(text, good, `premise: the ${how} fixture changed the workflow`);
+    assert.ok(findings(text).length > 0, `a guard job changed by ${how} was admitted`);
+  }
+  // Each header term holds on its own, not only beside the step checker's
+  // older column-0 defaults: rule (decision 33.309, amendment term 6).
+  for (const [how, text] of [
+    ["a header key added", good.replace("  BUILD: dev\n", "  BUILD: dev\n  NODE_OPTIONS: x\n")],
+    ["a header key removed", good.replace("  BUILD: dev\n", "")],
+    ["the header removed while pinned", good.replace("env:\n  TARGET: dev\n  BUILD: dev\n", "")],
+    ["workflow defaults: block", good.replace("jobs:\n", "defaults:\n  run:\n    shell: bash {0}\njobs:\n")],
+    ["workflow defaults: flow", good.replace("jobs:\n", "defaults: { run: { working-directory: /tmp } }\njobs:\n")],
+  ]) {
+    assert.notEqual(text, good, `premise: the ${how} fixture changed the workflow`);
+    assert.ok(workflowHeaderFindings(text, "x.yml", header).length > 0, `the header check alone admitted ${how}`);
+  }
+});
+
 test("the guard step checker refuses every neutered guard", () => {
   const good = [
     "      - name: refuse an agent actor",
@@ -650,6 +801,8 @@ test("every workflow refused to agents runs the dispatch judge on itself before 
       assert.equal(named, workflow, `${workflow} runs the dispatch judge under another workflow's name, ${named}`);
     }
     assert.deepEqual(guardStepFindings(text, workflow), [], `${workflow}'s guard step is neutered`);
+    assert.deepEqual(pinnedJobFindings(text, workflow, pinnedJob(workflow)), [], `${workflow}'s guard job is not its pin`);
+    assert.deepEqual(workflowHeaderFindings(text, workflow, pinnedHeader(workflow)), [], `${workflow}'s top level is not its pin`);
     const guard = text.indexOf(`--workflow ${workflow}`);
     const auth = text.indexOf("google-github-actions/auth");
     assert.ok(auth < 0 || guard < auth, `${workflow} authenticates before it refuses an agent`);
