@@ -3556,7 +3556,7 @@
    "id": "R12-FABRIC-10077",
    "class": "BUILD",
    "reason": "Decision 33 (33.126), 2026-12-10: Decision alone: ADR 0128 d2 reading stands; readers confirm the check is met by the spine.",
-   "waits_on": "build lane (the reader_2026_12_12_b1212g build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_12_r57 build_work), then reader lane; then deployment (ready to release)",
    "class_before_decision_33": "OWNER",
    "candidate": "complete",
    "work": "Decision alone: ADR 0128 d2 reading stands; readers confirm the check is met by the spine.",
@@ -3579,6 +3579,20 @@
      "Add test `every_event_body_impl_in_qip_mesh_and_edge_mesh_is_a_catalogued_spine_frame_or_named_exception`: scan qip-mesh/src/*.rs and qip-edge/src/mesh.rs for `impl EventBody for <T>` (any suffix, one-line or multi-line), require T in the catalogued set or an explicit allow-list {WireDelta -> CellStateDelta}; derive CellStateDelta from the scan instead of hard-coding.",
      "Extend `the_spine_frame_scan_sees_every_declaration_shape_and_no_prose` with `pub use x::ZFrame;`, `pub use x::Y as ZFrame;`, `macro_rules` generated struct, and raw-string `r#\"struct NotAFrame\"#` forms; mutate each (drop `use` arm, drop raw-string arm) and confirm failure.",
      "Mutation-verify adjacent behaviour: delete the `impl EventBody for HedgeFrame` TOPIC const change in spine.rs and confirm the topic assertion fires; rename `PolicyFrame` topic in only one catalogue and confirm per-file message."
+    ],
+    "release_step_acts": []
+   },
+   "reader_2026_12_12_r57": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "0f55d6a42",
+    "build_work": [
+     "Add a committed configuration that sets QIP_MESH_CELLS and a reachable QIP_MESH_PEER for the centre-to-cell path. Cloud Run exposes one port (catalogue.tf:32), so this needs either a fabric P0 publisher or an execution-node-hosted centre listener. The change is Terraform plus a startup.sh.tftpl line.",
+     "Or write the central plane's production issue path onto control.local, replacing the fixture-only grant.rs. It must publish CapitalGrantFrame, PolicyFrame and HaltFrame from qip-api and be called from a shipped composition root. Test: qip-api issues a grant, edge-node control.rs consumes it from control.local, and the Verified* values cross.",
+     "Add acceptance test qip-acceptance::event_fabric_catalogue::a_committed_configuration_arms_the_spine_sender, which asserts the committed tfvars or tftpl supplies QIP_MESH_CELLS on the process that runs the dispatcher. Mutate the variable out and confirm it fails.",
+     "If decision 33.126 is meant to leave the row as catalogue-only, record that narrowing in requirements.md:204 and the traceability row so the row's test is the catalogue check. Otherwise the callers gap stays.",
+     "Mutation-verify adjacent behaviour the 34 mutations skipped: the HedgeFrame and PolicyFrame TOPIC consts in spine.rs, and per-file catalogue drift (streams.local.json vs streams.managed.json).",
+     "Name a post-deploy check that can run on committed config. None exists today because no node is deployed."
     ],
     "release_step_acts": []
    }
