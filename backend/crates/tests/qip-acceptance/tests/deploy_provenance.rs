@@ -1540,10 +1540,17 @@ struct JobKey {
 /// skipped line is a key nobody checked: a line at the key indent that opens
 /// no readable key (a step or a `needs:` item written at four spaces, a flow
 /// mapping), a key declared twice, content before any key, or anything
-/// shallower than a key — which is where a whole job written in flow style
-/// (`  publish: {uses: ..., secrets: inherit}`) lands, because
-/// `workflow_jobs` opens a job only on a line ending in `:` and folds this
-/// one into the job before it.
+/// shallower than a key — a line at no, one or three spaces, such as a
+/// flow collection's closing `}` written at three, which YAML reads as
+/// closing the collection and so takes the keys before it as the
+/// collection's content.
+///
+/// Until round 52 this comment said a whole job written in flow style
+/// (`  publish: {uses: ..., secrets: inherit}`) lands here too, because
+/// `workflow_jobs` "folds this one into the job before it". It did only
+/// when a job came before it; first under `jobs:` it was discarded unread.
+/// `workflow_jobs` now refuses every two-space line that opens no job
+/// itself, so no such line reaches this function.
 fn job_keys(job: &str, body: &str) -> Result<Vec<JobKey>, String> {
     keys_at(job, body, 4)
 }
@@ -1627,24 +1634,57 @@ fn keys_at(job: &str, body: &str, at: usize) -> Result<Vec<JobKey>, String> {
 /// or `[` would need a `,` or a closing bracket after its value, which
 /// `job_needs` refuses on its line or below it and `keys_at` refuses at the
 /// key indent.
+///
+/// The reading itself is `flow_state`'s, shared since round 52 with
+/// `quote_left_open`, which applies it to every line of the file rather
+/// than to a key's own line alone.
 fn left_open(value: &str) -> Option<&'static str> {
-    let mut value = value.trim();
+    let value = past_properties(value)?;
+    if !value.starts_with(['"', '\'', '[', '{']) {
+        return None;
+    }
+    match flow_state(value, 0) {
+        Flow::Quote(open) => Some(open),
+        Flow::Closed(_) | Flow::Collection(_) => None,
+    }
+}
+
+/// A value from its node on, past any `!tag` and `&anchor` written before
+/// it; `None` when a property is all the value holds.
+fn past_properties(value: &str) -> Option<&str> {
+    let mut value = value.trim_start();
     while value.starts_with(['!', '&']) {
         let (_, after) = value.split_once([' ', '\t'])?;
         value = after.trim_start();
     }
-    if !value.starts_with(['"', '\'', '[', '{']) {
-        return None;
-    }
-    let mut depth = 0usize;
+    Some(value)
+}
+
+/// What a line's text leaves open, read from inside `depth` flow
+/// collections.
+enum Flow<'a> {
+    /// No quote and no collection: the rest of the line after the point
+    /// where the last one closed.
+    Closed(&'a str),
+    /// This many flow collections, and no quote.
+    Collection(usize),
+    /// A quoted scalar, named for the refusal.
+    Quote(&'static str),
+}
+
+/// Reads `text` from inside `depth` flow collections to the first point
+/// where no quote and no collection is open, or to the line's end if none
+/// comes. A double-quoted scalar's `\"` and a single-quoted one's `''` do
+/// not close it, and inside a collection every quote opens a scalar.
+fn flow_state(text: &str, mut depth: usize) -> Flow<'_> {
     let mut quote: Option<char> = None;
-    let mut chars = value.chars().peekable();
-    while let Some(c) = chars.next() {
+    let mut chars = text.char_indices().peekable();
+    while let Some((at, c)) = chars.next() {
         match (quote, c) {
             (Some('"'), '\\') => {
                 chars.next();
             }
-            (Some('\''), '\'') if chars.peek() == Some(&'\'') => {
+            (Some('\''), '\'') if chars.peek().map(|&(_, next)| next) == Some('\'') => {
                 chars.next();
             }
             (Some(open), c) if c == open => quote = None,
@@ -1655,24 +1695,218 @@ fn left_open(value: &str) -> Option<&'static str> {
             (None, _) => {}
         }
         if quote.is_none() && depth == 0 {
-            return None;
+            return Flow::Closed(&text[at + c.len_utf8()..]);
         }
     }
-    match quote? {
-        '"' => Some("a double-quoted scalar"),
-        _ => Some("a single-quoted scalar"),
+    match quote {
+        Some('"') => Flow::Quote("a double-quoted scalar"),
+        Some(_) => Flow::Quote("a single-quoted scalar"),
+        None if depth == 0 => Flow::Closed(""),
+        None => Flow::Collection(depth),
     }
 }
+
+/// What a line outside every block scalar and flow collection leaves open
+/// at its end.
+enum LineEnd {
+    Nothing,
+    Quote(&'static str),
+    /// Flow collections, this many deep, that the next lines continue.
+    Collection(usize),
+    /// A block scalar's header (`|`, `>-`, `|2` and the rest): every
+    /// following line indented deeper than this is its body.
+    BlockScalar(usize),
+}
+
+/// Reads one line as YAML places its nodes: past any `- `, `? ` or `: `
+/// marker, past each key (plain, or quoted or a flow collection, closed
+/// and followed by its colon), to the value the line ends on. A plain
+/// scalar's quotes are content; a quoted scalar or a flow collection is
+/// read by `flow_state`; a block scalar's header, with at most a comment
+/// after it, names the indent its body is deeper than — the key's column,
+/// a bare item's dash, or the line's own indent.
+fn line_end(line: &str) -> LineEnd {
+    let mut rest = line.trim_start();
+    let mut parent = line.len() - rest.len();
+    while let Some(after) = ["- ", "? ", ": "]
+        .iter()
+        .find_map(|marker| rest.strip_prefix(marker))
+    {
+        parent = line.len() - rest.len();
+        rest = after.trim_start();
+    }
+    loop {
+        let Some(node) = past_properties(rest) else {
+            return LineEnd::Nothing;
+        };
+        let column = line.len() - node.len();
+        if node.starts_with(['"', '\'', '[', '{']) {
+            // Closed on this line, it is a quoted scalar or a flow
+            // collection, or a key written as one, whose value follows its
+            // colon. The colon is taken with or without a space after it,
+            // which reads more lines as keys, not fewer.
+            let after = match flow_state(node, 0) {
+                Flow::Quote(open) => return LineEnd::Quote(open),
+                Flow::Collection(depth) => return LineEnd::Collection(depth),
+                Flow::Closed(after) => after,
+            };
+            let Some(value) = after.trim_start().strip_prefix(':') else {
+                return LineEnd::Nothing;
+            };
+            parent = column;
+            rest = value.trim_start();
+            continue;
+        }
+        let (header, comment) = node.split_once([' ', '\t']).unwrap_or((node, ""));
+        if header.starts_with(['|', '>'])
+            && header[1..]
+                .chars()
+                .all(|c| matches!(c, '+' | '-' | '1'..='9'))
+            && (comment.trim().is_empty() || comment.trim_start().starts_with('#'))
+        {
+            return LineEnd::BlockScalar(parent);
+        }
+        // A plain key ends at the first `:` followed by a space or the
+        // line's end, unless a comment begins first; anything else is a
+        // plain scalar.
+        let mut value = None;
+        let mut previous = ' ';
+        for (at, c) in node.char_indices() {
+            if c == '#' && matches!(previous, ' ' | '\t') {
+                break;
+            }
+            if c == ':' && matches!(node[at + 1..].chars().next(), None | Some(' ' | '\t')) {
+                value = Some(&node[at + 1..]);
+                break;
+            }
+            previous = c;
+        }
+        let Some(value) = value else {
+            return LineEnd::Nothing;
+        };
+        parent = column;
+        rest = value.trim_start();
+    }
+}
+
+/// The first line of the workflow, outside a block scalar's body, that
+/// leaves a single- or double-quoted scalar open at its end — wherever it
+/// sits, not only on a job's or the top level's own key line, where
+/// `keys_at` refuses it first and names the key.
+///
+/// Round 51 refused a quote left open on a job key's own line and said
+/// what it left: a quote opened on a line below its key. YAML carries such
+/// a scalar onto the lines after it as readily, and PyYAML and libyaml
+/// both read
+///
+/// ```text
+///     name: build and push ${{ matrix.binary }}
+///     env:
+///       A: "open
+///     needs: [gate, simulation-gate, paper-gate]
+///     x-close: y"
+/// ```
+///
+/// as `images` with one `env:` value and no `needs:` at all, while this
+/// scan read the `needs:`. The scalar may close on a comment line (`#
+/// "`), which this scan skipped as a comment and YAML reads as content; on
+/// a single-quoted value under `deploy`; behind a quoted key (`"A":
+/// "open`) or a flow-mapping one (`{k: v}: "open`, which PyYAML and libyaml
+/// refuse to construct, so that one is only the fail-closed side); on a
+/// later line of a flow collection the key's own line left
+/// open (`env: {A: x,` over `B: "y", C: "open`); or in a list item two
+/// levels from any job, `- "stage` among `on.workflow_dispatch`'s options,
+/// closed by `# "` under the top-level `permissions:` — which YAML then
+/// reads as no top-level `permissions:` at all, so a new job naming none
+/// carries the repository's default token while this scan read
+/// `contents: read`. So every line is read here, as `line_end` places its
+/// nodes, and the first that leaves a quote open is refused on that line:
+/// a comment line inside the scalar is never reached.
+///
+/// A block scalar's body is skipped, since there a quote is content: the
+/// committed file's `run: |` scripts hold lines such as `' "$catalogue")"`
+/// that leave a quote open by this reading. A header is `|` or `>` with its
+/// chomping and indent indicators, and at most a comment after it, as
+/// YAML allows; its body is every following line deeper than the key. A plain scalar's quotes are
+/// content too, so `run: echo "x` is read; a plain line continuing one
+/// above it that begins with an unclosed quote is refused, which is the
+/// fail-closed side of not tracking plain scalars across lines.
+fn quote_left_open(workflow: &str) -> Result<(), String> {
+    let mut block: Option<usize> = None;
+    let mut depth = 0usize;
+    for (number, line) in workflow.lines().enumerate() {
+        let code = line.trim_start();
+        let indent = line.len() - code.len();
+        if let Some(parent) = block {
+            if code.is_empty() || indent > parent {
+                continue;
+            }
+            block = None;
+        }
+        if code.is_empty() || code.starts_with('#') {
+            continue;
+        }
+        let end = if depth > 0 {
+            match flow_state(code, depth) {
+                Flow::Quote(open) => LineEnd::Quote(open),
+                Flow::Collection(still) => LineEnd::Collection(still),
+                Flow::Closed(_) => LineEnd::Nothing,
+            }
+        } else {
+            line_end(line)
+        };
+        depth = 0;
+        match end {
+            LineEnd::Quote(open) => {
+                return Err(format!(
+                    "{DEPLOY} line {}, `{}`, opens {open} that does not close on that line, so \
+                     YAML may read the lines below it, keys among them, as its content while \
+                     this scan reads them as keys; it is refused rather than read either way",
+                    number + 1,
+                    line.trim()
+                ));
+            }
+            LineEnd::Collection(still) => depth = still,
+            LineEnd::BlockScalar(parent) => block = Some(parent),
+            LineEnd::Nothing => {}
+        }
+    }
+    Ok(())
+}
+
+/// Every scope GitHub documents for a workflow token's `permissions:`, as
+/// of 2026-12-12. A scope outside it is refused rather than read: a
+/// misspelt `id-tokens: write` grants nothing GitHub knows of, and a scope
+/// GitHub adds later should be read on purpose, not by accident.
+const TOKEN_SCOPES: [&str; 15] = [
+    "actions",
+    "attestations",
+    "checks",
+    "contents",
+    "deployments",
+    "id-token",
+    "issues",
+    "discussions",
+    "packages",
+    "pages",
+    "pull-requests",
+    "repository-projects",
+    "security-events",
+    "statuses",
+    "models",
+];
 
 /// What a `permissions:` key grants a job's token, read only from the forms
 /// this scan can read whole.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Grant {
     /// Every scope it names reads `read` or `none`: a plain block mapping
-    /// without `id-token: write`, `read-all`, or `{}`.
+    /// with no scope at `write`, `read-all`, or `{}`.
     ReadOnly,
-    /// A plain block mapping naming `id-token: write`: the OIDC token.
-    IdToken,
+    /// A plain block mapping naming one or more scopes at `write`, in the
+    /// order written: `id-token` for the OIDC token, and since round 52 any
+    /// other documented scope too. Any of them makes its job privileged.
+    Writes(Vec<String>),
     /// `write-all`, however it is spelled: every scope at write, `id-token`
     /// among them, without naming it. Carries the key's own text, for the
     /// refusal.
@@ -1686,16 +1920,28 @@ enum Grant {
 /// other way was read as no grant: `"id-token": write`, `id-token:
 /// 'write'`, `{"id-token": write}`, `permissions: "write-all"` and
 /// `permissions: >-` over `write-all` were all admitted on a job with no
-/// `needs:`. Now the value is read through `key_value` with one pair of
-/// quotes stripped, so `write-all` is recognised however it is written; and
-/// beside it only a plain block mapping of `<scope>: read`, `<scope>:
-/// none` and `id-token: write` entries, `read-all` and `{}` are read. Any
-/// other quoted value, a quoted key, a flow mapping, any other block
-/// scalar, a scope granted `write` other than `id-token`, an entry with a
-/// comment after it and a mapping naming nothing are refused here: a grant
-/// this scan cannot read is not read as granting nothing. `write-all` is
+/// `needs:`. Since round 51 the value is read through `key_value` with one
+/// pair of quotes stripped, so `write-all` is recognised however it is
+/// written; and beside it only a plain block mapping, `read-all` and `{}`
+/// are read. Any other quoted value, a quoted key, a flow mapping, any
+/// other block scalar and a mapping naming nothing are refused here: a
+/// grant this scan cannot read is not read as granting nothing. Round 51
+/// also refused a scope granted `write` other than `id-token` and an entry
+/// with a comment after it; round 52 reads both, below. `write-all` is
 /// returned rather than refused, so its job is privileged first; the scan
 /// refuses it afterwards, for its own reason.
+///
+/// Round 52 widened the block mapping to what GitHub documents, because
+/// the round-51 form refused two edits a reviewer would make on purpose:
+/// `attestations: write` on `images`, and `id-token: write # the OIDC
+/// token`, both reported as "not a plain ... entry", which for the first
+/// was not even the reason. An entry is now any scope in `TOKEN_SCOPES` at
+/// `read`, `write` or `none`, with at most a `# comment` after it, and
+/// every scope at `write` is carried in `Grant::Writes`, so the job is
+/// privileged whichever scope it writes, not only for `id-token`; and a
+/// comment after `permissions:` itself, over the mapping, is read as the
+/// comment it is. A scope GitHub does not document, a quoted key or value,
+/// `write#x` and any other form are still refused, naming what was written.
 fn permissions_grant(owner: &str, key: &JobKey) -> Result<Grant, String> {
     let inline = key.inline.trim();
     let value = key_value(key);
@@ -1714,7 +1960,9 @@ fn permissions_grant(owner: &str, key: &JobKey) -> Result<Grant, String> {
     if matches!(inline, "read-all" | "{}") && value == inline {
         return Ok(Grant::ReadOnly);
     }
-    if !inline.is_empty() {
+    // A comment after the key's colon, over a block mapping, is the key
+    // with nothing after it.
+    if !inline.is_empty() && !inline.starts_with('#') {
         return Err(format!(
             "{owner} `permissions:` is in a form this scan cannot read (`{inline}`, read as \
              `{value}`), so it is refused rather than read as granting nothing: only a plain \
@@ -1723,7 +1971,7 @@ fn permissions_grant(owner: &str, key: &JobKey) -> Result<Grant, String> {
     }
     let plain =
         |word: &str| !word.is_empty() && word.chars().all(|c| c.is_ascii_lowercase() || c == '-');
-    let mut grant = Grant::ReadOnly;
+    let mut writes: Vec<String> = Vec::new();
     let mut entries: Option<usize> = None;
     for line in &key.rest {
         let code = line.trim();
@@ -1732,14 +1980,33 @@ fn permissions_grant(owner: &str, key: &JobKey) -> Result<Grant, String> {
         }
         let indent = line.len() - line.trim_start().len();
         let aligned = *entries.get_or_insert(indent) == indent;
-        match code.split_once(": ") {
-            Some((scope, "read" | "none")) if aligned && plain(scope) => {}
-            Some(("id-token", "write")) if aligned => grant = Grant::IdToken,
+        // `<scope>: <level>`, then nothing or whitespace and a comment.
+        let entry = code.split_once(": ").and_then(|(scope, rest)| {
+            let rest = rest.trim_start();
+            let (level, after) = rest.split_once([' ', '\t']).unwrap_or((rest, ""));
+            let after = after.trim_start();
+            (after.is_empty() || after.starts_with('#')).then_some((scope, level))
+        });
+        match entry {
+            Some((scope, level @ ("read" | "write" | "none"))) if aligned && plain(scope) => {
+                if !TOKEN_SCOPES.contains(&scope) {
+                    return Err(format!(
+                        "{owner} `permissions:` names `{code}`, whose scope `{scope}` is not one \
+                         GitHub documents for a workflow token ({}), so it is refused rather \
+                         than read as granting nothing",
+                        TOKEN_SCOPES.join(", ")
+                    ));
+                }
+                if level == "write" {
+                    writes.push(scope.to_string());
+                }
+            }
             _ => {
                 return Err(format!(
                     "{owner} `permissions:` names `{code}`, which is not a plain `<scope>: read`, \
-                     `<scope>: none` or `id-token: write` entry at the mapping's indent, so it \
-                     is refused rather than read as granting nothing"
+                     `<scope>: write` or `<scope>: none` entry at the mapping's indent with at \
+                     most a `# comment` after it, so it is refused rather than read as granting \
+                     nothing"
                 ));
             }
         }
@@ -1750,7 +2017,11 @@ fn permissions_grant(owner: &str, key: &JobKey) -> Result<Grant, String> {
              nothing or as granting what the repository's default does"
         ));
     }
-    Ok(grant)
+    Ok(if writes.is_empty() {
+        Grant::ReadOnly
+    } else {
+        Grant::Writes(writes)
+    })
 }
 
 /// A job's own `permissions:` grant; `None` when it declares none and the
@@ -1944,30 +2215,77 @@ fn the_provider_binds_deploy_yml_to_the_default_branch_once_the_patch_is_applied
     );
 }
 
-/// deploy.yml's jobs, each as its name and its body: the lines at two
-/// spaces of indent under `jobs:` that end in `:` open one. A line at two
-/// spaces that does not — a job written as a one-line flow mapping, or a
-/// job key with a comment after it — opens nothing and is folded into the
-/// job before it, where `job_keys` refuses it as shallower than a key
-/// rather than letting the job it declares go unread.
-fn workflow_jobs(workflow: &str) -> Vec<(String, String)> {
+/// deploy.yml's jobs, each as its name and its body, or a refusal naming
+/// the line this scan cannot place in one.
+///
+/// A line at exactly two spaces under `jobs:` opens a job when it is a
+/// readable key with nothing after its colon but, at most, a comment:
+/// `gate:` and `attest: # attests the pushed digests` alike. Every other
+/// line at two spaces that is neither blank nor a comment is refused — a
+/// job written as a one-line flow mapping (`publish: {uses: ..., secrets:
+/// inherit}`), a complex key (`? publish`), an anchored or aliased job —
+/// and so is every such line, at any indent, between `jobs:` and the first
+/// job. A line at any other indent once a job is open is that job's body,
+/// where `job_keys` refuses whatever is shallower than its keys. A job
+/// named twice is refused as well, as `keys_at` refuses a key declared
+/// twice: PyYAML keeps the last of the two, and a scan that read both would
+/// judge whichever its own map kept, which need not be the one GitHub runs.
+///
+/// Until round 52 a job opened only on a two-space line ending in `:`, and
+/// every line before the first job was discarded unread. This comment said
+/// a two-space line that opened nothing "is folded into the job before it,
+/// where `job_keys` refuses it"; with no job before it, it was folded into
+/// nothing. So `attest: # attests the pushed digests`, written first under
+/// `jobs:` with `id-token: write`, a Google-auth step and no `needs:`, was
+/// never scanned at all, while PyYAML and libyaml both read it as a job
+/// that starts without `gate`; so was a reusable-workflow call keyed the
+/// same way, and one written as a flow mapping or a `? publish` complex
+/// key. A comment after a job key is ordinary YAML, which is what made the
+/// first of these the realistic one.
+fn workflow_jobs(workflow: &str) -> Result<Vec<(String, String)>, String> {
     let at = workflow
         .find("\njobs:\n")
         .unwrap_or_else(|| panic!("{DEPLOY} has no jobs"));
     let mut jobs: Vec<(String, String)> = Vec::new();
     for line in workflow[at + "\njobs:\n".len()..].lines() {
-        let opens = line.starts_with("  ")
-            && !line.starts_with("   ")
-            && !line.trim_start().starts_with('#')
-            && line.trim_end().ends_with(':');
-        if opens {
-            jobs.push((line.trim().trim_end_matches(':').to_string(), String::new()));
-        } else if let Some((_, body)) = jobs.last_mut() {
+        let code = line.trim_start();
+        let indent = line.len() - code.len();
+        if !code.is_empty() && !code.starts_with('#') {
+            if indent == 2 {
+                let job = key_of(code).filter(|(_, rest)| {
+                    line.starts_with("  ") && (rest.is_empty() || rest.starts_with('#'))
+                });
+                let Some((name, _)) = job else {
+                    return Err(format!(
+                        "`jobs:` has `{code}` at its job indent, which opens no job this scan can \
+                         read: only `<job>:` with nothing after its colon but a comment opens \
+                         one, so the job it declares is refused rather than read as part of \
+                         another job or not read at all"
+                    ));
+                };
+                if jobs.iter().any(|(seen, _)| *seen == name) {
+                    return Err(format!(
+                        "`jobs:` declares `{name}:` twice, and YAML keeps one of the two (PyYAML \
+                         the last), so the file is refused rather than judged by whichever this \
+                         scan kept"
+                    ));
+                }
+                jobs.push((name, String::new()));
+                continue;
+            }
+            if jobs.is_empty() {
+                return Err(format!(
+                    "`jobs:` has `{code}` before its first job, which this scan cannot place in \
+                     any job, so it is refused rather than discarded unread"
+                ));
+            }
+        }
+        if let Some((_, body)) = jobs.last_mut() {
             body.push_str(line);
             body.push('\n');
         }
     }
-    jobs
+    Ok(jobs)
 }
 
 /// The jobs a job's `needs:` names, in its one-line, bracketed or listed
@@ -1978,6 +2296,14 @@ fn workflow_jobs(workflow: &str) -> Vec<(String, String)> {
 /// and its list was read as an empty list, and the bracketed form was read
 /// by trimming brackets off the ends of the line, so `needs: [] # images,
 /// gate` — which YAML reads as needing nothing — was read as needing `gate`.
+///
+/// Since round 52 every listed item must sit at the first item's indent.
+/// An item written deeper, `- paper-gate` over `  - gate`, is to YAML the
+/// rest of the item above it: PyYAML and libyaml both read
+/// `["paper-gate - gate", "simulation-gate"]` where this scan read three
+/// names, `gate` among them. GitHub should reject a job named `paper-gate -
+/// gate`, so this is a misreading rather than a way past the guard, and it
+/// is refused for the same reason as every other form this cannot read.
 fn job_needs(job: &str, body: &str) -> Result<Vec<String>, String> {
     let keys = job_keys(job, body)?;
     let Some(key) = keys.iter().find(|key| key.name == "needs") else {
@@ -2026,11 +2352,21 @@ fn job_needs(job: &str, body: &str) -> Result<Vec<String>, String> {
         }
         return Ok(names);
     }
-    // The listed form: `- <job>` items with nothing before or between them.
-    // Comments and blank lines after the last item belong to what follows.
+    // The listed form: `- <job>` items with nothing before or between them,
+    // each at the first one's indent. Comments and blank lines after the
+    // last item belong to what follows.
     let mut ended = false;
+    let mut items: Option<usize> = None;
     for line in &key.rest {
         let code = line.trim();
+        let indent = line.len() - line.trim_start().len();
+        if !code.is_empty() && !code.starts_with('#') && *items.get_or_insert(indent) != indent {
+            return Err(unreadable(&format!(
+                "`{code}` at {indent} spaces where its first item is at {}, so YAML does not \
+                 read it as another item of that list",
+                items.unwrap_or_default()
+            )));
+        }
         if code.is_empty() || code.starts_with('#') {
             if names.is_empty() {
                 let what = if code.is_empty() {
@@ -2118,8 +2454,11 @@ fn is_privileged_step(step: &str) -> bool {
 /// `permissions:` through `permissions_grant`, or, where it declares none,
 /// the workflow's top-level grant `top` (`None` when the workflow declares
 /// none either). Any token but a read-only one is privileged: `id-token:
-/// write`, `write-all` however spelled, and the repository's default, which
-/// this file does not state. Round 50 never read the top level, so a
+/// write`, since round 52 any other scope at `write` (`contents: write`
+/// pushes to the repository; `attestations: write` writes the attestations
+/// a deployment is judged by), `write-all` however spelled, and the
+/// repository's default, which this file does not state. Round 50 never
+/// read the top level, so a
 /// top-level `permissions: write-all` and a job with no `permissions:` of
 /// its own fetching `$ACTIONS_ID_TOKEN_REQUEST_URL` needed no `gate`.
 fn is_privileged_job(job: &str, body: &str, top: Option<&Grant>) -> Result<bool, String> {
@@ -2142,7 +2481,8 @@ fn is_privileged_job(job: &str, body: &str, top: Option<&Grant>) -> Result<bool,
 /// 9066 patch applied (a scratch copy until a person applies it), every job
 /// holding a sign, attest or Google-auth step, or asking for an OIDC token
 /// (`id-token: write`, or `write-all`), or — since round 50 — calling a
-/// reusable workflow or passing it secrets, must reach `gate` through
+/// reusable workflow or passing it secrets, or — since round 52 — granted
+/// any scope at `write`, must reach `gate` through
 /// `needs:`, directly or through jobs that do; and inside `gate`, the guard
 /// must come before any step that authenticates. A job that signs beside
 /// the gate rather than after it would run on a branch dispatch whatever
@@ -2220,7 +2560,10 @@ fn is_privileged_job(job: &str, body: &str, top: Option<&Grant>) -> Result<bool,
 /// - (c) `publish` written as the one-line flow mapping `{uses:
 ///   ./.github/workflows/image.yml, secrets: inherit}`: fails, "`images` has
 ///   `publish: {uses: ./.github/workflows/image.yml, secrets: inherit}`
-///   shallower than its keys";
+///   shallower than its keys" — and since round 52, "`jobs:` has `publish:
+///   {uses: ./.github/workflows/image.yml, secrets: inherit}` at its job
+///   indent, which opens no job this scan can read", because `workflow_jobs`
+///   now refuses the line where it reads it;
 /// - (d) a comment line between `images`'s `needs:` and its list, at the
 ///   item indent or at the key indent: fails, "`images`'s `needs:` is in a
 ///   form this scan cannot read (`# the gate and both acceptance jobs`
@@ -2274,7 +2617,9 @@ fn is_privileged_job(job: &str, body: &str, top: Option<&Grant>) -> Result<bool,
 ///   write}`: fails, "`publish`'s `permissions:` is in a form this scan
 ///   cannot read (`{"id-token": write}`"; a `permissions:` naming nothing:
 ///   fails, "names no scope"; `contents: write` on `images`: fails, "names
-///   `contents: write`";
+///   `contents: write`" — until round 52, which reads a documented scope at
+///   `write` as a write, admits it on `images`, and refuses it instead on a
+///   job that can start without `gate`;
 /// - (c) a top-level `permissions: write-all` and a new job with no
 ///   `permissions:` of its own and no `needs:`, fetching
 ///   `$ACTIONS_ID_TOKEN_REQUEST_URL` in a step: fails, "`publish` signs,
@@ -2296,15 +2641,93 @@ fn is_privileged_job(job: &str, body: &str, top: Option<&Grant>) -> Result<bool,
 ///   double-quoted scalar inside a flow `env: {A: "x` (fails, "`images`'s
 ///   `env:` opens a double-quoted scalar").
 ///
-/// Still open after round 51, and named so it is not mistaken for closed: a
-/// quoted scalar opened on a line below its key rather than on the key's
-/// own line — a nested `env:` value `A: "open` over `images`'s `needs:`,
-/// closed by `x-close: y"` at the key indent — is admitted by this scan and
-/// read by PyYAML as `images` needing nothing. Refusing it needs every
-/// line outside a block scalar checked for an open quote, which is a
-/// parse of block-scalar extents this scan does not make. Strict YAML 1.2
-/// rejects the shape, since its continuation lines sit at the key indent;
-/// what GitHub's parser does with it is not verified.
+/// Left open after round 51, and named then so it was not mistaken for
+/// closed: a quoted scalar opened on a line below its key rather than on
+/// the key's own line — a nested `env:` value `A: "open` over `images`'s
+/// `needs:`, closed by `x-close: y"` at the key indent — was admitted by
+/// this scan and read by PyYAML as `images` needing nothing. Refusing it
+/// needs every line outside a block scalar checked for an open quote, which
+/// is a parse of block-scalar extents this scan did not make. Strict YAML
+/// 1.2 rejects the shape, since its continuation lines sit at the key
+/// indent; what GitHub's parser does with it is not verified. Round 52
+/// makes that parse (`quote_left_open`) and closes it, below.
+///
+/// Round 52 (the scan opened a job only on a two-space line ending in `:`
+/// and discarded every line before the first one; checked for an open
+/// quote only on a job's or the top level's own key line; and read a
+/// `permissions:` entry only as `<scope>: read`, `<scope>: none` or
+/// `id-token: write` with nothing after it). Round 51's review, PyYAML
+/// 6.0.3 and libyaml 0.2.5 reading each shape, found the first-job drop the
+/// realistic one: a comment after a job key is ordinary YAML. Each shape
+/// below is written into the applied deploy.yml in memory by the fixture
+/// test and must fail with the text quoted. Run through round 51's scan on
+/// 2026-12-12 (its functions copied verbatim into a scratch binary by that
+/// review), fourteen of round 52's twenty-three refused shapes were admitted:
+/// `n1`-`n7`, `n9`, `o1`, the quoted key, the flow continuation, the flow
+/// key, the four-space job and the job named twice. Ten of them evade: PyYAML
+/// and libyaml read `n1`-`n7`, `n9`, the quoted key and the flow
+/// continuation as a job that starts without `gate`, or a top level with no
+/// `permissions:`. The rest are refused because this scan cannot read them:
+/// `o1` is read by YAML as one item `paper-gate - gate`, which GitHub
+/// should reject; the job named twice is read by PyYAML as the second, the
+/// one that waits for `gate`, and is refused because a reader keeping the
+/// first would run the one that does not; the four-space job and the flow
+/// key are YAML errors. The shapes that review did not write (the quoted
+/// key, the flow continuation and flow key, the four-space job, the job
+/// named twice) were read here with PyYAML 6.0.1 and libyaml 0.2.5, which
+/// agree on each.
+///
+/// - (c) `attest: # attests the pushed digests`, first under `jobs:`, with
+///   `id-token: write`, a Google-auth step, a `binauthz attestations
+///   sign-and-create` and no `needs:` (`n7`): fails, "`attest` signs,
+///   attests or authenticates and can start without `gate`"; so do the same
+///   job before `deploy` (`n8`, which round 51 refused as "`images` has
+///   `attest: # ...` shallower than its keys") and `publish: # the shared
+///   image workflow` over `uses:` and `secrets: inherit` (`n6`);
+/// - (c) `publish: {uses: ./.github/workflows/image.yml, secrets: inherit}`
+///   first under `jobs:` (`n5`): fails, "`jobs:` has `publish: {...}` at its
+///   job indent, which opens no job this scan can read"; `? publish` over
+///   `: {...}` (`n9`): fails, the same for `? publish`; a job at four spaces
+///   between `jobs:` and `gate`: fails, "`jobs:` has `attest:` before its
+///   first job"; a second `images:`, signing with no `needs:`, before the
+///   one that waits for `gate`: fails, "`jobs:` declares `images:` twice";
+/// - (d) a nested `env:` value `A: "open` on `images` over its `needs:`,
+///   closed by `x-close: y"` (`n1`) or by a comment line `# "` (`n2`); `A:
+///   'open` on `deploy` (`n4`); `"A": "open`; a flow `env: {A: x,` continued
+///   by `B: "y", C: "open`; and `{k: v}: "open`: each fails,
+///   ".github/workflows/deploy.yml line <n>, `<the line>`, opens a
+///   double-quoted scalar that does not close on that line" (single-quoted
+///   for `n4`), naming the line that opens it;
+/// - (c) `- "stage` among `on.workflow_dispatch`'s options, closed by `# "`
+///   under the top-level `permissions:`, which YAML then reads as absent,
+///   and a new job with none of its own and no `needs:` (`n3`): fails, the
+///   same, naming `- "stage`;
+/// - (d) `- paper-gate` over `  - gate` in a listed `needs:` on `images`
+///   (`o1`): fails, "`images`'s `needs:` is in a form this scan cannot read
+///   (`- gate` at 8 spaces where its first item is at 6";
+/// - (c) `contents: write` on a new job with no `needs:`: fails, "`publish`
+///   signs, attests or authenticates and can start without `gate`";
+///   `contents: write` on `gate`: fails, "the gate job's token is not
+///   read-only: it carries its own `permissions:`, reading `contents:
+///   write`"; `id-tokens: write` on `images`: fails, "whose scope
+///   `id-tokens` is not one GitHub documents"; `id-token:
+///   write#the-oidc-token`: fails, "which is not a plain";
+/// - (a), (d) the review's fail-closed probes, now pinned to their reasons:
+///   a byte-order mark before `if:` on `images` (`o2`), "shallower than its
+///   keys"; a tab after `if:`'s colon (`o6`), "at its key indent, which this
+///   scan cannot read as a key"; a flow `env: {A: x,` over `needs:` closed
+///   by `}` at three spaces, "`images` has `}` shallower than its keys", and
+///   at six (`o3`), "`images`'s `needs:` is in a form this scan cannot read
+///   (`[gate, simulation-gate, paper-gate]` continued by `}`)".
+///
+/// Admitted since round 52, each refused by round 51: `attestations:
+/// write` on `images` (`o4`), `id-token: write # the OIDC token` on
+/// `images` (`o5`), `contents: write` beside `id-token: write` on `images`,
+/// `permissions: # ...` over `images`'s mapping, and `gate: # ...` or
+/// `images: # ...` (round 51 dropped the job and failed its own jobs
+/// premise). Admitted by both: `run: | # ...` over the catalogue script,
+/// whose body holds `' "$catalogue")"`, and the applied file itself
+/// (`o7`).
 #[test]
 fn a_signing_job_cannot_start_unless_the_default_branch_guard_ran() {
     let files = guarded_files_with_patch();
@@ -2320,7 +2743,7 @@ fn assert_every_signing_job_waits_for_the_guard(workflow: &str) {
     if let Err(error) = line_break_this_scan_cannot_see(workflow) {
         panic!("{error}");
     }
-    let jobs = workflow_jobs(workflow);
+    let jobs = workflow_jobs(workflow).unwrap_or_else(|error| panic!("{error}"));
     let names: Vec<&str> = jobs.iter().map(|(name, _)| name.as_str()).collect();
     assert!(
         names.contains(&"gate") && names.contains(&"images") && names.contains(&"deploy"),
@@ -2334,6 +2757,12 @@ fn assert_every_signing_job_waits_for_the_guard(workflow: &str) {
             (name.as_str(), named)
         })
         .collect();
+    // After every job's own keys were read, so a quote left open on a job
+    // key's own line is refused there with the key named; and before
+    // anything is concluded from lines YAML may read as a scalar's content.
+    if let Err(error) = quote_left_open(workflow) {
+        panic!("{error}");
+    }
     let reaches_gate = |start: &str| -> bool {
         let mut seen = std::collections::BTreeSet::new();
         let mut frontier = vec![start.to_string()];
@@ -2524,10 +2953,14 @@ fn assert_every_signing_job_waits_for_the_guard(workflow: &str) {
             ),
         };
     let reads = match &gate_token {
-        Some(Grant::ReadOnly) => "read only",
-        Some(Grant::IdToken) => "`id-token: write`",
-        Some(Grant::WriteAll(_)) => "`write-all`",
-        None => "nothing: neither declares any, and the repository's default stands",
+        Some(Grant::ReadOnly) => "read only".to_string(),
+        Some(Grant::Writes(scopes)) => scopes
+            .iter()
+            .map(|scope| format!("`{scope}: write`"))
+            .collect::<Vec<_>>()
+            .join(", "),
+        Some(Grant::WriteAll(_)) => "`write-all`".to_string(),
+        None => "nothing: neither declares any, and the repository's default stands".to_string(),
     };
     assert!(
         gate_token == Some(Grant::ReadOnly),
@@ -2634,7 +3067,10 @@ fn refusal(workflow: &str) -> Option<String> {
 ///   what says which check did;
 /// - `job_keys` skipping a line shallower than a key (`continue;`) instead
 ///   of refusing it: fails, "(c) a reusable-workflow call written as a
-///   one-line flow mapping was admitted by the guard scan".
+///   one-line flow mapping was admitted by the guard scan". Since round 52
+///   `workflow_jobs` refuses that line before `job_keys` sees it, and this
+///   mutation fails on a flow `env:` closed by `}` at three spaces instead
+///   (round 52's record, below).
 ///
 /// Round 51, 2026-12-12: each mutation made in this file, the whole
 /// `deploy_provenance` binary run, and the file restored byte-for-byte from
@@ -2674,7 +3110,10 @@ fn refusal(workflow: &str) -> Option<String> {
 ///   by the guard scan";
 /// - any plain scope admitted at `write`, not only `id-token`: fails, "(c)
 ///   `contents: write` on `images`, a scope at write other than `id-token`
-///   was admitted by the guard scan";
+///   was admitted by the guard scan". Round 52 admits a documented scope at
+///   `write` by design and makes its job privileged instead, so this
+///   mutation is now the code; round 52's record re-runs its property, that
+///   such a write cannot pass unread, as the write read as read-only;
 /// - a `permissions:` naming nothing read as read-only: fails, "(c) a
 ///   `permissions:` naming no scope on a job with no `needs:` was admitted by
 ///   the guard scan";
@@ -2702,11 +3141,101 @@ fn refusal(workflow: &str) -> Option<String> {
 ///
 /// Round 50's eight mutations above, re-run on this file the same day, the
 /// same way, each fail with the text quoted for it.
+///
+/// Round 52, 2026-12-12: each mutation made in this file, the whole
+/// `deploy_provenance` binary run, and the file restored byte-for-byte from
+/// a saved copy (checked with `cmp`). The test stops at its first failure,
+/// so where that is not the shape the mutation was aimed at, the scan
+/// functions were also copied out of the mutated file into a scratch binary
+/// and run over the review's case files, and what that printed is quoted
+/// too. Every one fails this test, and only the block-scalar one fails
+/// another:
+///
+/// - `workflow_jobs` put back to round 51's rule (a job opens only on a
+///   two-space line ending in `:`, every other line folded into the job
+///   before it, and lines before the first job dropped): fails, "(c) a
+///   reusable-workflow call written as a one-line flow mapping was refused,
+///   but not for the reason it carries", the refusal being round 51's
+///   "`images` has `publish: {...}` shallower than its keys"; the scratch
+///   binary admits `n5`, `n6`, `n7` and `n9`, and refuses `gate: # ...` on
+///   its jobs premise;
+/// - the refusal of a line between `jobs:` and the first job made `false &&
+///   ...`: fails, "(c) a job written at four spaces between `jobs:` and the
+///   first job was admitted by the guard scan";
+/// - `quote_left_open`'s refusal read as `Ok`: fails, "(d) a nested `env:`
+///   value on `images` opened below its key, over its `needs:`, closed by
+///   `x-close: y"` was admitted by the guard scan"; the scratch binary
+///   admits `n1` and `n3`;
+/// - a block scalar's body scanned like any other line (`BlockScalar(_) =>
+///   {}`): fails here and in
+///   `a_signing_job_cannot_start_unless_the_default_branch_guard_ran`, on
+///   the applied file itself, ".github/workflows/deploy.yml line 1476, `'
+///   "$catalogue")"`, opens a single-quoted scalar that does not close on
+///   that line";
+/// - `write` admitted for `id-token` only, as in round 51: fails, "(c)
+///   `contents: write` on a job with no `needs:`, a scope at write other
+///   than `id-token` was refused, but not for the reason it carries", the
+///   refusal being "names `contents: write`, which is not a plain"; the
+///   scratch binary refuses `o4` the same way, "names `attestations:
+///   write`";
+/// - a scope at `write` other than `id-token` read as read-only: fails,
+///   "(c) `contents: write` on a job with no `needs:`, a scope at write other
+///   than `id-token` was admitted by the guard scan"; the scratch binary
+///   admits `contents: write` on `gate` too;
+/// - the listed-`needs:` alignment refusal made `... && false`: fails, "(d)
+///   a listed `needs:` on `images` with an item written deeper than the one
+///   above it was admitted by the guard scan";
+/// - the refusal of a job named twice made `false && ...`: fails, "(c) a
+///   second `images:` job, signing and with no `needs:`, written before the
+///   one that waits for `gate` was admitted by the guard scan";
+/// - a block scalar header with a comment after it read as no header:
+///   fails, "`run: | # ...` over the catalogue script, a block scalar header
+///   with a comment was refused, and it must be admitted";
+/// - the undocumented-scope refusal made `false && ...`: fails, "(c) a
+///   scope GitHub does not document, `id-tokens: write`, on `images` was
+///   admitted by the guard scan";
+/// - a comment after a `permissions:` entry refused again: fails,
+///   "`id-token: write # the OIDC token` on `images`, a comment after the
+///   entry was refused, and it must be admitted";
+/// - a comment after `permissions:` itself read as an unreadable value
+///   again: fails, "`permissions: # ...` over `images`'s block mapping, a
+///   comment after the key was refused, and it must be admitted";
+/// - an open flow collection not carried onto the next line: fails, "(d) a
+///   quote opened on a later line of a flow `env:` its key's line left open,
+///   over `images`'s `needs:` was admitted by the guard scan";
+/// - `line_end` stopping at a closed quoted or flow node instead of reading
+///   the value after its colon: fails, "(d) a nested value behind a quoted
+///   key, `"A": "open`, over `images`'s `needs:` was admitted by the guard
+///   scan";
+/// - `line_end` not stepping past a `- `, `? ` or `: ` marker: fails, "(c)
+///   `- "stage` among the dispatch options, closed by `# "` under the
+///   top-level `permissions:`, and a job with none of its own and no
+///   `needs:` was admitted by the guard scan";
+/// - `line_end` reading a value after a quoted key only, not after a flow
+///   collection written as a key: fails, "(d) a nested value behind a
+///   flow-mapping key, `{k: v}: "open`, over `images`'s `needs:` was
+///   admitted by the guard scan".
+///
+/// Round 51's eighteen mutations and round 50's eight, re-run on this file
+/// the same way: each fails this test, with the text quoted for it above,
+/// except four whose text moved. `keys_at`'s open-quote refusal never
+/// firing, and `left_open` reading only values that start with a quote,
+/// now fail "was refused, but not for the reason it carries", the refusal
+/// being `quote_left_open`'s ".github/workflows/deploy.yml line 543" or
+/// "line 544": those shapes are caught twice, and the reason says which
+/// check did. The any-scope-at-`write` mutation is the code now, and its
+/// property is re-run as the write read as read-only, above. `job_keys`
+/// skipping a shallower line fails "(d) a flow `env:` on `images` left open
+/// over its `needs:` and closed by a `}` at three spaces was admitted by
+/// the guard scan".
 #[test]
 fn every_shape_that_evaded_the_guard_scan_is_refused_and_the_plain_forms_are_admitted() {
     let files = guarded_files_with_patch();
     let applied = files[0].1.as_str();
-    // The premise every case starts from: the applied file itself passes.
+    // The premise every case starts from: the applied file itself passes —
+    // round 52's review case `o7`, and since round 52 the proof that the
+    // `run: |` bodies holding unbalanced quotes are skipped as block scalars
+    // by `quote_left_open` rather than refused.
     assert_every_signing_job_waits_for_the_guard(applied);
     let edit = |shape: &str, anchor: &str, replacement: &str| -> String {
         assert_eq!(
@@ -2802,8 +3331,12 @@ fn every_shape_that_evaded_the_guard_scan_is_refused_and_the_plain_forms_are_adm
                 "\n  publish: {{uses: ./.github/workflows/image.yml, secrets: inherit}}\n\
                  {BEFORE_DEPLOY}"
             ),
-            "`images` has `publish: {uses: ./.github/workflows/image.yml, secrets: inherit}` \
-             shallower than its keys",
+            // Round 50 expected "`images` has `publish: {...}` shallower than
+            // its keys": the line was folded into `images`. Since round 52
+            // `workflow_jobs` refuses it where it reads it, as it must when
+            // no job comes before it to fold it into.
+            "`jobs:` has `publish: {uses: ./.github/workflows/image.yml, secrets: inherit}` at \
+             its job indent, which opens no job this scan can read",
         ),
         (
             "(d) a comment line between `images`'s `needs:` and its list",
@@ -3108,13 +3641,19 @@ fn every_shape_that_evaded_the_guard_scan_is_refused_and_the_plain_forms_are_adm
             vec![(BEFORE_DEPLOY, publish_job("    permissions:\n"))],
             "`publish`'s `permissions:` names no scope",
         ),
+        // Round 51 refused this scope on `images`, which waits for `gate`,
+        // as "names `contents: write`, which is not a plain ... entry". Round
+        // 52 reads it as a write, which makes its job privileged, so the same
+        // grant is refused on a job that can start without `gate`, and
+        // admitted on `images` below.
         (
-            "(c) `contents: write` on `images`, a scope at write other than `id-token`",
+            "(c) `contents: write` on a job with no `needs:`, a scope at write other than \
+             `id-token`",
             vec![(
-                IMAGES_PERMISSIONS,
-                "    permissions:\n      contents: write\n      id-token: write\n".to_string(),
+                BEFORE_DEPLOY,
+                publish_job("    permissions:\n      contents: write\n"),
             )],
-            "`images`'s `permissions:` names `contents: write`, which is not a plain",
+            "`publish` signs, attests or authenticates and can start without `gate`",
         ),
         (
             "(c) `permissions: \"write-all\"` on `images`, which does wait for `gate`",
@@ -3262,11 +3801,346 @@ fn every_shape_that_evaded_the_guard_scan_is_refused_and_the_plain_forms_are_adm
             "`permissions: {}` on a job with no `needs:`",
             vec![(BEFORE_DEPLOY, publish_job("    permissions: {}\n"))],
         ),
+        // Round 52: the documented scopes at `write`, and a comment after an
+        // entry, on jobs that wait for `gate`.
+        (
+            "`attestations: write` on `images`, which waits for `gate`",
+            vec![(
+                IMAGES_PERMISSIONS,
+                format!("{IMAGES_PERMISSIONS}      attestations: write\n"),
+            )],
+        ),
+        (
+            "`id-token: write # the OIDC token` on `images`, a comment after the entry",
+            vec![(
+                IMAGES_PERMISSIONS,
+                "    permissions:\n      contents: read\n      id-token: write # the OIDC token\n"
+                    .to_string(),
+            )],
+        ),
+        (
+            "`permissions: # ...` over `images`'s block mapping, a comment after the key",
+            vec![(
+                IMAGES_PERMISSIONS,
+                IMAGES_PERMISSIONS.replacen(
+                    "    permissions:\n",
+                    "    permissions: # least privilege, scope by scope\n",
+                    1,
+                ),
+            )],
+        ),
+        (
+            "`contents: write` beside `id-token: write` on `images`, which round 51 refused",
+            vec![(
+                IMAGES_PERMISSIONS,
+                "    permissions:\n      contents: write\n      id-token: write\n".to_string(),
+            )],
+        ),
+        // Round 52: a job key with a comment after it opens its job, first
+        // under `jobs:` or not, so the rule that refuses every other
+        // two-space line is not a rule that refuses comments.
+        (
+            "`gate: # ...`, the first job's key with a comment after it",
+            vec![(
+                "\n  gate:\n",
+                "\n  gate: # the default-branch guard runs here\n".to_string(),
+            )],
+        ),
+        (
+            "`images: # ...`, a later job's key with a comment after it",
+            vec![(
+                "\n  images:\n",
+                "\n  images: # build, scan, sign and push each binary\n".to_string(),
+            )],
+        ),
+        // Round 52: a block scalar's header may carry a comment, and its
+        // body is still skipped; this one holds `' "$catalogue")"`, which
+        // leaves a quote open by a line-by-line reading.
+        (
+            "`run: | # ...` over the catalogue script, a block scalar header with a comment",
+            vec![(
+                "        id: catalogue\n        run: |\n",
+                "        id: catalogue\n        run: | # the catalogue's workloads\n".to_string(),
+            )],
+        ),
     ];
     for (shape, changes) in &plain {
         let mutated = edits(shape, changes);
         if let Some(message) = refusal(&mutated) {
             panic!("{shape} was refused, and it must be admitted:\n{message}");
         }
+    }
+
+    // Round 52: a quoted scalar opened on a line below its key, refused on
+    // the line that opens it, by number. The first four are the shapes
+    // round 51's own review (`n1`-`n4`) found PyYAML and libyaml reading as
+    // the job, or the top level, losing a key this scan read; the quoted key
+    // and the flow continuation after them are read the same way by both.
+    // The last, a flow mapping as a key, both refuse to construct, so it is
+    // here for the fail-closed side of reading such a key as a key.
+    let opened: Vec<(&str, Edits, &str, &str)> = vec![
+        (
+            "(d) a nested `env:` value on `images` opened below its key, over its `needs:`, \
+             closed by `x-close: y\"`",
+            vec![(
+                IMAGES_HEAD,
+                format!("{IMAGES_NAME}    env:\n      A: \"open\n{IMAGES_NEEDS}    x-close: y\"\n"),
+            )],
+            "      A: \"open",
+            "a double-quoted scalar",
+        ),
+        (
+            "(d) the same closed by a comment line `# \"`, which this scan skipped as a comment",
+            vec![(
+                IMAGES_HEAD,
+                format!("{IMAGES_NAME}    env:\n      A: \"open\n{IMAGES_NEEDS}    # \"\n"),
+            )],
+            "      A: \"open",
+            "a double-quoted scalar",
+        ),
+        (
+            "(c) `- \"stage` among the dispatch options, closed by `# \"` under the top-level \
+             `permissions:`, and a job with none of its own and no `needs:`",
+            vec![
+                ("          - stage\n", "          - \"stage\n".to_string()),
+                (
+                    TOP_PERMISSIONS,
+                    "\npermissions:\n  contents: read\n  # \"\n".to_string(),
+                ),
+                (BEFORE_DEPLOY, publish_job("")),
+            ],
+            "          - \"stage",
+            "a double-quoted scalar",
+        ),
+        (
+            "(d) a single-quoted nested `env:` value on `deploy` opened below its key, over its \
+             `needs:`",
+            vec![(
+                "    name: record what was pushed (${{ inputs.environment || 'dev' }})\n    \
+                 needs: images\n",
+                "    name: record what was pushed (${{ inputs.environment || 'dev' }})\n    \
+                 env:\n      A: 'open\n    needs: images\n    # '\n"
+                    .to_string(),
+            )],
+            "      A: 'open",
+            "a single-quoted scalar",
+        ),
+        (
+            "(d) a nested value behind a quoted key, `\"A\": \"open`, over `images`'s `needs:`",
+            vec![(
+                IMAGES_HEAD,
+                format!(
+                    "{IMAGES_NAME}    env:\n      \"A\": \"open\n{IMAGES_NEEDS}    x-close: y\"\n"
+                ),
+            )],
+            "      \"A\": \"open",
+            "a double-quoted scalar",
+        ),
+        (
+            "(d) a quote opened on a later line of a flow `env:` its key's line left open, over \
+             `images`'s `needs:`",
+            vec![(
+                IMAGES_HEAD,
+                format!(
+                    "{IMAGES_NAME}    env: {{A: x,\n      B: \"y\", C: \"open\n{IMAGES_NEEDS}    \
+                     x-close: y\"}}\n"
+                ),
+            )],
+            "      B: \"y\", C: \"open",
+            "a double-quoted scalar",
+        ),
+        (
+            "(d) a nested value behind a flow-mapping key, `{k: v}: \"open`, over `images`'s \
+             `needs:`",
+            vec![(
+                IMAGES_HEAD,
+                format!(
+                    "{IMAGES_NAME}    env:\n      {{k: v}}: \"open\n{IMAGES_NEEDS}    x-close: y\"\n"
+                ),
+            )],
+            "      {k: v}: \"open",
+            "a double-quoted scalar",
+        ),
+    ];
+    for (shape, changes, opening, kind) in &opened {
+        let mutated = edits(shape, changes);
+        let needle = format!("\n{opening}\n");
+        assert_eq!(
+            mutated.matches(&needle).count(),
+            1,
+            "premise: {shape} opens its quote on one line: {opening:?}"
+        );
+        let at = mutated.find(&needle).unwrap_or_default() + 1;
+        let line = mutated[..at].matches('\n').count() + 1;
+        let reason = format!(
+            "{DEPLOY} line {line}, `{}`, opens {kind} that does not close on that line",
+            opening.trim()
+        );
+        let message = refusal(&mutated)
+            .unwrap_or_else(|| panic!("{shape} was admitted by the guard scan:\n{changes:?}"));
+        assert!(
+            message.contains(&reason),
+            "{shape} was refused, but not for the reason it carries: expected `{reason}` \
+             in:\n{message}"
+        );
+    }
+
+    // Round 52: a job this scan did not read because it came first under
+    // `jobs:` (the review's `n5`-`n7` and `n9`, with `n8` as the control), a
+    // line it would have discarded, a job named twice, a listed `needs:` item
+    // out of line with the one above it (`o1`), the review's fail-closed
+    // probes (`o2`, `o3`, `o6`), and `permissions:` entries the widened
+    // reading must still refuse.
+    let signing_job = "    runs-on: ubuntu-latest\n    permissions:\n      contents: read\n      \
+                       id-token: write\n    steps:\n      - uses: google-github-actions/auth@v2\n";
+    let unread: Vec<(&str, Edits, &str)> = vec![
+        (
+            "(c) a reusable-workflow call written as a one-line flow mapping, first under `jobs:`",
+            vec![(
+                "\njobs:\n",
+                "\njobs:\n  publish: {uses: ./.github/workflows/image.yml, secrets: inherit}\n"
+                    .to_string(),
+            )],
+            "`jobs:` has `publish: {uses: ./.github/workflows/image.yml, secrets: inherit}` at \
+             its job indent, which opens no job this scan can read",
+        ),
+        (
+            "(c) a reusable-workflow call keyed with a comment after it, first under `jobs:`, \
+             with no `needs:`",
+            vec![(
+                "\njobs:\n",
+                "\njobs:\n  publish: # the shared image workflow\n    uses: \
+                 ./.github/workflows/image.yml\n    secrets: inherit\n"
+                    .to_string(),
+            )],
+            "`publish` signs, attests or authenticates and can start without `gate`",
+        ),
+        (
+            "(c) a signing job keyed with a comment after it, first under `jobs:`, with no \
+             `needs:`",
+            vec![(
+                "\njobs:\n",
+                format!(
+                    "\njobs:\n  attest: # attests the pushed digests\n{signing_job}        with:\n          \
+                     workload_identity_provider: x\n      - run: gcloud container binauthz \
+                     attestations sign-and-create --artifact-url=x\n"
+                ),
+            )],
+            "`attest` signs, attests or authenticates and can start without `gate`",
+        ),
+        (
+            "(c) the same keyed job placed before `deploy` rather than first",
+            vec![(
+                BEFORE_DEPLOY,
+                format!("\n  attest: # attests the pushed digests\n{signing_job}{BEFORE_DEPLOY}"),
+            )],
+            "`attest` signs, attests or authenticates and can start without `gate`",
+        ),
+        (
+            "(c) a reusable-workflow call written as a complex key, first under `jobs:`",
+            vec![(
+                "\njobs:\n",
+                "\njobs:\n  ? publish\n  : {uses: ./.github/workflows/image.yml, secrets: \
+                 inherit}\n"
+                    .to_string(),
+            )],
+            "`jobs:` has `? publish` at its job indent, which opens no job this scan can read",
+        ),
+        (
+            "(c) a job written at four spaces between `jobs:` and the first job",
+            vec![(
+                "\njobs:\n",
+                "\njobs:\n    attest:\n      uses: ./.github/workflows/image.yml\n".to_string(),
+            )],
+            "`jobs:` has `attest:` before its first job, which this scan cannot place in any job",
+        ),
+        (
+            "(d) a flow `env:` on `images` left open over its `needs:` and closed by a `}` at \
+             three spaces",
+            vec![(
+                IMAGES_HEAD,
+                format!("{IMAGES_NAME}    env: {{A: x,\n{IMAGES_NEEDS}   }}\n"),
+            )],
+            "`images` has `}` shallower than its keys",
+        ),
+        (
+            "(d) the same flow `env:` closed by a `}` deeper than the key, below `needs:`",
+            vec![(
+                IMAGES_HEAD,
+                format!("{IMAGES_NAME}    env: {{A: x,\n{IMAGES_NEEDS}      }}\n"),
+            )],
+            "`images`'s `needs:` is in a form this scan cannot read (`[gate, simulation-gate, \
+             paper-gate]` continued by `}`)",
+        ),
+        (
+            "(a) a byte-order mark before an `if:` on `images`",
+            vec![(
+                IMAGES_NEEDS,
+                format!("{IMAGES_NEEDS}\u{feff}   if: always()\n"),
+            )],
+            "`images` has `\u{feff}   if: always()` shallower than its keys",
+        ),
+        (
+            "(a) a tab after the colon of an `if:` on `images`",
+            vec![(IMAGES_NEEDS, format!("{IMAGES_NEEDS}    if:\talways()\n"))],
+            "`images` has `if:\talways()` at its key indent, which this scan cannot read as a key",
+        ),
+        (
+            "(c) `contents: write` on `gate`",
+            vec![(
+                GATE_PERMISSIONS,
+                "    permissions:\n      contents: write\n".to_string(),
+            )],
+            "the gate job's token is not read-only: it carries its own `permissions:`, reading \
+             `contents: write`",
+        ),
+        (
+            "(c) a scope GitHub does not document, `id-tokens: write`, on `images`",
+            vec![(
+                IMAGES_PERMISSIONS,
+                format!("{IMAGES_PERMISSIONS}      id-tokens: write\n"),
+            )],
+            "`images`'s `permissions:` names `id-tokens: write`, whose scope `id-tokens` is not \
+             one GitHub documents",
+        ),
+        (
+            "(c) a second `images:` job, signing and with no `needs:`, written before the one \
+             that waits for `gate`",
+            vec![(
+                "\n  images:\n",
+                format!("\n  images:\n{signing_job}\n  images:\n"),
+            )],
+            "`jobs:` declares `images:` twice",
+        ),
+        (
+            "(d) a listed `needs:` on `images` with an item written deeper than the one above it",
+            vec![(
+                IMAGES_NEEDS,
+                "    needs:\n      - paper-gate\n        - gate\n      - simulation-gate\n"
+                    .to_string(),
+            )],
+            "`images`'s `needs:` is in a form this scan cannot read (`- gate` at 8 spaces where \
+             its first item is at 6, so YAML does not read it as another item of that list)",
+        ),
+        (
+            "(c) `id-token: write#the-oidc-token`, a comment with no space before it, on `images`",
+            vec![(
+                IMAGES_PERMISSIONS,
+                "    permissions:\n      contents: read\n      id-token: write#the-oidc-token\n"
+                    .to_string(),
+            )],
+            "`images`'s `permissions:` names `id-token: write#the-oidc-token`, which is not a \
+             plain",
+        ),
+    ];
+    for (shape, changes, reason) in &unread {
+        let mutated = edits(shape, changes);
+        let message = refusal(&mutated)
+            .unwrap_or_else(|| panic!("{shape} was admitted by the guard scan:\n{changes:?}"));
+        assert!(
+            message.contains(reason),
+            "{shape} was refused, but not for the reason it carries: expected `{reason}` \
+             in:\n{message}"
+        );
     }
 }
