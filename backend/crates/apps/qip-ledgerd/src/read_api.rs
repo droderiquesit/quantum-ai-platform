@@ -194,6 +194,7 @@ impl ReadApi {
             "service": "qip-ledgerd",
             "status": if ready { "ready" } else { "not_ready" },
             "store": self.store.backend_kind(),
+            "key_layout": self.store.key_layout(),
             "storage_proven": self.readiness.storage_proven.load(Ordering::SeqCst),
             "serving": self.readiness.serving.load(Ordering::SeqCst),
             "parked_cells": parked.as_ref().ok(),
@@ -572,6 +573,17 @@ y+tWW22AN6xQlVPo3gIgJH4TQbQ5DbBEaFi8NBD1YPhsi93qd8LFwl7M9NuVuYo=
     /// store has been proven writable *and* the listener is serving, and a
     /// write method is refused on every path. Mutation: make `is_ready`
     /// return `self.serving` alone — the second assertion sees 200 and fails.
+    #[test]
+    fn health_names_the_key_layout_with_the_tail_family_sharded() {
+        // R12-DATA-9185: the post-deploy reader of a running ledger sees which
+        // key families are spread over shards, the tail among them.
+        let api = api();
+        let body: serde_json::Value =
+            serde_json::from_slice(&api.handle(&get("/health", &[])).body).expect("json");
+        assert_eq!(body["key_layout"]["tail"], "sharded:16", "{body}");
+        assert_eq!(body["key_layout"]["chain"], "sharded:16", "{body}");
+    }
+
     #[test]
     fn health_is_not_ready_until_storage_is_proven_and_writes_are_refused_everywhere() {
         let api = api();

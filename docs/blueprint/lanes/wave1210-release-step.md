@@ -43,7 +43,7 @@ and its reader have run.
 - **33.25** Rule ADR 0183 exit-plan covers every submit path: Amendment note on ADR 0183 (existing ADR file, protected), in the release step. Rows: R12-ASSET-4069.
 - **33.26** Accept amendment to ADR 0228 decision 4: ADR 0228 amendment text (existing ADR file, protected), in the release step. Rows: R12-ASSET-4070.
 - **33.30** Accept ADR 0045: ADR 0045 status line and dev tfvars region_allocation (protected), in the release step. Rows: R12-CAPITAL-1100, R12-GCP-7002.
-- **33.35** Set QIP_LEDGERD_URL in dev tfvars: dev tfvars QIP_LEDGERD_URL and qip-acceptance manifest_wiring.rs NO_LEDGERD_IS_DEPLOYED edit (protected), release step. Rows: R12-CAPITAL-4087.
+- **33.35** Set QIP_LEDGERD_URL in dev tfvars: dev tfvars QIP_LEDGERD_URL and qip-acceptance manifest_wiring.rs NO_LEDGERD_IS_DEPLOYED edit (protected), release step. Reshaped by 33.342: the variable goes in the GitOps manifest through `api_reads_ledger`, not a tfvars line; see the R12-CAPITAL-4086 section below. Rows: R12-CAPITAL-4086, R12-CAPITAL-4087.
 - **33.36** Accept ADR fixing funding/collateral optimiser objective: New ADR file and index row (protected patch). Rows: R12-CAPITAL-4090.
 - **33.39** Accept ADR amending ADR 0148 decision 6: ADR 0148 amendment text (existing ADR file, protected), in the release step. Rows: R12-CAPITAL-9051.
 - **33.40** Fund Cloud Build private pool: dev tfvars cloud_build_private_pool_enabled = true and infrastructure/terraform/build-pool.tf no_external_ip = true (both protected), applied after dev serves. Rows: R12-CICD-10045, R12-CICD-10160, R12-CICD-8008, R12-CICD-9097, R12-GCP-10012.
@@ -237,7 +237,7 @@ uncited USD 100 in 33.17 and 33.35.
 | 33.15 | Choose committed strategy and pricing for execution node | USD 300 per month (execution node newyork-1 estimate, deploy-brief-2026-11-29.md), off by default | R12-ARCH-9014, R12-OBS-9159 |
 | 33.16 | Accept ADR adding Lane 2 advisory slot to PolicyPayload | USD 300 per month for the second node (same estimate as the first, deploy-brief-2026-11-29.md), off by default | R12-ARCH-1191 |
 | 33.17 | Apply qip-ledgerd deploy matrix and dev tfvars patch | USD 100 per month (100 processing units regional at assumed list price about USD 0.09/hour plus storage; not fetched, to be re-priced in the deploy brief; the deploy stops if the plan prices higher), off by default | R12-ARCH-7135 |
-| 33.35 | Set QIP_LEDGERD_URL in dev tfvars | within the ledgerd line, USD 100 per month (decision 16) | R12-CAPITAL-4087 |
+| 33.35 | Set QIP_LEDGERD_URL in dev tfvars | within the ledgerd line, USD 100 per month (decision 16) | R12-CAPITAL-4086, R12-CAPITAL-4087 |
 | 33.40 | Fund Cloud Build private pool | ceiling to be priced in the deploy brief; per-minute billing, nothing standing, off by default | R12-CICD-10045, R12-CICD-10160, R12-CICD-8008, R12-CICD-9097, R12-GCP-10012 |
 | 33.41 | Deploy base services to dev | USD 730 per month for base services; USD 1290 for the first tranche (deploy-brief-2026-11-29.md); off until the owner dispatches | R12-CICD-10088, R12-CICD-10117, R12-CICD-7119, R12-GCP-7005 |
 | 33.42 | Set secondary_region and fund it | USD 10 per month (about 20 GB at assumed list price plus key; to be re-priced in the deploy brief) | R12-CICD-10046, R12-RES-9177 |
@@ -584,6 +584,7 @@ docs/blueprint/lanes/wave1204-B10-SEC-9122-protected.patch
 docs/blueprint/lanes/wave1204-B20-R12-MODEL-10084-protected.patch
 docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch
 docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-bake-protected.patch
+docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-infra-owner-supplied-protected.patch
 <!-- workflow-sequence:end -->
 
 Left off the list, from the 2026-12-11 sweep of every patch in
@@ -714,3 +715,139 @@ brain's health body names it `deferred`, `installed` or `refused`.
 `the_factory_mount_patch_moves_dev_to_the_factory_plan_at_its_hash` holds the
 path and the mount together.
 
+
+## R12-CAPITAL-4086: qip-api reads qip-ledgerd (decision 33.342)
+
+Folded in from `wave1204-B23-R12-CAPITAL-4086-release-step.md` (lane B23, 0fc2148).
+
+Rows: R12-CAPITAL-4086 and R12-CAPITAL-4087 (decision 33.35, reshaped by 33.342).
+
+### Preconditions
+
+All three must already be true. Each is its own release act.
+
+- **The CA Service pool is applied (SEC-10054).** Its certificates are the
+  bytes this step hashes and seeds. Without them, the roots directory has
+  nothing to be named by.
+- **qip-ledgerd is deployed (33.17).** Apply
+  `wave1204-B80-R12-LEDGER-10041-ledgerd-protected.patch` and deploy the
+  ledger, with qip-api's name in `QIP_LEDGER_ADMITTED_PEERS` (`fabric.tf`
+  `ledger_admitted_peers`, which already names it). R12-LEDGER-10041,
+  R12-ARCH-7135 and R12-FABRIC-9182 are the rows that make that possible.
+- **The ledger half of R12-LEDGER-10185 is already in the tree.** The
+  custody-halt outbox routes are in qip-ledgerd's `store.rs` and
+  `read_api.rs`, so no patch remains to apply for them. The lane file
+  `wave1204-B23-R12-LEDGER-10185-ledgerd-custody-halt-outbox` (a `.patch`)
+  is history: it applies neither forward nor in reverse, and applying it
+  is not a release act. qip-api pulls the custody-halt outbox over this
+  same link before every cycle, so the ledger deployed under 33.17 must be
+  built from a revision that carries those routes.
+
+### The workflow change that lands with the flip
+
+`.github/workflows/infra.yml`'s seed step keeps three lists: `generated`,
+`owner_supplied` and `committed`. `qip-acceptance`'s gitops suite refuses a
+RunService that references a slot on none of them. With the flip applied,
+dev's `api.yaml` references `qip-ledger-trust-roots-dev`, so the suite would
+fail. This lane proved it, running the suite on a scratch tree with the
+patches applied. The slot belongs on `owner_supplied`, the list the seed
+step reports and never writes: a person writes it in step 4, from the
+applied pool. It is not `generated` (its value is not random) and not
+`committed` (no file in the repository holds it). That one-word workflow
+edit is written as
+`docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-infra-owner-supplied-protected.patch`,
+with the matching hunk in `scripts/agent-guard-pins/infra.yml.txt` because
+the seed step sits inside the pinned `terraform` job. It is the last entry
+of the workflow sequence below, and it is applied in step 3 beside the flip.
+Applied without the flip it is harmless: the seed step skips an owner slot
+whose secret does not exist, and the secret exists only while
+`api_reads_ledger` is on.
+
+### Steps
+
+Run these by a person, in this order.
+
+1. **Take the pool's certificates from the applied state, never from a
+   typed value.**
+
+   ```
+   terraform -chdir=infrastructure/terraform output -raw ledger_trust_roots_pem \
+     > /tmp/ledger-trust-roots.pem
+   ```
+
+   The output is null until `api_reads_ledger` is true. Take it after
+   step 3's plan has been applied once, or from the same expression with
+   the switch on.
+
+2. **Fill the flip patch's one open field.** This is the roots directory,
+   at its two places: the env value and the mount path.
+
+   ```
+   scripts/ledger-trust-roots-dir.sh /tmp/ledger-trust-roots.pem \
+     docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-ledger-reads-protected.patch \
+     > /tmp/ledger-reads.patch
+   ```
+
+   The script names the directory as `modules/cloudrun` does: the first
+   sixteen hex characters of the SHA-256 of the file's hex SHA-256. It
+   refuses an empty or non-PEM file, and a patch already filled.
+   `qip-acceptance`'s `ledger_reads_flip` proves the derivation and that
+   the filled patch applies.
+
+3. **Apply the filled patch and the seed-list patch.** `git apply /tmp/ledger-reads.patch`,
+   then `git apply docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-infra-owner-supplied-protected.patch`
+   (it puts `qip-ledger-trust-roots` on `owner_supplied`). The flip sets
+   three things:
+   - dev's `api_reads_ledger = true`;
+   - dev's `permitted_paths` `application-identity -> ledger` (`read`, port
+     8090);
+   - `infrastructure/gitops/envs/dev/api.yaml`: `QIP_LEDGERD_URL`,
+     `QIP_TLS_MODE=cas`, the three `QIP_CAS_*` settings,
+     `QIP_TLS_TRUST_ROOTS_PATH` and its volume.
+
+   No acceptance file changes with it. The catalogue sets the six variables
+   under the switch, so manifest_wiring needs no exception for them in any
+   environment, before or after the flip.
+
+   Show the plan, then a person applies it. The plan creates:
+   - the private zone for the ledger's certificate name, and its A record;
+   - the `qip-ledger-trust-roots` slot, and qip-api's read on it;
+   - the roots file's configuration object;
+   - the path's two firewall rules.
+
+4. **Seed the roots slot from the same bytes.**
+
+   ```
+   gcloud secrets versions add qip-ledger-trust-roots-dev \
+     --project <dev project> --data-file=/tmp/ledger-trust-roots.pem
+   ```
+
+   These are public certificates, not a credential. The slot exists so the
+   manifest can mount them as a file.
+
+5. **Ship the manifest with a new revision.** The manifest change is a
+   template change. Cloud Run refuses a changed template under a revision
+   name that already exists, and `api.yaml` names its revision by the
+   image digest. So the manifest change rides the next Kargo promotion of
+   qip-api, which writes a new revision name, rather than a sync on its
+   own. A manifest on main is a deployment once Argo CD syncs it. That is
+   why this step is a release act and not a merge.
+
+6. **Check.** qip-api's start-up banner says
+   `ledger obligations: read from https://qip-dev-ledgerd.algorik-qip-dev.iam.gserviceaccount.com:8090 …`,
+   and not `NOT READ`. The first cycle after it records no
+   `ledger obligations` problem. The ledger's
+   `qip_ledger_custody_halt_oldest_unacknowledged_seconds` gauge reads
+   zero, or falls to zero within a cycle of a halt being raised.
+
+### Cost
+
+Within the ledgerd line of 33.17/33.35: one private DNS zone, one secret,
+and one small configuration object. No new machine.
+
+### Paper boundary
+
+Unchanged. The link reads balances and the custody-halt outbox, and writes
+one acknowledgement. A custody halt can only stop a cell. The Terraform
+live-value refusal, `AutonomyLevel::deployable` in the three roots, and the
+Cell and `Determinism::Required` types are untouched.
