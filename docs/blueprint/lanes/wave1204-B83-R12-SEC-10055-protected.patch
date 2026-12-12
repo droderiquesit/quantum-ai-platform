@@ -1,0 +1,20 @@
+diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
+index 740efc7..8240116 100644
+--- a/infrastructure/environments/dev/terraform.tfvars
++++ b/infrastructure/environments/dev/terraform.tfvars
+@@ -864,11 +864,12 @@ vpc_service_controls = {
+     "serviceAccount:qip-infra-dev@algorik-qip-dev.iam.gserviceaccount.com",
+   ]
+ 
+-  # The six the variable defaults to, listed so the hunk is the record.
+-  # Artifact Registry joins in R12-SEC-10055's hunk, beside its promotion
+-  # rule, never on its own.
++  # The six the variable defaults to, listed so the hunk is the record, and
++  # Artifact Registry (R12-SEC-10055), restricted only beside its promotion
++  # rule (`security.tf`, `local.registry_in_perimeter`), never on its own.
+   restricted_services = [
+     "aiplatform.googleapis.com",
++    "artifactregistry.googleapis.com",
+     "bigquery.googleapis.com",
+     "bigtable.googleapis.com",
+     "secretmanager.googleapis.com",

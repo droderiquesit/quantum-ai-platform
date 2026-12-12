@@ -82,3 +82,8 @@ output "egress_probes" {
     }
   }
 }
+
+output "model_request_quotas" {
+  description = "Per admitted model, the requests per minute the project's quota preference allows. Empty while no model is admitted."
+  value       = { for model, preference in google_cloud_quotas_quota_preference.model_requests : model => preference.quota_config[0].preferred_value }
+}

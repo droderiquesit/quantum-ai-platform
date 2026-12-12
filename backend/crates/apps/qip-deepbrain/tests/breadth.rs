@@ -52,23 +52,14 @@ fn measured_platform() -> Result<Platform> {
 
 const PLAN_TEMPLATE: &str = r#"{
   "market_factory": {
-    "permissions": [
-      {"authority": "venue", "action": "create", "venue": "simulated-venue", "product": "obj-CREATED", "jurisdiction": "GB", "reference": "rulebook 4.2"},
-      {"authority": "product", "action": "create", "venue": "simulated-venue", "product": "obj-CREATED", "jurisdiction": "GB", "reference": "product approval 9"},
-      {"authority": "jurisdiction", "action": "create", "venue": "simulated-venue", "product": "obj-CREATED", "jurisdiction": "GB", "reference": "opinion 3"},
-      {"authority": "venue", "action": "list", "venue": "simulated-venue", "product": "obj-CREATED", "jurisdiction": "GB", "reference": "rulebook 4.2"},
-      {"authority": "product", "action": "list", "venue": "simulated-venue", "product": "obj-CREATED", "jurisdiction": "GB", "reference": "product approval 9"},
-      {"authority": "jurisdiction", "action": "list", "venue": "simulated-venue", "product": "obj-CREATED", "jurisdiction": "GB", "reference": "opinion 3"},
-      {"authority": "venue", "action": "seed", "venue": "simulated-venue", "product": "obj-CREATED", "jurisdiction": "GB", "reference": "rulebook 4.2"},
-      {"authority": "product", "action": "seed", "venue": "simulated-venue", "product": "obj-CREATED", "jurisdiction": "GB", "reference": "product approval 9"},
-      {"authority": "jurisdiction", "action": "seed", "venue": "simulated-venue", "product": "obj-CREATED", "jurisdiction": "GB", "reference": "opinion 3"}
-    ],
+    "permissions": [FACTORY_PERMISSIONS    ],
     "markets": [
       {"venue": "simulated-venue", "product": "obj-CREATED", "jurisdiction": "GB",
        "reference_price": "100", "half_spread": "0.5", "level_step": "0.25",
        "level_size": "10", "levels": 3, "tolerance": "0.05", "inventory": "30",
        "mark_source": "obj-NEVER-OBSERVED"}
-    ]
+    ],
+    "records": [FACTORY_RECORDS]
   },
   "event_markets": {"source": "synthetic", "entity": "desk", "jurisdiction": "GB",
     "permissions": [EVENT_PERMISSIONS]}
@@ -104,7 +95,84 @@ fn event_permissions(revoked: &[(&str, &str, &str)]) -> String {
 /// The full plan: a factory market and the event plane, every permission
 /// recorded.
 fn full_plan() -> String {
-    PLAN_TEMPLATE.replace("EVENT_PERMISSIONS", &event_permissions(&[]))
+    let (permissions, records) = traced_factory(None);
+    PLAN_TEMPLATE
+        .replace("FACTORY_PERMISSIONS", &permissions)
+        .replace("FACTORY_RECORDS", &records)
+        .replace("EVENT_PERMISSIONS", &event_permissions(&[]))
+}
+
+/// The record kind each authority's permission rests on (decision 33.111).
+fn record_kind(authority: &str) -> &'static str {
+    match authority {
+        "venue" => "simulated venue rulebook entry",
+        "product" => "simulated product approval",
+        _ => "simulated jurisdiction record",
+    }
+}
+
+/// A SIMULATED / paper record for `authority` permitting create, list and
+/// seed of obj-CREATED at the simulated venue in GB, as committed text.
+fn fixture_record(authority: &str) -> String {
+    let permits: Vec<String> = ["create", "list", "seed"]
+        .iter()
+        .map(|action| {
+            format!(
+                r#"{{"action": "{action}", "venue": "simulated-venue", "product": "obj-CREATED", "jurisdiction": "GB"}}"#
+            )
+        })
+        .collect();
+    format!(
+        r#"{{"posture": "SIMULATED / paper", "authority": "{authority}", "kind": "{}", "issued_under": "test fixture", "note": "a fixture record for the breadth tests", "permits": [{}]}}"#,
+        record_kind(authority),
+        permits.join(", ")
+    )
+}
+
+/// The factory's nine permissions, each citing its authority's fixture
+/// record by path and SHA-256, less `revoked`, and the records they cite as
+/// plan JSON. Every factory permission a plan carries must trace (owner
+/// decision 33.111), so these fixtures cite records rather than free text.
+fn traced_factory(revoked: Option<(&str, &str)>) -> (String, String) {
+    let mut permissions = Vec::new();
+    let mut records = Vec::new();
+    for authority in ["venue", "product", "jurisdiction"] {
+        let body = fixture_record(authority);
+        let path = format!("fixtures/{authority}.json");
+        let hash = qip_core::hash::sha256_hex(body.as_bytes());
+        records.push(format!(
+            r#"{{"path": "{path}", "body": {}}}"#,
+            serde_json::to_string(&body).unwrap()
+        ));
+        for action in ["create", "list", "seed"] {
+            if revoked == Some((authority, action)) {
+                continue;
+            }
+            permissions.push((
+                action,
+                authority,
+                format!(
+                    r#"{{"authority": "{authority}", "action": "{action}", "venue": "simulated-venue", "product": "obj-CREATED", "jurisdiction": "GB", "reference": "{path}#sha256={hash}"}}"#
+                ),
+            ));
+        }
+    }
+    // The order the plan has always listed them in: by action, then authority.
+    let order = |action: &str| ["create", "list", "seed"].iter().position(|a| *a == action);
+    let authority_order = |authority: &str| {
+        ["venue", "product", "jurisdiction"]
+            .iter()
+            .position(|a| *a == authority)
+    };
+    permissions.sort_by_key(|(action, authority, _)| (order(action), authority_order(authority)));
+    (
+        permissions
+            .into_iter()
+            .map(|(_, _, line)| line)
+            .collect::<Vec<_>>()
+            .join(",\n      "),
+        records.join(",\n      "),
+    )
 }
 
 fn plan_file(name: &str, text: &str) -> Result<String> {
@@ -209,30 +277,20 @@ fn a_malformed_misspelt_or_empty_plan_is_a_configuration_error() -> Result<()> {
 const MARK: &str = "OBJ00000000000000000MARK";
 
 fn plan_without(revoked: Option<(&str, &str)>) -> String {
-    let mut permissions = Vec::new();
-    for action in ["create", "list", "seed"] {
-        for authority in ["venue", "product", "jurisdiction"] {
-            if revoked == Some((authority, action)) {
-                continue;
-            }
-            permissions.push(format!(
-                r#"{{"authority": "{authority}", "action": "{action}", "venue": "simulated-venue", "product": "obj-CREATED", "jurisdiction": "GB", "reference": "{authority} approval"}}"#
-            ));
-        }
-    }
+    let (permissions, records) = traced_factory(revoked);
     format!(
         r#"{{
   "market_factory": {{
-    "permissions": [{}],
+    "permissions": [{permissions}],
     "markets": [
       {{"venue": "simulated-venue", "product": "obj-CREATED", "jurisdiction": "GB",
        "reference_price": "100", "half_spread": "0.5", "level_step": "0.25",
        "level_size": "10", "levels": 3, "tolerance": "0.05", "inventory": "30",
        "mark_source": "{MARK}"}}
-    ]
+    ],
+    "records": [{records}]
   }}
-}}"#,
-        permissions.join(",")
+}}"#
     )
 }
 
@@ -508,5 +566,452 @@ fn an_event_permission_revoked_in_the_plan_file_withdraws_the_event_market_at_th
             "unreadable={unreadable}: the event market was not withdrawn"
         );
     }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// The committed market_factory plan (owner decisions 33.111 and 33.112,
+// R12-EXEC-5081, R12-EXEC-1169). Nothing mounts it: dev mounts
+// `dev-commerce-paper.json`, and the mount moves to this file only in the
+// release patch. These tests load it explicitly, through the same variable
+// and the same `install` and `PermissionWatch` the binary uses.
+// ---------------------------------------------------------------------------
+
+const COMMITTED_PLAN: &str = "data/breadth/dev-commerce-and-factory-paper.json";
+const MOUNTED_PLAN: &str = "data/breadth/dev-commerce-paper.json";
+const COMMITTED_PRODUCT: &str = "OBJ00000000000000000NWSC";
+
+fn repository(path: &str) -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../..")
+        .join(path)
+}
+
+fn committed_plan_text() -> String {
+    std::fs::read_to_string(repository(COMMITTED_PLAN)).expect("the committed plan is readable")
+}
+
+fn committed_plan_value() -> serde_json::Value {
+    serde_json::from_str(&committed_plan_text()).expect("the committed plan parses")
+}
+
+fn mark_at(platform: &mut Platform, object: &str, price: f64, at: Timestamp) {
+    use qip_core::ObjectId;
+    use qip_financial::quality::DataQuality;
+    use qip_market::bar::{Bar, Interval};
+    use qip_market_ingestion::adapter::SensedRecord;
+    let bar = Bar {
+        object_id: ObjectId::from_string(object),
+        venue: "XNYS".to_string(),
+        interval: Interval::Day,
+        open_time: at.saturating_sub(qip_core::Duration::from_days(1)),
+        open: Decimal::from_f64(price).unwrap(),
+        high: Decimal::from_f64(price).unwrap(),
+        low: Decimal::from_f64(price).unwrap(),
+        close: Decimal::from_f64(price).unwrap(),
+        volume: Decimal::from_f64(1_000_000.0).unwrap(),
+        trade_count: 5_000,
+        vwap: Decimal::from_f64(price),
+        quality: DataQuality::default(),
+    };
+    platform.observe(vec![SensedRecord::Bar(Box::new(bar))]);
+}
+
+fn committed_stage(platform: &Platform) -> Option<&'static str> {
+    platform
+        .market_factory()
+        .and_then(|stage| stage.factory().market(COMMITTED_PRODUCT))
+        .map(|market| market.stage.as_str())
+}
+
+/// The committed plan is what decision 33.112 approved and nothing more: one
+/// market, on the one simulated venue, in one product already listed in the
+/// committed universe, marked by that product's own price; its commerce
+/// section is the mounted plan's, byte for byte as JSON, so moving the mount
+/// to this file at release changes the factory and nothing else; and every
+/// record it carries is the committed file at the path it names, byte for
+/// byte, so a reader who opens the cited file reads what the plan rests on.
+///
+/// Mutations: edit one character of a committed record file and the byte
+/// comparison fails; change the plan's commerce `quantity` and the equality
+/// with the mounted plan fails.
+#[test]
+fn the_committed_factory_plan_holds_one_listed_simulated_market_and_carries_its_records_verbatim() {
+    let plan = committed_plan_value();
+    let factory = &plan["market_factory"];
+    let markets = factory["markets"].as_array().expect("markets");
+    assert_eq!(
+        markets.len(),
+        1,
+        "decision 33.112 approves at most one market"
+    );
+    let market = &markets[0];
+    assert_eq!(market["venue"], "simulated-venue");
+    assert_eq!(market["product"], COMMITTED_PRODUCT);
+    assert_eq!(market["mark_source"], COMMITTED_PRODUCT);
+    let permissions = factory["permissions"].as_array().expect("permissions");
+    assert_eq!(
+        permissions.len(),
+        9,
+        "premise: create, list, seed from three authorities"
+    );
+    for permission in permissions {
+        assert_eq!(permission["venue"], "simulated-venue");
+        assert_eq!(permission["product"], COMMITTED_PRODUCT);
+    }
+
+    let universe: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(repository("data/datasets/universe.json")).unwrap(),
+    )
+    .unwrap();
+    let listed: Vec<&str> = universe["instruments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|instrument| instrument["object_id"].as_str())
+        .collect();
+    assert!(
+        !listed.is_empty(),
+        "premise: the universe lists instruments"
+    );
+    assert!(
+        listed.contains(&COMMITTED_PRODUCT),
+        "the market's product is not an already-listed instrument"
+    );
+
+    let mounted: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(repository(MOUNTED_PLAN)).unwrap()).unwrap();
+    assert!(
+        mounted["market_factory"].is_null(),
+        "premise: dev mounts no factory yet"
+    );
+    for section in ["commerce", "event_markets"] {
+        assert_eq!(
+            plan[section], mounted[section],
+            "the committed plan's {section} differs from the mounted plan's"
+        );
+    }
+
+    let records = factory["records"].as_array().expect("records");
+    assert_eq!(records.len(), 3, "premise: one record per authority");
+    for record in records {
+        let path = record["path"].as_str().unwrap();
+        assert!(path.starts_with("data/breadth/market-factory/"), "{path}");
+        let on_disk = std::fs::read(repository(path)).expect("the cited record is committed");
+        assert_eq!(
+            record["body"].as_str().unwrap().as_bytes(),
+            on_disk.as_slice(),
+            "the plan carries a different text from the committed {path}"
+        );
+        let body: serde_json::Value = serde_json::from_slice(&on_disk).unwrap();
+        assert_eq!(body["posture"], "SIMULATED / paper", "{path}");
+    }
+}
+
+/// R12-EXEC-5081 on the committed plan, through the binary's path: the
+/// market it asks for is created, listed and seeded on the simulated venue
+/// and survives its review while marked at its reference price; then, on
+/// one platform, the jurisdiction's seeding permission lapses in the plan
+/// file and the next cycle withdraws it; and on another, the mark moves
+/// beyond the rule's tolerance — the economics fail — and the next cycle
+/// withdraws it.
+///
+/// Mutations: (1) make `MarketFactory::review` return no finding and both
+/// arms stay `seeded`; (2) make `PermissionWatch::refresh` return `Ok(None)`
+/// without applying and the legal arm stays `seeded`.
+#[test]
+fn the_committed_plan_creates_a_simulated_market_that_the_validity_review_withdraws() -> Result<()>
+{
+    use qip_deepbrain::breadth::PermissionWatch;
+    use qip_deepbrain::node::step;
+    let interval = qip_core::Duration::from_secs(300);
+    let text = committed_plan_text();
+
+    for arm in ["permission lapses", "economics fail"] {
+        let path = plan_file(&format!("committed-{}", arm.replace(' ', "-")), &text)?;
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            text,
+            "premise: the node reads the committed plan byte for byte"
+        );
+        let set = lookup(BTreeMap::from([(PLAN_VARIABLE.to_string(), path.clone())]));
+        let mut platform = measured_platform()?;
+        install(&mut platform, &set, start())?.expect("a plan was set");
+        let mut watch = PermissionWatch::from_lookup(&set).expect("a plan is named");
+
+        mark_at(&mut platform, COMMITTED_PRODUCT, 142.50, start());
+        assert_eq!(watch.refresh(&mut platform)?, Some(9));
+        let _ = step(&mut platform, start(), interval);
+        assert_eq!(
+            committed_stage(&platform),
+            Some("seeded"),
+            "{arm}: premise: the committed market is created, listed, seeded and marked"
+        );
+
+        let later = start().saturating_add(qip_core::Duration::from_hours(1));
+        if arm == "permission lapses" {
+            let mut plan = committed_plan_value();
+            let permissions = plan["market_factory"]["permissions"]
+                .as_array_mut()
+                .unwrap();
+            let before = permissions.len();
+            permissions.retain(|permission| {
+                !(permission["authority"] == "jurisdiction" && permission["action"] == "seed")
+            });
+            assert_eq!(
+                permissions.len(),
+                before - 1,
+                "premise: one permission removed"
+            );
+            std::fs::write(&path, serde_json::to_string_pretty(&plan).unwrap()).unwrap();
+            assert_eq!(watch.refresh(&mut platform)?, Some(8));
+            mark_at(&mut platform, COMMITTED_PRODUCT, 142.50, later);
+        } else {
+            assert_eq!(
+                watch.refresh(&mut platform)?,
+                None,
+                "premise: the register is unchanged"
+            );
+            mark_at(&mut platform, COMMITTED_PRODUCT, 150.00, later);
+        }
+        let _ = step(&mut platform, later, interval);
+        assert_eq!(
+            committed_stage(&platform),
+            Some("withdrawn"),
+            "{arm}: the created market stayed listed"
+        );
+    }
+    Ok(())
+}
+
+/// Recompute a record's hash after editing its body, so the refusal under
+/// test is the one the edit names and not a stale hash.
+fn rehash(plan: &mut serde_json::Value, authority: &str, edit: &dyn Fn(&mut serde_json::Value)) {
+    let factory = &mut plan["market_factory"];
+    let index = ["venue", "product", "jurisdiction"]
+        .iter()
+        .position(|a| *a == authority)
+        .unwrap();
+    let record = &mut factory["records"][index];
+    let path = record["path"].as_str().unwrap().to_string();
+    let mut body: serde_json::Value =
+        serde_json::from_str(record["body"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        body["authority"], authority,
+        "premise: records are in authority order"
+    );
+    edit(&mut body);
+    let text = serde_json::to_string(&body).unwrap();
+    let hash = qip_core::hash::sha256_hex(text.as_bytes());
+    record["body"] = serde_json::Value::String(text);
+    for permission in factory["permissions"].as_array_mut().unwrap() {
+        if permission["authority"] == authority {
+            permission["reference"] = serde_json::Value::String(format!("{path}#sha256={hash}"));
+        }
+    }
+}
+
+/// Every way a permission can fail to trace refuses the plan at start-up,
+/// naming why, and on a re-read revokes every permission so the created
+/// market is withdrawn. The committed plan loads, which is the premise:
+/// each refusal below comes from its one edit.
+///
+/// Mutations, each in `FactoryPlan::trace` or its helpers: (1) drop the hash
+/// comparison and the wrong-hash case loads; (2) drop the authority
+/// comparison and the borrowed-record case loads; (3) drop the posture
+/// check and the not-simulated case loads; (4) drop the `permits` check and
+/// the other-product case loads; (5) drop `trace` from `refresh` and the
+/// re-read keeps the market seeded.
+#[test]
+fn an_untraced_factory_permission_refuses_the_plan_and_revokes_on_a_re_read() -> Result<()> {
+    use qip_deepbrain::breadth::PermissionWatch;
+    use qip_deepbrain::node::step;
+
+    let good = committed_plan_text();
+    let good_path = plan_file("traced-good", &good)?;
+    let set = lookup(BTreeMap::from([(
+        PLAN_VARIABLE.to_string(),
+        good_path.clone(),
+    )]));
+    assert!(load(&set)?.is_some(), "premise: the committed plan traces");
+
+    type Edit = Box<dyn Fn(&mut serde_json::Value)>;
+    let cases: Vec<(&str, &str, Edit)> = vec![
+        (
+            "free text",
+            "names no record and no hash",
+            Box::new(|plan| {
+                plan["market_factory"]["permissions"][0]["reference"] = "rulebook 4.2".into();
+            }),
+        ),
+        (
+            "wrong hash",
+            "hashes to",
+            Box::new(|plan| {
+                let reference = plan["market_factory"]["permissions"][0]["reference"]
+                    .as_str()
+                    .unwrap()
+                    .to_string();
+                let flipped = if reference.ends_with('0') { "1" } else { "0" };
+                let edited = format!("{}{flipped}", &reference[..reference.len() - 1]);
+                plan["market_factory"]["permissions"][0]["reference"] = edited.into();
+            }),
+        ),
+        (
+            "no record carried",
+            "carries no record",
+            Box::new(|plan| {
+                plan["market_factory"]["records"] = serde_json::json!([]);
+            }),
+        ),
+        (
+            "borrowed record",
+            "authority's, not the",
+            Box::new(|plan| {
+                let venue = plan["market_factory"]["permissions"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|p| p["authority"] == "venue")
+                    .unwrap()["reference"]
+                    .clone();
+                for permission in plan["market_factory"]["permissions"]
+                    .as_array_mut()
+                    .unwrap()
+                {
+                    if permission["authority"] == "jurisdiction" {
+                        permission["reference"] = venue.clone();
+                    }
+                }
+            }),
+        ),
+        (
+            "not simulated",
+            "declares posture",
+            Box::new(|plan| {
+                rehash(plan, "product", &|body| body["posture"] = "approved".into());
+            }),
+        ),
+        (
+            "wrong kind",
+            "rests on a",
+            Box::new(|plan| {
+                rehash(plan, "jurisdiction", &|body| {
+                    body["kind"] = "legal opinion".into()
+                });
+            }),
+        ),
+        (
+            "other product",
+            "does not permit",
+            Box::new(|plan| {
+                rehash(plan, "venue", &|body| {
+                    for permit in body["permits"].as_array_mut().unwrap() {
+                        permit["product"] = "OBJ00000000000000000VNTG".into();
+                    }
+                });
+            }),
+        ),
+        (
+            "escaping path",
+            "not a plain",
+            Box::new(|plan| {
+                plan["market_factory"]["records"][0]["path"] = "../outside.json".into();
+            }),
+        ),
+    ];
+    for (name, because, edit) in &cases {
+        let mut plan = committed_plan_value();
+        edit(&mut plan);
+        let path = plan_file(
+            &format!("untraced-{}", name.replace(' ', "-")),
+            &serde_json::to_string_pretty(&plan).unwrap(),
+        )?;
+        let refused = load(&lookup(BTreeMap::from([(PLAN_VARIABLE.to_string(), path)])))
+            .expect_err(&format!("{name}: an untraced plan loaded"));
+        assert!(
+            refused.message().contains(because),
+            "{name}: refused for the wrong reason: {}",
+            refused.message()
+        );
+    }
+
+    // On a re-read: a traced register replaced by an untraced one revokes.
+    let interval = qip_core::Duration::from_secs(300);
+    let mut platform = measured_platform()?;
+    install(&mut platform, &set, start())?.expect("a plan was set");
+    let mut watch = PermissionWatch::from_lookup(&set).expect("a plan is named");
+    mark_at(&mut platform, COMMITTED_PRODUCT, 142.50, start());
+    assert_eq!(watch.refresh(&mut platform)?, Some(9));
+    let _ = step(&mut platform, start(), interval);
+    assert_eq!(
+        committed_stage(&platform),
+        Some("seeded"),
+        "premise: seeded"
+    );
+    let mut plan = committed_plan_value();
+    for permission in plan["market_factory"]["permissions"]
+        .as_array_mut()
+        .unwrap()
+    {
+        permission["reference"] = "rulebook 4.2".into();
+    }
+    std::fs::write(&good_path, serde_json::to_string_pretty(&plan).unwrap()).unwrap();
+    let refused = watch
+        .refresh(&mut platform)
+        .expect_err("an untraced register was accepted on a re-read");
+    assert!(
+        refused.message().contains("revoked"),
+        "{}",
+        refused.message()
+    );
+    let later = start().saturating_add(qip_core::Duration::from_hours(1));
+    mark_at(&mut platform, COMMITTED_PRODUCT, 142.50, later);
+    let _ = step(&mut platform, later, interval);
+    assert_eq!(
+        committed_stage(&platform),
+        Some("withdrawn"),
+        "a market kept trading under an untraced register"
+    );
+    Ok(())
+}
+
+/// Why the committed plan is not yet mounted, as a test rather than a
+/// sentence: the deep brain installs its breadth plan before its first
+/// cycle (`main.rs`, `breadth::install` at `platform.context().now()`), when
+/// the book holds no returns, and the shipped limit set refuses a ladder on
+/// a book whose tail figures cannot be measured (owner decision 33.286). So
+/// a deep brain started on this plan today stops with exit 78 rather than
+/// create the market. Moving dev's mount to this file waits on an install
+/// that defers the factory until the book is measured, and this test fails
+/// the day that changes, so the record and the release patch are revisited.
+///
+/// Mutation: make `RiskState::with_tail_risk` treat a short series as
+/// measurable (`returns.len() < 2` to `false`) and the test fails with
+/// "a cold-start deep brain installed the committed factory".
+#[test]
+fn the_committed_plan_is_refused_at_a_cold_start_because_the_book_cannot_yet_be_measured()
+-> Result<()> {
+    let path = plan_file("cold-start", &committed_plan_text())?;
+    let set = lookup(BTreeMap::from([(PLAN_VARIABLE.to_string(), path)]));
+    assert!(
+        load(&set)?.is_some(),
+        "premise: the committed plan traces and loads"
+    );
+    let mut platform = platform()?;
+    let refused = install(&mut platform, &set, start())
+        .expect_err("a cold-start deep brain installed the committed factory");
+    assert!(
+        refused
+            .message()
+            .contains("the tail statistics need at least two"),
+        "refused for another reason: {}",
+        refused.message()
+    );
+    assert!(
+        refused.message().contains(COMMITTED_PRODUCT),
+        "{}",
+        refused.message()
+    );
     Ok(())
 }

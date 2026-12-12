@@ -1,0 +1,27 @@
+{
+  "posture": "SIMULATED / paper",
+  "authority": "product",
+  "kind": "simulated product approval",
+  "issued_under": "owner decisions 33.111 and 33.112, docs/blueprint/owner-decisions-2026-12-10.md",
+  "note": "Approval, on paper only, of one product: a market in the named instrument, already listed in data/datasets/universe.json, on the simulated venue. It is not a product approval from any real product committee.",
+  "permits": [
+    {
+      "action": "create",
+      "venue": "simulated-venue",
+      "product": "OBJ00000000000000000NWSC",
+      "jurisdiction": "US"
+    },
+    {
+      "action": "list",
+      "venue": "simulated-venue",
+      "product": "OBJ00000000000000000NWSC",
+      "jurisdiction": "US"
+    },
+    {
+      "action": "seed",
+      "venue": "simulated-venue",
+      "product": "OBJ00000000000000000NWSC",
+      "jurisdiction": "US"
+    }
+  ]
+}

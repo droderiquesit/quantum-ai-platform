@@ -1,0 +1,18 @@
+diff --git a/docs/adr/0130-simulated-fills-settle-through-an-in-settlement-subledger-the-simulated-venue-observes-settlement-and-its-position-statement-is-custody-truth.md b/docs/adr/0130-simulated-fills-settle-through-an-in-settlement-subledger-the-simulated-venue-observes-settlement-and-its-position-statement-is-custody-truth.md
+--- a/docs/adr/0130-simulated-fills-settle-through-an-in-settlement-subledger-the-simulated-venue-observes-settlement-and-its-position-statement-is-custody-truth.md
++++ b/docs/adr/0130-simulated-fills-settle-through-an-in-settlement-subledger-the-simulated-venue-observes-settlement-and-its-position-statement-is-custody-truth.md
+@@ -129,3 +129,14 @@
+ 
+ R12-LEDGER-5011, R12-LEDGER-5014, R12-LEDGER-1197, R12-LEDGER-10185,
+ R12-LEDGER-5017. Each stays PARTIAL until its slice lands with a mutated test.
++
++## Amendment (owner decision 33.171)
++
++Decision 5 is amended to admit a cell fill as a second source of inventory
++update, on three conditions, each proven by a mutation-verified test: it posts
++only as a `PhysicalInventory` operation on ADR 0123's operation path, through
++the seam `Platform::queue_inventory_moves` uses, with no second writer of the
++inventory subledger; it is keyed on the fill's id, so a redelivered fill posts
++once; and it posts only on an instrument that carries inventory. Drafted as
++`docs/blueprint/lanes/wave1204-B82-adr-0130-amendment-cell-fill-inventory.md`,
++which also records why no producer is built yet.

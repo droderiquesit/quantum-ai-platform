@@ -29,6 +29,18 @@
      "change": "cross-variable validation disabled",
      "failed": "Resource precondition failed",
      "restored": true
+    },
+    {
+     "lane": "B79 pass 7",
+     "change": "U4 upload_job_findings pin comparison dropped",
+     "failed": "model_pack_upload.rs:588 'an upload job changed by an earlier step writing GITHUB_ENV was admitted'",
+     "restored": true
+    },
+    {
+     "lane": "B79 pass 7",
+     "change": "U5 env added to WORKFLOW_KEYS",
+     "failed": "model_pack_upload.rs:588 'an upload job changed by a workflow-level env was admitted'",
+     "restored": true
     }
    ],
    "commands": [],
@@ -283,12 +295,87 @@
      "change": "ordering check disabled / repo renamed in workflow",
      "failed": "model_pack_upload tests",
      "restored": true
+    },
+    {
+     "change": "(lane B79, 2026-12-11, patched worktree) refusal() no longer requires --source of the signed pack",
+     "failed": "model_pack_upload::an_upload_reading_another_file_is_refused; 'test result: FAILED. 7 passed; 1 failed'",
+     "restored": true
+    },
+    {
+     "change": "(B79) refusal() ignores || true",
+     "failed": "model_pack_upload::an_upload_that_swallows_failure_is_refused",
+     "restored": true
+    },
+    {
+     "change": "(B79) refusal() ignores a step-level if:",
+     "failed": "model_pack_upload::an_upload_with_a_condition_is_refused",
+     "restored": true
+    },
+    {
+     "change": "(B79) authentication dropped from refusal()'s earlier-steps list",
+     "failed": "model_pack_upload::an_upload_before_authentication_is_refused",
+     "restored": true
+    },
+    {
+     "change": "(B79) the patch's upload step renamed",
+     "failed": "qip-acceptance::release_step_patches::the_model_pack_upload_patch_applies_after_the_release_chain_it_follows, release_step_patches.rs:1358 'the patched workflow has 0 upload steps'",
+     "restored": true
+    },
+    {
+     "change": "(B79 pass 4, patched worktree) refusal() no longer requires --project/--location",
+     "failed": "model_pack_upload::an_upload_to_another_region_is_refused ('12 passed; 1 failed')",
+     "restored": true
+    },
+    {
+     "change": "(B79) refusal() no longer requires the PROJECT env line",
+     "failed": "model_pack_upload::an_upload_under_another_project_is_refused",
+     "restored": true
+    },
+    {
+     "change": "(B79) `|| :` dropped from the swallow list",
+     "failed": "model_pack_upload::an_upload_that_swallows_failure_any_other_way_is_refused",
+     "restored": true
+    },
+    {
+     "change": "(B79) comment lines kept in the step",
+     "failed": "model_pack_upload::a_required_line_kept_only_as_a_comment_is_refused",
+     "restored": true
+    },
+    {
+     "change": "(B79) a second upload step added before 'sign under the model-pack key'",
+     "failed": "model_pack_upload::every_generic_upload_in_the_workflow_is_the_named_step",
+     "restored": true
+    },
+    {
+     "change": "(B79, tree) a malformed data/model-packs/broken.json committed",
+     "failed": "qip-acceptance::committed_model_packs::every_committed_model_pack_parses_under_qip_model_pack 'does not parse under qip model-pack'",
+     "restored": true
+    },
+    {
+     "change": "(B79, tree) parses() always Ok",
+     "failed": "same test: 'premise: the malformed fixture not-json.json parsed'",
+     "restored": true
+    },
+    {
+     "change": "(B79 pass 6, patched worktree) refusal()'s step-key allow-list removed",
+     "failed": "model_pack_upload::an_upload_step_with_any_other_key_or_env_binding_is_refused ('14 passed; 1 failed')",
+     "restored": true
+    },
+    {
+     "change": "(B79) refusal()'s env allow-list removed",
+     "failed": "same test",
+     "restored": true
+    },
+    {
+     "change": "(B79) the workflow's `echo \"uploaded model-pack version sha256-${digest}\"` deleted",
+     "failed": "model_pack_upload::an_upload_that_does_not_print_the_version_it_uploaded_is_refused, and the committed-workflow tests",
+     "restored": true
     }
    ],
    "commands": [],
    "decisions_proposed": [],
    "deploy_step": "",
-   "post_deploy_check": "",
+   "post_deploy_check": " Operator runbook step (lane B79, 2026-12-11), after the first model-pack-publish.yml run in dev: gcloud artifacts generic download --project <dev project_id> --location <dev region> --repository qip-deployments-dev --package model-pack --version sha256-<digest> --destination <dir>, then sha256sum the downloaded file and compare it with <digest> and with the signed-model-pack run artifact; both must match. No committed configuration runs this automatically.",
    "remaining": "Patch apply; apply registry; deployment evidence.",
    "waits_on": "A person applying the patch; R12-CICD-10046 PARTIAL"
   }

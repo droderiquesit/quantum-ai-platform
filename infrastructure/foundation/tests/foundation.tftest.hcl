@@ -144,6 +144,14 @@ run "every_project_has_its_own_budget_at_fifty_ninety_and_one_hundred_percent" {
 run "the_folder_refuses_service_account_keys_and_the_other_baseline_policies" {
   command = plan
 
+  # Every control this root owns switched on, so the one line left in
+  # `controls_not_applied` is the optional domain restriction. The committed
+  # value of `perimeter_editors_ready` is false (it waits on the platform
+  # identities); the run below holds what that reports.
+  variables {
+    perimeter_editors_ready = true
+  }
+
   assert {
     condition     = google_org_policy_policy.boolean["iam.disableServiceAccountKeyCreation"].spec[0].rules[0].enforce == "TRUE"
     error_message = "The folder does not enforce iam.disableServiceAccountKeyCreation."
@@ -379,5 +387,219 @@ run "no_org_mode_plans_no_hierarchical_firewall_policy" {
   assert {
     condition     = length(google_compute_firewall_policy.platform) == 0 && length(google_project_service.seed_compute) == 0
     error_message = "No-org mode planned a hierarchical firewall policy with no folder to hold it."
+  }
+}
+
+# --- R12-SEC-9129, decision 33.272: the folder-scoped access policy ----------
+#
+# A perimeter needs a policy to live in. Without one created here, the
+# platform root's `vpc_service_controls.access_policy` could only name a
+# policy this repository did not create — an organisation-wide one another
+# team may own — and the perimeter would sit in somebody else's object.
+
+run "the_committed_foundation_plans_one_access_policy_scoped_to_the_platform_folder" {
+  command = plan
+
+
+  # Premise: org mode, the committed tfvars, nothing overridden.
+  assert {
+    condition     = length(google_folder.platform) == 1 && var.access_policy_enabled
+    error_message = "Premise: the committed foundation is not in org mode with the access policy on."
+  }
+
+  assert {
+    condition     = length(google_access_context_manager_access_policy.platform) == 1
+    error_message = "The committed foundation plans no access policy, so no environment's perimeter has a policy of this repository's to sit in."
+  }
+
+  assert {
+    condition     = google_access_context_manager_access_policy.platform[0].parent == "organizations/111122223333"
+    error_message = "The access policy is not parented on the organisation."
+  }
+
+  # Scoped: an unscoped policy is the organisation's one policy, and a
+  # perimeter there could cover projects this repository did not create.
+  # The folder's id is assigned at apply, so a plan sees one scope whose
+  # value is unknown; which folder it names is held by qip-acceptance's
+  # tenant_foundation suite, which reads the expression.
+  assert {
+    condition     = length(google_access_context_manager_access_policy.platform[0].scopes) == 1
+    error_message = "The access policy is not scoped to exactly one folder."
+  }
+
+  assert {
+    condition     = length(google_project_service.seed_access_context_manager) == 1 && google_project_service.seed_access_context_manager[0].service == "accesscontextmanager.googleapis.com"
+    error_message = "The Access Context Manager API is not enabled on the seed the root bills its calls to."
+  }
+
+  # 33.272: the ingress identities are exactly qip-ci-<env> and
+  # qip-infra-<env>, and only for enabled environments.
+  assert {
+    condition = output.perimeter_ingress_identities == {
+      dev = [
+        "serviceAccount:qip-ci-dev@qip-harness-dev.iam.gserviceaccount.com",
+        "serviceAccount:qip-infra-dev@qip-harness-dev.iam.gserviceaccount.com",
+      ]
+    }
+    error_message = "The perimeter ingress identities are not exactly qip-ci-dev and qip-infra-dev: ${jsonencode(output.perimeter_ingress_identities)}."
+  }
+
+  # Committed: the editor grant waits on the identity existing, and the
+  # wait is reported rather than inferred.
+  assert {
+    condition     = length(google_access_context_manager_access_policy_iam_member.perimeter_editor) == 0 && contains(output.controls_not_applied, "accesscontextmanager.policyEditor for qip-infra-<env> (the platform root cannot create its perimeter until perimeter_editors_ready is true)")
+    error_message = "The committed foundation grants the editor role before the identity exists, or does not report the wait."
+  }
+}
+
+run "once_the_platform_identities_exist_only_qip_infra_edits_the_policy" {
+  command = plan
+
+
+  variables {
+    perimeter_editors_ready = true
+  }
+
+  assert {
+    condition     = tolist(keys(google_access_context_manager_access_policy_iam_member.perimeter_editor)) == tolist(["dev"])
+    error_message = "The editor grant is not exactly one, for dev: ${jsonencode(keys(google_access_context_manager_access_policy_iam_member.perimeter_editor))}."
+  }
+
+  assert {
+    condition = (
+      google_access_context_manager_access_policy_iam_member.perimeter_editor["dev"].member == "serviceAccount:qip-infra-dev@qip-harness-dev.iam.gserviceaccount.com"
+      && google_access_context_manager_access_policy_iam_member.perimeter_editor["dev"].role == "roles/accesscontextmanager.policyEditor"
+    )
+    error_message = "The policy editor is someone other than qip-infra-dev, or holds another role."
+  }
+}
+
+run "an_owner_without_policy_admin_can_turn_the_access_policy_off_and_is_told" {
+  command = plan
+
+  variables {
+    access_policy_enabled   = false
+    perimeter_editors_ready = true
+  }
+
+  assert {
+    condition     = length(google_folder.platform) == 1 && length(google_access_context_manager_access_policy.platform) == 0 && length(google_access_context_manager_access_policy_iam_member.perimeter_editor) == 0
+    error_message = "access_policy_enabled = false should keep the folder and drop the policy and every grant on it."
+  }
+
+  assert {
+    condition     = contains(output.controls_not_applied, "VPC Service Controls access policy (no environment can have a perimeter)") && output.access_policy_number == null
+    error_message = "A missing access policy is not reported, or a number is reported for a policy that does not exist."
+  }
+}
+
+run "no_org_mode_plans_no_access_policy" {
+  command = plan
+
+  variables {
+    org_id                  = null
+    perimeter_editors_ready = true
+  }
+
+  assert {
+    condition     = length(google_access_context_manager_access_policy.platform) == 0 && length(google_project_service.seed_access_context_manager) == 0 && length(google_access_context_manager_access_policy_iam_member.perimeter_editor) == 0
+    error_message = "No-org mode planned an access policy, which has no organisation to live on."
+  }
+
+  assert {
+    condition     = contains(output.controls_not_applied, "VPC Service Controls access policy (no environment can have a perimeter)")
+    error_message = "No-org mode does not say the access policy is absent."
+  }
+}
+
+# Decision 33.300: the R12-SEC-9132 release step reads the organisation's
+# number from this output rather than from a person.
+run "the_organisation_id_is_an_output_and_null_without_one" {
+  command = plan
+
+  assert {
+    condition     = output.org_id == "111122223333"
+    error_message = "org_id does not report the organisation the foundation was planned under."
+  }
+}
+
+run "no_org_mode_reports_no_organisation_id" {
+  command = plan
+
+  variables {
+    org_id = null
+  }
+
+  assert {
+    condition     = output.org_id == null
+    error_message = "No-org mode reports an organisation id."
+  }
+}
+
+# Owner decision 33.304: the foundation creates the asset-change readers'
+# two groups under the organisation's directory, named from its domain, and
+# exports the addresses the release step copies into dev's PAM entitlement.
+run "the_security_reader_and_approver_groups_are_created_and_exported" {
+  command = plan
+
+  override_data {
+    target = data.google_organization.this[0]
+    values = {
+      domain                = "example.org"
+      directory_customer_id = "C0harness"
+    }
+  }
+
+  assert {
+    condition = (
+      keys(google_cloud_identity_group.security) == ["approvers", "readers"]
+      && google_cloud_identity_group.security["readers"].parent == "customers/C0harness"
+      && google_cloud_identity_group.security["approvers"].parent == "customers/C0harness"
+      && google_cloud_identity_group.security["readers"].group_key[0].id == "qip-security-readers@example.org"
+      && google_cloud_identity_group.security["approvers"].group_key[0].id == "qip-security-approvers@example.org"
+    )
+    error_message = "the foundation must create qip-security-readers and qip-security-approvers under the organisation's directory, named from its domain"
+  }
+
+  assert {
+    condition = (
+      output.security_readers_group == "group:qip-security-readers@example.org"
+      && output.security_approvers_group == "group:qip-security-approvers@example.org"
+    )
+    error_message = "the foundation must export both group addresses as group:<address>, the form the PAM entitlement takes"
+  }
+
+  # A security group is one only Cloud Identity admins can change the
+  # membership of, and the label is what makes it one; the API the groups
+  # are created through is the seed's to enable.
+  assert {
+    condition = alltrue([
+      for key in ["readers", "approvers"] :
+      contains(keys(google_cloud_identity_group.security[key].labels), "cloudidentity.googleapis.com/groups.security")
+    ])
+    error_message = "each asset-change group must carry the cloudidentity.googleapis.com/groups.security label"
+  }
+
+  assert {
+    condition     = google_project_service.seed_cloudidentity[0].service == "cloudidentity.googleapis.com"
+    error_message = "the seed must enable cloudidentity.googleapis.com for the groups"
+  }
+}
+
+run "no_organisation_creates_no_group_and_exports_null" {
+  command = plan
+
+  variables {
+    org_id = null
+  }
+
+  assert {
+    condition     = length(google_cloud_identity_group.security) == 0 && output.security_readers_group == null && output.security_approvers_group == null
+    error_message = "with no organisation the foundation must create no group and export null addresses"
+  }
+
+  assert {
+    condition     = length([for control in output.controls_not_applied : control if startswith(control, "security reader and approver groups")]) == 1
+    error_message = "with no organisation controls_not_applied must say the security groups were not created"
   }
 }

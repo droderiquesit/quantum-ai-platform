@@ -784,8 +784,8 @@ resource "google_spanner_database" "positions" {
     # two broke those pins. Spanner's default retention is one hour, which is
     # shorter than a logical corruption takes to be noticed. Seven days is
     # Spanner's maximum and PROVISIONAL (ADR 0684): no figure was given.
-    # No google_spanner_backup_schedule is declared; scheduled backups are
-    # billed storage and need an approved figure first.
+    # Scheduled backups are `google_spanner_backup_schedule.positions` below,
+    # behind `spanner_backup_schedule` (owner decision 33.173).
     "ALTER DATABASE `positions` SET OPTIONS (version_retention_period = '${local.spanner_version_retention}')",
   ]
 
@@ -794,6 +794,37 @@ resource "google_spanner_database" "positions" {
   }
 
   deletion_protection = var.deletion_protection
+}
+
+# The ledger's scheduled backup (R12-LEDGER-8140, owner decision 33.173):
+# daily, incremental, kept seven days. Incremental because the instance is
+# Enterprise Plus, where Spanner admits it, and because each day's backup
+# then bills only what changed since the last; seven days so the backup
+# window matches the point-in-time window above and neither outlasts the
+# other unnoticed. 02:00 UTC is delegated: outside every regional close the
+# ledger reconciles at. Encrypted as the database is, so a backup is never
+# weaker than what it copies. Off unless `spanner_backup_schedule`.
+resource "google_spanner_backup_schedule" "positions" {
+  count = var.enable_spanner && var.spanner_backup_schedule ? 1 : 0
+
+  project  = var.project_id
+  instance = google_spanner_instance.global[0].name
+  database = google_spanner_database.positions[0].name
+  name     = "positions-daily"
+
+  retention_duration = "604800s"
+
+  spec {
+    cron_spec {
+      text = "0 2 * * *"
+    }
+  }
+
+  incremental_backup_spec {}
+
+  encryption_config {
+    encryption_type = "USE_DATABASE_ENCRYPTION"
+  }
 }
 
 # --- Access -----------------------------------------------------------------

@@ -26,6 +26,12 @@ locals {
   # the rule is derived, never listed: exactly those identities, exactly
   # this project, exactly the read permissions a scan, an attestation check
   # and a pull need, and nothing that writes.
+  # Decision 33.272: the only identities admitted through the perimeter.
+  perimeter_ingress_identities = [
+    "serviceAccount:qip-ci-${var.environment}@${var.project_id}.iam.gserviceaccount.com",
+    "serviceAccount:qip-infra-${var.environment}@${var.project_id}.iam.gserviceaccount.com",
+  ]
+
   registry_in_perimeter         = local.vpc_on && contains(try(tolist(var.vpc_service_controls.restricted_services), []), "artifactregistry.googleapis.com")
   registry_promotion_identities = local.registry_in_perimeter ? sort(tolist(var.registry_promotion_readers)) : []
   registry_promotion_permissions = [
@@ -507,6 +513,19 @@ resource "google_access_context_manager_service_perimeter" "data" {
     }
   }
 
+  lifecycle {
+    # Decision 33.272: the perimeter's ingress identities are exactly
+    # `qip-infra-<env>` (which applies this root) and `qip-ci-<env>` (which
+    # builds, pushes and deploys), both in this project. A third identity is
+    # a door nobody ruled on; a missing one stops the apply or the deploy at
+    # the perimeter. The variable's own validation admits any service
+    # account; this refuses every set but the one.
+    precondition {
+      condition     = toset(var.vpc_service_controls.ingress_identities) == toset(local.perimeter_ingress_identities)
+      error_message = "vpc_service_controls.ingress_identities must be exactly ${jsonencode(local.perimeter_ingress_identities)} (decision 33.272): the platform root's applier and the pipeline, in this project, and nobody else."
+    }
+  }
+
   depends_on = [google_project_service.security]
 }
 
@@ -667,4 +686,17 @@ resource "google_data_loss_prevention_discovery_config" "lake" {
   }
 
   depends_on = [google_project_service.security]
+}
+
+# The consequence of restricting Artifact Registry while no promotion reader
+# is named (R12-SEC-10055, decision 33.296), stated by the plan rather than
+# left for a reader to infer: no later environment can read this registry
+# across the perimeter until `registry_promotion_readers` names its CI account
+# and Cloud Run service agent. Dev restricts the registry with the list empty,
+# because no later environment exists; the day one is enabled, this output is
+# the line that says what must change first. Null wherever the registry is
+# not restricted or readers are named.
+output "registry_promotion_gap" {
+  description = "Set when Artifact Registry is inside the perimeter and no promotion reader is named: what a later environment needs before it can read the registry."
+  value       = local.registry_in_perimeter && length(local.registry_promotion_identities) == 0 ? "artifactregistry.googleapis.com is restricted and registry_promotion_readers is empty: no later environment can read this registry across the perimeter until its CI account and Cloud Run service agent are named there" : null
 }

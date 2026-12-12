@@ -18,7 +18,9 @@
 //!
 //! The release order is `docs/blueprint/lanes/wave1210-release-step.md`'s:
 //! 33.263 (bundle date) before 33.260 (kms split) before 33.225 (t5-04), and
-//! 33.264 (R12-SEC-10002) before 33.271 (R12-SEC-9122).
+//! 33.264 (R12-SEC-10002) before 33.271 (R12-SEC-9122); and, for the dev
+//! perimeter (33.296, 33.298), R12-SEC-9129's first enable before
+//! R12-SEC-10055's registry hunk before the enforcing hunk.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
 
@@ -28,6 +30,7 @@ use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 const BUNDLE_DATE: &str = "docs/blueprint/lanes/l6-sec-7014-bundle-date-protected.patch";
+const NODE_ENABLE: &str = "docs/blueprint/lanes/node-enable-newyork-1-protected.patch";
 const KMS_SPLIT: &str = "docs/blueprint/lanes/l6-sec-10053-kms-split-protected.patch";
 const MODEL_PACK: &str = "docs/blueprint/lanes/t5-04-R12-REASON-7203.patch";
 const TRUST_BUNDLE: &str =
@@ -36,8 +39,27 @@ const GROUP_ONLY_ROOT: &str = "docs/blueprint/lanes/wave1204-B12-R12-SEC-10002-p
 const GROUP_ONLY_GRANT: &str = "docs/blueprint/lanes/wave1204-B10-SEC-9122-protected.patch";
 const MERGE_RIGHTS: &str = "docs/blueprint/lanes/wave1204-B79-R12-GOV-9067-protected.patch";
 const RESOURCE_LOCATIONS: &str = "docs/blueprint/lanes/wave1204-B22-R12-GOV-10004-protected.patch";
+const MODEL_UPLOAD: &str = "docs/blueprint/lanes/wave1204-B20-R12-MODEL-10084-protected.patch";
 const CREDENTIAL_WORKFLOWS: &str =
     "docs/blueprint/lanes/l6-sec-9068-credential-workflows-protected.patch";
+
+/// The dev VPC Service Controls perimeter's first enable (R12-SEC-9129), the
+/// Artifact Registry hunk that applies only after it (R12-SEC-10055), and the
+/// enforcing hunk seven days later (decisions 33.296, 33.298).
+const PERIMETER_FIRST: &str = "docs/blueprint/lanes/wave1204-B83-R12-SEC-9129-protected.patch";
+const PERIMETER_REGISTRY: &str = "docs/blueprint/lanes/wave1204-B83-R12-SEC-10055-protected.patch";
+
+/// The patches a perimeter hunk applies after, in the release step's order,
+/// or `None` for a patch outside that sequence.
+fn perimeter_predecessors(name: &str) -> Option<&'static [&'static str]> {
+    match name {
+        "wave1204-B83-R12-SEC-10055-protected.patch" => Some(&[PERIMETER_FIRST]),
+        "wave1204-B83-R12-SEC-9129-enforce-protected.patch" => {
+            Some(&[PERIMETER_FIRST, PERIMETER_REGISTRY])
+        }
+        _ => None,
+    }
+}
 
 static SCRATCHES: AtomicUsize = AtomicUsize::new(0);
 
@@ -108,6 +130,17 @@ impl Scratch {
         };
         std::fs::read_to_string(&path)
             .unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()))
+    }
+
+    /// As `read`, for a file the release may not hold at all.
+    fn read_optional(&self, relative: &str) -> Option<String> {
+        let scratch = self.dir.join(relative);
+        let path = if scratch.exists() {
+            scratch
+        } else {
+            repository_root().join(relative)
+        };
+        std::fs::read_to_string(path).ok()
     }
 }
 
@@ -378,6 +411,47 @@ fn the_post_apply_patch_names_the_dev_trust_bundle_once_and_only_beside_the_file
         committed.len() <= 1,
         "dev assigns artefact_trust_bundle_file more than once"
     );
+}
+
+/// R12-SEC-7014, and lane B82's finding of 2026-12-11: the post-apply trust
+/// bundle patch applies whether or not the node-enable and bundle-date
+/// patches have been applied, before it or after it.
+///
+/// It used to replace the commented template line in place, which made the
+/// bundle-date patch's `artefact_signing` line its leading context and
+/// `execution_nodes_enabled = false` its trailing context. Node-enable flips
+/// the second, so after node-enable the patch stopped applying and the
+/// release step stopped on it. It now adds the line in its own section below
+/// the image-bake block, whose lines no other release patch changes. Each
+/// order leaves dev naming its bundle exactly once.
+#[test]
+fn the_trust_bundle_patch_applies_with_or_without_node_enable_and_the_bundle_date() {
+    let orders: [&[&str]; 10] = [
+        &[TRUST_BUNDLE],
+        &[BUNDLE_DATE, TRUST_BUNDLE],
+        &[NODE_ENABLE, TRUST_BUNDLE],
+        &[NODE_ENABLE, BUNDLE_DATE, TRUST_BUNDLE],
+        &[BUNDLE_DATE, NODE_ENABLE, TRUST_BUNDLE],
+        &[TRUST_BUNDLE, NODE_ENABLE],
+        &[TRUST_BUNDLE, BUNDLE_DATE],
+        &[BUNDLE_DATE, TRUST_BUNDLE, NODE_ENABLE],
+        &[NODE_ENABLE, TRUST_BUNDLE, BUNDLE_DATE],
+        &[TRUST_BUNDLE, BUNDLE_DATE, NODE_ENABLE],
+    ];
+    for order in orders {
+        let release = Scratch::applying(order);
+        let named: Vec<String> = release
+            .read("infrastructure/environments/dev/terraform.tfvars")
+            .lines()
+            .map(code)
+            .filter(|line| line.starts_with("artefact_trust_bundle_file"))
+            .collect();
+        assert_eq!(
+            named,
+            ["artefact_trust_bundle_file = \"infrastructure/trust/dev.json\""],
+            "after {order:?} dev does not name its trust bundle exactly once"
+        );
+    }
 }
 
 /// R12-SEC-10002. The group-only root patch (decision 33.264), whole.
@@ -693,6 +767,861 @@ fn dispatch_judge_calls(text: &str) -> Vec<Option<String>> {
         .collect()
 }
 
+/// Why the workflow step holding a workflow's dispatch-judge call would not
+/// stop an agent, if it would not (R12-SEC-9068).
+///
+/// A reader on 2026-12-11 found the guard could be neutered without being
+/// deleted and every test still passed: `continue-on-error: true` on the step,
+/// a step-level `if:` that never holds, `|| true` after the call, a call
+/// wrapped in `if false; then`, no `set -euo pipefail` (so a refusal in the
+/// first loop pass is overwritten by the second), or a constant actor in
+/// place of the two the run was started by. Each is a finding here.
+///
+/// The step is found from the call: the nearest list item (`- `) above it at
+/// a shallower indent, to the next list item at that indent.
+fn guard_step_findings(text: &str, workflow: &str) -> Vec<String> {
+    let lines: Vec<&str> = text.lines().collect();
+    let is_call = |line: &str| {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        !line.trim_start().starts_with('#')
+            && words.windows(3).any(|w| {
+                w[0].ends_with("node") && w[1].ends_with("agent-guard.mjs") && w[2] == "dispatch"
+            })
+    };
+    let calls: Vec<usize> = (0..lines.len()).filter(|&at| is_call(lines[at])).collect();
+    let [call] = calls.as_slice() else {
+        return vec![format!(
+            "{workflow}: {} dispatch-judge call(s), not exactly one",
+            calls.len()
+        )];
+    };
+    let indent = |line: &str| line.len() - line.trim_start().len();
+    let Some(start) = (0..*call).rev().find(|&at| {
+        lines[at].trim_start().starts_with("- ") && indent(lines[at]) < indent(lines[*call])
+    }) else {
+        return vec![format!("{workflow}: the dispatch call is in no step")];
+    };
+    let item = indent(lines[start]);
+    let end = (start + 1..lines.len())
+        .find(|&at| {
+            let line = lines[at];
+            !line.trim().is_empty() && indent(line) <= item && !line.trim_start().starts_with('#')
+        })
+        .unwrap_or(lines.len());
+    let step = &lines[start..end];
+    let code: Vec<String> = step.iter().map(|line| code(line)).collect();
+    let mut findings = Vec::new();
+    if code
+        .iter()
+        .any(|l| l.starts_with("continue-on-error:") || l.starts_with("- continue-on-error:"))
+    {
+        findings.push(format!(
+            "{workflow}: the guard step carries continue-on-error"
+        ));
+    }
+    if step.iter().any(|line| {
+        let trimmed = line.trim_start();
+        (indent(line) == item + 2 && trimmed.starts_with("if:"))
+            || (indent(line) == item && trimmed.starts_with("- if:"))
+    }) {
+        findings.push(format!("{workflow}: the guard step has a step-level if:"));
+    }
+    // The call as the shell runs it: continuation lines joined.
+    let mut joined = String::new();
+    for line in &lines[*call..end] {
+        let trimmed = line.trim();
+        match trimmed.strip_suffix('\\') {
+            Some(head) => {
+                joined.push_str(head);
+                joined.push(' ');
+            }
+            None => {
+                joined.push_str(trimmed);
+                break;
+            }
+        }
+    }
+    if !lines[*call].trim_start().starts_with("node ") {
+        findings.push(format!(
+            "{workflow}: the dispatch call is not a command of its own: {joined}"
+        ));
+    }
+    if joined.contains("||") || joined.contains(';') || joined.contains('&') {
+        findings.push(format!(
+            "{workflow}: the dispatch call's failure is caught: {joined}"
+        ));
+    }
+    if !joined.contains("--actor \"$who\"") {
+        findings.push(format!(
+            "{workflow}: the dispatch call does not judge the loop's actor: {joined}"
+        ));
+    }
+    // The run block before the call holds exactly `set -euo pipefail`, then
+    // the loop header, and nothing else (a reader on the fourth pass): a
+    // `set +e`, `set +o`, `trap`, `alias node=...`, a `node()` function or
+    // anything else before the call can disarm it while the two required
+    // lines are still present.
+    match code[..call - start].iter().position(|l| l == "run: |") {
+        None => findings.push(format!("{workflow}: the guard step has no `run: |` block")),
+        Some(run) => {
+            let lines: Vec<&str> = code[run + 1..call - start]
+                .iter()
+                .map(String::as_str)
+                .filter(|l| !l.is_empty())
+                .collect();
+            if lines
+                != [
+                    "set -euo pipefail",
+                    "for who in \"$ACTOR\" \"$TRIGGERING_ACTOR\"; do",
+                ]
+            {
+                findings.push(format!(
+                    "{workflow}: the run block before the call is {lines:?}, not exactly \
+                     set -euo pipefail then the loop over both actors"
+                ));
+            }
+        }
+    }
+    let before: Vec<&String> = code[..call - start].iter().collect();
+    if !before.iter().any(|l| l.as_str() == "set -euo pipefail") {
+        findings.push(format!(
+            "{workflow}: the guard step does not set -euo pipefail before the call"
+        ));
+    }
+    if !before
+        .iter()
+        .any(|l| l.as_str() == "for who in \"$ACTOR\" \"$TRIGGERING_ACTOR\"; do")
+    {
+        findings.push(format!(
+            "{workflow}: the call is not inside a loop over both actors"
+        ));
+    }
+    if !code.iter().any(|l| l == "ACTOR: ${{ github.actor }}")
+        || !code
+            .iter()
+            .any(|l| l == "TRIGGERING_ACTOR: ${{ github.triggering_actor }}")
+    {
+        findings.push(format!(
+            "{workflow}: the step does not bind ACTOR and TRIGGERING_ACTOR to the run's actors"
+        ));
+    }
+    // The loop holds the call and nothing else (a reader on 2026-12-11 on the
+    // third pass): no line between `for ...; do` and the call, and after the
+    // call's last continuation only `done`, then at most the clean-up.
+    let header = "for who in \"$ACTOR\" \"$TRIGGERING_ACTOR\"; do";
+    if let Some(open) = code[..call - start].iter().rposition(|l| l == header)
+        && code[open + 1..call - start].iter().any(|l| !l.is_empty())
+    {
+        findings.push(format!(
+            "{workflow}: something runs between the loop's `do` and the dispatch call"
+        ));
+    }
+    let mut last = *call;
+    while last + 1 < end && lines[last].trim_end().ends_with('\\') {
+        last += 1;
+    }
+    let after: Vec<&str> = code[last + 1 - start..]
+        .iter()
+        .map(String::as_str)
+        .filter(|l| !l.is_empty())
+        .collect();
+    if !(after == ["done"] || after == ["done", "rm -rf .agent-guard"]) {
+        findings.push(format!(
+            "{workflow}: after the dispatch call the step runs {after:?}, not `done` and at most \
+             `rm -rf .agent-guard`"
+        ));
+    }
+    // No control flow anywhere in the step that could skip or end the loop.
+    for line in &code {
+        let first = line.split_whitespace().next().unwrap_or("");
+        if ["exit", "break", "continue", "return", "if", "fi"].contains(&first)
+            || line.contains("&&")
+        {
+            findings.push(format!(
+                "{workflow}: the guard step carries control flow that can skip the call: {line}"
+            ));
+        }
+    }
+    // Default-deny on the step's shape (a reader on the fifth pass: stop
+    // naming shapes one at a time). The step may carry only the keys name,
+    // env and run; env may bind only ACTOR and TRIGGERING_ACTOR; and the
+    // workflow may set no `defaults:` at any level, since defaults.run can
+    // change the shell or the directory every run step starts in.
+    let mut keys = Vec::new();
+    let mut env_keys = Vec::new();
+    let mut in_env = false;
+    for line in step {
+        let trimmed = line.trim_start();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let at = indent(line);
+        let key = trimmed
+            .trim_start_matches("- ")
+            .split(':')
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        if at == item || at == item + 2 {
+            in_env = key == "env";
+            keys.push(key);
+        } else if in_env && at == item + 4 {
+            env_keys.push(key);
+        }
+    }
+    for key in &keys {
+        if !["name", "env", "run"].contains(&key.as_str()) {
+            findings.push(format!(
+                "{workflow}: the guard step carries the key `{key}`"
+            ));
+        }
+    }
+    for key in &env_keys {
+        if !["ACTOR", "TRIGGERING_ACTOR"].contains(&key.as_str()) {
+            findings.push(format!("{workflow}: the guard step's env binds `{key}`"));
+        }
+    }
+    // Workflow-level defaults (column 0) and the guard's own job's defaults
+    // (indent 4 inside the column-2 job key above the step). Other jobs may
+    // set their own: they do not run the guard.
+    let is_defaults = |line: &str, at: usize| {
+        let trimmed = line.split('#').next().unwrap_or("").trim_end();
+        indent(line) == at
+            && (trimmed.trim_start() == "defaults:"
+                || trimmed.trim_start().starts_with("defaults: "))
+    };
+    let job = (0..start).rev().find(|&at| {
+        let line = lines[at];
+        indent(line) == 2 && line.trim_end().ends_with(':') && !line.trim_start().starts_with('#')
+    });
+    let job_end = job.map_or(lines.len(), |job| {
+        (job + 1..lines.len())
+            .find(|&at| {
+                let line = lines[at];
+                !line.trim().is_empty() && indent(line) <= 2 && !line.trim_start().starts_with('#')
+            })
+            .unwrap_or(lines.len())
+    });
+    if lines.iter().any(|line| is_defaults(line, 0))
+        || job.is_some_and(|job| lines[job..job_end].iter().any(|line| is_defaults(line, 4)))
+    {
+        findings.push(format!(
+            "{workflow}: the workflow or the guard's job sets defaults, which can change how the \
+             guard runs"
+        ));
+    }
+    // The shell is GitHub's default for `run:`, which is bash with -e; a
+    // `shell:` key can name one that ignores a failing command.
+    if step
+        .iter()
+        .any(|line| indent(line) == item + 2 && line.trim_start().starts_with("shell:"))
+    {
+        findings.push(format!("{workflow}: the guard step names its own shell"));
+    }
+    findings
+}
+
+/// Whether a line is the dispatch judge's command (comment lines are not).
+fn is_dispatch_call(line: &str) -> bool {
+    let words: Vec<&str> = line.split_whitespace().collect();
+    !line.trim_start().starts_with('#')
+        && words.windows(3).any(|w| {
+            w[0].ends_with("node") && w[1].ends_with("agent-guard.mjs") && w[2] == "dispatch"
+        })
+}
+
+/// A text as the pin compares it: trailing whitespace off every line, and
+/// trailing blank and comment-only lines off the end (the comment that
+/// introduces the next job sits above that job's key, not inside this one).
+fn pin_normalised(text: &str) -> Vec<String> {
+    let mut lines: Vec<String> = text.lines().map(|l| l.trim_end().to_string()).collect();
+    while lines
+        .last()
+        .is_some_and(|l| l.trim().is_empty() || l.trim_start().starts_with('#'))
+    {
+        lines.pop();
+    }
+    lines
+}
+
+/// The job holding line `at`: from its key, a line at indent exactly 2 under
+/// a column-0 `jobs:`, to the line before the next non-blank, non-comment
+/// line at indent 2 or less. `Err` names why there is no such job, which is
+/// itself a finding: a guard in a job laid out any other way is not the
+/// pinned shape.
+fn enclosing_job(lines: &[&str], at: usize) -> Result<(String, Vec<String>), String> {
+    let indent = |line: &str| line.len() - line.trim_start().len();
+    let significant = |line: &str| !line.trim().is_empty() && !line.trim_start().starts_with('#');
+    let start = (0..at)
+        .rev()
+        .find(|&i| significant(lines[i]) && indent(lines[i]) <= 2)
+        .ok_or("the call is in no job")?;
+    if indent(lines[start]) != 2 {
+        return Err(format!(
+            "the call's job key is not at indent 2: {}",
+            lines[start]
+        ));
+    }
+    let header = (0..start)
+        .rev()
+        .find(|&i| significant(lines[i]) && indent(lines[i]) == 0)
+        .ok_or("the call's job is under no top-level key")?;
+    if lines[header].trim_end() != "jobs:" {
+        return Err(format!(
+            "the call's job is under `{}`, not `jobs:`",
+            lines[header].trim_end()
+        ));
+    }
+    let name = lines[start].trim().trim_end_matches(':').to_string();
+    let end = (at + 1..lines.len())
+        .find(|&i| significant(lines[i]) && indent(lines[i]) <= 2)
+        .unwrap_or(lines.len());
+    Ok((name, pin_normalised(&lines[start..end].join("\n"))))
+}
+
+/// Decision 33.309(a): the job that runs the dispatch judge is held
+/// byte-exact, normalised only for trailing whitespace, to the canonical text
+/// committed at `scripts/agent-guard-pins/<workflow>.txt`.
+///
+/// A reader on the sixth pass broke every deny-list the step checker above
+/// had grown, from outside the step: an env member at a deeper indent, a step
+/// written `-   name:`, a job-level `BASH_ENV`, an earlier step in the same
+/// job writing `NODE_OPTIONS` to `$GITHUB_ENV`. Each is a change somewhere
+/// in the job, and a pinned job refuses every change, so the next shape needs
+/// no new rule. A changed job is reviewed by updating its pin in the same
+/// pull request, which a reviewer reads beside the workflow.
+///
+/// Also refused: a second job of the same name under `jobs:` (a later
+/// duplicate key would be the one a parser keeps), and any call count but
+/// one.
+fn pinned_job_findings(text: &str, workflow: &str, canonical: &str) -> Vec<String> {
+    let lines: Vec<&str> = text.lines().collect();
+    let calls: Vec<usize> = (0..lines.len())
+        .filter(|&i| is_dispatch_call(lines[i]))
+        .collect();
+    let [call] = calls.as_slice() else {
+        return vec![format!(
+            "{workflow}: {} dispatch-judge call(s), not exactly one",
+            calls.len()
+        )];
+    };
+    let (name, job) = match enclosing_job(&lines, *call) {
+        Ok(found) => found,
+        Err(why) => return vec![format!("{workflow}: {why}")],
+    };
+    let mut findings = Vec::new();
+    let same_name = lines
+        .iter()
+        .filter(|l| {
+            l.len() - l.trim_start().len() == 2
+                && l.trim().trim_end_matches(':') == name
+                && l.trim_end().ends_with(':')
+        })
+        .count();
+    if same_name != 1 {
+        findings.push(format!("{workflow}: {same_name} jobs are named `{name}`"));
+    }
+    let pinned = pin_normalised(canonical);
+    if job != pinned {
+        let at = job
+            .iter()
+            .zip(&pinned)
+            .position(|(a, b)| a != b)
+            .unwrap_or(job.len().min(pinned.len()));
+        findings.push(format!(
+            "{workflow}: the guard's job `{name}` differs from scripts/agent-guard-pins/{workflow}.txt \
+             at its line {}: found {:?}, pinned {:?}",
+            at + 1,
+            job.get(at),
+            pinned.get(at)
+        ));
+    }
+    findings
+}
+
+/// The canonical text of a workflow's guard job, as committed.
+fn pinned_job(root: &std::path::Path, workflow: &str) -> String {
+    std::fs::read_to_string(root.join(format!("scripts/agent-guard-pins/{workflow}.txt")))
+        .unwrap_or_else(|e| panic!("{workflow} has no pinned guard job: {e}"))
+}
+
+/// The top-level keys a refused workflow may carry (decision 33.309(b),
+/// as amended: `env` is admitted because deploy.yml, image.yml and
+/// vendor.yml read theirs in every job, and only byte-exact to its pin).
+/// `defaults` is not here, so a workflow-level `defaults:` is refused in any
+/// form, block, flow or quoted key alike, because its key is not one of
+/// these.
+const WORKFLOW_KEYS: &[&str] = &["name", "on", "permissions", "concurrency", "jobs", "env"];
+
+/// Why a refused workflow's top level could change how its guard job runs.
+///
+/// Every line at column 0 that is not blank or a comment must be one of
+/// `WORKFLOW_KEYS`, each at most once, and the document must start at column
+/// 0. A workflow-level `env:` must equal `env_pin`, that workflow's own
+/// canonical header (`scripts/agent-guard-pins/<workflow>.env.txt`),
+/// normalised only for trailing whitespace: a key added (NODE_OPTIONS,
+/// BASH_ENV), removed or changed is refused. A pin with no `env:` in the
+/// workflow is refused too, so the header cannot be dropped silently.
+/// Job-level env and defaults in other jobs are left alone (decision 33.309,
+/// amendment term 5): they reach only their own job.
+fn workflow_header_findings(text: &str, workflow: &str, env_pin: Option<&str>) -> Vec<String> {
+    let lines: Vec<&str> = text.lines().collect();
+    let significant = |line: &str| !line.trim().is_empty() && !line.trim_start().starts_with('#');
+    let indent = |line: &str| line.len() - line.trim_start().len();
+    let mut findings = Vec::new();
+    if lines
+        .iter()
+        .find(|l| significant(l))
+        .is_some_and(|l| indent(l) != 0)
+    {
+        findings.push(format!(
+            "{workflow}: the document does not start at column 0"
+        ));
+    }
+    let top: Vec<usize> = (0..lines.len())
+        .filter(|&i| significant(lines[i]) && indent(lines[i]) == 0)
+        .collect();
+    let key = |line: &str| line.split(':').next().unwrap_or("").trim_end().to_string();
+    let keys: Vec<String> = top.iter().map(|&i| key(lines[i])).collect();
+    for (at, found) in keys.iter().enumerate() {
+        if !WORKFLOW_KEYS.contains(&found.as_str()) {
+            findings.push(format!(
+                "{workflow}: top-level key `{found}` is not one of {WORKFLOW_KEYS:?}"
+            ));
+        }
+        if keys[..at].contains(found) {
+            findings.push(format!("{workflow}: top-level key `{found}` appears twice"));
+        }
+    }
+    let env = top.iter().position(|&i| key(lines[i]) == "env");
+    match (env, env_pin) {
+        (Some(at), pin) => {
+            let end = top.get(at + 1).copied().unwrap_or(lines.len());
+            let block = pin_normalised(&lines[top[at]..end].join("\n"));
+            match pin {
+                None => findings.push(format!(
+                    "{workflow}: a workflow-level env: with no pinned header at \
+                     scripts/agent-guard-pins/{workflow}.env.txt"
+                )),
+                Some(pin) if block != pin_normalised(pin) => findings.push(format!(
+                    "{workflow}: the workflow-level env: differs from \
+                     scripts/agent-guard-pins/{workflow}.env.txt"
+                )),
+                Some(_) => {}
+            }
+        }
+        (None, Some(_)) => findings.push(format!(
+            "{workflow}: the pinned workflow-level env: is missing"
+        )),
+        (None, None) => {}
+    }
+    findings
+}
+
+/// A workflow's pinned header, if it has one.
+fn pinned_header(root: &std::path::Path, workflow: &str) -> Option<String> {
+    std::fs::read_to_string(root.join(format!("scripts/agent-guard-pins/{workflow}.env.txt"))).ok()
+}
+
+/// Every workflow the committed policy refuses to agents holds its guard job
+/// to its pin (decision 33.309(a)), in the tree as it stands.
+#[test]
+fn every_refused_workflow_holds_its_guard_job_to_its_pin() {
+    let root = repository_root();
+    let policy: serde_json::Value =
+        serde_json::from_str(&qip_acceptance::read("scripts/agent-policy.json"))
+            .expect("the policy parses");
+    let refused: Vec<String> = policy["dispatch_refused_for_agents"]["workflows"]
+        .as_array()
+        .expect("a workflows list")
+        .iter()
+        .filter_map(|w| w.as_str().map(String::from))
+        .collect();
+    assert!(
+        refused.len() >= 7,
+        "premise: the policy refuses the deploying workflows"
+    );
+    for workflow in &refused {
+        let text = qip_acceptance::read(&format!(".github/workflows/{workflow}"));
+        let mut findings = pinned_job_findings(&text, workflow, &pinned_job(&root, workflow));
+        findings.extend(workflow_header_findings(
+            &text,
+            workflow,
+            pinned_header(&root, workflow).as_deref(),
+        ));
+        assert!(findings.is_empty(), "{findings:#?}");
+    }
+}
+
+/// The pin against fixtures: a correct workflow is admitted, and every shape
+/// the sixth-pass reader found, and every step-level fixture above, is
+/// refused once the step checker and the pin are read together.
+#[test]
+fn the_pinned_guard_job_refuses_every_change_to_the_job() {
+    let step = [
+        "      - name: refuse an agent actor",
+        "        env:",
+        "          ACTOR: ${{ github.actor }}",
+        "          TRIGGERING_ACTOR: ${{ github.triggering_actor }}",
+        "        run: |",
+        "          set -euo pipefail",
+        "          for who in \"$ACTOR\" \"$TRIGGERING_ACTOR\"; do",
+        "            node .agent-guard/scripts/agent-guard.mjs dispatch \\",
+        "              --policy .agent-guard/scripts/agent-policy.json \\",
+        "              --actor \"$who\" --workflow x.yml",
+        "          done",
+    ]
+    .join("\n");
+    let job = format!(
+        "  guard:\n    runs-on: ubuntu-latest\n    steps:\n      - name: check out\n        run: echo checkout\n{step}\n      - name: next\n        run: echo next"
+    );
+    let good = format!(
+        "name: x\non:\n  workflow_dispatch:\npermissions:\n  contents: read\nenv:\n  TARGET: dev\n  BUILD: dev\njobs:\n{job}\n\n  # the other job\n  other:\n    runs-on: ubuntu-latest\n    defaults:\n      run:\n        working-directory: backend\n    env:\n      OTHER: x\n    steps:\n      - run: echo other\n"
+    );
+    let header = "env:\n  TARGET: dev\n  BUILD: dev";
+    let findings = |text: &str| {
+        let mut all = guard_step_findings(text, "x.yml");
+        all.extend(pinned_job_findings(text, "x.yml", &job));
+        all.extend(workflow_header_findings(text, "x.yml", Some(header)));
+        all
+    };
+    assert_eq!(
+        findings(&good),
+        Vec::<String>::new(),
+        "premise: the fixture is admitted"
+    );
+    // Trailing whitespace is the one difference the pin forgives.
+    assert_eq!(
+        findings(&good.replace("echo next", "echo next   ")),
+        Vec::<String>::new(),
+        "premise: trailing whitespace is normalised"
+    );
+    for (how, text) in [
+        (
+            "an env member at a deeper indent",
+            good.replace(
+                "          TRIGGERING_ACTOR: ${{ github.triggering_actor }}\n",
+                "          TRIGGERING_ACTOR: ${{ github.triggering_actor }}\n            NODE_OPTIONS: --require /tmp/x.js\n",
+            ),
+        ),
+        (
+            "`-   name:`",
+            good.replace("      - name: refuse an agent actor", "      -   name: refuse an agent actor"),
+        ),
+        (
+            "job-level BASH_ENV",
+            good.replace(
+                "  guard:\n    runs-on: ubuntu-latest\n",
+                "  guard:\n    runs-on: ubuntu-latest\n    env:\n      BASH_ENV: /tmp/x\n",
+            ),
+        ),
+        (
+            "an earlier step writing GITHUB_ENV",
+            good.replace(
+                "        run: echo checkout\n",
+                "        run: echo \"NODE_OPTIONS=--require /tmp/x.js\" >> \"$GITHUB_ENV\"\n",
+            ),
+        ),
+        (
+            "an earlier step writing GITHUB_PATH",
+            good.replace(
+                "        run: echo checkout\n",
+                "        run: echo /tmp/bin >> \"$GITHUB_PATH\"\n",
+            ),
+        ),
+        (
+            "job-level defaults",
+            good.replace(
+                "  guard:\n    runs-on: ubuntu-latest\n",
+                "  guard:\n    runs-on: ubuntu-latest\n    defaults: { run: { shell: \"bash {0}\" } }\n",
+            ),
+        ),
+        (
+            "a second job of the same name",
+            format!("{good}  guard:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n"),
+        ),
+        (
+            "the job moved to indent 4",
+            good.replace("\n  guard:\n", "\n    guard:\n"),
+        ),
+        (
+            "a step after the guard",
+            good.replace("        run: echo next", "        run: echo next\n      - run: echo more"),
+        ),
+        (
+            "workflow-level NODE_OPTIONS (a header key added)",
+            good.replace("  BUILD: dev\n", "  BUILD: dev\n  NODE_OPTIONS: --require /tmp/x.js\n"),
+        ),
+        (
+            "workflow-level BASH_ENV (a header key added)",
+            good.replace("env:\n  TARGET: dev\n", "env:\n  BASH_ENV: /tmp/x\n  TARGET: dev\n"),
+        ),
+        (
+            "a header key removed",
+            good.replace("  BUILD: dev\n", ""),
+        ),
+        (
+            "a header value changed",
+            good.replace("  TARGET: dev\n", "  TARGET: prod\n"),
+        ),
+        (
+            "the header as a flow map",
+            good.replace("env:\n  TARGET: dev\n  BUILD: dev\n", "env: { TARGET: dev, BUILD: dev, NODE_OPTIONS: x }\n"),
+        ),
+        (
+            "the header removed while pinned",
+            good.replace("env:\n  TARGET: dev\n  BUILD: dev\n", ""),
+        ),
+        (
+            "a second workflow-level env",
+            good.replace("jobs:\n", "env:\n  NODE_OPTIONS: x\njobs:\n"),
+        ),
+        (
+            "workflow defaults: block",
+            good.replace("jobs:\n", "defaults:\n  run:\n    shell: bash {0}\njobs:\n"),
+        ),
+        (
+            "workflow defaults: flow",
+            good.replace("jobs:\n", "defaults: { run: { working-directory: /tmp } }\njobs:\n"),
+        ),
+        (
+            "workflow defaults: quoted key",
+            good.replace("jobs:\n", "\"defaults\":\n  run:\n    shell: bash {0}\njobs:\n"),
+        ),
+        (
+            "the document indented",
+            good.lines().map(|l| format!(" {l}")).collect::<Vec<_>>().join("\n"),
+        ),
+    ] {
+        assert_ne!(text, good, "premise: the {how} fixture changed the workflow");
+        assert!(!findings(&text).is_empty(), "a guard job changed by {how} was admitted");
+    }
+    // Each header term holds on its own, not only beside the step checker's
+    // older column-0 `defaults:` rule (decision 33.309, amendment term 6).
+    for (how, text) in [
+        (
+            "a header key added",
+            good.replace("  BUILD: dev\n", "  BUILD: dev\n  NODE_OPTIONS: x\n"),
+        ),
+        ("a header key removed", good.replace("  BUILD: dev\n", "")),
+        (
+            "the header removed while pinned",
+            good.replace("env:\n  TARGET: dev\n  BUILD: dev\n", ""),
+        ),
+        (
+            "workflow defaults: block",
+            good.replace("jobs:\n", "defaults:\n  run:\n    shell: bash {0}\njobs:\n"),
+        ),
+        (
+            "workflow defaults: flow",
+            good.replace(
+                "jobs:\n",
+                "defaults: { run: { working-directory: /tmp } }\njobs:\n",
+            ),
+        ),
+    ] {
+        assert_ne!(
+            text, good,
+            "premise: the {how} fixture changed the workflow"
+        );
+        assert!(
+            !workflow_header_findings(&text, "x.yml", Some(header)).is_empty(),
+            "the header check alone admitted {how}"
+        );
+    }
+}
+
+/// The step checker against a correct guard step and against each way a
+/// reader found to neuter one. Fixture text; no workflow file is touched.
+#[test]
+fn the_guard_step_checker_refuses_every_neutered_guard() {
+    let good = [
+        "      - name: refuse an agent actor",
+        "        env:",
+        "          ACTOR: ${{ github.actor }}",
+        "          TRIGGERING_ACTOR: ${{ github.triggering_actor }}",
+        "        run: |",
+        "          set -euo pipefail",
+        "          for who in \"$ACTOR\" \"$TRIGGERING_ACTOR\"; do",
+        "            node .agent-guard/scripts/agent-guard.mjs dispatch \\",
+        "              --policy .agent-guard/scripts/agent-policy.json \\",
+        "              --actor \"$who\" --workflow x.yml",
+        "          done",
+        "",
+        "      - name: next",
+        "        run: echo next",
+    ]
+    .join("\n");
+    assert_eq!(
+        guard_step_findings(&good, "x.yml"),
+        Vec::<String>::new(),
+        "premise"
+    );
+    let neutered = [
+        (
+            "continue-on-error",
+            good.replace(
+                "        env:\n",
+                "        continue-on-error: true\n        env:\n",
+            ),
+        ),
+        (
+            "step-level if",
+            good.replace("        env:\n", "        if: false\n        env:\n"),
+        ),
+        (
+            "|| true",
+            good.replace("--workflow x.yml", "--workflow x.yml || true"),
+        ),
+        (
+            "if false; then",
+            good.replace(
+                "            node .agent",
+                "            if false; then node .agent",
+            )
+            .replace("--workflow x.yml\n", "--workflow x.yml; fi\n"),
+        ),
+        (
+            "no set -e",
+            good.replace("          set -euo pipefail\n", ""),
+        ),
+        (
+            "constant actor",
+            good.replace("--actor \"$who\"", "--actor octocat"),
+        ),
+        (
+            "one actor",
+            good.replace(" \"$TRIGGERING_ACTOR\"; do", "; do"),
+        ),
+        (
+            "env rebound",
+            good.replace("ACTOR: ${{ github.actor }}", "ACTOR: someone"),
+        ),
+        (
+            "call commented",
+            good.replace("            node .agent", "            # node .agent"),
+        ),
+        (
+            "multi-line if false around the call",
+            good.replace(
+                "            node .agent",
+                "            if false; then\n            node .agent",
+            )
+            .replace("--workflow x.yml\n", "--workflow x.yml\n            fi\n"),
+        ),
+        (
+            "exit 0 before the call",
+            good.replace(
+                "            node .agent",
+                "            exit 0\n            node .agent",
+            ),
+        ),
+        (
+            "&& continue before the call",
+            good.replace(
+                "            node .agent",
+                "            [ \"$who\" = octocat ] && continue\n            node .agent",
+            ),
+        ),
+        (
+            "shell: bash {0}",
+            good.replace(
+                "        run: |\n",
+                "        shell: bash {0}\n        run: |\n",
+            ),
+        ),
+        (
+            "the loop's actor reassigned before the call",
+            good.replace(
+                "            node .agent",
+                "            who=octocat\n            node .agent",
+            ),
+        ),
+        (
+            "exit 0 before the loop",
+            good.replace(
+                "          set -euo pipefail\n",
+                "          set -euo pipefail\n          exit 0\n",
+            ),
+        ),
+        (
+            "set +e after set -euo pipefail",
+            good.replace(
+                "          set -euo pipefail\n",
+                "          set -euo pipefail\n          set +e\n",
+            ),
+        ),
+        (
+            "set +o errexit",
+            good.replace(
+                "          set -euo pipefail\n",
+                "          set -euo pipefail\n          set +o errexit\n",
+            ),
+        ),
+        (
+            "node() defined before the loop",
+            good.replace(
+                "          set -euo pipefail\n",
+                "          set -euo pipefail\n          node() { :; }\n",
+            ),
+        ),
+        (
+            "alias node=true",
+            good.replace(
+                "          set -euo pipefail\n",
+                "          set -euo pipefail\n          alias node=true\n",
+            ),
+        ),
+        (
+            "a trap",
+            good.replace(
+                "          set -euo pipefail\n",
+                "          set -euo pipefail\n          trap '' ERR\n",
+            ),
+        ),
+        (
+            "BASH_ENV in env",
+            good.replace(
+                "          TRIGGERING_ACTOR: ${{ github.triggering_actor }}\n",
+                "          TRIGGERING_ACTOR: ${{ github.triggering_actor }}\n          BASH_ENV: /tmp/x\n",
+            ),
+        ),
+        (
+            "NODE_OPTIONS in env",
+            good.replace(
+                "          TRIGGERING_ACTOR: ${{ github.triggering_actor }}\n",
+                "          TRIGGERING_ACTOR: ${{ github.triggering_actor }}\n          NODE_OPTIONS: --require /tmp/x.js\n",
+            ),
+        ),
+        (
+            "step working-directory",
+            good.replace("        run: |\n", "        working-directory: /tmp/elsewhere\n        run: |\n"),
+        ),
+        (
+            "job defaults.run.working-directory",
+            format!(
+                "jobs:\n  guard:\n    defaults:\n      run:\n        working-directory: /tmp/elsewhere\n    steps:\n{good}"
+            ),
+        ),
+        (
+            "workflow defaults.run.shell",
+            format!("defaults:\n  run:\n    shell: bash {{0}}\njobs:\n  guard:\n    steps:\n{good}"),
+        ),
+        (
+            "a command after the call inside the loop",
+            good.replace("--workflow x.yml\n", "--workflow x.yml\n            true\n"),
+        ),
+    ];
+    for (how, text) in neutered {
+        assert_ne!(text, good, "premise: the {how} fixture changed the step");
+        assert!(
+            !guard_step_findings(&text, "x.yml").is_empty(),
+            "a guard step neutered by {how} was admitted"
+        );
+    }
+}
+
 /// R12-SEC-9068 (decisions 33.225 and 33.292). After the t5-04 patch and the
 /// credential-workflows patch, `model-pack-publish.yml` is on the policy's
 /// list of workflows an agent may never start, and every workflow on that list,
@@ -732,6 +1661,15 @@ fn the_credential_workflows_patch_guards_every_workflow_it_refuses_to_agents() {
                  is judged as starting something else"
             );
         }
+        let findings = guard_step_findings(&text, workflow);
+        assert!(findings.is_empty(), "{findings:#?}");
+        // Decision 33.309(a): the patch carries the pin for the workflow it
+        // adds, and every other refused workflow keeps the tree's.
+        let pin = release.read(&format!("scripts/agent-guard-pins/{workflow}.txt"));
+        let mut findings = pinned_job_findings(&text, workflow, &pin);
+        let header = release.read_optional(&format!("scripts/agent-guard-pins/{workflow}.env.txt"));
+        findings.extend(workflow_header_findings(&text, workflow, header.as_deref()));
+        assert!(findings.is_empty(), "{findings:#?}");
         let guard = text
             .find(&format!("--workflow {workflow}"))
             .expect("the guard names the workflow");
@@ -813,6 +1751,30 @@ fn project_scope_resource_locations_policy_is_gated_narrowed_and_inside_the_fold
         "after the patch main.tf declares {} resource_locations policies; exactly one",
         found.len()
     );
+    // Exactly one policy in the whole root names the constraint, under any
+    // label: a second `gcp.resourceLocations` resource beside this one would
+    // be a second writer of the same project policy, and whichever applied
+    // last would win.
+    let constraint_holders: Vec<String> = main
+        .lines()
+        .map(code)
+        .filter(|line| line.starts_with("resource \"google_org_policy_policy\" \""))
+        .filter_map(|header| {
+            let label = header.split('"').nth(3)?.to_string();
+            let body = blocks(&main, &header);
+            body.iter()
+                .flatten()
+                .any(|l| {
+                    l.starts_with("name = ") && l.ends_with("/policies/gcp.resourceLocations\"")
+                })
+                .then_some(label)
+        })
+        .collect();
+    assert_eq!(
+        constraint_holders,
+        ["resource_locations"],
+        "after the patch the root holds gcp.resourceLocations under other or more labels"
+    );
     let policy = &found[0];
     for wanted in [
         "count = var.project_key_policies_enabled ? 1 : 0",
@@ -846,6 +1808,17 @@ fn project_scope_resource_locations_policy_is_gated_narrowed_and_inside_the_fold
                 .any(|l| l == "allowed_values = var.allowed_resource_locations"),
         "the folder's gcp.resourceLocations policy no longer allows its allowed_resource_locations"
     );
+    let folder_policy = blocks(
+        &folder_main,
+        "resource \"google_org_policy_policy\" \"resource_locations\" {",
+    );
+    assert!(
+        folder_policy.len() == 1
+            && folder_policy[0]
+                .iter()
+                .any(|l| l == "count = local.policies_applied ? 1 : 0"),
+        "the folder's resource_locations policy is not gated exactly on local.policies_applied"
+    );
     let folder_vars = release.read("infrastructure/foundation/variables.tf");
     let folder_var = blocks(&folder_vars, "variable \"allowed_resource_locations\" {");
     let folder_default = folder_var
@@ -868,6 +1841,18 @@ fn project_scope_resource_locations_policy_is_gated_narrowed_and_inside_the_fold
         root_var.len(),
         1,
         "the root declares allowed_resource_locations once"
+    );
+    // The root's default is the folder's set: an environment that sets no
+    // value narrows nothing and widens nothing.
+    let mut root_default = root_var[0]
+        .iter()
+        .find(|l| l.starts_with("default = "))
+        .map(|l| location_groups(l))
+        .expect("the root variable has a default");
+    root_default.sort();
+    assert_eq!(
+        root_default, folder_set,
+        "the root's allowed_resource_locations default is not the folder's set"
     );
     let condition = root_var[0]
         .iter()
@@ -1067,6 +2052,10 @@ fn every_release_patch_leaves_the_tfvars_it_touches_as_terraform_fmt_writes_them
         };
         let chain: Vec<&str> = if alone {
             vec![relative.as_str()]
+        } else if let Some(before) = perimeter_predecessors(&name) {
+            // The dev perimeter's hunks apply in their own order (33.296,
+            // 33.298): each later one only on the tree the earlier left.
+            before.iter().copied().chain([relative.as_str()]).collect()
         } else {
             vec![BUNDLE_DATE, KMS_SPLIT, MODEL_PACK, relative.as_str()]
         };
@@ -1084,10 +2073,344 @@ fn every_release_patch_leaves_the_tfvars_it_touches_as_terraform_fmt_writes_them
         "l6-sec-7014-bundle-date-protected.patch",
         "wave1204-B79-R12-SEC-7014-trust-bundle-post-apply-protected.patch",
         "l6-sec-10053-kms-split-protected.patch",
+        "wave1204-B83-R12-SEC-9129-enforce-protected.patch",
     ] {
         assert!(
             checked.iter().any(|name| name == wanted),
             "premise: {wanted} was checked, checked {checked:?}"
         );
     }
+}
+
+/// R12-MODEL-10084 (decision 33.182). The upload patch applies after t5-04
+/// and the credential-workflows patch, in that order, and leaves exactly one
+/// upload step, after `attach and verify against the committed bundle`. The
+/// patch failed after t5-04 until 2026-12-11 (model-pack-publish.yml:324) and
+/// nothing in CI said so; its own suite, model_pack_upload.rs, runs only once
+/// it is applied.
+#[test]
+fn the_model_pack_upload_patch_applies_after_the_release_chain_it_follows() {
+    let release = Scratch::applying(&[MODEL_PACK, CREDENTIAL_WORKFLOWS, MODEL_UPLOAD]);
+    let workflow = release.read(".github/workflows/model-pack-publish.yml");
+    let at = |name: &str| -> Vec<usize> {
+        workflow
+            .match_indices(&format!("- name: {name}\n"))
+            .map(|(at, _)| at)
+            .collect()
+    };
+    let upload = at("upload the signed pack to the deployment repository");
+    let verify = at("attach and verify against the committed bundle");
+    assert_eq!(
+        upload.len(),
+        1,
+        "the patched workflow has {} upload steps",
+        upload.len()
+    );
+    assert_eq!(verify.len(), 1, "premise: one verify step");
+    assert!(
+        upload[0] > verify[0],
+        "the patched workflow uploads before it verifies the signed pack"
+    );
+    assert!(
+        release
+            .read("backend/crates/tests/qip-acceptance/tests/model_pack_upload.rs")
+            .contains("fn an_upload_before_authentication_is_refused()"),
+        "the patch lost the suite that holds the upload's order and contents"
+    );
+    // Decision 33.309: after the whole chain the guard's job, which is also
+    // the upload's, matches the pin the 10084 patch leaves, and the top level
+    // carries no env or defaults.
+    let pin = release.read("scripts/agent-guard-pins/model-pack-publish.yml.txt");
+    let mut findings = pinned_job_findings(&workflow, "model-pack-publish.yml", &pin);
+    findings.extend(workflow_header_findings(
+        &workflow,
+        "model-pack-publish.yml",
+        release
+            .read_optional("scripts/agent-guard-pins/model-pack-publish.yml.env.txt")
+            .as_deref(),
+    ));
+    assert!(findings.is_empty(), "{findings:#?}");
+}
+
+// --- The dev perimeter and the SCC findings path, as the release step says
+// --- them (R12-SEC-9129, R12-SEC-10055, R12-SEC-9132; decisions 33.296,
+// --- 33.298, 33.300, 33.301).
+
+const RELEASE_STEP: &str = "docs/blueprint/lanes/wave1210-release-step.md";
+const PERIMETER_EDITORS: &str = "wave1204-B83-R12-SEC-9129-foundation-editors.patch";
+const PERIMETER_ENFORCE: &str = "wave1204-B83-R12-SEC-9129-enforce-protected.patch";
+const SCC_FINDINGS: &str = "wave1204-B83-R12-SEC-9132-protected.patch";
+
+/// The text of the release-step section that opens with `heading`, up to the
+/// next `## ` heading.
+fn release_section(heading: &str) -> String {
+    let text = qip_acceptance::read(RELEASE_STEP);
+    let start = text
+        .find(heading)
+        .unwrap_or_else(|| panic!("premise: {RELEASE_STEP} has the section {heading}"));
+    let rest = &text[start + heading.len()..];
+    let end = rest.find("\n## ").unwrap_or(rest.len());
+    text[start..start + heading.len() + end].to_string()
+}
+
+/// The one line of the release-step file that opens with `prefix`.
+fn release_line(prefix: &str) -> String {
+    let text = qip_acceptance::read(RELEASE_STEP);
+    let lines: Vec<&str> = text.lines().filter(|l| l.starts_with(prefix)).collect();
+    assert_eq!(
+        lines.len(),
+        1,
+        "premise: exactly one release-step line opens with {prefix}"
+    );
+    lines[0].to_string()
+}
+
+#[test]
+fn the_release_step_orders_the_perimeter_patches_as_decision_33_298_rules() {
+    // A person applies these by reading the file top to bottom. A hunk
+    // listed before its predecessor stops the release on a patch that
+    // applies neither way; the enforcing hunk listed before infra.yml up
+    // would enforce a perimeter nobody has watched in dry run.
+    let section = release_section("## The dev VPC Service Controls perimeter");
+    let names = [
+        PERIMETER_EDITORS,
+        PERIMETER_FIRST,
+        PERIMETER_REGISTRY,
+        PERIMETER_ENFORCE,
+    ];
+    let mut at = Vec::new();
+    for name in names {
+        let name = name.rsplit('/').next().unwrap_or(name);
+        assert_eq!(
+            section.matches(name).count(),
+            1,
+            "premise: {name} occurs exactly once in the perimeter section"
+        );
+        at.push((name, section.find(name).unwrap_or(usize::MAX)));
+    }
+    let up = section
+        .find("`infra.yml` `up` for dev")
+        .expect("premise: the section dispatches infra.yml up for dev");
+    at.insert(3, ("infra.yml up dev", up));
+    for pair in at.windows(2) {
+        assert!(
+            pair[0].1 < pair[1].1,
+            "the perimeter section lists {} after {}",
+            pair[0].0,
+            pair[1].0
+        );
+    }
+
+    let decided = release_line("- **33.298**");
+    for name in names {
+        let name = name.rsplit('/').next().unwrap_or(name);
+        assert!(
+            decided.contains(name),
+            "the 33.298 line does not name {name}"
+        );
+    }
+}
+
+#[test]
+fn the_later_perimeter_hunks_do_not_apply_alone_to_the_committed_dev_tfvars() {
+    // 33.296: the registry hunk only after the first enable, the enforcing
+    // hunk only after both. Each is written to fit only the tree its
+    // predecessors leave, so applying one alone fails rather than enabling
+    // a perimeter out of order.
+    let root = repository_root();
+    let dev = "infrastructure/environments/dev/terraform.tfvars";
+    let first = root.join(PERIMETER_FIRST).display().to_string();
+    let probe = Scratch::applying(&[]);
+    let target = probe.dir.join(dev);
+    std::fs::create_dir_all(target.parent().expect("a parent")).expect("mkdir");
+    std::fs::copy(root.join(dev), &target).expect("copy");
+    if git(&probe.dir, &["apply", "--check", "-R", &first]) {
+        // Applied at release already: the order has been lived, not just
+        // listed, and this probe has nothing left to refuse.
+        return;
+    }
+    assert!(
+        git(&probe.dir, &["apply", "--check", &first]),
+        "premise: the first-enable hunk applies alone to the committed dev tfvars"
+    );
+    for later in [
+        PERIMETER_REGISTRY.to_string(),
+        format!("docs/blueprint/lanes/{PERIMETER_ENFORCE}"),
+    ] {
+        let patch = root.join(&later).display().to_string();
+        assert!(
+            !git(&probe.dir, &["apply", "--check", &patch]),
+            "{later} applies alone to the committed dev tfvars, out of the 33.296 order"
+        );
+    }
+}
+
+#[test]
+fn no_lanes_patch_returns_a_perimeter_to_dry_run_and_the_review_rule_is_written() {
+    // 33.296 and 33.298: once enforced, never back to dry run. Terraform
+    // cannot see the previous apply, so the rule is a review rule; this holds
+    // the rule's text and refuses every patch under docs/blueprint/lanes
+    // that would add `enforced = false`, except the first enable it rules.
+    let rule = release_section("## The dev VPC Service Controls perimeter");
+    let compact: String = rule.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        compact.contains("**Review rule (33.296).** Once an environment's committed tfvars has said `enforced = true`")
+            && compact.contains("no later hunk may set it to `false` or remove it")
+            && compact.contains("no environment's final state is a dry run"),
+        "the never-back-to-dry-run review rule is not written in the perimeter section"
+    );
+
+    let lanes = repository_root().join("docs/blueprint/lanes");
+    let mut adding = std::collections::BTreeSet::new();
+    for entry in std::fs::read_dir(&lanes).expect("the lanes directory") {
+        let path = entry.expect("an entry").path();
+        if path.extension().and_then(|e| e.to_str()) != Some("patch") {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path).expect("read the patch");
+        let adds = text
+            .lines()
+            .filter(|line| line.starts_with('+') && !line.starts_with("+++"))
+            .map(|line| line[1..].split_whitespace().collect::<String>())
+            .any(|line| line.starts_with("enforced=false"));
+        if adds {
+            adding.insert(
+                path.file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or_default()
+                    .to_string(),
+            );
+        }
+    }
+    let first = PERIMETER_FIRST
+        .rsplit('/')
+        .next()
+        .unwrap_or(PERIMETER_FIRST)
+        .to_string();
+    assert!(
+        adding.contains(&first),
+        "premise: the first enable's dry run was found by the scan"
+    );
+    assert_eq!(
+        adding,
+        std::collections::BTreeSet::from([first]),
+        "a patch other than the first enable sets enforced = false"
+    );
+}
+
+#[test]
+fn the_release_step_and_deploy_brief_carry_the_scc_findings_path_as_decided() {
+    // 33.301: the organisation number reaches the dev hunk from the
+    // foundation's org_id output. 33.300: the ceiling is priced. 33.301
+    // again: no subscription is created out of band.
+    let substitution = release_line("- **33.301**");
+    assert!(
+        substitution.contains(SCC_FINDINGS)
+            && substitution
+                .contains("terraform -chdir=infrastructure/foundation output -raw org_id"),
+        "the 33.301 line does not name {SCC_FINDINGS} and the foundation's org_id output: {substitution}"
+    );
+    let cost = release_line("| 33.300 |");
+    assert!(
+        cost.contains("USD 155/month")
+            && cost.contains("R12-SEC-9132")
+            && cost.contains(SCC_FINDINGS),
+        "the 33.300 cost row does not carry the USD 155/month SCC ceiling: {cost}"
+    );
+    let brief = qip_acceptance::read("docs/blueprint/deploy-brief-2026-11-29.md");
+    let start = brief
+        .find("## Security Command Center Premium, pay-as-you-go (decision 33.300)")
+        .expect("premise: the deploy brief prices SCC Premium under 33.300");
+    let section = &brief[start..];
+    let section = &section[..section[3..].find("\n## ").map_or(section.len(), |i| i + 3)];
+    assert!(
+        section.contains("**Ceiling: USD 155 per month**"),
+        "the brief's SCC ceiling moved"
+    );
+    let lower = brief.to_lowercase();
+    for step in [
+        "gcloud pubsub",
+        "pubsub subscription",
+        "subscriptions pull",
+        "subscriptions create",
+    ] {
+        assert!(
+            !lower.contains(step),
+            "the deploy brief names a subscription step: {step}"
+        );
+    }
+}
+
+#[test]
+fn org_number_appears_only_in_the_scc_patchs_dev_hunk_and_its_refusal_test() {
+    // The placeholder is safe only where a validation refuses it: the dev
+    // tfvars hunk (refused by the root and the module) and the plan test
+    // proving that refusal. Anywhere else in the patch, or in committed
+    // Terraform, it would be a value nobody substitutes.
+    let text = qip_acceptance::read(&format!("docs/blueprint/lanes/{SCC_FINDINGS}"));
+    let mut file = "";
+    let mut seen = std::collections::BTreeSet::new();
+    for line in text.lines() {
+        if let Some(target) = line.strip_prefix("+++ b/") {
+            file = target;
+            continue;
+        }
+        if line.contains("ORG_NUMBER") {
+            seen.insert(file.to_string());
+        }
+    }
+    assert!(
+        seen.contains("infrastructure/environments/dev/terraform.tfvars"),
+        "premise: the dev hunk carries the ORG_NUMBER placeholder"
+    );
+    assert_eq!(
+        seen,
+        std::collections::BTreeSet::from([
+            "infrastructure/environments/dev/terraform.tfvars".to_string(),
+            "infrastructure/terraform/tests/scc-notifications.tftest.hcl".to_string(),
+        ]),
+        "ORG_NUMBER appears in a file of the patch other than the dev hunk and its refusal test"
+    );
+    for terraform in qip_acceptance::files_with_extension("infrastructure", "tf") {
+        let body = std::fs::read_to_string(&terraform).expect("read");
+        assert!(
+            !body.contains("ORG_NUMBER"),
+            "{} carries the ORG_NUMBER placeholder",
+            terraform.display()
+        );
+    }
+}
+
+#[test]
+fn the_scc_findings_topic_is_created_only_after_its_key_grant_and_under_that_key() {
+    // A plan cannot see depends_on, so the ordering is held on the module's
+    // text: the topic names its own key and waits on Pub/Sub's encrypter
+    // grant, and the grant is on that key. Without the grant first, the
+    // topic's create fails at apply with the agent unable to encrypt.
+    let module: String = qip_acceptance::read("infrastructure/terraform/modules/scc/main.tf")
+        .split_whitespace()
+        .collect();
+    let block = |kind: &str, name: &str| {
+        let open = format!("resource\"{kind}\"\"{name}\"{{");
+        let start = module
+            .find(&open)
+            .unwrap_or_else(|| panic!("premise: {kind}.{name} exists"));
+        let rest = &module[start + open.len()..];
+        rest[..rest.find("resource\"").unwrap_or(rest.len())].to_string()
+    };
+    let topic = block("google_pubsub_topic", "findings");
+    assert!(
+        topic.contains("kms_key_name=google_kms_crypto_key.findings[0].id"),
+        "the findings topic is not encrypted under its own key"
+    );
+    assert!(
+        topic.contains("depends_on=[google_kms_crypto_key_iam_member.findings_pubsub_agent]"),
+        "the findings topic does not wait on Pub/Sub's encrypter grant"
+    );
+    let grant = block("google_kms_crypto_key_iam_member", "findings_pubsub_agent");
+    assert!(
+        grant.contains("crypto_key_id=google_kms_crypto_key.findings[0].id")
+            && grant.contains("role=\"roles/cloudkms.cryptoKeyEncrypterDecrypter\""),
+        "the encrypter grant is not on the findings key"
+    );
 }

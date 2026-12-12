@@ -1,19 +1,16 @@
 diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
-index c548b21..e1017a7 100644
 --- a/infrastructure/environments/dev/terraform.tfvars
 +++ b/infrastructure/environments/dev/terraform.tfvars
-@@ -304,8 +304,12 @@ google_tls_roots_file = "infrastructure/trust/google-roots.pem"
- # the bundle is re-read three months after the shared HMAC key retires on
- # 2027-01-31 rather than nine.
- artefact_signing = { bundle_not_after = "2027-04-30T00:00:00Z" }
--# artefact_trust_bundle_file = "infrastructure/trust/dev.json"
--certificate_authority = { location = "us-east4", organization = "Algorik" }
-+# Uncommented after the artefact_signing apply, beside the bundle it names
-+# (decision 33.259, post-apply). artefact-signing.tf refuses this line while
-+# the file is absent or does not publish, per class, the key version the
-+# signers use, so it cannot land ahead of the bundle without the plan saying so.
+@@ -327,2 +327,12 @@
+ # image_bake_subnet_cidr = "10.0.37.0/28"
++
++# --- The artefact trust bundle, after the artefact_signing apply ------------
++#
++# Uncommented after that apply, beside the bundle it names (decision 33.259).
++# artefact-signing.tf refuses this line while the file is absent or does not
++# publish, per class, the key version the signers use, so it cannot land
++# ahead of the bundle without the plan saying so. It stands in its own
++# section, not in place of the commented template above, so that this patch
++# reads no line the bundle-date or node-enable patches change.
 +artefact_trust_bundle_file = "infrastructure/trust/dev.json"
-+certificate_authority      = { location = "us-east4", organization = "Algorik" }
- 
- execution_nodes_enabled = false
  

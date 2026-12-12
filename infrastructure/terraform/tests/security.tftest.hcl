@@ -87,7 +87,7 @@ run "every_security_service_plans_when_named_soundly" {
     }
     vpc_service_controls = {
       access_policy      = "123456"
-      ingress_identities = ["serviceAccount:qip-ci-dev@security-plan-harness.iam.gserviceaccount.com"]
+      ingress_identities = ["serviceAccount:qip-ci-dev@security-plan-harness.iam.gserviceaccount.com", "serviceAccount:qip-infra-dev@security-plan-harness.iam.gserviceaccount.com"]
     }
     sensitive_data_protection = {}
   }
@@ -284,6 +284,7 @@ run "a_restricted_registry_admits_exactly_the_promotion_readers_to_read_it" {
     vpc_service_controls = {
       access_policy       = "123456"
       enforced            = false
+      ingress_identities  = ["serviceAccount:qip-ci-dev@security-plan-harness.iam.gserviceaccount.com", "serviceAccount:qip-infra-dev@security-plan-harness.iam.gserviceaccount.com"]
       restricted_services = ["artifactregistry.googleapis.com", "spanner.googleapis.com"]
     }
   }
@@ -295,13 +296,13 @@ run "a_restricted_registry_admits_exactly_the_promotion_readers_to_read_it" {
   }
 
   assert {
-    condition     = length(google_access_context_manager_service_perimeter.data[0].spec[0].ingress_policies) == 1
-    error_message = "A restricted registry has no promotion rule in the dry-run spec, so every promotion is a violation."
+    condition     = length(google_access_context_manager_service_perimeter.data[0].spec[0].ingress_policies) == 2
+    error_message = "A restricted registry has no promotion rule beside the pipeline's ingress in the dry-run spec, so every promotion is a violation."
   }
 
   assert {
     condition = (
-      toset(google_access_context_manager_service_perimeter.data[0].spec[0].ingress_policies[0].ingress_from[0].identities) == toset([
+      toset(google_access_context_manager_service_perimeter.data[0].spec[0].ingress_policies[1].ingress_from[0].identities) == toset([
         "serviceAccount:qip-ci-stage@later-harness.iam.gserviceaccount.com",
         "serviceAccount:service-210987654321@serverless-robot-prod.iam.gserviceaccount.com",
       ])
@@ -310,18 +311,18 @@ run "a_restricted_registry_admits_exactly_the_promotion_readers_to_read_it" {
   }
 
   assert {
-    condition     = toset(google_access_context_manager_service_perimeter.data[0].spec[0].ingress_policies[0].ingress_to[0].resources) == toset(["projects/123456789012"])
+    condition     = toset(google_access_context_manager_service_perimeter.data[0].spec[0].ingress_policies[1].ingress_to[0].resources) == toset(["projects/123456789012"])
     error_message = "The promotion rule reaches beyond this project."
   }
 
   assert {
-    condition     = google_access_context_manager_service_perimeter.data[0].spec[0].ingress_policies[0].ingress_to[0].operations[0].service_name == "artifactregistry.googleapis.com"
+    condition     = google_access_context_manager_service_perimeter.data[0].spec[0].ingress_policies[1].ingress_to[0].operations[0].service_name == "artifactregistry.googleapis.com"
     error_message = "The promotion rule opens a service other than the registry."
   }
 
   assert {
     condition = (
-      toset([for selector in google_access_context_manager_service_perimeter.data[0].spec[0].ingress_policies[0].ingress_to[0].operations[0].method_selectors : selector.permission]) == toset([
+      toset([for selector in google_access_context_manager_service_perimeter.data[0].spec[0].ingress_policies[1].ingress_to[0].operations[0].method_selectors : selector.permission]) == toset([
         "artifactregistry.repositories.downloadArtifacts",
         "artifactregistry.repositories.get",
         "artifactregistry.tags.list",
@@ -329,6 +330,12 @@ run "a_restricted_registry_admits_exactly_the_promotion_readers_to_read_it" {
       ])
     )
     error_message = "The promotion rule grants something other than the registry's read permissions."
+  }
+
+  # With readers named, there is no gap to state.
+  assert {
+    condition     = output.registry_promotion_gap == null
+    error_message = "The plan states a promotion gap although promotion readers are named."
   }
 }
 
@@ -342,7 +349,7 @@ run "the_dry_run_carries_the_pipelines_ingress_as_enforcement_will" {
     vpc_service_controls = {
       access_policy      = "123456"
       enforced           = false
-      ingress_identities = ["serviceAccount:qip-ci-dev@security-plan-harness.iam.gserviceaccount.com"]
+      ingress_identities = ["serviceAccount:qip-ci-dev@security-plan-harness.iam.gserviceaccount.com", "serviceAccount:qip-infra-dev@security-plan-harness.iam.gserviceaccount.com"]
     }
   }
 
@@ -354,7 +361,7 @@ run "the_dry_run_carries_the_pipelines_ingress_as_enforcement_will" {
   assert {
     condition = anytrue([
       for policy in google_access_context_manager_service_perimeter.data[0].spec[0].ingress_policies :
-      toset(policy.ingress_from[0].identities) == toset(["serviceAccount:qip-ci-dev@security-plan-harness.iam.gserviceaccount.com"])
+      toset(policy.ingress_from[0].identities) == toset(["serviceAccount:qip-ci-dev@security-plan-harness.iam.gserviceaccount.com", "serviceAccount:qip-infra-dev@security-plan-harness.iam.gserviceaccount.com"])
     ])
     error_message = "The dry-run spec lacks the pipeline's ingress, so the review would read the pipeline's own calls as violations."
   }
@@ -367,7 +374,7 @@ run "an_enforced_restricted_registry_carries_the_same_promotion_rule" {
     registry_promotion_readers = ["serviceAccount:qip-ci-stage@later-harness.iam.gserviceaccount.com"]
     vpc_service_controls = {
       access_policy       = "123456"
-      ingress_identities  = ["serviceAccount:qip-ci-dev@security-plan-harness.iam.gserviceaccount.com"]
+      ingress_identities  = ["serviceAccount:qip-ci-dev@security-plan-harness.iam.gserviceaccount.com", "serviceAccount:qip-infra-dev@security-plan-harness.iam.gserviceaccount.com"]
       restricted_services = ["artifactregistry.googleapis.com"]
     }
   }
@@ -395,8 +402,9 @@ run "promotion_readers_gain_nothing_while_the_registry_is_outside_the_perimeter"
   variables {
     registry_promotion_readers = ["serviceAccount:qip-ci-stage@later-harness.iam.gserviceaccount.com"]
     vpc_service_controls = {
-      access_policy = "123456"
-      enforced      = false
+      access_policy      = "123456"
+      enforced           = false
+      ingress_identities = ["serviceAccount:qip-ci-dev@security-plan-harness.iam.gserviceaccount.com", "serviceAccount:qip-infra-dev@security-plan-harness.iam.gserviceaccount.com"]
     }
   }
 
@@ -406,7 +414,7 @@ run "promotion_readers_gain_nothing_while_the_registry_is_outside_the_perimeter"
   }
 
   assert {
-    condition     = length(google_access_context_manager_service_perimeter.data[0].spec[0].ingress_policies) == 0
+    condition     = length(google_access_context_manager_service_perimeter.data[0].spec[0].ingress_policies) == 1 && toset(google_access_context_manager_service_perimeter.data[0].spec[0].ingress_policies[0].ingress_from[0].identities) == toset(["serviceAccount:qip-ci-dev@security-plan-harness.iam.gserviceaccount.com", "serviceAccount:qip-infra-dev@security-plan-harness.iam.gserviceaccount.com"])
     error_message = "Promotion readers were admitted into a perimeter that does not restrict the registry."
   }
 }
@@ -760,4 +768,208 @@ run "discovery_with_no_lake_or_dataset_to_scope_is_refused" {
   }
 
   expect_failures = [google_data_loss_prevention_discovery_config.lake]
+}
+
+# --- Decision 33.272: the perimeter admits exactly two identities ------------
+#
+# The variable's validation admits any service account. The perimeter's
+# precondition admits one set: qip-ci-<env> and qip-infra-<env>, in this
+# project. Each half is a refusal of its own failure: a third account is a
+# door nobody ruled on, and a missing one stops the deploy or the apply at
+# the perimeter the first day it is enforced.
+
+run "a_perimeter_admitting_a_third_service_account_is_refused" {
+  command = plan
+
+  variables {
+    vpc_service_controls = {
+      access_policy = "123456"
+      ingress_identities = [
+        "serviceAccount:qip-ci-dev@security-plan-harness.iam.gserviceaccount.com",
+        "serviceAccount:qip-infra-dev@security-plan-harness.iam.gserviceaccount.com",
+        "serviceAccount:qip-plan-dev@security-plan-harness.iam.gserviceaccount.com",
+      ]
+    }
+  }
+
+  expect_failures = [google_access_context_manager_service_perimeter.data]
+}
+
+run "a_perimeter_missing_the_appliers_identity_is_refused" {
+  command = plan
+
+  variables {
+    vpc_service_controls = {
+      access_policy      = "123456"
+      ingress_identities = ["serviceAccount:qip-ci-dev@security-plan-harness.iam.gserviceaccount.com"]
+    }
+  }
+
+  expect_failures = [google_access_context_manager_service_perimeter.data]
+}
+
+run "a_perimeter_admitting_another_projects_pipeline_is_refused" {
+  command = plan
+
+  variables {
+    vpc_service_controls = {
+      access_policy = "123456"
+      ingress_identities = [
+        "serviceAccount:qip-ci-dev@another-project.iam.gserviceaccount.com",
+        "serviceAccount:qip-infra-dev@security-plan-harness.iam.gserviceaccount.com",
+      ]
+    }
+  }
+
+  expect_failures = [google_access_context_manager_service_perimeter.data]
+}
+
+run "a_perimeter_admitting_no_one_is_refused" {
+  command = plan
+
+  variables {
+    vpc_service_controls = {
+      access_policy = "123456"
+    }
+  }
+
+  expect_failures = [google_access_context_manager_service_perimeter.data]
+}
+
+# --- The dev hunk of decisions 33.272 and 33.296, planned --------------------
+#
+# The value `wave1204-B83-R12-SEC-9129-protected.patch` and
+# `wave1204-B83-R12-SEC-10055-protected.patch` put into dev's tfvars, held
+# here byte for byte in its fields (qip-acceptance's `tenant_foundation`
+# suite fails when the two drift), with dev's own project id and number. The
+# placeholder access policy is replaced at release by the foundation's
+# `access_policy_number`; any number plans the same.
+#
+# First enable: dry run (33.296), Artifact Registry restricted beside the
+# promotion rule (R12-SEC-10055), the two 33.272 identities admitted.
+run "the_dev_first_enable_plans_a_dry_run_with_the_registry_restricted_beside_its_rule" {
+  command = plan
+
+  variables {
+    project_id     = "algorik-qip-dev"
+    project_number = 101249892564
+    vpc_service_controls = {
+      access_policy = "123456"
+      enforced      = false
+      ingress_identities = [
+        "serviceAccount:qip-ci-dev@algorik-qip-dev.iam.gserviceaccount.com",
+        "serviceAccount:qip-infra-dev@algorik-qip-dev.iam.gserviceaccount.com",
+      ]
+      restricted_services = [
+        "aiplatform.googleapis.com",
+        "artifactregistry.googleapis.com",
+        "bigquery.googleapis.com",
+        "bigtable.googleapis.com",
+        "secretmanager.googleapis.com",
+        "spanner.googleapis.com",
+        "storage.googleapis.com",
+      ]
+    }
+  }
+
+  # Premise: the registry is in the list the plan restricts, so the rule's
+  # switch (`registry_in_perimeter`) has its input.
+  assert {
+    condition     = local.registry_in_perimeter
+    error_message = "Premise: the dev hunk does not restrict Artifact Registry, so the promotion rule has no input."
+  }
+
+  assert {
+    condition     = length(google_access_context_manager_service_perimeter.data[0].status) == 0 && length(google_access_context_manager_service_perimeter.data[0].spec) == 1 && google_access_context_manager_service_perimeter.data[0].use_explicit_dry_run_spec
+    error_message = "The first enable is not a dry run (decision 33.296)."
+  }
+
+  assert {
+    condition = toset(google_access_context_manager_service_perimeter.data[0].spec[0].restricted_services) == toset([
+      "aiplatform.googleapis.com",
+      "artifactregistry.googleapis.com",
+      "bigquery.googleapis.com",
+      "bigtable.googleapis.com",
+      "secretmanager.googleapis.com",
+      "spanner.googleapis.com",
+      "storage.googleapis.com",
+    ])
+    error_message = "The dry run restricts a set other than the default six plus Artifact Registry."
+  }
+
+  assert {
+    condition     = tolist(google_access_context_manager_service_perimeter.data[0].spec[0].resources) == tolist(["projects/101249892564"])
+    error_message = "The perimeter does not hold exactly dev's project."
+  }
+
+  # Dev's own pipeline is admitted to every service it pushes, scans, signs
+  # and deploys through. No later environment exists, so
+  # `registry_promotion_readers` is empty and the rule admits nobody else:
+  # restricting the registry stops no promotion because there is none.
+  assert {
+    condition = (
+      length(google_access_context_manager_service_perimeter.data[0].spec[0].ingress_policies) == 1
+      && toset(google_access_context_manager_service_perimeter.data[0].spec[0].ingress_policies[0].ingress_from[0].identities) == toset([
+        "serviceAccount:qip-ci-dev@algorik-qip-dev.iam.gserviceaccount.com",
+        "serviceAccount:qip-infra-dev@algorik-qip-dev.iam.gserviceaccount.com",
+      ])
+    )
+    error_message = "The dev dry run admits someone other than exactly qip-ci-dev and qip-infra-dev."
+  }
+
+  assert {
+    condition     = length(local.registry_promotion_identities) == 0 && length(var.registry_promotion_readers) == 0
+    error_message = "Dev names promotion readers; no later environment exists for them to be."
+  }
+
+  # The consequence, stated by the plan (R12-SEC-10055): the registry is
+  # restricted with no reader named, so promotion to a later environment is
+  # closed until one is.
+  assert {
+    condition     = output.registry_promotion_gap == "artifactregistry.googleapis.com is restricted and registry_promotion_readers is empty: no later environment can read this registry across the perimeter until its CI account and Cloud Run service agent are named there"
+    error_message = "The dev first enable restricts the registry with no promotion reader and the plan does not say what that closes."
+  }
+}
+
+# The second hunk of 33.296: the same value with `enforced = true`. From here
+# the perimeter is enforced, and the dry-run spec is gone, not kept beside it.
+run "the_dev_second_hunk_enforces_the_same_perimeter_and_keeps_no_dry_run" {
+  command = plan
+
+  variables {
+    project_id     = "algorik-qip-dev"
+    project_number = 101249892564
+    vpc_service_controls = {
+      access_policy = "123456"
+      enforced      = true
+      ingress_identities = [
+        "serviceAccount:qip-ci-dev@algorik-qip-dev.iam.gserviceaccount.com",
+        "serviceAccount:qip-infra-dev@algorik-qip-dev.iam.gserviceaccount.com",
+      ]
+      restricted_services = [
+        "aiplatform.googleapis.com",
+        "artifactregistry.googleapis.com",
+        "bigquery.googleapis.com",
+        "bigtable.googleapis.com",
+        "secretmanager.googleapis.com",
+        "spanner.googleapis.com",
+        "storage.googleapis.com",
+      ]
+    }
+  }
+
+  assert {
+    condition     = length(google_access_context_manager_service_perimeter.data[0].status) == 1 && length(google_access_context_manager_service_perimeter.data[0].spec) == 0 && !google_access_context_manager_service_perimeter.data[0].use_explicit_dry_run_spec
+    error_message = "The second hunk does not enforce, or keeps a dry-run spec beside the enforced status."
+  }
+
+  assert {
+    condition     = contains(google_access_context_manager_service_perimeter.data[0].status[0].restricted_services, "artifactregistry.googleapis.com") && length(google_access_context_manager_service_perimeter.data[0].status[0].restricted_services) == 7
+    error_message = "The enforced perimeter does not restrict the same seven services the dry run reviewed."
+  }
+
+  assert {
+    condition     = length(google_access_context_manager_service_perimeter.data[0].status[0].ingress_policies) == 1
+    error_message = "The enforced perimeter carries an ingress rule other than the pipeline's."
+  }
 }

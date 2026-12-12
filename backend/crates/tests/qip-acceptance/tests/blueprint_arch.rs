@@ -55,16 +55,24 @@ fn the_whole_platform_resolves_to_one_repository_built_from_one_commit() {
 /// an operator, and neither is internal messaging: nothing in the tree
 /// publishes to or subscribes from either.
 ///
+/// A third, by the same rule: `modules/scc`'s `findings` topic, which
+/// Security Command Center's notification agent publishes active findings
+/// to for an operator's responder (R12-SEC-9132, ordered by decision 33's
+/// row ruling). It declares no subscription, and nothing in the tree
+/// publishes to or reads from it.
+///
 /// The trust-zones module once declared two more — `fabric_publish` and
 /// `fabric_attach`, `for_each` over an empty map behind a
 /// `control_fabric_topic` the root could only set to null. They were removed
 /// because inert bindings read as a Pub/Sub control fabric §1.1 contradicts;
 /// the second test refuses the variable coming back.
-const ALLOWED_PUBSUB_RESOURCES: [&str; 4] = [
+const ALLOWED_PUBSUB_RESOURCES: [&str; 6] = [
     "google_pubsub_topic.rotation",
     "google_pubsub_topic_iam_member.rotation_publisher",
     "google_pubsub_topic.asset_changes",
     "google_pubsub_topic_iam_member.asset_changes_publisher",
+    "google_pubsub_topic.findings",
+    "google_pubsub_topic_iam_member.findings_publisher",
 ];
 
 #[test]
@@ -455,4 +463,53 @@ fn dev_declares_no_more_data_sources_than_any_later_environment() {
     );
     let commented = format!("{dev}\n# deepbrain_discover_every = \"4\"\n");
     assert!(declared_data_sources(&commented).is_empty());
+}
+
+/// R12-SEC-9132 (decision 33.300): `modules/scc/ORGANISATION-SCOPED.md`'s
+/// step 5 is what an organisation administrator follows, and it once listed
+/// "a response subscription" the module does not declare, which a reader
+/// would go looking for in the project. Each resource step 5 names is held
+/// against the module, in both directions: every one it names is declared,
+/// and the module declares no subscription the step would have to name.
+#[test]
+fn the_scc_administrator_steps_name_exactly_what_the_module_declares() {
+    let doc = qip_acceptance::read("infrastructure/terraform/modules/scc/ORGANISATION-SCOPED.md");
+    let module = qip_acceptance::read("infrastructure/terraform/modules/scc/main.tf");
+    let start = doc
+        .find("5. Carry findings out.")
+        .expect("premise: step 5 exists in ORGANISATION-SCOPED.md");
+    let step: String = doc[start..]
+        .split("\n\n")
+        .next()
+        .unwrap_or_default()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    let declared = |kind: &str| module.contains(&format!("resource \"{kind}\" \"findings"));
+    for (phrase, kind) in [
+        ("a topic", "google_pubsub_topic"),
+        ("customer-managed key", "google_kms_crypto_key"),
+        ("publisher grant", "google_pubsub_topic_iam_member"),
+        (
+            "project notification config",
+            "google_scc_v2_project_notification_config",
+        ),
+    ] {
+        assert!(
+            step.contains(phrase),
+            "step 5 no longer names {phrase}: {step}"
+        );
+        assert!(
+            declared(kind),
+            "step 5 names {phrase} and the module declares no {kind}"
+        );
+    }
+    assert!(
+        !module.contains("resource \"google_pubsub_subscription\""),
+        "the module declares a subscription; step 5 says it declares none"
+    );
+    assert!(
+        !step.contains("response subscription") && step.contains("the module declares none"),
+        "step 5 implies the module declares a subscription: {step}"
+    );
 }

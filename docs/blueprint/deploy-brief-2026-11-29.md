@@ -67,6 +67,7 @@ These come first, whatever tranche is chosen.
 | Event-fabric broker (qip-fabricd) | 8 | $155-190 (estimate) | dev tfvars `trust_zones["control-fabric"]`, `event_fabric_broker`; `.github/workflows/deploy.yml` matrix entry; a new bake path | No bake exists for it today |
 | Cloud Storage buckets | 8 | $0.30-6 | dev tfvars `:377` | The archive bucket's 7-year locked retention is irreversible |
 | Ledger service (qip-ledgerd) | 2 | needs Spanner: $2,705-8,140 | dev tfvars `ledgerd`, `trust_zones["ledger"]`, `enable_spanner` | A deployed ledger refuses a local store and defaults to Spanner (ADR 0113, ADR 0720 d2). Decision 5 and the 2026-10-31 STAY_PARTIAL_DEPLOY ruling hold the instance until an ADR states a measured need and a ceiling. ADR 0707, cited here until 2026-11-30, declines Bigtable, Knowledge Catalog and AlloyDB, not Spanner |
+| Spanner backup of the ledger database (`spanner_backup_schedule`, R12-LEDGER-8140) | 1 | ceiling **$210/month**; expected $48/month | dev tfvars `spanner_backup_schedule = true`, in the same change as `enable_spanner` (patch `wave1204-B82-R12-LEDGER-8140-protected.patch`) | Priced under owner decision 33.300 for decision 33.173: daily incremental backups of `positions` on nam3, each kept 7 days. List rate $0.000410959 per GiB-hour for dual-region and multi-region configurations, all replicas included (cloud.google.com/spanner/pricing, "Backup storage", read 2026-12-11), which is $0.30 per GiB-month at 730 hours. Assumed, and delegated because no ledger has been measured (decision 33.121 takes the measured load from a deployed qip-ledgerd): a database of at most 100 GiB changing at most 10 GiB a day. Expected: one full plus six incrementals, 100 + 6 x 10 = 160 GiB, $48. Ceiling: seven full-size backups, 7 x 100 = 700 GiB, $210, the bound if no increment is smaller than the database. Not counted in 33.121's Spanner ceiling. The owner approves it inside the deploy decision; a measured database over 100 GiB re-prices it before the flip |
 | Bigtable, Spanner, Graph, Dataplex, AlloyDB | 17 | $3,655-17,970 and up | dev tfvars `:378`, `:379`, `:381`; new modules | Declined. Each needs its own ADR with a measured need and a ceiling |
 | Second region, Vertex AI, symbolic compute, org foundation | 28 | unpriced | new ADRs first | Each needs an ADR before any deploy |
 | Workload metrics scrape | 1 | $25-130 (estimate) | dev tfvars `:405`, `:419` | Collector 1.9.2 was refused by Trivy. 1.9.6 is unscanned and has two HIGH advisories open |
@@ -136,6 +137,49 @@ To stop paying later: `down` reaches the node. `down` and `teardown` miss
 the CA pool, the signing keys, fabricd and ledgerd, so the CA pool must be
 removed by hand. HSM keys cannot be deleted.
 
+## Security Command Center Premium, pay-as-you-go (decision 33.300)
+
+R12-SEC-9132's findings path (`wave1204-B83-R12-SEC-9132-protected.patch`)
+evaluates only once Security Command Center Premium is active. Premium is
+billed on the usage of other services, not on the resources this repository
+creates for it (topic, key, notification config and detectors are free).
+
+**Source.** Google's list rates, read 2026-12-11 from
+`https://cloud.google.com/security-command-center/pricing` (no "last
+updated" date shown), Premium tier, pay-as-you-go. Organisation-level
+activation: Compute Engine USD 0.0057 per vCPU-hour; GKE Autopilot USD
+0.0057 (the page's unit for Autopilot, read here as per vCPU-hour); Cloud
+SQL USD 0.0057 per hour; Cloud Storage Class A USD 0.0016 and Class B USD
+0.00016 per 1,000 operations; Artifact Analysis or Artifact Registry
+scanning USD 0.20 per scan; BigQuery on-demand USD 0.80 per TiB; and, from
+2026-01-01, Cloud Run and AlloyDB USD 0.0057 per vCPU-hour. Project-level
+activation is about a quarter dearer (Compute Engine USD 0.0071 per
+vCPU-hour, Cloud Storage Class A USD 0.002 per 1,000, BigQuery USD 1.00 per
+TiB, Cloud Run USD 0.0071 per vCPU-hour). The fixed-price subscription has a
+USD 15,000 annual minimum and is not proposed.
+
+**Assumed dev usage per month**, each figure a ceiling rather than a
+forecast: five Cloud Run services at one vCPU each, always on (3,650
+vCPU-hours); the GitOps control plane at four vCPU on Autopilot (2,920);
+eight vCPU of Compute Engine for the execution node or build pool if either
+is switched on (5,840); 250 image scans (about seven images over 30 deploys,
+plus re-mirrored vendor images); 5 million Class A and 20 million Class B
+storage operations; 1 TiB of BigQuery on-demand analysis.
+
+| Item | Organisation-level | Project-level |
+|---|---|---|
+| Cloud Run, 3,650 vCPU-h | USD 20.81 | USD 25.92 |
+| GKE Autopilot, 2,920 vCPU-h | USD 16.64 | USD 20.73 |
+| Compute Engine, 5,840 vCPU-h | USD 33.29 | USD 41.46 |
+| Registry scanning, 250 scans | USD 50.00 | USD 50.00 |
+| Cloud Storage operations | USD 11.20 | USD 14.00 |
+| BigQuery, 1 TiB | USD 0.80 | USD 1.00 |
+| **Total** | **USD 132.74** | **USD 153.11** |
+
+**Ceiling: USD 155 per month** for dev, covering either activation. Image
+scanning is the largest single line and scales with deploys; a month of
+more than 30 deploys exceeds it.
+
 ## What would make these figures wrong
 
 - The node, broker and control-plane pod costs are estimates. Prices in
@@ -148,3 +192,7 @@ removed by hand. HSM keys cannot be deleted.
   billing paused.
 - Commitments, Spot pricing, taxes, support and internet egress are not
   modelled.
+- The Security Command Center ceiling assumes the usage listed in its
+  section. Premium is charged on the organisation's usage in every project
+  it covers, so an organisation-level activation also bills for projects
+  outside the platform folder.

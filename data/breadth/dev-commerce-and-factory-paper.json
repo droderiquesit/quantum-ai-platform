@@ -1,0 +1,183 @@
+{
+  "market_factory": {
+    "permissions": [
+      {
+        "authority": "venue",
+        "action": "create",
+        "venue": "simulated-venue",
+        "product": "OBJ00000000000000000NWSC",
+        "jurisdiction": "US",
+        "reference": "data/breadth/market-factory/simulated-venue-rulebook.json#sha256=99263ec5dd34d42bd07dc68af08700e1b52521b7e0722801eb19a31b2a1f794a"
+      },
+      {
+        "authority": "product",
+        "action": "create",
+        "venue": "simulated-venue",
+        "product": "OBJ00000000000000000NWSC",
+        "jurisdiction": "US",
+        "reference": "data/breadth/market-factory/simulated-product-approval.json#sha256=3dab03a6205ba07e19efa2971a35c1bbe43651f2a89961413678af03e5d4f65e"
+      },
+      {
+        "authority": "jurisdiction",
+        "action": "create",
+        "venue": "simulated-venue",
+        "product": "OBJ00000000000000000NWSC",
+        "jurisdiction": "US",
+        "reference": "data/breadth/market-factory/simulated-jurisdiction-record.json#sha256=422577eb79271738338b34abf313fbaff12684ee4b9c81ef703bdd14b7e82fd7"
+      },
+      {
+        "authority": "venue",
+        "action": "list",
+        "venue": "simulated-venue",
+        "product": "OBJ00000000000000000NWSC",
+        "jurisdiction": "US",
+        "reference": "data/breadth/market-factory/simulated-venue-rulebook.json#sha256=99263ec5dd34d42bd07dc68af08700e1b52521b7e0722801eb19a31b2a1f794a"
+      },
+      {
+        "authority": "product",
+        "action": "list",
+        "venue": "simulated-venue",
+        "product": "OBJ00000000000000000NWSC",
+        "jurisdiction": "US",
+        "reference": "data/breadth/market-factory/simulated-product-approval.json#sha256=3dab03a6205ba07e19efa2971a35c1bbe43651f2a89961413678af03e5d4f65e"
+      },
+      {
+        "authority": "jurisdiction",
+        "action": "list",
+        "venue": "simulated-venue",
+        "product": "OBJ00000000000000000NWSC",
+        "jurisdiction": "US",
+        "reference": "data/breadth/market-factory/simulated-jurisdiction-record.json#sha256=422577eb79271738338b34abf313fbaff12684ee4b9c81ef703bdd14b7e82fd7"
+      },
+      {
+        "authority": "venue",
+        "action": "seed",
+        "venue": "simulated-venue",
+        "product": "OBJ00000000000000000NWSC",
+        "jurisdiction": "US",
+        "reference": "data/breadth/market-factory/simulated-venue-rulebook.json#sha256=99263ec5dd34d42bd07dc68af08700e1b52521b7e0722801eb19a31b2a1f794a"
+      },
+      {
+        "authority": "product",
+        "action": "seed",
+        "venue": "simulated-venue",
+        "product": "OBJ00000000000000000NWSC",
+        "jurisdiction": "US",
+        "reference": "data/breadth/market-factory/simulated-product-approval.json#sha256=3dab03a6205ba07e19efa2971a35c1bbe43651f2a89961413678af03e5d4f65e"
+      },
+      {
+        "authority": "jurisdiction",
+        "action": "seed",
+        "venue": "simulated-venue",
+        "product": "OBJ00000000000000000NWSC",
+        "jurisdiction": "US",
+        "reference": "data/breadth/market-factory/simulated-jurisdiction-record.json#sha256=422577eb79271738338b34abf313fbaff12684ee4b9c81ef703bdd14b7e82fd7"
+      }
+    ],
+    "markets": [
+      {
+        "venue": "simulated-venue",
+        "product": "OBJ00000000000000000NWSC",
+        "jurisdiction": "US",
+        "reference_price": "142.50",
+        "half_spread": "0.03",
+        "level_step": "0.01",
+        "level_size": "1",
+        "levels": 1,
+        "tolerance": "0.01",
+        "inventory": "1",
+        "mark_source": "OBJ00000000000000000NWSC"
+      }
+    ],
+    "records": [
+      {
+        "path": "data/breadth/market-factory/simulated-venue-rulebook.json",
+        "body": "{\n  \"posture\": \"SIMULATED / paper\",\n  \"authority\": \"venue\",\n  \"kind\": \"simulated venue rulebook entry\",\n  \"issued_under\": \"owner decisions 33.111 and 33.112, docs/blueprint/owner-decisions-2026-12-10.md\",\n  \"note\": \"Entry of the in-tree simulated venue's rulebook admitting one paper market in the named instrument. The simulated venue is qip-execution-engine's simulated broker; no exchange, operator or regulator issued this entry, and it permits nothing on any real venue.\",\n  \"permits\": [\n    {\n      \"action\": \"create\",\n      \"venue\": \"simulated-venue\",\n      \"product\": \"OBJ00000000000000000NWSC\",\n      \"jurisdiction\": \"US\"\n    },\n    {\n      \"action\": \"list\",\n      \"venue\": \"simulated-venue\",\n      \"product\": \"OBJ00000000000000000NWSC\",\n      \"jurisdiction\": \"US\"\n    },\n    {\n      \"action\": \"seed\",\n      \"venue\": \"simulated-venue\",\n      \"product\": \"OBJ00000000000000000NWSC\",\n      \"jurisdiction\": \"US\"\n    }\n  ]\n}\n"
+      },
+      {
+        "path": "data/breadth/market-factory/simulated-product-approval.json",
+        "body": "{\n  \"posture\": \"SIMULATED / paper\",\n  \"authority\": \"product\",\n  \"kind\": \"simulated product approval\",\n  \"issued_under\": \"owner decisions 33.111 and 33.112, docs/blueprint/owner-decisions-2026-12-10.md\",\n  \"note\": \"Approval, on paper only, of one product: a market in the named instrument, already listed in data/datasets/universe.json, on the simulated venue. It is not a product approval from any real product committee.\",\n  \"permits\": [\n    {\n      \"action\": \"create\",\n      \"venue\": \"simulated-venue\",\n      \"product\": \"OBJ00000000000000000NWSC\",\n      \"jurisdiction\": \"US\"\n    },\n    {\n      \"action\": \"list\",\n      \"venue\": \"simulated-venue\",\n      \"product\": \"OBJ00000000000000000NWSC\",\n      \"jurisdiction\": \"US\"\n    },\n    {\n      \"action\": \"seed\",\n      \"venue\": \"simulated-venue\",\n      \"product\": \"OBJ00000000000000000NWSC\",\n      \"jurisdiction\": \"US\"\n    }\n  ]\n}\n"
+      },
+      {
+        "path": "data/breadth/market-factory/simulated-jurisdiction-record.json",
+        "body": "{\n  \"posture\": \"SIMULATED / paper\",\n  \"authority\": \"jurisdiction\",\n  \"kind\": \"simulated jurisdiction record\",\n  \"issued_under\": \"owner decisions 33.111 and 33.112, docs/blueprint/owner-decisions-2026-12-10.md\",\n  \"note\": \"Record of the jurisdiction the paper market is treated as sitting in, for the simulated venue only. It is not a legal opinion, and no lawyer wrote it; it permits nothing outside the simulator.\",\n  \"permits\": [\n    {\n      \"action\": \"create\",\n      \"venue\": \"simulated-venue\",\n      \"product\": \"OBJ00000000000000000NWSC\",\n      \"jurisdiction\": \"US\"\n    },\n    {\n      \"action\": \"list\",\n      \"venue\": \"simulated-venue\",\n      \"product\": \"OBJ00000000000000000NWSC\",\n      \"jurisdiction\": \"US\"\n    },\n    {\n      \"action\": \"seed\",\n      \"venue\": \"simulated-venue\",\n      \"product\": \"OBJ00000000000000000NWSC\",\n      \"jurisdiction\": \"US\"\n    }\n  ]\n}\n"
+      }
+    ]
+  },
+  "event_markets": null,
+  "commerce": {
+    "source": "synthetic",
+    "owner": "desk",
+    "terms": {
+      "route": [
+        {
+          "from": "Rotterdam",
+          "to": "London",
+          "mode": "Road",
+          "days": 1,
+          "freight_per_unit": "1",
+          "freight_per_shipment": "0"
+        }
+      ],
+      "customs": {
+        "duty_rate": "0.02",
+        "clearance_fee": "0",
+        "clearance_days": 0
+      },
+      "spoilage": {
+        "per_day": "0",
+        "source": "durable goods, stated by the desk"
+      },
+      "storage_per_unit_per_day": "0",
+      "storage_days": 0,
+      "fees": {
+        "ad_valorem": "0.05",
+        "per_unit": "0",
+        "per_consignment": "0"
+      },
+      "returns": {
+        "rate": "0",
+        "cost_per_unit": "0",
+        "recovery_rate": "1"
+      }
+    },
+    "quantity": "2",
+    "days_on_market": 2,
+    "daily_capital_cost": "0.0001",
+    "purchase_tax_rate": "0.05",
+    "chargeback_rate": "0.01",
+    "account": {
+      "id": "paper-account",
+      "identity_class": "desk",
+      "merchants": [
+        "synthetic-auction",
+        "synthetic-liquidation",
+        "synthetic-retail",
+        "synthetic-wholesale"
+      ],
+      "per_purchase_limit": "10000"
+    },
+    "total_ceiling": "100000",
+    "fraud_merchants": [],
+    "counterfeit_gtins": [
+      "0000000000031"
+    ],
+    "counterfeit_sellers": [
+      "synthetic-counterfeit-seller"
+    ],
+    "logistics": {
+      "carrier": "paper-carrier",
+      "warehouse": "paper-warehouse",
+      "consolidate_with": 2,
+      "insurance": null,
+      "insurance_premium_rate": "0.01",
+      "decline_reason": null,
+      "delivery_risk": "0.01"
+    },
+    "resale": {
+      "floor_per_unit": "1",
+      "markdown_after_days": 1,
+      "markdown_rate": "0.05"
+    }
+  }
+}
