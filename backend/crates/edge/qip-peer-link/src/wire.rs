@@ -584,6 +584,7 @@ impl PeerLink {
                             address: *address,
                             certificate: settings.certificate_name(cell).to_string(),
                             stream: None,
+                            handshake: None,
                             retry_at: None,
                         },
                     )
@@ -696,6 +697,9 @@ struct Outbound {
     /// The certificate name the peer's server certificate is verified for.
     certificate: String,
     stream: Option<Stream>,
+    /// A client handshake in progress, driven a step at a time by
+    /// [`Wire::handshake`] beside the listener rather than to completion.
+    handshake: Option<Handshake>,
     retry_at: Option<std::time::Instant>,
 }
 
@@ -728,12 +732,13 @@ impl Wire {
         while !self.stop.load(Ordering::Relaxed) {
             let accepted = self.accept();
             let read = self.read();
+            let shook = self.handshake();
             let sent = match self.send() {
                 Some(sent) => sent,
                 // The session's end is gone: nothing more to carry.
                 None => return,
             };
-            if !(accepted || read || sent) {
+            if !(accepted || read || shook || sent) {
                 std::thread::sleep(IDLE);
             }
         }
@@ -862,6 +867,77 @@ impl Wire {
         any
     }
 
+    /// Drive every outbound handshake in progress one step, without
+    /// waiting. A completed one becomes the peer's stream and carries the
+    /// frames held for it; a failed or stalled one backs the peer off.
+    ///
+    /// Lane B108: until this the wire thread ran an outbound handshake to
+    /// completion, blocking, while nothing served its own listener. Two
+    /// nodes that each name the other — every pair the mesh is deployed as
+    /// — opened their connections in the same instant, each thread sat in
+    /// its client handshake waiting on a server the other thread was not
+    /// driving, both timed out, both backed off the same fixed second, and
+    /// met again: no frame crossed in either direction for as long as the
+    /// two stayed in step. Plaintext needs no handshake and a one-way test
+    /// never meets it, so only a symmetric mutual-TLS pair showed it.
+    fn handshake(&mut self) -> bool {
+        let mut any = false;
+        let now = std::time::Instant::now();
+        for peer in self.peers.values_mut() {
+            let Some(handshake) = peer.handshake.as_mut() else {
+                continue;
+            };
+            any = true;
+            let outcome = if handshake.began.elapsed() > HANDSHAKE_TIMEOUT {
+                Err(std::io::Error::new(
+                    ErrorKind::TimedOut,
+                    "the peer's TLS handshake did not complete in time",
+                ))
+            } else {
+                handshake.step()
+            };
+            match outcome {
+                Ok(false) => {}
+                Ok(true) => {
+                    let Some(done) = peer.handshake.take() else {
+                        continue;
+                    };
+                    let (mut stream, pending) = match done.finish() {
+                        Ok(finished) => finished,
+                        Err(_) => {
+                            peer.retry_at = Some(now + BACKOFF);
+                            self.counters.send_failures.fetch_add(1, Ordering::Relaxed);
+                            continue;
+                        }
+                    };
+                    peer.retry_at = None;
+                    let mut healthy = true;
+                    for frame in pending {
+                        if healthy && stream.write_frame(&frame).is_ok() {
+                            self.counters.sent.fetch_add(1, Ordering::Relaxed);
+                        } else {
+                            healthy = false;
+                            self.counters.send_failures.fetch_add(1, Ordering::Relaxed);
+                        }
+                    }
+                    if healthy {
+                        peer.stream = Some(stream);
+                    } else {
+                        peer.retry_at = Some(now + BACKOFF);
+                    }
+                }
+                Err(_) => {
+                    let dropped = peer.handshake.take().map_or(0, |h| h.pending.len());
+                    peer.retry_at = Some(now + BACKOFF);
+                    self.counters
+                        .send_failures
+                        .fetch_add(dropped.max(1) as u64, Ordering::Relaxed);
+                }
+            }
+        }
+        any
+    }
+
     /// `None` once the session has dropped its end.
     fn send(&mut self) -> Option<bool> {
         let mut any = false;
@@ -880,15 +956,30 @@ impl Wire {
                 {
                     continue;
                 }
+                if let Some(handshake) = peer.handshake.as_mut() {
+                    // Held until the handshake completes, bounded; a frame
+                    // past the bound is a counted drop, as a full queue is.
+                    if handshake.pending.len() < MAX_PENDING {
+                        handshake.pending.push(outgoing.frame.clone());
+                    } else {
+                        self.counters.send_failures.fetch_add(1, Ordering::Relaxed);
+                    }
+                    continue;
+                }
                 if peer.stream.is_none() {
                     if peer.retry_at.is_some_and(|at| now < at) {
                         self.counters.send_failures.fetch_add(1, Ordering::Relaxed);
                         continue;
                     }
                     match connect(&peer.certificate, peer.address, client.as_ref()) {
-                        Ok(stream) => {
+                        Ok(Connected::Ready(stream)) => {
                             peer.stream = Some(stream);
                             peer.retry_at = None;
+                        }
+                        Ok(Connected::Handshaking(mut handshake)) => {
+                            handshake.pending.push(outgoing.frame.clone());
+                            peer.handshake = Some(handshake);
+                            continue;
                         }
                         Err(_) => {
                             peer.retry_at = Some(now + BACKOFF);
@@ -1010,38 +1101,92 @@ fn read_tls(connection: &mut Inbound, chunk: &mut [u8]) -> bool {
     any
 }
 
-/// Connect to `address`, completing a TLS handshake that verifies the peer's
-/// certificate for `name` — the certificate name its cell is bound to — when
-/// `client` is given. Bounded by the
-/// connect, write and handshake timeouts.
+/// Frames held for one peer while its handshake is in progress.
+const MAX_PENDING: usize = 16;
+
+/// What [`connect`] produced: a plaintext stream ready to write, or a client
+/// handshake for [`Wire::handshake`] to drive.
+enum Connected {
+    Ready(Stream),
+    Handshaking(Handshake),
+}
+
+/// A client TLS handshake in progress on a non-blocking socket.
+struct Handshake {
+    session: Box<ClientConnection>,
+    stream: TcpStream,
+    began: std::time::Instant,
+    /// Frames offered while it ran, written once it completes.
+    pending: Vec<Vec<u8>>,
+}
+
+impl Handshake {
+    /// Write what the handshake owes and read what has arrived, without
+    /// waiting. `true` once the handshake is complete.
+    fn step(&mut self) -> std::io::Result<bool> {
+        while self.session.wants_write() {
+            match self.session.write_tls(&mut self.stream) {
+                Ok(_) => {}
+                Err(error) if error.kind() == ErrorKind::WouldBlock => break,
+                Err(error) => return Err(error),
+            }
+        }
+        if self.session.is_handshaking() && self.session.wants_read() {
+            match self.session.read_tls(&mut self.stream) {
+                Ok(0) => {
+                    return Err(std::io::Error::new(
+                        ErrorKind::UnexpectedEof,
+                        "the peer closed the connection during the TLS handshake",
+                    ));
+                }
+                Ok(_) => {
+                    self.session
+                        .process_new_packets()
+                        .map_err(|error| std::io::Error::new(ErrorKind::InvalidData, error))?;
+                }
+                Err(error) if error.kind() == ErrorKind::WouldBlock => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(!self.session.is_handshaking())
+    }
+
+    /// The stream, blocking again with its write timeout, and the frames
+    /// held for it.
+    fn finish(self) -> std::io::Result<(Stream, Vec<Vec<u8>>)> {
+        self.stream.set_nonblocking(false)?;
+        self.stream.set_write_timeout(Some(WRITE_TIMEOUT))?;
+        Ok((Stream::Tls(self.session, self.stream), self.pending))
+    }
+}
+
+/// Connect to `address`. With `client`, begin a TLS handshake that verifies
+/// the peer's certificate for `name` — the certificate name its cell is
+/// bound to — and return it unfinished, so the wire thread keeps serving its
+/// own listener while it runs. Bounded by the connect timeout here and the
+/// handshake timeout in [`Wire::handshake`].
 fn connect(
     name: &str,
     address: SocketAddr,
     client: Option<&Arc<ClientConfig>>,
-) -> std::io::Result<Stream> {
+) -> std::io::Result<Connected> {
     let stream = TcpStream::connect_timeout(&address, CONNECT_TIMEOUT)?;
     stream.set_write_timeout(Some(WRITE_TIMEOUT))?;
     stream.set_nodelay(true)?;
     let Some(client) = client else {
-        return Ok(Stream::Plain(stream));
+        return Ok(Connected::Ready(Stream::Plain(stream)));
     };
     let invalid = |error: String| std::io::Error::new(ErrorKind::InvalidInput, error);
     let server = ServerName::try_from(name.to_string()).map_err(|e| invalid(e.to_string()))?;
-    let mut session =
+    let session =
         ClientConnection::new(Arc::clone(client), server).map_err(|e| invalid(e.to_string()))?;
-    stream.set_read_timeout(Some(HANDSHAKE_TIMEOUT))?;
-    let mut stream = stream;
-    let began = std::time::Instant::now();
-    while session.is_handshaking() {
-        if began.elapsed() > HANDSHAKE_TIMEOUT {
-            return Err(std::io::Error::new(
-                ErrorKind::TimedOut,
-                "the peer's TLS handshake did not complete in time",
-            ));
-        }
-        session.complete_io(&mut stream)?;
-    }
-    Ok(Stream::Tls(Box::new(session), stream))
+    stream.set_nonblocking(true)?;
+    Ok(Connected::Handshaking(Handshake {
+        session: Box::new(session),
+        stream,
+        began: std::time::Instant::now(),
+        pending: Vec::new(),
+    }))
 }
 
 /// The limits this node's endpoint enforces, with the default clock bound.

@@ -9,6 +9,9 @@
 //! and this file holds it.
 #![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
 
+#[path = "../../../libs/qip-transport/tests/support/certs.rs"]
+mod certs;
+
 use qip_core::{Clock, Decimal, SystemClock, dec};
 use qip_peer_link::boundary::{EdgeQuote, LegAuthority, Offer, PeerStatus, ReflexPort, Side};
 use qip_peer_link::{DEFAULT_CLOCK_BOUND, PeerSettings};
@@ -309,4 +312,154 @@ fn two_nodes_each_reserve_their_own_leg_of_one_epoch_over_the_peer_socket_and_a_
         after.refusals > before.refusals,
         "the refusal was not journaled: {after:?}"
     );
+}
+
+/// The certificate names CA Service issues the two nodes under the deployed
+/// template's `QIP_TLS_MODE=cas`: each node's service account as a DNS name.
+fn cas_name(cell: &str) -> String {
+    format!("qip-exec-{cell}-dev.peer-harness.iam.gserviceaccount.com")
+}
+
+/// One node built the way `main.rs` builds it on a deployed execution node:
+/// `PeerMesh::read` under `QIP_TLS_MODE=cas` with the
+/// `cell=certificate-name@ip:port` line the execution-node module renders,
+/// joined to the issued identity, then `qip_peer_link::spawn`.
+fn spawn_issued(
+    node: &str,
+    at: SocketAddr,
+    peer: &str,
+    peer_at: SocketAddr,
+    leaf: &certs::Minted,
+    ca: &certs::Minted,
+) -> Option<ReflexPort> {
+    let env = BTreeMap::from([
+        ("QIP_TLS_MODE", "cas".to_string()),
+        (
+            "QIP_CAS_CA_POOL",
+            "projects/peer-harness/locations/us-east4/caPools/qip-dev-internal".to_string(),
+        ),
+        ("QIP_CAS_LIFETIME_SECS", "86400".to_string()),
+        (
+            "QIP_TLS_TRUST_ROOTS_PATH",
+            "/etc/qip/tls-trust-roots.pem".to_string(),
+        ),
+        (
+            "QIP_GOOGLE_TLS_ROOTS_PATH",
+            "/etc/qip/trust/google-roots.pem".to_string(),
+        ),
+        ("QIP_PEER_MESH_LISTEN", at.to_string()),
+        (
+            "QIP_PEER_MESH_PEERS",
+            format!("{peer}={}@{peer_at}", cas_name(peer)),
+        ),
+    ]);
+    let mesh = qip_edge_node::peer_mesh::PeerMesh::read(
+        node,
+        qip_core::deployment::Deployment::Dev,
+        &|name| env.get(name).cloned(),
+    )
+    .expect("the deployed form is admitted")
+    .expect("a mesh is configured");
+    let identity = Arc::new(
+        qip_transport::tls::WorkloadIdentity::from_pem(
+            leaf.certificate_pem().as_bytes(),
+            leaf.key_pem().as_bytes(),
+            ca.certificate_pem().as_bytes(),
+        )
+        .expect("minted material loads"),
+    );
+    let settings = mesh.settings(Some(identity)).expect("joined");
+    qip_peer_link::spawn(&settings, Arc::new(SystemClock))
+        .ok()
+        .map(|(port, _)| port)
+}
+
+/// Lane B108 (R12-MESH-1018, 1072, 1074, 1190): the same epoch as the test
+/// above, between two nodes configured as the deployed template configures
+/// them — mutual TLS on certificates whose names are service accounts, not
+/// cell ids, each peer bound to its cell. Before B108 this exchange could
+/// not happen on any CAS node: the mesh stopped the process at start, and
+/// had it started every frame would have been refused as
+/// `sender_mismatch`. Here both nodes' clocks are measured across the link,
+/// the coordinator fires on the participant's reservation, and neither node
+/// refuses an authenticated peer's frames wholesale.
+///
+/// Mutations: tag inbound frames with the admitted certificate name instead
+/// of the bound cell (qip-peer-link `Wire::read`, the `tls.cells` lookup)
+/// and the wait for FIRE times out with every frame refused; verify the
+/// outbound certificate for the cell id instead of its binding
+/// (`connect(name, ..)`) and no handshake completes.
+#[test]
+fn two_nodes_on_service_account_certificates_measure_each_others_clocks_and_fire_one_epoch_over_the_bound_link()
+ {
+    let ca = certs::authority("qip dev internal pool");
+    let london_leaf = certs::leaf(&ca, 2, &cas_name(COORDINATOR));
+    let tokyo_leaf = certs::leaf(&ca, 3, &cas_name(PARTICIPANT));
+    assert_ne!(cas_name(COORDINATOR), COORDINATOR, "premise: names differ");
+
+    let (london, tokyo) = (0..10)
+        .find_map(|_| {
+            let (london_at, tokyo_at) = (free(), free());
+            Some((
+                spawn_issued(
+                    COORDINATOR,
+                    london_at,
+                    PARTICIPANT,
+                    tokyo_at,
+                    &london_leaf,
+                    &ca,
+                )?,
+                spawn_issued(
+                    PARTICIPANT,
+                    tokyo_at,
+                    COORDINATOR,
+                    london_at,
+                    &tokyo_leaf,
+                    &ca,
+                )?,
+            ))
+        })
+        .expect("two loopback listeners within ten attempts");
+    let clock = SystemClock;
+    let publish = || {
+        let now_ns = clock.now().as_nanos();
+        let (london_offer, tokyo_offer) = offers(now_ns);
+        london.try_publish(london_offer);
+        tokyo.try_publish(tokyo_offer);
+    };
+    assert_eq!(london.status().fires, 0, "premise: nothing fired yet");
+
+    let began = Instant::now();
+    while london.status().fires < 1 {
+        assert!(
+            began.elapsed() < PATIENCE,
+            "the coordinator never fired over the authenticated link: london {:?}, tokyo {:?}",
+            london.status(),
+            tokyo.status()
+        );
+        publish();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let (coordinator, participant) = (london.status(), tokyo.status());
+    assert!(participant.reservations >= 1, "{participant:?}");
+    for (cell, status) in [(COORDINATOR, &coordinator), (PARTICIPANT, &participant)] {
+        assert!(
+            status.frames_received > 0,
+            "{cell} read nothing: {status:?}"
+        );
+        // Not zero: under a loaded workspace run a frame for an epoch that
+        // has just lapsed is refused by the protocol (`unknown_opportunity`,
+        // `stale_epoch`), which is the saga working. A binding that fails
+        // refuses every frame — 6148 of 6148 under the mutation above — so
+        // the bound is "most were admitted", and the FIRE, the reservation
+        // and the measured clocks are each impossible without admission.
+        assert!(
+            status.frames_refused < status.frames_received / 2,
+            "{cell} refused most of an authenticated peer's frames: {status:?}"
+        );
+        assert!(
+            status.clocks_measured >= 1 && status.clock_round_trip_ns > 0,
+            "{cell} measured no round trip across the link: {status:?}"
+        );
+    }
 }

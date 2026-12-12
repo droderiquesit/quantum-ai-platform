@@ -368,3 +368,76 @@ fn a_certificate_bound_to_a_cell_speaks_for_that_cell_and_is_refused_for_any_oth
     );
     Ok(())
 }
+
+/// Lane B108: an outbound handshake must not hold the wire thread. Node `a`
+/// names two peers: `b`, whose port completes TCP and then never answers the
+/// TLS client hello (a peer that is up and wedged), and `c`, a healthy node.
+/// `a` begins connecting to `b`; while that handshake is outstanding, `c`
+/// connects to `a` and sends a frame, which must arrive at once.
+///
+/// Before B108 the wire ran each client handshake to completion, blocking,
+/// so `a`'s thread sat in `b`'s handshake for the full handshake timeout (a
+/// second) and served no listener meanwhile; on a deployed pair, where each
+/// node names the other and both connect at start, both threads did this to
+/// each other, timed out together, backed off the same fixed second and met
+/// again, and no frame crossed in either direction.
+///
+/// Mutation: complete the client handshake inside `connect` with
+/// `complete_io` (the pre-B108 shape) and `c`'s frame arrives a second late;
+/// the bound below fails.
+#[test]
+fn a_wedged_peers_handshake_does_not_hold_the_listener_for_a_healthy_one() -> Result<()> {
+    let ca = certs::authority("qip peer mesh test pool");
+    let a_leaf = certs::leaf(&ca, 2, "a.peer.test");
+    let c_leaf = certs::leaf(&ca, 3, "c.peer.test");
+    // `b`: bound and listening, so TCP connects complete in the kernel's
+    // backlog, and never accepted, so no byte of TLS is ever answered.
+    let wedged = TcpListener::bind("127.0.0.1:0").expect("a loopback port");
+    let b_at = wedged.local_addr().expect("its address");
+
+    let (mut a, c) = with_ports(|[a_at, c_at]| {
+        let a = PeerSession::with_clock(
+            &PeerSettings {
+                node: "a.peer.test".into(),
+                listen: a_at,
+                peers: BTreeMap::from([
+                    ("b.peer.test".to_string(), b_at),
+                    ("c.peer.test".to_string(), c_at),
+                ]),
+                certificate_names: BTreeMap::new(),
+                security: security(&a_leaf, &ca),
+                clock_bound: DEFAULT_CLOCK_BOUND,
+            },
+            Arc::new(SystemClock),
+        )?;
+        let c = session(
+            "c.peer.test",
+            c_at,
+            "a.peer.test",
+            a_at,
+            security(&c_leaf, &ca),
+        )?;
+        Ok((a, c))
+    })?;
+
+    // `a` starts its handshake with the wedged `b`.
+    assert!(a.send_to(vec!["b.peer.test".to_string()], edge_state("a.peer.test")));
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    // Premise: `b`'s handshake is still outstanding — nothing was sent and
+    // nothing has failed yet, since the timeout is a second.
+    assert_eq!(a.link().stats().sent, 0, "{:?}", a.link().stats());
+    assert_eq!(a.link().stats().send_failures, 0, "{:?}", a.link().stats());
+
+    let began = std::time::Instant::now();
+    assert!(c.send(edge_state("c.peer.test")));
+    let turn = absorb_until(&mut a, 1, &c);
+    let took = began.elapsed();
+    assert_eq!(turn.refused, 0, "{:?}", a.refusals());
+    assert!(
+        took < std::time::Duration::from_millis(500),
+        "c's frame took {took:?} to reach a while a's handshake with the wedged b was \
+         outstanding: the wire thread is held by its own client handshake"
+    );
+    drop(wedged);
+    Ok(())
+}
