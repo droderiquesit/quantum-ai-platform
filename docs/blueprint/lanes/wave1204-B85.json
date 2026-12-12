@@ -102,6 +102,23 @@
    "post_deploy_check": "",
    "remaining": "Orchestrator ruling on the prod broker count; the managed-log database, grant and broker egress (see R12-FABRIC-7136); the prod tfvars patch and the deploy.yml qip-fabricd/qip-ledgerd matrix entries (33.134; B23's patch adds qip-fabricd only); a plan-only path for prod, which infra.yml refuses.",
    "waits_on": "orchestrator: prod broker count against the module's three-broker bound; lane work in R12-FABRIC-7136"
+  },
+  {
+   "id": "R12-FABRIC-8076",
+   "claim": "STILL-PARTIAL",
+   "reason": "Same gap as R12-FABRIC-7136: no managed-log database, grant or broker egress exists, so a deployed broker cannot commit to Spanner and no post-deploy check showing quorum after a Spanner commit can run.",
+   "code": [
+    "backend/crates/apps/qip-fabricd/src/spanner.rs: SpannerManagedLog commit"
+   ],
+   "caller": "qip-fabricd main with QIP_EVENT_FABRIC_MANAGED_LOG=spanner; no committed or patched tfvars sets managed_log.",
+   "tests": [],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "R12-FABRIC-7136's (a)-(d), then a post-deploy check that produces to P0 and reads the acknowledged offset back from the Spanner row.",
+   "waits_on": "lane work in R12-FABRIC-7136; orchestrator broker count"
   }
  ]
 }
