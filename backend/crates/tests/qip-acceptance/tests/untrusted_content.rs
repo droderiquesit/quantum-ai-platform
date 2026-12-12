@@ -394,7 +394,12 @@ fn no_fetching_crate_opens_a_socket_of_its_own() {
 
 /// The files that may read untrusted content directly, and why each one
 /// needs to. Everything else goes through `validate`.
-const INSPECT_ALLOWED: [(&str, &str); 4] = [
+const INSPECT_ALLOWED: [(&str, &str); 5] = [
+    (
+        "backend/crates/services/qip-market-ingestion/src/connector/envelope.rs",
+        "RawEvent's fingerprint and RawPayload hash and store the event's bytes, and \
+         stored_body hands them to a quarantine record (R12-SEC-9065)",
+    ),
     (
         "backend/crates/libs/qip-ai/src/language.rs",
         "UntrustedModelRequest::render: the one place a fetched block is shown to a model, under \
@@ -454,4 +459,93 @@ fn untrusted_content_is_inspected_only_where_it_is_displayed_hashed_or_stored() 
              from INSPECT_ALLOWED"
         );
     }
+}
+
+/// R12-SEC-9065, owner decision 13 item 1: no production model request is
+/// built where fetched content is read directly. The only file allowed both
+/// to inspect untrusted content and to build a model request is `qip-ai`'s
+/// `language.rs`, whose `UntrustedModelRequest::render` is the one seam that
+/// shows a fetched block to a model, and wraps the answer as untrusted.
+///
+/// The failure this prevents: a file that builds a `ModelRequest` added to
+/// `INSPECT_ALLOWED` "to show the operator an excerpt", after which fetched
+/// text reaches a prompt as instructions with nothing on the path naming it.
+/// A coarse net, by file: the type system's `complete_over_untrusted` is the
+/// fine one.
+#[test]
+fn no_file_that_builds_a_model_request_reads_fetched_content_directly() {
+    const MODEL_SEAM: &str = "backend/crates/libs/qip-ai/src/language.rs";
+    let builders: Vec<(String, String)> = production_files("backend/crates")
+        .into_iter()
+        .filter(|(file, _)| !file.contains("/tests/") && !file.contains("/benches/"))
+        .filter(|(_, text)| {
+            let flat: String = text.split_whitespace().collect();
+            flat.contains("ModelRequest::new(") || flat.contains("ModelRequest{")
+        })
+        .collect();
+    assert!(
+        builders.iter().any(|(file, _)| file == MODEL_SEAM),
+        "premise: the scan finds the model seam itself building requests: {:?}",
+        builders.iter().map(|(f, _)| f).collect::<Vec<_>>()
+    );
+    let allowed: BTreeSet<&str> = INSPECT_ALLOWED.iter().map(|(file, _)| *file).collect();
+    for (file, text) in &builders {
+        if file == MODEL_SEAM {
+            continue;
+        }
+        assert!(
+            !allowed.contains(file.as_str()),
+            "{file} builds a model request and is allow-listed to inspect fetched content; a \
+             model request over fetched content goes through complete_over_untrusted"
+        );
+        let flat: String = text.split_whitespace().collect();
+        assert!(
+            !flat.contains(".inspect()") && !flat.contains("Untrusted::inspect("),
+            "{file} builds a model request and reads untrusted content directly"
+        );
+    }
+}
+
+/// R12-SEC-9065, owner decision 13 item 3: every source connector reads a
+/// raw event's body only through `RawEvent::validate_body`, which hands it
+/// over as untrusted content and lets out only the connector's typed record.
+///
+/// The failure this prevents: a connector reading `event.body` straight into
+/// a field, which is a stranger's string reaching a record with no named
+/// narrowing step. The field is a private `Untrusted`, which is the
+/// structural guard (a compile_fail doc test on `RawEvent` proves it); this
+/// scan is the coarse net beside it.
+#[test]
+fn every_source_connector_reads_a_raw_events_body_only_through_its_validator() {
+    let mut maps = 0;
+    for (file, text) in production_files("backend/crates/services/qip-market-ingestion/src") {
+        if file.contains("/tests/") {
+            continue;
+        }
+        let flat: String = text.split_whitespace().collect();
+        for (at, _) in flat.match_indices("fnmap(&self,event:&RawEvent,") {
+            maps += 1;
+            let rest = &flat[at..];
+            let end = rest[1..].find("fn").map_or(rest.len(), |i| i + 1);
+            assert!(
+                rest[..end].contains("event.validate_body("),
+                "{file}: a connector's map does not read its event through validate_body"
+            );
+        }
+        for shape in [
+            "event.body",
+            "RawEvent{key",
+            "RawEvent{body",
+            "RawEvent{event_time",
+        ] {
+            assert!(
+                !flat.contains(shape),
+                "{file} reads a raw event's body around its validator (`{shape}`)"
+            );
+        }
+    }
+    assert!(
+        maps >= 7,
+        "premise: the scan finds every connector's map, found {maps}"
+    );
 }

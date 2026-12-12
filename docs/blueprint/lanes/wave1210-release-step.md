@@ -150,7 +150,7 @@ and its reader have run.
 - **33.183** Rule ADR 0122 lockfile needs own ADR 0109 admission: New allow-list file and any change to scripts/check-dependencies.sh or scripts/dependency-allowlist.txt are protected: supplied as a patch applied at release. Rows: R12-MODEL-1082.
 - **33.184** Register StrategyFoundry candidates at desk broker venue: If the paper seed register lives in a protected path, a patch adding the desk venue as one named paper-jurisdiction entry. Rows: R12-MODEL-1198.
 - **33.187** Accept ADR amending ADR 0436 / extending ADR 0648: ADR 0436 and ADR 0648 status lines get 'amended by <new ADR>' in the release patch. Rows: R12-MODEL-4022.
-- **33.190** Dispatch model-pack-publish with second approver: Release step: dev tfvars artefact_signing horizon (:301 bundle_not_after 2027-04-30T00:00:00Z per brief) and artefact_trust_bundle_file; no new patch for the dispatch itself. Before it (33.297): the ADR 0110 model-pack author writes the first pack and it is committed under data/model-packs/ by reviewed pull request, after artefact_signing and the 33.259 trust-bundle hunk; no agent authors a pack. Post-deploy check for R12-MODEL-10084, after the run: take <digest> from the line the upload step prints, `uploaded model-pack version sha256-<digest>` (in the run's log for the step `upload the signed pack to the deployment repository`), then `gcloud artifacts generic download --project <dev project_id> --location <dev region> --repository qip-deployments-dev --package model-pack --version sha256-<digest> --destination "$dir"` and `sha256sum "$dir"/*`; the printed hash must equal <digest>, and must equal `sha256sum` of the run's signed-model-pack artifact. Rows: R12-MODEL-9009, R12-MODEL-10084.
+- **33.190** Dispatch model-pack-publish with second approver: Release step: dev tfvars artefact_signing horizon (:301 bundle_not_after 2027-04-30T00:00:00Z per brief) and artefact_trust_bundle_file; no new patch for the dispatch itself. Before it (33.297): the ADR 0110 model-pack author writes the first pack and it is committed under data/model-packs/ by reviewed pull request, after artefact_signing and the 33.259 trust-bundle hunk, whose bundle is rendered by `terraform -chdir=infrastructure/terraform output -json artefact_trust_bundle | jq . > infrastructure/trust/dev.json` into infrastructure/trust/dev.json (33.330); no agent authors a pack. Post-deploy check for R12-MODEL-10084, after the run: take <digest> from the line the upload step prints, `uploaded model-pack version sha256-<digest>` (in the run's log for the step `upload the signed pack to the deployment repository`), then `gcloud artifacts generic download --project <dev project_id> --location <dev region> --repository qip-deployments-dev --package model-pack --version sha256-<digest> --destination "$dir"` and `sha256sum "$dir"/*`; the printed hash must equal <digest>, and must equal `sha256sum` of the run's signed-model-pack artifact. Rows: R12-MODEL-9009, R12-MODEL-10084.
 - **33.191** Provide strategy plan with inline model: dev tfvars strategy_plan_path set in the node patch (see decision 'Set strategy_plan_path in dev tfvars'). Rows: R12-MODEL-9009.
 - **33.192** Deploy execution node newyork-1: Dev tfvars: boot_image :265, region_allocation :270, execution_nodes_enabled :305, bake subnet :327; image.yml bake of an attested qip-edge-node image; CA Service pool first (brief steps 9-10). Rows: R12-ARCH-9014, R12-COVERAGE-7149, R12-FINOPS-8040, R12-OBS-1172, R12-OBS-9155.
 - **33.193** Accept and fund OTLP collector: ADR 0156 amendment status line; gitops/tfvars wiring of QIP_OPENOBSERVE_URL in the release step. Rows: R12-OBS-10089, R12-OBS-7115.
@@ -195,7 +195,7 @@ and its reader have run.
 - **33.253** Accept ADR recording platform-credential expiry: ADR status line. Rows: R12-RISK-4101.
 - **33.254** Apply patch l1-risk-4101 image.yml: .github/workflows/image.yml via l1-risk-4101 patch. Rows: R12-RISK-4101.
 - **33.255** Accept ADR amending ADR 0146 decision 6: ADR 0146 amendment status line. Rows: R12-RISK-4103.
-- **33.259** Apply artefact_signing KMS in dev: Release step applies, in order: docs/blueprint/lanes/l6-sec-7014-bundle-date-protected.patch, then l6-sec-10053-kms-split-protected.patch, then t5-04-R12-REASON-7203.patch (model-pack-publish.yml signing step), then the dev tfvars hunk enabling artefact_signing. Post-apply: tfvars hunk uncommenting artefact_trust_bundle_file. Rows: R12-MODEL-9009, R12-REASON-10099, R12-REASON-7203, R12-SEC-7014, R12-SEC-9109, R12-SEC-9127, R12-SEC-9137.
+- **33.259** Apply artefact_signing KMS in dev: Release step applies, in order: docs/blueprint/lanes/l6-sec-7014-bundle-date-protected.patch, then l6-sec-10053-kms-split-protected.patch, then t5-04-R12-REASON-7203.patch (model-pack-publish.yml signing step), then the dev tfvars hunk enabling artefact_signing. Post-apply (33.330): render the trust bundle with `terraform -chdir=infrastructure/terraform output -json artefact_trust_bundle | jq . > infrastructure/trust/dev.json`, which writes infrastructure/trust/dev.json; commit that file, then apply docs/blueprint/lanes/wave1204-B79-R12-SEC-7014-trust-bundle-post-apply-protected.patch, which uncomments artefact_trust_bundle_file = "infrastructure/trust/dev.json". Rows: R12-MODEL-9009, R12-REASON-10099, R12-REASON-7203, R12-SEC-7014, R12-SEC-9109, R12-SEC-9127, R12-SEC-9137.
 - **33.260** Apply patch l6-sec-10053-kms-split: docs/blueprint/lanes/l6-sec-10053-kms-split-protected.patch (variables.tf, dev and test tfvars, deploy.yml, vendor.yml) applied at release after the 7014 bundle-date patch. Rows: R12-SEC-10053, R12-SEC-9109, R12-SEC-9127, R12-SEC-9137.
 - **33.261** Fund HSM keys: None beyond decisions 1, 2 and 5; the funding is the deploy brief line. Rows: R12-SEC-10053, R12-SEC-7014, R12-SEC-9137.
 - **33.262** Fund DLP discovery: NOT in the release patch (decision 33.262 says so; this line said "applied at release" until 2026-12-11). Order: the dev deploy holds a lake bucket (the enable_cloud_storage hunk, docs/blueprint/lanes/wave1204-B80-R12-SEC-9134-enable-cloud-storage-protected.patch); a builder names the monthly discovery cost by measurement; then, post-deploy, the owner applies docs/blueprint/lanes/wave1204-B80-R12-SEC-9134-sdp-protected.patch (sensitive_data_protection = {}) with that named ceiling; one discovery run is committed. Rows: R12-SEC-10056, R12-SEC-9134.
@@ -463,6 +463,50 @@ another decision already holds. In order:
    admitted peer. qip-acceptance's `cas_leaf_evidence` suite holds the
    script's checks to the template, and `release_step_patches` holds every
    `--connect` here to a listener a template opens.
+
+## The peer mesh in dev (decision 33.174, lane B85)
+
+One patch serves every MESH row that waits on `peer_mesh` in dev:
+`docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch`.
+It sets `peer_mesh` on both dev node entries, writes the second node
+`chicago-1` (us-central1, shadow, simulated feed, no NAT,
+`region_allocation = "1"` delegated) with `held = true`, adds the root's
+per-node `held` (variables.tf type, main.tf filter, and two
+`execution-node-enable.tftest.hcl` runs), and puts ADR 0035's
+superseded-in-part line naming the draft
+`docs/blueprint/lanes/wave1204-B85-adr-second-execution-node.md`.
+
+Order: after the dev tfvars chain in the R12-SEC-9128 section above, that is
+after `node-enable-newyork-1-protected.patch`,
+`wave1204-B82-R12-EXEC-5075-protected.patch` and
+`wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch`, in that
+order. It does not apply before them. qip-acceptance
+`the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes`
+applies the four in this order on every run and asserts each node names the
+other alone, by the DNS name of the other's CA Service certificate, at an
+address inside the other's subnet.
+
+What the patch does not carry, and what the owner's release waits on:
+
+- The fronting addresses `10.67.0.10` and `10.68.0.10` are reserved by the
+  execution-node module's fronting resources (R12-MESH-1073, lane B93). Until
+  that lands, nothing holds either address and the firewall the module opens
+  for a peer opens it to an address no machine answers on.
+- `clock_bound_ms` is unset, so the binary's 5 ms default refuses a
+  cross-region epoch. The owner writes the bound after measuring the pair.
+- A peer frame cannot be admitted on this configuration: `qip-peer-link`
+  admits a peer by its certificate's DNS name and then checks every frame's
+  sender against that same name, while frames name the cell id
+  (`qip_peer::PeerEndpoint::receive_from`). That is a Rust change in
+  `qip-peer-link` and `qip-edge-node`, not a release act. Until it lands no
+  MESH row is DEPLOY-READY.
+- `chicago-1` stays held until `newyork-1` has run and a shadow-period
+  finding is committed (ADR 0035). Releasing it is the owner's edit of
+  `held`, then the same plan, read and deploy as `newyork-1`.
+
+The NCC hub stays unapplied (no cited monthly price, ADR 0710 d2, ADR 0711
+d1-d3), so `l6-ncc-hubs-parked.patch` is not in this order and
+`gcp_placement.rs` does not move.
 
 ## Workflow patches, as one checked sequence (decision 33.316)
 

@@ -54,7 +54,7 @@ output "warehouse_and_feeds_grant" {
 }
 
 output "plan_service_account" {
-  description = "The read-only account the branch-push plan job impersonates (R12-CICD-9103)."
+  description = "The read-only account plan.yml impersonates when dispatched from the default branch (R12-CICD-9103)."
   value       = google_service_account.plan.email
 }
 

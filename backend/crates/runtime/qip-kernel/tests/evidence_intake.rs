@@ -366,18 +366,20 @@ mod production {
         }
 
         fn map(&self, event: &RawEvent, _ingest: Timestamp) -> Result<SensedRecord> {
-            let price = event
-                .body
-                .get("price")
-                .and_then(Value::as_str)
-                .and_then(Decimal::parse)
-                .ok_or_else(|| Error::schema("no price"))?;
+            let (price, sequence) = event.validate_body(|body| {
+                let price = body
+                    .get("price")
+                    .and_then(Value::as_str)
+                    .and_then(Decimal::parse)
+                    .ok_or_else(|| Error::schema("no price"))?;
+                Ok((price, body.get("seq").and_then(Value::as_u64)))
+            })?;
             Ok(SensedRecord::Tick(Tick {
                 object_id: qip_core::ObjectId::from_string("OBJ00000000000000000TEST"),
                 venue: "TEST".to_string(),
                 at: event.event_time,
                 capture_time: event.event_time,
-                sequence: event.body.get("seq").and_then(Value::as_u64),
+                sequence,
                 price,
                 volume: Decimal::ONE,
                 quality: DataQuality::clean(),

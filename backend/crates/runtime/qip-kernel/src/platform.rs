@@ -24913,8 +24913,14 @@ impl Platform {
         // the same forecasts the funding sentence above was built from. The
         // plan is a record and a sentence; nothing here reaches the fabric's
         // gate, and `crate::pre_positioning` says why that is a decision.
-        let (pre_positioning, pre_positioning_problems) =
+        // R12-CAPITAL-4085: the capital society convenes every DECIDE, not
+        // only when a lane is forecast, so every agent's plan is recorded
+        // before the plan acted on is chosen on every cycle.
+        let (society, society_problems) = self.convene_capital_society(now);
+        detail.push_str(&format!("; {society}"));
+        let (pre_positioning, mut pre_positioning_problems) =
             self.plan_pre_positioning(forecasts.len(), now);
+        pre_positioning_problems.extend(society_problems);
         detail.push_str(&format!("; {pre_positioning}"));
 
         // Blueprint §31.4's hedge survey, run against the book this stage has
@@ -33967,6 +33973,59 @@ impl Platform {
     ) -> Result<PlanScore> {
         let plan = self.pre_position(now, horizon)?;
         qip_capital_fabric::evaluate(&plan, realised)
+    }
+
+    /// Convene the capital society for this cycle (R12-CAPITAL-4085, ADR
+    /// 0229): hand it the figures on record, then size the plan through
+    /// [`CentralPlane::allocate`], which records every agent's plan before
+    /// it settles the one acted on.
+    ///
+    /// The survival agent reads what this cycle's waterfall released to
+    /// opportunity, and only a budget built at `now`: an earlier cycle's
+    /// release is not this cycle's, and reading it would size against a book
+    /// that has since moved. With none, the survival agent abstains by name.
+    /// The region agent reads each cell's share bound on record. The agents
+    /// with no figure on record abstain, and the sentence counts them, so a
+    /// society of echoes is visible as one.
+    fn convene_capital_society(&mut self, now: Timestamp) -> (String, Vec<String>) {
+        let released = self
+            .governor
+            .last()
+            .filter(|budget| budget.at == now)
+            .map(|budget| budget.released);
+        self.central.refresh_society_figures(released);
+        match self.central.allocate(self.drawdown(), now) {
+            // The settled plan's lines are on the plane's record and not in
+            // this sentence: DECIDE's report is not where the central plane's
+            // allocation is read, and a sentence that varied with it would
+            // make attaching a plane change a stage it is not part of.
+            Ok(_) => {
+                let plans = self.central.society();
+                let abstaining = plans
+                    .iter()
+                    .filter(|plan| {
+                        matches!(
+                            plan.proposal,
+                            qip_capital::society::Proposal::Abstain { .. }
+                        )
+                    })
+                    .count();
+                (
+                    format!(
+                        "capital society: {} plan(s) recorded, {abstaining} abstaining",
+                        plans.len()
+                    ),
+                    Vec::new(),
+                )
+            }
+            Err(error) => (
+                "capital society: no allocation this cycle".to_string(),
+                vec![format!(
+                    "the capital society could not be convened: {}",
+                    error.message()
+                )],
+            ),
+        }
     }
 
     /// Blueprint §25.2's "how much to move" and "where", answered on every
@@ -48119,6 +48178,81 @@ mod idle_routing_tests {
             platform.federation.stake_of("AAA"),
             None,
             "a closed position stakes nothing"
+        );
+    }
+
+    /// R12-CAPITAL-4085: a DECIDE whose cycle built a budget hands the
+    /// survival agent that budget's release, and the survival agent submits
+    /// lines rather than abstaining. The integration suite's quiet cycle
+    /// builds no budget and so only reaches the abstaining arm.
+    #[test]
+    fn the_capital_society_reads_the_budget_this_cycle_released() {
+        use qip_capital::society::{CapitalAgent, Proposal};
+        let mut platform = platform();
+        let budget = sized_at(&mut platform, start());
+        assert!(
+            budget.released.is_positive(),
+            "premise: the waterfall released capital"
+        );
+        let decided = platform.stage_decide(start());
+        assert!(
+            decided
+                .detail
+                .contains("capital society: 10 plan(s) recorded"),
+            "{}",
+            decided.detail
+        );
+        let released = platform
+            .governor
+            .last()
+            .filter(|budget| budget.at == start())
+            .map(|budget| budget.released);
+        assert!(
+            released.is_some(),
+            "premise: this cycle's budget is on record"
+        );
+        assert_eq!(platform.central.society_inputs().survival_budget, released);
+        assert!(
+            platform
+                .central
+                .society()
+                .iter()
+                .any(|plan| plan.agent == CapitalAgent::Survival
+                    && matches!(plan.proposal, Proposal::Lines(_))),
+            "{:?}",
+            platform.central.society()
+        );
+    }
+
+    /// R12-CAPITAL-4085: the survival agent's figure is this cycle's, never
+    /// an earlier cycle's. A DECIDE that built no budget hands the society
+    /// none, and the survival agent abstains, rather than sizing against a
+    /// release computed on a book that has since moved.
+    #[test]
+    fn a_cycle_that_built_no_budget_hands_the_society_no_survival_figure() {
+        use qip_capital::society::{CapitalAgent, Proposal};
+        let mut platform = platform();
+        let budget = sized_at(&mut platform, start());
+        assert!(
+            budget.released.is_positive(),
+            "premise: an earlier release exists"
+        );
+        let later = start().saturating_add(Duration::from_mins(5));
+        platform.stage_decide(later);
+        assert!(
+            platform.governor.last().is_some_and(|b| b.at != later),
+            "premise: the later DECIDE built no budget of its own"
+        );
+        assert_eq!(platform.central.society_inputs().survival_budget, None);
+        assert!(
+            platform
+                .central
+                .society()
+                .iter()
+                .any(|plan| plan.agent == CapitalAgent::Survival
+                    && matches!(plan.proposal, Proposal::Abstain { .. })),
+            "{:?}",
+            platform.central.society()
         );
     }
 

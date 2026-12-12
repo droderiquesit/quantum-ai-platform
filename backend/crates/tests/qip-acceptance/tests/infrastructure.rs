@@ -2364,8 +2364,8 @@ fn every_service_account_terraform_creates_runs_something_or_signs_something() {
         ("cicd".to_string(), "ci".to_string()),
         // The account infra.yml plans and applies as.
         ("cicd".to_string(), "infra".to_string()),
-        // The read-only account the branch-push plan workflow plans as
-        // (R12-CICD-9103, ADR 0231): read roles, no write.
+        // The read-only account plan.yml plans as, dispatched from the
+        // default branch (R12-CICD-9103, ADR 0231): read roles, no write.
         ("cicd".to_string(), "plan".to_string()),
         // The portal, deployed by scripts/deploy-frontends.sh.
         ("secrets".to_string(), "console".to_string()),

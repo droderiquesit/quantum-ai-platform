@@ -2376,6 +2376,450 @@
     "rows": 8,
     "complete": 0
    }
+  },
+  {
+   "round": 48,
+   "finished": "2026-12-12",
+   "lanes": [
+    {
+     "lane": "B79",
+     "head": "5f0ba2733"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-SEC-10053",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-SEC-10002",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-SEC-10050",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-SEC-7014",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-SEC-9068",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-SEC-9122",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-SEC-9127",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-SEC-9137",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-SEC-9109",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-CAPITAL-1020",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-CAPITAL-1099",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-GOV-9067",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-GOV-10004",
+     "final_claim": "DEPLOY-READY"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 13,
+    "complete": 0
+   }
+  },
+  {
+   "round": 49,
+   "finished": "2026-12-12",
+   "lanes": [
+    {
+     "lane": "B82",
+     "head": "88a996317"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-EXEC-5081",
+     "final_claim": "BUILD"
+    },
+    {
+     "id": "R12-CAPITAL-1098",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-EXEC-1169",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-EXEC-5075",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-GOV-10005",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-LEDGER-8140",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-LEDGER-1197",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-LEDGER-8007",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-CICD-9066",
+     "final_claim": "BUILD (tests reworked; callers were upheld)"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 9,
+    "complete": 0
+   }
+  },
+  {
+   "round": 50,
+   "finished": "2026-12-12",
+   "lanes": [
+    {
+     "lane": "B23",
+     "head": "c1fab9e05"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-RISK-9049",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-SEC-9128",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-RISK-4094",
+     "final_claim": "COMPLETE"
+    },
+    {
+     "id": "R12-RISK-4099",
+     "final_claim": "COMPLETE"
+    },
+    {
+     "id": "R12-CAPITAL-4086",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-GOV-6116",
+     "final_claim": "COMPLETE"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 6,
+    "complete": 3
+   }
+  },
+  {
+   "round": 51,
+   "finished": "2026-12-12",
+   "lanes": [
+    {
+     "lane": "B82",
+     "head": "818757eef"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-EXEC-5081",
+     "final_claim": "BUILD"
+    },
+    {
+     "id": "R12-CAPITAL-1098",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-EXEC-1169",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-EXEC-5075",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-GOV-10005",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-LEDGER-8140",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-LEDGER-1197",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-LEDGER-8007",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-CICD-9066",
+     "final_claim": "BUILD (tests reworked; callers were upheld)"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 9,
+    "complete": 0
+   }
+  },
+  {
+   "round": 52,
+   "finished": "2026-12-12",
+   "lanes": [
+    {
+     "lane": "B83",
+     "head": "43e13e64b"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-SEC-9129",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-SEC-10055",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-RISK-4097",
+     "final_claim": "COMPLETE"
+    },
+    {
+     "id": "R12-SEC-9132",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-SEC-9077",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-RISK-4103",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-RISK-4101",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-SEC-9078",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-GOV-6127",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 9,
+    "complete": 1
+   },
+   "b79_ci_rows": [
+    {
+     "id": "R12-SEC-9068",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-CICD-9103",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-CICD-9083",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-MODEL-10084",
+     "final_claim": "DEPLOY-READY"
+    }
+   ],
+   "note": "Lane B83 built lane B79's CI rows (B79 out of disk); record.py reads only the lane's rows, so these were added by hand. Round-50 readers on d5d5fbd26 upheld R12-SEC-9068 and R12-CICD-9083 on both lenses (now DEPLOY-READY) and refuted R12-CICD-9103 on the callers lens (stale branch-push text in modules/cicd), which the orchestrator reworked in 5632b2fa4."
+  },
+  {
+   "round": 53,
+   "finished": "2026-12-12",
+   "lanes": [
+    {
+     "lane": "B23",
+     "head": "01cd314e6"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-RISK-9049",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-SEC-9128",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-RISK-4094",
+     "final_claim": "COMPLETE"
+    },
+    {
+     "id": "R12-RISK-4099",
+     "final_claim": "COMPLETE"
+    },
+    {
+     "id": "R12-CAPITAL-4086",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-GOV-6116",
+     "final_claim": "COMPLETE"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 6,
+    "complete": 3
+   }
+  },
+  {
+   "round": 54,
+   "finished": "2026-12-12",
+   "lanes": [
+    {
+     "lane": "B85",
+     "head": "35d156df8"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-FABRIC-10077",
+     "final_claim": "COMPLETE"
+    },
+    {
+     "id": "R12-FABRIC-7136",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-FABRIC-8004",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-FABRIC-8076",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-FABRIC-8092",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-MESH-1018",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-MESH-1072",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-MESH-1074",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-MESH-1075",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-MESH-1166",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-MESH-1190",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-MESH-5052",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-MESH-5065",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-MESH-5069",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-REFLEX-1196",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-REFLEX-5047",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 16,
+    "complete": 1
+   },
+   "note": "Lane B85 claimed R12-FABRIC-10077 COMPLETE (sent to readers); its MESH rows wait on the peer-name defect, assigned to lane B108."
+  },
+  {
+   "round": 55,
+   "finished": "2026-12-12",
+   "lanes": [
+    {
+     "lane": "B28",
+     "head": "224e8e310"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-LEDGER-10114",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-LEDGER-10185",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-SEC-9065",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-CAPITAL-4085",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 4,
+    "complete": 0
+   }
   }
  ]
 }
