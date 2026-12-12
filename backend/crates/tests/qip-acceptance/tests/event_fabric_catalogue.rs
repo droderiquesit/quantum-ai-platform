@@ -53,6 +53,18 @@ const SPINE_SOURCE: &str = "backend/crates/services/qip-mesh/src/spine.rs";
 const MESH_SOURCES: &str = "backend/crates/services/qip-mesh/src";
 /// The cell's end of the spine, where the upward delta's `EventBody` lives.
 const EDGE_MESH_SOURCE: &str = "backend/crates/edge/qip-edge/src/mesh.rs";
+/// Every file of the cell's crate, not only `mesh.rs`: an upward body
+/// implemented in `cell.rs`, or in a child module `mesh/wire.rs` that
+/// `mesh.rs` declares with `mod wire;`, travels the same spine.
+const EDGE_SOURCES: &str = "backend/crates/edge/qip-edge/src";
+/// The crates `qip-mesh` re-exports whole or by module, each with the source
+/// directory both scans walk as if it were `qip-mesh`'s own: after `pub use
+/// qip_peer as peer;` a `qip_peer::XFrame` is `qip_mesh::peer::XFrame`, a
+/// frame on the spine crate's surface that no file under `qip-mesh/src`
+/// declares. A crate re-exported that way and not listed here is refused by
+/// [`qip_mesh_re_exports_no_glob_and_no_crate_whose_source_the_scans_do_not_walk`],
+/// and a row naming a crate nothing re-exports is refused there too.
+const RE_EXPORTED_CRATES: [(&str, &str); 1] = [("qip_peer", "backend/crates/libs/qip-peer/src")];
 const SCHEMA_LOCK: &str = "backend/crates/libs/qip-events/schemas.lock.json";
 
 /// The one cell the local slice runs. `reflex:<cell>` is its identity, and
@@ -281,17 +293,52 @@ fn raw_string_hashes(chars: &[char], i: usize) -> Option<usize> {
     (chars.get(i + 1 + hashes) == Some(&'"')).then_some(hashes)
 }
 
+/// Whether a raw identifier — `r#type`, `r#RawFrame`, `r#EventBody` — opens
+/// at `chars[i]`: an `r` that starts a token, then `#`, then the first
+/// character of an identifier rather than the `"` or `#` of a raw string.
+fn raw_identifier_at(chars: &[char], i: usize) -> bool {
+    let identifier = |c: char| c.is_alphanumeric() || c == '_';
+    chars.get(i) == Some(&'r')
+        && chars.get(i + 1) == Some(&'#')
+        && chars
+            .get(i + 2)
+            .is_some_and(|&c| c.is_alphabetic() || c == '_')
+        && i.checked_sub(1)
+            .is_none_or(|before| !identifier(chars[before]))
+}
+
+/// One space for a stretch of source that is not code, and every newline the
+/// stretch spanned, so the lines after it keep their numbers and a
+/// `#[cfg(test)]` that was alone on its line still is.
+fn blank(removed: &[char], code: &mut String) {
+    code.push(' ');
+    code.extend(removed.iter().filter(|&&c| c == '\n'));
+}
+
 /// A Rust source with its line comments, block comments, string literals,
 /// raw string literals and character literals each replaced by a space, so
 /// prose naming a declaration is not one and tokens on either side stay apart.
 /// A raw string has no escapes and ends only at `"` followed by its own number
 /// of `#` (see [`declared_frame_types`] for the two ways reading it as an
 /// ordinary string went wrong).
+///
+/// Three more properties, each from the reader of `2d9fee2e1` on
+/// 2026-12-12. Every newline inside what is removed is kept (see [`blank`]),
+/// so a line of the result is the same line of the source:
+/// [`event_body_impls`] hands the result to the line-based
+/// [`production_text`], and the guards report a line a person can open. Block
+/// comments nest, as they do in Rust: `/* outer /* inner */ " */` is one
+/// comment, and ending it at the first `*/` left a `"` that swallowed `pub
+/// struct CommentFrame(u8);` after it. And the `r#` of a raw identifier is
+/// dropped, so `pub struct r#RawFrame(u8);` declares `RawFrame` and `impl
+/// qip_events::r#EventBody for T` names `EventBody`; read as tokens,
+/// `r#RawFrame` was `r` then `RawFrame`, and the scan took `r` for the name.
 fn strip_non_code(source: &str) -> String {
     let mut code = String::with_capacity(source.len());
     let chars: Vec<char> = source.chars().collect();
     let mut i = 0;
     while i < chars.len() {
+        let start = i;
         if let Some(hashes) = raw_string_hashes(&chars, i) {
             // Past the `r`, its hashes and the opening quote.
             i += hashes + 2;
@@ -301,7 +348,11 @@ fn strip_non_code(source: &str) -> String {
                 i += 1;
             }
             i += 1 + hashes;
-            code.push(' ');
+            blank(&chars[start..i.min(chars.len())], &mut code);
+            continue;
+        }
+        if raw_identifier_at(&chars, i) {
+            i += 2;
             continue;
         }
         match (chars[i], chars.get(i + 1).copied()) {
@@ -312,11 +363,21 @@ fn strip_non_code(source: &str) -> String {
             }
             ('/', Some('*')) => {
                 i += 2;
-                while i < chars.len() && !(chars[i] == '*' && chars.get(i + 1) == Some(&'/')) {
-                    i += 1;
+                let mut depth = 1usize;
+                while i < chars.len() && depth > 0 {
+                    match (chars[i], chars.get(i + 1)) {
+                        ('/', Some('*')) => {
+                            depth += 1;
+                            i += 2;
+                        }
+                        ('*', Some('/')) => {
+                            depth -= 1;
+                            i += 2;
+                        }
+                        _ => i += 1,
+                    }
                 }
-                i += 2;
-                code.push(' ');
+                blank(&chars[start..i.min(chars.len())], &mut code);
             }
             ('"', _) => {
                 i += 1;
@@ -327,7 +388,7 @@ fn strip_non_code(source: &str) -> String {
                     i += 1;
                 }
                 i += 1;
-                code.push(' ');
+                blank(&chars[start..i.min(chars.len())], &mut code);
             }
             // A character literal, so `'"'` opens no string.
             ('\'', Some('\\')) if chars.get(i + 3) == Some(&'\'') => {
@@ -351,8 +412,16 @@ fn strip_non_code(source: &str) -> String {
 /// alone, so `::`, `{`, `,`, `<` and `>` stay visible to the readers of `use`
 /// trees and `impl` headers below.
 fn lexed(code: &str) -> Vec<String> {
+    lexed_with_lines(code).0
+}
+
+/// [`lexed`], with the 1-based line each token is on beside it, so a guard
+/// can name the line it refuses.
+fn lexed_with_lines(code: &str) -> (Vec<String>, Vec<usize>) {
     let mut tokens = Vec::new();
+    let mut lines = Vec::new();
     let mut word = String::new();
+    let mut line = 1;
     for c in code.chars() {
         if c.is_alphanumeric() || c == '_' {
             word.push(c);
@@ -360,15 +429,21 @@ fn lexed(code: &str) -> Vec<String> {
         }
         if !word.is_empty() {
             tokens.push(std::mem::take(&mut word));
+            lines.push(line);
+        }
+        if c == '\n' {
+            line += 1;
         }
         if !c.is_whitespace() {
             tokens.push(c.to_string());
+            lines.push(line);
         }
     }
     if !word.is_empty() {
         tokens.push(word);
+        lines.push(line);
     }
-    tokens
+    (tokens, lines)
 }
 
 fn is_identifier(token: &str) -> bool {
@@ -391,29 +466,108 @@ fn is_public(before: &[String]) -> bool {
     }
 }
 
-/// Every name a public `use` item binds, grouped or not: each leaf's alias
-/// after `as`, or else its last path segment.
-fn re_exported_names(tokens: &[String]) -> Vec<String> {
-    let mut names = Vec::new();
+/// One leaf of a `use` tree: the index of its `use` keyword among the
+/// tokens, whether the item is exported, the whole path it names with every
+/// enclosing group's prefix applied (`*` last for a glob, a trailing `self`
+/// folded into its parent), and the name it binds (`None` for a glob).
+struct UseLeaf {
+    keyword: usize,
+    public: bool,
+    path: Vec<String>,
+    bound: Option<String>,
+}
+
+/// Every leaf of every `use` item in `tokens`, public or not, grouped and
+/// nested or not: `use a::{b::{C as D, self}, *};` is three leaves, `a::b::C`
+/// bound as `D`, `a::b` bound as `b`, and the glob `a::*`.
+fn use_leaves(tokens: &[String]) -> Vec<UseLeaf> {
+    let mut leaves = Vec::new();
     for (k, token) in tokens.iter().enumerate() {
-        if token != "use" || !is_public(&tokens[..k]) {
+        if token != "use" {
             continue;
         }
         let end = tokens[k..]
             .iter()
             .position(|token| token == ";")
             .map_or(tokens.len(), |offset| k + offset);
-        for leaf in tokens[k + 1..end].split(|token| matches!(token.as_str(), "," | "{" | "}")) {
-            let bound = match leaf.iter().position(|token| token == "as") {
-                Some(alias) => leaf.get(alias + 1),
-                None => leaf.last(),
-            };
-            if let Some(name) = bound.filter(|name| is_identifier(name)) {
-                names.push(name.clone());
+        let mut paths = Vec::new();
+        read_use_tree(&tokens[k + 1..end], 0, &[], &mut paths);
+        let public = is_public(&tokens[..k]);
+        leaves.extend(paths.into_iter().map(|(path, bound)| UseLeaf {
+            keyword: k,
+            public,
+            path,
+            bound,
+        }));
+    }
+    leaves
+}
+
+/// The use tree that starts at `tree[at]` under `prefix`, each leaf pushed as
+/// (path, bound name); the index just past the tree is returned. Every arm
+/// consumes at least one token, so a malformed tree ends the read rather
+/// than looping.
+fn read_use_tree(
+    tree: &[String],
+    mut at: usize,
+    prefix: &[String],
+    leaves: &mut Vec<(Vec<String>, Option<String>)>,
+) -> usize {
+    let mut path = prefix.to_vec();
+    while let Some(token) = tree.get(at) {
+        match token.as_str() {
+            ":" => at += 1,
+            "*" => {
+                path.push("*".to_string());
+                leaves.push((path, None));
+                return at + 1;
+            }
+            "{" => {
+                at += 1;
+                while let Some(next) = tree.get(at) {
+                    match next.as_str() {
+                        "}" => return at + 1,
+                        "," => at += 1,
+                        _ => at = read_use_tree(tree, at, &path, leaves),
+                    }
+                }
+                return at;
+            }
+            "," | "}" => return at,
+            segment => {
+                path.push(segment.to_string());
+                at += 1;
+                if tree.get(at).is_some_and(|token| token == ":") {
+                    continue;
+                }
+                let alias = tree
+                    .get(at)
+                    .filter(|token| *token == "as")
+                    .and_then(|_| tree.get(at + 1).cloned());
+                if alias.is_some() {
+                    at += 2;
+                }
+                if path.last().is_some_and(|segment| segment == "self") {
+                    path.pop();
+                }
+                let bound = alias.or_else(|| path.last().cloned());
+                leaves.push((path, bound));
+                return at;
             }
         }
     }
-    names
+    at
+}
+
+/// Every name a public `use` item binds, grouped or not: each leaf's alias
+/// after `as`, or else its last path segment.
+fn re_exported_names(tokens: &[String]) -> Vec<String> {
+    use_leaves(tokens)
+        .into_iter()
+        .filter(|leaf| leaf.public)
+        .filter_map(|leaf| leaf.bound)
+        .filter(|name| is_identifier(name))
+        .collect()
 }
 
 /// Every `.rs` file under `root`, recursively, sorted.
@@ -518,8 +672,61 @@ fn path_end(tokens: &[String], at: usize) -> Option<(String, usize)> {
 /// Once the trait is `EventBody`, a type this reader cannot name — a macro's
 /// `$t`, say — is reported as its own tokens rather than skipped, so it fails
 /// the catalogue check by name instead of passing it by absence.
+///
+/// The trait is any name the source binds to `EventBody` (see
+/// [`event_body_names`]), not only the spelling `EventBody`: `use
+/// qip_events::EventBody as Body; impl Body for T {}` implements the same
+/// trait, and the reader of `2d9fee2e1` found the scan returned nothing for
+/// it, nor for `impl qip_events::r#EventBody for T`.
+///
+/// Comments and literals are removed *before* [`production_text`] is
+/// applied, not after, with the source's lines kept (see
+/// [`strip_non_code`]). The shared helper counts braces line by line and
+/// does not know a comment from code: a `#[cfg(test)]` module holding `fn
+/// f() {} // see {` left its depth at one through the end of the file, a
+/// `#[cfg(test)] use std::fmt; // tests only` hid the `;` that ends the item
+/// so the skip ran on through the next braced one, a bare `#[cfg(test)]` line
+/// inside a block comment skipped the item after the comment, and a raw
+/// string whose second line starts `//` had that line dropped as a comment —
+/// each of them losing the production `impl` that followed. The helper is
+/// shared by other suites and left as it is; this scan hands it code alone.
 fn event_body_impls(source: &str) -> Vec<String> {
-    let tokens = lexed(&strip_non_code(&production_text(source)));
+    event_body_impls_named(source, &event_body_names([source]))
+}
+
+/// Every name `sources` bind to `EventBody` through a `use`: `EventBody`
+/// itself, the alias after `as` in a plain or grouped `use`, and — read to a
+/// fixed point, across every source given — a name that imports one of those
+/// again, so `pub(crate) use qip_events::EventBody as Body;` in `lib.rs` and
+/// `use crate::Body;` in `mesh.rs` make `impl Body for T` in `mesh.rs` an
+/// `EventBody` impl. A name is matched by its last path segment, so an
+/// unrelated `Body` imported beside such an alias is read as the trait: the
+/// scan then fails on an impl that is not one, by name, rather than passing
+/// one that is.
+fn event_body_names<'a>(sources: impl IntoIterator<Item = &'a str>) -> BTreeSet<String> {
+    let leaves: Vec<UseLeaf> = sources
+        .into_iter()
+        .flat_map(|source| use_leaves(&lexed(&strip_non_code(source))))
+        .collect();
+    let mut names = BTreeSet::from(["EventBody".to_string()]);
+    loop {
+        let more: Vec<String> = leaves
+            .iter()
+            .filter(|leaf| leaf.path.last().is_some_and(|last| names.contains(last)))
+            .filter_map(|leaf| leaf.bound.clone())
+            .filter(|bound| is_identifier(bound) && !names.contains(bound))
+            .collect();
+        if more.is_empty() {
+            return names;
+        }
+        names.extend(more);
+    }
+}
+
+/// [`event_body_impls`] with the names the trait goes by given, so a scan of
+/// several files can resolve an alias one file binds and another uses.
+fn event_body_impls_named(source: &str, names: &BTreeSet<String>) -> Vec<String> {
+    let tokens = lexed(&production_text(&strip_non_code(source)));
     let mut found = Vec::new();
     for (k, token) in tokens.iter().enumerate() {
         if token != "impl" {
@@ -532,7 +739,7 @@ fn event_body_impls(source: &str) -> Vec<String> {
         let Some((trait_name, after_trait)) = path_end(&tokens, at) else {
             continue;
         };
-        if trait_name != "EventBody" {
+        if !names.contains(&trait_name) {
             continue;
         }
         let start = if tokens.get(after_trait).is_some_and(|token| token == "for") {
@@ -569,24 +776,198 @@ const EVENT_BODY_EXCEPTIONS: [(&str, &str, &str); 1] = [(
     "CellStateDelta",
 )];
 
-/// Every `impl EventBody for T` in `qip-mesh/src/**/*.rs` and in
-/// `qip-edge/src/mesh.rs`, as (repository-relative file, `T`).
-fn event_body_impls_in_spine_sources() -> Vec<(String, String)> {
+/// The directories the spine's frame declarations are read from:
+/// `qip-mesh/src`, and the source of every crate [`RE_EXPORTED_CRATES`]
+/// lists, because what `qip-mesh` re-exports whole is on its surface.
+fn declaration_roots() -> Vec<PathBuf> {
     let root = repository_root();
-    let mut files = rust_sources_under(&root.join(MESH_SOURCES));
-    files.push(root.join(EDGE_MESH_SOURCE));
+    std::iter::once(MESH_SOURCES)
+        .chain(RE_EXPORTED_CRATES.iter().map(|(_, source)| *source))
+        .map(|relative| root.join(relative))
+        .collect()
+}
+
+/// The directories the `EventBody` scan walks: every declaration root, and
+/// all of `qip-edge/src`.
+///
+/// The reader of `2d9fee2e1` refuted the `mesh.rs`-only read of `qip-edge`:
+/// an upward body implemented in `cell.rs`, or in a child module file
+/// `mesh/wire.rs` that `mesh.rs` declares with `mod wire;`, was never read.
+fn event_body_roots() -> Vec<PathBuf> {
+    let mut roots = declaration_roots();
+    roots.push(repository_root().join(EDGE_SOURCES));
+    roots
+}
+
+/// Every `.rs` file under each of `roots`, through [`rust_sources_under`],
+/// as (repository-relative path, text).
+fn walked_sources(roots: &[PathBuf]) -> Vec<(String, String)> {
+    let root = repository_root();
+    roots
+        .iter()
+        .flat_map(|directory| rust_sources_under(directory))
+        .map(|path| {
+            let shown = path
+                .strip_prefix(&root)
+                .unwrap_or(&path)
+                .display()
+                .to_string();
+            let text = read_source(&path);
+            (shown, text)
+        })
+        .collect()
+}
+
+/// Every `impl EventBody for T` in `sources`, as (file, `T`), the names the
+/// trait goes by resolved across all of them at once (see
+/// [`event_body_names`]), so an alias bound in one file and implemented in
+/// another is still the trait.
+fn event_body_impls_across(sources: &[(String, String)]) -> Vec<(String, String)> {
+    let names = event_body_names(sources.iter().map(|(_, text)| text.as_str()));
+    sources
+        .iter()
+        .flat_map(|(file, text)| {
+            event_body_impls_named(text, &names)
+                .into_iter()
+                .map(move |name| (file.clone(), name))
+        })
+        .collect()
+}
+
+/// Every `impl EventBody for T` under [`event_body_roots`] — `qip-mesh/src`,
+/// the crates it re-exports and `qip-edge/src`, each walked recursively — as
+/// (repository-relative file, `T`).
+fn event_body_impls_in_spine_sources() -> Vec<(String, String)> {
+    event_body_impls_across(&walked_sources(&event_body_roots()))
+}
+
+/// The index of the bracket that closes the `[`, `(` or `{` opening at
+/// `tokens[open]`, nesting counted; the end of the tokens when none does.
+fn closing(tokens: &[String], open: usize) -> usize {
+    let (opener, closer) = match tokens.get(open).map(String::as_str) {
+        Some("[") => ("[", "]"),
+        Some("(") => ("(", ")"),
+        _ => ("{", "}"),
+    };
+    let mut depth = 0usize;
+    for (at, token) in tokens.iter().enumerate().skip(open) {
+        if token == opener {
+            depth += 1;
+        } else if token == closer {
+            depth = depth.saturating_sub(1);
+            if depth == 0 {
+                return at;
+            }
+        }
+    }
+    tokens.len()
+}
+
+/// What a walk that reads `*.rs` files by where they sit cannot see, found in
+/// one source's code (comments and literals removed), as (line, construct):
+///
+/// * a `#[path = …]` module, or one under `cfg_attr`, whose file may sit
+///   anywhere and be called anything — `frames.in` beside `lib.rs` is never
+///   listed by a walk for `*.rs`;
+/// * `include!`, which pastes in a file the walk never opens, from
+///   `OUT_DIR` as easily as from `../`;
+/// * `macro_rules!`, because an impl or a declaration a macro emits is not in
+///   the text the scans read: `imp!(qip_events::EventBody, Sneaky)` with the
+///   trait passed as a parameter, or `frame!(XFrame)` expanding to `pub
+///   struct $n`, each scanned as nothing;
+/// * a `derive(…)` naming `EventBody`, or a name `names` binds to it, which
+///   would implement the trait with no `impl` written anywhere.
+///
+/// None is in the walked tree today, so refusing each costs nothing until a
+/// change adds one, and then the change has to make the scans able to read it.
+fn unreadable_constructs(source: &str, names: &BTreeSet<String>) -> Vec<(usize, String)> {
+    let (tokens, lines) = lexed_with_lines(&strip_non_code(source));
+    let is = |at: usize, text: &str| tokens.get(at).is_some_and(|token| token == text);
     let mut found = Vec::new();
-    for path in &files {
-        let shown = path
-            .strip_prefix(&root)
-            .unwrap_or(path)
-            .display()
-            .to_string();
-        for name in event_body_impls(&read_source(path)) {
-            found.push((shown.clone(), name));
+    for (k, token) in tokens.iter().enumerate() {
+        match token.as_str() {
+            "#" => {
+                let open = if is(k + 1, "!") { k + 2 } else { k + 1 };
+                if is(open, "[")
+                    && tokens[open..closing(&tokens, open)]
+                        .windows(2)
+                        .any(|pair| pair[0] == "path" && pair[1] == "=")
+                {
+                    found.push((lines[k], "#[path] module".to_string()));
+                }
+            }
+            "include" | "macro_rules" if is(k + 1, "!") => {
+                found.push((lines[k], format!("{token}!")));
+            }
+            "derive" if is(k + 1, "(") => {
+                if tokens[k + 1..closing(&tokens, k + 1)]
+                    .iter()
+                    .any(|token| names.contains(token))
+                {
+                    found.push((lines[k], "derive(EventBody)".to_string()));
+                }
+            }
+            _ => {}
         }
     }
     found
+}
+
+/// Every module name a crate's sources declare with `mod`, inline or by
+/// file, so a `pub use spine::grant_key;` is read as a path into the crate
+/// and not as a re-export of a crate called `spine`.
+fn local_modules<'a>(sources: impl IntoIterator<Item = &'a str>) -> BTreeSet<String> {
+    let mut modules = BTreeSet::new();
+    for source in sources {
+        let tokens = lexed(&strip_non_code(source));
+        for pair in tokens.windows(2) {
+            if pair[0] == "mod" && is_identifier(&pair[1]) {
+                modules.insert(pair[1].clone());
+            }
+        }
+    }
+    modules
+}
+
+/// Every glob a public `use` in one source re-exports, as (line, path):
+/// `pub use x::*;` and `pub use x::{a, *};` alike. What a glob re-exports is
+/// whatever the other module holds, by no name either scan can read.
+fn glob_re_exports(source: &str) -> Vec<(usize, String)> {
+    let (tokens, lines) = lexed_with_lines(&strip_non_code(source));
+    use_leaves(&tokens)
+        .into_iter()
+        .filter(|leaf| leaf.public && leaf.path.last().is_some_and(|last| last == "*"))
+        .map(|leaf| (lines[leaf.keyword], leaf.path.join("::")))
+        .collect()
+}
+
+/// Every other crate a public `use` in one source re-exports whole or by
+/// module, as (line, crate): `qip_peer` for `pub use qip_peer as peer;`, for
+/// `pub use qip_peer::{self as peer};` and for `pub use qip_peer::wire;`.
+/// A path is into another crate when its first segment is none of `crate`,
+/// `self`, `super`, the standard library's three, or a module this crate
+/// declares (`modules`, from [`local_modules`]); it re-exports a module when
+/// it is the crate alone or its last segment is lower-case, which a type,
+/// trait, constant or static is not under rustc's naming lints. A lower-case
+/// function re-exported from another crate is read as a module too: that
+/// asks for the crate to be walked when it need not be, which fails loudly
+/// rather than passing a module through unread.
+fn crate_re_exports(source: &str, modules: &BTreeSet<String>) -> Vec<(usize, String)> {
+    let (tokens, lines) = lexed_with_lines(&strip_non_code(source));
+    use_leaves(&tokens)
+        .into_iter()
+        .filter(|leaf| leaf.public)
+        .filter_map(|leaf| {
+            let first = leaf.path.first()?;
+            let last = leaf.path.last()?;
+            let inside = matches!(
+                first.as_str(),
+                "crate" | "self" | "super" | "std" | "core" | "alloc"
+            ) || modules.contains(first);
+            let module = leaf.path.len() == 1 || last.starts_with(|c: char| c.is_lowercase());
+            (!inside && module).then(|| (lines[leaf.keyword], first.clone()))
+        })
+        .collect()
 }
 
 /// The catalogue name an `EventBody` found in `file` stands for: the frame
@@ -619,6 +1000,21 @@ fn catalogue_name<'a>(file: &str, type_name: &'a str) -> &'a str {
 /// `\"` taken for an escape that swallows the declaration after it, and, with
 /// that form removed, at the `NotAFrame` raw string, its prose read as a
 /// declaration.
+///
+/// The reader of `2d9fee2e1` added two more, held here: a nested block
+/// comment holding a lone quote, `/* outer /* inner */ " */`, does not end at
+/// its first `*/` and swallow the `CommentFrame` after it, and a comment
+/// nesting `struct NotAFrame;` between its two closes declares nothing; and
+/// `pub struct r#RawFrame(u8);` declares `RawFrame`, not `r`.
+///
+/// Mutations, each run on 2026-12-12 and restored byte for byte (`cmp`):
+/// drop the nesting arm of `strip_non_code`'s block comment (the `/*` that
+/// counts `depth` up) — fails at the `CommentFrame` form, the `"` left after
+/// the first `*/` swallowing the declaration; drop the `raw_identifier_at`
+/// skip — fails at the `RawFrame` form, the scan taking `r` for the name.
+/// The `pub use` reader is now [`use_leaves`], which [`re_exported_names`]
+/// filters, so "bind the name before `as`" above is run in `read_use_tree`;
+/// run again there on 2026-12-12 it still fails at `pub use x::Y as ZFrame;`.
 #[test]
 fn the_spine_frame_scan_sees_every_declaration_shape_and_no_prose() {
     let declarations = [
@@ -639,6 +1035,12 @@ fn the_spine_frame_scan_sees_every_declaration_shape_and_no_prose() {
             "pub(crate) use x::{\n    W,\n    Y as LFrame,\n};",
             "LFrame",
         ),
+        (
+            "/* outer /* inner */ \" */\npub struct CommentFrame(u8);",
+            "CommentFrame",
+        ),
+        ("pub struct r#RawFrame(u8);", "RawFrame"),
+        ("pub use x::{self as MFrame};", "MFrame"),
     ];
     for (source, name) in declarations {
         assert_eq!(
@@ -656,6 +1058,7 @@ fn the_spine_frame_scan_sees_every_declaration_shape_and_no_prose() {
         "let q = '\"'; let s = \"a\"; // struct NotAFrame",
         r##"let s = r#"one " quote; struct NotAFrame;"#;"##,
         "pub use x::NotAFrame as Renamed;",
+        "/* a /* b */ struct NotAFrame; */",
     ] {
         assert!(
             declared_frame_types(prose).is_empty(),
@@ -673,7 +1076,12 @@ fn the_spine_frame_scan_sees_every_declaration_shape_and_no_prose() {
 /// at the walk premise of
 /// `every_qip_mesh_spine_frame_type_is_catalogued_beside_the_fabric_streams`,
 /// and at the `WireDelta` exception of the `EventBody` test, which the
-/// shrunken walk no longer finds.
+/// shrunken walk no longer finds. Run again on 2026-12-12 after the walk took
+/// in all of `qip-edge/src`: it still fails here and at that premise, and the
+/// `EventBody` test now stops earlier, at its own walk premise for
+/// `qip-edge/src`, as do the premises of
+/// `no_walked_source_holds_a_path_module_include_or_macro_the_scans_cannot_read`
+/// and `qip_mesh_re_exports_no_glob_and_no_crate_whose_source_the_scans_do_not_walk`.
 #[test]
 fn the_spine_frame_walk_reads_every_rust_file_under_the_crate_not_only_the_spine() {
     let nanos = std::time::SystemTime::now()
@@ -732,6 +1140,27 @@ fn the_spine_frame_walk_reads_every_rust_file_under_the_crate_not_only_the_spine
 /// `production_text` — fails at the `#[cfg(test)]` module here, and reads
 /// `qip-edge`'s test fixture `Marker` into both catalogue tests; drop the
 /// raw-string arm of `strip_non_code` — fails at the raw string here too.
+///
+/// The reader of `2d9fee2e1` found eight more ways an impl went unread, each
+/// held here: the trait renamed on import, plainly (`HBody`), in a group
+/// (`IBody`), renamed twice (`JBody`), or as a raw identifier (`KBody`); and
+/// a production impl lost after a `#[cfg(test)]` item because
+/// [`production_text`] read a comment or a literal as code — a `use` whose
+/// `;` hides behind a trailing comment (`LBody`), a test module with `// see
+/// {` (`MBody`) or `/* stray { */` (`NBody`), a bare `#[cfg(test)]` line
+/// inside a block comment (`OBody`), and a raw string whose second line
+/// starts `//` (`PBody`). An alias bound in one file and implemented in
+/// another is held by the two-file case below (`QBody`).
+///
+/// Mutations, each run on 2026-12-12 and restored byte for byte (`cmp`):
+/// drop the alias resolution (`event_body_names` returns `EventBody` alone)
+/// — fails at `HBody`; resolve names per file inside
+/// `event_body_impls_across` — fails at `QBody`; drop the `raw_identifier_at`
+/// skip — fails at `KBody`; apply `production_text` before `strip_non_code`
+/// instead of after it — fails at `LBody`, and, with each earlier case
+/// removed in turn, at `MBody`, `NBody`, `OBody` and `PBody`; keep no newline in
+/// `blank` — passes here and fails at the line numbers of the guard's
+/// self-test, which is where the property is load-bearing.
 #[test]
 fn the_event_body_impl_scan_sees_every_impl_shape_and_no_prose() {
     let impls = [
@@ -755,6 +1184,39 @@ fn the_event_body_impl_scan_sees_every_impl_shape_and_no_prose() {
             "macro_rules! body { ($t:ident) => { impl EventBody for $t {} }; }",
             "$t",
         ),
+        (
+            "use qip_events::EventBody as Body;\nimpl Body for HBody {}",
+            "HBody",
+        ),
+        (
+            "use qip_events::{AnyEvent, EventBody as Body, Topic};\nimpl<T> Body for IBody<T> {}",
+            "IBody",
+        ),
+        (
+            "use qip_events::{event_fabric::{self}, EventBody as B};\nuse self::B as C;\nimpl crate::C for JBody {}",
+            "JBody",
+        ),
+        ("impl qip_events::r#EventBody for KBody {}", "KBody"),
+        (
+            "#[cfg(test)]\nuse std::fmt; // tests only\nimpl EventBody for LBody {\n    const TOPIC: &str = \"x\";\n}",
+            "LBody",
+        ),
+        (
+            "#[cfg(test)]\nmod tests {\n    fn f() {} // see {\n}\nimpl EventBody for MBody {\n}",
+            "MBody",
+        ),
+        (
+            "#[cfg(test)]\nmod tests {\n    /* stray { */\n    fn f() {}\n}\nimpl EventBody for NBody {\n}",
+            "NBody",
+        ),
+        (
+            "/*\n#[cfg(test)]\n*/\nimpl EventBody for OBody {\n}",
+            "OBody",
+        ),
+        (
+            "const S: &str = r#\"prose\n//\"#; impl EventBody for PBody {}",
+            "PBody",
+        ),
     ];
     for (source, name) in impls {
         assert_eq!(
@@ -772,12 +1234,31 @@ fn the_event_body_impl_scan_sees_every_impl_shape_and_no_prose() {
         "impl EventBodyExt for NotABody {}",
         "impl<T: EventBody> Wrapper<T> {}",
         "#[cfg(test)]\nmod tests {\n    impl EventBody for NotABody {}\n}",
+        "use other::Body;\nimpl Body for NotABody {}",
+        "use qip_events::EventBody as Body;\nimpl BodyExt for NotABody {}",
+        "#[cfg(test)]\nmod tests {\n    // see {\n    impl EventBody for NotABody {}\n}",
     ] {
         assert!(
             event_body_impls(prose).is_empty(),
             "the scan reads an EventBody impl into {prose:?}"
         );
     }
+
+    let across = event_body_impls_across(&[
+        (
+            "lib.rs".to_string(),
+            "pub(crate) use qip_events::EventBody as Body;".to_string(),
+        ),
+        (
+            "cell.rs".to_string(),
+            "use crate::Body;\nimpl Body for QBody {}".to_string(),
+        ),
+    ]);
+    assert_eq!(
+        across,
+        vec![("cell.rs".to_string(), "QBody".to_string())],
+        "an alias bound in lib.rs and implemented in cell.rs is not read as EventBody"
+    );
 }
 
 /// ADR 0128 decision 5 (R12-FABRIC-10077): the spine's frames are catalogued
@@ -824,6 +1305,15 @@ fn the_event_body_impl_scan_sees_every_impl_shape_and_no_prose() {
 /// `CellStateDelta`, and `WireDelta`'s exception row supplies that name, so
 /// the scan could stop reading `qip-edge` and the test still passed. The
 /// premise now names the file.
+///
+/// Since the reader of `2d9fee2e1`, the frames are read from every
+/// declaration root — `qip-mesh/src` and the source of each crate
+/// [`RE_EXPORTED_CRATES`] lists, because `pub use qip_peer as peer;` puts all
+/// of `qip_peer` on `qip_mesh`'s surface — and the `EventBody` scan reads all
+/// of `qip-edge/src`, not only `mesh.rs`. Mutation, run on 2026-12-12 and
+/// restored byte for byte (`cmp`): drop the `RE_EXPORTED_CRATES` chain from
+/// `declaration_roots` — fails at the walk premise here naming
+/// `qip-peer/src`.
 #[test]
 fn every_qip_mesh_spine_frame_type_is_catalogued_beside_the_fabric_streams() {
     let root = repository_root();
@@ -833,7 +1323,18 @@ fn every_qip_mesh_spine_frame_type_is_catalogued_beside_the_fabric_streams() {
         "premise: the walk over {MESH_SOURCES} reads spine.rs and the crate's other files, \
          and read {sources:?}"
     );
-    let mut defined = declared_frame_types_under(&root.join(MESH_SOURCES));
+    let roots = declaration_roots();
+    for (krate, source) in RE_EXPORTED_CRATES {
+        assert!(
+            roots.contains(&root.join(source)),
+            "premise: the frame walk reads {source}, the source of {krate}, which qip-mesh \
+             re-exports, and walks {roots:?}"
+        );
+    }
+    let mut defined: BTreeSet<String> = roots
+        .iter()
+        .flat_map(|directory| declared_frame_types_under(directory))
+        .collect();
     assert_eq!(
         defined,
         BTreeSet::from([
@@ -977,10 +1478,58 @@ fn every_qip_mesh_spine_frame_type_is_catalogued_beside_the_fabric_streams() {
 /// `qip-edge`'s test fixture; drop `qip-edge`'s `mesh.rs` from the scan —
 /// fails at the delta premise; keep only `spine.rs` in the walk — fails at the
 /// `WireDelta` row, which the shrunken scan no longer finds.
+///
+/// The name is kept from when the scan read `qip-edge`'s `mesh.rs` alone. The
+/// reader of `2d9fee2e1` refuted that: an upward body in `cell.rs`, or in a
+/// child module file under `src/mesh/`, was never read. The scan now walks
+/// every `.rs` file under `qip-edge/src`, recursively, as it walks
+/// `qip-mesh/src` and the crates [`RE_EXPORTED_CRATES`] lists, and a
+/// production impl found anywhere there is held to the same rule. The
+/// `Marker` fixture in `mesh.rs`'s tests is still skipped, and the premise
+/// still asks for `CellStateDelta` in `mesh.rs` by file.
+///
+/// Mutations for those gaps, each run on 2026-12-12 and restored byte for
+/// byte (`cmp`): keep only `mesh.rs` of `qip-edge/src` in `walked_sources` —
+/// fails at the walk premise naming the one file read; with the walk intact,
+/// write `impl qip_events::EventBody for ScratchBody {}` into a scratch file
+/// `qip-edge/src/scratch_body.rs` — fails at "neither a catalogued spine
+/// frame nor a named exception" naming `ScratchBody` in that file, which the
+/// `mesh.rs`-only scan never opened (the scratch file was then removed);
+/// write `use qip_events::EventBody as Body; pub struct AliasBody; impl Body
+/// for AliasBody {}` into a scratch file `qip-edge/src/scratch_alias.rs` —
+/// fails naming `AliasBody`, which the scan read as nothing before aliases
+/// were resolved (removed too); drop `EDGE_SOURCES` from `event_body_roots` —
+/// fails at the walk premise here, at the premise of
+/// `no_walked_source_holds_a_path_module_include_or_macro_the_scans_cannot_read`,
+/// and at the delta premise of
+/// [`every_qip_mesh_spine_frame_type_is_catalogued_beside_the_fabric_streams`],
+/// which is where "drop `qip-edge`'s `mesh.rs` from the scan" above now
+/// lands. "Keep only `spine.rs` in the walk" above now fails at the walk
+/// premise here before it reaches the `WireDelta` row.
 #[test]
 fn every_event_body_impl_in_qip_mesh_and_edge_mesh_is_a_catalogued_spine_frame_or_named_exception()
 {
-    let impls = event_body_impls_in_spine_sources();
+    let walked = walked_sources(&event_body_roots());
+    let edge_prefix = format!("{EDGE_SOURCES}/");
+    let edge_files: Vec<&str> = walked
+        .iter()
+        .map(|(file, _)| file.as_str())
+        .filter(|file| file.starts_with(&edge_prefix))
+        .collect();
+    assert!(
+        edge_files.contains(&EDGE_MESH_SOURCE) && edge_files.len() > 1,
+        "premise: the EventBody scan walks every file under {EDGE_SOURCES}, not only mesh.rs, \
+         and read {edge_files:?}"
+    );
+    for (krate, source) in RE_EXPORTED_CRATES {
+        let prefix = format!("{source}/");
+        assert!(
+            walked.iter().any(|(file, _)| file.starts_with(&prefix)),
+            "premise: the EventBody scan walks {source}, the source of {krate}, which qip-mesh \
+             re-exports"
+        );
+    }
+    let impls = event_body_impls_across(&walked);
     let in_spine: BTreeSet<&str> = impls
         .iter()
         .filter(|(file, _)| file == SPINE_SOURCE)
@@ -1047,6 +1596,286 @@ fn every_event_body_impl_in_qip_mesh_and_edge_mesh_is_a_catalogued_spine_frame_o
                 .any(|(file, name)| name == alias && file == home),
             "the exception {alias} ({home}) for {frame} names no `impl EventBody` the scan finds; \
              a stale exception admits the next type of that name unchecked"
+        );
+    }
+}
+
+/// [`unreadable_constructs`] is held to the shapes the reader of `2d9fee2e1`
+/// named, at the line each sits on, and admits the code around them that
+/// hides nothing: a derive of other traits, a `let path =`, `include_str!`,
+/// and each construct written in a comment or a string.
+///
+/// Mutations, each run on 2026-12-12 and restored byte for byte (`cmp`):
+/// drop the `#` arm — fails at the `#[path]` form; drop `include` from the
+/// macro arm — fails at `include!`; drop `macro_rules` from it — fails at
+/// `macro_rules!`; drop the `derive` arm — fails at `derive(EventBody)`; keep
+/// no newline in `blank` — fails at the `#[path]` after a two-line comment
+/// and a two-line string, reported on line 3 instead of 5.
+#[test]
+fn the_unreadable_construct_guard_names_every_shape_that_hides_code_from_the_walk() {
+    let names = BTreeSet::from(["EventBody".to_string(), "Body".to_string()]);
+    let refused = [
+        (
+            "#[path = \"frames.in\"]\npub mod frames;",
+            1,
+            "#[path] module",
+        ),
+        (
+            "#[cfg_attr(feature = \"gen\", path = \"gen.rs\")]\nmod generated;",
+            1,
+            "#[path] module",
+        ),
+        ("include!(\"../frames.rs\");", 1, "include!"),
+        (
+            "include!(concat!(env!(\"OUT_DIR\"), \"/frames.rs\"));",
+            1,
+            "include!",
+        ),
+        ("fn f() {}\nstd::include! { \"x.rs\" }", 2, "include!"),
+        (
+            "macro_rules! frame {\n    ($n:ident) => { pub struct $n(u8); };\n}\nframe!(XFrame);",
+            1,
+            "macro_rules!",
+        ),
+        (
+            "#[derive(Debug, qip_events::EventBody)]\npub struct Sneaky;",
+            1,
+            "derive(EventBody)",
+        ),
+        (
+            "#[cfg_attr(test, derive(Body))]\npub struct Sneaky;",
+            1,
+            "derive(EventBody)",
+        ),
+        (
+            "/* one\ntwo */\nconst S: &str = \"three\nfour\";\n#[path = \"p.rs\"] mod p;",
+            5,
+            "#[path] module",
+        ),
+    ];
+    for (source, line, what) in refused {
+        assert_eq!(
+            unreadable_constructs(source, &names),
+            vec![(line, what.to_string())],
+            "the guard does not name {what} at line {line} of {source:?}"
+        );
+    }
+    for admitted in [
+        "// #[path = \"x.rs\"] mod x;",
+        "/* include!(\"x.rs\"); */",
+        "let s = \"macro_rules! m {}\";",
+        "#[derive(Clone, Debug, Serialize)]\npub struct Fine;",
+        "let path = root.join(\"x\");",
+        "#[doc = \"path = x\"]\nfn f() {}",
+        "const S: &str = include_str!(\"x.txt\");",
+        "#[serde(rename = \"path\")]\nstruct Field;",
+    ] {
+        assert!(
+            unreadable_constructs(admitted, &names).is_empty(),
+            "the guard refuses {admitted:?}, which hides nothing from the walk"
+        );
+    }
+}
+
+/// R12-FABRIC-10077, the reader of `2d9fee2e1`: both scans read `*.rs`
+/// files by where they sit, so code that reaches the compiler by another road
+/// is code neither reads. `#[path = "frames.in"] pub mod frames;` compiles a
+/// file beside `lib.rs` that the walk never lists; `include!` pastes one in
+/// from `../` or `OUT_DIR`; a `macro_rules!` expansion and a
+/// `derive(EventBody)` write an impl or a declaration that no text holds. Each
+/// is refused in every walked source — `qip-mesh/src`, the crates it
+/// re-exports and `qip-edge/src` — naming the file and line, so the change
+/// that adds one has to make the scans able to read it first.
+///
+/// None is in the tree today. The premise is that the guard read all three
+/// crates and the derives in them, so an empty list is a guard that looked
+/// and admitted what it saw rather than one that read nothing.
+///
+/// Mutations, each run on 2026-12-12 against a scratch file the walk lists
+/// but no `mod` declares (so nothing compiles it), each scratch then removed:
+/// `qip-mesh/src/scratch_path.rs` holding `#[path = "scratch_frames.in"] pub
+/// mod scratch_frames;` — fails naming
+/// `backend/crates/services/qip-mesh/src/scratch_path.rs:1: #[path] module`,
+/// and with the `#` arm dropped as well passes, the module unread;
+/// `qip-mesh/src/scratch_macro.rs` holding a `macro_rules! frame` that emits
+/// `pub struct $n(u8);` and `frame!(MacroFrame);` — fails naming
+/// `scratch_macro.rs:1: macro_rules!`, and with `macro_rules` dropped from
+/// the guard passes, `MacroFrame` uncatalogued; `qip-edge/src/scratch_include.rs`
+/// holding `include!("scratch_body.in");` — fails naming
+/// `scratch_include.rs:1: include!`; `qip-edge/src/scratch_derive.rs` holding
+/// `#[derive(Debug, EventBody)] pub struct ScratchDelta;` — fails naming
+/// `scratch_derive.rs:1: derive(EventBody)`.
+#[test]
+fn no_walked_source_holds_a_path_module_include_or_macro_the_scans_cannot_read() {
+    let walked = walked_sources(&event_body_roots());
+    let files: Vec<&str> = walked.iter().map(|(file, _)| file.as_str()).collect();
+    assert!(
+        files.contains(&SPINE_SOURCE)
+            && files.contains(&EDGE_MESH_SOURCE)
+            && RE_EXPORTED_CRATES.iter().all(|(_, source)| {
+                let prefix = format!("{source}/");
+                files.iter().any(|file| file.starts_with(&prefix))
+            }),
+        "premise: the guard reads qip-mesh, the crates it re-exports and qip-edge, and read \
+         {files:?}"
+    );
+    let derives = walked
+        .iter()
+        .filter(|(_, text)| {
+            lexed(&strip_non_code(text))
+                .windows(2)
+                .any(|pair| pair[0] == "derive" && pair[1] == "(")
+        })
+        .count();
+    assert!(
+        derives > 0,
+        "premise: the walked sources hold derives the guard reads and admits, and none was found"
+    );
+    let names = event_body_names(walked.iter().map(|(_, text)| text.as_str()));
+    let refused: Vec<String> = walked
+        .iter()
+        .flat_map(|(file, text)| {
+            unreadable_constructs(text, &names)
+                .into_iter()
+                .map(move |(line, what)| format!("{file}:{line}: {what}"))
+        })
+        .collect();
+    assert!(
+        refused.is_empty(),
+        "neither the frame catalogue scan nor the EventBody scan can read what these put into \
+         the crates; write it as plain source under src, or teach both scans to read it \
+         first:\n{}",
+        refused.join("\n")
+    );
+}
+
+/// [`glob_re_exports`] and [`crate_re_exports`] are held to the shapes a
+/// `pub use` re-export takes, and to the ones that re-export nothing a scan
+/// misses: a private `use super::*;`, a path into the crate's own module, a
+/// type from another crate, and the standard library.
+///
+/// Mutations, each run on 2026-12-12 and restored byte for byte (`cmp`):
+/// make `glob_re_exports` keep no leaf — fails at `pub use x::*;`; drop
+/// `modules.contains(first)` from `crate_re_exports` — fails at `pub use
+/// spine::grant_key;`, read as a crate called `spine`, and in the real tree
+/// names `delta` at `qip-mesh/src/lib.rs:66` and `spine` at `:75`; drop the
+/// lower-case
+/// rule, keeping only the crate alone — fails at `pub use other::frames;`.
+#[test]
+fn the_re_export_guard_names_a_glob_and_another_crate_and_nothing_else() {
+    for (source, expected) in [
+        ("pub use x::*;", vec![(1, "x::*".to_string())]),
+        (
+            "pub(crate) use x::{\n    a,\n    *,\n};",
+            vec![(1, "x::*".to_string())],
+        ),
+        ("use super::*;", vec![]),
+        ("pub use x::{a, b::C};", vec![]),
+    ] {
+        assert_eq!(
+            glob_re_exports(source),
+            expected,
+            "the glob guard misreads {source:?}"
+        );
+    }
+    let modules = BTreeSet::from(["spine".to_string()]);
+    for (source, expected) in [
+        ("pub use qip_peer as peer;", Some("qip_peer")),
+        ("pub use ::other::{self as o};", Some("other")),
+        ("pub use other::frames;", Some("other")),
+        ("pub(crate) use other::wire::{Frame, codec};", Some("other")),
+        ("\n\npub use qip_peer::{\n    self,\n};", Some("qip_peer")),
+        ("pub use spine::grant_key;", None),
+        ("pub use crate::delta::decode;", None),
+        ("pub use qip_events::Thing;", None),
+        ("pub use std::fmt;", None),
+        ("use qip_peer as peer;", None),
+    ] {
+        let line = source.chars().take_while(|&c| c == '\n').count() + 1;
+        let expected: Vec<(usize, String)> = expected
+            .map(|krate| (line, krate.to_string()))
+            .into_iter()
+            .collect();
+        assert_eq!(
+            crate_re_exports(source, &modules),
+            expected,
+            "the crate re-export guard misreads {source:?}"
+        );
+    }
+}
+
+/// R12-FABRIC-10077, the reader of `2d9fee2e1`: what `qip-mesh` re-exports is
+/// on its surface as much as what it declares, and the frame scan reads
+/// declarations by file. Two re-exports put frames there that no file under
+/// `qip-mesh/src` declares. A glob, `pub use x::*;`, re-exports whatever `x`
+/// holds by no name either scan reads, and is refused. A crate or a module of
+/// one, `pub use qip_peer as peer;` — in `lib.rs` today — makes every
+/// `qip_peer::XFrame` a `qip_mesh::peer::XFrame`, so each such crate must be
+/// a row of [`RE_EXPORTED_CRATES`], whose source both scans walk as their
+/// own; an unlisted one is refused, and so is a row naming a crate nothing
+/// re-exports. The same holds in the source of every listed crate, because
+/// what it re-exports is on `qip_mesh::peer`'s surface in turn.
+///
+/// Mutations, each run on 2026-12-12 and restored byte for byte (`cmp`):
+/// empty `RE_EXPORTED_CRATES` — fails naming `qip_peer` at
+/// `qip-mesh/src/lib.rs:51` and `qip-mesh/src/rebalance.rs:12`; with the list
+/// intact, a scratch file `qip-mesh/src/scratch_reexport.rs` holding `pub use
+/// qip_events as events;` — fails naming `scratch_reexport.rs:1: qip_events`;
+/// a scratch file `qip-mesh/src/scratch_glob.rs` holding `pub use
+/// qip_events::*;` — fails naming `scratch_glob.rs:1: pub use
+/// qip_events::*` (each scratch file then removed); add a second row,
+/// `qip_ghost`, over the same `qip-peer/src` — fails at the stale row naming
+/// `qip_ghost`.
+#[test]
+fn qip_mesh_re_exports_no_glob_and_no_crate_whose_source_the_scans_do_not_walk() {
+    let mut globs = Vec::new();
+    let mut crates: Vec<(String, usize, String)> = Vec::new();
+    for directory in declaration_roots() {
+        let walked = walked_sources(&[directory]);
+        let modules = local_modules(walked.iter().map(|(_, text)| text.as_str()));
+        for (file, text) in &walked {
+            globs.extend(
+                glob_re_exports(text)
+                    .into_iter()
+                    .map(|(line, path)| format!("{file}:{line}: pub use {path}")),
+            );
+            crates.extend(
+                crate_re_exports(text, &modules)
+                    .into_iter()
+                    .map(|(line, krate)| (file.clone(), line, krate)),
+            );
+        }
+    }
+    let lib = format!("{MESH_SOURCES}/lib.rs");
+    assert!(
+        crates
+            .iter()
+            .any(|(file, _, krate)| *file == lib && krate == "qip_peer"),
+        "premise: the guard reads `pub use qip_peer as peer;` in {lib} as a crate re-export, and \
+         found {crates:?}"
+    );
+    assert!(
+        globs.is_empty(),
+        "a glob re-export puts on qip-mesh's surface whatever the other module holds, by no name \
+         the frame scan reads; re-export each item by name:\n{}",
+        globs.join("\n")
+    );
+    let unlisted: Vec<String> = crates
+        .iter()
+        .filter(|(_, _, krate)| !RE_EXPORTED_CRATES.iter().any(|(listed, _)| listed == krate))
+        .map(|(file, line, krate)| format!("{file}:{line}: {krate}"))
+        .collect();
+    assert!(
+        unlisted.is_empty(),
+        "these re-export another crate, or a module of one, onto qip-mesh's surface, and neither \
+         scan walks that crate's source; add it to RE_EXPORTED_CRATES:\n{}",
+        unlisted.join("\n")
+    );
+    for (krate, source) in RE_EXPORTED_CRATES {
+        assert!(
+            crates.iter().any(|(_, _, found)| found == krate),
+            "RE_EXPORTED_CRATES lists {krate} ({source}), which nothing walked re-exports; a \
+             stale row walks a crate for no reason"
         );
     }
 }
