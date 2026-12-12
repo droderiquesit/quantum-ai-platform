@@ -1,9 +1,9 @@
 diff --git a/.github/workflows/plan.yml b/.github/workflows/plan.yml
 new file mode 100644
-index 0000000..809862a
+index 0000000..6c7747c
 --- /dev/null
 +++ b/.github/workflows/plan.yml
-@@ -0,0 +1,176 @@
+@@ -0,0 +1,195 @@
 +# A real `terraform plan` of a branch, dispatched by a person from the
 +# default branch.
 +#
@@ -20,7 +20,8 @@ index 0000000..809862a
 +# file as the default branch holds it (its `job_workflow_ref` at
 +# refs/heads/<default branch>), the run is refused unless it was started from
 +# the default branch, the guard refuses an agent before anything else, and the
-+# branch to plan is an input whose head commit may not be agent-authored:
++# branch to plan is an input none of whose commits since it left the default
++# branch may be agent-authored:
 +# `terraform plan` runs the branch's code, providers and data sources
 +# included, with a credential that reads state.
 +#
@@ -110,21 +111,39 @@ index 0000000..809862a
 +          ref: refs/heads/${{ inputs.branch }}
 +          path: tree
 +          persist-credentials: false
++          # The whole history, so the branch's own commits can be read back
++          # to where it left the default branch.
++          fetch-depth: 0
 +
-+      # The branch's head is the code `terraform plan` will run. An agent's
-+      # commit there is refused, by the same markers the guard reads.
-+      - name: refuse an agent-authored head
++      # Every commit the branch adds to the default branch is code `terraform
++      # plan` will run, so each one is judged, not only the head: an agent's
++      # commit under a person's head still runs. Judged by the markers the
++      # guard reads. The residual is stated, not hidden: an agent that
++      # commits as its person carries no marker and is not seen here, and a
++      # person's commit plans with a credential that reads state (decision
++      # 33.321; the release step's 33.321 section says the same).
++      - name: refuse a branch carrying an agent-authored commit
++        env:
++          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
 +        run: |
 +          set -euo pipefail
-+          git -C tree log -1 --format='%an%x00%ae%x00%cn%x00%ce%x00%B' > "$RUNNER_TEMP/head.txt"
-+          node --input-type=module - "$RUNNER_TEMP/head.txt" <<'JS'
++          base="$(git -C tree merge-base HEAD "origin/$DEFAULT_BRANCH")"
++          node --input-type=module - "$base" <<'JS'
++          import { execFileSync } from "node:child_process";
 +          import { readFileSync } from "node:fs";
 +          import { isAgentCommit } from "./.agent-guard/scripts/agent-guard.mjs";
 +          const policy = JSON.parse(readFileSync(".agent-guard/scripts/agent-policy.json", "utf8"));
-+          const [an, ae, cn, ce, message] = readFileSync(process.argv[2], "utf8").split("\0");
-+          const commit = { commit: { author: { name: an, email: ae }, committer: { name: cn, email: ce }, message } };
-+          if (isAgentCommit(commit, policy.agent_markers)) {
-+            console.error("the head of the branch to plan is agent-authored; a person's commit must be its head before it is planned with a credential that reads state");
++          const git = (...args) => execFileSync("git", ["-C", "tree", ...args], { encoding: "utf8" });
++          const head = git("rev-parse", "HEAD").trim();
++          const range = git("rev-list", `${process.argv[2]}..HEAD`).split("\n").filter(Boolean);
++          const agents = [];
++          for (const sha of new Set([head, ...range])) {
++            const [an, ae, cn, ce, message] = git("log", "-1", "--format=%an%x00%ae%x00%cn%x00%ce%x00%B", sha).split("\0");
++            const commit = { commit: { author: { name: an, email: ae }, committer: { name: cn, email: ce }, message } };
++            if (isAgentCommit(commit, policy.agent_markers)) agents.push(sha.slice(0, 12));
++          }
++          if (agents.length > 0) {
++            console.error(`the branch to plan carries agent-authored commits (${agents.join(", ")}); every commit it adds to the default branch must be a person's before it is planned with a credential that reads state`);
 +            process.exit(1);
 +          }
 +          JS
@@ -182,10 +201,10 @@ index 0000000..809862a
 +            -var-file="../environments/${ENVIRONMENT}/terraform.tfvars"
 diff --git a/backend/crates/tests/qip-acceptance/tests/plan_workflow.rs b/backend/crates/tests/qip-acceptance/tests/plan_workflow.rs
 new file mode 100644
-index 0000000..c13e578
+index 0000000..6466903
 --- /dev/null
 +++ b/backend/crates/tests/qip-acceptance/tests/plan_workflow.rs
-@@ -0,0 +1,225 @@
+@@ -0,0 +1,362 @@
 +//! R12-CICD-9103 (ADR 0231), decision 33.321: the plan workflow plans a
 +//! named branch for real, is dispatched from the default branch, and can do
 +//! nothing else.
@@ -206,6 +225,46 @@ index 0000000..c13e578
 +    code.iter().position(|l| l.contains(needle))
 +}
 +
++/// The keys of the top-level `on:` block, quotes removed, or why the block
++/// cannot be read as one. `on:` must be a block (a flow list or a one-word
++/// value is refused), and each trigger is a key at two spaces.
++fn triggers(text: &str) -> Result<Vec<String>, String> {
++    let mut lines = text.lines().skip_while(|l| l.trim_end() != "on:");
++    if lines.next().is_none() {
++        return Err("the plan workflow has no top-level `on:` block".into());
++    }
++    let mut found = Vec::new();
++    for line in lines {
++        let trimmed = line.trim();
++        if trimmed.is_empty() || trimmed.starts_with('#') {
++            continue;
++        }
++        let indent = line.len() - line.trim_start().len();
++        if indent == 0 {
++            break;
++        }
++        if indent == 2 {
++            if trimmed.starts_with('-') || !trimmed.contains(':') {
++                return Err(format!(
++                    "the `on:` block holds `{trimmed}`, which is not a trigger key"
++                ));
++            }
++            let key = trimmed
++                .split(':')
++                .next()
++                .unwrap_or("")
++                .trim()
++                .trim_matches(['"', '\'']);
++            found.push(key.to_string());
++        } else if indent < 2 {
++            return Err(format!(
++                "the `on:` block holds `{trimmed}` at indent {indent}"
++            ));
++        }
++    }
++    Ok(found)
++}
++
 +/// Why a plan workflow's text is refused, or nothing when it is admitted.
 +fn refusal(text: &str) -> Option<String> {
 +    let code: Vec<&str> = text
@@ -214,25 +273,18 @@ index 0000000..c13e578
 +        .filter(|l| !l.starts_with('#'))
 +        .collect();
 +    let has = |needle: &str| code.iter().any(|l| l.contains(needle));
-+    for trigger in [
-+        "push",
-+        "pull_request",
-+        "pull_request_target",
-+        "schedule",
-+        "workflow_run",
-+        "workflow_call",
-+    ] {
-+        if code
-+            .iter()
-+            .any(|l| *l == format!("{trigger}:") || l.starts_with(&format!("{trigger}: ")))
-+        {
-+            return Some(format!(
-+                "the plan workflow fires on `{trigger}`; it is dispatched from the default branch only"
-+            ));
-+        }
-+    }
-+    if !code.iter().any(|l| *l == "workflow_dispatch:") {
-+        return Some("the plan workflow is not dispatched".into());
++    // The triggers, read from the `on:` block, must be exactly
++    // `workflow_dispatch` (an allowlist, as prod_guard.rs reads deploy.yml's):
++    // a deny-list of trigger names misses a quoted `"push":`, `merge_group`,
++    // `issue_comment` and whatever GitHub adds next.
++    let triggers = match triggers(text) {
++        Ok(found) => found,
++        Err(why) => return Some(why),
++    };
++    if triggers != ["workflow_dispatch"] {
++        return Some(format!(
++            "the plan workflow fires on {triggers:?}; it is dispatched from the default branch only"
++        ));
 +    }
 +    if !has("branch:") || !has("${{ inputs.branch }}") {
 +        return Some("the branch to plan is not the dispatch's `branch` input".into());
@@ -248,8 +300,12 @@ index 0000000..c13e578
 +            "if [ \"$RUN_REF\" != \"refs/heads/$DEFAULT_BRANCH\" ]; then",
 +        ),
 +        (
-+            "the agent-authored head refusal",
-+            "if (isAgentCommit(commit, policy.agent_markers)) {",
++            "the agent-authored commit refusal",
++            "if (isAgentCommit(commit, policy.agent_markers)) agents.push(sha.slice(0, 12));",
++        ),
++        (
++            "the branch's own commit range",
++            "const range = git(\"rev-list\", `${process.argv[2]}..HEAD`).split(\"\\n\").filter(Boolean);",
 +        ),
 +    ] {
 +        match at(&code, needle) {
@@ -264,6 +320,25 @@ index 0000000..c13e578
 +        || !has("DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}")
 +    {
 +        return Some("the default-branch check does not read the run's own ref".into());
++    }
++    // Every credential is the plan account the identity step derives: each
++    // `service_account:` is that step's output, and the only `account=` the
++    // workflow writes is `qip-plan-<env>`.
++    for line in code.iter().filter(|l| l.starts_with("service_account:")) {
++        if *line != "service_account: ${{ steps.identity.outputs.account }}" {
++            return Some(format!(
++                "the workflow authenticates as `{line}`, not the derived plan account"
++            ));
++        }
++    }
++    let accounts: Vec<&&str> = code.iter().filter(|l| l.contains("account=")).collect();
++    if accounts.len() != 1
++        || *accounts[0]
++            != "echo \"account=qip-plan-${ENVIRONMENT}@$project.iam.gserviceaccount.com\""
++    {
++        return Some(format!(
++            "the workflow derives an account other than qip-plan-<env>: {accounts:?}"
++        ));
 +    }
 +    for write_identity in [
 +        "qip-infra-",
@@ -291,8 +366,16 @@ index 0000000..c13e578
 +    if !has("terraform -chdir=tree/infrastructure/terraform plan") || !has("-lock=false") {
 +        return Some("the workflow must run `terraform plan` with -lock=false".into());
 +    }
++    // A command as the shell runs it: `\` continuations folded, so a verb
++    // on a continuation line is read with the `terraform` it belongs to.
++    let folded: Vec<String> = code
++        .join("\n")
++        .replace("\\\n", " ")
++        .lines()
++        .map(str::to_string)
++        .collect();
 +    for verb in [" apply", " destroy", "import ", "state rm", "force-unlock"] {
-+        if code
++        if folded
 +            .iter()
 +            .any(|l| l.contains("terraform") && l.contains(verb))
 +        {
@@ -348,13 +431,25 @@ index 0000000..c13e578
 +}
 +
 +#[test]
-+fn a_plan_workflow_that_plans_an_agent_authored_head_is_refused() {
++fn a_plan_workflow_that_plans_an_agent_authored_commit_is_refused() {
 +    let text = workflow().replace(
-+        "if (isAgentCommit(commit, policy.agent_markers)) {",
-+        "if (false) {",
++        "if (isAgentCommit(commit, policy.agent_markers)) agents.push(sha.slice(0, 12));",
++        "if (false) agents.push(sha.slice(0, 12));",
 +    );
 +    assert_ne!(text, workflow(), "premise: the mutation changed the text");
-+    assert!(refusal(&text).is_some_and(|r| r.contains("agent-authored head")));
++    assert!(refusal(&text).is_some_and(|r| r.contains("agent-authored commit")));
++}
++
++/// Decision 33.321's security read: judging the head alone lets an agent's
++/// commit under a person's head run with a credential that reads state.
++#[test]
++fn a_plan_workflow_that_judges_only_the_head_is_refused() {
++    let text = workflow().replace(
++        "const range = git(\"rev-list\", `${process.argv[2]}..HEAD`).split(\"\\n\").filter(Boolean);",
++        "const range = [];",
++    );
++    assert_ne!(text, workflow(), "premise: the mutation changed the text");
++    assert!(refusal(&text).is_some_and(|r| r.contains("commit range")));
 +}
 +
 +#[test]
@@ -410,4 +505,65 @@ index 0000000..c13e578
 +    let text = workflow().replace("-lock=false", "-lock=true");
 +    assert_ne!(text, workflow(), "premise: the mutation changed the text");
 +    assert!(refusal(&text).is_some_and(|r| r.contains("-lock=false")));
++}
++
++#[test]
++fn a_plan_workflow_with_any_other_trigger_is_refused() {
++    for (how, from, to) in [
++        ("a quoted push key", "on:\n", "on:\n  \"push\":\n"),
++        ("merge_group", "on:\n", "on:\n  merge_group:\n"),
++        (
++            "issue_comment",
++            "on:\n",
++            "on:\n  issue_comment:\n    types: [created]\n",
++        ),
++        (
++            "a flow list",
++            "on:\n  workflow_dispatch:\n",
++            "on: [push, workflow_dispatch]\n  workflow_dispatch:\n",
++        ),
++    ] {
++        let text = workflow().replacen(from, to, 1);
++        assert_ne!(
++            text,
++            workflow(),
++            "premise: the {how} fixture changed the text"
++        );
++        assert!(
++            refusal(&text).is_some(),
++            "a plan workflow with {how} was admitted"
++        );
++    }
++}
++
++#[test]
++fn an_apply_on_a_continuation_line_is_refused() {
++    let text = workflow()
++        + "      - run: |\n          terraform -chdir=tree/infrastructure/terraform \\\n            apply -auto-approve\n";
++    assert_eq!(
++        refusal(&workflow()),
++        None,
++        "premise: the unmutated text is admitted"
++    );
++    assert!(refusal(&text).is_some_and(|r| r.contains("apply")));
++}
++
++#[test]
++fn a_plan_workflow_that_authenticates_as_another_account_is_refused() {
++    let repointed = workflow().replace(
++        "service_account: ${{ steps.identity.outputs.account }}",
++        "service_account: qip-ci-dev@example.iam.gserviceaccount.com",
++    );
++    assert_ne!(
++        repointed,
++        workflow(),
++        "premise: the mutation changed the text"
++    );
++    assert!(refusal(&repointed).is_some_and(|r| r.contains("not the derived plan account")));
++    let echoed = workflow().replace(
++        "            echo \"account=qip-plan-${ENVIRONMENT}@$project.iam.gserviceaccount.com\"\n",
++        "            echo \"account=qip-plan-${ENVIRONMENT}@$project.iam.gserviceaccount.com\"\n            echo \"account=qip-ci-${ENVIRONMENT}@$project.iam.gserviceaccount.com\"\n",
++    );
++    assert_ne!(echoed, workflow(), "premise: the mutation changed the text");
++    assert!(refusal(&echoed).is_some_and(|r| r.contains("other than qip-plan")));
 +}

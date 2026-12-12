@@ -711,3 +711,41 @@ fn no_impersonation_member_is_keyed_on_a_workflow_name_the_repository_or_another
         "the root does not pin the module to main, the repository's default branch"
     );
 }
+
+/// R12-CICD-9103 (a reader of 2026-12-12, callers lens). The plan account
+/// reads the state bucket and nothing else there: its one grant in
+/// `scripts/bootstrap-deploy.sh` is `roles/storage.objectViewer`. Since
+/// decision 33.321 it plans a person's branch with that read, so a role that
+/// can write the bucket would let a plan rewrite the state every apply
+/// trusts.
+#[test]
+fn the_plan_account_is_granted_only_object_viewer_on_the_state_bucket() {
+    let script = read("scripts/bootstrap-deploy.sh");
+    let lines: Vec<&str> = script.lines().map(str::trim).collect();
+    let members: Vec<usize> = lines
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| l.contains("--member=\"serviceAccount:${plan_sa}\""))
+        .map(|(at, _)| at)
+        .collect();
+    assert_eq!(
+        members.len(),
+        1,
+        "the plan account is granted {} times on a bucket, not once",
+        members.len()
+    );
+    let at = members[0];
+    assert!(
+        at > 0
+            && lines[at - 1].starts_with(
+                "gcloud storage buckets add-iam-policy-binding \"gs://${STATE_BUCKET}\""
+            ),
+        "the plan account's grant is not on the state bucket: {}",
+        lines.get(at.wrapping_sub(1)).unwrap_or(&"")
+    );
+    assert_eq!(
+        lines.get(at + 1).copied().unwrap_or_default(),
+        "--role=\"roles/storage.objectViewer\" --quiet >/dev/null",
+        "the plan account's role on the state bucket is not exactly roles/storage.objectViewer"
+    );
+}

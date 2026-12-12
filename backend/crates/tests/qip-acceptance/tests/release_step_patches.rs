@@ -31,6 +31,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 const BUNDLE_DATE: &str = "docs/blueprint/lanes/l6-sec-7014-bundle-date-protected.patch";
 const NODE_ENABLE: &str = "docs/blueprint/lanes/node-enable-newyork-1-protected.patch";
+/// R12-EXEC-5081 (decisions 33.111, 33.112, 33.317): dev's deep brain mounts
+/// the factory plan, and the market-reference ADR is accepted unnumbered.
+const FACTORY_MOUNT: &str =
+    "docs/blueprint/lanes/wave1204-B79-R12-EXEC-5081-dev-mount-protected.patch";
 const KMS_SPLIT: &str = "docs/blueprint/lanes/l6-sec-10053-kms-split-protected.patch";
 const MODEL_PACK: &str = "docs/blueprint/lanes/t5-04-R12-REASON-7203.patch";
 const TRUST_BUNDLE: &str =
@@ -380,6 +384,11 @@ fn dev_artefact_signing_horizon_is_the_ruled_date_and_after_shared_key_retiremen
 /// committed ahead of its file is an image that starts with no trust root.
 #[test]
 fn the_post_apply_patch_names_the_dev_trust_bundle_once_and_only_beside_the_file() {
+    if skipped_on_a_landed_release(
+        "the_post_apply_patch_names_the_dev_trust_bundle_once_and_only_beside_the_file",
+    ) {
+        return;
+    }
     const DEV: &str = "infrastructure/environments/dev/terraform.tfvars";
     const BUNDLE: &str = "infrastructure/trust/dev.json";
     let assignments = |text: &str| -> Vec<String> {
@@ -606,6 +615,11 @@ fn the_grant_dispatch_patch_admits_only_a_group_and_never_suggests_a_user() {
 /// condition under which `catalogue.tf` sets `QIP_ARTEFACT_SIGNER = "kms"`.
 #[test]
 fn the_real_key_check_reads_what_qip_api_prints_and_the_release_turns_kms_on() {
+    if skipped_on_a_landed_release(
+        "the_real_key_check_reads_what_qip_api_prints_and_the_release_turns_kms_on",
+    ) {
+        return;
+    }
     let script = qip_acceptance::read("docs/ops/sec-9109-post-apply-real-key-check.sh");
     let main = qip_acceptance::read("backend/crates/apps/qip-api/src/main.rs");
     let signing = qip_acceptance::read("backend/crates/apps/qip-api/src/signing.rs");
@@ -1866,6 +1880,11 @@ fn the_guard_step_checker_refuses_every_neutered_guard() {
 /// cannot lose its guard step and still pass for the policy line it adds.
 #[test]
 fn the_credential_workflows_patch_guards_every_workflow_it_refuses_to_agents() {
+    if skipped_on_a_landed_release(
+        "the_credential_workflows_patch_guards_every_workflow_it_refuses_to_agents",
+    ) {
+        return;
+    }
     let release = Scratch::applying(&[MODEL_PACK, PLAN_WORKFLOW, CREDENTIAL_WORKFLOWS]);
     let policy: serde_json::Value =
         serde_json::from_str(&release.read("scripts/agent-policy.json"))
@@ -2236,6 +2255,11 @@ fn misaligned_attributes(text: &str) -> Vec<String> {
 /// rather than pass a patch fmt rejects.
 #[test]
 fn every_release_patch_leaves_the_tfvars_it_touches_as_terraform_fmt_writes_them() {
+    if skipped_on_a_landed_release(
+        "every_release_patch_leaves_the_tfvars_it_touches_as_terraform_fmt_writes_them",
+    ) {
+        return;
+    }
     let root = repository_root();
     let mut runs_seen = 0usize;
     for env in ["dev", "test", "stage", "prod"] {
@@ -2327,6 +2351,11 @@ fn every_release_patch_leaves_the_tfvars_it_touches_as_terraform_fmt_writes_them
 /// it is applied.
 #[test]
 fn the_model_pack_upload_patch_applies_after_the_release_chain_it_follows() {
+    if skipped_on_a_landed_release(
+        "the_model_pack_upload_patch_applies_after_the_release_chain_it_follows",
+    ) {
+        return;
+    }
     let release = Scratch::applying(&[
         MODEL_PACK,
         PLAN_WORKFLOW,
@@ -2788,4 +2817,449 @@ fn every_evidence_run_in_the_release_step_names_a_listener_a_template_opens() {
              TLS listener"
         );
     }
+}
+
+/// The prefix ADR 0245 mounts a config file under: the first sixteen hex of
+/// the SHA-256 of the file's SHA-256 hex, as modules/cloudrun derives it and
+/// the gitops suite recomputes it.
+fn mount_prefix(bytes: &[u8]) -> String {
+    let digest = qip_core::sha256_hex(bytes);
+    qip_core::sha256_hex(digest.as_bytes())[..16].to_string()
+}
+
+/// R12-EXEC-5081 (decision 33.317, lane B82's deploy step). After the mount
+/// patch, dev's tfvars name the factory plan, and the deep brain's manifest
+/// mounts exactly that file under the directory its bytes hash to. A path the
+/// tfvars name and a mount the manifest names that disagree would start the
+/// deep brain on a plan nobody reviewed, or on none.
+#[test]
+fn the_factory_mount_patch_moves_dev_to_the_factory_plan_at_its_hash() {
+    const PLAN: &str = "data/breadth/dev-commerce-and-factory-paper.json";
+    let release = Scratch::applying(&[FACTORY_MOUNT]);
+    let tfvars = release.read("infrastructure/environments/dev/terraform.tfvars");
+    let named: Vec<String> = tfvars
+        .lines()
+        .map(code)
+        .filter(|l| l.starts_with("deepbrain_breadth_plan_file"))
+        .collect();
+    assert_eq!(
+        named,
+        [format!("deepbrain_breadth_plan_file = \"{PLAN}\"")],
+        "after the patch dev's deep brain does not name the factory plan exactly once"
+    );
+    let plan = release.read(PLAN);
+    let value: serde_json::Value = serde_json::from_str(&plan).expect("the plan parses");
+    assert!(
+        !value["market_factory"].is_null(),
+        "premise: the plan dev now mounts carries the factory section"
+    );
+    let prefix = mount_prefix(plan.as_bytes());
+    let manifest = release.read("infrastructure/gitops/envs/dev/deepbrain.yaml");
+    let lines: Vec<&str> = manifest.lines().map(str::trim).collect();
+    let path = lines
+        .iter()
+        .position(|l| *l == "- name: QIP_DEEPBRAIN_BREADTH_PLAN_PATH")
+        .and_then(|at| lines.get(at + 1))
+        .copied()
+        .unwrap_or_default();
+    assert_eq!(
+        path,
+        format!("value: /etc/qip/{prefix}/dev-commerce-and-factory-paper.json"),
+        "the deep brain reads the plan from a path other than the one its bytes hash to"
+    );
+    let mount = lines
+        .iter()
+        .position(|l| *l == "- name: config-deepbrain-breadth-plan")
+        .and_then(|at| lines.get(at + 1))
+        .copied()
+        .unwrap_or_default();
+    assert_eq!(
+        mount,
+        format!("mountPath: /etc/qip/{prefix}"),
+        "the plan's volume is mounted somewhere other than the directory its bytes hash to"
+    );
+    // The secret volume projects the file under the name the process opens
+    // (the gitops suite found the projection still naming the old plan).
+    assert!(
+        lines.contains(&"- path: dev-commerce-and-factory-paper.json")
+            && !lines.contains(&"- path: dev-commerce-paper.json"),
+        "the plan's secret volume projects its item under another file name than the one the \
+         deep brain opens"
+    );
+}
+
+/// Decision 33.287: a lane does not number an ADR. The mount patch carries
+/// B82's market-reference ADR as accepted with the placeholder NNNN in its
+/// file name, its heading and its index row, and the release step assigns
+/// the number. A number written here would collide with whichever draft the
+/// release step numbers first.
+#[test]
+fn the_factory_mount_patch_carries_the_adr_placeholder_not_a_number() {
+    let patch = qip_acceptance::read(FACTORY_MOUNT);
+    let rows: Vec<&str> = patch.lines().filter(|l| l.starts_with("+| [")).collect();
+    assert_eq!(
+        rows.len(),
+        1,
+        "premise: the patch adds one index row: {rows:?}"
+    );
+    assert!(
+        rows[0].starts_with("+| [NNNN](NNNN-"),
+        "the patch's index row is numbered, not NNNN: {}",
+        rows[0]
+    );
+    let adrs: Vec<&str> = patch
+        .lines()
+        .filter_map(|l| l.strip_prefix("+++ b/docs/adr/"))
+        .filter(|f| *f != "README.md")
+        .collect();
+    assert_eq!(
+        adrs.len(),
+        1,
+        "premise: the patch adds one ADR file: {adrs:?}"
+    );
+    assert!(
+        adrs[0].starts_with("NNNN-") && patch.contains("+# ADR NNNN: "),
+        "the patch's ADR file or heading is numbered, not NNNN: {}",
+        adrs[0]
+    );
+}
+
+/// Decision 33.321's security read: the `modules/cicd` apply that keys every
+/// pipeline identity on its workflow file comes first among the identity
+/// changes, for dev, test and stage each. The release step is read top to
+/// bottom, so its 33.321 line must come before every line that applies an
+/// identity patch; one read later would apply 9066's, 9103's or 9068's
+/// changes on a pool that still admits a borrowed `name:`.
+#[test]
+fn the_pipeline_identity_apply_precedes_every_identity_patch_in_the_release_step() {
+    let doc = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    let lines: Vec<&str> = doc.lines().collect();
+    let first = lines
+        .iter()
+        .position(|l| l.starts_with("- **33.321** "))
+        .expect("the release step has a 33.321 line");
+    let line = lines[first];
+    for environment in ["dev", "test", "stage"] {
+        assert!(
+            line.contains(environment),
+            "the 33.321 line does not name {environment}'s apply"
+        );
+    }
+    for patch in [
+        "wave1204-B12-R12-CICD-9066-protected.patch",
+        "wave1204-B20-R12-CICD-9103-protected.patch",
+        "l6-sec-9068-credential-workflows-protected.patch",
+        "wave1204-B12-R12-SEC-10002-protected.patch",
+        "wave1204-B10-SEC-9122-protected.patch",
+    ] {
+        let uses: Vec<usize> = lines
+            .iter()
+            .enumerate()
+            .filter(|(at, l)| *at != first && l.contains(patch))
+            .map(|(at, _)| at)
+            .collect();
+        assert!(!uses.is_empty(), "premise: the release step names {patch}");
+        assert!(
+            uses.iter().all(|&at| at > first),
+            "the release step applies {patch} (line {}) before the modules/cicd apply (line {})",
+            uses[0] + 1,
+            first + 1
+        );
+    }
+}
+
+/// Copy every file under each of `dirs` from the tree into `into`, where
+/// the scratch copy does not already hold it (a patch wrote it), so a program
+/// run there reads the release as a whole.
+fn fill_from_tree(into: &Path, dirs: &[&str]) {
+    let root = repository_root();
+    let mut stack: Vec<PathBuf> = dirs.iter().map(|d| root.join(d)).collect();
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                stack.push(path);
+                continue;
+            }
+            let relative = path.strip_prefix(&root).expect("under the root");
+            let target = into.join(relative);
+            if !target.exists() {
+                std::fs::create_dir_all(target.parent().expect("a parent")).expect("mkdir");
+                std::fs::copy(&path, &target).expect("copy");
+            }
+        }
+    }
+}
+
+/// R12-SEC-9068 (a reader of 2026-12-12, tests lens). The node suite the
+/// credential-workflows patch extends runs on the applied chain (t5-04,
+/// CICD-9103, SEC-9068, MODEL-10084) and passes, and its two OIDC tests are
+/// among those that ran. Until this, only the lane-trailer test ran on any
+/// applied chain, so a patch whose own node tests failed once applied would
+/// have passed every check here.
+///
+/// The workflow-sequence twin is skipped by name: it replays the release's
+/// patches from `docs/blueprint/lanes`, which this copy does not hold, and
+/// it is run on the tree by the node suite itself.
+#[test]
+fn the_credential_workflows_patch_node_suite_passes_on_the_applied_chain() {
+    if skipped_on_a_landed_release(
+        "the_credential_workflows_patch_node_suite_passes_on_the_applied_chain",
+    ) {
+        return;
+    }
+    let release = Scratch::applying(&[
+        MODEL_PACK,
+        PLAN_WORKFLOW,
+        CREDENTIAL_WORKFLOWS,
+        MODEL_UPLOAD,
+    ]);
+    fill_from_tree(&release.dir, &["scripts", ".github", ".claude/agents"]);
+    let run = Command::new("node")
+        .args([
+            "--test",
+            "--test-skip-pattern",
+            "every workflow patch in the release sequence keeps the pins true",
+            "scripts/agent-guard.test.mjs",
+        ])
+        .current_dir(&release.dir)
+        .env_remove("NODE_TEST_CONTEXT")
+        .output()
+        .expect("node runs");
+    let out = String::from_utf8_lossy(&run.stdout);
+    let tail: String = out
+        .chars()
+        .rev()
+        .take(3000)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
+    assert!(
+        out.lines().any(|l| l == "# fail 0") && run.status.success(),
+        "the node suite fails on the applied chain:\n{tail}"
+    );
+    for name in [
+        "an OIDC request is found in every form a workflow can write it",
+        "every workflow that can request an OIDC token is refused to agents",
+        "every workflow refused to agents runs the dispatch judge on itself before authenticating",
+    ] {
+        assert!(
+            out.lines()
+                .any(|l| l.starts_with("ok ") && l.ends_with(&format!(" - {name}"))),
+            "`{name}` did not run and pass on the applied chain:\n{tail}"
+        );
+    }
+}
+
+/// The value after `flag` in a command line, quotes removed.
+fn flag_value(command: &str, flag: &str) -> Option<String> {
+    let words: Vec<&str> = command.split_whitespace().collect();
+    words
+        .windows(2)
+        .find(|w| w[0] == flag)
+        .map(|w| w[1].trim_matches('"').trim_matches('`').to_string())
+}
+
+/// R12-MODEL-10084 (a reader of 2026-12-12, callers lens). Decision 33.190's
+/// post-deploy check downloads what the upload step uploaded: the same
+/// repository (dev's), package and version, with the digest the upload step
+/// prints. A check that downloaded another repository or version would find
+/// nothing, or the wrong bytes, and read either as the upload having failed
+/// or worse, succeeded.
+#[test]
+fn the_post_deploy_download_names_what_the_upload_step_uploaded() {
+    if skipped_on_a_landed_release("the_post_deploy_download_names_what_the_upload_step_uploaded") {
+        return;
+    }
+    let doc = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    let line = doc
+        .lines()
+        .find(|l| l.starts_with("- **33.190** "))
+        .expect("the release step has a 33.190 line");
+    let download = line
+        .split('`')
+        .find(|part| part.starts_with("gcloud artifacts generic download "))
+        .expect("33.190 names the download command");
+    let release = Scratch::applying(&[
+        MODEL_PACK,
+        PLAN_WORKFLOW,
+        CREDENTIAL_WORKFLOWS,
+        MODEL_UPLOAD,
+    ]);
+    let workflow = release.read(".github/workflows/model-pack-publish.yml");
+    let folded = workflow.replace("\\\n", " ");
+    let upload = folded
+        .lines()
+        .map(str::trim)
+        .find(|l| l.starts_with("gcloud artifacts generic upload "))
+        .expect("premise: the patched workflow uploads");
+    let field = |command: &str, flag: &str| {
+        flag_value(command, flag).unwrap_or_else(|| panic!("`{command}` has no {flag}"))
+    };
+    assert_eq!(
+        field(upload, "--repository").replace("${TARGET_ENVIRONMENT}", "dev"),
+        field(download, "--repository"),
+        "the post-deploy check downloads from a repository other than the one dev's upload writes"
+    );
+    assert_eq!(
+        field(upload, "--package"),
+        field(download, "--package"),
+        "the post-deploy check downloads another package"
+    );
+    assert_eq!(
+        field(upload, "--version").replace("${digest}", "<digest>"),
+        field(download, "--version"),
+        "the post-deploy check downloads another version than the one uploaded"
+    );
+    assert!(
+        workflow.contains("echo \"uploaded model-pack version sha256-${digest}\"")
+            && line.contains("`uploaded model-pack version sha256-<digest>`"),
+        "the line the check reads its digest from is not the line the upload step prints"
+    );
+}
+
+/// A fresh scratch directory holding the tree's copy of every file the
+/// workflow sequence's patches touch, plus the workflows, the pins and the
+/// policy, initialised as a git work tree.
+fn sequence_scratch(tag: &str) -> PathBuf {
+    let root = repository_root();
+    let dir = std::env::temp_dir().join(format!(
+        "qip-landed-{tag}-{}-{}",
+        std::process::id(),
+        SCRATCHES.fetch_add(1, Ordering::SeqCst)
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut files: std::collections::BTreeSet<String> = ["scripts/agent-policy.json".to_string()]
+        .into_iter()
+        .collect();
+    for patch in release_workflow_sequence() {
+        for line in qip_acceptance::read(&patch).lines() {
+            if let Some(rest) = line.strip_prefix("diff --git a/")
+                && let Some((from, to)) = rest.split_once(" b/")
+            {
+                files.insert(from.to_string());
+                files.insert(to.to_string());
+            }
+        }
+    }
+    for file in &files {
+        let from = root.join(file);
+        if from.is_file() {
+            let to = dir.join(file);
+            std::fs::create_dir_all(to.parent().expect("a parent")).expect("mkdir");
+            std::fs::copy(&from, &to).expect("copy");
+        }
+    }
+    assert!(git(&dir, &["init", "-q"]), "git init");
+    dir
+}
+
+/// Whether `dir` holds the whole workflow sequence: every patch reverses,
+/// last first, once a filled trailer instant is put back to the placeholder
+/// the lane-manifest patch wrote.
+fn sequence_landed_at(dir: &Path) -> bool {
+    let policy_path = dir.join("scripts/agent-policy.json");
+    if let Ok(policy) = std::fs::read_to_string(&policy_path) {
+        let filled = policy.lines().find_map(|line| {
+            let value = line.trim().strip_prefix("\"trailer_required_after\": \"")?;
+            let value = value.strip_suffix('"')?;
+            (value.len() == 20 && value.ends_with('Z')).then(|| value.to_string())
+        });
+        if let Some(instant) = filled {
+            let _ = std::fs::write(
+                &policy_path,
+                policy.replace(
+                    &format!("\"trailer_required_after\": \"{instant}\""),
+                    "\"trailer_required_after\": \"REPLACE-WITH-THE-INSTANT-OF-THE-APPLY-COMMIT\"",
+                ),
+            );
+        }
+    }
+    let root = repository_root();
+    release_workflow_sequence().iter().rev().all(|patch| {
+        git(
+            dir,
+            &["apply", "-R", &root.join(patch).display().to_string()],
+        )
+    })
+}
+
+/// Whether this tree already holds the release's workflow sequence. The
+/// sub-chain tests below apply a few release patches to the tree; once the
+/// whole release has landed, a later patch has changed lines an earlier one
+/// wrote, so the earlier one neither applies nor reverses alone and the
+/// harness would call it stale. On such a tree those tests stop, saying so,
+/// and every_workflow_patch_in_the_release_sequence_keeps_the_pins_true,
+/// which unwinds the whole sequence, still checks the release.
+fn release_landed() -> bool {
+    static LANDED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *LANDED.get_or_init(|| {
+        let dir = sequence_scratch("tree");
+        let landed = sequence_landed_at(&dir);
+        let _ = std::fs::remove_dir_all(&dir);
+        landed
+    })
+}
+
+/// True, after saying so, when the release has landed and the sub-chain
+/// test `name` cannot apply its chain to the tree.
+fn skipped_on_a_landed_release(name: &str) -> bool {
+    let landed = release_landed();
+    if landed {
+        eprintln!(
+            "{name}: the release's workflow sequence has landed in this tree, so this sub-chain \
+             cannot be applied again; the whole sequence is checked by \
+             every_workflow_patch_in_the_release_sequence_keeps_the_pins_true"
+        );
+    }
+    landed
+}
+
+/// The landed-release detector is false on a tree the sequence has not
+/// landed in and true on one it has, so the skip above fires only after the
+/// release. A detector that always said "landed" would silently skip seven
+/// tests; this fails it on any tree where the first sequence patch still
+/// applies.
+#[test]
+fn the_landed_release_detector_is_false_before_the_release_and_true_after_it() {
+    let root = repository_root();
+    let sequence = release_workflow_sequence();
+    let first = root.join(&sequence[0]).display().to_string();
+    let probe = sequence_scratch("probe");
+    let pending = git(&probe, &["apply", "--check", &first]);
+    let _ = std::fs::remove_dir_all(&probe);
+    if pending {
+        assert!(
+            !release_landed(),
+            "the release has not landed (its first workflow patch still applies) and the \
+             detector says it has, so every sub-chain test would be skipped"
+        );
+    }
+    let landed = sequence_scratch("landed");
+    for patch in &sequence {
+        if git(
+            &landed,
+            &[
+                "apply",
+                "--check",
+                "-R",
+                &root.join(patch).display().to_string(),
+            ],
+        ) {
+            continue;
+        }
+        assert!(
+            git(&landed, &["apply", &root.join(patch).display().to_string()]),
+            "{patch} does not apply in sequence"
+        );
+    }
+    assert!(
+        sequence_landed_at(&landed),
+        "a copy holding the whole workflow sequence is not read as landed"
+    );
+    let _ = std::fs::remove_dir_all(&landed);
 }
