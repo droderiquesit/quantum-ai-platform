@@ -136,14 +136,19 @@
   {
    "id": "R12-SEC-9128",
    "claim": "DEPLOY-READY",
-   "reason": "Paper boundary intact: Terraform variables.tf still refuses the three live autonomy values; AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain is untouched; the qip-edge Cell constructor and qip-cost-router Determinism::Required are untouched. Every property the second B13 reader pass found unasserted is now asserted in its own plan run: pool tier ENTERPRISE, publish_crl and publish_ca_cert, the pool's baseline key usage (digital signature, key encipherment, server and client auth), the template's key encipherment, and the root CA (self-signed, EC P-256 key, is_ca with path length 0, cert_sign and crl_sign, deletion refused with live certificates and grace period kept). The plan check is met; dev commits certificate_authority, so the pool and root exist after the owner's apply. Each mutation fails exactly the assertion aimed at it.",
+   "reason": "Paper boundary intact: Terraform variables.tf still refuses the three live autonomy values; AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain is untouched; the qip-edge Cell constructor and qip-cost-router Determinism::Required are untouched. Every property the second B13 reader pass found unasserted is now asserted in its own plan run: pool tier ENTERPRISE, publish_crl and publish_ca_cert, the pool's baseline key usage (digital signature, key encipherment, server and client auth), the template's key encipherment, and the root CA (self-signed, EC P-256 key, is_ca with path length 0, cert_sign and crl_sign, deletion refused with live certificates and grace period kept). The plan check is met; dev commits certificate_authority, so the pool and root exist after the owner's apply. Each mutation fails exactly the assertion aimed at it. Pass 2 (decision 33.307): (a) the closing link is ADR 0112's edge-node to fabricd hop, the dev newyork-1 execution node and the event-fabric broker. Both startup templates already write QIP_TLS_MODE=cas and the pool, template and lifetime, so no tfvars patch is needed beyond decisions 33.14 and 33.15. (b) wave1210-release-step.md orders the pool apply (USD 250/month, SEC-10054), the consumers (33.14 USD 190, 33.15 USD 300) and the evidence run. (c) scripts/cas-leaf-evidence.sh is the runnable check: issuer is the pool root, lifetime is the template's, serverAuth and clientAuth present, CA:FALSE. It writes an evidence file, and qip-acceptance's cas_leaf_evidence holds it to the template. (d) sibling mutations run on the full terraform test suite.",
    "code": [
     "infrastructure/terraform/security.tf: google_privateca_ca_pool.internal, google_privateca_certificate_authority.internal, google_privateca_certificate_template.workload (unchanged)",
-    "infrastructure/terraform/tests/security.tftest.hcl: run the_pool_publishes_revocation_and_the_root_signs_only_leaves"
+    "infrastructure/terraform/tests/security.tftest.hcl: run the_pool_publishes_revocation_and_the_root_signs_only_leaves",
+    "scripts/cas-leaf-evidence.sh",
+    "backend/crates/tests/qip-acceptance/tests/cas_leaf_evidence.rs",
+    "docs/blueprint/lanes/wave1210-release-step.md: R12-SEC-9128 section"
    ],
    "caller": "infrastructure/environments/dev/terraform.tfvars:303 sets certificate_authority = { location = \"us-east4\", organization = \"Algorik\" }; root main.tf -> security.tf count = local.cas_on; infra.yml plan/up applies it.",
    "tests": [
-    "infrastructure/terraform/tests/security.tftest.hcl::the_pool_publishes_revocation_and_the_root_signs_only_leaves"
+    "infrastructure/terraform/tests/security.tftest.hcl::the_pool_publishes_revocation_and_the_root_signs_only_leaves",
+    "qip-acceptance tests/cas_leaf_evidence.rs::the_evidence_check_holds_the_templates_lifetime_and_key_usage",
+    "qip-acceptance tests/cas_leaf_evidence.rs::the_evidence_check_passes_a_template_shaped_leaf_and_names_each_fault"
    ],
    "mutations": [
     {
@@ -215,6 +220,61 @@
      "change": "T14 (adjacent) pool baseline is_ca false -> true",
      "failed": "run the_pool_... fail (T12-T13: run the_pool_admits_only_strong_keys...; T14: run every_security_service_plans_when_named_soundly): Error: Test assertion failed; The pool may issue a CA certificate; a leaked workload key would then mint",
      "restored": true
+    },
+    {
+     "change": "script: clientAuth check removed",
+     "failed": "the_evidence_check_passes... panicked at cas_leaf_evidence.rs:233",
+     "restored": true
+    },
+    {
+     "change": "script: openssl verify refusal removed",
+     "failed": "the_evidence_check_passes... panicked at cas_leaf_evidence.rs:236",
+     "restored": true
+    },
+    {
+     "change": "script: lifetime ceiling removed",
+     "failed": "the_evidence_check_passes... panicked at cas_leaf_evidence.rs:233",
+     "restored": true
+    },
+    {
+     "change": "script: DEFAULT_LIFETIME_SECS 86400 -> 172800",
+     "failed": "the_evidence_check_holds... panicked at cas_leaf_evidence.rs:63",
+     "restored": true
+    },
+    {
+     "change": "script: issuer compared against itself",
+     "failed": "SURVIVED: openssl verify already refuses a leaf from another root; the issuer comparison is the second guard on one fact",
+     "restored": true
+    },
+    {
+     "change": "security.tf D1: pool issuance maximum_lifetime 2592000s",
+     "failed": "Failure! 156 passed, 2 failed: every_security_service_plans_when_named_soundly, a_workload_certificate_lifetime_of_hours_is_admitted",
+     "restored": true
+    },
+    {
+     "change": "security.tf D2: requester SAN hasOnly clause dropped",
+     "failed": "Failure! 155 passed, 3 failed: a_complete_node_is_provisioned_once_the_owner_enables_it, a_named_broker_and_ledger_are_provisioned_in_their_zones, the_three_socket_owning_binaries_and_only_they_may_request_certificates",
+     "restored": true
+    },
+    {
+     "change": "security.tf D3: requester member a foreign account",
+     "failed": "Failure! 155 passed, 3 failed (the same three runs)",
+     "restored": true
+    },
+    {
+     "change": "security.tf D4: requesters for_each ungated by local.cas_on",
+     "failed": "SURVIVED: Success! 158 passed. The state it would expose is unreachable: fabric.tf refuses a broker or ledger with no certificate_authority at plan (preconditions fabric.tf:38 and :184), which fabric.tftest's a_broker_and_ledger_with_no_certificate_authority_are_refused proves; dropping the ledger precondition fails that run",
+     "restored": true
+    },
+    {
+     "change": "security.tf D5: pool count ungated",
+     "failed": "Failure! 17 passed, 17 failed, 124 skipped",
+     "restored": true
+    },
+    {
+     "change": "security.tf D6: template count ungated",
+     "failed": "Failure! 17 passed, 17 failed, 124 skipped",
+     "restored": true
     }
    ],
    "commands": [
@@ -229,13 +289,21 @@
     {
      "run": "terraform validate",
      "result": "Success! The configuration is valid."
+    },
+    {
+     "run": "terraform test (full suite, terraform 1.9.8)",
+     "result": "Success! 158 passed, 0 failed."
+    },
+    {
+     "run": "cargo test -p qip-acceptance --test cas_leaf_evidence",
+     "result": "test result: ok. 2 passed; 0 failed"
     }
    ],
    "decisions_proposed": [],
-   "deploy_step": "Owner's dev apply through infra.yml (plan, then up), which creates the CA pool qip-dev-internal, its root qip-dev-root and the template qip-dev-workload in us-east4 under the committed certificate_authority value (release step; CA Service funded under R12-SEC-10054).",
-   "post_deploy_check": "gcloud privateca pools describe qip-dev-internal --location=us-east4 --format='value(tier,publishingOptions.publishCrl,publishingOptions.publishCaCert)' prints ENTERPRISE True True; gcloud privateca roots describe qip-dev-root --pool=qip-dev-internal --location=us-east4 --format='value(state,keySpec.algorithm)' prints ENABLED EC_P256_SHA256.",
-   "remaining": "Issuing a leaf to a workload needs a requester, which committed dev does not declare (no broker, ledger or execution node; execution_nodes_enabled = false). That is the node/fabric release patch of decisions 33.14 and 33.15, not this row's plan check.",
-   "waits_on": "the owner's dev apply"
+   "deploy_step": "Release: infra.yml apply of the committed certificate_authority (pool, root, template), then decisions 33.14 (event-fabric broker) and 33.15 (newyork-1 node) and their deploys.",
+   "post_deploy_check": "After the pool apply and the 33.14/33.15 deploys: scripts/cas-leaf-evidence.sh --connect <broker>:<port> --root-pem root.pem --out sec-9128-evidence.json from the newyork-1 node, and the reverse, each exit 0 with passed: true in the evidence file.",
+   "remaining": "Only the release step and the evidence run.",
+   "waits_on": "the owner's release step (pool apply, 33.14, 33.15)"
   },
   {
    "id": "R12-RISK-4094",
