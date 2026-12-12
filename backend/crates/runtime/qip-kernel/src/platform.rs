@@ -38858,6 +38858,80 @@ mod decide_tests {
         );
     }
 
+    /// R12-CAPITAL-4086 (decision 33.314), the over-commit half: a
+    /// *different* proposal sized into the headroom the first one's hold
+    /// consumed is refused, and admitted once that hold is released.
+    ///
+    /// Where the refusal sits, and why not at the gate. Proposal A holds `h`.
+    /// The ceiling the Risk Gate reads is unchanged by A's hold (the test
+    /// above): survival releases `h` less and stands behind `h` more, because
+    /// A's own order must still pass. `MaxSurvivalGross` compares the book's
+    /// gross with that ceiling and carries no proposal attribution, so an
+    /// order from B sized into A's headroom is indistinguishable at the gate
+    /// from A's own order: a gate refusal of B alone is unreachable by
+    /// design, and the ceiling assertion below states it rather than hiding
+    /// it. Passing and holding is one act one step earlier: B's construction
+    /// must reserve its notional, and `ReservationLedger::reserve` refuses an
+    /// amount the free balance no longer covers — A's hold is gone from it.
+    /// The same reservation is admitted the moment A's hold is released.
+    ///
+    /// Mutations: `held: Decimal::ZERO` in `Platform::survival_figures`
+    /// (free cash does not fall by A's hold); let `reserve` admit past the
+    /// free balance (B's over-committing hold is taken).
+    #[test]
+    fn a_second_proposal_sized_into_a_held_proposals_headroom_is_refused_until_the_hold_is_released()
+     {
+        let now = Timestamp::from_secs(1_760_000_100);
+        let mut platform = two_sizeable_theses();
+        platform.reseed_survival_ceiling(now);
+        let (free_before, _) = platform
+            .survival_funding_read()
+            .expect("premise: the seed read the funding tier");
+        let ceiling_before = platform.survival_gross_ceiling();
+        let free = platform.reservations.free(now);
+        assert!(free.is_positive(), "premise: free capital to commit");
+
+        // A holds three quarters of the free balance.
+        let first = free * Decimal::from_f64(0.75).expect("a fraction");
+        platform
+            .reservations
+            .reserve("prop-A", first, now, Duration::from_hours(1))
+            .expect("premise: A's hold is taken");
+        platform.reseed_survival_ceiling(now);
+        let (free_held, _) = platform
+            .survival_funding_read()
+            .expect("the seed read the funding tier");
+        assert_eq!(free_before - free_held, first, "A's hold left free cash");
+        assert_eq!(
+            platform.survival_gross_ceiling(),
+            ceiling_before,
+            "the gate's ceiling stands behind A's hold and is not where B is refused"
+        );
+
+        // B is sized as if A's headroom were still free: refused.
+        let second = free * Decimal::from_f64(0.50).expect("a fraction");
+        let refused = platform
+            .reservations
+            .reserve("prop-B", second, now, Duration::from_hours(1))
+            .expect_err("B over-commits the balance A holds");
+        assert!(
+            refused.message().contains("prop-B") || refused.message().contains("free"),
+            "{}",
+            refused.message()
+        );
+        assert!(platform.reservations.reservation("prop-B").is_none());
+
+        // A's hold released: the same B is admitted.
+        platform
+            .reservations
+            .release("prop-A", now)
+            .expect("A's hold is released");
+        platform
+            .reservations
+            .reserve("prop-B", second, now, Duration::from_hours(1))
+            .expect("B is admitted once A's hold is released");
+    }
+
     fn book_standing(platform: &Platform, now: Timestamp) -> Decimal {
         RiskState::from_figures(&platform.aggregates)
             .gross_exposure
