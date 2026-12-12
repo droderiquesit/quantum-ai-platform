@@ -6522,6 +6522,27 @@
      "note": "Tests lens only. Text-pin scope limit acknowledged in the test docs and lane record; no production code changed."
     }
    ]
+  },
+  "callers:B23-4086-r63": {
+   "tree": "20cc5aee4",
+   "note": "Lane B23's callers lens on B23-4086-r63 DEPLOY-READY and COMPLETE claims, read on 2026-12-12.",
+   "rows": [
+    {
+     "id": "R12-CAPITAL-4086",
+     "verdict": "REFUTED",
+     "evidence": [
+      "wave1204-B23-R12-CAPITAL-4086-ledger-reads-protected.patch exists; git apply --check OK on wt, and OK after applying wave1204-B80-R12-LEDGER-10041-ledgerd-protected.patch first (scratch copy).",
+      "infrastructure/terraform/api-ledger-reads.tf:36-45 variable api_reads_ledger default false with plan validation; catalogue.tf:61-82 api_ledger_env/api_ledger_config_files; tests/api-ledger-reads.tftest.hcl and scripts/ledger-trust-roots-dir.sh exist; qip-acceptance ledger_reads_flip.rs exists.",
+      "qip-api caller exists: ledger_obligations.rs:41 URL_VARIABLE, :219 banner, :260 pending_custody_halts, halt_intake.rs:98; ledgerd outbox routes already in tree (read_api.rs:281, store.rs:1925).",
+      "wave1210-release-step.md:742-756 says dev api.yaml references qip-ledger-trust-roots-dev so qip-acceptance gitops suite fails unless .github/workflows/infra.yml owner_supplied gains qip-ledger-trust-roots; infra.yml:787-789 owner_supplied list does not have it, gitops.rs:3969-4059 enforces it, and no .patch under docs/blueprint/lanes names owner_supplied or the slot in infra.yml (grep). Release step calls it 'a protected change for the lane that owns the workflow', i.e. not a patch that exists as a file.",
+      "Release step :736-739 precondition names wave1204-B23-R12-LEDGER-10185-ledgerd-custody-halt-outbox.patch as a thing to apply; it fails git apply --check and also --check -R on wt (store.rs:1889, read_api.rs:305, consumer.rs:475), though the outbox code is already in tree. Stale instruction; the B28 edge-node patch is already applied (-R check OK)."
+     ],
+     "build_work": [
+      "Write docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-infra-owner-supplied.patch adding qip-ledger-trust-roots to owner_supplied in .github/workflows/infra.yml (~line 787); prove with git apply --check and with the gitops suite's slot test (gitops.rs ~3969-4059) on a scratch tree with both patches applied; list it in wave1210-release-step.md step 3 as an applied patch ordered with the flip (or fold it into the flip patch).",
+      "Fix wave1210-release-step.md:736-739: the custody-halt outbox ledger half is already in tree (store.rs:1925, read_api.rs:281); drop the instruction to apply wave1204-B23-R12-LEDGER-10185-ledgerd-custody-halt-outbox.patch (it no longer applies), or regenerate the patch only if something remains unapplied."
+     ]
+    }
+   ]
   }
  }
 }
