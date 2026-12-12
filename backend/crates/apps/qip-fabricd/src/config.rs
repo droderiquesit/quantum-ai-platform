@@ -14,6 +14,7 @@
 //! state; [`Config::from_environment`] is the one line that reads it.
 
 use std::collections::BTreeMap;
+use std::net::SocketAddr;
 use std::path::PathBuf;
 
 use qip_core::deployment::{COMPUTE_ENGINE_PRODUCT_FILE, Deployment, DeploymentMarkers};
@@ -57,6 +58,15 @@ pub const LOCKED_ARCHIVE_BUCKET: &str = "QIP_EVENT_FABRIC_LOCKED_ARCHIVE_BUCKET"
 pub const LOCKED_ARCHIVE_PREFIX: &str = "QIP_EVENT_FABRIC_LOCKED_ARCHIVE_PREFIX";
 /// The address the fabric protocol is served on.
 pub const LISTEN: &str = "QIP_EVENT_FABRIC_LISTEN";
+/// Optional: a second address the fabric protocol is served on, beside
+/// [`LISTEN`] (decision 33.338, R12-SEC-9128). The broker's template writes
+/// it only when the broker has a Reflex interface, from that interface's own
+/// address. The execution nodes are on the Reflex VPC and cannot route to the
+/// broker's Fabric address, so without this the node's `QIP_FABRIC_URL` names
+/// an address where nothing listens. Served by the same handler under the
+/// same mutual-TLS admission and peer list as [`LISTEN`], and bound before the
+/// broker reports ready. An IP socket address, never a wildcard.
+pub const LISTEN_REFLEX: &str = "QIP_EVENT_FABRIC_LISTEN_REFLEX";
 /// The address health and metrics are served on, never the protocol's own.
 pub const HEALTH_LISTEN: &str = "QIP_EVENT_FABRIC_HEALTH_LISTEN";
 /// How many partitions every stream is declared with.
@@ -187,6 +197,10 @@ pub struct Config {
     /// beside the landing's own.
     pub locked_archive_prefix: Option<String>,
     pub listen: String,
+    /// [`LISTEN_REFLEX`], parsed: the second protocol listener's address,
+    /// or `None` for one listener. A [`SocketAddr`] rather than text, so no
+    /// host name reaches the socket layer to be resolved at bind time.
+    pub reflex_listen: Option<SocketAddr>,
     pub health_listen: String,
     pub partitions: u32,
     pub segment_bytes: Option<u64>,
@@ -507,6 +521,52 @@ fn archive_target(variables: &BTreeMap<String, String>, data_dir: &str) -> Resul
     }
 }
 
+/// [`LISTEN_REFLEX`], when set: an IP address and port, refused by name
+/// unless it parses as one, when it is a wildcard, and when it repeats
+/// [`LISTEN`] or [`HEALTH_LISTEN`] on a fixed port. Port 0 asks the kernel for
+/// a free port, so a zero beside a zero is two ports and is not refused, as
+/// for health.
+fn reflex_listen(
+    variables: &BTreeMap<String, String>,
+    listen: &str,
+    health_listen: &str,
+) -> Result<Option<SocketAddr>> {
+    let Some(raw) = present(variables, LISTEN_REFLEX) else {
+        return Ok(None);
+    };
+    // Parsed here rather than handed to the socket layer as text, which
+    // resolves a host name at bind time: a broker told to listen on
+    // `broker:9200` would bind whatever the resolver answered that day, an
+    // address no firewall rule was written for.
+    let address: SocketAddr = match raw.parse() {
+        Ok(address) => address,
+        Err(_) => {
+            return Err(Error::invalid(format!(
+                "{LISTEN_REFLEX} must be an IP address and port, such as 10.67.16.10:9200, not \
+                 '{raw}'; unset it to serve the protocol on {LISTEN} alone"
+            )));
+        }
+    };
+    // A wildcard would also serve the protocol on the Fabric interface and on
+    // any interface added later, under no rule written for either. Decision
+    // 33.338 admits one address on Reflex.
+    if address.ip().is_unspecified() {
+        return Err(Error::invalid(format!(
+            "{LISTEN_REFLEX} is '{raw}', which binds every interface; name the one address the \
+             second listener serves (the broker's Reflex interface, decision 33.338)"
+        )));
+    }
+    for (name, other) in [(LISTEN, listen), (HEALTH_LISTEN, health_listen)] {
+        if address.port() != 0 && other.parse::<SocketAddr>().ok() == Some(address) {
+            return Err(Error::invalid(format!(
+                "{LISTEN_REFLEX} and {name} are both '{raw}'; the second listener serves an \
+                 address the first does not, and health keeps a listener of its own"
+            )));
+        }
+    }
+    Ok(Some(address))
+}
+
 impl Config {
     /// Read the process environment. The only place this binary does.
     pub fn from_environment() -> Result<Self> {
@@ -568,6 +628,7 @@ impl Config {
                  listener so that it still answers when the protocol's does not"
             )));
         }
+        let reflex_listen = reflex_listen(variables, &listen, &health_listen)?;
         let partitions_text = required(
             variables,
             PARTITIONS,
@@ -666,6 +727,7 @@ impl Config {
             locked_archive_prefix: present(variables, LOCKED_ARCHIVE_PREFIX).map(str::to_string),
             archive,
             listen,
+            reflex_listen,
             health_listen,
             partitions,
             segment_bytes: optional_number(variables, SEGMENT_BYTES)?,
@@ -1239,6 +1301,81 @@ mod tests {
         assert_eq!(
             Config::parse(&hot).expect("a hot window").hot_batches,
             Some(64)
+        );
+    }
+
+    /// Decision 33.338 (R12-SEC-9128): the broker's second protocol listener
+    /// is off unless asked for, and asked for it is one named IP address and
+    /// port. The failure this prevents is the one round 53 found from the
+    /// other side: the node's fabric URL named the broker's Reflex address
+    /// and nothing listened there. A value that does not parse must stop the
+    /// broker, not start it on its first listener alone.
+    #[test]
+    fn a_second_listen_address_is_served_only_when_set_and_only_as_a_named_ip_socket_address() {
+        assert_eq!(
+            Config::parse(&complete())
+                .expect("premise: the one-listener configuration parses")
+                .reflex_listen,
+            None
+        );
+        for (value, expected) in [
+            ("10.67.16.10:9200", "10.67.16.10:9200"),
+            (" 10.67.16.10:9200 ", "10.67.16.10:9200"),
+            ("[fd00::10]:9200", "[fd00::10]:9200"),
+            // Two zeros are two ports, as for health.
+            ("127.0.0.1:0", "127.0.0.1:0"),
+        ] {
+            let mut variables = complete();
+            variables.insert(LISTEN_REFLEX.to_string(), value.to_string());
+            let config = Config::parse(&variables)
+                .unwrap_or_else(|error| panic!("{value} is a socket address: {error}"));
+            assert_eq!(
+                config.reflex_listen.map(|address| address.to_string()),
+                Some(expected.to_string()),
+                "{value}"
+            );
+            assert_eq!(config.listen, "127.0.0.1:7100", "the first listener moved");
+        }
+    }
+
+    /// The refusals, each by name: an entry that is not an IP socket address
+    /// (a host name, no port, a named or out-of-range port, a list), a
+    /// wildcard of either family, and the first listener's or health's own
+    /// fixed address. Mutations, run on 2026-12-12: make the parse arm of
+    /// `reflex_listen` answer `Ok(None)` for a value that does not parse, so a
+    /// bad entry starts the broker on one listener (this fails at
+    /// `fabric-broker:9200`); skip the wildcard refusal (this fails at
+    /// `0.0.0.0:9200`).
+    #[test]
+    fn a_second_listen_address_that_is_not_one_named_ip_socket_address_is_refused() {
+        for bad in [
+            "fabric-broker:9200",
+            "10.67.16.10",
+            "10.67.16.10:http",
+            "10.67.16.10:92000",
+            "10.67.16.10:9200,10.67.16.11:9200",
+            "0.0.0.0:9200",
+            "[::]:9200",
+            "127.0.0.1:7100",
+            "127.0.0.1:7101",
+        ] {
+            let mut variables = complete();
+            variables.insert(LISTEN_REFLEX.to_string(), bad.to_string());
+            let error = Config::parse(&variables)
+                .expect_err(&format!("{LISTEN_REFLEX}={bad} started a broker"));
+            assert!(
+                error.message().contains(LISTEN_REFLEX),
+                "{bad}: {}",
+                error.message()
+            );
+        }
+        let mut wildcard = complete();
+        wildcard.insert(LISTEN_REFLEX.to_string(), "0.0.0.0:9200".to_string());
+        let error = Config::parse(&wildcard).expect_err("premise: a wildcard is refused");
+        assert!(
+            error.message().contains("binds every interface"),
+            "{}",
+            error.message()
         );
     }
 }

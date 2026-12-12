@@ -193,3 +193,64 @@ run "a_reflex_address_outside_the_broker_access_range_is_refused" {
 
   expect_failures = [var.reflex_access]
 }
+
+# R12-SEC-9128, round 53 pass 2: the broker listens on its Reflex address.
+# Round 53 found the node's fabric URL naming the broker's Reflex address
+# while the template bound qip-fabricd to network-interfaces/0, the Fabric
+# interface, alone. The second listener is written from the second
+# interface's own address, and only when that interface exists: a broker
+# without one has no network-interfaces/1, and a read of it there would stop
+# every Fabric-only broker at boot.
+#
+# Mutations: drop the `%{ if reflex_access ~}` around the Reflex read (the
+# first run's absence assertion fails); drop the listener line (the second
+# run's listener assertion fails); point the read at network-interfaces/0
+# (the second run's interface assertion fails).
+
+run "a_broker_without_the_reflex_interface_neither_reads_nor_listens_on_one" {
+  command = plan
+
+  assert {
+    condition     = strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "\nQIP_EVENT_FABRIC_LISTEN=$internal_ip:9200\n")
+    error_message = "premise: the broker's Fabric listener is written"
+  }
+
+  assert {
+    condition     = !strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "network-interfaces/1") && !strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "QIP_EVENT_FABRIC_LISTEN_REFLEX")
+    error_message = "a broker with no Reflex interface reads one or listens on one; it would refuse to boot"
+  }
+}
+
+run "a_broker_with_the_reflex_interface_listens_on_that_interfaces_own_address" {
+  command = plan
+
+  variables {
+    reflex_access = {
+      network_id            = "projects/test-project/global/networks/reflex"
+      subnet_cidr           = "10.67.16.0/28"
+      addresses             = { "10.0.20.10" = "10.67.16.10" }
+      node_service_accounts = ["qip-dev-exec-newyork-1@test-project.iam.gserviceaccount.com"]
+      node_subnet_cidrs     = ["10.67.0.0/20"]
+    }
+  }
+
+  assert {
+    condition     = strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "\nQIP_EVENT_FABRIC_LISTEN=$internal_ip:9200\n")
+    error_message = "the broker's Fabric listener changed when the Reflex interface was added"
+  }
+
+  assert {
+    condition     = strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "\nQIP_EVENT_FABRIC_LISTEN_REFLEX=$reflex_ip:9200\n")
+    error_message = "the broker with a Reflex interface does not listen on it"
+  }
+
+  assert {
+    condition     = strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "if ! reflex_ip=\"$(curl -fs -H \"Metadata-Flavor: Google\" \\\n  http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/1/ip)\"; then")
+    error_message = "the Reflex listener's address is not read from the second interface, or a failed read does not stop the broker"
+  }
+
+  assert {
+    condition     = google_compute_instance_from_template.event_fabric_broker["10.0.20.10"].network_interface[1].network_ip == "10.67.16.10"
+    error_message = "premise: the second interface the listener reads is on the broker's reserved Reflex address"
+  }
+}

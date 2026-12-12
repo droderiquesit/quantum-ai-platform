@@ -7,7 +7,9 @@
 # number, or a value — a device path, a region, a deployment name, a CA
 # Service or Spanner resource name, a SAN list — the module's validation
 # restricts to a closed character set with no shell syntax in it. A new
-# substitution needs a validation in the same diff.
+# substitution needs a validation in the same diff. `reflex_access` is a
+# boolean the module computes and only ever chooses a branch; it is never
+# written into the script.
 #
 # Fail closed throughout. This script used to end most steps in `|| true`,
 # including the mount — so a journal that failed to mount left the broker
@@ -32,6 +34,24 @@ internal_ip="$(curl -fs -H "Metadata-Flavor: Google" \
 case "$internal_ip" in
   ''|*[!0-9.]*) echo "refusing to start: no internal address from the metadata server" >&2; exit 1 ;;
 esac
+%{ if reflex_access ~}
+# Decision 33.338: this broker has a second interface, on the Reflex VPC, and
+# the execution nodes reach it there and nowhere else (they cannot route to
+# the Fabric address above). The second protocol listener is that
+# interface's own address, read from the metadata server's second interface.
+# Rendered only when the module's reflex_access is set; a broker declared
+# with the interface that cannot read its address does not start, because a
+# broker serving on Fabric alone leaves every node's fabric URL pointing at
+# nothing.
+if ! reflex_ip="$(curl -fs -H "Metadata-Flavor: Google" \
+  http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/1/ip)"; then
+  echo "refusing to start: reflex_access is set and the metadata server gave no address for the Reflex interface (network-interfaces/1)" >&2
+  exit 1
+fi
+case "$reflex_ip" in
+  ''|*[!0-9.]*) echo "refusing to start: reflex_access is set and the Reflex interface's address from the metadata server is not an IPv4 address" >&2; exit 1 ;;
+esac
+%{ endif ~}
 
 # The journal disk. Waited for, because udev may not have linked it yet.
 for _ in $(seq 1 30); do
@@ -88,6 +108,9 @@ cat > /etc/qip/fabricd.env <<EOF
 QIP_EVENT_FABRIC_DATA_DIR=$journal_mount
 QIP_EVENT_FABRIC_CATALOGUE=/etc/qip/events.json
 QIP_EVENT_FABRIC_LISTEN=$internal_ip:${broker_port}
+%{ if reflex_access ~}
+QIP_EVENT_FABRIC_LISTEN_REFLEX=$reflex_ip:${broker_port}
+%{ endif ~}
 QIP_DEPLOYMENT=${deployment}
 QIP_TLS_MODE=cas
 QIP_CAS_CA_POOL=${cas_ca_pool}
@@ -117,4 +140,8 @@ if ! systemctl cat qip-fabricd.service >/dev/null 2>&1; then
   exit 1
 fi
 systemctl restart qip-fabricd.service
+%{ if reflex_access ~}
+echo "qip-fabricd started on $internal_ip:${broker_port} and $reflex_ip:${broker_port}, journal at $journal_mount"
+%{ else ~}
 echo "qip-fabricd started on $internal_ip:${broker_port}, journal at $journal_mount"
+%{ endif ~}

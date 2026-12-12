@@ -3,8 +3,8 @@
  "date": "2026-12-10",
  "open_rows": 915,
  "counts": {
-  "BUILD": 633,
-  "DEPLOY-READY": 31,
+  "BUILD": 632,
+  "DEPLOY-READY": 32,
   "EXTERNAL": 95,
   "NOT-CLOSABLE": 156
  },
@@ -5017,9 +5017,9 @@
   },
   {
    "id": "R12-GOV-6116",
-   "class": "BUILD",
-   "reason": "Paper boundary intact: variables.tf, AutonomyLevel::deployable in the three roots and the type layer are untouched; the test asserts promotion leaves the autonomy ceiling unchanged. Pass 2 (decision 33.308): the bar sweep's family is declared in committed code beside the sweep (evolution::BAR_SWEEP_ALPHA_FAMILY = MomentumAndTrend) and is EvolutionConfig's default, never read from the environment. On the engine the deployed deep brain builds, the seeded register admits every declared candidate (only the holdout gate judges it), an undeclared sweep is refused naming the declaration, and an unseeded venue is refused per candidate. Pass 2 also fixed a defect pass 1 introduced: a register refusal came back as Error::Denied, which the evolution round treats as a fault, so an armed plane aborted every sweep at its first candidate; it is now Error::Guard. Kept STILL-PARTIAL because on committed configuration the deployed deep brain arms for every venue in its synthetic universe, which lists XCME (and the foundry registers at XSIM); the seed records neither, so every deep brain promotion is refused. Recording either venue is the ADR 0155 section 24 owner act, which decision 33 does not let the orchestrator take.",
-   "work": "A promotion on the deployed deep brain needs every armed venue seeded (XCME, OTC, or the foundry's XSIM); that is an ADR 0155 section 24 owner grant. Number the Proposed ADR.",
+   "class": "DEPLOY-READY",
+   "reason": "2026-12-12 (reader pass on lane B23's formal readers on GOV-6116 after round-53 passes 1 and 2, callers and tests lenses both upheld). On e10f74b86 in wt-g62r: qip-deepbrain --test assembly 8 passed 0 failed; --test promotion_eligibility_root 1 passed 0 failed; --test contract_rule 3 passed 0 failed; qip-acceptance --test paper_eligibility_seed 2 passed 0 failed.",
+   "work": "Number and accept docs/blueprint/lanes/wave1204-B23-adr-promotion-by-declared-alpha-family.md as an ADR (decision 33.287); Deploy qip-deepbrain and qip-api images carrying the seed (deploy.yml dispatch of committed code; dev/test/stage only)",
    "size": "M",
    "reader_2026_12_11_b23p1": {
     "callers": "REFUTED",
@@ -5034,8 +5034,8 @@
      "Number and accept docs/blueprint/lanes/wave1204-B23-adr-promotion-by-declared-alpha-family.md (decision 33.287) once the build work lands"
     ]
    },
-   "waits_on": "build lane (the reader_2026_12_12_b1212i build_work), then reader lane; then deployment (ready to release)",
-   "reclassified": "2026-12-12, wave 1204 lane B23 (214cf50f8)",
+   "waits_on": "deployment: Number and accept docs/blueprint/lanes/wave1204-B23-adr-promotion-by-declared-alpha-family.md as an ADR (decision 33.287); Deploy qip-deepbrain and qip-api images carrying the seed (deploy.yml dispatch of committed code; dev/test/stage only)",
+   "reclassified": "2026-12-12, reader pass on lane B23's formal readers on GOV-6116 after round-53 passes 1 and 2 (callers and tests lenses upheld)",
    "reader_2026_12_12_b1212b": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -5069,6 +5069,11 @@
      "Mutation-verify it: change main.rs:315 call to qip_kernel::central::PromotionEligibility::load_seed(...) directly; the new test must fail; restore byte-for-byte; record mutation and failing test name in docs/blueprint/lanes/wave1204-B23.json."
     ],
     "release_step_acts": []
+   },
+   "reader_2026_12_12_r62": {
+    "callers": "UPHELD",
+    "tests": "UPHELD",
+    "tree": "e10f74b86"
    }
   },
   {
@@ -5650,11 +5655,11 @@
   {
    "id": "R12-MESH-1018",
    "class": "BUILD",
-   "reason": "The one dev peer-mesh patch is written, ordered after the dev chain and tested, but two edge nodes cannot exchange a frame on it: the peer-name defect refuses every frame.",
-   "waits_on": "Rust fix in qip-peer-link/qip-edge-node (new lane); lane B93 (R12-MESH-1073); owner: clock bound, then release of the hold and deploy",
+   "reason": "The defect B85 recorded is fixed and proven: two nodes built through main.rs's own path under QIP_TLS_MODE=cas, on certificates named for service accounts, exchange edge state, clocks and an epoch over mTLS, and a frame naming another cell is refused. The row still has no committed configuration that sets peer_mesh, and its fronting addresses do not exist.",
+   "waits_on": "lane B93 (R12-MESH-1073); owner: clock bound, hold release, protected-patch review and deploy",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
-   "work": "1) A peer frame cannot be admitted on any committed configuration: qip-peer-link uses one configured name both as the TLS name it admits (PeerNames from the QIP_PEER_MESH_PEERS keys, which under QIP_TLS_MODE=cas must be the certificate's service-account DNS name, qip_tls::cas) and as the tag every inbound frame carries (wire.rs PeerSession::absorb), and qip_peer::PeerEndpoint::receive_from refuses a frame whose named node differs from that tag as sender_mismatch (qip-peer/src/lib.rs, sender_is at the edge-state, clock-probe, clock-echo and leg-report arms). Frames name the cell id (QIP_CELL_ID = node_id, newyork-1), which can never equal qip-exec-newyork-1-dev.algorik-qip-dev.iam.gserviceaccount.com. Fix is Rust in qip-peer-link and qip-edge-node (map each authenticated certificate name to the cell id it may speak for, e.g. a cell=dns-name entry form in QIP_PEER_MESH_PEERS with the module's validation and template to match), outside this docs/infra lane. 2) R12-MESH-1073 (lane B93): the module resources that reserve and front 10.67.0.10 and 10.68.0.10; the patch fixes the addresses and nothing holds them yet. 3) The owner's clock bound. 4) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). The row's integration check (two nodes exchange a compressed frame; an oversized frame is refused) also needs a qip-acceptance test with two qip-edge-node peer sessions under mTLS using certificate names that differ from cell ids, which only passes once the defect is fixed.",
+   "work": "1) R12-MESH-1073 (lane B93): nothing reserves or fronts 10.67.0.10 and 10.68.0.10, so the addresses the patch names reach no node. 2) The owner's clock bound: the binary's 5 ms default refuses a cross-region epoch (see decisions_proposed). 3) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). 4) The patch is protected and unapplied: no committed configuration sets peer_mesh, so the production arm gets no input (decision 23). The peer-name defect B85 recorded is fixed on this branch, and so is a second defect on the same path (the node stopped at start under cas), and a third (symmetric mTLS pairs livelocked in the blocking client handshake). Oversized-frame refusal under mTLS at node level is not separately tested here (it is proven on the plaintext link in qip-peer-link peer_mesh.rs; the bound is read before TLS state matters).",
    "reader_2026_12_11": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -5666,7 +5671,7 @@
     ],
     "release_step_acts": []
    },
-   "reclassified": "2026-12-12, wave 1204 lane B85 (35d156df8)"
+   "reclassified": "2026-12-12, wave 1204 lane B108 (df1bd7761)"
   },
   {
    "id": "R12-MESH-1071",
@@ -5678,11 +5683,11 @@
   {
    "id": "R12-MESH-1072",
    "class": "BUILD",
-   "reason": "Patch written and tested; the mTLS refusal is proven at library level, but on the deployed configuration even an authenticated peer's frames are refused as sender_mismatch.",
-   "waits_on": "Rust fix in qip-peer-link/qip-edge-node (new lane); lane B93 (R12-MESH-1073); owner: clock bound, then release of the hold and deploy",
+   "reason": "Peer reflex messages cross an mTLS link with CAS-shaped names and an unauthenticated or mis-bound sender is refused (mtls.rs tests); deployment is still gated as for 1018.",
+   "waits_on": "lane B93 (R12-MESH-1073); owner: clock bound, hold release, protected-patch review and deploy",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
-   "work": "1) A peer frame cannot be admitted on any committed configuration: qip-peer-link uses one configured name both as the TLS name it admits (PeerNames from the QIP_PEER_MESH_PEERS keys, which under QIP_TLS_MODE=cas must be the certificate's service-account DNS name, qip_tls::cas) and as the tag every inbound frame carries (wire.rs PeerSession::absorb), and qip_peer::PeerEndpoint::receive_from refuses a frame whose named node differs from that tag as sender_mismatch (qip-peer/src/lib.rs, sender_is at the edge-state, clock-probe, clock-echo and leg-report arms). Frames name the cell id (QIP_CELL_ID = node_id, newyork-1), which can never equal qip-exec-newyork-1-dev.algorik-qip-dev.iam.gserviceaccount.com. Fix is Rust in qip-peer-link and qip-edge-node (map each authenticated certificate name to the cell id it may speak for, e.g. a cell=dns-name entry form in QIP_PEER_MESH_PEERS with the module's validation and template to match), outside this docs/infra lane. 2) R12-MESH-1073 (lane B93): the module resources that reserve and front 10.67.0.10 and 10.68.0.10; the patch fixes the addresses and nothing holds them yet. 3) The owner's clock bound. 4) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). Workload certificates for both nodes come from security.tf's requester grants once each node is planned (the held node gets none until released); a post-deploy check recording one frame admitted and one unauthenticated peer refused can run only after the defect is fixed.",
+   "work": "1) R12-MESH-1073 (lane B93): nothing reserves or fronts 10.67.0.10 and 10.68.0.10, so the addresses the patch names reach no node. 2) The owner's clock bound: the binary's 5 ms default refuses a cross-region epoch (see decisions_proposed). 3) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). 4) The patch is protected and unapplied: no committed configuration sets peer_mesh, so the production arm gets no input (decision 23). The peer-name defect B85 recorded is fixed on this branch, and so is a second defect on the same path (the node stopped at start under cas), and a third (symmetric mTLS pairs livelocked in the blocking client handshake). A post-deploy check recording one frame admitted and one unauthenticated peer refused can run only once a pair is deployed.",
    "reader_2026_12_11": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -5694,7 +5699,7 @@
     ],
     "release_step_acts": []
    },
-   "reclassified": "2026-12-12, wave 1204 lane B85 (35d156df8)"
+   "reclassified": "2026-12-12, wave 1204 lane B108 (df1bd7761)"
   },
   {
    "id": "R12-MESH-1073",
@@ -5707,11 +5712,11 @@
   {
    "id": "R12-MESH-1074",
    "class": "BUILD",
-   "reason": "Patch written; the acceptance test asserts both nodes render matching peers that name each other at addresses in each other's subnet. An opportunity epoch cannot cross the deployed link until the defect is fixed.",
-   "waits_on": "Rust fix in qip-peer-link/qip-edge-node (new lane); lane B93 (R12-MESH-1073); owner: clock bound, then release of the hold and deploy",
+   "reason": "An opportunity epoch now crosses the bound mTLS link and fires at node level (peer_link node test); the deployed pair still cannot exist on committed configuration, and a cross-region epoch needs the owner's clock bound.",
+   "waits_on": "lane B93 (R12-MESH-1073); owner: clock bound, hold release, protected-patch review and deploy",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
-   "work": "1) A peer frame cannot be admitted on any committed configuration: qip-peer-link uses one configured name both as the TLS name it admits (PeerNames from the QIP_PEER_MESH_PEERS keys, which under QIP_TLS_MODE=cas must be the certificate's service-account DNS name, qip_tls::cas) and as the tag every inbound frame carries (wire.rs PeerSession::absorb), and qip_peer::PeerEndpoint::receive_from refuses a frame whose named node differs from that tag as sender_mismatch (qip-peer/src/lib.rs, sender_is at the edge-state, clock-probe, clock-echo and leg-report arms). Frames name the cell id (QIP_CELL_ID = node_id, newyork-1), which can never equal qip-exec-newyork-1-dev.algorik-qip-dev.iam.gserviceaccount.com. Fix is Rust in qip-peer-link and qip-edge-node (map each authenticated certificate name to the cell id it may speak for, e.g. a cell=dns-name entry form in QIP_PEER_MESH_PEERS with the module's validation and template to match), outside this docs/infra lane. 2) R12-MESH-1073 (lane B93): the module resources that reserve and front 10.67.0.10 and 10.68.0.10; the patch fixes the addresses and nothing holds them yet. 3) The owner's clock bound. 4) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). A post-deploy check observing an epoch cross the link (qip_peer_link wire stats) after the defect fix and the owner's clock bound (the 5 ms default refuses a cross-region epoch).",
+   "work": "1) R12-MESH-1073 (lane B93): nothing reserves or fronts 10.67.0.10 and 10.68.0.10, so the addresses the patch names reach no node. 2) The owner's clock bound: the binary's 5 ms default refuses a cross-region epoch (see decisions_proposed). 3) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). 4) The patch is protected and unapplied: no committed configuration sets peer_mesh, so the production arm gets no input (decision 23). The peer-name defect B85 recorded is fixed on this branch, and so is a second defect on the same path (the node stopped at start under cas), and a third (symmetric mTLS pairs livelocked in the blocking client handshake). Post-deploy: observe an epoch crossing (PeerStatus fires on the coordinator) after the bound is stated.",
    "reader_2026_12_11": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -5722,16 +5727,16 @@
     ],
     "release_step_acts": []
    },
-   "reclassified": "2026-12-12, wave 1204 lane B85 (35d156df8)"
+   "reclassified": "2026-12-12, wave 1204 lane B108 (df1bd7761)"
   },
   {
    "id": "R12-MESH-1075",
    "class": "BUILD",
-   "reason": "Decision 33.174 replaced the europe-west3/asia-northeast1 pair with one US node (no tranche B), and the patch declares that node; cross-region exchange is blocked by the defect.",
-   "waits_on": "Rust fix in qip-peer-link/qip-edge-node (new lane); lane B93 (R12-MESH-1073); owner: clock bound, then release of the hold and deploy",
+   "reason": "Cross-region state exchange code works over the bound link; decision 33.174 funds one more US node, declared held in the patch, so cross-region exchange waits on its release and on R12-MESH-1073.",
+   "waits_on": "lane B93 (R12-MESH-1073); owner: clock bound, hold release, protected-patch review and deploy",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
-   "work": "1) A peer frame cannot be admitted on any committed configuration: qip-peer-link uses one configured name both as the TLS name it admits (PeerNames from the QIP_PEER_MESH_PEERS keys, which under QIP_TLS_MODE=cas must be the certificate's service-account DNS name, qip_tls::cas) and as the tag every inbound frame carries (wire.rs PeerSession::absorb), and qip_peer::PeerEndpoint::receive_from refuses a frame whose named node differs from that tag as sender_mismatch (qip-peer/src/lib.rs, sender_is at the edge-state, clock-probe, clock-echo and leg-report arms). Frames name the cell id (QIP_CELL_ID = node_id, newyork-1), which can never equal qip-exec-newyork-1-dev.algorik-qip-dev.iam.gserviceaccount.com. Fix is Rust in qip-peer-link and qip-edge-node (map each authenticated certificate name to the cell id it may speak for, e.g. a cell=dns-name entry form in QIP_PEER_MESH_PEERS with the module's validation and template to match), outside this docs/infra lane. 2) R12-MESH-1073 (lane B93): the module resources that reserve and front 10.67.0.10 and 10.68.0.10; the patch fixes the addresses and nothing holds them yet. 3) The owner's clock bound. 4) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). The stable-address slice (wave1204-B21-R12-MESH-10112-proposed.patch, refuted at integration) is superseded by R12-MESH-1073's fronting resources, lane B93; it was not merged here.",
+   "work": "1) R12-MESH-1073 (lane B93): nothing reserves or fronts 10.67.0.10 and 10.68.0.10, so the addresses the patch names reach no node. 2) The owner's clock bound: the binary's 5 ms default refuses a cross-region epoch (see decisions_proposed). 3) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). 4) The patch is protected and unapplied: no committed configuration sets peer_mesh, so the production arm gets no input (decision 23). The peer-name defect B85 recorded is fixed on this branch, and so is a second defect on the same path (the node stopped at start under cas), and a third (symmetric mTLS pairs livelocked in the blocking client handshake).",
    "reader_2026_12_11": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -5742,16 +5747,16 @@
     ],
     "release_step_acts": []
    },
-   "reclassified": "2026-12-12, wave 1204 lane B85 (35d156df8)"
+   "reclassified": "2026-12-12, wave 1204 lane B108 (df1bd7761)"
   },
   {
    "id": "R12-MESH-1166",
    "class": "BUILD",
-   "reason": "Patch written; the acceptance test proves the declared pair's peers name each other, never themselves, at addresses in each other's subnet, so the seams are reached once peer_mesh is rendered, but every frame is then refused by the defect.",
-   "waits_on": "Rust fix in qip-peer-link/qip-edge-node (new lane); lane B93 (R12-MESH-1073); owner: clock bound, then release of the hold and deploy",
+   "reason": "Each mesh scope item is reached from qip-edge-node's main.rs under the cas template once peer_mesh is set: peer-to-peer exchange, measured clocks, reservations, epochs and the saga (peer_link node test). peer_mesh is set nowhere committed.",
+   "waits_on": "lane B93 (R12-MESH-1073); owner: clock bound, hold release, protected-patch review and deploy",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
-   "work": "1) A peer frame cannot be admitted on any committed configuration: qip-peer-link uses one configured name both as the TLS name it admits (PeerNames from the QIP_PEER_MESH_PEERS keys, which under QIP_TLS_MODE=cas must be the certificate's service-account DNS name, qip_tls::cas) and as the tag every inbound frame carries (wire.rs PeerSession::absorb), and qip_peer::PeerEndpoint::receive_from refuses a frame whose named node differs from that tag as sender_mismatch (qip-peer/src/lib.rs, sender_is at the edge-state, clock-probe, clock-echo and leg-report arms). Frames name the cell id (QIP_CELL_ID = node_id, newyork-1), which can never equal qip-exec-newyork-1-dev.algorik-qip-dev.iam.gserviceaccount.com. Fix is Rust in qip-peer-link and qip-edge-node (map each authenticated certificate name to the cell id it may speak for, e.g. a cell=dns-name entry form in QIP_PEER_MESH_PEERS with the module's validation and template to match), outside this docs/infra lane. 2) R12-MESH-1073 (lane B93): the module resources that reserve and front 10.67.0.10 and 10.68.0.10; the patch fixes the addresses and nothing holds them yet. 3) The owner's clock bound. 4) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). ",
+   "work": "1) R12-MESH-1073 (lane B93): nothing reserves or fronts 10.67.0.10 and 10.68.0.10, so the addresses the patch names reach no node. 2) The owner's clock bound: the binary's 5 ms default refuses a cross-region epoch (see decisions_proposed). 3) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). 4) The patch is protected and unapplied: no committed configuration sets peer_mesh, so the production arm gets no input (decision 23). The peer-name defect B85 recorded is fixed on this branch, and so is a second defect on the same path (the node stopped at start under cas), and a third (symmetric mTLS pairs livelocked in the blocking client handshake).",
    "reader_2026_12_11": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -5762,7 +5767,7 @@
     ],
     "release_step_acts": []
    },
-   "reclassified": "2026-12-12, wave 1204 lane B85 (35d156df8)"
+   "reclassified": "2026-12-12, wave 1204 lane B108 (df1bd7761)"
   },
   {
    "id": "R12-MESH-1167",
@@ -5775,11 +5780,11 @@
   {
    "id": "R12-MESH-1190",
    "class": "BUILD",
-   "reason": "Patch written; lane-1 messages cannot flow on it until the defect is fixed.",
-   "waits_on": "Rust fix in qip-peer-link/qip-edge-node (new lane); lane B93 (R12-MESH-1073); owner: clock bound, then release of the hold and deploy",
+   "reason": "Lane-1 messages flow between two nodes over the bound mTLS link with the round trip measured (clock_round_trip_ns > 0 on both, peer_link node test).",
+   "waits_on": "lane B93 (R12-MESH-1073); owner: clock bound, hold release, protected-patch review and deploy",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
-   "work": "1) A peer frame cannot be admitted on any committed configuration: qip-peer-link uses one configured name both as the TLS name it admits (PeerNames from the QIP_PEER_MESH_PEERS keys, which under QIP_TLS_MODE=cas must be the certificate's service-account DNS name, qip_tls::cas) and as the tag every inbound frame carries (wire.rs PeerSession::absorb), and qip_peer::PeerEndpoint::receive_from refuses a frame whose named node differs from that tag as sender_mismatch (qip-peer/src/lib.rs, sender_is at the edge-state, clock-probe, clock-echo and leg-report arms). Frames name the cell id (QIP_CELL_ID = node_id, newyork-1), which can never equal qip-exec-newyork-1-dev.algorik-qip-dev.iam.gserviceaccount.com. Fix is Rust in qip-peer-link and qip-edge-node (map each authenticated certificate name to the cell id it may speak for, e.g. a cell=dns-name entry form in QIP_PEER_MESH_PEERS with the module's validation and template to match), outside this docs/infra lane. 2) R12-MESH-1073 (lane B93): the module resources that reserve and front 10.67.0.10 and 10.68.0.10; the patch fixes the addresses and nothing holds them yet. 3) The owner's clock bound. 4) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). Reader item not built here: a qip-edge-node test that the latency gauge is recorded in the binary that evaluates it, with a mutation of the adjacent recording site (Rust in qip-edge-node).",
+   "work": "1) R12-MESH-1073 (lane B93): nothing reserves or fronts 10.67.0.10 and 10.68.0.10, so the addresses the patch names reach no node. 2) The owner's clock bound: the binary's 5 ms default refuses a cross-region epoch (see decisions_proposed). 3) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). 4) The patch is protected and unapplied: no committed configuration sets peer_mesh, so the production arm gets no input (decision 23). The peer-name defect B85 recorded is fixed on this branch, and so is a second defect on the same path (the node stopped at start under cas), and a third (symmetric mTLS pairs livelocked in the blocking client handshake). Reader item not built: a test that the latency gauge recorded by PeerSeries is read in the binary that evaluates it, with a mutation of the adjacent recording site (existing: telemetry_wiring.rs a_peer_clock_exchange_records_the_measured_round_trip_in_the_scrape_registry, plaintext).",
    "reader_2026_12_11": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -5790,7 +5795,7 @@
     ],
     "release_step_acts": []
    },
-   "reclassified": "2026-12-12, wave 1204 lane B85 (35d156df8)"
+   "reclassified": "2026-12-12, wave 1204 lane B108 (df1bd7761)"
   },
   {
    "id": "R12-MESH-5042",
@@ -5803,11 +5808,11 @@
   {
    "id": "R12-MESH-5052",
    "class": "BUILD",
-   "reason": "Patch written; the saga's production caller in qip-edge-node is constructed from PeerSettings::read when the rendered variables are present, but the saga cannot run across the link until the defect is fixed.",
-   "waits_on": "Rust fix in qip-peer-link/qip-edge-node (new lane); lane B93 (R12-MESH-1073); owner: clock bound, then release of the hold and deploy",
+   "reason": "The saga's production caller is now constructed through PeerMesh::read under the cas template and fires an epoch over the bound link (peer_link node test), which it could not before (the node stopped at start).",
+   "waits_on": "lane B93 (R12-MESH-1073); owner: clock bound, hold release, protected-patch review and deploy",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
-   "work": "1) A peer frame cannot be admitted on any committed configuration: qip-peer-link uses one configured name both as the TLS name it admits (PeerNames from the QIP_PEER_MESH_PEERS keys, which under QIP_TLS_MODE=cas must be the certificate's service-account DNS name, qip_tls::cas) and as the tag every inbound frame carries (wire.rs PeerSession::absorb), and qip_peer::PeerEndpoint::receive_from refuses a frame whose named node differs from that tag as sender_mismatch (qip-peer/src/lib.rs, sender_is at the edge-state, clock-probe, clock-echo and leg-report arms). Frames name the cell id (QIP_CELL_ID = node_id, newyork-1), which can never equal qip-exec-newyork-1-dev.algorik-qip-dev.iam.gserviceaccount.com. Fix is Rust in qip-peer-link and qip-edge-node (map each authenticated certificate name to the cell id it may speak for, e.g. a cell=dns-name entry form in QIP_PEER_MESH_PEERS with the module's validation and template to match), outside this docs/infra lane. 2) R12-MESH-1073 (lane B93): the module resources that reserve and front 10.67.0.10 and 10.68.0.10; the patch fixes the addresses and nothing holds them yet. 3) The owner's clock bound. 4) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). Reader item not built here: an acceptance test that the saga's caller is constructed under the patched configuration (record and evaluate in one binary).",
+   "work": "1) R12-MESH-1073 (lane B93): nothing reserves or fronts 10.67.0.10 and 10.68.0.10, so the addresses the patch names reach no node. 2) The owner's clock bound: the binary's 5 ms default refuses a cross-region epoch (see decisions_proposed). 3) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). 4) The patch is protected and unapplied: no committed configuration sets peer_mesh, so the production arm gets no input (decision 23). The peer-name defect B85 recorded is fixed on this branch, and so is a second defect on the same path (the node stopped at start under cas), and a third (symmetric mTLS pairs livelocked in the blocking client handshake). Reader item not built as an acceptance test reading committed configuration: no committed configuration sets peer_mesh; the node test drives the same construction from the rendered line.",
    "reader_2026_12_11": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -5818,7 +5823,7 @@
     ],
     "release_step_acts": []
    },
-   "reclassified": "2026-12-12, wave 1204 lane B85 (35d156df8)"
+   "reclassified": "2026-12-12, wave 1204 lane B108 (df1bd7761)"
   },
   {
    "id": "R12-MESH-5053",
@@ -5878,11 +5883,11 @@
   {
    "id": "R12-MESH-5065",
    "class": "BUILD",
-   "reason": "Patch written; a peer-to-peer fill needs the link the defect blocks.",
-   "waits_on": "Rust fix in qip-peer-link/qip-edge-node (new lane); lane B93 (R12-MESH-1073); owner: clock bound, then release of the hold and deploy",
+   "reason": "Not advanced beyond the link: no two-cell test drives a peer fill end to end; the link it needs now admits frames under cas.",
+   "waits_on": "lane B93 (R12-MESH-1073); owner: clock bound, hold release, protected-patch review and deploy",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
-   "work": "1) A peer frame cannot be admitted on any committed configuration: qip-peer-link uses one configured name both as the TLS name it admits (PeerNames from the QIP_PEER_MESH_PEERS keys, which under QIP_TLS_MODE=cas must be the certificate's service-account DNS name, qip_tls::cas) and as the tag every inbound frame carries (wire.rs PeerSession::absorb), and qip_peer::PeerEndpoint::receive_from refuses a frame whose named node differs from that tag as sender_mismatch (qip-peer/src/lib.rs, sender_is at the edge-state, clock-probe, clock-echo and leg-report arms). Frames name the cell id (QIP_CELL_ID = node_id, newyork-1), which can never equal qip-exec-newyork-1-dev.algorik-qip-dev.iam.gserviceaccount.com. Fix is Rust in qip-peer-link and qip-edge-node (map each authenticated certificate name to the cell id it may speak for, e.g. a cell=dns-name entry form in QIP_PEER_MESH_PEERS with the module's validation and template to match), outside this docs/infra lane. 2) R12-MESH-1073 (lane B93): the module resources that reserve and front 10.67.0.10 and 10.68.0.10; the patch fixes the addresses and nothing holds them yet. 3) The owner's clock bound. 4) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). Reader item not built here: a two-cell qip-acceptance test showing a peer fill attributed end to end over qip-peer-link.",
+   "work": "1) R12-MESH-1073 (lane B93): nothing reserves or fronts 10.67.0.10 and 10.68.0.10, so the addresses the patch names reach no node. 2) The owner's clock bound: the binary's 5 ms default refuses a cross-region epoch (see decisions_proposed). 3) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). 4) The patch is protected and unapplied: no committed configuration sets peer_mesh, so the production arm gets no input (decision 23). The peer-name defect B85 recorded is fixed on this branch, and so is a second defect on the same path (the node stopped at start under cas), and a third (symmetric mTLS pairs livelocked in the blocking client handshake). Reader item not built: a two-cell qip-acceptance test showing a peer fill attributed end to end over qip-peer-link (lane budget spent on the three defects).",
    "reader_2026_12_11": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -5894,7 +5899,7 @@
     ],
     "release_step_acts": []
    },
-   "reclassified": "2026-12-12, wave 1204 lane B85 (35d156df8)"
+   "reclassified": "2026-12-12, wave 1204 lane B108 (df1bd7761)"
   },
   {
    "id": "R12-MESH-5066",
@@ -5914,11 +5919,11 @@
   {
    "id": "R12-MESH-5069",
    "class": "BUILD",
-   "reason": "Patch written; the cross-region saga needs the link the defect blocks.",
-   "waits_on": "Rust fix in qip-peer-link/qip-edge-node (new lane); lane B93 (R12-MESH-1073); owner: clock bound, then release of the hold and deploy",
+   "reason": "Not advanced beyond the link: the deduction-consumer test was not built.",
+   "waits_on": "lane B93 (R12-MESH-1073); owner: clock bound, hold release, protected-patch review and deploy",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
-   "work": "1) A peer frame cannot be admitted on any committed configuration: qip-peer-link uses one configured name both as the TLS name it admits (PeerNames from the QIP_PEER_MESH_PEERS keys, which under QIP_TLS_MODE=cas must be the certificate's service-account DNS name, qip_tls::cas) and as the tag every inbound frame carries (wire.rs PeerSession::absorb), and qip_peer::PeerEndpoint::receive_from refuses a frame whose named node differs from that tag as sender_mismatch (qip-peer/src/lib.rs, sender_is at the edge-state, clock-probe, clock-echo and leg-report arms). Frames name the cell id (QIP_CELL_ID = node_id, newyork-1), which can never equal qip-exec-newyork-1-dev.algorik-qip-dev.iam.gserviceaccount.com. Fix is Rust in qip-peer-link and qip-edge-node (map each authenticated certificate name to the cell id it may speak for, e.g. a cell=dns-name entry form in QIP_PEER_MESH_PEERS with the module's validation and template to match), outside this docs/infra lane. 2) R12-MESH-1073 (lane B93): the module resources that reserve and front 10.67.0.10 and 10.68.0.10; the patch fixes the addresses and nothing holds them yet. 3) The owner's clock bound. 4) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). Reader item not built here: a test that the latency and unwind deductions are consumed by the binary that records them, mutating the adjacent deduction path.",
+   "work": "1) R12-MESH-1073 (lane B93): nothing reserves or fronts 10.67.0.10 and 10.68.0.10, so the addresses the patch names reach no node. 2) The owner's clock bound: the binary's 5 ms default refuses a cross-region epoch (see decisions_proposed). 3) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). 4) The patch is protected and unapplied: no committed configuration sets peer_mesh, so the production arm gets no input (decision 23). The peer-name defect B85 recorded is fixed on this branch, and so is a second defect on the same path (the node stopped at start under cas), and a third (symmetric mTLS pairs livelocked in the blocking client handshake). Reader item not built: a test that the latency and unwind deductions are consumed by the binary that records them, mutating the adjacent deduction path.",
    "reader_2026_12_11": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -5929,7 +5934,7 @@
     ],
     "release_step_acts": []
    },
-   "reclassified": "2026-12-12, wave 1204 lane B85 (35d156df8)"
+   "reclassified": "2026-12-12, wave 1204 lane B108 (df1bd7761)"
   },
   {
    "id": "R12-MESH-7141",
