@@ -1892,3 +1892,49 @@ reviewer refused.
   Review: none needed. No listener is opened. The one write admitted cannot
   delete or rewrite, and the delay is stated.
   Rows: R12-LEDGER-10185.
+
+- **33.342** For R12-CAPITAL-4086, the switch that lets qip-api read the
+  ledger is built now behind an off-by-default ledger-reads flag. Only the
+  flip is left for release. This settles the shape lane B23 asked about for
+  33.35's patch.
+
+  The flip cannot be a single tfvars line:
+  - qip-api's Cloud Run environment is the committed GitOps manifest,
+    `infrastructure/gitops/envs/dev/api.yaml`, kept in parity with
+    catalogue.tf.
+  - The flip needs QIP_LEDGERD_URL, QIP_TLS_MODE=cas, the three QIP_CAS_*
+    values and QIP_TLS_TRUST_ROOTS_PATH, which CasSettings requires.
+  - The trust-roots mount is named by a content hash of pool certificates.
+    Those certificates exist only after SEC-10054's apply.
+  - A private DNS answer for the ledger's SAN host is needed, and dev's
+    permitted_paths needs the application identity reading the ledger on
+    8090.
+
+  The ruling:
+  - Lane B23 builds the catalogue, GitOps and DNS wiring in-tree now. Every
+    piece is gated on the flag, and with the flag off nothing renders.
+    Tests pin both states.
+  - The flip is a protected patch, written now:
+    - the dev manifest values;
+    - dev's permitted_paths;
+    - the manifest_wiring change.
+  - A manifest committed to main is a deployment once Argo CD syncs it, so
+    the manifest flip stays a release act even though the file is not on
+    the protected list.
+  - Any value that exists only after an earlier apply, such as the
+    trust-roots content hash, is filled at release by a committed command.
+    The release step names that command and orders it after SEC-10054. A
+    test proves three things: the patch applies, the hash is its only
+    unfilled field, and the command fills the field from the applied
+    certificates rather than from a value typed in.
+  - B23 writes its release-step text as a separate file beside its record.
+    The orchestrator folds it into wave1210-release-step.md, which another
+    change is editing.
+
+  Under decision 33 the row is a ready-to-release candidate once the wiring
+  and patch are built and both readers uphold them.
+
+  Review: none needed. Nothing is enabled. The flag is off, and the flip is
+  the release act it already was.
+  Rows: R12-CAPITAL-4086, and through it R12-LEDGER-10041, R12-ARCH-7135
+  and R12-FABRIC-9182.
