@@ -37,7 +37,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use qip_acceptance::{production_text, read, repository_root};
+use qip_acceptance::{read, repository_root};
 use qip_events::EventBody;
 use qip_events::event_fabric::catalogue::{
     Catalogue, FrameDirection, FrameDurability, FrameSigning, KeyScope, Permission,
@@ -63,7 +63,10 @@ const EDGE_SOURCES: &str = "backend/crates/edge/qip-edge/src";
 /// frame on the spine crate's surface that no file under `qip-mesh/src`
 /// declares. A crate re-exported that way and not listed here is refused by
 /// [`qip_mesh_re_exports_no_glob_and_no_crate_whose_source_the_scans_do_not_walk`],
-/// and a row naming a crate nothing re-exports is refused there too.
+/// and a row naming a crate nothing re-exports is refused there too. So is
+/// one item of a crate (`pub use qip_contracts::LooseDelta;`, whose
+/// `EventBody` impl is in that crate's source) and a `pub extern crate x as
+/// y;`, which re-exports the crate whole as a `pub use x as y;` does.
 const RE_EXPORTED_CRATES: [(&str, &str); 1] = [("qip_peer", "backend/crates/libs/qip-peer/src")];
 const SCHEMA_LOCK: &str = "backend/crates/libs/qip-events/schemas.lock.json";
 
@@ -325,8 +328,10 @@ fn blank(removed: &[char], code: &mut String) {
 /// Three more properties, each from the reader of `2d9fee2e1` on
 /// 2026-12-12. Every newline inside what is removed is kept (see [`blank`]),
 /// so a line of the result is the same line of the source:
-/// [`event_body_impls`] hands the result to the line-based
-/// [`production_text`], and the guards report a line a person can open. Block
+/// [`event_body_impls`] hands the result to [`without_test_items`] (until
+/// R12-FABRIC-10077's third pass, to the line-based shared
+/// `qip_acceptance::production_text`), and the guards report a line a person
+/// can open. Block
 /// comments nest, as they do in Rust: `/* outer /* inner */ " */` is one
 /// comment, and ending it at the first `*/` left a `"` that swallowed `pub
 /// struct CommentFrame(u8);` after it. And the `r#` of a raw identifier is
@@ -665,8 +670,8 @@ fn path_end(tokens: &[String], at: usize) -> Option<(String, usize)> {
 /// read as tokens: one line or split across many, with or without `impl<…>`
 /// generics, a path before the trait or the type, or generics after it.
 /// Comments, string and raw string literals are prose, and a `#[cfg(test)]`
-/// item is skipped through [`production_text`], because a fixture body in a
-/// test module never travels the spine — `qip-edge`'s `mesh.rs` tests hold
+/// item is skipped through [`without_test_items`], because a fixture body in
+/// a test module never travels the spine — `qip-edge`'s `mesh.rs` tests hold
 /// one, `Marker`, on `ServiceStarted`.
 ///
 /// Once the trait is `EventBody`, a type this reader cannot name — a macro's
@@ -679,17 +684,29 @@ fn path_end(tokens: &[String], at: usize) -> Option<(String, usize)> {
 /// trait, and the reader of `2d9fee2e1` found the scan returned nothing for
 /// it, nor for `impl qip_events::r#EventBody for T`.
 ///
-/// Comments and literals are removed *before* [`production_text`] is
-/// applied, not after, with the source's lines kept (see
-/// [`strip_non_code`]). The shared helper counts braces line by line and
+/// Comments and literals are removed *before* the test items are, not
+/// after, with the source's lines kept (see [`strip_non_code`]). Until the
+/// third pass this scan handed that code to the shared
+/// `qip_acceptance::production_text`, which counts braces line by line and
 /// does not know a comment from code: a `#[cfg(test)]` module holding `fn
 /// f() {} // see {` left its depth at one through the end of the file, a
 /// `#[cfg(test)] use std::fmt; // tests only` hid the `;` that ends the item
 /// so the skip ran on through the next braced one, a bare `#[cfg(test)]` line
 /// inside a block comment skipped the item after the comment, and a raw
 /// string whose second line starts `//` had that line dropped as a comment —
-/// each of them losing the production `impl` that followed. The helper is
-/// shared by other suites and left as it is; this scan hands it code alone.
+/// each of them losing the production `impl` that followed.
+///
+/// Stripping first did not close the last hole in that helper, and the
+/// reader of `86c817ffa` found it: `production_text` skips whatever follows a
+/// `#[cfg(test)]` line until a `;` or balanced braces, so a test-only struct
+/// *field*, enum variant, match arm or struct-literal field — which ends at
+/// a `,` and then at the enclosing `}`, neither of which ends the skip — ran
+/// it on through the next braced item. In the house layout that item is the
+/// struct's own `impl EventBody`, so `pub struct SecondDelta { pub sequence:
+/// u64, #[cfg(test)] pub probe: u8, }` followed by `impl EventBody for
+/// SecondDelta {…}` scanned as no impl at all. The test-only field is already
+/// an idiom in this repository (`qip-kernel/src/refusal_seam.rs`). The helper
+/// is shared by other suites and left as it is; this scan no longer calls it.
 fn event_body_impls(source: &str) -> Vec<String> {
     event_body_impls_named(source, &event_body_names([source]))
 }
@@ -726,7 +743,7 @@ fn event_body_names<'a>(sources: impl IntoIterator<Item = &'a str>) -> BTreeSet<
 /// [`event_body_impls`] with the names the trait goes by given, so a scan of
 /// several files can resolve an alias one file binds and another uses.
 fn event_body_impls_named(source: &str, names: &BTreeSet<String>) -> Vec<String> {
-    let tokens = lexed(&production_text(&strip_non_code(source)));
+    let tokens = lexed(&without_test_items(&strip_non_code(source)));
     let mut found = Vec::new();
     for (k, token) in tokens.iter().enumerate() {
         if token != "impl" {
@@ -759,6 +776,152 @@ fn event_body_impls_named(source: &str, names: &BTreeSet<String>) -> Vec<String>
         }
     }
     found
+}
+
+/// The keywords that open an item a `#[cfg(test)]` can gate. After the
+/// attribute, any further attributes and a visibility, anything else — a
+/// field's name, a variant, a match arm's pattern, an expression — is not an
+/// item, and the attribute gates that alone. `async fn` and `unsafe impl`
+/// are not read as items: the skip then drops nothing, and the scan reads
+/// the test code, which fails by name rather than passing by absence.
+const ITEM_KEYWORDS: [&str; 12] = [
+    "mod",
+    "fn",
+    "impl",
+    "use",
+    "const",
+    "static",
+    "struct",
+    "enum",
+    "type",
+    "trait",
+    "extern",
+    "macro_rules",
+];
+
+/// Code (comments and literals already removed by [`strip_non_code`]) with
+/// each `#[cfg(test)]` *item* blanked: the attribute, any further attributes
+/// after it, an optional visibility, and the item that keyword opens, through
+/// its terminating `;` or the `}` that balances its body. Every newline is
+/// kept, so a line of the result is the same line of the source.
+///
+/// A `#[cfg(test)]` that is not followed by one of [`ITEM_KEYWORDS`] — on a
+/// struct field, an enum variant, a match arm, a struct-literal field or an
+/// expression statement — drops nothing. That is the hole this replaces: the
+/// shared `qip_acceptance::production_text` skipped whatever followed the
+/// attribute until a `;` or balanced braces, so a field ending at `,` and
+/// then at its struct's `}` ran the skip on through the next braced item —
+/// the struct's own `impl EventBody`, in the house layout.
+///
+/// Two refusals keep a misread from swallowing code. A closer that leaves
+/// the scope the attribute sat in ends the search with nothing dropped: no
+/// item gated inside a block reaches past that block's `}`, so the field
+/// `#[cfg(test)] pub r#type: u8,` — `type` once [`strip_non_code`] has
+/// dropped the `r#` — is not taken for a `type` item running on to the next
+/// `;` in the file. And an item whose end is never found is not dropped to
+/// the end of the file but left whole, for the scan to read.
+fn without_test_items(code: &str) -> String {
+    let chars: Vec<char> = code.chars().collect();
+    let (tokens, starts) = lexed_with_starts(&chars);
+    let attribute = ["#", "[", "cfg", "(", "test", ")", "]"];
+    let mut dropped = vec![false; chars.len()];
+    let mut k = 0;
+    while k < tokens.len() {
+        let gated = attribute
+            .iter()
+            .enumerate()
+            .all(|(offset, expected)| tokens.get(k + offset).is_some_and(|t| t == expected));
+        if !gated {
+            k += 1;
+            continue;
+        }
+        match test_item_end(&tokens, k + attribute.len()) {
+            Some(end) => {
+                let to = starts[end] + tokens[end].chars().count();
+                dropped[starts[k]..to].fill(true);
+                k = end + 1;
+            }
+            None => k += attribute.len(),
+        }
+    }
+    chars
+        .iter()
+        .zip(&dropped)
+        .map(|(&c, &gone)| if gone && c != '\n' { ' ' } else { c })
+        .collect()
+}
+
+/// [`lexed`], over characters, with the index of each token's first
+/// character beside it, so [`without_test_items`] can blank a token range in
+/// the text it came from.
+fn lexed_with_starts(chars: &[char]) -> (Vec<String>, Vec<usize>) {
+    let identifier = |c: char| c.is_alphanumeric() || c == '_';
+    let mut tokens = Vec::new();
+    let mut starts = Vec::new();
+    let mut at = 0;
+    while at < chars.len() {
+        let start = at;
+        if identifier(chars[at]) {
+            while at < chars.len() && identifier(chars[at]) {
+                at += 1;
+            }
+            tokens.push(chars[start..at].iter().collect());
+            starts.push(start);
+            continue;
+        }
+        if !chars[at].is_whitespace() {
+            tokens.push(chars[at].to_string());
+            starts.push(start);
+        }
+        at += 1;
+    }
+    (tokens, starts)
+}
+
+/// Where the item a `#[cfg(test)]` gates ends, `tokens[at]` being the first
+/// token after the attribute: the index of its terminating `;`, or of the
+/// `}` that balances its body; `None` when no item keyword follows, when a
+/// closer leaves the attribute's scope first, or when the item never ends.
+/// `use`, `static`, `type` and a `const` that is not a function end only at
+/// their `;`, because `use a::{b, c};` and `const D: S = S { a: 1 };` each
+/// close a `{}` before it.
+fn test_item_end(tokens: &[String], mut at: usize) -> Option<usize> {
+    let is = |at: usize, text: &str| tokens.get(at).is_some_and(|token| token == text);
+    while is(at, "#") && is(at + 1, "[") {
+        at = closing(tokens, at + 1) + 1;
+    }
+    if is(at, "pub") {
+        at += 1;
+        if is(at, "(") {
+            at = closing(tokens, at) + 1;
+        }
+    }
+    let keyword = tokens.get(at)?.as_str();
+    if !ITEM_KEYWORDS.contains(&keyword) {
+        return None;
+    }
+    let semicolon_only = match keyword {
+        "use" | "static" | "type" => true,
+        "const" => !["fn", "unsafe", "async", "extern"]
+            .iter()
+            .any(|qualifier| is(at + 1, qualifier)),
+        _ => false,
+    };
+    let mut depth = 0usize;
+    for (end, token) in tokens.iter().enumerate().skip(at) {
+        match token.as_str() {
+            "(" | "[" | "{" => depth += 1,
+            ")" | "]" | "}" => {
+                depth = depth.checked_sub(1)?;
+                if depth == 0 && token == "}" && !semicolon_only {
+                    return Some(end);
+                }
+            }
+            ";" if depth == 0 => return Some(end),
+            _ => {}
+        }
+    }
+    None
 }
 
 /// The types that implement `EventBody` in the scanned files without being
@@ -952,20 +1115,77 @@ fn glob_re_exports(source: &str) -> Vec<(usize, String)> {
 /// function re-exported from another crate is read as a module too: that
 /// asks for the crate to be walked when it need not be, which fails loudly
 /// rather than passing a module through unread.
+///
+/// `pub extern crate qip_contracts as contracts;` re-exports the crate whole,
+/// as `pub use qip_contracts as contracts;` does, and is read the same way:
+/// the reader of `86c817ffa` found the guard read `use` items alone, so the
+/// `extern crate` spelling put a crate on the surface unwalked (its e7).
 fn crate_re_exports(source: &str, modules: &BTreeSet<String>) -> Vec<(usize, String)> {
+    let (tokens, lines) = lexed_with_lines(&strip_non_code(source));
+    let mut found: Vec<(usize, String)> = use_leaves(&tokens)
+        .into_iter()
+        .filter(|leaf| leaf.public)
+        .filter_map(|leaf| {
+            let first = other_crate(&leaf.path, modules)?;
+            let last = leaf.path.last()?;
+            let module = leaf.path.len() == 1 || last.starts_with(|c: char| c.is_lowercase());
+            module.then(|| (lines[leaf.keyword], first.clone()))
+        })
+        .collect();
+    for (k, token) in tokens.iter().enumerate() {
+        if token != "extern"
+            || tokens.get(k + 1).is_none_or(|next| next != "crate")
+            || !is_public(&tokens[..k])
+        {
+            continue;
+        }
+        if let Some(krate) = tokens
+            .get(k + 2)
+            .filter(|name| is_identifier(name))
+            .and_then(|name| other_crate(std::slice::from_ref(name), modules))
+        {
+            found.push((lines[k], krate.clone()));
+        }
+    }
+    found.sort();
+    found
+}
+
+/// The first segment of `path` when it names another crate: none of
+/// `crate`, `self`, `super`, the standard library's three, or a module this
+/// crate declares (`modules`, from [`local_modules`]).
+fn other_crate<'a>(path: &'a [String], modules: &BTreeSet<String>) -> Option<&'a String> {
+    let first = path.first()?;
+    let inside = matches!(
+        first.as_str(),
+        "crate" | "self" | "super" | "std" | "core" | "alloc"
+    ) || modules.contains(first);
+    (!inside).then_some(first)
+}
+
+/// Every other crate a public `use` in one source re-exports one item of —
+/// a type, trait, constant or static, by the upper-case last segment
+/// [`crate_re_exports`] leaves to this — as (line, crate): `qip_contracts`
+/// for `pub use qip_contracts::LooseDelta;`. A glob is [`glob_re_exports`]'s.
+///
+/// The reader of `86c817ffa` found the guard read only whole crates and
+/// modules (its e9): `pub use qip_contracts::LooseDelta;` puts on
+/// `qip_mesh`'s surface a type whose `impl EventBody` is in `qip-contracts`'
+/// source, which neither scan walks, so a body moved out of `qip-mesh` and
+/// re-exported to keep its path — the pattern `qip-edge/src/lib.rs` already
+/// follows for the module `qip_execution_engine::conduct` — left both
+/// catalogue tests unasked.
+fn crate_item_re_exports(source: &str, modules: &BTreeSet<String>) -> Vec<(usize, String)> {
     let (tokens, lines) = lexed_with_lines(&strip_non_code(source));
     use_leaves(&tokens)
         .into_iter()
         .filter(|leaf| leaf.public)
         .filter_map(|leaf| {
-            let first = leaf.path.first()?;
+            let first = other_crate(&leaf.path, modules)?;
             let last = leaf.path.last()?;
-            let inside = matches!(
-                first.as_str(),
-                "crate" | "self" | "super" | "std" | "core" | "alloc"
-            ) || modules.contains(first);
-            let module = leaf.path.len() == 1 || last.starts_with(|c: char| c.is_lowercase());
-            (!inside && module).then(|| (lines[leaf.keyword], first.clone()))
+            let item =
+                leaf.path.len() > 1 && last != "*" && !last.starts_with(|c: char| c.is_lowercase());
+            item.then(|| (lines[leaf.keyword], first.clone()))
         })
         .collect()
 }
@@ -1015,6 +1235,9 @@ fn catalogue_name<'a>(file: &str, type_name: &'a str) -> &'a str {
 /// The `pub use` reader is now [`use_leaves`], which [`re_exported_names`]
 /// filters, so "bind the name before `as`" above is run in `read_use_tree`;
 /// run again there on 2026-12-12 it still fails at `pub use x::Y as ZFrame;`.
+/// Rerun against R12-FABRIC-10077's third-pass file the same day: drop the
+/// `raw_identifier_at` skip — still fails at `RawFrame`; drop the nesting
+/// arm — still fails at `CommentFrame`.
 #[test]
 fn the_spine_frame_scan_sees_every_declaration_shape_and_no_prose() {
     let declarations = [
@@ -1145,12 +1368,12 @@ fn the_spine_frame_walk_reads_every_rust_file_under_the_crate_not_only_the_spine
 /// held here: the trait renamed on import, plainly (`HBody`), in a group
 /// (`IBody`), renamed twice (`JBody`), or as a raw identifier (`KBody`); and
 /// a production impl lost after a `#[cfg(test)]` item because
-/// [`production_text`] read a comment or a literal as code — a `use` whose
-/// `;` hides behind a trailing comment (`LBody`), a test module with `// see
-/// {` (`MBody`) or `/* stray { */` (`NBody`), a bare `#[cfg(test)]` line
-/// inside a block comment (`OBody`), and a raw string whose second line
-/// starts `//` (`PBody`). An alias bound in one file and implemented in
-/// another is held by the two-file case below (`QBody`).
+/// `qip_acceptance::production_text` read a comment or a literal as code —
+/// a `use` whose `;` hides behind a trailing comment (`LBody`), a test
+/// module with `// see {` (`MBody`) or `/* stray { */` (`NBody`), a bare
+/// `#[cfg(test)]` line inside a block comment (`OBody`), and a raw string
+/// whose second line starts `//` (`PBody`). An alias bound in one file and
+/// implemented in another is held by the two-file case below (`QBody`).
 ///
 /// Mutations, each run on 2026-12-12 and restored byte for byte (`cmp`):
 /// drop the alias resolution (`event_body_names` returns `EventBody` alone)
@@ -1161,6 +1384,31 @@ fn the_spine_frame_walk_reads_every_rust_file_under_the_crate_not_only_the_spine
 /// removed in turn, at `MBody`, `NBody`, `OBody` and `PBody`; keep no newline in
 /// `blank` — passes here and fails at the line numbers of the guard's
 /// self-test, which is where the property is load-bearing.
+///
+/// The reader of `86c817ffa` found the shape stripping did not close: a
+/// `#[cfg(test)]` on a struct field (its e1), an enum variant (e2), a match
+/// arm (e3) or a struct-literal field ran `production_text`'s skip on
+/// through the next braced item, which in the house layout is the struct's
+/// own `impl EventBody`. Each is held here, `SecondDelta`, `ThirdDelta`,
+/// `FourthDelta` and `RBody`, and `SBody` holds a test-only field named
+/// `r#type`, whose keyword name must not open a `type` item that runs on to
+/// `const NEXT`'s `;`. A test-only method holding an impl, and a test module
+/// behind a further attribute and `pub(crate)`, are still skipped.
+///
+/// Mutations, each run on 2026-12-12 and restored byte for byte (`cmp`):
+/// hand the stripped code to `qip_acceptance::production_text` instead of
+/// [`without_test_items`] — fails at `SecondDelta` (left `[]`), and, with
+/// each earlier case removed in turn, at `ThirdDelta`, `FourthDelta`,
+/// `RBody` and `SBody`; drop `test_item_end`'s scope refusal
+/// (`checked_sub(1)?` made `saturating_sub(1)`) — fails at `SBody`, the
+/// field read as a `type` item through `const NEXT`'s `;`. Rerun on the same
+/// day against this file: the alias, per-file, raw-identifier and `blank`
+/// mutations above fire where they say; apply the skip before
+/// `strip_non_code` instead of after it — now passes at `LBody` (a token
+/// skip finds the `;` before the comment), and fails at the `// see {`
+/// prose module, whose comment brace leaves the module unended so it is not
+/// dropped; read the source without the skip — fails at the `#[cfg(test)]`
+/// module here, and reads `Marker` into both catalogue tests.
 #[test]
 fn the_event_body_impl_scan_sees_every_impl_shape_and_no_prose() {
     let impls = [
@@ -1217,6 +1465,26 @@ fn the_event_body_impl_scan_sees_every_impl_shape_and_no_prose() {
             "const S: &str = r#\"prose\n//\"#; impl EventBody for PBody {}",
             "PBody",
         ),
+        (
+            "pub struct SecondDelta {\n    pub sequence: u64,\n    #[cfg(test)]\n    pub probe: u8,\n}\n\nimpl EventBody for SecondDelta {\n    const TOPIC: &'static str = \"cell.delta.second\";\n}",
+            "SecondDelta",
+        ),
+        (
+            "pub struct ThirdDelta {\n    pub kind: Kind,\n}\n\npub enum Kind {\n    Live,\n    #[cfg(test)]\n    Probe,\n}\n\nimpl EventBody for ThirdDelta {\n    const TOPIC: &'static str = \"cell.delta.third\";\n}",
+            "ThirdDelta",
+        ),
+        (
+            "pub struct FourthDelta;\n\npub fn weight(x: u8) -> u8 {\n    match x {\n        #[cfg(test)]\n        0 => 1,\n        _ => 2,\n    }\n}\n\nimpl EventBody for FourthDelta {\n    const TOPIC: &'static str = \"cell.delta.fourth\";\n}",
+            "FourthDelta",
+        ),
+        (
+            "pub fn fresh() -> RBody {\n    RBody {\n        a: 1,\n        #[cfg(test)]\n        b: 0,\n    }\n}\n\nimpl EventBody for RBody {}",
+            "RBody",
+        ),
+        (
+            "pub struct SBody {\n    #[cfg(test)]\n    pub r#type: u8,\n}\n\nimpl EventBody for SBody {}\n\nconst NEXT: u8 = 1;",
+            "SBody",
+        ),
     ];
     for (source, name) in impls {
         assert_eq!(
@@ -1237,6 +1505,8 @@ fn the_event_body_impl_scan_sees_every_impl_shape_and_no_prose() {
         "use other::Body;\nimpl Body for NotABody {}",
         "use qip_events::EventBody as Body;\nimpl BodyExt for NotABody {}",
         "#[cfg(test)]\nmod tests {\n    // see {\n    impl EventBody for NotABody {}\n}",
+        "impl Book {\n    #[cfg(test)]\n    fn probe(&self) {\n        impl EventBody for NotABody {}\n    }\n}",
+        "#[cfg(test)]\n#[allow(clippy::panic_in_result_fn)]\npub(crate) mod tests {\n    impl EventBody for NotABody {}\n}",
     ] {
         assert!(
             event_body_impls(prose).is_empty(),
@@ -1259,6 +1529,141 @@ fn the_event_body_impl_scan_sees_every_impl_shape_and_no_prose() {
         vec![("cell.rs".to_string(), "QBody".to_string())],
         "an alias bound in lib.rs and implemented in cell.rs is not read as EventBody"
     );
+}
+
+/// [`without_test_items`] is held to what it drops: a `#[cfg(test)]` item of
+/// each of [`ITEM_KEYWORDS`], after further attributes and a visibility or
+/// not, inline or as a method, exactly — the code after it on the line it was
+/// on — and nothing at all for a `#[cfg(test)]` that gates no item.
+///
+/// On the real tree, checked on 2026-12-12 with these functions copied
+/// verbatim into a harness: across the 47 files the walk reads, the lines it
+/// blanks are exactly the non-blank lines `qip_acceptance::production_text`
+/// dropped — the 24 `#[cfg(test)]` modules and the one test-only method,
+/// `realised_loss.rs:288-293` — no line is blanked in part, and no
+/// `#[cfg(test)]` there gates a non-item. Across all of `backend/crates` two
+/// do, both in `qip-kernel/src/refusal_seam.rs`, which this suite does not
+/// walk: a field at `:29` and an `if` statement at `:37`. The field is the
+/// e1 shape already in the tree. `production_text` drops lines 29-53 there,
+/// the struct's `}` and the whole production `impl RefusedBookDecisions`
+/// after it, so every suite that reads that file through it reads the impl
+/// as absent.
+///
+/// Mutations, each run on 2026-12-12 and restored byte for byte (`cmp`):
+/// drop the keyword check — fails at the arm before a block arm, both arms
+/// blanked; drop it and the scope refusal too — fails at the field (e1),
+/// the field and its struct's `}` blanked; drop the scope refusal alone —
+/// fails at the `r#type` field, blanked through `const N`'s `;`; end `use`,
+/// `static`, `type` and a non-function `const` at balanced braces too —
+/// fails at `use std::{fmt, io};`, its `;` left on line 2; drop an item
+/// whose end is never found to the end of the text — fails at the unended
+/// module, blanked whole.
+#[test]
+fn the_test_item_skip_drops_exactly_a_gated_item_and_nothing_else() {
+    // (source, the code left with its newlines)
+    let gated = [
+        (
+            "#[cfg(test)]\nmod tests {\n    fn f() {}\n}\nfn kept() {}",
+            "\n\n\n\nfn kept() {}",
+        ),
+        (
+            "#[cfg(test)]\n#[allow(clippy::panic_in_result_fn)]\npub(crate) mod tests {\n}\nfn kept() {}",
+            "\n\n\n\nfn kept() {}",
+        ),
+        ("#[cfg(test)] mod tests;\nfn kept() {}", "\nfn kept() {}"),
+        (
+            "impl S {\n    #[cfg(test)]\n    fn realised(&self) -> u8 {\n        1\n    }\n    fn kept(&self) {}\n}",
+            "impl S {\n\n\n\n\n    fn kept(&self) {}\n}",
+        ),
+        (
+            "#[cfg(test)]\nuse std::{fmt, io};\nfn kept() {}",
+            "\n\nfn kept() {}",
+        ),
+        (
+            "#[cfg(test)]\nconst D: S = S { a: 1 };\nfn kept() {}",
+            "\n\nfn kept() {}",
+        ),
+        (
+            "#[cfg(test)]\nconst C: [u8; 2] = [1, 2];\nfn kept() {}",
+            "\n\nfn kept() {}",
+        ),
+        (
+            "#[cfg(test)]\nconst fn one() -> u8 {\n    1\n}\nfn kept() {}",
+            "\n\n\n\nfn kept() {}",
+        ),
+        (
+            "#[cfg(test)]\nstatic S: u8 = 1;\nfn kept() {}",
+            "\n\nfn kept() {}",
+        ),
+        (
+            "#[cfg(test)]\nstruct P(u8);\nfn kept() {}",
+            "\n\nfn kept() {}",
+        ),
+        (
+            "#[cfg(test)]\npub struct Q {\n    a: u8,\n}\nfn kept() {}",
+            "\n\n\n\nfn kept() {}",
+        ),
+        (
+            "#[cfg(test)]\nenum E {\n    A,\n}\nfn kept() {}",
+            "\n\n\n\nfn kept() {}",
+        ),
+        (
+            "#[cfg(test)]\ntype T = Vec<u8>;\nfn kept() {}",
+            "\n\nfn kept() {}",
+        ),
+        (
+            "#[cfg(test)]\ntrait Tr {\n    fn f(&self);\n}\nfn kept() {}",
+            "\n\n\n\nfn kept() {}",
+        ),
+        (
+            "#[cfg(test)]\nimpl S {\n    fn f(&self) {}\n}\nfn kept() {}",
+            "\n\n\n\nfn kept() {}",
+        ),
+        (
+            "#[cfg(test)]\nextern crate std as s;\nfn kept() {}",
+            "\n\nfn kept() {}",
+        ),
+        (
+            "#[cfg(test)]\nmacro_rules! m {\n    () => {};\n}\nfn kept() {}",
+            "\n\n\n\nfn kept() {}",
+        ),
+        ("#[cfg(test)]\nfn f() {}\nfn kept() {}", "\n\nfn kept() {}"),
+    ];
+    for keyword in ITEM_KEYWORDS {
+        let count = |text: &str| lexed(text).iter().filter(|token| *token == keyword).count();
+        assert!(
+            gated
+                .iter()
+                .any(|(source, left)| count(source) > count(left)),
+            "premise: a gated case drops an item opened by `{keyword}`"
+        );
+    }
+    for (source, left) in gated {
+        assert_eq!(
+            lexed_with_lines(&without_test_items(source)),
+            lexed_with_lines(left),
+            "the skip does not drop exactly the item {source:?} gates, keeping its lines"
+        );
+    }
+
+    for untouched in [
+        "pub struct S {\n    pub sequence: u64,\n    #[cfg(test)]\n    pub probe: u8,\n}\nimpl EventBody for S {}",
+        "pub enum K {\n    Live,\n    #[cfg(test)]\n    Probe,\n}\nimpl EventBody for S {}",
+        "match x {\n    #[cfg(test)]\n    0 => 1,\n    _ => 2,\n}",
+        "match x {\n    #[cfg(test)]\n    0 => 1,\n    _ => {\n        2\n    }\n}",
+        "S {\n    a: 1,\n    #[cfg(test)]\n    b: 0,\n}",
+        "fn f() {\n    #[cfg(test)]\n    probe();\n    done();\n}",
+        "pub struct S {\n    #[cfg(test)]\n    pub r#type: u8,\n}\nimpl EventBody for S {}\nconst N: u8 = 1;",
+        "#[cfg(test)]\nmod tests {\n    fn f() {}\n",
+        "#[cfg(not(test))]\nmod live {}",
+    ] {
+        let code = strip_non_code(untouched);
+        assert_eq!(
+            without_test_items(&code),
+            code,
+            "the skip drops code from {untouched:?}, where #[cfg(test)] gates no whole item"
+        );
+    }
 }
 
 /// ADR 0128 decision 5 (R12-FABRIC-10077): the spine's frames are catalogued
@@ -1314,6 +1719,10 @@ fn the_event_body_impl_scan_sees_every_impl_shape_and_no_prose() {
 /// restored byte for byte (`cmp`): drop the `RE_EXPORTED_CRATES` chain from
 /// `declaration_roots` — fails at the walk premise here naming
 /// `qip-peer/src`.
+/// Rerun on 2026-12-12 against R12-FABRIC-10077's third-pass file: that
+/// mutation still fails here and at the walk premises of the `EventBody`
+/// test and the guard test; drop `EDGE_SOURCES` from `event_body_roots` —
+/// still fails at the delta premise here.
 #[test]
 fn every_qip_mesh_spine_frame_type_is_catalogued_beside_the_fabric_streams() {
     let root = repository_root();
@@ -1506,6 +1915,23 @@ fn every_qip_mesh_spine_frame_type_is_catalogued_beside_the_fabric_streams() {
 /// which is where "drop `qip-edge`'s `mesh.rs` from the scan" above now
 /// lands. "Keep only `spine.rs` in the walk" above now fails at the walk
 /// premise here before it reaches the `WireDelta` row.
+///
+/// Since the reader of `86c817ffa`, `#[cfg(test)]` items are skipped by
+/// [`without_test_items`], which drops an item and nothing else, so a
+/// test-only field no longer hides the `impl EventBody` written after its
+/// struct. Mutations, each run on 2026-12-12 against a scratch file
+/// `qip-edge/src/scratch_field.rs` that no `mod` declares, holding `pub
+/// struct ScratchFieldDelta { pub sequence: u64, #[cfg(test)] pub probe: u8,
+/// }` and then `impl EventBody for ScratchFieldDelta`: with the skip — fails
+/// here at "neither a catalogued spine frame nor a named exception" naming
+/// `ScratchFieldDelta` in that file, and at "not catalogued" in
+/// [`every_qip_mesh_spine_frame_type_is_catalogued_beside_the_fabric_streams`];
+/// with `qip_acceptance::production_text` in its place and the five
+/// self-test cases that then fail first (`SecondDelta` to `SBody`) removed —
+/// both pass, the impl unread. The scratch file was removed and `git status`
+/// was clean after each run, as after every pass-2 rerun on that day: keep
+/// only `mesh.rs` of `qip-edge/src`, or drop `EDGE_SOURCES`, still fail at
+/// the walk premises above.
 #[test]
 fn every_event_body_impl_in_qip_mesh_and_edge_mesh_is_a_catalogued_spine_frame_or_named_exception()
 {
@@ -1611,6 +2037,13 @@ fn every_event_body_impl_in_qip_mesh_and_edge_mesh_is_a_catalogued_spine_frame_o
 /// `macro_rules!`; drop the `derive` arm — fails at `derive(EventBody)`; keep
 /// no newline in `blank` — fails at the `#[path]` after a two-line comment
 /// and a two-line string, reported on line 3 instead of 5.
+///
+/// Each rerun on 2026-12-12 against R12-FABRIC-10077's third-pass file
+/// still fires where it says; with the `#` arm dropped and a scratch
+/// `qip-mesh/src/scratch_path.rs` naming `scratch_frames.in` (holding
+/// `PathFrame`), or with `macro_rules` dropped and a scratch macro emitting
+/// `MacroFrame`, the real-tree guard and catalogue tests pass, so each arm
+/// is what stands between such a file and an unread frame.
 #[test]
 fn the_unreadable_construct_guard_names_every_shape_that_hides_code_from_the_walk() {
     let names = BTreeSet::from(["EventBody".to_string(), "Body".to_string()]);
@@ -1752,7 +2185,11 @@ fn no_walked_source_holds_a_path_module_include_or_macro_the_scans_cannot_read()
 /// [`glob_re_exports`] and [`crate_re_exports`] are held to the shapes a
 /// `pub use` re-export takes, and to the ones that re-export nothing a scan
 /// misses: a private `use super::*;`, a path into the crate's own module, a
-/// type from another crate, and the standard library.
+/// type from another crate, and the standard library. "A type from another
+/// crate" was wrong, and the reader of `86c817ffa` showed it (its e9): the
+/// type's `impl EventBody` lives in that crate's source. It is now
+/// [`crate_item_re_exports`]'s, held below, and its case above still asserts
+/// only that [`crate_re_exports`] does not read it as a module.
 ///
 /// Mutations, each run on 2026-12-12 and restored byte for byte (`cmp`):
 /// make `glob_re_exports` keep no leaf — fails at `pub use x::*;`; drop
@@ -1761,6 +2198,24 @@ fn no_walked_source_holds_a_path_module_include_or_macro_the_scans_cannot_read()
 /// names `delta` at `qip-mesh/src/lib.rs:66` and `spine` at `:75`; drop the
 /// lower-case
 /// rule, keeping only the crate alone — fails at `pub use other::frames;`.
+///
+/// The reader of `86c817ffa` added two shapes, held here: `pub extern crate
+/// qip_contracts as contracts;` (its e7) re-exports a crate whole, and `pub
+/// use qip_contracts::LooseDelta;` (its e9) re-exports one item whose impl is
+/// in an unwalked crate.
+///
+/// Mutations, each run on 2026-12-12 and restored byte for byte (`cmp`):
+/// drop the `extern crate` arm of `crate_re_exports` — fails at `pub extern
+/// crate qip_contracts as contracts;` (left `[]`); make
+/// `crate_item_re_exports` keep no leaf — fails at `pub use
+/// qip_contracts::LooseDelta;` (left `[]`). Rerun on the same day against
+/// this file, with the first-segment rule now shared as `other_crate`: drop
+/// `modules.contains(first)` from it — still fails at `pub use
+/// spine::grant_key;`, and in the real tree now names `delta` at
+/// `qip-mesh/src/lib.rs:66`, `spine` at `:75` and, through the item arm,
+/// `adapters` at `:58` once per item; drop the lower-case rule — still fails
+/// at `pub use other::frames;`; keep no glob leaf — still fails at `pub use
+/// x::*;`.
 #[test]
 fn the_re_export_guard_names_a_glob_and_another_crate_and_nothing_else() {
     for (source, expected) in [
@@ -1790,6 +2245,21 @@ fn the_re_export_guard_names_a_glob_and_another_crate_and_nothing_else() {
         ("pub use qip_events::Thing;", None),
         ("pub use std::fmt;", None),
         ("use qip_peer as peer;", None),
+        (
+            "pub extern crate qip_contracts as contracts;",
+            Some("qip_contracts"),
+        ),
+        (
+            "pub(crate) extern crate qip_contracts;",
+            Some("qip_contracts"),
+        ),
+        (
+            "\n\npub extern\ncrate qip_contracts;",
+            Some("qip_contracts"),
+        ),
+        ("extern crate qip_contracts as contracts;", None),
+        ("pub extern crate self as mesh;", None),
+        ("pub extern crate std;", None),
     ] {
         let line = source.chars().take_while(|&c| c == '\n').count() + 1;
         let expected: Vec<(usize, String)> = expected
@@ -1800,6 +2270,33 @@ fn the_re_export_guard_names_a_glob_and_another_crate_and_nothing_else() {
             crate_re_exports(source, &modules),
             expected,
             "the crate re-export guard misreads {source:?}"
+        );
+    }
+    for (source, expected) in [
+        ("pub use qip_contracts::LooseDelta;", Some("qip_contracts")),
+        ("pub use qip_events::Thing;", Some("qip_events")),
+        ("pub(crate) use ::other::Thing as Alias;", Some("other")),
+        (
+            "\n\npub use qip_peer::rebalance::{\n    RebalanceTask,\n    rebalancing_tasks,\n};",
+            Some("qip_peer"),
+        ),
+        ("pub use spine::{CapitalGrantFrame, grant_key};", None),
+        ("pub use crate::delta::WireDelta;", None),
+        ("pub use std::time::Duration;", None),
+        ("use qip_contracts::LooseDelta;", None),
+        ("pub use qip_peer as peer;", None),
+        ("pub use other::frames;", None),
+        ("pub use qip_contracts::*;", None),
+    ] {
+        let line = source.chars().take_while(|&c| c == '\n').count() + 1;
+        let expected: Vec<(usize, String)> = expected
+            .map(|krate| (line, krate.to_string()))
+            .into_iter()
+            .collect();
+        assert_eq!(
+            crate_item_re_exports(source, &modules),
+            expected,
+            "the item re-export guard misreads {source:?}"
         );
     }
 }
@@ -1826,10 +2323,38 @@ fn the_re_export_guard_names_a_glob_and_another_crate_and_nothing_else() {
 /// qip_events::*` (each scratch file then removed); add a second row,
 /// `qip_ghost`, over the same `qip-peer/src` — fails at the stale row naming
 /// `qip_ghost`.
+///
+/// The reader of `86c817ffa` found two more roads onto the surface, and
+/// both are now refused in `qip-mesh` and every listed crate's source, by
+/// file and line, unless the crate is listed: one item of another crate,
+/// `pub use qip_contracts::LooseDelta;`, whose `impl EventBody` is in that
+/// crate's source (its e9), and `pub extern crate qip_contracts as
+/// contracts;` (its e7). The item arm's premise is the real `RebalanceTask`
+/// in `rebalance.rs`'s `pub use qip_peer::rebalance::{…};`, and a row is
+/// stale only if no module, crate or item of it is re-exported. Today's tree
+/// passes.
+///
+/// Mutations, each run on 2026-12-12 and restored byte for byte (`cmp`):
+/// make `crate_item_re_exports` keep no leaf — fails at the item premise
+/// (found `[]`); with the guards intact, scratch files
+/// `qip-mesh/src/scratch_item.rs` holding `pub use
+/// qip_contracts::LooseDelta;` and `qip-mesh/src/scratch_extern.rs` holding
+/// `pub extern crate qip_contracts as contracts;` — fail naming
+/// `scratch_extern.rs:1: qip_contracts` and `scratch_item.rs:1:
+/// qip_contracts` (each removed, `git status` clean). Two parts are held
+/// only by those scratch runs, not by a self-test, and each was run against
+/// its scratch file: drop `crates.extend(items)` — passes with
+/// `scratch_item.rs` present, the e9 shape admitted; drop the `extern crate`
+/// arm — with `scratch_extern.rs` present only the self-test above fails,
+/// and this test admits the e7 shape. Rerun on the same day:
+/// empty `RE_EXPORTED_CRATES` — now names `qip_peer` at `lib.rs:51` and
+/// twice at `rebalance.rs:12`, once per arm; the `qip_ghost` row still fails
+/// as stale.
 #[test]
 fn qip_mesh_re_exports_no_glob_and_no_crate_whose_source_the_scans_do_not_walk() {
     let mut globs = Vec::new();
     let mut crates: Vec<(String, usize, String)> = Vec::new();
+    let mut items: Vec<(String, usize, String)> = Vec::new();
     for directory in declaration_roots() {
         let walked = walked_sources(&[directory]);
         let modules = local_modules(walked.iter().map(|(_, text)| text.as_str()));
@@ -1844,6 +2369,11 @@ fn qip_mesh_re_exports_no_glob_and_no_crate_whose_source_the_scans_do_not_walk()
                     .into_iter()
                     .map(|(line, krate)| (file.clone(), line, krate)),
             );
+            items.extend(
+                crate_item_re_exports(text, &modules)
+                    .into_iter()
+                    .map(|(line, krate)| (file.clone(), line, krate)),
+            );
         }
     }
     let lib = format!("{MESH_SOURCES}/lib.rs");
@@ -1854,6 +2384,15 @@ fn qip_mesh_re_exports_no_glob_and_no_crate_whose_source_the_scans_do_not_walk()
         "premise: the guard reads `pub use qip_peer as peer;` in {lib} as a crate re-export, and \
          found {crates:?}"
     );
+    let rebalance = format!("{MESH_SOURCES}/rebalance.rs");
+    assert!(
+        items
+            .iter()
+            .any(|(file, _, krate)| *file == rebalance && krate == "qip_peer"),
+        "premise: the guard reads `RebalanceTask` in {rebalance}'s `pub use qip_peer::rebalance::\
+         {{…}};` as an item re-export of qip_peer, and found {items:?}"
+    );
+    crates.extend(items);
     assert!(
         globs.is_empty(),
         "a glob re-export puts on qip-mesh's surface whatever the other module holds, by no name \
@@ -1867,8 +2406,9 @@ fn qip_mesh_re_exports_no_glob_and_no_crate_whose_source_the_scans_do_not_walk()
         .collect();
     assert!(
         unlisted.is_empty(),
-        "these re-export another crate, or a module of one, onto qip-mesh's surface, and neither \
-         scan walks that crate's source; add it to RE_EXPORTED_CRATES:\n{}",
+        "these re-export another crate, a module of one or an item of one onto qip-mesh's \
+         surface, and neither scan walks that crate's source, where the item's EventBody impl \
+         or a frame lives; add it to RE_EXPORTED_CRATES:\n{}",
         unlisted.join("\n")
     );
     for (krate, source) in RE_EXPORTED_CRATES {
