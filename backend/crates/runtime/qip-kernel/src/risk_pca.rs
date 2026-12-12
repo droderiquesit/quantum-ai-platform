@@ -161,14 +161,39 @@ pub fn fit(tape: &BTreeMap<String, Vec<f64>>, held: &BTreeSet<String>) -> Option
     })
 }
 
+/// What the tape the component was fitted on is, as the stream that carried
+/// it declared (decision 33.325). Three classes and no default: a replayed
+/// recording is neither a market's bytes nor the platform's simulation
+/// (ADR 0057), and a card that folded it into either would credit a file's
+/// author with a vendor's standing or call a recorded market simulated.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CardProvenance {
+    /// The platform's own simulated feed.
+    Synthetic,
+    /// A live stream the licensing catalogue admitted.
+    Market,
+    /// A recording read back from a file.
+    Replayed,
+}
+
+impl CardProvenance {
+    /// The prefix the card's training dataset carries.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Synthetic => "synthetic",
+            Self::Market => "market",
+            Self::Replayed => "replayed",
+        }
+    }
+}
+
 /// The card the fit is registered under, stamped with what it was fitted on.
 ///
-/// `tape_source` names the feed the tape came from; on every committed
-/// configuration that is the platform's own simulated feed, so the card's
-/// training dataset reads `synthetic:` and a limitation says the component
-/// describes simulated co-movement (2026-11-28 decision 4).
-pub fn model_card(tape_source: &str, synthetic: bool, at: Timestamp) -> ModelCard {
-    let provenance = if synthetic { "synthetic" } else { "market" };
+/// `tape_source` names the feed the tape came from and `provenance` what that
+/// feed is, so the card's training dataset reads `<class>:<source>`. A
+/// synthetic or replayed tape also carries a limitation saying what the
+/// component does not describe (2026-11-28 decision 4; decision 33.325).
+pub fn model_card(tape_source: &str, provenance: CardProvenance, at: Timestamp) -> ModelCard {
     let mut card = ModelCard::new(
         ModelId::from_string(PRINCIPAL_RISK_MODEL_ID),
         "risk brain principal component",
@@ -183,12 +208,22 @@ pub fn model_card(tape_source: &str, synthetic: bool, at: Timestamp) -> ModelCar
     )
     .with_class(ModelClass::Generic)
     .with_features(vec!["held instrument simple returns".to_string()])
-    .with_training_data(vec![format!("{provenance}:{tape_source}")]);
-    if synthetic {
-        card = card.with_limitation(
-            "fitted on the platform's simulated tape: the component describes simulated \
-             co-movement, not a market's",
-        );
+    .with_training_data(vec![format!("{}:{tape_source}", provenance.as_str())]);
+    match provenance {
+        CardProvenance::Synthetic => {
+            card = card.with_limitation(
+                "fitted on the platform's simulated tape: the component describes simulated \
+                 co-movement, not a market's",
+            );
+        }
+        CardProvenance::Replayed => {
+            card = card.with_limitation(
+                "fitted on a recording read back from a file: the bytes are the recording's \
+                 author's word, not a market's as served nor the platform's simulation \
+                 (ADR 0057)",
+            );
+        }
+        CardProvenance::Market => {}
     }
     card
 }
@@ -274,18 +309,30 @@ mod tests {
     }
 
     /// The card records synthetic provenance on a simulated tape (decision 4)
-    /// and states the limitation at the point of use.
+    /// and states the limitation at the point of use; a replayed tape is its
+    /// own class with its own limitation (decision 33.325), and a market
+    /// tape carries neither.
+    ///
+    /// Mutation: map `Replayed` to `"market"` in `as_str` (the replayed card
+    /// reads as a market's).
     #[test]
     fn the_card_says_the_fit_saw_a_synthetic_tape() {
         let at = Timestamp::from_secs(1_700_000_000);
-        let card = model_card("simulated-depth", true, at);
+        let card = model_card("simulated-depth", CardProvenance::Synthetic, at);
         assert_eq!(card.model_id.as_str(), PRINCIPAL_RISK_MODEL_ID);
         assert_eq!(
             card.training_datasets,
             vec!["synthetic:simulated-depth".to_string()]
         );
         assert!(card.limitations.iter().any(|l| l.contains("simulated")));
-        let market = model_card("vendor", false, at);
+        let market = model_card("vendor", CardProvenance::Market, at);
+        assert_eq!(market.training_datasets, vec!["market:vendor".to_string()]);
         assert!(market.limitations.is_empty());
+        let replayed = model_card("recording", CardProvenance::Replayed, at);
+        assert_eq!(
+            replayed.training_datasets,
+            vec!["replayed:recording".to_string()]
+        );
+        assert!(replayed.limitations.iter().any(|l| l.contains("recording")));
     }
 }

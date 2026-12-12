@@ -1310,6 +1310,7 @@ mod tests {
                 start(),
                 qip_market_ingestion::synthetic::EnvironmentConfig::default(),
             )),
+            crate::evolution::CardProvenance::Synthetic,
             7,
             Universe::new(),
         )
@@ -1675,6 +1676,7 @@ mod tests {
                     ..qip_market_ingestion::synthetic::EnvironmentConfig::default()
                 },
             )),
+            crate::evolution::CardProvenance::Synthetic,
             7,
             Universe::new(),
         )
@@ -2495,6 +2497,7 @@ mod tests {
                 ..crate::evolution::EvolutionConfig::default()
             },
             Box::new(feed),
+            crate::evolution::CardProvenance::Replayed,
             7,
             Universe::new(),
         )
@@ -2569,6 +2572,7 @@ mod tests {
                     ..qip_market_ingestion::synthetic::EnvironmentConfig::default()
                 },
             )),
+            crate::evolution::CardProvenance::Synthetic,
             7,
             Universe::new(),
         )
@@ -2690,6 +2694,7 @@ mod tests {
                 ..crate::evolution::EvolutionConfig::default()
             },
             Box::new(replay),
+            crate::evolution::CardProvenance::Replayed,
             7,
             Universe::new(),
         )

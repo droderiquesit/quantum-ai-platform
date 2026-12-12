@@ -1486,17 +1486,22 @@ impl LearningDesk {
     /// Register the Risk Brain's fitted principal-component model
     /// (R12-RISK-4094, `qip_kernel::risk_pca`) in this desk's registry, so the
     /// model whose component the kernel reports every cycle is a registered
-    /// model with a card, not an anonymous fit. `synthetic` stamps the card's
-    /// training provenance (2026-11-28 decision 4). Registered once; a second
-    /// call is refused by the registry as a duplicate reference.
+    /// model with a card, not an anonymous fit. `provenance` stamps the card's
+    /// training provenance as the engine's stream declared it (2026-11-28
+    /// decision 4; decision 33.325). The registry overwrites a card offered
+    /// again under the same reference, so the caller registers it once
+    /// (`EvolutionEngine::maybe_learn` guards that).
     pub fn register_risk_brain_card(
         &mut self,
         tape_source: &str,
-        synthetic: bool,
+        provenance: qip_kernel::risk_pca::CardProvenance,
         at: Timestamp,
     ) -> Result<()> {
-        self.registry
-            .register(qip_kernel::risk_pca::model_card(tape_source, synthetic, at))
+        self.registry.register(qip_kernel::risk_pca::model_card(
+            tape_source,
+            provenance,
+            at,
+        ))
     }
 
     pub const fn registry(&self) -> &ModelRegistry {

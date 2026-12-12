@@ -5,8 +5,8 @@
  "rows": [
   {
    "id": "R12-RISK-9049",
-   "claim": "STILL-PARTIAL",
-   "reason": "Paper boundary intact: Terraform variables.tf, AutonomyLevel::deployable in the three roots and the qip-edge/qip-cost-router type layer are untouched; nothing here places an order. Pass 2 (decision 33.306): route_hedge_choice now takes the router it is given (HedgeRouter, implemented by ComputeRouter); plan_routed takes the router and a carried late candidate; judge_late is ADR 0134 decision 2's later-cycle rule (judged only in a later cycle, re-verified against that cycle's worlds, replacing only past HEDGE_REPLACEMENT_MARGIN = 0.01, a dimensionless fraction of the classical plan's cost); a verified answer from a non-classical arm is carried as RoutedHedge.late; the run_cycle test decodes HedgePlanned from the log and finds routed Verified. Lane B83 released platform.rs, so the wiring is in-tree (patch applied and deleted): run_hedge_brain passes the platform's own ComputeRouter (self.constructor.router()) and the carried late candidate, and stores the next one. A quantum-enabled platform's journalled hedge routing carries that router's assessment, not a bare classical router's. Reader refutation of 214cf50 (callers lens) acted on, 2026-12-12: on committed configuration no arm of the platform's compute router answers the hedge job non-classically, so RoutedHedge.late was never Some in a shipped binary. A probe confirmed it: on 2-, 3- and 5-option cardinality-one jobs under the default policy with the quantum-inspired rung enabled, the router chose exact_enumeration every time, and the rung declined with win probability 0 against an exact baseline. QAOA needs more than 22 assets and a registered foundry family. Making either arm answer would change qip-optimization-engine's policy, outside this lane and against ADR 0150, so it is escalated, not forced. In reach and done: (1) the replacement branch in plan_routed was unreachable by construction and is removed. solve_single sizes every single leg at its exact minimum whole-lot size, a carried proposal is one such leg, and cost rises with size, so the judging cycle's classical plan is never undercut. judge_late now returns the verdict only, and LateVerdict.replaced is gone. (2) HedgePlanned journals the judged verdict as `late`, and a judged candidate counts as a finding, so a recovered book still records it. (3) Platform::with_hedge_router attaches a router other than the constructor's. It cannot change the plan acted on, and through it a run_cycle test shows cycle 1 storing the candidate and cycle 2 judging and journalling it. (4) The redundant outer protected-is-empty guard is removed, and route_hedge_choice's options.is_empty() early return is now the one guard. (5) The ADR 0134 slice note ships as wave1204-B23-R12-RISK-9049-adr-0134-slice-note.patch (git apply --check passes).",
+   "claim": "DEPLOY-READY",
+   "reason": "Paper boundary intact: Terraform variables.tf, AutonomyLevel::deployable in the three roots and the qip-edge/qip-cost-router type layer are untouched; nothing here places an order. Pass 2 (decision 33.306): route_hedge_choice now takes the router it is given (HedgeRouter, implemented by ComputeRouter); plan_routed takes the router and a carried late candidate; judge_late is ADR 0134 decision 2's later-cycle rule (judged only in a later cycle, re-verified against that cycle's worlds, replacing only past HEDGE_REPLACEMENT_MARGIN = 0.01, a dimensionless fraction of the classical plan's cost); a verified answer from a non-classical arm is carried as RoutedHedge.late; the run_cycle test decodes HedgePlanned from the log and finds routed Verified. Lane B83 released platform.rs, so the wiring is in-tree (patch applied and deleted): run_hedge_brain passes the platform's own ComputeRouter (self.constructor.router()) and the carried late candidate, and stores the next one. A quantum-enabled platform's journalled hedge routing carries that router's assessment, not a bare classical router's. Reader refutation of 214cf50 (callers lens) acted on, 2026-12-12: on committed configuration no arm of the platform's compute router answers the hedge job non-classically, so RoutedHedge.late was never Some in a shipped binary. A probe confirmed it: on 2-, 3- and 5-option cardinality-one jobs under the default policy with the quantum-inspired rung enabled, the router chose exact_enumeration every time, and the rung declined with win probability 0 against an exact baseline. QAOA needs more than 22 assets and a registered foundry family. Making either arm answer would change qip-optimization-engine's policy, outside this lane and against ADR 0150, so it is escalated, not forced. In reach and done: (1) the replacement branch in plan_routed was unreachable by construction and is removed. solve_single sizes every single leg at its exact minimum whole-lot size, a carried proposal is one such leg, and cost rises with size, so the judging cycle's classical plan is never undercut. judge_late now returns the verdict only, and LateVerdict.replaced is gone. (2) HedgePlanned journals the judged verdict as `late`, and a judged candidate counts as a finding, so a recovered book still records it. (3) Platform::with_hedge_router attaches a router other than the constructor's. It cannot change the plan acted on, and through it a run_cycle test shows cycle 1 storing the candidate and cycle 2 judging and journalling it. (4) The redundant outer protected-is-empty guard is removed, and route_hedge_choice's options.is_empty() early return is now the one guard. (5) The ADR 0134 slice note ships as wave1204-B23-R12-RISK-9049-adr-0134-slice-note.patch (git apply --check passes). Decision 33.324 (2026-12-12): it is accepted that no committed router arm answers the hedge job non-classically, because exact enumeration is optimal under the limit and forcing an arm would break ADR 0006/0150. The router policy stays. The later-cycle path stands proven through Platform::with_hedge_router (9679d69). The reader build work 'make it reachable on committed config' is withdrawn.",
    "code": [
     "backend/crates/runtime/qip-kernel/src/hedge.rs: HedgeRouter, plan_routed, route_hedge_choice(router, ..), judge_late, LateHedge, LateVerdict, HEDGE_REPLACEMENT_MARGIN, RoutedHedge::late, HedgeBrainReport::late",
     "backend/crates/libs/qip-risk/src/hedge_search.rs: evaluate_portfolio, single_leg_options, verify_proposal (pass 1)",
@@ -158,8 +158,8 @@
    ],
    "deploy_step": "",
    "post_deploy_check": "",
-   "remaining": "A decision: either accept that no committed router arm answers the hedge job non-classically (the later-cycle path is then exercised only through Platform::with_hedge_router), or reformulate the job or the router thresholds under ADR 0134 and ADR 0150. Apply the ADR 0134 slice-note patch (docs/adr is protected).",
-   "waits_on": "the orchestrator or owner on the reachability decision above; the ADR patch on a lane owning docs/adr"
+   "remaining": "Apply the ADR 0134 slice note, wave1204-B23-R12-RISK-9049-adr-0134-slice-note.patch, as a release act; docs/adr is protected. Nothing else is open.",
+   "waits_on": "the release step, for the ADR 0134 slice-note patch"
   },
   {
    "id": "R12-SEC-9128",
@@ -378,8 +378,8 @@
   },
   {
    "id": "R12-RISK-4094",
-   "claim": "STILL-PARTIAL",
-   "reason": "Paper boundary intact: Terraform variables.tf still refuses the three live autonomy values; AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain is untouched; the qip-edge Cell constructor and qip-cost-router Determinism::Required are untouched. The decision-13 model is built: an in-tree PCA over the tape and held set MarketFactor::estimate reads (risk_pca::fit), its window, loadings and variance share, and its qip-ai ModelCard stamped synthetic on a simulated tape. Lane B83 released cycle.rs and platform.rs, so the wiring is in-tree (patch applied and deleted): Platform::discover_risk fits the component every cycle, RiskDiscovery::principal carries it and it emerges when its share rises, and CycleJournalEntry seals it. Next slice built: the card is registered in the deep brain's ModelRegistry by the first learning round of the engine over the synthetic exchange (the deployed feed), stamped synthetic, journalled with that round's cards, refused on the log at the cap like any card. Reader refutation of 214cf50 (tests lens) acted on, 2026-12-12: the registry-full branch, the once-only guard and the journalling each now have a mutated test. The guard's purpose is now stated: the registry overwrites a card re-offered under the same reference, so without the guard every round replaced the standing card with a fresh one; a count-only assertion missed that. STILL-PARTIAL because an engine fed by a replay or a tape (EvolutionEngine::new) declares no risk card and registers none: its adapter carries no synthetic-or-market marker, and stamping one would be a guess about provenance.",
+   "claim": "COMPLETE",
+   "reason": "Paper boundary intact: Terraform variables.tf still refuses the three live autonomy values; AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain is untouched; the qip-edge Cell constructor and qip-cost-router Determinism::Required are untouched. The decision-13 model is built: an in-tree PCA over the tape and held set MarketFactor::estimate reads (risk_pca::fit), its window, loadings and variance share, and its qip-ai ModelCard stamped synthetic on a simulated tape. Lane B83 released cycle.rs and platform.rs, so the wiring is in-tree (patch applied and deleted): Platform::discover_risk fits the component every cycle, RiskDiscovery::principal carries it and it emerges when its share rises, and CycleJournalEntry seals it. Next slice built: the card is registered in the deep brain's ModelRegistry by the first learning round of the engine over the synthetic exchange (the deployed feed), stamped synthetic, journalled with that round's cards, refused on the log at the cap like any card. Reader refutation of 214cf50 (tests lens) acted on, 2026-12-12: the registry-full branch, the once-only guard and the journalling each now have a mutated test. The guard's purpose is now stated: the registry overwrites a card re-offered under the same reference, so without the guard every round replaced the standing card with a fresh one; a count-only assertion missed that. STILL-PARTIAL because an engine fed by a replay or a tape (EvolutionEngine::new) declares no risk card and registers none: its adapter carries no synthetic-or-market marker, and stamping one would be a guess about provenance. Decision 33.325 built (2026-12-12): the card's provenance comes from the stream's declaration. qip_kernel::risk_pca::CardProvenance has three classes, Synthetic, Market and Replayed. A replayed stream is its own class, never market and never synthetic (ADR 0057), and carries its own limitation. EvolutionEngine::new now takes the declaration as a required argument, with no default, and refuses one that contradicts the adapter's own StreamProvenance: Replayed only over a replaying adapter, and Synthetic or Market only over a live one. over_synthetic declares Synthetic. A Market card registers only under the catalogue's standing admission; without one it is refused on the log once. Every construction site was updated: main.rs's tape and replay arms are Replayed, and in-test generated streams are Synthetic. Replay- and tape-fed engines therefore now stamp their card replayed, which closes the earlier STILL-PARTIAL.",
    "code": [
     "backend/crates/runtime/qip-kernel/src/risk_pca.rs: fit, PrincipalRisk, model_card, PRINCIPAL_RISK_MODEL_ID",
     "backend/crates/runtime/qip-kernel/src/cycle.rs: RiskDiscovery::principal, with_emerging_since (principal_component)",
@@ -396,7 +396,11 @@
     "qip-deepbrain::evolution::tests::the_synthetic_engine_registers_the_risk_brains_card_stamped_synthetic",
     "qip-deepbrain evolution::tests::a_full_registry_refuses_the_risk_brains_card_on_the_log",
     "qip-deepbrain evolution::tests::the_risk_brains_card_registers_once_across_two_learning_rounds",
-    "qip-deepbrain evolution::tests::the_synthetic_engine_registers_the_risk_brains_card_stamped_synthetic (now also asserts the round's journal carries the card)"
+    "qip-deepbrain evolution::tests::the_synthetic_engine_registers_the_risk_brains_card_stamped_synthetic (now also asserts the round's journal carries the card)",
+    "qip-deepbrain evolution::tests::a_replayed_stream_stamps_the_risk_brains_card_replayed",
+    "qip-deepbrain evolution::tests::a_market_stream_stamps_the_card_market_only_under_the_catalogues_admission",
+    "qip-deepbrain evolution::tests::a_stream_declared_against_its_adapters_own_word_is_refused_at_construction",
+    "qip-kernel risk_pca::tests::the_card_says_the_fit_saw_a_synthetic_tape (now covers all three classes)"
    ],
    "mutations": [
     {
@@ -468,6 +472,26 @@
      "change": "evolution.rs maybe_learn: drop journal_model_registry",
      "failed": "the_synthetic_engine_registers... panicked: the round's journal does not carry the Risk Brain's card",
      "restored": true
+    },
+    {
+     "change": "risk_pca CardProvenance::as_str: Replayed -> \"market\"",
+     "failed": "a_replayed_stream_stamps...: card read [\"market:replay\"]",
+     "restored": true
+    },
+    {
+     "change": "evolution.rs new: a default provenance (every card Synthetic)",
+     "failed": "a_replayed_stream_stamps...: card read [\"synthetic:replay\"]",
+     "restored": true
+    },
+    {
+     "change": "evolution.rs new: admit every declaration/adapter pair",
+     "failed": "a_stream_declared_against... FAILED",
+     "restored": true
+    },
+    {
+     "change": "evolution.rs maybe_learn: drop the Market admission requirement",
+     "failed": "a_market_stream_stamps...: a market card without an admission",
+     "restored": true
     }
    ],
    "commands": [
@@ -495,8 +519,8 @@
    "decisions_proposed": [],
    "deploy_step": "",
    "post_deploy_check": "",
-   "remaining": "Card registration for replay- and tape-fed deep brains: give the replay adapter a declared provenance (or derive it from every sensed record's licensing class being Synthetic) and stamp the card from it, with a test.",
-   "waits_on": "a decision on where a replay's provenance is declared"
+   "remaining": "Nothing in code.",
+   "waits_on": "nothing"
   },
   {
    "id": "R12-RISK-4099",

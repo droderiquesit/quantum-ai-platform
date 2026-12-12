@@ -69,6 +69,7 @@ use qip_data_finder::admission::{AdmittedSource, StandingAdmission};
 use qip_data_finder::campaign::{ConcentrationVerdict, assess_concentration};
 use qip_data_finder::reference::SourceOrigin;
 use qip_financial::quality::LicensingClass;
+pub use qip_kernel::risk_pca::CardProvenance;
 use qip_market_ingestion::connector::SourceManifest;
 
 /// How the evolution loop is tuned. Every knob is a policy with a reason,
@@ -467,9 +468,10 @@ pub struct EvolutionEngine {
     desk: SuccessionDesk,
     learning: LearningDesk,
     /// The tape source and provenance the Risk Brain's card is registered
-    /// with by the first learning round (R12-RISK-4094); `None` registers
-    /// none.
-    risk_card: Option<(&'static str, bool)>,
+    /// with by the first learning round (R12-RISK-4094), as the stream
+    /// declared it at construction (decision 33.325). `None` once the card
+    /// has been refused for good.
+    risk_card: Option<(String, CardProvenance)>,
     stats: EvolutionStats,
     /// Source discovery (§7.4-§7.6.2), on its own cadence. `None` is the
     /// default and every deployment today: this engine states no view on
@@ -520,12 +522,36 @@ impl EvolutionEngine {
     /// champions and still reports rounds, which reads as a comparison that
     /// happened and found nothing. `every_cycles = 0` is how a deployment says
     /// it does not want this loop, and it says so visibly.
+    ///
+    /// `provenance` is what the stream is, declared by whoever built it, and
+    /// there is no default (decision 33.325): the adapter can say only
+    /// whether its bytes are live or read back, and "live" is both the
+    /// platform's simulation and a vendor's feed. The declaration is held to
+    /// the adapter's own word — `Replayed` only over a replaying adapter,
+    /// `Synthetic` or `Market` only over a live one — and a contradiction is
+    /// refused here rather than stamped on a card. A `Market` declaration is
+    /// further held to the catalogue: its card registers only once a standing
+    /// admission is attached (`with_standing_admission`).
     pub fn new(
         config: EvolutionConfig,
         adapter: Box<dyn DataAdapter>,
+        provenance: CardProvenance,
         seed: u64,
         universe: Universe,
     ) -> Result<Self> {
+        let source = adapter.descriptor().name;
+        match (provenance, adapter.provenance()) {
+            (CardProvenance::Replayed, StreamProvenance::Replayed)
+            | (CardProvenance::Synthetic | CardProvenance::Market, StreamProvenance::Live) => {}
+            (declared, read) => {
+                return Err(Error::invalid(format!(
+                    "the stream {source} is declared {} and its adapter reports {read:?} bytes; a \
+                     replay is declared replayed, and only a live stream is synthetic or market \
+                     (decision 33.325, ADR 0057)",
+                    declared.as_str()
+                )));
+            }
+        }
         let desk = SuccessionDesk::new(config.challengers, ChallengerPolicy::default())?;
         let config_learning = config.learning.clone();
         Ok(Self {
@@ -547,7 +573,7 @@ impl EvolutionEngine {
             refetch_every: 0,
             source_alpha: None,
             document_manifests: std::collections::VecDeque::new(),
-            risk_card: None,
+            risk_card: Some((source, provenance)),
         })
     }
 
@@ -769,16 +795,22 @@ impl EvolutionEngine {
         at: Timestamp,
     ) -> Result<Self> {
         let universe = crate::reference::synthetic_universe(&environment, at)?;
-        let mut engine = Self::new(config, Box::new(environment), seed, universe)?;
+        let mut engine = Self::new(
+            config,
+            Box::new(environment),
+            CardProvenance::Synthetic,
+            seed,
+            universe,
+        )?;
         // The Risk Brain's principal component is fitted on this engine's
         // tape, which is the synthetic exchange's, so its card says so
         // (R12-RISK-4094; 2026-11-28 decision 4). Registered by the first
         // learning round, not here: a process starts with an empty registry
         // that the log refills, and a card registered before that refill
-        // would be a second source for the cards the log already holds. A
-        // generic adapter carries no synthetic-or-market marker, so `new`
-        // declares nothing rather than guess.
-        engine.risk_card = Some(("synthetic-exchange", true));
+        // would be a second source for the cards the log already holds. `new`
+        // takes the declaration as an argument, with no default (decision
+        // 33.325); this constructor is the synthetic arm, so it declares that.
+        engine.risk_card = Some(("synthetic-exchange".to_string(), CardProvenance::Synthetic));
         Ok(engine)
     }
 
@@ -850,14 +882,27 @@ impl EvolutionEngine {
         // the registry: absent, it is registered and journalled with this
         // round's cards; a full registry refuses it on the log under its
         // reference, as any card refused at the cap is.
-        if let Some((source, synthetic)) = self.risk_card
+        if let Some((source, provenance)) = self.risk_card.clone()
             && !self
                 .learning
                 .registry()
                 .iter()
                 .any(|card| card.model_id.as_str() == qip_kernel::risk_pca::PRINCIPAL_RISK_MODEL_ID)
         {
-            if self.learning.registry_full() {
+            if provenance == CardProvenance::Market && self.admission.is_none() {
+                // A market card stands on the catalogue's admission. With
+                // none attached the stream is live and unproven, so the card
+                // is refused once, on the log, and not offered again.
+                platform.refuse_model_registration(
+                    qip_kernel::risk_pca::PRINCIPAL_RISK_MODEL_ID,
+                    &format!(
+                        "the stream {source} is declared market and holds no catalogue \
+                         admission; a market card is registered only under one"
+                    ),
+                    now,
+                )?;
+                self.risk_card = None;
+            } else if self.learning.registry_full() {
                 platform.refuse_model_registration(
                     qip_kernel::risk_pca::PRINCIPAL_RISK_MODEL_ID,
                     "the registry is at its cap",
@@ -865,7 +910,7 @@ impl EvolutionEngine {
                 )?;
             } else {
                 self.learning
-                    .register_risk_brain_card(source, synthetic, now)?;
+                    .register_risk_brain_card(&source, provenance, now)?;
             }
         }
         // The standing gate, asked before a subject is chosen, so a licence
@@ -2502,6 +2547,7 @@ mod tests {
                     ..EvolutionConfig::default()
                 },
                 Box::new(SyntheticEnvironment::demo(start(), synthetic.clone())),
+                CardProvenance::Synthetic,
                 7,
                 universe,
             )?;
@@ -3740,6 +3786,7 @@ mod tests {
                 "replay",
                 recorded_market(94)?,
             )),
+            CardProvenance::Replayed,
             7,
             recorded_universe()?,
         )?;
@@ -4658,6 +4705,164 @@ mod tests {
         Ok(out)
     }
 
+    /// An engine over `adapter` declared `provenance`, learning every cycle.
+    fn card_engine(
+        adapter: Box<dyn DataAdapter>,
+        provenance: CardProvenance,
+    ) -> Result<EvolutionEngine> {
+        EvolutionEngine::new(
+            EvolutionConfig {
+                every_cycles: 1,
+                learning: LearningConfig {
+                    every_cycles: 1,
+                    minimum_bars: 64,
+                    ..LearningConfig::default()
+                },
+                ..EvolutionConfig::default()
+            },
+            adapter,
+            provenance,
+            7,
+            recorded_universe()?,
+        )
+    }
+
+    /// The Risk Brain's card in `engine`'s registry, if one stands.
+    fn principal_card(engine: &EvolutionEngine) -> Option<qip_ai::registry::ModelCard> {
+        engine
+            .learning
+            .registry()
+            .iter()
+            .find(|card| card.model_id.as_str() == qip_kernel::risk_pca::PRINCIPAL_RISK_MODEL_ID)
+            .cloned()
+    }
+
+    /// Sense to `horizon` and run one learning round, whatever it finds.
+    fn one_round(
+        engine: &mut EvolutionEngine,
+        platform: &mut Platform,
+        horizon: Timestamp,
+    ) -> Result<()> {
+        engine.sense(platform, horizon)?;
+        engine.maybe_learn(platform, 1, horizon)?;
+        Ok(())
+    }
+
+    /// Decision 33.325, the replayed arm: an engine over a recording stamps
+    /// the Risk Brain's card `replayed`, never market and never synthetic,
+    /// with the limitation that the bytes are the recording's author's word
+    /// (ADR 0057).
+    ///
+    /// Mutations: map `Replayed` to `"market"` in `CardProvenance::as_str`;
+    /// stamp every engine's card `Synthetic` in `new` whatever was declared
+    /// (a default provenance). Either reads the card as something else.
+    #[test]
+    fn a_replayed_stream_stamps_the_risk_brains_card_replayed() -> Result<()> {
+        let records = recorded_market(200)?;
+        let mut platform = platform()?;
+        let mut engine = card_engine(
+            Box::new(qip_market_ingestion::replay::ReplayAdapter::from_records(
+                "replay", records,
+            )),
+            CardProvenance::Replayed,
+        )?;
+        one_round(
+            &mut engine,
+            &mut platform,
+            start().saturating_add(Duration::from_mins(200)),
+        )?;
+        let card = principal_card(&engine).ok_or_else(|| Error::not_found("the card"))?;
+        assert_eq!(card.training_datasets, vec!["replayed:replay".to_string()]);
+        assert!(card.limitations.iter().any(|l| l.contains("recording")));
+        assert!(!card.limitations.iter().any(|l| l.contains("simulated")));
+        Ok(())
+    }
+
+    /// Decision 33.325, the market arm: a live stream declared market is
+    /// stamped `market` only under the catalogue's admission. Without one
+    /// its card is refused on the log, once, and nothing is registered; with
+    /// one the card reads `market:` and carries no simulated limitation.
+    ///
+    /// Mutation: drop the admission requirement in `maybe_learn` (the
+    /// unadmitted stream registers a market card).
+    #[test]
+    fn a_market_stream_stamps_the_card_market_only_under_the_catalogues_admission() -> Result<()> {
+        use qip_data_finder::registration::RegistrationRegistry;
+        let horizon = start().saturating_add(Duration::from_mins(200));
+        let live = || {
+            Box::new(SyntheticEnvironment::demo(start(), recorded_config())) as Box<dyn DataAdapter>
+        };
+
+        let mut first = platform()?;
+        let mut unadmitted = card_engine(live(), CardProvenance::Market)?;
+        one_round(&mut unadmitted, &mut first, horizon)?;
+        assert!(
+            principal_card(&unadmitted).is_none(),
+            "a market card without an admission"
+        );
+        let refused = first.refused_model_registrations()?;
+        assert!(
+            refused.iter().any(|record| {
+                record.refused == qip_kernel::risk_pca::PRINCIPAL_RISK_MODEL_ID
+                    && record.reason.contains("no catalogue admission")
+            }),
+            "{refused:?}"
+        );
+
+        let source = "coinbase-spot-ticker";
+        let manifest = qip_market_ingestion::connector_feed::shipped_manifest(source)?;
+        let (admission, _) = StandingAdmission::open(
+            RegistrationRegistry::shipped(),
+            source,
+            manifest.licensing,
+            start(),
+        )?;
+        let mut platform = platform()?;
+        let mut admitted = card_engine(live(), CardProvenance::Market)?
+            .with_standing_admission(admission, manifest);
+        one_round(&mut admitted, &mut platform, horizon)?;
+        let card = principal_card(&admitted).ok_or_else(|| Error::not_found("the market card"))?;
+        assert_eq!(card.training_datasets.len(), 1);
+        assert!(
+            card.training_datasets[0].starts_with("market:"),
+            "{:?}",
+            card.training_datasets
+        );
+        assert!(card.limitations.is_empty(), "{:?}", card.limitations);
+        Ok(())
+    }
+
+    /// Decision 33.325, the refusal: a declaration the adapter's own word
+    /// contradicts is refused at construction — a live stream declared
+    /// replayed, and a recording declared market or synthetic — so no card
+    /// is ever stamped from a guess.
+    ///
+    /// Mutation: admit every pair in `new`'s provenance match (all three
+    /// construct).
+    #[test]
+    fn a_stream_declared_against_its_adapters_own_word_is_refused_at_construction() -> Result<()> {
+        let live = SyntheticEnvironment::demo(start(), recorded_config());
+        let refused = card_engine(Box::new(live), CardProvenance::Replayed)
+            .err()
+            .ok_or_else(|| Error::invalid("a live stream was accepted as replayed"))?;
+        assert!(
+            refused.message().contains("declared replayed"),
+            "{}",
+            refused.message()
+        );
+        for declared in [CardProvenance::Market, CardProvenance::Synthetic] {
+            let replay = qip_market_ingestion::replay::ReplayAdapter::from_records(
+                "replay",
+                recorded_market(10)?,
+            );
+            assert!(
+                card_engine(Box::new(replay), declared).is_err(),
+                "a recording was accepted as {declared:?}"
+            );
+        }
+        Ok(())
+    }
+
     /// R12-RISK-4094: a registry already at its cap when the first round
     /// runs refuses the Risk Brain's card on the log under its model id, as
     /// any card refused at the cap is, and does not register it.
@@ -4860,6 +5065,7 @@ mod tests {
                 ..EvolutionConfig::default()
             },
             Box::new(replay),
+            CardProvenance::Replayed,
             7,
             recorded_universe()?,
         )?
@@ -5057,6 +5263,7 @@ mod tests {
                 "replay",
                 recorded_market(94)?,
             )),
+            CardProvenance::Replayed,
             7,
             recorded_universe()?,
         )?;
@@ -6150,6 +6357,7 @@ mod tests {
         let undeclared = EvolutionEngine::new(
             EvolutionConfig::default(),
             Box::new(ReplayAdapter::from_records("replay", ticks.clone())),
+            CardProvenance::Replayed,
             7,
             recorded_universe()?,
         )?;

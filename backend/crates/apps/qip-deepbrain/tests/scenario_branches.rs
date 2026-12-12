@@ -147,6 +147,8 @@ fn a_risk_signals_scenario_branch_is_added_reshocked_on_the_next_tape_and_retire
             ..EvolutionConfig::default()
         },
         Box::new(feed),
+        // The test scripts its own bars, so the stream is generated here.
+        qip_deepbrain::evolution::CardProvenance::Synthetic,
         seed,
         Universe::new(),
     )
