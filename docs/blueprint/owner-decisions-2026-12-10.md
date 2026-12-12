@@ -1774,3 +1774,61 @@ reviewer refused.
   Review: none needed. The interim state is the restrictive one. The design
   admits one port from named identities and is off by default.
   Rows: R12-SEC-9128.
+
+- **33.339** qip-api reaches qip-ledgerd's read API over mutual TLS. qip-api
+  originates the TLS itself through rustls (qip-tls). qip-ledgerd keeps its
+  one mutual-TLS listener and admits qip-api's identity as a read-only
+  requester. This settles the open question lane B23 recorded on
+  R12-CAPITAL-4086.
+
+  The two options B23 named, and a third, were weighed against ADR 0112:
+  - **A second, read-only listener on qip-ledgerd** reachable over Cloud
+    Run's VPC path. Refused. It relaxes the ledger's listener to admit a
+    caller, which is the direction principle 3 forbids.
+  - **qip-api's egress sidecar originates the mutual TLS.** Not chosen. The
+    workload key would sit in a second process and its configuration, and
+    the sidecar exists to carry plaintext HTTP/1.1 to outside hosts, not to
+    hold the platform's workload identity.
+  - **qip-api originates it through rustls.** Chosen. This is the mechanism
+    ADR 0112 already gives Compute Engine processes, extended to this one
+    Cloud Run to Compute Engine hop:
+    - a short-lived CA Service certificate for qip-api's service account;
+    - the key generated in memory;
+    - the SAN constrained to that identity;
+    - no plaintext fallback.
+
+  Until the hop is applied, QIP_LEDGERD_URL stays unset, which is the
+  restrictive state 33.35 already holds. qip-api's banner keeps saying the
+  balance is NOT READ.
+
+  The ADR draft adds the hop to ADR 0112's table. The dev tfvars line is
+  33.35's protected patch, ordered after 33.17's ledgerd patch.
+
+  Review: none needed. Nothing is relaxed. The interim state is the one
+  already committed.
+  Rows: R12-CAPITAL-4086, and through it R12-LEDGER-10041, R12-ARCH-7135
+  and R12-FABRIC-9182.
+
+- **33.340** For R12-CAPITAL-4085, an agent that abstains on every cycle for
+  want of an input field does not count as a competing capital plan.
+
+  The round-52 callers reader found the society's plumbing, recording and
+  settle-by-minimum are real. But on the committed configuration eight or
+  nine of the ten agents abstain on every cycle:
+  - Treasury, liquidity, funding, leverage, collateral, venue-allocation and
+    tax-aware are hard-coded to abstain, with no input field to read.
+  - Region needs a mesh no committed environment configures.
+
+  The ruling:
+  - Each agent reads the figure the tree already holds for it, and abstains
+    by name only when that figure is absent.
+  - No figure is invented (decision 28).
+  - Region gets either a no-mesh source for its cell ceilings or an ADR
+    draft saying it abstains on a no-mesh deployment, pinned by a test.
+  - The requirement's wording is not changed to make constant abstention
+    pass.
+
+  Lane B28 builds it before its other rows.
+
+  Review: none needed. This holds the requirement to its own words.
+  Rows: R12-CAPITAL-4085.

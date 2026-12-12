@@ -6132,6 +6132,84 @@
      ]
     }
    ]
+  },
+  "callers:B28p2": {
+   "tree": "70f3d40a3",
+   "note": "Lane B28's round two (475be5e6f) DEPLOY-READY and COMPLETE claims, read on 2026-12-12.",
+   "rows": [
+    {
+     "id": "R12-SEC-9065",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/services/qip-market-ingestion/src/connector/envelope.rs:98 `body: Untrusted<serde_json::Value>` private; exits only validate_body (:~112), stored_body, fingerprint (INSPECT_ALLOWED lists envelope.rs)",
+      "envelope.rs:69-97 three compile_fail doc tests (direct, alias, destructuring) plus a control that compiles; Timestamp::from_secs and connector::RawEvent paths resolve so the failures are field privacy, not bad imports",
+      "every implemented connector (alpaca_bars, coinbase_ticker, ecb_key_rates, frankfurter_rates, kalshi_markets, nws_station_observations, nyfed_effr) calls validate_body; the other ten are blocked stubs whose map returns Err and never touch the body",
+      "backend/crates/tests/qip-acceptance/tests/untrusted_content.rs:476 no_file_that_builds_a_model_request_reads_fetched_content_directly and :519 every_source_connector_reads_a_raw_events_body_only_through_its_validator; grep finds no ModelRequest builder outside qip-ai language.rs outside tests/doc comments (tools.rs hits are doc examples only)",
+      "guarantee is structural (private field type), so it needs no runtime input; poll -> map -> validate_body runs wherever ConnectorRuntime runs. deepbrain_connector is commented out in dev tfvars:549, but the invariant does not depend on a connector being enabled",
+      "owner-decisions-2026-11-29.md:326 items (1)-(3) match what is in the tree"
+     ],
+     "build_work": [],
+     "release_step_acts": [],
+     "tests_to_run": [
+      "cd backend && cargo test -p qip-market-ingestion --doc RawEvent",
+      "cd backend && cargo test -p qip-acceptance --test untrusted_content",
+      "cd backend && cargo test -p qip-kernel --test evidence_intake"
+     ],
+     "note": "Met in tree today. I did not run cargo (reader rules), so the test counts in the lane record are unverified. Minor non-blocking gaps: the map scan keys on the literal `fn map(&self, event: &RawEvent,` and a renamed parameter would evade it, but the private field still blocks body reads; the model-request scan is by file text and a `use ModelRequest as X` alias would evade it."
+    },
+    {
+     "id": "R12-CAPITAL-4085",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/services/qip-capital/src/society.rs:~165-170 Treasury, Liquidity, Funding, Leverage, Collateral, VenueAllocation and TaxAware are hard-coded `abstain(..)` and read no input at all; SocietyInputs (society.rs:89) has only survival_budget, cell_ceilings and forecast_spread, so no committed configuration or caller can ever make those seven submit Lines",
+      "platform.rs:33990 convene_capital_society and plane.rs:2075 refresh_society_figures feed only survival and region. Region reads lit_share_bounds, written only in region_shares (plane.rs:2436), reached via grant_manifests from issue_region_shares with a RegionMembership built from QIP_MESH_REGIONS/QIP_MESH_CELLS (apps/qip-api/src/mesh.rs:92,102). Those variables are unset on every committed environment (dev tfvars:569 says the API serves no mesh), so region abstains on the committed configuration too",
+      "net effect on the committed deployed configuration: only strategy-allocation, plus survival on a cycle that built a budget, submits a plan; 8 or 9 of 10 abstain every cycle. That is a production arm with no input (refutation mode 3) and 'a society of echoes'",
+      "the lane's own `remaining` field admits six agents plus tax-aware abstain; the in-tree qip-treasury and qip-capital-fabric services exist but are not read by SocietyInputs",
+      "owner-decisions-2026-10-25.md:55 declined new capital budgets, and the 2026-10-31 ruling approves agents as proposers only; neither accepts permanent constant abstention as meeting 'competing capital plans'"
+     ],
+     "build_work": [
+      "backend/crates/services/qip-capital/src/society.rs: add SocietyInputs fields for the figures that already exist in tree (treasury per-desk funding position from qip-treasury, liquidity ladder exit capacity, funding plan obligations, leverage per strategy, collateral pledges, per-venue ceiling). Replace each hard-coded abstain with a Lines proposal when its figure is on record. Keep abstain only when the figure is absent. Do not invent a figure (decision 28).",
+      "backend/crates/runtime/qip-kernel/src/central/plane.rs refresh_society_figures and platform.rs convene_capital_society: populate the new fields from the figures the cycle already holds. Test: the_capital_society_reads_treasury_liquidity_funding_leverage_collateral_and_venue_figures_on_the_default_cycle, asserting at least those agents return Lines with no mesh configured.",
+      "Make region-allocation reachable without QIP_MESH_CELLS: derive cell_ceilings from a source the default cycle has, or record in an ADR that the region agent abstains on a no-mesh deployment, with an acceptance test pinning that.",
+      "Mutation-verify the adjacent behaviour. Mutate each new agent arm to return Abstain and confirm the test fails. Mutate settle to take the maximum and confirm failure. Mutate each feed to read a stale figure and confirm failure.",
+      "If the owner intends constant abstention to count, record that as an owner-decision row and reword the requirement acceptance to 'records ten plans, each a proposal or a named abstention'. That is an owner act, not a release step."
+     ],
+     "release_step_acts": [],
+     "tests_to_run": [
+      "cd backend && cargo test -p qip-capital",
+      "cd backend && cargo test -p qip-kernel --test central society",
+      "cd backend && cargo test -p qip-kernel --lib society"
+     ],
+     "note": "Plumbing, recording and the settle-by-minimum path are real and reached by run_cycle -> stage_decide. The arms that supply input are not: seven are constant abstentions and region needs a mesh no committed config enables."
+    }
+   ]
+  },
+  "tests:B28p2": {
+   "tree": "70f3d40a3",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-SEC-9065",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/services/qip-market-ingestion/src/connector/envelope.rs:98 private body: Untrusted<Value>; compile_fail doc tests at :69 (direct), :77 (alias), :84 (destructure) plus compiling control at :90ish",
+      "backend/crates/tests/qip-acceptance/tests/untrusted_content.rs:475-516 no_file_that_builds_a_model_request_reads_fetched_content_directly asserts its premise first (language.rs found as builder, :484)",
+      "untrusted_content.rs:518-551 every_source_connector_reads_a_raw_events_body_only_through_its_validator asserts premise maps>=7 and checks both validate_body use and shapes event.body/RawEvent{...}",
+      "untrusted_content.rs:397-422 INSPECT_ALLOWED includes envelope.rs; :424 test has stale-allow-list rot check",
+      "lane_record mutations (7, restored) cover each guard incl. a surviving first mutation disclosed and re-aimed; wave1204-B28.json exists but belongs to another lane, mutation record is in the claims JSON only",
+      "git log: commits 97e4a840d and 38424a4a7 introduce the guards"
+     ],
+     "build_work": [],
+     "note": "Residual evasions are covered structurally. The map scan matches only `fn map(&self, event: &RawEvent,` (flattened), so a new connector with a renamed param escapes the validate_body check, but the field is private to envelope.rs so the compiler still refuses direct reads. The model-request scan keys on `ModelRequest::new(` and `ModelRequest{`; ModelRequest has no Default, so no other constructor exists today. Non-release-blocking hardening: also match `map(` with any param name. No mutation was recorded for stored_body/fingerprint adjacency (INSPECT_ALLOWED envelope.rs entry), only the 'unused allow' rot check covers it.",
+     "release_step_acts": [],
+     "tests_to_run": [
+      "cd backend && cargo test -p qip-market-ingestion --doc RawEvent",
+      "cd backend && cargo test -p qip-acceptance --test untrusted_content",
+      "cd backend && cargo test -p qip-kernel --test evidence_intake",
+      "cd backend && cargo test -p qip-market-ingestion --no-fail-fast"
+     ]
+    }
+   ]
   }
  }
 }
