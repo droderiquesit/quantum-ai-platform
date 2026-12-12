@@ -725,8 +725,8 @@
   },
   {
    "id": "R12-GOV-6116",
-   "claim": "STILL-PARTIAL",
-   "reason": "Paper boundary intact: variables.tf, AutonomyLevel::deployable in the three roots and the type layer are untouched; the test asserts promotion leaves the autonomy ceiling unchanged. Pass 2 (decision 33.308): the bar sweep's family is declared in committed code beside the sweep (evolution::BAR_SWEEP_ALPHA_FAMILY = MomentumAndTrend) and is EvolutionConfig's default, never read from the environment. On the engine the deployed deep brain builds, the seeded register admits every declared candidate (only the holdout gate judges it), an undeclared sweep is refused naming the declaration, and an unseeded venue is refused per candidate. Pass 2 also fixed a defect pass 1 introduced: a register refusal came back as Error::Denied, which the evolution round treats as a fault, so an armed plane aborted every sweep at its first candidate; it is now Error::Guard. Kept STILL-PARTIAL because on committed configuration the deployed deep brain arms for every venue in its synthetic universe, which lists XCME (and the foundry registers at XSIM); the seed records neither, so every deep brain promotion is refused. Recording either venue is the ADR 0155 section 24 owner act, which decision 33 does not let the orchestrator take.",
+   "claim": "COMPLETE",
+   "reason": "Paper boundary intact: variables.tf, AutonomyLevel::deployable in the three roots and the type layer are untouched; the test asserts promotion leaves the autonomy ceiling unchanged. Pass 2 (decision 33.308): the bar sweep's family is declared in committed code beside the sweep (evolution::BAR_SWEEP_ALPHA_FAMILY = MomentumAndTrend) and is EvolutionConfig's default, never read from the environment. On the engine the deployed deep brain builds, the seeded register admits every declared candidate (only the holdout gate judges it), an undeclared sweep is refused naming the declaration, and an unseeded venue is refused per candidate. Pass 2 also fixed a defect pass 1 introduced: a register refusal came back as Error::Denied, which the evolution round treats as a fault, so an armed plane aborted every sweep at its first candidate; it is now Error::Guard. Pass 3 (decision 33.318, ADR 0155 section 24 already requires a paper record for every simulated venue): the seed gains one record per venue a deployed binary arms or declares and serves only from a simulated source, XCME and OTC (the deep brain's synthetic arm) and XSIM (its foundry, now evolution::FOUNDRY_VENUE), jurisdiction paper only, granted 2026-12-12, expiring 2027-06-30; every product class the synthetic arm arms was already recorded. qip-acceptance tests/paper_eligibility_seed.rs computes each binary's armed venues and classes through its own assembly (qip-api: the committed catalogue; qip-deepbrain: reference::node_assembly on the synthetic arm plus FOUNDRY_VENUE), asserts each is seeded and that the binary's own register admits momentum_and_trend, and proves the source: neither binary's catalogue.tf entry names a vendor connector except under a null-guarded variable that defaults to null and no environment's tfvars assigns, neither names a venue gateway, the deep brain's entry sets no tape or replay path (so it runs the synthetic arm), and every catalogue instrument at an armed venue is licensed internal or synthetic. Conversely the seed names no venue nothing arms, and every record grants paper only. No real-venue or real-jurisdiction record was added.",
    "code": [
     "infrastructure/docker/Dockerfile: COPY data/datasets/paper-eligibility.json /etc/qip/eligibility/paper-eligibility.json",
     "backend/crates/runtime/qip-kernel/src/central/factory.rs: PromotionEligibility::{seed_path, load_seed, from_seed, from_seed_for_universe}, PAPER_ELIGIBILITY_IMAGE_PATH, StrategyFactory::promote (declared alpha family, None refused)",
@@ -746,7 +746,10 @@
     "qip-deepbrain tests/promotion_eligibility_root.rs::a_deployed_deep_brain_without_the_image_seed_exits_78_naming_it",
     "qip-deepbrain tests/assembly.rs::the_assembled_plane_carries_the_promotion_register_the_root_armed",
     "qip-compliance tests/eligibility.rs::each_of_the_five_subject_kinds_carries_a_record_and_an_absent_one_refuses (existing, the unit check)",
-    "qip-deepbrain::evolution::tests::a_declared_sweep_promotes_through_the_seeded_register_and_an_undeclared_one_is_refused"
+    "qip-deepbrain::evolution::tests::a_declared_sweep_promotes_through_the_seeded_register_and_an_undeclared_one_is_refused",
+    "qip-acceptance tests/paper_eligibility_seed.rs::every_venue_and_class_a_deployed_binary_arms_is_seeded_and_served_only_by_a_simulated_source",
+    "qip-acceptance tests/paper_eligibility_seed.rs::every_record_grants_the_paper_jurisdiction_only",
+    "qip-deepbrain evolution::tests::a_declared_sweep_promotes_through_the_seeded_register_and_an_undeclared_one_is_refused (unseeded example moved from XCME to XNAS, with a premise that XNAS is unseeded)"
    ],
    "mutations": [
     {
@@ -803,6 +806,41 @@
      "change": "factory.rs: undeclared-family refusal as Error::denied",
      "failed": "a_declared_sweep... FAILED: the undeclared round aborts",
      "restored": true
+    },
+    {
+     "change": "seed: XCME record renamed away",
+     "failed": "panicked: qip-deepbrain arms XCME and the seed has no record for it",
+     "restored": true
+    },
+    {
+     "change": "universe.json: RSRC moved to XCME with licensing licensed",
+     "failed": "panicked: qip-api arms XCME, and the catalogue's RSRC there is licensed Licensed",
+     "restored": true
+    },
+    {
+     "change": "catalogue.tf: var.deepbrain_connector null guard dropped",
+     "failed": "panicked: qip-deepbrain names a vendor connector unconditionally",
+     "restored": true
+    },
+    {
+     "change": "control: catalogue.tf var.market_data_connector guard dropped (fast brain entry, which arms no register)",
+     "failed": "did not fail, correctly: the fast brain builds no promotion register",
+     "restored": true
+    },
+    {
+     "change": "seed: XSIM record's jurisdiction paper -> US",
+     "failed": "both seed tests panicked: venue `XSIM` names a jurisdiction other than paper",
+     "restored": true
+    },
+    {
+     "change": "factory.rs: register refusal returned as Error::denied (the adapted deep brain test's own mutation, on the XNAS arm)",
+     "failed": "a_declared_sweep_promotes... FAILED",
+     "restored": true
+    },
+    {
+     "change": "catalogue.tf: deep brain entry gains QIP_DEEPBRAIN_TAPE_PATH",
+     "failed": "panicked: qip-deepbrain is deployed off its synthetic arm",
+     "restored": true
     }
    ],
    "commands": [
@@ -843,12 +881,12 @@
     "Arm qip-api and qip-deepbrain for the venues and product classes of the catalogue each sizes against (committed: XLON, XNYS, XPAR; equity), all seeded; restrictive: a catalogue venue the seed lacks refuses every promotion rather than being skipped.",
     "qip-fastbrain is not armed: it builds no CentralConfig and promotes nothing (the wave1129 verifier's note).",
     "BAR_SWEEP_ALPHA_FAMILY = MomentumAndTrend: the sweep's grammar reads only closed-bar return, momentum, volatility and range features of one instrument, so continuation across bar horizons is the only \u00a726.1 source in reach.",
-    "Open, for the release step or the owner: the deployed deep brain's register is armed for its synthetic universe's venues (XNYS, XCME, OTC) and its foundry registers at XSIM; the seed records only XLON, XNYS and XPAR. Restrictive recommendation: keep it refusing (fail closed) until the owner records a venue under ADR 0155 section 24 or R12-MODEL-1198 moves the foundry to a seeded desk venue."
+    "Closed by decision 33.318: XCME, OTC and XSIM recorded for paper only; the seed's acceptance suite keeps every armed venue seeded and every seeded venue simulated."
    ],
    "deploy_step": "",
    "post_deploy_check": "",
-   "remaining": "A promotion on the deployed deep brain needs every armed venue seeded (XCME, OTC, or the foundry's XSIM); that is an ADR 0155 section 24 owner grant. Number the Proposed ADR.",
-   "waits_on": "an owner eligibility grant (ADR 0155 section 24) or R12-MODEL-1198"
+   "remaining": "Number the Proposed ADR (wave1204-B23-adr-promotion-by-declared-alpha-family.md); docs/adr is protected.",
+   "waits_on": "the orchestrator to number the ADR; no code waits"
   }
  ],
  "gates": [

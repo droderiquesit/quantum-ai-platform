@@ -1363,7 +1363,7 @@ impl EvolutionEngine {
                         catalogue,
                         grammar,
                         "central-research",
-                        VenueId::new("XSIM"),
+                        VenueId::new(FOUNDRY_VENUE),
                         format!("evo-{subject}"),
                         seed,
                     )?
@@ -2165,7 +2165,13 @@ fn period_charges(result: &qip_simulation_engine::backtest::BacktestResult) -> V
 ///
 /// The same simulated venue the foundry mints its candidates against, so the
 /// re-measurement is not quietly a different market.
-const CROWDING_VENUE: &str = "XSIM";
+const CROWDING_VENUE: &str = FOUNDRY_VENUE;
+
+/// The simulated venue every foundry candidate is minted against. Named so
+/// the paper eligibility seed's acceptance suite can read the venue the deep
+/// brain declares its strategies at from the code that declares it, rather
+/// than from a copy of the literal (R12-GOV-6116, decision 33.318).
+pub const FOUNDRY_VENUE: &str = "XSIM";
 
 fn tradeable_capital(bars: &[Bar], max_weight: f64) -> Result<Decimal> {
     /// Half the impact model's own ceiling, leaving room on a thin bar.
@@ -4417,7 +4423,8 @@ mod tests {
     /// the foundry (the declared run is refused by the register); default
     /// `alpha_family` to `None` (the premise on the default fails); return
     /// the register's refusal as `Denied` rather than `Guard` in
-    /// `StrategyFactory::promote` (the XCME round aborts with an error).
+    /// `StrategyFactory::promote` (the unseeded XNAS round aborts with an
+    /// error).
     #[test]
     fn a_declared_sweep_promotes_through_the_seeded_register_and_an_undeclared_one_is_refused()
     -> Result<()> {
@@ -4536,14 +4543,20 @@ mod tests {
             "{undeclared:?}"
         );
 
-        // A plane armed for a venue the seed does not record (XCME, which the
-        // deployed deep brain's synthetic universe lists) refuses every
+        // A plane armed for a venue the seed does not record refuses every
         // declared candidate, and the round completes and counts them rather
-        // than aborting on the register's answer.
+        // than aborting on the register's answer. This was XCME until
+        // decision 33.318 seeded the venues the deployed deep brain serves
+        // only from its synthetic arm; XNAS is a real venue no deployed
+        // binary arms, and the premise below holds it unseeded.
+        assert!(
+            !seed.contains("\"id\": \"XNAS\""),
+            "premise: the committed seed records no XNAS"
+        );
         let unseeded = qip_kernel::central::PromotionEligibility::from_seed(
             &seed,
             "the committed seed",
-            vec!["XCME".to_string()],
+            vec!["XNAS".to_string()],
             vec!["equity".to_string()],
         )?;
         let (refused, _) = run_armed(unseeded, EvolutionConfig::default())?;
@@ -4554,7 +4567,7 @@ mod tests {
             refused
                 .gate_refusals
                 .iter()
-                .all(|refusal| refusal.contains("venue `XCME` has no eligibility record")),
+                .all(|refusal| refusal.contains("venue `XNAS` has no eligibility record")),
             "{:?}",
             refused.gate_refusals
         );
