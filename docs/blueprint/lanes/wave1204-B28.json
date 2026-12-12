@@ -403,5 +403,43 @@
    "run": "terraform fmt/validate/test",
    "result": "not run: no Terraform touched"
   }
+ ],
+ "gates_round2": [
+  {
+   "run": "cd backend && cargo fmt --all --check",
+   "result": "exit 0, no output"
+  },
+  {
+   "run": "cargo clippy -p qip-kernel --all-targets -- -D warnings",
+   "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 22.75s"
+  },
+  {
+   "run": "cargo clippy -p qip-market-ingestion -p qip-acceptance --all-targets -- -D warnings",
+   "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 02s"
+  },
+  {
+   "run": "cargo test -p qip-kernel --no-fail-fast (at 8be5496)",
+   "result": "97 test result lines, summed: 1494 passed, 0 failed; no error line"
+  },
+  {
+   "run": "cargo test -p qip-market-ingestion --no-fail-fast",
+   "result": "22 test result lines, summed: 444 passed, 0 failed"
+  },
+  {
+   "run": "cargo test -p qip-acceptance --test untrusted_content --test order_placement_paths",
+   "result": "test result: ok. 7 passed; 0 failed (untrusted_content); test result: ok. 13 passed; 0 failed (order_placement_paths)"
+  },
+  {
+   "run": "./scripts/check-secrets.sh",
+   "result": "secret scan: nothing found"
+  },
+  {
+   "run": "./scripts/check-dependencies.sh",
+   "result": "dependency policy: 42 third-party package(s), all permitted"
+  },
+  {
+   "run": "first kernel run at a951fdb",
+   "result": "1 failed: attaching_the_central_plane_changes_no_stage_but_the_family_review_the_learn_stage_now_runs (DECIDE sentence counted settled lines); fixed in 8be5496 without changing the test"
+  }
  ]
 }
