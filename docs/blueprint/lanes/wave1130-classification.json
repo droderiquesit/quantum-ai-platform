@@ -3,8 +3,8 @@
  "date": "2026-12-10",
  "open_rows": 915,
  "counts": {
-  "BUILD": 634,
-  "DEPLOY-READY": 30,
+  "BUILD": 633,
+  "DEPLOY-READY": 31,
   "EXTERNAL": 95,
   "NOT-CLOSABLE": 156
  },
@@ -1219,16 +1219,16 @@
   },
   {
    "id": "R12-CICD-9066",
-   "class": "BUILD",
-   "reason": "Decision 33 (33.52, 33.53), 2026-12-10: Apply the B12 patch and the WIF provider terraform at release after reading the plan.",
-   "work": "Apply the B12 patch and the WIF provider terraform at release after reading the plan.",
+   "class": "DEPLOY-READY",
+   "reason": "2026-12-12 (reader pass on lane orchestrator's CICD-9066 rework (pass 3, 64b73bb46), callers and tests lenses both upheld). Named checks run by the orchestrator on 1fbf6bb5b: qip-acceptance deploy_provenance 22 passed, release_step_patches 39 passed, documentation 28 passed, all 0 failed; on a scratch copy with wave1204-B12-R12-CICD-9066-protected.patch applied, terraform test in modules/cicd 10 passed and infrastructure/terraform deploy-identity.tftest.hcl 9 passed, both 0 failed; weakening the provider condition to admit any branch failed modules/cicd plan-identity (1 failed) and deploy-identity (2 failed), restored byte for byte.",
+   "work": "apply wave1204-B12-R12-CICD-9066-protected.patch (33.52); infra.yml dispatch for modules/cicd provider condition after reading plan (33.53, after 33.321 ordering)",
    "size": "S",
    "code": ".github/workflows/infra.yml:281; .github/workflows/deploy.yml step 'the triggering ci run is this repository's own'",
    "caller": "infra.yml up/apps; deploy.yml",
    "tests": "deploy_provenance.rs::an_infrastructure_apply_of_a_commit_ci_has_not_passed_is_refused; deploy_provenance.rs::a_ci_run_started_by_a_pull_request_or_from_a_fork_cannot_start_a_deployment; deploy_provenance.rs::only_a_branch_of_this_repository_can_obtain_the_signing_identity",
    "mutation_evidence": "Only for an_infrastructure_apply_of_a_commit_ci_has_not_passed_is_refused: docs/blueprint/assessment/R12-G2.json R12-CICD-9066 notes",
-   "waits_on": "build lane (the reader_2026_12_12_b1212f build_work), then reader lane; then deployment (ready to release)",
-   "reclassified": "2026-12-06, wave 1204 lane B12 (f4f5d2b)",
+   "waits_on": "deployment: apply wave1204-B12-R12-CICD-9066-protected.patch (33.52); infra.yml dispatch for modules/cicd provider condition after reading plan (33.53, after 33.321 ordering)",
+   "reclassified": "2026-12-12, reader pass on lane orchestrator's CICD-9066 rework (pass 3, 64b73bb46) (callers and tests lenses upheld)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "reader_2026_12_11": {
@@ -1301,6 +1301,11 @@
      "apply wave1204-B12-R12-CICD-9066-protected.patch (33.52)",
      "infra.yml up for dev, test, stage for modules/cicd (33.321, 33.53)"
     ]
+   },
+   "reader_2026_12_12_r58": {
+    "callers": "UPHELD",
+    "tests": "UPHELD",
+    "tree": "1fbf6bb5b"
    }
   },
   {
