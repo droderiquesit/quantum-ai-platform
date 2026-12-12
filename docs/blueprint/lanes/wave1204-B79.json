@@ -2315,6 +2315,57 @@
     }
    ],
    "class": "EXEC-5081's mount patch is new: readers. CICD-9103 and SEC-9068 changed again: readers."
+  },
+  {
+   "item": "R12-CICD-9103 reader build work (callers lens REFUTED at 6251891b9): plan_workflow.rs refusal() was evadable",
+   "built": [
+    "(a) triggers read from the `on:` block must equal [workflow_dispatch]; `on:` must be a block, each trigger a key at two spaces with quotes removed; a sequence item or flow form is refused. Test a_plan_workflow_with_any_other_trigger_is_refused: a quoted \"push\" key, merge_group, issue_comment and a flow list",
+    "(b) `\\` continuations folded before the apply/destroy/import/state rm/force-unlock scan. Test an_apply_on_a_continuation_line_is_refused",
+    "(c) every service_account: is `${{ steps.identity.outputs.account }}` and the only account= line is the qip-plan-${ENVIRONMENT}@ echo. Test a_plan_workflow_that_authenticates_as_another_account_is_refused: re-pointed account, and an injected qip-ci echo",
+    "(d) workload_identity.rs (tree): the_plan_account_is_granted_only_object_viewer_on_the_state_bucket reads scripts/bootstrap-deploy.sh: one plan_sa grant, on gs://${STATE_BUCKET}, role exactly roles/storage.objectViewer",
+    "9103 patch regenerated (plan_workflow.rs only; plan.yml unchanged, so the 9068 pin is unchanged); the whole workflow sequence applies in order"
+   ],
+   "mutations": [
+    {
+     "change": "A1 the trigger allowlist check disabled",
+     "failed": "a_plan_workflow_that_fires_on_a_push_or_a_pull_request_is_refused, a_plan_workflow_with_any_other_trigger_is_refused",
+     "restored": "restored, checked with cmp"
+    },
+    {
+     "change": "A2 the continuation fold disabled",
+     "failed": "an_apply_on_a_continuation_line_is_refused",
+     "restored": "restored, checked with cmp"
+    },
+    {
+     "change": "A3 the service_account check disabled",
+     "failed": "a_plan_workflow_that_authenticates_as_another_account_is_refused (re-pointed account)",
+     "restored": "restored, checked with cmp"
+    },
+    {
+     "change": "A4 the account= check disabled",
+     "failed": "a_plan_workflow_that_authenticates_as_another_account_is_refused (injected qip-ci echo)",
+     "restored": "restored, checked with cmp"
+    },
+    {
+     "change": "D1 bootstrap-deploy.sh grants the plan account roles/storage.objectAdmin",
+     "failed": "the_plan_account_is_granted_only_object_viewer_on_the_state_bucket 'not exactly roles/storage.objectViewer'",
+     "restored": "restored, checked with cmp"
+    }
+   ],
+   "commands": [
+    {
+     "run": "scratch: cargo test -p qip-acceptance --test plan_workflow",
+     "result": "test result: ok. 13 passed"
+    },
+    {
+     "run": "cargo test -p qip-acceptance --test workload_identity the_plan_account_is_granted",
+     "result": "test result: ok. 1 passed"
+    },
+    {
+     "run": "workflow sequence: git apply --check then apply, in order",
+     "result": "all apply"
+    }
+   ]
   }
  ],
  "gates_pass_10": {

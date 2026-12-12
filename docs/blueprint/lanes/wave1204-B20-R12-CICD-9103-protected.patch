@@ -201,10 +201,10 @@ index 0000000..6c7747c
 +            -var-file="../environments/${ENVIRONMENT}/terraform.tfvars"
 diff --git a/backend/crates/tests/qip-acceptance/tests/plan_workflow.rs b/backend/crates/tests/qip-acceptance/tests/plan_workflow.rs
 new file mode 100644
-index 0000000..659f047
+index 0000000..6466903
 --- /dev/null
 +++ b/backend/crates/tests/qip-acceptance/tests/plan_workflow.rs
-@@ -0,0 +1,241 @@
+@@ -0,0 +1,362 @@
 +//! R12-CICD-9103 (ADR 0231), decision 33.321: the plan workflow plans a
 +//! named branch for real, is dispatched from the default branch, and can do
 +//! nothing else.
@@ -225,6 +225,46 @@ index 0000000..659f047
 +    code.iter().position(|l| l.contains(needle))
 +}
 +
++/// The keys of the top-level `on:` block, quotes removed, or why the block
++/// cannot be read as one. `on:` must be a block (a flow list or a one-word
++/// value is refused), and each trigger is a key at two spaces.
++fn triggers(text: &str) -> Result<Vec<String>, String> {
++    let mut lines = text.lines().skip_while(|l| l.trim_end() != "on:");
++    if lines.next().is_none() {
++        return Err("the plan workflow has no top-level `on:` block".into());
++    }
++    let mut found = Vec::new();
++    for line in lines {
++        let trimmed = line.trim();
++        if trimmed.is_empty() || trimmed.starts_with('#') {
++            continue;
++        }
++        let indent = line.len() - line.trim_start().len();
++        if indent == 0 {
++            break;
++        }
++        if indent == 2 {
++            if trimmed.starts_with('-') || !trimmed.contains(':') {
++                return Err(format!(
++                    "the `on:` block holds `{trimmed}`, which is not a trigger key"
++                ));
++            }
++            let key = trimmed
++                .split(':')
++                .next()
++                .unwrap_or("")
++                .trim()
++                .trim_matches(['"', '\'']);
++            found.push(key.to_string());
++        } else if indent < 2 {
++            return Err(format!(
++                "the `on:` block holds `{trimmed}` at indent {indent}"
++            ));
++        }
++    }
++    Ok(found)
++}
++
 +/// Why a plan workflow's text is refused, or nothing when it is admitted.
 +fn refusal(text: &str) -> Option<String> {
 +    let code: Vec<&str> = text
@@ -233,25 +273,18 @@ index 0000000..659f047
 +        .filter(|l| !l.starts_with('#'))
 +        .collect();
 +    let has = |needle: &str| code.iter().any(|l| l.contains(needle));
-+    for trigger in [
-+        "push",
-+        "pull_request",
-+        "pull_request_target",
-+        "schedule",
-+        "workflow_run",
-+        "workflow_call",
-+    ] {
-+        if code
-+            .iter()
-+            .any(|l| *l == format!("{trigger}:") || l.starts_with(&format!("{trigger}: ")))
-+        {
-+            return Some(format!(
-+                "the plan workflow fires on `{trigger}`; it is dispatched from the default branch only"
-+            ));
-+        }
-+    }
-+    if !code.iter().any(|l| *l == "workflow_dispatch:") {
-+        return Some("the plan workflow is not dispatched".into());
++    // The triggers, read from the `on:` block, must be exactly
++    // `workflow_dispatch` (an allowlist, as prod_guard.rs reads deploy.yml's):
++    // a deny-list of trigger names misses a quoted `"push":`, `merge_group`,
++    // `issue_comment` and whatever GitHub adds next.
++    let triggers = match triggers(text) {
++        Ok(found) => found,
++        Err(why) => return Some(why),
++    };
++    if triggers != ["workflow_dispatch"] {
++        return Some(format!(
++            "the plan workflow fires on {triggers:?}; it is dispatched from the default branch only"
++        ));
 +    }
 +    if !has("branch:") || !has("${{ inputs.branch }}") {
 +        return Some("the branch to plan is not the dispatch's `branch` input".into());
@@ -288,6 +321,25 @@ index 0000000..659f047
 +    {
 +        return Some("the default-branch check does not read the run's own ref".into());
 +    }
++    // Every credential is the plan account the identity step derives: each
++    // `service_account:` is that step's output, and the only `account=` the
++    // workflow writes is `qip-plan-<env>`.
++    for line in code.iter().filter(|l| l.starts_with("service_account:")) {
++        if *line != "service_account: ${{ steps.identity.outputs.account }}" {
++            return Some(format!(
++                "the workflow authenticates as `{line}`, not the derived plan account"
++            ));
++        }
++    }
++    let accounts: Vec<&&str> = code.iter().filter(|l| l.contains("account=")).collect();
++    if accounts.len() != 1
++        || *accounts[0]
++            != "echo \"account=qip-plan-${ENVIRONMENT}@$project.iam.gserviceaccount.com\""
++    {
++        return Some(format!(
++            "the workflow derives an account other than qip-plan-<env>: {accounts:?}"
++        ));
++    }
 +    for write_identity in [
 +        "qip-infra-",
 +        "qip-deploy",
@@ -314,8 +366,16 @@ index 0000000..659f047
 +    if !has("terraform -chdir=tree/infrastructure/terraform plan") || !has("-lock=false") {
 +        return Some("the workflow must run `terraform plan` with -lock=false".into());
 +    }
++    // A command as the shell runs it: `\` continuations folded, so a verb
++    // on a continuation line is read with the `terraform` it belongs to.
++    let folded: Vec<String> = code
++        .join("\n")
++        .replace("\\\n", " ")
++        .lines()
++        .map(str::to_string)
++        .collect();
 +    for verb in [" apply", " destroy", "import ", "state rm", "force-unlock"] {
-+        if code
++        if folded
 +            .iter()
 +            .any(|l| l.contains("terraform") && l.contains(verb))
 +        {
@@ -445,4 +505,65 @@ index 0000000..659f047
 +    let text = workflow().replace("-lock=false", "-lock=true");
 +    assert_ne!(text, workflow(), "premise: the mutation changed the text");
 +    assert!(refusal(&text).is_some_and(|r| r.contains("-lock=false")));
++}
++
++#[test]
++fn a_plan_workflow_with_any_other_trigger_is_refused() {
++    for (how, from, to) in [
++        ("a quoted push key", "on:\n", "on:\n  \"push\":\n"),
++        ("merge_group", "on:\n", "on:\n  merge_group:\n"),
++        (
++            "issue_comment",
++            "on:\n",
++            "on:\n  issue_comment:\n    types: [created]\n",
++        ),
++        (
++            "a flow list",
++            "on:\n  workflow_dispatch:\n",
++            "on: [push, workflow_dispatch]\n  workflow_dispatch:\n",
++        ),
++    ] {
++        let text = workflow().replacen(from, to, 1);
++        assert_ne!(
++            text,
++            workflow(),
++            "premise: the {how} fixture changed the text"
++        );
++        assert!(
++            refusal(&text).is_some(),
++            "a plan workflow with {how} was admitted"
++        );
++    }
++}
++
++#[test]
++fn an_apply_on_a_continuation_line_is_refused() {
++    let text = workflow()
++        + "      - run: |\n          terraform -chdir=tree/infrastructure/terraform \\\n            apply -auto-approve\n";
++    assert_eq!(
++        refusal(&workflow()),
++        None,
++        "premise: the unmutated text is admitted"
++    );
++    assert!(refusal(&text).is_some_and(|r| r.contains("apply")));
++}
++
++#[test]
++fn a_plan_workflow_that_authenticates_as_another_account_is_refused() {
++    let repointed = workflow().replace(
++        "service_account: ${{ steps.identity.outputs.account }}",
++        "service_account: qip-ci-dev@example.iam.gserviceaccount.com",
++    );
++    assert_ne!(
++        repointed,
++        workflow(),
++        "premise: the mutation changed the text"
++    );
++    assert!(refusal(&repointed).is_some_and(|r| r.contains("not the derived plan account")));
++    let echoed = workflow().replace(
++        "            echo \"account=qip-plan-${ENVIRONMENT}@$project.iam.gserviceaccount.com\"\n",
++        "            echo \"account=qip-plan-${ENVIRONMENT}@$project.iam.gserviceaccount.com\"\n            echo \"account=qip-ci-${ENVIRONMENT}@$project.iam.gserviceaccount.com\"\n",
++    );
++    assert_ne!(echoed, workflow(), "premise: the mutation changed the text");
++    assert!(refusal(&echoed).is_some_and(|r| r.contains("other than qip-plan")));
 +}
