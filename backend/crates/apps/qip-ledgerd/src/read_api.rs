@@ -102,6 +102,7 @@ fn error_response(error: &Error) -> Response {
     let status = match error.code() {
         "invalid" => 400,
         "not_found" => 404,
+        "denied" => 403,
         _ => 500,
     };
     Response::json(
@@ -273,6 +274,22 @@ impl ReadApi {
                     .obligations(unit, qip_core::Timestamp::from_secs(as_of))?;
                 Ok(Response::json(200, serde_json::to_string(&obligations)?))
             }
+            // R12-LEDGER-10185, decision 33.341: the custody halts the
+            // centre has not acknowledged, for qip-api to sign and send to
+            // the one cell each names. Pulled over the 33.339 link, so no
+            // path reaches into qip-api's Cloud Run service.
+            "/api/v1/ledger/custody-halts" => {
+                let halts: Vec<serde_json::Value> = self
+                    .store
+                    .unacknowledged_custody_halts()?
+                    .into_iter()
+                    .map(|(key, halt)| serde_json::json!({ "key": key, "halt": halt }))
+                    .collect();
+                Ok(Response::json(
+                    200,
+                    serde_json::json!({ "halts": halts }).to_string(),
+                ))
+            }
             "/api/v1/ledger/trial-balance" => {
                 let totals: BTreeMap<String, String> = self
                     .store
@@ -289,12 +306,58 @@ impl ReadApi {
     }
 }
 
+/// The one route the read API accepts a write on (decision 33.341).
+pub const CUSTODY_HALT_ACK_PATH: &str = "/api/v1/ledger/custody-halts/ack";
+
+/// The body of an acknowledgement: which halt, raised when.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HaltAck {
+    key: String,
+    issued_at: qip_core::Timestamp,
+}
+
+impl ReadApi {
+    /// `POST /api/v1/ledger/custody-halts/ack`: the centre signed and sent
+    /// the halt. Appended beside it; nothing is deleted. Recorded as the
+    /// admitted peer that made it, from the server's own identity header.
+    fn acknowledge(&self, request: &Request) -> Result<Response> {
+        let ack: HaltAck = serde_json::from_slice(&request.body)
+            .map_err(|error| Error::invalid(format!("not an acknowledgement: {error}")))?;
+        // An acknowledgement withdraws a halt from the outbox, so one from a
+        // peer the server did not authenticate is refused, not recorded under
+        // a placeholder: on a plaintext listener any caller could otherwise
+        // silence a custody halt before the centre carried it.
+        let by = request
+            .header(qip_transport::server::PEER_IDENTITY_HEADER)
+            .filter(|identity| !identity.trim().is_empty())
+            .ok_or_else(|| {
+                Error::denied(
+                    "a custody-halt acknowledgement needs an authenticated peer; this request \
+                     carries no admitted identity, so nothing was acknowledged",
+                )
+            })?;
+        let outcome = self
+            .store
+            .acknowledge_custody_halt(&ack.key, ack.issued_at, by)?;
+        Ok(Response::json(
+            200,
+            serde_json::json!({ "acknowledged": outcome.as_str() }).to_string(),
+        ))
+    }
+}
+
 impl Handler for ReadApi {
     fn handle(&self, request: &Request) -> Response {
+        if request.method == Method::Post && request.path == CUSTODY_HALT_ACK_PATH {
+            return self
+                .acknowledge(request)
+                .unwrap_or_else(|error| error_response(&error));
+        }
         if !matches!(request.method, Method::Get | Method::Head) {
             return Response::json(
                 405,
-                r#"{"error":"the ledger read API is read-only; every route is a GET"}"#,
+                r#"{"error":"the ledger read API is read-only; every route is a GET but the custody-halt acknowledgement"}"#,
             );
         }
         self.route(request)
@@ -537,5 +600,38 @@ y+tWW22AN6xQlVPo3gIgJH4TQbQ5DbBEaFi8NBD1YPhsi93qd8LFwl7M9NuVuYo=
         let mut post = get("/api/v1/ledger/balance", &[]);
         post.method = Method::Post;
         assert_eq!(api.handle(&post).status, 405);
+    }
+
+    /// R12-LEDGER-10185, decision 33.341: the read API's one write. The
+    /// outbox is a GET; the acknowledgement is a POST on its own route and
+    /// nowhere else; an unknown halt is refused as not found, a body that
+    /// is not an acknowledgement as invalid.
+    ///
+    /// Mutation: admit a POST on every route (the balance POST is no longer
+    /// 405).
+    #[test]
+    fn the_custody_halt_outbox_is_read_and_acknowledged_on_its_own_route_alone() {
+        let api = api();
+        let outbox = api.handle(&get("/api/v1/ledger/custody-halts", &[]));
+        assert_eq!(outbox.status, 200);
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&outbox.body).expect("json"),
+            serde_json::json!({ "halts": [] })
+        );
+        let mut ack = get(CUSTODY_HALT_ACK_PATH, &[]);
+        ack.method = Method::Post;
+        ack.body = br#"{"key":"custody_halt/cell-a/XSIM","issued_at":1790000000}"#.to_vec();
+        // No authenticated peer: refused before the key is even looked up.
+        assert_eq!(api.handle(&ack).status, 403);
+        ack.headers.insert(
+            qip_transport::server::PEER_IDENTITY_HEADER.to_string(),
+            "qip-api".to_string(),
+        );
+        assert_eq!(api.handle(&ack).status, 404);
+        ack.body = br#"{"key":"custody_halt/cell-a/XSIM"}"#.to_vec();
+        assert_eq!(api.handle(&ack).status, 400);
+        let mut elsewhere = get("/api/v1/ledger/balance", &[]);
+        elsewhere.method = Method::Post;
+        assert_eq!(api.handle(&elsewhere).status, 405);
     }
 }

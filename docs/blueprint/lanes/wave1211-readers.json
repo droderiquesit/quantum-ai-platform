@@ -6384,6 +6384,86 @@
      ]
     }
    ]
+  },
+  "callers:B28r3-r60": {
+   "tree": "40a775819",
+   "note": "Lane B28's formal readers on B28 round 3 claims (callers then tests) DEPLOY-READY and COMPLETE claims, read on 2026-12-12.",
+   "rows": [
+    {
+     "id": "R12-CAPITAL-4085",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/services/qip-capital/src/society.rs:253-255 TaxAware arm is hard-coded abstain(\"a tax input, which ADR 0153 gives the ledger none of yet\"), no input field, so it abstains on every cycle on every committed configuration",
+      "docs/blueprint/requirements R12-CAPITAL-4085 names tax-aware among the agents that 'submit competing capital plans'; check: each named agent submits a plan per cycle",
+      "owner-decisions-2026-12-10.md:1812 (33.340): an agent that abstains every cycle for want of an input does not count as a competing plan",
+      "backend/crates/runtime/qip-kernel/tests/central.rs:11279-11310 asserts ten recorded but figures/plans only for eight agents; tax-aware and survival not asserted non-abstaining",
+      "platform.rs:34148 convene_capital_society is called from stage_decide (24950), so the other nine arms are reached"
+     ],
+     "build_work": [
+      "Give TaxAware a real input: add a tax figure to qip-capital SocietyInputs fed from a figure the kernel already holds (no invented rate, decision 28), or put the owner ruling (reword requirement or accept tax-aware abstention) in an ADR amendment to 0229/0153. Today ADR 0229 accepts the abstention, but that contradicts 33.340.",
+      "If abstention is kept, add a draft ADR/owner-decision text under docs/blueprint/lanes/ saying tax-aware abstains by name on every config, pinned by a test, and change the row claim from COMPLETE to partial",
+      "Extend central.rs the_capital_society_reads_treasury_... to assert Survival (with a built budget) and TaxAware outcomes explicitly, with a mutation of each Survival arm"
+     ],
+     "release_step_acts": []
+    },
+    {
+     "id": "R12-DATA-9185",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Code reached: store.rs:1653-1655 apply deletes legacy_tail_key and puts tail_key; store.rs:1763-1767 tail read with legacy fallback; store.rs:2786 tail_key sharded",
+      "Enable patch docs/blueprint/lanes/wave1204-B80-R12-LEDGER-10041-enable-spanner-protected.patch applies (apply --check OK) and only flips enable_spanner=true in dev; modules/data/variables.tf:157-190 default min=max=1000, validated, tests/scaling.tftest.hcl exists, so the autoscaling-floor half is a release step",
+      "Patch wave1204-B80-R12-LEDGER-10041-ledgerd-protected.patch applies but sets boot_image 'qip-ledgerd-not-yet-baked' (its own comment: apply fails until a bake and a hand edit); dev tfvars has no ledgerd today (grep ledgerd dev/terraform.tfvars is empty)",
+      "Claimed post_deploy_check second half (scan tail/ keys in the Spanner store, three segments) needs ledgerd running and receiving deliveries; execution_nodes={} in dev and no committed producer feeds it, so no tail is written and the scan cannot pass on the committed deployed configuration",
+      "deploy_step says set spanner_min/max in tfvars, but no patch does; defaults already give 1000 so the instruction is a non-existent edit"
+     ],
+     "build_work": [
+      "Split the row: keep gcloud 'minProcessingUnits >= 1000' as the only post-deploy check, or add a deployed-config check that can actually run (e.g. a qip-ledgerd startup self-check/health field reporting tail key shard, plus a committed writer that feeds dev ledgerd)",
+      "Add a patch under docs/blueprint/lanes/ setting dev ledgerd boot_image to a real baked image, or record that the ledgerd bake is a named release step; the current ledgerd patch cannot apply cleanly to a working deploy",
+      "Remove the claimed tfvars min/max edit from deploy_step, or write the protected patch that sets them",
+      "Add a test (qip-ledgerd store.rs) that a second key family (park/, cursor/) is not a hotspot, or state in the ADR that only tail/ and chain/ are covered, and write/number the ADR draft under ADR 0720 d3 (33.98 names it as new; no draft found in lanes/ mentions tail sharding)"
+     ],
+     "release_step_acts": []
+    },
+    {
+     "id": "R12-COVERAGE-5101",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/runtime/qip-kernel/tests/asset_classes.rs:1325 a_commodity_spot_and_future_assemble_trade_on_paper_and_read_carry_from_the_term_structure exists; asserts Commodity record, ValuationEngine::TermStructure, derivative grant needed, simulated fills, withdrawing(AssetClass::Commodity) refusal",
+      "asset_class_registry.rs:244,309,725 register Commodity in the shipped registry; mutation 'shipped without Commodity' recorded failing",
+      "Requirement check (docs/blueprint/requirements/R12-M5.json): class registered, instrument assembles and trades on paper, mutation removes record and assembly refuses: all in the tree"
+     ],
+     "build_work": [],
+     "note": "Complete in tree, no release step. Carry is computed by the test's own TermStructure, not a production caller, but the requirement check does not require one.",
+     "release_step_acts": []
+    }
+   ]
+  },
+  "tests:B28r3-r60": {
+   "tree": "40a775819",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-COVERAGE-5101",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/runtime/qip-kernel/tests/asset_classes.rs:1325 test exists; premises asserted first at :1346-1355 and :1393-1397 (zero fills)",
+      "asset_classes.rs:1363-1366 asserts ValuationEngine::TermStructure and admits_family(Carry) on the registry record",
+      "asset_classes.rs:1368-1391 carry check is tautological: curve is built from the test's own `implied` value, then curve.rate_at(tenor) is asserted in 0.09..0.11. No production carry code runs, so the claim that carry is read from a TermStructure whose near point is the spot mark is unproven",
+      "asset_classes.rs:1405-1410 the derivative refusal only asserts the message contains 'obj-WTI-FUT'; any refusal naming the id passes, so it does not prove the derivative-permission gate fired",
+      "Lane record lists only 2 mutations: withdraw Commodity from shipped, and drop the spot order. None for removing the derivative gate, changing the valuation engine or Carry admission, or flipping fill.simulated. Adjacent behaviour is unmutated (failure mode 4)",
+      "asset_classes.rs:1448-1462 the withdrawal half runs admit() on a cloned registry, not through Platform order or assemble"
+     ],
+     "build_work": [
+      "In asset_classes.rs, replace the self-built curve with the production path that derives carry or term-structure input for Commodity instruments (named in ADR 0151 d14), assert it uses the spot mark as near point, and use a test-local spot mark that differs from the future so the premise is checked",
+      "Tighten the refusal at :1405: assert the specific derivative-permission message (the grant-required text), and add a test that a CommodityFuture with a grant for another desk or jurisdiction is still refused",
+      "Record and run mutations: remove the derivative gate for CommodityFuture in Platform::order_for; change the Commodity record valuation_engine; remove Carry from the Commodity admitted families; set fill.simulated false. Confirm the test fails for each and record them in the lane json"
+     ],
+     "tests_to_run": [
+      "cd backend && cargo test -p qip-kernel --test asset_classes commodity",
+      "cd backend && cargo test -p qip-kernel --test asset_classes"
+     ]
+    }
+   ]
   }
  }
 }
