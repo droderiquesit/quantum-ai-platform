@@ -35,22 +35,24 @@ variables {
   machine_type      = "c4-highcpu-8"
 }
 
-# R12-SEC-9128 (b), decision 33.331: the node's fabric token. One secret per
-# cell (created by `modules/secrets` with the platform's key and rotation),
-# readable by this node's account alone; fetched to the tmpfs and named to the
-# binary as a file, never as a value; absent entirely when the node produces
-# to no broker.
+# R12-SEC-9128 (b), decisions 33.331 and 33.338: the node's fabric token.
+# One secret per cell (created by `modules/secrets` with the platform's key
+# and rotation), readable by this node's account alone, fetched to the tmpfs
+# and named to the binary as a file, never as a value. The token is
+# provisioned on its own: while the node has no routable path to the broker,
+# `fabric` stays null and node.env names no fabric at all.
 #
 # Mutations: export the token's value (`QIP_FABRIC_TOKEN=$(cat ...)`) into
-# node.env (the value assertion fails); grant the secret to a second member
-# (the single-member assertion fails); drop the fetch (the fetch assertion
-# fails).
+# node.env (the value assertion fails); drop the fetch (the fetch assertions
+# fail); key the QIP_FABRIC_* block on the token instead of the URL (the
+# token-only run fails).
 
 run "a_node_with_a_fabric_fetches_its_token_to_the_tmpfs_and_names_it_by_file_only" {
   command = plan
 
   variables {
-    fabric = { url = "https://10.0.36.10:9200", token_secret_id = "qip-fabric-token-harness-stage" }
+    fabric                 = { url = "https://10.0.36.10:9200" }
+    fabric_token_secret_id = "qip-fabric-token-harness-stage"
   }
 
   assert {
@@ -78,6 +80,34 @@ run "a_node_with_a_fabric_fetches_its_token_to_the_tmpfs_and_names_it_by_file_on
   }
 }
 
+run "a_token_without_a_routable_broker_is_fetched_and_granted_and_names_no_fabric" {
+  command = plan
+
+  # Decision 33.338: the shape every environment has today. The token is
+  # provisioned; nothing points the node at the unroutable broker.
+  variables {
+    fabric_token_secret_id = "qip-fabric-token-harness-stage"
+  }
+
+  assert {
+    condition = strcontains(
+      google_compute_instance_template.node.metadata["startup-script"],
+      "/usr/local/bin/qip-fetch-secret \"deployment-plan-harness\" \"qip-fabric-token-harness-stage\" \"$RUN_DIR/fabric-token\"",
+    )
+    error_message = "the token is not fetched while the fabric is off"
+  }
+
+  assert {
+    condition     = length(google_secret_manager_secret_iam_member.fabric_token) == 1
+    error_message = "the token is not granted while the fabric is off"
+  }
+
+  assert {
+    condition     = !strcontains(google_compute_instance_template.node.metadata["startup-script"], "QIP_FABRIC_")
+    error_message = "node.env names a fabric the node has no route to"
+  }
+}
+
 run "the_token_is_readable_by_the_nodes_account_and_nothing_else" {
   command = plan
 
@@ -88,7 +118,7 @@ run "the_token_is_readable_by_the_nodes_account_and_nothing_else" {
   # text and refuse any member but the node's own account.
 
   variables {
-    fabric = { url = "https://10.0.36.10:9200", token_secret_id = "qip-fabric-token-harness-stage" }
+    fabric_token_secret_id = "qip-fabric-token-harness-stage"
   }
 
   assert {
@@ -107,12 +137,17 @@ run "the_token_is_readable_by_the_nodes_account_and_nothing_else" {
   }
 }
 
-run "a_node_with_no_fabric_has_no_token_secret_and_names_no_fabric" {
+run "a_node_with_no_token_has_no_grant_no_fetch_and_names_no_fabric" {
   command = plan
 
   assert {
     condition     = length(google_secret_manager_secret_iam_member.fabric_token) == 0
-    error_message = "a node producing to no broker was given a token secret"
+    error_message = "a node with no token secret was given a grant"
+  }
+
+  assert {
+    condition     = !strcontains(google_compute_instance_template.node.metadata["startup-script"], "fabric-token")
+    error_message = "a node with no token secret fetches one"
   }
 
   assert {
@@ -125,7 +160,18 @@ run "a_plaintext_fabric_url_is_refused" {
   command = plan
 
   variables {
-    fabric = { url = "http://10.0.36.10:9200", token_secret_id = "qip-fabric-token-harness-stage" }
+    fabric                 = { url = "http://10.0.36.10:9200" }
+    fabric_token_secret_id = "qip-fabric-token-harness-stage"
+  }
+
+  expect_failures = [var.fabric]
+}
+
+run "a_fabric_without_a_token_is_refused" {
+  command = plan
+
+  variables {
+    fabric = { url = "https://10.0.36.10:9200" }
   }
 
   expect_failures = [var.fabric]
@@ -135,8 +181,8 @@ run "a_token_secret_that_is_not_a_fabric_token_is_refused" {
   command = plan
 
   variables {
-    fabric = { url = "https://10.0.36.10:9200", token_secret_id = "qip-venue-credential-stage" }
+    fabric_token_secret_id = "qip-venue-credential-stage"
   }
 
-  expect_failures = [var.fabric]
+  expect_failures = [var.fabric_token_secret_id]
 }

@@ -248,12 +248,19 @@ locals {
   # node produces to (decision 33.331): mutual TLS to the broker's one
   # internal address, with the node's token beside its certificate.
   fabric_broker_port = 9200
-  fabric_url         = var.event_fabric_broker == null ? null : "https://${var.event_fabric_broker.internal_address}:${local.fabric_broker_port}"
+
+  # No node is pointed at the broker yet (decision 33.338). The node is on
+  # the Reflex VPC and the broker's one interface is on Fabric; nothing joins
+  # them, so the broker's internal address is unroutable from a node, and a
+  # QIP_FABRIC_URL naming it would be a link that cannot connect. The token,
+  # its grant and the node's fetch are provisioned regardless; the URL is set
+  # once the broker's Reflex interface exists.
+  fabric_url = null
 
   # One token secret per provisioned node, created by `modules/secrets` so it
   # carries the platform's key, rotation and topic. Keyed by node so the
   # node's module receives its own secret and nobody else's.
-  fabric_token_secret_names = local.fabric_url == null || !var.execution_nodes_enabled ? {} : {
+  fabric_token_secret_names = var.event_fabric_broker == null || !var.execution_nodes_enabled ? {} : {
     for node_id, _ in var.execution_nodes : node_id => "qip-fabric-token-${node_id}"
   }
 }

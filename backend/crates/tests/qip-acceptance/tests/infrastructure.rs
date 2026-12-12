@@ -6257,7 +6257,7 @@ fn every_secret_level_grant_in_the_tree_is_pinned_and_names_its_secret_by_a_revi
         // `modules/secrets` and named to the module by the root.
         (
             "infrastructure/terraform/modules/execution-node/main.tf:fabric_token",
-            vec!["secret_id = var.fabric.token_secret_id"],
+            vec!["secret_id = var.fabric_token_secret_id"],
         ),
         (
             "infrastructure/terraform/modules/execution-node/main.tf:venue_credential",

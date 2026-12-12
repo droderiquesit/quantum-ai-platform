@@ -417,9 +417,14 @@ another decision already holds. In order:
         64-character value over the placeholder in dev's
         `event_fabric_broker.identities["reflex:cell-local"]`;
       - `unset token`, then plan and apply as above.
-      The node fetches the token to its tmpfs and names it to the binary
-      as `QIP_FABRIC_TOKEN_FILE`; the broker holds only the hash. Mutual
-      TLS stays on the same link: the token does not replace it.
+      The node fetches the token to its tmpfs; the broker holds only the
+      hash. No node is pointed at the broker yet (decision 33.338): the
+      node is on the Reflex VPC and the broker on Fabric, nothing joins
+      them, so `QIP_FABRIC_URL` and `QIP_FABRIC_TOKEN_FILE` are written
+      only once the broker's Reflex interface exists. The token is still
+      provisioned now, because the node's boot fetches it whenever a broker
+      is declared. Mutual TLS stays on the link when it exists: the token
+      does not replace it.
 
    `qip-acceptance`'s `release_step_patches` applies the three in this
    order on every run and fails if the third stops applying. Then deploy

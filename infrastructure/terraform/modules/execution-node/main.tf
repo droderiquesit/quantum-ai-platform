@@ -247,10 +247,10 @@ resource "google_secret_manager_secret_iam_member" "venue_credential" {
 # written at release, by a person, and never by Terraform: a token in state is
 # a token in every plan.
 resource "google_secret_manager_secret_iam_member" "fabric_token" {
-  count = var.fabric == null ? 0 : 1
+  count = var.fabric_token_secret_id == null ? 0 : 1
 
   project   = var.project_id
-  secret_id = var.fabric.token_secret_id
+  secret_id = var.fabric_token_secret_id
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${google_service_account.node.email}"
 }
@@ -477,7 +477,7 @@ resource "google_compute_instance_template" "node" {
     startup-script = templatefile("${path.module}/templates/startup.sh.tftpl", {
       fabric_url                 = try(var.fabric.url, "")
       fabric_partition           = try(var.fabric.partition, 0)
-      fabric_token_secret_id     = try(var.fabric.token_secret_id, "")
+      fabric_token_secret_id     = var.fabric_token_secret_id == null ? "" : var.fabric_token_secret_id
       project_id                 = var.project_id
       node_id                    = var.node_id
       region                     = var.region
@@ -980,7 +980,7 @@ resource "google_compute_instance_template" "standby" {
     startup-script = templatefile("${path.module}/templates/startup.sh.tftpl", {
       fabric_url                 = try(var.fabric.url, "")
       fabric_partition           = try(var.fabric.partition, 0)
-      fabric_token_secret_id     = try(var.fabric.token_secret_id, "")
+      fabric_token_secret_id     = var.fabric_token_secret_id == null ? "" : var.fabric_token_secret_id
       project_id                 = var.project_id
       node_id                    = var.node_id
       region                     = var.region
