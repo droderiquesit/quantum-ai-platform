@@ -140,6 +140,13 @@ const PREFIX_CUSTODY: &str = "custody/";
 /// the batch that journals the break, so a break the ledger holds is never
 /// a halt nobody was told to send; deleted only once a carrier has taken it.
 const PREFIX_CUSTODY_HALT: &str = "custody_halt/";
+/// `custody_halt_ack/<cell>/<venue>`: qip-api's acknowledgement that it
+/// signed and sent the halt at the same suffix under [`PREFIX_CUSTODY_HALT`]
+/// (R12-LEDGER-10185, decision 33.341). Appended beside the halt, never in
+/// its place: nothing is deleted, and the acknowledgement names the halt's
+/// `issued_at`, so a later break re-raising the same cell and venue is a new
+/// halt the old acknowledgement does not cover.
+const PREFIX_CUSTODY_HALT_ACK: &str = "custody_halt_ack/";
 /// The fills of one order whose cash waits on the venue's `Settled`
 /// record, keyed `pending/<cell>/<order>` (ADR 0440). Bounded by the orders
 /// in settlement: a settlement deletes its order's row in the batch that
@@ -1891,17 +1898,86 @@ impl LedgerStore {
         Ok(halts)
     }
 
-    /// Drop one halt from the outbox, once a carrier has taken it. `key` is
-    /// the key [`Self::pending_custody_halts`] returned. A halt not in the
-    /// outbox is not an error: two carriers may race to clear it.
-    pub fn custody_halt_carried(&self, key: &str) -> Result<()> {
-        if !key.starts_with(PREFIX_CUSTODY_HALT) {
+    /// How long the oldest unacknowledged halt has waited, by the store's
+    /// clock, or zero when none waits.
+    pub fn oldest_unacknowledged_halt_age_seconds(&self) -> Result<f64> {
+        self.oldest_unacknowledged_halt_age_seconds_at(self.clock.now())
+    }
+
+    /// [`Self::oldest_unacknowledged_halt_age_seconds`] as of `now`.
+    pub fn oldest_unacknowledged_halt_age_seconds_at(&self, now: Timestamp) -> Result<f64> {
+        Ok(self
+            .unacknowledged_custody_halts()?
+            .iter()
+            .map(|(_, halt)| {
+                now.as_secs()
+                    .saturating_sub(halt.issued_at.as_secs())
+                    .max(0)
+            })
+            .max()
+            // Whole seconds to a gauge: a statistic, so an f64.
+            .map_or(0.0, |seconds| seconds as f64))
+    }
+
+    /// Halts not yet acknowledged by the centre, in key order: every halt
+    /// whose acknowledgement is absent or names a different `issued_at`
+    /// (R12-LEDGER-10185). Every one keeps being offered until acknowledged.
+    pub fn unacknowledged_custody_halts(&self) -> Result<Vec<(String, HaltCommand)>> {
+        let mut halts = Vec::new();
+        for (key, halt) in self.pending_custody_halts()? {
+            let acknowledged = self
+                .read::<HaltAcknowledgement>(&acknowledgement_key(&key)?)?
+                .is_some_and(|ack| ack.issued_at == halt.issued_at);
+            if !acknowledged {
+                halts.push((key, halt));
+            }
+        }
+        Ok(halts)
+    }
+
+    /// Record that the centre signed and sent the halt at `key` raised at
+    /// `issued_at` (decision 33.341: the one write the centre makes here),
+    /// stamped by the store's clock.
+    /// An unknown key is refused; an acknowledgement for a halt since
+    /// re-raised at another instant is refused and the new halt stays
+    /// offered; a repeated acknowledgement changes nothing.
+    pub fn acknowledge_custody_halt(
+        &self,
+        key: &str,
+        issued_at: Timestamp,
+        by: &str,
+    ) -> Result<Acknowledged> {
+        let at = self.clock.now();
+        let ack_key = acknowledgement_key(key)?;
+        let _writer = self.writer.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(halt) = self.read::<HaltCommand>(key)? else {
+            return Err(Error::not_found(format!(
+                "no custody halt at {key:?}; nothing was acknowledged"
+            )));
+        };
+        if halt.issued_at != issued_at {
             return Err(Error::invalid(format!(
-                "{key:?} is not a custody halt key; nothing was cleared"
+                "the halt at {key:?} was raised at {} and the acknowledgement names {}; it was \
+                 re-raised since it was read, and the new halt stays offered",
+                halt.issued_at.as_secs(),
+                issued_at.as_secs()
             )));
         }
-        let _writer = self.writer.lock().unwrap_or_else(|e| e.into_inner());
-        self.store.commit(LedgerBatch::new().delete(key))
+        if self
+            .read::<HaltAcknowledgement>(&ack_key)?
+            .is_some_and(|ack| ack.issued_at == issued_at)
+        {
+            return Ok(Acknowledged::Already);
+        }
+        self.store.commit(LedgerBatch::new().put_as(
+            ack_key,
+            &HaltAcknowledgement {
+                issued_at,
+                acknowledged_at: at,
+                by: by.to_string(),
+            },
+        )?)?;
+        Ok(Acknowledged::Recorded)
     }
 
     /// The comparison itself, added to `batch` and not committed: the cell's
@@ -2412,6 +2488,40 @@ fn refuse_blank(what: &str, value: &str) -> Result<()> {
         )));
     }
     Ok(())
+}
+
+/// The acknowledgement row beside the halt at `key`.
+fn acknowledgement_key(key: &str) -> Result<String> {
+    key.strip_prefix(PREFIX_CUSTODY_HALT)
+        .filter(|suffix| !suffix.is_empty())
+        .map(|suffix| format!("{PREFIX_CUSTODY_HALT_ACK}{suffix}"))
+        .ok_or_else(|| Error::invalid(format!("{key:?} is not a custody halt key")))
+}
+
+/// What the centre acknowledged, and when, and as whom.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HaltAcknowledgement {
+    pub issued_at: Timestamp,
+    pub acknowledged_at: Timestamp,
+    pub by: String,
+}
+
+/// The outcome of an acknowledgement.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Acknowledged {
+    /// Written now.
+    Recorded,
+    /// Already on record for this halt; nothing was written.
+    Already,
+}
+
+impl Acknowledged {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Recorded => "recorded",
+            Self::Already => "already",
+        }
+    }
 }
 
 fn decode<T: DeserializeOwned>(value: serde_json::Value) -> Result<T> {

@@ -17,6 +17,11 @@ pub struct LedgerTelemetry {
     metrics: Arc<Metrics>,
 }
 
+/// The age gauge of decision 33.341. Named here rather than in
+/// `qip-observability`'s catalogue because this binary is its only writer.
+pub const CUSTODY_HALT_OLDEST_UNACKNOWLEDGED_SECONDS: &str =
+    "qip_ledger_custody_halt_oldest_unacknowledged_seconds";
+
 impl LedgerTelemetry {
     /// Construct a recorder and describe every metric it records.
     ///
@@ -132,6 +137,18 @@ impl LedgerTelemetry {
         self.metrics.count(
             names::LEDGER_CUSTODY_BREAKS,
             labels([("direction", direction)]),
+        );
+    }
+
+    /// How long the oldest custody halt the centre has not acknowledged has
+    /// waited (R12-LEDGER-10185, decision 33.341), zero when none waits.
+    /// Read on every step, so it grows while a halt sits unsent and not
+    /// only when a halt changes.
+    pub fn custody_halt_oldest_unacknowledged_seconds(&self, seconds: f64) {
+        self.metrics.gauge(
+            CUSTODY_HALT_OLDEST_UNACKNOWLEDGED_SECONDS,
+            Labels::new(),
+            seconds,
         );
     }
 

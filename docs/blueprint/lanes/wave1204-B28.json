@@ -184,7 +184,42 @@
    "post_deploy_check": "",
    "remaining": "Apply docs/blueprint/lanes/wave1204-B28-R12-LEDGER-10185-edge-node.patch (gateway custody_holdings states cash; acceptance assertion). Build the custody_break carrier: an HTTP HaltSink in qip-ledgerd to an authenticated qip-api intake that signs and broadcasts (qip-api is held by another lane; PartitionWorker::with_halt_sink has no production caller). Fee custody (the ledger books no venue cost). CustodyMovement postings and an authoritative deployed store remain as the register says.",
    "waits_on": "the lane holding qip-edge-node (patch) and qip-api (halt intake)",
-   "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, and qip-edge Cell's paper-only constructor with qip-cost-router Determinism::Required are untouched. A custody statement not marked simulated still parks the cell before any comparison (LedgerStore::apply, unchanged); a cash break only adds a halt."
+   "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, and qip-edge Cell's paper-only constructor with qip-cost-router Determinism::Required are untouched. A custody statement not marked simulated still parks the cell before any comparison (LedgerStore::apply, unchanged); a cash break only adds a halt.",
+   "round3": {
+    "change": "Applied docs/blueprint/lanes/wave1204-B23-R12-LEDGER-10185-ledgerd-custody-halt-outbox.patch (decision 33.341): GET /api/v1/ledger/custody-halts for unacknowledged halts, POST /api/v1/ledger/custody-halts/ack by {key, issued_at} appended as a custody_halt_ack row, and the gauge qip_ledger_custody_halt_oldest_unacknowledged_seconds. Two changes of mine on top. (1) The patch recorded an acknowledgement with no authenticated peer under the placeholder 'unauthenticated', so on a plaintext listener any caller could withdraw a custody halt before the centre carried it. It is now refused 403 (Error::denied, mapped in error_response). (2) The push carrier is retired, so no path deletes a halt: HaltSink, carry_pending_halts, PartitionWorker::with_halt_sink and LedgerStore::custody_halt_carried had no production caller. The 8139 test now asserts that an acknowledgement withdraws the halt from the unacknowledged view and leaves its row.",
+    "tests": [
+     "qip-ledgerd::read_api::tests::the_custody_halt_outbox_is_read_and_acknowledged_on_its_own_route_alone (patch's, extended with the 403 arm)",
+     "qip-ledgerd::store::a_custody_break_queues_a_durable_halt_that_an_acknowledgement_withdraws_without_deleting_it (replaces the carrier test)"
+    ],
+    "mutations": [
+     {
+      "change": "ack accepted with no peer identity",
+      "failed": "read_api.rs:625 assertion left == right (expected 403)",
+      "restored": true
+     },
+     {
+      "change": "acknowledge_custody_halt also deletes the halt row",
+      "failed": "store.rs:2397 the acknowledgement deleted the halt",
+      "restored": true
+     },
+     {
+      "change": "the unacknowledged view ignores acknowledgements",
+      "failed": "store.rs:2390 an acknowledged halt is still offered",
+      "restored": true
+     }
+    ],
+    "commands": [
+     {
+      "run": "cargo test -p qip-ledgerd --no-fail-fast",
+      "result": "10 test result lines, summed: 89 passed, 0 failed"
+     },
+     {
+      "run": "cargo clippy -p qip-ledgerd --all-targets -- -D warnings",
+      "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.34s"
+     }
+    ],
+    "remaining": "qip-api's puller over the 33.339 link (B23). Narrowing the acknowledgement to qip-api's SAN alone rather than any admitted peer: no record names that SAN for ledgerd's config. The gateway cash producer patch (wave1204-B28-R12-LEDGER-10185-edge-node.patch) is still unapplied."
+   }
   },
   {
    "id": "R12-SEC-9065",

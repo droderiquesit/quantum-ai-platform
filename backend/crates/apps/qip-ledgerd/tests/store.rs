@@ -2346,35 +2346,20 @@ fn cash_still_in_settlement_is_the_cells_cash_for_the_custody_comparison() {
     assert_eq!(custody_breaks(&metrics, "ledger_over_venue"), 0);
 }
 
-// --- R12-LEDGER-8139: a custody break's halt is outboxed and carried -------
-
-struct RecordingSink {
-    taken: std::sync::Mutex<Vec<qip_contracts::policy::HaltCommand>>,
-    refusing: bool,
-}
-
-impl qip_ledgerd::consumer::HaltSink for RecordingSink {
-    fn carry(&self, halt: &qip_contracts::policy::HaltCommand) -> qip_core::error::Result<()> {
-        if self.refusing {
-            return Err(qip_core::error::Error::io("carrier down (fixture)"));
-        }
-        self.taken.lock().unwrap().push(halt.clone());
-        Ok(())
-    }
-}
+// --- R12-LEDGER-8139: a custody break's halt is outboxed, pulled and acknowledged
 
 /// An injected break leaves one whole-cell halt in a durable outbox, in the
-/// batch that journaled it; an agreeing statement leaves none. A carrier that
-/// refuses loses nothing, one that takes it clears it, and the outbox
-/// survives a reopen.
+/// batch that journaled it; an agreeing statement leaves none. The outbox
+/// survives a reopen, and since decision 33.341 a halt is never deleted: the
+/// centre pulls it and acknowledges it, the acknowledgement is appended
+/// beside it, and the halt leaves the unacknowledged view while its row
+/// stays in the outbox.
 ///
 /// Mutation: in `LedgerStore::compare_custody`, skip the `put_as` of the
 /// `custody_halt/` row — the break is journaled and counted but the outbox
 /// is empty, and the premise assertion on the first pending halt fails.
 #[test]
-fn a_custody_break_queues_a_durable_halt_that_a_carrier_takes_and_an_agreeing_statement_queues_none()
- {
-    use qip_ledgerd::consumer::carry_pending_halts;
+fn a_custody_break_queues_a_durable_halt_that_an_acknowledgement_withdraws_without_deleting_it() {
     let (store, _metrics, mut j, held, dir) = holding_ten("custody-halt-outbox");
     let agreeing = j.outcome(custody(&[(OBJECT, &held.to_string())], true));
     store.apply(&at(2, &agreeing)).expect("apply");
@@ -2394,28 +2379,26 @@ fn a_custody_break_queues_a_durable_halt_that_a_carrier_takes_and_an_agreeing_st
     assert_eq!(pending[0].1.cell, "cell-a");
     assert!(pending[0].1.signature.is_empty(), "signing is the centre's");
 
-    let down = RecordingSink {
-        taken: Default::default(),
-        refusing: true,
-    };
-    assert!(carry_pending_halts(&store, &down).is_err());
-    assert_eq!(
-        store.pending_custody_halts().expect("outbox").len(),
-        1,
-        "a refused carry dropped the halt"
-    );
-
     drop(store);
     let (reopened, _m) = open(&dir);
-    assert_eq!(reopened.pending_custody_halts().expect("outbox").len(), 1);
-    let up = RecordingSink {
-        taken: Default::default(),
-        refusing: false,
-    };
-    assert_eq!(carry_pending_halts(&reopened, &up).expect("carried"), 1);
-    assert_eq!(up.taken.lock().unwrap().len(), 1);
-    assert_eq!(up.taken.lock().unwrap()[0].cell, "cell-a");
-    assert!(reopened.pending_custody_halts().expect("outbox").is_empty());
+    let unacknowledged = reopened.unacknowledged_custody_halts().expect("outbox");
+    assert_eq!(unacknowledged.len(), 1, "the halt did not survive a reopen");
+    let (key, halt) = unacknowledged[0].clone();
+    reopened
+        .acknowledge_custody_halt(&key, halt.issued_at, "qip-api")
+        .expect("acknowledged");
+    assert!(
+        reopened
+            .unacknowledged_custody_halts()
+            .expect("outbox")
+            .is_empty(),
+        "an acknowledged halt is still offered"
+    );
+    assert_eq!(
+        reopened.pending_custody_halts().expect("outbox").len(),
+        1,
+        "the acknowledgement deleted the halt"
+    );
 }
 
 /// R12-OBS-9162: a park inherited across a restart is aged from when the
@@ -2514,4 +2497,95 @@ fn a_park_inherited_across_a_restart_is_aged_from_when_it_was_parked() {
     );
     drop(reopened);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// R12-LEDGER-10185, decision 33.341: the centre pulls the custody halts it
+/// has not acknowledged and acknowledges each one it sent. The
+/// acknowledgement is appended beside the halt and deletes nothing; an
+/// unknown key is refused; an acknowledgement naming another `issued_at`
+/// is refused and the halt stays offered; a repeat changes nothing; and a
+/// later break re-raising the same cell and venue is offered again, because
+/// the old acknowledgement names the old halt.
+///
+/// Mutations: acknowledge by key alone, ignoring `issued_at` (the stale
+/// acknowledgement is admitted and the re-raised halt is never offered);
+/// report the oldest age as zero (the gauge figure assertion fails);
+/// delete the halt on acknowledgement (the outbox-kept assertion fails);
+/// write a second acknowledgement row on a repeat (the repeat is `Recorded`).
+#[test]
+fn the_centre_acknowledges_a_custody_halt_beside_it_and_a_re_raised_halt_is_offered_again() {
+    use qip_ledgerd::store::Acknowledged;
+    let (store, _metrics, mut j, held, _dir) = holding_ten("custody-halt-ack");
+    let wrong = held.checked_sub(Decimal::from_int(3)).expect("arithmetic");
+    let broken = j.outcome(custody(&[(OBJECT, &wrong.to_string())], true));
+    store.apply(&at(2, &broken)).expect("apply");
+    let offered = store.unacknowledged_custody_halts().expect("outbox");
+    assert_eq!(offered.len(), 1, "premise: the break queued a halt");
+    let (key, halt) = offered[0].clone();
+    // The gauge's figure: how long the oldest unacknowledged halt has
+    // waited, as of an instant two minutes after it was raised.
+    let later = Timestamp::from_secs(halt.issued_at.as_secs() + 120);
+    let age = store
+        .oldest_unacknowledged_halt_age_seconds_at(later)
+        .expect("age");
+    assert!(
+        (age - 120.0).abs() < 1e-9,
+        "the oldest halt's age was {age}"
+    );
+
+    let unknown = store
+        .acknowledge_custody_halt("custody_halt/cell-z/NOWHERE", halt.issued_at, "qip-api")
+        .expect_err("an unknown key");
+    assert_eq!(unknown.code(), "not_found", "{}", unknown.message());
+    let stale = store
+        .acknowledge_custody_halt(
+            &key,
+            Timestamp::from_secs(halt.issued_at.as_secs() - 1),
+            "qip-api",
+        )
+        .expect_err("an acknowledgement for another raising");
+    assert!(stale.message().contains("re-raised"), "{}", stale.message());
+    assert_eq!(
+        store.unacknowledged_custody_halts().expect("outbox").len(),
+        1
+    );
+
+    assert_eq!(
+        store
+            .acknowledge_custody_halt(&key, halt.issued_at, "qip-api")
+            .expect("acknowledged"),
+        Acknowledged::Recorded
+    );
+    assert!(
+        store
+            .unacknowledged_custody_halts()
+            .expect("outbox")
+            .is_empty()
+    );
+    let age = store
+        .oldest_unacknowledged_halt_age_seconds_at(later)
+        .expect("age");
+    assert!(age.abs() < 1e-9, "an acknowledged halt still ages: {age}");
+    assert_eq!(
+        store.pending_custody_halts().expect("outbox").len(),
+        1,
+        "the acknowledgement deleted the halt; it is appended beside it"
+    );
+    assert_eq!(
+        store
+            .acknowledge_custody_halt(&key, halt.issued_at, "qip-api")
+            .expect("a repeat"),
+        Acknowledged::Already
+    );
+
+    // A later statement breaks again at the same cell and venue.
+    let worse = held.checked_sub(Decimal::from_int(5)).expect("arithmetic");
+    let again = j.outcome(custody(&[(OBJECT, &worse.to_string())], true));
+    store.apply(&at(3, &again)).expect("apply");
+    let reoffered = store.unacknowledged_custody_halts().expect("outbox");
+    assert_eq!(reoffered.len(), 1, "the re-raised halt was not offered");
+    assert_ne!(
+        reoffered[0].1.issued_at, halt.issued_at,
+        "premise: the second break raised a new halt"
+    );
 }
