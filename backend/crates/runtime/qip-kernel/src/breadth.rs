@@ -437,7 +437,14 @@ impl Platform {
             None => None,
         };
         let factory = match &plan.market_factory {
-            Some(section) => Some(self.build_market_factory(section, access.as_ref(), now)?),
+            Some(section) => {
+                // R12-RISK-3022: the ladders' limit check is routed as a
+                // deterministic decision first, minted here so this function
+                // stays a root of the kernel walks that read the pre-trade
+                // path (qip-acceptance order_route_risk_gate).
+                let gate = self.determine_pretrade(MARKET_FACTORY_SCOPE)?.gate();
+                Some(self.build_market_factory(&gate, section, access.as_ref(), now)?)
+            }
             None => None,
         };
         // Banner lines in the plan's own section order, whatever order the
@@ -490,6 +497,7 @@ impl Platform {
     /// start-up does.
     fn build_market_factory(
         &mut self,
+        gate: &qip_risk::gate::DeterministicGate,
         section: &FactoryPlan,
         access: Option<&AccessBook>,
         now: Timestamp,
@@ -504,16 +512,15 @@ impl Platform {
         // same order manager every desk order passes through. Taken
         // before the venue is borrowed, because the book is the
         // platform's and the venue is the broker's.
-        // R12-RISK-3022: the ladders' limit check is routed as a
-        // deterministic decision first, and `admit_ladder` will not
-        // run it without the gate that routing carries.
-        let gate = self.determine_pretrade(MARKET_FACTORY_SCOPE)?.gate();
+        // R12-RISK-3022: the ladders' limit check runs under the gate its
+        // caller minted from a deterministic routing; `admit_ladder` will
+        // not run it without one.
         let risk_state = self.risk_state();
         let orders = &mut self.orders;
         let autonomy = &self.autonomy;
         let mut ladders = |product: &str, venue: &str, rule: &PricingRule| {
             orders.admit_ladder(
-                &gate,
+                gate,
                 product,
                 venue,
                 rule,
@@ -661,8 +668,11 @@ impl Platform {
             return Ok(None);
         };
         section.permissions = permissions.to_vec();
+        // R12-RISK-3022, minted here for the reason `install_breadth` mints
+        // its own: the function deciding is a root of the kernel walks.
+        let gate = self.determine_pretrade(MARKET_FACTORY_SCOPE)?.gate();
         let (stage, line) = self
-            .build_market_factory(&section, access.as_ref(), now)
+            .build_market_factory(&gate, &section, access.as_ref(), now)
             .map_err(|error| {
                 Error::invalid(format!(
                     "the deferred market factory was refused and will not be offered again by \
