@@ -43,7 +43,7 @@ and its reader have run.
 - **33.25** Rule ADR 0183 exit-plan covers every submit path: Amendment note on ADR 0183 (existing ADR file, protected), in the release step. Rows: R12-ASSET-4069.
 - **33.26** Accept amendment to ADR 0228 decision 4: ADR 0228 amendment text (existing ADR file, protected), in the release step. Rows: R12-ASSET-4070.
 - **33.30** Accept ADR 0045: ADR 0045 status line and dev tfvars region_allocation (protected), in the release step. Rows: R12-CAPITAL-1100, R12-GCP-7002.
-- **33.35** Set QIP_LEDGERD_URL in dev tfvars: dev tfvars QIP_LEDGERD_URL and qip-acceptance manifest_wiring.rs NO_LEDGERD_IS_DEPLOYED edit (protected), release step. Rows: R12-CAPITAL-4087.
+- **33.35** Set QIP_LEDGERD_URL in dev tfvars: dev tfvars QIP_LEDGERD_URL and qip-acceptance manifest_wiring.rs NO_LEDGERD_IS_DEPLOYED edit (protected), release step. Reshaped by 33.342: the variable goes in the GitOps manifest through `api_reads_ledger`, not a tfvars line; see the R12-CAPITAL-4086 section below. Rows: R12-CAPITAL-4086, R12-CAPITAL-4087.
 - **33.36** Accept ADR fixing funding/collateral optimiser objective: New ADR file and index row (protected patch). Rows: R12-CAPITAL-4090.
 - **33.39** Accept ADR amending ADR 0148 decision 6: ADR 0148 amendment text (existing ADR file, protected), in the release step. Rows: R12-CAPITAL-9051.
 - **33.40** Fund Cloud Build private pool: dev tfvars cloud_build_private_pool_enabled = true and infrastructure/terraform/build-pool.tf no_external_ip = true (both protected), applied after dev serves. Rows: R12-CICD-10045, R12-CICD-10160, R12-CICD-8008, R12-CICD-9097, R12-GCP-10012.
@@ -237,7 +237,7 @@ uncited USD 100 in 33.17 and 33.35.
 | 33.15 | Choose committed strategy and pricing for execution node | USD 300 per month (execution node newyork-1 estimate, deploy-brief-2026-11-29.md), off by default | R12-ARCH-9014, R12-OBS-9159 |
 | 33.16 | Accept ADR adding Lane 2 advisory slot to PolicyPayload | USD 300 per month for the second node (same estimate as the first, deploy-brief-2026-11-29.md), off by default | R12-ARCH-1191 |
 | 33.17 | Apply qip-ledgerd deploy matrix and dev tfvars patch | USD 100 per month (100 processing units regional at assumed list price about USD 0.09/hour plus storage; not fetched, to be re-priced in the deploy brief; the deploy stops if the plan prices higher), off by default | R12-ARCH-7135 |
-| 33.35 | Set QIP_LEDGERD_URL in dev tfvars | within the ledgerd line, USD 100 per month (decision 16) | R12-CAPITAL-4087 |
+| 33.35 | Set QIP_LEDGERD_URL in dev tfvars | within the ledgerd line, USD 100 per month (decision 16) | R12-CAPITAL-4086, R12-CAPITAL-4087 |
 | 33.40 | Fund Cloud Build private pool | ceiling to be priced in the deploy brief; per-minute billing, nothing standing, off by default | R12-CICD-10045, R12-CICD-10160, R12-CICD-8008, R12-CICD-9097, R12-GCP-10012 |
 | 33.41 | Deploy base services to dev | USD 730 per month for base services; USD 1290 for the first tranche (deploy-brief-2026-11-29.md); off until the owner dispatches | R12-CICD-10088, R12-CICD-10117, R12-CICD-7119, R12-GCP-7005 |
 | 33.42 | Set secondary_region and fund it | USD 10 per month (about 20 GB at assumed list price plus key; to be re-priced in the deploy brief) | R12-CICD-10046, R12-RES-9177 |
@@ -432,8 +432,12 @@ another decision already holds. In order:
       `10.67.0.0/20`. The broker admits TCP 9200 there from the node's
       service account alone, originates nothing on Reflex, and does not
       forward. With it the node's `node.env` names
-      `QIP_FABRIC_URL=https://10.67.16.10:9200` and its token's file. The
-      design is the ADR draft
+      `QIP_FABRIC_URL=https://10.67.16.10:9200` and its token's file. That
+      host is the broker's Reflex address, host 10 of the range
+      (`fabric.tf`'s `fabric_reflex_addresses`), and the broker listens on
+      it: with `reflex_access` set, its template reads the second
+      interface's address and writes a second protocol listener on it,
+      which step 3 checks before the run. The design is the ADR draft
       `docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-adr-NNNN-broker-reflex-interface.md`;
       it narrows GCP-009's partition by one port in one direction, so read
       it before applying.
@@ -443,15 +447,46 @@ another decision already holds. In order:
    6 are applied in their order by their own tests. Then deploy
    both. Each machine's grant to request a certificate is derived in
    security.tf from its service account, with no tfvars entry.
-3. **The evidence run.** On the node, with the pool's roots its startup
+3. **The evidence run.** Run it once both checks below pass, and check
+   them in this order.
+   - **The broker's Reflex interface is present.** Patch 6 is applied,
+     planned and applied, so dev's `event_fabric_broker.reflex_access`
+     reads `subnet_cidr = "10.67.16.0/28"`. Derive the broker's Reflex
+     address from that range the way the root does: `fabric.tf`'s
+     `fabric_reflex_addresses` takes host 10 for the first broker,
+     `cidrhost("10.67.16.0/28", 10)`, which is `10.67.16.10`. It is the
+     host in the node's `QIP_FABRIC_URL` (item 6). On the broker,
+     `curl -fs -H 'Metadata-Flavor: Google' http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/1/ip`
+     prints `10.67.16.10`.
+   - **The broker listens on that address.** With `reflex_access` set, the
+     broker's template (`modules/event-fabric-broker/startup.sh.tftpl`)
+     reads the same metadata value into `$reflex_ip`, refuses to start if
+     the read fails, and writes
+     `QIP_EVENT_FABRIC_LISTEN_REFLEX=$reflex_ip:${broker_port}` beside the
+     unchanged Fabric listener. `qip-fabricd` binds both before it reports
+     ready, under one certificate and one peer list. On the broker,
+     `/etc/qip/fabricd.env` names `QIP_EVENT_FABRIC_LISTEN_REFLEX=10.67.16.10:9200`.
+     From the node, `timeout 5 bash -c '</dev/tcp/10.67.16.10/9200'` exits
+     0. One connection proves the listener, the Reflex firewall rule and
+     the broker's route back to the node together. If it does not exit 0,
+     stop and report it; the run below would fail at the same connection.
+     Nothing in the repository proves the broker's guest sends its replies
+     to the node out of its Reflex interface; this check is where that
+     shows.
+
+   The run targets the broker's Reflex address and never its Fabric
+   address (`network-interfaces/0`). Under decision 33.338 the node is on
+   the Reflex VPC, its one egress rule is the broker's Reflex `/32` on
+   9200, and no route joins Reflex to Fabric, so the Fabric address is
+   unroutable from the node.
+
+   The run itself is on the node, with the pool's roots its startup
    script already wrote (`$CONF_DIR/tls-trust-roots.pem`, CONF_DIR being
    `/etc/qip/execution-node`), so the run needs only bash and openssl on the
-   node's image and no gcloud or jq, copy the script to the node (it is
+   node's image and no gcloud or jq. Copy the script to the node (it is
    public text and reads nothing secret) and run
-   `scripts/cas-leaf-evidence.sh --connect 10.0.36.10:9200 --root-pem /etc/qip/execution-node/tls-trust-roots.pem --out sec-9128-evidence.json`
-   from the node: the broker's listener, `$internal_ip:${broker_port}` in
-   `modules/event-fabric-broker/startup.sh.tftpl` (`broker_port` defaults
-   to 9200). The run must exit 0, and the evidence file must read
+   `scripts/cas-leaf-evidence.sh --connect 10.67.16.10:9200 --root-pem /etc/qip/execution-node/tls-trust-roots.pem --out sec-9128-evidence.json`.
+   The run must exit 0, and the evidence file must read
    `"passed": true`: issuer equal to the pool root, a lifetime equal to the
    template's 86400s, serverAuth and clientAuth present, and CA:FALSE.
    Commit the evidence file beside the row. There is no run in the other
@@ -461,8 +496,16 @@ another decision already holds. In order:
    leaf is exercised by the broker admitting it: the broker's listener
    requires a client certificate that chains to the pool and names an
    admitted peer. qip-acceptance's `cas_leaf_evidence` suite holds the
-   script's checks to the template, and `release_step_patches` holds every
-   `--connect` here to a listener a template opens.
+   script's checks to the template. `release_step_patches` holds each
+   connection this section makes from the node (the script's `--connect`,
+   spaced or with `=`, and the `/dev/tcp` check) to the broker's Reflex
+   address derived from the patched dev range, and that address to the
+   listener line the broker's template writes from its second interface
+   only when `reflex_access` is set. It holds each `cidrhost` derivation,
+   each address named inside the range and each `QIP_FABRIC_URL`, quoted
+   or not, to the same derivation. It reads text and templates: whether
+   the applied broker answers on that address is the `/dev/tcp` check's
+   to show, and the run's.
 
 ## The peer mesh in dev (decision 33.174, lane B85)
 
@@ -671,3 +714,128 @@ brain's health body names it `deferred`, `installed` or `refused`.
 `the_factory_mount_patch_moves_dev_to_the_factory_plan_at_its_hash` holds the
 path and the mount together.
 
+
+## R12-CAPITAL-4086: qip-api reads qip-ledgerd (decision 33.342)
+
+Folded in from `wave1204-B23-R12-CAPITAL-4086-release-step.md` (lane B23, 0fc2148).
+
+Rows: R12-CAPITAL-4086 and R12-CAPITAL-4087 (decision 33.35, reshaped by 33.342).
+
+### Preconditions
+
+All three must already be true. Each is its own release act.
+
+- **The CA Service pool is applied (SEC-10054).** Its certificates are the
+  bytes this step hashes and seeds. Without them, the roots directory has
+  nothing to be named by.
+- **qip-ledgerd is deployed (33.17).** Apply
+  `wave1204-B80-R12-LEDGER-10041-ledgerd-protected.patch` and deploy the
+  ledger, with qip-api's name in `QIP_LEDGER_ADMITTED_PEERS` (`fabric.tf`
+  `ledger_admitted_peers`, which already names it). R12-LEDGER-10041,
+  R12-ARCH-7135 and R12-FABRIC-9182 are the rows that make that possible.
+- **The ledger half of R12-LEDGER-10185 is in B28's tree**
+  (`wave1204-B23-R12-LEDGER-10185-ledgerd-custody-halt-outbox.patch`).
+  qip-api pulls the custody-halt outbox over this same link before every
+  cycle. Against a ledger without that route, every cycle records an
+  outbox read failure as a problem.
+
+### A workflow change this lane does not make
+
+`.github/workflows/infra.yml`'s seed step keeps three lists: `generated`,
+`owner_supplied` and `committed`. `qip-acceptance`'s gitops suite refuses a
+RunService that references a slot on none of them. With the flip applied,
+dev's `api.yaml` references `qip-ledger-trust-roots-dev`, so the suite would
+fail. This lane proved it, running the suite on a scratch tree with the
+patches applied. The slot belongs on `owner_supplied`, the list the seed
+step reports and never writes: a person writes it in step 4, from the
+applied pool. It is not `generated` (its value is not random) and not
+`committed` (no file in the repository holds it). That one-word workflow
+edit is a protected change for the lane that owns the workflow sequence,
+and it must land with the flip.
+
+### Steps
+
+Run these by a person, in this order.
+
+1. **Take the pool's certificates from the applied state, never from a
+   typed value.**
+
+   ```
+   terraform -chdir=infrastructure/terraform output -raw ledger_trust_roots_pem \
+     > /tmp/ledger-trust-roots.pem
+   ```
+
+   The output is null until `api_reads_ledger` is true. Take it after
+   step 3's plan has been applied once, or from the same expression with
+   the switch on.
+
+2. **Fill the flip patch's one open field.** This is the roots directory,
+   at its two places: the env value and the mount path.
+
+   ```
+   scripts/ledger-trust-roots-dir.sh /tmp/ledger-trust-roots.pem \
+     docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-ledger-reads-protected.patch \
+     > /tmp/ledger-reads.patch
+   ```
+
+   The script names the directory as `modules/cloudrun` does: the first
+   sixteen hex characters of the SHA-256 of the file's hex SHA-256. It
+   refuses an empty or non-PEM file, and a patch already filled.
+   `qip-acceptance`'s `ledger_reads_flip` proves the derivation and that
+   the filled patch applies.
+
+3. **Apply the filled patch.** `git apply /tmp/ledger-reads.patch`. It sets
+   three things:
+   - dev's `api_reads_ledger = true`;
+   - dev's `permitted_paths` `application-identity -> ledger` (`read`, port
+     8090);
+   - `infrastructure/gitops/envs/dev/api.yaml`: `QIP_LEDGERD_URL`,
+     `QIP_TLS_MODE=cas`, the three `QIP_CAS_*` settings,
+     `QIP_TLS_TRUST_ROOTS_PATH` and its volume.
+
+   No acceptance file changes with it. The catalogue sets the six variables
+   under the switch, so manifest_wiring needs no exception for them in any
+   environment, before or after the flip.
+
+   Show the plan, then a person applies it. The plan creates:
+   - the private zone for the ledger's certificate name, and its A record;
+   - the `qip-ledger-trust-roots` slot, and qip-api's read on it;
+   - the roots file's configuration object;
+   - the path's two firewall rules.
+
+4. **Seed the roots slot from the same bytes.**
+
+   ```
+   gcloud secrets versions add qip-ledger-trust-roots-dev \
+     --project <dev project> --data-file=/tmp/ledger-trust-roots.pem
+   ```
+
+   These are public certificates, not a credential. The slot exists so the
+   manifest can mount them as a file.
+
+5. **Ship the manifest with a new revision.** The manifest change is a
+   template change. Cloud Run refuses a changed template under a revision
+   name that already exists, and `api.yaml` names its revision by the
+   image digest. So the manifest change rides the next Kargo promotion of
+   qip-api, which writes a new revision name, rather than a sync on its
+   own. A manifest on main is a deployment once Argo CD syncs it. That is
+   why this step is a release act and not a merge.
+
+6. **Check.** qip-api's start-up banner says
+   `ledger obligations: read from https://qip-dev-ledgerd.algorik-qip-dev.iam.gserviceaccount.com:8090 …`,
+   and not `NOT READ`. The first cycle after it records no
+   `ledger obligations` problem. The ledger's
+   `qip_ledger_custody_halt_oldest_unacknowledged_seconds` gauge reads
+   zero, or falls to zero within a cycle of a halt being raised.
+
+### Cost
+
+Within the ledgerd line of 33.17/33.35: one private DNS zone, one secret,
+and one small configuration object. No new machine.
+
+### Paper boundary
+
+Unchanged. The link reads balances and the custody-halt outbox, and writes
+one acknowledgement. A custody halt can only stop a cell. The Terraform
+live-value refusal, `AutonomyLevel::deployable` in the three roots, and the
+Cell and `Determinism::Required` types are untouched.

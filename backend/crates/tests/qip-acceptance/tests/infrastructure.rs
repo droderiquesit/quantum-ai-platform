@@ -6246,6 +6246,10 @@ fn every_secret_level_grant_in_the_tree_is_pinned_and_names_its_secret_by_a_revi
                 "secret_id = each.value.secret_id",
                 "secret_id = module.secrets.secret_ids[\"qip-deepbrain-breadth-plan\"]",
                 "secret_id = module.secrets.secret_ids[\"qip-egress-bootstrap\"]",
+                // Decision 33.342: qip-api's copy of the pool's public CA
+                // certificates, only while api_reads_ledger; read by qip-api
+                // alone.
+                "secret_id = module.secrets.secret_ids[\"qip-ledger-trust-roots\"]",
                 "secret_id = module.secrets.secret_ids[\"qip-universe-catalogue\"]",
             ],
         ),
