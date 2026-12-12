@@ -117,9 +117,10 @@ file holds then. A refusal at that point is final for the process and is
 reported on the cycle line.
 `the_committed_plan_defers_its_factory_at_a_cold_start_and_installs_it_once_the_book_is_measured`
 holds this. It replaces the test that pinned the exit-78 behaviour. The
-change is to when a plan is honoured, not to any limit. The orchestrator has
-not yet ruled on it. What still blocks the mount is the release-step patch
-chain, which another lane holds.
+change is to when a plan is honoured, not to any limit. Owner decision
+33.317 accepted it, on condition that the health body names the factory's
+state as deferred, installed or refused, which it does. What still blocks
+the mount is the release-step patch chain, which another lane holds.
 
 ## Consequences
 
@@ -134,6 +135,41 @@ chain, which another lane holds.
 - The event-markets section's permissions are not traced by this record:
   they belong to R12-COVERAGE-5107 and the event plane, and no committed plan
   holds an event-markets section.
+
+## What it costs
+
+**Money: nothing that rounds above a cent a month.** The decision adds no
+resource. The plan, at 8,709 bytes with its three records carried inline, is
+published by `modules/cloudrun` as one more object in the deep brain's
+existing configuration bucket, under a directory named by its hash (ADR
+0245). Its storage is a few millionths of a dollar a month, and one read
+per revision start. The factory, its market, its ladder and the validity
+review run inside the deep brain process dev already runs, on the simulated
+venue, in memory. No Cloud Run setting, machine, API or bucket changes for
+it. The PAM, Pub/Sub and Spanner figures elsewhere in the deploy brief are
+other rows'; none of them is this record's.
+
+**What it costs in other terms:**
+
+- *Start-up strictness.* Every factory permission must rest on a carried,
+  hashed SIMULATED / paper record. A plan whose record was edited without
+  regenerating its hash and carried text stops the deep brain with exit 78
+  instead of starting. That is deliberate, and it is a failed boot an
+  operator has to read.
+- *Revocation by file edit.* An operator revokes by editing the mounted plan
+  and redeploying. A re-read that fails to trace revokes every permission,
+  and every created market is withdrawn at its next review. One bad edit
+  therefore withdraws everything, not just the entry edited.
+- *A deferred factory waits.* On a cold start, the factory runs only after
+  the book has two returns (owner decision 33.286), which is about three
+  cycles. The health body says `deferred` meanwhile (decision 33.317). A
+  factory refused when it is finally offered stays refused until the
+  process restarts, and the body says `refused`.
+- *Review per cycle.* The factory's legal and economic review runs in
+  SIMULATE every cycle, for one market: a register lookup and one mark
+  against its tolerance. It has not been timed; it is not budgeted
+  separately, and a cycle that slows because of it would show in the
+  cycle's own duration series.
 
 ## What would make this wrong
 
