@@ -1913,7 +1913,7 @@
    "work": "An authenticated qip-api route (operator identity, as AutonomyController changes carry) calling Platform::declare_event_outcome. The print-only pricing refusal of ADR 0658 decision 3, which needs the kernel's source of a simulated-exchange print named. Rebuilding declared_outcomes from the journal at restart.",
    "size": "L",
    "waits_on": "a lane holding qip-api; a design note on the print source for decision 3",
-   "reclassified": "2026-12-12, wave 1204 lane B28 (afdd8c114c9ca7261535fc52471d5108374b9866)"
+   "reclassified": "2026-12-12, wave 1204 lane B28 (44f3ead)"
   },
   {
    "id": "R12-COVERAGE-5105",
@@ -2139,9 +2139,11 @@
   {
    "id": "R12-COVERAGE-7178",
    "class": "BUILD",
-   "reason": "qip-kernel fusion::fuse has one production caller, the off-by-default tick desk (qip-deepbrain/src/tick_desk.rs:1063). grep finds no fuse call in platform.rs, so stage_understand journals no fused state. The acceptance suite tests/fusion.rs exists, with mutations recorded. WORLD constituents R12-WORLD-9035 (WorldBranch records not journaled) and R12-WORLD-9037 (business_twin has no caller outside tests) are PARTIAL on code.",
-   "work": "Call fusion::fuse in Platform::stage_understand over the world graph and recorded market points as of the cycle instant, and journal the fused state read-only, with a remove-the-call mutation test. Then close R12-WORLD-9035 (journal WorldBranch records) and R12-WORLD-9037 (shipped caller of the business twin), and enumerate the constituents.",
-   "size": "XL"
+   "reason": "Both named pieces of the fusion half are built. (1) qip-kernel quote_trace::QuoteTraces is a bounded quote-trace history: TRACE_POINTS per instrument and venue, TRACED_PAIRS pairs, and a new pair past the bound is refused, not evicted. A point exists only where a quote or a book stated both sides, and a read of a spread never observed is refused, not answered with zero. (2) UNDERSTAND calls fusion::fuse over the world graph and those traces as of the cycle instant (Platform::understand_fusion) and journals FusedStateRecorded read-only on WorldModelUpdated, so fuse's clears_spread reads only an observed spread. The row is a composite: its check needs every constituent COMPLETE and an acceptance suite over the composite. R12-WORLD-9035 (journal WorldBranch records) and R12-WORLD-9037 (a shipped caller of the business twin) are not built here.",
+   "work": "R12-WORLD-9035 (journal WorldBranch records), R12-WORLD-9037 (a shipped caller of business_twin), and an acceptance suite proving the composite, with the constituents enumerated. On the committed configuration no quote feed reaches a deployed kernel until a connector is enabled, so the traces are empty there and the fused state records zero traced pairs.",
+   "size": "XL",
+   "waits_on": "the two constituent rows",
+   "reclassified": "2026-12-12, wave 1204 lane B28 (44f3ead)"
   },
   {
    "id": "R12-COVERAGE-7179",
@@ -5204,7 +5206,7 @@
    "work": "Apply docs/blueprint/lanes/wave1204-B28-R12-LEDGER-10114-edge-node.patch (qip-edge-node writer.rs and the cycle_ledger acceptance assertion) once the lane holding qip-edge-node can take it and the ADR draft is numbered. Not built: a node -> broker -> ledgerd test of a two-region cycle with a hedge (the existing cycle_ledger suite is one cell, spool to store, broker not reached); verdicts are reported, not counted or carried to a halt.",
    "size": "L",
    "waits_on": "orchestrator: the ADR draft and the qip-edge-node patch (lanes B23/B83 hold qip-edge-node)",
-   "reclassified": "2026-12-12, wave 1204 lane B28 (afdd8c114c9ca7261535fc52471d5108374b9866)"
+   "reclassified": "2026-12-12, wave 1204 lane B28 (44f3ead)"
   },
   {
    "id": "R12-LEDGER-10163",
@@ -5253,7 +5255,7 @@
    "work": "Apply docs/blueprint/lanes/wave1204-B28-R12-LEDGER-10185-edge-node.patch (gateway custody_holdings states cash; acceptance assertion). Build the custody_break carrier: an HTTP HaltSink in qip-ledgerd to an authenticated qip-api intake that signs and broadcasts (qip-api is held by another lane; PartitionWorker::with_halt_sink has no production caller). Fee custody (the ledger books no venue cost). CustodyMovement postings and an authoritative deployed store remain as the register says.",
    "size": "L",
    "waits_on": "the lane holding qip-edge-node (patch) and qip-api (halt intake)",
-   "reclassified": "2026-12-12, wave 1204 lane B28 (afdd8c114c9ca7261535fc52471d5108374b9866)"
+   "reclassified": "2026-12-12, wave 1204 lane B28 (44f3ead)"
   },
   {
    "id": "R12-LEDGER-1164",
@@ -5296,7 +5298,7 @@
    "work": "A producer for pending payables. A committed catalogue PrivateAsset record, so the kernel's commitment producer has input on the committed configuration.",
    "size": "M",
    "waits_on": "a catalogue record (data/ or the committed universe; owner choice of which private asset) and a payables producer",
-   "reclassified": "2026-12-12, wave 1204 lane B28 (afdd8c114c9ca7261535fc52471d5108374b9866)"
+   "reclassified": "2026-12-12, wave 1204 lane B28 (44f3ead)"
   },
   {
    "id": "R12-LEDGER-5008",
