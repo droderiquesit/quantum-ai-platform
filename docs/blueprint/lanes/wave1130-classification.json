@@ -690,7 +690,7 @@
    "mutation_evidence": "register notes 2026-11-11 batches l1-d1-01 and l1-d2-01 (mutations fired, restored with cmp)",
    "class_before_decision_33": "OWNER",
    "work": "(a) A central-treasury balance reading from qip-ledgerd in qip-api (held by another lane), carrying the applied desk-chain position, and the kernel seam that accepts it under the lag rule. (b) fund_capital_grant asking the treasury to name the grant's source from that balance, refusing the grant as unfunded financing when the reading is absent or lagging. (c) A production caller for qip_treasury::InternalFunding. Each needs mutation-verified tests. The deployed ledger half waits on the qip-ledgerd deploy (R12-LEDGER-8007).",
-   "reclassified": "2026-12-11, wave 1204 lane B82 (90e36b3a7)"
+   "reclassified": "2026-12-12, wave 1204 lane B82 (cff9f424b)"
   },
   {
    "id": "R12-CAPITAL-1099",
@@ -2954,7 +2954,7 @@
    "waits_on": "lane B26 (R12-EXEC-5080); the orchestrator's choice on the deferred install",
    "class_before_decision_33": "OWNER",
    "work": "R12-EXEC-5080 slices 2 and 3 (lane B26); the deferred factory install and mount patch recorded under R12-EXEC-5081.",
-   "reclassified": "2026-12-11, wave 1204 lane B82 (90e36b3a7)"
+   "reclassified": "2026-12-12, wave 1204 lane B82 (cff9f424b)"
   },
   {
    "id": "R12-EXEC-5045",
@@ -3039,11 +3039,11 @@
   {
    "id": "R12-EXEC-5081",
    "class": "BUILD",
-   "reason": "Built: the ADR draft decision 33.111 asks for, three committed SIMULATED / paper records, an unmounted plan with the one approved market (decision 33.112), a trace check that refuses any factory permission not resting on a carried, hashed record, and tests that the committed plan's market is created and then withdrawn by the validity review when its permission lapses or its economics fail. Not deploy-ready: the deep brain installs the plan before its first cycle, the cold book has no returns, and since decision 33.286 the ladder is refused, so mounting this plan today would stop dev's deep brain with exit 78. A test pins that.",
-   "waits_on": "orchestrator decision on the deferred install",
+   "reason": "Built: the ADR draft decision 33.111 asks for, three committed SIMULATED / paper records, an unmounted plan with the one approved market (decision 33.112), and a trace check that refuses any factory permission not resting on a carried, hashed record. Tests show the committed plan's market created, then withdrawn by the validity review when its permission lapses or its economics fail. Pass 6 (2026-12-11, under the orchestrator's instruction to take rows needing no held crate) builds the deferred install that was only proposed before. A factory section offered to an unmeasured book (decision 33.286) is held, not refused. Every check the book does not decide still refuses at start-up: event access, the permission register's create, list and seed, each pricing rule, and the listing venue. The plan's other sections install at once. PermissionWatch::refresh offers the held section to the first measured book, under the register re-read from the plan file then, and a refusal is final for the process and reported once. So a cold start on the committed plan no longer stops with exit 78. Not deploy-ready: nothing mounts the plan, and the mount is a protected release patch in the chain lane B79 holds.",
+   "waits_on": "lane B82 (decision 33.317: the factory state named in the deep brain's health body, with its test and mutation); lane B79 for the dev mount release patch; then the reader lane",
    "class_before_decision_33": "OWNER",
-   "work": "Deferred factory install (qip-deepbrain or qip-kernel install_breadth); then the mount patch; then a deployed cycle line showing the market created and a revocation in the mounted plan withdrawing it.",
-   "reclassified": "2026-12-11, wave 1204 lane B82 (90e36b3a7)"
+   "work": "The mount patch (release-step chain, lane B79), then a deployed cycle line showing the factory deferred, then created once measured, and a revocation in the mounted plan withdrawing it.",
+   "reclassified": "2026-12-12, wave 1204 lane B82 (cff9f424b)"
   },
   {
    "id": "R12-EXEC-7004",
@@ -4928,7 +4928,7 @@
    "waits_on": "orchestrator architecture choice; lane B26 (R12-EXEC-5080); R12-EXEC-5081's deferred install",
    "class_before_decision_33": "OWNER",
    "work": "(1) The architecture choice above. (2) R12-EXEC-5080 slices 2 and 3 (lane B26). (3) The producer itself in qip-kernel: a fill on a created product queued as PhysicalInventory through queue_inventory_moves' seam, keyed on the fill id, none for other instruments, each condition mutation-tested. (4) A deployed cell and a mounted factory.",
-   "reclassified": "2026-12-11, wave 1204 lane B82 (90e36b3a7)"
+   "reclassified": "2026-12-12, wave 1204 lane B82 (cff9f424b)"
   },
   {
    "id": "R12-LEDGER-5004",
@@ -5133,7 +5133,7 @@
    "waits_on": "the ledgerd image bake and fabric wiring (other rows), then the release step",
    "class_before_decision_33": "OWNER",
    "work": "(1) A qip-ledgerd boot image: a provision script beside infrastructure/images/execution-node and an image.yml entry (protected, decision 33.169). (2) QIP_LEDGER_FABRIC_URL, QIP_LEDGER_FABRIC_STREAM and QIP_LEDGER_FABRIC_PARTITIONS rendered by modules/ledgerd from the broker and the stream catalogue (fabric rows). (3) Dev tfvars ledgerd and enable_spanner (33.169, 33.170, protected). (4) Deploy, then quote qip-ledgerd's start-up naming the Spanner store and a delivery committed through it.",
-   "reclassified": "2026-12-11, wave 1204 lane B82 (90e36b3a7)"
+   "reclassified": "2026-12-12, wave 1204 lane B82 (cff9f424b)"
   },
   {
    "id": "R12-LEDGER-8132",

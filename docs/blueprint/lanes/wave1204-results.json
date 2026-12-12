@@ -2168,6 +2168,55 @@
     "rows": 13,
     "complete": 0
    }
+  },
+  {
+   "round": 44,
+   "finished": "2026-12-12",
+   "lanes": [
+    {
+     "lane": "B82",
+     "head": "cff9f424b"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-EXEC-5081",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-CAPITAL-1098",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-EXEC-1169",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-EXEC-5075",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-GOV-10005",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-LEDGER-8140",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-LEDGER-1197",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-LEDGER-8007",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 8,
+    "complete": 0
+   }
   }
  ]
 }

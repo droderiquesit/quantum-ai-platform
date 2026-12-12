@@ -1111,3 +1111,34 @@ reviewer refused.
 
   Review: none needed; this tightens the release chain and relaxes
   nothing. Rows: R12-SEC-9068, R12-MODEL-10084, R12-GOV-10004.
+- **33.317** A cold-start deep brain defers the Market Factory instead of
+  exiting (R12-EXEC-5081, under 33.286). Lane B82 built the deferral the
+  lane had only proposed (27f4fb3, 7cd9dc2). Before this change, a deep
+  brain started with an unmeasured book exited 78, so a fresh deployment
+  could never reach its first measured cycle.
+
+  Decided: the deferral is accepted on the terms the lane built.
+  - It fires on one condition only: the book is unmeasured. Every check
+    that does not depend on the book still refuses at start-up: event
+    access, the create, list and seed permissions, each pricing rule, and
+    the listing venue.
+  - When the first measured book arrives, the factory section is offered
+    under the register as re-read at that moment. A permission withdrawn
+    during the wait is never seeded under.
+  - A refusal at that point is final for the process and is reported
+    once.
+
+  One condition is added, because a deferred factory that nothing can see
+  is the kind of state an operator mistakes for health. The deep brain's
+  health body names the factory's state as one of `deferred`, `installed`
+  or `refused`, read from the platform. A test drives each state and
+  asserts the body. A mutation that reports `installed` while the factory
+  is deferred must fail that test.
+
+  Readiness is unchanged. The process is ready while deferred, because it
+  serves every other section. The health body is where the deferral is
+  read.
+
+  Review: none needed. The deferral keeps every check that does not
+  depend on the book, and the condition adds visibility. Rows:
+  R12-EXEC-5081.
