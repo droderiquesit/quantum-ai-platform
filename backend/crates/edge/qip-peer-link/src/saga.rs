@@ -797,4 +797,126 @@ mod tests {
         // never admits what a narrower one refused.
         assert!(!clears(buy, sell, Duration::from_millis(1000)));
     }
+
+    /// R12-MESH-5069 through the process that measures it: the round trip the
+    /// session's own clock probe records is the latency the saga deducts when
+    /// it decides whether to originate. Two real sessions exchange a probe and
+    /// an echo over loopback; a manual clock decides how long the echo took,
+    /// so the measured round trip is exactly what the test sets. The same
+    /// crossing — 5.3 bps against the 5 bps floor — is originated when the
+    /// measurement is one millisecond and declined when it is 900 ms.
+    ///
+    /// Mutations: price `originate`'s crossing over `Duration::from_nanos(0)`
+    /// instead of the measured round trip and the 900 ms case originates;
+    /// drop the move from `clears` (`edge >= floor`) — the adjacent
+    /// deduction — and the same case originates.
+    #[test]
+    fn the_saga_declines_a_crossing_once_the_round_trip_its_own_session_measured_is_deducted() {
+        assert_eq!(
+            originated_after_measuring(Duration::from_millis(1)),
+            1,
+            "premise: at a one-millisecond measured round trip the crossing is originated"
+        );
+        assert_eq!(
+            originated_after_measuring(Duration::from_millis(900)),
+            0,
+            "a 900 ms round trip measured by this session was not deducted from the crossing"
+        );
+    }
+
+    fn originated_after_measuring(round_trip: Duration) -> u64 {
+        use crate::wire::PeerSettings;
+        use qip_core::{Clock, ManualClock};
+        use qip_peer::ExecutableEdge;
+        use std::sync::Arc;
+        let d = |s: &str| Decimal::parse(s).expect("a literal");
+        let clock = Arc::new(ManualClock::new(Timestamp::from_nanos(1_000_000_000_000)));
+        let free = || {
+            std::net::TcpListener::bind("127.0.0.1:0")
+                .and_then(|probe| probe.local_addr())
+                .expect("a loopback port")
+        };
+        let settings = |node: &str, at, peer: &str, peer_at| PeerSettings {
+            node: node.into(),
+            listen: at,
+            peers: BTreeMap::from([(peer.to_string(), peer_at)]),
+            certificate_names: BTreeMap::new(),
+            security: qip_tls::LinkSecurity::plaintext_for_tests(),
+            clock_bound: Duration::from_millis(1000),
+        };
+        let (mut americas, mut europe) = (0..10)
+            .find_map(|_| {
+                let (a_at, e_at) = (free(), free());
+                let a = PeerSession::with_clock(
+                    &settings("americas", a_at, "europe", e_at),
+                    clock.clone(),
+                );
+                let e = PeerSession::with_clock(
+                    &settings("europe", e_at, "americas", a_at),
+                    clock.clone(),
+                );
+                Some((a.ok()?, e.ok()?))
+            })
+            .expect("two loopback listeners");
+        let wait = |session: &mut PeerSession, now: Timestamp| {
+            let began = std::time::Instant::now();
+            while session.listen(now).received == 0 {
+                assert!(
+                    began.elapsed() < std::time::Duration::from_secs(30),
+                    "no frame arrived"
+                );
+                std::thread::sleep(std::time::Duration::from_millis(2));
+            }
+        };
+
+        // The probe leaves and is answered with no holding time; the clock
+        // moves by `round_trip` before the echo is read, so the measured
+        // round trip is that and nothing else.
+        let t0 = clock.now();
+        assert!(americas.probe(t0).expect("a probe frame"));
+        wait(&mut europe, t0);
+        clock.advance(round_trip);
+        assert_eq!(europe.answer_probes(t0), 1, "one echo owed");
+        let t1 = clock.now();
+        wait(&mut americas, t1);
+        let measured = americas
+            .endpoint()
+            .peer_clock("europe", t1)
+            .expect("premise: americas measured europe's clock");
+        assert_eq!(
+            measured.round_trip_nanos,
+            round_trip.as_nanos(),
+            "premise: the measured round trip is the one the test set"
+        );
+
+        // europe's touch: it bids 100.053 for what americas may buy at 100.
+        europe
+            .turn(
+                vec![ExecutableEdge {
+                    venue: "XLON".into(),
+                    instrument: "obj-ACME".into(),
+                    bid: d("100.053"),
+                    bid_size: d("10"),
+                    ask: d("100.06"),
+                    ask_size: d("10"),
+                    as_of_ns: t1.as_nanos(),
+                }],
+                t1,
+            )
+            .expect("europe publishes its touch");
+        wait(&mut americas, t1);
+
+        let mut saga = Saga::new(t0);
+        saga.authorise(vec![LegAuthority {
+            venue: "XNYS".into(),
+            instrument: "obj-ACME".into(),
+            side: Side::Buy,
+            limit_price: d("100"),
+            max_size: d("10"),
+            touch_size: d("10"),
+            unwind_per_unit: d("0.01"),
+            valid_until_ns: t1.as_nanos() + 10_000_000_000,
+        }]);
+        saga.step(&mut americas, t1).originated
+    }
 }
