@@ -82,6 +82,26 @@
    "post_deploy_check": "",
    "remaining": "Lane work in Terraform, not a release act: (a) a google_spanner_database for the managed log carrying infrastructure/event-fabric/spanner.ddl, on the instance modules/data creates; (b) roles/spanner.databaseUser on that database for the broker's service account (trust-zones grants only the ledger zone on positions); (c) an egress path for the broker: spanner.rs speaks plain HTTP/1.1 to a TLS-terminating proxy and the broker template installs none; (d) the 33.121 tfvars hunk (additional_zones, additional_addresses, managed_log) after B23's broker patch; (e) a post-deploy check that kills the leader and shows a follower take the lease. The broker count decision (33.121 item 3) is still open.",
    "waits_on": "lane work for (a)-(c); orchestrator: broker count for dev (33.121 item 3)"
+  },
+  {
+   "id": "R12-FABRIC-8004",
+   "claim": "STILL-PARTIAL",
+   "reason": "Decision 33.124's prod broker set (five addresses in three zones) is not representable: the root admits at most two additional brokers and the module refuses two in one zone. Prod is also refused by infra.yml and the deploy gate, so 'each production region's plan contains broker instances' has no runnable plan.",
+   "code": [
+    "infrastructure/terraform/variables.tf: event_fabric_broker (additional_addresses, up to two more)",
+    "infrastructure/terraform/modules/event-fabric-broker/variables.tf: broker zones distinct (FABRIC-008)"
+   ],
+   "caller": "None in prod: infrastructure/environments/prod/terraform.tfvars declares no broker and enable_spanner = false.",
+   "tests": [],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [
+    "Prod three brokers in three zones with managed_log, the most the module admits, in place of 33.124's five. Not written: it changes an owner figure, which this lane may not do."
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Orchestrator ruling on the prod broker count; the managed-log database, grant and broker egress (see R12-FABRIC-7136); the prod tfvars patch and the deploy.yml qip-fabricd/qip-ledgerd matrix entries (33.134; B23's patch adds qip-fabricd only); a plan-only path for prod, which infra.yml refuses.",
+   "waits_on": "orchestrator: prod broker count against the module's three-broker bound; lane work in R12-FABRIC-7136"
   }
  ]
 }
