@@ -33,6 +33,39 @@ fn free_port() -> SocketAddr {
     probe.local_addr().expect("its address")
 }
 
+/// How many times to pick fresh ports before giving up.
+const PORT_ATTEMPTS: usize = 10;
+
+/// `N` distinct loopback ports nothing is listening on, at the instant they
+/// are returned. Every probe is held until all are bound, so two calls in one
+/// test cannot be handed the same port.
+fn free_ports<const N: usize>() -> [SocketAddr; N] {
+    let probes: [TcpListener; N] =
+        std::array::from_fn(|_| TcpListener::bind("127.0.0.1:0").expect("a loopback port"));
+    probes.map(|probe| probe.local_addr().expect("its address"))
+}
+
+/// Build what listens on fresh ports, retrying on another set when a bind is
+/// refused.
+///
+/// A probed port is free only until something else takes it. In a workspace
+/// run that is hundreds of test processes binding on loopback at once, and
+/// PR #333's CI lost this file's first test to "Address already in use" on a
+/// port `free_port` had just handed out. `saga.rs` met the same race first and
+/// retries the same way. Only a bind refusal is retried: any other error is
+/// returned at once, so a refused handshake or a bad setting still fails the
+/// test on its first attempt.
+fn with_ports<const N: usize, T>(mut build: impl FnMut([SocketAddr; N]) -> Result<T>) -> Result<T> {
+    let mut last = None;
+    for _ in 0..PORT_ATTEMPTS {
+        match build(free_ports()) {
+            Err(error) if error.message().contains("cannot listen on") => last = Some(error),
+            other => return other,
+        }
+    }
+    Err(last.expect("every attempt was a refused bind, so one is held"))
+}
+
 fn security(leaf: &certs::Minted, ca: &certs::Minted) -> LinkSecurity {
     LinkSecurity::MutualTls(Arc::new(
         WorkloadIdentity::from_pem(
@@ -87,21 +120,26 @@ fn a_peer_link_under_mutual_tls_admits_only_the_configured_peers_and_tags_what_t
     let europe = certs::leaf(&ca, 3, "europe");
     let tokyo = certs::leaf(&ca, 4, "tokyo");
 
-    let (americas_at, europe_at, tokyo_at) = (free_port(), free_port(), free_port());
-    let sender = session(
-        "americas",
-        americas_at,
-        "europe",
-        europe_at,
-        security(&americas, &ca),
-    )?;
-    let receiver = session(
-        "europe",
-        europe_at,
-        "americas",
-        americas_at,
-        security(&europe, &ca),
-    )?;
+    // Each names the other's port, so a refused bind retries the pair whole.
+    let (sender, receiver) = with_ports(|[americas_at, europe_at]| {
+        Ok((
+            session(
+                "americas",
+                americas_at,
+                "europe",
+                europe_at,
+                security(&americas, &ca),
+            )?,
+            session(
+                "europe",
+                europe_at,
+                "americas",
+                americas_at,
+                security(&europe, &ca),
+            )?,
+        ))
+    })?;
+    let europe_at = receiver.link().local_addr();
 
     // An admitted peer: the frame crosses, tagged with the proven name.
     assert!(sender.send(edge_state("americas")));
@@ -125,13 +163,15 @@ fn a_peer_link_under_mutual_tls_admits_only_the_configured_peers_and_tags_what_t
     // A certificate from the same authority, for a workload europe does not
     // peer with: the handshake completes on the chain and is refused on the
     // name, and nothing it sends arrives.
-    let stranger = session(
-        "tokyo",
-        tokyo_at,
-        "europe",
-        europe_at,
-        security(&tokyo, &ca),
-    )?;
+    let stranger = with_ports(|[tokyo_at]| {
+        session(
+            "tokyo",
+            tokyo_at,
+            "europe",
+            europe_at,
+            security(&tokyo, &ca),
+        )
+    })?;
     assert!(stranger.send(edge_state("tokyo")));
     // Plaintext at the TLS listener: no handshake, no frame.
     let mut plain = TcpStream::connect(europe_at).expect("the listener accepts the connection");

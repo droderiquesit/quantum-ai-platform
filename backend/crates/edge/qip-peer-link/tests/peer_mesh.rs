@@ -35,10 +35,40 @@ fn at(ms: i64) -> Timestamp {
     Timestamp::from_nanos(OPENED + ms * 1_000_000)
 }
 
-/// A loopback port nothing is listening on, at the instant it is returned.
-fn free_port() -> SocketAddr {
-    let probe = TcpListener::bind("127.0.0.1:0").expect("a loopback port");
-    probe.local_addr().expect("its address")
+/// How many times to pick a fresh pair of ports before giving up.
+const PORT_ATTEMPTS: usize = 10;
+
+/// Two distinct loopback ports nothing is listening on, at the instant they
+/// are returned. Both probes are held until both are bound, so the pair
+/// cannot be handed the same port twice.
+fn free_pair() -> (SocketAddr, SocketAddr) {
+    let left = TcpListener::bind("127.0.0.1:0").expect("a loopback port");
+    let right = TcpListener::bind("127.0.0.1:0").expect("a loopback port");
+    (
+        left.local_addr().expect("its address"),
+        right.local_addr().expect("its address"),
+    )
+}
+
+/// Build what listens on a fresh pair of ports, retrying on another pair
+/// when a bind is refused.
+///
+/// A probed port is free only until something else takes it. In a workspace
+/// run that is hundreds of test processes binding on loopback at once, and
+/// `mtls.rs` lost a run to "Address already in use" on a port `free_port`
+/// had just handed out; `saga.rs` met the same race first and retries the
+/// same way. Only a bind refusal is retried: any other error is returned at
+/// once, so a wrong setting still fails the test on its first attempt.
+fn with_pair<T>(mut build: impl FnMut(SocketAddr, SocketAddr) -> Result<T>) -> Result<T> {
+    let mut last = None;
+    for _ in 0..PORT_ATTEMPTS {
+        let (left_at, right_at) = free_pair();
+        match build(left_at, right_at) {
+            Err(error) if error.message().contains("cannot listen on") => last = Some(error),
+            other => return other,
+        }
+    }
+    Err(last.expect("every attempt was a refused bind, so one is held"))
 }
 
 fn settings(node: &str, listen: SocketAddr, peer: &str, peer_at: SocketAddr) -> PeerSettings {
@@ -53,11 +83,12 @@ fn settings(node: &str, listen: SocketAddr, peer: &str, peer_at: SocketAddr) -> 
 
 /// Two sessions, each listening on its own port and naming the other.
 fn pair(left: &str, right: &str) -> Result<(PeerSession, PeerSession)> {
-    let (left_at, right_at) = (free_port(), free_port());
-    Ok((
-        PeerSession::new(&settings(left, left_at, right, right_at))?,
-        PeerSession::new(&settings(right, right_at, left, left_at))?,
-    ))
+    with_pair(|left_at, right_at| {
+        Ok((
+            PeerSession::new(&settings(left, left_at, right, right_at))?,
+            PeerSession::new(&settings(right, right_at, left, left_at))?,
+        ))
+    })
 }
 
 /// Wait for at least one frame on `session`'s wire, apply every frame that
@@ -344,16 +375,18 @@ fn an_older_edge_state_does_not_replace_a_newer_one() -> Result<()> {
 #[test]
 fn a_quote_published_through_the_port_reaches_a_peer_and_a_crossed_one_is_refused_on_the_session_thread()
 -> Result<()> {
-    let (port_at, peer_at) = (free_port(), free_port());
-    let (port, bound) = qip_peer_link::spawn(
-        &settings("americas", port_at, "europe", peer_at),
-        Arc::new(SystemClock),
-    )?;
+    let (port_at, port, bound, mut europe) = with_pair(|port_at, peer_at| {
+        let (port, bound) = qip_peer_link::spawn(
+            &settings("americas", port_at, "europe", peer_at),
+            Arc::new(SystemClock),
+        )?;
+        let europe = PeerSession::new(&settings("europe", peer_at, "americas", port_at))?;
+        Ok((port_at, port, bound, europe))
+    })?;
     assert_eq!(
         bound, port_at,
         "premise: the port's session bound where it was told"
     );
-    let mut europe = PeerSession::new(&settings("europe", peer_at, "americas", port_at))?;
 
     let quote = |instrument: &str, bid: Decimal, ask: Decimal| EdgeQuote {
         venue: "XLON".into(),
