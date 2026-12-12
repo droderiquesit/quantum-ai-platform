@@ -61,6 +61,27 @@
    "post_deploy_check": "",
    "remaining": "",
    "waits_on": ""
+  },
+  {
+   "id": "R12-FABRIC-7136",
+   "claim": "STILL-PARTIAL",
+   "reason": "The three-zone regional quorum cannot be deployed from a patch: nothing in the root creates the managed log's Spanner database or grants the broker on it, and the broker machine has no path to Spanner's API.",
+   "code": [
+    "backend/crates/apps/qip-fabricd/src/spanner.rs: SpannerManagedLog",
+    "infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl: QIP_EVENT_FABRIC_MANAGED_LOG",
+    "infrastructure/terraform/fabric.tf: event_fabric_broker_is_placed"
+   ],
+   "caller": "qip-fabricd main reads QIP_EVENT_FABRIC_MANAGED_LOG=spanner and QIP_EVENT_FABRIC_SPANNER_DATABASE, which the broker template writes only when event_fabric_broker.managed_log is set; no committed or patched tfvars sets it.",
+   "tests": [],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [
+    "Dev's three brokers at 10.0.36.10/.11/.12 in us-east4-a/b/c with managed_log on a separate database on the one nam3 instance (33.121, 33.122: rides the same instance). Not written: 33.121 item 3 deferred the broker VMs, and B23's patch (33.14) declares one broker."
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Lane work in Terraform, not a release act: (a) a google_spanner_database for the managed log carrying infrastructure/event-fabric/spanner.ddl, on the instance modules/data creates; (b) roles/spanner.databaseUser on that database for the broker's service account (trust-zones grants only the ledger zone on positions); (c) an egress path for the broker: spanner.rs speaks plain HTTP/1.1 to a TLS-terminating proxy and the broker template installs none; (d) the 33.121 tfvars hunk (additional_zones, additional_addresses, managed_log) after B23's broker patch; (e) a post-deploy check that kills the leader and shows a follower take the lease. The broker count decision (33.121 item 3) is still open.",
+   "waits_on": "lane work for (a)-(c); orchestrator: broker count for dev (33.121 item 3)"
   }
  ]
 }
