@@ -814,6 +814,31 @@ impl EvolutionEngine {
         Ok(engine)
     }
 
+    /// The learning round's card-forecast step (ADR 0390; R12-RISK-4099):
+    /// each production card on the subject offers its forecast in `regime`,
+    /// the regime the round read once from the platform, with the live row it
+    /// was scored on, so the platform judges all six model-risk classes. A
+    /// method of its own so a test drives the step the round runs rather than
+    /// the desk call beneath it.
+    pub(crate) fn offer_round_card_forecasts(
+        &mut self,
+        platform: &mut Platform,
+        bars: &[Bar],
+        regime: &str,
+        now: Timestamp,
+    ) -> Result<crate::learning::CardOffers> {
+        self.learning
+            .offer_card_forecasts_in(platform, bars, regime, now)
+    }
+
+    /// Replace the learning desk, for a test that has already brought a card
+    /// to production on it.
+    #[cfg(test)]
+    pub(crate) fn with_learning_desk(mut self, desk: LearningDesk) -> Self {
+        self.learning = desk;
+        self
+    }
+
     /// What the succession desk has done across the node's lifetime.
     pub const fn succession_stats(&self) -> SuccessionStats {
         self.desk.stats()
@@ -1000,10 +1025,7 @@ impl EvolutionEngine {
         // the subject forecasts its own instrument's next bar from its own
         // held-out error and enters the tournament on it (ADR 0390).
         round.card_forecasts =
-            Some(
-                self.learning
-                    .offer_card_forecasts_in(platform, &window.bars, &regime, now)?,
-            );
+            Some(self.offer_round_card_forecasts(platform, &window.bars, &regime, now)?);
         // The microstructure models the cells' folded residuals support,
         // registered before the journal below so a restart rebuilds them
         // (R12-MODEL-7022). Registers only; a refusal is a declined entry,

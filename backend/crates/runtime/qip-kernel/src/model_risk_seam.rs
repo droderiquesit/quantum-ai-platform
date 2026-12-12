@@ -302,6 +302,106 @@ mod tests {
             .class
     }
 
+    /// Each boundary below is admitted on the line, so a comparison turned
+    /// from strict to inclusive (or the reverse) is caught where it changes
+    /// an answer (reader, 2026-12-12).
+    ///
+    /// Mutation: `card.validated_regimes.is_empty()` dropped from the regime
+    /// arm (a card that made no regime claim is refused in any regime).
+    #[test]
+    fn a_card_naming_no_regime_is_admitted_in_any_regime() {
+        let mut open = card();
+        open.validated_regimes.clear();
+        let crisis = DecisionContext {
+            regime: "crisis/extreme".to_string(),
+            ..context()
+        };
+        assert_eq!(judge(&open, &forecast(), Some(&crisis), at()), Ok(()));
+        // Premise: the same context refuses the card that names `calm`.
+        assert_eq!(
+            class_of(&card(), &forecast(), &crisis),
+            ModelRiskClass::RegimeMismatch
+        );
+    }
+
+    /// Mutation: `holdout_rows < CALIBRATION_ROW_FLOOR` to `<=` (the floor
+    /// itself is refused).
+    #[test]
+    fn a_forecast_on_exactly_the_row_floor_is_admitted() {
+        let on_floor = CardForecast {
+            holdout_ups: CALIBRATION_ROW_FLOOR,
+            holdout_rows: CALIBRATION_ROW_FLOOR,
+            ..forecast()
+        };
+        assert_eq!(judge(&card(), &on_floor, Some(&context()), at()), Ok(()));
+        let below = CardForecast {
+            holdout_ups: CALIBRATION_ROW_FLOOR - 1,
+            holdout_rows: CALIBRATION_ROW_FLOOR - 1,
+            ..forecast()
+        };
+        assert_eq!(
+            class_of(&card(), &below, &context()),
+            ModelRiskClass::Calibration,
+            "premise: one row under the floor is refused"
+        );
+    }
+
+    /// Mutation: `drift_score > drift_threshold` to `>=` (a drift on the
+    /// threshold is refused).
+    #[test]
+    fn a_drift_equal_to_its_threshold_is_admitted() {
+        let mut level = card();
+        level.drift_score = level.drift_threshold;
+        assert!(
+            level.drift_threshold > 0.0,
+            "premise: a threshold to sit on"
+        );
+        assert_eq!(judge(&level, &forecast(), Some(&context()), at()), Ok(()));
+    }
+
+    /// Mutation: `age > card.evaluation_validity` to `>=` (an evaluation
+    /// exactly as old as its window is refused).
+    #[test]
+    fn an_evaluation_exactly_at_its_validity_age_is_admitted() {
+        let edge = card();
+        let now = at().saturating_add(edge.evaluation_validity);
+        assert_eq!(
+            now.since(at()),
+            edge.evaluation_validity,
+            "premise: exactly the window"
+        );
+        assert_eq!(judge(&edge, &forecast(), Some(&context()), now), Ok(()));
+        let past = now.saturating_add(Duration::from_secs(1));
+        assert_eq!(
+            judge(&edge, &forecast(), Some(&context()), past)
+                .expect_err("one second past the window")
+                .class,
+            ModelRiskClass::Calibration
+        );
+    }
+
+    /// A row that is both broken and out of range is named for the break:
+    /// `a` is out of its range and `b` is missing, and `a` sorts first, so a
+    /// single loop checking each feature in turn would name `a`'s range.
+    ///
+    /// Mutation: merge the two loops into one that checks presence and range
+    /// per feature (the refusal becomes adversarial_input).
+    #[test]
+    fn a_missing_bound_feature_is_feature_failure_even_beside_one_out_of_range() {
+        let mut two = card();
+        two.training_bounds = BTreeMap::from([
+            ("a".to_string(), (-1.0, 1.0)),
+            ("b".to_string(), (-1.0, 1.0)),
+        ]);
+        let row = DecisionContext {
+            regime: "calm".to_string(),
+            inputs: BTreeMap::from([("a".to_string(), 5.0)]),
+        };
+        let refused = judge(&two, &forecast(), Some(&row), at()).expect_err("refused");
+        assert_eq!(refused.class, ModelRiskClass::FeatureFailure, "{refused:?}");
+        assert!(refused.reason.contains("feature b"), "{}", refused.reason);
+    }
+
     /// The premise every class test leans on: the healthy card, forecast and
     /// context pass, so each refusal below is the one change that test makes.
     #[test]
