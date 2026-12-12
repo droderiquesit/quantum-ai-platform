@@ -119,6 +119,24 @@
    "post_deploy_check": "",
    "remaining": "R12-FABRIC-7136's (a)-(d), then a post-deploy check that produces to P0 and reads the acknowledged offset back from the Spanner row.",
    "waits_on": "lane work in R12-FABRIC-7136; orchestrator broker count"
+  },
+  {
+   "id": "R12-FABRIC-8092",
+   "claim": "STILL-PARTIAL",
+   "reason": "The broker template writes neither QIP_EVENT_FABRIC_ARCHIVE_BUCKET nor a managed log database that exists, so no committed configuration runs qip-fabricd with the managed log and the archive bucket.",
+   "code": [
+    "backend/crates/apps/qip-fabricd/src/config.rs: ARCHIVE_BUCKET, MANAGED_LOG",
+    "infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl"
+   ],
+   "caller": "qip-fabricd main reads QIP_EVENT_FABRIC_ARCHIVE_BUCKET; grep finds it in no template.",
+   "tests": [],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Module work: the archive bucket name and its grant on the broker template, plus R12-FABRIC-7136's (a)-(c); then the dev tfvars hunk (enable_cloud_storage, storage_target, 33.130/33.273) and image.yml's fabricd entry; then a post-deploy check that retries one batch and finds one archived object.",
+   "waits_on": "lane work in the event-fabric-broker module and R12-FABRIC-7136"
   }
  ]
 }
