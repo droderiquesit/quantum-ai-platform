@@ -1364,7 +1364,12 @@ fn guarded_files_with_patch() -> Vec<(String, String)> {
 ///   fails, "premise: the default branch is admitted";
 /// - replace `DISPATCH_REF: ${{ github.ref }}` with a literal
 ///   `refs/heads/main`: fails, "the guard's input `DISPATCH_REF: ${{
-///   github.ref }}` is not read from the event".
+///   github.ref }}` is not read from the event";
+/// - give the guard step `continue-on-error: true`: fails, "the guard step
+///   carries continue-on-error, so its refusal does not stop the job";
+/// - give the gate job `continue-on-error: true`: fails, "the gate job
+///   carries continue-on-error, so a refused guard still lets every job that
+///   needs it run".
 ///
 /// The provider's mutations are recorded on
 /// `the_provider_binds_deploy_yml_to_the_default_branch_once_the_patch_is_applied`.
@@ -1430,6 +1435,15 @@ fn a_dispatch_from_any_branch_but_the_default_is_refused_before_signing_once_the
         0,
         "a default branch name carrying a substitution was admitted"
     );
+    // A refusal the runner is told to ignore is not a refusal: with
+    // `continue-on-error: true` the step's `exit 1` is recorded and the job
+    // succeeds, so every job that needs `gate` starts as if it had passed.
+    assert!(
+        !code_of(step)
+            .lines()
+            .any(|l| l.trim_start().starts_with("continue-on-error:")),
+        "the guard step carries continue-on-error, so its refusal does not stop the job:\n{step}"
+    );
     // The guard is in the gate job every other job needs, so nothing is
     // signed past a refusal.
     let gate = gate_job(workflow);
@@ -1437,6 +1451,21 @@ fn a_dispatch_from_any_branch_but_the_default_is_refused_before_signing_once_the
         gate.contains(GUARD_STEP),
         "the guard is not in the gate job every job needs"
     );
+    let header = job_header(gate);
+    assert!(
+        !header
+            .lines()
+            .any(|l| l.trim_start().starts_with("continue-on-error:")),
+        "the gate job carries continue-on-error, so a refused guard still lets every job \
+         that needs it run:\n{header}"
+    );
+}
+
+/// A job's own keys, before its `steps:`, with comment lines dropped: where
+/// `if:`, `needs:` and `continue-on-error:` live for the job as a whole.
+fn job_header(body: &str) -> String {
+    let end = body.find("\n    steps:").map_or(body.len(), |at| at + 1);
+    code_of(&body[..end])
 }
 
 /// `attribute_condition`'s expression, from the parenthesis after the
@@ -1612,7 +1641,25 @@ fn is_privileged_step(step: &str) -> bool {
 ///   authenticates and can start without `gate`";
 /// - make `deploy` need nothing: fails, the same for `deploy`;
 /// - put a Google-auth step in `gate` above the guard: fails, "the gate job
-///   authenticates (step 2) before the default-branch guard (step 3)".
+///   authenticates (step 2) before the default-branch guard (step 3)";
+/// - give `images` `if: always()`: fails, "`images` runs on `if: always()`,
+///   which starts it after `gate` failed or was skipped";
+/// - give `deploy` `if: ${{ !cancelled() }}`: fails, the same for `deploy`;
+/// - give `gate` a job-level `if: false`: fails, "the gate job carries a
+///   job-level `if:` (false), so the guard can be skipped";
+///
+/// Round 49 (the scan reached only `gate` and the privileged jobs; each of
+/// these passed that scan and fails the scan of every job on a `needs:`
+/// path):
+///
+/// - `simulation-gate` gets `if: always()` and `images` needs
+///   `[simulation-gate, paper-gate]`: fails, "`simulation-gate` runs on
+///   `if: always()`, which starts it after `gate` failed or was skipped";
+/// - `paper-gate` gets `continue-on-error: true`: fails, "`paper-gate`
+///   carries `continue-on-error: true`, so its failure counts as success";
+/// - `images` drops `gate` from its needs while `simulation-gate` has
+///   `if: ${{ !cancelled() }}`: fails, "`simulation-gate` runs on
+///   `if: ${{ !cancelled() }}`".
 #[test]
 fn a_signing_job_cannot_start_unless_the_default_branch_guard_ran() {
     let files = guarded_files_with_patch();
@@ -1664,6 +1711,63 @@ fn a_signing_job_cannot_start_unless_the_default_branch_guard_ran() {
             "`{job}` signs, attests or authenticates and can start without `gate`, so a \
              dispatch from any branch reaches it whatever the default-branch guard decides"
         );
+    }
+
+    // `needs:` waits for success only while the job's own `if:` leaves the
+    // default in place. A job `if:` naming always(), !cancelled() or
+    // failure() runs after a failed or skipped `gate`, and a job-level
+    // `continue-on-error: true` lets a failed one count as passed, so either
+    // in a header opens what `needs:` closed. The gate itself must carry no
+    // job `if:` at all: a skipped gate is one the guard never ran in.
+    //
+    // Every job on a `needs:` path from a privileged job back to `gate` is
+    // scanned, not only the two ends: a privileged job that reaches `gate`
+    // only through `simulation-gate` is opened just as well by
+    // `simulation-gate: if: always()` as by its own. Round 49's readers
+    // found the scan stopped at the ends.
+    let mut on_path: std::collections::BTreeSet<String> =
+        std::collections::BTreeSet::from(["gate".to_string()]);
+    for job in &privileged {
+        let mut frontier = vec![(*job).to_string()];
+        while let Some(next) = frontier.pop() {
+            if !on_path.insert(next.clone()) && next != *job {
+                continue;
+            }
+            for need in needs.get(next.as_str()).into_iter().flatten() {
+                if !on_path.contains(need) {
+                    frontier.push(need.clone());
+                }
+            }
+        }
+    }
+    assert!(
+        on_path.contains("simulation-gate") && on_path.contains("paper-gate"),
+        "premise: the jobs between images and gate are on the scanned path, found {on_path:?}"
+    );
+    for (name, body) in jobs.iter().filter(|(name, _)| on_path.contains(name)) {
+        let header = job_header(body);
+        for line in header.lines() {
+            let key = line.trim_start();
+            if let Some(condition) = key.strip_prefix("if:") {
+                let compact: String = condition.split_whitespace().collect();
+                assert!(
+                    name != "gate",
+                    "the gate job carries a job-level `if:` ({}), so the guard can be skipped",
+                    condition.trim()
+                );
+                for opener in ["always()", "!cancelled()", "failure()"] {
+                    assert!(
+                        !compact.contains(opener),
+                        "`{name}` runs on `if:{condition}`, which starts it after `gate` failed \
+                         or was skipped, whatever the default-branch guard decided"
+                    );
+                }
+            }
+            assert!(
+                !(key.starts_with("continue-on-error:") && key.contains("true")),
+                "`{name}` carries `continue-on-error: true`, so its failure counts as success"
+            );
+        }
     }
 
     let gate = jobs

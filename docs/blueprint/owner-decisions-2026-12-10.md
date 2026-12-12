@@ -1659,3 +1659,118 @@ reviewer refused.
 
   Review: none needed. It keeps the restrictive reading. Rows:
   R12-CICD-9083.
+
+- **33.334** Decision 33.124 stands as written: prod declares one event
+  fabric broker (R12-FABRIC-8004, R12-FABRIC-8096). Lane B85 recorded
+  33.124 as five brokers in three zones and proposed three in its place.
+  33.124 says one broker: one address, one zone, managed_log null, no
+  Spanner settings. Its five-broker figure is the priced ceiling, not the
+  set to declare.
+  - The prod tfvars patch that 33.124 describes is lane work. It is the
+    patch R12-FABRIC-8004 waits on, with the deploy.yml qip-fabricd and
+    qip-ledgerd matrix entries of 33.134.
+  - The row's check, a production plan containing broker instances, is
+    run by a person with the prod tfvars at release. infra.yml and the
+    deploy gate keep refusing prod; no plan-only path for prod is added.
+  - Three prod brokers stay with R12-FABRIC-8096. That row waits on the
+    europe-west2 residency review ADR 0393 requires.
+
+  Review: none needed. It reads the record as written and adds nothing.
+  Rows: R12-FABRIC-8004, R12-FABRIC-8096.
+
+- **33.335** Dev's event fabric gets three brokers in three zones, with the
+  managed log on its own database in the one nam3 instance (R12-FABRIC-7136,
+  R12-FABRIC-8076, R12-FABRIC-8092). This prices item (3) that 33.121
+  deferred, for dev only.
+  - Addresses 10.0.36.10, .11 and .12, in us-east4-a, -b and -c, are
+    written as the 33.121 tfvars hunk after lane B23's broker patch (33.14).
+  - The managed log is a separate google_spanner_database carrying
+    infrastructure/event-fabric/spanner.ddl. It rides the instance
+    modules/data creates (33.121, 33.122), so it adds no processing units.
+  - The broker's service account gets roles/spanner.databaseUser on that
+    database only. The broker reaches Spanner through an egress proxy
+    beside it, rendered from the infrastructure/egress bootstrap the
+    execution node already runs, not through open egress. The broker
+    template installs no proxy today, so adding one is lane work.
+  - Ceiling: USD 570 per month for the three broker VMs, at the
+    deploy-brief estimate of USD 155-190 per broker that 33.174 cites.
+    The database is inside 33.121's ceiling. Everything stays off by
+    default and is spent only when the owner deploys.
+
+  The Terraform for the database, the grant and the egress is lane work.
+  The tfvars hunk is a protected patch at release. A post-deploy check
+  stops the leader and shows the quorum elect another.
+
+  Review: none needed. It is reversible, off by default and capped.
+  Rows: R12-FABRIC-7136, R12-FABRIC-8076, R12-FABRIC-8092.
+
+- **33.336** The peer mesh's clock bound keeps the binary's refusing default
+  until it is measured on the deployed pair (R12-MESH-1018, R12-MESH-1074
+  and the other MESH rows of 33.174). clock_bound_ms stays null, so the
+  5 ms default holds and only refuses.
+  - The release step measures the deployed pair's p99 one-way clock offset
+    over the shadow period.
+  - It then writes clock_bound_ms as that figure rounded up to the next
+    millisecond, as a protected tfvars patch.
+  - Nothing widens the bound before a measurement exists. A bound set from
+    a guess would admit frames the cell cannot order.
+
+  Review: none needed. It keeps the restrictive default.
+
+- **33.337** The second dev node is written but held, by a per-node flag
+  (R12-MESH-1018 and the rows of 33.174). Root execution_nodes gains
+  `held = optional(bool, false)`, because execution_nodes_enabled is one
+  flag and node-enable would otherwise create the second node too.
+  - chicago-1 is written held: us-central1-a, subnet 10.68.0.0/20,
+    fronting addresses 10.67.0.10 and 10.68.0.10, port 7441,
+    region_allocation "1" (the most restrictive positive value, marked
+    delegated), and the same owner-filled boot image placeholder as
+    newyork-1.
+  - The flag only removes machines from a plan.
+
+  Lane B85's peer-mesh patch writes this, ordered after node-enable,
+  R12-EXEC-5075 and R12-SEC-9128. The peer-name defect B85 found, that a
+  CAS certificate name is also used as the frame's sender tag, is lane
+  B108's build work. No MESH row is ready to release until it is fixed.
+
+  Review: none needed. It follows 33.174 and only narrows a plan.
+
+- **33.338** The execution node reaches the event-fabric broker through a
+  second broker interface on the Reflex network, off by default. Until that
+  path is built, no node is wired to the broker. This amends 33.332 and
+  withdraws its execution trust zone (R12-SEC-9128).
+
+  Lane B23 found 33.332 could not hold. Its findings were checked against
+  the tree:
+  - The node is on the qip-<env>-reflex network and the broker's one
+    interface is on qip-<env>-fabric. modules/network joins them with no
+    peering, hub or spoke.
+  - A trust-zones path writes firewall rules on each network. It cannot
+    route between unpeered networks, so it would read as a permitted route
+    to nothing: the control-that-reads-as-protection failure.
+  - The zone's own subnet would duplicate the node's on the same network,
+    which GCP refuses at apply.
+
+  The ruling:
+  - Now: nodes carry fabric = null, so no QIP_FABRIC_* line is written.
+    Module support, the per-cell token secret, the tmpfs fetch and the
+    broker's identities file (33.331) stay.
+  - The design: the broker gets a second interface on a dedicated
+    broker-access subnet on Reflex, in its own region, owned by
+    modules/event-fabric-broker. It must not overlap any node subnet.
+  - The broker keeps can_ip_forward = false, so it cannot carry traffic
+    between the two networks.
+  - Reflex admits tcp 9200 to that interface from the execution nodes'
+    service accounts and nothing else. The interface sends nothing but
+    return traffic. A test pins each of these.
+  - QIP_FABRIC_URL is written only when the path is enabled.
+  - Peering and a Network Connectivity Center spoke were not chosen. Both
+    join whole networks, and 33.174 prices the hub separately.
+
+  An ADR draft records what this changes about the network partition: one
+  port, one direction, no forwarding. The enabling tfvars is a protected
+  patch at release.
+
+  Review: none needed. The interim state is the restrictive one. The design
+  admits one port from named identities and is off by default.
+  Rows: R12-SEC-9128.

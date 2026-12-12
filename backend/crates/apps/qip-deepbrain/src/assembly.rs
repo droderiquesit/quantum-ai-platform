@@ -55,6 +55,40 @@ pub struct Assembled {
     pub provenance: KeyProvenance,
 }
 
+/// The promotion register as the deployed deep brain arms it (R12-GOV-6116,
+/// decision 33.326): the seed's records for every venue and class
+/// `universe` holds, plus the foundry's venue (`evolution::FOUNDRY_VENUE`).
+/// Every strategy the foundry mints is declared at that venue, so a promotion
+/// is a deployment there, and a register that did not ask about it would
+/// admit a strategy at a venue nobody recorded.
+pub fn with_foundry_venue(
+    mut armed: qip_kernel::central::PromotionEligibility,
+) -> qip_kernel::central::PromotionEligibility {
+    let venue = crate::evolution::FOUNDRY_VENUE.to_string();
+    if !armed.venues.contains(&venue) {
+        armed.venues.push(venue);
+        armed.venues.sort();
+    }
+    armed
+}
+
+/// The promotion register the deployed root arms (R12-GOV-6116, decision
+/// 33.326): the committed paper seed at `seed_path`, armed for the catalogue
+/// the node sizes against, and armed for the foundry's venue too.
+///
+/// `main.rs` calls this and nothing else. Until round 49 the root built the
+/// register inline, so dropping the foundry venue there survived every test:
+/// the tests armed their own copy. A test that builds through this function
+/// builds what the root builds.
+pub fn armed_promotion_register(
+    seed_path: &str,
+    universe: &Universe,
+) -> Result<qip_kernel::central::PromotionEligibility> {
+    Ok(with_foundry_venue(
+        qip_kernel::central::PromotionEligibility::load_seed(seed_path, universe)?,
+    ))
+}
+
 /// The central plane's configuration the deep brain runs under: the kernel's
 /// defaults with the deployment's horizon policy overlaid.
 ///

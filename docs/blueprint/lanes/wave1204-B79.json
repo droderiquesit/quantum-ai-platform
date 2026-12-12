@@ -2524,5 +2524,164 @@
     "result": "not run: lane scope"
    }
   ]
+ },
+ "mutations_pass_8": {
+  "note": "Recorded by lane B83 on the orchestrator's instruction (2026-12-12): lane B79 ran out of disk before writing these into this record. Each entry is taken from the commit message that reports it, quoted where the commit is specific; 'restored' is true where that commit says the mutation was restored and checked with cmp, and 'as stated' where it says only that the mutation failed.",
+  "mutations": [
+   {
+    "row": "R12-EXEC-5081 (mount patch)",
+    "change": "the old factory plan kept",
+    "failed": "fired (fa65916: 'Four mutations fired')",
+    "source_commit": "fa65916",
+    "restored": "as stated"
+   },
+   {
+    "row": "R12-EXEC-5081 (mount patch)",
+    "change": "the path under the old hash",
+    "failed": "fired (fa65916)",
+    "source_commit": "fa65916",
+    "restored": "as stated"
+   },
+   {
+    "row": "R12-EXEC-5081 (mount patch)",
+    "change": "the mount under the old hash",
+    "failed": "fired (fa65916)",
+    "source_commit": "fa65916",
+    "restored": "as stated"
+   },
+   {
+    "row": "R12-EXEC-5081 (mount patch)",
+    "change": "a numbered row in place of the placeholder",
+    "failed": "fired (fa65916)",
+    "source_commit": "fa65916",
+    "restored": "as stated"
+   },
+   {
+    "row": "R12-CICD-9103 / release step (33.321)",
+    "change": "the modules/cicd apply line moved last in the release step's protected changes",
+    "failed": "failed the test refusing any identity patch line above it (fa65916)",
+    "source_commit": "fa65916",
+    "restored": "as stated"
+   },
+   {
+    "row": "R12-CICD-9103 / release step (33.321)",
+    "change": "test's modules/cicd apply dropped",
+    "failed": "failed the same test (fa65916)",
+    "source_commit": "fa65916",
+    "restored": "as stated"
+   },
+   {
+    "row": "R12-SEC-9068",
+    "change": "a pin line of plan.yml deleted",
+    "failed": "failed the credential-workflows test (b1cbf70)",
+    "source_commit": "b1cbf70",
+    "restored": true
+   },
+   {
+    "row": "R12-SEC-9068",
+    "change": "plan.yml's guard removed",
+    "failed": "failed the credential-workflows test (b1cbf70)",
+    "source_commit": "b1cbf70",
+    "restored": true
+   },
+   {
+    "row": "R12-SEC-9068",
+    "change": "the --workflow name changed",
+    "failed": "failed the credential-workflows test (b1cbf70)",
+    "source_commit": "b1cbf70",
+    "restored": true
+   },
+   {
+    "row": "R12-SEC-9068",
+    "change": "the OIDC reader made blind to a quoted key",
+    "failed": "failed (b1cbf70)",
+    "source_commit": "b1cbf70",
+    "restored": true
+   },
+   {
+    "row": "R12-SEC-9068",
+    "change": "the OIDC reader made blind to a quoted value",
+    "failed": "failed (b1cbf70)",
+    "source_commit": "b1cbf70",
+    "restored": true
+   },
+   {
+    "row": "R12-CICD-9103",
+    "change": "each new allowlist arm of plan.yml's checks mutated off",
+    "failed": "failed its named test (75fcc9a: 'Each new arm was mutated off and failed its named test')",
+    "source_commit": "75fcc9a",
+    "restored": true
+   },
+   {
+    "row": "R12-CICD-9103",
+    "change": "the plan account's state-bucket grant mutated to objectAdmin",
+    "failed": "failed its own test (75fcc9a)",
+    "source_commit": "75fcc9a",
+    "restored": true
+   },
+   {
+    "row": "R12-CICD-9083",
+    "change": "applyRound writing a future instant",
+    "failed": "failed the apply-mode test's own assertion (f457e56)",
+    "source_commit": "f457e56",
+    "restored": "as stated"
+   },
+   {
+    "row": "R12-CICD-9083",
+    "change": "applyRound writing null",
+    "failed": "failed applyRound's read-back check (f457e56)",
+    "source_commit": "f457e56",
+    "restored": "as stated"
+   },
+   {
+    "row": "R12-CICD-9083",
+    "change": "applyRound leaving the placeholder",
+    "failed": "failed applyRound's read-back check (f457e56)",
+    "source_commit": "f457e56",
+    "restored": "as stated"
+   },
+   {
+    "row": "R12-MODEL-10084",
+    "change": "another repository in the release step's download command",
+    "failed": "failed the download-matches-upload test (5afb415)",
+    "source_commit": "5afb415",
+    "restored": "as stated"
+   },
+   {
+    "row": "R12-MODEL-10084",
+    "change": "another package in the release step's download command",
+    "failed": "failed the same test (5afb415)",
+    "source_commit": "5afb415",
+    "restored": "as stated"
+   },
+   {
+    "row": "R12-MODEL-10084",
+    "change": "another version in the release step's download command",
+    "failed": "failed the same test (5afb415)",
+    "source_commit": "5afb415",
+    "restored": "as stated"
+   },
+   {
+    "row": "R12-MODEL-10084",
+    "change": "another package in the patch's upload step",
+    "failed": "failed the same test (5afb415)",
+    "source_commit": "5afb415",
+    "restored": "as stated"
+   },
+   {
+    "row": "release_step_patches (landed-release detection)",
+    "change": "L1: the landed-release detector made always true",
+    "failed": "failed the premise test that it is false on today's tree and true with the sequence applied (5f0ba27)",
+    "source_commit": "5f0ba27",
+    "restored": "as stated"
+   },
+   {
+    "row": "R12-EXEC-5081 (mount patch)",
+    "change": "P1: the projected secret item reverted to the old plan file",
+    "failed": "failed the mount test (5f0ba27)",
+    "source_commit": "5f0ba27",
+    "restored": "as stated"
+   }
+  ]
  }
 }

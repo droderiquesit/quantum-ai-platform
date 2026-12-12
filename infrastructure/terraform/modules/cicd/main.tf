@@ -569,19 +569,21 @@ resource "google_project_iam_member" "infra_entitlements" {
 #
 # CI planned nothing real: `terraform fmt`, `validate` and mocked `terraform
 # test` all pass for a configuration whose real plan refuses, and the first
-# real plan was the apply an operator dispatched. This account lets a push to
-# any branch run a real `terraform plan` and cannot change anything the plan
-# describes.
+# real plan was the apply an operator dispatched. This account lets plan.yml,
+# dispatched from the default branch, run a real `terraform plan`, and it
+# cannot change anything the plan describes. It is not reached from a branch
+# push: under decision 33.321 its only member is
+# `attribute.workflow_file/plan.yml` (`local.member_keys.plan`), the workflow
+# file as the default branch holds it, so a pushed branch carrying its own
+# plan.yml mints nothing here.
 #
 # The pool's `refs/heads/` bound stays exactly as it was: a pull request's
 # ref (`refs/pull/...`) still never authenticates, because widening the bound
 # for a plan would hand a Google credential to any pull request, including
-# one from a fork. What a branch push reaches is NOT only this account: the
-# same repository-wide principalSet may impersonate `qip-ci` and `qip-infra`
-# too, so anyone who can push a branch can already reach those. This account
-# adds a read-only identity for the plan job to use; it does not narrow what a
-# pusher can reach, and the plan workflow choosing it is a convention the
-# workflow's acceptance suite holds, not a boundary of the pool.
+# one from a fork. The binding is to the workflow file, not to the pool: the
+# pool still admits a token from any branch of this repository, and what such
+# a token may impersonate is decided account by account by each
+# impersonation member, which qip-acceptance's workload_identity.rs holds.
 #
 # What it holds is the read side of what the infra account administers, one
 # viewer role for each admin role there, and no basic role: `roles/viewer`
@@ -613,7 +615,7 @@ resource "google_service_account" "plan" {
   project      = var.project_id
   account_id   = "qip-plan-${var.environment}"
   display_name = "qip infrastructure plan (${var.environment})"
-  description  = "Runs terraform plan on branch pushes. Read-only; impersonated through workload identity federation; it has no key."
+  description  = "Runs terraform plan from plan.yml, dispatched from the default branch. Read-only; impersonated through workload identity federation; it has no key."
 }
 
 # The plan account is reached from plan.yml as the default branch holds it,

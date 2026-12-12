@@ -310,7 +310,9 @@ fn run() -> Result<()> {
     // as amended): the committed paper seed the image carries, armed for the
     // catalogue this node sizes against; the repository copy only under
     // QIP_DEPLOYMENT=local. Unreadable or empty stops the process, exit 78.
-    let promotion_eligibility = match qip_kernel::central::PromotionEligibility::load_seed(
+    // Armed for the foundry's venue too: every strategy it mints is declared
+    // there (decision 33.326). One function, so the tests build what runs.
+    let promotion_eligibility = match qip_deepbrain::assembly::armed_promotion_register(
         qip_kernel::central::PromotionEligibility::seed_path(
             std::env::var("QIP_DEPLOYMENT").ok().as_deref(),
         ),

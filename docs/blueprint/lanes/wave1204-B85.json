@@ -1,0 +1,1052 @@
+{
+ "lane": "B85",
+ "branch": "wave1204-B85",
+ "base": "b44db80c948cb51b61fb780e0d6cd20fad8ba883",
+ "rows": [
+  {
+   "id": "R12-FABRIC-10077",
+   "claim": "COMPLETE",
+   "reason": "Decision 33.126 keeps ADR 0128 d2's reading: the spine frames are catalogued beside the fabric streams in both committed catalogues. The 2026-12-11 tests refutation is answered: each frame's signing class is pinned, the frame scan reads declaration tokens of any visibility and shape, and the catalogued set must equal the defined set exactly once each.",
+   "code": [
+    "infrastructure/event-fabric/streams.local.json: spine_frames",
+    "infrastructure/event-fabric/streams.managed.json: spine_frames",
+    "backend/crates/libs/qip-events/src/event_fabric/catalogue.rs: Catalogue::spine_frames",
+    "backend/crates/services/qip-mesh/src/spine.rs: CapitalGrantFrame, PolicyFrame, HaltFrame, HedgeFrame"
+   ],
+   "caller": "The row's check is a catalogue check (ADR 0128 d5: one place a person reads every internal asynchronous contract). qip-fabricd parses the committed catalogue at start (qip-fabricd/src/lib.rs, Catalogue::parse); the frames are the types qip_mesh::spine sends. No deployment clause.",
+   "tests": [
+    "qip-acceptance::event_fabric_catalogue::every_qip_mesh_spine_frame_type_is_catalogued_beside_the_fabric_streams",
+    "qip-acceptance::event_fabric_catalogue::the_spine_frame_scan_sees_every_declaration_shape_and_no_prose"
+   ],
+   "mutations": [
+    {
+     "change": "HaltFrame signing command_mac to payload_signature in streams.local.json and streams.managed.json",
+     "failed": "event_fabric_catalogue.rs:444 'streams.local.json: HaltFrame is signed under the wrong class' left PayloadSignature right CommandMac",
+     "restored": true
+    },
+    {
+     "change": "CapitalGrantFrame durability durable_ordered to superseding in streams.local.json",
+     "failed": "event_fabric_catalogue.rs:436 'CapitalGrantFrame declares the wrong durability' left Superseding right DurableOrdered",
+     "restored": true
+    },
+    {
+     "change": "CapitalGrantFrame direction down to up in streams.local.json",
+     "failed": "event_fabric_catalogue.rs:431 'CapitalGrantFrame declares the wrong direction' left Up right Down",
+     "restored": true
+    },
+    {
+     "change": "add '#[allow(dead_code)] pub(crate) struct FooFrame(u8);' to qip-mesh/src/spine.rs",
+     "failed": "event_fabric_catalogue.rs:356 premise; left includes FooFrame",
+     "restored": true
+    },
+    {
+     "change": "restrict declared_frame_types to the struct keyword alone",
+     "failed": "event_fabric_catalogue.rs:306 'the scan does not see the frame declared by \"pub enum FFrame { A }\"'",
+     "restored": true
+    },
+    {
+     "change": "HedgeFrame signing envelope_signature to payload_signature in streams.managed.json only",
+     "failed": "event_fabric_catalogue.rs:444 'streams.managed.json: HedgeFrame is signed under the wrong class'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -q -p qip-acceptance --test event_fabric_catalogue",
+     "result": "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+    },
+    {
+     "run": "cd backend && cargo fmt --all --check",
+     "result": "exit 0"
+    },
+    {
+     "run": "cd backend && cargo clippy -q -p qip-acceptance --all-targets -- -D warnings",
+     "result": "exit 0, no output"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over binaries)",
+     "result": "passed 1936 failed 0"
+    },
+    {
+     "run": "./scripts/check-secrets.sh",
+     "result": "secret scan: nothing found"
+    },
+    {
+     "run": "./scripts/check-dependencies.sh",
+     "result": "dependency policy: 42 third-party package(s), all permitted"
+    },
+    {
+     "run": "cargo test -p qip-api / -p qip-deepbrain",
+     "result": "not run: this lane touched no Rust outside qip-acceptance's tests"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "",
+   "waits_on": ""
+  },
+  {
+   "id": "R12-FABRIC-7136",
+   "claim": "STILL-PARTIAL",
+   "reason": "The three-zone regional quorum cannot be deployed from a patch: nothing in the root creates the managed log's Spanner database or grants the broker on it, and the broker machine has no path to Spanner's API.",
+   "code": [
+    "backend/crates/apps/qip-fabricd/src/spanner.rs: SpannerManagedLog",
+    "infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl: QIP_EVENT_FABRIC_MANAGED_LOG",
+    "infrastructure/terraform/fabric.tf: event_fabric_broker_is_placed"
+   ],
+   "caller": "qip-fabricd main reads QIP_EVENT_FABRIC_MANAGED_LOG=spanner and QIP_EVENT_FABRIC_SPANNER_DATABASE, which the broker template writes only when event_fabric_broker.managed_log is set; no committed or patched tfvars sets it.",
+   "tests": [],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [
+    "Dev's three brokers at 10.0.36.10/.11/.12 in us-east4-a/b/c with managed_log on a separate database on the one nam3 instance (33.121, 33.122: rides the same instance). Not written: 33.121 item 3 deferred the broker VMs, and B23's patch (33.14) declares one broker."
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Lane work in Terraform, not a release act: (a) a google_spanner_database for the managed log carrying infrastructure/event-fabric/spanner.ddl, on the instance modules/data creates; (b) roles/spanner.databaseUser on that database for the broker's service account (trust-zones grants only the ledger zone on positions); (c) an egress path for the broker: spanner.rs speaks plain HTTP/1.1 to a TLS-terminating proxy and the broker template installs none; (d) the 33.121 tfvars hunk (additional_zones, additional_addresses, managed_log) after B23's broker patch; (e) a post-deploy check that kills the leader and shows a follower take the lease. The broker count decision (33.121 item 3) is still open.",
+   "waits_on": "lane work for (a)-(c); orchestrator: broker count for dev (33.121 item 3)"
+  },
+  {
+   "id": "R12-FABRIC-8004",
+   "claim": "STILL-PARTIAL",
+   "reason": "Decision 33.124's prod broker set (five addresses in three zones) is not representable: the root admits at most two additional brokers and the module refuses two in one zone. Prod is also refused by infra.yml and the deploy gate, so 'each production region's plan contains broker instances' has no runnable plan.",
+   "code": [
+    "infrastructure/terraform/variables.tf: event_fabric_broker (additional_addresses, up to two more)",
+    "infrastructure/terraform/modules/event-fabric-broker/variables.tf: broker zones distinct (FABRIC-008)"
+   ],
+   "caller": "None in prod: infrastructure/environments/prod/terraform.tfvars declares no broker and enable_spanner = false.",
+   "tests": [],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [
+    "Prod three brokers in three zones with managed_log, the most the module admits, in place of 33.124's five. Not written: it changes an owner figure, which this lane may not do."
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Orchestrator ruling on the prod broker count; the managed-log database, grant and broker egress (see R12-FABRIC-7136); the prod tfvars patch and the deploy.yml qip-fabricd/qip-ledgerd matrix entries (33.134; B23's patch adds qip-fabricd only); a plan-only path for prod, which infra.yml refuses.",
+   "waits_on": "orchestrator: prod broker count against the module's three-broker bound; lane work in R12-FABRIC-7136"
+  },
+  {
+   "id": "R12-FABRIC-8076",
+   "claim": "STILL-PARTIAL",
+   "reason": "Same gap as R12-FABRIC-7136: no managed-log database, grant or broker egress exists, so a deployed broker cannot commit to Spanner and no post-deploy check showing quorum after a Spanner commit can run.",
+   "code": [
+    "backend/crates/apps/qip-fabricd/src/spanner.rs: SpannerManagedLog commit"
+   ],
+   "caller": "qip-fabricd main with QIP_EVENT_FABRIC_MANAGED_LOG=spanner; no committed or patched tfvars sets managed_log.",
+   "tests": [],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "R12-FABRIC-7136's (a)-(d), then a post-deploy check that produces to P0 and reads the acknowledged offset back from the Spanner row.",
+   "waits_on": "lane work in R12-FABRIC-7136; orchestrator broker count"
+  },
+  {
+   "id": "R12-FABRIC-8092",
+   "claim": "STILL-PARTIAL",
+   "reason": "The broker template writes neither QIP_EVENT_FABRIC_ARCHIVE_BUCKET nor a managed log database that exists, so no committed configuration runs qip-fabricd with the managed log and the archive bucket.",
+   "code": [
+    "backend/crates/apps/qip-fabricd/src/config.rs: ARCHIVE_BUCKET, MANAGED_LOG",
+    "infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl"
+   ],
+   "caller": "qip-fabricd main reads QIP_EVENT_FABRIC_ARCHIVE_BUCKET; grep finds it in no template.",
+   "tests": [],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Module work: the archive bucket name and its grant on the broker template, plus R12-FABRIC-7136's (a)-(c); then the dev tfvars hunk (enable_cloud_storage, storage_target, 33.130/33.273) and image.yml's fabricd entry; then a post-deploy check that retries one batch and finds one archived object.",
+   "waits_on": "lane work in the event-fabric-broker module and R12-FABRIC-7136"
+  },
+  {
+   "code": [
+    "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: dev tfvars peer_mesh on newyork-1 and chicago-1; variables.tf execution_nodes.held; main.tf module.execution_node for_each filter",
+    "infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl: QIP_PEER_MESH_LISTEN, QIP_PEER_MESH_PEERS",
+    "backend/crates/apps/qip-edge-node/src/main.rs: PeerSettings::read"
+   ],
+   "caller": "qip-edge-node main.rs reads QIP_PEER_MESH_LISTEN/PEERS (PeerSettings::read, the session thread qip_peer_link::host starts); the execution-node module renders both lines from peer_mesh, which only the patch sets, on newyork-1 once node-enable, EXEC-5075, SEC-9128 and this patch are applied.",
+   "tests": [
+    "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes",
+    "infrastructure/terraform/tests/execution-node-enable.tftest.hcl: a_held_node_is_never_planned_beside_an_enabled_one, releasing_the_held_node_plans_both (inside the patch)"
+   ],
+   "mutations": [
+    {
+     "change": "patch: chicago-1 peer address 10.68.0.10 to 10.69.0.10",
+     "failed": "release_step_patches.rs:3403 'newyork-1 reaches chicago-1 at 10.69.0.10, not inside chicago-1's subnet 10.68.0.0/20'",
+     "restored": true
+    },
+    {
+     "change": "patch: chicago-1 held = true to false",
+     "failed": "release_step_patches.rs:3424 'chicago-1 is not held: the flip that runs newyork-1 would create it' left Some(\"false\")",
+     "restored": true
+    },
+    {
+     "change": "patch: newyork-1's peer keyed chicago-1 instead of its certificate DNS name",
+     "failed": "release_step_patches.rs:3396 'newyork-1's peer is not keyed by the DNS name chicago-1's certificate carries' left \"chicago-1\"",
+     "restored": true
+    },
+    {
+     "change": "patch main.tf: filter `if node.held` (inverted)",
+     "failed": "release_step_patches.rs:3438 'the root's execution_node module does not filter held entries'",
+     "restored": true
+    },
+    {
+     "change": "test probe handed the chained dev tfvars instead of the committed ones",
+     "failed": "release_step_patches.rs:3365 '...peer-mesh-dev-protected.patch's dev hunk applies alone to the committed dev tfvars, ahead of the node, quote-limit and broker patches it is ordered after'",
+     "restored": true
+    },
+    {
+     "change": "main.tf (patched worktree): for_each back to var.execution_nodes",
+     "failed": "terraform test: run a_held_node_is_never_planned_beside_an_enabled_one... fail, 'A held node was planned, or the enabled one was not'",
+     "restored": true
+    },
+    {
+     "change": "main.tf (patched worktree): filter reads `if node.held`",
+     "failed": "terraform test: run a_complete_node_is_provisioned_once_the_owner_enables_it... fail; 'Failure! 9 passed, 1 failed, 3 skipped.'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over binaries)",
+     "result": "passed 1936 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -q -p qip-acceptance --test release_step_patches",
+     "result": "test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.36s"
+    },
+    {
+     "run": "terraform 1.9.8 test (infrastructure/terraform, worktree with node-enable, EXEC-5075, SEC-9128 and this patch applied)",
+     "result": "Success! 168 passed, 0 failed."
+    },
+    {
+     "run": "terraform 1.9.8 validate (same worktree)",
+     "result": "Success! The configuration is valid."
+    },
+    {
+     "run": "terraform 1.9.8 fmt -check -recursive (terraform/ and environments/, same worktree)",
+     "result": "exit 0, no files listed"
+    },
+    {
+     "run": "git apply --check of the patch after the three-patch dev chain",
+     "result": "applies (Scratch::applying in the test); does not apply alone to the committed dev tfvars"
+    }
+   ],
+   "decisions_proposed": [
+    "clock_bound_ms left null (the binary's 5 ms default, which only refuses): no record states a cross-region bound; the owner writes it after measuring the deployed pair. Derives from decision 33.174 (names clock_bound_ms, gives no figure).",
+    "Root execution_nodes gains held = optional(bool, false); chicago-1 is written held. Derives from 33.174 (second entry written but disabled while execution_nodes_enabled, a single flag, is turned on for newyork-1 by node-enable). Only removes machines from a plan.",
+    "chicago-1 in us-central1-a, subnet 10.68.0.0/20, fronting addresses 10.67.0.10 and 10.68.0.10, port 7441, region_allocation \"1\" (most restrictive positive, delegated), boot_image the same OWNER-FILLS placeholder as newyork-1. Derives from 33.174 and modules/connectivity/NOT-ORDERED.md (chicago-1 is the us-central1 cell)."
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "id": "R12-MESH-1018",
+   "claim": "STILL-PARTIAL",
+   "reason": "The one dev peer-mesh patch is written, ordered after the dev chain and tested, but two edge nodes cannot exchange a frame on it: the peer-name defect refuses every frame.",
+   "remaining": "1) A peer frame cannot be admitted on any committed configuration: qip-peer-link uses one configured name both as the TLS name it admits (PeerNames from the QIP_PEER_MESH_PEERS keys, which under QIP_TLS_MODE=cas must be the certificate's service-account DNS name, qip_tls::cas) and as the tag every inbound frame carries (wire.rs PeerSession::absorb), and qip_peer::PeerEndpoint::receive_from refuses a frame whose named node differs from that tag as sender_mismatch (qip-peer/src/lib.rs, sender_is at the edge-state, clock-probe, clock-echo and leg-report arms). Frames name the cell id (QIP_CELL_ID = node_id, newyork-1), which can never equal qip-exec-newyork-1-dev.algorik-qip-dev.iam.gserviceaccount.com. Fix is Rust in qip-peer-link and qip-edge-node (map each authenticated certificate name to the cell id it may speak for, e.g. a cell=dns-name entry form in QIP_PEER_MESH_PEERS with the module's validation and template to match), outside this docs/infra lane. 2) R12-MESH-1073 (lane B93): the module resources that reserve and front 10.67.0.10 and 10.68.0.10; the patch fixes the addresses and nothing holds them yet. 3) The owner's clock bound. 4) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). The row's integration check (two nodes exchange a compressed frame; an oversized frame is refused) also needs a qip-acceptance test with two qip-edge-node peer sessions under mTLS using certificate names that differ from cell ids, which only passes once the defect is fixed.",
+   "waits_on": "Rust fix in qip-peer-link/qip-edge-node (new lane); lane B93 (R12-MESH-1073); owner: clock bound, then release of the hold and deploy"
+  },
+  {
+   "code": [
+    "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: dev tfvars peer_mesh on newyork-1 and chicago-1; variables.tf execution_nodes.held; main.tf module.execution_node for_each filter",
+    "infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl: QIP_PEER_MESH_LISTEN, QIP_PEER_MESH_PEERS",
+    "backend/crates/apps/qip-edge-node/src/main.rs: PeerSettings::read"
+   ],
+   "caller": "qip-edge-node main.rs reads QIP_PEER_MESH_LISTEN/PEERS (PeerSettings::read, the session thread qip_peer_link::host starts); the execution-node module renders both lines from peer_mesh, which only the patch sets, on newyork-1 once node-enable, EXEC-5075, SEC-9128 and this patch are applied.",
+   "tests": [
+    "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes",
+    "infrastructure/terraform/tests/execution-node-enable.tftest.hcl: a_held_node_is_never_planned_beside_an_enabled_one, releasing_the_held_node_plans_both (inside the patch)"
+   ],
+   "mutations": [
+    {
+     "change": "patch: chicago-1 peer address 10.68.0.10 to 10.69.0.10",
+     "failed": "release_step_patches.rs:3403 'newyork-1 reaches chicago-1 at 10.69.0.10, not inside chicago-1's subnet 10.68.0.0/20'",
+     "restored": true
+    },
+    {
+     "change": "patch: chicago-1 held = true to false",
+     "failed": "release_step_patches.rs:3424 'chicago-1 is not held: the flip that runs newyork-1 would create it' left Some(\"false\")",
+     "restored": true
+    },
+    {
+     "change": "patch: newyork-1's peer keyed chicago-1 instead of its certificate DNS name",
+     "failed": "release_step_patches.rs:3396 'newyork-1's peer is not keyed by the DNS name chicago-1's certificate carries' left \"chicago-1\"",
+     "restored": true
+    },
+    {
+     "change": "patch main.tf: filter `if node.held` (inverted)",
+     "failed": "release_step_patches.rs:3438 'the root's execution_node module does not filter held entries'",
+     "restored": true
+    },
+    {
+     "change": "test probe handed the chained dev tfvars instead of the committed ones",
+     "failed": "release_step_patches.rs:3365 '...peer-mesh-dev-protected.patch's dev hunk applies alone to the committed dev tfvars, ahead of the node, quote-limit and broker patches it is ordered after'",
+     "restored": true
+    },
+    {
+     "change": "main.tf (patched worktree): for_each back to var.execution_nodes",
+     "failed": "terraform test: run a_held_node_is_never_planned_beside_an_enabled_one... fail, 'A held node was planned, or the enabled one was not'",
+     "restored": true
+    },
+    {
+     "change": "main.tf (patched worktree): filter reads `if node.held`",
+     "failed": "terraform test: run a_complete_node_is_provisioned_once_the_owner_enables_it... fail; 'Failure! 9 passed, 1 failed, 3 skipped.'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over binaries)",
+     "result": "passed 1936 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -q -p qip-acceptance --test release_step_patches",
+     "result": "test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.36s"
+    },
+    {
+     "run": "terraform 1.9.8 test (infrastructure/terraform, worktree with node-enable, EXEC-5075, SEC-9128 and this patch applied)",
+     "result": "Success! 168 passed, 0 failed."
+    },
+    {
+     "run": "terraform 1.9.8 validate (same worktree)",
+     "result": "Success! The configuration is valid."
+    },
+    {
+     "run": "terraform 1.9.8 fmt -check -recursive (terraform/ and environments/, same worktree)",
+     "result": "exit 0, no files listed"
+    },
+    {
+     "run": "git apply --check of the patch after the three-patch dev chain",
+     "result": "applies (Scratch::applying in the test); does not apply alone to the committed dev tfvars"
+    }
+   ],
+   "decisions_proposed": [
+    "clock_bound_ms left null (the binary's 5 ms default, which only refuses): no record states a cross-region bound; the owner writes it after measuring the deployed pair. Derives from decision 33.174 (names clock_bound_ms, gives no figure).",
+    "Root execution_nodes gains held = optional(bool, false); chicago-1 is written held. Derives from 33.174 (second entry written but disabled while execution_nodes_enabled, a single flag, is turned on for newyork-1 by node-enable). Only removes machines from a plan.",
+    "chicago-1 in us-central1-a, subnet 10.68.0.0/20, fronting addresses 10.67.0.10 and 10.68.0.10, port 7441, region_allocation \"1\" (most restrictive positive, delegated), boot_image the same OWNER-FILLS placeholder as newyork-1. Derives from 33.174 and modules/connectivity/NOT-ORDERED.md (chicago-1 is the us-central1 cell)."
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "id": "R12-MESH-1072",
+   "claim": "STILL-PARTIAL",
+   "reason": "Patch written and tested; the mTLS refusal is proven at library level, but on the deployed configuration even an authenticated peer's frames are refused as sender_mismatch.",
+   "remaining": "1) A peer frame cannot be admitted on any committed configuration: qip-peer-link uses one configured name both as the TLS name it admits (PeerNames from the QIP_PEER_MESH_PEERS keys, which under QIP_TLS_MODE=cas must be the certificate's service-account DNS name, qip_tls::cas) and as the tag every inbound frame carries (wire.rs PeerSession::absorb), and qip_peer::PeerEndpoint::receive_from refuses a frame whose named node differs from that tag as sender_mismatch (qip-peer/src/lib.rs, sender_is at the edge-state, clock-probe, clock-echo and leg-report arms). Frames name the cell id (QIP_CELL_ID = node_id, newyork-1), which can never equal qip-exec-newyork-1-dev.algorik-qip-dev.iam.gserviceaccount.com. Fix is Rust in qip-peer-link and qip-edge-node (map each authenticated certificate name to the cell id it may speak for, e.g. a cell=dns-name entry form in QIP_PEER_MESH_PEERS with the module's validation and template to match), outside this docs/infra lane. 2) R12-MESH-1073 (lane B93): the module resources that reserve and front 10.67.0.10 and 10.68.0.10; the patch fixes the addresses and nothing holds them yet. 3) The owner's clock bound. 4) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). Workload certificates for both nodes come from security.tf's requester grants once each node is planned (the held node gets none until released); a post-deploy check recording one frame admitted and one unauthenticated peer refused can run only after the defect is fixed.",
+   "waits_on": "Rust fix in qip-peer-link/qip-edge-node (new lane); lane B93 (R12-MESH-1073); owner: clock bound, then release of the hold and deploy"
+  },
+  {
+   "code": [
+    "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: dev tfvars peer_mesh on newyork-1 and chicago-1; variables.tf execution_nodes.held; main.tf module.execution_node for_each filter",
+    "infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl: QIP_PEER_MESH_LISTEN, QIP_PEER_MESH_PEERS",
+    "backend/crates/apps/qip-edge-node/src/main.rs: PeerSettings::read"
+   ],
+   "caller": "qip-edge-node main.rs reads QIP_PEER_MESH_LISTEN/PEERS (PeerSettings::read, the session thread qip_peer_link::host starts); the execution-node module renders both lines from peer_mesh, which only the patch sets, on newyork-1 once node-enable, EXEC-5075, SEC-9128 and this patch are applied.",
+   "tests": [
+    "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes",
+    "infrastructure/terraform/tests/execution-node-enable.tftest.hcl: a_held_node_is_never_planned_beside_an_enabled_one, releasing_the_held_node_plans_both (inside the patch)"
+   ],
+   "mutations": [
+    {
+     "change": "patch: chicago-1 peer address 10.68.0.10 to 10.69.0.10",
+     "failed": "release_step_patches.rs:3403 'newyork-1 reaches chicago-1 at 10.69.0.10, not inside chicago-1's subnet 10.68.0.0/20'",
+     "restored": true
+    },
+    {
+     "change": "patch: chicago-1 held = true to false",
+     "failed": "release_step_patches.rs:3424 'chicago-1 is not held: the flip that runs newyork-1 would create it' left Some(\"false\")",
+     "restored": true
+    },
+    {
+     "change": "patch: newyork-1's peer keyed chicago-1 instead of its certificate DNS name",
+     "failed": "release_step_patches.rs:3396 'newyork-1's peer is not keyed by the DNS name chicago-1's certificate carries' left \"chicago-1\"",
+     "restored": true
+    },
+    {
+     "change": "patch main.tf: filter `if node.held` (inverted)",
+     "failed": "release_step_patches.rs:3438 'the root's execution_node module does not filter held entries'",
+     "restored": true
+    },
+    {
+     "change": "test probe handed the chained dev tfvars instead of the committed ones",
+     "failed": "release_step_patches.rs:3365 '...peer-mesh-dev-protected.patch's dev hunk applies alone to the committed dev tfvars, ahead of the node, quote-limit and broker patches it is ordered after'",
+     "restored": true
+    },
+    {
+     "change": "main.tf (patched worktree): for_each back to var.execution_nodes",
+     "failed": "terraform test: run a_held_node_is_never_planned_beside_an_enabled_one... fail, 'A held node was planned, or the enabled one was not'",
+     "restored": true
+    },
+    {
+     "change": "main.tf (patched worktree): filter reads `if node.held`",
+     "failed": "terraform test: run a_complete_node_is_provisioned_once_the_owner_enables_it... fail; 'Failure! 9 passed, 1 failed, 3 skipped.'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over binaries)",
+     "result": "passed 1936 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -q -p qip-acceptance --test release_step_patches",
+     "result": "test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.36s"
+    },
+    {
+     "run": "terraform 1.9.8 test (infrastructure/terraform, worktree with node-enable, EXEC-5075, SEC-9128 and this patch applied)",
+     "result": "Success! 168 passed, 0 failed."
+    },
+    {
+     "run": "terraform 1.9.8 validate (same worktree)",
+     "result": "Success! The configuration is valid."
+    },
+    {
+     "run": "terraform 1.9.8 fmt -check -recursive (terraform/ and environments/, same worktree)",
+     "result": "exit 0, no files listed"
+    },
+    {
+     "run": "git apply --check of the patch after the three-patch dev chain",
+     "result": "applies (Scratch::applying in the test); does not apply alone to the committed dev tfvars"
+    }
+   ],
+   "decisions_proposed": [
+    "clock_bound_ms left null (the binary's 5 ms default, which only refuses): no record states a cross-region bound; the owner writes it after measuring the deployed pair. Derives from decision 33.174 (names clock_bound_ms, gives no figure).",
+    "Root execution_nodes gains held = optional(bool, false); chicago-1 is written held. Derives from 33.174 (second entry written but disabled while execution_nodes_enabled, a single flag, is turned on for newyork-1 by node-enable). Only removes machines from a plan.",
+    "chicago-1 in us-central1-a, subnet 10.68.0.0/20, fronting addresses 10.67.0.10 and 10.68.0.10, port 7441, region_allocation \"1\" (most restrictive positive, delegated), boot_image the same OWNER-FILLS placeholder as newyork-1. Derives from 33.174 and modules/connectivity/NOT-ORDERED.md (chicago-1 is the us-central1 cell)."
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "id": "R12-MESH-1074",
+   "claim": "STILL-PARTIAL",
+   "reason": "Patch written; the acceptance test asserts both nodes render matching peers that name each other at addresses in each other's subnet. An opportunity epoch cannot cross the deployed link until the defect is fixed.",
+   "remaining": "1) A peer frame cannot be admitted on any committed configuration: qip-peer-link uses one configured name both as the TLS name it admits (PeerNames from the QIP_PEER_MESH_PEERS keys, which under QIP_TLS_MODE=cas must be the certificate's service-account DNS name, qip_tls::cas) and as the tag every inbound frame carries (wire.rs PeerSession::absorb), and qip_peer::PeerEndpoint::receive_from refuses a frame whose named node differs from that tag as sender_mismatch (qip-peer/src/lib.rs, sender_is at the edge-state, clock-probe, clock-echo and leg-report arms). Frames name the cell id (QIP_CELL_ID = node_id, newyork-1), which can never equal qip-exec-newyork-1-dev.algorik-qip-dev.iam.gserviceaccount.com. Fix is Rust in qip-peer-link and qip-edge-node (map each authenticated certificate name to the cell id it may speak for, e.g. a cell=dns-name entry form in QIP_PEER_MESH_PEERS with the module's validation and template to match), outside this docs/infra lane. 2) R12-MESH-1073 (lane B93): the module resources that reserve and front 10.67.0.10 and 10.68.0.10; the patch fixes the addresses and nothing holds them yet. 3) The owner's clock bound. 4) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). A post-deploy check observing an epoch cross the link (qip_peer_link wire stats) after the defect fix and the owner's clock bound (the 5 ms default refuses a cross-region epoch).",
+   "waits_on": "Rust fix in qip-peer-link/qip-edge-node (new lane); lane B93 (R12-MESH-1073); owner: clock bound, then release of the hold and deploy"
+  },
+  {
+   "code": [
+    "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: dev tfvars peer_mesh on newyork-1 and chicago-1; variables.tf execution_nodes.held; main.tf module.execution_node for_each filter",
+    "infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl: QIP_PEER_MESH_LISTEN, QIP_PEER_MESH_PEERS",
+    "backend/crates/apps/qip-edge-node/src/main.rs: PeerSettings::read"
+   ],
+   "caller": "qip-edge-node main.rs reads QIP_PEER_MESH_LISTEN/PEERS (PeerSettings::read, the session thread qip_peer_link::host starts); the execution-node module renders both lines from peer_mesh, which only the patch sets, on newyork-1 once node-enable, EXEC-5075, SEC-9128 and this patch are applied.",
+   "tests": [
+    "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes",
+    "infrastructure/terraform/tests/execution-node-enable.tftest.hcl: a_held_node_is_never_planned_beside_an_enabled_one, releasing_the_held_node_plans_both (inside the patch)"
+   ],
+   "mutations": [
+    {
+     "change": "patch: chicago-1 peer address 10.68.0.10 to 10.69.0.10",
+     "failed": "release_step_patches.rs:3403 'newyork-1 reaches chicago-1 at 10.69.0.10, not inside chicago-1's subnet 10.68.0.0/20'",
+     "restored": true
+    },
+    {
+     "change": "patch: chicago-1 held = true to false",
+     "failed": "release_step_patches.rs:3424 'chicago-1 is not held: the flip that runs newyork-1 would create it' left Some(\"false\")",
+     "restored": true
+    },
+    {
+     "change": "patch: newyork-1's peer keyed chicago-1 instead of its certificate DNS name",
+     "failed": "release_step_patches.rs:3396 'newyork-1's peer is not keyed by the DNS name chicago-1's certificate carries' left \"chicago-1\"",
+     "restored": true
+    },
+    {
+     "change": "patch main.tf: filter `if node.held` (inverted)",
+     "failed": "release_step_patches.rs:3438 'the root's execution_node module does not filter held entries'",
+     "restored": true
+    },
+    {
+     "change": "test probe handed the chained dev tfvars instead of the committed ones",
+     "failed": "release_step_patches.rs:3365 '...peer-mesh-dev-protected.patch's dev hunk applies alone to the committed dev tfvars, ahead of the node, quote-limit and broker patches it is ordered after'",
+     "restored": true
+    },
+    {
+     "change": "main.tf (patched worktree): for_each back to var.execution_nodes",
+     "failed": "terraform test: run a_held_node_is_never_planned_beside_an_enabled_one... fail, 'A held node was planned, or the enabled one was not'",
+     "restored": true
+    },
+    {
+     "change": "main.tf (patched worktree): filter reads `if node.held`",
+     "failed": "terraform test: run a_complete_node_is_provisioned_once_the_owner_enables_it... fail; 'Failure! 9 passed, 1 failed, 3 skipped.'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over binaries)",
+     "result": "passed 1936 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -q -p qip-acceptance --test release_step_patches",
+     "result": "test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.36s"
+    },
+    {
+     "run": "terraform 1.9.8 test (infrastructure/terraform, worktree with node-enable, EXEC-5075, SEC-9128 and this patch applied)",
+     "result": "Success! 168 passed, 0 failed."
+    },
+    {
+     "run": "terraform 1.9.8 validate (same worktree)",
+     "result": "Success! The configuration is valid."
+    },
+    {
+     "run": "terraform 1.9.8 fmt -check -recursive (terraform/ and environments/, same worktree)",
+     "result": "exit 0, no files listed"
+    },
+    {
+     "run": "git apply --check of the patch after the three-patch dev chain",
+     "result": "applies (Scratch::applying in the test); does not apply alone to the committed dev tfvars"
+    }
+   ],
+   "decisions_proposed": [
+    "clock_bound_ms left null (the binary's 5 ms default, which only refuses): no record states a cross-region bound; the owner writes it after measuring the deployed pair. Derives from decision 33.174 (names clock_bound_ms, gives no figure).",
+    "Root execution_nodes gains held = optional(bool, false); chicago-1 is written held. Derives from 33.174 (second entry written but disabled while execution_nodes_enabled, a single flag, is turned on for newyork-1 by node-enable). Only removes machines from a plan.",
+    "chicago-1 in us-central1-a, subnet 10.68.0.0/20, fronting addresses 10.67.0.10 and 10.68.0.10, port 7441, region_allocation \"1\" (most restrictive positive, delegated), boot_image the same OWNER-FILLS placeholder as newyork-1. Derives from 33.174 and modules/connectivity/NOT-ORDERED.md (chicago-1 is the us-central1 cell)."
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "id": "R12-MESH-1075",
+   "claim": "STILL-PARTIAL",
+   "reason": "Decision 33.174 replaced the europe-west3/asia-northeast1 pair with one US node (no tranche B), and the patch declares that node; cross-region exchange is blocked by the defect.",
+   "remaining": "1) A peer frame cannot be admitted on any committed configuration: qip-peer-link uses one configured name both as the TLS name it admits (PeerNames from the QIP_PEER_MESH_PEERS keys, which under QIP_TLS_MODE=cas must be the certificate's service-account DNS name, qip_tls::cas) and as the tag every inbound frame carries (wire.rs PeerSession::absorb), and qip_peer::PeerEndpoint::receive_from refuses a frame whose named node differs from that tag as sender_mismatch (qip-peer/src/lib.rs, sender_is at the edge-state, clock-probe, clock-echo and leg-report arms). Frames name the cell id (QIP_CELL_ID = node_id, newyork-1), which can never equal qip-exec-newyork-1-dev.algorik-qip-dev.iam.gserviceaccount.com. Fix is Rust in qip-peer-link and qip-edge-node (map each authenticated certificate name to the cell id it may speak for, e.g. a cell=dns-name entry form in QIP_PEER_MESH_PEERS with the module's validation and template to match), outside this docs/infra lane. 2) R12-MESH-1073 (lane B93): the module resources that reserve and front 10.67.0.10 and 10.68.0.10; the patch fixes the addresses and nothing holds them yet. 3) The owner's clock bound. 4) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). The stable-address slice (wave1204-B21-R12-MESH-10112-proposed.patch, refuted at integration) is superseded by R12-MESH-1073's fronting resources, lane B93; it was not merged here.",
+   "waits_on": "Rust fix in qip-peer-link/qip-edge-node (new lane); lane B93 (R12-MESH-1073); owner: clock bound, then release of the hold and deploy"
+  },
+  {
+   "code": [
+    "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: dev tfvars peer_mesh on newyork-1 and chicago-1; variables.tf execution_nodes.held; main.tf module.execution_node for_each filter",
+    "infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl: QIP_PEER_MESH_LISTEN, QIP_PEER_MESH_PEERS",
+    "backend/crates/apps/qip-edge-node/src/main.rs: PeerSettings::read"
+   ],
+   "caller": "qip-edge-node main.rs reads QIP_PEER_MESH_LISTEN/PEERS (PeerSettings::read, the session thread qip_peer_link::host starts); the execution-node module renders both lines from peer_mesh, which only the patch sets, on newyork-1 once node-enable, EXEC-5075, SEC-9128 and this patch are applied.",
+   "tests": [
+    "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes",
+    "infrastructure/terraform/tests/execution-node-enable.tftest.hcl: a_held_node_is_never_planned_beside_an_enabled_one, releasing_the_held_node_plans_both (inside the patch)"
+   ],
+   "mutations": [
+    {
+     "change": "patch: chicago-1 peer address 10.68.0.10 to 10.69.0.10",
+     "failed": "release_step_patches.rs:3403 'newyork-1 reaches chicago-1 at 10.69.0.10, not inside chicago-1's subnet 10.68.0.0/20'",
+     "restored": true
+    },
+    {
+     "change": "patch: chicago-1 held = true to false",
+     "failed": "release_step_patches.rs:3424 'chicago-1 is not held: the flip that runs newyork-1 would create it' left Some(\"false\")",
+     "restored": true
+    },
+    {
+     "change": "patch: newyork-1's peer keyed chicago-1 instead of its certificate DNS name",
+     "failed": "release_step_patches.rs:3396 'newyork-1's peer is not keyed by the DNS name chicago-1's certificate carries' left \"chicago-1\"",
+     "restored": true
+    },
+    {
+     "change": "patch main.tf: filter `if node.held` (inverted)",
+     "failed": "release_step_patches.rs:3438 'the root's execution_node module does not filter held entries'",
+     "restored": true
+    },
+    {
+     "change": "test probe handed the chained dev tfvars instead of the committed ones",
+     "failed": "release_step_patches.rs:3365 '...peer-mesh-dev-protected.patch's dev hunk applies alone to the committed dev tfvars, ahead of the node, quote-limit and broker patches it is ordered after'",
+     "restored": true
+    },
+    {
+     "change": "main.tf (patched worktree): for_each back to var.execution_nodes",
+     "failed": "terraform test: run a_held_node_is_never_planned_beside_an_enabled_one... fail, 'A held node was planned, or the enabled one was not'",
+     "restored": true
+    },
+    {
+     "change": "main.tf (patched worktree): filter reads `if node.held`",
+     "failed": "terraform test: run a_complete_node_is_provisioned_once_the_owner_enables_it... fail; 'Failure! 9 passed, 1 failed, 3 skipped.'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over binaries)",
+     "result": "passed 1936 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -q -p qip-acceptance --test release_step_patches",
+     "result": "test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.36s"
+    },
+    {
+     "run": "terraform 1.9.8 test (infrastructure/terraform, worktree with node-enable, EXEC-5075, SEC-9128 and this patch applied)",
+     "result": "Success! 168 passed, 0 failed."
+    },
+    {
+     "run": "terraform 1.9.8 validate (same worktree)",
+     "result": "Success! The configuration is valid."
+    },
+    {
+     "run": "terraform 1.9.8 fmt -check -recursive (terraform/ and environments/, same worktree)",
+     "result": "exit 0, no files listed"
+    },
+    {
+     "run": "git apply --check of the patch after the three-patch dev chain",
+     "result": "applies (Scratch::applying in the test); does not apply alone to the committed dev tfvars"
+    }
+   ],
+   "decisions_proposed": [
+    "clock_bound_ms left null (the binary's 5 ms default, which only refuses): no record states a cross-region bound; the owner writes it after measuring the deployed pair. Derives from decision 33.174 (names clock_bound_ms, gives no figure).",
+    "Root execution_nodes gains held = optional(bool, false); chicago-1 is written held. Derives from 33.174 (second entry written but disabled while execution_nodes_enabled, a single flag, is turned on for newyork-1 by node-enable). Only removes machines from a plan.",
+    "chicago-1 in us-central1-a, subnet 10.68.0.0/20, fronting addresses 10.67.0.10 and 10.68.0.10, port 7441, region_allocation \"1\" (most restrictive positive, delegated), boot_image the same OWNER-FILLS placeholder as newyork-1. Derives from 33.174 and modules/connectivity/NOT-ORDERED.md (chicago-1 is the us-central1 cell)."
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "id": "R12-MESH-1166",
+   "claim": "STILL-PARTIAL",
+   "reason": "Patch written; the acceptance test proves the declared pair's peers name each other, never themselves, at addresses in each other's subnet, so the seams are reached once peer_mesh is rendered, but every frame is then refused by the defect.",
+   "remaining": "1) A peer frame cannot be admitted on any committed configuration: qip-peer-link uses one configured name both as the TLS name it admits (PeerNames from the QIP_PEER_MESH_PEERS keys, which under QIP_TLS_MODE=cas must be the certificate's service-account DNS name, qip_tls::cas) and as the tag every inbound frame carries (wire.rs PeerSession::absorb), and qip_peer::PeerEndpoint::receive_from refuses a frame whose named node differs from that tag as sender_mismatch (qip-peer/src/lib.rs, sender_is at the edge-state, clock-probe, clock-echo and leg-report arms). Frames name the cell id (QIP_CELL_ID = node_id, newyork-1), which can never equal qip-exec-newyork-1-dev.algorik-qip-dev.iam.gserviceaccount.com. Fix is Rust in qip-peer-link and qip-edge-node (map each authenticated certificate name to the cell id it may speak for, e.g. a cell=dns-name entry form in QIP_PEER_MESH_PEERS with the module's validation and template to match), outside this docs/infra lane. 2) R12-MESH-1073 (lane B93): the module resources that reserve and front 10.67.0.10 and 10.68.0.10; the patch fixes the addresses and nothing holds them yet. 3) The owner's clock bound. 4) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). ",
+   "waits_on": "Rust fix in qip-peer-link/qip-edge-node (new lane); lane B93 (R12-MESH-1073); owner: clock bound, then release of the hold and deploy"
+  },
+  {
+   "code": [
+    "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: dev tfvars peer_mesh on newyork-1 and chicago-1; variables.tf execution_nodes.held; main.tf module.execution_node for_each filter",
+    "infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl: QIP_PEER_MESH_LISTEN, QIP_PEER_MESH_PEERS",
+    "backend/crates/apps/qip-edge-node/src/main.rs: PeerSettings::read"
+   ],
+   "caller": "qip-edge-node main.rs reads QIP_PEER_MESH_LISTEN/PEERS (PeerSettings::read, the session thread qip_peer_link::host starts); the execution-node module renders both lines from peer_mesh, which only the patch sets, on newyork-1 once node-enable, EXEC-5075, SEC-9128 and this patch are applied.",
+   "tests": [
+    "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes",
+    "infrastructure/terraform/tests/execution-node-enable.tftest.hcl: a_held_node_is_never_planned_beside_an_enabled_one, releasing_the_held_node_plans_both (inside the patch)"
+   ],
+   "mutations": [
+    {
+     "change": "patch: chicago-1 peer address 10.68.0.10 to 10.69.0.10",
+     "failed": "release_step_patches.rs:3403 'newyork-1 reaches chicago-1 at 10.69.0.10, not inside chicago-1's subnet 10.68.0.0/20'",
+     "restored": true
+    },
+    {
+     "change": "patch: chicago-1 held = true to false",
+     "failed": "release_step_patches.rs:3424 'chicago-1 is not held: the flip that runs newyork-1 would create it' left Some(\"false\")",
+     "restored": true
+    },
+    {
+     "change": "patch: newyork-1's peer keyed chicago-1 instead of its certificate DNS name",
+     "failed": "release_step_patches.rs:3396 'newyork-1's peer is not keyed by the DNS name chicago-1's certificate carries' left \"chicago-1\"",
+     "restored": true
+    },
+    {
+     "change": "patch main.tf: filter `if node.held` (inverted)",
+     "failed": "release_step_patches.rs:3438 'the root's execution_node module does not filter held entries'",
+     "restored": true
+    },
+    {
+     "change": "test probe handed the chained dev tfvars instead of the committed ones",
+     "failed": "release_step_patches.rs:3365 '...peer-mesh-dev-protected.patch's dev hunk applies alone to the committed dev tfvars, ahead of the node, quote-limit and broker patches it is ordered after'",
+     "restored": true
+    },
+    {
+     "change": "main.tf (patched worktree): for_each back to var.execution_nodes",
+     "failed": "terraform test: run a_held_node_is_never_planned_beside_an_enabled_one... fail, 'A held node was planned, or the enabled one was not'",
+     "restored": true
+    },
+    {
+     "change": "main.tf (patched worktree): filter reads `if node.held`",
+     "failed": "terraform test: run a_complete_node_is_provisioned_once_the_owner_enables_it... fail; 'Failure! 9 passed, 1 failed, 3 skipped.'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over binaries)",
+     "result": "passed 1936 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -q -p qip-acceptance --test release_step_patches",
+     "result": "test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.36s"
+    },
+    {
+     "run": "terraform 1.9.8 test (infrastructure/terraform, worktree with node-enable, EXEC-5075, SEC-9128 and this patch applied)",
+     "result": "Success! 168 passed, 0 failed."
+    },
+    {
+     "run": "terraform 1.9.8 validate (same worktree)",
+     "result": "Success! The configuration is valid."
+    },
+    {
+     "run": "terraform 1.9.8 fmt -check -recursive (terraform/ and environments/, same worktree)",
+     "result": "exit 0, no files listed"
+    },
+    {
+     "run": "git apply --check of the patch after the three-patch dev chain",
+     "result": "applies (Scratch::applying in the test); does not apply alone to the committed dev tfvars"
+    }
+   ],
+   "decisions_proposed": [
+    "clock_bound_ms left null (the binary's 5 ms default, which only refuses): no record states a cross-region bound; the owner writes it after measuring the deployed pair. Derives from decision 33.174 (names clock_bound_ms, gives no figure).",
+    "Root execution_nodes gains held = optional(bool, false); chicago-1 is written held. Derives from 33.174 (second entry written but disabled while execution_nodes_enabled, a single flag, is turned on for newyork-1 by node-enable). Only removes machines from a plan.",
+    "chicago-1 in us-central1-a, subnet 10.68.0.0/20, fronting addresses 10.67.0.10 and 10.68.0.10, port 7441, region_allocation \"1\" (most restrictive positive, delegated), boot_image the same OWNER-FILLS placeholder as newyork-1. Derives from 33.174 and modules/connectivity/NOT-ORDERED.md (chicago-1 is the us-central1 cell)."
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "id": "R12-MESH-1190",
+   "claim": "STILL-PARTIAL",
+   "reason": "Patch written; lane-1 messages cannot flow on it until the defect is fixed.",
+   "remaining": "1) A peer frame cannot be admitted on any committed configuration: qip-peer-link uses one configured name both as the TLS name it admits (PeerNames from the QIP_PEER_MESH_PEERS keys, which under QIP_TLS_MODE=cas must be the certificate's service-account DNS name, qip_tls::cas) and as the tag every inbound frame carries (wire.rs PeerSession::absorb), and qip_peer::PeerEndpoint::receive_from refuses a frame whose named node differs from that tag as sender_mismatch (qip-peer/src/lib.rs, sender_is at the edge-state, clock-probe, clock-echo and leg-report arms). Frames name the cell id (QIP_CELL_ID = node_id, newyork-1), which can never equal qip-exec-newyork-1-dev.algorik-qip-dev.iam.gserviceaccount.com. Fix is Rust in qip-peer-link and qip-edge-node (map each authenticated certificate name to the cell id it may speak for, e.g. a cell=dns-name entry form in QIP_PEER_MESH_PEERS with the module's validation and template to match), outside this docs/infra lane. 2) R12-MESH-1073 (lane B93): the module resources that reserve and front 10.67.0.10 and 10.68.0.10; the patch fixes the addresses and nothing holds them yet. 3) The owner's clock bound. 4) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). Reader item not built here: a qip-edge-node test that the latency gauge is recorded in the binary that evaluates it, with a mutation of the adjacent recording site (Rust in qip-edge-node).",
+   "waits_on": "Rust fix in qip-peer-link/qip-edge-node (new lane); lane B93 (R12-MESH-1073); owner: clock bound, then release of the hold and deploy"
+  },
+  {
+   "code": [
+    "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: dev tfvars peer_mesh on newyork-1 and chicago-1; variables.tf execution_nodes.held; main.tf module.execution_node for_each filter",
+    "infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl: QIP_PEER_MESH_LISTEN, QIP_PEER_MESH_PEERS",
+    "backend/crates/apps/qip-edge-node/src/main.rs: PeerSettings::read"
+   ],
+   "caller": "qip-edge-node main.rs reads QIP_PEER_MESH_LISTEN/PEERS (PeerSettings::read, the session thread qip_peer_link::host starts); the execution-node module renders both lines from peer_mesh, which only the patch sets, on newyork-1 once node-enable, EXEC-5075, SEC-9128 and this patch are applied.",
+   "tests": [
+    "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes",
+    "infrastructure/terraform/tests/execution-node-enable.tftest.hcl: a_held_node_is_never_planned_beside_an_enabled_one, releasing_the_held_node_plans_both (inside the patch)"
+   ],
+   "mutations": [
+    {
+     "change": "patch: chicago-1 peer address 10.68.0.10 to 10.69.0.10",
+     "failed": "release_step_patches.rs:3403 'newyork-1 reaches chicago-1 at 10.69.0.10, not inside chicago-1's subnet 10.68.0.0/20'",
+     "restored": true
+    },
+    {
+     "change": "patch: chicago-1 held = true to false",
+     "failed": "release_step_patches.rs:3424 'chicago-1 is not held: the flip that runs newyork-1 would create it' left Some(\"false\")",
+     "restored": true
+    },
+    {
+     "change": "patch: newyork-1's peer keyed chicago-1 instead of its certificate DNS name",
+     "failed": "release_step_patches.rs:3396 'newyork-1's peer is not keyed by the DNS name chicago-1's certificate carries' left \"chicago-1\"",
+     "restored": true
+    },
+    {
+     "change": "patch main.tf: filter `if node.held` (inverted)",
+     "failed": "release_step_patches.rs:3438 'the root's execution_node module does not filter held entries'",
+     "restored": true
+    },
+    {
+     "change": "test probe handed the chained dev tfvars instead of the committed ones",
+     "failed": "release_step_patches.rs:3365 '...peer-mesh-dev-protected.patch's dev hunk applies alone to the committed dev tfvars, ahead of the node, quote-limit and broker patches it is ordered after'",
+     "restored": true
+    },
+    {
+     "change": "main.tf (patched worktree): for_each back to var.execution_nodes",
+     "failed": "terraform test: run a_held_node_is_never_planned_beside_an_enabled_one... fail, 'A held node was planned, or the enabled one was not'",
+     "restored": true
+    },
+    {
+     "change": "main.tf (patched worktree): filter reads `if node.held`",
+     "failed": "terraform test: run a_complete_node_is_provisioned_once_the_owner_enables_it... fail; 'Failure! 9 passed, 1 failed, 3 skipped.'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over binaries)",
+     "result": "passed 1936 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -q -p qip-acceptance --test release_step_patches",
+     "result": "test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.36s"
+    },
+    {
+     "run": "terraform 1.9.8 test (infrastructure/terraform, worktree with node-enable, EXEC-5075, SEC-9128 and this patch applied)",
+     "result": "Success! 168 passed, 0 failed."
+    },
+    {
+     "run": "terraform 1.9.8 validate (same worktree)",
+     "result": "Success! The configuration is valid."
+    },
+    {
+     "run": "terraform 1.9.8 fmt -check -recursive (terraform/ and environments/, same worktree)",
+     "result": "exit 0, no files listed"
+    },
+    {
+     "run": "git apply --check of the patch after the three-patch dev chain",
+     "result": "applies (Scratch::applying in the test); does not apply alone to the committed dev tfvars"
+    }
+   ],
+   "decisions_proposed": [
+    "clock_bound_ms left null (the binary's 5 ms default, which only refuses): no record states a cross-region bound; the owner writes it after measuring the deployed pair. Derives from decision 33.174 (names clock_bound_ms, gives no figure).",
+    "Root execution_nodes gains held = optional(bool, false); chicago-1 is written held. Derives from 33.174 (second entry written but disabled while execution_nodes_enabled, a single flag, is turned on for newyork-1 by node-enable). Only removes machines from a plan.",
+    "chicago-1 in us-central1-a, subnet 10.68.0.0/20, fronting addresses 10.67.0.10 and 10.68.0.10, port 7441, region_allocation \"1\" (most restrictive positive, delegated), boot_image the same OWNER-FILLS placeholder as newyork-1. Derives from 33.174 and modules/connectivity/NOT-ORDERED.md (chicago-1 is the us-central1 cell)."
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "id": "R12-MESH-5052",
+   "claim": "STILL-PARTIAL",
+   "reason": "Patch written; the saga's production caller in qip-edge-node is constructed from PeerSettings::read when the rendered variables are present, but the saga cannot run across the link until the defect is fixed.",
+   "remaining": "1) A peer frame cannot be admitted on any committed configuration: qip-peer-link uses one configured name both as the TLS name it admits (PeerNames from the QIP_PEER_MESH_PEERS keys, which under QIP_TLS_MODE=cas must be the certificate's service-account DNS name, qip_tls::cas) and as the tag every inbound frame carries (wire.rs PeerSession::absorb), and qip_peer::PeerEndpoint::receive_from refuses a frame whose named node differs from that tag as sender_mismatch (qip-peer/src/lib.rs, sender_is at the edge-state, clock-probe, clock-echo and leg-report arms). Frames name the cell id (QIP_CELL_ID = node_id, newyork-1), which can never equal qip-exec-newyork-1-dev.algorik-qip-dev.iam.gserviceaccount.com. Fix is Rust in qip-peer-link and qip-edge-node (map each authenticated certificate name to the cell id it may speak for, e.g. a cell=dns-name entry form in QIP_PEER_MESH_PEERS with the module's validation and template to match), outside this docs/infra lane. 2) R12-MESH-1073 (lane B93): the module resources that reserve and front 10.67.0.10 and 10.68.0.10; the patch fixes the addresses and nothing holds them yet. 3) The owner's clock bound. 4) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). Reader item not built here: an acceptance test that the saga's caller is constructed under the patched configuration (record and evaluate in one binary).",
+   "waits_on": "Rust fix in qip-peer-link/qip-edge-node (new lane); lane B93 (R12-MESH-1073); owner: clock bound, then release of the hold and deploy"
+  },
+  {
+   "code": [
+    "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: dev tfvars peer_mesh on newyork-1 and chicago-1; variables.tf execution_nodes.held; main.tf module.execution_node for_each filter",
+    "infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl: QIP_PEER_MESH_LISTEN, QIP_PEER_MESH_PEERS",
+    "backend/crates/apps/qip-edge-node/src/main.rs: PeerSettings::read"
+   ],
+   "caller": "qip-edge-node main.rs reads QIP_PEER_MESH_LISTEN/PEERS (PeerSettings::read, the session thread qip_peer_link::host starts); the execution-node module renders both lines from peer_mesh, which only the patch sets, on newyork-1 once node-enable, EXEC-5075, SEC-9128 and this patch are applied.",
+   "tests": [
+    "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes",
+    "infrastructure/terraform/tests/execution-node-enable.tftest.hcl: a_held_node_is_never_planned_beside_an_enabled_one, releasing_the_held_node_plans_both (inside the patch)"
+   ],
+   "mutations": [
+    {
+     "change": "patch: chicago-1 peer address 10.68.0.10 to 10.69.0.10",
+     "failed": "release_step_patches.rs:3403 'newyork-1 reaches chicago-1 at 10.69.0.10, not inside chicago-1's subnet 10.68.0.0/20'",
+     "restored": true
+    },
+    {
+     "change": "patch: chicago-1 held = true to false",
+     "failed": "release_step_patches.rs:3424 'chicago-1 is not held: the flip that runs newyork-1 would create it' left Some(\"false\")",
+     "restored": true
+    },
+    {
+     "change": "patch: newyork-1's peer keyed chicago-1 instead of its certificate DNS name",
+     "failed": "release_step_patches.rs:3396 'newyork-1's peer is not keyed by the DNS name chicago-1's certificate carries' left \"chicago-1\"",
+     "restored": true
+    },
+    {
+     "change": "patch main.tf: filter `if node.held` (inverted)",
+     "failed": "release_step_patches.rs:3438 'the root's execution_node module does not filter held entries'",
+     "restored": true
+    },
+    {
+     "change": "test probe handed the chained dev tfvars instead of the committed ones",
+     "failed": "release_step_patches.rs:3365 '...peer-mesh-dev-protected.patch's dev hunk applies alone to the committed dev tfvars, ahead of the node, quote-limit and broker patches it is ordered after'",
+     "restored": true
+    },
+    {
+     "change": "main.tf (patched worktree): for_each back to var.execution_nodes",
+     "failed": "terraform test: run a_held_node_is_never_planned_beside_an_enabled_one... fail, 'A held node was planned, or the enabled one was not'",
+     "restored": true
+    },
+    {
+     "change": "main.tf (patched worktree): filter reads `if node.held`",
+     "failed": "terraform test: run a_complete_node_is_provisioned_once_the_owner_enables_it... fail; 'Failure! 9 passed, 1 failed, 3 skipped.'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over binaries)",
+     "result": "passed 1936 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -q -p qip-acceptance --test release_step_patches",
+     "result": "test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.36s"
+    },
+    {
+     "run": "terraform 1.9.8 test (infrastructure/terraform, worktree with node-enable, EXEC-5075, SEC-9128 and this patch applied)",
+     "result": "Success! 168 passed, 0 failed."
+    },
+    {
+     "run": "terraform 1.9.8 validate (same worktree)",
+     "result": "Success! The configuration is valid."
+    },
+    {
+     "run": "terraform 1.9.8 fmt -check -recursive (terraform/ and environments/, same worktree)",
+     "result": "exit 0, no files listed"
+    },
+    {
+     "run": "git apply --check of the patch after the three-patch dev chain",
+     "result": "applies (Scratch::applying in the test); does not apply alone to the committed dev tfvars"
+    }
+   ],
+   "decisions_proposed": [
+    "clock_bound_ms left null (the binary's 5 ms default, which only refuses): no record states a cross-region bound; the owner writes it after measuring the deployed pair. Derives from decision 33.174 (names clock_bound_ms, gives no figure).",
+    "Root execution_nodes gains held = optional(bool, false); chicago-1 is written held. Derives from 33.174 (second entry written but disabled while execution_nodes_enabled, a single flag, is turned on for newyork-1 by node-enable). Only removes machines from a plan.",
+    "chicago-1 in us-central1-a, subnet 10.68.0.0/20, fronting addresses 10.67.0.10 and 10.68.0.10, port 7441, region_allocation \"1\" (most restrictive positive, delegated), boot_image the same OWNER-FILLS placeholder as newyork-1. Derives from 33.174 and modules/connectivity/NOT-ORDERED.md (chicago-1 is the us-central1 cell)."
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "id": "R12-MESH-5065",
+   "claim": "STILL-PARTIAL",
+   "reason": "Patch written; a peer-to-peer fill needs the link the defect blocks.",
+   "remaining": "1) A peer frame cannot be admitted on any committed configuration: qip-peer-link uses one configured name both as the TLS name it admits (PeerNames from the QIP_PEER_MESH_PEERS keys, which under QIP_TLS_MODE=cas must be the certificate's service-account DNS name, qip_tls::cas) and as the tag every inbound frame carries (wire.rs PeerSession::absorb), and qip_peer::PeerEndpoint::receive_from refuses a frame whose named node differs from that tag as sender_mismatch (qip-peer/src/lib.rs, sender_is at the edge-state, clock-probe, clock-echo and leg-report arms). Frames name the cell id (QIP_CELL_ID = node_id, newyork-1), which can never equal qip-exec-newyork-1-dev.algorik-qip-dev.iam.gserviceaccount.com. Fix is Rust in qip-peer-link and qip-edge-node (map each authenticated certificate name to the cell id it may speak for, e.g. a cell=dns-name entry form in QIP_PEER_MESH_PEERS with the module's validation and template to match), outside this docs/infra lane. 2) R12-MESH-1073 (lane B93): the module resources that reserve and front 10.67.0.10 and 10.68.0.10; the patch fixes the addresses and nothing holds them yet. 3) The owner's clock bound. 4) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). Reader item not built here: a two-cell qip-acceptance test showing a peer fill attributed end to end over qip-peer-link.",
+   "waits_on": "Rust fix in qip-peer-link/qip-edge-node (new lane); lane B93 (R12-MESH-1073); owner: clock bound, then release of the hold and deploy"
+  },
+  {
+   "code": [
+    "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: dev tfvars peer_mesh on newyork-1 and chicago-1; variables.tf execution_nodes.held; main.tf module.execution_node for_each filter",
+    "infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl: QIP_PEER_MESH_LISTEN, QIP_PEER_MESH_PEERS",
+    "backend/crates/apps/qip-edge-node/src/main.rs: PeerSettings::read"
+   ],
+   "caller": "qip-edge-node main.rs reads QIP_PEER_MESH_LISTEN/PEERS (PeerSettings::read, the session thread qip_peer_link::host starts); the execution-node module renders both lines from peer_mesh, which only the patch sets, on newyork-1 once node-enable, EXEC-5075, SEC-9128 and this patch are applied.",
+   "tests": [
+    "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes",
+    "infrastructure/terraform/tests/execution-node-enable.tftest.hcl: a_held_node_is_never_planned_beside_an_enabled_one, releasing_the_held_node_plans_both (inside the patch)"
+   ],
+   "mutations": [
+    {
+     "change": "patch: chicago-1 peer address 10.68.0.10 to 10.69.0.10",
+     "failed": "release_step_patches.rs:3403 'newyork-1 reaches chicago-1 at 10.69.0.10, not inside chicago-1's subnet 10.68.0.0/20'",
+     "restored": true
+    },
+    {
+     "change": "patch: chicago-1 held = true to false",
+     "failed": "release_step_patches.rs:3424 'chicago-1 is not held: the flip that runs newyork-1 would create it' left Some(\"false\")",
+     "restored": true
+    },
+    {
+     "change": "patch: newyork-1's peer keyed chicago-1 instead of its certificate DNS name",
+     "failed": "release_step_patches.rs:3396 'newyork-1's peer is not keyed by the DNS name chicago-1's certificate carries' left \"chicago-1\"",
+     "restored": true
+    },
+    {
+     "change": "patch main.tf: filter `if node.held` (inverted)",
+     "failed": "release_step_patches.rs:3438 'the root's execution_node module does not filter held entries'",
+     "restored": true
+    },
+    {
+     "change": "test probe handed the chained dev tfvars instead of the committed ones",
+     "failed": "release_step_patches.rs:3365 '...peer-mesh-dev-protected.patch's dev hunk applies alone to the committed dev tfvars, ahead of the node, quote-limit and broker patches it is ordered after'",
+     "restored": true
+    },
+    {
+     "change": "main.tf (patched worktree): for_each back to var.execution_nodes",
+     "failed": "terraform test: run a_held_node_is_never_planned_beside_an_enabled_one... fail, 'A held node was planned, or the enabled one was not'",
+     "restored": true
+    },
+    {
+     "change": "main.tf (patched worktree): filter reads `if node.held`",
+     "failed": "terraform test: run a_complete_node_is_provisioned_once_the_owner_enables_it... fail; 'Failure! 9 passed, 1 failed, 3 skipped.'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over binaries)",
+     "result": "passed 1936 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -q -p qip-acceptance --test release_step_patches",
+     "result": "test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.36s"
+    },
+    {
+     "run": "terraform 1.9.8 test (infrastructure/terraform, worktree with node-enable, EXEC-5075, SEC-9128 and this patch applied)",
+     "result": "Success! 168 passed, 0 failed."
+    },
+    {
+     "run": "terraform 1.9.8 validate (same worktree)",
+     "result": "Success! The configuration is valid."
+    },
+    {
+     "run": "terraform 1.9.8 fmt -check -recursive (terraform/ and environments/, same worktree)",
+     "result": "exit 0, no files listed"
+    },
+    {
+     "run": "git apply --check of the patch after the three-patch dev chain",
+     "result": "applies (Scratch::applying in the test); does not apply alone to the committed dev tfvars"
+    }
+   ],
+   "decisions_proposed": [
+    "clock_bound_ms left null (the binary's 5 ms default, which only refuses): no record states a cross-region bound; the owner writes it after measuring the deployed pair. Derives from decision 33.174 (names clock_bound_ms, gives no figure).",
+    "Root execution_nodes gains held = optional(bool, false); chicago-1 is written held. Derives from 33.174 (second entry written but disabled while execution_nodes_enabled, a single flag, is turned on for newyork-1 by node-enable). Only removes machines from a plan.",
+    "chicago-1 in us-central1-a, subnet 10.68.0.0/20, fronting addresses 10.67.0.10 and 10.68.0.10, port 7441, region_allocation \"1\" (most restrictive positive, delegated), boot_image the same OWNER-FILLS placeholder as newyork-1. Derives from 33.174 and modules/connectivity/NOT-ORDERED.md (chicago-1 is the us-central1 cell)."
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "id": "R12-MESH-5069",
+   "claim": "STILL-PARTIAL",
+   "reason": "Patch written; the cross-region saga needs the link the defect blocks.",
+   "remaining": "1) A peer frame cannot be admitted on any committed configuration: qip-peer-link uses one configured name both as the TLS name it admits (PeerNames from the QIP_PEER_MESH_PEERS keys, which under QIP_TLS_MODE=cas must be the certificate's service-account DNS name, qip_tls::cas) and as the tag every inbound frame carries (wire.rs PeerSession::absorb), and qip_peer::PeerEndpoint::receive_from refuses a frame whose named node differs from that tag as sender_mismatch (qip-peer/src/lib.rs, sender_is at the edge-state, clock-probe, clock-echo and leg-report arms). Frames name the cell id (QIP_CELL_ID = node_id, newyork-1), which can never equal qip-exec-newyork-1-dev.algorik-qip-dev.iam.gserviceaccount.com. Fix is Rust in qip-peer-link and qip-edge-node (map each authenticated certificate name to the cell id it may speak for, e.g. a cell=dns-name entry form in QIP_PEER_MESH_PEERS with the module's validation and template to match), outside this docs/infra lane. 2) R12-MESH-1073 (lane B93): the module resources that reserve and front 10.67.0.10 and 10.68.0.10; the patch fixes the addresses and nothing holds them yet. 3) The owner's clock bound. 4) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). Reader item not built here: a test that the latency and unwind deductions are consumed by the binary that records them, mutating the adjacent deduction path.",
+   "waits_on": "Rust fix in qip-peer-link/qip-edge-node (new lane); lane B93 (R12-MESH-1073); owner: clock bound, then release of the hold and deploy"
+  },
+  {
+   "code": [
+    "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch",
+    "docs/blueprint/lanes/wave1204-B85-adr-second-execution-node.md"
+   ],
+   "caller": "qip-edge-node main.rs reads QIP_PEER_MESH_LISTEN/PEERS (PeerSettings::read, the session thread qip_peer_link::host starts); the execution-node module renders both lines from peer_mesh, which only the patch sets, on newyork-1 once node-enable, EXEC-5075, SEC-9128 and this patch are applied.",
+   "tests": [
+    "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes",
+    "infrastructure/terraform/tests/execution-node-enable.tftest.hcl: a_held_node_is_never_planned_beside_an_enabled_one, releasing_the_held_node_plans_both (inside the patch)"
+   ],
+   "mutations": [
+    {
+     "change": "patch: chicago-1 peer address 10.68.0.10 to 10.69.0.10",
+     "failed": "release_step_patches.rs:3403 'newyork-1 reaches chicago-1 at 10.69.0.10, not inside chicago-1's subnet 10.68.0.0/20'",
+     "restored": true
+    },
+    {
+     "change": "patch: chicago-1 held = true to false",
+     "failed": "release_step_patches.rs:3424 'chicago-1 is not held: the flip that runs newyork-1 would create it' left Some(\"false\")",
+     "restored": true
+    },
+    {
+     "change": "patch: newyork-1's peer keyed chicago-1 instead of its certificate DNS name",
+     "failed": "release_step_patches.rs:3396 'newyork-1's peer is not keyed by the DNS name chicago-1's certificate carries' left \"chicago-1\"",
+     "restored": true
+    },
+    {
+     "change": "patch main.tf: filter `if node.held` (inverted)",
+     "failed": "release_step_patches.rs:3438 'the root's execution_node module does not filter held entries'",
+     "restored": true
+    },
+    {
+     "change": "test probe handed the chained dev tfvars instead of the committed ones",
+     "failed": "release_step_patches.rs:3365 '...peer-mesh-dev-protected.patch's dev hunk applies alone to the committed dev tfvars, ahead of the node, quote-limit and broker patches it is ordered after'",
+     "restored": true
+    },
+    {
+     "change": "main.tf (patched worktree): for_each back to var.execution_nodes",
+     "failed": "terraform test: run a_held_node_is_never_planned_beside_an_enabled_one... fail, 'A held node was planned, or the enabled one was not'",
+     "restored": true
+    },
+    {
+     "change": "main.tf (patched worktree): filter reads `if node.held`",
+     "failed": "terraform test: run a_complete_node_is_provisioned_once_the_owner_enables_it... fail; 'Failure! 9 passed, 1 failed, 3 skipped.'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over binaries)",
+     "result": "passed 1936 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -q -p qip-acceptance --test release_step_patches",
+     "result": "test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.36s"
+    },
+    {
+     "run": "terraform 1.9.8 test (infrastructure/terraform, worktree with node-enable, EXEC-5075, SEC-9128 and this patch applied)",
+     "result": "Success! 168 passed, 0 failed."
+    },
+    {
+     "run": "terraform 1.9.8 validate (same worktree)",
+     "result": "Success! The configuration is valid."
+    },
+    {
+     "run": "terraform 1.9.8 fmt -check -recursive (terraform/ and environments/, same worktree)",
+     "result": "exit 0, no files listed"
+    },
+    {
+     "run": "git apply --check of the patch after the three-patch dev chain",
+     "result": "applies (Scratch::applying in the test); does not apply alone to the committed dev tfvars"
+    }
+   ],
+   "decisions_proposed": [
+    "clock_bound_ms left null (the binary's 5 ms default, which only refuses): no record states a cross-region bound; the owner writes it after measuring the deployed pair. Derives from decision 33.174 (names clock_bound_ms, gives no figure).",
+    "Root execution_nodes gains held = optional(bool, false); chicago-1 is written held. Derives from 33.174 (second entry written but disabled while execution_nodes_enabled, a single flag, is turned on for newyork-1 by node-enable). Only removes machines from a plan.",
+    "chicago-1 in us-central1-a, subnet 10.68.0.0/20, fronting addresses 10.67.0.10 and 10.68.0.10, port 7441, region_allocation \"1\" (most restrictive positive, delegated), boot_image the same OWNER-FILLS placeholder as newyork-1. Derives from 33.174 and modules/connectivity/NOT-ORDERED.md (chicago-1 is the us-central1 cell)."
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "id": "R12-REFLEX-1196",
+   "claim": "STILL-PARTIAL",
+   "reason": "The check is three execution nodes in three regions running passes; decision 33.174 funds one more node, in the US, with no tranche B, so the check cannot be met under committed decisions. The second node's entry (held), the ADR draft and ADR 0035's status line are in the patch.",
+   "remaining": "1) A peer frame cannot be admitted on any committed configuration: qip-peer-link uses one configured name both as the TLS name it admits (PeerNames from the QIP_PEER_MESH_PEERS keys, which under QIP_TLS_MODE=cas must be the certificate's service-account DNS name, qip_tls::cas) and as the tag every inbound frame carries (wire.rs PeerSession::absorb), and qip_peer::PeerEndpoint::receive_from refuses a frame whose named node differs from that tag as sender_mismatch (qip-peer/src/lib.rs, sender_is at the edge-state, clock-probe, clock-echo and leg-report arms). Frames name the cell id (QIP_CELL_ID = node_id, newyork-1), which can never equal qip-exec-newyork-1-dev.algorik-qip-dev.iam.gserviceaccount.com. Fix is Rust in qip-peer-link and qip-edge-node (map each authenticated certificate name to the cell id it may speak for, e.g. a cell=dns-name entry form in QIP_PEER_MESH_PEERS with the module's validation and template to match), outside this docs/infra lane. 2) R12-MESH-1073 (lane B93): the module resources that reserve and front 10.67.0.10 and 10.68.0.10; the patch fixes the addresses and nothing holds them yet. 3) The owner's clock bound. 4) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). The NCC hub stays unapplied: no cited monthly price (ADR 0710 d2, ADR 0711 d1-d3), so l6-ncc-hubs-parked.patch was not regenerated and gcp_placement.rs does not move. A third region needs a new owner decision and ADR 0393 d4's residency review.",
+   "waits_on": "owner: a third region (tranche B was refused in 33.174); the MESH waits above"
+  },
+  {
+   "id": "R12-REFLEX-5047",
+   "claim": "STILL-PARTIAL",
+   "reason": "Not built in this lane. The check is an integration test (a fill journaled at the node is booked by qip-ledgerd; dropping the forward leaves the balance unmoved), which needs a qip-acceptance test driving qip-edge-node's drain to qip-fabricd to qip-ledgerd; the ledgerd and enable_spanner dev patches already exist (B80, 33.169/33.170).",
+   "code": [
+    "backend/crates/apps/qip-edge-node/src/event_fabric/drain.rs"
+   ],
+   "caller": "qip-edge-node drains its spool to the reflex-outcomes P1 stream (drain.rs); qip-ledgerd books from qip-fabricd.",
+   "tests": [],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "The integration test above, mutation-verified (drop the drain call; break the booking); QIP_FABRIC_URL and QIP_LEDGERD_URL on the node in a dev tfvars or template change; deploy.yml/image.yml qip-ledgerd entries; ADR 0720 status line. Lane B85 spent its budget on the shared MESH patch and the FABRIC findings.",
+   "waits_on": "build lane (Rust test across qip-edge-node, qip-fabricd and qip-ledgerd; qip-ledgerd and qip-fabricd sources are held by other lanes)"
+  }
+ ]
+}

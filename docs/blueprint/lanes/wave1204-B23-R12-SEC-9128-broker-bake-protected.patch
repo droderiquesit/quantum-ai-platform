@@ -1,0 +1,1205 @@
+diff --git a/.github/workflows/image-broker.yml b/.github/workflows/image-broker.yml
+new file mode 100644
+index 0000000..a59fc5c
+--- /dev/null
++++ b/.github/workflows/image-broker.yml
+@@ -0,0 +1,614 @@
++# Bakes the event-fabric broker's boot image (R12-SEC-9128, decision 33.14).
++#
++# The broker runs `qip-fabricd` bare under systemd on the one machine
++# `fabric.tf` creates, as the node runs `qip-edge-node`, and its startup
++# script refuses an image that carries no `qip-fabricd.service`. This is
++# `image.yml`'s bake with the node's parts taken out — no Envoy, no
++# isolated cores, no huge pages, no secret reader — and the broker's put
++# in: the attested `qip-fabricd` binary, the baked unit from
++# `infrastructure/images/event-fabric-broker/`, and the trust files out of
++# the same attested image (the pinned Google roots the broker authenticates
++# CA Service against). Its own workflow rather than a second job in
++# `image.yml`, because each refused workflow holds exactly one guarded job.
++# Prints the self-link the owner writes into `event_fabric_broker.boot_image`.
++#
++# The steps shared with `image.yml` are copied without their commentary,
++# which describes the node's image; read their rationale there.
++
++name: image-broker
++
++on:
++  # Manual dispatch only. An image bake creates a machine, and a machine
++  # created by a push is a bill nobody decided on.
++  workflow_dispatch:
++    inputs:
++      environment:
++        description: "Which environment's registry, attestor and project. prod is refused; decision 33.14 places one broker, in dev."
++        required: true
++        default: "dev"
++        type: choice
++        options:
++          - dev
++          - test
++          - stage
++      base_image:
++        description: "Full self-link of the Debian base to build on, e.g. projects/debian-cloud/global/images/debian-12-bookworm-vYYYYMMDD. A family is refused: it is a moving pointer."
++        required: true
++        type: string
++      commit:
++        description: "The commit whose attested qip-fabricd image to bake in. Defaults to the dispatched ref's commit."
++        required: false
++        default: ""
++        type: string
++
++permissions:
++  contents: read
++
++concurrency:
++  # One bake at a time per environment. Two racing bakes would name their
++  # instances the same thing and the second would fail on the first's.
++  group: image-broker-${{ inputs.environment }}
++  cancel-in-progress: false
++
++env:
++  TARGET_ENVIRONMENT: ${{ inputs.environment }}
++  BAKE_SHA: ${{ inputs.commit || github.sha }}
++  # Pinned by version and checksum, like every other tool this pipeline
++  # downloads. The same pin `vendor.yml` carries, for the same tool.
++  CRANE_VERSION: v0.22.0
++  CRANE_SHA256: edb74d53fad9a596860f59d1c5d04a43dfb5f441dc71f57060dd0bf39483c833
++  # The Ops Agent, pinned to one build. `google-cloud-ops-agent.service` is
++  # what the node's startup script refuses to boot without, and its Prometheus
++  # receiver is what carries every `qip_edge_*` series to Cloud Monitoring.
++  # The version, the path and the digest were read from the repository's own
++  # `Packages` index and the download was verified against it; moving to a
++  # newer agent is an edit to these three lines, which is a line a reviewer
++  # sees.
++  OPS_AGENT_VERSION: 2.70.0~debian12
++  OPS_AGENT_PATH: pool/google-cloud-ops-agent-bookworm-all/google-cloud-ops-agent_2.70.0~debian12_amd64_573fb7f311d94efe89327c6de168ed7e.deb
++  OPS_AGENT_SHA256: e6b7811beb96ecc865bfe1f52644959214afe99c94a606f905b69d405fa45255
++
++jobs:
++  bake:
++    name: bake the event-fabric broker image for ${{ inputs.environment }}
++    runs-on: ubuntu-latest
++    permissions:
++      contents: read
++      # The OIDC token. This is the whole reason there is no key.
++      id-token: write
++    steps:
++      - name: no development agent starts this workflow
++        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
++        with:
++          ref: ${{ github.event.repository.default_branch }}
++          path: .agent-guard
++          sparse-checkout: scripts
++          persist-credentials: false
++      - name: refuse an agent actor
++        env:
++          ACTOR: ${{ github.actor }}
++          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
++        run: |
++          set -euo pipefail
++          for who in "$ACTOR" "$TRIGGERING_ACTOR"; do
++            node .agent-guard/scripts/agent-guard.mjs dispatch \
++              --policy .agent-guard/scripts/agent-policy.json \
++              --actor "$who" --workflow image-broker.yml
++          done
++          rm -rf .agent-guard
++      - name: refuse what this workflow must never do
++        run: |
++          set -euo pipefail
++          # The two dispatch values that are in a shell variable before the
++          # checkout has even run, checked here because there is nowhere
++          # earlier: `environment` names a directory further down and `commit`
++          # is the ref `actions/checkout` is handed, so neither can wait for
++          # the input step below.
++          #
++          # Character sets, not patterns, and before anything else touches
++          # them — the base-image guard states the reason at length. Every
++          # pattern tool in this file matches per line, so a value whose first
++          # line is well formed satisfies one while its second line is
++          # somebody else's command.
++          case "$TARGET_ENVIRONMENT" in
++            ''|*[!a-z0-9-]*)
++              echo "environment is not an environment name: lowercase letters, digits and - only." >&2
++              exit 1
++              ;;
++          esac
++          case "$BAKE_SHA" in
++            *[!0-9a-f]*)
++              echo "commit must be a full 40-character commit sha, lowercase hex." >&2
++              echo "deploy.yml tags every image it attests with exactly that, so anything else names a tag no bake can resolve." >&2
++              exit 1
++              ;;
++          esac
++          if [ "${#BAKE_SHA}" -ne 40 ]; then
++            echo "commit is ${#BAKE_SHA} characters; a full 40-character commit sha is what deploy.yml tags with." >&2
++            exit 1
++          fi
++          # Defence in depth behind the choice list: a fork of this file with
++          # prod added to the options still stops here. ADR 0035 authorises
++          # one node, in dev, and says explicitly that it authorises nothing
++          # in prod.
++          if [ "${TARGET_ENVIRONMENT}" = "prod" ]; then
++            echo "prod broker images are not baked from this workflow." >&2
++            exit 1
++          fi
++
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
++        with:
++          ref: ${{ env.BAKE_SHA }}
++
++      - name: check the inputs this workflow will not guess
++        id: inputs
++        env:
++          BASE_IMAGE: ${{ inputs.base_image }}
++        run: |
++          set -euo pipefail
++          case "$BASE_IMAGE" in
++            *[!a-z0-9:/._-]*)
++              echo "base_image contains a character no image self-link contains." >&2
++              echo "Permitted: lowercase letters, digits, and : / . _ -" >&2
++              exit 1
++              ;;
++          esac
++          if printf '%s' "$BASE_IMAGE" | grep -q '/family/'; then
++            echo "base_image names an image family. A family is a moving pointer, not an immutable image; name the image itself." >&2
++            exit 1
++          fi
++          if ! printf '%s' "$BASE_IMAGE" | grep -Eq '^(https://www\.googleapis\.com/compute/v1/)?projects/[a-z][a-z0-9-]{4,28}[a-z0-9]/global/images/[a-z]([a-z0-9-]{0,61}[a-z0-9])?$'; then
++            echo "base_image must be a full image self-link — projects/<project>/global/images/<image>." >&2
++            exit 1
++          fi
++          echo "building the broker image on ${BASE_IMAGE}"
++
++      - name: the files this bake takes from the source tree are the reviewed ones
++        id: reviewed
++        env:
++          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
++        run: |
++          set -euo pipefail
++          case "$DEFAULT_BRANCH" in
++            '')
++              echo "the event carries no default branch for this repository, so there is nothing to hold the two unattested files against." >&2
++              exit 1
++              ;;
++            *[!A-Za-z0-9/._-]*)
++              echo "the default branch name contains a character a ref name does not." >&2
++              exit 1
++              ;;
++          esac
++          git fetch --depth=1 --no-tags origin "${DEFAULT_BRANCH}"
++          reviewed="$(git rev-parse FETCH_HEAD)"
++          echo "holding the source-tree members against ${DEFAULT_BRANCH} at ${reviewed}"
++
++          # Every member is compared before any is written. A loop that wrote
++          # as it went would leave a half-populated `reviewed/` behind on a
++          # refusal, which is the shape a later step reads as a directory that
++          # was prepared for it.
++          members="infrastructure/images/event-fabric-broker/qip-fabricd.service
++          infrastructure/images/event-fabric-broker/provision.sh"
++          expected="$(printf '%s\n' $members | wc -l | tr -d ' ')"
++          [ "$expected" -ge 2 ] || { echo "the list of source-tree members is empty; this check has stopped checking" >&2; exit 1; }
++          differs=0
++          checked=0
++          for path in $members; do
++            here="$(git hash-object "$path")"
++            there="$(git rev-parse --verify --quiet "${reviewed}:${path}" || true)"
++            if [ -z "$there" ]; then
++              echo "${path} does not exist on ${DEFAULT_BRANCH}. Nothing this bake installs may be a file only the dispatched branch has." >&2
++              differs=1
++              continue
++            fi
++            if [ "$here" != "$there" ]; then
++              echo "${path} differs from ${DEFAULT_BRANCH}: this tree has ${here}, ${DEFAULT_BRANCH} has ${there}." >&2
++              echo "Nothing attests this file, so the reviewed branch is what it is held against. Merge the change and bake again." >&2
++              differs=1
++              continue
++            fi
++            echo "${path} is the reviewed file: blob ${here}"
++            checked=$((checked + 1))
++          done
++          [ "$differs" = "0" ] || exit 1
++          [ "$checked" = "$expected" ] || { echo "only ${checked} of ${expected} source-tree members were checked; the loop above is not reaching them" >&2; exit 1; }
++
++          mkdir -p reviewed
++          for path in $members; do
++            git cat-file blob "${reviewed}:${path}" > "reviewed/$(basename "$path")"
++          done
++          {
++            echo "commit=${reviewed}"
++            echo "branch=${DEFAULT_BRANCH}"
++            echo "unit_blob=$(git hash-object reviewed/qip-fabricd.service)"
++            echo "provision_blob=$(git hash-object reviewed/provision.sh)"
++          } >> "$GITHUB_OUTPUT"
++
++      - name: derive the identity from the tfvars
++        id: identity
++        run: |
++          set -euo pipefail
++          tfvars="infrastructure/environments/${TARGET_ENVIRONMENT}/terraform.tfvars"
++          [ -f "$tfvars" ] || { echo "no tfvars at $tfvars" >&2; exit 1; }
++          project="$(sed -n 's/^project_id[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' "$tfvars" | head -1)"
++          number="$(sed -n 's/^project_number[[:space:]]*=[[:space:]]*\([0-9]*\)/\1/p' "$tfvars" | head -1)"
++          region="$(sed -n 's/^region[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' "$tfvars" | head -1)"
++          [ -n "$region" ] || region="europe-west2"   # the variable's default
++          [ -n "$project" ] && [ -n "$number" ] || {
++            echo "$tfvars carries no project_id/project_number" >&2
++            exit 1
++          }
++          # `project_number = 0` beside a real project id is the marker a tfvars
++          # carries between the project being declared and its number being recorded
++          # (ADR 0118): Google assigns the number at creation, so it cannot be
++          # committed before. Read through, it becomes `projects/0/…` and the OIDC
++          # exchange fails naming an audience, which sends an operator to workload
++          # identity federation for a problem that is one line in this file. The
++          # `unprovisioned` marker carries 0 too and has its own refusal below.
++          if [ "$number" = "0" ] && [ "$project" != "unprovisioned" ]; then
++            echo "$tfvars records project_number = 0: the number Google assigned to $project has not been recorded yet." >&2
++            echo "Run scripts/bootstrap-foundation.sh as the owner (docs/ops/runbooks/new-project-from-scratch.md), commit the number it writes, then dispatch this again." >&2
++            exit 1
++          fi
++          if [ "$project" = "unprovisioned" ]; then
++            echo "environment '${TARGET_ENVIRONMENT}' is not provisioned: its tfvars carry the 'unprovisioned' marker." >&2
++            echo "Create a project for it, record the id and number in $tfvars, then bake." >&2
++            exit 1
++          fi
++          # The bake's own infrastructure exists only where an environment
++          # named a range. Read here so the preflight can say which file to
++          # edit rather than failing on a bucket that is not there.
++          bake_cidr="$(sed -n 's/^image_bake_subnet_cidr[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' "$tfvars" | head -1)"
++          ring="qip-${TARGET_ENVIRONMENT}"
++          # `qip-edge-node` is a platform image, built once into the build
++          # registry by deploy.yml and never per environment (R12
++          # CICD-9112), so it is read from there; the vendored Envoy is
++          # mirrored per environment and stays under `prefix`. Derived from
++          # the build environment's committed tfvars exactly as deploy.yml
++          # derives it, and refused on the same terms.
++          build_tfvars="infrastructure/environments/dev/terraform.tfvars"
++          build_project="$(sed -n 's/^project_id[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' "$build_tfvars" | head -1)"
++          build_region="$(sed -n 's/^region[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' "$build_tfvars" | head -1)"
++          [ -n "$build_region" ] || build_region="europe-west2"
++          for value in "$build_project" "$build_region"; do
++            case "$value" in
++              ''|unprovisioned|*[!a-z0-9-]*)
++                echo "$build_tfvars names no usable build project or region ('$value')." >&2
++                exit 1
++                ;;
++            esac
++          done
++          {
++            echo "node_prefix=${build_region}-docker.pkg.dev/${build_project}/qip-dev"
++            echo "project=$project"
++            echo "region=$region"
++            echo "zone=${region}-a"
++            echo "provider=projects/$number/locations/global/workloadIdentityPools/qip-github-${TARGET_ENVIRONMENT}/providers/github"
++            echo "account=qip-infra-${TARGET_ENVIRONMENT}@$project.iam.gserviceaccount.com"
++            echo "attestor=${ring}-build"
++            echo "prefix=${region}-docker.pkg.dev/$project/qip-${TARGET_ENVIRONMENT}"
++            echo "bake_cidr=$bake_cidr"
++            echo "bucket=qip-${TARGET_ENVIRONMENT}-image-bake-$project"
++            echo "builder_account=qip-${TARGET_ENVIRONMENT}-image-builder@$project.iam.gserviceaccount.com"
++            echo "subnet=qip-${TARGET_ENVIRONMENT}-image-bake"
++            echo "tag=qip-${TARGET_ENVIRONMENT}-image-bake-builder"
++          } >> "$GITHUB_OUTPUT"
++
++      - name: authenticate without a key
++        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
++        with:
++          workload_identity_provider: ${{ steps.identity.outputs.provider }}
++          service_account: ${{ steps.identity.outputs.account }}
++
++      - uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2
++        with:
++          # `binauthz attestations list` is on the beta track, as it is in
++          # deploy.yml and vendor.yml.
++          install_components: beta
++
++      - name: let crane read artifact registry
++        run: |
++          set -euo pipefail
++          # The environment's own registry (the vendored Envoy) and the build
++          # registry (qip-edge-node), which may be in different regions.
++          gcloud auth configure-docker "${{ steps.identity.outputs.region }}-docker.pkg.dev" --quiet
++          gcloud auth configure-docker "$(echo "${{ steps.identity.outputs.node_prefix }}" | cut -d/ -f1)" --quiet
++
++      - name: install crane
++        run: |
++          set -euo pipefail
++          curl -fsSLo /tmp/crane.tar.gz \
++            "https://github.com/google/go-containerregistry/releases/download/${CRANE_VERSION}/go-containerregistry_Linux_x86_64.tar.gz"
++          echo "${CRANE_SHA256}  /tmp/crane.tar.gz" | sha256sum -c -
++          sudo tar -C /usr/local/bin -xzf /tmp/crane.tar.gz crane
++
++      - name: the qip-fabricd image this is built from is one the pipeline attested
++        id: artefacts
++        env:
++          GCP_PROJECT: ${{ steps.identity.outputs.project }}
++          ATTESTOR: ${{ steps.identity.outputs.attestor }}
++          NODE_PREFIX: ${{ steps.identity.outputs.node_prefix }}
++        run: |
++          set -euo pipefail
++          # deploy.yml builds, signs and attests qip-fabricd once its matrix
++          # carries it (decision 33.14); nothing is baked from bytes this
++          # pipeline did not sign.
++          fabricd_digest="$(gcloud artifacts docker images describe \
++            "${NODE_PREFIX}/qip-fabricd:${BAKE_SHA}" \
++            --format='value(image_summary.digest)' 2>/dev/null || true)"
++          if [ -z "$fabricd_digest" ]; then
++            echo "the registry holds no qip-fabricd:${BAKE_SHA}. deploy.yml builds it; bake a commit it has already built." >&2
++            exit 1
++          fi
++          image="${NODE_PREFIX}/qip-fabricd@${fabricd_digest}"
++          found="$(gcloud container binauthz attestations list \
++            --project "${GCP_PROJECT}" \
++            --attestor "${ATTESTOR}" \
++            --attestor-project "${GCP_PROJECT}" \
++            --artifact-url "${image}" \
++            --format='value(name)')"
++          if [ -z "$found" ]; then
++            echo "qip-fabricd is not attested by ${ATTESTOR}:" >&2
++            echo "  ${image}" >&2
++            exit 1
++          fi
++          echo "qip-fabricd is attested: ${image}"
++          echo "fabricd_digest=$fabricd_digest" >> "$GITHUB_OUTPUT"
++
++      - name: extract the broker binary and the trust files from the attested image
++        env:
++          NODE_PREFIX: ${{ steps.identity.outputs.node_prefix }}
++          FABRICD_DIGEST: ${{ steps.artefacts.outputs.fabricd_digest }}
++        run: |
++          set -euo pipefail
++          mkdir -p payload/trust-extract payload/trust
++          crane export --platform linux/amd64 "${NODE_PREFIX}/qip-fabricd@${FABRICD_DIGEST}" - \
++            | tar -xO qip > payload/qip-fabricd
++          chmod 0755 payload/qip-fabricd
++          [ -s payload/qip-fabricd ] || { echo "payload/qip-fabricd came out empty; the image no longer carries it at the path this step reads" >&2; exit 1; }
++          head -c 4 payload/qip-fabricd | grep -q "ELF" || { echo "payload/qip-fabricd is not an ELF executable" >&2; exit 1; }
++          if readelf -l payload/qip-fabricd | grep -q INTERP; then
++            echo "qip-fabricd has an ELF interpreter, so it is not the static musl binary infrastructure/docker/Dockerfile produces." >&2
++            exit 1
++          fi
++          crane export --platform linux/amd64 "${NODE_PREFIX}/qip-fabricd@${FABRICD_DIGEST}" - \
++            | tar -x -C payload/trust-extract etc/qip/trust
++          [ -d payload/trust-extract/etc/qip/trust ] || { echo "the attested qip-fabricd image carries no /etc/qip/trust; the broker's startup script refuses to start without the pinned Google roots" >&2; exit 1; }
++          find payload/trust-extract/etc/qip/trust -maxdepth 1 -type f \( -name '*.json' -o -name '*.pem' \) -exec cp -- {} payload/trust/ \;
++          rm -rf payload/trust-extract
++          ls -l payload/ payload/trust/
++
++      - name: stage the pinned ops agent
++        run: |
++          set -euo pipefail
++          # `-f` for the same reason as the crane download: an agent version
++          # that has been withdrawn from the pool answers 404, and without it
++          # the 404 body is what gets hashed and the run blames the checksum.
++          curl -fsSLo payload/google-cloud-ops-agent.deb \
++            "https://packages.cloud.google.com/apt/${OPS_AGENT_PATH}"
++          echo "${OPS_AGENT_SHA256}  payload/google-cloud-ops-agent.deb" | sha256sum -c -
++          echo "staged google-cloud-ops-agent ${OPS_AGENT_VERSION}"
++
++      - name: build the payload
++        id: payload
++        env:
++          BASE_IMAGE: ${{ inputs.base_image }}
++          FABRICD_DIGEST: ${{ steps.artefacts.outputs.fabricd_digest }}
++          REVIEWED_COMMIT: ${{ steps.reviewed.outputs.commit }}
++          REVIEWED_BRANCH: ${{ steps.reviewed.outputs.branch }}
++        run: |
++          set -euo pipefail
++          cp reviewed/qip-fabricd.service payload/qip-fabricd.service
++          ( cd payload && sha256sum qip-fabricd qip-fabricd.service google-cloud-ops-agent.deb $(find trust -type f | sort) > MANIFEST.sha256 )
++          cat payload/MANIFEST.sha256
++          {
++            echo "# The event-fabric broker's boot image. Built by .github/workflows/image-broker.yml."
++            echo "repository=${{ github.repository }}"
++            echo "commit=${BAKE_SHA}"
++            echo "run=${GITHUB_RUN_ID}"
++            echo "environment=${TARGET_ENVIRONMENT}"
++            echo "base_image=${BASE_IMAGE}"
++            echo "qip_fabricd=${FABRICD_DIGEST}"
++            echo "ops_agent=${OPS_AGENT_VERSION} sha256:${OPS_AGENT_SHA256}"
++            echo "reviewed_source=${REVIEWED_BRANCH} ${REVIEWED_COMMIT}"
++          } > provenance.txt
++          cat provenance.txt
++          tar -czf payload.tar.gz -C payload .
++          sha256="$(sha256sum payload.tar.gz | awk '{print $1}')"
++          echo "payload_sha256=${sha256}" >> "$GITHUB_OUTPUT"
++          echo "payload sha256 ${sha256}"
++
++      - name: the bake's own infrastructure exists
++        env:
++          GCP_PROJECT: ${{ steps.identity.outputs.project }}
++          BAKE_CIDR: ${{ steps.identity.outputs.bake_cidr }}
++          BUCKET: ${{ steps.identity.outputs.bucket }}
++          BUILDER_ACCOUNT: ${{ steps.identity.outputs.builder_account }}
++          SUBNET: ${{ steps.identity.outputs.subnet }}
++          REGION: ${{ steps.identity.outputs.region }}
++        run: |
++          set -euo pipefail
++          tfvars="infrastructure/environments/${TARGET_ENVIRONMENT}/terraform.tfvars"
++          if [ -z "$BAKE_CIDR" ]; then
++            echo "${TARGET_ENVIRONMENT} bakes no image: ${tfvars} sets no image_bake_subnet_cidr, so module.image_bake creates nothing." >&2
++            echo "Set image_bake_subnet_cidr in ${tfvars} to a free /28 that overlaps no trust zone, no console subnet and no execution node's block, dispatch infra.yml with action=up for ${TARGET_ENVIRONMENT}, then dispatch this workflow again." >&2
++            exit 1
++          fi
++          missing=0
++          gcloud storage buckets describe "gs://${BUCKET}" --project "${GCP_PROJECT}" --format='value(name)' >/dev/null 2>&1 \
++            || { echo "no staging bucket gs://${BUCKET}" >&2; missing=1; }
++          gcloud iam service-accounts describe "${BUILDER_ACCOUNT}" --project "${GCP_PROJECT}" --format='value(email)' >/dev/null 2>&1 \
++            || { echo "no builder identity ${BUILDER_ACCOUNT}" >&2; missing=1; }
++          gcloud compute networks subnets describe "${SUBNET}" --project "${GCP_PROJECT}" --region "${REGION}" --format='value(name)' >/dev/null 2>&1 \
++            || { echo "no builder subnet ${SUBNET} in ${REGION}" >&2; missing=1; }
++          if [ "$missing" != "0" ]; then
++            echo "${tfvars} names image_bake_subnet_cidr=${BAKE_CIDR}, so module.image_bake is declared and has not been applied." >&2
++            echo "Dispatch infra.yml with action=up for ${TARGET_ENVIRONMENT} and read its plan, then bake again." >&2
++            exit 1
++          fi
++          echo "the staging bucket, the builder identity and the builder subnet all exist."
++
++      - name: stage the payload where the builder can read it
++        id: staged
++        env:
++          BUCKET: ${{ steps.identity.outputs.bucket }}
++          GCP_PROJECT: ${{ steps.identity.outputs.project }}
++          PAYLOAD_SHA256: ${{ steps.payload.outputs.payload_sha256 }}
++        run: |
++          set -euo pipefail
++          object="payload-${PAYLOAD_SHA256}.tar.gz"
++          if gcloud storage objects describe "gs://${BUCKET}/${object}" --project "${GCP_PROJECT}" --format='value(name)' >/dev/null 2>&1; then
++            echo "gs://${BUCKET}/${object} already holds these exact bytes; not re-uploading."
++          else
++            gcloud storage cp payload.tar.gz "gs://${BUCKET}/${object}" --project "${GCP_PROJECT}"
++          fi
++          # The media URL, because the builder reads it with the JSON API and
++          # its own token rather than with a tool the base image does not have.
++          echo "url=https://storage.googleapis.com/storage/v1/b/${BUCKET}/o/${object}?alt=media" >> "$GITHUB_OUTPUT"
++          echo "object=${object}" >> "$GITHUB_OUTPUT"
++
++      - name: create the builder
++        id: builder
++        env:
++          BASE_IMAGE: ${{ inputs.base_image }}
++          GCP_PROJECT: ${{ steps.identity.outputs.project }}
++          ZONE: ${{ steps.identity.outputs.zone }}
++          SUBNET: ${{ steps.identity.outputs.subnet }}
++          TAG: ${{ steps.identity.outputs.tag }}
++          BUILDER_ACCOUNT: ${{ steps.identity.outputs.builder_account }}
++          PAYLOAD_URL: ${{ steps.staged.outputs.url }}
++          PAYLOAD_SHA256: ${{ steps.payload.outputs.payload_sha256 }}
++        run: |
++          set -euo pipefail
++          instance="qip-broker-bake-${GITHUB_RUN_ID}"
++          echo "instance=${instance}" >> "$GITHUB_OUTPUT"
++          echo "disk=${instance}" >> "$GITHUB_OUTPUT"
++          gcloud compute instances create "${instance}" \
++            --project "${GCP_PROJECT}" --zone "${ZONE}" \
++            --machine-type e2-standard-2 \
++            --image "${BASE_IMAGE}" \
++            --boot-disk-size 20GB --boot-disk-type pd-balanced \
++            --boot-disk-device-name "${instance}" \
++            --no-boot-disk-auto-delete \
++            --subnet "${SUBNET}" --no-address \
++            --tags "${TAG}" \
++            --service-account "${BUILDER_ACCOUNT}" \
++            --scopes https://www.googleapis.com/auth/devstorage.read_only \
++            --shielded-secure-boot --shielded-vtpm --shielded-integrity-monitoring \
++            --metadata-from-file "startup-script=reviewed/provision.sh,qip-provenance=provenance.txt" \
++            --metadata "qip-payload-url=${PAYLOAD_URL},qip-payload-sha256=${PAYLOAD_SHA256}" \
++            --labels "qip-role=broker-image-bake,qip-environment=${TARGET_ENVIRONMENT}" \
++            --max-run-duration 45m \
++            --instance-termination-action DELETE \
++            --quiet
++
++      - name: wait for the provisioning to finish
++        env:
++          GCP_PROJECT: ${{ steps.identity.outputs.project }}
++          ZONE: ${{ steps.identity.outputs.zone }}
++          INSTANCE: ${{ steps.builder.outputs.instance }}
++        run: |
++          set -euo pipefail
++          deadline=$(( $(date +%s) + 1800 ))
++          while [ "$(date +%s)" -lt "$deadline" ]; do
++            serial="$(gcloud compute instances get-serial-port-output "${INSTANCE}" \
++              --project "${GCP_PROJECT}" --zone "${ZONE}" --port 1 2>/dev/null || true)"
++            if printf '%s' "$serial" | grep -q 'QIP-IMAGE-BAKE-RESULT: OK'; then
++              echo "the builder reported success."
++              printf '%s\n' "$serial" | grep 'qip-image-bake:' || true
++              exit 0
++            fi
++            if printf '%s' "$serial" | grep -q 'QIP-IMAGE-BAKE-RESULT: FAILED'; then
++              echo "the builder refused to bake. Its own output:" >&2
++              printf '%s\n' "$serial" | grep -E 'qip-image-bake:|QIP-IMAGE-BAKE-RESULT:' >&2
++              exit 1
++            fi
++            sleep 20
++          done
++          echo "the builder printed neither sentinel within 30 minutes; no image is created." >&2
++          gcloud compute instances get-serial-port-output "${INSTANCE}" \
++            --project "${GCP_PROJECT}" --zone "${ZONE}" --port 1 | tail -50 >&2 || true
++          exit 1
++
++      - name: retire the builder, keep its disk
++        if: always() && steps.builder.outputs.instance != ''
++        env:
++          GCP_PROJECT: ${{ steps.identity.outputs.project }}
++          ZONE: ${{ steps.identity.outputs.zone }}
++          INSTANCE: ${{ steps.builder.outputs.instance }}
++        run: |
++          set -euo pipefail
++          if gcloud compute instances delete "${INSTANCE}" \
++            --project "${GCP_PROJECT}" --zone "${ZONE}" --quiet; then
++            echo "deleted the builder instance ${INSTANCE}; its boot disk is kept for the image."
++          else
++            echo "no builder instance ${INSTANCE} to delete; the create step did not get that far."
++          fi
++
++      - name: create the image
++        id: image
++        env:
++          BASE_IMAGE: ${{ inputs.base_image }}
++          GCP_PROJECT: ${{ steps.identity.outputs.project }}
++          ZONE: ${{ steps.identity.outputs.zone }}
++          DISK: ${{ steps.builder.outputs.disk }}
++          FABRICD_DIGEST: ${{ steps.artefacts.outputs.fabricd_digest }}
++          REVIEWED_COMMIT: ${{ steps.reviewed.outputs.commit }}
++        run: |
++          set -euo pipefail
++          short="$(printf '%s' "${BAKE_SHA}" | cut -c1-12)"
++          # The name dev's event_fabric_broker.boot_image placeholder spells:
++          # qip-fabricd-<commit12>-r<run>. No family, as for the node.
++          name="qip-fabricd-${short}-r${GITHUB_RUN_NUMBER}"
++          gcloud compute images create "${name}" \
++            --project "${GCP_PROJECT}" \
++            --source-disk "${DISK}" --source-disk-zone "${ZONE}" \
++            --guest-os-features "UEFI_COMPATIBLE,GVNIC,VIRTIO_SCSI_MULTIQUEUE" \
++            --description "qip event-fabric broker. commit=${BAKE_SHA} run=${GITHUB_RUN_ID} base=${BASE_IMAGE} qip-fabricd=${FABRICD_DIGEST} ops-agent=${OPS_AGENT_VERSION} reviewed-source=${REVIEWED_COMMIT}" \
++            --labels "qip-environment=${TARGET_ENVIRONMENT},qip-role=event-fabric-broker,qip-commit=${short},qip-run=${GITHUB_RUN_ID}" \
++            --quiet
++          echo "name=${name}" >> "$GITHUB_OUTPUT"
++          echo "self_link=projects/${GCP_PROJECT}/global/images/${name}" >> "$GITHUB_OUTPUT"
++
++      - name: release the builder's disk
++        if: always() && steps.builder.outputs.disk != ''
++        env:
++          GCP_PROJECT: ${{ steps.identity.outputs.project }}
++          ZONE: ${{ steps.identity.outputs.zone }}
++          DISK: ${{ steps.builder.outputs.disk }}
++        run: |
++          set -euo pipefail
++          gcloud compute disks delete "${DISK}" \
++            --project "${GCP_PROJECT}" --zone "${ZONE}" --quiet || \
++            echo "the builder's disk ${DISK} is still there; delete it by hand once the image above exists."
++
++      - name: what was built, and what it does not unblock
++        env:
++          SELF_LINK: ${{ steps.image.outputs.self_link }}
++          FABRICD_DIGEST: ${{ steps.artefacts.outputs.fabricd_digest }}
++          REVIEWED_COMMIT: ${{ steps.reviewed.outputs.commit }}
++          REVIEWED_BRANCH: ${{ steps.reviewed.outputs.branch }}
++          UNIT_BLOB: ${{ steps.reviewed.outputs.unit_blob }}
++          PROVISION_BLOB: ${{ steps.reviewed.outputs.provision_blob }}
++        run: |
++          set -euo pipefail
++          {
++            echo "## ${TARGET_ENVIRONMENT}: event-fabric broker boot image"
++            echo
++            echo "| | |"
++            echo "|---|---|"
++            echo "| boot_image | \`${SELF_LINK}\` |"
++            echo "| built from commit | \`${BAKE_SHA}\` |"
++            echo "| qip-fabricd | \`${FABRICD_DIGEST}\` (attested) |"
++            echo "| ops agent | \`${OPS_AGENT_VERSION}\` |"
++            echo "| qip-fabricd.service | blob \`${UNIT_BLOB}\` |"
++            echo "| provision.sh | blob \`${PROVISION_BLOB}\` |"
++            echo "| both taken from | \`${REVIEWED_BRANCH}\` at \`${REVIEWED_COMMIT}\` |"
++            echo
++            echo "**This run deployed nothing.** A person writes the self-link above into"
++            echo "\`event_fabric_broker.boot_image\` in"
++            echo "\`infrastructure/environments/${TARGET_ENVIRONMENT}/terraform.tfvars\`, replacing"
++            echo "the OWNER FILLS placeholder (decision 33.131), dispatches \`infra.yml\` with"
++            echo "\`action=plan\`, and reads the plan."
++          } >> "$GITHUB_STEP_SUMMARY"
++          echo "boot_image = \"${SELF_LINK}\""
+diff --git a/scripts/agent-guard-pins/image-broker.yml.env.txt b/scripts/agent-guard-pins/image-broker.yml.env.txt
+new file mode 100644
+index 0000000..6ccf22e
+--- /dev/null
++++ b/scripts/agent-guard-pins/image-broker.yml.env.txt
+@@ -0,0 +1,17 @@
++env:
++  TARGET_ENVIRONMENT: ${{ inputs.environment }}
++  BAKE_SHA: ${{ inputs.commit || github.sha }}
++  # Pinned by version and checksum, like every other tool this pipeline
++  # downloads. The same pin `vendor.yml` carries, for the same tool.
++  CRANE_VERSION: v0.22.0
++  CRANE_SHA256: edb74d53fad9a596860f59d1c5d04a43dfb5f441dc71f57060dd0bf39483c833
++  # The Ops Agent, pinned to one build. `google-cloud-ops-agent.service` is
++  # what the node's startup script refuses to boot without, and its Prometheus
++  # receiver is what carries every `qip_edge_*` series to Cloud Monitoring.
++  # The version, the path and the digest were read from the repository's own
++  # `Packages` index and the download was verified against it; moving to a
++  # newer agent is an edit to these three lines, which is a line a reviewer
++  # sees.
++  OPS_AGENT_VERSION: 2.70.0~debian12
++  OPS_AGENT_PATH: pool/google-cloud-ops-agent-bookworm-all/google-cloud-ops-agent_2.70.0~debian12_amd64_573fb7f311d94efe89327c6de168ed7e.deb
++  OPS_AGENT_SHA256: e6b7811beb96ecc865bfe1f52644959214afe99c94a606f905b69d405fa45255
+diff --git a/scripts/agent-guard-pins/image-broker.yml.txt b/scripts/agent-guard-pins/image-broker.yml.txt
+new file mode 100644
+index 0000000..ef2ea49
+--- /dev/null
++++ b/scripts/agent-guard-pins/image-broker.yml.txt
+@@ -0,0 +1,543 @@
++  bake:
++    name: bake the event-fabric broker image for ${{ inputs.environment }}
++    runs-on: ubuntu-latest
++    permissions:
++      contents: read
++      # The OIDC token. This is the whole reason there is no key.
++      id-token: write
++    steps:
++      - name: no development agent starts this workflow
++        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
++        with:
++          ref: ${{ github.event.repository.default_branch }}
++          path: .agent-guard
++          sparse-checkout: scripts
++          persist-credentials: false
++      - name: refuse an agent actor
++        env:
++          ACTOR: ${{ github.actor }}
++          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
++        run: |
++          set -euo pipefail
++          for who in "$ACTOR" "$TRIGGERING_ACTOR"; do
++            node .agent-guard/scripts/agent-guard.mjs dispatch \
++              --policy .agent-guard/scripts/agent-policy.json \
++              --actor "$who" --workflow image-broker.yml
++          done
++          rm -rf .agent-guard
++      - name: refuse what this workflow must never do
++        run: |
++          set -euo pipefail
++          # The two dispatch values that are in a shell variable before the
++          # checkout has even run, checked here because there is nowhere
++          # earlier: `environment` names a directory further down and `commit`
++          # is the ref `actions/checkout` is handed, so neither can wait for
++          # the input step below.
++          #
++          # Character sets, not patterns, and before anything else touches
++          # them — the base-image guard states the reason at length. Every
++          # pattern tool in this file matches per line, so a value whose first
++          # line is well formed satisfies one while its second line is
++          # somebody else's command.
++          case "$TARGET_ENVIRONMENT" in
++            ''|*[!a-z0-9-]*)
++              echo "environment is not an environment name: lowercase letters, digits and - only." >&2
++              exit 1
++              ;;
++          esac
++          case "$BAKE_SHA" in
++            *[!0-9a-f]*)
++              echo "commit must be a full 40-character commit sha, lowercase hex." >&2
++              echo "deploy.yml tags every image it attests with exactly that, so anything else names a tag no bake can resolve." >&2
++              exit 1
++              ;;
++          esac
++          if [ "${#BAKE_SHA}" -ne 40 ]; then
++            echo "commit is ${#BAKE_SHA} characters; a full 40-character commit sha is what deploy.yml tags with." >&2
++            exit 1
++          fi
++          # Defence in depth behind the choice list: a fork of this file with
++          # prod added to the options still stops here. ADR 0035 authorises
++          # one node, in dev, and says explicitly that it authorises nothing
++          # in prod.
++          if [ "${TARGET_ENVIRONMENT}" = "prod" ]; then
++            echo "prod broker images are not baked from this workflow." >&2
++            exit 1
++          fi
++
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
++        with:
++          ref: ${{ env.BAKE_SHA }}
++
++      - name: check the inputs this workflow will not guess
++        id: inputs
++        env:
++          BASE_IMAGE: ${{ inputs.base_image }}
++        run: |
++          set -euo pipefail
++          case "$BASE_IMAGE" in
++            *[!a-z0-9:/._-]*)
++              echo "base_image contains a character no image self-link contains." >&2
++              echo "Permitted: lowercase letters, digits, and : / . _ -" >&2
++              exit 1
++              ;;
++          esac
++          if printf '%s' "$BASE_IMAGE" | grep -q '/family/'; then
++            echo "base_image names an image family. A family is a moving pointer, not an immutable image; name the image itself." >&2
++            exit 1
++          fi
++          if ! printf '%s' "$BASE_IMAGE" | grep -Eq '^(https://www\.googleapis\.com/compute/v1/)?projects/[a-z][a-z0-9-]{4,28}[a-z0-9]/global/images/[a-z]([a-z0-9-]{0,61}[a-z0-9])?$'; then
++            echo "base_image must be a full image self-link — projects/<project>/global/images/<image>." >&2
++            exit 1
++          fi
++          echo "building the broker image on ${BASE_IMAGE}"
++
++      - name: the files this bake takes from the source tree are the reviewed ones
++        id: reviewed
++        env:
++          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
++        run: |
++          set -euo pipefail
++          case "$DEFAULT_BRANCH" in
++            '')
++              echo "the event carries no default branch for this repository, so there is nothing to hold the two unattested files against." >&2
++              exit 1
++              ;;
++            *[!A-Za-z0-9/._-]*)
++              echo "the default branch name contains a character a ref name does not." >&2
++              exit 1
++              ;;
++          esac
++          git fetch --depth=1 --no-tags origin "${DEFAULT_BRANCH}"
++          reviewed="$(git rev-parse FETCH_HEAD)"
++          echo "holding the source-tree members against ${DEFAULT_BRANCH} at ${reviewed}"
++
++          # Every member is compared before any is written. A loop that wrote
++          # as it went would leave a half-populated `reviewed/` behind on a
++          # refusal, which is the shape a later step reads as a directory that
++          # was prepared for it.
++          members="infrastructure/images/event-fabric-broker/qip-fabricd.service
++          infrastructure/images/event-fabric-broker/provision.sh"
++          expected="$(printf '%s\n' $members | wc -l | tr -d ' ')"
++          [ "$expected" -ge 2 ] || { echo "the list of source-tree members is empty; this check has stopped checking" >&2; exit 1; }
++          differs=0
++          checked=0
++          for path in $members; do
++            here="$(git hash-object "$path")"
++            there="$(git rev-parse --verify --quiet "${reviewed}:${path}" || true)"
++            if [ -z "$there" ]; then
++              echo "${path} does not exist on ${DEFAULT_BRANCH}. Nothing this bake installs may be a file only the dispatched branch has." >&2
++              differs=1
++              continue
++            fi
++            if [ "$here" != "$there" ]; then
++              echo "${path} differs from ${DEFAULT_BRANCH}: this tree has ${here}, ${DEFAULT_BRANCH} has ${there}." >&2
++              echo "Nothing attests this file, so the reviewed branch is what it is held against. Merge the change and bake again." >&2
++              differs=1
++              continue
++            fi
++            echo "${path} is the reviewed file: blob ${here}"
++            checked=$((checked + 1))
++          done
++          [ "$differs" = "0" ] || exit 1
++          [ "$checked" = "$expected" ] || { echo "only ${checked} of ${expected} source-tree members were checked; the loop above is not reaching them" >&2; exit 1; }
++
++          mkdir -p reviewed
++          for path in $members; do
++            git cat-file blob "${reviewed}:${path}" > "reviewed/$(basename "$path")"
++          done
++          {
++            echo "commit=${reviewed}"
++            echo "branch=${DEFAULT_BRANCH}"
++            echo "unit_blob=$(git hash-object reviewed/qip-fabricd.service)"
++            echo "provision_blob=$(git hash-object reviewed/provision.sh)"
++          } >> "$GITHUB_OUTPUT"
++
++      - name: derive the identity from the tfvars
++        id: identity
++        run: |
++          set -euo pipefail
++          tfvars="infrastructure/environments/${TARGET_ENVIRONMENT}/terraform.tfvars"
++          [ -f "$tfvars" ] || { echo "no tfvars at $tfvars" >&2; exit 1; }
++          project="$(sed -n 's/^project_id[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' "$tfvars" | head -1)"
++          number="$(sed -n 's/^project_number[[:space:]]*=[[:space:]]*\([0-9]*\)/\1/p' "$tfvars" | head -1)"
++          region="$(sed -n 's/^region[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' "$tfvars" | head -1)"
++          [ -n "$region" ] || region="europe-west2"   # the variable's default
++          [ -n "$project" ] && [ -n "$number" ] || {
++            echo "$tfvars carries no project_id/project_number" >&2
++            exit 1
++          }
++          # `project_number = 0` beside a real project id is the marker a tfvars
++          # carries between the project being declared and its number being recorded
++          # (ADR 0118): Google assigns the number at creation, so it cannot be
++          # committed before. Read through, it becomes `projects/0/…` and the OIDC
++          # exchange fails naming an audience, which sends an operator to workload
++          # identity federation for a problem that is one line in this file. The
++          # `unprovisioned` marker carries 0 too and has its own refusal below.
++          if [ "$number" = "0" ] && [ "$project" != "unprovisioned" ]; then
++            echo "$tfvars records project_number = 0: the number Google assigned to $project has not been recorded yet." >&2
++            echo "Run scripts/bootstrap-foundation.sh as the owner (docs/ops/runbooks/new-project-from-scratch.md), commit the number it writes, then dispatch this again." >&2
++            exit 1
++          fi
++          if [ "$project" = "unprovisioned" ]; then
++            echo "environment '${TARGET_ENVIRONMENT}' is not provisioned: its tfvars carry the 'unprovisioned' marker." >&2
++            echo "Create a project for it, record the id and number in $tfvars, then bake." >&2
++            exit 1
++          fi
++          # The bake's own infrastructure exists only where an environment
++          # named a range. Read here so the preflight can say which file to
++          # edit rather than failing on a bucket that is not there.
++          bake_cidr="$(sed -n 's/^image_bake_subnet_cidr[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' "$tfvars" | head -1)"
++          ring="qip-${TARGET_ENVIRONMENT}"
++          # `qip-edge-node` is a platform image, built once into the build
++          # registry by deploy.yml and never per environment (R12
++          # CICD-9112), so it is read from there; the vendored Envoy is
++          # mirrored per environment and stays under `prefix`. Derived from
++          # the build environment's committed tfvars exactly as deploy.yml
++          # derives it, and refused on the same terms.
++          build_tfvars="infrastructure/environments/dev/terraform.tfvars"
++          build_project="$(sed -n 's/^project_id[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' "$build_tfvars" | head -1)"
++          build_region="$(sed -n 's/^region[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' "$build_tfvars" | head -1)"
++          [ -n "$build_region" ] || build_region="europe-west2"
++          for value in "$build_project" "$build_region"; do
++            case "$value" in
++              ''|unprovisioned|*[!a-z0-9-]*)
++                echo "$build_tfvars names no usable build project or region ('$value')." >&2
++                exit 1
++                ;;
++            esac
++          done
++          {
++            echo "node_prefix=${build_region}-docker.pkg.dev/${build_project}/qip-dev"
++            echo "project=$project"
++            echo "region=$region"
++            echo "zone=${region}-a"
++            echo "provider=projects/$number/locations/global/workloadIdentityPools/qip-github-${TARGET_ENVIRONMENT}/providers/github"
++            echo "account=qip-infra-${TARGET_ENVIRONMENT}@$project.iam.gserviceaccount.com"
++            echo "attestor=${ring}-build"
++            echo "prefix=${region}-docker.pkg.dev/$project/qip-${TARGET_ENVIRONMENT}"
++            echo "bake_cidr=$bake_cidr"
++            echo "bucket=qip-${TARGET_ENVIRONMENT}-image-bake-$project"
++            echo "builder_account=qip-${TARGET_ENVIRONMENT}-image-builder@$project.iam.gserviceaccount.com"
++            echo "subnet=qip-${TARGET_ENVIRONMENT}-image-bake"
++            echo "tag=qip-${TARGET_ENVIRONMENT}-image-bake-builder"
++          } >> "$GITHUB_OUTPUT"
++
++      - name: authenticate without a key
++        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
++        with:
++          workload_identity_provider: ${{ steps.identity.outputs.provider }}
++          service_account: ${{ steps.identity.outputs.account }}
++
++      - uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2
++        with:
++          # `binauthz attestations list` is on the beta track, as it is in
++          # deploy.yml and vendor.yml.
++          install_components: beta
++
++      - name: let crane read artifact registry
++        run: |
++          set -euo pipefail
++          # The environment's own registry (the vendored Envoy) and the build
++          # registry (qip-edge-node), which may be in different regions.
++          gcloud auth configure-docker "${{ steps.identity.outputs.region }}-docker.pkg.dev" --quiet
++          gcloud auth configure-docker "$(echo "${{ steps.identity.outputs.node_prefix }}" | cut -d/ -f1)" --quiet
++
++      - name: install crane
++        run: |
++          set -euo pipefail
++          curl -fsSLo /tmp/crane.tar.gz \
++            "https://github.com/google/go-containerregistry/releases/download/${CRANE_VERSION}/go-containerregistry_Linux_x86_64.tar.gz"
++          echo "${CRANE_SHA256}  /tmp/crane.tar.gz" | sha256sum -c -
++          sudo tar -C /usr/local/bin -xzf /tmp/crane.tar.gz crane
++
++      - name: the qip-fabricd image this is built from is one the pipeline attested
++        id: artefacts
++        env:
++          GCP_PROJECT: ${{ steps.identity.outputs.project }}
++          ATTESTOR: ${{ steps.identity.outputs.attestor }}
++          NODE_PREFIX: ${{ steps.identity.outputs.node_prefix }}
++        run: |
++          set -euo pipefail
++          # deploy.yml builds, signs and attests qip-fabricd once its matrix
++          # carries it (decision 33.14); nothing is baked from bytes this
++          # pipeline did not sign.
++          fabricd_digest="$(gcloud artifacts docker images describe \
++            "${NODE_PREFIX}/qip-fabricd:${BAKE_SHA}" \
++            --format='value(image_summary.digest)' 2>/dev/null || true)"
++          if [ -z "$fabricd_digest" ]; then
++            echo "the registry holds no qip-fabricd:${BAKE_SHA}. deploy.yml builds it; bake a commit it has already built." >&2
++            exit 1
++          fi
++          image="${NODE_PREFIX}/qip-fabricd@${fabricd_digest}"
++          found="$(gcloud container binauthz attestations list \
++            --project "${GCP_PROJECT}" \
++            --attestor "${ATTESTOR}" \
++            --attestor-project "${GCP_PROJECT}" \
++            --artifact-url "${image}" \
++            --format='value(name)')"
++          if [ -z "$found" ]; then
++            echo "qip-fabricd is not attested by ${ATTESTOR}:" >&2
++            echo "  ${image}" >&2
++            exit 1
++          fi
++          echo "qip-fabricd is attested: ${image}"
++          echo "fabricd_digest=$fabricd_digest" >> "$GITHUB_OUTPUT"
++
++      - name: extract the broker binary and the trust files from the attested image
++        env:
++          NODE_PREFIX: ${{ steps.identity.outputs.node_prefix }}
++          FABRICD_DIGEST: ${{ steps.artefacts.outputs.fabricd_digest }}
++        run: |
++          set -euo pipefail
++          mkdir -p payload/trust-extract payload/trust
++          crane export --platform linux/amd64 "${NODE_PREFIX}/qip-fabricd@${FABRICD_DIGEST}" - \
++            | tar -xO qip > payload/qip-fabricd
++          chmod 0755 payload/qip-fabricd
++          [ -s payload/qip-fabricd ] || { echo "payload/qip-fabricd came out empty; the image no longer carries it at the path this step reads" >&2; exit 1; }
++          head -c 4 payload/qip-fabricd | grep -q "ELF" || { echo "payload/qip-fabricd is not an ELF executable" >&2; exit 1; }
++          if readelf -l payload/qip-fabricd | grep -q INTERP; then
++            echo "qip-fabricd has an ELF interpreter, so it is not the static musl binary infrastructure/docker/Dockerfile produces." >&2
++            exit 1
++          fi
++          crane export --platform linux/amd64 "${NODE_PREFIX}/qip-fabricd@${FABRICD_DIGEST}" - \
++            | tar -x -C payload/trust-extract etc/qip/trust
++          [ -d payload/trust-extract/etc/qip/trust ] || { echo "the attested qip-fabricd image carries no /etc/qip/trust; the broker's startup script refuses to start without the pinned Google roots" >&2; exit 1; }
++          find payload/trust-extract/etc/qip/trust -maxdepth 1 -type f \( -name '*.json' -o -name '*.pem' \) -exec cp -- {} payload/trust/ \;
++          rm -rf payload/trust-extract
++          ls -l payload/ payload/trust/
++
++      - name: stage the pinned ops agent
++        run: |
++          set -euo pipefail
++          # `-f` for the same reason as the crane download: an agent version
++          # that has been withdrawn from the pool answers 404, and without it
++          # the 404 body is what gets hashed and the run blames the checksum.
++          curl -fsSLo payload/google-cloud-ops-agent.deb \
++            "https://packages.cloud.google.com/apt/${OPS_AGENT_PATH}"
++          echo "${OPS_AGENT_SHA256}  payload/google-cloud-ops-agent.deb" | sha256sum -c -
++          echo "staged google-cloud-ops-agent ${OPS_AGENT_VERSION}"
++
++      - name: build the payload
++        id: payload
++        env:
++          BASE_IMAGE: ${{ inputs.base_image }}
++          FABRICD_DIGEST: ${{ steps.artefacts.outputs.fabricd_digest }}
++          REVIEWED_COMMIT: ${{ steps.reviewed.outputs.commit }}
++          REVIEWED_BRANCH: ${{ steps.reviewed.outputs.branch }}
++        run: |
++          set -euo pipefail
++          cp reviewed/qip-fabricd.service payload/qip-fabricd.service
++          ( cd payload && sha256sum qip-fabricd qip-fabricd.service google-cloud-ops-agent.deb $(find trust -type f | sort) > MANIFEST.sha256 )
++          cat payload/MANIFEST.sha256
++          {
++            echo "# The event-fabric broker's boot image. Built by .github/workflows/image-broker.yml."
++            echo "repository=${{ github.repository }}"
++            echo "commit=${BAKE_SHA}"
++            echo "run=${GITHUB_RUN_ID}"
++            echo "environment=${TARGET_ENVIRONMENT}"
++            echo "base_image=${BASE_IMAGE}"
++            echo "qip_fabricd=${FABRICD_DIGEST}"
++            echo "ops_agent=${OPS_AGENT_VERSION} sha256:${OPS_AGENT_SHA256}"
++            echo "reviewed_source=${REVIEWED_BRANCH} ${REVIEWED_COMMIT}"
++          } > provenance.txt
++          cat provenance.txt
++          tar -czf payload.tar.gz -C payload .
++          sha256="$(sha256sum payload.tar.gz | awk '{print $1}')"
++          echo "payload_sha256=${sha256}" >> "$GITHUB_OUTPUT"
++          echo "payload sha256 ${sha256}"
++
++      - name: the bake's own infrastructure exists
++        env:
++          GCP_PROJECT: ${{ steps.identity.outputs.project }}
++          BAKE_CIDR: ${{ steps.identity.outputs.bake_cidr }}
++          BUCKET: ${{ steps.identity.outputs.bucket }}
++          BUILDER_ACCOUNT: ${{ steps.identity.outputs.builder_account }}
++          SUBNET: ${{ steps.identity.outputs.subnet }}
++          REGION: ${{ steps.identity.outputs.region }}
++        run: |
++          set -euo pipefail
++          tfvars="infrastructure/environments/${TARGET_ENVIRONMENT}/terraform.tfvars"
++          if [ -z "$BAKE_CIDR" ]; then
++            echo "${TARGET_ENVIRONMENT} bakes no image: ${tfvars} sets no image_bake_subnet_cidr, so module.image_bake creates nothing." >&2
++            echo "Set image_bake_subnet_cidr in ${tfvars} to a free /28 that overlaps no trust zone, no console subnet and no execution node's block, dispatch infra.yml with action=up for ${TARGET_ENVIRONMENT}, then dispatch this workflow again." >&2
++            exit 1
++          fi
++          missing=0
++          gcloud storage buckets describe "gs://${BUCKET}" --project "${GCP_PROJECT}" --format='value(name)' >/dev/null 2>&1 \
++            || { echo "no staging bucket gs://${BUCKET}" >&2; missing=1; }
++          gcloud iam service-accounts describe "${BUILDER_ACCOUNT}" --project "${GCP_PROJECT}" --format='value(email)' >/dev/null 2>&1 \
++            || { echo "no builder identity ${BUILDER_ACCOUNT}" >&2; missing=1; }
++          gcloud compute networks subnets describe "${SUBNET}" --project "${GCP_PROJECT}" --region "${REGION}" --format='value(name)' >/dev/null 2>&1 \
++            || { echo "no builder subnet ${SUBNET} in ${REGION}" >&2; missing=1; }
++          if [ "$missing" != "0" ]; then
++            echo "${tfvars} names image_bake_subnet_cidr=${BAKE_CIDR}, so module.image_bake is declared and has not been applied." >&2
++            echo "Dispatch infra.yml with action=up for ${TARGET_ENVIRONMENT} and read its plan, then bake again." >&2
++            exit 1
++          fi
++          echo "the staging bucket, the builder identity and the builder subnet all exist."
++
++      - name: stage the payload where the builder can read it
++        id: staged
++        env:
++          BUCKET: ${{ steps.identity.outputs.bucket }}
++          GCP_PROJECT: ${{ steps.identity.outputs.project }}
++          PAYLOAD_SHA256: ${{ steps.payload.outputs.payload_sha256 }}
++        run: |
++          set -euo pipefail
++          object="payload-${PAYLOAD_SHA256}.tar.gz"
++          if gcloud storage objects describe "gs://${BUCKET}/${object}" --project "${GCP_PROJECT}" --format='value(name)' >/dev/null 2>&1; then
++            echo "gs://${BUCKET}/${object} already holds these exact bytes; not re-uploading."
++          else
++            gcloud storage cp payload.tar.gz "gs://${BUCKET}/${object}" --project "${GCP_PROJECT}"
++          fi
++          # The media URL, because the builder reads it with the JSON API and
++          # its own token rather than with a tool the base image does not have.
++          echo "url=https://storage.googleapis.com/storage/v1/b/${BUCKET}/o/${object}?alt=media" >> "$GITHUB_OUTPUT"
++          echo "object=${object}" >> "$GITHUB_OUTPUT"
++
++      - name: create the builder
++        id: builder
++        env:
++          BASE_IMAGE: ${{ inputs.base_image }}
++          GCP_PROJECT: ${{ steps.identity.outputs.project }}
++          ZONE: ${{ steps.identity.outputs.zone }}
++          SUBNET: ${{ steps.identity.outputs.subnet }}
++          TAG: ${{ steps.identity.outputs.tag }}
++          BUILDER_ACCOUNT: ${{ steps.identity.outputs.builder_account }}
++          PAYLOAD_URL: ${{ steps.staged.outputs.url }}
++          PAYLOAD_SHA256: ${{ steps.payload.outputs.payload_sha256 }}
++        run: |
++          set -euo pipefail
++          instance="qip-broker-bake-${GITHUB_RUN_ID}"
++          echo "instance=${instance}" >> "$GITHUB_OUTPUT"
++          echo "disk=${instance}" >> "$GITHUB_OUTPUT"
++          gcloud compute instances create "${instance}" \
++            --project "${GCP_PROJECT}" --zone "${ZONE}" \
++            --machine-type e2-standard-2 \
++            --image "${BASE_IMAGE}" \
++            --boot-disk-size 20GB --boot-disk-type pd-balanced \
++            --boot-disk-device-name "${instance}" \
++            --no-boot-disk-auto-delete \
++            --subnet "${SUBNET}" --no-address \
++            --tags "${TAG}" \
++            --service-account "${BUILDER_ACCOUNT}" \
++            --scopes https://www.googleapis.com/auth/devstorage.read_only \
++            --shielded-secure-boot --shielded-vtpm --shielded-integrity-monitoring \
++            --metadata-from-file "startup-script=reviewed/provision.sh,qip-provenance=provenance.txt" \
++            --metadata "qip-payload-url=${PAYLOAD_URL},qip-payload-sha256=${PAYLOAD_SHA256}" \
++            --labels "qip-role=broker-image-bake,qip-environment=${TARGET_ENVIRONMENT}" \
++            --max-run-duration 45m \
++            --instance-termination-action DELETE \
++            --quiet
++
++      - name: wait for the provisioning to finish
++        env:
++          GCP_PROJECT: ${{ steps.identity.outputs.project }}
++          ZONE: ${{ steps.identity.outputs.zone }}
++          INSTANCE: ${{ steps.builder.outputs.instance }}
++        run: |
++          set -euo pipefail
++          deadline=$(( $(date +%s) + 1800 ))
++          while [ "$(date +%s)" -lt "$deadline" ]; do
++            serial="$(gcloud compute instances get-serial-port-output "${INSTANCE}" \
++              --project "${GCP_PROJECT}" --zone "${ZONE}" --port 1 2>/dev/null || true)"
++            if printf '%s' "$serial" | grep -q 'QIP-IMAGE-BAKE-RESULT: OK'; then
++              echo "the builder reported success."
++              printf '%s\n' "$serial" | grep 'qip-image-bake:' || true
++              exit 0
++            fi
++            if printf '%s' "$serial" | grep -q 'QIP-IMAGE-BAKE-RESULT: FAILED'; then
++              echo "the builder refused to bake. Its own output:" >&2
++              printf '%s\n' "$serial" | grep -E 'qip-image-bake:|QIP-IMAGE-BAKE-RESULT:' >&2
++              exit 1
++            fi
++            sleep 20
++          done
++          echo "the builder printed neither sentinel within 30 minutes; no image is created." >&2
++          gcloud compute instances get-serial-port-output "${INSTANCE}" \
++            --project "${GCP_PROJECT}" --zone "${ZONE}" --port 1 | tail -50 >&2 || true
++          exit 1
++
++      - name: retire the builder, keep its disk
++        if: always() && steps.builder.outputs.instance != ''
++        env:
++          GCP_PROJECT: ${{ steps.identity.outputs.project }}
++          ZONE: ${{ steps.identity.outputs.zone }}
++          INSTANCE: ${{ steps.builder.outputs.instance }}
++        run: |
++          set -euo pipefail
++          if gcloud compute instances delete "${INSTANCE}" \
++            --project "${GCP_PROJECT}" --zone "${ZONE}" --quiet; then
++            echo "deleted the builder instance ${INSTANCE}; its boot disk is kept for the image."
++          else
++            echo "no builder instance ${INSTANCE} to delete; the create step did not get that far."
++          fi
++
++      - name: create the image
++        id: image
++        env:
++          BASE_IMAGE: ${{ inputs.base_image }}
++          GCP_PROJECT: ${{ steps.identity.outputs.project }}
++          ZONE: ${{ steps.identity.outputs.zone }}
++          DISK: ${{ steps.builder.outputs.disk }}
++          FABRICD_DIGEST: ${{ steps.artefacts.outputs.fabricd_digest }}
++          REVIEWED_COMMIT: ${{ steps.reviewed.outputs.commit }}
++        run: |
++          set -euo pipefail
++          short="$(printf '%s' "${BAKE_SHA}" | cut -c1-12)"
++          # The name dev's event_fabric_broker.boot_image placeholder spells:
++          # qip-fabricd-<commit12>-r<run>. No family, as for the node.
++          name="qip-fabricd-${short}-r${GITHUB_RUN_NUMBER}"
++          gcloud compute images create "${name}" \
++            --project "${GCP_PROJECT}" \
++            --source-disk "${DISK}" --source-disk-zone "${ZONE}" \
++            --guest-os-features "UEFI_COMPATIBLE,GVNIC,VIRTIO_SCSI_MULTIQUEUE" \
++            --description "qip event-fabric broker. commit=${BAKE_SHA} run=${GITHUB_RUN_ID} base=${BASE_IMAGE} qip-fabricd=${FABRICD_DIGEST} ops-agent=${OPS_AGENT_VERSION} reviewed-source=${REVIEWED_COMMIT}" \
++            --labels "qip-environment=${TARGET_ENVIRONMENT},qip-role=event-fabric-broker,qip-commit=${short},qip-run=${GITHUB_RUN_ID}" \
++            --quiet
++          echo "name=${name}" >> "$GITHUB_OUTPUT"
++          echo "self_link=projects/${GCP_PROJECT}/global/images/${name}" >> "$GITHUB_OUTPUT"
++
++      - name: release the builder's disk
++        if: always() && steps.builder.outputs.disk != ''
++        env:
++          GCP_PROJECT: ${{ steps.identity.outputs.project }}
++          ZONE: ${{ steps.identity.outputs.zone }}
++          DISK: ${{ steps.builder.outputs.disk }}
++        run: |
++          set -euo pipefail
++          gcloud compute disks delete "${DISK}" \
++            --project "${GCP_PROJECT}" --zone "${ZONE}" --quiet || \
++            echo "the builder's disk ${DISK} is still there; delete it by hand once the image above exists."
++
++      - name: what was built, and what it does not unblock
++        env:
++          SELF_LINK: ${{ steps.image.outputs.self_link }}
++          FABRICD_DIGEST: ${{ steps.artefacts.outputs.fabricd_digest }}
++          REVIEWED_COMMIT: ${{ steps.reviewed.outputs.commit }}
++          REVIEWED_BRANCH: ${{ steps.reviewed.outputs.branch }}
++          UNIT_BLOB: ${{ steps.reviewed.outputs.unit_blob }}
++          PROVISION_BLOB: ${{ steps.reviewed.outputs.provision_blob }}
++        run: |
++          set -euo pipefail
++          {
++            echo "## ${TARGET_ENVIRONMENT}: event-fabric broker boot image"
++            echo
++            echo "| | |"
++            echo "|---|---|"
++            echo "| boot_image | \`${SELF_LINK}\` |"
++            echo "| built from commit | \`${BAKE_SHA}\` |"
++            echo "| qip-fabricd | \`${FABRICD_DIGEST}\` (attested) |"
++            echo "| ops agent | \`${OPS_AGENT_VERSION}\` |"
++            echo "| qip-fabricd.service | blob \`${UNIT_BLOB}\` |"
++            echo "| provision.sh | blob \`${PROVISION_BLOB}\` |"
++            echo "| both taken from | \`${REVIEWED_BRANCH}\` at \`${REVIEWED_COMMIT}\` |"
++            echo
++            echo "**This run deployed nothing.** A person writes the self-link above into"
++            echo "\`event_fabric_broker.boot_image\` in"
++            echo "\`infrastructure/environments/${TARGET_ENVIRONMENT}/terraform.tfvars\`, replacing"
++            echo "the OWNER FILLS placeholder (decision 33.131), dispatches \`infra.yml\` with"
++            echo "\`action=plan\`, and reads the plan."
++          } >> "$GITHUB_STEP_SUMMARY"
++          echo "boot_image = \"${SELF_LINK}\""
+diff --git a/scripts/agent-policy.json b/scripts/agent-policy.json
+index ec3d6cd..c4d0306 100644
+--- a/scripts/agent-policy.json
++++ b/scripts/agent-policy.json
+@@ -47,7 +47,7 @@
+ 
+   "dispatch_refused_for_agents": {
+     "comment": "Workflows an agent identity may never start: each deploys, applies infrastructure or reaches a cloud credential. A planner may read and plan; no agent merges or deploys (GOV-9067). Enforced by the guard step at the top of each workflow, before anything authenticates.",
+-    "workflows": ["deploy.yml", "infra.yml", "fleet.yml", "image.yml", "vendor.yml", "branch-cleanup.yml", "drift.yml", "model-pack-publish.yml", "plan.yml"]
++    "workflows": ["deploy.yml", "infra.yml", "fleet.yml", "image.yml", "image-broker.yml", "vendor.yml", "branch-cleanup.yml", "drift.yml", "model-pack-publish.yml", "plan.yml"]
+   },
+   "deploy_range_advisory": {
+     "comment": "ADR 0124 §3 (the owner accepted this on 2026-10-12 citing ADR 0123, whose record was never written; 0123 is the ledger-operations ADR, and 0124 records this decision under its own number). dev reads the agent-boundary range verdict as advice: refusals are printed, the deploy proceeds. The guard admits only dev whatever this list says.",

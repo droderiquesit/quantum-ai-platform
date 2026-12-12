@@ -403,7 +403,13 @@ module "secrets" {
   # volume per committed file, so it never moves the universe's path).
   # Seeded by infra.yml's committed list, which writes it only where the
   # tfvars name the same file.
-  optional_secret_names = var.deepbrain_breadth_plan_file == null ? [] : ["qip-deepbrain-breadth-plan"]
+  #
+  # Each provisioned execution node's fabric token (decision 33.331), when a
+  # broker is declared: `local.fabric_token_secret_names` in `fabric.tf`.
+  optional_secret_names = concat(
+    var.deepbrain_breadth_plan_file == null ? [] : ["qip-deepbrain-breadth-plan"],
+    values(local.fabric_token_secret_names),
+  )
 
   # The venue credential is granted nowhere in this module. Its one reader is
   # the execution node's own account, bound in `modules/execution-node` behind
@@ -799,7 +805,13 @@ module "execution_node" {
 
   node_id = each.key
   region  = each.value.region
-  zone    = each.value.zone
+
+  # The broker this node produces to, when one is declared (decision 33.331).
+  fabric = local.fabric_url == null ? null : {
+    url             = local.fabric_url
+    token_secret_id = module.secrets.secret_ids[local.fabric_token_secret_names[each.key]]
+  }
+  zone = each.value.zone
 
   # Execution nodes attach to the Reflex network (GCP-009).
   network_id  = module.network.reflex_network_id

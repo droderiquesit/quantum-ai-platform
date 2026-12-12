@@ -749,3 +749,81 @@ fn the_plan_account_is_granted_only_object_viewer_on_the_state_bucket() {
         "the plan account's role on the state bucket is not exactly roles/storage.objectViewer"
     );
 }
+
+/// R12-CICD-9103 (round 50, callers lens). Under decision 33.321 the plan
+/// account is reached only from plan.yml as the default branch holds it, and
+/// the plan patch makes that workflow dispatched. The account's description,
+/// the comment that argues for it and both outputs that publish it said it
+/// ran "on branch pushes". That text is not inert: the first release act
+/// (the modules/cicd apply) writes the account's description to the project,
+/// where an operator reads it, and correcting it later needs another apply.
+///
+/// Each text is read whole: from the `# The plan-only identity` header to the
+/// end of the account's resource, and each `plan_service_account` output
+/// block. The phrases are matched without regard to case.
+///
+/// Mutations, each restored byte for byte (cmp) and each failing here:
+/// (a) the account's description back to "Runs terraform plan on branch
+/// pushes."; (b) the root output's description back to "... for a
+/// branch-push plan ..."; (c) the module output's back to "the branch-push
+/// plan job"; (d) the header comment back to "lets a push to any branch run a
+/// real `terraform plan`".
+#[test]
+fn the_plan_account_text_does_not_say_it_runs_on_a_branch_push() {
+    const PHRASES: [&str; 3] = ["branch push", "branch-push", "push to any branch"];
+    let main = read(CICD);
+    let header = main
+        .find("# The plan-only identity")
+        .expect("premise: the plan-only identity's header comment is in modules/cicd");
+    let resource = main[header..]
+        .find("resource \"google_service_account\" \"plan\"")
+        .map(|at| header + at)
+        .expect("premise: the plan account follows its header comment");
+    let end = main[resource..]
+        .find("\n}")
+        .map(|at| resource + at + 2)
+        .expect("premise: the plan account's resource closes");
+    let account = &main[header..end];
+    assert!(
+        account
+            .lines()
+            .any(|l| l.trim_start().starts_with("description") && l.contains("plan.yml")),
+        "premise: the plan account's description names plan.yml"
+    );
+
+    let output = |path: &str| -> String {
+        let text = read(path);
+        let start = text
+            .find("output \"plan_service_account\"")
+            .unwrap_or_else(|| panic!("premise: {path} declares plan_service_account"));
+        let end = text[start..]
+            .find("\n}")
+            .map(|at| start + at + 2)
+            .unwrap_or_else(|| panic!("premise: {path}'s plan_service_account closes"));
+        text[start..end].to_string()
+    };
+    let texts = [
+        (CICD, account.to_string()),
+        (
+            "infrastructure/terraform/modules/cicd/outputs.tf",
+            output("infrastructure/terraform/modules/cicd/outputs.tf"),
+        ),
+        (
+            "infrastructure/terraform/outputs.tf",
+            output("infrastructure/terraform/outputs.tf"),
+        ),
+    ];
+    for (path, text) in &texts {
+        assert!(
+            text.contains("plan.yml"),
+            "premise: the plan account's text in {path} names plan.yml"
+        );
+        let lower = text.to_lowercase();
+        for phrase in PHRASES {
+            assert!(
+                !lower.contains(phrase),
+                "the plan account's text in {path} still says `{phrase}`; it is reached only from plan.yml dispatched from the default branch (decision 33.321)"
+            );
+        }
+    }
+}
