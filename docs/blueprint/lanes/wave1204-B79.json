@@ -2190,27 +2190,39 @@
     "CICD-9103 patch regenerated: plan.yml is workflow_dispatch from the default branch with a branch input; guard first, then a refusal of any run ref but the default branch, a branch-name check, the checkout, a refusal of an agent-authored head (isAgentCommit with the policy's markers, run here against a person's and an agent's commit: admitted and refused), identity from the default branch's tfvars, then auth and plan; plan_workflow.rs rewritten, 9 tests",
     "SEC-9068 patch regenerated on t5-04 + new 9103: policy line and plan.yml's pin, no plan.yml hunk (the guard is in 9103's file now)",
     "the sequence twins restore the placeholder over a filled instant before unwinding, so a landed tree (instant written by the owner) still unwinds; on a scratch tree with the whole list applied and the instant filled: node 47/47, release_step_patches' sequence test passes, plan_workflow 9/9, workload_identity, identity_separation and deploy_provenance pass, cicd tftest 8/8",
-    "release-step section naming the modules/cicd apply first among the identity changes, and that the exposure stands until it"
+    "release-step section naming the modules/cicd apply first among the identity changes, and that the exposure stands until it",
+    "follow-up after the full suite: terraform_plan.rs refuses `command = apply` in any harness (every run here is a plan), and at plan a member is unknown (it starts with the pool's computed name), so the member keys are built once in local.member_keys, the members are the pool's name and that key, terraform_data.impersonation_is_judged carries the keys, and workflow-file-binding.tftest.hcl asserts the keys and the mapping at plan; workload_identity.rs and identity_separation.rs hold that every member is the pool's name and a member_keys entry and nothing else"
    ],
    "mutations": [
     {
-     "change": "C1 github_impersonation keyed on attribute.workflow/${each.value} again",
-     "failed": "workload_identity no_impersonation_member... 'a workloadIdentityUser member is keyed on attribute.workflow/${each.value}'; workflow-file-binding.tftest.hcl 1 failed",
+     "change": "C1 github_impersonation member keyed on attribute.workflow/${each.value}, bypassing member_keys",
+     "failed": "workload_identity no_impersonation_member... 'a workloadIdentityUser member is keyed on attribute.workflow/${each.value}'; the module tftest passes (it cannot read a member at plan; see the split above)",
+     "restored": "cmp"
+    },
+    {
+     "change": "C1b member_keys.ci keyed on attribute.workflow/<name>",
+     "failed": "workload_identity 'local.member_keys is not one attribute.workflow_file key per bound file'; tftest 'A workloadIdentityUser member is keyed on something other than one workflow file' and 'An account is reached from a workflow file other than its own'",
      "restored": "cmp"
     },
     {
      "change": "C2 the mapping's pin widened to startsWith(.../<file>@refs/heads/)",
-     "failed": "workload_identity 'the workflow_file mapping is not each bound file of this repository at refs/heads/<default_branch>'; tftest 1 failed",
+     "failed": "workload_identity 'the workflow_file mapping is not each bound file ... at refs/heads/<default_branch>'; tftest 'attribute.workflow_file is not the bound file at refs/heads/main'",
      "restored": "cmp"
     },
     {
-     "change": "C3 plan bound to attribute.repository/${var.github_repository} again",
-     "failed": "workload_identity 'keyed on attribute.repository/${var.github_repository}'; tftest 1 failed",
+     "change": "C3 plan member bound to attribute.repository again, bypassing member_keys",
+     "failed": "workload_identity 'keyed on attribute.repository/${var.github_repository}'; the module tftest passes (as C1)",
+     "restored": "cmp"
+    },
+    {
+     "change": "C3b member_keys.plan set to attribute.repository/example",
+     "failed": "tftest 'A workloadIdentityUser member is keyed on something other than one workflow file'",
      "restored": "cmp"
     }
    ],
    "known_limit": "on a tree with the whole list landed, five older release_step_patches tests that apply a sub-chain through Scratch (the_credential_workflows..., the_model_pack_upload_patch..., the_post_apply_patch..., the_real_key_check..., every_release_patch_leaves_the_tfvars...) fail: Scratch's per-patch reverse check cannot see through a later patch that edits the same lines. The new sequence test unwinds the whole prefix and passes there. Not changed here.",
-   "class": "CICD-9066, CICD-9103 and SEC-9068 patches changed beyond pin hunks; those rows go back to readers"
+   "class": "CICD-9066, CICD-9103 and SEC-9068 patches changed beyond pin hunks; those rows go back to readers",
+   "note_on_first_record": "the first record of these mutations said the tftest failed for C1 and C3; that run had deleted the module's .terraform.lock.hcl between runs, so every tftest run failed for that reason. Re-run with the lock in place, the results are the ones above."
   }
  ]
 }

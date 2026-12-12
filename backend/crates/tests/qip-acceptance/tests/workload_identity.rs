@@ -473,7 +473,7 @@ fn the_plan_account_is_impersonated_by_the_same_principal_set_as_the_ci_account_
     );
     assert!(
         plan.iter()
-            .any(|l| l.ends_with("/attribute.workflow_file/plan.yml\"")),
+            .any(|l| l.ends_with("/${local.member_keys.plan}\"")),
         "the plan account's member is not plan.yml at the default branch: {plan:?}"
     );
     // Until 2026-12-10 this asserted the plan grant equal to the CI grant.
@@ -488,7 +488,7 @@ fn the_plan_account_is_impersonated_by_the_same_principal_set_as_the_ci_account_
     // holds it, and nothing else.
     assert!(
         plan.contains(
-            &"member = \"principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.workflow_file/plan.yml\""
+            &"member = \"principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/${local.member_keys.plan}\""
                 .to_string()
         ),
         "the plan account's member is not exactly plan.yml at the default branch: {plan:?}"
@@ -582,7 +582,8 @@ fn every_federation_a_write_capable_account_trusts_refuses_an_agent_actor_and_no
             .next()
             .unwrap_or_default();
         assert!(
-            body.contains("/attribute.workflow_file/${each.value}\"")
+            (body.contains("/${local.member_keys.ci[each.value]}\"")
+                || body.contains("/${local.member_keys.infra[each.value]}\""))
                 && !body.contains("attribute.repository"),
             "{resource} admits a principal set other than one named workflow: {body}"
         );
@@ -654,12 +655,22 @@ fn no_impersonation_member_is_keyed_on_a_workflow_name_the_repository_or_another
             .unwrap_or_default()
             .trim_end_matches('"');
         assert!(
-            key == "attribute.workflow_file/${each.value}"
-                || key == "attribute.workflow_file/plan.yml",
+            key == "${local.member_keys.ci[each.value]}"
+                || key == "${local.member_keys.infra[each.value]}"
+                || key == "${local.member_keys.plan}",
             "a workloadIdentityUser member is keyed on {key}, not on one workflow file at the \
              default branch"
         );
     }
+    // And the keys are each one workflow file, nothing else.
+    assert!(
+        flat.contains("ci={forfileinlocal.ci_workflows:file=>\"attribute.workflow_file/${file}\"}")
+            && flat.contains(
+                "infra={forfileinlocal.infra_workflows:file=>\"attribute.workflow_file/${file}\"}"
+            )
+            && flat.contains("plan=\"attribute.workflow_file/plan.yml\""),
+        "local.member_keys is not one attribute.workflow_file key per bound file"
+    );
     // Nothing else in the tree names the pipeline's pool in a member.
     for path in files_with_extension("infrastructure", "tf") {
         let text = std::fs::read_to_string(&path).unwrap_or_default();

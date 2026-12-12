@@ -153,10 +153,21 @@ locals {
   ))
 
   judged_workflows = local.agent_policy.dispatch_refused_for_agents.workflows
+
+  # What each impersonation member is keyed on, one key per bound file. The
+  # members below are this key after the pool's name; the key is built here
+  # so a plan can read it (the pool's name is unknown until apply), and
+  # `terraform_data.impersonation_is_judged` carries it for the module's own
+  # test.
+  member_keys = {
+    ci    = { for file in local.ci_workflows : file => "attribute.workflow_file/${file}" }
+    infra = { for file in local.infra_workflows : file => "attribute.workflow_file/${file}" }
+    plan  = "attribute.workflow_file/plan.yml"
+  }
 }
 
 resource "terraform_data" "impersonation_is_judged" {
-  input = local.bound_workflows
+  input = local.member_keys
 
   lifecycle {
     precondition {
@@ -188,7 +199,7 @@ resource "google_service_account_iam_member" "github_impersonation" {
 
   service_account_id = google_service_account.ci.name
   role               = "roles/iam.workloadIdentityUser"
-  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.workflow_file/${each.value}"
+  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/${local.member_keys.ci[each.value]}"
 }
 
 # Deploying means moving a Cloud Run service to a new image and reading it
@@ -333,7 +344,7 @@ resource "google_service_account_iam_member" "infra_impersonation" {
 
   service_account_id = google_service_account.infra.name
   role               = "roles/iam.workloadIdentityUser"
-  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.workflow_file/${each.value}"
+  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/${local.member_keys.infra[each.value]}"
 }
 
 resource "google_project_iam_member" "infra_roles" {
@@ -549,7 +560,7 @@ resource "google_service_account" "plan" {
 resource "google_service_account_iam_member" "plan_impersonation" {
   service_account_id = google_service_account.plan.name
   role               = "roles/iam.workloadIdentityUser"
-  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.workflow_file/plan.yml"
+  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/${local.member_keys.plan}"
 }
 
 resource "google_project_iam_member" "plan_roles" {

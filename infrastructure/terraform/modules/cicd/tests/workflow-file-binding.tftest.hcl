@@ -8,8 +8,11 @@
 # and the plan account was bound to the whole repository and read the state
 # bucket.
 #
-# Mocked provider, `command = apply`: nothing real is created. Applying the
-# mock gives the pool a name, so the members can be read whole.
+# Mocked provider, `command = plan`: nothing is created. Each member is the
+# pool's name, unknown at plan, followed by its key, which the module builds in
+# `local.member_keys` and `terraform_data.impersonation_is_judged` carries, so
+# the keys are asserted here and qip-acceptance's workload_identity.rs holds
+# that each member is the pool's name and its key and nothing else.
 
 mock_provider "google" {
   mock_resource "google_service_account" {
@@ -31,7 +34,7 @@ variables {
 }
 
 run "every_member_is_keyed_on_a_workflow_file_at_the_default_branch" {
-  command = apply
+  command = plan
 
   assert {
     condition     = !contains(keys(google_iam_workload_identity_pool_provider.github.attribute_mapping), "attribute.workflow")
@@ -48,21 +51,30 @@ run "every_member_is_keyed_on_a_workflow_file_at_the_default_branch" {
     error_message = "attribute.workflow_file is not the bound file at refs/heads/main read from job_workflow_ref, and none otherwise: ${google_iam_workload_identity_pool_provider.github.attribute_mapping["attribute.workflow_file"]}"
   }
 
+  # The members are the pool's name and then these keys; the pool's name is
+  # unknown at plan, so the keys are read where the module builds them.
+  # qip-acceptance's workload_identity.rs holds that each member is the
+  # pool's name followed by its key and nothing else.
   assert {
     condition = alltrue([
-      for member in concat(
-        [for binding in google_service_account_iam_member.github_impersonation : binding.member],
-        [for binding in google_service_account_iam_member.infra_impersonation : binding.member],
-        [google_service_account_iam_member.plan_impersonation.member],
+      for key in concat(
+        values(terraform_data.impersonation_is_judged.input.ci),
+        values(terraform_data.impersonation_is_judged.input.infra),
+        [terraform_data.impersonation_is_judged.input.plan],
       ) :
-      can(regex("^principalSet://iam\\.googleapis\\.com/[^ ]+/attribute\\.workflow_file/[a-z-]+\\.yml$", member))
+      can(regex("^attribute\\.workflow_file/[a-z-]+\\.yml$", key))
     ])
     error_message = "A workloadIdentityUser member is keyed on something other than one workflow file (attribute.workflow, attribute.repository, or a ref)."
   }
 
   assert {
-    condition     = toset([for binding in google_service_account_iam_member.github_impersonation : regex("[^/]+$", binding.member)]) == toset(["deploy.yml", "vendor.yml"]) && toset([for binding in google_service_account_iam_member.infra_impersonation : regex("[^/]+$", binding.member)]) == toset(["drift.yml", "fleet.yml", "image.yml", "infra.yml"]) && endswith(google_service_account_iam_member.plan_impersonation.member, "/attribute.workflow_file/plan.yml")
+    condition     = terraform_data.impersonation_is_judged.input.ci == { "deploy.yml" = "attribute.workflow_file/deploy.yml", "vendor.yml" = "attribute.workflow_file/vendor.yml" } && keys(terraform_data.impersonation_is_judged.input.infra) == ["drift.yml", "fleet.yml", "image.yml", "infra.yml"] && terraform_data.impersonation_is_judged.input.plan == "attribute.workflow_file/plan.yml"
     error_message = "An account is reached from a workflow file other than its own."
+  }
+
+  assert {
+    condition     = toset(keys(google_service_account_iam_member.github_impersonation)) == toset(keys(terraform_data.impersonation_is_judged.input.ci)) && toset(keys(google_service_account_iam_member.infra_impersonation)) == toset(keys(terraform_data.impersonation_is_judged.input.infra))
+    error_message = "A member exists for a file that has no key, or a key has no member."
   }
 }
 
