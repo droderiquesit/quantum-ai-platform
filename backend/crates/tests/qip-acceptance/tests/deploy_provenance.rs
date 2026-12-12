@@ -1523,10 +1523,14 @@ fn key_of(code: &str) -> Option<(String, &str)> {
 /// One job-level key: its name, the text after its colon on its own line,
 /// and every line after that up to the next job-level key, as written —
 /// continuation lines, block-scalar content, comments and blank lines alike.
+/// `indent` is the key's own: four for a job's keys, none for the
+/// workflow's top level, whose `permissions:` applies to every job that
+/// declares none.
 struct JobKey {
     name: String,
     inline: String,
     rest: Vec<String>,
+    indent: usize,
 }
 
 /// A job's keys at its own indent (four spaces), wherever they sit in its
@@ -1541,11 +1545,34 @@ struct JobKey {
 /// `workflow_jobs` opens a job only on a line ending in `:` and folds this
 /// one into the job before it.
 fn job_keys(job: &str, body: &str) -> Result<Vec<JobKey>, String> {
+    keys_at(job, body, 4)
+}
+
+/// The keys at indent `at` in `body`, as `job_keys` reads a job's: run at
+/// no indent over the whole workflow, it reads the top level the same way.
+///
+/// A key whose value opens a quoted scalar on its own line and does not
+/// close it there is refused too, since round 51. YAML carries such a value
+/// onto the lines below, and a libyaml-derived parser does not hold those
+/// lines to the indent YAML 1.2 asks for, so
+///
+/// ```text
+///     name: "build and push ${{ matrix.binary }}
+///     needs: [gate, simulation-gate, paper-gate]
+///     x-close: "
+/// ```
+///
+/// is one `name:` to PyYAML and a job with no `needs:` at all, while this
+/// scan read three keys and found `images` waiting for `gate`. The quote may
+/// follow a `!tag` or an `&anchor`, or sit inside a flow mapping
+/// (`env: {A: "x`), and still swallow the lines; a double-quoted scalar's
+/// `\"` and a single-quoted one's `''` do not close it.
+fn keys_at(job: &str, body: &str, at: usize) -> Result<Vec<JobKey>, String> {
     let mut keys: Vec<JobKey> = Vec::new();
     for line in body.lines() {
         let code = line.trim_start();
         let indent = line.len() - code.len();
-        if code.is_empty() || code.starts_with('#') || indent > 4 {
+        if code.is_empty() || code.starts_with('#') || indent > at {
             match keys.last_mut() {
                 Some(key) => key.rest.push(line.to_string()),
                 None if code.is_empty() || code.starts_with('#') => {}
@@ -1553,7 +1580,7 @@ fn job_keys(job: &str, body: &str) -> Result<Vec<JobKey>, String> {
             }
             continue;
         }
-        if indent < 4 {
+        if indent < at {
             return Err(format!(
                 "`{job}` has `{code}` shallower than its keys, which this scan cannot read"
             ));
@@ -1566,13 +1593,221 @@ fn job_keys(job: &str, body: &str) -> Result<Vec<JobKey>, String> {
         if keys.iter().any(|key| key.name == name) {
             return Err(format!("`{job}` declares `{name}:` twice"));
         }
+        if let Some(open) = left_open(inline) {
+            return Err(format!(
+                "`{job}`'s `{name}:` opens {open} that does not close on its own line \
+                 (`{inline}`), so YAML may read the lines below it, keys among them, as its \
+                 content while this scan reads them as keys; it is refused rather than read \
+                 either way"
+            ));
+        }
         keys.push(JobKey {
             name,
             inline: inline.to_string(),
             rest: Vec::new(),
+            indent: at,
         });
     }
     Ok(keys)
+}
+
+/// The quoted scalar a key's value leaves open at the end of its own line:
+/// a double- or single-quoted one begun there, after any `!tag` or
+/// `&anchor` or inside a flow collection, and not closed there. `None` for
+/// a value whose quotes close, and for a plain or block scalar, whose
+/// quotes are content.
+///
+/// A quote inside a flow collection is counted as opening a scalar even
+/// where YAML would read it as part of a plain one (`{note: it's}`): that
+/// refuses a form the committed file does not use, and is the fail-closed
+/// side of not parsing flow content. A flow collection left open with no
+/// quote in it is not refused here: `job_needs` already refuses, for its
+/// own reason, the one such form a `needs:` can take (`needs: [gate,`
+/// continued below), and a `needs:` swallowed into another key's open `{`
+/// or `[` would need a `,` or a closing bracket after its value, which
+/// `job_needs` refuses on its line or below it and `keys_at` refuses at the
+/// key indent.
+fn left_open(value: &str) -> Option<&'static str> {
+    let mut value = value.trim();
+    while value.starts_with(['!', '&']) {
+        let (_, after) = value.split_once([' ', '\t'])?;
+        value = after.trim_start();
+    }
+    if !value.starts_with(['"', '\'', '[', '{']) {
+        return None;
+    }
+    let mut depth = 0usize;
+    let mut quote: Option<char> = None;
+    let mut chars = value.chars().peekable();
+    while let Some(c) = chars.next() {
+        match (quote, c) {
+            (Some('"'), '\\') => {
+                chars.next();
+            }
+            (Some('\''), '\'') if chars.peek() == Some(&'\'') => {
+                chars.next();
+            }
+            (Some(open), c) if c == open => quote = None,
+            (Some(_), _) => {}
+            (None, '"' | '\'') => quote = Some(c),
+            (None, '[' | '{') => depth += 1,
+            (None, ']' | '}') => depth = depth.saturating_sub(1),
+            (None, _) => {}
+        }
+        if quote.is_none() && depth == 0 {
+            return None;
+        }
+    }
+    match quote? {
+        '"' => Some("a double-quoted scalar"),
+        _ => Some("a single-quoted scalar"),
+    }
+}
+
+/// What a `permissions:` key grants a job's token, read only from the forms
+/// this scan can read whole.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Grant {
+    /// Every scope it names reads `read` or `none`: a plain block mapping
+    /// without `id-token: write`, `read-all`, or `{}`.
+    ReadOnly,
+    /// A plain block mapping naming `id-token: write`: the OIDC token.
+    IdToken,
+    /// `write-all`, however it is spelled: every scope at write, `id-token`
+    /// among them, without naming it. Carries the key's own text, for the
+    /// refusal.
+    WriteAll(String),
+}
+
+/// The grant one `permissions:` key makes, or a refusal naming the form.
+///
+/// Round 50 read permissions as whitespace-stripped substrings of the whole
+/// job, `id-token:write` and `permissions:write-all`, so a grant spelled any
+/// other way was read as no grant: `"id-token": write`, `id-token:
+/// 'write'`, `{"id-token": write}`, `permissions: "write-all"` and
+/// `permissions: >-` over `write-all` were all admitted on a job with no
+/// `needs:`. Now the value is read through `key_value` with one pair of
+/// quotes stripped, so `write-all` is recognised however it is written; and
+/// beside it only a plain block mapping of `<scope>: read`, `<scope>:
+/// none` and `id-token: write` entries, `read-all` and `{}` are read. Any
+/// other quoted value, a quoted key, a flow mapping, any other block
+/// scalar, a scope granted `write` other than `id-token`, an entry with a
+/// comment after it and a mapping naming nothing are refused here: a grant
+/// this scan cannot read is not read as granting nothing. `write-all` is
+/// returned rather than refused, so its job is privileged first; the scan
+/// refuses it afterwards, for its own reason.
+fn permissions_grant(owner: &str, key: &JobKey) -> Result<Grant, String> {
+    let inline = key.inline.trim();
+    let value = key_value(key);
+    let unquoted = value
+        .strip_prefix('"')
+        .and_then(|value| value.strip_suffix('"'))
+        .or_else(|| {
+            value
+                .strip_prefix('\'')
+                .and_then(|value| value.strip_suffix('\''))
+        })
+        .unwrap_or(&value);
+    if unquoted == "write-all" {
+        return Ok(Grant::WriteAll(inline.to_string()));
+    }
+    if matches!(inline, "read-all" | "{}") && value == inline {
+        return Ok(Grant::ReadOnly);
+    }
+    if !inline.is_empty() {
+        return Err(format!(
+            "{owner} `permissions:` is in a form this scan cannot read (`{inline}`, read as \
+             `{value}`), so it is refused rather than read as granting nothing: only a plain \
+             block mapping, `read-all` or `{{}}` is read"
+        ));
+    }
+    let plain =
+        |word: &str| !word.is_empty() && word.chars().all(|c| c.is_ascii_lowercase() || c == '-');
+    let mut grant = Grant::ReadOnly;
+    let mut entries: Option<usize> = None;
+    for line in &key.rest {
+        let code = line.trim();
+        if code.is_empty() || code.starts_with('#') {
+            continue;
+        }
+        let indent = line.len() - line.trim_start().len();
+        let aligned = *entries.get_or_insert(indent) == indent;
+        match code.split_once(": ") {
+            Some((scope, "read" | "none")) if aligned && plain(scope) => {}
+            Some(("id-token", "write")) if aligned => grant = Grant::IdToken,
+            _ => {
+                return Err(format!(
+                    "{owner} `permissions:` names `{code}`, which is not a plain `<scope>: read`, \
+                     `<scope>: none` or `id-token: write` entry at the mapping's indent, so it \
+                     is refused rather than read as granting nothing"
+                ));
+            }
+        }
+    }
+    if entries.is_none() {
+        return Err(format!(
+            "{owner} `permissions:` names no scope, which this scan cannot read as granting \
+             nothing or as granting what the repository's default does"
+        ));
+    }
+    Ok(grant)
+}
+
+/// A job's own `permissions:` grant; `None` when it declares none and the
+/// workflow's top-level grant is the one its token carries.
+fn own_grant(job: &str, body: &str) -> Result<Option<Grant>, String> {
+    job_keys(job, body)?
+        .iter()
+        .find(|key| key.name == "permissions")
+        .map(|key| permissions_grant(&format!("`{job}`'s"), key))
+        .transpose()
+}
+
+/// The workflow's top-level `permissions:` grant, which every job without
+/// its own carries; `None` when the workflow declares none, and every such
+/// job carries the repository's default, which this file does not state.
+fn top_level_grant(workflow: &str) -> Result<Option<Grant>, String> {
+    keys_at(DEPLOY, workflow, 0)?
+        .iter()
+        .find(|key| key.name == "permissions")
+        .map(|key| permissions_grant("the top level's", key))
+        .transpose()
+}
+
+/// The first character in the workflow that YAML may read as a line break
+/// and `str::lines` does not, or that no workflow line should hold: a
+/// carriage return, U+0085, U+2028, U+2029, or any other control character
+/// but a line feed or a tab — refused with its line and byte offset.
+///
+/// Every reader in this scan splits on line feeds alone. YAML breaks a line
+/// on a lone carriage return too, and YAML 1.1 parsers such as PyYAML on
+/// U+0085, U+2028 and U+2029, so `    name: x\r    if: always()` is two keys
+/// to them and one `name:` here: until round 51 an `if:`, a
+/// `continue-on-error:` or a `uses:` written after such a character was
+/// invisible to this scan on `images`, `simulation-gate`, `paper-gate`,
+/// `gate` and a new job alike. A carriage return before a line feed is
+/// refused as well rather than normalised: the committed file holds none
+/// (`grep -c $'\r'` printed 0 on it, applied, on 2026-12-12), so there is no
+/// pair to keep.
+fn line_break_this_scan_cannot_see(workflow: &str) -> Result<(), String> {
+    let Some((at, c)) = workflow.char_indices().find(|&(_, c)| {
+        (c.is_control() && c != '\n' && c != '\t') || matches!(c, '\u{2028}' | '\u{2029}')
+    }) else {
+        return Ok(());
+    };
+    let what = match c {
+        '\r' => "a carriage return".to_string(),
+        '\u{85}' => "a next-line character (U+0085)".to_string(),
+        '\u{2028}' => "a line separator (U+2028)".to_string(),
+        '\u{2029}' => "a paragraph separator (U+2029)".to_string(),
+        other => format!("a control character (U+{:04X})", u32::from(other)),
+    };
+    let line = workflow[..at].matches('\n').count() + 1;
+    Err(format!(
+        "{DEPLOY} holds {what} at line {line}, byte {at}, which YAML may read as a line break \
+         and this scan, splitting on line feeds alone, does not; a key after it would go \
+         unread, so the file is refused rather than scanned"
+    ))
 }
 
 /// A job-level key's value on one line: the text after its colon, with a
@@ -1595,7 +1830,7 @@ fn key_value(key: &JobKey) -> String {
     }
     for line in &key.rest {
         let code = line.trim_start();
-        if !code.is_empty() && line.len() - code.len() > 4 {
+        if !code.is_empty() && line.len() - code.len() > key.indent {
             parts.push(code.trim_end());
         }
     }
@@ -1878,12 +2113,23 @@ fn is_privileged_step(step: &str) -> bool {
 /// write-all` grants `id-token: write` without naming it, and the job's
 /// whole code is read beside its steps, so a sign written where
 /// `job_steps` does not look is still seen.
-fn is_privileged_job(job: &str, body: &str) -> Result<bool, String> {
+///
+/// Since round 51 the token the job carries is read as well: its own
+/// `permissions:` through `permissions_grant`, or, where it declares none,
+/// the workflow's top-level grant `top` (`None` when the workflow declares
+/// none either). Any token but a read-only one is privileged: `id-token:
+/// write`, `write-all` however spelled, and the repository's default, which
+/// this file does not state. Round 50 never read the top level, so a
+/// top-level `permissions: write-all` and a job with no `permissions:` of
+/// its own fetching `$ACTIONS_ID_TOKEN_REQUEST_URL` needed no `gate`.
+fn is_privileged_job(job: &str, body: &str, top: Option<&Grant>) -> Result<bool, String> {
     let keys = job_keys(job, body)?;
+    let token = own_grant(job, body)?.or_else(|| top.cloned());
     let compact: String = code_of(body).split_whitespace().collect();
     Ok(compact.contains("id-token:write")
         || compact.contains("permissions:write-all")
         || compact.contains("secrets:inherit")
+        || token != Some(Grant::ReadOnly)
         || keys
             .iter()
             .any(|key| key.name == "uses" || key.name == "secrets")
@@ -1987,6 +2233,78 @@ fn is_privileged_job(job: &str, body: &str) -> Result<bool, String> {
 /// - (d) `images` gets `needs: [gate,` continued on the next line: fails,
 ///   "`images`'s `needs:` is in a form this scan cannot read (`[gate,`)".
 ///   Round 49 refused it only on its on-path premise.
+///
+/// Round 51 (the scan split the file on line feeds alone, read
+/// `permissions:` as two whitespace-stripped substrings of a job and never
+/// at the top level, and took a key's value to end with its line). Each
+/// shape below is written into the applied deploy.yml in memory by the
+/// fixture test, one or two edits at a time, and must fail with the text
+/// quoted. Run through round 50's scan on 2026-12-12 (its functions copied
+/// verbatim into a scratch binary), all thirty of round 51's refused shapes
+/// were admitted. Not all thirty are shown to evade: a vertical tab,
+/// `contents: write`, a `permissions:` naming nothing, `write-all` on a job
+/// that waits for `gate` or at a top level every job overrides, and the two
+/// shapes with no top-level `permissions:` (whose token is the repository's
+/// default) are refused because this scan cannot read them, or cannot know
+/// what they grant. The other twenty-two evade: PyYAML 6.0.3 read the
+/// `if:`, `continue-on-error:` or `uses:` after each of the eight line
+/// breaks as a key of the job (and refused the vertical tab outright), read
+/// `"id-token": write` as the key `id-token`, and read each swallowed
+/// `needs:` as part of the `name:` or `env:` above it.
+///
+/// - (a), (b), (c) a carriage return in place of the line feed before
+///   `if: ${{ always() }}` on `images`, `if: always()` on
+///   `simulation-gate`, `if: false` on `gate`, `continue-on-error: true` on
+///   `paper-gate`, or `uses: ./.github/workflows/image.yml` on a new job
+///   with no `needs:`: fails, ".github/workflows/deploy.yml holds a carriage
+///   return at line <n>, byte <b>, which YAML may read as a line break and
+///   this scan, splitting on line feeds alone, does not"; U+0085, U+2028 or
+///   U+2029 before the `if:` on `images` fails the same way, naming the
+///   character; a vertical tab too, as "a control character (U+000B)";
+/// - (c) `permissions: "write-all"`, or `permissions: >-` over `write-all`,
+///   on a new job with no `needs:`: fails, "`publish` signs, attests or
+///   authenticates and can start without `gate`"; the same on `images` or
+///   `deploy`, which do wait for it: fails, "`images` grants `write-all`
+///   (written `"write-all"`)", or "`deploy` grants `write-all` (written
+///   `>-`)";
+/// - (c) `"id-token": write` or `id-token: 'write'` in a block mapping, on a
+///   new job with no `needs:`: fails, "`publish`'s `permissions:` names
+///   `"id-token": write`, which is not a plain `<scope>: read`, `<scope>:
+///   none` or `id-token: write` entry"; the flow mapping `{"id-token":
+///   write}`: fails, "`publish`'s `permissions:` is in a form this scan
+///   cannot read (`{"id-token": write}`"; a `permissions:` naming nothing:
+///   fails, "names no scope"; `contents: write` on `images`: fails, "names
+///   `contents: write`";
+/// - (c) a top-level `permissions: write-all` and a new job with no
+///   `permissions:` of its own and no `needs:`, fetching
+///   `$ACTIONS_ID_TOKEN_REQUEST_URL` in a step: fails, "`publish` signs,
+///   attests or authenticates and can start without `gate`"; so do a
+///   top-level `id-token: write` and no top-level `permissions:` at all.
+///   With every job naming its own, the top-level `write-all` fails "the top
+///   level grants `write-all` (written `write-all`)";
+/// - (c) a top-level `id-token: write` and a `gate` with no `permissions:`
+///   of its own: fails, "the gate job's token is not read-only: it carries
+///   the top level's `permissions:`, having none of its own, reading
+///   `id-token: write`"; with no top-level `permissions:` either: fails, the
+///   same, "reading nothing";
+/// - (d) `name: "build and push ${{ matrix.binary }}` left open over
+///   `images`'s `needs:` and closed by an `x-close: "` line, which PyYAML
+///   reads as one `name:` and `images` needing nothing: fails, "`images`'s
+///   `name:` opens a double-quoted scalar that does not close on its own
+///   line"; so do the single-quoted form, one after a `!!str` tag, one
+///   ending in `\"` or in `''`, each closed by `x-close: y"` or `y'`, and a
+///   double-quoted scalar inside a flow `env: {A: "x` (fails, "`images`'s
+///   `env:` opens a double-quoted scalar").
+///
+/// Still open after round 51, and named so it is not mistaken for closed: a
+/// quoted scalar opened on a line below its key rather than on the key's
+/// own line — a nested `env:` value `A: "open` over `images`'s `needs:`,
+/// closed by `x-close: y"` at the key indent — is admitted by this scan and
+/// read by PyYAML as `images` needing nothing. Refusing it needs every
+/// line outside a block scalar checked for an open quote, which is a
+/// parse of block-scalar extents this scan does not make. Strict YAML 1.2
+/// rejects the shape, since its continuation lines sit at the key indent;
+/// what GitHub's parser does with it is not verified.
 #[test]
 fn a_signing_job_cannot_start_unless_the_default_branch_guard_ran() {
     let files = guarded_files_with_patch();
@@ -1997,6 +2315,11 @@ fn a_signing_job_cannot_start_unless_the_default_branch_guard_ran() {
 /// runs on each shape that evaded it, so a shape is refused by the very code
 /// that admits the committed workflow.
 fn assert_every_signing_job_waits_for_the_guard(workflow: &str) {
+    // Before any line is read: a break YAML sees and `lines()` does not
+    // hides every key after it from everything below.
+    if let Err(error) = line_break_this_scan_cannot_see(workflow) {
+        panic!("{error}");
+    }
     let jobs = workflow_jobs(workflow);
     let names: Vec<&str> = jobs.iter().map(|(name, _)| name.as_str()).collect();
     assert!(
@@ -2028,11 +2351,12 @@ fn assert_every_signing_job_waits_for_the_guard(workflow: &str) {
         false
     };
 
+    let top = top_level_grant(workflow).unwrap_or_else(|error| panic!("{error}"));
     let privileged: Vec<&str> = jobs
         .iter()
         .filter(|(name, _)| name != "gate")
         .filter(|(name, body)| {
-            is_privileged_job(name, body).unwrap_or_else(|error| panic!("{error}"))
+            is_privileged_job(name, body, top.as_ref()).unwrap_or_else(|error| panic!("{error}"))
         })
         .map(|(name, _)| name.as_str())
         .collect();
@@ -2146,6 +2470,28 @@ fn assert_every_signing_job_waits_for_the_guard(workflow: &str) {
         }
     }
 
+    // `write-all` made its job privileged above, so a job holding it already
+    // had to wait for `gate`. It is refused here as well, wherever it is and
+    // however it is spelled: a token holding every scope at write is one no
+    // reviewer reads scope by scope, and the committed file names its
+    // scopes. Refused after the reach and path checks, so a `write-all` job
+    // that can start without `gate` is reported as that.
+    let grants = std::iter::once(("the top level".to_string(), top.clone())).chain(
+        jobs.iter().map(|(name, body)| {
+            let own = own_grant(name, body).unwrap_or_else(|error| panic!("{error}"));
+            (format!("`{name}`"), own)
+        }),
+    );
+    for (owner, grant) in grants {
+        if let Some(Grant::WriteAll(written)) = grant {
+            panic!(
+                "{owner} grants `write-all` (written `{written}`): every scope at write, \
+                 `id-token` among them, in a form no reviewer reads scope by scope, so it is \
+                 refused wherever it appears"
+            );
+        }
+    }
+
     let gate = jobs
         .iter()
         .find(|(name, _)| name == "gate")
@@ -2165,6 +2511,28 @@ fn assert_every_signing_job_waits_for_the_guard(workflow: &str) {
     assert!(
         !code_of(gate).contains("id-token: write"),
         "the gate job asks for an OIDC token, so it could authenticate before its own guard ran"
+    );
+    // The same for the token the gate carries without naming it: with no
+    // `permissions:` of its own it holds the top level's, and with neither
+    // the repository's default. Only a read-only token is admitted.
+    let (gate_token, carries) =
+        match own_grant("gate", gate).unwrap_or_else(|error| panic!("{error}")) {
+            Some(grant) => (Some(grant), "its own `permissions:`"),
+            None => (
+                top,
+                "the top level's `permissions:`, having none of its own",
+            ),
+        };
+    let reads = match &gate_token {
+        Some(Grant::ReadOnly) => "read only",
+        Some(Grant::IdToken) => "`id-token: write`",
+        Some(Grant::WriteAll(_)) => "`write-all`",
+        None => "nothing: neither declares any, and the repository's default stands",
+    };
+    assert!(
+        gate_token == Some(Grant::ReadOnly),
+        "the gate job's token is not read-only: it carries {carries}, reading {reads}, so it \
+         could authenticate before its own guard ran"
     );
 }
 
@@ -2187,6 +2555,38 @@ const PAPER_HEAD: &str = "    name: paper-trading boundary acceptance\n    needs
 const BEFORE_SIMULATION: &str = "\n  simulation-gate:\n";
 const BEFORE_PAPER: &str = "\n  paper-gate:\n";
 const BEFORE_DEPLOY: &str = "\n  deploy:\n";
+const IMAGES_NAME: &str = "    name: build and push ${{ matrix.binary }}\n";
+const IMAGES_HEAD: &str = "    name: build and push ${{ matrix.binary }}\n    needs: [gate, simulation-gate, paper-gate]\n";
+const TOP_PERMISSIONS: &str = "\npermissions:\n  contents: read\n";
+const IMAGES_PERMISSIONS: &str = "    permissions:\n      contents: read\n      # The OIDC token. This \
+                                  is the whole reason there is no key.\n      id-token: write\n";
+const GATE_PERMISSIONS: &str = "    permissions:\n      contents: read\n      actions: read\n      \
+                                checks: read\n      # Reading the pull request a commit arrived \
+                                through and its reviews,\n      # for the agent boundary below. \
+                                Read only.\n      pull-requests: read\n";
+
+/// A new job `publish` before `deploy`, with no `needs:`, carrying
+/// `permissions` (empty for none) and one step that fetches the OIDC token
+/// directly, which `is_privileged_step` does not look for: what makes it
+/// privileged, if anything does, is the token it is granted.
+fn publish_job(permissions: &str) -> String {
+    format!(
+        "\n  publish:\n    runs-on: ubuntu-latest\n{permissions}    steps:\n      - run: curl \
+         \"$ACTIONS_ID_TOKEN_REQUEST_URL\"\n{BEFORE_DEPLOY}"
+    )
+}
+
+/// The edits one shape makes to the applied deploy.yml, in order: each
+/// anchor, which must occur exactly once in the text so far, and its
+/// replacement.
+type Edits<'a> = Vec<(&'a str, String)>;
+
+/// The scan's refusal of `workflow`, or `None` when it admits it.
+fn refusal(workflow: &str) -> Option<String> {
+    std::panic::catch_unwind(|| assert_every_signing_job_waits_for_the_guard(workflow))
+        .err()
+        .map(|payload| panic_message(&*payload))
+}
 
 /// Each job-header shape round 50's readers found passing the scan, written
 /// into the applied deploy.yml in memory and run through
@@ -2235,6 +2635,73 @@ const BEFORE_DEPLOY: &str = "\n  deploy:\n";
 /// - `job_keys` skipping a line shallower than a key (`continue;`) instead
 ///   of refusing it: fails, "(c) a reusable-workflow call written as a
 ///   one-line flow mapping was admitted by the guard scan".
+///
+/// Round 51, 2026-12-12: each mutation made in this file, the whole
+/// `deploy_provenance` binary run, and the file restored byte-for-byte from
+/// a saved copy (checked with `cmp`). Every one fails this test and no
+/// other:
+///
+/// - the line-break refusal dropped (its `Err` read as `Ok`): fails, "(a) a
+///   carriage return before an `if: ${{ always() }}` on `images` was
+///   admitted by the guard scan";
+/// - U+2028 and U+2029 dropped from it, leaving control characters: fails,
+///   "(a) U+2028 before an `if:` on `images` was admitted by the guard scan";
+/// - `keys_at`'s open-quote refusal never firing: fails, "(d) a
+///   double-quoted `name:` on `images` left open over its `needs:` was
+///   admitted by the guard scan";
+/// - `left_open` treating `\"` as a closing quote: fails, "(d) a
+///   double-quoted `name:` ending in an escaped quote, left open over
+///   `needs:` was admitted by the guard scan";
+/// - `left_open` treating `''` as a closing quote: fails, "(d) a
+///   single-quoted `name:` ending in a doubled quote, left open over
+///   `needs:` was admitted by the guard scan";
+/// - `left_open` not skipping a `!tag` or `&anchor`: fails, "(d) a
+///   double-quoted `name:` after a `!!str` tag, left open over `needs:` was
+///   admitted by the guard scan";
+/// - `left_open` reading only values that start with a quote, not a flow
+///   collection holding one: fails, "(d) a double-quoted scalar inside a
+///   flow `env:` on `images`, left open over `needs:` was admitted by the
+///   guard scan";
+/// - `permissions_grant` reading the value with its quotes on: fails, "(c)
+///   `permissions: "write-all"` on a job with no `needs:` was refused, but
+///   not for the reason it carries", the refusal being the unreadable form
+///   rather than the job's reach;
+/// - an unreadable block-mapping entry skipped as round 50 did (`continue`)
+///   instead of refused: fails, "(c) a quoted key `"id-token": write` on a
+///   job with no `needs:` was admitted by the guard scan";
+/// - any flow mapping read as read-only, not only `{}`: fails, "(c) a flow
+///   mapping `{"id-token": write}` on a job with no `needs:` was admitted
+///   by the guard scan";
+/// - any plain scope admitted at `write`, not only `id-token`: fails, "(c)
+///   `contents: write` on `images`, a scope at write other than `id-token`
+///   was admitted by the guard scan";
+/// - a `permissions:` naming nothing read as read-only: fails, "(c) a
+///   `permissions:` naming no scope on a job with no `needs:` was admitted by
+///   the guard scan";
+/// - a job without `permissions:` read as read-only whatever the top level
+///   grants: fails, "(c) a top-level `permissions: write-all` and a job with
+///   none of its own and no `needs:` was refused, but not for the reason it
+///   carries", the refusal being the top level's `write-all` rather than the
+///   job's reach;
+/// - no top-level `permissions:` read as read-only: fails, "(c) no top-level
+///   `permissions:` and a job with none of its own and no `needs:` was
+///   admitted by the guard scan";
+/// - `is_privileged_job`'s token term made `false && ...`: fails, "(c)
+///   `permissions: "write-all"` on a job with no `needs:` was refused, but
+///   not for the reason it carries", the refusal being `write-all` itself
+///   rather than the job's reach;
+/// - the `write-all` refusal never firing: fails, "(c) `permissions:
+///   "write-all"` on `images`, which does wait for `gate` was admitted by
+///   the guard scan";
+/// - the gate's token check made `true || ...`: fails, "(c) a top-level
+///   `id-token: write` and a `gate` with no `permissions:` of its own was
+///   admitted by the guard scan";
+/// - the gate not inheriting the top level's grant: fails, the same shape
+///   "was refused, but not for the reason it carries", reading "nothing"
+///   rather than `id-token: write`.
+///
+/// Round 50's eight mutations above, re-run on this file the same day, the
+/// same way, each fail with the text quoted for it.
 #[test]
 fn every_shape_that_evaded_the_guard_scan_is_refused_and_the_plain_forms_are_admitted() {
     let files = guarded_files_with_patch();
@@ -2433,6 +2900,373 @@ fn every_shape_that_evaded_the_guard_scan_is_refused_and_the_plain_forms_are_adm
                 "{shape} was refused, and it must be admitted:\n{}",
                 panic_message(&*payload)
             );
+        }
+    }
+
+    // Round 51. Each line break is refused for the character written into
+    // the shape, at the line and byte it was written: the applied file holds
+    // none, so a refusal naming another position would be a premise broken
+    // rather than this shape refused.
+    let breaks: Vec<(&str, &str, String, char, &str)> =
+        vec![
+        (
+            "(a) a carriage return before an `if: ${{ always() }}` on `images`",
+            IMAGES_NAME,
+            format!("{}\r    if: ${{{{ always() }}}}\n", IMAGES_NAME.trim_end()),
+            '\r',
+            "a carriage return",
+        ),
+        (
+            "(a) a carriage return before an `if: always()` on `simulation-gate`",
+            SIMULATION_HEAD,
+            "    name: simulation engine and twin acceptance\r    if: always()\n    needs: gate\n"
+                .to_string(),
+            '\r',
+            "a carriage return",
+        ),
+        (
+            "(a) a carriage return before an `if: false` on `gate`",
+            "    name: the test suite passed\n",
+            "    name: the test suite passed\r    if: false\n".to_string(),
+            '\r',
+            "a carriage return",
+        ),
+        (
+            "(b) a carriage return before `continue-on-error: true` on `paper-gate`",
+            PAPER_HEAD,
+            "    name: paper-trading boundary acceptance\r    continue-on-error: true\n    \
+             needs: gate\n"
+                .to_string(),
+            '\r',
+            "a carriage return",
+        ),
+        (
+            "(c) a carriage return before a reusable-workflow `uses:` on a job with no `needs:`",
+            BEFORE_DEPLOY,
+            format!(
+                "\n  publish:\n    name: publish\r    uses: ./.github/workflows/image.yml\n\
+                 {BEFORE_DEPLOY}"
+            ),
+            '\r',
+            "a carriage return",
+        ),
+        (
+            "(a) U+0085 before an `if:` on `images`",
+            IMAGES_NAME,
+            format!("{}\u{85}    if: ${{{{ always() }}}}\n", IMAGES_NAME.trim_end()),
+            '\u{85}',
+            "a next-line character (U+0085)",
+        ),
+        (
+            "(a) U+2028 before an `if:` on `images`",
+            IMAGES_NAME,
+            format!("{}\u{2028}    if: ${{{{ always() }}}}\n", IMAGES_NAME.trim_end()),
+            '\u{2028}',
+            "a line separator (U+2028)",
+        ),
+        (
+            "(a) U+2029 before an `if:` on `images`",
+            IMAGES_NAME,
+            format!("{}\u{2029}    if: ${{{{ always() }}}}\n", IMAGES_NAME.trim_end()),
+            '\u{2029}',
+            "a paragraph separator (U+2029)",
+        ),
+        (
+            "a vertical tab in `images`'s name",
+            IMAGES_NAME,
+            "    name: build and push\u{b}${{ matrix.binary }}\n".to_string(),
+            '\u{b}',
+            "a control character (U+000B)",
+        ),
+    ];
+    for (shape, anchor, replacement, character, what) in &breaks {
+        let mutated = edit(shape, anchor, replacement);
+        let at = applied.find(anchor).unwrap_or_default()
+            + replacement.find(*character).unwrap_or_else(|| {
+                panic!("premise: the replacement for {shape} holds the character it names")
+            });
+        let line = mutated[..at].matches('\n').count() + 1;
+        let reason = format!("{what} at line {line}, byte {at}");
+        let message = refusal(&mutated)
+            .unwrap_or_else(|| panic!("{shape} was admitted by the guard scan:\n{replacement}"));
+        assert!(
+            message.contains(&reason),
+            "{shape} was refused, but not for the reason it carries: expected `{reason}` \
+             in:\n{message}"
+        );
+    }
+
+    // Round 51: a quoted scalar left open, and `permissions:` in forms round
+    // 50 read as granting nothing. Each written into the applied file, one
+    // or two edits at a time, and refused for its own reason.
+    let edits = |shape: &str, changes: &Edits| -> String {
+        let mut text = applied.to_string();
+        for (anchor, replacement) in changes {
+            assert_eq!(
+                text.matches(anchor).count(),
+                1,
+                "premise: the anchor for {shape} occurs exactly once: {anchor:?}"
+            );
+            text = text.replacen(anchor, replacement, 1);
+        }
+        text
+    };
+    let open_over_needs = |name_line: &str, close: &str| {
+        vec![(
+            IMAGES_HEAD,
+            format!(
+                "{name_line}\n    needs: [gate, simulation-gate, paper-gate]\n    x-close: {close}\n"
+            ),
+        )]
+    };
+    let swallowed: Vec<(&str, Edits, &str)> = vec![
+        (
+            "(d) a double-quoted `name:` on `images` left open over its `needs:`",
+            open_over_needs("    name: \"build and push ${{ matrix.binary }}", "\""),
+            "`images`'s `name:` opens a double-quoted scalar that does not close on its own \
+             line (`\"build and push ${{ matrix.binary }}`)",
+        ),
+        (
+            "(d) a single-quoted `name:` on `images` left open over its `needs:`",
+            open_over_needs("    name: 'build and push ${{ matrix.binary }}", "'"),
+            "`images`'s `name:` opens a single-quoted scalar that does not close on its own \
+             line (`'build and push ${{ matrix.binary }}`)",
+        ),
+        (
+            "(d) a double-quoted `name:` after a `!!str` tag, left open over `needs:`",
+            open_over_needs("    name: !!str \"build and push", "y\""),
+            "`images`'s `name:` opens a double-quoted scalar that does not close on its own \
+             line (`!!str \"build and push`)",
+        ),
+        (
+            "(d) a double-quoted `name:` ending in an escaped quote, left open over `needs:`",
+            open_over_needs("    name: \"build and push \\\"", "y\""),
+            "`images`'s `name:` opens a double-quoted scalar that does not close on its own \
+             line (`\"build and push \\\"`)",
+        ),
+        (
+            "(d) a single-quoted `name:` ending in a doubled quote, left open over `needs:`",
+            open_over_needs("    name: 'build and push ''", "y'"),
+            "`images`'s `name:` opens a single-quoted scalar that does not close on its own \
+             line (`'build and push ''`)",
+        ),
+        (
+            "(d) a double-quoted scalar inside a flow `env:` on `images`, left open over `needs:`",
+            vec![(
+                IMAGES_HEAD,
+                format!(
+                    "{IMAGES_NAME}    env: {{A: \"x\n    needs: [gate, simulation-gate, \
+                     paper-gate]\n    x-close: y\"}}\n"
+                ),
+            )],
+            "`images`'s `env:` opens a double-quoted scalar that does not close on its own line \
+             (`{A: \"x`)",
+        ),
+        (
+            "(c) `permissions: \"write-all\"` on a job with no `needs:`",
+            vec![(
+                BEFORE_DEPLOY,
+                publish_job("    permissions: \"write-all\"\n"),
+            )],
+            "`publish` signs, attests or authenticates and can start without `gate`",
+        ),
+        (
+            "(c) `permissions: >-` over `write-all` on a job with no `needs:`",
+            vec![(
+                BEFORE_DEPLOY,
+                publish_job("    permissions: >-\n      write-all\n"),
+            )],
+            "`publish` signs, attests or authenticates and can start without `gate`",
+        ),
+        (
+            "(c) a quoted key `\"id-token\": write` on a job with no `needs:`",
+            vec![(
+                BEFORE_DEPLOY,
+                publish_job("    permissions:\n      \"id-token\": write\n"),
+            )],
+            "`publish`'s `permissions:` names `\"id-token\": write`, which is not a plain",
+        ),
+        (
+            "(c) a quoted value `id-token: 'write'` on a job with no `needs:`",
+            vec![(
+                BEFORE_DEPLOY,
+                publish_job("    permissions:\n      id-token: 'write'\n"),
+            )],
+            "`publish`'s `permissions:` names `id-token: 'write'`, which is not a plain",
+        ),
+        (
+            "(c) a flow mapping `{\"id-token\": write}` on a job with no `needs:`",
+            vec![(
+                BEFORE_DEPLOY,
+                publish_job("    permissions: {\"id-token\": write}\n"),
+            )],
+            "`publish`'s `permissions:` is in a form this scan cannot read \
+             (`{\"id-token\": write}`",
+        ),
+        (
+            "(c) a `permissions:` naming no scope on a job with no `needs:`",
+            vec![(BEFORE_DEPLOY, publish_job("    permissions:\n"))],
+            "`publish`'s `permissions:` names no scope",
+        ),
+        (
+            "(c) `contents: write` on `images`, a scope at write other than `id-token`",
+            vec![(
+                IMAGES_PERMISSIONS,
+                "    permissions:\n      contents: write\n      id-token: write\n".to_string(),
+            )],
+            "`images`'s `permissions:` names `contents: write`, which is not a plain",
+        ),
+        (
+            "(c) `permissions: \"write-all\"` on `images`, which does wait for `gate`",
+            vec![(
+                IMAGES_PERMISSIONS,
+                "    permissions: \"write-all\"\n".to_string(),
+            )],
+            "`images` grants `write-all` (written `\"write-all\"`)",
+        ),
+        (
+            "(c) `permissions: >-` over `write-all` on `deploy`, which does wait for `gate`",
+            vec![(
+                "    permissions:\n      # Read-only. This job no longer commits anything: \
+                 Kargo's promotion\n      # commit is the record.\n      contents: read\n      \
+                 id-token: write\n",
+                "    permissions: >-\n      write-all\n".to_string(),
+            )],
+            "`deploy` grants `write-all` (written `>-`)",
+        ),
+        (
+            "(c) a top-level `permissions: write-all` over jobs that all name their own",
+            vec![(TOP_PERMISSIONS, "\npermissions: write-all\n".to_string())],
+            "the top level grants `write-all` (written `write-all`)",
+        ),
+        (
+            "(c) a top-level `permissions: write-all` and a job with none of its own and no \
+             `needs:`",
+            vec![
+                (TOP_PERMISSIONS, "\npermissions: write-all\n".to_string()),
+                (BEFORE_DEPLOY, publish_job("")),
+            ],
+            "`publish` signs, attests or authenticates and can start without `gate`",
+        ),
+        (
+            "(c) a top-level `id-token: write` and a job with none of its own and no `needs:`",
+            vec![
+                (
+                    TOP_PERMISSIONS,
+                    "\npermissions:\n  contents: read\n  id-token: write\n".to_string(),
+                ),
+                (BEFORE_DEPLOY, publish_job("")),
+            ],
+            "`publish` signs, attests or authenticates and can start without `gate`",
+        ),
+        (
+            "(c) no top-level `permissions:` and a job with none of its own and no `needs:`",
+            vec![
+                (TOP_PERMISSIONS, "\n".to_string()),
+                (BEFORE_DEPLOY, publish_job("")),
+            ],
+            "`publish` signs, attests or authenticates and can start without `gate`",
+        ),
+        (
+            "(c) a top-level `id-token: write` and a `gate` with no `permissions:` of its own",
+            vec![
+                (
+                    TOP_PERMISSIONS,
+                    "\npermissions:\n  contents: read\n  id-token: write\n".to_string(),
+                ),
+                (GATE_PERMISSIONS, String::new()),
+            ],
+            "the gate job's token is not read-only: it carries the top level's `permissions:`, \
+             having none of its own, reading `id-token: write`",
+        ),
+        (
+            "(c) no top-level `permissions:` and a `gate` with none of its own",
+            vec![
+                (TOP_PERMISSIONS, "\n".to_string()),
+                (GATE_PERMISSIONS, String::new()),
+            ],
+            "the gate job's token is not read-only: it carries the top level's `permissions:`, \
+             having none of its own, reading nothing",
+        ),
+    ];
+    for (shape, changes, reason) in &swallowed {
+        let mutated = edits(shape, changes);
+        let message = refusal(&mutated)
+            .unwrap_or_else(|| panic!("{shape} was admitted by the guard scan:\n{changes:?}"));
+        assert!(
+            message.contains(reason),
+            "{shape} was refused, but not for the reason it carries: expected `{reason}` \
+             in:\n{message}"
+        );
+    }
+
+    // And the plain forms round 51's guards must still admit, so a guard
+    // that refused every quote or every `permissions:` fails here.
+    let plain: Vec<(&str, Edits)> = vec![
+        (
+            "a double-quoted `name:` on `images` closed on its line, holding escaped quotes, \
+             with its other keys after it",
+            vec![(
+                IMAGES_NAME,
+                "    name: \"build and push \\\"${{ matrix.binary }}\\\"\"\n".to_string(),
+            )],
+        ),
+        (
+            "a single-quoted `name:` on `simulation-gate` closed on its line, holding doubled \
+             quotes, with `needs:` after it",
+            vec![(
+                SIMULATION_HEAD,
+                "    name: 'simulation engine ''and'' twin acceptance'\n    needs: gate\n"
+                    .to_string(),
+            )],
+        ),
+        (
+            "a flow `env:` on `images` whose quoted values close on its line",
+            vec![(
+                IMAGES_NEEDS,
+                format!("{IMAGES_NEEDS}    env: {{A: \"x, y\", B: 'it''s'}}\n"),
+            )],
+        ),
+        (
+            "the plain top-level `permissions:` block `contents: read` and a job with none of \
+             its own and no `needs:`",
+            vec![
+                (TOP_PERMISSIONS, TOP_PERMISSIONS.to_string()),
+                (BEFORE_DEPLOY, publish_job("")),
+            ],
+        ),
+        (
+            "a top-level block with a comment and a `none` scope, and a job with none of its \
+             own and no `needs:`",
+            vec![
+                (
+                    TOP_PERMISSIONS,
+                    "\npermissions:\n  # read only\n  contents: read\n  actions: none\n"
+                        .to_string(),
+                ),
+                (BEFORE_DEPLOY, publish_job("")),
+            ],
+        ),
+        (
+            "a top-level `permissions: read-all` and a job with none of its own and no `needs:`",
+            vec![
+                (TOP_PERMISSIONS, "\npermissions: read-all\n".to_string()),
+                (BEFORE_DEPLOY, publish_job("")),
+            ],
+        ),
+        (
+            "`permissions: read-all` on a job with no `needs:`",
+            vec![(BEFORE_DEPLOY, publish_job("    permissions: read-all\n"))],
+        ),
+        (
+            "`permissions: {}` on a job with no `needs:`",
+            vec![(BEFORE_DEPLOY, publish_job("    permissions: {}\n"))],
+        ),
+    ];
+    for (shape, changes) in &plain {
+        let mutated = edits(shape, changes);
+        if let Some(message) = refusal(&mutated) {
+            panic!("{shape} was refused, and it must be admitted:\n{message}");
         }
     }
 }
