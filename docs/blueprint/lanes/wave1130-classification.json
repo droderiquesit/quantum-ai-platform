@@ -833,7 +833,7 @@
    "reason": "Nothing built. All three remaining clauses are in qip-kernel, which lanes B23 and B83 hold, and none is in qip-capital: CentralPlane::set_society_inputs (central/plane.rs) still has no non-test caller, so nine agents abstain on every default path; CentralPlane::allocate is reached per cycle only from plan_pre_positioning, which returns early when forecast_lanes == 0; and arm_horizon_gate budgets with the allocator's unnarrowed figures. A patch against platform.rs was not written: the file is roughly 34,000 lines under concurrent edit, and an L-sized patch to it would not apply by the time it was read.",
    "work": "In qip-kernel: (1) build SocietyInputs each cycle from figures the platform already holds (the survival waterfall's released budget and each cell's capital ceiling from the region share) and hand them to CentralPlane::set_society_inputs; (2) call CentralPlane::allocate every cycle, not only from plan_pre_positioning; (3) make arm_horizon_gate read the settled plan instead of calling the allocator; then a mutation-verified test through the cycle that all ten plans are recorded before the choice. The six agents with no input on record (treasury, liquidity, funding, leverage, collateral, venue-allocation) and tax-aware keep abstaining by name until their inputs exist.",
    "size": "L",
-   "waits_on": "build lane (the reader_2026_12_12_b1212h build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_12_r60 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-12, wave 1204 lane B28 (224e8e310)",
    "reader_2026_12_12_b1212h": {
     "callers": "REFUTED",
@@ -845,6 +845,17 @@
      "Make region-allocation reachable without QIP_MESH_CELLS: derive cell_ceilings from a source the default cycle has, or record in an ADR that the region agent abstains on a no-mesh deployment, with an acceptance test pinning that.",
      "Mutation-verify the adjacent behaviour. Mutate each new agent arm to return Abstain and confirm the test fails. Mutate settle to take the maximum and confirm failure. Mutate each feed to read a stale figure and confirm failure.",
      "If the owner intends constant abstention to count, record that as an owner-decision row and reword the requirement acceptance to 'records ten plans, each a proposal or a named abstention'. That is an owner act, not a release step."
+    ],
+    "release_step_acts": []
+   },
+   "reader_2026_12_12_r60": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "40a775819",
+    "build_work": [
+     "Give TaxAware a real input: add a tax figure to qip-capital SocietyInputs fed from a figure the kernel already holds (no invented rate, decision 28), or put the owner ruling (reword requirement or accept tax-aware abstention) in an ADR amendment to 0229/0153. Today ADR 0229 accepts the abstention, but that contradicts 33.340.",
+     "If abstention is kept, add a draft ADR/owner-decision text under docs/blueprint/lanes/ saying tax-aware abstains by name on every config, pinned by a test, and change the row claim from COMPLETE to partial",
+     "Extend central.rs the_capital_society_reads_treasury_... to assert Survival (with a built budget) and TaxAware outcomes explicitly, with a mutation of each Survival arm"
     ],
     "release_step_acts": []
    }
@@ -1871,7 +1882,19 @@
    "class": "BUILD",
    "reason": "Owner decision 14 (owner-decisions-2026-11-29.md:339; wave1129 ADR_READING) rules: carry is read from TermStructure (ADR 0151 d14), and the commodity spot and future are test-input fixtures (ADR 0155 d19), with the future trading under a grant made inside the test. Not built: qip-kernel tests/asset_classes.rs names Commodity only as a hedge class (:319-324). No spot or future fixture assembles and trades.",
    "work": "Add a qip-kernel asset_classes.rs test where a commodity spot fixture and a commodity future fixture assemble and trade on paper, with carry read from the TermStructure curve and the future under an in-test derivative grant. Mutation: remove the Commodity record, and assembly refuses. The module-doc count is already corrected.",
-   "size": "M"
+   "size": "M",
+   "reader_2026_12_12_r60": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "40a775819",
+    "build_work": [
+     "In asset_classes.rs, replace the self-built curve with the production path that derives carry or term-structure input for Commodity instruments (named in ADR 0151 d14), assert it uses the spot mark as near point, and use a test-local spot mark that differs from the future so the premise is checked",
+     "Tighten the refusal at :1405: assert the specific derivative-permission message (the grant-required text), and add a test that a CommodityFuture with a grant for another desk or jurisdiction is still refused",
+     "Record and run mutations: remove the derivative gate for CommodityFuture in Platform::order_for; change the Commodity record valuation_engine; remove Carry from the Commodity admitted families; set fill.simulated false. Confirm the test fails for each and record them in the lane json"
+    ],
+    "release_step_acts": []
+   },
+   "waits_on": "build lane (the reader_2026_12_12_r60 build_work), then reader lane; then deployment (ready to release)"
   },
   {
    "id": "R12-COVERAGE-5104",
@@ -2839,10 +2862,22 @@
    "id": "R12-DATA-9185",
    "class": "BUILD",
    "reason": "Decision 33 (33.98, 33.121), 2026-12-10: Shard the chain/ and tail/ key families in qip-ledgerd store.rs with mutation-verified tests; floor stated at 1000 units; Spanner flip at release.",
-   "waits_on": "build lane, then reader lane",
+   "waits_on": "build lane (the reader_2026_12_12_r60 build_work), then reader lane; then deployment (ready to release)",
    "size": "S",
    "class_before_decision_33": "OWNER",
-   "work": "Shard the chain/ and tail/ key families in qip-ledgerd store.rs with mutation-verified tests; floor stated at 1000 units; Spanner flip at release."
+   "work": "Shard the chain/ and tail/ key families in qip-ledgerd store.rs with mutation-verified tests; floor stated at 1000 units; Spanner flip at release.",
+   "reader_2026_12_12_r60": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "40a775819",
+    "build_work": [
+     "Split the row: keep gcloud 'minProcessingUnits >= 1000' as the only post-deploy check, or add a deployed-config check that can actually run (e.g. a qip-ledgerd startup self-check/health field reporting tail key shard, plus a committed writer that feeds dev ledgerd)",
+     "Add a patch under docs/blueprint/lanes/ setting dev ledgerd boot_image to a real baked image, or record that the ledgerd bake is a named release step; the current ledgerd patch cannot apply cleanly to a working deploy",
+     "Remove the claimed tfvars min/max edit from deploy_step, or write the protected patch that sets them",
+     "Add a test (qip-ledgerd store.rs) that a second key family (park/, cursor/) is not a hotspot, or state in the ADR that only tail/ and chain/ are covered, and write/number the ADR draft under ADR 0720 d3 (33.98 names it as new; no draft found in lanes/ mentions tail sharding)"
+    ],
+    "release_step_acts": []
+   }
   },
   {
    "id": "R12-DATA-9187",

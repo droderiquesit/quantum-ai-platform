@@ -2047,3 +2047,33 @@ reviewer refused.
   chain); release proof confirms each or this ruling falls. Nothing is
   enabled meanwhile, and `execution_nodes_enabled` stays false.
   Rows: R12-FABRIC-10077.
+
+- **33.344** For R12-CAPITAL-4085, the tax-aware capital agent reads the
+  paper book's lots under a declared holding-period test, and no tax rate.
+  The round-60 callers reader refuted the rework because `TaxAware` abstains
+  on every cycle on every committed configuration, which 33.340 says is not
+  a competing plan, and ADR 0229's acceptance of that abstention predates
+  33.340.
+  - The kernel's default desk declares its lot selection with a
+    `HoldingPeriodTest` for its jurisdiction, from a cited statute and not
+    from an estimate: for the United States, 26 U.S.C. § 1222, where a gain
+    is long-term when the asset was held for more than one year. The
+    boundary must match the statute's "more than", and a test pins the day
+    either side of it. Decision 28 is kept: a holding period is a statute
+    fact, not a rate, and no rate is introduced.
+  - `TaxAware` submits a line on every cycle where that declaration exists.
+    With no short-term unrealised gain in the book, its line is the
+    unconstrained one, which is a plan and not an abstention. With
+    short-term gains, its line narrows so that capital is not raised by
+    realising them before they turn long-term.
+  - It abstains by name only where the desk declares no holding-period
+    test, and the default configuration declares one, so the default cycle
+    never abstains.
+  - The central test asserts each of the ten agents' outcomes, Survival and
+    TaxAware included, with a mutation per arm.
+  - ADR 0229's acceptance of tax-aware abstention is superseded for the
+    default desk by this decision. The ADR is not edited; a new ADR draft
+    may record it.
+
+  Review: none needed. It replaces an abstention with a sourced input and
+  eases no control. Rows: R12-CAPITAL-4085.
