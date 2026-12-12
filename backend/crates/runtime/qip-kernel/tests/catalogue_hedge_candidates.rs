@@ -69,8 +69,12 @@ fn leverage_only() -> LimitSet {
 }
 
 fn platform(universe: Universe) -> Result<Platform> {
+    platform_with(universe, false)
+}
+
+fn platform_with(universe: Universe, quantum: bool) -> Result<Platform> {
     let candidates = paper_hedge_candidates(&universe);
-    let config = PlatformConfig {
+    let mut config = PlatformConfig {
         initial_equity: dec!("1000000"),
         review: ReviewPolicy {
             minimum_surviving_confidence: 0.10,
@@ -79,6 +83,9 @@ fn platform(universe: Universe) -> Result<Platform> {
         ..PlatformConfig::default()
     }
     .with_hedge_candidates(candidates);
+    if quantum {
+        config = config.with_quantum();
+    }
     let (context, _clock) = Context::deterministic(start(), config.seed);
     let mut platform = Platform::new(
         config,
@@ -263,6 +270,45 @@ fn a_book_failing_a_library_world_is_planned_a_hedge_from_the_committed_catalogu
         ),
         "{:?}",
         routed.verdict
+    );
+    Ok(())
+}
+
+/// R12-RISK-9049 (decision 33.306 a): the hedge job goes to the platform's
+/// own compute router, not to one the hedge module builds. A platform with
+/// the quantum arm enabled answers the job with that router's assessment;
+/// a bare classical router would say no quantum provider is configured.
+///
+/// Mutation: pass `ComputeRouter::classical(self.cycle)` from
+/// `Platform::run_hedge_brain` instead of `self.constructor.router()` (the
+/// journalled note is the bare router's, and the inequality fails).
+#[test]
+fn the_hedge_job_is_answered_by_the_platforms_own_compute_router() -> Result<()> {
+    let mut platform = platform_with(catalogue(), true)?;
+    platform.observe(tape(EXPOSED, 0.0, -0.09));
+    platform.observe(tape(SUBJECT, 0.0, -0.09));
+    let order = platform.order_from(
+        ObjectId::from_string(EXPOSED),
+        Side::Buy,
+        dec!("7200"),
+        dec!("100"),
+        "prop-exposed",
+        vec!["hyp-exposed".to_string()],
+        start(),
+    );
+    platform.submit_order(order, start())?;
+    let universe = catalogue();
+    print_every_name(&mut platform, &universe, start());
+    platform.run_cycle(start().saturating_add(Duration::from_days(1)));
+    let plans = logged_plans(&platform);
+    let routed = plans
+        .first()
+        .and_then(|record| record.routed.as_ref())
+        .expect("premise: the hedge job was routed and journalled");
+    let bare = "no quantum provider is configured; the classical solver is the default";
+    assert_ne!(
+        routed.quantum_note, bare,
+        "the hedge job was answered by a router without the platform's quantum arm"
     );
     Ok(())
 }

@@ -13,6 +13,15 @@
 //! refuses stops the process with exit 78 naming the reason, rather than a
 //! node that starts and silently runs less than its plan.
 //!
+//! One part waits rather than stops, and the banner says so: a Market
+//! Factory section offered to a book that cannot yet be measured (owner
+//! decision 33.286, R12-EXEC-5081). Every check the book does not decide
+//! still runs at start-up; the ladders, which the desk's limits judge over
+//! the book, are offered by [`PermissionWatch::refresh`] once a cycle has
+//! measured it, under the register the plan file holds then. Until then no
+//! market is listed, so the node runs less than its plan in the open, not
+//! silently.
+//!
 //! The deep brain and not the fast brain, because every section is research:
 //! the sources are synthetic and research-only, and the factory's validity
 //! monitor is a SIMULATE-stage review, not an order path.
@@ -73,6 +82,15 @@ pub fn trace(plan: &BreadthPlan) -> Result<()> {
 }
 
 /// Load and install, returning the banner lines. `None` when no plan is set.
+///
+/// A Market Factory section offered to a book that cannot yet be measured
+/// is deferred, not refused (R12-EXEC-5081, owner decision 33.286): this
+/// runs before the node's first cycle, when the book holds no returns, and
+/// the shipped limit set refuses every ladder on such a book, so a plan
+/// with a factory stopped every cold start with exit 78. The banner names
+/// the deferral, and [`PermissionWatch::refresh`] offers the section to the
+/// book once a cycle has measured it. Every other refusal still stops the
+/// process here.
 pub fn install(
     platform: &mut Platform,
     lookup: &dyn Fn(&str) -> Option<String>,
@@ -81,13 +99,15 @@ pub fn install(
     let Some(plan) = load(lookup)? else {
         return Ok(None);
     };
-    let lines = platform.install_breadth(&plan, now).map_err(|error| {
-        if error.message().starts_with("configuration:") {
-            error
-        } else {
-            Error::invalid(format!("configuration: {}", error.message()))
-        }
-    })?;
+    let lines = platform
+        .install_breadth_deferring_factory(&plan, now)
+        .map_err(|error| {
+            if error.message().starts_with("configuration:") {
+                error
+            } else {
+                Error::invalid(format!("configuration: {}", error.message()))
+            }
+        })?;
     Ok(Some(lines))
 }
 
@@ -145,52 +165,94 @@ impl PermissionWatch {
     /// sections, `Ok(None)` an unchanged pair or a platform with neither a
     /// factory nor an event plane, `Err` a register refused — after which
     /// every permission of both has been revoked.
+    ///
+    /// A Market Factory section [`install`] deferred is offered to the book
+    /// first, once a cycle has measured it, under the factory register
+    /// re-read from the plan file now rather than the one it was deferred
+    /// with — a permission withdrawn while the factory waited is one it
+    /// never seeds under. A plan that cannot be re-read or traced leaves
+    /// the section held and is reported. A refused deferred factory is
+    /// returned as the error after the event register has still been
+    /// refreshed, and is not offered again.
     pub fn refresh(&mut self, platform: &mut Platform) -> Result<Option<usize>> {
+        let mut deferred = Ok(());
+        if platform.market_factory_deferred() && !platform.tail_risk_unmeasured() {
+            let now = platform.context().now();
+            deferred = self
+                .reread()
+                .and_then(|plan| {
+                    plan.market_factory.ok_or_else(|| {
+                        Error::invalid(format!(
+                            "{PLAN_VARIABLE}={} no longer holds a market_factory section",
+                            self.path
+                        ))
+                    })
+                })
+                .and_then(|section| {
+                    platform.install_deferred_market_factory(&section.permissions, now)
+                })
+                .map(|_| ());
+        }
+        let refreshed = self.refresh_registers(platform);
+        match deferred {
+            Ok(()) => refreshed,
+            Err(error) => Err(Error::denied(format!(
+                "market factory not installed: {}",
+                error.message()
+            ))),
+        }
+    }
+
+    /// The plan file as it stands, parsed and traced.
+    fn reread(&self) -> Result<BreadthPlan> {
+        let text = std::fs::read_to_string(&self.path).map_err(|error| {
+            Error::invalid(format!(
+                "{PLAN_VARIABLE}={} cannot be re-read: {error}",
+                self.path
+            ))
+        })?;
+        let plan = BreadthPlan::from_json(&text)?;
+        trace(&plan)?;
+        Ok(plan)
+    }
+
+    fn refresh_registers(&mut self, platform: &mut Platform) -> Result<Option<usize>> {
         let factory = platform.market_factory().is_some();
         let events = platform.event_markets().is_some();
         if !factory && !events {
             return Ok(None);
         }
-        let read = std::fs::read_to_string(&self.path)
-            .map_err(|error| {
-                Error::invalid(format!(
-                    "{PLAN_VARIABLE}={} cannot be re-read: {error}",
-                    self.path
-                ))
-            })
-            .and_then(|text| BreadthPlan::from_json(&text))
-            .and_then(|plan| {
-                trace(&plan)?;
-                let factory_entries = if factory {
-                    Some(
-                        plan.market_factory
-                            .map(|section| section.permissions)
-                            .ok_or_else(|| {
-                                Error::invalid(format!(
-                                    "{PLAN_VARIABLE}={} no longer holds a market_factory section",
-                                    self.path
-                                ))
-                            })?,
-                    )
-                } else {
-                    None
-                };
-                let event_entries = if events {
-                    Some(
-                        plan.event_markets
-                            .map(|section| section.permissions)
-                            .ok_or_else(|| {
-                                Error::invalid(format!(
-                                    "{PLAN_VARIABLE}={} no longer holds an event_markets section",
-                                    self.path
-                                ))
-                            })?,
-                    )
-                } else {
-                    None
-                };
-                Ok((factory_entries, event_entries))
-            });
+        let read = self.reread().and_then(|plan| {
+            let factory_entries = if factory {
+                Some(
+                    plan.market_factory
+                        .map(|section| section.permissions)
+                        .ok_or_else(|| {
+                            Error::invalid(format!(
+                                "{PLAN_VARIABLE}={} no longer holds a market_factory section",
+                                self.path
+                            ))
+                        })?,
+                )
+            } else {
+                None
+            };
+            let event_entries = if events {
+                Some(
+                    plan.event_markets
+                        .map(|section| section.permissions)
+                        .ok_or_else(|| {
+                            Error::invalid(format!(
+                                "{PLAN_VARIABLE}={} no longer holds an event_markets section",
+                                self.path
+                            ))
+                        })?,
+                )
+            } else {
+                None
+            };
+            Ok((factory_entries, event_entries))
+        });
         let registers = match read {
             Ok(registers) => registers,
             Err(error) => return Err(self.revoke_all(platform, error)),
