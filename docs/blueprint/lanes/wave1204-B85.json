@@ -1006,6 +1006,23 @@
    "reason": "The check is three execution nodes in three regions running passes; decision 33.174 funds one more node, in the US, with no tranche B, so the check cannot be met under committed decisions. The second node's entry (held), the ADR draft and ADR 0035's status line are in the patch.",
    "remaining": "1) A peer frame cannot be admitted on any committed configuration: qip-peer-link uses one configured name both as the TLS name it admits (PeerNames from the QIP_PEER_MESH_PEERS keys, which under QIP_TLS_MODE=cas must be the certificate's service-account DNS name, qip_tls::cas) and as the tag every inbound frame carries (wire.rs PeerSession::absorb), and qip_peer::PeerEndpoint::receive_from refuses a frame whose named node differs from that tag as sender_mismatch (qip-peer/src/lib.rs, sender_is at the edge-state, clock-probe, clock-echo and leg-report arms). Frames name the cell id (QIP_CELL_ID = node_id, newyork-1), which can never equal qip-exec-newyork-1-dev.algorik-qip-dev.iam.gserviceaccount.com. Fix is Rust in qip-peer-link and qip-edge-node (map each authenticated certificate name to the cell id it may speak for, e.g. a cell=dns-name entry form in QIP_PEER_MESH_PEERS with the module's validation and template to match), outside this docs/infra lane. 2) R12-MESH-1073 (lane B93): the module resources that reserve and front 10.67.0.10 and 10.68.0.10; the patch fixes the addresses and nothing holds them yet. 3) The owner's clock bound. 4) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). The NCC hub stays unapplied: no cited monthly price (ADR 0710 d2, ADR 0711 d1-d3), so l6-ncc-hubs-parked.patch was not regenerated and gcp_placement.rs does not move. A third region needs a new owner decision and ADR 0393 d4's residency review.",
    "waits_on": "owner: a third region (tranche B was refused in 33.174); the MESH waits above"
+  },
+  {
+   "id": "R12-REFLEX-5047",
+   "claim": "STILL-PARTIAL",
+   "reason": "Not built in this lane. The check is an integration test (a fill journaled at the node is booked by qip-ledgerd; dropping the forward leaves the balance unmoved), which needs a qip-acceptance test driving qip-edge-node's drain to qip-fabricd to qip-ledgerd; the ledgerd and enable_spanner dev patches already exist (B80, 33.169/33.170).",
+   "code": [
+    "backend/crates/apps/qip-edge-node/src/event_fabric/drain.rs"
+   ],
+   "caller": "qip-edge-node drains its spool to the reflex-outcomes P1 stream (drain.rs); qip-ledgerd books from qip-fabricd.",
+   "tests": [],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "The integration test above, mutation-verified (drop the drain call; break the booking); QIP_FABRIC_URL and QIP_LEDGERD_URL on the node in a dev tfvars or template change; deploy.yml/image.yml qip-ledgerd entries; ADR 0720 status line. Lane B85 spent its budget on the shared MESH patch and the FABRIC findings.",
+   "waits_on": "build lane (Rust test across qip-edge-node, qip-fabricd and qip-ledgerd; qip-ledgerd and qip-fabricd sources are held by other lanes)"
   }
  ]
 }
