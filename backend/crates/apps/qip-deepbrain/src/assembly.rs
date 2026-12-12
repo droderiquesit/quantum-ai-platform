@@ -72,6 +72,23 @@ pub fn with_foundry_venue(
     armed
 }
 
+/// The promotion register the deployed root arms (R12-GOV-6116, decision
+/// 33.326): the committed paper seed at `seed_path`, armed for the catalogue
+/// the node sizes against, and armed for the foundry's venue too.
+///
+/// `main.rs` calls this and nothing else. Until round 49 the root built the
+/// register inline, so dropping the foundry venue there survived every test:
+/// the tests armed their own copy. A test that builds through this function
+/// builds what the root builds.
+pub fn armed_promotion_register(
+    seed_path: &str,
+    universe: &Universe,
+) -> Result<qip_kernel::central::PromotionEligibility> {
+    Ok(with_foundry_venue(
+        qip_kernel::central::PromotionEligibility::load_seed(seed_path, universe)?,
+    ))
+}
+
 /// The central plane's configuration the deep brain runs under: the kernel's
 /// defaults with the deployment's horizon policy overlaid.
 ///
