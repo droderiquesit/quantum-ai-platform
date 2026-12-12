@@ -115,7 +115,7 @@ pub struct HoldingPeriodTest {
 
 impl HoldingPeriodTest {
     /// Record that a lot in `jurisdiction` is long-term once it has been held
-    /// for `long_term_after`.
+    /// for more than `long_term_after`.
     ///
     /// Refuses a non-positive span rather than clamping it. A threshold of
     /// zero makes every lot long-term at the instant it is acquired, which
@@ -165,7 +165,10 @@ impl HoldingPeriodTest {
         if jurisdiction != Some(self.jurisdiction) {
             return HoldingTerm::Undetermined;
         }
-        if at.since(acquired_at) >= self.long_term_after {
+        // Strictly more than the declared span: 26 U.S.C. § 1222 makes a gain
+        // long-term only for property held "more than 1 year", so a lot held
+        // exactly the span is still short-term (decision 33.344).
+        if at.since(acquired_at) > self.long_term_after {
             HoldingTerm::Long
         } else {
             HoldingTerm::Short

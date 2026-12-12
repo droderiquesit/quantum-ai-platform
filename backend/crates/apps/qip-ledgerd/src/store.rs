@@ -970,6 +970,28 @@ impl LedgerStore {
         Ok(Some((key, row)))
     }
 
+    /// The key layout this store writes, named per family so a health read
+    /// on a deployed ledger shows which families are spread over shards
+    /// (R12-DATA-9185, R12-LEDGER-8137): `sharded:<n>` or `unsharded`.
+    pub fn key_layout(&self) -> BTreeMap<&'static str, String> {
+        // Read off the key functions themselves rather than stated, so a
+        // build whose tail or chain key lost its shard segment reports
+        // `unsharded` instead of a layout it no longer writes.
+        let layout = |key: String, sharded_segments: usize| {
+            if key.matches('/').count() == sharded_segments {
+                format!("sharded:{KEY_SHARDS}")
+            } else {
+                "unsharded".to_string()
+            }
+        };
+        BTreeMap::from([
+            ("chain", layout(chain_key("probe", 0, 0), 4)),
+            ("journal", layout(sharded_key(PREFIX_JOURNAL, 0), 2)),
+            ("tail", layout(tail_key("probe"), 2)),
+            ("watermark", layout(sharded_key(PREFIX_WATERMARK, 0), 2)),
+        ])
+    }
+
     /// `local` or `spanner`.
     pub fn backend_kind(&self) -> &'static str {
         self.store.kind()

@@ -1317,10 +1317,13 @@ fn commodity_future(
 /// is the near point, not from storage and freight, which the class does
 /// not price.
 ///
-/// Mutations: delete the `Commodity` record from `AssetClassRegistry::shipped`
-/// (and the hedges into it) and `assemble` stops naming `obj-WTI` as a
-/// commodity no record registers; drop the spot order and its fill assertion
-/// fails.
+/// Mutations, each run and restored: withdraw `Commodity` in
+/// `AssetClassRegistry::shipped` (assembly refuses obj-WTI); drop the spot
+/// order (its fill assertion fails); drop CommodityFuture from the
+/// derivative gate (the ungranted future gets an order); register Commodity
+/// on another valuation engine; remove Carry from its admitted families;
+/// stamp a fill `simulated: false`; read the near point from the first
+/// future instead of the spot.
 #[test]
 fn a_commodity_spot_and_future_assemble_trade_on_paper_and_read_carry_from_the_term_structure()
 -> Result<()> {
@@ -1328,7 +1331,6 @@ fn a_commodity_spot_and_future_assemble_trade_on_paper_and_read_carry_from_the_t
     use qip_financial::constraints::Jurisdiction;
     use qip_financial::derivative_permissions::DerivativePermissions;
     use qip_kernel::ValuationEngine;
-    use qip_market::curve::{CurvePoint, TermStructure};
     use qip_optimization_engine::universe::AlphaFamily;
 
     let spot = FinancialObject::builder(
@@ -1365,29 +1367,32 @@ fn a_commodity_spot_and_future_assemble_trade_on_paper_and_read_carry_from_the_t
     assert_eq!(record.valuation_engine(), ValuationEngine::TermStructure);
     assert!(record.admits_family(AlphaFamily::Carry));
 
-    // Carry, read from the term structure: the spot mark at the near point,
-    // the future's implied rate at its tenor.
-    let tenor = 91.0 / 365.0;
-    let implied = (82.0 / 80.0 - 1.0) / tenor;
-    let curve = TermStructure::new(
-        "WTI basis".to_string(),
-        qip_core::Currency::USD,
-        start(),
-        vec![
-            CurvePoint {
-                tenor_years: 1.0 / 365.0,
-                value: 0.0,
-            },
-            CurvePoint {
-                tenor_years: tenor,
-                value: implied,
-            },
-        ],
-    )?;
-    let carry = curve.rate_at(tenor);
+    // Carry, read from the futures curve the platform built at assembly
+    // (ADR 0151 d14): the spot's own mark is the near point, the future its
+    // mark at the years to expiry, and the carry is the one against the other.
+    let curve = platform
+        .commodity_curves()
+        .curve("obj-WTI")
+        .expect("the platform built a curve for the commodity spot");
     assert!(
-        carry > 0.09 && carry < 0.11,
-        "contango carry read from the curve: {carry}"
+        (curve.rate_at(0.0) - 80.0).abs() < 1e-9,
+        "the near point is not the spot mark: {}",
+        curve.rate_at(0.0)
+    );
+    let tenor = 91.0 * 86_400.0 / (365.25 * 86_400.0);
+    assert!(
+        (curve.rate_at(tenor) - 82.0).abs() < 1e-6,
+        "the future's point"
+    );
+    let carry = platform.commodity_curves().carry("obj-WTI", tenor)?;
+    let expected = (82.0 / 80.0 - 1.0) / tenor;
+    assert!(
+        (carry - expected).abs() < 1e-9,
+        "carry {carry} is not the curve's contango {expected}"
+    );
+    assert!(
+        platform.commodity_curves().carry("obj-AAA", tenor).is_err(),
+        "an instrument with no futures curve was given a carry"
     );
 
     let order = |platform: &mut Platform, id: &str| {
@@ -1404,7 +1409,26 @@ fn a_commodity_spot_and_future_assemble_trade_on_paper_and_read_carry_from_the_t
     let refused = order(&mut platform, "obj-WTI-FUT")
         .expect_err("an ungranted commodity future got an order");
     assert!(
-        refused.message().contains("obj-WTI-FUT"),
+        refused
+            .message()
+            .contains("obj-WTI-FUT is a derivative and no trading entity holds permissions"),
+        "{}",
+        refused.message()
+    );
+    // A grant made for another desk is still refused, naming this desk.
+    let mut elsewhere = DerivativePermissions::none();
+    elsewhere.grant(
+        "desk-b",
+        Jurisdiction::UnitedStates,
+        InstrumentType::CommodityFuture,
+    )?;
+    platform.authorise_derivatives("desk-a", Jurisdiction::UnitedStates, elsewhere);
+    let refused = order(&mut platform, "obj-WTI-FUT")
+        .expect_err("a grant for another desk admitted this desk's order");
+    assert!(
+        refused
+            .message()
+            .contains("desk-a holds no permission to trade CommodityFuture"),
         "{}",
         refused.message()
     );

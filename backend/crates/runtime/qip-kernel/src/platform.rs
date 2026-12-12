@@ -1049,6 +1049,9 @@ pub struct Platform {
     /// each pass would be a second reading of the universe that could disagree
     /// with the one the log recorded.
     credit: crate::valuation::CreditRegister,
+    /// Each commodity spot's futures curve, from which its carry is read
+    /// (ADR 0151 d14, R12-COVERAGE-5101). Built at assembly.
+    commodity_curves: crate::commodity_carry::CommodityCurves,
     /// The financing half of the valuation plane: every FX forward and repo
     /// in the universe valued from the universe's own records, and the spot
     /// table balances are converted at. Derived once at assembly beside
@@ -1493,6 +1496,13 @@ pub struct Platform {
     /// Quoted spread history per instrument, in basis points — the series the
     /// liquidity-deterioration detector reads. A statistic, so `f64`.
     spread_history: BTreeMap<String, Vec<f64>>,
+    /// What fusion reads (R12-COVERAGE-7178): per instrument and venue, the
+    /// mid and the spread each quote or book actually stated, bounded. A
+    /// point exists only where both sides were observed.
+    quote_traces: crate::quote_trace::QuoteTraces,
+    /// Quotes the trace refused for its pair bound, so a refusal is a count
+    /// on the stage sentence rather than a silent gap in the tape.
+    quote_traces_refused: u64,
     /// The instant each entry of `spread_history` was quoted, index for index.
     ///
     /// The spread series is a bare `f64` statistic and carried no time, so a
@@ -6126,6 +6136,28 @@ impl EventBody for EventContractSettled {
 
 const EVENT_CONTRACT_SETTLEMENT_ORIGIN: &str = "kernel/event-contract-settlement";
 
+/// The fused world-and-market state one UNDERSTAND pass computed
+/// (R12-COVERAGE-7178): what was fused, how much reacted, how much did not
+/// react as expected, and the fused state's own digest, so a replay can
+/// recompute it from the same graph and traces and compare.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FusedStateRecorded {
+    pub cycle: u64,
+    pub as_of: Timestamp,
+    pub traced_pairs: usize,
+    pub events: usize,
+    pub reactions: usize,
+    pub mismatches: usize,
+    pub digest: String,
+}
+
+impl EventBody for FusedStateRecorded {
+    const TOPIC: Topic = Topic::WorldModelUpdated;
+    const SCHEMA_VERSION: u32 = 1;
+}
+
+const FUSION_ORIGIN: &str = "kernel/fusion";
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PrivateCommitmentMade {
     pub operation: qip_contracts::ledger_operation::LedgerOperation,
@@ -6371,6 +6403,24 @@ const POSITION_HORIZON_ORIGIN: &str = "kernel/position-horizon";
 /// The empty lifecycle register [`Platform`]'s `asset_book` starts from, and
 /// restarts from when the book is resumed from the log. One constructor for
 /// both so the resumed register is the one assembly would have built.
+/// The default desk's holding-period test (decision 33.344): the United
+/// States, from 26 U.S.C. § 1222, where a gain is long-term on property held
+/// "more than 1 year". A year is stated here as 366 days, the longest
+/// calendar year, so a lot is never read as long-term before its first
+/// anniversary in any year, leap or not; in a common year it stays
+/// short-term one day longer than the statute says, which only narrows.
+/// `HoldingPeriodTest::term_of` applies the statute's "more than".
+pub(crate) fn desk_holding_period_test() -> Result<qip_portfolio::HoldingPeriodTest> {
+    qip_portfolio::HoldingPeriodTest::declare(
+        qip_financial::constraints::Jurisdiction::UnitedStates,
+        Duration::from_days(DESK_HOLDING_PERIOD_DAYS),
+    )
+}
+
+/// Days in the default desk's holding-period year (see
+/// [`desk_holding_period_test`]).
+pub(crate) const DESK_HOLDING_PERIOD_DAYS: i64 = 366;
+
 fn asset_book_opened(initial_equity: Decimal, at: Timestamp) -> Portfolio {
     Portfolio::new(
         PortfolioId::from_string("pf-desk-assets"),
@@ -7069,6 +7119,8 @@ impl Platform {
         // — a change to what the platform trades, which belongs in a change
         // that says so rather than arriving inside a valuation engine.
         let credit = crate::valuation::CreditRegister::from_universe(&universe, now);
+        let commodity_curves =
+            crate::commodity_carry::CommodityCurves::from_universe(&universe, now);
         let financing = crate::financing::FinancingRegister::from_universe(&universe, &credit, now);
         // What the log's first record will say. Taken here, before the
         // universe moves into the desk, and appended below once the log and
@@ -7583,6 +7635,7 @@ impl Platform {
             illiquid_unmarkable,
             private_forecasts,
             credit,
+            commodity_curves,
             financing,
             treasury: crate::treasury::Treasury::undeclared(CENTRAL_TREASURY, HOME_REGION),
             universe_assembled,
@@ -7713,6 +7766,8 @@ impl Platform {
             claim_scores: qip_evolution::scoring::Scoreboard::strategies(),
             volume_history: BTreeMap::new(),
             spread_history: BTreeMap::new(),
+            quote_traces: crate::quote_trace::QuoteTraces::new(),
+            quote_traces_refused: 0,
             spread_observed_at: BTreeMap::new(),
             venue_status: BTreeMap::new(),
             observation_history: BTreeMap::new(),
@@ -14940,6 +14995,13 @@ impl Platform {
                 }
                 SensedRecord::Quote(quote) => {
                     self.ensure_world_object(quote.object_id.as_str(), quote.at);
+                    self.trace_quote(
+                        quote.object_id.as_str(),
+                        &quote.venue,
+                        quote.at,
+                        quote.bid,
+                        quote.ask,
+                    );
                     self.market
                         .update(|market| market.snapshot.apply_quote(quote.clone()));
                     if let Some(bps) = spread_bps(quote.bid, quote.ask) {
@@ -14968,6 +15030,15 @@ impl Platform {
                 }
                 SensedRecord::Book(book) => {
                     self.ensure_world_object(book.object_id.as_str(), book.at);
+                    if let (Some(bid), Some(ask)) = (book.best_bid(), book.best_ask()) {
+                        self.trace_quote(
+                            book.object_id.as_str(),
+                            &book.venue,
+                            book.at,
+                            bid.price,
+                            ask.price,
+                        );
+                    }
                     if let (Some(spread), Some(mid)) = (book.spread(), book.mid())
                         && mid.is_positive()
                     {
@@ -17652,6 +17723,9 @@ impl Platform {
         // only the lattice's tactical staleness, which vetoes a thesis on an
         // expired forecast or narrows its bound (R12-WORLD-9024).
         let (now_detail, now_problems) = self.understand_now(now);
+        // R12-COVERAGE-7178: world intelligence and market microstructure,
+        // fused as of this instant and journaled read-only.
+        let (fusion_detail, fusion_problem) = self.understand_fusion(now);
         let mut outcome = StageOutcome::ran(
             Stage::Understand,
             state.object_count + state.entity_count,
@@ -17660,7 +17734,7 @@ impl Platform {
                  {} causal claim(s), {} readable feature value(s), {} document(s)\
                   {contradiction_detail}{contest_detail}{liquidity}{events}{chain}{credit}{financing}{precedence_detail}{crossing_detail}{review_detail}\
                  {second_order_detail}{statistics_detail}{routing_detail}{federation_detail}\
-                 {now_detail}",
+                 {now_detail}{fusion_detail}",
                 state.object_count,
                 state.entity_count,
                 state.relationship_count,
@@ -17687,7 +17761,110 @@ impl Platform {
         for problem in now_problems {
             outcome = outcome.with_problem(problem);
         }
+        if let Some(problem) = fusion_problem {
+            outcome = outcome.with_problem(problem);
+        }
         outcome
+    }
+
+    /// Record one observed quote into the fusion trace. A quote that states
+    /// no spread (crossed, or a side at zero) is not traced — the trace holds
+    /// observed spreads only — and a quote refused for the pair bound is
+    /// counted, so the gap shows on the stage sentence.
+    fn trace_quote(
+        &mut self,
+        instrument: &str,
+        venue: &str,
+        at: Timestamp,
+        bid: Decimal,
+        ask: Decimal,
+    ) {
+        // Prices cross into statistics here: fusion measures moves in basis
+        // points, and the trace is its input, never a money figure.
+        let (bid, ask) = (bid.to_f64(), ask.to_f64());
+        if (bid + ask) / 2.0 <= 0.0 || ask < bid {
+            return;
+        }
+        if self
+            .quote_traces
+            .record(instrument, venue, at, bid, ask)
+            .is_err()
+        {
+            self.quote_traces_refused = self.quote_traces_refused.saturating_add(1);
+        }
+    }
+
+    /// Fuse the world graph with the observed quote traces as of `now`
+    /// (R12-COVERAGE-7178) and journal the fused state, read-only: nothing
+    /// downstream sizes on it. The configuration is the tick desk's
+    /// (`qip-deepbrain` tick_desk.rs), the one fusion configuration already
+    /// committed, so the cycle and the desk fuse by one rule.
+    fn understand_fusion(&mut self, now: Timestamp) -> (String, Option<String>) {
+        let config = crate::fusion::FusionConfig {
+            max_hops: 2,
+            reaction_threshold_bps: 5.0,
+            reaction_window: Duration::from_mins(5),
+            expect_reaction_above: 0.5,
+            weak_evidence_below: 0.4,
+            max_events: 1_024,
+        };
+        let traces = self.quote_traces.traces(now);
+        let fused = {
+            let world = self.world.read();
+            crate::fusion::fuse(world.graph(), &traces, now, &config)
+        };
+        let fused = match fused {
+            Ok(fused) => fused,
+            Err(error) => {
+                return (
+                    "; fusion: not run".to_string(),
+                    Some(format!(
+                        "world and market were not fused this cycle: {}",
+                        error.message()
+                    )),
+                );
+            }
+        };
+        let reactions = fused
+            .events
+            .iter()
+            .map(|e| e.reactions.len())
+            .sum::<usize>();
+        let mismatches = fused
+            .events
+            .iter()
+            .map(|e| e.mismatches.len())
+            .sum::<usize>();
+        let record = FusedStateRecorded {
+            cycle: self.cycle,
+            as_of: now,
+            traced_pairs: traces.len(),
+            events: fused.events.len(),
+            reactions,
+            mismatches,
+            digest: fused.digest.clone(),
+        };
+        let journaled = self.journal_record(record, FUSION_ORIGIN, now);
+        let detail = format!(
+            "; fusion: {} event(s) over {} traced pair(s), {reactions} reaction(s), \
+             {mismatches} mismatch(es){}",
+            fused.events.len(),
+            traces.len(),
+            if self.quote_traces_refused > 0 {
+                format!(
+                    ", {} quote(s) refused for the trace bound",
+                    self.quote_traces_refused
+                )
+            } else {
+                String::new()
+            }
+        );
+        (
+            detail,
+            journaled
+                .err()
+                .map(|error| format!("the fused state was not journaled: {}", error.message())),
+        )
     }
 
     /// Gather what the NOW Brain and the forecast lattice read, run both,
@@ -21964,6 +22141,12 @@ impl Platform {
     /// The credit register derived from the universe at assembly: one profile
     /// per obligor, the sovereign curve per currency, and the reason for every
     /// claim whose terms would not support one.
+    /// Every commodity spot's futures curve, from which its carry is read
+    /// (ADR 0151 d14).
+    pub fn commodity_curves(&self) -> &crate::commodity_carry::CommodityCurves {
+        &self.commodity_curves
+    }
+
     pub fn credit_register(&self) -> &crate::valuation::CreditRegister {
         &self.credit
     }
@@ -34137,12 +34320,51 @@ impl Platform {
         )
         .ok()
         .map(|review| review.maintenance_required);
+        // A test that cannot be declared leaves the tax-aware agent abstaining
+        // by name, never reading lots under a guessed span.
+        let short_term_gain = desk_holding_period_test()
+            .ok()
+            .map(|test| self.short_term_gain(&test, now));
         crate::central::DeskFigures {
+            short_term_gain,
             treasury_funding: Some(self.cash()),
             funding_obligations: self.commitments.unfunded_total(now).ok(),
             leverage_ceiling,
             collateral_committed,
         }
+    }
+
+    /// The unrealised gain the asset book holds in lots that are not
+    /// long-term under `test` at `now` (decision 33.344): each such lot's
+    /// quantity times its last observed close less its price, summed where
+    /// positive. A lot whose term is undetermined (an instrument naming no
+    /// single jurisdiction) is counted as not long-term, the restrictive
+    /// reading. A position with no observed close is left out, not marked at
+    /// a price nobody saw.
+    fn short_term_gain(&self, test: &qip_portfolio::HoldingPeriodTest, now: Timestamp) -> Decimal {
+        let mut gain = Decimal::ZERO;
+        for position in self.asset_book.positions() {
+            let Some(close) = self
+                .bar_history
+                .get(position.object_id.as_str())
+                .and_then(|bars| bars.last())
+                .map(|bar| bar.close)
+            else {
+                continue;
+            };
+            for lot in &position.lots {
+                if test.term_of(position.jurisdiction(), lot.acquired_at, now)
+                    == qip_portfolio::HoldingTerm::Long
+                {
+                    continue;
+                }
+                let lot_gain = (close - lot.price) * lot.quantity;
+                if lot_gain.is_positive() {
+                    gain += lot_gain;
+                }
+            }
+        }
+        gain
     }
 
     fn convene_capital_society(&mut self, now: Timestamp) -> (String, Vec<String>) {
@@ -35156,6 +35378,198 @@ mod decide_tests {
             LimitSet::conservative_default(),
         )
         .expect("the platform assembles")
+    }
+
+    /// R12-COVERAGE-7178: UNDERSTAND fuses the world graph with the quote
+    /// traces the platform observed and journals the fused state, read-only.
+    /// Every point fusion reads carries a spread somebody observed: a quote
+    /// stating both sides is traced, a crossed one is not.
+    ///
+    /// Mutations: drop the `understand_fusion` call and no fused state is
+    /// journaled; drop the `trace_quote` call on a quote and the traced-pair
+    /// count is zero; trace a crossed quote and its zero-or-negative spread
+    /// reaches the trace.
+    #[test]
+    fn understand_fuses_the_world_with_observed_quote_traces_and_journals_the_fused_state() {
+        use qip_financial::quality::DataQuality;
+        use qip_market::quote::Quote;
+        let mut platform = platform();
+        let at = Timestamp::from_secs(1_760_000_100);
+        let quote = |venue: &str, bid: i64, ask: i64| {
+            SensedRecord::Quote(Quote {
+                object_id: ObjectId::from_string("AAPL"),
+                venue: venue.to_string(),
+                at,
+                capture_time: at,
+                sequence: None,
+                bid: Decimal::from_int(bid),
+                ask: Decimal::from_int(ask),
+                bid_size: Decimal::from_int(500),
+                ask_size: Decimal::from_int(500),
+                quality: DataQuality::default(),
+            })
+        };
+        platform.observe(vec![quote("XNYS", 99, 101), quote("XNAS", 102, 100)]);
+        let traces = platform.quote_traces.traces(at);
+        assert_eq!(traces.len(), 1, "only the quote stating a spread is traced");
+        assert_eq!(
+            platform.quote_traces_refused, 0,
+            "a crossed quote is not a trace-bound refusal and must not be counted as one"
+        );
+        assert!(
+            traces[0].points.iter().all(|p| p.spread_bps > 0.0),
+            "a point without an observed spread reached the trace"
+        );
+        let fused = |platform: &Platform| -> Vec<FusedStateRecorded> {
+            platform
+                .event_log()
+                .events()
+                .filter(|e| e.lineage.producer == FUSION_ORIGIN)
+                .filter_map(|e| serde_json::from_value(e.payload["event"]["payload"].clone()).ok())
+                .collect()
+        };
+        assert!(
+            fused(&platform).is_empty(),
+            "premise: nothing fused before UNDERSTAND"
+        );
+        let outcome = platform.stage_understand(at);
+        assert!(outcome.detail.contains("fusion: "), "{}", outcome.detail);
+        let recorded = fused(&platform);
+        assert_eq!(recorded.len(), 1, "UNDERSTAND journaled no fused state");
+        assert_eq!(recorded[0].traced_pairs, 1);
+        assert_eq!(recorded[0].as_of, at);
+        assert!(!recorded[0].digest.is_empty());
+    }
+
+    /// R12-CAPITAL-4085, decision 33.344: the tax-aware agent's figure is the
+    /// unrealised gain the asset book holds in lots not yet long-term under
+    /// the desk's declared test, at the last observed close. A lot held
+    /// exactly the test's span is still short-term (26 U.S.C. § 1222, "more
+    /// than"), one held a day longer is long-term and its gain drops out, and
+    /// on a book with a short-term gain the agent narrows the plan.
+    ///
+    /// Mutations: `term_of` back to `>=` and the exact-span assertion fails;
+    /// count long-term lots too and the day-after assertion fails; drop the
+    /// gain feed and the narrowing assertion fails.
+    #[test]
+    fn the_tax_aware_agent_reads_short_term_gains_under_the_declared_test_and_narrows_on_them() {
+        use qip_capital::society::{CapitalAgent, Proposal};
+        use qip_core::dec;
+        let mut platform = platform();
+        let test = desk_holding_period_test().expect("the desk declares a test");
+        assert_eq!(test.long_term_after(), Duration::from_days(366));
+        let bought = Timestamp::from_secs(1_760_000_000);
+        let object = platform
+            .market
+            .read()
+            .universe
+            .get(&ObjectId::from_string("AAPL"))
+            .cloned()
+            .expect("AAPL is in the universe");
+        // The instrument names one jurisdiction, so its lots have a term; an
+        // instrument naming none has undetermined lots, which are counted as
+        // not long-term (asserted below on MSFT).
+        let mut us_object = object.clone();
+        us_object.regulatory = qip_financial::constraints::RegulatoryConstraints::unrestricted()
+            .with_jurisdiction(qip_financial::constraints::Jurisdiction::UnitedStates);
+        platform
+            .asset_book
+            .apply_fill(
+                &us_object,
+                dec!("10"),
+                dec!("100"),
+                Decimal::ZERO,
+                bought,
+                None,
+            )
+            .expect("the fill books");
+        let bar = |close: Decimal, at: Timestamp| Bar {
+            object_id: ObjectId::from_string("AAPL"),
+            venue: "XNYS".to_string(),
+            interval: Interval::Day,
+            open_time: at,
+            open: close,
+            high: close,
+            low: close,
+            close,
+            volume: Decimal::from_int(1_000),
+            vwap: None,
+            trade_count: 1,
+            quality: qip_financial::quality::DataQuality::default(),
+        };
+        platform
+            .bar_history
+            .insert("AAPL".to_string(), vec![bar(dec!("110"), bought)]);
+        let exactly = bought.saturating_add(Duration::from_days(366));
+        assert_eq!(
+            platform.short_term_gain(&test, exactly),
+            dec!("100"),
+            "a lot held exactly the span is still short-term"
+        );
+        let after = bought.saturating_add(Duration::from_days(367));
+        assert_eq!(
+            platform.short_term_gain(&test, after),
+            Decimal::ZERO,
+            "a lot held a day past the span is long-term"
+        );
+        // An instrument naming no jurisdiction: its lot's term is undetermined
+        // and its gain counts, at any age.
+        let msft = platform
+            .market
+            .read()
+            .universe
+            .get(&ObjectId::from_string("MSFT"))
+            .cloned()
+            .expect("MSFT is in the universe");
+        assert!(
+            msft.regulatory.jurisdictions.is_empty(),
+            "premise: MSFT names no jurisdiction"
+        );
+        platform
+            .asset_book
+            .apply_fill(&msft, dec!("1"), dec!("50"), Decimal::ZERO, bought, None)
+            .expect("the fill books");
+        let mut msft_bar = bar(dec!("60"), bought);
+        msft_bar.object_id = ObjectId::from_string("MSFT");
+        platform
+            .bar_history
+            .insert("MSFT".to_string(), vec![msft_bar]);
+        assert_eq!(
+            platform.short_term_gain(&test, after),
+            dec!("10"),
+            "an undetermined lot's gain was not counted"
+        );
+        platform.asset_book = asset_book_opened(Decimal::from_int(1_000_000), bought);
+        platform
+            .asset_book
+            .apply_fill(
+                &us_object,
+                dec!("10"),
+                dec!("100"),
+                Decimal::ZERO,
+                bought,
+                None,
+            )
+            .expect("the fill books");
+
+        // On the cycle: the agent submits lines, and with a gain it narrows.
+        let figures = platform.desk_figures(exactly);
+        assert_eq!(figures.short_term_gain, Some(dec!("100")));
+        platform.stage_decide(exactly);
+        let tax = platform
+            .central
+            .society()
+            .into_iter()
+            .find(|plan| plan.agent == CapitalAgent::TaxAware)
+            .expect("the tax-aware agent submitted");
+        assert!(
+            matches!(tax.proposal, Proposal::Lines(_)),
+            "the tax-aware agent abstained with a test declared: {tax:?}"
+        );
+        assert_eq!(
+            platform.central.society_inputs().short_term_gain,
+            Some(dec!("100"))
+        );
     }
 
     /// A platform whose book is small enough that one sized leg fits inside
