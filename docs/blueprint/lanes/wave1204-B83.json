@@ -1350,5 +1350,288 @@
  "passes": [
   "pass 1 at bf8876e2d; pass 2 after readers refuted RISK-4097 tests and SEC-9129, SEC-10055, SEC-9132 callers, worked under decisions 33.298, 33.300 and 33.301 as relayed by the orchestrator (not yet committed to owner-decisions-2026-12-10.md on this branch)",
   "pass 3 at 9013810 on b4d3022ee's readers (RISK-4097 upheld; SEC-9129, SEC-10055, SEC-9132 callers upheld, tests refuted), under 33.298, 33.300 and 33.301 as committed on the integration branch"
- ]
+ ],
+ "b79_ci_rows": {
+  "note": "Lane B79's CI rows, built by lane B83 on the orchestrator's assignment of 2026-12-12 (B79 out of disk); record format per the wave1204 README. Head at build: 09a70ab.",
+  "rows": [
+   {
+    "id": "R12-SEC-9068",
+    "claim": "DEPLOY-READY",
+    "reason": "Decision 33.329: requestsOidcToken in the credential-workflows patch fails closed. It accepts only a plain block map (unquoted lowercase key: value at one indent), a plain one-line flow map, or a plain scalar, and reads any other syntax under or as a permissions key as an OIDC request, so the workflow is refused to agents. Paper boundary intact: the Terraform layer (infrastructure/terraform/variables.tf refusing supervised_live, limited_autonomous_live and autonomous_live), the composition roots' AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and qip-edge's Cell constructors are untouched.",
+    "evidence": [
+     "docs/blueprint/lanes/l6-sec-9068-credential-workflows-protected.patch: scripts/agent-guard.test.mjs hunk, requestsOidcToken and the fixture test 'an OIDC request is found in every form a workflow can write it'",
+     "fixtures refused: quoted key, quoted value, anchor, anchored read map, alias, merge key, tag on the value, tag on the key, double- and single-quoted permissions key, permissions inside a flow map, multi-line flow map, nested map, empty value, sequence, block scalar, never-seen syntax (a ? complex key); admitted: read, none, {}, commented-out grant, read-all, not-id-token, block then next key",
+     "chain t5-04, 9103, 9068, 10084: git apply --check ok in order on a fresh worktree; node --test (skipping only the re-apply sequence test) '# pass 45' '# fail 0'",
+     "release_step_patches::the_credential_workflows_patch_node_suite_passes_on_the_applied_chain"
+    ],
+    "mutations": [
+     {
+      "id": "M50",
+      "change": "flow-map fallback admits an unparsed value (`if (!flow) continue`)",
+      "failed": "'an OIDC request is found in every form\u2026': forms not read as an OIDC request: anchor; anchored read map; alias; tag on the value; never-seen syntax",
+      "restored": true
+     },
+     {
+      "id": "M51",
+      "change": "plain-key check admits a decorated key (`if (!plain) continue`)",
+      "failed": "same test: 'the tag on the key form was not read as an OIDC request'",
+      "restored": true
+     },
+     {
+      "id": "M52",
+      "change": "plan.yml's 'refuse an agent actor' step dropped from the 9103 patch (new-file hunk header corrected)",
+      "failed": "the_credential_workflows_patch_node_suite_passes_on_the_applied_chain at release_step_patches.rs:3041",
+      "restored": true
+     }
+    ],
+    "gates": [
+     {
+      "run": "cd backend && cargo fmt --all --check (CARGO_TARGET_DIR=backend/target/scratch)",
+      "result": "exit 0"
+     },
+     {
+      "run": "cd backend && cargo clippy -p qip-acceptance --all-targets -- -D warnings",
+      "result": "Finished `dev` profile [unoptimized] target(s) in 53.29s (exit 0)"
+     },
+     {
+      "run": "cd backend && CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 cargo test -p qip-acceptance --no-fail-fast (at 09a70ab)",
+      "result": "274 test binaries, every one 'test result: ok'; 1937 passed; 0 failed; 0 ignored (exit 0)"
+     },
+     {
+      "run": "node --test scripts/*.test.mjs (in-tree)",
+      "result": "# tests 121 / # pass 121 / # fail 0"
+     },
+     {
+      "run": "gitleaks 8.30.0 git --log-opts=origin/claude/wave1204-integration-1796940926..HEAD . ; gitleaks dir docs/blueprint/lanes",
+      "result": "no leaks found (both)"
+     },
+     {
+      "run": "./scripts/check-secrets.sh",
+      "result": "secret scan: nothing found"
+     },
+     {
+      "run": "./scripts/check-dependencies.sh",
+      "result": "dependency policy: 42 third-party package(s), all permitted"
+     },
+     {
+      "run": "terraform test",
+      "result": "not run: no Terraform touched by these four rows"
+     }
+    ],
+    "release_step_acts": [
+     "modules/cicd apply first among the identity changes (33.321, 33.327)",
+     "apply t5-04, 9103, 9068, 10084 in that order"
+    ]
+   },
+   {
+    "id": "R12-CICD-9103",
+    "claim": "DEPLOY-READY",
+    "reason": "The ADR draft's title and Decision now describe plan.yml as written under 33.321: workflow_dispatch alone from main with the branch as input, no push or pull_request trigger, refusing an agent actor, a non-main ref, a malformed branch and any agent-marked commit in merge-base..HEAD before any credential; the plan identity is admitted only for plan.yml at refs/heads/main. The 33.321/33.327 residual (person-authored commits plan with state read) is stated. The protected README 0231 row is corrected by a hunk in the 9103 release patch. Paper boundary intact: the Terraform layer (infrastructure/terraform/variables.tf refusing supervised_live, limited_autonomous_live and autonomous_live), the composition roots' AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and qip-edge's Cell constructors are untouched.",
+    "evidence": [
+     "docs/blueprint/lanes/wave1204-B20-adr-branch-push-plan.md (Decision, Residual, Consequences)",
+     "docs/blueprint/lanes/wave1204-B20-R12-CICD-9103-protected.patch: appended docs/adr/README.md hunk for the 0231 row; git apply --check ok",
+     "release_step_patches::the_plan_adr_draft_describes_the_dispatched_workflow_and_not_the_branch_push_one"
+    ],
+    "mutations": [
+     {
+      "id": "M53",
+      "change": "the committed old draft restored",
+      "failed": "release_step_patches.rs:3276 'the plan ADR draft does not say plan.yml is dispatched'",
+      "restored": true
+     },
+     {
+      "id": "M54",
+      "change": "'Infrastructure is planned on every branch push.' appended alone",
+      "failed": "release_step_patches.rs:3281 'the plan ADR draft still says plan.yml runs `on every branch push`'",
+      "restored": true
+     }
+    ],
+    "gates": [
+     {
+      "run": "cd backend && cargo fmt --all --check (CARGO_TARGET_DIR=backend/target/scratch)",
+      "result": "exit 0"
+     },
+     {
+      "run": "cd backend && cargo clippy -p qip-acceptance --all-targets -- -D warnings",
+      "result": "Finished `dev` profile [unoptimized] target(s) in 53.29s (exit 0)"
+     },
+     {
+      "run": "cd backend && CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 cargo test -p qip-acceptance --no-fail-fast (at 09a70ab)",
+      "result": "274 test binaries, every one 'test result: ok'; 1937 passed; 0 failed; 0 ignored (exit 0)"
+     },
+     {
+      "run": "node --test scripts/*.test.mjs (in-tree)",
+      "result": "# tests 121 / # pass 121 / # fail 0"
+     },
+     {
+      "run": "gitleaks 8.30.0 git --log-opts=origin/claude/wave1204-integration-1796940926..HEAD . ; gitleaks dir docs/blueprint/lanes",
+      "result": "no leaks found (both)"
+     },
+     {
+      "run": "./scripts/check-secrets.sh",
+      "result": "secret scan: nothing found"
+     },
+     {
+      "run": "./scripts/check-dependencies.sh",
+      "result": "dependency policy: 42 third-party package(s), all permitted"
+     },
+     {
+      "run": "terraform test",
+      "result": "not run: no Terraform touched by these four rows"
+     }
+    ],
+    "release_step_acts": [
+     "apply wave1204-B20-R12-CICD-9103-protected.patch (plan.yml, plan_workflow.rs, README 0231 row) in the workflow sequence",
+     "modules/cicd apply (33.321)",
+     "number the ADR draft (33.287)"
+    ]
+   },
+   {
+    "id": "R12-CICD-9083",
+    "claim": "DEPLOY-READY",
+    "reason": "Decision 33.330's remaining items are built. A cargo test applies the lane-manifest patch on a Scratch copy with a synthetic history (CI's test checkout is shallow), runs the release step's one command, and runs both node suites to '# fail 0'. The patch's apply-mode test builds its own repository. A refusal test covers a future instant, an invalid manifest and a shallow clone, and checks nothing is written. A path-group test holds every changed file to one lane owner or the not-declarable list, and the four reader-named groups to no editing role (decision 33.333). Paper boundary intact: the Terraform layer (infrastructure/terraform/variables.tf refusing supervised_live, limited_autonomous_live and autonomous_live), the composition roots' AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and qip-edge's Cell constructors are untouched.",
+    "evidence": [
+     "docs/blueprint/lanes/l6-cicd-9083-lane-manifest.patch (regenerated; applies alone): scripts/agent-lanes.test.mjs syntheticRound(), 'the apply mode writes a valid manifest\u2026', 'the apply mode refuses a future instant, an invalid manifest and a shallow clone, and writes nothing', 'every file the round changed has one lane owner or is named not declarable, and the unowned path groups are ones no role may edit'",
+     "release_step_patches::the_lane_manifest_patch_and_its_release_command_leave_both_node_suites_passing ('test result: ok. 33 passed; 0 failed' for the suite)"
+    ],
+    "mutations": [
+     {
+      "id": "M57",
+      "change": "generateRound's shallow-clone refusal removed",
+      "failed": "'the apply mode refuses a future instant, an invalid manifest and a shallow clone, and writes nothing' not ok",
+      "restored": true
+     },
+     {
+      "id": "M58",
+      "change": "applyRound writes the manifest before validating it",
+      "failed": "same test not ok (manifest written on a refused apply)",
+      "restored": true
+     },
+     {
+      "id": "M59",
+      "change": "the not-declarable list dropped from the manifest comment",
+      "failed": "'every file the round changed has one lane owner or is named not declarable\u2026' not ok",
+      "restored": true
+     },
+     {
+      "id": "M60",
+      "change": "gatherRange looks up every commit's pull request by the first commit's sha (in-tree scripts/agent-guard.mjs)",
+      "failed": "'a range is gathered commit by commit with each one's own pull request, and a truncated range is refused' and 'a range the compare endpoint pages through is gathered whole, and its later pages are judged' not ok",
+      "restored": true
+     },
+     {
+      "id": "M61",
+      "change": "the patch's generator drops every merged lane (patch still applies)",
+      "failed": "the_lane_manifest_patch_and_its_release_command_leave_both_node_suites_passing at release_step_patches.rs:3461, with 'the committed lane manifest names every lane\u2026', 'the apply mode writes a valid manifest\u2026' and the path-group test not ok",
+      "restored": true
+     }
+    ],
+    "gates": [
+     {
+      "run": "cd backend && cargo fmt --all --check (CARGO_TARGET_DIR=backend/target/scratch)",
+      "result": "exit 0"
+     },
+     {
+      "run": "cd backend && cargo clippy -p qip-acceptance --all-targets -- -D warnings",
+      "result": "Finished `dev` profile [unoptimized] target(s) in 53.29s (exit 0)"
+     },
+     {
+      "run": "cd backend && CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 cargo test -p qip-acceptance --no-fail-fast (at 09a70ab)",
+      "result": "274 test binaries, every one 'test result: ok'; 1937 passed; 0 failed; 0 ignored (exit 0)"
+     },
+     {
+      "run": "node --test scripts/*.test.mjs (in-tree)",
+      "result": "# tests 121 / # pass 121 / # fail 0"
+     },
+     {
+      "run": "gitleaks 8.30.0 git --log-opts=origin/claude/wave1204-integration-1796940926..HEAD . ; gitleaks dir docs/blueprint/lanes",
+      "result": "no leaks found (both)"
+     },
+     {
+      "run": "./scripts/check-secrets.sh",
+      "result": "secret scan: nothing found"
+     },
+     {
+      "run": "./scripts/check-dependencies.sh",
+      "result": "dependency policy: 42 third-party package(s), all permitted"
+     },
+     {
+      "run": "terraform test",
+      "result": "not run: no Terraform touched by these four rows"
+     }
+    ],
+    "decisions": [
+     "33.333: apps/*/src, Cargo.lock, data/** and .github/rulesets/** stay editable by no agent role; the path-group test holds that"
+    ],
+    "release_step_acts": [
+     "apply l6-cicd-9083-lane-manifest.patch",
+     "run `node scripts/lanes/generate-round.mjs --apply --round <round> --orchestrator <integration branch>` (33.328), then the validate and completeness tests"
+    ]
+   },
+   {
+    "id": "R12-MODEL-10084",
+    "claim": "DEPLOY-READY",
+    "reason": "Decision 33.330: the 33.259 and 33.190 release-step lines, in wave1210-decisions.json and in wave1210-release-step.md, name the exact trust-bundle render command `terraform -chdir=infrastructure/terraform output -json artefact_trust_bundle | jq . > infrastructure/trust/dev.json` and the file it writes; a test pins both. B79's pass-8 mutations are recorded in wave1204-B79.json. The first pack stays a person's release-step act (33.297). Paper boundary intact: the Terraform layer (infrastructure/terraform/variables.tf refusing supervised_live, limited_autonomous_live and autonomous_live), the composition roots' AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and qip-edge's Cell constructors are untouched.",
+    "evidence": [
+     "docs/blueprint/lanes/wave1210-decisions.json 33.259 and 33.190 protected_patch",
+     "docs/blueprint/lanes/wave1210-release-step.md 33.259 and 33.190 lines",
+     "release_step_patches::the_signing_and_publish_lines_name_the_trust_bundle_render_and_the_file_it_writes",
+     "docs/blueprint/lanes/wave1204-B79.json mutations_pass_8 (22 entries with source commits)"
+    ],
+    "mutations": [
+     {
+      "id": "M55",
+      "change": "the 33.259 release-step line loses the render command",
+      "failed": "release_step_patches.rs:3323 'the 33.259 release-step line does not name the render command and the file it writes'",
+      "restored": true
+     },
+     {
+      "id": "M56",
+      "change": "the 33.190 sentence removed from wave1210-decisions.json",
+      "failed": "release_step_patches.rs:3335 '33.190's protected_patch in wave1210-decisions.json does not name the render command'",
+      "restored": true
+     }
+    ],
+    "gates": [
+     {
+      "run": "cd backend && cargo fmt --all --check (CARGO_TARGET_DIR=backend/target/scratch)",
+      "result": "exit 0"
+     },
+     {
+      "run": "cd backend && cargo clippy -p qip-acceptance --all-targets -- -D warnings",
+      "result": "Finished `dev` profile [unoptimized] target(s) in 53.29s (exit 0)"
+     },
+     {
+      "run": "cd backend && CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 cargo test -p qip-acceptance --no-fail-fast (at 09a70ab)",
+      "result": "274 test binaries, every one 'test result: ok'; 1937 passed; 0 failed; 0 ignored (exit 0)"
+     },
+     {
+      "run": "node --test scripts/*.test.mjs (in-tree)",
+      "result": "# tests 121 / # pass 121 / # fail 0"
+     },
+     {
+      "run": "gitleaks 8.30.0 git --log-opts=origin/claude/wave1204-integration-1796940926..HEAD . ; gitleaks dir docs/blueprint/lanes",
+      "result": "no leaks found (both)"
+     },
+     {
+      "run": "./scripts/check-secrets.sh",
+      "result": "secret scan: nothing found"
+     },
+     {
+      "run": "./scripts/check-dependencies.sh",
+      "result": "dependency policy: 42 third-party package(s), all permitted"
+     },
+     {
+      "run": "terraform test",
+      "result": "not run: no Terraform touched by these four rows"
+     }
+    ],
+    "release_step_acts": [
+     "33.259 artefact_signing apply, then the render command into infrastructure/trust/dev.json and the post-apply patch",
+     "the first model pack by the ADR 0110 author (33.297)",
+     "33.190 dispatch with the second approver"
+    ]
+   }
+  ]
+ }
 }
