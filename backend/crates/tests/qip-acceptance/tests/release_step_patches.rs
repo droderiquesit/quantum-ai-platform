@@ -3263,3 +3263,216 @@ fn the_landed_release_detector_is_false_before_the_release_and_true_after_it() {
     );
     let _ = std::fs::remove_dir_all(&landed);
 }
+
+#[test]
+fn the_plan_adr_draft_describes_the_dispatched_workflow_and_not_the_branch_push_one() {
+    // R12-CICD-9103, decisions 33.321 and 33.327. The draft said plan.yml
+    // ran on every branch push; under 33.321 it is dispatched from main with
+    // the branch as input, and a reader following the old text would look
+    // for a push trigger the workflow no longer has, or argue the exposure
+    // 33.321 closed still stands.
+    let draft = qip_acceptance::read("docs/blueprint/lanes/wave1204-B20-adr-branch-push-plan.md");
+    let compact = draft.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        compact.contains("`workflow_dispatch` alone"),
+        "the plan ADR draft does not say plan.yml is dispatched"
+    );
+    for stale in ["on every branch push", "push` to any branch"] {
+        assert!(
+            !compact.contains(stale),
+            "the plan ADR draft still says plan.yml runs `{stale}`"
+        );
+    }
+    for refusal in [
+        "an agent actor",
+        "a run started from any ref but `refs/heads/main`",
+        "agent-marked commit in `merge-base..HEAD`",
+        "no `push` and no `pull_request` trigger",
+        "**Residual (33.321, 33.327).**",
+    ] {
+        assert!(
+            compact.contains(refusal),
+            "the plan ADR draft does not state: {refusal}"
+        );
+    }
+}
+
+#[test]
+fn the_signing_and_publish_lines_name_the_trust_bundle_render_and_the_file_it_writes() {
+    // R12-MODEL-10084, decision 33.330. The trust bundle is rendered after
+    // the artefact_signing apply, and the person releasing must run the one
+    // command that writes the file the post-apply hunk then names. A line
+    // that said only "render the bundle" left the command and the path to be
+    // guessed, and a bundle written anywhere else is one no image carries.
+    const RENDER: &str = "terraform -chdir=infrastructure/terraform output -json artefact_trust_bundle | jq . > infrastructure/trust/dev.json";
+    const FILE: &str = "infrastructure/trust/dev.json";
+    let hunk = qip_acceptance::read(TRUST_BUNDLE);
+    assert!(
+        hunk.lines()
+            .filter_map(|l| l.strip_prefix('+'))
+            .any(|l| l.split_whitespace().collect::<String>()
+                == format!("artefact_trust_bundle_file=\"{FILE}\"")),
+        "premise: the post-apply hunk names {FILE}"
+    );
+    let decisions: serde_json::Value = serde_json::from_str(&qip_acceptance::read(
+        "docs/blueprint/lanes/wave1210-decisions.json",
+    ))
+    .expect("wave1210-decisions.json parses");
+    for number in ["33.259", "33.190"] {
+        let line = release_line(&format!("- **{number}**"));
+        assert!(
+            line.contains(RENDER) && line.contains(&format!("writes {FILE}"))
+                || line.contains(RENDER) && line.contains(&format!("into {FILE}")),
+            "the {number} release-step line does not name the render command and the file it writes: {line}"
+        );
+        let entry = decisions["owner_decisions"]
+            .as_array()
+            .expect("owner_decisions is a list")
+            .iter()
+            .find(|e| e["number"] == number)
+            .unwrap_or_else(|| panic!("premise: {number} is in wave1210-decisions.json"));
+        let source = entry["protected_patch"].as_str().unwrap_or_default();
+        assert!(
+            source.contains(RENDER) && source.contains(FILE),
+            "{number}'s protected_patch in wave1210-decisions.json does not name the render command"
+        );
+    }
+}
+
+/// R12-CICD-9083 (decisions 33.328 and 33.330). The lane-manifest patch and
+/// the release command it ships leave both node suites passing. A Scratch
+/// copy of the scripts, workflows, agent definitions and lane records is
+/// given a small history of its own, because the apply command reads the
+/// history since the previous manifest and a CI checkout is shallow: the tree
+/// as the previous manifest, the patch, one lane of the round merged the way
+/// the orchestrator merges, and then the release step's one command. Both
+/// suites must then report `# fail 0`, with the committed-manifest and
+/// trailer tests among the passes.
+#[test]
+fn the_lane_manifest_patch_and_its_release_command_leave_both_node_suites_passing() {
+    let root = repository_root();
+    let patch = root.join("docs/blueprint/lanes/l6-cicd-9083-lane-manifest.patch");
+    let scratch = Scratch::applying(&[]);
+    let dir = &scratch.dir;
+    fill_from_tree(
+        dir,
+        &[
+            "scripts",
+            ".github",
+            ".claude/agents",
+            "docs/blueprint/lanes",
+        ],
+    );
+    let run = |program: &str, args: &[&str]| {
+        let out = Command::new(program)
+            .args(args)
+            .current_dir(dir)
+            .env("GIT_AUTHOR_NAME", "person")
+            .env("GIT_AUTHOR_EMAIL", "person@example.com")
+            .env("GIT_COMMITTER_NAME", "person")
+            .env("GIT_COMMITTER_EMAIL", "person@example.com")
+            .env_remove("NODE_TEST_CONTEXT")
+            .output()
+            .expect("the command runs");
+        assert!(
+            out.status.success(),
+            "{program} {args:?} failed:\n{}\n{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8_lossy(&out.stdout).to_string()
+    };
+    run("git", &["symbolic-ref", "HEAD", "refs/heads/main"]);
+    run("git", &["add", "-A"]);
+    run(
+        "git",
+        &[
+            "commit",
+            "-q",
+            "-m",
+            "the tree as the previous manifest left it",
+        ],
+    );
+    let patch_arg = patch.display().to_string();
+    let landed = git(dir, &["apply", "--check", "-R", &patch_arg]);
+    if !landed {
+        run("git", &["apply", "--whitespace=nowarn", &patch_arg]);
+        run("git", &["add", "-A"]);
+        run(
+            "git",
+            &["commit", "-q", "-m", "apply the lane-manifest patch"],
+        );
+    }
+    let lane = "wave1204-B83";
+    assert!(
+        dir.join("docs/blueprint/lanes/wave1204-B83.json").is_file(),
+        "premise: the round's lane record for {lane} is in the scratch"
+    );
+    run("git", &["checkout", "-q", "-b", lane]);
+    let code = dir.join("backend/crates/services/qip-x/src/lib.rs");
+    std::fs::create_dir_all(code.parent().expect("a parent")).expect("mkdir");
+    std::fs::write(&code, "// a lane's code\n").expect("write");
+    run("git", &["add", "-A"]);
+    run("git", &["commit", "-q", "-m", "a lane's work"]);
+    let short = run("git", &["rev-parse", "--short", lane])
+        .trim()
+        .to_string();
+    run("git", &["checkout", "-q", "main"]);
+    let subject = format!("Merge lane B83 ({lane} at {short}) into the integration branch");
+    run("git", &["merge", "-q", "--no-ff", lane, "-m", &subject]);
+    run(
+        "node",
+        &[
+            "scripts/lanes/generate-round.mjs",
+            "--apply",
+            "--round",
+            "wave1204",
+            "--orchestrator",
+            "claude/wave1204-integration-1796940926",
+        ],
+    );
+    run("git", &["add", "-A"]);
+    run(
+        "git",
+        &["commit", "-q", "-m", "the release step's one command"],
+    );
+
+    let suites = Command::new("node")
+        .args([
+            "--test",
+            // The sequence test re-applies every workflow patch to files this
+            // scratch does not copy (backend sources); the plain node run in
+            // ci.yml's scripts job runs it on the whole tree.
+            "--test-skip-pattern",
+            "every workflow patch in the release sequence keeps the pins true",
+            "scripts/agent-lanes.test.mjs",
+            "scripts/agent-guard.test.mjs",
+        ])
+        .current_dir(dir)
+        .env_remove("NODE_TEST_CONTEXT")
+        .output()
+        .expect("node runs");
+    let out = String::from_utf8_lossy(&suites.stdout);
+    let tail: String = out
+        .lines()
+        .filter(|l| l.starts_with("not ok") || l.starts_with("# "))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        out.lines().any(|l| l == "# fail 0") && suites.status.success(),
+        "the node suites fail on the applied lane-manifest patch:\n{tail}"
+    );
+    for name in [
+        "the committed policy turns the lane trailer on, against the running round's manifest",
+        "the committed lane manifest names every lane that merged since the previous manifest",
+        "the apply mode writes a valid manifest naming every merged lane and a past instant, in one command",
+        "the apply mode refuses a future instant, an invalid manifest and a shallow clone, and writes nothing",
+        "every file the round changed has one lane owner or is named not declarable, and the unowned path groups are ones no role may edit",
+    ] {
+        assert!(
+            out.lines()
+                .any(|l| l.starts_with("ok ") && l.ends_with(&format!(" - {name}"))),
+            "`{name}` did not run and pass on the applied lane-manifest patch:\n{tail}"
+        );
+    }
+}

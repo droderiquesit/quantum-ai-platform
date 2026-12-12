@@ -3743,7 +3743,7 @@
    "cost_bearing": false,
    "monthly_ceiling": "none new (KMS HSM $10-11/month already in first tranche, deploy-brief-2026-11-29)",
    "figures_set": [],
-   "protected_patch": "Release step: dev tfvars artefact_signing horizon (:301 bundle_not_after 2027-04-30T00:00:00Z per brief) and artefact_trust_bundle_file; no new patch for the dispatch itself.",
+   "protected_patch": "Release step: dev tfvars artefact_signing horizon (:301 bundle_not_after 2027-04-30T00:00:00Z per brief) and artefact_trust_bundle_file; no new patch for the dispatch itself. The trust bundle it signs against is the 33.259 post-apply render (33.330): `terraform -chdir=infrastructure/terraform output -json artefact_trust_bundle | jq . > infrastructure/trust/dev.json`, which writes infrastructure/trust/dev.json.",
    "batch": "owner5.json",
    "rows": [
     "R12-MODEL-9009"
@@ -5006,7 +5006,7 @@
     "bundle_not_after 2027-04-30T00:00:00Z (deploy-brief item 5)",
     "delegated ceiling USD 15/month"
    ],
-   "protected_patch": "Release step applies, in order: docs/blueprint/lanes/l6-sec-7014-bundle-date-protected.patch, then l6-sec-10053-kms-split-protected.patch, then t5-04-R12-REASON-7203.patch (model-pack-publish.yml signing step), then the dev tfvars hunk enabling artefact_signing. Post-apply: tfvars hunk uncommenting artefact_trust_bundle_file.",
+   "protected_patch": "Release step applies, in order: docs/blueprint/lanes/l6-sec-7014-bundle-date-protected.patch, then l6-sec-10053-kms-split-protected.patch, then t5-04-R12-REASON-7203.patch (model-pack-publish.yml signing step), then the dev tfvars hunk enabling artefact_signing. Post-apply (33.330): render the trust bundle with `terraform -chdir=infrastructure/terraform output -json artefact_trust_bundle | jq . > infrastructure/trust/dev.json`, which writes infrastructure/trust/dev.json; commit that file, then apply docs/blueprint/lanes/wave1204-B79-R12-SEC-7014-trust-bundle-post-apply-protected.patch, which uncomments artefact_trust_bundle_file = \"infrastructure/trust/dev.json\".",
    "batch": "owner6.json",
    "rows": [
     "R12-MODEL-9009",
