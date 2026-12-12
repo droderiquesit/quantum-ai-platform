@@ -385,6 +385,9 @@ locals {
           QIP_TRUST_BUNDLE_PATH     = local.trust_bundle_image_path
           QIP_GOOGLE_TLS_ROOTS_PATH = local.google_roots_image_path
         },
+        # Decision 33.342: the ledger reader's link, only while
+        # api_reads_ledger (api-ledger-reads.tf). Empty everywhere today.
+        local.api_ledger_env,
       )
       # The universe every root reads, and whatever optional files the tfvars
       # named for this workload. A comprehension rather than a bare `merge`
@@ -403,6 +406,8 @@ locals {
             }
           },
           local.optional_config_files.api,
+          # Decision 33.342: the pool's roots, only while api_reads_ledger.
+          local.api_ledger_config_files,
         ) : name => document
       }
       secret_mounts = {
