@@ -6289,6 +6289,38 @@
      "note": "Tests are strong except one uncovered adjacent mutation: main.rs call site of armed_promotion_register is unpinned. ADR draft exists (wave1204-B23-adr-promotion-by-declared-alpha-family.md), so once the guard test lands only ADR numbering remains."
     }
    ]
+  },
+  "callers:ORCH10077-r57": {
+   "tree": "0f55d6a42",
+   "note": "Lane orchestrator's FABRIC-10077 rework (pass 3, 27dedd3d7) DEPLOY-READY and COMPLETE claims, read on 2026-12-12.",
+   "rows": [
+    {
+     "id": "R12-FABRIC-10077",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Requirement (docs/blueprint/requirements.md:204): policy/envelope publish lands on a Fabric P0 stream and a cell consumes it. event_fabric_catalogue.rs only checks the catalogue and frame set (tests at :1241-2423); it exercises no publish caller.",
+      "Only producer onto control.local is the fixture CLI: backend/crates/apps/qip-cli/src/event_fabric/grant.rs:1-60 (loopback only, --fixture required, 'central plane's own issue path ... is a named follow-on packet'). No other non-test file writes CONTROL_STREAM (grep: message_routing.rs, grant.rs, edge-node control.rs only).",
+      "Production spine sender is qip-api mesh.rs (CapitalDispatcher :1201, PolicyCourier :1226, send_payload :1368, send_hedge :1393, send_halt :1443). It builds only when QIP_MESH_CELLS is set; infrastructure/terraform/catalogue.tf:32-38 and infrastructure/workload-register.json:22,131 say it is unset and unwired on every committed config. No tfvars or tftpl under infrastructure sets it.",
+      "Cell side: apps/qip-edge-node/src/event_fabric/control.rs and src/mesh.rs consume down frames, but execution_nodes = {} in test/stage/prod (infrastructure/environments/*/terraform.tfvars:56-58) and execution_nodes_enabled = false in dev (:305). So no node reads a frame.",
+      "Record and evaluate are split. The catalogue is parsed by fabricd at start, but the frames are sent by qip-api, which is unwired. The lane's own record says 'No deployment clause' and 'deploy_step' is empty, so no release-step act covers the missing wiring.",
+      "No protected patch under docs/blueprint/lanes/ names this row (grep of wave1210-release-step.md for 10077 found nothing), so no patch or ADR draft is available for a release step."
+     ],
+     "build_work": [
+      "Add a committed configuration that sets QIP_MESH_CELLS and a reachable QIP_MESH_PEER for the centre-to-cell path. Cloud Run exposes one port (catalogue.tf:32), so this needs either a fabric P0 publisher or an execution-node-hosted centre listener. The change is Terraform plus a startup.sh.tftpl line.",
+      "Or write the central plane's production issue path onto control.local, replacing the fixture-only grant.rs. It must publish CapitalGrantFrame, PolicyFrame and HaltFrame from qip-api and be called from a shipped composition root. Test: qip-api issues a grant, edge-node control.rs consumes it from control.local, and the Verified* values cross.",
+      "Add acceptance test qip-acceptance::event_fabric_catalogue::a_committed_configuration_arms_the_spine_sender, which asserts the committed tfvars or tftpl supplies QIP_MESH_CELLS on the process that runs the dispatcher. Mutate the variable out and confirm it fails.",
+      "If decision 33.126 is meant to leave the row as catalogue-only, record that narrowing in requirements.md:204 and the traceability row so the row's test is the catalogue check. Otherwise the callers gap stays.",
+      "Mutation-verify adjacent behaviour the 34 mutations skipped: the HedgeFrame and PolicyFrame TOPIC consts in spine.rs, and per-file catalogue drift (streams.local.json vs streams.managed.json).",
+      "Name a post-deploy check that can run on committed config. None exists today because no node is deployed."
+     ],
+     "release_step_acts": [],
+     "tests_to_run": [
+      "cargo +1.94.1 test -p qip-acceptance --test event_fabric_catalogue",
+      "cargo +1.94.1 test -p qip-acceptance --test manifest_wiring"
+     ],
+     "note": "Not run: tests (read-only brief); no patch needed."
+    }
+   ]
   }
  }
 }

@@ -1832,3 +1832,63 @@ reviewer refused.
 
   Review: none needed. This holds the requirement to its own words.
   Rows: R12-CAPITAL-4085.
+
+- **33.341** For R12-LEDGER-10185, the custody halt travels by pull, not
+  push. Before every cycle qip-api reads qip-ledgerd's custody-halt outbox
+  over the 33.339 link, sends each halt through `MeshBackbone::halt_cell`,
+  and acknowledges a halt only when the mesh answered that it was carried.
+  This settles the blocker lane B23 raised on its pushed intake.
+
+  The push intake cannot be deployed. qip-api runs on Cloud Run, whose front
+  end terminates TLS and exposes one container port. No client certificate
+  reaches the container, and a second listener is unreachable from the VPC.
+  So qip-ledgerd cannot reach an intake on qip-api over mutual TLS.
+
+  Three options were weighed:
+  - **Pull over the 33.339 link.** Chosen. It adds no inbound path to Cloud
+    Run, no second listener and no new identity. `halt_cell` and the checks
+    in `halt_intake::accept` carry over unchanged.
+  - **Push authenticated by a Google-signed ID token.** Not chosen. qip-api
+    would need RS256 verification against Google's keys, a crypto path that
+    needs its own ADR under ADR 0109. The Cloud Run invoker list alone would
+    also admit the console.
+  - **Defer the carrier until qip-api runs off Cloud Run.** Not chosen. It
+    leaves a ledger halt with no carrier at all.
+
+  Pull has two costs, and both are stated here rather than hidden:
+  - A halt waits up to one cycle before it is sent. This is the accepted
+    price of keeping the ledger's listener closed to callers.
+  - 33.339 admitted qip-api as a read-only requester. This amends it to
+    admit exactly one write as well: an acknowledgement of a halt key that
+    the mesh answered as carried. It is the only write qip-api may make.
+
+  The acknowledgement is bounded so that it cannot erase evidence:
+  - It is appended to the ledger's own record and deletes nothing. There is
+    no DELETE route.
+  - It names one halt key. An acknowledgement for a key the outbox does not
+    hold is refused, and a repeated one changes nothing.
+  - The ledger keeps offering every halt that has no acknowledgement.
+  - The ledger publishes the age of its oldest unacknowledged halt, so a
+    halt that is not being carried shows as a number rather than a silence.
+
+  A failed outbox read is handled exactly as a failed balance read on the
+  same link. It is never skipped silently, and nothing is acknowledged on a
+  cycle that could not read the outbox.
+
+  Lane B23 converts its committed intake. It removes the inbound listener
+  and QIP_HALT_INTAKE_ADDRESS and QIP_HALT_INTAKE_ADMITTED_PEERS, so no
+  surface ships that can never be deployed. It keeps `halt_cell`, the
+  validation and their tests. The mutual-TLS intake test goes with the
+  listener it tested, and a test of the pull path's validation replaces it,
+  mutation-verified.
+
+  The qip-ledgerd half is two routes on the existing read API: the outbox
+  (GET) and the acknowledgement (POST by key). Both admit only qip-api's SAN.
+  B23 writes it as a patch for lane B28, which owns the crate.
+
+  Until the 33.339 hop is applied, QIP_LEDGERD_URL stays unset and no halt
+  is carried. That is the state already committed.
+
+  Review: none needed. No listener is opened. The one write admitted cannot
+  delete or rewrite, and the delay is stated.
+  Rows: R12-LEDGER-10185.
