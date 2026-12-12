@@ -1309,3 +1309,25 @@ reviewer refused.
 
   Review: security read, as above. Rows: R12-SEC-9068, R12-CICD-9103,
   R12-CICD-9066.
+- **33.322** The PAM groups' membership becomes a post-deploy check
+  (R12-GOV-10005, under 33.312). Lane B82's security read upheld the
+  build with one finding it could not fix in Terraform. A service
+  account is refused as a direct eligible principal. But a group is
+  only as safe as its members, and nothing in the repository manages
+  who belongs to `qip-security-readers` and `qip-security-approvers`.
+  Leaving that as an operating rule leaves the self-grant guard one
+  group membership away from moot, with nothing that would notice.
+
+  Decided:
+  - A committed post-deploy script lists both groups' members.
+  - It exits 1 and names the member when:
+    - any member is a `*.gserviceaccount.com` address, checked
+      case-folded;
+    - any member is a nested group it cannot expand.
+  - The script is stub-tested both ways. A mutation that drops the
+    case fold must fail a test.
+  - The release step lists it as GOV-10005's fourth post-deploy check,
+    beside the other three that the readers asked to have copied in.
+
+  Review: none needed. It turns an operating rule into a check.
+  Rows: R12-GOV-10005.

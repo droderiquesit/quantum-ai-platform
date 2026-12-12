@@ -313,3 +313,79 @@ index 0000000..7f90c40
 +
 +  expect_failures = [var.pam_entitlements]
 +}
+diff --git a/infrastructure/terraform/tests/pam.tftest.hcl b/infrastructure/terraform/tests/pam.tftest.hcl
+index a4ddf43..1afa847 100644
+--- a/infrastructure/terraform/tests/pam.tftest.hcl
++++ b/infrastructure/terraform/tests/pam.tftest.hcl
+@@ -161,6 +161,42 @@ run "a_service_account_approver_is_refused" {
+   expect_failures = [var.pam_entitlements]
+ }
+ 
++# A service account's address under `user:` passed the prefix allow-list
++# until decision 33.312; the infra account could then have been named a
++# requester of an entitlement it creates. Refused on either side, in any
++# case, and for the non-IAM service-account domains too.
++run "a_service_account_written_as_a_user_requester_is_refused" {
++  command = plan
++
++  variables {
++    pam_entitlements = {
++      disguised = {
++        roles      = ["roles/run.viewer"]
++        requesters = ["user:qip-infra-dev@pam-plan-harness.iam.gserviceaccount.com"]
++        approvers  = ["group:qip-approvers@example.com"]
++      }
++    }
++  }
++
++  expect_failures = [var.pam_entitlements]
++}
++
++run "a_service_account_written_as_a_user_approver_is_refused" {
++  command = plan
++
++  variables {
++    pam_entitlements = {
++      disguised = {
++        roles      = ["roles/run.viewer"]
++        requesters = ["group:qip-operators@example.com"]
++        approvers  = ["user:123456789012-compute@Developer.GServiceAccount.com"]
++      }
++    }
++  }
++
++  expect_failures = [var.pam_entitlements]
++}
++
+ # --- the refusing halves: roles that read a secret ---------------------------
+ 
+ run "a_secret_accessor_entitlement_is_refused" {
+diff --git a/infrastructure/terraform/variables.tf b/infrastructure/terraform/variables.tf
+index 5e7389b..3e98c84 100644
+--- a/infrastructure/terraform/variables.tf
++++ b/infrastructure/terraform/variables.tf
+@@ -1942,6 +1942,24 @@ variable "pam_entitlements" {
+     error_message = "Requesters and approvers are people, written user: or group:. A serviceAccount: is refused on either side: a workload that needs a role is granted that role in its own module, where the identity and workload-identity suites read it, never handed an elevation a person approves on its behalf. allUsers, allAuthenticatedUsers, domain: and principal sets are refused too."
+   }
+ 
++  # A service account's address written as a person (owner decision 33.312,
++  # R12-GOV-10005). The allow-list above reads only the prefix, so
++  # `user:qip-infra-dev@<project>.iam.gserviceaccount.com` passed it, and
++  # since 33.312 the infra account may create entitlements: naming itself
++  # that way would make creating one a self-grant. Every Google-managed
++  # account's address ends in `gserviceaccount.com` (`.iam.`, `developer.`,
++  # `appspot.`, `cloudservices.` and the service agents' domains alike), so
++  # the domain is refused whatever the prefix, case-folded.
++  validation {
++    condition = alltrue(flatten([
++      for e in values(var.pam_entitlements) : [
++        for p in setunion(e.requesters, e.approvers) :
++        !strcontains(lower(p), "gserviceaccount.com")
++      ]
++    ]))
++    error_message = "A requester or approver at a gserviceaccount.com address is a service account, however it is prefixed; user: and group: name people. The infra account creates entitlements (decision 33.312), so an account that could request or approve one could grant itself."
++  }
++
+   # Predefined roles only. A custom role (`projects/<p>/roles/<id>` or
+   # `organizations/<o>/roles/<id>`) carries whatever permissions were last
+   # written into it, which no rule here can read at plan — one holding

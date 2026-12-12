@@ -512,7 +512,12 @@
     "qip-acceptance::infrastructure::the_dev_asset_change_reader_entitlement_is_the_one_this_harness_plans",
     "qip-acceptance::infrastructure::the_entitlement_comparison_admits_the_placeholder_and_the_copied_address_and_nothing_else",
     "infrastructure/terraform/tests/asset-change-sink.tftest.hcl::the_same_group_as_requester_and_approver_is_refused (in the patch)",
-    "qip-acceptance::infrastructure::the_spanner_patches_apply_in_release_order_and_leave_spanner_and_its_backup_on (and the two other order tests; they include GOV-10005)"
+    "qip-acceptance::infrastructure::the_spanner_patches_apply_in_release_order_and_leave_spanner_and_its_backup_on (and the two other order tests; they include GOV-10005)",
+    "qip-acceptance::infrastructure::no_service_account_can_ever_request_or_approve_an_entitlement (33.312)",
+    "qip-acceptance::infrastructure::the_infra_identity_can_create_the_pam_entitlements_an_environment_declares (33.312, patch-applied)",
+    "qip-acceptance::infrastructure::the_asset_change_stream_has_no_subscriber_door_but_its_pam_entitlement (extended: pubsub.editor/admin only in infra_roles, and that one must be admin)",
+    "modules/cicd/tests/infra-entitlements.tftest.hcl (exact permission set; environment refusal)",
+    "terraform/tests/pam.tftest.hcl, in the GOV patch: a_service_account_written_as_a_user_requester_is_refused, a_service_account_written_as_a_user_approver_is_refused"
    ],
    "mutations": [
     {
@@ -619,6 +624,76 @@
      "change": "subscription ack_deadline_seconds 60 to 600",
      "failed": "same run fails",
      "restored": true
+    },
+    {
+     "change": "variables.tf people-only regex widened to ^(user|group|serviceAccount):",
+     "failed": "no_service_account_can_ever_...: 'principal validation is no longer exactly people-only'",
+     "restored": true
+    },
+    {
+     "change": "security.tf approvers concat a serviceAccount literal",
+     "failed": "no_service_account_can_ever_...: 'requesters and approvers come from somewhere other than the validated variable'",
+     "restored": true
+    },
+    {
+     "change": "GOV patch dev approver set to serviceAccount:qip-infra-dev@...",
+     "failed": "no_service_account_can_ever_...: '... (GOV-10005 applied) names serviceAccount:... as an entitlement requester or approver'",
+     "restored": true
+    },
+    {
+     "change": "GOV patch gserviceaccount.com validation without lower()",
+     "failed": "no_service_account_can_ever_...: 'with the GOV-10005 patch applied, nothing refuses a requester or approver at a gserviceaccount.com address'",
+     "restored": true
+    },
+    {
+     "change": "patched variables.tf: gserviceaccount.com validation made `true`",
+     "failed": "pam.tftest.hcl a_service_account_written_as_a_user_requester_is_refused fails",
+     "restored": true
+    },
+    {
+     "change": "patched variables.tf: lower() dropped",
+     "failed": "pam.tftest.hcl a_service_account_written_as_a_user_approver_is_refused fails (Developer.GServiceAccount.com)",
+     "restored": true
+    },
+    {
+     "change": "modules/cicd infra_entitlements: drop entitlements.create",
+     "failed": "infra-entitlements.tftest.hcl exact-set assertion, and the_infra_identity_can_create_...: 'the infra account's role cannot create one'",
+     "restored": true
+    },
+    {
+     "change": "modules/cicd infra_entitlements: add privilegedaccessmanager.*",
+     "failed": "infra-entitlements.tftest.hcl exact-set and wildcard assertions",
+     "restored": true
+    },
+    {
+     "change": "modules/cicd environment validation reduced to var.environment != \"\"",
+     "failed": "infra-entitlements.tftest.hcl an_environment_the_role_id_cannot_hold_is_refused: 'Missing expected failure'",
+     "restored": true
+    },
+    {
+     "change": "deploy brief step 3 without privilegedaccessmanager",
+     "failed": "the_infra_identity_can_create_...: 'step 3 does not enable the PAM API by hand'",
+     "restored": true
+    },
+    {
+     "change": "33.163 line's require-enabled-apis.sh without the PAM API",
+     "failed": "the_infra_identity_can_create_...: 'runs no pre-apply check naming privilegedaccessmanager.googleapis.com'",
+     "restored": true
+    },
+    {
+     "change": "roles/pubsub.editor in a root local",
+     "failed": "subscriber door: 'names \"roles/pubsub.editor\" outside modules/cicd's infra_roles set'",
+     "restored": true
+    },
+    {
+     "change": "roles/pubsub.admin in a root local",
+     "failed": "subscriber door: 'names \"roles/pubsub.admin\" outside modules/cicd's infra_roles set'",
+     "restored": true
+    },
+    {
+     "change": "infra_roles pubsub.admin swapped to pubsub.editor",
+     "failed": "subscriber door: 'infra_roles set holds \"roles/pubsub.editor\"'",
+     "restored": true
     }
    ],
    "commands": [
@@ -669,6 +744,58 @@
     {
      "run": "pass 4: ./scripts/check-secrets.sh; gitleaks 8.30.0 dir on each changed file",
      "result": "secret scan: nothing found; no leaks found (7 files)"
+    },
+    {
+     "run": "33.312 at 271118e, patches applied in order 10041, 5075, GOV-10005, 8140: git apply each",
+     "result": "all four applied"
+    },
+    {
+     "run": "33.312 patched: terraform -chdir=infrastructure/terraform test",
+     "result": "Success! 172 passed, 0 failed."
+    },
+    {
+     "run": "33.312 patched: terraform validate (root)",
+     "result": "Success! The configuration is valid."
+    },
+    {
+     "run": "33.312 patched: modules/cicd terraform test",
+     "result": "Success! 8 passed, 0 failed."
+    },
+    {
+     "run": "33.312 patched: infrastructure/foundation terraform test",
+     "result": "Success! 24 passed, 0 failed."
+    },
+    {
+     "run": "33.312 patched: terraform fmt -check -recursive terraform environments foundation",
+     "result": "clean"
+    },
+    {
+     "run": "33.312 patched: cargo test -p qip-acceptance --test infrastructure / blueprint_arch / release_step_patches / manifest_wiring / tenant_foundation",
+     "result": "195/0, 9/0, 21/0, 28/0, 7/0 passed/failed"
+    },
+    {
+     "run": "33.312 tree at 271118e: cargo test -p qip-acceptance --no-fail-fast",
+     "result": "273 result lines, passed 1916 failed 1: every_plan_harness_proves_a_refusal_and_an_admission (the cicd harness only admitted, and ran command = apply). Fixed in the next commit: an environment refusal run, apply run removed."
+    },
+    {
+     "run": "after the fix: cargo test -p qip-acceptance --test terraform_plan",
+     "result": "test result: ok. 14 passed; 0 failed"
+    },
+    {
+     "run": "after the fix: modules/cicd terraform test",
+     "result": "Success! 8 passed, 0 failed."
+    },
+    {
+     "run": "after the fix: root terraform validate; terraform test (tree)",
+     "result": "Success! The configuration is valid.; Success! 164 passed, 0 failed."
+    },
+    {
+     "run": "cargo clippy -p qip-acceptance --all-targets -- -D warnings",
+     "result": "exit 0"
+    },
+    {
+     "run": "./scripts/check-secrets.sh; ./scripts/check-dependencies.sh",
+     "result": "secret scan: nothing found; dependency policy: 42 third-party package(s), all permitted"
     }
    ],
    "decisions_proposed": [
@@ -682,9 +809,21 @@
     }
    ],
    "deploy_step": "Apply infrastructure/foundation (it creates the two groups) and copy its outputs security_readers_group and security_approvers_group into the patch's dev entry in place of the two placeholders (33.304; the same mechanical copy as 33.298). Then apply wave1204-B82-R12-GOV-10005-protected.patch (33.163, 33.303), then brief steps 3 (enable cloudasset.googleapis.com) and 5 (infra.yml up for dev). The Pub/Sub retention storage ceiling is priced in the deploy brief.",
-   "post_deploy_check": "(1) gcloud pam entitlements describe asset-change-reader --location=global --project=<dev> (gcloud beta pam on an SDK without the GA group): the entitlement exists, granting roles/pubsub.subscriber, with requesters exactly the foundation's security_readers_group and approvers exactly its security_approvers_group. (2) gcloud asset feeds list --project=<dev>: shows qip-dev-resources and qip-dev-iam-policies publishing to qip-dev-asset-changes. (3) After one planned change, gcloud pubsub subscriptions pull qip-dev-asset-changes-security --project=<dev> --limit=1, run as the infra identity (roles/pubsub.admin, modules/cicd), receives an asset-change message; quote its asset name. A person's approved request is an operational use, not part of this check. Note (33.304): the two groups start empty, and an empty group reaches nothing. Putting people into them is part of standing the environment up, at the owner's deploy. A one-person organisation cannot both request and approve, which is why the check does not include an approved request.",
+   "post_deploy_check": "(1) gcloud pam entitlements describe asset-change-reader --location=global --project=<dev> (gcloud beta pam on an SDK without the GA group): the entitlement exists, granting roles/pubsub.subscriber, with requesters exactly the foundation's security_readers_group and approvers exactly its security_approvers_group. If it does not exist, read the infra.yml up log for google_privileged_access_manager_entitlement.this[\"asset-change-reader\"] (decision 33.312). A SERVICE_DISABLED or \"has not been used in project\" error naming privilegedaccessmanager.googleapis.com means the API was not enabled by hand: run gcloud services enable privilegedaccessmanager.googleapis.com --project=<dev> as the owner, confirm with scripts/require-enabled-apis.sh <dev> privilegedaccessmanager.googleapis.com, and re-dispatch up. A 403 naming privilegedaccessmanager.entitlements.create (or .get, or operations.get) means the infra identity lacks qipInfraEntitlements_dev: check gcloud projects get-iam-policy <dev> --flatten=bindings[].members --filter=\"bindings.role:projects/<dev>/roles/qipInfraEntitlements_dev\" lists serviceAccount:qip-infra-dev@<dev>.iam.gserviceaccount.com. If it does, the binding is minutes old and IAM has not propagated: re-dispatch up. If it does not, module.cicd did not apply: the owner applies once with scripts/bootstrap-deploy.sh dev. Never grant roles/privilegedaccessmanager.admin or serviceusage admin to clear either error. A refusal that names neither the API nor a privilegedaccessmanager permission may be PAM's organisation-level service agent setup (deploy brief step 3); that is the owner's organisation grant, and the error is recorded rather than worked around. (2) gcloud asset feeds list --project=<dev>: shows qip-dev-resources and qip-dev-iam-policies publishing to qip-dev-asset-changes. (3) After one planned change, gcloud pubsub subscriptions pull qip-dev-asset-changes-security --project=<dev> --limit=1, run as the infra identity (roles/pubsub.admin, modules/cicd), receives an asset-change message; quote its asset name. A person's approved request is an operational use, not part of this check. Note (33.304): the two groups start empty, and an empty group reaches nothing. Putting people into them is part of standing the environment up, at the owner's deploy. A one-person organisation cannot both request and approve, which is why the check does not include an approved request.",
    "remaining": "Release-step acts only: apply the foundation, copy its two outputs into the patch's dev entry, apply the patch, brief steps 3 and 5.",
-   "waits_on": "release step (33.163, 33.303, 33.304), brief steps 3 and 5"
+   "waits_on": "release step (33.163, 33.303, 33.304), brief steps 3 and 5",
+   "security_review": {
+    "by": "security-engineer subagent, 2026-12-12, read-only, on the uncommitted 33.312 diff",
+    "verdict": "UPHELD WITH FINDINGS",
+    "findings": [
+     "MEDIUM: the people-only regex admitted user:<account>@<project>.iam.gserviceaccount.com. Fixed: the GOV patch adds a validation refusing any gserviceaccount.com address case-folded, two planned refusals, and the guard asserts it on the patched tree.",
+     "MEDIUM: a group: is as people-only as its membership, which no Terraform here manages. Not fixable in code here; stated in the cicd comment and the guard's docstring as an operating rule on the foundation's two security groups.",
+     "MEDIUM (comment honesty): the infra account already holds projectIamAdmin and roleAdmin and can grant itself any role outside Terraform. Comments now call the guard a tripwire against a reviewed change, not a boundary against that identity.",
+     "LOW: the Pub/Sub scan is a string match (misses roles/editor, roles/owner, custom roles). Added: the one admitted grant must be roles/pubsub.admin. The rest is stated as the scan's limit.",
+     "LOW: the permission set is sufficient and minimal in intent; not verified against the live API whether locations.get is also needed. Unverified until the first apply.",
+     "Paper boundary: untouched; paper_boundary, security and compliance_proof passed in the reviewer's run (29, 8, 5 passed)."
+    ]
+   }
   },
   {
    "id": "R12-LEDGER-8140",
