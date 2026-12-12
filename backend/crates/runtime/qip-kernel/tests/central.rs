@@ -11086,3 +11086,180 @@ fn warm_up(platform: &mut Platform) {
         platform.run_cycle(start());
     }
 }
+
+/// R12-CAPITAL-4085: the capital society convenes on every DECIDE, through
+/// the cycle, not only when a funding lane is forecast — so every named
+/// agent's plan is recorded before the plan acted on is chosen on a quiet
+/// cycle too. The survival agent reads this cycle's released budget when the
+/// cycle built one and abstains by name when it did not; the agents with no
+/// figure on record abstain by name.
+///
+/// The failure this prevents: `CentralPlane::allocate` reached per cycle
+/// only through pre-positioning, which returns before it when no lane is
+/// forecast, so on the default path no agent's plan was ever recorded.
+#[test]
+fn the_capital_society_convenes_on_every_cycle_and_records_every_plan_before_the_choice()
+-> Result<()> {
+    use qip_capital::society::{CapitalAgent, Proposal};
+    let mut platform = platform()?;
+    let id = strategy();
+    register(platform.central_mut(), &id, CELL)?;
+    walk_to(platform.central_mut(), &id, GateStage::Pilot)?;
+    assert!(
+        platform.central().society().is_empty(),
+        "premise: nothing recorded before a cycle"
+    );
+
+    let report = platform.run_cycle(start());
+    let decide = report
+        .stages
+        .iter()
+        .find(|stage| stage.stage == Stage::Decide)
+        .expect("the cycle ran DECIDE");
+    assert!(
+        decide
+            .detail
+            .contains("nothing to pre-position: no lane is forecast"),
+        "premise: a quiet cycle with no lane forecast: {}",
+        decide.detail
+    );
+    assert!(
+        decide
+            .detail
+            .contains("capital society: 10 plan(s) recorded"),
+        "{}",
+        decide.detail
+    );
+    let recorded = platform.central().society();
+    assert_eq!(
+        recorded.iter().map(|plan| plan.agent).collect::<Vec<_>>(),
+        CapitalAgent::ALL.to_vec(),
+        "all ten agents' plans are recorded, in order"
+    );
+    let survival = recorded
+        .iter()
+        .find(|plan| plan.agent == CapitalAgent::Survival)
+        .expect("the survival agent submitted");
+    let released = platform
+        .sizing_budget()
+        .filter(|budget| budget.at == start())
+        .map(|budget| budget.released);
+    assert_eq!(
+        platform.central().society_inputs().survival_budget,
+        released,
+        "the survival agent reads exactly this cycle's released budget"
+    );
+    match released {
+        Some(_) => assert!(
+            matches!(survival.proposal, Proposal::Lines(_)),
+            "{survival:?}"
+        ),
+        None => assert!(
+            matches!(&survival.proposal, Proposal::Abstain { missing } if missing.contains("survival waterfall")),
+            "{survival:?}"
+        ),
+    }
+    for agent in [
+        CapitalAgent::Treasury,
+        CapitalAgent::Liquidity,
+        CapitalAgent::Funding,
+        CapitalAgent::Leverage,
+        CapitalAgent::Collateral,
+        CapitalAgent::VenueAllocation,
+        CapitalAgent::TaxAware,
+    ] {
+        assert!(
+            recorded.iter().any(|plan| plan.agent == agent
+                && matches!(&plan.proposal, Proposal::Abstain { missing } if !missing.is_empty())),
+            "{agent:?} has no figure on record and must abstain by name"
+        );
+    }
+    Ok(())
+}
+
+/// R12-CAPITAL-4085: the region-allocation agent reads each cell's share
+/// bound as the partition last computed it, once the plane refreshes the
+/// society's figures; with none on record it abstains.
+#[test]
+fn the_region_agent_reads_each_cells_share_bound_on_record() -> Result<()> {
+    use qip_capital::society::{CapitalAgent, Proposal};
+    let mut plane = plane()?;
+    let id = strategy();
+    register(&mut plane, &id, CELL)?;
+    walk_to(&mut plane, &id, GateStage::Pilot)?;
+    plane.refresh_society_figures(None);
+    plane.allocate(0.0, start())?;
+    assert!(
+        plane
+            .society()
+            .iter()
+            .any(|plan| plan.agent == CapitalAgent::RegionAllocation
+                && matches!(plan.proposal, Proposal::Abstain { .. })),
+        "premise: no share bound on record, so the region agent abstains"
+    );
+    let plan = plane.allocate(0.0, start())?;
+    let region = "europe-west2".to_string();
+    let membership = qip_kernel::central::RegionMembership::new(
+        BTreeMap::from([(region.clone(), plan.for_cell(CELL))]),
+        BTreeMap::from([(CELL.to_string(), region)]),
+    )?;
+    let shares = plane.region_shares(&plan, &membership, start())?;
+    let share = shares
+        .for_cell(CELL)
+        .expect("the cell has a share")
+        .amount();
+    plane.refresh_society_figures(None);
+    assert_eq!(
+        plane.society_inputs().cell_ceilings,
+        BTreeMap::from([(CELL.to_string(), share)])
+    );
+    plane.allocate(0.0, start())?;
+    assert!(
+        plane
+            .society()
+            .iter()
+            .any(|plan| plan.agent == CapitalAgent::RegionAllocation
+                && matches!(plan.proposal, Proposal::Lines(_))),
+        "{:?}",
+        plane.society()
+    );
+    Ok(())
+}
+
+/// R12-CAPITAL-4085: the horizon gate budgets the pools against the plan the
+/// capital society settled, not the allocator's figures before it, so the
+/// gate and the deployed plan cannot read two numbers for one line.
+#[test]
+fn the_horizon_gate_budgets_against_the_plan_the_society_settled() -> Result<()> {
+    use qip_capital::society::SocietyInputs;
+    let first = StrategyId::new("horizon-first");
+    let second = StrategyId::new("horizon-second");
+    let mut platform =
+        platform_with_horizons(horizon_policy(&[&first, &second], dec!("4000000"))?)?;
+    register(platform.central_mut(), &first, CELL)?;
+    register(platform.central_mut(), &second, CELL)?;
+    let unnarrowed = platform
+        .central_mut()
+        .arm_horizons(Decimal::ZERO, 0.0, start())?
+        .expect("an arming");
+    let cap = dec!("1000");
+    assert!(
+        unnarrowed.budgeted > cap,
+        "premise: the allocator budgets more than the survival figure: {}",
+        unnarrowed.describe()
+    );
+    platform.central_mut().set_society_inputs(SocietyInputs {
+        survival_budget: Some(cap),
+        ..SocietyInputs::default()
+    });
+    let settled = platform
+        .central_mut()
+        .arm_horizons(Decimal::ZERO, 0.0, start())?
+        .expect("an arming");
+    assert!(
+        settled.budgeted <= cap,
+        "the gate budgeted past the settled plan: {}",
+        settled.describe()
+    );
+    Ok(())
+}

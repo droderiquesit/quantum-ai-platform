@@ -280,19 +280,74 @@
   },
   {
    "id": "R12-CAPITAL-4085",
-   "claim": "STILL-PARTIAL",
-   "reason": "Nothing built. All three remaining clauses are in qip-kernel, which lanes B23 and B83 hold, and none is in qip-capital: CentralPlane::set_society_inputs (central/plane.rs) still has no non-test caller, so nine agents abstain on every default path; CentralPlane::allocate is reached per cycle only from plan_pre_positioning, which returns early when forecast_lanes == 0; and arm_horizon_gate budgets with the allocator's unnarrowed figures. A patch against platform.rs was not written: the file is roughly 34,000 lines under concurrent edit, and an L-sized patch to it would not apply by the time it was read.",
-   "code": [],
-   "caller": "None new. Verified on this base: `grep -rn set_society_inputs backend/crates --include=*.rs | grep -v /tests/` prints only the definition at central/plane.rs:2057; plan_pre_positioning's first branch is `if forecast_lanes == 0 { return (...) }`.",
-   "tests": [],
-   "mutations": [],
-   "commands": [],
-   "decisions_proposed": [],
+   "claim": "COMPLETE",
+   "reason": "Each of the ten named agents submits a plan on every cycle, and the kernel records all of them before it chooses. DECIDE convenes the society on every cycle through Platform::convene_capital_society: it hands the plane this cycle's released survival budget (only one built at now) and each cell's share bound on record (CentralPlane::refresh_society_figures), then calls CentralPlane::allocate. allocate records every agent's plan before settling the plan acted on. arm_horizons now budgets the pools against the plan the society settled. An agent with no figure on record abstains by name: treasury, liquidity, funding, leverage, collateral, venue-allocation and tax-aware, plus survival on a cycle that built no budget and region-allocation before any share bound exists. The requirement's check ('each named agent submits a plan per cycle and the kernel records all of them before choosing') holds on the default path.",
+   "code": [
+    "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::convene_capital_society, called in stage_decide before plan_pre_positioning",
+    "backend/crates/runtime/qip-kernel/src/central/plane.rs: CentralPlane::refresh_society_figures, society_inputs, settle_through_society (used by allocate and arm_or_refuse)"
+   ],
+   "caller": "run_cycle -> stage_decide -> convene_capital_society -> CentralPlane::refresh_society_figures + CentralPlane::allocate -> qip_capital::society::propose_all (recorded) -> settle -> narrow_for_disagreement; stage_learn -> arm_horizon_gate -> CentralPlane::arm_horizons -> arm_or_refuse -> settle_through_society.",
+   "tests": [
+    "qip-kernel::central::the_capital_society_convenes_on_every_cycle_and_records_every_plan_before_the_choice",
+    "qip-kernel::central::the_region_agent_reads_each_cells_share_bound_on_record",
+    "qip-kernel::central::the_horizon_gate_budgets_against_the_plan_the_society_settled",
+    "qip-kernel::platform::idle_routing_tests::the_capital_society_reads_the_budget_this_cycle_released",
+    "qip-kernel::platform::idle_routing_tests::a_cycle_that_built_no_budget_hands_the_society_no_survival_figure"
+   ],
+   "mutations": [
+    {
+     "change": "stage_decide no longer calls convene_capital_society",
+     "failed": "the_capital_society_convenes_on_every_cycle... panicked at tests/central.rs:11126",
+     "restored": true
+    },
+    {
+     "change": "refresh_society_figures ignores the survival budget",
+     "failed": "the_capital_society_reads_the_budget_this_cycle_released panicked at src/platform.rs:48212",
+     "restored": true
+    },
+    {
+     "change": "convene_capital_society drops the `budget.at == now` filter",
+     "failed": "a_cycle_that_built_no_budget_hands_the_society_no_survival_figure panicked at src/platform.rs:48243",
+     "restored": true
+    },
+    {
+     "change": "refresh_society_figures does not copy the share bounds",
+     "failed": "the_region_agent_reads_each_cells_share_bound_on_record panicked at tests/central.rs:11212",
+     "restored": true
+    },
+    {
+     "change": "arm_or_refuse budgets the allocator's plan, not the settled one",
+     "failed": "the_horizon_gate_budgets_against_the_plan_the_society_settled panicked at tests/central.rs:11259",
+     "restored": true
+    },
+    {
+     "change": "(adjacent) settle_through_society skips narrow_for_disagreement",
+     "failed": "wider_forecast_disagreement_reduces_the_emitted_grant, the_plane_records_the_grant_beside_the_allocators_total, attaching_the_central_plane_changes_no_stage_but_the_family_review_the_learn_stage_now_runs ... FAILED",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo clippy -p qip-kernel --all-targets -- -D warnings",
+     "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 22.77s"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "decision": "The survival agent reads only a budget built at this cycle's instant; a cycle that built none hands it None and it abstains. The region agent reads CentralPlane's lit share bounds, the bound each cell last had while its region was lit. Both only narrow.",
+     "record": "ADR 0229 (agents propose, kernel acts on the per-line minimum); ADR 0039/0079 (share bounds)"
+    }
+   ],
    "deploy_step": "",
    "post_deploy_check": "",
-   "remaining": "In qip-kernel: (1) build SocietyInputs each cycle from figures the platform already holds (the survival waterfall's released budget and each cell's capital ceiling from the region share) and hand them to CentralPlane::set_society_inputs; (2) call CentralPlane::allocate every cycle, not only from plan_pre_positioning; (3) make arm_horizon_gate read the settled plan instead of calling the allocator; then a mutation-verified test through the cycle that all ten plans are recorded before the choice. The six agents with no input on record (treasury, liquidity, funding, leverage, collateral, venue-allocation) and tax-aware keep abstaining by name until their inputs exist.",
-   "waits_on": "the lane holding qip-kernel (B23/B83)",
-   "paper_boundary": "Intact; no code changed for this row. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched."
+   "remaining": "Six agents (treasury, liquidity, funding, leverage, collateral, venue-allocation) and tax-aware still abstain by name for want of a figure on record. That is decision 28's truthfully declared state, not a missing plan.",
+   "waits_on": "",
+   "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched. The society only narrows an allocation line (settle takes the minimum) and reaches no order path.",
+   "tests_to_run": [
+    "cd backend && cargo test -p qip-kernel --test central society",
+    "cd backend && cargo test -p qip-kernel --test central region_agent",
+    "cd backend && cargo test -p qip-kernel --lib society"
+   ]
   }
  ],
  "gates": [
