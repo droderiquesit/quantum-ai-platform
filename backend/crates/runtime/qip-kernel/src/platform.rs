@@ -33995,7 +33995,11 @@ impl Platform {
             .map(|budget| budget.released);
         self.central.refresh_society_figures(released);
         match self.central.allocate(self.drawdown(), now) {
-            Ok(plan) => {
+            // The settled plan's lines are on the plane's record and not in
+            // this sentence: DECIDE's report is not where the central plane's
+            // allocation is read, and a sentence that varied with it would
+            // make attaching a plane change a stage it is not part of.
+            Ok(_) => {
                 let plans = self.central.society();
                 let abstaining = plans
                     .iter()
@@ -34008,10 +34012,8 @@ impl Platform {
                     .count();
                 (
                     format!(
-                        "capital society: {} plan(s) recorded, {abstaining} abstaining, {} \
-                         line(s) settled",
-                        plans.len(),
-                        plan.allocations.len()
+                        "capital society: {} plan(s) recorded, {abstaining} abstaining",
+                        plans.len()
                     ),
                     Vec::new(),
                 )
