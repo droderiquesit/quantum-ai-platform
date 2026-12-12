@@ -2258,6 +2258,9 @@ fn the_model_pack_upload_patch_applies_after_the_release_chain_it_follows() {
 // --- 33.298, 33.300, 33.301).
 
 const RELEASE_STEP: &str = "docs/blueprint/lanes/wave1210-release-step.md";
+/// R12-SEC-9128 (a): the broker's boot-image bake.
+const BROKER_BAKE: &str =
+    "docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-bake-protected.patch";
 const PERIMETER_EDITORS: &str = "wave1204-B83-R12-SEC-9129-foundation-editors.patch";
 const PERIMETER_ENFORCE: &str = "wave1204-B83-R12-SEC-9129-enforce-protected.patch";
 const SCC_FINDINGS: &str = "wave1204-B83-R12-SEC-9132-protected.patch";
@@ -2667,4 +2670,93 @@ fn every_evidence_run_in_the_release_step_names_a_listener_a_template_opens() {
              TLS listener"
         );
     }
+}
+
+/// R12-SEC-9128 (a). Nothing baked `qip-fabricd`, so dev's broker had no
+/// image to name. The bake patch adds `image-broker.yml`, and this holds it
+/// to what the broker's template checks at boot: the unit the template
+/// refuses an image without is the unit the workflow takes from the reviewed
+/// tree and the provision script installs, the unit runs the binary the
+/// provision script installs, the binary comes from the attested
+/// `qip-fabricd` image, the image name is the one dev's placeholder spells,
+/// and the workflow is refused to agents.
+///
+/// Mutations: rename the unit in the workflow's reviewed members (the unit
+/// assertion fails); drop `image-broker.yml` from the agent policy in the
+/// patch (the refusal assertion fails).
+#[test]
+fn the_broker_bake_bakes_attested_qip_fabricd_with_the_unit_the_broker_template_checks() {
+    // Applied where the release step applies it: last on the workflow
+    // sequence, after every patch that also edits the agent policy.
+    let sequence = release_workflow_sequence();
+    let at = sequence
+        .iter()
+        .position(|patch| patch == BROKER_BAKE)
+        .expect("the broker bake is on the release step's workflow sequence");
+    let prefix: Vec<&str> = sequence[..=at].iter().map(String::as_str).collect();
+    let release = Scratch::applying(&prefix);
+    let template =
+        release.read("infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl");
+    let unit = template
+        .lines()
+        .find_map(|line| {
+            line.trim()
+                .strip_prefix("if ! systemctl cat ")
+                .and_then(|rest| rest.split_whitespace().next())
+                .map(str::to_string)
+        })
+        .expect("premise: the broker template checks a unit before it starts");
+    let workflow = release.read(".github/workflows/image-broker.yml");
+    assert!(
+        workflow.contains(&format!("infrastructure/images/event-fabric-broker/{unit}")),
+        "the bake does not take {unit} from the reviewed tree"
+    );
+    assert!(
+        workflow.contains("/qip-fabricd:${BAKE_SHA}"),
+        "the bake reads no qip-fabricd image"
+    );
+    assert!(
+        workflow.contains("gcloud container binauthz attestations list"),
+        "the bake does not require the qip-fabricd image to be attested"
+    );
+    assert!(workflow.contains("name=\"qip-fabricd-${short}-r${GITHUB_RUN_NUMBER}\""));
+    assert!(
+        workflow.contains("echo \"self_link=projects/"),
+        "the bake prints no self-link"
+    );
+    let provision = release.read("infrastructure/images/event-fabric-broker/provision.sh");
+    assert!(
+        provision.contains(&format!("{unit} /etc/systemd/system/{unit}")),
+        "the provision script does not install {unit}"
+    );
+    assert!(
+        provision
+            .contains("install -D -m 0755 -o root -g root qip-fabricd /usr/local/bin/qip-fabricd")
+    );
+    let unit_file = release.read(&format!("infrastructure/images/event-fabric-broker/{unit}"));
+    assert!(
+        unit_file
+            .lines()
+            .any(|line| line.trim() == "ExecStart=/usr/local/bin/qip-fabricd")
+    );
+    assert!(
+        unit_file
+            .lines()
+            .any(|line| line.trim() == "EnvironmentFile=/etc/qip/fabricd.env")
+    );
+    assert!(
+        template.contains("cat > /etc/qip/fabricd.env"),
+        "premise: the template writes the environment file the unit reads"
+    );
+    let policy: serde_json::Value =
+        serde_json::from_str(&release.read("scripts/agent-policy.json"))
+            .expect("the policy parses");
+    assert!(
+        policy["dispatch_refused_for_agents"]["workflows"]
+            .as_array()
+            .expect("a workflows list")
+            .iter()
+            .any(|w| w == "image-broker.yml"),
+        "image-broker.yml is not refused to agents"
+    );
 }

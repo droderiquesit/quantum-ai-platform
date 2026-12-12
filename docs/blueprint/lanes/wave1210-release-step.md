@@ -388,7 +388,15 @@ another decision already holds. In order:
       estimate in the same brief). Its `boot_image` is an OWNER FILLS
       placeholder the module's validation refuses, so the plan stops until
       the owner writes the self-link of the baked `qip-fabricd` image
-      (decision 33.131).
+      (decision 33.131);
+   4. `docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-bake-protected.patch`,
+      which adds `.github/workflows/image-broker.yml`: it bakes the attested
+      `qip-fabricd` with the reviewed `qip-fabricd.service` and
+      `provision.sh` from `infrastructure/images/event-fabric-broker/` and
+      the trust files out of the same image, and prints the self-link step 3
+      waits on. It is refused to agents like `image.yml` and pinned the same
+      way. Dispatch it after `deploy.yml` has built and attested
+      `qip-fabricd` at the commit to bake.
 
    `qip-acceptance`'s `release_step_patches` applies the three in this
    order on every run and fails if the third stops applying. Then deploy
@@ -447,6 +455,7 @@ docs/blueprint/lanes/l6-sec-9068-credential-workflows-protected.patch
 docs/blueprint/lanes/wave1204-B10-SEC-9122-protected.patch
 docs/blueprint/lanes/wave1204-B20-R12-MODEL-10084-protected.patch
 docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch
+docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-bake-protected.patch
 <!-- workflow-sequence:end -->
 
 Left off the list, from the 2026-12-11 sweep of every patch in
