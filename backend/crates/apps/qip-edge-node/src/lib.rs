@@ -48,6 +48,7 @@ pub mod mirror;
 pub mod outbox;
 /// One pass of the node: feed, decide, act, reconcile.
 pub mod pass;
+pub mod peer_mesh;
 /// Each venue's own message limits, as the deployment states them.
 pub mod quote_limits;
 /// The node's one reader of the peer link's rebalancing tasks.

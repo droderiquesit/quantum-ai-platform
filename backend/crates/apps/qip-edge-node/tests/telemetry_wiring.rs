@@ -155,6 +155,7 @@ fn a_peer_clock_exchange_records_the_measured_round_trip_in_the_scrape_registry(
                 node: node.into(),
                 listen: at,
                 peers: BTreeMap::from([(peer.to_string(), peer_at)]),
+                certificate_names: BTreeMap::new(),
                 security: LinkSecurity::plaintext_for_tests(),
                 clock_bound: DEFAULT_CLOCK_BOUND,
             },

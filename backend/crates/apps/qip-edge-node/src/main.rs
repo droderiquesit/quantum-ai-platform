@@ -84,6 +84,7 @@ use qip_edge_node::outbox::{
     read_fabric, spool_dir, spool_survives_the_machine,
 };
 use qip_edge_node::pass::PassMeter;
+use qip_edge_node::peer_mesh::PeerMesh;
 use qip_edge_node::quote_limits::{QUOTE_LIMITS_VARIABLE, VenueQuoteLimits};
 use qip_edge_node::reprice::{REPRICE_VARIABLE, Requoter, parse_reprice};
 use qip_edge_node::risk::{CellRiskLimits, RISK_LIMITS_VARIABLE};
@@ -105,7 +106,7 @@ use qip_edge_node::{NodeAssembly, assemble_with_risk};
 use qip_feature_dag::engine::FeatureEngine;
 use qip_feature_dag::state::MarketState;
 use qip_observability::metrics::Metrics;
-use qip_peer_link::{CLOCK_BOUND_VARIABLE, LISTEN_VARIABLE, PEERS_VARIABLE, PeerSettings};
+use qip_peer_link::{LISTEN_VARIABLE, PEERS_VARIABLE};
 use qip_routing::reprice::RepricePolicy;
 use qip_storage::lake::LAKE_NAMESPACE;
 use qip_storage::segment::log::{SegmentLog, SegmentLogConfig};
@@ -313,7 +314,7 @@ struct NodeConfig {
     /// The peer Reflex Mesh, when this cell has peers. `None` is a cell that
     /// coordinates with no other cell directly, announced — see
     /// `qip_peer_link`.
-    peers: Option<PeerSettings>,
+    peers: Option<PeerMesh>,
     /// The core the spool writer is pinned to, when the deployment names
     /// one — see `qip_edge_node::event_fabric::placement`.
     writer_cpu: Option<usize>,
@@ -503,18 +504,10 @@ impl NodeConfig {
         // certificate, and plaintext only where the deployment is `local`
         // and says `plaintext` — and then on loopback alone. The certificate
         // is loaded only when a peer mesh is configured, so a cell with no
-        // peers needs none.
-        let peers = PeerSettings::read(
-            &cell_id,
-            std::env::var(LISTEN_VARIABLE).ok().as_deref(),
-            std::env::var(PEERS_VARIABLE).ok().as_deref(),
-            std::env::var(CLOCK_BOUND_VARIABLE).ok().as_deref(),
-            &|| {
-                qip_transport::tls::LinkSecurity::from_lookup(deployment, &|name| {
-                    std::env::var(name).ok()
-                })
-            },
-        )?;
+        // peers needs none; under `cas` it is issued in `run`, and the mesh
+        // is refused here, before anything opens, if it is malformed
+        // (`qip_edge_node::peer_mesh`, lane B108).
+        let peers = PeerMesh::read(&cell_id, deployment, &|name| std::env::var(name).ok())?;
         let standby = StandbySettings::read(
             std::env::var(LEASE_VARIABLE).ok().as_deref(),
             std::env::var(ROLE_VARIABLE).ok().as_deref(),
@@ -1461,6 +1454,29 @@ fn run() -> Result<()> {
              partition receives this cell's outcomes"
         ),
     }
+    // Lane B108: a peer mesh under `cas` presents the identity CA Service
+    // issues. When the fabric already started one it is shared — one key,
+    // one certificate, one renewal loop for the process — and otherwise it
+    // is started here, held in `issued` for the life of `run` so its renewal
+    // loop keeps running and its status reaches the health body. A CA that
+    // cannot be reached leaves the mesh's handshakes refused, never a
+    // plaintext link.
+    if let Some(cas) = config.peers.as_ref().and_then(PeerMesh::cas)
+        && issued.is_none()
+    {
+        let started = qip_storage::gcp::workload_certificate::workload_certificate(
+            cas,
+            "qip-edge-node",
+            Arc::clone(&clock),
+        )?;
+        if let Some(error) = started.status().last_error() {
+            eprintln!(
+                "qip-edge-node: no workload certificate yet; the peer mesh refuses handshakes \
+                 until one arrives. The CA said: {error}"
+            );
+        }
+        issued = Some(started);
+    }
     let drain = Drain::open(
         Arc::clone(&spool),
         sinks,
@@ -1551,9 +1567,14 @@ fn run() -> Result<()> {
     // their own, and the decision loop holds only the port, which offers and
     // never waits. This is the one node module that may name the link beyond
     // `qip_peer_link::boundary`, because it is the one that spawns it.
-    match &config.peers {
-        Some(settings) => {
-            let (port, local) = qip_peer_link::spawn(settings, Arc::clone(&clock))?;
+    match config.peers.take() {
+        Some(mesh) => {
+            let settings = mesh.settings(
+                issued
+                    .as_ref()
+                    .map(qip_transport::cas::CasIdentity::identity),
+            )?;
+            let (port, local) = qip_peer_link::spawn(&settings, Arc::clone(&clock))?;
             println!(
                 "qip-edge-node: peer mesh listening on {local} for {} peer(s) over {}; joins an \
                  epoch only with every counterparty's clock measured within {} ms",

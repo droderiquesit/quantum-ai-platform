@@ -73,6 +73,7 @@ fn port(node: &str, at: SocketAddr, peer: &str, peer_at: SocketAddr) -> Result<R
             node: node.into(),
             listen: at,
             peers: BTreeMap::from([(peer.to_string(), peer_at)]),
+            certificate_names: BTreeMap::new(),
             security: LinkSecurity::plaintext_for_tests(),
             clock_bound: DEFAULT_CLOCK_BOUND,
         },

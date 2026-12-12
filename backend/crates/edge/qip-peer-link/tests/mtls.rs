@@ -16,10 +16,10 @@
 #[path = "../../../libs/qip-transport/tests/support/certs.rs"]
 mod certs;
 
-use qip_core::SystemClock;
 use qip_core::error::Result;
+use qip_core::{Clock, SystemClock};
 use qip_peer::PeerMessage;
-use qip_peer_link::{DEFAULT_CLOCK_BOUND, MAX_FRAME, PeerSession, PeerSettings};
+use qip_peer_link::{DEFAULT_CLOCK_BOUND, MAX_FRAME, PeerSession, PeerSettings, PeerTurn};
 use qip_transport::tls::{LinkSecurity, WorkloadIdentity};
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -89,6 +89,7 @@ fn session(
             node: node.into(),
             listen,
             peers: BTreeMap::from([(peer.to_string(), peer_at)]),
+            certificate_names: BTreeMap::new(),
             security,
             clock_bound: DEFAULT_CLOCK_BOUND,
         },
@@ -212,6 +213,7 @@ fn an_off_host_peer_is_admitted_under_mutual_tls_and_refused_in_plaintext_at_spa
         node: "americas".into(),
         listen: free_port(),
         peers: BTreeMap::from([("europe".to_string(), off_host)]),
+        certificate_names: BTreeMap::new(),
         security: security(&leaf, &ca),
         clock_bound: DEFAULT_CLOCK_BOUND,
     };
@@ -227,4 +229,142 @@ fn an_off_host_peer_is_admitted_under_mutual_tls_and_refused_in_plaintext_at_spa
         "{}",
         refused.message()
     );
+}
+
+/// The certificate names CA Service issues under `QIP_TLS_MODE=cas`: the
+/// node's service account as a DNS name (`qip_tls::cas::WorkloadSubject`).
+/// Neither equals the cell id its frames carry, which is the whole case.
+const AMERICAS_CERTIFICATE: &str = "qip-exec-americas-1-dev.pool-test.iam.gserviceaccount.com";
+const EUROPE_CERTIFICATE: &str = "qip-exec-europe-1-dev.pool-test.iam.gserviceaccount.com";
+
+fn bound_session(
+    node: &str,
+    listen: SocketAddr,
+    peer_cell: &str,
+    peer_certificate: &str,
+    peer_at: SocketAddr,
+    security: LinkSecurity,
+) -> Result<PeerSession> {
+    PeerSession::with_clock(
+        &PeerSettings {
+            node: node.into(),
+            listen,
+            peers: BTreeMap::from([(peer_cell.to_string(), peer_at)]),
+            certificate_names: BTreeMap::from([(
+                peer_cell.to_string(),
+                peer_certificate.to_string(),
+            )]),
+            security,
+            clock_bound: DEFAULT_CLOCK_BOUND,
+        },
+        Arc::new(SystemClock),
+    )
+}
+
+/// Absorb on `receiver` until `received` frames have arrived in all, and
+/// return the summed turn.
+fn absorb_until(receiver: &mut PeerSession, received: usize, sender: &PeerSession) -> PeerTurn {
+    let mut total = PeerTurn::default();
+    let began = std::time::Instant::now();
+    while total.received < received {
+        assert!(
+            began.elapsed() < PATIENCE,
+            "{received} frame(s) did not cross: receiver {:?}, sender {:?}",
+            receiver.link().stats(),
+            sender.link().stats()
+        );
+        let turn = receiver.listen(SystemClock.now());
+        total.received += turn.received;
+        total.refused += turn.refused;
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    total
+}
+
+/// Lane B108, the defect lane B85 found (R12-MESH-1018): the name a peer's
+/// certificate carries and the cell its frames speak for are different
+/// strings on every CAS deployment, and a link that used one name for both
+/// refused every frame it authenticated as `sender_mismatch`. Here each node
+/// binds its peer's cell to that peer's certificate name, as
+/// `QIP_PEER_MESH_PEERS=cell=certificate-name@ip:port` does:
+///
+/// 1. a frame naming the bound cell is admitted — and arrives addressed by
+///    cell id (`send_to`), so the outbound side verified the certificate for
+///    the bound name while routing by the cell;
+/// 2. a frame from the same authenticated connection naming any other cell
+///    is still refused as `sender_mismatch`, so binding did not loosen
+///    `sender_is`.
+///
+/// Mutations: tag inbound frames with the admitted certificate name instead
+/// of its bound cell (drop the `tls.cells` lookup) and step 1 fails with the
+/// frame refused; tag them with the frame's own claim or with `None` and step
+/// 2 fails with the forgery admitted.
+#[test]
+fn a_certificate_bound_to_a_cell_speaks_for_that_cell_and_is_refused_for_any_other() -> Result<()> {
+    let ca = certs::authority("qip peer mesh test pool");
+    let americas = certs::leaf(&ca, 2, AMERICAS_CERTIFICATE);
+    let europe = certs::leaf(&ca, 3, EUROPE_CERTIFICATE);
+    // The premise: no certificate name here is a cell id.
+    for (cell, certificate) in [
+        ("americas-1", AMERICAS_CERTIFICATE),
+        ("europe-1", EUROPE_CERTIFICATE),
+    ] {
+        assert_ne!(cell, certificate);
+    }
+
+    let (mut receiver, sender) = with_ports(|[americas_at, europe_at]| {
+        Ok((
+            bound_session(
+                "americas-1",
+                americas_at,
+                "europe-1",
+                EUROPE_CERTIFICATE,
+                europe_at,
+                security(&americas, &ca),
+            )?,
+            bound_session(
+                "europe-1",
+                europe_at,
+                "americas-1",
+                AMERICAS_CERTIFICATE,
+                americas_at,
+                security(&europe, &ca),
+            )?,
+        ))
+    })?;
+
+    // 1. Europe speaks for europe-1, addressed to americas-1 by cell id.
+    assert!(sender.send_to(vec!["americas-1".to_string()], edge_state("europe-1")));
+    let turn = absorb_until(&mut receiver, 1, &sender);
+    assert_eq!(
+        turn.refused,
+        0,
+        "the bound peer's own frame was refused: {:?}",
+        receiver.refusals()
+    );
+    assert!(
+        receiver.endpoint().peer_edges("europe-1").is_some(),
+        "the frame was not applied as europe-1's edge state; peers held: {:?}",
+        receiver.endpoint().edge_peers()
+    );
+
+    // 2. The same authenticated connection speaking for another cell.
+    for forged in ["tokyo-1", "americas-1"] {
+        assert!(sender.send(edge_state(forged)));
+        let turn = absorb_until(&mut receiver, 1, &sender);
+        assert_eq!(turn.refused, 1, "a frame naming `{forged}` was admitted");
+        let refusal = receiver.refusals().last().expect("the refusal is kept");
+        assert_eq!(refusal.kind, "sender_mismatch", "{refusal:?}");
+        assert!(
+            refusal.reason.contains(&format!("`{forged}`"))
+                && refusal.reason.contains("from `europe-1`"),
+            "the refusal does not name the claim and the bound cell: {}",
+            refusal.reason
+        );
+    }
+    assert!(
+        receiver.endpoint().peer_edges("tokyo-1").is_none(),
+        "the forged edge state was stored"
+    );
+    Ok(())
 }

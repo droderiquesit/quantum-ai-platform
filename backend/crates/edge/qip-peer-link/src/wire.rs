@@ -32,10 +32,10 @@
 //! requires a client certificate chained to the configured roots and then
 //! admits only a certificate valid for one of the configured peers' names
 //! (`qip_tls::PeerNames`); each outbound connection verifies the
-//! peer's certificate for the name it is configured under. Every frame read
-//! is tagged with the name its connection authenticated, so the endpoint can
-//! refuse a frame that claims to speak for another node
-//! (`PeerEndpoint::receive_from`).
+//! peer's certificate for the name its cell is bound to. Every frame read is
+//! tagged with the **cell** its connection's certificate is bound to
+//! (`PeerSettings::certificate_names`), so the endpoint can refuse a frame
+//! that claims to speak for another cell (`PeerEndpoint::receive_from`).
 //!
 //! Plaintext remains for one case: `QIP_DEPLOYMENT=local` with
 //! `QIP_TLS_MODE=plaintext`, which `LinkSecurity::configure` alone admits —
@@ -60,8 +60,10 @@ use std::sync::mpsc::{Receiver, SyncSender, TryRecvError, TrySendError, sync_cha
 
 /// The address this node accepts peer connections on.
 pub const LISTEN_VARIABLE: &str = "QIP_PEER_MESH_LISTEN";
-/// The peers: `name=host:port,name=host:port`. Under mutual TLS each name is
-/// the DNS name the peer's workload certificate carries.
+/// The peers, by cell id: `cell=host:port,...`, or under mutual TLS
+/// `cell=certificate-dns-name@host:port,...`, binding each cell to the DNS
+/// name its workload certificate carries. An entry with no binding is bound
+/// to a certificate carrying the cell id itself.
 pub const PEERS_VARIABLE: &str = "QIP_PEER_MESH_PEERS";
 /// The widest clock disagreement, in milliseconds, at which this node joins
 /// an epoch with a peer: offset plus half the measured round trip.
@@ -97,31 +99,81 @@ const QUEUE: usize = 256;
 const MAX_INBOUND: usize = MAX_EDGE_PEERS;
 
 /// Where this node listens, who its peers are, and how the link is secured.
+///
+/// # A peer is a cell, and a certificate speaks for one cell
+///
+/// `peers` is keyed by the peer's **cell id** — the name its frames carry
+/// (`PeerMessage::EdgeState { node, .. }` and the rest), the name a saga
+/// addresses a leg to, and the name `PeerEndpoint::receive_from` compares a
+/// frame against. Under mutual TLS each cell is bound to the one DNS name its
+/// workload certificate carries, in `certificate_names`; a connection that
+/// authenticated as that name is tagged with that cell and no other.
+///
+/// Until lane B108 one configured name did both jobs: it was the name the
+/// listener admitted a certificate for *and* the tag on every frame read
+/// from that connection. Under `QIP_TLS_MODE=cas` the certificate's name is
+/// the node's service account as a DNS name
+/// (`qip-exec-chicago-1-dev.<project>.iam.gserviceaccount.com`), and the
+/// frames name the cell (`chicago-1`), so on every CAS deployment every
+/// frame a peer sent was refused as `sender_mismatch`: a link that
+/// authenticated perfectly and coordinated nothing. Keying by the
+/// certificate name instead would have refused the same frames; keying by
+/// the cell alone would have checked no certificate at all. The binding is
+/// what lets `sender_is` keep refusing a peer that speaks for a cell it is
+/// not bound to.
 #[derive(Clone, Debug)]
 pub struct PeerSettings {
     pub node: String,
     pub listen: SocketAddr,
+    /// Each peer by its cell id.
     pub peers: BTreeMap<String, SocketAddr>,
+    /// Under mutual TLS, the certificate DNS name each peer cell is bound
+    /// to, keyed by cell id. A cell with no entry is bound to a certificate
+    /// carrying its own cell id as the name — the form every hand-placed
+    /// test identity uses. Under plaintext this must be empty: nothing on a
+    /// plaintext link is authenticated, so a binding there would claim a
+    /// check that never runs.
+    pub certificate_names: BTreeMap<String, String>,
     /// Mutual TLS, or plaintext on loopback in a local deployment.
     pub security: LinkSecurity,
     /// See [`CLOCK_BOUND_VARIABLE`].
     pub clock_bound: Duration,
 }
 
-impl PeerSettings {
+/// Everything [`PeerSettings`] holds but the link's security, parsed and
+/// checked without loading or requesting a certificate.
+///
+/// A composition root whose certificate is issued at run time (under
+/// `QIP_TLS_MODE=cas`, by Certificate Authority Service) cannot build
+/// [`LinkSecurity`] while it reads its configuration, and before lane B108
+/// `qip-edge-node` asked for one anyway through
+/// `LinkSecurity::from_lookup`, which refuses `cas` by design — so a node
+/// configured with a peer mesh under the deployed template's
+/// `QIP_TLS_MODE=cas` stopped at start. The plan is read and refused at
+/// configuration time, and [`PeerPlan::secure`] joins it to the identity
+/// once the root holds one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PeerPlan {
+    pub node: String,
+    pub listen: SocketAddr,
+    pub peers: BTreeMap<String, SocketAddr>,
+    pub certificate_names: BTreeMap<String, String>,
+    pub clock_bound: Duration,
+}
+
+impl PeerPlan {
     /// `None` when neither address variable is set. Refuses one without the
-    /// other, a malformed entry, a peer named as this node, a clock bound
-    /// outside 1..=[`MAX_CLOCK_BOUND`], and whatever [`Self::validate`]
-    /// refuses.
+    /// other, a malformed entry, a peer named as this node, a certificate
+    /// name bound to two cells, a clock bound outside 1..=[`MAX_CLOCK_BOUND`].
     ///
-    /// `security` is asked only when the mesh is configured, so a node with
-    /// no peers needs no certificate for a link it does not open.
-    pub fn read(
+    /// An entry is `cell=host:port`, or under mutual TLS
+    /// `cell=certificate-dns-name@host:port`, binding the cell to the one
+    /// certificate name that may speak for it.
+    pub fn parse(
         node: &str,
         listen: Option<&str>,
         peers: Option<&str>,
         clock_bound: Option<&str>,
-        security: &dyn Fn() -> Result<LinkSecurity>,
     ) -> Result<Option<Self>> {
         fn present(value: Option<&str>) -> Option<&str> {
             value.map(str::trim).filter(|v| !v.is_empty())
@@ -138,10 +190,12 @@ impl PeerSettings {
         };
         let listen = address(LISTEN_VARIABLE, listen)?;
         let mut parsed = BTreeMap::new();
+        let mut certificate_names = BTreeMap::new();
         for entry in peers.split(',').map(str::trim).filter(|e| !e.is_empty()) {
-            let (name, at) = entry.split_once('=').ok_or_else(|| {
+            let (name, rest) = entry.split_once('=').ok_or_else(|| {
                 Error::invalid(format!(
-                    "configuration: {PEERS_VARIABLE} entry `{entry}` is not `name=host:port`"
+                    "configuration: {PEERS_VARIABLE} entry `{entry}` is not `cell=host:port` or \
+                     `cell=certificate-name@host:port`"
                 ))
             })?;
             let name = name.trim();
@@ -151,6 +205,21 @@ impl PeerSettings {
                      node; a node is not its own peer"
                 )));
             }
+            let at = match rest.split_once('@') {
+                None => rest,
+                Some((certificate, at)) => {
+                    let certificate = certificate.trim();
+                    if certificate.is_empty() {
+                        return Err(Error::invalid(format!(
+                            "configuration: {PEERS_VARIABLE} entry `{entry}` binds cell `{name}` \
+                             to an empty certificate name; write \
+                             `{name}=<certificate-dns-name>@host:port`"
+                        )));
+                    }
+                    certificate_names.insert(name.to_string(), certificate.to_string());
+                    at
+                }
+            };
             if parsed
                 .insert(name.to_string(), address(PEERS_VARIABLE, at)?)
                 .is_some()
@@ -180,55 +249,176 @@ impl PeerSettings {
                 Duration::from_millis(millis)
             }
         };
-        let settings = Self {
+        let plan = Self {
             node: node.to_string(),
             listen,
             peers: parsed,
-            security: security()
-                .map_err(|e| Error::invalid(format!("configuration: {}", e.message())))?,
+            certificate_names,
             clock_bound,
         };
+        plan.binding_checks()?;
+        Ok(Some(plan))
+    }
+
+    /// Every check [`PeerSettings::validate`] runs that does not depend on
+    /// the link's security, and the mutual-TLS ones when `mutual_tls`: a
+    /// root that will be issued its certificate later refuses a bad mesh now
+    /// rather than once the CA has answered.
+    pub fn check(&self, mutual_tls: bool) -> Result<()> {
+        checks(
+            &self.listen,
+            &self.peers,
+            &self.certificate_names,
+            mutual_tls,
+        )
+    }
+
+    fn binding_checks(&self) -> Result<()> {
+        bound_once(&self.peers, &self.certificate_names)
+    }
+
+    /// Join the plan to the link's security, refusing whatever
+    /// [`PeerSettings::validate`] refuses.
+    pub fn secure(self, security: LinkSecurity) -> Result<PeerSettings> {
+        let settings = PeerSettings {
+            node: self.node,
+            listen: self.listen,
+            peers: self.peers,
+            certificate_names: self.certificate_names,
+            security,
+            clock_bound: self.clock_bound,
+        };
         settings.validate()?;
-        Ok(Some(settings))
+        Ok(settings)
+    }
+}
+
+impl PeerSettings {
+    /// `None` when neither address variable is set. Refuses whatever
+    /// [`PeerPlan::parse`] refuses and whatever [`Self::validate`] refuses.
+    ///
+    /// `security` is asked only when the mesh is configured, so a node with
+    /// no peers needs no certificate for a link it does not open.
+    pub fn read(
+        node: &str,
+        listen: Option<&str>,
+        peers: Option<&str>,
+        clock_bound: Option<&str>,
+        security: &dyn Fn() -> Result<LinkSecurity>,
+    ) -> Result<Option<Self>> {
+        let Some(plan) = PeerPlan::parse(node, listen, peers, clock_bound)? else {
+            return Ok(None);
+        };
+        let security =
+            security().map_err(|e| Error::invalid(format!("configuration: {}", e.message())))?;
+        plan.secure(security).map(Some)
     }
 
     /// The checks every way of building settings must pass, run again by
     /// [`PeerLink::spawn`] so settings written as a literal cannot skip
-    /// them: between one and [`MAX_EDGE_PEERS`] peers; under plaintext,
-    /// every address loopback; under mutual TLS, every peer name a DNS name
-    /// a certificate can carry.
+    /// them: between one and [`MAX_EDGE_PEERS`] peers; every certificate
+    /// binding naming a configured peer, and no certificate name bound to
+    /// two cells; under plaintext, every address loopback and no binding;
+    /// under mutual TLS, every certificate name a DNS name a certificate can
+    /// carry.
     pub fn validate(&self) -> Result<()> {
-        if self.peers.is_empty() || self.peers.len() > MAX_EDGE_PEERS {
+        checks(
+            &self.listen,
+            &self.peers,
+            &self.certificate_names,
+            self.security.is_mutual_tls(),
+        )
+    }
+
+    /// The certificate name the peer cell `cell` is bound to: its binding,
+    /// or its own cell id when it has none.
+    pub fn certificate_name<'a>(&'a self, cell: &'a str) -> &'a str {
+        self.certificate_names
+            .get(cell)
+            .map_or(cell, String::as_str)
+    }
+}
+
+/// One certificate name per cell, one cell per certificate name, and no
+/// binding for a cell the mesh does not name.
+///
+/// A certificate bound to two cells would let one authenticated peer speak
+/// for either, which is the forgery `sender_is` exists to refuse; a binding
+/// for an unnamed cell is a typo that would otherwise sit unread.
+fn bound_once(
+    peers: &BTreeMap<String, SocketAddr>,
+    certificate_names: &BTreeMap<String, String>,
+) -> Result<()> {
+    if let Some(stray) = certificate_names
+        .keys()
+        .find(|cell| !peers.contains_key(*cell))
+    {
+        return Err(Error::invalid(format!(
+            "configuration: {PEERS_VARIABLE}: a certificate name is bound to `{stray}`, which \
+             is not a configured peer"
+        )));
+    }
+    let mut owners: BTreeMap<&str, &str> = BTreeMap::new();
+    for cell in peers.keys() {
+        let certificate = certificate_names
+            .get(cell)
+            .map_or(cell.as_str(), String::as_str);
+        if let Some(other) = owners.insert(certificate, cell) {
             return Err(Error::invalid(format!(
-                "configuration: {PEERS_VARIABLE} names {} peers; between one and \
-                 {MAX_EDGE_PEERS}",
-                self.peers.len()
+                "configuration: {PEERS_VARIABLE}: the certificate name `{certificate}` is bound \
+                 to both `{other}` and `{cell}`; one certificate speaks for one cell, or an \
+                 authenticated peer could send frames naming either"
             )));
         }
-        if self.security.is_mutual_tls() {
-            PeerNames::new(self.peers.keys().cloned()).map_err(|error| {
-                Error::invalid(format!(
-                    "configuration: {PEERS_VARIABLE}: under mutual TLS each peer is named by the \
-                     DNS name its certificate carries: {}",
-                    error.message()
-                ))
-            })?;
-            return Ok(());
-        }
-        let addresses = std::iter::once((LISTEN_VARIABLE, &self.listen))
-            .chain(self.peers.values().map(|at| (PEERS_VARIABLE, at)));
-        for (variable, at) in addresses {
-            if !at.ip().is_loopback() {
-                return Err(Error::invalid(format!(
-                    "configuration: {variable}: `{at}` is not loopback, and this peer link is \
-                     plaintext. The peer mesh crosses hosts only under mutual TLS (ADR 0112): set \
-                     the workload certificate and leave QIP_TLS_MODE unset or `mtls`. Plaintext \
-                     frames carrying reservations and fills are admitted on loopback alone"
-                )));
-            }
-        }
-        Ok(())
     }
+    Ok(())
+}
+
+fn checks(
+    listen: &SocketAddr,
+    peers: &BTreeMap<String, SocketAddr>,
+    certificate_names: &BTreeMap<String, String>,
+    mutual_tls: bool,
+) -> Result<()> {
+    if peers.is_empty() || peers.len() > MAX_EDGE_PEERS {
+        return Err(Error::invalid(format!(
+            "configuration: {PEERS_VARIABLE} names {} peers; between one and {MAX_EDGE_PEERS}",
+            peers.len()
+        )));
+    }
+    bound_once(peers, certificate_names)?;
+    if mutual_tls {
+        let names = peers
+            .keys()
+            .map(|cell| certificate_names.get(cell).unwrap_or(cell).clone());
+        PeerNames::new(names).map_err(|error| {
+            Error::invalid(format!(
+                "configuration: {PEERS_VARIABLE}: under mutual TLS each peer cell is bound to \
+                 the DNS name its certificate carries: {}",
+                error.message()
+            ))
+        })?;
+        return Ok(());
+    }
+    if !certificate_names.is_empty() {
+        return Err(Error::invalid(format!(
+            "configuration: {PEERS_VARIABLE} binds a certificate name to a peer on a plaintext \
+             link, where nothing is authenticated; bindings are for mutual TLS alone"
+        )));
+    }
+    let addresses = std::iter::once((LISTEN_VARIABLE, listen))
+        .chain(peers.values().map(|at| (PEERS_VARIABLE, at)));
+    for (variable, at) in addresses {
+        if !at.ip().is_loopback() {
+            return Err(Error::invalid(format!(
+                "configuration: {variable}: `{at}` is not loopback, and this peer link is \
+                 plaintext. The peer mesh crosses hosts only under mutual TLS (ADR 0112): set \
+                 the workload certificate and leave QIP_TLS_MODE unset or `mtls`. Plaintext \
+                 frames carrying reservations and fills are admitted on loopback alone"
+            )));
+        }
+    }
+    Ok(())
 }
 
 fn address(variable: &str, value: &str) -> Result<SocketAddr> {
@@ -288,8 +478,8 @@ impl PeerCounters {
 /// One whole frame read off the wire.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InboundFrame {
-    /// The peer the connection authenticated as under mutual TLS; `None` on
-    /// a plaintext link, where nobody was authenticated.
+    /// The cell the connection's certificate is bound to under mutual TLS;
+    /// `None` on a plaintext link, where nobody was authenticated.
     pub from: Option<String>,
     /// When the wire finished reading it, on the link's clock. A clock echo
     /// is timed by this rather than by when the session got round to it, so
@@ -328,7 +518,14 @@ impl std::fmt::Debug for Outgoing {
 struct Tls {
     server: Arc<ServerConfig>,
     client: Arc<ClientConfig>,
+    /// The certificate names the listener admits, one per peer cell.
     names: PeerNames,
+    /// Each admitted certificate name to the one cell it speaks for
+    /// ([`PeerSettings::certificate_names`]). A frame read on a connection
+    /// is tagged with the cell found here, never with the certificate name,
+    /// because the frame names a cell and `PeerEndpoint::receive_from`
+    /// compares the two.
+    cells: BTreeMap<String, String>,
 }
 
 impl PeerLink {
@@ -343,11 +540,19 @@ impl PeerLink {
         settings.validate()?;
         let tls = match &settings.security {
             LinkSecurity::Plaintext => None,
-            LinkSecurity::MutualTls(identity) => Some(Tls {
-                server: identity.server_config()?,
-                client: identity.client_config()?,
-                names: PeerNames::new(settings.peers.keys().cloned())?,
-            }),
+            LinkSecurity::MutualTls(identity) => {
+                let cells: BTreeMap<String, String> = settings
+                    .peers
+                    .keys()
+                    .map(|cell| (settings.certificate_name(cell).to_string(), cell.clone()))
+                    .collect();
+                Some(Tls {
+                    server: identity.server_config()?,
+                    client: identity.client_config()?,
+                    names: PeerNames::new(cells.keys().cloned())?,
+                    cells,
+                })
+            }
         };
         let listener = TcpListener::bind(settings.listen).map_err(|error| {
             Error::io(format!(
@@ -372,11 +577,12 @@ impl PeerLink {
             peers: settings
                 .peers
                 .iter()
-                .map(|(name, address)| {
+                .map(|(cell, address)| {
                     (
-                        name.clone(),
+                        cell.clone(),
                         Outbound {
                             address: *address,
+                            certificate: settings.certificate_name(cell).to_string(),
                             stream: None,
                             retry_at: None,
                         },
@@ -487,6 +693,8 @@ impl Stream {
 
 struct Outbound {
     address: SocketAddr,
+    /// The certificate name the peer's server certificate is verified for.
+    certificate: String,
     stream: Option<Stream>,
     retry_at: Option<std::time::Instant>,
 }
@@ -494,8 +702,8 @@ struct Outbound {
 struct Inbound {
     stream: TcpStream,
     tls: Option<Box<ServerConnection>>,
-    /// The peer the handshake authenticated; set once, before any frame is
-    /// parsed on a TLS connection.
+    /// The cell the handshake's certificate is bound to; set once, before
+    /// any frame is parsed on a TLS connection.
     peer: Option<String>,
     accepted: std::time::Instant,
     buffer: Vec<u8>,
@@ -506,6 +714,7 @@ struct Wire {
     listener: TcpListener,
     tls: Option<Tls>,
     clock: Arc<dyn Clock>,
+    /// Keyed by cell id, which is what a frame addressed to a peer names.
     peers: BTreeMap<String, Outbound>,
     inbound: Vec<Inbound>,
     to_wire: Receiver<Outgoing>,
@@ -595,11 +804,14 @@ impl Wire {
                 }
                 if connection.peer.is_none() {
                     // The certificate chained to the roots in the handshake;
-                    // here it must also name one of this node's peers.
+                    // here it must also carry a name bound to one of this
+                    // node's peer cells, and the connection speaks for that
+                    // cell alone.
                     let admitted = session
                         .peer_certificates()
                         .and_then(|chain| chain.first())
-                        .and_then(|leaf| tls.names.admit(leaf).ok().flatten());
+                        .and_then(|leaf| tls.names.admit(leaf).ok().flatten())
+                        .and_then(|name| tls.cells.get(&name).cloned());
                     match admitted {
                         Some(name) => connection.peer = Some(name),
                         None => {
@@ -673,7 +885,7 @@ impl Wire {
                         self.counters.send_failures.fetch_add(1, Ordering::Relaxed);
                         continue;
                     }
-                    match connect(name, peer.address, client.as_ref()) {
+                    match connect(&peer.certificate, peer.address, client.as_ref()) {
                         Ok(stream) => {
                             peer.stream = Some(stream);
                             peer.retry_at = None;
@@ -798,8 +1010,9 @@ fn read_tls(connection: &mut Inbound, chunk: &mut [u8]) -> bool {
     any
 }
 
-/// Connect to `name` at `address`, completing a TLS handshake that verifies
-/// the peer's certificate for `name` when `client` is given. Bounded by the
+/// Connect to `address`, completing a TLS handshake that verifies the peer's
+/// certificate for `name` — the certificate name its cell is bound to — when
+/// `client` is given. Bounded by the
 /// connect, write and handshake timeouts.
 fn connect(
     name: &str,
@@ -1046,6 +1259,88 @@ mod tests {
         .expect("configured");
         assert_eq!(settings.peers.len(), 1);
         assert_eq!(settings.clock_bound, DEFAULT_CLOCK_BOUND);
+    }
+
+    /// Lane B108: an entry binds a peer cell to the one certificate name
+    /// that may speak for it, and every binding that would let one
+    /// certificate speak for two cells, claim authentication on a plaintext
+    /// link, or bind nothing is refused rather than read some other way.
+    ///
+    /// Mutations: drop `bound_once`'s ownership map and the two-cells cases
+    /// are admitted; drop the plaintext-binding refusal in `checks` and the
+    /// loopback binding is admitted; store the binding under the certificate
+    /// name instead of the cell and the first assertion fails.
+    #[test]
+    fn a_peer_entry_binds_a_cell_to_one_certificate_name_and_a_malformed_binding_is_refused() {
+        const CHICAGO: &str = "qip-exec-chicago-1-dev.algorik-qip-dev.iam.gserviceaccount.com";
+        let plan = PeerPlan::parse(
+            "newyork-1",
+            Some("0.0.0.0:7441"),
+            Some(&format!("chicago-1={CHICAGO}@10.68.0.10:7441")),
+            None,
+        )
+        .expect("well formed")
+        .expect("configured");
+        assert_eq!(
+            plan.certificate_names,
+            BTreeMap::from([("chicago-1".to_string(), CHICAGO.to_string())])
+        );
+        assert_eq!(
+            plan.peers,
+            BTreeMap::from([(
+                "chicago-1".to_string(),
+                "10.68.0.10:7441".parse().expect("an address")
+            )])
+        );
+        plan.check(true)
+            .expect("a bound DNS name is admitted under mutual TLS");
+
+        for (peers, why) in [
+            ("chicago-1=@10.68.0.10:7441", "an empty certificate name"),
+            (
+                "chicago-1=one.example@10.68.0.10:7441,dallas-1=one.example@10.69.0.10:7441",
+                "one certificate bound to two cells",
+            ),
+            (
+                "chicago-1=dallas-1@10.68.0.10:7441,dallas-1=10.69.0.10:7441",
+                "a binding naming another cell's own default name",
+            ),
+            (
+                "newyork-1=x.example@10.68.0.10:7441",
+                "this node as its own peer",
+            ),
+            ("chicago-1=x.example@not-an-address", "a malformed address"),
+        ] {
+            assert!(
+                PeerPlan::parse("newyork-1", Some("0.0.0.0:7441"), Some(peers), None).is_err(),
+                "{why} was admitted: {peers}"
+            );
+        }
+        let not_dns = PeerPlan::parse(
+            "newyork-1",
+            Some("0.0.0.0:7441"),
+            Some("chicago-1=not a name@10.68.0.10:7441"),
+            None,
+        )
+        .expect("parses")
+        .expect("configured");
+        assert!(
+            not_dns.check(true).is_err(),
+            "a certificate name no certificate can carry was admitted under mutual TLS"
+        );
+        let refused = PeerSettings::read(
+            "a",
+            Some("127.0.0.1:0"),
+            Some("b=b.example@127.0.0.1:7001"),
+            None,
+            &plaintext,
+        )
+        .expect_err("a binding on a plaintext link authenticates nothing");
+        assert!(
+            refused.message().contains("plaintext"),
+            "{}",
+            refused.message()
+        );
     }
 
     /// The security decision is asked for only when the mesh is configured:

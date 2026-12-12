@@ -69,11 +69,13 @@ run "two_declared_peers_render_both_variables_as_the_binary_parses_them_and_open
     error_message = "node.env does not carry QIP_PEER_MESH_LISTEN=0.0.0.0:7441"
   }
 
-  # Name order, as a map iterates: the binary parses `name=ip:port` entries
-  # split on commas and refuses anything else.
+  # Name order, as a map iterates: the binary parses
+  # `cell=certificate-name@ip:port` entries split on commas and refuses
+  # anything else. Each cell is bound to the certificate name CA Service
+  # issues its node (lane B108): its service account as a DNS name.
   assert {
-    condition     = strcontains(google_compute_instance_template.node.metadata["startup-script"], "\nQIP_PEER_MESH_PEERS=frankfurt-1=10.69.0.10:7442,london-1=10.68.0.10:7441\n")
-    error_message = "node.env does not carry QIP_PEER_MESH_PEERS in the name=ip:port,name=ip:port form the binary reads"
+    condition     = strcontains(google_compute_instance_template.node.metadata["startup-script"], "\nQIP_PEER_MESH_PEERS=frankfurt-1=qip-exec-frankfurt-1-stage.peer-mesh-plan-harness.iam.gserviceaccount.com@10.69.0.10:7442,london-1=qip-exec-london-1-stage.peer-mesh-plan-harness.iam.gserviceaccount.com@10.68.0.10:7441\n")
+    error_message = "node.env does not carry QIP_PEER_MESH_PEERS in the cell=certificate-name@ip:port form the binary reads"
   }
 
   assert {
@@ -113,9 +115,65 @@ run "a_peer_mesh_with_no_clock_bound_leaves_the_binary_its_default" {
   }
 
   assert {
-    condition     = strcontains(google_compute_instance_template.node.metadata["startup-script"], "\nQIP_PEER_MESH_PEERS=london-1=10.68.0.10:7441\n")
+    condition     = strcontains(google_compute_instance_template.node.metadata["startup-script"], "\nQIP_PEER_MESH_PEERS=london-1=qip-exec-london-1-stage.peer-mesh-plan-harness.iam.gserviceaccount.com@10.68.0.10:7441\n")
     error_message = "node.env does not carry the one peer"
   }
+}
+
+# Lane B108: the name this node binds a peer cell to is the name that peer's
+# own instance of this module issues its certificate under. Planned here as
+# the module planning node `london-1` itself: its service account id, as a
+# DNS name in this project, is exactly the name `newyork-1` above binds
+# `london-1` to. Fails if the binding formula and the service account id
+# are written two ways — the drift that refused every frame before.
+run "the_name_a_peer_is_bound_to_is_the_name_its_own_node_is_issued" {
+  command = plan
+
+  variables {
+    node_id = "london-1"
+  }
+
+  assert {
+    condition     = "${google_service_account.node.account_id}.${var.project_id}.iam.gserviceaccount.com" == "qip-exec-london-1-stage.peer-mesh-plan-harness.iam.gserviceaccount.com"
+    error_message = "london-1's own service account, as a DNS name, is not the certificate name a peer binds london-1 to: ${google_service_account.node.account_id}"
+  }
+}
+
+# The standby's template renders the same binding as the primary's: a
+# standby that took over with the old form would refuse every peer frame.
+run "the_standby_renders_the_same_bound_peers_as_the_primary" {
+  command = plan
+
+  variables {
+    standby_enabled     = true
+    standby_zone        = "us-east4-c"
+    standby_subnet_cidr = "10.0.49.0/24"
+    fencing_lease_path  = "/var/lib/qip/fencing/lease.json"
+    peer_mesh = {
+      listen_port = 7441
+      peers       = { "london-1" = { address = "10.68.0.10", port = 7441 } }
+    }
+  }
+
+  assert {
+    condition     = strcontains(google_compute_instance_template.standby[0].metadata["startup-script"], "\nQIP_PEER_MESH_PEERS=london-1=qip-exec-london-1-stage.peer-mesh-plan-harness.iam.gserviceaccount.com@10.68.0.10:7441\n")
+    error_message = "the standby's node.env does not bind the peer cell to its certificate name"
+  }
+}
+
+# A peer key too long to be any node's id: its service account could not
+# exist, so no certificate could ever carry the name it would be bound to.
+run "a_peer_cell_whose_service_account_could_not_exist_is_refused_at_plan" {
+  command = plan
+
+  variables {
+    peer_mesh = {
+      listen_port = 7441
+      peers       = { "a-cell-id-far-too-long-1" = { address = "10.68.0.10", port = 7441 } }
+    }
+  }
+
+  expect_failures = [var.peer_mesh]
 }
 
 run "a_node_named_as_its_own_peer_is_refused_at_plan" {

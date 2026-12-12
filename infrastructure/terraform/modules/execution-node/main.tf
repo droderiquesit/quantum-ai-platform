@@ -72,6 +72,22 @@ locals {
   # nothing silently.
   node_tag = "qip-exec-${var.node_id}"
 
+  # Lane B108: a peer is named by its cell id, which is what its frames
+  # carry, and bound to the DNS name of the certificate CA Service issues it:
+  # its node's service account (`google_service_account.node` below, in the
+  # peer's own instance of this module) as a DNS name, `qip_tls::cas`. Both
+  # use `service_account_id` so the name this node admits for a peer and the
+  # name that peer's certificate carries cannot be written two ways. The
+  # binary tags every frame from the connection with the bound cell, so a
+  # peer still cannot speak for a cell it is not bound to. Until this, the
+  # map was keyed by one name used as both, and on every `cas` node every
+  # peer frame was refused as `sender_mismatch`.
+  service_account_id = "qip-exec-${var.node_id}-${var.environment}"
+  peer_mesh_peers = var.peer_mesh == null ? null : join(",", [
+    for cell, peer in var.peer_mesh.peers :
+    "${cell}=qip-exec-${cell}-${var.environment}.${var.project_id}.iam.gserviceaccount.com@${peer.address}:${peer.port}"
+  ])
+
   # The shape's vCPU count, read off the machine type rather than asked for
   # separately. Two sources for one fact disagree eventually, and the
   # disagreement here would be an `isolcpus` range naming cores the machine
@@ -203,7 +219,7 @@ resource "google_service_account" "node" {
   # A service account id is 6 to 30 characters. `qip-exec-` is 9, so a node id
   # and environment totalling more than 21 fails at apply, after the subnet and
   # the template exist. The precondition moves that to plan time.
-  account_id = "qip-exec-${var.node_id}-${var.environment}"
+  account_id = local.service_account_id
 
   lifecycle {
     precondition {
@@ -471,6 +487,7 @@ resource "google_compute_instance_template" "node" {
       strategy_plan_path         = var.strategy_plan_path
       cross_region_mirror_path   = var.cross_region_mirror_path
       peer_mesh                  = var.peer_mesh
+      peer_mesh_peers            = local.peer_mesh_peers
       region_allocation          = var.region_allocation
       isolated_cpus              = local.isolated_cpus
       first_isolated_cpu         = local.first_isolated_cpu
@@ -971,6 +988,7 @@ resource "google_compute_instance_template" "standby" {
       strategy_plan_path         = var.strategy_plan_path
       cross_region_mirror_path   = var.cross_region_mirror_path
       peer_mesh                  = var.peer_mesh
+      peer_mesh_peers            = local.peer_mesh_peers
       region_allocation          = var.region_allocation
       isolated_cpus              = local.isolated_cpus
       first_isolated_cpu         = local.first_isolated_cpu
