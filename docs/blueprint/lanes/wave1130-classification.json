@@ -833,7 +833,7 @@
    "reason": "Nothing built. All three remaining clauses are in qip-kernel, which lanes B23 and B83 hold, and none is in qip-capital: CentralPlane::set_society_inputs (central/plane.rs) still has no non-test caller, so nine agents abstain on every default path; CentralPlane::allocate is reached per cycle only from plan_pre_positioning, which returns early when forecast_lanes == 0; and arm_horizon_gate budgets with the allocator's unnarrowed figures. A patch against platform.rs was not written: the file is roughly 34,000 lines under concurrent edit, and an L-sized patch to it would not apply by the time it was read.",
    "work": "In qip-kernel: (1) build SocietyInputs each cycle from figures the platform already holds (the survival waterfall's released budget and each cell's capital ceiling from the region share) and hand them to CentralPlane::set_society_inputs; (2) call CentralPlane::allocate every cycle, not only from plan_pre_positioning; (3) make arm_horizon_gate read the settled plan instead of calling the allocator; then a mutation-verified test through the cycle that all ten plans are recorded before the choice. The six agents with no input on record (treasury, liquidity, funding, leverage, collateral, venue-allocation) and tax-aware keep abstaining by name until their inputs exist.",
    "size": "L",
-   "waits_on": "build lane (the reader_2026_12_12_b1212h build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_12_r60 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-12, wave 1204 lane B28 (224e8e310)",
    "reader_2026_12_12_b1212h": {
     "callers": "REFUTED",
@@ -845,6 +845,17 @@
      "Make region-allocation reachable without QIP_MESH_CELLS: derive cell_ceilings from a source the default cycle has, or record in an ADR that the region agent abstains on a no-mesh deployment, with an acceptance test pinning that.",
      "Mutation-verify the adjacent behaviour. Mutate each new agent arm to return Abstain and confirm the test fails. Mutate settle to take the maximum and confirm failure. Mutate each feed to read a stale figure and confirm failure.",
      "If the owner intends constant abstention to count, record that as an owner-decision row and reword the requirement acceptance to 'records ten plans, each a proposal or a named abstention'. That is an owner act, not a release step."
+    ],
+    "release_step_acts": []
+   },
+   "reader_2026_12_12_r60": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "40a775819",
+    "build_work": [
+     "Give TaxAware a real input: add a tax figure to qip-capital SocietyInputs fed from a figure the kernel already holds (no invented rate, decision 28), or put the owner ruling (reword requirement or accept tax-aware abstention) in an ADR amendment to 0229/0153. Today ADR 0229 accepts the abstention, but that contradicts 33.340.",
+     "If abstention is kept, add a draft ADR/owner-decision text under docs/blueprint/lanes/ saying tax-aware abstains by name on every config, pinned by a test, and change the row claim from COMPLETE to partial",
+     "Extend central.rs the_capital_society_reads_treasury_... to assert Survival (with a built budget) and TaxAware outcomes explicitly, with a mutation of each Survival arm"
     ],
     "release_step_acts": []
    }
@@ -1871,14 +1882,28 @@
    "class": "BUILD",
    "reason": "Owner decision 14 (owner-decisions-2026-11-29.md:339; wave1129 ADR_READING) rules: carry is read from TermStructure (ADR 0151 d14), and the commodity spot and future are test-input fixtures (ADR 0155 d19), with the future trading under a grant made inside the test. Not built: qip-kernel tests/asset_classes.rs names Commodity only as a hedge class (:319-324). No spot or future fixture assembles and trades.",
    "work": "Add a qip-kernel asset_classes.rs test where a commodity spot fixture and a commodity future fixture assemble and trade on paper, with carry read from the TermStructure curve and the future under an in-test derivative grant. Mutation: remove the Commodity record, and assembly refuses. The module-doc count is already corrected.",
-   "size": "M"
+   "size": "M",
+   "reader_2026_12_12_r60": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "40a775819",
+    "build_work": [
+     "In asset_classes.rs, replace the self-built curve with the production path that derives carry or term-structure input for Commodity instruments (named in ADR 0151 d14), assert it uses the spot mark as near point, and use a test-local spot mark that differs from the future so the premise is checked",
+     "Tighten the refusal at :1405: assert the specific derivative-permission message (the grant-required text), and add a test that a CommodityFuture with a grant for another desk or jurisdiction is still refused",
+     "Record and run mutations: remove the derivative gate for CommodityFuture in Platform::order_for; change the Commodity record valuation_engine; remove Carry from the Commodity admitted families; set fill.simulated false. Confirm the test fails for each and record them in the lane json"
+    ],
+    "release_step_acts": []
+   },
+   "waits_on": "build lane (the reader_2026_12_12_r60 build_work), then reader lane; then deployment (ready to release)"
   },
   {
    "id": "R12-COVERAGE-5104",
    "class": "BUILD",
-   "reason": "Owner ruling 2026-10-31 (ADR_THEN_IMPLEMENT) authorises the design, and ADR 0658 carries it as Proposed. Built: InstrumentType::EventContract maps to Prediction, qip-kernel event_contract_gate refuses unfunded and over-one-unit orders, and asset_classes.rs has an assemble-and-trade test. Not built: ADR 0658 decisions 3 and 4, pricing only from a simulated-exchange print and settlement only on an operator-declared dated outcome. No declared-outcome symbol exists in the tree (wave1128-already-met-evidence.md; r64-r66-triage.json r66 plan). The committed universe holds no event contract.",
-   "work": "Build the operator-declared, dated outcome settlement in qip-kernel. It books a payoff of one unit or zero, journals the declaration, and refuses an undated or repeated declaration. Reach it through an authenticated qip-api route. Add the print-only pricing refusal. Mutation-verify both tests: skip the payoff booking, and drop the print check.",
-   "size": "L"
+   "reason": "ADR 0658 decision 4 is built in qip-kernel. Platform::declare_event_outcome settles an event contract only on an operator's declaration with a date. It books the payoff (one unit per contract held if the outcome occurred, nothing otherwise) through the paper book, journals EventContractSettled on PositionUpdated, and refuses an undated, future-dated, unattributed, non-event-contract or repeated declaration before anything is booked. Not built: the authenticated qip-api route that reaches it (qip-api is outside this round's crates), and decision 3's print-only pricing refusal, whose source of a simulated-exchange print in the kernel needs a design choice. The register's check (class registered, assembles and trades on paper, the remove-the-record mutation) was already met by the existing asset_classes test.",
+   "work": "An authenticated qip-api route (operator identity, as AutonomyController changes carry) calling Platform::declare_event_outcome. The print-only pricing refusal of ADR 0658 decision 3, which needs the kernel's source of a simulated-exchange print named. Rebuilding declared_outcomes from the journal at restart.",
+   "size": "L",
+   "waits_on": "a lane holding qip-api; a design note on the print source for decision 3",
+   "reclassified": "2026-12-12, wave 1204 lane B28 (afdd8c114c9ca7261535fc52471d5108374b9866)"
   },
   {
    "id": "R12-COVERAGE-5105",
@@ -2837,10 +2862,22 @@
    "id": "R12-DATA-9185",
    "class": "BUILD",
    "reason": "Decision 33 (33.98, 33.121), 2026-12-10: Shard the chain/ and tail/ key families in qip-ledgerd store.rs with mutation-verified tests; floor stated at 1000 units; Spanner flip at release.",
-   "waits_on": "build lane, then reader lane",
+   "waits_on": "build lane (the reader_2026_12_12_r60 build_work), then reader lane; then deployment (ready to release)",
    "size": "S",
    "class_before_decision_33": "OWNER",
-   "work": "Shard the chain/ and tail/ key families in qip-ledgerd store.rs with mutation-verified tests; floor stated at 1000 units; Spanner flip at release."
+   "work": "Shard the chain/ and tail/ key families in qip-ledgerd store.rs with mutation-verified tests; floor stated at 1000 units; Spanner flip at release.",
+   "reader_2026_12_12_r60": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "40a775819",
+    "build_work": [
+     "Split the row: keep gcloud 'minProcessingUnits >= 1000' as the only post-deploy check, or add a deployed-config check that can actually run (e.g. a qip-ledgerd startup self-check/health field reporting tail key shard, plus a committed writer that feeds dev ledgerd)",
+     "Add a patch under docs/blueprint/lanes/ setting dev ledgerd boot_image to a real baked image, or record that the ledgerd bake is a named release step; the current ledgerd patch cannot apply cleanly to a working deploy",
+     "Remove the claimed tfvars min/max edit from deploy_step, or write the protected patch that sets them",
+     "Add a test (qip-ledgerd store.rs) that a second key family (park/, cursor/) is not a hotspot, or state in the ADR that only tail/ and chain/ are covered, and write/number the ADR draft under ADR 0720 d3 (33.98 names it as new; no draft found in lanes/ mentions tail sharding)"
+    ],
+    "release_step_acts": []
+   }
   },
   {
    "id": "R12-DATA-9187",
@@ -5152,7 +5189,7 @@
    "work": "Apply docs/blueprint/lanes/wave1204-B28-R12-LEDGER-10114-edge-node.patch (qip-edge-node writer.rs and the cycle_ledger acceptance assertion) once the lane holding qip-edge-node can take it and the ADR draft is numbered. Not built: a node -> broker -> ledgerd test of a two-region cycle with a hedge (the existing cycle_ledger suite is one cell, spool to store, broker not reached); verdicts are reported, not counted or carried to a halt.",
    "size": "L",
    "waits_on": "orchestrator: the ADR draft and the qip-edge-node patch (lanes B23/B83 hold qip-edge-node)",
-   "reclassified": "2026-12-12, wave 1204 lane B28 (224e8e310)"
+   "reclassified": "2026-12-12, wave 1204 lane B28 (afdd8c114c9ca7261535fc52471d5108374b9866)"
   },
   {
    "id": "R12-LEDGER-10163",
@@ -5201,7 +5238,7 @@
    "work": "Apply docs/blueprint/lanes/wave1204-B28-R12-LEDGER-10185-edge-node.patch (gateway custody_holdings states cash; acceptance assertion). Build the custody_break carrier: an HTTP HaltSink in qip-ledgerd to an authenticated qip-api intake that signs and broadcasts (qip-api is held by another lane; PartitionWorker::with_halt_sink has no production caller). Fee custody (the ledger books no venue cost). CustodyMovement postings and an authoritative deployed store remain as the register says.",
    "size": "L",
    "waits_on": "the lane holding qip-edge-node (patch) and qip-api (halt intake)",
-   "reclassified": "2026-12-12, wave 1204 lane B28 (224e8e310)"
+   "reclassified": "2026-12-12, wave 1204 lane B28 (afdd8c114c9ca7261535fc52471d5108374b9866)"
   },
   {
    "id": "R12-LEDGER-1164",
@@ -5240,9 +5277,11 @@
   {
    "id": "R12-LEDGER-5006",
    "class": "BUILD",
-   "reason": "The producer exists: Platform::queue_private_commitments, called from assembly at platform.rs:7711, with kernel test tests/capital_calls.rs and its mutation in the notes. No qip-ledgerd or acceptance test books OperationKind::Commitment and reads the obligation back from ledger events. The check needs that read-back with a dropped-posting mutation. Pending payables have no producer either.",
-   "work": "Add a qip-ledgerd test that applies a PrivateCommitmentMade operation and reads the commitment balance back from ledger events. Mutation-verify it by dropping the posting. After that, a committed catalogue PrivateAsset record is still missing.",
-   "size": "M"
+   "reason": "The ledger half of the check is built. A qip-ledgerd test applies the operation PrivateCommitmentMade carries (OperationKind::Commitment, Commit then Draw) and reads the undrawn commitment and the obligation back from LedgerStore::events(). Dropping the Commit posting, or the Draw's commitment leg, fails it. The row stays partial on two clauses the classification names. Pending payables have no producer. The committed catalogue holds no PrivateAsset record, so Platform::queue_private_commitments gets no input on the committed configuration (decision 23).",
+   "work": "A producer for pending payables. A committed catalogue PrivateAsset record, so the kernel's commitment producer has input on the committed configuration.",
+   "size": "M",
+   "waits_on": "a catalogue record (data/ or the committed universe; owner choice of which private asset) and a payables producer",
+   "reclassified": "2026-12-12, wave 1204 lane B28 (afdd8c114c9ca7261535fc52471d5108374b9866)"
   },
   {
    "id": "R12-LEDGER-5008",

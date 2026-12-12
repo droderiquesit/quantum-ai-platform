@@ -95,6 +95,28 @@ pub struct SocietyInputs {
     /// a spread in `[0, 1]`: `None` is "no forecast on record" and narrows
     /// nothing, the same abstention rule the agents follow.
     pub forecast_spread: Option<Decimal>,
+    /// The desk's funding position: the cash its paper book holds free this
+    /// cycle. Read by the treasury agent, and the base the funding and
+    /// collateral agents subtract from.
+    pub treasury_funding: Option<Decimal>,
+    /// What the desk owes on commitments not yet funded (unfunded private
+    /// commitments, R12-LEDGER-5006). The funding agent caps the plan at the
+    /// treasury figure less this.
+    pub funding_obligations: Option<Decimal>,
+    /// Equity times the limit set's `MaxLeverage`: the gross the desk may
+    /// carry. Read by the leverage agent.
+    pub leverage_ceiling: Option<Decimal>,
+    /// The maintenance the book's positions require at their venues, which
+    /// is collateral already spoken for. The collateral agent caps the plan
+    /// at the treasury figure less this.
+    pub collateral_committed: Option<Decimal>,
+    /// Each strategy's exit capacity: the conservative capacity of the
+    /// notional its proposal's liquidity can carry. Read by the liquidity
+    /// agent per strategy.
+    pub exit_capacity: BTreeMap<String, Decimal>,
+    /// The capital ceiling on record per venue. Read by the venue-allocation
+    /// agent.
+    pub venue_ceilings: BTreeMap<String, Decimal>,
 }
 
 /// Every agent's plan for `plan`, in [`CapitalAgent::ALL`] order.
@@ -153,16 +175,97 @@ fn propose(agent: CapitalAgent, plan: &AllocationPlan, inputs: &SocietyInputs) -
                 Proposal::Lines(lines)
             }
         }
-        CapitalAgent::Treasury => abstain("the treasury's per-desk funding position"),
-        CapitalAgent::Liquidity => abstain("the liquidity ladder's per-strategy exit capacity"),
-        CapitalAgent::Funding => abstain("the funding plan's per-strategy obligations"),
-        CapitalAgent::Leverage => abstain("each strategy's leverage on record"),
-        CapitalAgent::Collateral => abstain("the collateral graph's per-strategy pledges"),
-        CapitalAgent::VenueAllocation => abstain("a capital ceiling on record for each venue"),
+        CapitalAgent::Treasury => match inputs.treasury_funding {
+            None => abstain("the treasury's per-desk funding position"),
+            Some(funding) => Proposal::Lines(scaled(
+                every_line(plan),
+                funding.max(Decimal::ZERO),
+                "the desk's funding position",
+            )?),
+        },
+        CapitalAgent::Liquidity => {
+            if inputs.exit_capacity.is_empty() {
+                abstain("the liquidity ladder's per-strategy exit capacity")
+            } else {
+                Proposal::Lines(
+                    plan.allocations
+                        .iter()
+                        .filter_map(|line| {
+                            let strategy = line.strategy.as_str();
+                            inputs.exit_capacity.get(strategy).map(|capacity| {
+                                (strategy.to_string(), line.notional.min(*capacity))
+                            })
+                        })
+                        .collect(),
+                )
+            }
+        }
+        CapitalAgent::Funding => match (inputs.treasury_funding, inputs.funding_obligations) {
+            (Some(funding), Some(owed)) => Proposal::Lines(scaled(
+                every_line(plan),
+                funding
+                    .checked_sub(owed)
+                    .ok_or_else(|| Error::numeric("funding less obligations"))?
+                    .max(Decimal::ZERO),
+                "the funding left after obligations",
+            )?),
+            (None, _) => abstain("the treasury's per-desk funding position"),
+            (_, None) => abstain("the funding plan's per-strategy obligations"),
+        },
+        CapitalAgent::Leverage => match inputs.leverage_ceiling {
+            None => abstain("each strategy's leverage on record"),
+            Some(ceiling) => Proposal::Lines(scaled(
+                every_line(plan),
+                ceiling.max(Decimal::ZERO),
+                "the leverage ceiling",
+            )?),
+        },
+        CapitalAgent::Collateral => match (inputs.treasury_funding, inputs.collateral_committed) {
+            (Some(funding), Some(pledged)) => Proposal::Lines(scaled(
+                every_line(plan),
+                funding
+                    .checked_sub(pledged)
+                    .ok_or_else(|| Error::numeric("funding less pledged collateral"))?
+                    .max(Decimal::ZERO),
+                "the cash not pledged as collateral",
+            )?),
+            (None, _) => abstain("the treasury's per-desk funding position"),
+            (_, None) => abstain("the collateral graph's per-strategy pledges"),
+        },
+        CapitalAgent::VenueAllocation => {
+            if inputs.venue_ceilings.is_empty() {
+                abstain("a capital ceiling on record for each venue")
+            } else {
+                let mut lines = BTreeMap::new();
+                for (venue, ceiling) in &inputs.venue_ceilings {
+                    lines.extend(scaled(
+                        plan.allocations
+                            .iter()
+                            .filter(|line| line.venue.as_str() == venue)
+                            .map(|line| (line.strategy.as_str().to_string(), line.notional)),
+                        *ceiling,
+                        "the venue's ceiling",
+                    )?);
+                }
+                Proposal::Lines(lines)
+            }
+        }
         CapitalAgent::TaxAware => {
             abstain("a tax input, which ADR 0153 gives the ledger none of yet")
         }
     })
+}
+
+// A desk figure below zero (cash overdrawn, equity negative) is read as a
+// bound of nothing rather than refused: the figure is a real measurement, and
+// the plan it permits on it is no new capital at all. It narrows, never
+// widens, so it is the restrictive reading, not a correction of a bad input.
+
+/// Every line of `plan`, as (strategy, notional).
+fn every_line(plan: &AllocationPlan) -> impl Iterator<Item = (String, Decimal)> + '_ {
+    plan.allocations
+        .iter()
+        .map(|line| (line.strategy.as_str().to_string(), line.notional))
 }
 
 /// `lines` scaled pro rata so their sum is at most `bound`, or unchanged
