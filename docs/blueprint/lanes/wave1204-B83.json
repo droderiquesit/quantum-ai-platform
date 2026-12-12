@@ -1421,7 +1421,36 @@
     "release_step_acts": [
      "modules/cicd apply first among the identity changes (33.321, 33.327)",
      "apply t5-04, 9103, 9068, 10084 in that order"
-    ]
+    ],
+    "round_49": {
+     "note": "Round 49 readers (tree 12cce765a) refuted the callers lens; built by the orchestrator's brief of 2026-12-12.",
+     "built": [
+      "scripts/agent-guard.test.mjs (in the 9068 patch): oidcHolders(dir) reads every .yml and .yaml file and reports any other extension or subdirectory as unscanned; the refused-to-agents test asserts nothing is unscanned",
+      "new test: a .yaml workflow requesting an OIDC token is a holder, and another extension or a subdirectory is reported"
+     ],
+     "mutations": [
+      {
+       "id": "M62",
+       "change": "the workflow filter reverted to .yml only",
+       "failed": "not ok - a .yaml workflow requesting an OIDC token is a holder, and another extension or a subdirectory is reported",
+       "restored": true
+      }
+     ],
+     "commands": [
+      {
+       "run": "git apply --check in order t5-04, 9103, 9068, 10084, 9083 (fresh worktree)",
+       "result": "ok for all five"
+      },
+      {
+       "run": "node --test --test-skip-pattern \"every workflow patch in the release sequence keeps the pins true\" scripts/*.test.mjs on the chain t5-04..10084",
+       "result": "# tests 123 / # pass 123 / # fail 0"
+      },
+      {
+       "run": "cargo test -p qip-acceptance --test release_step_patches",
+       "result": "test result: ok. 33 passed; 0 failed"
+      }
+     ]
+    }
    },
    {
     "id": "R12-CICD-9103",
@@ -1484,7 +1513,27 @@
      "apply wave1204-B20-R12-CICD-9103-protected.patch (plan.yml, plan_workflow.rs, README 0231 row) in the workflow sequence",
      "modules/cicd apply (33.321)",
      "number the ADR draft (33.287)"
-    ]
+    ],
+    "round_49": {
+     "note": "Round 49 readers (tree 12cce765a) refuted the callers lens; built by the orchestrator's brief of 2026-12-12.",
+     "built": [
+      "release_step_patches::the_plan_patch_corrects_the_adr_index_row: applies t5-04 and the 9103 patch on Scratch (copying docs/adr/README.md in if absent), asserts the one 0231 row contains dispatches and plan.yml and not every branch push"
+     ],
+     "mutations": [
+      {
+       "id": "M63",
+       "change": "the docs/adr/README.md hunk deleted from the 9103 patch (the patch still applies)",
+       "failed": "release_step_patches.rs:3500 the 0231 row does not say plan.yml is dispatched",
+       "restored": true
+      }
+     ],
+     "commands": [
+      {
+       "run": "cargo test -p qip-acceptance --test release_step_patches",
+       "result": "test result: ok. 34 passed; 0 failed"
+      }
+     ]
+    }
    },
    {
     "id": "R12-CICD-9083",
@@ -1566,7 +1615,33 @@
     "release_step_acts": [
      "apply l6-cicd-9083-lane-manifest.patch",
      "run `node scripts/lanes/generate-round.mjs --apply --round <round> --orchestrator <integration branch>` (33.328), then the validate and completeness tests"
-    ]
+    ],
+    "round_49": {
+     "note": "Round 49 readers (tree 12cce765a) refuted the callers lens; built by the orchestrator's brief of 2026-12-12.",
+     "built": [
+      "release_step_patches::the_lane_manifest_patch_keeps_the_scripts_job_on_a_full_clone_and_validates_the_round_manifest: applies the 9083 patch to a Scratch ci.yml, slices the scripts job, asserts a whole line fetch-depth: 0 under its checkout step, the whole validate line naming scripts/lanes/round-wave1204.json, and no round-3.json"
+     ],
+     "mutations": [
+      {
+       "id": "M64",
+       "change": "the with: and fetch-depth: 0 lines dropped from the patch ci.yml hunk (header corrected; the patch still applies)",
+       "failed": "release_step_patches.rs:3543 the scripts job checkout is not a full clone",
+       "restored": true
+      },
+      {
+       "id": "M65",
+       "change": "round-3.json put back in the patch validate line (the patch still applies)",
+       "failed": "release_step_patches.rs:3548 the scripts job does not validate the round manifest",
+       "restored": true
+      }
+     ],
+     "commands": [
+      {
+       "run": "cargo test -p qip-acceptance --test release_step_patches",
+       "result": "test result: ok. 35 passed; 0 failed"
+      }
+     ]
+    }
    },
    {
     "id": "R12-MODEL-10084",

@@ -3576,3 +3576,81 @@ fn the_lane_manifest_patch_and_its_release_command_leave_both_node_suites_passin
         );
     }
 }
+
+/// R12-CICD-9103 (round 49, callers lens). docs/adr/README.md is protected,
+/// so the 0231 row's correction travels in the plan patch. Applied after the
+/// patch before it in the workflow sequence, the row says plan.yml is
+/// dispatched and no longer says it runs on every branch push. A reader who
+/// trusts the index would otherwise look for a push trigger that is gone.
+#[test]
+fn the_plan_patch_corrects_the_adr_index_row() {
+    if skipped_on_a_landed_release("the_plan_patch_corrects_the_adr_index_row") {
+        return;
+    }
+    let release = Scratch::applying(&[MODEL_PACK, PLAN_WORKFLOW]);
+    let index = "docs/adr/README.md";
+    if !release.dir.join(index).exists() {
+        std::fs::create_dir_all(release.dir.join("docs/adr")).expect("mkdir");
+        std::fs::copy(repository_root().join(index), release.dir.join(index)).expect("copy");
+    }
+    let text = release.read(index);
+    let rows: Vec<&str> = text.lines().filter(|l| l.starts_with("| 0231 |")).collect();
+    assert_eq!(rows.len(), 1, "premise: the index has one 0231 row");
+    let row = rows[0];
+    assert!(
+        row.contains("dispatches") && row.contains("plan.yml"),
+        "the 0231 row does not say plan.yml is dispatched: {row}"
+    );
+    assert!(
+        !row.contains("every branch push"),
+        "the 0231 row still says infrastructure is planned on every branch push: {row}"
+    );
+}
+
+/// R12-CICD-9083 (round 49, callers lens). The lane-manifest patch's ci.yml
+/// hunk is what makes CI run the round's checks at all. It keeps the
+/// `scripts` job on a full clone, because the committed-manifest test reads
+/// the merges since the previous manifest and a one-commit clone has none.
+/// And it validates the running round's manifest, not round-3's. Dropping
+/// either half from the patch left every test green until now.
+#[test]
+fn the_lane_manifest_patch_keeps_the_scripts_job_on_a_full_clone_and_validates_the_round_manifest()
+{
+    const LANE_MANIFEST: &str = "docs/blueprint/lanes/l6-cicd-9083-lane-manifest.patch";
+    let release = Scratch::applying(&[LANE_MANIFEST]);
+    let workflow = release.read(".github/workflows/ci.yml");
+    // The `scripts:` job, sliced as pipeline_scripts.rs's ci_job slices one.
+    let job: Vec<&str> = workflow
+        .lines()
+        .skip_while(|line| line.trim_end() != "  scripts:")
+        .skip(1)
+        .take_while(|line| {
+            !(line.starts_with("  ")
+                && !line.starts_with("   ")
+                && !line.trim_start().starts_with('#'))
+        })
+        .map(str::trim)
+        .collect();
+    let checkout = job
+        .iter()
+        .position(|line| line.starts_with("- uses: actions/checkout@"))
+        .expect("premise: the scripts job checks the repository out");
+    let step: Vec<&str> = job[checkout + 1..]
+        .iter()
+        .copied()
+        .take_while(|line| !line.starts_with("- "))
+        .collect();
+    assert!(
+        step.contains(&"fetch-depth: 0"),
+        "the scripts job's checkout is not a full clone: {step:?}"
+    );
+    let validate = "- run: node scripts/agent-lanes.mjs validate --policy scripts/agent-policy.json --manifest scripts/lanes/round-wave1204.json";
+    assert!(
+        job.contains(&validate),
+        "the scripts job does not validate the round's manifest with `{validate}`"
+    );
+    assert!(
+        !job.iter().any(|line| line.contains("round-3.json")),
+        "the scripts job still names round-3.json"
+    );
+}
