@@ -211,6 +211,119 @@ fn the_committed_catalogue_validates_and_declares_every_field_of_every_stream() 
     }
 }
 
+/// The frame-shaped type names a Rust source declares, read as tokens rather
+/// than as lines that start with `pub struct `.
+///
+/// A reader on 2026-12-11 refuted the earlier line-prefix scan: it saw
+/// `pub struct XFrame` at the start of a line and nothing else, so a
+/// `pub(crate) struct XFrame`, a struct declared after an attribute on the
+/// same line, an `enum XFrame`, or a `type XFrame = ...` alias all declared a
+/// frame the catalogue test never asked about. This reads every `struct`,
+/// `enum`, `union` or `type` keyword in the code (comments and string
+/// literals removed first, so prose naming a frame is not a declaration) and
+/// takes the identifier after it when that identifier ends in `Frame`.
+fn declared_frame_types(source: &str) -> BTreeSet<String> {
+    // Drop line comments, block comments and string literals, keeping a space
+    // in their place so tokens on either side stay apart.
+    let mut code = String::with_capacity(source.len());
+    let chars: Vec<char> = source.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        match (chars[i], chars.get(i + 1).copied()) {
+            ('/', Some('/')) => {
+                while i < chars.len() && chars[i] != '\n' {
+                    i += 1;
+                }
+            }
+            ('/', Some('*')) => {
+                i += 2;
+                while i < chars.len() && !(chars[i] == '*' && chars.get(i + 1) == Some(&'/')) {
+                    i += 1;
+                }
+                i += 2;
+                code.push(' ');
+            }
+            ('"', _) => {
+                i += 1;
+                while i < chars.len() && chars[i] != '"' {
+                    if chars[i] == '\\' {
+                        i += 1;
+                    }
+                    i += 1;
+                }
+                i += 1;
+                code.push(' ');
+            }
+            // A character literal, so `'"'` opens no string.
+            ('\'', Some('\\')) if chars.get(i + 3) == Some(&'\'') => {
+                i += 4;
+                code.push(' ');
+            }
+            ('\'', Some(_)) if chars.get(i + 2) == Some(&'\'') => {
+                i += 3;
+                code.push(' ');
+            }
+            (c, _) => {
+                code.push(c);
+                i += 1;
+            }
+        }
+    }
+    let tokens: Vec<String> = code
+        .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .filter(|token| !token.is_empty())
+        .map(str::to_string)
+        .collect();
+    tokens
+        .windows(2)
+        .filter(|pair| matches!(pair[0].as_str(), "struct" | "enum" | "union" | "type"))
+        .map(|pair| pair[1].clone())
+        .filter(|name| name.ends_with("Frame"))
+        .collect()
+}
+
+/// The scan above is held to the shapes a reader named. Each form declares a
+/// frame the line-prefix scan it replaced did not see; the prose forms
+/// declare none.
+///
+/// Mutation: restrict `declared_frame_types` to the `struct` keyword alone —
+/// fails at the `enum` and `type` forms.
+#[test]
+fn the_spine_frame_scan_sees_every_declaration_shape_and_no_prose() {
+    let declarations = [
+        ("pub struct AFrame(pub u8);", "AFrame"),
+        ("pub(crate) struct BFrame(u8);", "BFrame"),
+        ("pub(super) struct CFrame { x: u8 }", "CFrame"),
+        ("#[derive(Debug)] pub struct DFrame(u8);", "DFrame"),
+        ("struct EFrame;", "EFrame"),
+        ("pub enum FFrame { A }", "FFrame"),
+        ("pub type GFrame = AFrame;", "GFrame"),
+        ("mod inner { pub struct HFrame(u8); }", "HFrame"),
+        ("pub\nstruct\nIFrame(u8);", "IFrame"),
+        ("let q = '\"'; pub struct JFrame(u8);", "JFrame"),
+    ];
+    for (source, name) in declarations {
+        assert_eq!(
+            declared_frame_types(source),
+            BTreeSet::from([name.to_string()]),
+            "the scan does not see the frame declared by {source:?}"
+        );
+    }
+    for prose in [
+        "// pub struct NotAFrame(u8);",
+        "/* struct NotAFrame; */",
+        "let x = \"struct NotAFrame\";",
+        "/// a struct NotAFrame in a doc comment",
+        "pub struct Framed(u8);",
+        "let q = '\"'; let s = \"a\"; // struct NotAFrame",
+    ] {
+        assert!(
+            declared_frame_types(prose).is_empty(),
+            "the scan reads a declaration into {prose:?}"
+        );
+    }
+}
+
 /// ADR 0128 decision 5 (R12-FABRIC-10077): the spine's frames are catalogued
 /// beside the fabric's streams, so "every internal asynchronous contract"
 /// has one place a person reads. Every `pub struct *Frame` in
@@ -219,23 +332,29 @@ fn the_committed_catalogue_validates_and_declares_every_field_of_every_stream() 
 /// type actually travels under; and no entry names a frame the spine does
 /// not define, so the catalogue cannot describe a contract that is not there.
 ///
-/// Mutation: delete the `HaltFrame` entry from `streams.local.json` — fails
-/// at "catalogued". Mutation: change its topic to `policy.distributed` —
-/// fails at "travels under".
+/// Each entry's signing class is pinned per frame, not only split by
+/// direction: a reader on 2026-12-11 found that swapping `HaltFrame` from
+/// `command_mac` to `payload_signature` in both catalogues passed, because
+/// the earlier assertion asked only whether a downward frame was signed at
+/// all. The classes are the ones each type is signed under:
+/// `CapitalEnvelope::signature`, `PolicyPayload::signed_by`, the halt
+/// command's MAC, and `HedgeNarrowing::signed_by` under the `envelope` key
+/// (ADR 0110, ADR 0126 decision 4); the delta rests on the session.
+///
+/// Mutations, each run against this test on 2026-12-12 and restored:
+/// delete the `HaltFrame` entry from `streams.local.json` — fails at
+/// "catalogued"; change its topic to `policy.distributed` — fails at
+/// "travels under"; set `HaltFrame`'s signing to `payload_signature` in both
+/// catalogues — fails at "is signed"; set `CapitalGrantFrame`'s durability
+/// to `superseding` — fails at "durability"; set its direction to `up` —
+/// fails at "direction"; set `HedgeFrame`'s signing to `payload_signature`
+/// in `streams.managed.json` alone — fails at "is signed" for that file;
+/// add `pub(crate) struct FooFrame(u8);` to
+/// `qip_mesh::spine` — fails at the premise.
 #[test]
 fn every_qip_mesh_spine_frame_type_is_catalogued_beside_the_fabric_streams() {
     let source = read(SPINE_SOURCE);
-    let mut defined: BTreeSet<String> = source
-        .lines()
-        .filter_map(|line| line.trim_start().strip_prefix("pub struct "))
-        .filter_map(|rest| {
-            let name: String = rest
-                .chars()
-                .take_while(|c| c.is_alphanumeric() || *c == '_')
-                .collect();
-            name.ends_with("Frame").then_some(name)
-        })
-        .collect();
+    let mut defined = declared_frame_types(&source);
     assert_eq!(
         defined,
         BTreeSet::from([
@@ -258,6 +377,13 @@ fn every_qip_mesh_spine_frame_type_is_catalogued_beside_the_fabric_streams() {
         ("HedgeFrame", <HedgeFrame as EventBody>::TOPIC),
         ("CellStateDelta", CELL_DELTA_TOPIC),
     ]);
+    let expected_signing = BTreeMap::from([
+        ("CapitalGrantFrame", FrameSigning::EnvelopeSignature),
+        ("PolicyFrame", FrameSigning::PayloadSignature),
+        ("HaltFrame", FrameSigning::CommandMac),
+        ("HedgeFrame", FrameSigning::EnvelopeSignature),
+        ("CellStateDelta", FrameSigning::Session),
+    ]);
 
     for path in [CATALOGUE, MANAGED_CATALOGUE] {
         let catalogue = match Catalogue::parse(read(path).as_bytes()) {
@@ -275,6 +401,18 @@ fn every_qip_mesh_spine_frame_type_is_catalogued_beside_the_fabric_streams() {
                 "{path}: spine frame {name} is not catalogued beside the fabric streams"
             );
         }
+        // Both directions, and once each: a name catalogued that the spine
+        // does not define, or one catalogued twice, is a contract that is not
+        // there or one stated two ways.
+        assert_eq!(
+            catalogued, defined,
+            "{path}: the catalogued spine frames are not exactly the spine's"
+        );
+        assert_eq!(
+            catalogue.spine_frames().len(),
+            defined.len(),
+            "{path}: a spine frame is catalogued more than once"
+        );
         for frame in catalogue.spine_frames() {
             let expected = expected_topics.get(frame.name.as_str()).unwrap_or_else(|| {
                 panic!(
@@ -292,8 +430,26 @@ fn every_qip_mesh_spine_frame_type_is_catalogued_beside_the_fabric_streams() {
                 "CellStateDelta" => (FrameDirection::Up, FrameDurability::Superseding),
                 _ => (FrameDirection::Down, FrameDurability::Superseding),
             };
-            assert_eq!(frame.direction, direction, "{path}: {}", frame.name);
-            assert_eq!(frame.durability, durability, "{path}: {}", frame.name);
+            assert_eq!(
+                frame.direction, direction,
+                "{path}: {} declares the wrong direction",
+                frame.name
+            );
+            assert_eq!(
+                frame.durability, durability,
+                "{path}: {} declares the wrong durability",
+                frame.name
+            );
+            let signing = expected_signing
+                .get(frame.name.as_str())
+                .unwrap_or_else(|| {
+                    panic!("{path}: no signing class is pinned for '{}'", frame.name)
+                });
+            assert_eq!(
+                frame.signing, *signing,
+                "{path}: {} is signed under the wrong class",
+                frame.name
+            );
             // Every downward frame is signed by its own payload; only the
             // upward delta rests on the session alone (ADR 0128 decision 1).
             assert_eq!(

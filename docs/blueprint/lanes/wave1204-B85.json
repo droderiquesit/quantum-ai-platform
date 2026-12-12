@@ -1,0 +1,66 @@
+{
+ "lane": "B85",
+ "branch": "wave1204-B85",
+ "base": "b44db80c948cb51b61fb780e0d6cd20fad8ba883",
+ "rows": [
+  {
+   "id": "R12-FABRIC-10077",
+   "claim": "COMPLETE",
+   "reason": "Decision 33.126 keeps ADR 0128 d2's reading: the spine frames are catalogued beside the fabric streams in both committed catalogues. The 2026-12-11 tests refutation is answered: each frame's signing class is pinned, the frame scan reads declaration tokens of any visibility and shape, and the catalogued set must equal the defined set exactly once each.",
+   "code": [
+    "infrastructure/event-fabric/streams.local.json: spine_frames",
+    "infrastructure/event-fabric/streams.managed.json: spine_frames",
+    "backend/crates/libs/qip-events/src/event_fabric/catalogue.rs: Catalogue::spine_frames",
+    "backend/crates/services/qip-mesh/src/spine.rs: CapitalGrantFrame, PolicyFrame, HaltFrame, HedgeFrame"
+   ],
+   "caller": "The row's check is a catalogue check (ADR 0128 d5: one place a person reads every internal asynchronous contract). The catalogues are the committed files Catalogue::parse reads; qip-fabricd loads the local catalogue at start (its catalogue path) and the frames are the types qip_mesh::spine sends. No deployment clause.",
+   "tests": [
+    "qip-acceptance::event_fabric_catalogue::every_qip_mesh_spine_frame_type_is_catalogued_beside_the_fabric_streams",
+    "qip-acceptance::event_fabric_catalogue::the_spine_frame_scan_sees_every_declaration_shape_and_no_prose"
+   ],
+   "mutations": [
+    {
+     "change": "HaltFrame signing command_mac to payload_signature in streams.local.json and streams.managed.json",
+     "failed": "event_fabric_catalogue.rs:444 'streams.local.json: HaltFrame is signed under the wrong class' left PayloadSignature right CommandMac",
+     "restored": true
+    },
+    {
+     "change": "CapitalGrantFrame durability durable_ordered to superseding in streams.local.json",
+     "failed": "event_fabric_catalogue.rs:436 'CapitalGrantFrame declares the wrong durability' left Superseding right DurableOrdered",
+     "restored": true
+    },
+    {
+     "change": "CapitalGrantFrame direction down to up in streams.local.json",
+     "failed": "event_fabric_catalogue.rs:431 'CapitalGrantFrame declares the wrong direction' left Up right Down",
+     "restored": true
+    },
+    {
+     "change": "add '#[allow(dead_code)] pub(crate) struct FooFrame(u8);' to qip-mesh/src/spine.rs",
+     "failed": "event_fabric_catalogue.rs:356 premise; left includes FooFrame",
+     "restored": true
+    },
+    {
+     "change": "restrict declared_frame_types to the struct keyword alone",
+     "failed": "event_fabric_catalogue.rs:306 'the scan does not see the frame declared by \"pub enum FFrame { A }\"'",
+     "restored": true
+    },
+    {
+     "change": "HedgeFrame signing envelope_signature to payload_signature in streams.managed.json only",
+     "failed": "event_fabric_catalogue.rs:444 'streams.managed.json: HedgeFrame is signed under the wrong class'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd backend && cargo test -q -p qip-acceptance --test event_fabric_catalogue",
+     "result": "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "",
+   "waits_on": ""
+  }
+ ]
+}
