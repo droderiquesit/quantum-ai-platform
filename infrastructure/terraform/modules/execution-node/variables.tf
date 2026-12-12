@@ -1173,3 +1173,41 @@ variable "standby_subnet_cidr" {
     error_message = "The standby subnet CIDR must be a valid CIDR block such as 10.41.1.0/24."
   }
 }
+
+variable "fabric" {
+  description = <<-EOT
+    The event-fabric broker this node produces to (R12-SEC-9128, decision
+    33.331), or null for none. `token_secret_id` names the node's token secret,
+    `qip-fabric-token-<node_id>-<environment>`, which `modules/secrets`
+    creates; this module grants `secretAccessor` on it to this node's service
+    account and to nothing else, and the startup script fetches
+    it to the tmpfs and names it to the binary as `QIP_FABRIC_TOKEN_FILE` —
+    never the value. The secret's first version is a release act; until it
+    exists the fetch fails and the node refuses to start rather than produce
+    unauthenticated. The link is mutual TLS as well (ADR 0112): the token does
+    not replace the certificate and the certificate does not replace it.
+  EOT
+
+  type = object({
+    url             = string
+    token_secret_id = string
+    partition       = optional(number, 0)
+  })
+  default = null
+
+  validation {
+    condition     = var.fabric == null ? true : can(regex("^https://[a-z0-9.-]+:[0-9]{2,5}$", try(var.fabric.url, "")))
+    error_message = "fabric.url is https://<host>:<port> with no path; the node refuses anything else at start, and a plaintext fabric link is refused outside a developer's machine."
+  }
+
+  validation {
+    condition     = var.fabric == null ? true : can(regex("^qip-fabric-token-[a-z0-9-]{1,200}$", try(var.fabric.token_secret_id, "")))
+    error_message = "fabric.token_secret_id names the node's own qip-fabric-token-<node> secret; it is substituted into a root-run startup script, so nothing else is admitted."
+  }
+
+  validation {
+    condition     = var.fabric == null ? true : (try(var.fabric.partition, -1) >= 0 && floor(try(var.fabric.partition, -1)) == try(var.fabric.partition, -1))
+    error_message = "fabric.partition is a whole, non-negative partition number."
+  }
+}
+

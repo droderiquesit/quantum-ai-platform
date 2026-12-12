@@ -163,6 +163,12 @@ module "event_fabric_broker" {
   google_tls_roots_path = local.google_roots_image_path
   admitted_peers        = local.fabric_admitted_peers
   managed_log           = var.event_fabric_broker.managed_log
+  # One port, named once: the broker listens on it and every node's fabric
+  # URL is built from it (decision 33.331), so the two cannot drift.
+  broker_port = local.fabric_broker_port
+  # The sha256 of each producer's token, by identity (decision 33.331). The
+  # hash lines are written at release; absent, the broker admits no token.
+  identities = try(var.event_fabric_broker.identities, {})
   workload_certificates = {
     ca_pool              = local.cas_runtime.ca_pool
     certificate_template = local.cas_runtime.template
@@ -236,3 +242,19 @@ module "ledgerd" {
     trust_roots_pem      = local.cas_runtime.trust_roots
   }
 }
+
+locals {
+  # The event-fabric broker's port (ADR 0100 §1) and the URL every execution
+  # node produces to (decision 33.331): mutual TLS to the broker's one
+  # internal address, with the node's token beside its certificate.
+  fabric_broker_port = 9200
+  fabric_url         = var.event_fabric_broker == null ? null : "https://${var.event_fabric_broker.internal_address}:${local.fabric_broker_port}"
+
+  # One token secret per provisioned node, created by `modules/secrets` so it
+  # carries the platform's key, rotation and topic. Keyed by node so the
+  # node's module receives its own secret and nobody else's.
+  fabric_token_secret_names = local.fabric_url == null || !var.execution_nodes_enabled ? {} : {
+    for node_id, _ in var.execution_nodes : node_id => "qip-fabric-token-${node_id}"
+  }
+}
+

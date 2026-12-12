@@ -398,6 +398,28 @@ another decision already holds. In order:
       waits on. It is refused to agents like `image.yml` and pinned the same
       way. Dispatch it after `deploy.yml` has built and attested
       `qip-fabricd` at the commit to bake.
+   5. `docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-fabric-token-protected.patch`
+      (decision 33.331), after patch 3: root `variables.tf` admits
+      `event_fabric_broker.identities`, and dev's broker carries an
+      OWNER FILLS hash line the broker module refuses until it is real.
+      `modules/secrets` already creates `qip-fabric-token-newyork-1-dev`
+      (the node's token secret, under the key and rotation every platform
+      secret carries) and the node module grants `secretAccessor` on it to
+      the node's account alone. Then, by a
+      person, in this order:
+      - generate the token where it is used and nowhere else:
+        `token="$(openssl rand -hex 32)"`;
+      - write it as the secret's first version, from standard input so it
+        is in no file and no shell history:
+        `printf '%s' "$token" | gcloud secrets versions add qip-fabric-token-newyork-1-dev --project <dev project> --data-file=-`;
+      - take its hash, the only form of it that enters the repository:
+        `printf '%s' "$token" | sha256sum | cut -d' ' -f1`, and write that
+        64-character value over the placeholder in dev's
+        `event_fabric_broker.identities["reflex:cell-local"]`;
+      - `unset token`, then plan and apply as above.
+      The node fetches the token to its tmpfs and names it to the binary
+      as `QIP_FABRIC_TOKEN_FILE`; the broker holds only the hash. Mutual
+      TLS stays on the same link: the token does not replace it.
 
    `qip-acceptance`'s `release_step_patches` applies the three in this
    order on every run and fails if the third stops applying. Then deploy

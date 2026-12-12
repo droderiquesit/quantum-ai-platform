@@ -1,0 +1,34 @@
+diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
+index 6999e97..56f1abc 100644
+--- a/infrastructure/environments/dev/terraform.tfvars
++++ b/infrastructure/environments/dev/terraform.tfvars
+@@ -150,6 +150,13 @@ event_fabric_broker = {
+   boot_image       = "OWNER-FILLS-projects/algorik-qip-dev/global/images/qip-fabricd-<commit12>-r<run>"
+   internal_address = "10.0.36.10"
+   dns_domain       = "fabric.qip-dev.internal"
++  # OWNER FILLS (decision 33.331): the sha256 of newyork-1's fabric token,
++  # written at release by the commands the release step names. The
++  # placeholder is not 64 hex characters, so the broker module's validation
++  # refuses the plan until the real hash replaces it.
++  identities = {
++    "reflex:cell-local" = "OWNER-FILLS-sha256-of-the-newyork-1-fabric-token"
++  }
+ }
+ 
+ # No path between zones, no external egress declared here, no public
+diff --git a/infrastructure/terraform/variables.tf b/infrastructure/terraform/variables.tf
+index c3c9ab7..dad1412 100644
+--- a/infrastructure/terraform/variables.tf
++++ b/infrastructure/terraform/variables.tf
+@@ -1842,6 +1842,11 @@ variable "event_fabric_broker" {
+       spanner_database = string
+       lease_ttl_ms     = optional(number, 10000)
+     }))
++    # Decision 33.331: the sha256 of each producer's bearer token, by
++    # identity, written to the broker's identities file. Hashes only: each
++    # token is its node's own Secret Manager secret, which the broker cannot
++    # read. The hash line is written at release.
++    identities = optional(map(string), {})
+   })
+   default = null
+ 

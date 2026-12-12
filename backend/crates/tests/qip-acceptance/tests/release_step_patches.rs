@@ -75,6 +75,11 @@ fn perimeter_predecessors(name: &str) -> Option<&'static [&'static str]> {
         "wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch" => {
             Some(&[NODE_ENABLE, EXEC_5075, FABRIC_BROKER])
         }
+        // Decision 33.331's hash line sits in the broker block decision
+        // 33.14's patch adds, which follows the node patches.
+        "wave1204-B23-R12-SEC-9128-fabric-token-protected.patch" => {
+            Some(&[NODE_ENABLE, EXEC_5075, FABRIC_BROKER])
+        }
         _ => None,
     }
 }
@@ -2414,6 +2419,9 @@ fn the_model_pack_upload_patch_applies_after_the_release_chain_it_follows() {
 // --- 33.298, 33.300, 33.301).
 
 const RELEASE_STEP: &str = "docs/blueprint/lanes/wave1210-release-step.md";
+/// R12-SEC-9128 (b), decision 33.331: the broker's token hashes.
+const FABRIC_TOKEN: &str =
+    "docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-fabric-token-protected.patch";
 /// R12-SEC-9128 (a): the broker's boot-image bake.
 const BROKER_BAKE: &str =
     "docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-bake-protected.patch";
@@ -3889,4 +3897,59 @@ fn the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes() {
             .is_file(),
         "the superseding ADR draft is not in the tree"
     );
+}
+
+/// R12-SEC-9128 (b), decision 33.331. The token patch applies after the
+/// broker patch and leaves dev's broker holding a hash line that is a
+/// placeholder the module refuses, never a token; the root type admits the
+/// identities; and the release step names the commands that make the token,
+/// write its first secret version from standard input, and take the hash
+/// that replaces the placeholder.
+///
+/// Mutations: put a 64-hex value in the patch's placeholder (the placeholder
+/// assertion fails); drop the `gcloud secrets versions add` command from the
+/// release step (the commands assertion fails).
+#[test]
+fn the_fabric_token_patch_leaves_a_refused_hash_placeholder_and_the_step_names_the_commands() {
+    let release = Scratch::applying(&[NODE_ENABLE, EXEC_5075, FABRIC_BROKER, FABRIC_TOKEN]);
+    let variables = release.read("infrastructure/terraform/variables.tf");
+    assert!(
+        variables
+            .lines()
+            .map(code)
+            .any(|line| line == "identities = optional(map(string), {})"),
+        "the root type does not admit event_fabric_broker.identities"
+    );
+    let tfvars = release.read("infrastructure/environments/dev/terraform.tfvars");
+    let hash = tfvars
+        .lines()
+        .map(code)
+        .find_map(|line| {
+            line.strip_prefix("\"reflex:cell-local\" = \"")
+                .and_then(|rest| rest.strip_suffix('"'))
+                .map(str::to_string)
+        })
+        .expect("dev's broker names a hash for reflex:cell-local");
+    assert!(
+        !(hash.len() == 64 && hash.chars().all(|c| c.is_ascii_hexdigit())),
+        "the patch commits a hash; the hash line is a release act and the patch carries only a \
+         placeholder the module refuses"
+    );
+    let module = release.read("infrastructure/terraform/modules/event-fabric-broker/variables.tf");
+    assert!(
+        module.contains("can(regex(\"^[0-9a-f]{64}$\", hash))"),
+        "premise: the broker module refuses anything but a sha256"
+    );
+    let step = release.read(RELEASE_STEP);
+    for command in [
+        "openssl rand -hex 32",
+        "gcloud secrets versions add qip-fabric-token-newyork-1-dev",
+        "--data-file=-",
+        "sha256sum",
+    ] {
+        assert!(
+            step.contains(command),
+            "the release step does not name `{command}`"
+        );
+    }
 }

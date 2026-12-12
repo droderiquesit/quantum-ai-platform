@@ -4658,14 +4658,24 @@ mod tests {
             Duration::from_mins(1),
             start(),
         )?;
+        // Armed through the function the root calls, so this round is the
+        // register the deployed deep brain builds (round 49: a closure that
+        // rebuilt it here let the root drop the foundry venue unnoticed).
+        // The function reads a path, so each variant of the seed is written
+        // to its own file under the temporary directory first.
+        let variant = std::cell::Cell::new(0_u32);
         let arm = |text: &str| -> Result<qip_kernel::central::PromotionEligibility> {
-            Ok(crate::assembly::with_foundry_venue(
-                qip_kernel::central::PromotionEligibility::from_seed_for_universe(
-                    text,
-                    "the committed seed",
-                    &deployed,
-                )?,
-            ))
+            variant.set(variant.get() + 1);
+            let path = std::env::temp_dir().join(format!(
+                "qip-gov6116-{}-{}.json",
+                std::process::id(),
+                variant.get()
+            ));
+            std::fs::write(&path, text)?;
+            let armed =
+                crate::assembly::armed_promotion_register(&path.to_string_lossy(), &deployed);
+            std::fs::remove_file(&path)?;
+            armed
         };
         let armed = arm(&seed)?;
         for venue in ["XCME", "OTC", FOUNDRY_VENUE] {
@@ -4716,12 +4726,35 @@ mod tests {
         );
 
         // And an expired record refuses as an absent one does.
-        let expired = seed.replace(
-            "\"id\": \"XCME\"\n    },\n    \"jurisdictions\": [\n      \"paper\"\n    ],\n    \"granted_by\": \"decision 33.318 under ADR 0155 section 24 (2026-12-12): a venue the deployed binaries serve only from a simulated source; paper jurisdiction only\",\n    \"granted_at\": \"2025-01-01T00:00:00Z\",\n    \"expires_at\": \"2027-06-30T00:00:00Z\"",
-            "\"id\": \"XCME\"\n    },\n    \"jurisdictions\": [\n      \"paper\"\n    ],\n    \"granted_by\": \"decision 33.318 under ADR 0155 section 24 (2026-12-12): a venue the deployed binaries serve only from a simulated source; paper jurisdiction only\",\n    \"granted_at\": \"2025-01-01T00:00:00Z\",\n    \"expires_at\": \"2025-06-30T00:00:00Z\"",
+        // Edited as JSON rather than as text, so no literal here carries a
+        // brace that would unbalance a brace-counting scan of this file
+        // (order_placement_paths read everything after such a literal as
+        // production code on integration 12cce765a).
+        assert_eq!(
+            raw.iter()
+                .filter(|record| record["subject"]["id"] == "XCME"
+                    && record["expires_at"] == "2027-06-30T00:00:00Z")
+                .count(),
+            1,
+            "premise: exactly one XCME record, expiring 2027-06-30"
         );
-        assert_ne!(expired, seed, "premise: XCME's expiry moved");
+        let expired = serde_json::to_string(
+            &raw.iter()
+                .cloned()
+                .map(|mut record| {
+                    if record["subject"]["id"] == "XCME" {
+                        record["expires_at"] = serde_json::Value::from("2025-06-30T00:00:00Z");
+                    }
+                    record
+                })
+                .collect::<Vec<_>>(),
+        )?;
+        assert!(
+            expired.contains("2025-06-30T00:00:00Z"),
+            "premise: XCME's expiry moved"
+        );
         let lapsed = round_armed(arm(&expired)?)?;
+        assert!(lapsed.registered >= 1, "premise: {lapsed:?}");
         assert_eq!(lapsed.gate_refused, lapsed.registered, "{lapsed:?}");
         assert!(
             lapsed.gate_refusals.iter().all(|r| r.contains("XCME")),

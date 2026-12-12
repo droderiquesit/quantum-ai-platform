@@ -6253,6 +6253,12 @@ fn every_secret_level_grant_in_the_tree_is_pinned_and_names_its_secret_by_a_revi
             "infrastructure/terraform/modules/cloudrun/main.tf:mounted",
             vec!["for_each = var.secret_mounts", "secret_id = each.value.secret_id"],
         ),
+        // Decision 33.331: the node's own fabric token, created by
+        // `modules/secrets` and named to the module by the root.
+        (
+            "infrastructure/terraform/modules/execution-node/main.tf:fabric_token",
+            vec!["secret_id = var.fabric.token_secret_id"],
+        ),
         (
             "infrastructure/terraform/modules/execution-node/main.tf:venue_credential",
             vec!["secret_id = var.venue_credential_secret_id"],

@@ -62,6 +62,12 @@ install -d -m 0700 /etc/qip
 echo '${qip_events_config}' | base64 -d > /etc/qip/events.json
 echo '${qip_fabricd_config}' | base64 -d > /etc/qip/fabricd.json
 chmod 0600 /etc/qip/events.json /etc/qip/fabricd.json
+%{ if has_identities ~}
+# Each producer's token hash, by identity (decision 33.331): hashes only, the
+# tokens being the nodes' own secrets.
+echo '${identities_base64}' | base64 -d > /etc/qip/fabricd-identities
+chmod 0600 /etc/qip/fabricd-identities
+%{ endif ~}
 # The CA Service pool's CA certificates, every client of this listener chains
 # to (ADR 0112). Public material, base64 for the reason the header gives.
 echo '${cas_trust_roots_base64}' | base64 -d > /etc/qip/tls-trust-roots.pem
@@ -90,6 +96,9 @@ QIP_CAS_LIFETIME_SECS=${cas_lifetime_secs}
 QIP_TLS_TRUST_ROOTS_PATH=/etc/qip/tls-trust-roots.pem
 QIP_GOOGLE_TLS_ROOTS_PATH=${google_tls_roots_path}
 QIP_EVENT_FABRIC_ADMITTED_PEERS=${admitted_peers}
+%{ if has_identities ~}
+QIP_EVENT_FABRIC_IDENTITIES_FILE=/etc/qip/fabricd-identities
+%{ endif ~}
 QIP_EVENT_FABRIC_REGION=${region}
 %{ if managed_log_database != "" ~}
 QIP_EVENT_FABRIC_INSTANCE=$instance_name

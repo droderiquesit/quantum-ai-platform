@@ -154,6 +154,16 @@ chown qip-node:qip-node "$RUN_DIR/venue-credential"
 chmod 0400 "$RUN_DIR/venue-credential"
 %{ endif ~}
 
+# The fabric token (decision 33.331), when the node produces to a broker: to
+# the tmpfs beside the venue credential, mode 0400, and named to the binary
+# as a file. The value never enters the environment file below.
+%{ if fabric_token_secret_id != "" ~}
+/usr/local/bin/qip-fetch-secret "${project_id}" "${fabric_token_secret_id}" "$RUN_DIR/fabric-token" \
+  || fail "the fabric token ${fabric_token_secret_id} could not be read; its first version is written at release (decision 33.331), and the node does not produce to the fabric without it."
+chown qip-node:qip-node "$RUN_DIR/fabric-token"
+chmod 0400 "$RUN_DIR/fabric-token"
+%{ endif ~}
+
 # --- 2b. the polled halt flag ----------------------------------------------
 #
 # §46.2's second kill-switch path, the one that does not ride the mesh. The
@@ -223,6 +233,13 @@ QIP_CAS_CERTIFICATE_TEMPLATE=${cas_certificate_template}
 QIP_CAS_LIFETIME_SECS=${cas_lifetime_secs}
 QIP_TLS_TRUST_ROOTS_PATH=$CONF_DIR/tls-trust-roots.pem
 QIP_GOOGLE_TLS_ROOTS_PATH=${google_tls_roots_path}
+%{ if fabric_token_secret_id != "" ~}
+# The event-fabric broker (decision 33.331): mutual TLS on the certificate
+# above and the token, by file, beside it.
+QIP_FABRIC_URL=${fabric_url}
+QIP_FABRIC_PARTITION=${fabric_partition}
+QIP_FABRIC_TOKEN_FILE=$RUN_DIR/fabric-token
+%{ endif ~}
 QIP_HALT_FLAG_PATH=$HALT_DIR/engaged
 # REFLEX-8071: the sequence to roll the cell's policy away from, read on its
 # own thread as the flag above is. Absent is no request, so writing the path
