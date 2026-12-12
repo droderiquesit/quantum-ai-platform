@@ -295,5 +295,59 @@
    "waits_on": "the lane holding qip-kernel (B23/B83)",
    "paper_boundary": "Intact; no code changed for this row. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched."
   }
+ ],
+ "gates": [
+  {
+   "run": "cd backend && cargo fmt --all --check",
+   "result": "exit 0, no output"
+  },
+  {
+   "run": "cargo clippy -p qip-ledgerd -p qip-contracts --all-targets -- -D warnings",
+   "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 16.89s"
+  },
+  {
+   "run": "cargo clippy -p qip-market-ingestion -p qip-acceptance --all-targets -- -D warnings",
+   "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 00s"
+  },
+  {
+   "run": "cargo test -p qip-acceptance --no-fail-fast",
+   "result": "274 test result lines, summed: 1936 passed, 0 failed; no error line"
+  },
+  {
+   "run": "cargo test -p qip-acceptance --test order_placement_paths (within the run above)",
+   "result": "test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.99s"
+  },
+  {
+   "run": "cargo test -p qip-ledgerd --no-fail-fast",
+   "result": "10 test result lines, summed: 85 passed, 0 failed"
+  },
+  {
+   "run": "cargo test -p qip-contracts --no-fail-fast",
+   "result": "33 test result lines, summed: 475 passed, 0 failed"
+  },
+  {
+   "run": "cargo test -p qip-market-ingestion --no-fail-fast",
+   "result": "21 test result lines, summed: 440 passed, 0 failed"
+  },
+  {
+   "run": "cargo test -p qip-api --no-fail-fast",
+   "result": "25 test result lines, summed: 316 passed, 0 failed"
+  },
+  {
+   "run": "cargo test -p qip-deepbrain --no-fail-fast",
+   "result": "36 test result lines, summed: 539 passed, 0 failed (first attempt failed to link on a full disk; rerun after freeing space)"
+  },
+  {
+   "run": "./scripts/check-secrets.sh",
+   "result": "secret scan: nothing found"
+  },
+  {
+   "run": "./scripts/check-dependencies.sh",
+   "result": "dependency policy: 42 third-party package(s), all permitted"
+  },
+  {
+   "run": "terraform fmt/validate/test",
+   "result": "not run: no Terraform touched"
+  }
  ]
 }
