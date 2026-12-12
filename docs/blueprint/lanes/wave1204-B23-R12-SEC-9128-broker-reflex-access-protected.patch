@@ -1,0 +1,36 @@
+diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
+index 56f1abc..91c0926 100644
+--- a/infrastructure/environments/dev/terraform.tfvars
++++ b/infrastructure/environments/dev/terraform.tfvars
+@@ -157,6 +157,13 @@ event_fabric_broker = {
+   identities = {
+     "reflex:cell-local" = "OWNER-FILLS-sha256-of-the-newyork-1-fabric-token"
+   }
++  # Decision 33.338: newyork-1 reaches the broker through the broker's
++  # Reflex interface, in a /28 of its own beside the node's 10.67.0.0/20.
++  # The broker admits port 9200 there from the node's service account alone,
++  # originates nothing on Reflex and does not forward.
++  reflex_access = {
++    subnet_cidr = "10.67.16.0/28"
++  }
+ }
+ 
+ # No path between zones, no external egress declared here, no public
+diff --git a/infrastructure/terraform/variables.tf b/infrastructure/terraform/variables.tf
+index dad1412..83898c1 100644
+--- a/infrastructure/terraform/variables.tf
++++ b/infrastructure/terraform/variables.tf
+@@ -1847,6 +1847,13 @@ variable "event_fabric_broker" {
+     # token is its node's own Secret Manager secret, which the broker cannot
+     # read. The hash line is written at release.
+     identities = optional(map(string), {})
++    # Decision 33.338: the broker's second interface, on the Reflex VPC,
++    # through which execution nodes reach it -- one small range the broker
++    # module owns, overlapping no node's subnet. Null leaves the broker on
++    # Fabric alone and points no node at it.
++    reflex_access = optional(object({
++      subnet_cidr = string
++    }))
+   })
+   default = null
+ 

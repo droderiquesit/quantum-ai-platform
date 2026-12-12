@@ -54,15 +54,48 @@ pub const RAW_EVENT_ORIGIN: &str = "a source connector's raw event";
 /// and maps them. Keeping this step separate is what lets deduplication run on
 /// the source's own bytes rather than on a mapped record whose fields this
 /// code chose.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug)]
 pub struct RawEvent {
     /// The source's identity for this record — a trade id, a series code, a
     /// currency pair. What a reconciliation against the provider joins on.
     pub key: String,
     /// When the fact was true in the world, as the source said it.
     pub event_time: Timestamp,
-    /// The event's payload, as the source sent it.
-    pub body: serde_json::Value,
+    /// The event's payload, as the source sent it: a stranger's words, so
+    /// private and untrusted. It leaves through [`Self::validate_body`] as
+    /// the connector's typed record, or through [`Self::stored_body`] and
+    /// the fingerprint as bytes to store or hash (R12-SEC-9065).
+    ///
+    /// ```compile_fail
+    /// use qip_market_ingestion::connector::RawEvent;
+    /// let event = RawEvent::new("k", qip_core::Timestamp::from_secs(1), serde_json::json!({}));
+    /// let _read = &event.body;
+    /// ```
+    ///
+    /// Nor through an alias or a destructuring pattern:
+    ///
+    /// ```compile_fail
+    /// use qip_market_ingestion::connector::RawEvent;
+    /// let event = RawEvent::new("k", qip_core::Timestamp::from_secs(1), serde_json::json!({}));
+    /// let e = &event;
+    /// let _read = &e.body;
+    /// ```
+    ///
+    /// ```compile_fail
+    /// use qip_market_ingestion::connector::RawEvent;
+    /// let event = RawEvent::new("k", qip_core::Timestamp::from_secs(1), serde_json::json!({}));
+    /// let RawEvent { body, .. } = event;
+    /// ```
+    ///
+    /// The control: the named exit compiles.
+    ///
+    /// ```
+    /// use qip_market_ingestion::connector::RawEvent;
+    /// let event = RawEvent::new("k", qip_core::Timestamp::from_secs(1), serde_json::json!({"p": 1}));
+    /// let p = event.validate_body(|body| Ok(body.get("p").is_some())).unwrap();
+    /// assert!(p);
+    /// ```
+    body: Untrusted<serde_json::Value>,
 }
 
 impl RawEvent {
@@ -70,7 +103,7 @@ impl RawEvent {
         Self {
             key: key.into(),
             event_time,
-            body,
+            body: Untrusted::new(RAW_EVENT_ORIGIN, body),
         }
     }
 
@@ -85,13 +118,13 @@ impl RawEvent {
         &self,
         validator: impl FnOnce(serde_json::Value) -> Result<U>,
     ) -> Result<U> {
-        Untrusted::new(RAW_EVENT_ORIGIN, self.body.clone()).validate(validator)
+        self.body.clone().validate(validator)
     }
 
     /// The body as JSON text, for a quarantine record to store: storage
     /// only, never a field of a record (R12-SEC-9065).
     pub fn stored_body(&self) -> String {
-        self.body.to_string()
+        self.body.inspect().to_string()
     }
 
     /// This event's fingerprint under a manifest.
@@ -101,7 +134,7 @@ impl RawEvent {
             &manifest.schema.version.to_string(),
             &self.key,
             self.event_time,
-            &self.body,
+            self.body.inspect(),
         )
     }
 }
@@ -199,7 +232,7 @@ impl MarketEventEnvelope {
             knowable_at,
             provenance,
             quality,
-            raw_payload: Some(RawPayload::of(&raw.body)?),
+            raw_payload: Some(RawPayload::of(raw.body.inspect())?),
         })
     }
 

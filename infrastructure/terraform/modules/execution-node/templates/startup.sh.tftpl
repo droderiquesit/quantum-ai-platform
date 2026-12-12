@@ -233,7 +233,7 @@ QIP_CAS_CERTIFICATE_TEMPLATE=${cas_certificate_template}
 QIP_CAS_LIFETIME_SECS=${cas_lifetime_secs}
 QIP_TLS_TRUST_ROOTS_PATH=$CONF_DIR/tls-trust-roots.pem
 QIP_GOOGLE_TLS_ROOTS_PATH=${google_tls_roots_path}
-%{ if fabric_token_secret_id != "" ~}
+%{ if fabric_url != "" ~}
 # The event-fabric broker (decision 33.331): mutual TLS on the certificate
 # above and the token, by file, beside it.
 QIP_FABRIC_URL=${fabric_url}
