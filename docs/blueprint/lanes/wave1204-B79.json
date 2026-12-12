@@ -1912,6 +1912,40 @@
     }
    ],
    "mutations": "U4 pin comparison dropped and U5 env admitted, recorded in wave1204-B20.json; P10 above"
+  },
+  "pass_8": {
+   "verdict": "readers at 6251891b9: callers REFUTED; the first pack and the trust bundle are release acts (33.297, 33.259), so those items are withdrawn",
+   "built": [
+    "release_step_patches: the_post_deploy_download_names_what_the_upload_step_uploaded reads the 33.190 line's download command and the patched upload step (t5-04, 9103, 9068, 10084 applied, continuations folded) and holds repository (qip-deployments-${TARGET_ENVIRONMENT} as dev), package (model-pack), version (sha256-${digest} as sha256-<digest>) and the printed line equal"
+   ],
+   "mutations": [
+    {
+     "change": "V1 the release step downloads from qip-deployments-test",
+     "failed": "'the post-deploy check downloads from a repository other than the one dev's upload writes'",
+     "restored": "cmp"
+    },
+    {
+     "change": "V2 the release step downloads package model-packs",
+     "failed": "'the post-deploy check downloads another package'",
+     "restored": "cmp"
+    },
+    {
+     "change": "V3 the release step downloads version <digest> without sha256-",
+     "failed": "'the post-deploy check downloads another version than the one uploaded'",
+     "restored": "cmp"
+    },
+    {
+     "change": "V4 the 10084 patch uploads package model-pack-v2",
+     "failed": "'the post-deploy check downloads another package'",
+     "restored": "cmp"
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-acceptance --test release_step_patches the_post_deploy_download",
+     "result": "test result: ok. 1 passed"
+    }
+   ]
   }
  },
  "gates_pass_4": [

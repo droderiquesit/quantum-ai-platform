@@ -2879,3 +2879,67 @@ fn the_credential_workflows_patch_node_suite_passes_on_the_applied_chain() {
         );
     }
 }
+
+/// The value after `flag` in a command line, quotes removed.
+fn flag_value(command: &str, flag: &str) -> Option<String> {
+    let words: Vec<&str> = command.split_whitespace().collect();
+    words
+        .windows(2)
+        .find(|w| w[0] == flag)
+        .map(|w| w[1].trim_matches('"').trim_matches('`').to_string())
+}
+
+/// R12-MODEL-10084 (a reader of 2026-12-12, callers lens). Decision 33.190's
+/// post-deploy check downloads what the upload step uploaded: the same
+/// repository (dev's), package and version, with the digest the upload step
+/// prints. A check that downloaded another repository or version would find
+/// nothing, or the wrong bytes, and read either as the upload having failed
+/// or worse, succeeded.
+#[test]
+fn the_post_deploy_download_names_what_the_upload_step_uploaded() {
+    let doc = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    let line = doc
+        .lines()
+        .find(|l| l.starts_with("- **33.190** "))
+        .expect("the release step has a 33.190 line");
+    let download = line
+        .split('`')
+        .find(|part| part.starts_with("gcloud artifacts generic download "))
+        .expect("33.190 names the download command");
+    let release = Scratch::applying(&[
+        MODEL_PACK,
+        PLAN_WORKFLOW,
+        CREDENTIAL_WORKFLOWS,
+        MODEL_UPLOAD,
+    ]);
+    let workflow = release.read(".github/workflows/model-pack-publish.yml");
+    let folded = workflow.replace("\\\n", " ");
+    let upload = folded
+        .lines()
+        .map(str::trim)
+        .find(|l| l.starts_with("gcloud artifacts generic upload "))
+        .expect("premise: the patched workflow uploads");
+    let field = |command: &str, flag: &str| {
+        flag_value(command, flag).unwrap_or_else(|| panic!("`{command}` has no {flag}"))
+    };
+    assert_eq!(
+        field(upload, "--repository").replace("${TARGET_ENVIRONMENT}", "dev"),
+        field(download, "--repository"),
+        "the post-deploy check downloads from a repository other than the one dev's upload writes"
+    );
+    assert_eq!(
+        field(upload, "--package"),
+        field(download, "--package"),
+        "the post-deploy check downloads another package"
+    );
+    assert_eq!(
+        field(upload, "--version").replace("${digest}", "<digest>"),
+        field(download, "--version"),
+        "the post-deploy check downloads another version than the one uploaded"
+    );
+    assert!(
+        workflow.contains("echo \"uploaded model-pack version sha256-${digest}\"")
+            && line.contains("`uploaded model-pack version sha256-<digest>`"),
+        "the line the check reads its digest from is not the line the upload step prints"
+    );
+}
