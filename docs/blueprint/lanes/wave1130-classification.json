@@ -690,7 +690,7 @@
    "mutation_evidence": "register notes 2026-11-11 batches l1-d1-01 and l1-d2-01 (mutations fired, restored with cmp)",
    "class_before_decision_33": "OWNER",
    "work": "(a) A central-treasury balance reading from qip-ledgerd in qip-api (held by another lane), carrying the applied desk-chain position, and the kernel seam that accepts it under the lag rule. (b) fund_capital_grant asking the treasury to name the grant's source from that balance, refusing the grant as unfunded financing when the reading is absent or lagging. (c) A production caller for qip_treasury::InternalFunding. Each needs mutation-verified tests. The deployed ledger half waits on the qip-ledgerd deploy (R12-LEDGER-8007).",
-   "reclassified": "2026-12-12, wave 1204 lane B82 (cff9f424b)"
+   "reclassified": "2026-12-12, wave 1204 lane B82 (85c9556)"
   },
   {
    "id": "R12-CAPITAL-1099",
@@ -2954,7 +2954,7 @@
    "waits_on": "lane B26 (R12-EXEC-5080); the orchestrator's choice on the deferred install",
    "class_before_decision_33": "OWNER",
    "work": "R12-EXEC-5080 slices 2 and 3 (lane B26); the deferred factory install and mount patch recorded under R12-EXEC-5081.",
-   "reclassified": "2026-12-12, wave 1204 lane B82 (cff9f424b)"
+   "reclassified": "2026-12-12, wave 1204 lane B82 (85c9556)"
   },
   {
    "id": "R12-EXEC-5045",
@@ -3040,10 +3040,10 @@
    "id": "R12-EXEC-5081",
    "class": "BUILD",
    "reason": "Built: the ADR draft decision 33.111 asks for, three committed SIMULATED / paper records, an unmounted plan with the one approved market (decision 33.112), and a trace check that refuses any factory permission not resting on a carried, hashed record. Tests show the committed plan's market created, then withdrawn by the validity review when its permission lapses or its economics fail. Pass 6 (2026-12-11, under the orchestrator's instruction to take rows needing no held crate) builds the deferred install that was only proposed before. A factory section offered to an unmeasured book (decision 33.286) is held, not refused. Every check the book does not decide still refuses at start-up: event access, the permission register's create, list and seed, each pricing rule, and the listing venue. The plan's other sections install at once. PermissionWatch::refresh offers the held section to the first measured book, under the register re-read from the plan file then, and a refusal is final for the process and reported once. So a cold start on the committed plan no longer stops with exit 78. Not deploy-ready: nothing mounts the plan, and the mount is a protected release patch in the chain lane B79 holds.",
-   "waits_on": "lane B82 (decision 33.317: the factory state named in the deep brain's health body, with its test and mutation); lane B79 for the dev mount release patch; then the reader lane",
+   "waits_on": "orchestrator ruling on the pass-6 deferral; lane B79 for the mount patch",
    "class_before_decision_33": "OWNER",
    "work": "The mount patch (release-step chain, lane B79), then a deployed cycle line showing the factory deferred, then created once measured, and a revocation in the mounted plan withdrawing it.",
-   "reclassified": "2026-12-12, wave 1204 lane B82 (cff9f424b)"
+   "reclassified": "2026-12-12, wave 1204 lane B82 (85c9556)"
   },
   {
    "id": "R12-EXEC-7004",
@@ -4646,7 +4646,7 @@
    "verified": "REFUTED",
    "verify_reason": "Applied literally, decision 29 clause 2 fails. It requires code reached from a main.rs under backend/crates/apps/ or a kernel cycle stage. This code is reached only by the Terraform root, which the classifier itself concedes. Whether a Terraform-only row qualifies is an owner ruling no record gives (clause 5). The 'sink is readable' clause also waits on more than the deployment. google_pubsub_topic.asset_changes has no subscription and no message_retention_duration, so a change published before someone subscribes is lost. Only the infra service account holds roles/pubsub.admin (modules/cicd/main.tf). audit-logs.tf says the subscription is 'an operator's or a SIEM's, out of band'. Declaring one in Terraform would widen blueprint_arch.rs ALLOWED_PUBSUB_RESOURCES, which pins exactly four Pub/Sub resources under ARCH-047/048. That is a guard change. No step in the deploy brief creates a subscription or grants a reader, so the post_deploy_check rests on an act outside the package. Met: the feed and topic are declared with no gate, and both named tests exist and assert their premise. security_controls.rs:180 pins asset_types [\".*\"]. Mutations are recorded in the register notes (lane L6). Brief steps 3 and 5 cover the API enablement and the apply.",
    "class_before_decision_33": "OWNER",
-   "waits_on": "build lane (the reader_2026_12_11_b82p7 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "lane B82 building the reader_2026_12_12_b82p8 build_work (Pub/Sub retention priced under 33.163, the PAM service-agent grant settled from Google's documentation, post-deploy checks in the release step) and decision 33.322 (group-member post-deploy script), then reader lane; then deployment (ready to release)",
    "reader_2026_12_11_b82": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -4712,6 +4712,23 @@
      "Populate the two groups at the owner's deploy (33.304)",
      "Dispatch infra.yml up for dev (brief step 5)",
      "Post-deploy checks (1)-(3) in wave1204-B82.json:619"
+    ]
+   },
+   "reader_2026_12_12_b82p8": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "3e30ded14",
+    "build_work": [
+     "Price the Pub/Sub 7-day retention storage (topic plus qip-dev-asset-changes-security subscription) as a ceiling in docs/blueprint/deploy-brief-2026-11-29.md and name it on the 33.163 line of docs/blueprint/lanes/wave1210-release-step.md, as 33.163 requires. Compute it from a stated message rate and size.",
+     "Settle the PAM service-agent question. Either quote Google documentation that an entitlement create needs no org grant of roles/privilegedaccessmanager.serviceAgent, or make that grant an explicit numbered owner decision. Then list it as a release-step act in wave1210-release-step.md 33.163 (with the gcloud command), so no unlisted owner act remains.",
+     "Copy post-deploy checks (1)-(3) from docs/blueprint/lanes/wave1204-B82.json:812 into the 33.163 line of wave1210-release-step.md or the deploy brief, so the release step carries them. Add a test, for example in qip-acceptance infrastructure.rs, that the brief or release-step file contains the 'gcloud pam entitlements describe asset-change-reader' check."
+    ],
+    "release_step_acts": [
+     "apply wave1204-B82-R12-GOV-10005-protected.patch",
+     "apply infrastructure/foundation via scripts/bootstrap-foundation.sh, then copy security_readers_group and security_approvers_group into dev's entry",
+     "hand-enable privilegedaccessmanager.googleapis.com, then run scripts/require-enabled-apis.sh",
+     "scripts/bootstrap-deploy.sh dev, then infra.yml up dev",
+     "post-deploy checks (1)-(3), once they are recorded in the release step"
     ]
    }
   },
@@ -4933,7 +4950,7 @@
    "waits_on": "orchestrator architecture choice; lane B26 (R12-EXEC-5080); R12-EXEC-5081's deferred install",
    "class_before_decision_33": "OWNER",
    "work": "(1) The architecture choice above. (2) R12-EXEC-5080 slices 2 and 3 (lane B26). (3) The producer itself in qip-kernel: a fill on a created product queued as PhysicalInventory through queue_inventory_moves' seam, keyed on the fill id, none for other instruments, each condition mutation-tested. (4) A deployed cell and a mounted factory.",
-   "reclassified": "2026-12-12, wave 1204 lane B82 (cff9f424b)"
+   "reclassified": "2026-12-12, wave 1204 lane B82 (85c9556)"
   },
   {
    "id": "R12-LEDGER-5004",
@@ -5138,7 +5155,7 @@
    "waits_on": "the ledgerd image bake and fabric wiring (other rows), then the release step",
    "class_before_decision_33": "OWNER",
    "work": "(1) A qip-ledgerd boot image: a provision script beside infrastructure/images/execution-node and an image.yml entry (protected, decision 33.169). (2) QIP_LEDGER_FABRIC_URL, QIP_LEDGER_FABRIC_STREAM and QIP_LEDGER_FABRIC_PARTITIONS rendered by modules/ledgerd from the broker and the stream catalogue (fabric rows). (3) Dev tfvars ledgerd and enable_spanner (33.169, 33.170, protected). (4) Deploy, then quote qip-ledgerd's start-up naming the Spanner store and a delivery committed through it.",
-   "reclassified": "2026-12-12, wave 1204 lane B82 (cff9f424b)"
+   "reclassified": "2026-12-12, wave 1204 lane B82 (85c9556)"
   },
   {
    "id": "R12-LEDGER-8132",
