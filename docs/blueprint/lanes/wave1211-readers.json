@@ -6321,6 +6321,69 @@
      "note": "Not run: tests (read-only brief); no patch needed."
     }
    ]
+  },
+  "callers:ORCH9066-r58": {
+   "tree": "1fbf6bb5b",
+   "note": "Lane orchestrator's CICD-9066 rework (pass 3, 64b73bb46) DEPLOY-READY and COMPLETE claims, read on 2026-12-12.",
+   "rows": [
+    {
+     "id": "R12-CICD-9066",
+     "verdict": "UPHELD",
+     "evidence": [
+      "git apply --check docs/blueprint/lanes/wave1204-B12-R12-CICD-9066-protected.patch passes on the tree. It carries deploy.yml guard step, cicd main.tf provider term, 2 tftest edits, the deploy_provenance.rs assertion edit, and scripts/agent-guard-pins/deploy.yml.txt hunk (patch lines 1-134). It has no infra.yml hunk, so the claim's 'deploy.yml and infra.yml' wording is loose.",
+      "Guard step lands in the `gate` job (.github/workflows/deploy.yml:103). simulation-gate:440 and paper-gate:462 need gate. images:519 needs [gate, simulation-gate, paper-gate]. deploy:1327 needs images. The two id-token jobs, images and deploy, therefore reach gate.",
+      "Provider term is reached by an existing mapping: modules/cicd/main.tf:100 maps attribute.job_workflow_ref, and var.default_branch exists (modules/cicd/variables.tf:37; infrastructure/terraform/main.tf:630 = main). The term is applied by terraform apply, which is decisions 33.321, 33.53 and infra.yml.",
+      "Decision 33.52 (patch) and 33.53 (WIF apply) are in docs/blueprint/lanes/wave1210-release-step.md:56-57, with 33.321 ordering at :26. The patch is in the workflow-sequence list (:529).",
+      "I applied the whole workflow-sequence list in order on a scratch copy outside the repo. The 9066 patch and the later deploy.yml patches (9082, 9097, 9098, 9083, 8040, 9120, 7203, 9068, 9122, 10084, 9128 bake) all applied. Four patches (9103, 10053, 9128 broker-dev and one more) failed only because my partial copy lacked files. In the resulting deploy.yml every id-token job still needs gate (needs at :465,:487,:544,:1358; id-token at :549,:1365).",
+      "deploy_provenance.rs has 22 #[test] fns (claim says 22). is_privileged_job (:2464) covers `uses:`, `secrets:`, write-all, top-level grants and non-read tokens, so the earlier build_work items 1-3 are met. The doc comment at ~:2470-2530 records the round-49/50 mutations. The guard-scan evasion shapes are covered by every_shape_that_evaded_the_guard_scan_is_refused_and_the_plain_forms_are_admitted (:3232).",
+      "The claim's post_deploy_check is empty and the row needs none."
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "Apply docs/blueprint/lanes/wave1204-B12-R12-CICD-9066-protected.patch in its place in the workflow sequence (decision 33.52), after the cicd module apply (33.321).",
+      "infra.yml dispatch (dev, then test, then stage) applying the modules/cicd WIF provider condition after reading the plan (33.53)."
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test deploy_provenance",
+      "cargo test -p qip-acceptance --test documentation",
+      "cargo test -p qip-acceptance --test release_step_patches",
+      "terraform test for modules/cicd and infrastructure/terraform/tests/deploy-identity.tftest.hcl after applying the patch"
+     ],
+     "note": "I did not run cargo. The one gap the reviewers named, Unicode non-space whitespace at line start, is contrived and not a caller defect."
+    }
+   ]
+  },
+  "tests:ORCH9066-r58": {
+   "tree": "1fbf6bb5b",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-CICD-9066",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs: grep -c '^#\\[test\\]' = 22, matches claim",
+      "deploy_provenance.rs:1383 dispatch test: asserts premise first (main/main exits 0, :1424), then refuses feature, main2, xmain, main/x, pull ref, tag, bare main, empty, empty default, $(id) by running the real guard script; also refuses continue-on-error on guard step and gate job",
+      "deploy_provenance.rs:2185 provider test reads attribute_condition expression only (:2147), asserts premise (repository term) before the job_workflow_ref pin, the conditional startsWith, and last-term position",
+      "deploy_provenance.rs:2732/2740 signing test + 3232 fixture test cover every job on needs path, uses:/secrets: inherit/flow-mapping jobs (:2443-2470, :3306-3338), first-job, duplicate job, open quotes, permissions forms",
+      "commit 64b73bb46 body records R1-R16 on the final file plus pass-2 N1-N18/M1-M8 re-run, each fails the fixture test, restored with cmp; wave1204-B82.json lane_record records 21 earlier mutations incl. provider term moved to locals/comment and images/simulation-gate/paper-gate always()/continue-on-error forms",
+      "git apply --check docs/blueprint/lanes/wave1204-B12-R12-CICD-9066-protected.patch exits 0 in this tree",
+      "patch carries tftest hunks (modules/cicd/tests/plan-identity.tftest.hcl slice 3, tests/deploy-identity.tftest.hcl exact condition equality at both repositories) so the Terraform side also has an assertion; default_branch variable exists at modules/cicd/variables.tf:37",
+      "release-step.md lists 33.52/33.53 as the apply acts (wave1210-release-step.md:56-57)"
+     ],
+     "build_work": [],
+     "note": "Tests present, premise-first, mutation-recorded on final text, adjacent behaviour (gate path jobs, reusable-workflow, permissions, quote hiding) covered. Residual: Unicode non-space whitespace at line start is a named, untested gap (GitHub rejects such YAML, so contrived); the tftest hunks have no mutation record of their own in the 9066 commits (condition-equality asserts would fail on any drift, but orchestrator should run terraform test after applying the patch in a scratch copy). Claim text says patch touches infra.yml but the patch holds deploy.yml, cicd main.tf, two tftests, deploy.yml.txt pin only; no infra.yml hunk. No post-deploy check is claimed.",
+     "release_step_acts": [
+      "apply wave1204-B12-R12-CICD-9066-protected.patch (33.52)",
+      "infra.yml dispatch for modules/cicd provider condition after reading plan (33.53, after 33.321 ordering)"
+     ],
+     "tests_to_run": [
+      "cargo +1.94.1 test -p qip-acceptance --test deploy_provenance",
+      "cargo +1.94.1 test -p qip-acceptance --test release_step_patches",
+      "cargo +1.94.1 test -p qip-acceptance --test documentation",
+      "terraform test in infrastructure/terraform/modules/cicd and infrastructure/terraform (-filter=tests/deploy-identity.tftest.hcl) on a scratch copy with the patch applied"
+     ]
+    }
+   ]
   }
  }
 }
