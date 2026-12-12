@@ -34,7 +34,7 @@
 //! bound cell, so `qip_peer::PeerEndpoint::receive_from` admits the peer's
 //! own frames and still refuses one naming any other cell.
 
-use crate::wire::{CLOCK_BOUND_VARIABLE, LISTEN_VARIABLE, PEERS_VARIABLE, PeerPlan, PeerSettings};
+use crate::wire::{PeerPlan, PeerSettings};
 use qip_core::deployment::Deployment;
 use qip_core::error::{Error, Result};
 use qip_tls::cas::CasSettings;
