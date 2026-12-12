@@ -57,7 +57,7 @@ and its reader have run.
 - **33.53** Apply WIF provider terraform: The same patch as the previous decision; the apply is an infra.yml dispatch. Rows: R12-CICD-9066.
 - **33.54** Accept ADR for per-task ephemeral identity: ADR 0713 status line (existing ADR file, protected), release step. Rows: R12-CICD-9076.
 - **33.55** Apply agent-sandbox.yml spend step patch: agent-sandbox.yml and agent-guard spend patch, release step. Rows: R12-CICD-9082.
-- **33.56** Rule lane-manifest ownership: scripts/agent-policy.json lane_manifest path and trailer_required_after, with l9-CICD-9083.patch (protected), release step. Rows: R12-CICD-9083.
+- **33.56** Rule lane-manifest ownership: scripts/agent-policy.json lane_manifest path and trailer_required_after, with docs/blueprint/lanes/l6-cicd-9083-lane-manifest.patch (protected), release step; at apply, node scripts/lanes/generate-round.mjs --apply writes the manifest and the instant together (decision 33.328). Rows: R12-CICD-9083.
 - **33.59** Apply deploy.yml _REPRODUCIBLE=tree patch: deploy.yml _REPRODUCIBLE=tree patch, release step. Rows: R12-CICD-9097.
 - **33.60** Apply patch wave1204-A01-R12-CICD-9098: wave1204-A01-R12-CICD-9098-protected.patch plus the assertion, release step. Rows: R12-CICD-9098.
 - **33.61** Add test-job contexts to main-integrity.json: .github/rulesets/main-integrity.json (protected), with the admin POST. Rows: R12-CICD-9101.
@@ -472,13 +472,20 @@ Neither is in the patch, because neither can be known before the apply
 commit. **The owner applying the release step** does both, in the apply
 commit, from a clone with its whole history:
 
-1. `node scripts/lanes/generate-round.mjs --round wave1204 --orchestrator
-   claude/wave1204-integration-1796940926 > scripts/lanes/round-wave1204.json`.
-   If the running round has moved on, name it and its integration branch
-   instead, and change `lane_manifest.path` to match.
-2. Write the apply commit's own instant, ISO 8601 UTC, into
-   `trailer_required_after`. Tell every lane the trailer is required
-   first, because from that instant every agent commit names its lane.
+Decision 33.328 makes this one command, so the instant cannot be forgotten,
+written before the manifest exists, or written in the future:
+
+```
+node scripts/lanes/generate-round.mjs --apply --round wave1204 \
+  --orchestrator claude/wave1204-integration-1796940926
+```
+
+It writes `scripts/lanes/round-wave1204.json`, points `lane_manifest.path`
+at it, and writes the run's own instant (ISO 8601 UTC) as
+`trailer_required_after`. It refuses and writes nothing if the manifest does
+not validate. If the running round has moved on, name it and its integration
+branch instead. Tell every lane the trailer is required before running it,
+because from that instant every agent commit names its lane.
 
 `agent-lanes.test.mjs`'s "the committed lane manifest names every lane that
 merged since the previous manifest" refuses a manifest missing a lane that

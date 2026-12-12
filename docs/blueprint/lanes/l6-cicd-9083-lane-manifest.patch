@@ -26,7 +26,7 @@ index 818ec14a5..3b436f649 100644
    # A pull request that changes a rule names it (R12 GOV-9080). The body is
    # read from the event file rather than an expression, because a pull
 diff --git a/scripts/agent-guard.test.mjs b/scripts/agent-guard.test.mjs
-index 704d2493f..4bf732590 100644
+index 3c44ef984..b4bd8f842 100644
 --- a/scripts/agent-guard.test.mjs
 +++ b/scripts/agent-guard.test.mjs
 @@ -12,7 +12,14 @@ import { tmpdir } from "node:os";
@@ -45,7 +45,7 @@ index 704d2493f..4bf732590 100644
  const HEAD = "a".repeat(40);
  
  const agentCommit = (role) => ({
-@@ -903,7 +910,7 @@ test("the command refuses a protected agent change and admits it once approved",
+@@ -951,7 +958,7 @@ test("the command refuses a protected agent change and admits it once approved",
        writeFileSync(join(dir, name), JSON.stringify(value));
        return join(dir, name);
      };
@@ -54,7 +54,7 @@ index 704d2493f..4bf732590 100644
      const files = write("files.json", [{ filename: ".claude/settings.json" }]);
      const commits = write("commits.json", [agentCommit("technical-writer")]);
      const none = write("none.json", []);
-@@ -935,7 +942,7 @@ test("the command admits an agent's new decision record and refuses the same rec
+@@ -983,7 +990,7 @@ test("the command admits an agent's new decision record and refuses the same rec
        writeFileSync(join(dir, name), JSON.stringify(value));
        return join(dir, name);
      };
@@ -63,7 +63,7 @@ index 704d2493f..4bf732590 100644
      // No role on the commit, so only the protection decides the verdict.
      const commits = write("commits.json", [agentCommit()]);
      const none = write("none.json", []);
-@@ -1004,11 +1011,11 @@ test("a commit pushed straight to the branch has no approval to show, and an ent
+@@ -1052,11 +1059,11 @@ test("a commit pushed straight to the branch has no approval to show, and an ent
  test("the range command refuses an empty range and a protected agent commit", () => {
    const dir = mkdtempSync(join(tmpdir(), "agent-guard-range-"));
    try {
@@ -76,7 +76,7 @@ index 704d2493f..4bf732590 100644
      const quiet = { out: () => {}, err: () => {} };
      const run = (path) => main(["range", "--policy", policy, "--range", path], quiet);
      assert.equal(run(write("clean.json", [rangeEntry("b".repeat(40), personCommit, ["README.md"])])), 0);
-@@ -1107,9 +1114,12 @@ test("a range the compare endpoint pages through is gathered whole, and its late
+@@ -1155,9 +1162,12 @@ test("a range the compare endpoint pages through is gathered whole, and its late
    assert.match(refusals[0], /^bbbbbbbbbbbb: the technical-writer role/);
  });
  
@@ -92,7 +92,7 @@ index 704d2493f..4bf732590 100644
  const laneCommit = (role, lane) => ({
    commit: {
      author: { name: "Claude", email: "noreply@anthropic.com" },
-@@ -1195,8 +1205,8 @@ test("after the policy's trailer instant, an agent commit with no lane trailer i
+@@ -1243,8 +1253,8 @@ test("after the policy's trailer instant, an agent commit with no lane trailer i
        policy: policy(instant), permissions: PERMS, lanes: LANES, headRef: "x", headSha: HEAD,
        files: ["backend/crates/services/qip-risk-engine/src/pretrade.rs"], commits, reviews: [],
      }).refusals;
@@ -103,7 +103,7 @@ index 704d2493f..4bf732590 100644
    assert.deepEqual(judge(null, [at("2026-11-01T00:00:00Z")]), []);
  
    const instant = "2026-11-01T00:00:00Z";
-@@ -1212,6 +1222,68 @@ test("after the policy's trailer instant, an agent commit with no lane trailer i
+@@ -1260,6 +1270,68 @@ test("after the policy's trailer instant, an agent commit with no lane trailer i
    assert.deepEqual(judge(instant, [at("2026-11-02T00:00:00Z", "r3-capital-code")]), []);
    // A merge commit is the merge button's, not a lane's.
    assert.deepEqual(judge(instant, [{ ...at("2026-11-02T00:00:00Z"), parents: [{}, {}] }]), []);
@@ -174,7 +174,7 @@ index 704d2493f..4bf732590 100644
 +  assert.deepEqual(judge(owner.id), []);
  });
 diff --git a/scripts/agent-lanes.test.mjs b/scripts/agent-lanes.test.mjs
-index cf1df4005..ca359da7e 100644
+index cf1df4005..ad73089da 100644
 --- a/scripts/agent-lanes.test.mjs
 +++ b/scripts/agent-lanes.test.mjs
 @@ -230,7 +230,6 @@ test("the committed round-3 lane manifest validates, and every lane names its br
@@ -185,7 +185,7 @@ index cf1df4005..ca359da7e 100644
    // The overlap is real and ordered: remove the order and it is refused.
    const unordered = structuredClone(manifest);
    unordered.lanes.find((l) => l.id === "r3-agents-adr").depends_on = [];
-@@ -240,3 +239,86 @@ test("the committed round-3 lane manifest validates, and every lane names its br
+@@ -240,3 +239,142 @@ test("the committed round-3 lane manifest validates, and every lane names its br
    delete branchless.lanes[0].branch;
    assert.match(validate(branchless, POLICY).problems.join("\n"), /names no branch/);
  });
@@ -272,8 +272,64 @@ index cf1df4005..ca359da7e 100644
 +  assert.equal(mergedLane("Merge remote-tracking branch 'origin/wave1204-B79' into claude/x", [{ branch: "wave1204-B79", lane: "B79" }]), "wave1204-B79");
 +  assert.equal(mergedLane("Merge remote-tracking branch 'origin/claude/x' into wave1204-B79", [{ branch: "wave1204-B79", lane: "B79" }]), null);
 +});
++
++// Decision 33.328: the release step's one command writes the running round's
++// manifest and the apply's instant together. On a scratch copy of the policy
++// (this checkout's history read, nothing in the checkout written) the output
++// validates, names every lane that merged since the previous manifest, and
++// carries a past ISO 8601 instant. Mutations: applyRound writing a future
++// instant, null, or the placeholder.
++test("the apply mode writes a valid manifest naming every merged lane and a past instant, in one command", async () => {
++  const { execFileSync } = await import("node:child_process");
++  const { applyRound, laneRecords, previousManifestCommit } = await import("./lanes/generate-round.mjs");
++  const { mkdirSync, copyFileSync } = await import("node:fs");
++  const repo = new URL("..", import.meta.url).pathname;
++  const git = (...args) => execFileSync("git", args, { cwd: repo, encoding: "utf8", maxBuffer: 1 << 28 });
++  assert.equal(git("rev-parse", "--is-shallow-repository").trim(), "false", "a shallow clone cannot say which lanes merged; check out with fetch-depth: 0");
++  const round = "wave1204";
++  const out = mkdtempSync(join(tmpdir(), "apply-round-"));
++  try {
++    mkdirSync(join(out, "scripts"), { recursive: true });
++    copyFileSync(join(repo, "scripts/agent-policy.json"), join(out, "scripts/agent-policy.json"));
++    const before = Date.now();
++    const done = applyRound({ repo, out, round, orchestrator: "claude/wave1204-integration-1796940926" });
++    const written = JSON.parse(readFileSync(join(out, "scripts/agent-policy.json"), "utf8"));
++    const instant = written.lane_manifest.trailer_required_after;
++    assert.match(String(instant), /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/, `trailer_required_after is ${JSON.stringify(instant)}, not an ISO 8601 UTC instant`);
++    assert.ok(Date.parse(instant) <= Date.now() && Date.parse(instant) >= before - 1000, `trailer_required_after ${instant} is not this run's instant`);
++    assert.equal(written.lane_manifest.path, `scripts/lanes/round-${round}.json`);
++    const manifest = JSON.parse(readFileSync(join(out, done.target), "utf8"));
++    assert.deepEqual(validate(manifest, written).problems, []);
++    const since = previousManifestCommit(repo, `scripts/lanes/round-${round}.json`);
++    const records = laneRecords(repo, round);
++    const merged = new Set();
++    for (const subject of git("log", "--merges", "--format=%s", `${since}..HEAD`).split("\n")) {
++      for (const r of records) {
++        const named = new RegExp(`(^|[\\s'(/])${r.branch}($|[\\s':)])`).test(subject);
++        const into = new RegExp(`\\binto (origin/)?${r.branch}$`).test(subject);
++        if ((named && !into) || (r.lane && new RegExp(`^Merge lane ${r.lane}\\b`).test(subject))) merged.add(r.branch);
++      }
++    }
++    assert.ok(merged.size > 0, "premise: some lane merged since the previous manifest");
++    const declared = new Set(manifest.lanes.map((l) => l.branch));
++    for (const branch of merged) assert.ok(declared.has(branch), `${branch} merged and has no lane in the applied manifest`);
++    // A future instant is refused, and nothing is written.
++    const again = mkdtempSync(join(tmpdir(), "apply-round-future-"));
++    try {
++      mkdirSync(join(again, "scripts"), { recursive: true });
++      copyFileSync(join(repo, "scripts/agent-policy.json"), join(again, "scripts/agent-policy.json"));
++      assert.throws(() => applyRound({ repo, out: again, round, orchestrator: "claude/x", now: new Date(Date.now() + 86_400_000) }), /not a past or present instant/);
++      assert.equal(readFileSync(join(again, "scripts/agent-policy.json"), "utf8"), readFileSync(join(repo, "scripts/agent-policy.json"), "utf8"), "a refused apply wrote the policy");
++    } finally {
++      rmSync(again, { recursive: true, force: true });
++    }
++  } finally {
++    rmSync(out, { recursive: true, force: true });
++  }
++});
++
 diff --git a/scripts/agent-policy.json b/scripts/agent-policy.json
-index 4ec45f253..66deaa243 100644
+index 4ec45f253..e0d272821 100644
 --- a/scripts/agent-policy.json
 +++ b/scripts/agent-policy.json
 @@ -75,9 +75,9 @@
@@ -283,7 +339,7 @@ index 4ec45f253..66deaa243 100644
 -    "comment": "The current round's lane plan, a path relative to the repository root. An agent commit carrying `Agent-Lane: <id>` is held to that lane's `owns` by agent-guard.mjs, on the pull request and at deploy; a trailer naming no lane in this file is refused. Point it at the next round's manifest in the same protected change that commits it. `trailer_required_after` (CICD-9083): when set to an ISO 8601 instant, every agent commit committed at or after it must carry an Agent-Lane trailer naming a lane in the manifest above; earlier commits are not judged. Unset (null) on purpose when this was written: round-3.json names no lane of the round now running, so turning it on before that round's manifest is committed would refuse every lane's commits. Set it in the same protected change that points `path` at the running round's manifest.",
 -    "path": "scripts/lanes/round-3.json",
 -    "trailer_required_after": null
-+    "comment": "The current round's lane plan, a path relative to the repository root. An agent commit carrying `Agent-Lane: <id>` is held to that lane's `owns` by agent-guard.mjs, on the pull request and at deploy; a trailer naming no lane in this file is refused. Point it at the next round's manifest in the same protected change that commits it. `trailer_required_after` (CICD-9083): when set to an ISO 8601 instant, every agent commit committed at or after it must carry an Agent-Lane trailer naming a lane in the manifest above; earlier commits are not judged. It was null while round-3.json, which names no lane of the round now running, was the manifest. The 2026-10-31 owner ruling on CICD-9083 turns it on: from the instant the running round's manifest is committed, every agent commit names its lane, the orchestrator's included. That manifest is not written by hand (decision 33.320): the hand-written round-wave1031.json, applied a month late, named none of the lanes then running and would have refused all of them; it is kept only as a test fixture. At apply the release step writes it with `node scripts/lanes/generate-round.mjs --round <round> --orchestrator <integration branch>`, from the round's lane records and the history since the previous manifest, into the path above. The patch that set `path` could not know the apply commit's instant either, so it shipped `REPLACE-WITH-THE-INSTANT-OF-THE-APPLY-COMMIT` in its place, which is not a date and carries no digit (Date.parse reads a stray digit run as a year, which would switch the gate off until then rather than refuse): agent-guard.mjs refuses every agent change while it stands (\"which is not a date\") and the committed-policy test in agent-guard.test.mjs fails, so a forgotten fill-in stops the merge rather than switching the gate off. The owner applying the release step writes the apply commit's own instant here, as ISO 8601 UTC, in the apply commit, after every lane has been told the trailer is required (decision 33.320). A future instant would leave the gate off until it arrives, and the test refuses one.",
++    "comment": "The current round's lane plan, a path relative to the repository root. An agent commit carrying `Agent-Lane: <id>` is held to that lane's `owns` by agent-guard.mjs, on the pull request and at deploy; a trailer naming no lane in this file is refused. Point it at the next round's manifest in the same protected change that commits it. `trailer_required_after` (CICD-9083): when set to an ISO 8601 instant, every agent commit committed at or after it must carry an Agent-Lane trailer naming a lane in the manifest above; earlier commits are not judged. It was null while round-3.json, which names no lane of the round now running, was the manifest. The 2026-10-31 owner ruling on CICD-9083 turns it on: from the instant the running round's manifest is committed, every agent commit names its lane, the orchestrator's included. That manifest is not written by hand (decision 33.320): the hand-written round-wave1031.json, applied a month late, named none of the lanes then running and would have refused all of them; it is kept only as a test fixture. At apply the release step writes it with `node scripts/lanes/generate-round.mjs --apply --round <round> --orchestrator <integration branch>`, from the round's lane records and the history since the previous manifest, into the path above, and the same command writes the run's own instant below (decision 33.328). The patch that set `path` could not know the apply commit's instant either, so it shipped `REPLACE-WITH-THE-INSTANT-OF-THE-APPLY-COMMIT` in its place, which is not a date and carries no digit (Date.parse reads a stray digit run as a year, which would switch the gate off until then rather than refuse): agent-guard.mjs refuses every agent change while it stands (\"which is not a date\") and the committed-policy test in agent-guard.test.mjs fails, so a forgotten fill-in stops the merge rather than switching the gate off. The owner applying the release step runs that command in the apply commit, after every lane has been told the trailer is required, and it writes the instant here as ISO 8601 UTC (decisions 33.320, 33.328). A future instant would leave the gate off until it arrives, and the test refuses one.",
 +    "path": "scripts/lanes/round-wave1204.json",
 +    "trailer_required_after": "REPLACE-WITH-THE-INSTANT-OF-THE-APPLY-COMMIT"
    },
@@ -1586,18 +1642,22 @@ index 000000000..953d2e502
 +}
 diff --git a/scripts/lanes/generate-round.mjs b/scripts/lanes/generate-round.mjs
 new file mode 100644
-index 000000000..7ee4c2743
+index 000000000..ee11c7dad
 --- /dev/null
 +++ b/scripts/lanes/generate-round.mjs
-@@ -0,0 +1,219 @@
+@@ -0,0 +1,268 @@
 +#!/usr/bin/env node
 +/**
 + * Writes the running round's lane manifest from the lane records and the
 + * history, for `scripts/agent-policy.json`'s `lane_manifest.path`
 + * (R12-CICD-9083, decision 33.320).
 + *
-+ *   node scripts/lanes/generate-round.mjs --round wave1204 \
-+ *     --orchestrator claude/wave1204-integration-1796940926 > scripts/lanes/round-wave1204.json
++ *   node scripts/lanes/generate-round.mjs --apply --round wave1204 \
++ *     --orchestrator claude/wave1204-integration-1796940926
++ *
++ * writes scripts/lanes/round-wave1204.json, points the policy at it and
++ * writes the run's instant as trailer_required_after, in one command
++ * (decision 33.328). Without --apply it prints the manifest only.
 + *
 + * Why a generator: the manifest committed with the first version of this
 + * change was round-wave1031.json, written by hand for the 2026-10-31 lanes.
@@ -1627,10 +1687,11 @@ index 000000000..7ee4c2743
 + * every other lane, so the manifest validates under `agent-lanes.mjs`.
 + */
 +import { execFileSync } from "node:child_process";
-+import { existsSync, readFileSync, readdirSync } from "node:fs";
-+import { join } from "node:path";
++import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
++import { dirname, join } from "node:path";
 +import { fileURLToPath } from "node:url";
 +import { matchesAny } from "../agent-guard.mjs";
++import { validate } from "../agent-lanes.mjs";
 +
 +const ROLE_ORDER = [
 +  ["test-engineer", "tests"],
@@ -1790,6 +1851,45 @@ index 000000000..7ee4c2743
 +  };
 +}
 +
++/** An instant as the policy writes it: ISO 8601 UTC to the second. */
++export const isoSecond = (date) => date.toISOString().replace(/\.\d{3}Z$/, "Z");
++
++/**
++ * The release step's one command (decision 33.328): write the running
++ * round's manifest into `out`, point `out`'s policy at it, and write the
++ * apply's own instant as `trailer_required_after`, together. Two separate
++ * acts left room for the instant to be forgotten (the placeholder), written
++ * before the manifest existed (the trailer refusing every lane), or written
++ * in the future (the gate off until then); one act writes all three or
++ * nothing.
++ *
++ * Refuses, writing nothing, when the manifest does not validate under the
++ * policy, or when `now` is not a past or present instant.
++ */
++export function applyRound({ repo, out = repo, round, orchestrator, now = new Date(), since, head = "HEAD" }) {
++  const policyPath = join(out, "scripts/agent-policy.json");
++  const text = readFileSync(policyPath, "utf8");
++  const policy = JSON.parse(text);
++  if (!(now instanceof Date) || Number.isNaN(now.getTime()) || now.getTime() > Date.now()) {
++    throw new Error(`the apply instant ${now} is not a past or present instant; the trailer gate would be off until it arrives`);
++  }
++  const target = `scripts/lanes/round-${round}.json`;
++  const manifest = generateRound({ repo, round, orchestrator, policy, since, head, target });
++  const { problems } = validate(manifest, policy);
++  if (problems.length) throw new Error(`the generated manifest does not validate: ${problems.join("; ")}`);
++  const instant = isoSecond(now);
++  const pathLine = /("path"\s*:\s*)"scripts\/lanes\/round-[^"]*\.json"/;
++  const trailerLine = /("trailer_required_after"\s*:\s*)(null|"[^"]*")/;
++  if (!pathLine.test(text) || !trailerLine.test(text)) throw new Error("the policy has no lane_manifest path or trailer_required_after to write");
++  const written = text.replace(pathLine, `$1"${target}"`).replace(trailerLine, `$1"${instant}"`);
++  const check = JSON.parse(written).lane_manifest;
++  if (check.path !== target || check.trailer_required_after !== instant) throw new Error("the policy was not written as intended");
++  mkdirSync(dirname(join(out, target)), { recursive: true });
++  writeFileSync(join(out, target), `${JSON.stringify(manifest, null, 2)}\n`);
++  writeFileSync(policyPath, written);
++  return { target, instant, lanes: manifest.lanes.length };
++}
++
 +function main(argv) {
 +  const arg = (name) => {
 +    const at = argv.indexOf(`--${name}`);
@@ -1799,8 +1899,13 @@ index 000000000..7ee4c2743
 +  const round = arg("round");
 +  const orchestrator = arg("orchestrator");
 +  if (!round || !orchestrator) {
-+    console.error("usage: generate-round.mjs --round <round> --orchestrator <integration branch> [--since <commit>] [--head <commit>]");
++    console.error("usage: generate-round.mjs [--apply] --round <round> --orchestrator <integration branch> [--since <commit>] [--head <commit>]");
 +    return 2;
++  }
++  if (argv.includes("--apply")) {
++    const done = applyRound({ repo, round, orchestrator, since: arg("since"), head: arg("head") ?? "HEAD" });
++    console.error(`wrote ${done.target} (${done.lanes} lanes) and trailer_required_after = ${done.instant}`);
++    return 0;
 +  }
 +  const policy = JSON.parse(readFileSync(join(repo, "scripts/agent-policy.json"), "utf8"));
 +  const manifest = generateRound({ repo, round, orchestrator, policy, since: arg("since"), head: arg("head") ?? "HEAD" });

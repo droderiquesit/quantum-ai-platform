@@ -2366,6 +2366,33 @@
      "result": "all apply"
     }
    ]
+  },
+  {
+   "item": "R12-CICD-9083 reader build work (callers lens REFUTED at 6251891b9), decision 33.328",
+   "built": [
+    "generate-round.mjs gains applyRound and --apply: one command writes scripts/lanes/round-<round>.json, points lane_manifest.path at it and writes the run's own instant (ISO 8601 UTC, to the second) as trailer_required_after; it refuses and writes nothing when the manifest does not validate or the instant is in the future, and it checks the written policy reads back as intended",
+    "agent-lanes.test.mjs (in the patch): 'the apply mode writes a valid manifest naming every merged lane and a past instant, in one command', run on a scratch copy of the policy with this checkout's history read and nothing in the checkout written; it also asserts a future instant is refused with the policy unwritten",
+    "the policy comment in the patch names the one command and who runs it",
+    "wave1210-decisions.json and the release step's 33.56 line name docs/blueprint/lanes/l6-cicd-9083-lane-manifest.patch (was l9-CICD-9083.patch) and the --apply command; the 33.320 section gives the one command",
+    "post-apply check in a worktree with history: the command wrote 106 lanes and trailer_required_after = 2026-12-12T04:16:08Z; node --test on agent-guard, agent-lanes and the game-day harness: 106 pass, 1 fail, the workflow-sequence twin, because that worktree holds 9083 without the four patches before it in the sequence, a state the in-order release step does not produce"
+   ],
+   "mutations": [
+    {
+     "change": "M1 applyRound writes the instant one day ahead",
+     "failed": "apply-mode test \"trailer_required_after ... is not this run's instant\"",
+     "restored": "cmp"
+    },
+    {
+     "change": "M2 applyRound writes null",
+     "failed": "apply-mode test, through applyRound's own read-back check 'the policy was not written as intended'",
+     "restored": "cmp"
+    },
+    {
+     "change": "M3 applyRound writes the placeholder",
+     "failed": "the same, through the read-back check",
+     "restored": "cmp"
+    }
+   ]
   }
  ],
  "gates_pass_10": {
