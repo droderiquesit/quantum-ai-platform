@@ -252,6 +252,15 @@ pub fn is_outcome(decision: &Decision) -> bool {
         // Shed with P2, a break between the venue and the ledger would go
         // unfound for as long as the stream was shedding.
         Decision::CustodyStatement { .. } => true,
+        // The cell's own record of a multi-region cycle: its admission, the
+        // orders it committed, and its abandonment. P1, because the ledger's
+        // cycle replay judges each cycle against what the cell intended
+        // (R12-LEDGER-10114); shed with P2, a leg the cell sent and the books
+        // never opened reads as a finished cycle, and a cycle admitted and
+        // never sent leaves no trace on the stream the ledger reads.
+        Decision::CyclePathAssigned { .. }
+        | Decision::CycleCommitted { .. }
+        | Decision::CycleAbandoned { .. } => true,
         // A venue's reject is journaled on P2 with the cell's own refusals:
         // it is a diagnostic about why nothing traded, not a position change
         // the ledger reads (R12-TICK-2044).
@@ -270,12 +279,9 @@ pub fn is_outcome(decision: &Decision) -> bool {
         | Decision::PolicyApplied { .. }
         | Decision::CapitalRenewed { .. }
         | Decision::HedgeApplied { .. }
-        | Decision::CyclePathAssigned { .. }
         | Decision::PathExtensionChecked { .. }
-        | Decision::CycleCommitted { .. }
         | Decision::CycleDecomposed { .. }
         | Decision::CycleRested { .. }
-        | Decision::CycleAbandoned { .. }
         | Decision::StrategyWithdrawn { .. }
         | Decision::PlanAdmitted { .. }
         | Decision::ClockSkew { .. }
