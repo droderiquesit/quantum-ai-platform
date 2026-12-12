@@ -34158,25 +34158,17 @@ impl Platform {
             // this sentence: DECIDE's report is not where the central plane's
             // allocation is read, and a sentence that varied with it would
             // make attaching a plane change a stage it is not part of.
-            Ok(_) => {
-                let plans = self.central.society();
-                let abstaining = plans
-                    .iter()
-                    .filter(|plan| {
-                        matches!(
-                            plan.proposal,
-                            qip_capital::society::Proposal::Abstain { .. }
-                        )
-                    })
-                    .count();
-                (
-                    format!(
-                        "capital society: {} plan(s) recorded, {abstaining} abstaining",
-                        plans.len()
-                    ),
-                    Vec::new(),
-                )
-            }
+            // Neither the settled lines nor the abstentions are counted
+            // here: both vary with whether a central plane holds strategies,
+            // and DECIDE's report must not change when a plane is attached.
+            // The plans themselves are on the plane's record.
+            Ok(_) => (
+                format!(
+                    "capital society: {} plan(s) recorded",
+                    self.central.society().len()
+                ),
+                Vec::new(),
+            ),
             Err(error) => (
                 "capital society: no allocation this cycle".to_string(),
                 vec![format!(
