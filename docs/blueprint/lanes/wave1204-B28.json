@@ -433,6 +433,47 @@
    "remaining": "Only the release flip above.",
    "waits_on": "release (owner apply)",
    "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched; a key-layout change in qip-ledgerd only. The fourth paper fence in LedgerStore::apply runs before the tail is read and is unchanged."
+  },
+  {
+   "id": "R12-COVERAGE-5101",
+   "claim": "COMPLETE",
+   "reason": "Owner decision 14 is built as a test. A commodity spot (InstrumentType::CommoditySpot) and a commodity future (CommodityFuture) are test-input fixtures under ADR 0155 d19. Both assemble in the Commodity class, which registers on ValuationEngine::TermStructure and admits AlphaFamily::Carry. The future is refused until a derivative grant is made in the test. Both then fill on the simulated venue, stamped simulated. The pair's carry is read from a TermStructure whose near point is the spot mark (ADR 0151 d14). Withdrawing the Commodity record refuses the spot by its class.",
+   "code": [],
+   "caller": "Platform::new -> AssetClassRegistry::admit (each instrument) ; Platform::order_for -> derivative permission gate ; Platform::submit_order -> simulated broker.",
+   "tests": [
+    "qip-kernel::asset_classes::a_commodity_spot_and_future_assemble_trade_on_paper_and_read_carry_from_the_term_structure"
+   ],
+   "tests_to_run": [
+    "cd backend && cargo test -p qip-kernel --test asset_classes commodity"
+   ],
+   "mutations": [
+    {
+     "change": "AssetClassRegistry::shipped returns the registry with Commodity withdrawn",
+     "failed": "assemble Error: Invalid(\"2 instrument(s) in this universe are in classes this platform is not registered to trade ... obj-WTI is a commodity and no r...\")",
+     "restored": true
+    },
+    {
+     "change": "the spot order dropped from the submit loop",
+     "failed": "asset_classes.rs:1439 (filled.contains(&\"obj-WTI\"))",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-kernel --test asset_classes",
+     "result": "test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    },
+    {
+     "run": "cargo clippy -p qip-kernel --all-targets -- -D warnings",
+     "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 40.57s"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "",
+   "waits_on": "",
+   "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched; a test only, and every fill is asserted simulated."
   }
  ],
  "gates": [
