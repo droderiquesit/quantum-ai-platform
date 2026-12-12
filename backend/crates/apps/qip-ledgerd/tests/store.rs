@@ -2004,6 +2004,231 @@ fn the_register_groups_a_cycles_legs_and_judges_each_cycle_by_what_filled() {
     assert_eq!(c2.orders, vec!["c2-a".to_string(), "c2-b".to_string()]);
 }
 
+// --- R12-LEDGER-10114: a cycle judged against the cell's own record ---------
+
+fn admitted(cycle: &str) -> Decision {
+    Decision::CyclePathAssigned {
+        cycle_id: cycle.to_string(),
+        path: 1,
+        path_name: "single_cell".to_string(),
+        eligible: vec!["single_cell".to_string()],
+        rationale: "test".to_string(),
+    }
+}
+
+fn committed(cycle: &str, orders: &[&str]) -> Decision {
+    Decision::CycleCommitted {
+        cycle_id: cycle.to_string(),
+        orders: orders.iter().map(|o| o.to_string()).collect(),
+        net: "0.01".to_string(),
+        token: None,
+    }
+}
+
+#[test]
+fn a_cycle_is_judged_against_what_the_cell_admitted_and_committed_not_only_the_legs_that_arrived() {
+    // The failure this prevents: under ADR 0652's sent-legs-only judgement a
+    // cycle whose other leg never reached the books read `Complete` from its
+    // one filled leg, and a cycle admitted and never sent left no trace at
+    // all. Both are what R12-LEDGER-10114's replay exists to find.
+    use qip_ledgerd::cycles::CycleVerdict;
+    let dir = temp_dir("cycle-manifest");
+    let (store, _) = open(&dir);
+    let mut j = Journal::new("cell-a", 1);
+    let mut offset = 0;
+    let mut deliver = |record: P1Record| {
+        let disposition = store.apply(&at(offset, &record)).expect("apply");
+        offset += 1;
+        disposition
+    };
+    // c1: admitted, both legs sent and filled, committed naming both.
+    // c2: admitted, committed naming two legs, only one ever reached the books.
+    // c3: admitted, one leg sent and filled, never committed.
+    // c4: admitted and nothing sent.
+    for cycle in ["c1", "c2", "c3", "c4"] {
+        deliver(j.outcome(admitted(cycle)));
+    }
+    for (cycle, leg) in [
+        ("c1", "c1-a"),
+        ("c1", "c1-b"),
+        ("c2", "c2-a"),
+        ("c3", "c3-a"),
+    ] {
+        deliver(j.outcome(leg_of(cycle, leg, 10)));
+    }
+    for leg in ["c1-a", "c1-b", "c2-a", "c3-a"] {
+        deliver(j.outcome(fill(leg, 10, "10", BookSide::Ask, true)));
+    }
+    deliver(j.outcome(committed("c1", &["c1-b", "c1-a"])));
+    deliver(j.outcome(committed("c2", &["c2-a", "c2-b"])));
+
+    let cycles = store.cycles().expect("cycles");
+    let report = |id: &str| {
+        cycles
+            .iter()
+            .find(|c| c.cycle_id == id)
+            .unwrap_or_else(|| panic!("no cycle {id}: {cycles:?}"))
+            .clone()
+    };
+    assert_eq!(
+        cycles.len(),
+        4,
+        "premise: four cycles, including c4 which opened no register row"
+    );
+    assert!(cycles.iter().all(|c| c.intended_known));
+    assert_eq!(report("c1").verdict, CycleVerdict::Complete);
+    let c2 = report("c2");
+    assert_eq!(c2.verdict, CycleVerdict::Partial, "{c2:?}");
+    assert_eq!(c2.unseen, vec!["c2-b".to_string()]);
+    // A lone filled leg of a cycle not yet committed is not a finished cycle.
+    assert_eq!(report("c3").verdict, CycleVerdict::Open);
+    assert_eq!(report("c4").verdict, CycleVerdict::Open);
+    assert!(report("c4").orders.is_empty());
+
+    // The cell restarts: session 2 begins, so nothing more of c3 or c4 can
+    // be sent under the session that admitted them.
+    let mut k = Journal::new("cell-a", 2);
+    let mut later = |record: P1Record| {
+        store.apply(&at(offset, &record)).expect("apply");
+        offset += 1;
+    };
+    later(k.outcome(noise(0)));
+    let cycles = store.cycles().expect("cycles");
+    let verdict = |id: &str| {
+        cycles
+            .iter()
+            .find(|c| c.cycle_id == id)
+            .unwrap_or_else(|| panic!("no cycle {id}"))
+            .verdict
+    };
+    assert_eq!(verdict("c1"), CycleVerdict::Complete);
+    assert_eq!(verdict("c3"), CycleVerdict::Partial);
+    assert_eq!(verdict("c4"), CycleVerdict::Missed);
+}
+
+#[test]
+fn a_cycle_the_cell_abandoned_before_any_leg_filled_is_missed_and_a_second_commitment_naming_other_legs_parks_the_cell()
+ {
+    use qip_ledgerd::cycles::CycleVerdict;
+    let dir = temp_dir("cycle-abandoned");
+    let (store, _) = open(&dir);
+    let mut j = Journal::new("cell-a", 1);
+    let mut offset = 0;
+    let mut deliver = |record: P1Record| {
+        let disposition = store.apply(&at(offset, &record)).expect("apply");
+        offset += 1;
+        disposition
+    };
+    deliver(j.outcome(admitted("c5")));
+    assert_eq!(
+        store.cycles().expect("cycles")[0].verdict,
+        CycleVerdict::Open,
+        "premise: admitted and not yet given up is still open"
+    );
+    deliver(j.outcome(Decision::CycleAbandoned {
+        cycle_id: "c5".to_string(),
+        leg: 0,
+        venue: VENUE.to_string(),
+        reason: "time_to_live".to_string(),
+    }));
+    assert_eq!(
+        store.cycles().expect("cycles")[0].verdict,
+        CycleVerdict::Missed
+    );
+
+    deliver(j.outcome(committed("c6", &["c6-a"])));
+    assert!(
+        store.parked().expect("parked").is_empty(),
+        "premise: not parked"
+    );
+    deliver(j.outcome(committed("c6", &["c6-b"])));
+    let parked = store.parked().expect("parked");
+    assert_eq!(
+        parked.get("cell-a").map(|p| p.reason),
+        Some(ParkReason::Integrity),
+        "two different leg lists for one cycle must park the cell"
+    );
+}
+
+// --- R12-LEDGER-10185: the venue's cash, compared with trading: and in_settlement:
+
+fn custody_with_cash(holdings: &[(&str, &str)], cash: &str) -> Decision {
+    let mut decision = custody(holdings, true);
+    if let Decision::CustodyStatement { holdings, .. } = &mut decision {
+        holdings.push((format!("cash:{UNIT}"), cash.to_string()));
+    }
+    decision
+}
+
+#[test]
+fn the_venues_cash_balance_is_compared_with_the_cells_cash_and_a_difference_is_a_cash_break_counted_by_direction()
+ {
+    // The failure this prevents: positions reconciled against the venue
+    // while the cash the venue holds for the cell drifted from the ledger's
+    // unnoticed — the gap ADR 0442 named and R12-LEDGER-10185's statement
+    // ("positions and cash") asks to close.
+    let (store, metrics, mut j, held, _dir) = holding_ten("custody-cash");
+    let cash = store.balance(&trading("alpha"), UNIT).expect("cash");
+    assert!(!cash.is_zero(), "premise: the fills moved the cell's cash");
+    let agrees = j.outcome(custody_with_cash(
+        &[(OBJECT, &held.to_string())],
+        &cash.to_string(),
+    ));
+    assert_eq!(
+        store.apply(&at(2, &agrees)).expect("apply"),
+        Disposition::CustodyCompared { breaks: 0 }
+    );
+    let short = cash.checked_sub(Decimal::from_int(7)).expect("arithmetic");
+    let broken = j.outcome(custody_with_cash(
+        &[(OBJECT, &held.to_string())],
+        &short.to_string(),
+    ));
+    assert_eq!(
+        store.apply(&at(3, &broken)).expect("apply"),
+        Disposition::CustodyCompared { breaks: 1 }
+    );
+    let notes = custody_notes(&store);
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(notes[0].starts_with(&format!("cash:{UNIT}: ")), "{notes:?}");
+    assert_eq!(custody_breaks(&metrics, "ledger_over_venue"), 1);
+    assert_eq!(custody_breaks(&metrics, "venue_over_ledger"), 0);
+    // The break raised the cell's halt into the outbox for the carrier.
+    assert_eq!(store.pending_custody_halts().expect("outbox").len(), 1);
+    // Never an adjustment.
+    assert_eq!(store.balance(&trading("alpha"), UNIT).expect("cash"), cash);
+}
+
+#[test]
+fn cash_still_in_settlement_is_the_cells_cash_for_the_custody_comparison() {
+    // A sale at a settlement-cycle venue books its proceeds to
+    // `in_settlement:`; the venue already counts them. Reading `trading:`
+    // alone would call every unsettled sale a venue-over-ledger break.
+    let dir = temp_dir("custody-cash-settling");
+    let (store, metrics) = settling(&dir);
+    let mut j = Journal::new("cell-a", 1);
+    let sale = j.outcome(fill("a-0", 10, "10", BookSide::Bid, true));
+    store.apply(&at(0, &sale)).expect("apply");
+    assert_eq!(
+        store.balance(&trading("alpha"), UNIT).expect("cash"),
+        Decimal::ZERO,
+        "premise: the proceeds are not yet in trading:"
+    );
+    assert_eq!(
+        store
+            .balance(&in_settlement("alpha"), UNIT)
+            .expect("pending"),
+        Decimal::from_int(100),
+        "premise: the proceeds wait in in_settlement:"
+    );
+    let statement = j.outcome(custody_with_cash(&[(OBJECT, "-10")], "100"));
+    assert_eq!(
+        store.apply(&at(1, &statement)).expect("apply"),
+        Disposition::CustodyCompared { breaks: 0 }
+    );
+    assert_eq!(custody_breaks(&metrics, "venue_over_ledger"), 0);
+    assert_eq!(custody_breaks(&metrics, "ledger_over_venue"), 0);
+}
+
 // --- R12-LEDGER-8139: a custody break's halt is outboxed and carried -------
 
 struct RecordingSink {

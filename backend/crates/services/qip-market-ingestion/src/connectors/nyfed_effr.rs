@@ -503,71 +503,70 @@ impl SourceConnector for NyFedEffrConnector {
     /// about what it asked for is a connector where only one of them is the
     /// gate.
     fn map(&self, event: &RawEvent, ingest_time: Timestamp) -> Result<SensedRecord> {
-        let rate = event
-            .body
-            .get("rate")
-            .and_then(Value::as_f64)
-            .ok_or_else(|| Error::schema("a decoded level lost its rate between decode and map"))?;
-        self.admissible_rate(&event.event_time.to_date_string(), rate)?;
-        let currency = event
-            .body
-            .get("currency")
-            .and_then(Value::as_str)
-            .ok_or_else(|| {
-                Error::schema("a decoded level lost its currency between decode and map")
+        event.validate_body(|body| {
+            let body = &body;
+            let rate = body.get("rate").and_then(Value::as_f64).ok_or_else(|| {
+                Error::schema("a decoded level lost its rate between decode and map")
             })?;
-        if currency != Self::CURRENCY {
-            return Err(Error::schema(format!(
-                "a decoded level says it is denominated in {} and federal funds are {}",
-                bounded_excerpt(currency),
-                Self::CURRENCY
-            )));
-        }
-        let revised = event
-            .body
-            .get("revised")
-            .and_then(Value::as_bool)
-            .ok_or_else(|| {
-                Error::schema("a decoded level lost its revision flag between decode and map")
-            })?;
-        let provenance = Provenance::new(
-            self.manifest.source_id.clone(),
-            event.event_time,
-            // The caller's horizon, not the wall clock: the same fetch
-            // replayed in a backtest must produce the same record.
-            ingest_time,
-        )
-        .with_licensing(self.manifest.licensing)
-        .with_upstream_id(event.key.clone());
-        Ok(SensedRecord::Macro(Box::new(MacroObservation {
-            series_id: Self::series_id(),
-            region: Self::REGION.to_string(),
-            // A published statistic, not money: `MacroObservation::value` is
-            // `f64` because that is what the rest of the platform's statistics
-            // are. The crossing into `Decimal` happens once, in
-            // `qip_capital_fabric::tolerance::SourcedIntervalRate::from_percent_per_annum`,
-            // because from there on it multiplies a balance.
-            value: rate,
-            // The unit the New York Fed publishes this series in, spelled out
-            // rather than abbreviated: a reader who takes `3.63` for a
-            // fraction rather than a percentage is out by two orders of
-            // magnitude, and this string is the only thing that says which.
-            unit: format!("percent per annum, {currency}"),
-            reference_date: event.event_time,
-            // The markets API publishes no consensus and no prior level on
-            // this endpoint, and inventing either would put a surprise into a
-            // signal nobody forecast.
-            consensus: None,
-            previous: None,
-            // The vendor's own flag, not this platform's inference. A revised
-            // rate for a past date is a fact the terms explicitly reserve the
-            // right to produce, and a record that hid it would make the
-            // republished figure indistinguishable from the original.
-            is_revision: revised,
-            provenance,
-            quality: DataQuality::clean(),
-            evidence_unretrievable: false,
-        })))
+            self.admissible_rate(&event.event_time.to_date_string(), rate)?;
+            let currency = body
+                .get("currency")
+                .and_then(Value::as_str)
+                .ok_or_else(|| {
+                    Error::schema("a decoded level lost its currency between decode and map")
+                })?;
+            if currency != Self::CURRENCY {
+                return Err(Error::schema(format!(
+                    "a decoded level says it is denominated in {} and federal funds are {}",
+                    bounded_excerpt(currency),
+                    Self::CURRENCY
+                )));
+            }
+            let revised = body
+                .get("revised")
+                .and_then(Value::as_bool)
+                .ok_or_else(|| {
+                    Error::schema("a decoded level lost its revision flag between decode and map")
+                })?;
+            let provenance = Provenance::new(
+                self.manifest.source_id.clone(),
+                event.event_time,
+                // The caller's horizon, not the wall clock: the same fetch
+                // replayed in a backtest must produce the same record.
+                ingest_time,
+            )
+            .with_licensing(self.manifest.licensing)
+            .with_upstream_id(event.key.clone());
+            Ok(SensedRecord::Macro(Box::new(MacroObservation {
+                series_id: Self::series_id(),
+                region: Self::REGION.to_string(),
+                // A published statistic, not money: `MacroObservation::value` is
+                // `f64` because that is what the rest of the platform's statistics
+                // are. The crossing into `Decimal` happens once, in
+                // `qip_capital_fabric::tolerance::SourcedIntervalRate::from_percent_per_annum`,
+                // because from there on it multiplies a balance.
+                value: rate,
+                // The unit the New York Fed publishes this series in, spelled out
+                // rather than abbreviated: a reader who takes `3.63` for a
+                // fraction rather than a percentage is out by two orders of
+                // magnitude, and this string is the only thing that says which.
+                unit: format!("percent per annum, {currency}"),
+                reference_date: event.event_time,
+                // The markets API publishes no consensus and no prior level on
+                // this endpoint, and inventing either would put a surprise into a
+                // signal nobody forecast.
+                consensus: None,
+                previous: None,
+                // The vendor's own flag, not this platform's inference. A revised
+                // rate for a past date is a fact the terms explicitly reserve the
+                // right to produce, and a record that hid it would make the
+                // republished figure indistinguishable from the original.
+                is_revision: revised,
+                provenance,
+                quality: DataQuality::clean(),
+                evidence_unretrievable: false,
+            })))
+        })
     }
 }
 

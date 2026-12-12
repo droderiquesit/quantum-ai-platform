@@ -17,10 +17,16 @@
 //!
 //! # What is compared, and what is not
 //!
-//! * **Units, not cash.** The statement names the instruments the venue
-//!   holds; every unit the statement lists in [`CustodyStatement::cash_units`]
-//!   is left out on both sides. Cash custody is the venue's cash balance and
-//!   is not compared here — that is a named gap, not a zero.
+//! * **Units, and cash where the venue states it.** The statement names the
+//!   instruments the venue holds; every unit the statement lists in
+//!   [`CustodyStatement::cash_units`] is left out of that comparison on both
+//!   sides. Since R12-LEDGER-10185 a statement may also give the venue's
+//!   cash balance in a cash unit ([`CustodyStatement::cash_balances`]):
+//!   the cash the venue's account has moved since it was funded. That is
+//!   compared, by [`compare_cash`], with the cell's `trading:` plus
+//!   `in_settlement:` cash in the unit, so a fill whose cash the ledger has
+//!   not yet seen settle still counts once and never twice. A cash unit with
+//!   no stated balance is still not compared — a named gap, not a zero.
 //! * **At the statement's own chain position.** A statement says what the
 //!   venue held when the cell's journal stood at `(session, sequence)`. The
 //!   ledger side is the cell's fills at or before that position and nothing
@@ -62,7 +68,18 @@ pub struct CustodyStatement {
     /// Units this statement does not state custody of — the venue's cash
     /// currencies. Left out on both sides of the comparison.
     pub cash_units: BTreeSet<String>,
+    /// The venue's cash per cash unit, as movement since the account was
+    /// funded (its balance less its opening deposit), for the cash units the
+    /// venue states a balance in. Compared by [`compare_cash`].
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub cash_balances: BTreeMap<String, Decimal>,
 }
+
+/// The prefix a [`Decision::CustodyStatement`] holding key carries when it
+/// is the venue's cash balance in a cash unit rather than an instrument: a
+/// holding `cash:USD` is the venue's USD cash movement. Carried inside the
+/// existing `holdings` list so a sealed entry's shape does not change.
+pub const CASH_BALANCE_PREFIX: &str = "cash:";
 
 impl CustodyStatement {
     /// Refuses a blank cell or venue: a statement nobody can attribute
@@ -92,7 +109,30 @@ impl CustodyStatement {
             simulated,
             holdings: BTreeMap::new(),
             cash_units: BTreeSet::new(),
+            cash_balances: BTreeMap::new(),
         })
+    }
+
+    /// State the venue's cash movement in one cash unit. Refuses a unit the
+    /// statement has not named as cash, and a second balance for one unit:
+    /// a balance in a unit that is also compared as an instrument, or two
+    /// balances for one currency, are two claims about one amount.
+    pub fn cash_balance(mut self, unit: impl Into<String>, amount: Decimal) -> Result<Self> {
+        let unit = unit.into();
+        if !self.cash_units.contains(&unit) {
+            return Err(Error::invalid(format!(
+                "a cash balance in {unit} needs {unit} named as a cash unit of this statement \
+                 first; a balance in a unit compared as a holding would be counted twice"
+            )));
+        }
+        if self.cash_balances.contains_key(&unit) {
+            return Err(Error::invalid(format!(
+                "this statement already states a cash balance in {unit}; one unit has one \
+                 balance"
+            )));
+        }
+        self.cash_balances.insert(unit, amount);
+        Ok(self)
     }
 
     /// State the units held of one instrument. Refuses a unit the statement
@@ -156,6 +196,18 @@ impl CustodyStatement {
             statement = statement.cash(unit.as_str())?;
         }
         for (unit, quantity) in holdings {
+            if let Some(cash) = unit.strip_prefix(CASH_BALANCE_PREFIX) {
+                let amount = Decimal::parse(quantity).ok_or_else(|| {
+                    Error::invalid(format!(
+                        "custody statement at sequence {} states its {cash} cash as \
+                         {quantity:?}, which is not an exact decimal; nothing is compared \
+                         against a guess",
+                        entry.sequence
+                    ))
+                })?;
+                statement = statement.cash_balance(cash, amount)?;
+                continue;
+            }
             if statement.holdings.contains_key(unit) {
                 return Err(Error::invalid(format!(
                     "custody statement at sequence {} states {unit} twice; one unit has one \
@@ -245,6 +297,42 @@ pub fn compare(
                 unit: unit.clone(),
                 ledger: booked,
                 venue: held,
+                direction,
+            })
+        })
+        .collect()
+}
+
+/// Compare the venue's stated cash with the ledger's, per cash unit the
+/// statement gives a balance in (R12-LEDGER-10185). `ledger` is the cell's
+/// `trading:` plus `in_settlement:` cash per unit at the statement's chain
+/// position. A break names its unit as `cash:<unit>`, so a cash break and an
+/// instrument break in one journal never read as the same finding; it is
+/// counted by direction like any other.
+///
+/// Only the units the venue states a balance in are compared: a cash unit
+/// it names without a balance is the gap the module doc names, and reading
+/// it as zero would invent a break.
+pub fn compare_cash(
+    ledger: &BTreeMap<String, Decimal>,
+    statement: &CustodyStatement,
+) -> Vec<CustodyBreak> {
+    statement
+        .cash_balances
+        .iter()
+        .filter_map(|(unit, held)| {
+            let booked = ledger.get(unit).copied().unwrap_or(Decimal::ZERO);
+            let direction = if booked > *held {
+                CustodyDirection::LedgerOverVenue
+            } else if *held > booked {
+                CustodyDirection::VenueOverLedger
+            } else {
+                return None;
+            };
+            Some(CustodyBreak {
+                unit: format!("{CASH_BALANCE_PREFIX}{unit}"),
+                ledger: booked,
+                venue: *held,
                 direction,
             })
         })
@@ -344,6 +432,79 @@ mod tests {
         assert_eq!(halt.cell, "cell-a");
         assert_eq!(halt.issued_at, Timestamp::from_secs(100));
         assert!(halt.reason.contains("venue_over_ledger"), "{}", halt.reason);
+    }
+
+    /// R12-LEDGER-10185: a stated cash balance is compared per unit and a
+    /// break is named `cash:<unit>`, in the direction of the difference; a
+    /// cash unit with no stated balance is not compared at all.
+    #[test]
+    fn a_stated_cash_balance_is_compared_and_a_cash_unit_without_one_is_not() {
+        let ledger: BTreeMap<String, Decimal> = [("USD".to_string(), d("-1010"))].into();
+        let unstated = statement();
+        assert!(
+            compare_cash(&ledger, &unstated).is_empty(),
+            "a cash unit with no balance is the named gap, not a zero"
+        );
+        let agrees = statement().cash_balance("USD", d("-1010")).expect("cash");
+        assert!(
+            compare_cash(&ledger, &agrees).is_empty(),
+            "premise: they agree"
+        );
+        let venue_short = statement().cash_balance("USD", d("-1011")).expect("cash");
+        let found = compare_cash(&ledger, &venue_short);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].unit, "cash:USD");
+        assert_eq!(found[0].direction, CustodyDirection::LedgerOverVenue);
+        let venue_long = statement().cash_balance("USD", d("-1009")).expect("cash");
+        assert_eq!(
+            compare_cash(&ledger, &venue_long)[0].direction,
+            CustodyDirection::VenueOverLedger
+        );
+        assert!(halt_for(&venue_long, &compare_cash(&ledger, &venue_long)).is_some());
+        // Not a cash unit of the statement, and a second balance: refused.
+        assert!(statement().cash_balance("ACME", d("1")).is_err());
+        assert!(agrees.cash_balance("USD", d("1")).is_err());
+    }
+
+    /// The journaled form: a `cash:<unit>` holding key is the venue's cash
+    /// balance, read into `cash_balances` and never compared as an
+    /// instrument; one naming a unit the entry does not name as cash is
+    /// refused.
+    #[test]
+    fn a_journaled_cash_holding_key_is_read_as_the_venues_cash_balance() {
+        use crate::reflex::{ChainVersion, JournalEntry};
+        let entry = |holdings: Vec<(&str, &str)>| JournalEntry {
+            sequence: 4,
+            at: Timestamp::from_secs(100),
+            decision: Decision::CustodyStatement {
+                venue: "sim".to_string(),
+                holdings: holdings
+                    .into_iter()
+                    .map(|(u, q)| (u.to_string(), q.to_string()))
+                    .collect(),
+                cash_units: vec!["USD".to_string()],
+                simulated: true,
+            },
+            digest: String::new(),
+            version: ChainVersion::V2,
+        };
+        let read = CustodyStatement::from_entry(
+            "cell-a",
+            1,
+            &entry(vec![("ACME", "10"), ("cash:USD", "-1010")]),
+        )
+        .expect("parses")
+        .expect("a statement");
+        assert_eq!(read.cash_balances.get("USD"), Some(&d("-1010")));
+        assert!(!read.holdings.contains_key("cash:USD"));
+        assert_eq!(read.holdings.get("ACME"), Some(&d("10")));
+        assert!(
+            CustodyStatement::from_entry("cell-a", 1, &entry(vec![("cash:EUR", "1")])).is_err(),
+            "a balance in a unit not named as cash is refused"
+        );
+        assert!(
+            CustodyStatement::from_entry("cell-a", 1, &entry(vec![("cash:USD", "x")])).is_err()
+        );
     }
 
     #[test]

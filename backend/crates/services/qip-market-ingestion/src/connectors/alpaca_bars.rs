@@ -332,48 +332,52 @@ impl SourceConnector for AlpacaBarsConnector {
     }
 
     fn map(&self, event: &RawEvent, _ingest_time: Timestamp) -> Result<SensedRecord> {
-        let bar = &event.body;
-        let symbol = Self::text(bar, "symbol")?;
-        let object_id = self.instruments.get(symbol).ok_or_else(|| {
-            Error::schema(format!(
-                "the page carries bars for {symbol}, which this connector has no instrument \
+        event.validate_body(|body| {
+            let body = &body;
+            let bar = body;
+            let symbol = Self::text(bar, "symbol")?;
+            let object_id = self.instruments.get(symbol).ok_or_else(|| {
+                Error::schema(format!(
+                    "the page carries bars for {symbol}, which this connector has no instrument \
                  for; an id minted from the symbol would merge with another venue's listing"
-            ))
-        })?;
-        let open = Self::decimal(bar, "o")?;
-        let high = Self::decimal(bar, "h")?;
-        let low = Self::decimal(bar, "l")?;
-        let close = Self::decimal(bar, "c")?;
-        let vwap = Self::decimal(bar, "vw")?;
-        let volume = Decimal::from_int(i64::try_from(Self::count(bar, "v")?).map_err(|_| {
-            Error::schema(format!(
-                "the volume of a bar for {symbol} does not fit a Decimal"
-            ))
-        })?);
-        let trade_count = Self::count(bar, "n")?;
-        let record = Bar {
-            object_id: object_id.clone(),
-            venue: Self::VENUE.to_string(),
-            interval: Interval::Day,
-            open_time: event.event_time,
-            open,
-            high,
-            low,
-            close,
-            volume,
-            vwap: Some(vwap),
-            trade_count,
-            quality: DataQuality::clean(),
-        };
-        if !record.is_coherent() {
-            return Err(Error::schema(format!(
-                "the bar for {symbol} at {} is incoherent: open {open} high {high} low {low} \
+                ))
+            })?;
+            let open = Self::decimal(bar, "o")?;
+            let high = Self::decimal(bar, "h")?;
+            let low = Self::decimal(bar, "l")?;
+            let close = Self::decimal(bar, "c")?;
+            let vwap = Self::decimal(bar, "vw")?;
+            let volume =
+                Decimal::from_int(i64::try_from(Self::count(bar, "v")?).map_err(|_| {
+                    Error::schema(format!(
+                        "the volume of a bar for {symbol} does not fit a Decimal"
+                    ))
+                })?);
+            let trade_count = Self::count(bar, "n")?;
+            let record = Bar {
+                object_id: object_id.clone(),
+                venue: Self::VENUE.to_string(),
+                interval: Interval::Day,
+                open_time: event.event_time,
+                open,
+                high,
+                low,
+                close,
+                volume,
+                vwap: Some(vwap),
+                trade_count,
+                quality: DataQuality::clean(),
+            };
+            if !record.is_coherent() {
+                return Err(Error::schema(format!(
+                    "the bar for {symbol} at {} is incoherent: open {open} high {high} low {low} \
                  close {close}. It is refused rather than clamped, because a clamped bar is a \
                  vendor fault turned into plausible data",
-                event.event_time.to_rfc3339()
-            )));
-        }
-        Ok(SensedRecord::Bar(Box::new(record)))
+                    event.event_time.to_rfc3339()
+                )));
+            }
+            Ok(SensedRecord::Bar(Box::new(record)))
+        })
     }
 }
 
@@ -502,7 +506,7 @@ mod tests {
             ]
         );
         assert!(
-            events[0].body.get("symbol").is_some(),
+            events[0].validate_body(|body| Ok(body.get("symbol").is_some()))?,
             "the body must carry the symbol, or map cannot find the instrument"
         );
         Ok(())

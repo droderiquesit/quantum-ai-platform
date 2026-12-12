@@ -1,0 +1,138 @@
+diff --git a/backend/crates/runtime/qip-kernel/tests/evidence_intake.rs b/backend/crates/runtime/qip-kernel/tests/evidence_intake.rs
+index 8c90dc9..6f3ecbf 100644
+--- a/backend/crates/runtime/qip-kernel/tests/evidence_intake.rs
++++ b/backend/crates/runtime/qip-kernel/tests/evidence_intake.rs
+@@ -366,18 +366,20 @@ mod production {
+         }
+ 
+         fn map(&self, event: &RawEvent, _ingest: Timestamp) -> Result<SensedRecord> {
+-            let price = event
+-                .body
+-                .get("price")
+-                .and_then(Value::as_str)
+-                .and_then(Decimal::parse)
+-                .ok_or_else(|| Error::schema("no price"))?;
++            let (price, sequence) = event.validate_body(|body| {
++                let price = body
++                    .get("price")
++                    .and_then(Value::as_str)
++                    .and_then(Decimal::parse)
++                    .ok_or_else(|| Error::schema("no price"))?;
++                Ok((price, body.get("seq").and_then(Value::as_u64)))
++            })?;
+             Ok(SensedRecord::Tick(Tick {
+                 object_id: qip_core::ObjectId::from_string("OBJ00000000000000000TEST"),
+                 venue: "TEST".to_string(),
+                 at: event.event_time,
+                 capture_time: event.event_time,
+-                sequence: event.body.get("seq").and_then(Value::as_u64),
++                sequence,
+                 price,
+                 volume: Decimal::ONE,
+                 quality: DataQuality::clean(),
+diff --git a/backend/crates/services/qip-market-ingestion/src/connector/envelope.rs b/backend/crates/services/qip-market-ingestion/src/connector/envelope.rs
+index 63ce854..13fe610 100644
+--- a/backend/crates/services/qip-market-ingestion/src/connector/envelope.rs
++++ b/backend/crates/services/qip-market-ingestion/src/connector/envelope.rs
+@@ -54,15 +54,24 @@ pub const RAW_EVENT_ORIGIN: &str = "a source connector's raw event";
+ /// and maps them. Keeping this step separate is what lets deduplication run on
+ /// the source's own bytes rather than on a mapped record whose fields this
+ /// code chose.
+-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
++#[derive(Clone, Debug)]
+ pub struct RawEvent {
+     /// The source's identity for this record — a trade id, a series code, a
+     /// currency pair. What a reconciliation against the provider joins on.
+     pub key: String,
+     /// When the fact was true in the world, as the source said it.
+     pub event_time: Timestamp,
+-    /// The event's payload, as the source sent it.
+-    pub body: serde_json::Value,
++    /// The event's payload, as the source sent it: a stranger's words, so
++    /// private and untrusted. It leaves through [`Self::validate_body`] as
++    /// the connector's typed record, or through [`Self::stored_body`] and
++    /// the fingerprint as bytes to store or hash (R12-SEC-9065).
++    ///
++    /// ```compile_fail
++    /// use qip_market_ingestion::connector::RawEvent;
++    /// let event = RawEvent::new("k", qip_core::Timestamp::from_secs(1), serde_json::json!({}));
++    /// let _read = &event.body;
++    /// ```
++    body: Untrusted<serde_json::Value>,
+ }
+ 
+ impl RawEvent {
+@@ -70,7 +79,7 @@ impl RawEvent {
+         Self {
+             key: key.into(),
+             event_time,
+-            body,
++            body: Untrusted::new(RAW_EVENT_ORIGIN, body),
+         }
+     }
+ 
+@@ -85,13 +94,13 @@ impl RawEvent {
+         &self,
+         validator: impl FnOnce(serde_json::Value) -> Result<U>,
+     ) -> Result<U> {
+-        Untrusted::new(RAW_EVENT_ORIGIN, self.body.clone()).validate(validator)
++        self.body.clone().validate(validator)
+     }
+ 
+     /// The body as JSON text, for a quarantine record to store: storage
+     /// only, never a field of a record (R12-SEC-9065).
+     pub fn stored_body(&self) -> String {
+-        self.body.to_string()
++        self.body.inspect().to_string()
+     }
+ 
+     /// This event's fingerprint under a manifest.
+@@ -101,7 +110,7 @@ impl RawEvent {
+             &manifest.schema.version.to_string(),
+             &self.key,
+             self.event_time,
+-            &self.body,
++            self.body.inspect(),
+         )
+     }
+ }
+@@ -199,7 +208,7 @@ impl MarketEventEnvelope {
+             knowable_at,
+             provenance,
+             quality,
+-            raw_payload: Some(RawPayload::of(&raw.body)?),
++            raw_payload: Some(RawPayload::of(raw.body.inspect())?),
+         })
+     }
+ 
+diff --git a/backend/crates/tests/qip-acceptance/tests/untrusted_content.rs b/backend/crates/tests/qip-acceptance/tests/untrusted_content.rs
+index d457119..477c64b 100644
+--- a/backend/crates/tests/qip-acceptance/tests/untrusted_content.rs
++++ b/backend/crates/tests/qip-acceptance/tests/untrusted_content.rs
+@@ -394,7 +394,12 @@ fn no_fetching_crate_opens_a_socket_of_its_own() {
+ 
+ /// The files that may read untrusted content directly, and why each one
+ /// needs to. Everything else goes through `validate`.
+-const INSPECT_ALLOWED: [(&str, &str); 4] = [
++const INSPECT_ALLOWED: [(&str, &str); 5] = [
++    (
++        "backend/crates/services/qip-market-ingestion/src/connector/envelope.rs",
++        "RawEvent's fingerprint and RawPayload hash and store the event's bytes, and \
++         stored_body hands them to a quarantine record (R12-SEC-9065)",
++    ),
+     (
+         "backend/crates/libs/qip-ai/src/language.rs",
+         "UntrustedModelRequest::render: the one place a fetched block is shown to a model, under \
+@@ -507,9 +512,9 @@ fn no_file_that_builds_a_model_request_reads_fetched_content_directly() {
+ ///
+ /// The failure this prevents: a connector reading `event.body` straight into
+ /// a field, which is a stranger's string reaching a record with no named
+-/// narrowing step. This scan is the coarse net while the field is public;
+-/// making the field a private `Untrusted` is the structural guard
+-/// (docs/blueprint/lanes/wave1204-B28-R12-SEC-9065-kernel.patch).
++/// narrowing step. The field is a private `Untrusted`, which is the
++/// structural guard (a compile_fail doc test on `RawEvent` proves it); this
++/// scan is the coarse net beside it.
+ #[test]
+ fn every_source_connector_reads_a_raw_events_body_only_through_its_validator() {
+     let mut maps = 0;

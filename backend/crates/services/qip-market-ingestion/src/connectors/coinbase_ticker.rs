@@ -193,23 +193,29 @@ impl SourceConnector for CoinbaseTickerConnector {
     /// the evidence check's sequence and not the tick's — the ids skip, and
     /// the tick's sequence is the runtime's contiguous arrival count.
     fn feed_sequence(&self, event: &RawEvent) -> Option<u64> {
-        event.body.get("trade_id").and_then(Value::as_u64)
+        event
+            .validate_body(|body| Ok(body.get("trade_id").and_then(Value::as_u64)))
+            .ok()
+            .flatten()
     }
 
     fn map(&self, event: &RawEvent, ingest_time: Timestamp) -> Result<SensedRecord> {
-        Ok(SensedRecord::Tick(Tick {
-            object_id: self.object_id.clone(),
-            venue: self.venue.clone(),
-            at: event.event_time,
-            capture_time: ingest_time,
-            sequence: None,
-            price: Self::decimal(&event.body, "price")?,
-            // The size of the print this tick reports, not the product's
-            // rolling 24-hour `volume` — that is a different quantity on the
-            // same payload and reporting it here would make every tick look
-            // like a nine-thousand-bitcoin trade.
-            volume: Self::decimal(&event.body, "size")?,
-            quality: DataQuality::clean(),
-        }))
+        event.validate_body(|body| {
+            let body = &body;
+            Ok(SensedRecord::Tick(Tick {
+                object_id: self.object_id.clone(),
+                venue: self.venue.clone(),
+                at: event.event_time,
+                capture_time: ingest_time,
+                sequence: None,
+                price: Self::decimal(body, "price")?,
+                // The size of the print this tick reports, not the product's
+                // rolling 24-hour `volume` — that is a different quantity on the
+                // same payload and reporting it here would make every tick look
+                // like a nine-thousand-bitcoin trade.
+                volume: Self::decimal(body, "size")?,
+                quality: DataQuality::clean(),
+            }))
+        })
     }
 }
