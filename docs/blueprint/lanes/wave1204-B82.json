@@ -141,6 +141,34 @@
     {
      "run": "./scripts/check-dependencies.sh",
      "result": "dependency policy: 42 third-party package(s), all permitted"
+    },
+    {
+     "run": "pass 6 at 27f4fb3: cd backend && cargo test -p qip-acceptance --no-fail-fast",
+     "result": "272 result lines, summed passed 1907 failed 1: the_kernel_walk_roots_every_function_that_mints_its_gate_inline ('`install_breadth` mints its gate inline and is not a root of the kernel walks'). Fixed in 7cd9dc2 without touching the guard."
+    },
+    {
+     "run": "pass 6 at 7cd9dc2: cd backend && cargo test -p qip-acceptance --no-fail-fast",
+     "result": "272 result lines, summed passed 1908 failed 0"
+    },
+    {
+     "run": "pass 6 at 7cd9dc2: cd backend && cargo test -p qip-deepbrain --no-fail-fast",
+     "result": "36 result lines, summed passed 528 failed 0"
+    },
+    {
+     "run": "pass 6 at 7cd9dc2: cd backend && cargo test -p qip-kernel --no-fail-fast",
+     "result": "96 result lines, summed passed 1472 failed 0"
+    },
+    {
+     "run": "pass 6 at 27f4fb3: cd backend && cargo test -p qip-api --no-fail-fast",
+     "result": "24 result lines, summed passed 311 failed 0"
+    },
+    {
+     "run": "pass 6 at 7cd9dc2: cd backend && cargo clippy --workspace --all-targets -- -D warnings",
+     "result": "exit 0; Finished `dev` profile [unoptimized] target(s) in 37.73s"
+    },
+    {
+     "run": "pass 6 at 7cd9dc2: cd backend && cargo fmt --all --check",
+     "result": "no output, exit 0"
     }
    ],
    "decisions_proposed": [
