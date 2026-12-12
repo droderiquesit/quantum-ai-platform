@@ -5,25 +5,14 @@
 # Mocked provider, `command = plan`: nothing is created. Mutations that must
 # fail this file: drop `entitlements.create` (the set differs); add a
 # wildcard such as `privilegedaccessmanager.*` (the set differs, and the
-# wildcard assertion names it); swap in `roles/privilegedaccessmanager.admin`
-# for the binding's role (the binding assertion).
+# wildcard assertion names it); make the environment validation `true` (the
+# refusal run admits `pre-prod`). The binding's member and role are values
+# Google assigns, unknown at plan, and this repository's harnesses only plan;
+# qip-acceptance's
+# `the_infra_identity_can_create_the_pam_entitlements_an_environment_declares`
+# reads the binding instead, and fails if its role is swapped.
 
-mock_provider "google" {
-  # Shapes the provider validates on apply, so the apply run below gets as
-  # far as the binding. Every account mocks to the infra account's name;
-  # only the binding's member and role are read.
-  mock_resource "google_service_account" {
-    defaults = {
-      name  = "projects/cicd-entitlements-harness/serviceAccounts/qip-infra-dev@cicd-entitlements-harness.iam.gserviceaccount.com"
-      email = "qip-infra-dev@cicd-entitlements-harness.iam.gserviceaccount.com"
-    }
-  }
-  mock_resource "google_project_iam_custom_role" {
-    defaults = {
-      id = "projects/cicd-entitlements-harness/roles/qipInfraEntitlements_dev"
-    }
-  }
-}
+mock_provider "google" {}
 variables {
   project_id        = "cicd-entitlements-harness"
   environment       = "dev"
@@ -62,14 +51,14 @@ run "the_infra_entitlement_role_is_exactly_the_verbs_the_entitlement_resource_ca
 
 }
 
-# The binding's member and role are values Google assigns, unknown at plan,
-# so this run applies against the mocked provider (as the network and
-# public-edge harnesses do) with the two values fixed. Nothing real exists.
-run "the_infra_entitlement_role_is_bound_to_the_infra_account_alone" {
-  command = apply
+# The refusing half: an environment outside the four is refused by the
+# variable, naming it, because it is written into every custom role id here.
+run "an_environment_the_role_id_cannot_hold_is_refused" {
+  command = plan
 
-  assert {
-    condition     = google_project_iam_member.infra_entitlements.member == "serviceAccount:qip-infra-dev@cicd-entitlements-harness.iam.gserviceaccount.com" && google_project_iam_member.infra_entitlements.role == "projects/cicd-entitlements-harness/roles/qipInfraEntitlements_dev"
-    error_message = "The PAM role is bound to someone other than the infra account, or the infra account is bound to another role in its place."
+  variables {
+    environment = "pre-prod"
   }
+
+  expect_failures = [var.environment]
 }
