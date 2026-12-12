@@ -3338,3 +3338,141 @@ fn the_signing_and_publish_lines_name_the_trust_bundle_render_and_the_file_it_wr
         );
     }
 }
+
+/// R12-CICD-9083 (decisions 33.328 and 33.330). The lane-manifest patch and
+/// the release command it ships leave both node suites passing. A Scratch
+/// copy of the scripts, workflows, agent definitions and lane records is
+/// given a small history of its own, because the apply command reads the
+/// history since the previous manifest and a CI checkout is shallow: the tree
+/// as the previous manifest, the patch, one lane of the round merged the way
+/// the orchestrator merges, and then the release step's one command. Both
+/// suites must then report `# fail 0`, with the committed-manifest and
+/// trailer tests among the passes.
+#[test]
+fn the_lane_manifest_patch_and_its_release_command_leave_both_node_suites_passing() {
+    let root = repository_root();
+    let patch = root.join("docs/blueprint/lanes/l6-cicd-9083-lane-manifest.patch");
+    let scratch = Scratch::applying(&[]);
+    let dir = &scratch.dir;
+    fill_from_tree(
+        dir,
+        &[
+            "scripts",
+            ".github",
+            ".claude/agents",
+            "docs/blueprint/lanes",
+        ],
+    );
+    let run = |program: &str, args: &[&str]| {
+        let out = Command::new(program)
+            .args(args)
+            .current_dir(dir)
+            .env("GIT_AUTHOR_NAME", "person")
+            .env("GIT_AUTHOR_EMAIL", "person@example.com")
+            .env("GIT_COMMITTER_NAME", "person")
+            .env("GIT_COMMITTER_EMAIL", "person@example.com")
+            .env_remove("NODE_TEST_CONTEXT")
+            .output()
+            .expect("the command runs");
+        assert!(
+            out.status.success(),
+            "{program} {args:?} failed:\n{}\n{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8_lossy(&out.stdout).to_string()
+    };
+    run("git", &["symbolic-ref", "HEAD", "refs/heads/main"]);
+    run("git", &["add", "-A"]);
+    run(
+        "git",
+        &[
+            "commit",
+            "-q",
+            "-m",
+            "the tree as the previous manifest left it",
+        ],
+    );
+    let patch_arg = patch.display().to_string();
+    let landed = git(dir, &["apply", "--check", "-R", &patch_arg]);
+    if !landed {
+        run("git", &["apply", "--whitespace=nowarn", &patch_arg]);
+        run("git", &["add", "-A"]);
+        run(
+            "git",
+            &["commit", "-q", "-m", "apply the lane-manifest patch"],
+        );
+    }
+    let lane = "wave1204-B83";
+    assert!(
+        dir.join("docs/blueprint/lanes/wave1204-B83.json").is_file(),
+        "premise: the round's lane record for {lane} is in the scratch"
+    );
+    run("git", &["checkout", "-q", "-b", lane]);
+    let code = dir.join("backend/crates/services/qip-x/src/lib.rs");
+    std::fs::create_dir_all(code.parent().expect("a parent")).expect("mkdir");
+    std::fs::write(&code, "// a lane's code\n").expect("write");
+    run("git", &["add", "-A"]);
+    run("git", &["commit", "-q", "-m", "a lane's work"]);
+    let short = run("git", &["rev-parse", "--short", lane])
+        .trim()
+        .to_string();
+    run("git", &["checkout", "-q", "main"]);
+    let subject = format!("Merge lane B83 ({lane} at {short}) into the integration branch");
+    run("git", &["merge", "-q", "--no-ff", lane, "-m", &subject]);
+    run(
+        "node",
+        &[
+            "scripts/lanes/generate-round.mjs",
+            "--apply",
+            "--round",
+            "wave1204",
+            "--orchestrator",
+            "claude/wave1204-integration-1796940926",
+        ],
+    );
+    run("git", &["add", "-A"]);
+    run(
+        "git",
+        &["commit", "-q", "-m", "the release step's one command"],
+    );
+
+    let suites = Command::new("node")
+        .args([
+            "--test",
+            // The sequence test re-applies every workflow patch to files this
+            // scratch does not copy (backend sources); the plain node run in
+            // ci.yml's scripts job runs it on the whole tree.
+            "--test-skip-pattern",
+            "every workflow patch in the release sequence keeps the pins true",
+            "scripts/agent-lanes.test.mjs",
+            "scripts/agent-guard.test.mjs",
+        ])
+        .current_dir(dir)
+        .env_remove("NODE_TEST_CONTEXT")
+        .output()
+        .expect("node runs");
+    let out = String::from_utf8_lossy(&suites.stdout);
+    let tail: String = out
+        .lines()
+        .filter(|l| l.starts_with("not ok") || l.starts_with("# "))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        out.lines().any(|l| l == "# fail 0") && suites.status.success(),
+        "the node suites fail on the applied lane-manifest patch:\n{tail}"
+    );
+    for name in [
+        "the committed policy turns the lane trailer on, against the running round's manifest",
+        "the committed lane manifest names every lane that merged since the previous manifest",
+        "the apply mode writes a valid manifest naming every merged lane and a past instant, in one command",
+        "the apply mode refuses a future instant, an invalid manifest and a shallow clone, and writes nothing",
+        "every file the round changed has one lane owner or is named not declarable, and the unowned path groups are ones no role may edit",
+    ] {
+        assert!(
+            out.lines()
+                .any(|l| l.starts_with("ok ") && l.ends_with(&format!(" - {name}"))),
+            "`{name}` did not run and pass on the applied lane-manifest patch:\n{tail}"
+        );
+    }
+}
