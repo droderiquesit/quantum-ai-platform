@@ -6568,6 +6568,71 @@
      ]
     }
    ]
+  },
+  "callers:B28-r63-3": {
+   "tree": "41daee38b",
+   "note": "Lane B28's callers lens on B28-r63-3 DEPLOY-READY and COMPLETE claims, read on 2026-12-12.",
+   "rows": [
+    {
+     "id": "R12-CAPITAL-4085",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Caller path exists: platform.rs:25133 stage_decide -> convene_capital_society (platform.rs:34370) -> desk_figures (:34301) -> plane.rs:2100 refresh_society_figures -> society.rs:263 TaxAware arm. Shipped, no release step needed.",
+      "platform.rs:34344-34369 short_term_gain: `if lot_gain.is_positive()` guard and `let Some(close)=... else { continue }` (unmarked position left out) are adjacent behaviour.",
+      "Test platform.rs:35455 books only one gaining AAPL lot (100->110) and one gaining MSFT lot (50->60); no losing lot and no position without a bar is ever booked, so removing the positivity guard or marking unmarked positions at lot price survives.",
+      "Test asserts only `Proposal::Lines` for TaxAware on the cycle (platform.rs:35563-35566); it never asserts the settled line is narrowed by the gain. Mutating the Some(gain) arm in society.rs:267-275 is only caught at the capital crate test, not at the cycle seam.",
+      "society.rs comment after TaxAware says a negative desk figure is read as nothing, but scaled() (society.rs ~:295) returns Err on a negative bound; Survival budget is passed unclamped (society.rs:156-162). Doc and behaviour disagree for Survival."
+     ],
+     "build_work": [
+      "platform.rs decide_tests: extend the_tax_aware_agent_reads_short_term_gains_under_the_declared_test_and_narrows_on_them with a second AAPL lot bought at 120 (close 110, loss) and assert short_term_gain stays 100; mutation: delete the is_positive guard in Platform::short_term_gain and show it fails.",
+      "Same test: book a position in an instrument with no bar_history entry and assert it adds nothing to short_term_gain; mutate the `continue` and show it fails.",
+      "Same test: after stage_decide assert the TaxAware CapitalPlan's lines sum is below the allocator's allocated() by the gain (not only matches Proposal::Lines); mutate the gain subtraction at society.rs TaxAware arm and show the kernel test fails.",
+      "society.rs: either clamp survival_budget with .max(Decimal::ZERO) like the other arms or fix the comment; add a capital.rs test for a negative survival budget."
+     ],
+     "tests_to_run": [
+      "cd backend && cargo test -p qip-kernel --lib tax_aware",
+      "cd backend && cargo test -p qip-capital --test capital tax_aware"
+     ]
+    },
+    {
+     "id": "R12-COVERAGE-5101",
+     "verdict": "REFUTED",
+     "evidence": [
+      "commodity_carry.rs:14-111 CommodityCurves built at Platform::new (platform.rs:7122-7123), stored (:1054, :7638), exposed by pub fn commodity_curves() (:22146).",
+      "grep of backend for commodity_curves and .carry( outside commodity_carry.rs finds only qip-kernel/tests/asset_classes.rs:1374,1387,1394. No production code reads carry(); no Carry signal, sizing or LEARN path consumes it. Record with no evaluate on any committed configuration.",
+      "Curve is built once at assembly from universe marks (as_of = construction time) and never refreshed from later bars, so even a consumer would read a stale near point.",
+      "Mutations listed in the lane (derivative gate, valuation engine, Carry family, OMS simulated flag, near point) all mutate the registry/test fixture path, not a caller; nothing mutates a consumer because none exists."
+     ],
+     "build_work": [
+      "Add a production consumer: a Carry-family signal path in qip-kernel (e.g. in the stage that produces AlphaFamily::Carry proposals) that calls Platform::commodity_curves().carry(spot, tenor) for commodity spots, with a default-cycle test in qip-kernel/tests/asset_classes.rs that a commodity universe yields a Carry proposal sourced from it.",
+      "Refresh CommodityCurves from the latest bar_history marks each cycle (or document and test that it is assembly-only), with a test that a later spot close moves the near point.",
+      "Mutation-verify: make the consumer ignore carry() (use 0) and show the new test fails; make carry() use the future mark as near point and show the near-point test fails."
+     ],
+     "tests_to_run": [
+      "cd backend && cargo test -p qip-kernel --test asset_classes commodity"
+     ]
+    },
+    {
+     "id": "R12-DATA-9185",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Code is built: store.rs:976 key_layout read from chain_key/sharded_key/tail_key; read_api.rs:190-197 health body includes key_layout; read_api.rs:577-584 test; ADR draft exists docs/blueprint/lanes/wave1204-B28-adr-ledger-tail-keys-sharded.md (Status Proposed, unnumbered per 33.287).",
+      "Protected patches wave1204-B80-R12-LEDGER-10041-enable-spanner-protected.patch, -ledgerd-protected.patch and -B80-R12-LEDGER-10179-adr-0720-protected.patch all pass git apply --check.",
+      "But the ledgerd-protected patch sets boot_image = projects/algorik-qip-dev/global/images/qip-ledgerd-not-yet-baked (patch lines 15-23), a deliberately non-existent image; the patch's own comment says an apply fails at Google until a bake runs.",
+      "Release step 33.169 (wave1210-release-step.md:138) names deploy.yml and image.yml entries for qip-ledgerd. No patch in docs/blueprint/lanes adds a qip-ledgerd matrix or image entry: only SEC-9128 touches deploy.yml and it keeps 'qip-ledgerd stays excluded' (patch lines 192, 207); grep of .github/workflows/deploy.yml and image.yml for ledgerd is empty. So no committed act produces the image.",
+      "Post-deploy check (2) GET <ledgerd>/health: ledgerd zone is declared default-deny with no path (ledgerd-protected.patch lines 5-11), served on 8090 inside the zone; no committed caller or runner reaches it, so the check cannot run on the committed configuration. Check (1) gcloud minProcessingUnits is runnable once enable_spanner flips."
+     ],
+     "build_work": [
+      "Write a protected patch under docs/blueprint/lanes/ adding the qip-ledgerd deploy.yml matrix entry and the image.yml bake entry (33.169), and a tfvars hunk replacing the qip-ledgerd-not-yet-baked boot_image with the baked image self-link or a data lookup; verify with git apply --check.",
+      "Make post-deploy check (2) runnable: commit a path (firewall rule or trust_zone route in the ledgerd patch plus a named probe host, or a deploy.yml post-step) from which GET :8090/health is reachable, and a test in qip-acceptance infrastructure suite asserting that route exists.",
+      "Number nothing yet; keep ADR draft, but add the mutation for chain_key/journal/watermark layout reporting (only tail_key was mutated) in read_api.rs tests."
+     ],
+     "tests_to_run": [
+      "cd backend && cargo test -p qip-ledgerd --no-fail-fast",
+      "cd infrastructure/terraform/modules/data && terraform test"
+     ]
+    }
+   ]
   }
  }
 }
