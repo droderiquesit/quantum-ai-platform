@@ -198,3 +198,16 @@ run "a_token_secret_that_is_not_a_fabric_token_is_refused" {
 
   expect_failures = [var.fabric_token_secret_id]
 }
+
+run "a_public_fabric_address_is_refused" {
+  command = plan
+
+  # The node's egress to the broker is this address as a /32; a public one
+  # would be a route around the proxy.
+  variables {
+    fabric                 = { url = "https://203.0.113.10:9200" }
+    fabric_token_secret_id = "qip-fabric-token-harness-stage"
+  }
+
+  expect_failures = [var.fabric]
+}

@@ -319,8 +319,13 @@ resource "google_compute_subnetwork" "reflex_access" {
   region  = var.region
   network = var.reflex_access.network_id
 
-  ip_cidr_range            = var.reflex_access.subnet_cidr
-  private_ip_google_access = false
+  ip_cidr_range = var.reflex_access.subnet_cidr
+
+  # Kept on for the reason every subnet here keeps it (no external address
+  # anywhere). It opens nothing: the deny-egress rule below refuses every
+  # packet the broker's account originates on Reflex, Google APIs included,
+  # and the broker reaches them through its Fabric interface.
+  private_ip_google_access = true
 
   log_config {
     aggregation_interval = "INTERVAL_5_SEC"
@@ -369,7 +374,7 @@ resource "google_compute_firewall" "reflex_access_ingress" {
 
   allow {
     protocol = "tcp"
-    ports    = [tostring(var.broker_port)]
+    ports    = ["${var.broker_port}"]
   }
 
   source_service_accounts = var.reflex_access.node_service_accounts

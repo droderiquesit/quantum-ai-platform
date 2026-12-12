@@ -1205,8 +1205,15 @@ fn fabric_093_gap_no_orchestration_upgrades_brokers_one_at_a_time() {
     // nor drains anything, so it joins the set without moving this pin. So
     // does the zonal capacity reservation per broker (R12-FINOPS-10028): it
     // holds a place for the machine and starts, stops and replaces nothing.
+    // Nor do the Reflex interface's subnet, address and two firewall rules
+    // (decision 33.338): a range, an IP and two rules, none of which starts
+    // or replaces a broker.
     let expected: BTreeSet<(String, String)> = [
         ("google_compute_address", "event_fabric_broker"),
+        ("google_compute_address", "reflex_access"),
+        ("google_compute_subnetwork", "reflex_access"),
+        ("google_compute_firewall", "reflex_access_ingress"),
+        ("google_compute_firewall", "reflex_access_deny_egress"),
         ("google_compute_instance_template", "event_fabric_broker"),
         ("google_compute_reservation", "event_fabric_broker"),
         (

@@ -1220,6 +1220,14 @@ variable "fabric" {
     error_message = "fabric.url is https://<IPv4 address>:<port> with no path: the broker's Reflex address (decision 33.338), which the node's egress rule admits as a /32. The node refuses anything else at start, and a plaintext fabric link is refused outside a developer's machine."
   }
 
+  # The node's egress rule to the broker is this address as a /32, so the
+  # address is held to the private network here, as a peer's is: a public
+  # one would be a route out of the machine that holds the hot path.
+  validation {
+    condition     = var.fabric == null ? true : can(regex("^https://(10\\.|192\\.168\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.)", try(var.fabric.url, "")))
+    error_message = "fabric.url names a private IPv4 address (10/8, 172.16/12 or 192.168/16): the broker's Reflex interface. A public address would open an egress route around the proxy."
+  }
+
   validation {
     condition     = var.fabric == null ? true : var.fabric_token_secret_id != null
     error_message = "fabric is set and fabric_token_secret_id is null; the node would name a broker with no token to present, and qip-edge-node refuses a fabric URL without one."

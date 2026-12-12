@@ -72,6 +72,11 @@ locals {
   # nothing silently.
   node_tag = "qip-exec-${var.node_id}"
 
+  # The broker's address and port, out of the fabric URL the variable's
+  # validation holds to a private IPv4 address and a port (decision 33.338).
+  fabric_host = var.fabric == null ? "" : regex("^https://([0-9.]+):([0-9]+)$", var.fabric.url)[0]
+  fabric_port = var.fabric == null ? "" : regex("^https://([0-9.]+):([0-9]+)$", var.fabric.url)[1]
+
   # The shape's vCPU count, read off the machine type rather than asked for
   # separately. Two sources for one fact disagree eventually, and the
   # disagreement here would be an `isolcpus` range naming cores the machine
@@ -690,10 +695,10 @@ resource "google_compute_firewall" "fabric_egress" {
 
   allow {
     protocol = "tcp"
-    ports    = [regex("^https://([^:/]+):([0-9]+)$", var.fabric.url)[1]]
+    ports    = ["${local.fabric_port}"]
   }
 
-  destination_ranges = ["${regex("^https://([^:/]+):([0-9]+)$", var.fabric.url)[0]}/32"]
+  destination_ranges = ["${local.fabric_host}/32"]
   target_tags        = [local.node_tag]
 
   log_config {

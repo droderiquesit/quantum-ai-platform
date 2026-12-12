@@ -1927,6 +1927,10 @@ fn an_execution_node_may_reach_its_venues_and_the_central_plane_and_nothing_else
         "google_apis".to_string(),
         "venue".to_string(),
         "peer_mesh_egress".to_string(),
+        // Decision 33.338: the event-fabric broker's one Reflex address on
+        // its one port, only while a fabric is named. The module holds the
+        // address to the private network at plan.
+        "fabric_egress".to_string(),
     ];
     expected.sort();
     egress_allows.sort();
