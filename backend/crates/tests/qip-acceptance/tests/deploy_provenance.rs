@@ -1344,6 +1344,30 @@ fn guarded_files_with_patch() -> Vec<(String, String)> {
         .collect()
 }
 
+/// The guard step, read from deploy.yml with the 9066 patch applied, run
+/// under every ref that must be refused and the one that must not.
+///
+/// Mutations, each made in the applied deploy.yml, carried back into the
+/// patch with `git diff`, run, and the patch restored byte-for-byte (checked
+/// with `cmp`) — wave1204 lane B82, 2026-12-12:
+///
+/// - delete the step: fails, "deploy.yml has no step named \"a dispatch runs
+///   only from the default branch\"";
+/// - `!=` to `==` in the ref comparison: fails, "premise: the default branch
+///   is admitted";
+/// - drop the `if: github.event_name == 'workflow_dispatch'` line: fails,
+///   "the guard must run on a dispatch, the only trigger that names its own
+///   ref";
+/// - `if:` to `github.event_name != 'workflow_dispatch'`: fails, the same
+///   assertion;
+/// - weaken the branch-name pattern `''|*[!A-Za-z0-9._/-]*)` to `''|*)`:
+///   fails, "premise: the default branch is admitted";
+/// - replace `DISPATCH_REF: ${{ github.ref }}` with a literal
+///   `refs/heads/main`: fails, "the guard's input `DISPATCH_REF: ${{
+///   github.ref }}` is not read from the event".
+///
+/// The provider's mutations are recorded on
+/// `the_provider_binds_deploy_yml_to_the_default_branch_once_the_patch_is_applied`.
 #[test]
 fn a_dispatch_from_any_branch_but_the_default_is_refused_before_signing_once_the_patch_is_applied()
 {
@@ -1415,6 +1439,47 @@ fn a_dispatch_from_any_branch_but_the_default_is_refused_before_signing_once_the
     );
 }
 
+/// `attribute_condition`'s expression, from the parenthesis after the
+/// name to the one that closes it, in whitespace-free text. Every
+/// parenthesis inside a CEL string literal here is balanced, so depth
+/// counting finds the close.
+fn attribute_condition(main: &str) -> &str {
+    let at = main
+        .find("attribute_condition=")
+        .unwrap_or_else(|| panic!("the provider declares no attribute_condition"));
+    let open = at
+        + main[at..]
+            .find('(')
+            .unwrap_or_else(|| panic!("attribute_condition opens no expression"));
+    let mut depth = 0i32;
+    for (offset, c) in main[open..].char_indices() {
+        depth += match c {
+            '(' => 1,
+            ')' => -1,
+            _ => 0,
+        };
+        if depth == 0 {
+            return &main[open..=open + offset];
+        }
+    }
+    panic!("attribute_condition's expression never closes")
+}
+
+/// The provider pins deploy.yml's token to the default branch, inside the
+/// condition the pool evaluates. Read from the condition's own expression,
+/// not the file: a term anywhere else in main.tf (a local, a comment, an
+/// output) is text the pool never evaluates.
+///
+/// Mutations, made in the applied cicd main.tf, carried back into the patch
+/// and restored with `cmp` — wave1204 lane B82, 2026-12-12:
+///
+/// - drop the job_workflow_ref term: fails, "deploy.yml is not pinned to
+///   the default branch in the provider condition";
+/// - `==` to `startsWith(...)` in the pin: fails, the same assertion;
+/// - move the term out of `attribute_condition`, into a `locals` value:
+///   passed while this test read the whole file with `contains`, and fails
+///   now that it reads the condition's expression; into a comment beside
+///   the condition: fails the same way.
 #[test]
 fn the_provider_binds_deploy_yml_to_the_default_branch_once_the_patch_is_applied() {
     let files = guarded_files_with_patch();
@@ -1423,23 +1488,202 @@ fn the_provider_binds_deploy_yml_to_the_default_branch_once_the_patch_is_applied
         main.contains("\"attribute.job_workflow_ref\"=\"assertion.job_workflow_ref\""),
         "the provider does not map job_workflow_ref, so a condition naming it is rejected at apply"
     );
+    let condition = attribute_condition(&main);
     assert!(
-        main.contains(
+        condition.contains("attribute.repository=='${var.github_repository}'"),
+        "premise: the slice is the provider's condition: {condition}"
+    );
+    assert!(
+        condition.contains(
             "attribute.job_workflow_ref=='${var.github_repository}/.github/workflows/deploy.yml@refs/heads/${var.default_branch}'"
         ),
         "deploy.yml is not pinned to the default branch in the provider condition"
     );
     assert!(
-        main.contains("!attribute.job_workflow_ref.startsWith('${var.github_repository}/.github/workflows/deploy.yml@')"),
+        condition.contains("!attribute.job_workflow_ref.startsWith('${var.github_repository}/.github/workflows/deploy.yml@')"),
         "the pin must be conditional on the workflow being deploy.yml, or infra.yml is locked out"
     );
     assert!(
-        main.contains("refs/heads/${var.default_branch}')\""),
+        condition.contains("refs/heads/${var.default_branch}')\""),
         "the deploy.yml pin is not the last term of the condition: a trailing `|| ...` would void it"
     );
     let variables = &files[2].1;
     assert!(
         variables.contains("variable \"default_branch\""),
         "default_branch is undeclared"
+    );
+}
+
+/// deploy.yml's jobs, each as its name and its body: the lines at two
+/// spaces of indent under `jobs:` that end in `:` open one.
+fn workflow_jobs(workflow: &str) -> Vec<(String, String)> {
+    let at = workflow
+        .find("\njobs:\n")
+        .unwrap_or_else(|| panic!("{DEPLOY} has no jobs"));
+    let mut jobs: Vec<(String, String)> = Vec::new();
+    for line in workflow[at + "\njobs:\n".len()..].lines() {
+        let opens = line.starts_with("  ")
+            && !line.starts_with("   ")
+            && !line.trim_start().starts_with('#')
+            && line.trim_end().ends_with(':');
+        if opens {
+            jobs.push((line.trim().trim_end_matches(':').to_string(), String::new()));
+        } else if let Some((_, body)) = jobs.last_mut() {
+            body.push_str(line);
+            body.push('\n');
+        }
+    }
+    jobs
+}
+
+/// The jobs a job's `needs:` names, in its one-line, bracketed or listed
+/// form.
+fn job_needs(body: &str) -> Vec<String> {
+    let lines: Vec<&str> = body.lines().collect();
+    let Some(at) = lines.iter().position(|l| l.starts_with("    needs:")) else {
+        return Vec::new();
+    };
+    let inline = lines[at]["    needs:".len()..].trim();
+    if !inline.is_empty() {
+        return inline
+            .trim_matches(|c| c == '[' || c == ']')
+            .split(',')
+            .map(|name| name.trim().to_string())
+            .filter(|name| !name.is_empty())
+            .collect();
+    }
+    lines[at + 1..]
+        .iter()
+        .take_while(|l| l.starts_with("      - "))
+        .map(|l| l.trim_start_matches("      - ").trim().to_string())
+        .collect()
+}
+
+/// A job's steps, in order, each as its text from its `- ` line.
+fn job_steps(body: &str) -> Vec<String> {
+    let mut steps: Vec<String> = Vec::new();
+    for line in body.lines() {
+        if line.starts_with("      - ") {
+            steps.push(String::new());
+        }
+        if let Some(step) = steps.last_mut() {
+            step.push_str(line);
+            step.push('\n');
+        }
+    }
+    steps
+}
+
+/// The code of a step or job (comment lines dropped), so a comment that
+/// names a command is not read as running it.
+fn code_of(text: &str) -> String {
+    text.lines()
+        .filter(|line| !line.trim_start().starts_with('#'))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// A step that obtains a Google credential, or signs or attests with one.
+fn is_privileged_step(step: &str) -> bool {
+    let code = code_of(step);
+    code.contains("google-github-actions/auth")
+        || code.contains("gcloud auth")
+        || code.contains("binauthz attestations sign-and-create")
+        || code.contains("cosign")
+}
+
+/// R12-CICD-9066: the default-branch guard is in the gate job, and a guard
+/// is only a guard if nothing that signs can start without it. With the
+/// 9066 patch applied (a scratch copy until a person applies it), every job
+/// holding a sign, attest or Google-auth step, or asking for an OIDC token
+/// (`id-token: write`), must reach `gate` through `needs:`, directly or
+/// through jobs that do; and inside `gate`, the guard must come before any
+/// step that authenticates. A job that signs beside the gate rather than
+/// after it would run on a branch dispatch whatever the guard said.
+///
+/// Mutations, made in the applied deploy.yml, carried back into the patch
+/// and restored with `cmp` — wave1204 lane B82, 2026-12-12:
+///
+/// - remove `gate` from `images`'s `needs:`, leaving
+///   `[simulation-gate, paper-gate]`: passes, and correctly. Both of those
+///   need `gate`, so `images` still cannot start until the guard has run; a
+///   test that failed here would be asserting a spelling, not the property;
+/// - make `images` need nothing: fails, "`images` signs, attests or
+///   authenticates and can start without `gate`";
+/// - make `deploy` need nothing: fails, the same for `deploy`;
+/// - put a Google-auth step in `gate` above the guard: fails, "the gate job
+///   authenticates (step 2) before the default-branch guard (step 3)".
+#[test]
+fn a_signing_job_cannot_start_unless_the_default_branch_guard_ran() {
+    let files = guarded_files_with_patch();
+    let workflow = &files[0].1;
+    let jobs = workflow_jobs(workflow);
+    let names: Vec<&str> = jobs.iter().map(|(name, _)| name.as_str()).collect();
+    assert!(
+        names.contains(&"gate") && names.contains(&"images") && names.contains(&"deploy"),
+        "premise: deploy.yml's jobs are read, found {names:?}"
+    );
+
+    let needs: std::collections::BTreeMap<&str, Vec<String>> = jobs
+        .iter()
+        .map(|(name, body)| (name.as_str(), job_needs(body)))
+        .collect();
+    let reaches_gate = |start: &str| -> bool {
+        let mut seen = std::collections::BTreeSet::new();
+        let mut frontier = vec![start.to_string()];
+        while let Some(job) = frontier.pop() {
+            if !seen.insert(job.clone()) {
+                continue;
+            }
+            for need in needs.get(job.as_str()).into_iter().flatten() {
+                if need == "gate" {
+                    return true;
+                }
+                frontier.push(need.clone());
+            }
+        }
+        false
+    };
+
+    let privileged: Vec<&str> = jobs
+        .iter()
+        .filter(|(name, _)| name != "gate")
+        .filter(|(_, body)| {
+            code_of(body).contains("id-token: write")
+                || job_steps(body).iter().any(|step| is_privileged_step(step))
+        })
+        .map(|(name, _)| name.as_str())
+        .collect();
+    assert!(
+        privileged.contains(&"images") && privileged.contains(&"deploy"),
+        "premise: the jobs that sign and authenticate are found, found {privileged:?}"
+    );
+    for job in &privileged {
+        assert!(
+            reaches_gate(job),
+            "`{job}` signs, attests or authenticates and can start without `gate`, so a \
+             dispatch from any branch reaches it whatever the default-branch guard decides"
+        );
+    }
+
+    let gate = jobs
+        .iter()
+        .find(|(name, _)| name == "gate")
+        .map(|(_, body)| body)
+        .unwrap_or_else(|| panic!("premise: a gate job"));
+    let steps = job_steps(gate);
+    let guard = steps
+        .iter()
+        .position(|step| step.contains(&format!("- name: {GUARD_STEP}\n")))
+        .unwrap_or_else(|| panic!("the guard is not a step of the gate job"));
+    if let Some(auth) = steps.iter().position(|step| is_privileged_step(step)) {
+        assert!(
+            guard < auth,
+            "the gate job authenticates (step {auth}) before the default-branch guard (step {guard})"
+        );
+    }
+    assert!(
+        !code_of(gate).contains("id-token: write"),
+        "the gate job asks for an OIDC token, so it could authenticate before its own guard ran"
     );
 }

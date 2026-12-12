@@ -1015,7 +1015,7 @@
    "cost_bearing": false,
    "monthly_ceiling": "none",
    "figures_set": [],
-   "protected_patch": "scripts/agent-policy.json lane_manifest path and trailer_required_after, with l9-CICD-9083.patch (protected), release step.",
+   "protected_patch": "scripts/agent-policy.json lane_manifest path and trailer_required_after, with docs/blueprint/lanes/l6-cicd-9083-lane-manifest.patch (protected), release step; at apply, node scripts/lanes/generate-round.mjs --apply writes the manifest and the instant together (decision 33.328).",
    "batch": "owner0.json",
    "rows": [
     "R12-CICD-9083"

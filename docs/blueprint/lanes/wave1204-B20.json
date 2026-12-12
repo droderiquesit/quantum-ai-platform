@@ -41,6 +41,24 @@
      "change": "U5 env added to WORKFLOW_KEYS",
      "failed": "model_pack_upload.rs:588 'an upload job changed by a workflow-level env was admitted'",
      "restored": true
+    },
+    {
+     "lane": "B79 pass 8 (decision 33.316)",
+     "change": "FINOPS-8040's pin hunk dropped from its patch",
+     "failed": "release_step_patches.rs every_workflow_patch_in_the_release_sequence_keeps_the_pins_true 'after docs/blueprint/lanes/wave1204-B12-R12-FINOPS-8040-protected.patch the pins are not true', and its node twin",
+     "restored": true
+    },
+    {
+     "lane": "B79 pass 8 (decision 33.316)",
+     "change": "SEC-9122's pin hunk dropped from its patch",
+     "failed": "the same test and twin, naming wave1204-B10-SEC-9122-protected.patch",
+     "restored": true
+    },
+    {
+     "lane": "B79 pass 8 (decision 33.316)",
+     "change": "10084's pin hunk changed by one byte (`run:` to `Run:` in the pinned publish job)",
+     "failed": "release_step_patches.rs the_model_pack_upload_patch_applies_after_the_release_chain_it_follows 'the guard's job `publish` differs ... at its line 275'",
+     "restored": true
     }
    ],
    "commands": [],

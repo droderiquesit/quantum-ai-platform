@@ -719,6 +719,12 @@ pub fn run_with(
             .permissions
             .as_deref_mut()
             .map(|watch| watch.refresh(platform));
+        // Owner decision 33.317: the health body names the factory's state
+        // as it stands after the refresh that may have installed or refused
+        // it, not as it stood at start-up.
+        set_status(status, |status| {
+            crate::breadth::observe_factory(status, platform);
+        });
 
         // The tick desk's fused beliefs, as the only thing they may be to
         // REASON: a reason to be less sure (ADR 0151 decision 3). Replaced each

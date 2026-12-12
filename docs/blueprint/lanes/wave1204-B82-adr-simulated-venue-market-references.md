@@ -117,9 +117,10 @@ file holds then. A refusal at that point is final for the process and is
 reported on the cycle line.
 `the_committed_plan_defers_its_factory_at_a_cold_start_and_installs_it_once_the_book_is_measured`
 holds this. It replaces the test that pinned the exit-78 behaviour. The
-change is to when a plan is honoured, not to any limit. The orchestrator has
-not yet ruled on it. What still blocks the mount is the release-step patch
-chain, which another lane holds.
+change is to when a plan is honoured, not to any limit. Owner decision
+33.317 accepted it, on condition that the health body names the factory's
+state as deferred, installed or refused, which it does. What still blocks
+the mount is the release-step patch chain, which another lane holds.
 
 ## Consequences
 
@@ -134,6 +135,20 @@ chain, which another lane holds.
 - The event-markets section's permissions are not traced by this record:
   they belong to R12-COVERAGE-5107 and the event plane, and no committed plan
   holds an event-markets section.
+
+## What it costs
+
+No new spend. Dev's deep brain already mounts a breadth plan from the
+`qip-deepbrain-breadth-plan-dev` secret. The patch changes which committed
+file infra.yml's seed step writes into it, and so which bytes the deep brain
+reads, and adds no secret, volume, service or grant. The factory runs inside
+the deep brain's existing cycle on the simulated venue, and moves no capital.
+
+What it costs in work is the record discipline. Every permission the factory
+is granted must cite a committed SIMULATED / paper record by path and
+SHA-256. A record edited without its citation updated stops the deep brain
+at load, or withdraws the market at the next re-read. That is the intended
+cost: a permission nobody can open does not admit a market.
 
 ## What would make this wrong
 

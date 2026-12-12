@@ -864,6 +864,66 @@
      }
     ],
     "class": "the five regenerated patches changed only by their pin hunk; their rows keep their class, with the new test as evidence; SEC-10053's is this lane's"
+   },
+   "pass_9": {
+    "decision": "33.319: plan.yml joins dispatch_refused_for_agents, no exemption (drift.yml precedent)",
+    "built": [
+     "the 9068 patch (this lane's, chosen over B20's 9103 so 9103 stays as its readers judged it) now also adds plan.yml to the refused list, the two guard steps at the top of plan.yml's job before checkout and auth, and scripts/agent-guard-pins/plan.yml.txt; plan.yml has no workflow-level env, so no header pin",
+     "the patch is generated on tree + t5-04 + CICD-9103, its minimal prerequisites, and applies in sequence order; 9103's own plan_workflow suite passes with the guard step (6/6)",
+     "release_step_patches applies PLAN_WORKFLOW before CREDENTIAL_WORKFLOWS in both chains that apply 9068; the credential test's premise now requires plan.yml and at least nine refused workflows",
+     "the sequence test and its node twin unwind the longest landed prefix before replaying, so they hold on a tree that already carries the list as well as on today's; checked in a scratch tree with the whole list applied (Rust 1 passed after a fresh build, node test 26 ok)",
+     "node test 31 (OIDC holders refused) passes on the whole list"
+    ],
+    "mutations": [
+     {
+      "change": "plan.yml dropped from the 9068 patch's refused list",
+      "failed": "on the whole list, node 'every workflow that can request an OIDC token is refused to agents': 'plan.yml requests an OIDC token and is not in dispatch_refused_for_agents'; Rust release_step_patches.rs:1830 the credential test's premise",
+      "restored": "cmp"
+     }
+    ],
+    "class": "the 9068 patch changed beyond a pin hunk (policy line, plan.yml guard), so the row goes back to readers"
+   },
+   "pass_10": {
+    "verdict": "readers at 6251891b9: callers UPHELD, tests REFUTED",
+    "built": [
+     "release_step_patches: the_credential_workflows_patch_node_suite_passes_on_the_applied_chain applies t5-04, CICD-9103, SEC-9068 and MODEL-10084 on a Scratch copy, fills the rest of scripts/, .github/ and .claude/agents from the tree, runs node --test scripts/agent-guard.test.mjs there (skipping only the workflow-sequence twin, which replays docs/blueprint/lanes), and asserts '# fail 0' and that the two OIDC tests and the dispatch-judge test each ran and passed",
+     "requestsOidcToken (the 9068 patch's node hunk): an anchored write-all (`permissions: &a write-all`) is read as a request, and any alias as permissions (`*name`) is read as one because the reader does not resolve anchors (fail closed); fixtures for those two and a multi-line flow map, which the regex already found",
+     "the 9068 patch regenerated; apply --check in order t5-04, CICD-9103, SEC-9068, MODEL-10084: ok x4"
+    ],
+    "mutations": [
+     {
+      "change": "P1 one line of the 9068 patch's plan.yml.txt pin deleted (hunk counts rewritten so the patch still applies)",
+      "failed": "the_credential_workflows_patch_guards_every_workflow_it_refuses_to_agents (pinned_job_findings: plan.yml's job differs from its pin)",
+      "restored": "restored, checked with cmp"
+     },
+     {
+      "change": "P2 plan.yml's guard steps removed from the 9103 patch",
+      "failed": "the_credential_workflows_patch_guards_... 'plan.yml is refused to agents and does not run agent-guard.mjs dispatch'",
+      "restored": "restored, checked with cmp"
+     },
+     {
+      "change": "P3 `--workflow plan.yml` changed to drift.yml",
+      "failed": "the_credential_workflows_patch_guards_... 'plan.yml runs the dispatch judge under another name'",
+      "restored": "restored, checked with cmp"
+     },
+     {
+      "change": "P4 the OIDC reader no longer reads a quoted key",
+      "failed": "the_credential_workflows_patch_node_suite_passes_on_the_applied_chain 'the node suite fails on the applied chain' (the quoted-key fixture)",
+      "restored": "restored, checked with cmp"
+     },
+     {
+      "change": "P5 the OIDC reader no longer reads a quoted value",
+      "failed": "the same test (the quoted-value fixture)",
+      "restored": "restored, checked with cmp"
+     }
+    ],
+    "commands": [
+     {
+      "run": "cargo test -p qip-acceptance --test release_step_patches node_suite",
+      "result": "test result: ok. 1 passed"
+     }
+    ],
+    "fourth_item": "met by decision 33.327, as the orchestrator records"
    }
   },
   {
@@ -1852,6 +1912,40 @@
     }
    ],
    "mutations": "U4 pin comparison dropped and U5 env admitted, recorded in wave1204-B20.json; P10 above"
+  },
+  "pass_8": {
+   "verdict": "readers at 6251891b9: callers REFUTED; the first pack and the trust bundle are release acts (33.297, 33.259), so those items are withdrawn",
+   "built": [
+    "release_step_patches: the_post_deploy_download_names_what_the_upload_step_uploaded reads the 33.190 line's download command and the patched upload step (t5-04, 9103, 9068, 10084 applied, continuations folded) and holds repository (qip-deployments-${TARGET_ENVIRONMENT} as dev), package (model-pack), version (sha256-${digest} as sha256-<digest>) and the printed line equal"
+   ],
+   "mutations": [
+    {
+     "change": "V1 the release step downloads from qip-deployments-test",
+     "failed": "'the post-deploy check downloads from a repository other than the one dev's upload writes'",
+     "restored": "cmp"
+    },
+    {
+     "change": "V2 the release step downloads package model-packs",
+     "failed": "'the post-deploy check downloads another package'",
+     "restored": "cmp"
+    },
+    {
+     "change": "V3 the release step downloads version <digest> without sha256-",
+     "failed": "'the post-deploy check downloads another version than the one uploaded'",
+     "restored": "cmp"
+    },
+    {
+     "change": "V4 the 10084 patch uploads package model-pack-v2",
+     "failed": "'the post-deploy check downloads another package'",
+     "restored": "cmp"
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-acceptance --test release_step_patches the_post_deploy_download",
+     "result": "test result: ok. 1 passed"
+    }
+   ]
   }
  },
  "gates_pass_4": [
@@ -2102,6 +2196,327 @@
    },
    {
     "run": "gitleaks git --log-opts=20db89d..79c4368",
+    "result": "no leaks found"
+   },
+   {
+    "run": "workspace-wide cargo test, make check",
+    "result": "not run: lane scope"
+   }
+  ]
+ },
+ "routing": [
+  {
+   "item": "decision 33.320 (R12-CICD-9083, lane manifest and trailer instant), assigned to lane B79 by the orchestrator",
+   "built": [
+    "scripts/lanes/generate-round.mjs (in the regenerated l6-cicd-9083-lane-manifest.patch): writes the running round's manifest from the round's lane records and the history since the previous manifest; a lane's territory is what the merges of its branch brought in (git's, and the orchestrator's 'Merge lane <id> (<branch> at <sha>)', 'Integrate <branch>:' and 'Merge lane <id>:' forms; a merge 'into <lane>' is the lane taking the integration branch and names no lane); every other file is the orchestrator's; files split by role as round-3 and round-wave1031 were; overlaps ordered; refuses a shallow clone",
+    "on this repository at 4592274 it wrote 32 lane branches plus the orchestrator, 102 lanes, and agent-lanes.mjs validate accepted it",
+    "lane_manifest.path is scripts/lanes/round-wave1204.json, generated at apply; round-wave1031.json moved to scripts/lanes/fixtures/ and its test keeps it only as a fixture",
+    "ci.yml's scripts job checks out with fetch-depth: 0, and validates the generated manifest",
+    "agent-lanes.test.mjs: the committed lane manifest names every lane that merged since the previous manifest, read from the merges with its own pattern, refusing a shallow clone",
+    "agent-guard.test.mjs's committed-policy test reads the generated manifest's orchestrator lanes rather than round-wave1031's",
+    "both sequence twins assert the placeholder is present after the patch and write a fixed past instant; the node twin then runs the lane-trailer test on the applied list (with a stand-in manifest, since the copy has no history) and asserts it ran and passed exactly once",
+    "wave1210-release-step.md: the release-step lines naming the owner as the one who generates the manifest and writes the instant, in the apply commit"
+   ],
+   "mutations": [
+    {
+     "change": "Q1 the node twin's stand-in manifest without an orchestrator lane",
+     "failed": "node 'the manifest names no orchestrator lane on the integration branch' from the child run (first try survived: node --test exits 0 when no test matches, and a child inheriting NODE_TEST_CONTEXT prints nothing; both fixed, the run is now counted)",
+     "restored": "cmp"
+    },
+    {
+     "change": "Q2 the patch ships null instead of the placeholder",
+     "failed": "Rust release_step_patches.rs:1418 'no longer ships the instant's placeholder'; node test 26",
+     "restored": "cmp"
+    },
+    {
+     "change": "Q3 the generated manifest without wave1204-B30's lanes (post-apply worktree)",
+     "failed": "agent-lanes 'wave1204-B30 merged since the previous manifest and has no lane in scripts/lanes/round-wave1204.json'",
+     "restored": "regenerated"
+    },
+    {
+     "change": "Q4 the generator without the 'Merge lane <id>' form",
+     "failed": "agent-lanes 'wave1204-B21 merged since the previous manifest and has no lane'",
+     "restored": "cmp"
+    }
+   ],
+   "commands": [
+    {
+     "run": "post-apply worktree (patch applied, manifest generated, instant written): node --test scripts/agent-guard.test.mjs scripts/agent-lanes.test.mjs scripts/game-day/harness.test.mjs",
+     "result": "105 of 106 pass; the one failure is the workflow-sequence test, which cannot replay a tree holding a patch version the list does not"
+    },
+    {
+     "run": "tree: node --test scripts/agent-guard.test.mjs",
+     "result": "# pass 44, # fail 0"
+    },
+    {
+     "run": "tree: cargo test -p qip-acceptance --test release_step_patches",
+     "result": "test result: ok. 22 passed"
+    }
+   ],
+   "class": "CICD-9083's patch changed beyond a pin hunk; that row goes back to readers"
+  },
+  {
+   "item": "decision 33.321 (amends 33.319): pipeline identities keyed on the workflow file at the default branch",
+   "finding_checked": "modules/cicd keyed qip-ci and qip-infra members on attribute.workflow (the name: claim) and the provider admits any refs/heads/ ref, so a branch push of a new file with name: infra and id-token: write minted qip-infra-<env>; the plan member was attribute.repository; 9066 pinned deploy.yml only when the token's file was deploy.yml",
+   "built": [
+    "modules/cicd (tree): attribute.workflow_file mapped in CEL from job_workflow_ref, '<file>' only for <repo>/.github/workflows/<file>@refs/heads/<default_branch> of the seven bound files, else 'none'; attribute.workflow no longer mapped; ci, infra and plan members keyed on attribute.workflow_file; new required variable default_branch (validated), root passes \"main\"; precondition: plan.yml may be bound only once the policy refuses it or while it does not exist",
+    "modules/cicd/tests/workflow-file-binding.tftest.hcl: applies against the mock and asserts the rendered members and mapping; agent-actor and plan-identity tftests take default_branch and the file keys",
+    "workload_identity.rs: no_impersonation_member_is_keyed_on_a_workflow_name_the_repository_or_another_ref; the plan and write-capable tests and identity_separation.rs now expect workflow_file members",
+    "CICD-9066 patch regenerated: its mapping, variable, root default_branch and tftest variable lines are in the tree now; it keeps the deploy.yml condition term, its test expectations, the deploy.yml step, deploy_provenance and its pin; deploy_provenance 20/20",
+    "CICD-9103 patch regenerated: plan.yml is workflow_dispatch from the default branch with a branch input; guard first, then a refusal of any run ref but the default branch, a branch-name check, the checkout, a refusal of an agent-authored head (isAgentCommit with the policy's markers, run here against a person's and an agent's commit: admitted and refused), identity from the default branch's tfvars, then auth and plan; plan_workflow.rs rewritten, 9 tests",
+    "SEC-9068 patch regenerated on t5-04 + new 9103: policy line and plan.yml's pin, no plan.yml hunk (the guard is in 9103's file now)",
+    "the sequence twins restore the placeholder over a filled instant before unwinding, so a landed tree (instant written by the owner) still unwinds; on a scratch tree with the whole list applied and the instant filled: node 47/47, release_step_patches' sequence test passes, plan_workflow 9/9, workload_identity, identity_separation and deploy_provenance pass, cicd tftest 8/8",
+    "release-step section naming the modules/cicd apply first among the identity changes, and that the exposure stands until it",
+    "follow-up after the full suite: terraform_plan.rs refuses `command = apply` in any harness (every run here is a plan), and at plan a member is unknown (it starts with the pool's computed name), so the member keys are built once in local.member_keys, the members are the pool's name and that key, terraform_data.impersonation_is_judged carries the keys, and workflow-file-binding.tftest.hcl asserts the keys and the mapping at plan; workload_identity.rs and identity_separation.rs hold that every member is the pool's name and a member_keys entry and nothing else"
+   ],
+   "mutations": [
+    {
+     "change": "C1 github_impersonation member keyed on attribute.workflow/${each.value}, bypassing member_keys",
+     "failed": "workload_identity no_impersonation_member... 'a workloadIdentityUser member is keyed on attribute.workflow/${each.value}'; the module tftest passes (it cannot read a member at plan; see the split above)",
+     "restored": "cmp"
+    },
+    {
+     "change": "C1b member_keys.ci keyed on attribute.workflow/<name>",
+     "failed": "workload_identity 'local.member_keys is not one attribute.workflow_file key per bound file'; tftest 'A workloadIdentityUser member is keyed on something other than one workflow file' and 'An account is reached from a workflow file other than its own'",
+     "restored": "cmp"
+    },
+    {
+     "change": "C2 the mapping's pin widened to startsWith(.../<file>@refs/heads/)",
+     "failed": "workload_identity 'the workflow_file mapping is not each bound file ... at refs/heads/<default_branch>'; tftest 'attribute.workflow_file is not the bound file at refs/heads/main'",
+     "restored": "cmp"
+    },
+    {
+     "change": "C3 plan member bound to attribute.repository again, bypassing member_keys",
+     "failed": "workload_identity 'keyed on attribute.repository/${var.github_repository}'; the module tftest passes (as C1)",
+     "restored": "cmp"
+    },
+    {
+     "change": "C3b member_keys.plan set to attribute.repository/example",
+     "failed": "tftest 'A workloadIdentityUser member is keyed on something other than one workflow file'",
+     "restored": "cmp"
+    }
+   ],
+   "known_limit": "on a tree with the whole list landed, five older release_step_patches tests that apply a sub-chain through Scratch (the_credential_workflows..., the_model_pack_upload_patch..., the_post_apply_patch..., the_real_key_check..., every_release_patch_leaves_the_tfvars...) fail: Scratch's per-patch reverse check cannot see through a later patch that edits the same lines. The new sequence test unwinds the whole prefix and passes there. Not changed here.",
+   "class": "CICD-9066, CICD-9103 and SEC-9068 patches changed beyond pin hunks; those rows go back to readers",
+   "note_on_first_record": "the first record of these mutations said the tftest failed for C1 and C3; that run had deleted the module's .terraform.lock.hcl between runs, so every tftest run failed for that reason. Re-run with the lock in place, the results are the ones above."
+  },
+  {
+   "item": "R12-EXEC-5081 dev mount patch (decision 33.317, lane B82's deploy_step), and decision 33.321's security-read follow-ups",
+   "built": [
+    "wave1204-B79-R12-EXEC-5081-dev-mount-protected.patch: dev's deepbrain_breadth_plan_file moves to data/breadth/dev-commerce-and-factory-paper.json, with its comment; gitops/envs/dev/deepbrain.yaml's QIP_DEEPBRAIN_BREADTH_PLAN_PATH and mountPath move to /etc/qip/7ae9c3c4a7f5a7df/ (sha256 of the file's sha256 hex, first 16; the old plan's 8395d55079b248df reproduced by the same rule); the environment-variables runbook line; B82's ADR as docs/adr/NNNN-....md with an Accepted status line saying the number is assigned at release under 33.287, and its index row after 0748 with NNNN",
+    "release_step_patches: the_factory_mount_patch_moves_dev_to_the_factory_plan_at_its_hash and the_factory_mount_patch_carries_the_adr_placeholder_not_a_number",
+    "plan.yml (CICD-9103 patch): checks out the branch with its whole history and refuses when any commit in merge-base..HEAD, not only the head, carries an agent marker; run against a branch with an agent commit under a person's head (refused, exit 1) and a person-only branch (admitted, exit 0); plan_workflow.rs 10 tests, including a_plan_workflow_that_judges_only_the_head_is_refused",
+    "the residual is stated in the release step's 33.321 section and in plan.yml's header: a person's commit plans with state read, and an agent committing as its person carries no marker; no ADR draft covers 33.321, so those two places hold it",
+    "SEC-9068 patch regenerated for plan.yml's new pin",
+    "wave1210-release-step.md: a 33.321 line first among the protected changes, naming dev, test and stage applies and the order before 33.52, 33.63, 33.292, 33.264 and 33.271; test the_pipeline_identity_apply_precedes_every_identity_patch_in_the_release_step",
+    "wave1210-release-step.md: the EXEC-5081 mount section saying the ADR number is assigned at the release step under 33.287"
+   ],
+   "mutations": [
+    {
+     "change": "F1 the mount patch keeps dev on dev-commerce-paper.json",
+     "failed": "the_factory_mount_patch_moves_dev_to_the_factory_plan_at_its_hash 'after the patch dev's deep brain does not name the factory plan exactly once'",
+     "restored": "cmp"
+    },
+    {
+     "change": "F2 the plan path under the old hash",
+     "failed": "the same test, 'the deep brain reads the plan from a path other than the one its bytes hash to'",
+     "restored": "cmp"
+    },
+    {
+     "change": "F3 the mountPath under the old hash",
+     "failed": "the same test, 'the plan's volume is mounted somewhere other than the directory its bytes hash to'",
+     "restored": "cmp"
+    },
+    {
+     "change": "F4 the index row numbered 0749",
+     "failed": "the_factory_mount_patch_carries_the_adr_placeholder_not_a_number 'the patch's index row is numbered, not NNNN'",
+     "restored": "cmp"
+    },
+    {
+     "change": "R1 the 33.321 line moved to the end of the release step",
+     "failed": "the_pipeline_identity_apply_precedes_... 'applies wave1204-B12-R12-CICD-9066-protected.patch (line 55) before the modules/cicd apply (line 529)'",
+     "restored": "cmp"
+    },
+    {
+     "change": "R2 test dropped from the 33.321 line",
+     "failed": "the same test, 'the 33.321 line does not name test's apply'",
+     "restored": "cmp"
+    },
+    {
+     "change": "plan.yml judges only the head (range emptied) and the agent check disabled",
+     "failed": "plan_workflow.rs a_plan_workflow_that_judges_only_the_head_is_refused and a_plan_workflow_that_plans_an_agent_authored_commit_is_refused, as fixture tests over the workflow text",
+     "restored": "fixtures; the file is unchanged"
+    }
+   ],
+   "class": "EXEC-5081's mount patch is new: readers. CICD-9103 and SEC-9068 changed again: readers."
+  },
+  {
+   "item": "R12-CICD-9103 reader build work (callers lens REFUTED at 6251891b9): plan_workflow.rs refusal() was evadable",
+   "built": [
+    "(a) triggers read from the `on:` block must equal [workflow_dispatch]; `on:` must be a block, each trigger a key at two spaces with quotes removed; a sequence item or flow form is refused. Test a_plan_workflow_with_any_other_trigger_is_refused: a quoted \"push\" key, merge_group, issue_comment and a flow list",
+    "(b) `\\` continuations folded before the apply/destroy/import/state rm/force-unlock scan. Test an_apply_on_a_continuation_line_is_refused",
+    "(c) every service_account: is `${{ steps.identity.outputs.account }}` and the only account= line is the qip-plan-${ENVIRONMENT}@ echo. Test a_plan_workflow_that_authenticates_as_another_account_is_refused: re-pointed account, and an injected qip-ci echo",
+    "(d) workload_identity.rs (tree): the_plan_account_is_granted_only_object_viewer_on_the_state_bucket reads scripts/bootstrap-deploy.sh: one plan_sa grant, on gs://${STATE_BUCKET}, role exactly roles/storage.objectViewer",
+    "9103 patch regenerated (plan_workflow.rs only; plan.yml unchanged, so the 9068 pin is unchanged); the whole workflow sequence applies in order"
+   ],
+   "mutations": [
+    {
+     "change": "A1 the trigger allowlist check disabled",
+     "failed": "a_plan_workflow_that_fires_on_a_push_or_a_pull_request_is_refused, a_plan_workflow_with_any_other_trigger_is_refused",
+     "restored": "restored, checked with cmp"
+    },
+    {
+     "change": "A2 the continuation fold disabled",
+     "failed": "an_apply_on_a_continuation_line_is_refused",
+     "restored": "restored, checked with cmp"
+    },
+    {
+     "change": "A3 the service_account check disabled",
+     "failed": "a_plan_workflow_that_authenticates_as_another_account_is_refused (re-pointed account)",
+     "restored": "restored, checked with cmp"
+    },
+    {
+     "change": "A4 the account= check disabled",
+     "failed": "a_plan_workflow_that_authenticates_as_another_account_is_refused (injected qip-ci echo)",
+     "restored": "restored, checked with cmp"
+    },
+    {
+     "change": "D1 bootstrap-deploy.sh grants the plan account roles/storage.objectAdmin",
+     "failed": "the_plan_account_is_granted_only_object_viewer_on_the_state_bucket 'not exactly roles/storage.objectViewer'",
+     "restored": "restored, checked with cmp"
+    }
+   ],
+   "commands": [
+    {
+     "run": "scratch: cargo test -p qip-acceptance --test plan_workflow",
+     "result": "test result: ok. 13 passed"
+    },
+    {
+     "run": "cargo test -p qip-acceptance --test workload_identity the_plan_account_is_granted",
+     "result": "test result: ok. 1 passed"
+    },
+    {
+     "run": "workflow sequence: git apply --check then apply, in order",
+     "result": "all apply"
+    }
+   ]
+  },
+  {
+   "item": "R12-CICD-9083 reader build work (callers lens REFUTED at 6251891b9), decision 33.328",
+   "built": [
+    "generate-round.mjs gains applyRound and --apply: one command writes scripts/lanes/round-<round>.json, points lane_manifest.path at it and writes the run's own instant (ISO 8601 UTC, to the second) as trailer_required_after; it refuses and writes nothing when the manifest does not validate or the instant is in the future, and it checks the written policy reads back as intended",
+    "agent-lanes.test.mjs (in the patch): 'the apply mode writes a valid manifest naming every merged lane and a past instant, in one command', run on a scratch copy of the policy with this checkout's history read and nothing in the checkout written; it also asserts a future instant is refused with the policy unwritten",
+    "the policy comment in the patch names the one command and who runs it",
+    "wave1210-decisions.json and the release step's 33.56 line name docs/blueprint/lanes/l6-cicd-9083-lane-manifest.patch (was l9-CICD-9083.patch) and the --apply command; the 33.320 section gives the one command",
+    "post-apply check in a worktree with history: the command wrote 106 lanes and trailer_required_after = 2026-12-12T04:16:08Z; node --test on agent-guard, agent-lanes and the game-day harness: 106 pass, 1 fail, the workflow-sequence twin, because that worktree holds 9083 without the four patches before it in the sequence, a state the in-order release step does not produce"
+   ],
+   "mutations": [
+    {
+     "change": "M1 applyRound writes the instant one day ahead",
+     "failed": "apply-mode test \"trailer_required_after ... is not this run's instant\"",
+     "restored": "cmp"
+    },
+    {
+     "change": "M2 applyRound writes null",
+     "failed": "apply-mode test, through applyRound's own read-back check 'the policy was not written as intended'",
+     "restored": "cmp"
+    },
+    {
+     "change": "M3 applyRound writes the placeholder",
+     "failed": "the same, through the read-back check",
+     "restored": "cmp"
+    }
+   ]
+  },
+  {
+   "item": "Scratch see-through: the five sub-chain tests (and two siblings) after the release lands",
+   "built": [
+    "sequence_landed_at(dir) unwinds the longest landed prefix of the workflow sequence, restoring the placeholder over a filled trailer_required_after, and reports whether any patch had landed; release_landed() computes it once per binary",
+    "skipped_on_a_landed_release(name) says why on stderr and returns true; called first in seven tests whose sub-chain cannot apply on a landed tree. Before the release it is false, so every one of them still runs in full today",
+    "premise test the_landed_release_detector_is_false_before_the_release_and_true_after_it: false on this tree (the first workflow patch still applies), true on a scratch copy with the sequence applied"
+   ],
+   "mutations": [
+    {
+     "change": "L1 release_landed() always true",
+     "failed": "the_landed_release_detector_is_false_before_the_release_and_true_after_it (:3099)",
+     "restored": "restored, checked with cmp"
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-acceptance --test release_step_patches",
+     "result": "test result: ok. 28 passed; 0 failed"
+    }
+   ]
+  },
+  {
+   "item": "R12-EXEC-5081 mount patch, found by a release-like scratch run (patch applied, NNNN read as 0749 in that copy only)",
+   "built": [
+    "documentation.rs:892 refused the ADR for lacking '## What it costs'; the patch's NNNN ADR now carries that section",
+    "gitops.rs:2935 found the secret volume still projecting '- path: dev-commerce-paper.json'; the patch now projects dev-commerce-and-factory-paper.json",
+    "the_factory_mount_patch_moves_dev_to_the_factory_plan_at_its_hash asserts the projected item names the factory plan and that no item names the old one",
+    "qip-deepbrain breadth and commerce suites in that copy: 0 failed. The remaining failures there were release_step_patches refusing a patch already applied, which is that copy's state"
+   ],
+   "mutations": [
+    {
+     "change": "P1 the patch's projected item reverted to dev-commerce-paper.json",
+     "failed": "the_factory_mount_patch_moves_dev_to_the_factory_plan_at_its_hash (:2746)",
+     "restored": "restored, checked with cmp"
+    }
+   ],
+   "not_run": "a second release-like scratch run after the fix: disk at 99%, and deleting the scratch target directories needs a person's approval"
+  }
+ ],
+ "gates_pass_10": {
+  "note": "gates after decisions 33.321, 33.319 and 33.320",
+  "head": "867e27d5d",
+  "results": [
+   {
+    "run": "cargo fmt --all --check",
+    "result": "EXIT 0"
+   },
+   {
+    "run": "cargo clippy -p qip-acceptance --all-targets -- -D warnings",
+    "result": "EXIT 0"
+   },
+   {
+    "run": "cargo test -p qip-acceptance --no-fail-fast (867e27d5d)",
+    "result": "EXIT 0; 273 'test result:' lines, every one '0 failed'; 1917 passed"
+   },
+   {
+    "run": "cargo test -p qip-acceptance --no-fail-fast (5ab351fe5)",
+    "result": "1 failed: terraform_plan.rs:190, the new cicd tftest used command = apply; fixed in 867e27d5d"
+   },
+   {
+    "run": "cargo test -p qip-api / qip-deepbrain --no-fail-fast (5ab351fe5; no code they build changed since)",
+    "result": "311 and 527 passed, every line 0 failed"
+   },
+   {
+    "run": "terraform -chdir=infrastructure/terraform test (867e27d5d)",
+    "result": "Success! 164 passed, 0 failed"
+   },
+   {
+    "run": "modules/cicd terraform test",
+    "result": "Success! 8 passed, 0 failed"
+   },
+   {
+    "run": "terraform fmt -check -recursive; terraform validate",
+    "result": "clean; Success! The configuration is valid."
+   },
+   {
+    "run": "node --test scripts/agent-guard.test.mjs",
+    "result": "# pass 44, # fail 0"
+   },
+   {
+    "run": "./scripts/check-dependencies.sh",
+    "result": "42 third-party package(s), all permitted"
+   },
+   {
+    "run": "./scripts/check-secrets.sh",
+    "result": "nothing found"
+   },
+   {
+    "run": "gitleaks git --log-opts=ccba3a7..5ab351fe5",
     "result": "no leaks found"
    },
    {

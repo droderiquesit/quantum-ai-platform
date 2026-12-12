@@ -68,6 +68,7 @@ These come first, whatever tranche is chosen.
 | Cloud Storage buckets | 8 | $0.30-6 | dev tfvars `:377` | The archive bucket's 7-year locked retention is irreversible |
 | Ledger service (qip-ledgerd) | 2 | needs Spanner: $2,705-8,140 | dev tfvars `ledgerd`, `trust_zones["ledger"]`, `enable_spanner` | A deployed ledger refuses a local store and defaults to Spanner (ADR 0113, ADR 0720 d2). Decision 5 and the 2026-10-31 STAY_PARTIAL_DEPLOY ruling hold the instance until an ADR states a measured need and a ceiling. ADR 0707, cited here until 2026-11-30, declines Bigtable, Knowledge Catalog and AlloyDB, not Spanner |
 | Spanner backup of the ledger database (`spanner_backup_schedule`, R12-LEDGER-8140) | 1 | ceiling **$210/month**; expected $48/month | dev tfvars `spanner_backup_schedule = true`, in the same change as `enable_spanner` (patch `wave1204-B82-R12-LEDGER-8140-protected.patch`) | Priced under owner decision 33.300 for decision 33.173: daily incremental backups of `positions` on nam3, each kept 7 days. List rate $0.000410959 per GiB-hour for dual-region and multi-region configurations, all replicas included (cloud.google.com/spanner/pricing, "Backup storage", read 2026-12-11), which is $0.30 per GiB-month at 730 hours. Assumed, and delegated because no ledger has been measured (decision 33.121 takes the measured load from a deployed qip-ledgerd): a database of at most 100 GiB changing at most 10 GiB a day. Expected: one full plus six incrementals, 100 + 6 x 10 = 160 GiB, $48. Ceiling: seven full-size backups, 7 x 100 = 700 GiB, $210, the bound if no increment is smaller than the database. Not counted in 33.121's Spanner ceiling. The owner approves it inside the deploy decision; a measured database over 100 GiB re-prices it before the flip |
+| Asset-change retention: topic `qip-dev-asset-changes` and subscription `qip-dev-asset-changes-security`, 7 days each (R12-GOV-10005) | 1 | ceiling **$4/month**; expected under $0.05/month | the GOV-10005 patch (`wave1204-B82-R12-GOV-10005-protected.patch`): `message_retention_duration = "604800s"` on both | Priced under decision 33.163, which left the storage "to be priced in the deploy brief". List prices (cloud.google.com/pubsub/pricing, read 2026-12-12): storage "$0.27 per GiB-month", charged for "storing all messages published to the topic up to the configured message retention duration"; a subscription's unacknowledged backlog over one day is charged, but "No additional charge is incurred for unacknowledged messages that are already retained by the subscription's topic", and the subscription keeps no acknowledged messages (`retain_acked_messages = false`), so the subscription adds no storage. Throughput: "the first 10 GiB ... is free. After that, the price is $40 per TiB", with "A minimum of 1 KB ... assessed for each request". Assumed, because no feed has run: two feeds (resources, IAM policies) of a dev project. Expected 2,000 messages a day at 4 KiB: 7.81 MiB a day, 7 days retained = 54.7 MiB = 0.053 GiB x $0.27 = $0.014; throughput, published once and delivered once, 2 x 30 x 7.81 MiB = 0.46 GiB, inside the free 10 GiB, $0. Ceiling 100,000 messages a day at 8 KiB: 781 MiB a day, 7 days = 5.34 GiB x $0.27 = $1.44; throughput 2 x 30 x 781 MiB = 45.8 GiB = 0.0447 TiB x $40 = $1.79, counted with no free tier because that tier is the billing account's, shared with every other Pub/Sub use; $1.44 + $1.79 = $3.23, stated as $4. A measured rate over 100,000 a day re-prices it |
 | Bigtable, Spanner, Graph, Dataplex, AlloyDB | 17 | $3,655-17,970 and up | dev tfvars `:378`, `:379`, `:381`; new modules | Declined. Each needs its own ADR with a measured need and a ceiling |
 | Second region, Vertex AI, symbolic compute, org foundation | 28 | unpriced | new ADRs first | Each needs an ADR before any deploy |
 | Workload metrics scrape | 1 | $25-130 (estimate) | dev tfvars `:405`, `:419` | Collector 1.9.2 was refused by Trivy. 1.9.6 is unscanned and has two HIGH advisories open |
@@ -125,12 +126,19 @@ The order matters. Each step's plan refuses until the one before it is done.
    It refuses with the missing API named, and step 5 waits until it passes.
    Terraform adopts an API that is already on without calling enable
    (provider v6.50.0, `resourceGoogleProjectServiceCreate`), so the hand
-   enable and the configuration do not conflict. PAM's documentation also
-   says its organisation-level service agent must hold
-   `roles/privilegedaccessmanager.serviceAgent` ("Set up PAM" in the
-   console). That is an organisation grant, outside every identity this
-   repository holds, and it is the owner's; it is unverified whether an
-   entitlement create is refused without it.
+   enable and the configuration do not conflict. PAM also needs its
+   organisation-level service agent,
+   `service-org-<organisation number>@gcp-sa-pam.iam.gserviceaccount.com`,
+   to hold `roles/privilegedaccessmanager.serviceAgent` on the project
+   (docs.cloud.google.com/iam/docs/pam-permissions-and-setup: "Privileged
+   Access Manager uses only the organization-level service agent"). Since
+   decision 33.323 `infrastructure/foundation` makes that grant on each
+   enabled environment's project (`pam_service_agent`), so it comes with
+   the foundation apply the 33.163 release step already requires, and is no
+   separate owner act. Unverified until that apply: whether the agent
+   exists before PAM is first set up in the organisation. If the binding is
+   refused naming a member that does not exist, run "Set up PAM" for the
+   dev project in the console once, then apply the foundation again.
    Fill the GitHub App secret slots by hand. `infra.yml seed` does not write
    them, and the paper Alpaca pair is already seeded.
 4. Apply the protected patches for the signing horizon and R12-SEC-10053.

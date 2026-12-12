@@ -411,6 +411,14 @@ fn run() -> Result<()> {
         &|name| std::env::var(name).ok(),
         breadth_at,
     )?;
+    // Owner decision 33.317: a deferred factory is on the health body from
+    // the first answer, not from the first cycle.
+    match status.lock() {
+        Ok(mut guard) => qip_deepbrain::breadth::observe_factory(&mut guard, &platform),
+        Err(poisoned) => {
+            qip_deepbrain::breadth::observe_factory(&mut poisoned.into_inner(), &platform)
+        }
+    }
 
     // The Cloud Monitoring push (ADR 0121, R12-OBS-9143): nothing scrapes a
     // Cloud Run service, so this process pushes its own registry. Off unless

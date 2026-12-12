@@ -9,6 +9,7 @@ variables {
   project_id        = "cicd-plan-harness"
   environment       = "dev"
   github_repository = "example/example"
+  default_branch    = "main"
 }
 
 run "the_plan_account_holds_read_roles_only_and_is_impersonated_through_the_pool" {

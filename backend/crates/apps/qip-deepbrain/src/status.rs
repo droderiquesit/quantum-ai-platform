@@ -95,6 +95,29 @@ pub struct NodeStatus {
     /// order both nodes start in: the surface answers `warming` before there is
     /// anything to record. [`Self::with_metrics`] installs the real one.
     metrics: Arc<Metrics>,
+
+    /// Where the breadth plan's Market Factory stands (R12-EXEC-5081, owner
+    /// decision 33.317): `None` when no plan asked for one. Reported and
+    /// deliberately not a reason to be unready: a deferred or refused
+    /// factory leaves every other section serving, and taking the node out
+    /// of rotation for it would stop all of them to say one thing.
+    market_factory: Option<MarketFactoryState>,
+}
+
+/// The Market Factory as the deep brain last observed it.
+///
+/// Three states because three different things need doing about them. A
+/// deferred factory is waiting for the book to be measured and needs
+/// nothing; an installed one is reviewed every cycle; a refused one will not
+/// be offered again by this process, and a restart is the way to retry it.
+/// A body that said only whether a factory exists could not tell the first
+/// from the third.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MarketFactoryState {
+    Deferred,
+    Installed,
+    Refused,
 }
 
 /// Why the node is not ready to be consulted.
@@ -194,6 +217,7 @@ impl NodeStatus {
             halted: false,
             stopping: false,
             metrics: Arc::new(Metrics::new("qip-deepbrain")),
+            market_factory: None,
         }
     }
 
@@ -351,6 +375,27 @@ impl NodeStatus {
         self
     }
 
+    /// Record where the Market Factory stands, from what the platform holds
+    /// now: deferred while it waits for a measured book, installed once it
+    /// is, and refused when a factory this node was given is neither.
+    ///
+    /// Refused is inferred from the absence of both after a factory was
+    /// seen, which is the only way this process loses one: a deferred
+    /// section offered to the book and refused is taken and not held again
+    /// (`Platform::install_deferred_market_factory`). A node never given a
+    /// factory stays `None` whatever it observes.
+    pub fn observe_market_factory(&mut self, deferred: bool, installed: bool) {
+        self.market_factory = if installed {
+            Some(MarketFactoryState::Installed)
+        } else if deferred {
+            Some(MarketFactoryState::Deferred)
+        } else if self.market_factory.is_some() {
+            Some(MarketFactoryState::Refused)
+        } else {
+            None
+        };
+    }
+
     /// The registry the scrape surface serves from.
     pub fn metrics(&self) -> &Metrics {
         &self.metrics
@@ -387,6 +432,7 @@ impl NodeStatus {
             last_cycle_problems: self.last_cycle_problems.clone(),
             halted: self.halted,
             stopping: self.stopping,
+            market_factory: self.market_factory,
         }
     }
 }
@@ -430,6 +476,9 @@ pub struct StatusView {
     pub last_cycle_problems: Vec<String>,
     pub halted: bool,
     pub stopping: bool,
+    /// Absent when no breadth plan asked for a Market Factory.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub market_factory: Option<MarketFactoryState>,
 }
 
 #[cfg(test)]
