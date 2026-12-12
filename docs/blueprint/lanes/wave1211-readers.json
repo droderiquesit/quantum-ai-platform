@@ -6633,6 +6633,263 @@
      ]
     }
    ]
+  },
+  "callers:B108-r64-a": {
+   "tree": "b9a0acfe7",
+   "note": "Lane B108's callers lens on B108-r64-a/b/c DEPLOY-READY and COMPLETE claims, read on 2026-12-12.",
+   "rows": [
+    {
+     "id": "R12-MESH-1018",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Patch chain applies: node-enable, EXEC-5075, SEC-9128, then wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch all pass git apply --check in sequence (copy of HEAD tree). Alone the MESH patch fails (tfvars:315, execution-node-enable.tftest.hcl:393), by design.",
+      "ADR draft exists: docs/blueprint/lanes/wave1204-B85-adr-second-execution-node.md (Status Proposed, number claimed at release).",
+      "Post-deploy check cannot run as written: it reads jq .peer_mesh frames_received and frames_refused, but the health JSON (backend/crates/apps/qip-edge-node/src/scheduler.rs:1054) has keys received and refusals; neither frames_received nor frames_refused exists, so the check reads null.",
+      "No committed script runs any post-deploy check (only lane-record prose); the epoch-over-link claim is observed nowhere post-deploy.",
+      "Epoch cannot fire on the committed config: patch leaves clock_bound_ms unset (patch line 40), so the 5 ms default refuses a cross-region epoch; sell legs need a held position (edge_quotes.rs:141) and shadow nodes hold none; the check never reads cycles_originated, reservations or fires.",
+      "docs/blueprint/lanes/wave1210-release-step.md ~541 still says no MESH row is DEPLOY-READY until a Rust change lands, contradicting the claim."
+     ],
+     "build_work": [
+      "Fix the post-deploy check to use the real keys: .peer_mesh.received, .refusals, .clocks_measured, and cycles_originated, reservations, fires if epoch is claimed. Commit it as scripts/post-deploy/peer-mesh.sh.",
+      "Add qip-acceptance test peer_mesh_post_deploy_keys_exist that asserts every jq key in that script appears in the scheduler.rs peer_mesh format string. Mutate by renaming a JSON key and see it fail.",
+      "Show how an epoch originates on the committed deployed config (shadow, simulated feed, no positions, 5 ms bound). Either add a node test showing a sell authority with zero position or the simulated-feed crossing, or drop epoch-fire from the claim. Re-scope the check to frames and clocks only.",
+      "Update wave1210-release-step.md peer-mesh section (~line 541) to drop the stale not-DEPLOY-READY bullet."
+     ],
+     "release_step_acts": [
+      "apply MESH patch after dev chain (33.337)",
+      "release chicago-1 held=false",
+      "write clock_bound_ms (33.336)",
+      "number and accept ADR draft (33.287)",
+      "infra.yml up dev"
+     ],
+     "tests_to_run": []
+    },
+    {
+     "id": "R12-MESH-1072",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Patch chain and ADR draft: same as 1018 (chain applies in order; draft wave1204-B85-adr-second-execution-node.md exists). mtls.rs tests exist (mtls.rs:303, 389).",
+      "The claimed post-deploy check shows no refusal of an unlisted certificate, plaintext at the TLS listener, or a frame naming another cell. It reads only received and refusals counts, and those keys are misnamed (frames_received/frames_refused vs scheduler.rs:1054 received/refusals).",
+      "Earlier-round build work was a committed post-deploy check showing an unauthenticated peer refused. None is committed; the lane record only describes one in prose."
+     ],
+     "build_work": [
+      "Commit a post-deploy script that reads the real health keys (received, refusals, clocks_measured) and curls the TLS port in plaintext to confirm refusal.",
+      "Add an acceptance test pinning those keys to scheduler.rs:1054, mutation-verified by renaming a key.",
+      "Define what the check expects of the refusals counter on a healthy pair (zero or bounded) so it can fail."
+     ],
+     "release_step_acts": [
+      "apply MESH patch after dev chain (33.337)",
+      "release chicago-1",
+      "number and accept ADR (33.287)",
+      "infra.yml up dev"
+     ],
+     "tests_to_run": []
+    },
+    {
+     "id": "R12-MESH-1073",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Fronting resources exist: infrastructure/terraform/modules/execution-node/main.tf:91-103 (peer_mesh_front), per-instance config with stateful_internal_ip; patch sets front_address 10.67.0.10 and 10.68.0.10; chain applies.",
+      "Claim says distributed reservations cross a real link, but the check reads no reservations, cycles_originated or fires, and the keys it does read are misnamed.",
+      "First-apply check (per-instance config address reaches the group's machine) is stated as not run, so the address holding is unproven, not a release-step act.",
+      "Epoch fire needs clock_bound_ms (unset in patch) and a held position for sell legs (edge_quotes.rs:141); no committed config produces either."
+     ],
+     "build_work": [
+      "Commit a post-deploy script checking .peer_mesh.reservations, fires, plus gcloud instance networkIP equals front_address. Pin keys in a qip-acceptance test.",
+      "Show on the committed dev config (shadow, simulated feed) that a leg authority and a crossing can occur, or narrow the claim to address stability plus frames.",
+      "Add a tftest run in modules/execution-node/tests/peer-mesh.tftest.hcl asserting the per-instance config carries the reserved address on nic0 and the update policy is RECREATE, mutation-verified."
+     ],
+     "release_step_acts": [
+      "apply MESH patch (33.337)",
+      "release chicago-1",
+      "write clock_bound_ms (33.336)",
+      "infra.yml up dev"
+     ],
+     "tests_to_run": []
+    },
+    {
+     "id": "R12-MESH-1074",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Claim: opportunity tokens cross the link and an epoch fires at node level. Only the test-only peer_link.rs:396 shows it.",
+      "Production originate (saga.rs:262-360) needs a measured peer clock, a fresh peer edge, a leg authority, and clears(buy, sell, round_trip). Sell authority needs a held position (edge_quotes.rs:141). Shadow simulated-feed nodes start with none, and no committed input or config is shown to produce a crossing.",
+      "clock_bound_ms is left to the 5 ms default (patch line 40), so a cross-region epoch is refused until the owner measures it. The check therefore cannot observe an epoch right after deploy.",
+      "Post-deploy check reads no cycles_originated or fires; keys frames_received and frames_refused do not exist in the health JSON (scheduler.rs:1054).",
+      "Earlier-round build work (a post-deploy check observing an epoch cross the deployed link) is still not committed."
+     ],
+     "build_work": [
+      "Show the production arm has input: add a node test with the committed dev strategy and simulated feed on both nodes, no seeded position, asserting cycles_originated > 0 within N passes. Otherwise state the epoch is unreachable until positions exist.",
+      "Commit a post-deploy script checking cycles_originated, reservations and fires, to run after clock_bound_ms is set.",
+      "Add an acceptance test pinning the script keys to scheduler.rs:1054, mutation-verified.",
+      "Add the same mutation for adjacent behaviour: break the position cap in leg_authorities and confirm a test fails."
+     ],
+     "release_step_acts": [
+      "apply MESH patch (33.337)",
+      "release chicago-1",
+      "write clock_bound_ms (33.336)",
+      "infra.yml up dev"
+     ],
+     "tests_to_run": []
+    }
+   ]
+  },
+  "callers:B108-r64-b": {
+   "tree": "b9a0acfe7",
+   "note": "Lane B108's callers lens on B108-r64-a/b/c DEPLOY-READY and COMPLETE claims, read on 2026-12-12.",
+   "rows": [
+    {
+     "id": "R12-MESH-1075",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/apps/qip-edge-node/src/scheduler.rs:1054 /health peer_mesh JSON keys are received, refusals, session_turns, clocks_measured; no frames_received or frames_refused key. Those names exist only on qip-peer-link PeerStatus (boundary.rs:144), not in the served body",
+      "Lane post_deploy_check: jq .peer_mesh shows frames_received > 0, frames_refused well below frames_received. Both read null on the committed binary, so the check cannot run as written (pattern 1)",
+      "Patch docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch applies cleanly after node-enable, EXEC-5075 (checked in a scratch copy); applies alone fails by design. ADR draft wave1204-B85-adr-second-execution-node.md exists",
+      "Caller chain is real: main.rs:1591 with_peers/with_peer_series; scheduler.rs:700 series.observe records qip_edge_peer_round_trip_ms in the same binary (telemetry.rs:137)"
+     ],
+     "build_work": [
+      "Fix the post_deploy_check: use the served keys received, refusals, clocks_measured, or add frames_received and frames_refused to the peer_mesh JSON in scheduler.rs ~1054",
+      "Add a test in backend/crates/apps/qip-edge-node/tests that parses the /health body and asserts every key the release check names exists. Mutate by renaming a key",
+      "Add a qip-acceptance check that scans the post-deploy check text for /health key names and confirms each exists in scheduler.rs"
+     ],
+     "release_step_acts": [
+      "Apply B85 peer-mesh patch after node-enable, EXEC-5075, SEC-9128 (33.337)",
+      "Release chicago-1 held=false (33.337)",
+      "Write clock_bound_ms patch after measuring (33.336)",
+      "Number and accept ADR from wave1204-B85-adr-second-execution-node.md (33.287)",
+      "infra.yml up on dev"
+     ],
+     "note": "Code and patches reach the binary. The post-deploy check names /health keys that are not served."
+    },
+    {
+     "id": "R12-MESH-1166",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Same shared post_deploy_check names frames_received and frames_refused. scheduler.rs:1054 serves received and refusals, so the check fails on the committed deployed binary",
+      "The scope claim is otherwise supported: main.rs:1591 reaches PeerMesh and spawn, and scope_inspections.rs:526 exists. The patch applies in the chain"
+     ],
+     "build_work": [
+      "Fix the /health key mismatch as in MESH-1075 (scheduler.rs peer_mesh body or the lane's check text)",
+      "Add a test that the lane's post-deploy check keys exist in the served /health body",
+      "Extend scope_inspections every_reflex_mesh_scope_item_maps_to_a_seam_a_composition_root_reaches_and_a_named_test to assert the health keys the release step reads"
+     ],
+     "release_step_acts": [
+      "Apply B85 peer-mesh patch (33.337)",
+      "Release chicago-1 hold",
+      "Write clock_bound_ms (33.336)",
+      "Accept ADR draft",
+      "infra.yml up on dev"
+     ],
+     "note": "Blocked only by the post-deploy check defect."
+    },
+    {
+     "id": "R12-MESH-1190",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Row requires the round trip served from the node's own scrape. That half holds: telemetry.rs:137 gauge recorded, scheduler.rs:700 observe, decision_loop.rs:3159 test",
+      "The shared post_deploy_check asserts frames_received and frames_refused from /health. scheduler.rs:1054 has only received and refusals, so the lane-1 flow check cannot pass on the deployed binary",
+      "Test decision_loop.rs:3159 reads PeerStatus.frames_received in-process, not the /health body, so it hides the mismatch (pattern 4)"
+     ],
+     "build_work": [
+      "Fix the /health key mismatch: serve frames_received and frames_refused from PeerStatus in scheduler.rs, or correct the check to received and refusals",
+      "Add a test in decision_loop.rs asserting the /health body carries the keys the post-deploy check reads, with values > 0 after the two-node run",
+      "Mutation: rename the served key and confirm the test fails"
+     ],
+     "release_step_acts": [
+      "Apply B85 peer-mesh patch (33.337)",
+      "Release chicago-1 hold",
+      "Write clock_bound_ms (33.336)",
+      "Accept ADR draft",
+      "infra.yml up on dev"
+     ],
+     "note": "Gauge path is sound. The flow evidence the release step would read is not served under those names."
+    }
+   ]
+  },
+  "callers:B108-r64-c": {
+   "tree": "b9a0acfe7",
+   "note": "Lane B108's callers lens on B108-r64-a/b/c DEPLOY-READY and COMPLETE claims, read on 2026-12-12.",
+   "rows": [
+    {
+     "id": "R12-MESH-5052",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Post-deploy check reads /health .peer_mesh.frames_received and .frames_refused. Neither key is emitted: backend/crates/apps/qip-edge-node/src/scheduler.rs:1054-1075 serialises 'received' and 'refusals' (and not frames_refused). In jq the check is null>0, false, so it fails on the deployed config. Failure mode 1.",
+      "Patch wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch applies cleanly after node-enable, EXEC-5075 and SEC-9128. Checked with git apply --cached against a temp index, all four ok. Dev tfvars then carries front_address 10.67.0.10 and 10.68.0.10 and chicago-1 held=true.",
+      "ADR draft docs/blueprint/lanes/wave1204-B85-adr-second-execution-node.md exists. ADR 0035 supersession line is in the patch.",
+      "Production caller exists: QIP_PEER_MESH_* rendered at startup.sh.tftpl:288-291, with QIP_TLS_MODE=cas at :230. It is read in qip-edge-node main.rs, and the session is spawned at qip-peer-link host.rs:56. Input is published by edge_quotes.rs.",
+      "docs/blueprint/lanes/wave1210-release-step.md:525-545 still says fronting resources have not landed and no MESH row is DEPLOY-READY. Module main.tf:91-605 has the fronting resources, so the release-step doc contradicts the claim."
+     ],
+     "build_work": [
+      "Make the post-deploy check evaluable. Either add frames_received and frames_refused to the peer_mesh JSON in qip-edge-node/src/scheduler.rs (~line 1054) with a test asserting the served keys, or rewrite the check to use the real keys 'received', 'refusals' and 'clocks_measured'. Mutate the key names to prove the test fires.",
+      "Update wave1210-release-step.md 'The peer mesh in dev' section: remove the stale 'fronting not landed' and 'peer frame cannot be admitted' bullets, and state the new release order.",
+      "Re-record the check in wave1204-results.json against the corrected keys."
+     ],
+     "release_step_acts": [
+      "Apply the B85 peer-mesh patch after node-enable, EXEC-5075 and SEC-9128 (33.337)",
+      "Release chicago-1 held=false after the shadow-period finding",
+      "Write clock_bound_ms from a measured offset (33.336)",
+      "Accept the ADR draft (33.287)",
+      "infra.yml up on dev"
+     ],
+     "tests_to_run": [
+      "qip-acceptance release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes",
+      "qip-edge-node peer_link",
+      "terraform test modules/execution-node"
+     ]
+    },
+    {
+     "id": "R12-MESH-5065",
+     "verdict": "REFUTED",
+     "evidence": [
+      "The shared post-deploy check uses nonexistent /health keys (scheduler.rs:1054-1075 emits received and refusals, not frames_received or frames_refused). It cannot pass on the deployed config.",
+      "The check never reads fires, legs_sent, fills or unwinds, which scheduler.rs:1054 does serialise. Nothing post-deploy shows a partial peer fill driving an unwind.",
+      "Unwind code and test exist: qip-peer-link saga.rs:602-648 and tests/saga.rs:538. The saga fills in paper against the touch (saga.rs:566), so the production arm has input once an epoch fires.",
+      "Dev tfvars carries no clock_bound_ms (patch leaves the 5 ms default). That default refuses a cross-region epoch, so no fire or unwind happens on the deployed pair until the owner writes the bound (33.336)."
+     ],
+     "build_work": [
+      "Add a post-deploy check for this row that reads cycles_originated, fires, fills and unwinds from /health .peer_mesh. State that it applies only after clock_bound_ms is written, since the 5 ms default refuses cross-region epochs.",
+      "Fix the frames_* key mismatch in scheduler.rs and the check text, with a test on the served JSON keys.",
+      "Add the three-quarter-fill test's mutation of the adjacent path (the fills.min() handling in saga.rs:686-691) to the lane record."
+     ],
+     "release_step_acts": [
+      "Apply the B85 peer-mesh patch (33.337)",
+      "Release chicago-1 hold",
+      "Write clock_bound_ms (33.336)",
+      "Accept the ADR draft (33.287)",
+      "infra.yml up on dev"
+     ],
+     "tests_to_run": [
+      "qip-peer-link saga::a_three_quarter_peer_fill_streamed_over_the_bound_link_drives_the_coordinators_unwind",
+      "qip-edge decomposition::the_fraction_a_cycle_completes_at_only_ever_falls_across_its_legs"
+     ]
+    },
+    {
+     "id": "R12-MESH-5069",
+     "verdict": "REFUTED",
+     "evidence": [
+      "The same post-deploy check reads keys that /health never emits (scheduler.rs:1054-1075). Failure mode 1.",
+      "The check shows qip_edge_peer_round_trip_ms positive (gauge recorded at qip-edge-node telemetry.rs:137), but not that the saga declines a crossing on that latency. /health serialises declines and cycles_originated, and the check ignores them.",
+      "The latency deduction path is in saga.rs:262-354 and tested at saga.rs:814. Record and evaluate sit in the same peer-link session thread, hosted by qip-edge-node. This is fine.",
+      "With the 5 ms default clock bound (no clock_bound_ms in the dev patch) a cross-region epoch is refused, so the deduction is not exercised on the deployed pair until 33.336."
+     ],
+     "build_work": [
+      "Fix the /health key mismatch: add frames_received and frames_refused to scheduler.rs or correct the check. Add a served-JSON test.",
+      "Add a post-deploy check that reads declines and cycles_originated from /health .peer_mesh and compares them with qip_edge_peer_round_trip_ms. Mark it as valid only after clock_bound_ms is set.",
+      "Update the stale wave1210-release-step.md peer-mesh section."
+     ],
+     "release_step_acts": [
+      "Apply the B85 peer-mesh patch (33.337)",
+      "Release chicago-1 hold",
+      "Write clock_bound_ms (33.336)",
+      "Accept the ADR draft (33.287)",
+      "infra.yml up on dev"
+     ],
+     "tests_to_run": [
+      "qip-peer-link saga::tests::the_saga_declines_a_crossing_once_the_round_trip_its_own_session_measured_is_deducted",
+      "qip-peer-link saga::a_leg_whose_unwind_bound_does_not_cover_the_cells_exit_is_declined_and_no_leg_is_sent"
+     ]
+    }
+   ]
   }
  }
 }
