@@ -108,3 +108,48 @@ index c07fcf8..85b7cb1 100644
      );
  
      // The three kinds of member that are not a person, each refused by name
+diff --git a/scripts/agent-guard-pins/infra.yml.txt b/scripts/agent-guard-pins/infra.yml.txt
+index 0a5111e..dc98999 100644
+--- a/scripts/agent-guard-pins/infra.yml.txt
++++ b/scripts/agent-guard-pins/infra.yml.txt
+@@ -2327,8 +2327,8 @@
+             --project "${GCP_PROJECT}" --region "$region" \
+             --format='value(status.url)' 2>/dev/null || true)"
+           echo "the console answers at: ${url:-unread; terraform output console_front_door derives it}"
+-          echo "Nobody is admitted yet. The access list is empty on purpose; grant a person with:"
+-          echo "  gcloud iap web add-iam-policy-binding --project=${GCP_PROJECT} --resource-type=cloud-run --region=${region} --service=${service} --role=roles/iap.httpsResourceAccessor --member='user:YOU@example.com'"
++          echo "Nobody is admitted yet. The access list is empty on purpose; grant a Cloud Identity group with:"
++          echo "  gcloud iap web add-iam-policy-binding --project=${GCP_PROJECT} --resource-type=cloud-run --region=${region} --service=${service} --role=roles/iap.httpsResourceAccessor --member='group:YOUR-GROUP@example.com'"
+ 
+       - name: suspend
+         if: inputs.action == 'suspend'
+@@ -2805,24 +2805,24 @@
+           # shape, as a whole-string match.
+           case "${IAP_MEMBER}" in
+             "")
+-              echo "::error title=no member::grant needs iap_member: the Google identity to admit, as user:<address> or group:<address>. Nothing was granted." >&2
++              echo "::error title=no member::grant needs iap_member: the Google identity to admit, as group:<address>. Nothing was granted." >&2
+               exit 1 ;;
+             *[!A-Za-z0-9.@_:+-]*)
+-              echo "::error title=member refused::iap_member holds a character outside A-Z, a-z, 0-9, . @ _ : + and - — most likely a quote, a space or a trailing newline from a paste. Nothing was granted; re-dispatch with the bare user:<address> or group:<address>." >&2
++              echo "::error title=member refused::iap_member holds a character outside A-Z, a-z, 0-9, . @ _ : + and - — most likely a quote, a space or a trailing newline from a paste. Nothing was granted; re-dispatch with the bare group:<address>." >&2
+               exit 1 ;;
+             serviceAccount:*)
+               echo "::error title=not a person::iap_member names a service account, and the console is for people. A workload that needs the portal is a different design, not a grant here. Nothing was granted." >&2
+               exit 1 ;;
+             domain:*)
+-              echo "::error title=not a person::iap_member names a whole domain, which admits every account in it, including the ones that do not exist yet. Name the person (user:) or the group (group:). Nothing was granted." >&2
++              echo "::error title=not a person::iap_member names a whole domain, which admits every account in it, including the ones that do not exist yet. Name the group (group:). Nothing was granted." >&2
+               exit 1 ;;
+             allUsers|allAuthenticatedUsers)
+               echo "::error title=not a person::iap_member is ${IAP_MEMBER}, which is the public internet, or every Google account on it, and the one thing IAP is in front of the console to refuse. Nothing was granted." >&2
+               exit 1 ;;
+           esac
+-          member_pattern='^(user|group):[^@[:space:]]+@[^@[:space:]]+$'
++          member_pattern='^group:[^@[:space:]]+@[^@[:space:]]+$'
+           if ! [[ "${IAP_MEMBER}" =~ ${member_pattern} ]]; then
+-            echo "::error title=not a person::iap_member is '${IAP_MEMBER}', which is not user:<address> or group:<address>. Nothing was granted." >&2
++            echo "::error title=not a person::iap_member is '${IAP_MEMBER}', which is not group:<address>. Nothing was granted." >&2
+             exit 1
+           fi
+           tfvars="infrastructure/environments/${ENVIRONMENT}/terraform.tfvars"

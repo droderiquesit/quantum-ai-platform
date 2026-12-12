@@ -1258,6 +1258,123 @@ fn every_refused_workflow_holds_its_guard_job_to_its_pin() {
     }
 }
 
+/// The workflow patches of the release step, in order: the lines between the
+/// `workflow-sequence` markers of `docs/blueprint/lanes/wave1210-release-step.md`.
+fn release_workflow_sequence() -> Vec<String> {
+    let doc = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    let start = doc
+        .find("<!-- workflow-sequence:start -->")
+        .expect("the release step lists its workflow sequence");
+    let end = doc
+        .find("<!-- workflow-sequence:end -->")
+        .expect("the workflow sequence ends");
+    doc[start..end]
+        .lines()
+        .skip(1)
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(String::from)
+        .collect()
+}
+
+/// Decision 33.316: every pending release patch that changes a workflow,
+/// applied in the release step's order on a scratch copy, leaves every
+/// workflow the policy then refuses to agents true to its pins, after each
+/// patch.
+///
+/// A reader on 2026-12-11 found five patches judged ready that changed a
+/// pinned guard job and carried no pin hunk. The pins had been taken from the
+/// tree, and each of those patches would have failed the pin tests the
+/// moment it was applied. Each now carries its pin hunk, and this test holds
+/// the whole sequence, so the next patch that edits a pinned job without its
+/// pin fails here, on its own line.
+///
+/// It also holds the list: every patch in `docs/blueprint/lanes/` that
+/// changes a workflow and still applies to the tree is on it, so a pending
+/// patch cannot miss this check by being left off.
+#[test]
+fn every_workflow_patch_in_the_release_sequence_keeps_the_pins_true() {
+    let sequence = release_workflow_sequence();
+    assert!(
+        sequence.len() >= 10,
+        "premise: the sequence lists the workflow patches, found {sequence:?}"
+    );
+    let root = repository_root();
+    for patch in &sequence {
+        let text = qip_acceptance::read(patch);
+        assert!(
+            text.contains("diff --git a/.github/workflows/"),
+            "{patch} is on the workflow sequence and changes no workflow"
+        );
+    }
+    // The list is whole: a workflow patch that applies forward to the tree is
+    // pending, and must be on it.
+    let lanes = root.join("docs/blueprint/lanes");
+    let mut entries: Vec<_> = std::fs::read_dir(&lanes)
+        .expect("the lanes directory")
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "patch"))
+        .collect();
+    entries.sort();
+    for path in entries {
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        if !text.contains("diff --git a/.github/workflows/") {
+            continue;
+        }
+        let relative = format!(
+            "docs/blueprint/lanes/{}",
+            path.file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_default()
+        );
+        let forward = Command::new("git")
+            .args(["apply", "--check", &relative])
+            .current_dir(&root)
+            .output()
+            .is_ok_and(|o| o.status.success());
+        let named_elsewhere = relative.ends_with("cicd-9107-protected.patch");
+        assert!(
+            !forward || sequence.contains(&relative) || named_elsewhere,
+            "{relative} changes a workflow and still applies to the tree, but is not on the \
+             release step's workflow sequence"
+        );
+    }
+    for at in 0..sequence.len() {
+        let prefix: Vec<&str> = sequence[..=at].iter().map(String::as_str).collect();
+        let release = Scratch::applying(&prefix);
+        let policy: serde_json::Value =
+            serde_json::from_str(&release.read("scripts/agent-policy.json"))
+                .expect("the policy parses");
+        let refused: Vec<String> = policy["dispatch_refused_for_agents"]["workflows"]
+            .as_array()
+            .expect("a workflows list")
+            .iter()
+            .filter_map(|w| w.as_str().map(String::from))
+            .collect();
+        for workflow in &refused {
+            let text = release.read(&format!(".github/workflows/{workflow}"));
+            let mut findings = pinned_job_findings(
+                &text,
+                workflow,
+                &release.read(&format!("scripts/agent-guard-pins/{workflow}.txt")),
+            );
+            findings.extend(workflow_header_findings(
+                &text,
+                workflow,
+                release
+                    .read_optional(&format!("scripts/agent-guard-pins/{workflow}.env.txt"))
+                    .as_deref(),
+            ));
+            assert!(
+                findings.is_empty(),
+                "after {} the pins are not true: {findings:#?}",
+                sequence[at]
+            );
+        }
+    }
+}
+
 /// The pin against fixtures: a correct workflow is admitted, and every shape
 /// the sixth-pass reader found, and every step-level fixture above, is
 /// refused once the step checker and the pin are read together.

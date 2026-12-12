@@ -1111,3 +1111,201 @@ reviewer refused.
 
   Review: none needed; this tightens the release chain and relaxes
   nothing. Rows: R12-SEC-9068, R12-MODEL-10084, R12-GOV-10004.
+- **33.317** A cold-start deep brain defers the Market Factory instead of
+  exiting (R12-EXEC-5081, under 33.286). Lane B82 built the deferral the
+  lane had only proposed (27f4fb3, 7cd9dc2). Before this change, a deep
+  brain started with an unmeasured book exited 78, so a fresh deployment
+  could never reach its first measured cycle.
+
+  Decided: the deferral is accepted on the terms the lane built.
+  - It fires on one condition only: the book is unmeasured. Every check
+    that does not depend on the book still refuses at start-up: event
+    access, the create, list and seed permissions, each pricing rule, and
+    the listing venue.
+  - When the first measured book arrives, the factory section is offered
+    under the register as re-read at that moment. A permission withdrawn
+    during the wait is never seeded under.
+  - A refusal at that point is final for the process and is reported
+    once.
+
+  One condition is added, because a deferred factory that nothing can see
+  is the kind of state an operator mistakes for health. The deep brain's
+  health body names the factory's state as one of `deferred`, `installed`
+  or `refused`, read from the platform. A test drives each state and
+  asserts the body. A mutation that reports `installed` while the factory
+  is deferred must fail that test.
+
+  Readiness is unchanged. The process is ready while deferred, because it
+  serves every other section. The health body is where the deferral is
+  read.
+
+  Review: none needed. The deferral keeps every check that does not
+  depend on the book, and the condition adds visibility. Rows:
+  R12-EXEC-5081.
+- **33.318** Seeding the deployed deep brain's simulated venues (R12-GOV-6116,
+  under ADR 0155 section 24, completing 33.308). Lane B23 armed the
+  promotion register from the committed paper-eligibility seed.
+
+  The seed records XLON, XNYS and XPAR. The deployed deep brain arms more
+  than that. Its synthetic universe arms XNYS, XCME and OTC, and its
+  foundry registers at XSIM. So every deployed promotion is refused. The
+  lane left this for an owner grant under section 24.
+
+  Section 24 already says what the seed holds: one record per simulated
+  venue, in the single jurisdiction `"paper"`, each with a stated expiry.
+  A venue the platform only simulates is therefore not a grant beyond the
+  ADR. It is a record the ADR requires and the seed lacks.
+
+  Decided:
+  - The seed gains a record for every venue that a deployed binary arms
+    and serves only from a simulated source. Each record uses the
+    jurisdiction `"paper"` and nothing else. Each has an expiry of
+    2027-06-30, which the committing record states.
+  - The lane proves, venue by venue, that the deployed configuration
+    serves the venue only from a simulated source (`SyntheticMarket`, the
+    foundry, or the simulated feed) and never from a vendor connector or
+    a venue gateway. A venue it cannot prove simulated stays unseeded and
+    keeps refusing.
+  - A test asserts that every venue each deployed binary arms is in the
+    seed, and that every seed venue is served only by a simulated source
+    in that binary's configuration.
+  - The existing test that every seed record's jurisdictions are exactly
+    `{"paper"}` stays, and still fails the build on a real jurisdiction.
+  - A mutation removes one armed venue's record and must fail the test.
+    A second mutation points that venue at a non-simulated source, and
+    must fail it too.
+  - This records no real-venue or real-jurisdiction eligibility. It
+    changes none of the three paper-trading layers.
+
+  Review: none needed; it applies section 24 as written. Rows: R12-GOV-6116.
+- **33.319** The plan-only workflow is refused to agents (R12-CICD-9103
+  and R12-SEC-9068, under 33.316). Lane B79 applied the workflow patches
+  as one sequence. After CICD-9103, `plan.yml` requests an OIDC token.
+  SEC-9068's patch adds a node test that every workflow requesting one is
+  in `dispatch_refused_for_agents`, and `plan.yml` is not. So the full
+  sequence fails, and the two rows disagree.
+
+  Decided: `plan.yml` joins `dispatch_refused_for_agents`. The precedent
+  is `drift.yml`, which also plans under a read-only identity and is
+  already refused. The rule SEC-9068 states has no exemption: a workflow
+  that reaches a cloud credential is one an agent may not start. An
+  exemption would need a reason stronger than convenience, and none was
+  offered.
+  - `plan.yml` gains the guard step at the top, before anything
+    authenticates, like every other refused workflow. Its job and header
+    pins go under `scripts/agent-guard-pins/` (33.309, as amended).
+  - Whichever of the two patches lane B79 finds cleaner carries the
+    policy line, the guard step and the pins. Both patches must still
+    apply in the sequence order. The sequence test and its node twin pass
+    on the whole list, node test 31 included.
+  - A mutation drops `plan.yml` from the refused list, and node test 31
+    must fail on it.
+
+  One question goes to a security-engineer read before CICD-9103 can be
+  ready to release. `plan.yml` runs on `push` to any branch, from the
+  pushed branch's own copy of the file. So the guard step protects only a
+  branch whose `plan.yml` an agent has not edited. The read answers two
+  things:
+  - whether a branch an agent pushed, carrying an edited `plan.yml`, can
+    mint the plan identity's credential;
+  - what that identity can read, Terraform state included, since state
+    can hold secret values.
+  If the read finds that an agent's push can mint a credential that reads
+  anything secret, the plan identity is narrowed until it cannot. That
+  answer comes back as its own decision.
+
+  Review: security read, as above. Rows: R12-CICD-9103, R12-SEC-9068.
+- **33.320** The lane-trailer instant and the round manifest are written
+  at apply, not now (R12-CICD-9083, under 33.56). After
+  `l6-cicd-9083-lane-manifest` applies, `trailer_required_after` holds
+  the placeholder, and node test 46 refuses it until it is filled. That
+  is the patch working as designed. Its value is the instant of the
+  commit that applies it, which does not exist yet.
+
+  There is a second problem the placeholder hides. The patch points the
+  policy at `round-wave1031.json`, which names the 39 lanes of the
+  2026-10-31 round. 33.56 sets the instant in the same change that points
+  the policy at the running round's manifest. Applied today, the gate
+  would refuse every commit from a lane of the round actually running,
+  because none of them is in that manifest.
+
+  Decided:
+  - The person applying the patch writes the apply commit's instant,
+    ISO 8601 UTC, in that same commit. The release step says so, next to
+    the patch's place in the sequence.
+  - The sequence test and its node twin substitute a fixed past instant
+    for the placeholder after applying the patch. First they assert the
+    placeholder is present, so a patch filled early fails rather than
+    passing unseen.
+  - The patch is regenerated so that the manifest is the round running
+    at apply. A committed generator writes it from the lane records, with
+    a test that every lane with a commit since the previous round's
+    manifest is in it. The 2026-10-31 manifest stays only as a test
+    fixture. Until that is done, CICD-9083 stays BUILD.
+
+  Review: none needed. The gate turns on as 33.56 requires, and against
+  lanes that exist. Rows: R12-CICD-9083.
+- **33.321** Every workload identity is bound to a workflow file read
+  from the default branch, not to a workflow's `name:` (R12-SEC-9068,
+  R12-CICD-9103, R12-CICD-9066; amends 33.319). The security read that
+  33.319 commissioned answered a wider question than it was asked. Its
+  finding was checked against the tree before this was written.
+  - `modules/cicd/main.tf` binds `qip-ci` and `qip-infra` to
+    `attribute.workflow/<name>`. That is the `name:` line of whichever
+    file ran.
+  - The provider admits any `refs/heads/` ref of this repository. Its
+    actor term cannot tell an agent from the owner, because agents push
+    as the owner's user.
+  - So a branch push carrying a new file with `name: infra` and
+    `id-token: write` runs from that branch and mints `qip-infra-<env>`.
+    That identity holds `secretmanager.admin` and `projectIamAdmin`. No
+    guard step runs, because the pushed copy need not contain one.
+  - The plan identity, which CICD-9103 adds, is bound to the whole
+    repository, and reads the state bucket.
+  - CICD-9066's patch pins `deploy.yml` to the default branch, but only
+    when the token's file is `deploy.yml`. A different file carrying
+    `name: deploy` passes it.
+
+  This is a defect in the credential boundary, not in the paper-trading
+  boundary. Nothing read shows a path from these identities to a live
+  order. It is still the control that keeps an agent from the cloud
+  projects, and it does not hold.
+
+  Decided:
+  - The provider maps `job_workflow_ref`. Every impersonation member in
+    `modules/cicd`, for the ci, infra and plan identities alike, is
+    admitted only for a token whose `job_workflow_ref` names that
+    identity's workflow file, by path, at
+    `refs/heads/<default_branch>`. The `name:` claim decides nothing.
+    The lane chooses the mechanics: a member keyed on a mapped
+    attribute, or a provider condition naming the allowed files, or
+    both. Either way, the property holds for every identity, not for
+    `deploy.yml` alone.
+  - `plan.yml` stops running on `push`. It is dispatched from the
+    default branch with the branch to plan as an input. Its guard step,
+    from 33.319, runs first and refuses an agent-authored head. Only
+    then does it authenticate. The 9103 patch is regenerated to match.
+    A real plan of an agent's branch is given up on purpose, because
+    planning a configuration runs code that configuration controls,
+    under the credential.
+  - An acceptance test reads `modules/cicd` and fails if any
+    `workloadIdentityUser` member is keyed on `attribute.workflow`, on
+    `attribute.repository`, or on a ref other than the default branch.
+    A `terraform test` in the module asserts the same on the rendered
+    members. Three mutations, each with a restore proof:
+    - restoring one `attribute.workflow` member;
+    - widening a pin to `refs/heads/*`;
+    - binding the plan identity to the repository again.
+  - A security-engineer read of the built change, by a reader that did
+    not write it.
+  - The change lives in `modules/cicd`, which is not protected, so a
+    lane builds it in-tree. It takes effect only when `modules/cicd` is
+    applied. That apply is a deployment, and the release step lists it
+    first among the identity changes.
+
+  Until that apply, the exposure stands in every project where
+  `modules/cicd` has been applied. The release step says so in its
+  first line.
+
+  Review: security read, as above. Rows: R12-SEC-9068, R12-CICD-9103,
+  R12-CICD-9066.

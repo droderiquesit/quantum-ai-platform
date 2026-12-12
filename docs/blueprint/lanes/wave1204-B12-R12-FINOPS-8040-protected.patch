@@ -11,3 +11,16 @@ index ede17be..7fec0af 100644
              --description "qip execution node. commit=${BAKE_SHA} run=${GITHUB_RUN_ID} base=${BASE_IMAGE} qip-edge-node=${NODE_DIGEST} envoy=${ENVOY_DIGEST} ops-agent=${OPS_AGENT_VERSION} isolcpus=${ISOLCPUS} hugepages_gb=${HUGEPAGES_GB} reviewed-source=${REVIEWED_COMMIT}" \
              --labels "qip-environment=${TARGET_ENVIRONMENT},qip-machine-type=${MACHINE_TYPE},qip-commit=${short},qip-isolcpus=${ISOLCPUS},qip-hugepages-gb=${HUGEPAGES_GB},qip-run=${GITHUB_RUN_ID}" \
              --quiet
+diff --git a/scripts/agent-guard-pins/image.yml.txt b/scripts/agent-guard-pins/image.yml.txt
+index d3ebb91..3757283 100644
+--- a/scripts/agent-guard-pins/image.yml.txt
++++ b/scripts/agent-guard-pins/image.yml.txt
+@@ -845,7 +845,7 @@
+           gcloud compute images create "${name}" \
+             --project "${GCP_PROJECT}" \
+             --source-disk "${DISK}" --source-disk-zone "${ZONE}" \
+-            --guest-os-features "UEFI_COMPATIBLE,GVNIC,VIRTIO_SCSI_MULTIQUEUE" \
++            --guest-os-features "UEFI_COMPATIBLE,GVNIC,VIRTIO_SCSI_MULTIQUEUE,NVME" \
+             --description "qip execution node. commit=${BAKE_SHA} run=${GITHUB_RUN_ID} base=${BASE_IMAGE} qip-edge-node=${NODE_DIGEST} envoy=${ENVOY_DIGEST} ops-agent=${OPS_AGENT_VERSION} isolcpus=${ISOLCPUS} hugepages_gb=${HUGEPAGES_GB} reviewed-source=${REVIEWED_COMMIT}" \
+             --labels "qip-environment=${TARGET_ENVIRONMENT},qip-machine-type=${MACHINE_TYPE},qip-commit=${short},qip-isolcpus=${ISOLCPUS},qip-hugepages-gb=${HUGEPAGES_GB},qip-run=${GITHUB_RUN_ID}" \
+             --quiet

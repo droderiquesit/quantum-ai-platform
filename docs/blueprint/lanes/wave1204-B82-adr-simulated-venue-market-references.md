@@ -100,16 +100,26 @@ the new file's hash (`/etc/qip/7ae9c3c4a7f5a7df/`, by
 `modules/cloudrun`'s `substr(sha256(sha256hex(file)), 0, 16)`), which the
 gitops acceptance suite checks.
 
-**That patch is not written yet, on purpose.** The deep brain installs its
-plan before its first cycle, when the book holds no returns, and since owner
-decision 33.286 the shipped limit set refuses a ladder on a book whose tail
-figures cannot be measured. Applied today, the mount would stop dev's deep
-brain with exit 78 at boot. The test
-`the_committed_plan_is_refused_at_a_cold_start_because_the_book_cannot_yet_be_measured`
-holds this. The mount waits on a deferred install: the factory section is
-installed at the first cycle whose book is measured, with every other
-refusal still stopping the process. That is a change to when a plan is
-honoured, not to any limit, and is proposed rather than taken by this lane.
+**That patch is not written yet.** The deep brain installs its plan before
+its first cycle, when the book holds no returns. Since owner decision 33.286
+the shipped limit set refuses a ladder on a book whose tail figures cannot
+be measured, so until 2026-12-11 the mount would have stopped dev's deep
+brain with exit 78 at boot.
+
+Lane B82's sixth pass removed that obstacle with a deferred install
+(`Platform::install_breadth_deferring_factory` and
+`install_deferred_market_factory`). A factory section offered to an
+unmeasured book is held. Every check the book does not decide still stops
+the process at start-up: event access, the register's create, list and
+seed, each pricing rule, and the listing venue. `PermissionWatch::refresh`
+offers the section to the first measured book, under the register the plan
+file holds then. A refusal at that point is final for the process and is
+reported on the cycle line.
+`the_committed_plan_defers_its_factory_at_a_cold_start_and_installs_it_once_the_book_is_measured`
+holds this. It replaces the test that pinned the exit-78 behaviour. The
+change is to when a plan is honoured, not to any limit. The orchestrator has
+not yet ruled on it. What still blocks the mount is the release-step patch
+chain, which another lane holds.
 
 ## Consequences
 

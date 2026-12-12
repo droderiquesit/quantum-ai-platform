@@ -172,3 +172,39 @@ index 4b625ee..295a4b6 100644
  }
  
  run "the_provider_refuses_every_agent_actor_pattern_and_keeps_the_repository_and_branch_terms" {
+diff --git a/scripts/agent-guard-pins/deploy.yml.txt b/scripts/agent-guard-pins/deploy.yml.txt
+index 0cc6e7a..f8e925b 100644
+--- a/scripts/agent-guard-pins/deploy.yml.txt
++++ b/scripts/agent-guard-pins/deploy.yml.txt
+@@ -31,6 +31,31 @@
+               --actor "$who" --workflow deploy.yml
+           done
+ 
++      # A dispatch names its own ref, and GitHub runs the workflow file as it
++      # stands on that ref. A branch's copy of this file can omit this step, so
++      # this is the first line of defence and the provider condition in
++      # modules/cicd (job_workflow_ref) is the second; the second is the one
++      # an edited workflow cannot remove (R12-CICD-9066).
++      - name: a dispatch runs only from the default branch
++        if: github.event_name == 'workflow_dispatch'
++        env:
++          DISPATCH_REF: ${{ github.ref }}
++          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
++        run: |
++          set -euo pipefail
++          case "$DEFAULT_BRANCH" in
++            ''|*[!A-Za-z0-9._/-]*)
++              echo "the repository's default branch is not a branch name." >&2
++              exit 1
++              ;;
++          esac
++          if [ "$DISPATCH_REF" != "refs/heads/${DEFAULT_BRANCH}" ]; then
++            echo "dispatched from ${DISPATCH_REF}; only ${DEFAULT_BRANCH} may deploy, because this workflow signs what it builds." >&2
++            echo "Merge the change, then dispatch from ${DEFAULT_BRANCH}." >&2
++            exit 1
++          fi
++          echo "dispatched from the default branch ${DEFAULT_BRANCH}"
++
+       # The two values every job below is built from, checked before anything
+       # is believed about either. This job gates the rest — `images` needs it
+       # and `deploy` needs `images` — so a refusal here is a refusal for the
