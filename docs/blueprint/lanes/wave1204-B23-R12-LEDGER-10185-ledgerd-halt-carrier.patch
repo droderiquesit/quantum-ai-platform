@@ -1,0 +1,450 @@
+diff --git a/backend/crates/apps/qip-ledgerd/src/config.rs b/backend/crates/apps/qip-ledgerd/src/config.rs
+index b46f621..54ce44b 100644
+--- a/backend/crates/apps/qip-ledgerd/src/config.rs
++++ b/backend/crates/apps/qip-ledgerd/src/config.rs
+@@ -109,6 +109,11 @@ pub const DEPLOYMENT: &str = "QIP_DEPLOYMENT";
+ /// `QIP_EVENT_FABRIC_ADMITTED_PEERS` does for the protocol listener. Refused
+ /// on a plaintext listener, where nothing could check it.
+ pub const ADMITTED_PEERS: &str = "QIP_LEDGER_ADMITTED_PEERS";
++/// Where custody halts go (R12-LEDGER-10185): qip-api's custody-halt intake,
++/// `https://host:port`, scheme and authority only. Mutual TLS always,
++/// presenting this process's workload certificate; unset, a custody break
++/// is journaled and its halt stays in the outbox, carried by nothing.
++pub const HALT_INTAKE_URL: &str = "QIP_HALT_INTAKE_URL";
+ /// The fabric broker: `https://host:port` over mutual TLS (ADR 0112), or
+ /// `http://host:port` on a `local` deployment that chose plaintext; scheme
+ /// and authority only.
+@@ -183,6 +188,9 @@ pub struct LedgerConfig {
+     /// [`SETTLEMENT_CYCLE_VENUES`]: the venues whose fills' cash waits on the
+     /// venue's `Settled` record. Empty books every venue's cash at the fill.
+     pub settlement_cycle_venues: Vec<String>,
++    /// [`HALT_INTAKE_URL`]: qip-api's custody-halt intake, or `None` when
++    /// no carrier is configured.
++    pub halt_intake_url: Option<String>,
+ }
+ 
+ fn required(variables: &BTreeMap<String, String>, name: &str, what: &str) -> Result<String> {
+@@ -333,6 +341,35 @@ impl LedgerConfig {
+                  unset {ADMITTED_PEERS}"
+             )));
+         }
++        let halt_intake_url = match variables
++            .get(HALT_INTAKE_URL)
++            .map(|value| value.trim())
++            .filter(|value| !value.is_empty())
++        {
++            None => None,
++            Some(url) => {
++                let authority = url.strip_prefix("https://").ok_or_else(|| {
++                    Error::invalid(format!(
++                        "{HALT_INTAKE_URL} '{url}' must start with https://: qip-api's custody-halt \
++                         intake is served only over mutual TLS, in every deployment"
++                    ))
++                })?;
++                if authority.is_empty() || authority.contains('/') {
++                    return Err(Error::invalid(format!(
++                        "{HALT_INTAKE_URL} '{url}' must be scheme and authority only, with no \
++                         path; the carrier appends the intake's route"
++                    )));
++                }
++                if workload_tls.is_none() {
++                    return Err(Error::invalid(format!(
++                        "{HALT_INTAKE_URL} is set and this process has no workload certificate; \
++                         the intake admits the ledger by its certificate alone. Configure \
++                         QIP_TLS_MODE=cas, or unset {HALT_INTAKE_URL}"
++                    )));
++                }
++                Some(url.to_string())
++            }
++        };
+         let fabric_stream = required(variables, FABRIC_STREAM, "the P1 outcomes stream's name")?;
+         let partitions_text = required(
+             variables,
+@@ -399,6 +436,7 @@ impl LedgerConfig {
+             fabric_partitions,
+             poll_ms,
+             settlement_cycle_venues,
++            halt_intake_url,
+         })
+     }
+ 
+diff --git a/backend/crates/apps/qip-ledgerd/src/halt_sink.rs b/backend/crates/apps/qip-ledgerd/src/halt_sink.rs
+new file mode 100644
+index 0000000..0411786
+--- /dev/null
++++ b/backend/crates/apps/qip-ledgerd/src/halt_sink.rs
+@@ -0,0 +1,83 @@
++//! The custody-halt carrier (R12-LEDGER-10185): a [`HaltSink`] that posts
++//! each outboxed halt to qip-api's custody-halt intake over mutual TLS.
++//!
++//! The ledger builds the halt and cannot sign it (ADR 0110); qip-api signs
++//! it and sends it to the one cell it names. The intake admits this
++//! process's certificate alone, so the carrier presents the ledger's
++//! workload identity and nothing else authenticates it. A halt is cleared
++//! from the outbox only on the intake's `202`: any other answer, a timeout
++//! or a refused handshake is an error, the halt stays queued, and the next
++//! step offers it again, so a halt is never dropped because the centre was
++//! unreachable.
++
++use crate::consumer::HaltSink;
++use qip_contracts::policy::HaltCommand;
++use qip_core::error::{Error, Result};
++use qip_transport::ClientLimits;
++use qip_transport::http::{HttpRequest, Method, TlsHttpClient};
++use std::time::Duration;
++
++/// The intake's route, as qip-api's `halt_intake::PATH` serves it.
++pub const INTAKE_PATH: &str = "/internal/v1/custody-halts";
++
++/// Posts custody halts to qip-api's intake.
++pub struct HttpHaltSink {
++    url: String,
++    client: TlsHttpClient,
++}
++
++impl std::fmt::Debug for HttpHaltSink {
++    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        formatter
++            .debug_struct("HttpHaltSink")
++            .field("url", &self.url)
++            .finish_non_exhaustive()
++    }
++}
++
++impl HttpHaltSink {
++    /// A carrier to `base` (`https://host:port`) presenting the identity in
++    /// `config`. Explicit one-second timeouts: a carrier that waited on an
++    /// unreachable centre would hold the partition's step.
++    pub fn new(base: &str, config: std::sync::Arc<qip_transport::rustls::ClientConfig>) -> Self {
++        Self {
++            url: format!("{}{INTAKE_PATH}", base.trim_end_matches('/')),
++            client: TlsHttpClient::new(
++                ClientLimits {
++                    connect_timeout: Duration::from_secs(1),
++                    read_timeout: Duration::from_secs(1),
++                    write_timeout: Duration::from_secs(1),
++                    max_body: 16 * 1024,
++                    ..ClientLimits::default()
++                },
++                config,
++            ),
++        }
++    }
++}
++
++impl HaltSink for HttpHaltSink {
++    fn carry(&self, halt: &HaltCommand) -> Result<()> {
++        let body = serde_json::to_vec(halt).map_err(|error| {
++            Error::invalid(format!("the custody halt does not serialise: {error}"))
++        })?;
++        let request = HttpRequest::json_tls(Method::Post, &self.url, body).map_err(|error| {
++            Error::invalid(format!("the halt intake URL {}: {error}", self.url))
++        })?;
++        let response = self.client.send(&request).map_err(|error| {
++            Error::unavailable(format!(
++                "the halt intake at {} was not reached: {error}",
++                self.url
++            ))
++        })?;
++        if response.status == 202 {
++            return Ok(());
++        }
++        Err(Error::unavailable(format!(
++            "the halt intake answered {} for cell {}: {}",
++            response.status,
++            halt.cell,
++            String::from_utf8_lossy(&response.body)
++        )))
++    }
++}
+diff --git a/backend/crates/apps/qip-ledgerd/src/lib.rs b/backend/crates/apps/qip-ledgerd/src/lib.rs
+index 57e3ac0..9a704a0 100644
+--- a/backend/crates/apps/qip-ledgerd/src/lib.rs
++++ b/backend/crates/apps/qip-ledgerd/src/lib.rs
+@@ -51,6 +51,7 @@ pub mod backend;
+ pub mod config;
+ pub mod consumer;
+ pub mod cycles;
++pub mod halt_sink;
+ pub mod openobserve;
+ pub mod read_api;
+ pub mod spanner;
+@@ -352,9 +353,33 @@ pub fn start_with_link(
+             config.poll_ms
+         ))
+     })?);
++    // R12-LEDGER-10185: the custody-halt carrier, when qip-api's intake is
++    // named. It presents the same workload identity as the fabric client and
++    // the read API, so the intake can admit the ledger by its certificate.
++    let halt_sink: Option<Arc<dyn consumer::HaltSink>> = match &config.halt_intake_url {
++        None => None,
++        Some(url) => {
++            let identity = match (&config.workload_tls, &issued) {
++                (Some(TlsSource::Files(paths)), _) => {
++                    Arc::new(WorkloadIdentity::from_files(paths)?)
++                }
++                (Some(TlsSource::Issued(_)), Some(issued)) => issued.identity(),
++                _ => {
++                    return Err(Error::invalid(format!(
++                        "{} is set and no workload identity was handed to the ledger",
++                        config::HALT_INTAKE_URL
++                    )));
++                }
++            };
++            Some(Arc::new(halt_sink::HttpHaltSink::new(
++                url,
++                identity.client_config()?,
++            )))
++        }
++    };
+     let mut built = Vec::new();
+     for partition in 0..config.fabric_partitions {
+-        built.push(PartitionWorker::new(
++        let worker = PartitionWorker::new(
+             WorkerConfig {
+                 stream: config.fabric_stream.clone(),
+                 partition,
+@@ -368,7 +393,11 @@ pub fn start_with_link(
+             telemetry.clone(),
+             statuses.clone(),
+             stop_workers.clone(),
+-        )?);
++        )?;
++        built.push(match &halt_sink {
++            Some(sink) => worker.with_halt_sink(Arc::clone(sink)),
++            None => worker,
++        });
+     }
+ 
+     readiness.set_serving(true);
+diff --git a/backend/crates/apps/qip-ledgerd/src/main.rs b/backend/crates/apps/qip-ledgerd/src/main.rs
+index bcf09f0..accbefa 100644
+--- a/backend/crates/apps/qip-ledgerd/src/main.rs
++++ b/backend/crates/apps/qip-ledgerd/src/main.rs
+@@ -111,6 +111,16 @@ fn start(config: &LedgerConfig) -> qip_core::Result<qip_ledgerd::Running> {
+         None => (LinkSecurity::Plaintext, None),
+     };
+     eprintln!("qip-ledgerd: fabric link and read API {}", link.describe());
++    match &config.halt_intake_url {
++        Some(url) => eprintln!(
++            "qip-ledgerd: custody halts carried to {url} over mutual TLS (R12-LEDGER-10185)"
++        ),
++        None => eprintln!(
++            "qip-ledgerd: custody halts NOT CARRIED — {} is unset, so a custody break is \
++             journaled and its halt stays in the outbox",
++            qip_ledgerd::config::HALT_INTAKE_URL
++        ),
++    }
+     let url = config.fabric_url.clone();
+     let connect: Connect = Arc::new(move || {
+         let token = BearerToken::resolve(FABRIC_TOKEN, direct.clone(), path.clone())?;
+diff --git a/backend/crates/apps/qip-ledgerd/tests/halt_sink.rs b/backend/crates/apps/qip-ledgerd/tests/halt_sink.rs
+new file mode 100644
+index 0000000..f96a048
+--- /dev/null
++++ b/backend/crates/apps/qip-ledgerd/tests/halt_sink.rs
+@@ -0,0 +1,204 @@
++//! R12-LEDGER-10185: the custody-halt carrier. qip-ledgerd posts each
++//! outboxed halt to qip-api's intake over mutual TLS, presenting its own
++//! workload certificate; a halt is cleared only on the intake's `202`.
++//!
++//! Mutations: treat any 2xx (or any answer) as carried in `HttpHaltSink::
++//! carry` (the 503 assertion fails, and a halt the centre did not send would
++//! leave the outbox); accept an `http://` intake URL (the plaintext refusal
++//! fails); accept the URL with no workload certificate (that refusal fails).
++
++#![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
++
++#[path = "../../../libs/qip-transport/tests/support/certs.rs"]
++mod certs;
++#[path = "support/pki.rs"]
++mod pki;
++
++use qip_contracts::policy::HaltCommand;
++use qip_core::Timestamp;
++use qip_ledgerd::config::{HALT_INTAKE_URL, LedgerConfig};
++use qip_ledgerd::consumer::HaltSink;
++use qip_ledgerd::halt_sink::{HttpHaltSink, INTAKE_PATH};
++use qip_transport::server::{
++    Handler, PEER_IDENTITY_HEADER, Request, Response, Server, ServerLimits,
++};
++use qip_transport::tls::{PeerNames, TlsServer, WorkloadIdentity};
++use std::collections::BTreeMap;
++use std::sync::{Arc, Mutex};
++
++const LEDGER: &str = "qip-dev-ledgerd.paper.iam.gserviceaccount.com";
++
++/// What reached the intake: the path, the peer identity, the halt.
++type Seen = Vec<(String, Option<String>, HaltCommand)>;
++
++/// An intake that records what reached it and answers `status`.
++struct Intake {
++    status: u16,
++    seen: Mutex<Seen>,
++}
++
++impl Handler for Intake {
++    fn handle(&self, request: &Request) -> Response {
++        let halt: HaltCommand = serde_json::from_slice(&request.body).unwrap();
++        self.seen.lock().unwrap().push((
++            request.path.clone(),
++            request.header(PEER_IDENTITY_HEADER).map(str::to_string),
++            halt,
++        ));
++        Response::json(self.status, "{}")
++    }
++}
++
++fn halt() -> HaltCommand {
++    HaltCommand::new(
++        "london-1",
++        Timestamp::from_secs(1_760_000_000),
++        "custody reconciliation break at XSIM for session s-1 sequence 7: cash:USD",
++    )
++}
++
++/// Serve one request with `status` on an mTLS listener admitting the
++/// ledger's name, and return what reached the handler and the sink's answer.
++fn carry_once(status: u16) -> (Seen, qip_core::Result<()>) {
++    let dir = std::env::temp_dir().join(format!(
++        "qip-ledgerd-halt-sink-{}-{status}",
++        std::process::id()
++    ));
++    let _ = std::fs::remove_dir_all(&dir);
++    let _ = &dir;
++    // Minted here rather than from `pki`: the server must answer as
++    // `localhost`, which the client can resolve, or the client never
++    // connects and the listener waits for ever.
++    let ca = certs::authority("qip test pool");
++    let api = certs::leaf(&ca, 2, "localhost");
++    let ledger_leaf = certs::leaf(&ca, 3, LEDGER);
++    let server_identity = WorkloadIdentity::from_pem(
++        api.certificate_pem().as_bytes(),
++        api.key_pem().as_bytes(),
++        ca.certificate_pem().as_bytes(),
++    )
++    .unwrap();
++    let intake = Arc::new(Intake {
++        status,
++        seen: Mutex::new(Vec::new()),
++    });
++    let server = Server::bind_tls(
++        "127.0.0.1:0",
++        intake.clone(),
++        ServerLimits::default(),
++        TlsServer {
++            config: server_identity.server_config().unwrap(),
++            peers: PeerNames::new([LEDGER.to_string()]).unwrap(),
++        },
++    )
++    .unwrap();
++    let port = server
++        .local_address()
++        .unwrap()
++        .rsplit_once(':')
++        .unwrap()
++        .1
++        .to_string();
++    let serving = std::thread::spawn(move || {
++        let _ = server.serve_once();
++    });
++    let ledger = WorkloadIdentity::from_pem(
++        ledger_leaf.certificate_pem().as_bytes(),
++        ledger_leaf.key_pem().as_bytes(),
++        ca.certificate_pem().as_bytes(),
++    )
++    .unwrap();
++    let sink = HttpHaltSink::new(
++        &format!("https://localhost:{port}"),
++        ledger.client_config().unwrap(),
++    );
++    let answer = sink.carry(&halt());
++    serving.join().unwrap();
++    let seen = std::mem::take(&mut *intake.seen.lock().unwrap());
++    (seen, answer)
++}
++
++#[test]
++fn a_halt_is_carried_over_mutual_tls_as_the_ledger_and_cleared_only_on_202() {
++    let (seen, carried) = carry_once(202);
++    carried.expect("the intake took it");
++    assert_eq!(seen.len(), 1);
++    assert_eq!(seen[0].0, INTAKE_PATH);
++    assert_eq!(
++        seen[0].1.as_deref(),
++        Some(LEDGER),
++        "the carrier did not present the ledger's certificate"
++    );
++    assert_eq!(seen[0].2, halt(), "the halt was altered in transit");
++
++    // The centre could not send it (no signer, an open circuit): the halt
++    // stays queued, so the sink answers an error.
++    let (seen, refused) = carry_once(503);
++    assert_eq!(seen.len(), 1, "premise: the request reached the intake");
++    let error = refused.expect_err("a 503 is not carried");
++    assert!(error.message().contains("503"), "{}", error.message());
++}
++
++#[test]
++fn the_intake_url_is_mutual_tls_or_the_ledger_does_not_start() {
++    let dir = std::env::temp_dir().join(format!("qip-ledgerd-halt-config-{}", std::process::id()));
++    let _ = std::fs::remove_dir_all(&dir);
++    let pki = pki::Pki::mint(&dir);
++    let base = |extra: &[(&str, &str)], tls: bool| -> qip_core::Result<LedgerConfig> {
++        let mut variables: BTreeMap<String, String> = [
++            (qip_ledgerd::config::ENVIRONMENT, "workstation"),
++            (qip_ledgerd::config::LISTEN, "127.0.0.1:0"),
++            (qip_ledgerd::config::CONSUMER_GROUP, "ledger"),
++            (
++                qip_ledgerd::config::FABRIC_URL,
++                if tls {
++                    "https://127.0.0.1:9"
++                } else {
++                    "http://127.0.0.1:9"
++                },
++            ),
++            (qip_ledgerd::config::FABRIC_STREAM, "outcomes.test"),
++            (qip_ledgerd::config::FABRIC_PARTITIONS, "1"),
++            (qip_ledgerd::config::POLL_MS, "20"),
++            (qip_ledgerd::config::DEPLOYMENT, "local"),
++        ]
++        .into_iter()
++        .chain(extra.iter().copied())
++        .map(|(name, value)| (name.to_string(), value.to_string()))
++        .collect();
++        variables.insert(
++            qip_ledgerd::config::DATA_DIR.to_string(),
++            dir.join("store").display().to_string(),
++        );
++        if tls {
++            variables.extend(pki.variables());
++        } else {
++            variables.insert("QIP_TLS_MODE".to_string(), "plaintext".to_string());
++        }
++        LedgerConfig::parse(&variables)
++    };
++
++    // The admitting half.
++    let config = base(&[(HALT_INTAKE_URL, "https://qip-api.internal:8443")], true).unwrap();
++    assert_eq!(
++        config.halt_intake_url.as_deref(),
++        Some("https://qip-api.internal:8443")
++    );
++    assert_eq!(base(&[], true).unwrap().halt_intake_url, None);
++
++    let plaintext = base(&[(HALT_INTAKE_URL, "http://qip-api.internal:8443")], true)
++        .expect_err("a plaintext intake");
++    assert!(
++        plaintext.message().contains("https://"),
++        "{}",
++        plaintext.message()
++    );
++
++    let uncertified = base(&[(HALT_INTAKE_URL, "https://qip-api.internal:8443")], false)
++        .expect_err("an intake with no certificate to present");
++    assert!(
++        uncertified.message().contains("no workload certificate"),
++        "{}",
++        uncertified.message()
++    );
++}
