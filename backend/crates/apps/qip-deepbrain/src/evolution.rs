@@ -466,6 +466,10 @@ pub struct EvolutionEngine {
     priors: BTreeMap<String, f64>,
     desk: SuccessionDesk,
     learning: LearningDesk,
+    /// The tape source and provenance the Risk Brain's card is registered
+    /// with by the first learning round (R12-RISK-4094); `None` registers
+    /// none.
+    risk_card: Option<(&'static str, bool)>,
     stats: EvolutionStats,
     /// Source discovery (§7.4-§7.6.2), on its own cadence. `None` is the
     /// default and every deployment today: this engine states no view on
@@ -543,6 +547,7 @@ impl EvolutionEngine {
             refetch_every: 0,
             source_alpha: None,
             document_manifests: std::collections::VecDeque::new(),
+            risk_card: None,
         })
     }
 
@@ -764,7 +769,17 @@ impl EvolutionEngine {
         at: Timestamp,
     ) -> Result<Self> {
         let universe = crate::reference::synthetic_universe(&environment, at)?;
-        Self::new(config, Box::new(environment), seed, universe)
+        let mut engine = Self::new(config, Box::new(environment), seed, universe)?;
+        // The Risk Brain's principal component is fitted on this engine's
+        // tape, which is the synthetic exchange's, so its card says so
+        // (R12-RISK-4094; 2026-11-28 decision 4). Registered by the first
+        // learning round, not here: a process starts with an empty registry
+        // that the log refills, and a card registered before that refill
+        // would be a second source for the cards the log already holds. A
+        // generic adapter carries no synthetic-or-market marker, so `new`
+        // declares nothing rather than guess.
+        engine.risk_card = Some(("synthetic-exchange", true));
+        Ok(engine)
     }
 
     /// What the succession desk has done across the node's lifetime.
@@ -830,6 +845,28 @@ impl EvolutionEngine {
         self.learning.restore_registry(platform);
         for (refused, reason) in self.learning.take_cap_refusals() {
             platform.refuse_model_registration(&refused, &reason, now)?;
+        }
+        // The Risk Brain's card (R12-RISK-4094), once the log has refilled
+        // the registry: absent, it is registered and journalled with this
+        // round's cards; a full registry refuses it on the log under its
+        // reference, as any card refused at the cap is.
+        if let Some((source, synthetic)) = self.risk_card
+            && !self
+                .learning
+                .registry()
+                .iter()
+                .any(|card| card.model_id.as_str() == qip_kernel::risk_pca::PRINCIPAL_RISK_MODEL_ID)
+        {
+            if self.learning.registry_full() {
+                platform.refuse_model_registration(
+                    qip_kernel::risk_pca::PRINCIPAL_RISK_MODEL_ID,
+                    "the registry is at its cap",
+                    now,
+                )?;
+            } else {
+                self.learning
+                    .register_risk_brain_card(source, synthetic, now)?;
+            }
         }
         // The standing gate, asked before a subject is chosen, so a licence
         // that has lapsed is withdrawn from the platform on the round it
@@ -4530,6 +4567,48 @@ mod tests {
             "the refusal was not the register's: {:?}",
             undeclared.gate_refusals
         );
+        Ok(())
+    }
+
+    /// R12-RISK-4094: the engine the deployed deep brain builds over the
+    /// synthetic exchange registers the Risk Brain's principal-component card
+    /// in its learning desk's registry at its first learning round, stamped
+    /// synthetic, after starting empty.
+    ///
+    /// Mutations: declare no `risk_card` in `over_synthetic`, or drop the
+    /// `register_risk_brain_card` call in `maybe_learn` (no card is found).
+    #[test]
+    fn the_synthetic_engine_registers_the_risk_brains_card_stamped_synthetic() -> Result<()> {
+        let mut platform = platform()?;
+        let mut engine = engine(1);
+        assert!(
+            engine.learning.registry().iter().next().is_none(),
+            "premise: a new engine starts with an empty registry"
+        );
+        let mut now = start();
+        for _ in 0..((engine.config.minimum_bars as i64 + 30) * 2) {
+            now = now.saturating_add(Duration::from_mins(1));
+            engine.sense(&mut platform, now)?;
+        }
+        let mut learned = false;
+        for cycle in 1..=16u64 {
+            if engine.maybe_learn(&mut platform, cycle, now)?.is_some() {
+                learned = true;
+                break;
+            }
+        }
+        assert!(learned, "premise: a learning round ran");
+        let card = engine
+            .learning
+            .registry()
+            .iter()
+            .find(|card| card.model_id.as_str() == qip_kernel::risk_pca::PRINCIPAL_RISK_MODEL_ID)
+            .expect("the Risk Brain's card is registered");
+        assert_eq!(
+            card.training_datasets,
+            vec!["synthetic:synthetic-exchange".to_string()]
+        );
+        assert!(card.limitations.iter().any(|l| l.contains("simulated")));
         Ok(())
     }
 

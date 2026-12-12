@@ -70,6 +70,7 @@ cat > /etc/qip/ledgerd.env <<EOF
 QIP_LEDGER_ACCOUNT_ID=${account_id}
 QIP_LEDGER_ARCHIVE_PATH=$archive_path
 QIP_LEDGER_LISTEN_ADDR=$internal_ip:${listen_port}
+QIP_LEDGER_ADMITTED_PEERS=${admitted_peers}
 QIP_LEDGER_FABRIC_CONSUMER_GROUP=${fabric_consumer_group}
 QIP_DEPLOYMENT=${deployment}
 QIP_TLS_MODE=cas

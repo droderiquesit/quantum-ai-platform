@@ -1283,8 +1283,10 @@ const GUARD_STEP: &str = "a dispatch runs only from the default branch";
 // Every file the patch touches, or `git apply` refuses the scratch copy. The
 // first two are read by position below; the root module passes the default
 // branch the cicd module no longer defaults, and the two test files pin the
-// provider condition the patch rewrites.
-const GUARDED_FILES: [&str; 8] = [
+// provider condition the patch rewrites. The last is the guard job's pin
+// (decision 33.316): the patch carries its hunk, because the step it adds
+// sits in deploy.yml's pinned gate job.
+const GUARDED_FILES: [&str; 9] = [
     ".github/workflows/deploy.yml",
     "infrastructure/terraform/modules/cicd/main.tf",
     "infrastructure/terraform/modules/cicd/variables.tf",
@@ -1293,6 +1295,7 @@ const GUARDED_FILES: [&str; 8] = [
     "infrastructure/terraform/modules/cicd/tests/plan-identity.tftest.hcl",
     "infrastructure/terraform/tests/deploy-identity.tftest.hcl",
     "infrastructure/terraform/modules/cicd/tests/agent-actor.tftest.hcl",
+    "scripts/agent-guard-pins/deploy.yml.txt",
 ];
 
 /// The guarded files as they read once the patch is applied: the committed

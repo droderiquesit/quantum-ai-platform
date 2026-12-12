@@ -56,3 +56,61 @@ index 4083699..2af763c 100644
            tf apply -input=false tfplan-destroy \
              || echo "the destroy stopped before the end; the remainder is listed below and the refusal is in the log above." >&2
            echo "teardown finished; module.services and module.cicd were left standing by design."
+diff --git a/scripts/agent-guard-pins/infra.yml.txt b/scripts/agent-guard-pins/infra.yml.txt
+index 0a5111e..b75da01 100644
+--- a/scripts/agent-guard-pins/infra.yml.txt
++++ b/scripts/agent-guard-pins/infra.yml.txt
+@@ -2371,6 +2371,17 @@
+           terraform -chdir=infrastructure/terraform plan -destroy -input=false -out=tfplan-destroy \
+             -target='module.gitops_control_plane[0].google_container_cluster.control_plane' \
+             ${VAR_FILES}
++          # R12-GCP-9120: a destroy plan is judged like an up plan. Destroying a
++          # core resource reaches every workload at once, so it lands inside
++          # the committed change window too; this judges the saved plan the
++          # next line applies. A refusal (exit 3) stops the step.
++          terraform -chdir=infrastructure/terraform show -json tfplan-destroy > "$RUNNER_TEMP/plan-destroy.json"
++          (
++            cd backend
++            rustup show active-toolchain || rustup toolchain install
++            cargo run --locked --quiet -p qip-cli --bin qip -- change-window \
++              --plan "$RUNNER_TEMP/plan-destroy.json" --policy ../infrastructure/change-windows.json
++          )
+           terraform -chdir=infrastructure/terraform apply -input=false tfplan-destroy
+           echo "the ${ENVIRONMENT} control-plane cluster is gone; everything else in its module stands."
+ 
+@@ -2400,6 +2411,17 @@
+           terraform -chdir=infrastructure/terraform plan -destroy -input=false -out=tfplan-destroy \
+             -target=module.execution_node \
+             ${VAR_FILES}
++          # R12-GCP-9120: a destroy plan is judged like an up plan. Destroying a
++          # core resource reaches every workload at once, so it lands inside
++          # the committed change window too; this judges the saved plan the
++          # next line applies. A refusal (exit 3) stops the step.
++          terraform -chdir=infrastructure/terraform show -json tfplan-destroy > "$RUNNER_TEMP/plan-destroy.json"
++          (
++            cd backend
++            rustup show active-toolchain || rustup toolchain install
++            cargo run --locked --quiet -p qip-cli --bin qip -- change-window \
++              --plan "$RUNNER_TEMP/plan-destroy.json" --policy ../infrastructure/change-windows.json
++          )
+           terraform -chdir=infrastructure/terraform apply -input=false tfplan-destroy
+ 
+       - name: teardown
+@@ -2509,6 +2531,17 @@
+             -target=module.scc \
+             -target=module.identity \
+             ${VAR_FILES}
++          # R12-GCP-9120: a destroy plan is judged like an up plan. Destroying a
++          # core resource reaches every workload at once, so it lands inside
++          # the committed change window too; this judges the saved plan the
++          # next line applies. A refusal (exit 3) stops the step.
++          tf show -json tfplan-destroy > "$RUNNER_TEMP/plan-destroy.json"
++          (
++            cd backend
++            rustup show active-toolchain || rustup toolchain install
++            cargo run --locked --quiet -p qip-cli --bin qip -- change-window \
++              --plan "$RUNNER_TEMP/plan-destroy.json" --policy ../infrastructure/change-windows.json
++          )
+           tf apply -input=false tfplan-destroy \
+             || echo "the destroy stopped before the end; the remainder is listed below and the refusal is in the log above." >&2
+           echo "teardown finished; module.services and module.cicd were left standing by design."

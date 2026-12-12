@@ -143,7 +143,7 @@ run "a_named_broker_and_ledger_are_provisioned_in_their_zones" {
   # Each machine may request one certificate: its own, through the template.
   assert {
     condition = (
-      toset(keys(google_privateca_ca_pool_iam_member.requesters)) == toset(["fabricd", "ledgerd"])
+      toset(keys(google_privateca_ca_pool_iam_member.requesters)) == toset(["api", "fabricd", "ledgerd"])
       && google_privateca_ca_pool_iam_member.requesters["fabricd"].member == "serviceAccount:qip-dev-fabricd@fabric-plan-harness.iam.gserviceaccount.com"
       && google_privateca_ca_pool_iam_member.requesters["ledgerd"].member == "serviceAccount:qip-dev-ledgerd@fabric-plan-harness.iam.gserviceaccount.com"
       && alltrue([
@@ -376,11 +376,12 @@ run "the_three_socket_owning_binaries_and_only_they_may_request_certificates" {
     condition = {
       for key, grant in google_privateca_ca_pool_iam_member.requesters : key => grant.member
       } == {
+      "api"                 = "serviceAccount:qip-api-dev@fabric-plan-harness.iam.gserviceaccount.com"
       "edge-node-newyork-1" = "serviceAccount:qip-exec-newyork-1-dev@fabric-plan-harness.iam.gserviceaccount.com"
       "fabricd"             = "serviceAccount:qip-dev-fabricd@fabric-plan-harness.iam.gserviceaccount.com"
       "ledgerd"             = "serviceAccount:qip-dev-ledgerd@fabric-plan-harness.iam.gserviceaccount.com"
     }
-    error_message = "The certificate requesters are not exactly qip-fabricd's, qip-ledgerd's and the node's identities."
+    error_message = "The certificate requesters are not exactly qip-api's (the ledger's reader, decision 33.315), qip-fabricd's, qip-ledgerd's and the node's identities."
   }
 
   assert {
@@ -389,6 +390,14 @@ run "the_three_socket_owning_binaries_and_only_they_may_request_certificates" {
       strcontains(grant.condition[0].expression, "hasOnly(['dns:${replace(trimprefix(grant.member, "serviceAccount:"), "@", ".")}'])")
     ])
     error_message = "A requester may obtain a certificate for a SAN other than its own."
+  }
+
+  # The ledger's read API serves qip-api alone (decision 33.315, the
+  # security read's follow-up): no other pool certificate reads the ledger.
+  # Mutation: widen ledger_admitted_peers to every requester in fabric.tf.
+  assert {
+    condition     = local.ledger_admitted_peers == tolist(["qip-api-dev.fabric-plan-harness.iam.gserviceaccount.com"])
+    error_message = "The ledger's read API does not admit exactly qip-api: ${jsonencode(local.ledger_admitted_peers)}"
   }
 
   assert {
@@ -450,5 +459,54 @@ run "the_ledger_writer_alone_holds_a_role_on_the_ledger_database" {
   assert {
     condition     = length(module.trust_zones.ledger_grants.read) == 0
     error_message = "Something reads the ledger database in an environment declaring no read path to it."
+  }
+}
+
+# Decision 33.315: qip-api is a certificate requester exactly when a ledger is
+# declared for it to read, and never otherwise. The same broker with no
+# ledger grants qip-api nothing, and qip-api is never a fabric peer.
+# Mutations: drop the `var.ledgerd == null` condition on the `api` entry in
+# security.tf's cas_requesters (qip-api is granted with no ledger to read);
+# drop the `key != "api"` filter from fabric_admitted_peers (the broker admits
+# qip-api, and the two admitted-peer assertions above fail).
+run "qip_api_may_request_a_certificate_only_when_a_ledger_is_declared" {
+  command = plan
+
+  variables {
+    event_fabric_broker = {
+      zone             = "europe-west2-a"
+      boot_image       = "projects/fabric-plan-harness/global/images/qip-fabricd-20261011"
+      internal_address = "10.0.36.10"
+      dns_domain       = "fabric.qip-dev.internal"
+    }
+    artefact_signing = {
+      bundle_not_after = "2099-01-01T00:00:00Z"
+    }
+    artefact_trust_bundle_file = "infrastructure/terraform/tests/fixtures/fabric-harness-bundle.json"
+    execution_nodes_enabled    = true
+    execution_nodes = {
+      "newyork-1" = {
+        region                   = "us-east4"
+        zone                     = "us-east4-a"
+        subnet_cidr              = "10.67.0.0/20"
+        machine_type             = "c4-highcpu-8"
+        boot_image               = "projects/fabric-plan-harness/global/images/qip-execution-node-c4-highcpu-8-0123456789ab-r7"
+        venues                   = { "simulated-1" = { cidr = "192.0.2.0/24", port = 443 } }
+        region_allocation        = "1000000"
+        default_pricing          = ""
+        strategy_plan_path       = ""
+        cross_region_mirror_path = ""
+      }
+    }
+  }
+
+  assert {
+    condition     = length(module.ledgerd) == 0 && contains(keys(google_privateca_ca_pool_iam_member.requesters), "fabricd") && contains(keys(google_privateca_ca_pool_iam_member.requesters), "edge-node-newyork-1")
+    error_message = "Premise: the broker and the node are requesters and no ledger is declared."
+  }
+
+  assert {
+    condition     = !contains(keys(google_privateca_ca_pool_iam_member.requesters), "api")
+    error_message = "qip-api was granted a certificate with no ledger to read."
   }
 }

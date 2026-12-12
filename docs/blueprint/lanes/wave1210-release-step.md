@@ -392,3 +392,68 @@ another decision already holds. In order:
    and clientAuth present, and CA:FALSE. Commit both evidence files beside
    the row. qip-acceptance's `cas_leaf_evidence` suite holds the script's
    checks to the template.
+
+## Workflow patches, as one checked sequence (decision 33.316)
+
+Every pending release patch that changes a file under `.github/workflows/`,
+in the order the release step applies them. Each guard job a workflow refused
+to agents runs is pinned at `scripts/agent-guard-pins/<workflow>.txt`, and its
+workflow-level `env:` at `<workflow>.env.txt` (decision 33.309, as amended).
+A patch that changes a pinned job carries the matching pin hunk. Lane B79
+added those hunks to five patches on 2026-12-11: CICD-9066, FINOPS-8040,
+GCP-9120, SEC-9122 and SEC-10053. Each changed only by its pin hunk.
+
+qip-acceptance `every_workflow_patch_in_the_release_sequence_keeps_the_pins_true`
+and its node twin read the list between the markers below. They apply it in
+order on a scratch copy of the tree and, after each patch, hold every refused
+workflow to its pins. Each line is a path from the repository root. A patch
+that touches `.github/workflows/` and is not on this list is not part of the
+release step.
+
+<!-- workflow-sequence:start -->
+docs/blueprint/lanes/wave1204-B12-R12-CICD-9066-protected.patch
+docs/blueprint/lanes/wave1204-B20-R12-CICD-9082-protected.patch
+docs/blueprint/lanes/wave1204-B20-R12-CICD-9097-protected.patch
+docs/blueprint/lanes/wave1204-A01-R12-CICD-9098-protected.patch
+docs/blueprint/lanes/l6-cicd-9083-lane-manifest.patch
+docs/blueprint/lanes/wave1204-B20-R12-CICD-9103-protected.patch
+docs/blueprint/lanes/wave1204-B12-R12-FINOPS-8040-protected.patch
+docs/blueprint/lanes/wave1204-B11-R12-GCP-9120-protected.patch
+docs/blueprint/lanes/l6-sec-10053-kms-split-protected.patch
+docs/blueprint/lanes/t5-04-R12-REASON-7203.patch
+docs/blueprint/lanes/l6-sec-9068-credential-workflows-protected.patch
+docs/blueprint/lanes/wave1204-B10-SEC-9122-protected.patch
+docs/blueprint/lanes/wave1204-B20-R12-MODEL-10084-protected.patch
+<!-- workflow-sequence:end -->
+
+Left off the list, from the 2026-12-11 sweep of every patch in
+`docs/blueprint/lanes/` that touches `.github/workflows/`. Each is named
+without its `.patch` suffix, so that no test reading this file for release
+patches takes it for one:
+
+- Already in the tree (each applies in reverse): `cicd-9106-protected`,
+  `l6-cicd-10203-sha-pins`, `l6-sec-10157-protected`,
+  `l9-P1`, `l9-P5`, `l9-P6` and `l9-P7`.
+- Applying neither forward nor in reverse, and named by no decision above:
+  `L02-owner-patch-2026-10-19`, `l1-commerce-breadth-plan-dev`,
+  `l6-cicd-7116-7119-protected`, `l6-cicd-9066-protected`,
+  `l6-gcp-9120-protected`, `l6-res-9177-secondary-registry`,
+  `l9-CICD-8032` and `l9-CICD-9095`. These are superseded
+  history. The same work is in the tree or in a `wave1204-` patch on the list.
+- `l9-CICD-10117` (decision 33.48) does not apply. Its two
+  `.github/reproducibility/` files are already in the tree, and its
+  `deploy.yml` hunk fails at :935. It needs its lane to say whether it has
+  landed. Until then it is not on the list.
+- `cicd-9107-protected` applies, is named by no decision, and changes
+  no pinned job.
+
+Two findings from applying the list that are not about pins. Both are
+reported to the orchestrator:
+
+- After CICD-9103, `plan.yml` requests an OIDC token. The node test that
+  SEC-9068's patch adds requires every such workflow to be refused to agents,
+  and `plan.yml` is not. The two rows disagree on whether an agent may
+  dispatch the plan-only workflow.
+- After `l6-cicd-9083-lane-manifest`,
+  `lane_manifest.trailer_required_after` is its owner-fill placeholder, which
+  the node test refuses until the owner writes the apply commit's instant.

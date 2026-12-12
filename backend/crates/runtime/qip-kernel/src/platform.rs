@@ -573,6 +573,10 @@ pub struct Platform {
     /// derive the cells' narrowings from it; replaced on every run, so a
     /// plan the brain no longer makes is never derived again.
     hedge_plan: Option<(qip_contracts::HedgePlan, Timestamp)>,
+    /// A non-classical hedge candidate the compute router offered in an
+    /// earlier cycle, judged in the next under ADR 0134 decision 2's
+    /// later-cycle rule (`hedge::judge_late`). Bounded at one.
+    late_hedge: Option<crate::hedge::LateHedge>,
     /// The precedent recorded beside each hypothesis, most recent last,
     /// bounded by [`PREDICTION_HISTORY`].
     precedents: Vec<HypothesisPrecedent>,
@@ -7601,6 +7605,7 @@ impl Platform {
             episodes: EpisodicMemory::default(),
             pending_episodes: Vec::new(),
             hedge_plan: None,
+            late_hedge: None,
             precedents: Vec::new(),
             reasoning: ReasoningEngine::new(config.review),
             opportunities: OpportunityEngine::new(
@@ -16441,6 +16446,12 @@ impl Platform {
                 self.stress.as_ref(),
                 self.capital.equity().to_f64(),
                 state.book_convexity(),
+            ),
+            // The fitted model, over the tape and held set the factor level
+            // reads; advice that never re-enters `state`.
+            principal: crate::risk_pca::fit(
+                &self.price_history,
+                &state.position_notionals.keys().cloned().collect(),
             ),
             // Bridge exposure, stated as unmeasured by construction
             // (R12-RISK-4097, decision 33.252), from the ledger the chain
@@ -27340,23 +27351,35 @@ impl Platform {
             .unwrap_or((Decimal::ZERO, Decimal::ZERO));
         let report = {
             let market = self.market.read();
-            crate::hedge::plan(&crate::hedge::HedgeBrainInputs {
-                declarations: &self.config.hedge_candidates,
-                hedge_map: &self.asset_class_registry,
-                universe: &market.universe,
-                snapshot: &market.snapshot,
-                state: &state,
-                stress: self.stress.as_ref(),
-                price_history: &self.price_history,
-                equity: self.capital.equity(),
-                hedge_capacity,
-                funding,
-                tolerance: STRESS_LOSS_TOLERANCE,
-                cycle: self.cycle,
-                at: now,
-            })
+            // The platform's own compute router (decision 33.306 a), so the
+            // hedge job sees the arms the deployment attached.
+            crate::hedge::plan_routed(
+                &crate::hedge::HedgeBrainInputs {
+                    declarations: &self.config.hedge_candidates,
+                    hedge_map: &self.asset_class_registry,
+                    universe: &market.universe,
+                    snapshot: &market.snapshot,
+                    state: &state,
+                    stress: self.stress.as_ref(),
+                    price_history: &self.price_history,
+                    equity: self.capital.equity(),
+                    hedge_capacity,
+                    funding,
+                    tolerance: STRESS_LOSS_TOLERANCE,
+                    cycle: self.cycle,
+                    at: now,
+                },
+                self.constructor.router(),
+                self.late_hedge.as_ref(),
+            )
         };
         self.hedge_plan = report.plan.clone().map(|plan| (plan, now));
+        // A candidate offered this cycle waits for the next; one judged this
+        // cycle is spent, whether or not it replaced.
+        self.late_hedge = report
+            .routed
+            .as_ref()
+            .and_then(|routed| routed.late.clone());
         if let Some(record) = crate::hedge::HedgePlanned::of(&report, self.cycle, now)
             && let Err(error) = self.journal_record(record, "kernel/hedge-brain", now)
         {
@@ -38789,6 +38812,130 @@ mod decide_tests {
             Some(gross + Decimal::from_int(20_000)),
             "the refused routing stood behind the exploration budget"
         );
+    }
+
+    /// R12-CAPITAL-4086 (decision 33.313): a hold backing a proposal,
+    /// taken through `ReservationLedger::reserve`, lowers what survival
+    /// releases by exactly the hold — free cash falls by it — while the gate's
+    /// ceiling stands behind it unchanged, because the held proposal's own
+    /// order must still pass (the failure `LedgerFigures::standing`'s module
+    /// documentation records: a ceiling that dropped a proposal's hold vetoed
+    /// the orders the survival kernel had already paid for). Here and not in
+    /// `tests/survival_gate.rs` because a proposal hold is taken only inside
+    /// construction, and the reservation ledger is not public to mutate.
+    ///
+    /// Mutation: `held: Decimal::ZERO` in `Platform::survival_figures` (the
+    /// waterfall no longer reconciles with the ledger, the seed is refused,
+    /// free cash does not fall and the ceiling collapses to the book).
+    #[test]
+    fn a_proposal_hold_alone_lowers_what_survival_releases_by_exactly_the_hold() {
+        let now = Timestamp::from_secs(1_760_000_100);
+        let mut platform = two_sizeable_theses();
+        platform.reseed_survival_ceiling(now);
+        let (free_before, _) = platform
+            .survival_funding_read()
+            .expect("premise: the seed read the funding tier");
+        let ceiling_before = platform
+            .survival_gross_ceiling()
+            .expect("premise: a ceiling");
+        let hold = Decimal::from_int(25_000);
+        platform
+            .reservations
+            .reserve(
+                "prop-held-for-construction",
+                hold,
+                now,
+                Duration::from_hours(1),
+            )
+            .expect("premise: the hold is taken");
+        platform.reseed_survival_ceiling(now);
+        let (free_after, _) = platform
+            .survival_funding_read()
+            .expect("the seed read the funding tier again");
+        assert_eq!(
+            free_before - free_after,
+            hold,
+            "the proposal hold did not lower free cash by exactly the hold"
+        );
+        assert_eq!(
+            platform.survival_gross_ceiling(),
+            Some(ceiling_before),
+            "the gate's ceiling moved; it stands behind a proposal's own hold"
+        );
+    }
+
+    /// R12-CAPITAL-4086 (decision 33.314), the over-commit half: a
+    /// *different* proposal sized into the headroom the first one's hold
+    /// consumed is refused, and admitted once that hold is released.
+    ///
+    /// Where the refusal sits, and why not at the gate. Proposal A holds `h`.
+    /// The ceiling the Risk Gate reads is unchanged by A's hold (the test
+    /// above): survival releases `h` less and stands behind `h` more, because
+    /// A's own order must still pass. `MaxSurvivalGross` compares the book's
+    /// gross with that ceiling and carries no proposal attribution, so an
+    /// order from B sized into A's headroom is indistinguishable at the gate
+    /// from A's own order: a gate refusal of B alone is unreachable by
+    /// design, and the ceiling assertion below states it rather than hiding
+    /// it. Passing and holding is one act one step earlier: B's construction
+    /// must reserve its notional, and `ReservationLedger::reserve` refuses an
+    /// amount the free balance no longer covers — A's hold is gone from it.
+    /// The same reservation is admitted the moment A's hold is released.
+    ///
+    /// Mutations: `held: Decimal::ZERO` in `Platform::survival_figures`
+    /// (free cash does not fall by A's hold); let `reserve` admit past the
+    /// free balance (B's over-committing hold is taken).
+    #[test]
+    fn a_second_proposal_sized_into_a_held_proposals_headroom_is_refused_until_the_hold_is_released()
+     {
+        let now = Timestamp::from_secs(1_760_000_100);
+        let mut platform = two_sizeable_theses();
+        platform.reseed_survival_ceiling(now);
+        let (free_before, _) = platform
+            .survival_funding_read()
+            .expect("premise: the seed read the funding tier");
+        let ceiling_before = platform.survival_gross_ceiling();
+        let free = platform.reservations.free(now);
+        assert!(free.is_positive(), "premise: free capital to commit");
+
+        // A holds three quarters of the free balance.
+        let first = free * Decimal::from_f64(0.75).expect("a fraction");
+        platform
+            .reservations
+            .reserve("prop-A", first, now, Duration::from_hours(1))
+            .expect("premise: A's hold is taken");
+        platform.reseed_survival_ceiling(now);
+        let (free_held, _) = platform
+            .survival_funding_read()
+            .expect("the seed read the funding tier");
+        assert_eq!(free_before - free_held, first, "A's hold left free cash");
+        assert_eq!(
+            platform.survival_gross_ceiling(),
+            ceiling_before,
+            "the gate's ceiling stands behind A's hold and is not where B is refused"
+        );
+
+        // B is sized as if A's headroom were still free: refused.
+        let second = free * Decimal::from_f64(0.50).expect("a fraction");
+        let refused = platform
+            .reservations
+            .reserve("prop-B", second, now, Duration::from_hours(1))
+            .expect_err("B over-commits the balance A holds");
+        assert!(
+            refused.message().contains("prop-B") || refused.message().contains("free"),
+            "{}",
+            refused.message()
+        );
+        assert!(platform.reservations.reservation("prop-B").is_none());
+
+        // A's hold released: the same B is admitted.
+        platform
+            .reservations
+            .release("prop-A", now)
+            .expect("A's hold is released");
+        platform
+            .reservations
+            .reserve("prop-B", second, now, Duration::from_hours(1))
+            .expect("B is admitted once A's hold is released");
     }
 
     fn book_standing(platform: &Platform, now: Timestamp) -> Decimal {

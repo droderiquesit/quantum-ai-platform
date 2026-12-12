@@ -8313,6 +8313,132 @@ fn closes_from_returns(symbol: &str, returns: &[f64]) -> Vec<SensedRecord> {
         .collect()
 }
 
+/// R12-RISK-4094, the AI-model half (decision 13): the Risk Brain's fitted
+/// principal component of the held book is on the cycle's discovery, emerges
+/// on the first cycle, is sealed on the journal entry with its window and
+/// loadings so it replays, and reaches nothing the gate reads.
+///
+/// Premise first: five held names that share a common return and a lagged
+/// driver, so a common mode exists. Then: the first component loads on all
+/// five held names (and on no unheld ballast), its window is the tape's
+/// return count, it carries most of their variance, it is reported as
+/// emerging on the first cycle, the journal entry carries it, and the risk
+/// state the gate reads holds no level derived from it.
+///
+/// Mutations: drop the `principal` fit in `discover_risk` (the first
+/// `expect` fails); drop the principal branch in `with_emerging_since` (the
+/// emerging assertion fails); fit over every name on the tape instead of
+/// the held set (an unheld name appears in the loadings).
+#[test]
+fn the_risk_brains_fitted_component_is_reported_journaled_and_reaches_nothing_the_gate_reads()
+-> Result<()> {
+    let mut platform = shared_cause_platform()?;
+    warm_up(&mut platform);
+    for index in 0..LEANING {
+        for clip in 0..4 {
+            let order = platform.order_from(
+                ObjectId::from_string(format!("obj-{}", leaning_symbol(index))),
+                qip_execution_engine::order::Side::Buy,
+                dec!("2250"),
+                dec!("100"),
+                &format!("prop-pca-{index}-{clip}"),
+                vec!["hyp-pca".to_string()],
+                start(),
+            );
+            platform.submit_order(order, start())?;
+        }
+    }
+    let common = shared_cause_noise(7, SHARED_CAUSE_BARS, 0.01);
+    let driver = shared_cause_noise(3, SHARED_CAUSE_BARS, 0.01);
+    platform.observe(closes_from_returns(DRIVER, &driver));
+    for index in 0..LEANING {
+        let idio = shared_cause_noise(100 + index as u64, SHARED_CAUSE_BARS, 0.002);
+        let returns: Vec<f64> = (0..SHARED_CAUSE_BARS)
+            .map(|t| {
+                let lagged = if t == 0 { 0.0 } else { driver[t - 1] };
+                5.0 * common[t] + 4.0 * lagged + idio[t]
+            })
+            .collect();
+        platform.observe(closes_from_returns(&leaning_symbol(index), &returns));
+    }
+    for index in 0..BALLAST {
+        let own = shared_cause_noise(200 + index as u64, SHARED_CAUSE_BARS, 0.005);
+        platform.observe(closes_from_returns(&ballast_symbol(index), &own));
+    }
+    let held: Vec<String> = platform
+        .risk_state_from(platform.risk_figures())
+        .position_notionals
+        .keys()
+        .cloned()
+        .collect();
+    assert!(
+        held.len() >= 2,
+        "premise: the book holds at least two names to decompose: {held:?}"
+    );
+
+    let report = platform.run_cycle(start());
+    let discovery = &report.risk_discovery;
+    let principal = discovery
+        .principal
+        .as_ref()
+        .expect("the cycle's discovery carries the fitted component");
+    assert_eq!(
+        principal.model_id,
+        qip_kernel::risk_pca::PRINCIPAL_RISK_MODEL_ID
+    );
+    assert!(principal.window >= qip_risk::market_factor::MINIMUM_OVERLAP);
+    for name in principal.loadings.keys() {
+        assert!(held.contains(name), "{name} is not held: {held:?}");
+    }
+    assert!(principal.loadings.len() >= 2, "{:?}", principal.loadings);
+    assert!(
+        principal.variance_share > 0.5 && principal.variance_share <= 1.0,
+        "a book of five names on one common mode: share {}",
+        principal.variance_share
+    );
+    assert!(
+        discovery
+            .emerging
+            .iter()
+            .any(|e| e.axis == "principal_component"
+                && e.bucket == qip_kernel::risk_pca::PRINCIPAL_RISK_MODEL_ID
+                && e.previous.is_none()),
+        "{:?}",
+        discovery.emerging
+    );
+    let entry = platform
+        .replay_journal(
+            &qip_events::EventFilter::new().topic(qip_events::Topic::LearningCompleted),
+        )?
+        .last()
+        .ok_or_else(|| qip_core::Error::not_found("the cycle journalled an entry"))?
+        .decode::<qip_kernel::platform::CycleJournalEntry>()?
+        .body;
+    assert_eq!(
+        entry
+            .risk_discovery
+            .as_ref()
+            .and_then(|d| d.principal.as_ref()),
+        Some(principal)
+    );
+    // Advice only: the state the gate reads carries the shared-cause levels
+    // and nothing keyed on the component.
+    let state = platform.risk_state_from(platform.risk_figures());
+    assert!(
+        state
+            .axis_exposures
+            .contains_key(qip_risk::shared_cause::FACTOR_AXIS),
+        "premise: the gate's state carries the factor level"
+    );
+    for axis in state.axis_exposures.keys() {
+        assert_ne!(axis, "principal_component");
+        for bucket in state.axis_exposures[axis].keys() {
+            assert_ne!(bucket, qip_kernel::risk_pca::PRINCIPAL_RISK_MODEL_ID);
+        }
+    }
+    Ok(())
+}
+
 #[test]
 fn a_cycle_reports_both_the_crowded_name_three_cells_hold_and_the_shared_cause_the_book_leans_on()
 -> Result<()> {
