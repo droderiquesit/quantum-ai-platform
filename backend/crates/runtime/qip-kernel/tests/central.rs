@@ -10393,7 +10393,7 @@ fn every_capital_agent_plan_is_recorded_before_the_choice_and_only_narrows_the_a
     );
     assert!(
         recorded.iter().any(|plan| plan.agent == CapitalAgent::TaxAware
-            && matches!(&plan.proposal, Proposal::Abstain { missing } if missing.contains("ADR 0153"))),
+            && matches!(&plan.proposal, Proposal::Abstain { missing } if missing.contains("holding-period test"))),
         "the tax-aware agent abstains naming its missing input"
     );
 
@@ -11159,16 +11159,8 @@ fn the_capital_society_convenes_on_every_cycle_and_records_every_plan_before_the
             "{survival:?}"
         ),
     }
-    // The tax-aware agent has no figure anywhere in the tree (ADR 0153), so
-    // it abstains by name; the others' figures are asserted by
+    // Every agent's outcome is asserted by
     // `the_capital_society_reads_treasury_liquidity_..._on_the_default_cycle`.
-    assert!(
-        recorded
-            .iter()
-            .any(|plan| plan.agent == CapitalAgent::TaxAware
-                && matches!(&plan.proposal, Proposal::Abstain { missing } if !missing.is_empty())),
-        "the tax-aware agent has no figure on record and must abstain by name"
-    );
     Ok(())
 }
 
@@ -11321,10 +11313,43 @@ fn the_capital_society_reads_treasury_liquidity_funding_leverage_collateral_and_
             }
         }
     }
+    // Decision 33.344: the default desk declares a holding-period test, so
+    // the tax-aware agent submits lines on the default cycle.
+    let tax = recorded
+        .iter()
+        .find(|plan| plan.agent == CapitalAgent::TaxAware)
+        .expect("the tax-aware agent submitted");
     assert!(
-        recorded.iter().any(|plan| plan.agent == CapitalAgent::TaxAware
-            && matches!(&plan.proposal, Proposal::Abstain { missing } if missing.contains("ADR 0153"))),
-        "the tax-aware agent abstains naming its missing input"
+        matches!(&tax.proposal, Proposal::Lines(lines) if lines.contains_key(id.as_str())),
+        "{tax:?}"
     );
+    assert_eq!(
+        inputs.short_term_gain,
+        Some(Decimal::ZERO),
+        "an empty book holds no gain"
+    );
+    // Survival reads this cycle's released budget. This fixture's cycle sizes
+    // nothing, so it builds no budget, and the survival agent abstains naming
+    // the waterfall; the lib test `the_capital_society_reads_the_budget_this_cycle_released`
+    // is the arm that submits lines.
+    let survival = recorded
+        .iter()
+        .find(|plan| plan.agent == CapitalAgent::Survival)
+        .expect("the survival agent submitted");
+    let released = platform
+        .sizing_budget()
+        .filter(|budget| budget.at == start())
+        .map(|budget| budget.released);
+    match released {
+        None => assert!(
+            matches!(&survival.proposal, Proposal::Abstain { missing } if missing.contains("survival waterfall")),
+            "{survival:?}"
+        ),
+        Some(_) => assert!(
+            matches!(survival.proposal, Proposal::Lines(_)),
+            "{survival:?}"
+        ),
+    }
+    assert_eq!(recorded.len(), 10);
     Ok(())
 }

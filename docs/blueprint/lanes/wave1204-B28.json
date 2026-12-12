@@ -464,7 +464,7 @@
    ],
    "deploy_step": "",
    "post_deploy_check": "",
-   "remaining": "The tax-aware agent abstains by name until a tax figure exists (ADR 0153).",
+   "remaining": "",
    "waits_on": "",
    "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched. The society only narrows an allocation line (settle takes the minimum) and reaches no order path.",
    "tests_to_run": [
@@ -472,7 +472,73 @@
     "cd backend && cargo test -p qip-kernel --test central society",
     "cd backend && cargo test -p qip-kernel --test central region_agent",
     "cd backend && cargo test -p qip-kernel --lib society"
-   ]
+   ],
+   "round4": {
+    "change": "Decision 33.344. HoldingPeriodTest::term_of now compares strictly (26 U.S.C. \u00a7 1222 'more than 1 year'). The default desk declares the US test, desk_holding_period_test, at 366 days: the longest calendar year, so a lot is never long-term before its first anniversary, which only narrows. Platform::short_term_gain sums the positive unrealised gain at the last observed close in the asset book's lots that are not long-term; undetermined lots count, unmarked positions are left out. SocietyInputs.short_term_gain feeds the TaxAware arm: no test means abstain by name; a declared test with no gain means the unconstrained line; a gain holds the plan below the allocation less the gain. The default cycle now records all ten outcomes: nine submit lines, and Survival abstains naming the waterfall only on a cycle that built no budget. The central test asserts each outcome.",
+    "tests": [
+     "qip-portfolio::tax_lots::a_lot_held_exactly_the_declared_span_is_short_term_and_a_moment_longer_is_long_term",
+     "qip-capital::capital::the_tax_aware_agent_abstains_only_without_a_test_and_narrows_only_on_short_term_gains",
+     "qip-kernel::platform::decide_tests::the_tax_aware_agent_reads_short_term_gains_under_the_declared_test_and_narrows_on_them",
+     "qip-kernel::central::the_capital_society_reads_treasury_liquidity_funding_leverage_collateral_and_venue_figures_on_the_default_cycle (now asserts TaxAware lines and the Survival outcome)"
+    ],
+    "tests_to_run": [
+     "cd backend && cargo test -p qip-portfolio --test tax_lots",
+     "cd backend && cargo test -p qip-capital --test capital tax_aware",
+     "cd backend && cargo test -p qip-kernel --lib tax_aware",
+     "cd backend && cargo test -p qip-kernel --test central society"
+    ],
+    "mutations": [
+     {
+      "change": "term_of back to >=",
+      "failed": "tax_lots.rs:460; and platform.rs:35278 in the kernel test",
+      "restored": true
+     },
+     {
+      "change": "a declared zero gain abstains",
+      "failed": "capital.rs:2131",
+      "restored": true
+     },
+     {
+      "change": "the gain arm does not subtract the gain",
+      "failed": "capital.rs:2139",
+      "restored": true
+     },
+     {
+      "change": "the short-term-gain feed dropped",
+      "failed": "central.rs:11322",
+      "restored": true
+     },
+     {
+      "change": "long-term lots counted",
+      "failed": "platform.rs:35285",
+      "restored": true
+     },
+     {
+      "change": "undetermined lots skipped",
+      "failed": "platform.rs:35311",
+      "restored": true
+     }
+    ],
+    "commands": [
+     {
+      "run": "cargo test -p qip-kernel --test central",
+      "result": "test result: ok. 119 passed; 0 failed"
+     },
+     {
+      "run": "cargo test -p qip-capital --no-fail-fast",
+      "result": "10 test result lines, summed: 184 passed, 0 failed"
+     },
+     {
+      "run": "cargo test -p qip-portfolio --no-fail-fast",
+      "result": "7 test result lines, summed: 77 passed, 0 failed"
+     },
+     {
+      "run": "cargo clippy -p qip-kernel -p qip-capital -p qip-portfolio --all-targets -- -D warnings",
+      "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 52.24s"
+     }
+    ],
+    "note": "every_capital_agent_plan_is_recorded_before_the_choice_and_only_narrows_the_allocators_line asserted the old abstention reason (ADR 0153). At the plane, with no declaration handed over, it now asserts the new reason ('holding-period test'). The behaviour it pins, abstention without a declared test, is unchanged."
+   }
   },
   {
    "id": "R12-LEDGER-5006",

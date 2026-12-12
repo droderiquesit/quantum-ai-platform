@@ -6371,6 +6371,24 @@ const POSITION_HORIZON_ORIGIN: &str = "kernel/position-horizon";
 /// The empty lifecycle register [`Platform`]'s `asset_book` starts from, and
 /// restarts from when the book is resumed from the log. One constructor for
 /// both so the resumed register is the one assembly would have built.
+/// The default desk's holding-period test (decision 33.344): the United
+/// States, from 26 U.S.C. § 1222, where a gain is long-term on property held
+/// "more than 1 year". A year is stated here as 366 days, the longest
+/// calendar year, so a lot is never read as long-term before its first
+/// anniversary in any year, leap or not; in a common year it stays
+/// short-term one day longer than the statute says, which only narrows.
+/// `HoldingPeriodTest::term_of` applies the statute's "more than".
+pub(crate) fn desk_holding_period_test() -> Result<qip_portfolio::HoldingPeriodTest> {
+    qip_portfolio::HoldingPeriodTest::declare(
+        qip_financial::constraints::Jurisdiction::UnitedStates,
+        Duration::from_days(DESK_HOLDING_PERIOD_DAYS),
+    )
+}
+
+/// Days in the default desk's holding-period year (see
+/// [`desk_holding_period_test`]).
+pub(crate) const DESK_HOLDING_PERIOD_DAYS: i64 = 366;
+
 fn asset_book_opened(initial_equity: Decimal, at: Timestamp) -> Portfolio {
     Portfolio::new(
         PortfolioId::from_string("pf-desk-assets"),
@@ -34137,12 +34155,51 @@ impl Platform {
         )
         .ok()
         .map(|review| review.maintenance_required);
+        // A test that cannot be declared leaves the tax-aware agent abstaining
+        // by name, never reading lots under a guessed span.
+        let short_term_gain = desk_holding_period_test()
+            .ok()
+            .map(|test| self.short_term_gain(&test, now));
         crate::central::DeskFigures {
+            short_term_gain,
             treasury_funding: Some(self.cash()),
             funding_obligations: self.commitments.unfunded_total(now).ok(),
             leverage_ceiling,
             collateral_committed,
         }
+    }
+
+    /// The unrealised gain the asset book holds in lots that are not
+    /// long-term under `test` at `now` (decision 33.344): each such lot's
+    /// quantity times its last observed close less its price, summed where
+    /// positive. A lot whose term is undetermined (an instrument naming no
+    /// single jurisdiction) is counted as not long-term, the restrictive
+    /// reading. A position with no observed close is left out, not marked at
+    /// a price nobody saw.
+    fn short_term_gain(&self, test: &qip_portfolio::HoldingPeriodTest, now: Timestamp) -> Decimal {
+        let mut gain = Decimal::ZERO;
+        for position in self.asset_book.positions() {
+            let Some(close) = self
+                .bar_history
+                .get(position.object_id.as_str())
+                .and_then(|bars| bars.last())
+                .map(|bar| bar.close)
+            else {
+                continue;
+            };
+            for lot in &position.lots {
+                if test.term_of(position.jurisdiction(), lot.acquired_at, now)
+                    == qip_portfolio::HoldingTerm::Long
+                {
+                    continue;
+                }
+                let lot_gain = (close - lot.price) * lot.quantity;
+                if lot_gain.is_positive() {
+                    gain += lot_gain;
+                }
+            }
+        }
+        gain
     }
 
     fn convene_capital_society(&mut self, now: Timestamp) -> (String, Vec<String>) {
@@ -35156,6 +35213,137 @@ mod decide_tests {
             LimitSet::conservative_default(),
         )
         .expect("the platform assembles")
+    }
+
+    /// R12-CAPITAL-4085, decision 33.344: the tax-aware agent's figure is the
+    /// unrealised gain the asset book holds in lots not yet long-term under
+    /// the desk's declared test, at the last observed close. A lot held
+    /// exactly the test's span is still short-term (26 U.S.C. § 1222, "more
+    /// than"), one held a day longer is long-term and its gain drops out, and
+    /// on a book with a short-term gain the agent narrows the plan.
+    ///
+    /// Mutations: `term_of` back to `>=` and the exact-span assertion fails;
+    /// count long-term lots too and the day-after assertion fails; drop the
+    /// gain feed and the narrowing assertion fails.
+    #[test]
+    fn the_tax_aware_agent_reads_short_term_gains_under_the_declared_test_and_narrows_on_them() {
+        use qip_capital::society::{CapitalAgent, Proposal};
+        use qip_core::dec;
+        let mut platform = platform();
+        let test = desk_holding_period_test().expect("the desk declares a test");
+        assert_eq!(test.long_term_after(), Duration::from_days(366));
+        let bought = Timestamp::from_secs(1_760_000_000);
+        let object = platform
+            .market
+            .read()
+            .universe
+            .get(&ObjectId::from_string("AAPL"))
+            .cloned()
+            .expect("AAPL is in the universe");
+        // The instrument names one jurisdiction, so its lots have a term; an
+        // instrument naming none has undetermined lots, which are counted as
+        // not long-term (asserted below on MSFT).
+        let mut us_object = object.clone();
+        us_object.regulatory = qip_financial::constraints::RegulatoryConstraints::unrestricted()
+            .with_jurisdiction(qip_financial::constraints::Jurisdiction::UnitedStates);
+        platform
+            .asset_book
+            .apply_fill(
+                &us_object,
+                dec!("10"),
+                dec!("100"),
+                Decimal::ZERO,
+                bought,
+                None,
+            )
+            .expect("the fill books");
+        let bar = |close: Decimal, at: Timestamp| Bar {
+            object_id: ObjectId::from_string("AAPL"),
+            venue: "XNYS".to_string(),
+            interval: Interval::Day,
+            open_time: at,
+            open: close,
+            high: close,
+            low: close,
+            close,
+            volume: Decimal::from_int(1_000),
+            vwap: None,
+            trade_count: 1,
+            quality: qip_financial::quality::DataQuality::default(),
+        };
+        platform
+            .bar_history
+            .insert("AAPL".to_string(), vec![bar(dec!("110"), bought)]);
+        let exactly = bought.saturating_add(Duration::from_days(366));
+        assert_eq!(
+            platform.short_term_gain(&test, exactly),
+            dec!("100"),
+            "a lot held exactly the span is still short-term"
+        );
+        let after = bought.saturating_add(Duration::from_days(367));
+        assert_eq!(
+            platform.short_term_gain(&test, after),
+            Decimal::ZERO,
+            "a lot held a day past the span is long-term"
+        );
+        // An instrument naming no jurisdiction: its lot's term is undetermined
+        // and its gain counts, at any age.
+        let msft = platform
+            .market
+            .read()
+            .universe
+            .get(&ObjectId::from_string("MSFT"))
+            .cloned()
+            .expect("MSFT is in the universe");
+        assert!(
+            msft.regulatory.jurisdictions.is_empty(),
+            "premise: MSFT names no jurisdiction"
+        );
+        platform
+            .asset_book
+            .apply_fill(&msft, dec!("1"), dec!("50"), Decimal::ZERO, bought, None)
+            .expect("the fill books");
+        let mut msft_bar = bar(dec!("60"), bought);
+        msft_bar.object_id = ObjectId::from_string("MSFT");
+        platform
+            .bar_history
+            .insert("MSFT".to_string(), vec![msft_bar]);
+        assert_eq!(
+            platform.short_term_gain(&test, after),
+            dec!("10"),
+            "an undetermined lot's gain was not counted"
+        );
+        platform.asset_book = asset_book_opened(Decimal::from_int(1_000_000), bought);
+        platform
+            .asset_book
+            .apply_fill(
+                &us_object,
+                dec!("10"),
+                dec!("100"),
+                Decimal::ZERO,
+                bought,
+                None,
+            )
+            .expect("the fill books");
+
+        // On the cycle: the agent submits lines, and with a gain it narrows.
+        let figures = platform.desk_figures(exactly);
+        assert_eq!(figures.short_term_gain, Some(dec!("100")));
+        platform.stage_decide(exactly);
+        let tax = platform
+            .central
+            .society()
+            .into_iter()
+            .find(|plan| plan.agent == CapitalAgent::TaxAware)
+            .expect("the tax-aware agent submitted");
+        assert!(
+            matches!(tax.proposal, Proposal::Lines(_)),
+            "the tax-aware agent abstained with a test declared: {tax:?}"
+        );
+        assert_eq!(
+            platform.central.society_inputs().short_term_gain,
+            Some(dec!("100"))
+        );
     }
 
     /// A platform whose book is small enough that one sized leg fits inside
