@@ -556,6 +556,7 @@ fn run() -> Result<()> {
         (Some(feed), _) => qip_deepbrain::evolution::EvolutionEngine::new(
             evolution_config,
             Box::new(feed),
+            qip_deepbrain::evolution::CardProvenance::Replayed,
             platform.config().seed,
             load_universe(&config.storage, started)?.universe,
         )?,
@@ -610,6 +611,7 @@ fn run() -> Result<()> {
             let engine = qip_deepbrain::evolution::EvolutionEngine::new(
                 evolution_config,
                 Box::new(adapter),
+                qip_deepbrain::evolution::CardProvenance::Replayed,
                 platform.config().seed,
                 // The replay path has no reference-data source — a tape
                 // carries bars, not listings — so this is empty and the

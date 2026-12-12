@@ -23,6 +23,7 @@ and its reader have run.
 
 ## Protected changes (191 decisions)
 
+- **33.321** Apply `infrastructure/terraform/modules/cicd` first, before every other identity change: `infra.yml` up for **dev, then test, then stage**, each its own apply (prod is never applied from this pool). It precedes 33.52 (wave1204-B12-R12-CICD-9066-protected.patch), 33.63 (wave1204-B20-R12-CICD-9103-protected.patch), 33.292 (l6-sec-9068-credential-workflows-protected.patch), 33.264 (wave1204-B12-R12-SEC-10002-protected.patch) and 33.271 (wave1204-B10-SEC-9122-protected.patch). Until an environment has had that apply, its CI, infrastructure and plan accounts are reachable from any branch push that names a bound workflow. See "The pipeline identities" below. Rows: R12-CICD-9066, R12-CICD-9103, R12-SEC-9068.
 - **33.1** Accept ADR 0725: Status line of docs/adr/0725-... changed to Accepted (existing ADR file, protected), applied in the release step. Rows: R12-AGENCY-3028.
 - **33.2** Name ADR 0417's producer: New ADR file plus its docs/adr/README.md index row, as a protected patch (the index is protected). Rows: R12-AGENCY-7027.
 - **33.3** Apply lane_placement.rs guard patch: qip-acceptance tests/lane_placement.rs: one exact-path admission plus mutation tests, folded into the release step. Rows: R12-AGENCY-7027.
@@ -32,7 +33,7 @@ and its reader have run.
 - **33.8** Accept held per-subject value design: The four environment tfvars files (protected), as one patch in the release step. Rows: R12-AMBIENT-3073.
 - **33.10** Accept priced ADR for LB, Cloud Armor, CDN: New ADR file and index row (protected patch). Rows: R12-API-9057 and R12-API-9058.
 - **33.13** Accept ADR splitting cognitive services out of qip-kernel: New ADR file and index row (protected patch). Rows: R12-ARCH-1001, R12-ARCH-9012.
-- **33.14** Choose centre-to-node path: dev tfvars trust_zones["control-fabric"], event_fabric_broker and the deploy.yml matrix entry (protected), one patch in the release step. Rows: R12-ARCH-1001, R12-CONTRACT-7063.
+- **33.14** Choose centre-to-node path: dev tfvars trust_zones["control-fabric"], event_fabric_broker and the deploy.yml matrix entry (protected), one patch in the release step: `docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch`, applied after `node-enable-newyork-1-protected.patch` and `wave1204-B82-R12-EXEC-5075-protected.patch` (the R12-SEC-9128 section below gives the order). Rows: R12-ARCH-1001, R12-CONTRACT-7063.
 - **33.15** Choose committed strategy and pricing for execution node: dev tfvars node patch: boot_image, region_allocation, execution_nodes_enabled, bake subnet (protected), folded into brief step 10. Order (decision 33.305): docs/blueprint/lanes/node-enable-newyork-1-protected.patch goes after docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch (33.113). Rows: R12-ARCH-9014, R12-OBS-9159.
 - **33.16** Accept ADR adding Lane 2 advisory slot to PolicyPayload: New ADR file, ADR 0035 status line and index rows (protected), plus dev tfvars second-node declaration with execution_nodes_enabled false. Rows: R12-ARCH-1191.
 - **33.17** Apply qip-ledgerd deploy matrix and dev tfvars patch: .github/workflows/deploy.yml matrix entry for qip-ledgerd; dev tfvars ledgerd, trust_zones["ledger"], enable_spanner; new ADR and index row. Rows: R12-ARCH-7135.
@@ -56,7 +57,7 @@ and its reader have run.
 - **33.53** Apply WIF provider terraform: The same patch as the previous decision; the apply is an infra.yml dispatch. Rows: R12-CICD-9066.
 - **33.54** Accept ADR for per-task ephemeral identity: ADR 0713 status line (existing ADR file, protected), release step. Rows: R12-CICD-9076.
 - **33.55** Apply agent-sandbox.yml spend step patch: agent-sandbox.yml and agent-guard spend patch, release step. Rows: R12-CICD-9082.
-- **33.56** Rule lane-manifest ownership: scripts/agent-policy.json lane_manifest path and trailer_required_after, with l9-CICD-9083.patch (protected), release step. Rows: R12-CICD-9083.
+- **33.56** Rule lane-manifest ownership: scripts/agent-policy.json lane_manifest path and trailer_required_after, with docs/blueprint/lanes/l6-cicd-9083-lane-manifest.patch (protected), release step; at apply, node scripts/lanes/generate-round.mjs --apply writes the manifest and the instant together (decision 33.328). Rows: R12-CICD-9083.
 - **33.59** Apply deploy.yml _REPRODUCIBLE=tree patch: deploy.yml _REPRODUCIBLE=tree patch, release step. Rows: R12-CICD-9097.
 - **33.60** Apply patch wave1204-A01-R12-CICD-9098: wave1204-A01-R12-CICD-9098-protected.patch plus the assertion, release step. Rows: R12-CICD-9098.
 - **33.61** Add test-job contexts to main-integrity.json: .github/rulesets/main-integrity.json (protected), with the admin POST. Rows: R12-CICD-9101.
@@ -173,7 +174,7 @@ and its reader have run.
 - **33.224** Admit JAX/PyTorch stack: Dependency allow-list line naming the ADR, if the offline lane's pins are tracked in scripts/dependency-allowlist.txt. Rows: R12-QUANT-9044.
 - **33.225** Apply model-pack-publish.yml patch (t5-04, decision 17): .github/workflows/model-pack-publish.yml via docs/blueprint/lanes/t5-04-R12-REASON-7203.patch Rows: R12-REASON-10099, R12-REASON-7203, R12-SEC-9068.
 - **33.265** IAM usage measurement for R12-SEC-10050, riding the owner's single dev deploy (no separate deploy): in the deploying change set `deployed_on` in docs/ops/iam-usage/observation.json to the deploy date; after the deploy run scripts/iam-usage-export.sh dev and commit docs/ops/iam-usage/dev.json with a dispositions.txt line per unused role; once the 90-day observation window has passed, export again, then remove unused roles in a follow-up Terraform change. qip-acceptance's iam_usage suite fails from day 90 after deployed_on until an export dated after the window is committed. Cost ceiling: none (the Recommender API is free). Rows: R12-SEC-10050.
-- **33.292** Apply the credential-workflows patch under 33.225: docs/blueprint/lanes/l6-sec-9068-credential-workflows-protected.patch (.github/workflows/model-pack-publish.yml guard step, scripts/agent-policy.json dispatch list, scripts/agent-guard.test.mjs), applied after t5-04-R12-REASON-7203.patch and before 33.182's MODEL-10084 patch; then run node --test scripts/agent-guard.test.mjs. Order checked 2026-12-11 by lane B79: 9068 applies before and after t5-04, and wave1204-B20-R12-MODEL-10084-protected.patch applies after 9068 alone, but not after t5-04 (model-pack-publish.yml:324) in either order; lane B79 regenerated 33.182's patch on 2026-12-11 on top of t5-04 and this patch, so the order is t5-04, this patch, then 33.182's. Rows: R12-SEC-9068.
+- **33.292** Apply the credential-workflows patch under 33.225: docs/blueprint/lanes/l6-sec-9068-credential-workflows-protected.patch (.github/workflows/model-pack-publish.yml guard step, scripts/agent-policy.json dispatch list, scripts/agent-guard.test.mjs), applied after t5-04-R12-REASON-7203.patch and before 33.182's MODEL-10084 patch; then run node --test scripts/agent-guard.test.mjs. Order checked 2026-12-11 by lane B79: 9068 applies before and after t5-04, and wave1204-B20-R12-MODEL-10084-protected.patch applies after 9068 alone, but not after t5-04 (model-pack-publish.yml:324) in either order; lane B79 regenerated 33.182's patch on 2026-12-11 on top of t5-04 and this patch, so the order is t5-04, this patch, then 33.182's. Since decision 33.319 this patch also puts plan.yml on the refused list and gives it its guard step, so it applies after wave1204-B20-R12-CICD-9103-protected.patch too. Rows: R12-SEC-9068.
 - **33.295** R12-GOV-10004's release acts, in order: number and accept docs/blueprint/lanes/wave1204-B22-adr-us-eu-resource-locations.md (33.287); apply docs/blueprint/lanes/wave1204-B22-R12-GOV-10004-protected.patch (root variables.tf allowed_resource_locations, the project-scope gcp.resourceLocations policy in main.tf, test/stage/prod tfvars; no dev hunk, because dev's project_key_policies_enabled is false and dev's residency is the folder policy); apply infrastructure/foundation through scripts/bootstrap-foundation.sh; then infra.yml up. Cost ceiling: no new spend. Post-deploy check (dev): gcloud org-policies describe gcp.resourceLocations --folder=<platform folder> --effective lists in:us-locations and in:eu-locations only. Rows: R12-GOV-10004.
 - **33.297** First model pack: written by the ADR 0110 model-pack author, committed under data/model-packs/ by reviewed pull request after artefact_signing and the 33.259 trust-bundle hunk, before the 33.190 dispatch; no agent authors a pack. Cost none. Rows: R12-MODEL-10084.
 - **33.230** Accept ADR 0722 d1 sequence: docs/adr/0722 status line to Accepted. Rows: R12-REFLEX-10024.
@@ -375,23 +376,43 @@ another decision already holds. In order:
    then up creates `qip-dev-internal`, its root `qip-dev-root` and the
    template `qip-dev-workload` in us-east4. Ceiling USD 250/month (the CA
    Service pool funded under R12-SEC-10054, not counted again).
-2. **The consumers.** Apply decision 33.14's patch (event_fabric_broker,
-   trust_zones["control-fabric"] and the deploy.yml matrix entry; ceiling
-   USD 190/month, the fabricd estimate in deploy-brief-2026-11-29.md) and
-   decision 33.15's node patch (execution_nodes_enabled = true for
-   newyork-1; ceiling USD 300/month, the node estimate in the same brief),
-   then deploy both. Each machine's grant to request a certificate is
-   derived in security.tf from its service account, with no tfvars entry.
+2. **The consumers.** Apply, in this order, with `git apply`:
+   1. `docs/blueprint/lanes/node-enable-newyork-1-protected.patch`
+      (decision 33.15: execution_nodes_enabled = true for newyork-1;
+      ceiling USD 300/month, the node estimate in deploy-brief-2026-11-29.md);
+   2. `docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch`;
+   3. `docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch`
+      (decision 33.14: dev's `trust_zones["control-fabric"]` and
+      `event_fabric_broker` at 10.0.36.10 in us-east4-a, the deploy.yml
+      matrix entry for `qip-fabricd`, the acceptance suite's matching
+      change and an ADR 0010 amendment; ceiling USD 190/month, the fabricd
+      estimate in the same brief). Its `boot_image` is an OWNER FILLS
+      placeholder the module's validation refuses, so the plan stops until
+      the owner writes the self-link of the baked `qip-fabricd` image
+      (decision 33.131).
+
+   `qip-acceptance`'s `release_step_patches` applies the three in this
+   order on every run and fails if the third stops applying. Then deploy
+   both. Each machine's grant to request a certificate is derived in
+   security.tf from its service account, with no tfvars entry.
 3. **The evidence run.** Fetch the pool root with
    `gcloud privateca roots describe qip-dev-root --pool=qip-dev-internal --location=us-east4 --format='value(pemCaCertificates)' > root.pem`,
    then run
-   `scripts/cas-leaf-evidence.sh --connect <broker address>:<port> --root-pem root.pem --out sec-9128-evidence.json`
-   from the node, and again against the node from the broker. Each run must
-   exit 0, and each evidence file must read `"passed": true`: issuer equal
-   to the pool root, a lifetime equal to the template's 86400s, serverAuth
-   and clientAuth present, and CA:FALSE. Commit both evidence files beside
-   the row. qip-acceptance's `cas_leaf_evidence` suite holds the script's
-   checks to the template.
+   `scripts/cas-leaf-evidence.sh --connect 10.0.36.10:9200 --root-pem root.pem --out sec-9128-evidence.json`
+   from the node: the broker's listener, `$internal_ip:${broker_port}` in
+   `modules/event-fabric-broker/startup.sh.tftpl` (`broker_port` defaults
+   to 9200). The run must exit 0, and the evidence file must read
+   `"passed": true`: issuer equal to the pool root, a lifetime equal to the
+   template's 86400s, serverAuth and clientAuth present, and CA:FALSE.
+   Commit the evidence file beside the row. There is no run in the other
+   direction. dev's node opens no TLS listener (`peer_mesh = null`), so
+   nothing serves the node's leaf to fetch, and an earlier version of this
+   step that asked for one named an address no template opens. The node's
+   leaf is exercised by the broker admitting it: the broker's listener
+   requires a client certificate that chains to the pool and names an
+   admitted peer. qip-acceptance's `cas_leaf_evidence` suite holds the
+   script's checks to the template, and `release_step_patches` holds every
+   `--connect` here to a listener a template opens.
 
 ## Workflow patches, as one checked sequence (decision 33.316)
 
@@ -424,6 +445,7 @@ docs/blueprint/lanes/t5-04-R12-REASON-7203.patch
 docs/blueprint/lanes/l6-sec-9068-credential-workflows-protected.patch
 docs/blueprint/lanes/wave1204-B10-SEC-9122-protected.patch
 docs/blueprint/lanes/wave1204-B20-R12-MODEL-10084-protected.patch
+docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch
 <!-- workflow-sequence:end -->
 
 Left off the list, from the 2026-12-11 sweep of every patch in
@@ -450,10 +472,107 @@ patches takes it for one:
 Two findings from applying the list that are not about pins. Both are
 reported to the orchestrator:
 
-- After CICD-9103, `plan.yml` requests an OIDC token. The node test that
-  SEC-9068's patch adds requires every such workflow to be refused to agents,
-  and `plan.yml` is not. The two rows disagree on whether an agent may
-  dispatch the plan-only workflow.
-- After `l6-cicd-9083-lane-manifest`,
-  `lane_manifest.trailer_required_after` is its owner-fill placeholder, which
-  the node test refuses until the owner writes the apply commit's instant.
+- After CICD-9103, `plan.yml` requests an OIDC token. Decision 33.319 puts
+  it on `dispatch_refused_for_agents` with no exemption, as `drift.yml` is.
+  The SEC-9068 patch carries the policy line, `plan.yml`'s guard step before
+  anything authenticates, and its job pin. So SEC-9068 now applies after
+  CICD-9103.
+- After `l6-cicd-9083-lane-manifest`, `lane_manifest.trailer_required_after`
+  is its owner-fill placeholder. Decision 33.320: it is filled at apply,
+  below, and the sequence tests assert the placeholder is there and then
+  write a fixed past instant in their scratch copy, so the lane-trailer
+  test runs on the applied list.
+
+### The lane manifest and the trailer instant, at apply (decision 33.320)
+
+The CICD-9083 patch (`l6-cicd-9083-lane-manifest`, decision 33.56) points
+`scripts/agent-policy.json`'s `lane_manifest.path` at
+`scripts/lanes/round-wave1204.json` and ships
+`REPLACE-WITH-THE-INSTANT-OF-THE-APPLY-COMMIT` as `trailer_required_after`.
+Neither is in the patch, because neither can be known before the apply
+commit. **The owner applying the release step** does both, in the apply
+commit, from a clone with its whole history:
+
+Decision 33.328 makes this one command, so the instant cannot be forgotten,
+written before the manifest exists, or written in the future:
+
+```
+node scripts/lanes/generate-round.mjs --apply --round wave1204 \
+  --orchestrator claude/wave1204-integration-1796940926
+```
+
+It writes `scripts/lanes/round-wave1204.json`, points `lane_manifest.path`
+at it, and writes the run's own instant (ISO 8601 UTC) as
+`trailer_required_after`. It refuses and writes nothing if the manifest does
+not validate. If the running round has moved on, name it and its integration
+branch instead. Tell every lane the trailer is required before running it,
+because from that instant every agent commit names its lane.
+
+`agent-lanes.test.mjs`'s "the committed lane manifest names every lane that
+merged since the previous manifest" refuses a manifest missing a lane that
+merged. `agent-guard.test.mjs`'s "the committed policy turns the lane
+trailer on" refuses the placeholder, a null and a future instant.
+`round-wave1031.json` is kept only as a test fixture, at
+`scripts/lanes/fixtures/round-wave1031.json`.
+
+### The pipeline identities, first among the identity changes (decision 33.321)
+
+The pipeline's pool admitted any branch of this repository, and its members
+were keyed on the token's `workflow` claim, which is the file's `name:` line.
+So a branch push of a new file declaring `name: infra` and `id-token: write`
+minted `qip-infra-<env>` (secretmanager.admin, projectIamAdmin) with no guard
+step. And `qip-plan-<env>` was bound to the whole repository and reads the
+state bucket. `infrastructure/terraform/modules/cicd` (in the tree, not a
+patch) now keys every `workloadIdentityUser` member on
+`attribute.workflow_file`. The provider maps that only from a
+`job_workflow_ref` naming this repository's bound file at
+`refs/heads/main`, and the `workflow` claim is not mapped at all.
+
+**Apply `modules/cicd` first among the identity changes** (the 33.321 line
+at the top of the protected changes): `infra.yml` up for dev, then test, then
+stage, each its own apply. That comes before 33.52 (CICD-9066), 33.63
+(CICD-9103), 33.292 (SEC-9068), 33.264 (SEC-10002) and 33.271 (SEC-9122).
+**The exposure stands in each environment until its own apply.** Nothing
+committed closes it before then. After it, `infra.yml`,
+`drift.yml`, `fleet.yml`, `image.yml`, `deploy.yml` and `vendor.yml`
+authenticate only when run from `main`. A dispatch from another branch fails
+to authenticate, and that is the intended change. `plan.yml` (CICD-9103) is
+`workflow_dispatch` from `main` with the branch to plan as its input. Before
+it authenticates, it refuses an agent actor, a run from any other ref, and a
+branch any of whose commits since it left `main` carries an agent marker.
+
+**The residual, stated plainly.** `plan.yml` runs `terraform plan` on the
+branch's code under `qip-plan-<env>`, which reads the state bucket, and state
+holds values Terraform generated. The only gate on whose code that is, is the
+agent markers on the branch's commits. A person-authored commit plans with
+state read. An agent that commits as its person carries no marker and is not
+seen. Dispatching `plan.yml` therefore means trusting every commit on the
+named branch as much as a person's own. No ADR draft covers decision 33.321,
+so this paragraph and `plan.yml`'s header are where the residual is written.
+
+Held by qip-acceptance `workload_identity`'s
+`no_impersonation_member_is_keyed_on_a_workflow_name_the_repository_or_another_ref`
+and `modules/cicd/tests/workflow-file-binding.tftest.hcl`.
+
+### The deep brain's factory plan in dev (R12-EXEC-5081, decisions 33.111, 33.112, 33.317)
+
+`wave1204-B79-R12-EXEC-5081-dev-mount-protected.patch` does three things:
+1. Moves dev's `deepbrain_breadth_plan_file` to
+   `data/breadth/dev-commerce-and-factory-paper.json`.
+2. Moves the deep brain's mount in `infrastructure/gitops/envs/dev/deepbrain.yaml`
+   to `/etc/qip/7ae9c3c4a7f5a7df/`, the directory that file's bytes hash to
+   (ADR 0245).
+3. Accepts lane B82's market-reference ADR, with its status line and index row.
+
+**The ADR's number is assigned here, at the release step, under decision
+33.287.** The patch writes `NNNN` in the ADR's file name, heading and index
+row. The owner replaces it with the next number after main's highest when the
+patch is applied, in the order the drafts were written. A lane does not write
+it, and `the_factory_mount_patch_carries_the_adr_placeholder_not_a_number`
+fails if the patch carries a number.
+
+On a cold start the factory is deferred, not refused (33.317), and the deep
+brain's health body names it `deferred`, `installed` or `refused`.
+`the_factory_mount_patch_moves_dev_to_the_factory_plan_at_its_hash` holds the
+path and the mount together.
+

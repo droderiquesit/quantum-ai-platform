@@ -19,16 +19,19 @@
 //!
 //! The read happens under the platform lock, because the instant it is
 //! taken at is the cycle's, which only exists once the feed has sensed under
-//! that lock. The timeouts are therefore tight and explicit: a ledger that
-//! does not answer in a second costs the cycle a second, not a hang.
+//! that lock. The bounds are therefore tight and explicit: one second on
+//! each socket operation, and [`TOTAL_DEADLINE`] on the read as a whole, so
+//! a ledger that does not answer costs the cycle that long, not a hang.
 
 use qip_contracts::ledger::LedgerObligations;
 use qip_core::Timestamp;
 use qip_core::deployment::Deployment;
 use qip_core::error::{Error, Result};
+use qip_transport::http::Url;
 use qip_transport::http::{ClientLimits, HttpClient, TlsHttpClient};
 use qip_transport::tls::{TlsSource, WorkloadIdentity};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration as StdDuration;
 
 /// The variable naming `qip-ledgerd`'s read API: `https://host:port` on a
@@ -76,11 +79,35 @@ impl std::fmt::Debug for Transport {
     }
 }
 
+/// The wall-clock bound on one whole read: connect, request, every byte of
+/// the answer and its decoding. [`limits`] bounds each socket operation, and
+/// that alone does not bound the read — a ledger, or anything between it and
+/// this process, that sends one byte every 900 ms never trips a one-second
+/// read timeout and holds the platform lock for as long as it likes, up to
+/// the 64 KiB body bound times the timeout. This is the bound that makes
+/// "costs the cycle a second, not a hang" true of the read and not of each
+/// syscall inside it.
+pub const TOTAL_DEADLINE: StdDuration = StdDuration::from_secs(2);
+
 /// Reads `qip-ledgerd`'s obligations, or nothing when no URL is set.
 #[derive(Clone, Debug)]
 pub struct LedgerObligationsReader {
     base: Option<String>,
     transport: Transport,
+    /// Set while a read's worker is still running. A read abandoned at
+    /// [`TOTAL_DEADLINE`] leaves its worker to finish under the per-I/O
+    /// timeouts; the next read refuses rather than start a second one, so a
+    /// ledger that dribbles holds at most one thread, never one per cycle.
+    in_flight: Arc<AtomicBool>,
+}
+
+/// Clears the in-flight flag when the worker ends, however it ends.
+struct InFlight(Arc<AtomicBool>);
+
+impl Drop for InFlight {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
 }
 
 /// Whether `host` (as a URL carries it) is a loopback address.
@@ -90,18 +117,6 @@ fn is_loopback(host: &str) -> bool {
         || host
             .parse::<std::net::IpAddr>()
             .is_ok_and(|address| address.is_loopback())
-}
-
-/// The host of an `http://` or `https://` base, without port or path.
-fn host_of(base: &str) -> &str {
-    let rest = base.split_once("://").map_or(base, |(_, rest)| rest);
-    let authority = rest.split('/').next().unwrap_or(rest);
-    if let Some(stripped) = authority.strip_prefix('[') {
-        return stripped.split(']').next().unwrap_or(stripped);
-    }
-    authority
-        .rsplit_once(':')
-        .map_or(authority, |(host, _)| host)
 }
 
 impl LedgerObligationsReader {
@@ -123,8 +138,18 @@ impl LedgerObligationsReader {
         let Some(base) = base else {
             return Ok(Self::new(None));
         };
+        // The gate reads the host the client will connect to, through the
+        // client's own parser: a hand-split authority read
+        // `http://localhost:80@evil.example` as `localhost`, and a gate that
+        // disagrees with its client about what an address is admits what the
+        // client would open somewhere else (see `require_loopback_egress`).
         if base.starts_with("http://") {
-            if !is_loopback(host_of(&base)) {
+            let url = Url::parse(&base).map_err(|error| {
+                Error::invalid(format!(
+                    "configuration: {URL_VARIABLE} is not an address the client can read: {error}"
+                ))
+            })?;
+            if !is_loopback(url.host()) {
                 return Err(Error::invalid(format!(
                     "configuration: {URL_VARIABLE}={base} is plaintext to a host that is not \
                      loopback; qip-ledgerd serves its read API only over mutual TLS (decision \
@@ -139,6 +164,11 @@ impl LedgerObligationsReader {
                 "configuration: {URL_VARIABLE}={base} is neither https:// nor a loopback http://"
             )));
         }
+        Url::parse_https(&base).map_err(|error| {
+            Error::invalid(format!(
+                "configuration: {URL_VARIABLE} is not an address the client can read: {error}"
+            ))
+        })?;
         let source = qip_transport::tls::link_source(deployment, lookup)?.ok_or_else(|| {
             Error::invalid(format!(
                 "configuration: {URL_VARIABLE}={base} is mutual TLS and this process has no \
@@ -159,6 +189,7 @@ impl LedgerObligationsReader {
         Ok(Self {
             base: Some(base),
             transport: Transport::Tls(client, issued),
+            in_flight: Arc::new(AtomicBool::new(false)),
         })
     }
 
@@ -167,6 +198,7 @@ impl LedgerObligationsReader {
         Self {
             base,
             transport: Transport::Plain(HttpClient::new(limits())),
+            in_flight: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -176,6 +208,7 @@ impl LedgerObligationsReader {
         Self {
             base: Some(base),
             transport: Transport::Tls(TlsHttpClient::new(limits(), config), None),
+            in_flight: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -193,7 +226,9 @@ impl LedgerObligationsReader {
     }
 
     /// The ledger's obligations as of `at`, `Ok(None)` when no URL is set,
-    /// or the reason no reading was taken.
+    /// or the reason no reading was taken. The whole read is bounded by
+    /// [`TOTAL_DEADLINE`]; a read still running when it passes is abandoned
+    /// and reported, and no second read starts until it ends.
     pub fn read(&self, at: Timestamp) -> std::result::Result<Option<LedgerObligations>, String> {
         let Some(base) = &self.base else {
             return Ok(None);
@@ -202,26 +237,67 @@ impl LedgerObligationsReader {
             "{base}/api/v1/ledger/obligations?unit={UNIT}&as_of={}",
             at.as_secs()
         );
-        let fetched = match &self.transport {
-            Transport::Plain(client) => client.get(&url),
-            Transport::Tls(client, _) => {
-                qip_transport::http::HttpRequest::new_tls(qip_transport::http::Method::Get, &url)
-                    .and_then(|request| client.send(&request))
-            }
-        };
-        let response = fetched.map_err(|error| {
-            format!("the ledger's obligations were not read from {url}: {error}")
-        })?;
-        if response.status != 200 {
+        if self
+            .in_flight
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_err()
+        {
             return Err(format!(
-                "the ledger answered {} {} for its obligations at {url}",
-                response.status, response.reason
+                "the ledger's obligations were not read from {url}: an earlier read abandoned at \
+                 its {}s deadline is still running, and no second read is started beside it",
+                TOTAL_DEADLINE.as_secs()
             ));
         }
-        let obligations: LedgerObligations =
-            serde_json::from_slice(&response.body).map_err(|error| {
-                format!("the ledger's obligations from {url} did not decode: {error}")
-            })?;
-        Ok(Some(obligations))
+        let guard = InFlight(Arc::clone(&self.in_flight));
+        let transport = self.transport.clone();
+        let (sender, receiver) = std::sync::mpsc::sync_channel(1);
+        let worker_url = url.clone();
+        let spawned = std::thread::Builder::new()
+            .name("ledger-obligations-read".to_string())
+            .spawn(move || {
+                let _guard = guard;
+                // The receiver may be gone after the deadline; the reading
+                // is then dropped, which is what abandoning it means.
+                let _ = sender.send(fetch(&transport, &worker_url));
+            });
+        if let Err(error) = spawned {
+            // The closure, and with it the guard, was dropped unrun.
+            return Err(format!(
+                "the ledger's obligations were not read from {url}: no reader thread: {error}"
+            ));
+        }
+        match receiver.recv_timeout(TOTAL_DEADLINE) {
+            Ok(result) => result.map(Some),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Err(format!(
+                "the ledger's obligations were not read from {url}: no complete answer within \
+                 the {}s deadline",
+                TOTAL_DEADLINE.as_secs()
+            )),
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => Err(format!(
+                "the ledger's obligations were not read from {url}: the reader thread ended \
+                 without an answer"
+            )),
+        }
     }
+}
+
+/// One read over `transport`, under the per-I/O [`limits`].
+fn fetch(transport: &Transport, url: &str) -> std::result::Result<LedgerObligations, String> {
+    let fetched = match transport {
+        Transport::Plain(client) => client.get(url),
+        Transport::Tls(client, _) => {
+            qip_transport::http::HttpRequest::new_tls(qip_transport::http::Method::Get, url)
+                .and_then(|request| client.send(&request))
+        }
+    };
+    let response = fetched
+        .map_err(|error| format!("the ledger's obligations were not read from {url}: {error}"))?;
+    if response.status != 200 {
+        return Err(format!(
+            "the ledger answered {} {} for its obligations at {url}",
+            response.status, response.reason
+        ));
+    }
+    serde_json::from_slice(&response.body)
+        .map_err(|error| format!("the ledger's obligations from {url} did not decode: {error}"))
 }

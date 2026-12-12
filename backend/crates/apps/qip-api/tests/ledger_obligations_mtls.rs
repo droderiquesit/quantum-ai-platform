@@ -220,3 +220,93 @@ fn the_reader_round_trips_over_mutual_tls_and_a_foreign_certificate_is_refused()
     assert!(refused.is_err(), "a foreign client certificate was served");
     let _removed = std::fs::remove_dir_all(&dir);
 }
+
+/// Security read of 33.315, finding (a). The first version of the gate split
+/// the authority on its last colon, so `http://localhost:80@evil.example`
+/// read as host `localhost` and was admitted as loopback. The gate now reads
+/// the host through the client's own parser, which refuses userinfo, so
+/// every host-confusion form is refused at start, and none reaches a socket.
+///
+/// Mutation: restore the hand-split host (`rsplit_once(':')` over the
+/// authority) in place of `Url::parse(..).host()` — the first two forms are
+/// admitted and this test fails on them.
+#[test]
+fn userinfo_and_host_confusion_forms_are_refused_as_not_loopback() {
+    for confused in [
+        "http://localhost:80@evil.example",
+        "http://127.0.0.1:8443@evil.example",
+        "http://localhost@evil.example:8443",
+        "http://evil.example#@127.0.0.1:8443",
+        "http://[::1]@evil.example",
+        "https://localhost:443@evil.example",
+    ] {
+        let refused = LedgerObligationsReader::from_lookup(
+            &lookup(&[(URL_VARIABLE, confused.to_string())]),
+            Deployment::Local,
+            clock(),
+        )
+        .map(|_| ())
+        .expect_err(confused);
+        assert!(
+            refused
+                .message()
+                .starts_with("configuration: QIP_LEDGERD_URL"),
+            "{confused}: {}",
+            refused.message()
+        );
+    }
+}
+
+/// Security read of 33.315, finding (b). Each socket operation has a
+/// one-second timeout, and that does not bound the read: a peer sending one
+/// byte every 400 ms never trips it. The read as a whole is bounded by
+/// `TOTAL_DEADLINE`, and while the abandoned worker still runs a second read
+/// refuses rather than start another thread.
+///
+/// Mutations: wait on the channel with no deadline (`recv()`) — the read
+/// takes the dribble's full length and the elapsed assertion fails; drop the
+/// in-flight check — the second read starts and the "still running"
+/// assertion fails.
+#[test]
+fn a_ledger_that_dribbles_its_answer_is_abandoned_at_the_total_deadline() {
+    use qip_api::ledger_obligations::TOTAL_DEADLINE;
+    use std::io::{Read, Write};
+    use std::time::{Duration, Instant};
+
+    const ANSWER: &[u8] = b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\n{}";
+    const GAP: Duration = Duration::from_millis(400);
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    std::thread::spawn(move || {
+        for stream in listener.incoming().take(1) {
+            let mut stream = stream.unwrap();
+            let mut buffer = [0_u8; 4096];
+            let _ = stream.read(&mut buffer);
+            // A valid status line, one byte at a time, each well inside the
+            // one-second read timeout, for longer than the total deadline.
+            for byte in ANSWER {
+                if stream.write_all(&[*byte]).is_err() {
+                    return;
+                }
+                std::thread::sleep(GAP);
+            }
+        }
+    });
+    let reader = LedgerObligationsReader::new(Some(format!("http://{address}")));
+    let started = Instant::now();
+    let error = reader
+        .read(Timestamp::from_secs(1_767_225_600))
+        .expect_err("a dribbled answer");
+    let elapsed = started.elapsed();
+    // Premise: the dribble outlasts the deadline, so only the deadline ends it.
+    assert!(GAP * u32::try_from(ANSWER.len()).unwrap() > TOTAL_DEADLINE * 2);
+    assert!(
+        elapsed < TOTAL_DEADLINE + Duration::from_millis(750),
+        "the read took {elapsed:?}: {error}"
+    );
+    assert!(error.contains("deadline"), "{error}");
+    let second = reader
+        .read(Timestamp::from_secs(1_767_225_600))
+        .expect_err("the first worker is still dribbling");
+    assert!(second.contains("still running"), "{second}");
+}

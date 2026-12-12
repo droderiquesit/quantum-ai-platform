@@ -17,6 +17,8 @@ variables {
   project_id        = "cicd-entitlements-harness"
   environment       = "dev"
   github_repository = "example/example"
+  # Every identity is keyed on its workflow file at this branch (33.321).
+  default_branch = "main"
 }
 
 run "the_infra_entitlement_role_is_exactly_the_verbs_the_entitlement_resource_calls" {
