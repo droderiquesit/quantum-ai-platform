@@ -2004,6 +2004,152 @@ fn the_register_groups_a_cycles_legs_and_judges_each_cycle_by_what_filled() {
     assert_eq!(c2.orders, vec!["c2-a".to_string(), "c2-b".to_string()]);
 }
 
+// --- R12-LEDGER-10114: a cycle judged against the cell's own record ---------
+
+fn admitted(cycle: &str) -> Decision {
+    Decision::CyclePathAssigned {
+        cycle_id: cycle.to_string(),
+        path: 1,
+        path_name: "single_cell".to_string(),
+        eligible: vec!["single_cell".to_string()],
+        rationale: "test".to_string(),
+    }
+}
+
+fn committed(cycle: &str, orders: &[&str]) -> Decision {
+    Decision::CycleCommitted {
+        cycle_id: cycle.to_string(),
+        orders: orders.iter().map(|o| o.to_string()).collect(),
+        net: "0.01".to_string(),
+        token: None,
+    }
+}
+
+#[test]
+fn a_cycle_is_judged_against_what_the_cell_admitted_and_committed_not_only_the_legs_that_arrived() {
+    // The failure this prevents: under ADR 0652's sent-legs-only judgement a
+    // cycle whose other leg never reached the books read `Complete` from its
+    // one filled leg, and a cycle admitted and never sent left no trace at
+    // all. Both are what R12-LEDGER-10114's replay exists to find.
+    use qip_ledgerd::cycles::CycleVerdict;
+    let dir = temp_dir("cycle-manifest");
+    let (store, _) = open(&dir);
+    let mut j = Journal::new("cell-a", 1);
+    let mut offset = 0;
+    let mut deliver = |record: P1Record| {
+        let disposition = store.apply(&at(offset, &record)).expect("apply");
+        offset += 1;
+        disposition
+    };
+    // c1: admitted, both legs sent and filled, committed naming both.
+    // c2: admitted, committed naming two legs, only one ever reached the books.
+    // c3: admitted, one leg sent and filled, never committed.
+    // c4: admitted and nothing sent.
+    for cycle in ["c1", "c2", "c3", "c4"] {
+        deliver(j.outcome(admitted(cycle)));
+    }
+    for (cycle, leg) in [
+        ("c1", "c1-a"),
+        ("c1", "c1-b"),
+        ("c2", "c2-a"),
+        ("c3", "c3-a"),
+    ] {
+        deliver(j.outcome(leg_of(cycle, leg, 10)));
+    }
+    for leg in ["c1-a", "c1-b", "c2-a", "c3-a"] {
+        deliver(j.outcome(fill(leg, 10, "10", BookSide::Ask, true)));
+    }
+    deliver(j.outcome(committed("c1", &["c1-b", "c1-a"])));
+    deliver(j.outcome(committed("c2", &["c2-a", "c2-b"])));
+
+    let cycles = store.cycles().expect("cycles");
+    let report = |id: &str| {
+        cycles
+            .iter()
+            .find(|c| c.cycle_id == id)
+            .unwrap_or_else(|| panic!("no cycle {id}: {cycles:?}"))
+            .clone()
+    };
+    assert_eq!(
+        cycles.len(),
+        4,
+        "premise: four cycles, including c4 which opened no register row"
+    );
+    assert!(cycles.iter().all(|c| c.intended_known));
+    assert_eq!(report("c1").verdict, CycleVerdict::Complete);
+    let c2 = report("c2");
+    assert_eq!(c2.verdict, CycleVerdict::Partial, "{c2:?}");
+    assert_eq!(c2.unseen, vec!["c2-b".to_string()]);
+    // A lone filled leg of a cycle not yet committed is not a finished cycle.
+    assert_eq!(report("c3").verdict, CycleVerdict::Open);
+    assert_eq!(report("c4").verdict, CycleVerdict::Open);
+    assert!(report("c4").orders.is_empty());
+
+    // The cell restarts: session 2 begins, so nothing more of c3 or c4 can
+    // be sent under the session that admitted them.
+    let mut k = Journal::new("cell-a", 2);
+    let mut later = |record: P1Record| {
+        store.apply(&at(offset, &record)).expect("apply");
+        offset += 1;
+    };
+    later(k.outcome(noise(0)));
+    let cycles = store.cycles().expect("cycles");
+    let verdict = |id: &str| {
+        cycles
+            .iter()
+            .find(|c| c.cycle_id == id)
+            .unwrap_or_else(|| panic!("no cycle {id}"))
+            .verdict
+    };
+    assert_eq!(verdict("c1"), CycleVerdict::Complete);
+    assert_eq!(verdict("c3"), CycleVerdict::Partial);
+    assert_eq!(verdict("c4"), CycleVerdict::Missed);
+}
+
+#[test]
+fn a_cycle_the_cell_abandoned_before_any_leg_filled_is_missed_and_a_second_commitment_naming_other_legs_parks_the_cell()
+ {
+    use qip_ledgerd::cycles::CycleVerdict;
+    let dir = temp_dir("cycle-abandoned");
+    let (store, _) = open(&dir);
+    let mut j = Journal::new("cell-a", 1);
+    let mut offset = 0;
+    let mut deliver = |record: P1Record| {
+        let disposition = store.apply(&at(offset, &record)).expect("apply");
+        offset += 1;
+        disposition
+    };
+    deliver(j.outcome(admitted("c5")));
+    assert_eq!(
+        store.cycles().expect("cycles")[0].verdict,
+        CycleVerdict::Open,
+        "premise: admitted and not yet given up is still open"
+    );
+    deliver(j.outcome(Decision::CycleAbandoned {
+        cycle_id: "c5".to_string(),
+        leg: 0,
+        venue: VENUE.to_string(),
+        reason: "time_to_live".to_string(),
+    }));
+    assert_eq!(
+        store.cycles().expect("cycles")[0].verdict,
+        CycleVerdict::Missed
+    );
+
+    deliver(j.outcome(committed("c6", &["c6-a"])));
+    assert!(
+        store.parked().expect("parked").is_empty(),
+        "premise: not parked"
+    );
+    deliver(j.outcome(committed("c6", &["c6-b"])));
+    let parked = store.parked().expect("parked");
+    assert_eq!(
+        parked.get("cell-a").map(|p| p.reason),
+        Some(ParkReason::Integrity),
+        "two different leg lists for one cycle must park the cell"
+    );
+}
+
 // --- R12-LEDGER-8139: a custody break's halt is outboxed and carried -------
 
 struct RecordingSink {

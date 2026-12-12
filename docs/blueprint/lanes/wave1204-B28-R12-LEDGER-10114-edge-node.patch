@@ -1,0 +1,52 @@
+diff --git a/backend/crates/apps/qip-edge-node/src/event_fabric/writer.rs b/backend/crates/apps/qip-edge-node/src/event_fabric/writer.rs
+index 0fe8e7c..d024bc5 100644
+--- a/backend/crates/apps/qip-edge-node/src/event_fabric/writer.rs
++++ b/backend/crates/apps/qip-edge-node/src/event_fabric/writer.rs
+@@ -252,6 +252,15 @@ pub fn is_outcome(decision: &Decision) -> bool {
+         // Shed with P2, a break between the venue and the ledger would go
+         // unfound for as long as the stream was shedding.
+         Decision::CustodyStatement { .. } => true,
++        // The cell's own record of a multi-region cycle: its admission, the
++        // orders it committed, and its abandonment. P1, because the ledger's
++        // cycle replay judges each cycle against what the cell intended
++        // (R12-LEDGER-10114); shed with P2, a leg the cell sent and the books
++        // never opened reads as a finished cycle, and a cycle admitted and
++        // never sent leaves no trace on the stream the ledger reads.
++        Decision::CyclePathAssigned { .. }
++        | Decision::CycleCommitted { .. }
++        | Decision::CycleAbandoned { .. } => true,
+         // A venue's reject is journaled on P2 with the cell's own refusals:
+         // it is a diagnostic about why nothing traded, not a position change
+         // the ledger reads (R12-TICK-2044).
+@@ -270,12 +279,9 @@ pub fn is_outcome(decision: &Decision) -> bool {
+         | Decision::PolicyApplied { .. }
+         | Decision::CapitalRenewed { .. }
+         | Decision::HedgeApplied { .. }
+-        | Decision::CyclePathAssigned { .. }
+         | Decision::PathExtensionChecked { .. }
+-        | Decision::CycleCommitted { .. }
+         | Decision::CycleDecomposed { .. }
+         | Decision::CycleRested { .. }
+-        | Decision::CycleAbandoned { .. }
+         | Decision::StrategyWithdrawn { .. }
+         | Decision::PlanAdmitted { .. }
+         | Decision::ClockSkew { .. }
+diff --git a/backend/crates/tests/qip-acceptance/tests/cycle_ledger.rs b/backend/crates/tests/qip-acceptance/tests/cycle_ledger.rs
+index 7641686..81e05ad 100644
+--- a/backend/crates/tests/qip-acceptance/tests/cycle_ledger.rs
++++ b/backend/crates/tests/qip-acceptance/tests/cycle_ledger.rs
+@@ -539,6 +539,14 @@ fn every_filled_leg_of_a_completed_cycle_posts_balanced_and_the_cycle_cash_nets_
+         reports[0].verdict,
+         qip_ledgerd::cycles::CycleVerdict::Complete
+     );
++    // R12-LEDGER-10114: the cell's `CycleCommitted` reached the ledger on
++    // P1, so the verdict was judged against the legs the cell said it sent,
++    // not only against the legs that happened to arrive.
++    assert!(
++        reports[0].intended_known,
++        "the cycle's commitment did not reach the ledger: {reports:?}"
++    );
++    assert!(reports[0].unseen.is_empty(), "{reports:?}");
+ 
+     // Every leg is one balanced event: the store's trial balance is zero in
+     // every unit, and each event's own postings sum to zero per unit.

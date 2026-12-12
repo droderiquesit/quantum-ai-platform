@@ -1,0 +1,99 @@
+{
+ "lane": "B28",
+ "branch": "wave1204-B28",
+ "base": "b44db80c948cb51b61fb780e0d6cd20fad8ba883",
+ "rows": [
+  {
+   "id": "R12-LEDGER-10114",
+   "claim": "STILL-PARTIAL",
+   "reason": "qip-ledgerd now keeps a per-cycle manifest from CyclePathAssigned, CycleCommitted and CycleAbandoned and judges each cycle against it (a committed leg never opened bars Complete; an admitted cycle nothing was sent for reads Missed once its session is superseded or it is abandoned), served at /api/v1/ledger/cycles. On the committed configuration those three records stay on P2 (writer.rs is_outcome, qip-edge-node, held by another lane), so the manifest arm gets no input in a deployment (decision 23); the routing change and its acceptance assertion are a patch file.",
+   "code": [
+    "backend/crates/apps/qip-ledgerd/src/cycles.rs: CycleManifest, CycleVerdict::Missed, evaluate",
+    "backend/crates/apps/qip-ledgerd/src/store.rs: LedgerStore::cycle_move, cycle_manifests, cycles, PREFIX_CYCLE",
+    "backend/crates/apps/qip-ledgerd/src/read_api.rs: route /api/v1/ledger/cycles"
+   ],
+   "caller": "qip-ledgerd main.rs -> lib.rs run -> consumer -> LedgerStore::apply -> cycle_move (manifest written in the chain-advancing batch); ReadApi::route /api/v1/ledger/cycles -> LedgerStore::cycles -> cycles::evaluate. The input reaches apply only once the patch puts the three records on P1.",
+   "tests": [
+    "qip-ledgerd::store::a_cycle_is_judged_against_what_the_cell_admitted_and_committed_not_only_the_legs_that_arrived",
+    "qip-ledgerd::store::a_cycle_the_cell_abandoned_before_any_leg_filled_is_missed_and_a_second_commitment_naming_other_legs_parks_the_cell",
+    "qip-ledgerd::read_api::tests::the_cycles_route_answers_the_ledgers_cycle_replay",
+    "(in patch) qip-acceptance::cycle_ledger::every_filled_leg_of_a_completed_cycle_posts_balanced_and_the_cycle_cash_nets_to_zero, new intended_known assertion"
+   ],
+   "mutations": [
+    {
+     "change": "cycles.rs: unseen filter `!legs.iter().any(..)` replaced by `false`",
+     "failed": "a_cycle_is_judged_against... panicked at tests/store.rs:2077: CycleReport { cycle_id: \"c2\", verdict: Complete, unseen: [] } left: Complete",
+     "restored": true
+    },
+    {
+     "change": "cycles.rs: moved_past branch returns Open instead of Missed",
+     "failed": "a_cycle_the_cell_abandoned... panicked at tests/store.rs:2130 left: Open; a_cycle_is_judged... panicked at :2102",
+     "restored": true
+    },
+    {
+     "change": "store.rs: CyclePathAssigned no longer records admitted_session",
+     "failed": "a_cycle_is_judged... panicked at tests/store.rs:2101 left: Open",
+     "restored": true
+    },
+    {
+     "change": "store.rs: second commitment with different orders no longer refused (`&& false`)",
+     "failed": "a_cycle_the_cell_abandoned... panicked at tests/store.rs:2136: two different leg lists for one cycle must park the cell, left: None",
+     "restored": true
+    },
+    {
+     "change": "cycles.rs: the admitted-uncommitted Open arm disabled (`else if false`)",
+     "failed": "a_cycle_is_judged... panicked at tests/store.rs:2080 left: Partial",
+     "restored": true
+    },
+    {
+     "change": "read_api.rs: route renamed /api/v1/ledger/cycles-x",
+     "failed": "read_api::tests::the_cycles_route_answers_the_ledgers_cycle_replay panicked at read_api.rs:406 left: 404",
+     "restored": true
+    },
+    {
+     "change": "store.rs: manifest not put in the apply batch",
+     "failed": "a_cycle_the_cell_abandoned... panicked at tests/store.rs:2120 index out of bounds: the len is 0; a_cycle_is_judged... panicked at :2069",
+     "restored": true
+    },
+    {
+     "change": "patch withheld: writer.rs is_outcome left as committed (cycle records on P2), acceptance assertion kept",
+     "failed": "cycle_ledger.rs:545: the cycle's commitment did not reach the ledger: [CycleReport { ... intended_known: false }]",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-ledgerd --no-fail-fast",
+     "result": "tests/store.rs: test result: ok. 33 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; lib: test result: ok. 21 passed; 0 failed"
+    },
+    {
+     "run": "cargo clippy -p qip-ledgerd --all-targets -- -D warnings",
+     "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.20s"
+    },
+    {
+     "run": "(patch applied) cargo test -p qip-acceptance --test cycle_ledger --no-fail-fast",
+     "result": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    },
+    {
+     "run": "(patch applied) cargo test -p qip-edge-node --no-fail-fast",
+     "result": "every binary reported `0 failed`; no test result line with a nonzero failure"
+    },
+    {
+     "run": "git apply --check docs/blueprint/lanes/wave1204-B28-R12-LEDGER-10114-edge-node.patch",
+     "result": "exit 0 (APPLY-CHECK-OK)"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "decision": "Move CyclePathAssigned, CycleCommitted and CycleAbandoned to P1 (amends ADR 0153 decision 6, widens ADR 0100 section 5's P1 row); restrictive: adds records the ledger checks, relaxes nothing.",
+     "record": "docs/blueprint/lanes/wave1204-B28-adr-cycle-records-on-p1.md (Status: Proposed, NNNN)"
+    }
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Apply docs/blueprint/lanes/wave1204-B28-R12-LEDGER-10114-edge-node.patch (qip-edge-node writer.rs and the cycle_ledger acceptance assertion) once the lane holding qip-edge-node can take it and the ADR draft is numbered. Not built: a node -> broker -> ledgerd test of a two-region cycle with a hedge (the existing cycle_ledger suite is one cell, spool to store, broker not reached); verdicts are reported, not counted or carried to a halt.",
+   "waits_on": "orchestrator: the ADR draft and the qip-edge-node patch (lanes B23/B83 hold qip-edge-node)",
+   "paper_boundary": "Intact. Terraform variables.tf refusal untouched; AutonomyLevel::deployable in qip-api, qip-fastbrain, qip-deepbrain untouched; qip-edge Cell paper-only constructor and qip-cost-router Determinism::Required untouched. The change is a read-side memo in qip-ledgerd that moves no balance; the fourth paper fence in LedgerStore::apply runs before cycle_move and is unchanged."
+  }
+ ]
+}
