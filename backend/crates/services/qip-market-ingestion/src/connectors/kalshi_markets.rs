@@ -288,60 +288,63 @@ impl SourceConnector for KalshiMarketsConnector {
     }
 
     fn map(&self, event: &RawEvent, ingest_time: Timestamp) -> Result<SensedRecord> {
-        let market = &event.body;
-        let ticker = Self::text(market, "ticker")?;
-        let market_type = Self::text(market, "market_type")?;
-        if market_type != Self::BINARY {
-            return Err(Error::schema(format!(
-                "market {ticker} is a {market_type:?} market, and this connector reads binary \
+        event.validate_body(|body| {
+            let body = &body;
+            let market = body;
+            let ticker = Self::text(market, "ticker")?;
+            let market_type = Self::text(market, "market_type")?;
+            if market_type != Self::BINARY {
+                return Err(Error::schema(format!(
+                    "market {ticker} is a {market_type:?} market, and this connector reads binary \
                  contracts only: a price that does not settle at zero or one is not a \
                  probability and not a price on the contract this record would describe"
-            )));
-        }
-        let bid = Self::price(market, "yes_bid_dollars")?;
-        let ask = Self::price(market, "yes_ask_dollars")?;
-        let bid_size = Self::size(market, "yes_bid_size_fp")?;
-        let ask_size = Self::size(market, "yes_ask_size_fp")?;
-        let no_bid = Self::price(market, "no_bid_dollars")?;
-        let no_ask = Self::price(market, "no_ask_dollars")?;
+                )));
+            }
+            let bid = Self::price(market, "yes_bid_dollars")?;
+            let ask = Self::price(market, "yes_ask_dollars")?;
+            let bid_size = Self::size(market, "yes_bid_size_fp")?;
+            let ask_size = Self::size(market, "yes_ask_size_fp")?;
+            let no_bid = Self::price(market, "no_bid_dollars")?;
+            let no_ask = Self::price(market, "no_ask_dollars")?;
 
-        Self::side(bid, bid_size, "bid")?;
-        Self::side(ask, ask_size, "ask")?;
-        if !bid.is_positive() && !ask.is_positive() {
-            return Err(Error::schema(format!(
-                "market {ticker} has no resting order on either side, so there is no quote to \
+            Self::side(bid, bid_size, "bid")?;
+            Self::side(ask, ask_size, "ask")?;
+            if !bid.is_positive() && !ask.is_positive() {
+                return Err(Error::schema(format!(
+                    "market {ticker} has no resting order on either side, so there is no quote to \
                  publish; a 0/0 record would read downstream as one"
-            )));
-        }
-        if bid.is_positive() && ask.is_positive() && bid > ask {
-            return Err(Error::schema(format!(
-                "market {ticker} is quoted {bid} bid over {ask} ask, which is a crossed book \
+                )));
+            }
+            if bid.is_positive() && ask.is_positive() && bid > ask {
+                return Err(Error::schema(format!(
+                    "market {ticker} is quoted {bid} bid over {ask} ask, which is a crossed book \
                  and not a quote; it is refused rather than averaged"
-            )));
-        }
-        // One book seen from both sides. Exact arithmetic makes this an
-        // equality rather than a tolerance, and a tolerance is where a
-        // one-cent disagreement would have hidden.
-        if no_bid + ask != Decimal::ONE || no_ask + bid != Decimal::ONE {
-            return Err(Error::schema(format!(
-                "market {ticker} quotes yes {bid}/{ask} and no {no_bid}/{no_ask}, and on a \
+                )));
+            }
+            // One book seen from both sides. Exact arithmetic makes this an
+            // equality rather than a tolerance, and a tolerance is where a
+            // one-cent disagreement would have hidden.
+            if no_bid + ask != Decimal::ONE || no_ask + bid != Decimal::ONE {
+                return Err(Error::schema(format!(
+                    "market {ticker} quotes yes {bid}/{ask} and no {no_bid}/{no_ask}, and on a \
                  binary contract the no side is one minus the yes side exactly; two sides that \
                  disagree are a page this connector does not understand"
-            )));
-        }
+                )));
+            }
 
-        Ok(SensedRecord::Quote(Quote {
-            object_id: Self::object_id(ticker),
-            venue: Self::VENUE.to_string(),
-            at: event.event_time,
-            capture_time: ingest_time,
-            sequence: None,
-            bid,
-            ask,
-            bid_size,
-            ask_size,
-            quality: DataQuality::clean(),
-        }))
+            Ok(SensedRecord::Quote(Quote {
+                object_id: Self::object_id(ticker),
+                venue: Self::VENUE.to_string(),
+                at: event.event_time,
+                capture_time: ingest_time,
+                sequence: None,
+                bid,
+                ask,
+                bid_size,
+                ask_size,
+                quality: DataQuality::clean(),
+            }))
+        })
     }
 }
 
@@ -444,7 +447,8 @@ mod tests {
         // The body is the quote, not the forty-field market object: a body
         // carrying open interest would republish an unchanged quote whenever
         // the open interest moved.
-        let body = first.body.as_object().unwrap();
+        let body = first.validate_body(|body| Ok(body.as_object().cloned()))?;
+        let body = body.unwrap();
         assert_eq!(body.len(), 10, "{body:?}");
         assert!(!body.contains_key("open_interest_fp"));
         Ok(())

@@ -426,14 +426,10 @@ impl EcbKeyRatesConnector {
     }
 
     /// The rate identifier a decoded event carries.
-    fn rate_id(event: &RawEvent) -> Result<&str> {
-        event
-            .body
-            .get("rate_id")
-            .and_then(Value::as_str)
-            .ok_or_else(|| {
-                Error::schema("a decoded level lost its rate identifier between decode and map")
-            })
+    fn rate_id(body: &Value) -> Result<&str> {
+        body.get("rate_id").and_then(Value::as_str).ok_or_else(|| {
+            Error::schema("a decoded level lost its rate identifier between decode and map")
+        })
     }
 }
 
@@ -581,73 +577,73 @@ impl SourceConnector for EcbKeyRatesConnector {
     /// *become* a key, and a connector whose two halves disagree about what it
     /// asked for is a connector where only one of them is the gate.
     fn map(&self, event: &RawEvent, ingest_time: Timestamp) -> Result<SensedRecord> {
-        let rate_id = Self::rate_id(event)?;
-        if !self.key.rates.contains(rate_id) {
-            return Err(Error::schema(format!(
-                "a decoded level names rate identifier {}, which is not one of the {} this \
+        event.validate_body(|body| {
+            let body = &body;
+            let rate_id = Self::rate_id(body)?;
+            if !self.key.rates.contains(rate_id) {
+                return Err(Error::schema(format!(
+                    "a decoded level names rate identifier {}, which is not one of the {} this \
                  connector requested",
-                bounded_excerpt(rate_id),
-                self.key.rates.len()
-            )));
-        }
-        let rate = event
-            .body
-            .get("rate")
-            .and_then(Value::as_f64)
-            .ok_or_else(|| Error::schema("a decoded level lost its rate between decode and map"))?;
-        self.admissible_rate(rate_id, rate)?;
-        let currency = event
-            .body
-            .get("currency")
-            .and_then(Value::as_str)
-            .ok_or_else(|| {
-                Error::schema("a decoded level lost its currency between decode and map")
+                    bounded_excerpt(rate_id),
+                    self.key.rates.len()
+                )));
+            }
+            let rate = body.get("rate").and_then(Value::as_f64).ok_or_else(|| {
+                Error::schema("a decoded level lost its rate between decode and map")
             })?;
-        if currency != self.key.currency {
-            return Err(Error::schema(format!(
-                "a decoded level says it is denominated in {} and this connector asked for {}",
-                bounded_excerpt(currency),
-                self.key.currency
-            )));
-        }
-        let provenance = Provenance::new(
-            self.manifest.source_id.clone(),
-            event.event_time,
-            // The caller's horizon, not the wall clock: the same fetch
-            // replayed in a backtest must produce the same record.
-            ingest_time,
-        )
-        .with_licensing(self.manifest.licensing)
-        .with_upstream_id(event.key.clone());
-        Ok(SensedRecord::Macro(Box::new(MacroObservation {
-            series_id: Self::series_id(rate_id),
-            region: Self::REGION.to_string(),
-            // A published statistic, not money: `MacroObservation::value` is
-            // `f64` because that is what the rest of the platform's statistics
-            // are. The crossing into `Decimal` happens once, in
-            // `qip_capital_fabric::tolerance::SourcedIntervalRate::from_percent_per_annum`,
-            // because from there on it multiplies a balance.
-            value: rate,
-            // The unit the ECB's own message declares for these series, spelled
-            // out rather than abbreviated: a reader who takes `2.25` for a
-            // fraction rather than a percentage is out by two orders of
-            // magnitude, and this string is the only thing that says which.
-            unit: format!("percent per annum, {currency}"),
-            reference_date: event.event_time,
-            // The ECB publishes no consensus and no prior level on this feed,
-            // and inventing either would put a surprise into a signal nobody
-            // forecast.
-            consensus: None,
-            previous: None,
-            // A key rate level for a past date is not revised. A source that
-            // began revising would show up as a second event with the same key
-            // and a different body, which is a new fingerprint — visible as a
-            // duplicate key rather than a silent overwrite.
-            is_revision: false,
-            provenance,
-            quality: DataQuality::clean(),
-            evidence_unretrievable: false,
-        })))
+            self.admissible_rate(rate_id, rate)?;
+            let currency = body
+                .get("currency")
+                .and_then(Value::as_str)
+                .ok_or_else(|| {
+                    Error::schema("a decoded level lost its currency between decode and map")
+                })?;
+            if currency != self.key.currency {
+                return Err(Error::schema(format!(
+                    "a decoded level says it is denominated in {} and this connector asked for {}",
+                    bounded_excerpt(currency),
+                    self.key.currency
+                )));
+            }
+            let provenance = Provenance::new(
+                self.manifest.source_id.clone(),
+                event.event_time,
+                // The caller's horizon, not the wall clock: the same fetch
+                // replayed in a backtest must produce the same record.
+                ingest_time,
+            )
+            .with_licensing(self.manifest.licensing)
+            .with_upstream_id(event.key.clone());
+            Ok(SensedRecord::Macro(Box::new(MacroObservation {
+                series_id: Self::series_id(rate_id),
+                region: Self::REGION.to_string(),
+                // A published statistic, not money: `MacroObservation::value` is
+                // `f64` because that is what the rest of the platform's statistics
+                // are. The crossing into `Decimal` happens once, in
+                // `qip_capital_fabric::tolerance::SourcedIntervalRate::from_percent_per_annum`,
+                // because from there on it multiplies a balance.
+                value: rate,
+                // The unit the ECB's own message declares for these series, spelled
+                // out rather than abbreviated: a reader who takes `2.25` for a
+                // fraction rather than a percentage is out by two orders of
+                // magnitude, and this string is the only thing that says which.
+                unit: format!("percent per annum, {currency}"),
+                reference_date: event.event_time,
+                // The ECB publishes no consensus and no prior level on this feed,
+                // and inventing either would put a surprise into a signal nobody
+                // forecast.
+                consensus: None,
+                previous: None,
+                // A key rate level for a past date is not revised. A source that
+                // began revising would show up as a second event with the same key
+                // and a different body, which is a new fingerprint — visible as a
+                // duplicate key rather than a silent overwrite.
+                is_revision: false,
+                provenance,
+                quality: DataQuality::clean(),
+                evidence_unretrievable: false,
+            })))
+        })
     }
 }
 

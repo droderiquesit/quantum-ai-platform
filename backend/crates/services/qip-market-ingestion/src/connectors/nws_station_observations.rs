@@ -804,81 +804,76 @@ impl SourceConnector for NwsStationObservationsConnector {
     /// connector whose two halves could disagree about the metric is one where
     /// only one of them is the gate.
     fn map(&self, event: &RawEvent, ingest_time: Timestamp) -> Result<SensedRecord> {
-        let metric = event
-            .body
-            .get("metric")
-            .and_then(Value::as_str)
-            .ok_or_else(|| {
+        event.validate_body(|body| {
+            let body = &body;
+            let metric = body.get("metric").and_then(Value::as_str).ok_or_else(|| {
                 Error::schema("a decoded reading lost its metric between decode and map")
             })?;
-        let entry = reading_for_metric(metric).ok_or_else(|| {
+            let entry = reading_for_metric(metric).ok_or_else(|| {
             Error::schema(format!(
                 "a decoded reading names the metric {}, which is not one this connector publishes",
                 bounded_excerpt(metric)
             ))
         })?;
-        let station = event
-            .body
-            .get("station")
-            .and_then(Value::as_str)
-            .ok_or_else(|| {
+            let station = body.get("station").and_then(Value::as_str).ok_or_else(|| {
                 Error::schema("a decoded reading lost its station between decode and map")
             })?;
-        if station != self.station {
-            return Err(Error::schema(format!(
-                "a decoded reading is for station {} and this connector publishes {}",
-                bounded_excerpt(station),
-                self.station
-            )));
-        }
-        let value = event
-            .body
-            .get("value")
-            .and_then(Value::as_f64)
-            .ok_or_else(|| {
+            if station != self.station {
+                return Err(Error::schema(format!(
+                    "a decoded reading is for station {} and this connector publishes {}",
+                    bounded_excerpt(station),
+                    self.station
+                )));
+            }
+            let value = body.get("value").and_then(Value::as_f64).ok_or_else(|| {
                 Error::schema("a decoded reading lost its value between decode and map")
             })?;
-        let provenance = Provenance::new(
-            self.manifest.source_id.clone(),
-            event.event_time,
-            // The caller's horizon, not the wall clock: the same fetch
-            // replayed in a backtest must produce the same record.
-            ingest_time,
-        )
-        .with_licensing(self.manifest.licensing)
-        .with_upstream_id(event.key.clone());
-        Ok(SensedRecord::AlternativeData(Box::new(
-            AlternativeDataPoint {
-                dataset: Self::DATASET.to_string(),
-                subject_id: station.to_string(),
-                metric: entry.metric.to_string(),
-                // The crossing point between money and statistics does not
-                // arise here: a temperature is a measurement and never a
-                // price, so `f64` is the right type all the way through and
-                // no `Decimal` is involved.
-                value,
-                unit: entry.unit.to_string(),
-                observed_at: event.event_time,
-                // All three left at nothing measured. See the module doc: a
-                // proxy correlation this platform invented would make
-                // `is_actionable` answer `true` on the strength of a number
-                // nobody computed.
-                lead_days: 0.0,
-                proxy_correlation: 0.0,
-                proxies_for: None,
-                provenance,
-                quality: self.quality_of(event),
-                evidence_unretrievable: false,
-            },
-        )))
+            let provenance = Provenance::new(
+                self.manifest.source_id.clone(),
+                event.event_time,
+                // The caller's horizon, not the wall clock: the same fetch
+                // replayed in a backtest must produce the same record.
+                ingest_time,
+            )
+            .with_licensing(self.manifest.licensing)
+            .with_upstream_id(event.key.clone());
+            Ok(SensedRecord::AlternativeData(Box::new(
+                AlternativeDataPoint {
+                    dataset: Self::DATASET.to_string(),
+                    subject_id: station.to_string(),
+                    metric: entry.metric.to_string(),
+                    // The crossing point between money and statistics does not
+                    // arise here: a temperature is a measurement and never a
+                    // price, so `f64` is the right type all the way through and
+                    // no `Decimal` is involved.
+                    value,
+                    unit: entry.unit.to_string(),
+                    observed_at: event.event_time,
+                    // All three left at nothing measured. See the module doc: a
+                    // proxy correlation this platform invented would make
+                    // `is_actionable` answer `true` on the strength of a number
+                    // nobody computed.
+                    lead_days: 0.0,
+                    proxy_correlation: 0.0,
+                    proxies_for: None,
+                    provenance,
+                    quality: self.quality_of(event),
+                    evidence_unretrievable: false,
+                },
+            )))
+        })
     }
 
     fn location_of(&self, event: &RawEvent) -> Option<String> {
         event
-            .body
-            .get("location")
-            .and_then(Value::as_str)
-            .map(str::to_string)
+            .validate_body(|body| {
+                Ok(body
+                    .get("location")
+                    .and_then(Value::as_str)
+                    .map(str::to_string))
+            })
+            .ok()
+            .flatten()
     }
 
     /// The publisher's grade, carried rather than assumed.
@@ -888,10 +883,14 @@ impl SourceConnector for NwsStationObservationsConnector {
     /// every check.
     fn quality_of(&self, event: &RawEvent) -> DataQuality {
         let grade = event
-            .body
-            .get("grade")
-            .and_then(Value::as_str)
-            .and_then(ObservationGrade::from_letter);
+            .validate_body(|body| {
+                Ok(body
+                    .get("grade")
+                    .and_then(Value::as_str)
+                    .and_then(ObservationGrade::from_letter))
+            })
+            .ok()
+            .flatten();
         match grade {
             Some(grade) => grade.quality(),
             // A body whose grade did not survive `decode` is not a clean

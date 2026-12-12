@@ -939,7 +939,7 @@ impl ConnectorRuntime {
                     QuarantineReason::MappingFailure {
                         detail: error.message().to_string(),
                     },
-                    &event.body.to_string(),
+                    &event.stored_body(),
                     at,
                     report,
                 );
@@ -952,7 +952,7 @@ impl ConnectorRuntime {
             self.hold(
                 &event.key,
                 QuarantineReason::ValidationFailure { issues },
-                &event.body.to_string(),
+                &event.stored_body(),
                 at,
                 report,
             );
@@ -995,7 +995,7 @@ impl ConnectorRuntime {
                     QuarantineReason::ValidationFailure {
                         issues: vec![issue],
                     },
-                    &event.body.to_string(),
+                    &event.stored_body(),
                     at,
                     report,
                 );
@@ -1015,7 +1015,7 @@ impl ConnectorRuntime {
                 QuarantineReason::ValidationFailure {
                     issues: vec![format!("evidence packet refused: {}", error.message())],
                 },
-                &event.body.to_string(),
+                &event.stored_body(),
                 at,
                 report,
             );
@@ -1032,7 +1032,7 @@ impl ConnectorRuntime {
                 QuarantineReason::MappingFailure {
                     detail: error.message().to_string(),
                 },
-                &event.body.to_string(),
+                &event.stored_body(),
                 at,
                 report,
             ),
