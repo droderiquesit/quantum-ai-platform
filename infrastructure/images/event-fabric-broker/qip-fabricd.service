@@ -1,0 +1,24 @@
+# The event-fabric broker's unit (R12-SEC-9128, decision 33.14), baked into
+# the broker's boot image by .github/workflows/image-broker.yml. The broker's
+# startup script (modules/event-fabric-broker/startup.sh.tftpl) refuses an
+# image without it, writes /etc/qip/fabricd.env, and then restarts this unit.
+# Not enabled: at boot the environment file does not exist until the startup
+# script has written it, so the startup script is what starts the broker.
+[Unit]
+Description=qip event-fabric broker (qip-fabricd)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/qip/fabricd.env
+ExecStart=/usr/local/bin/qip-fabricd
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

@@ -30,7 +30,10 @@
 # Optional: --lifetime-secs N (the template's lifetime; default the
 # variables.tf default of 24 hours), --skew-secs N (default 300).
 #
-# Needs openssl and jq. Reads nothing secret: a certificate is public.
+# Needs bash and openssl, and nothing else, so it runs on the execution
+# node's image as baked (R12-SEC-9128): no jq, and no gcloud, because the
+# pool's roots are already on the node at the path its startup script writes.
+# Reads nothing secret: a certificate is public.
 set -euo pipefail
 
 # The template's default lifetime: variables.tf's
@@ -101,19 +104,36 @@ grep -q 'CA:FALSE' <<<"$text" && is_ca=false
 [ "$client_auth" = true ] || fail "the leaf's extended key usage lacks clientAuth"
 [ "$is_ca" = false ] || fail "the leaf is not marked CA:FALSE"
 
-failures_json="$(printf '%s\n' "${failures[@]+"${failures[@]}"}" | jq -R . | jq -s 'map(select(length > 0))')"
-jq -n \
-  --arg issuer "$issuer" --arg root "$root_subject" \
-  --arg not_before "$not_before" --arg not_after "$not_after" \
-  --argjson seconds "$seconds" --argjson lifetime "$lifetime" \
-  --argjson server_auth "$server_auth" --argjson client_auth "$client_auth" \
-  --argjson is_ca "$is_ca" --arg peer "${connect:-file}" \
-  --argjson failures "$failures_json" \
-  '{row: "R12-SEC-9128", peer: $peer, issuer: $issuer, pool_root: $root,
-    not_before: $not_before, not_after: $not_after, lifetime_secs: $seconds,
-    template_lifetime_secs: $lifetime, server_auth: $server_auth,
-    client_auth: $client_auth, is_ca: $is_ca, failures: $failures,
-    passed: ($failures | length == 0)}' >"$out"
+# JSON without jq: every string is escaped here, and every number and
+# boolean above is one this script computed.
+json_string() {
+  local value
+  value="$(printf '%s' "$1" | tr -d '\000-\010\013\014\016-\037')"
+  value="${value//\\/\\\\}"
+  value="${value//\"/\\\"}"
+  value="${value//$'\n'/\\n}"
+  value="${value//$'\r'/\\r}"
+  value="${value//$'\t'/\\t}"
+  printf '"%s"' "$value"
+}
+failures_json="["
+separator=""
+for failure in "${failures[@]+"${failures[@]}"}"; do
+  [ -n "$failure" ] || continue
+  failures_json+="${separator}$(json_string "$failure")"
+  separator=","
+done
+failures_json+="]"
+passed=true
+[ "${#failures[@]}" -eq 0 ] || passed=false
+{
+  printf '{"row":"R12-SEC-9128","peer":%s,"issuer":%s,"pool_root":%s,' \
+    "$(json_string "${connect:-file}")" "$(json_string "$issuer")" "$(json_string "$root_subject")"
+  printf '"not_before":%s,"not_after":%s,"lifetime_secs":%s,"template_lifetime_secs":%s,' \
+    "$(json_string "$not_before")" "$(json_string "$not_after")" "${seconds:-null}" "$lifetime"
+  printf '"server_auth":%s,"client_auth":%s,"is_ca":%s,"failures":%s,"passed":%s}\n' \
+    "$server_auth" "$client_auth" "$is_ca" "$failures_json" "$passed"
+} >"$out"
 
 if [ "${#failures[@]}" -gt 0 ]; then
   printf 'cas-leaf-evidence: %s\n' "${failures[@]}" >&2
