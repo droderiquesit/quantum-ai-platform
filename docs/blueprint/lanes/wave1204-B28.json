@@ -664,7 +664,69 @@
    "post_deploy_check": "",
    "remaining": "",
    "waits_on": "",
-   "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched; a test only, and every fill is asserted simulated."
+   "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched; a test only, and every fill is asserted simulated.",
+   "round4": {
+    "change": "Reworked after the tests reader refuted it. Commodity carry now has a production path: qip-kernel commodity_carry::CommodityCurves, built at Platform::new from the universe. Each commodity spot's curve has the spot's mark at tenor zero (the near point) and each commodity future on it at its years to expiry. carry() is the curve's price at the tenor against the near point, annualised, and is refused for a spot with no curve. The test reads platform.commodity_curves() with a spot at 80 and a future at 82, asserts the near point is the spot mark and asserts the carry. It asserts the specific refusal texts: no desk ('is a derivative and no trading entity holds permissions'), and a grant made for desk-b still refused for desk-a ('desk-a holds no permission to trade CommodityFuture').",
+    "code": [
+     "backend/crates/runtime/qip-kernel/src/commodity_carry.rs: CommodityCurves::from_universe, curve, carry",
+     "backend/crates/runtime/qip-kernel/src/platform.rs: Platform.commodity_curves (built at assembly), commodity_curves()"
+    ],
+    "tests_to_run": [
+     "cd backend && cargo test -p qip-kernel --test asset_classes commodity"
+    ],
+    "mutations": [
+     {
+      "change": "Commodity withdrawn in shipped() (round 3)",
+      "failed": "assembly refuses obj-WTI",
+      "restored": true
+     },
+     {
+      "change": "spot order dropped (round 3)",
+      "failed": "asset_classes.rs:1439",
+      "restored": true
+     },
+     {
+      "change": "derivative_gate passes CommodityFuture",
+      "failed": "the ungranted-future refusal assertion panicked",
+      "restored": true
+     },
+     {
+      "change": "Commodity registered on ValuationEngine::CorporateActions",
+      "failed": "the valuation_engine assertion panicked",
+      "restored": true
+     },
+     {
+      "change": "Carry removed from Commodity's admitted families",
+      "failed": "the admits_family(Carry) assertion panicked",
+      "restored": true
+     },
+     {
+      "change": "OMS stamps the fill simulated: false (oms.rs, the submit path)",
+      "failed": "asset_classes.rs:1465 a commodity fill was not simulated",
+      "restored": true
+     },
+     {
+      "change": "the near point read 2 above the spot mark",
+      "failed": "the near-point assertion panicked",
+      "restored": true
+     },
+     {
+      "change": "survived first: broker.rs's simulated: true set false, because the OMS overwrites the flag from broker.is_simulated(); re-aimed at the OMS line above",
+      "failed": "survived; not counted",
+      "restored": true
+     }
+    ],
+    "commands": [
+     {
+      "run": "cargo test -p qip-kernel --test asset_classes",
+      "result": "test result: ok. 13 passed; 0 failed"
+     },
+     {
+      "run": "cargo clippy -p qip-kernel --all-targets -- -D warnings",
+      "result": "clean"
+     }
+    ]
+   }
   },
   {
    "id": "R12-COVERAGE-5104",

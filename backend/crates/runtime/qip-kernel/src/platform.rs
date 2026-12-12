@@ -1049,6 +1049,9 @@ pub struct Platform {
     /// each pass would be a second reading of the universe that could disagree
     /// with the one the log recorded.
     credit: crate::valuation::CreditRegister,
+    /// Each commodity spot's futures curve, from which its carry is read
+    /// (ADR 0151 d14, R12-COVERAGE-5101). Built at assembly.
+    commodity_curves: crate::commodity_carry::CommodityCurves,
     /// The financing half of the valuation plane: every FX forward and repo
     /// in the universe valued from the universe's own records, and the spot
     /// table balances are converted at. Derived once at assembly beside
@@ -7087,6 +7090,8 @@ impl Platform {
         // — a change to what the platform trades, which belongs in a change
         // that says so rather than arriving inside a valuation engine.
         let credit = crate::valuation::CreditRegister::from_universe(&universe, now);
+        let commodity_curves =
+            crate::commodity_carry::CommodityCurves::from_universe(&universe, now);
         let financing = crate::financing::FinancingRegister::from_universe(&universe, &credit, now);
         // What the log's first record will say. Taken here, before the
         // universe moves into the desk, and appended below once the log and
@@ -7601,6 +7606,7 @@ impl Platform {
             illiquid_unmarkable,
             private_forecasts,
             credit,
+            commodity_curves,
             financing,
             treasury: crate::treasury::Treasury::undeclared(CENTRAL_TREASURY, HOME_REGION),
             universe_assembled,
@@ -21982,6 +21988,12 @@ impl Platform {
     /// The credit register derived from the universe at assembly: one profile
     /// per obligor, the sovereign curve per currency, and the reason for every
     /// claim whose terms would not support one.
+    /// Every commodity spot's futures curve, from which its carry is read
+    /// (ADR 0151 d14).
+    pub fn commodity_curves(&self) -> &crate::commodity_carry::CommodityCurves {
+        &self.commodity_curves
+    }
+
     pub fn credit_register(&self) -> &crate::valuation::CreditRegister {
         &self.credit
     }
