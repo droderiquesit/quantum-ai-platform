@@ -1,9 +1,9 @@
 diff --git a/docs/adr/NNNN-a-simulated-venue-markets-permissions-rest-on-committed-simulated-paper-records-and-the-deep-brain-refuses-any-it-cannot-trace.md b/docs/adr/NNNN-a-simulated-venue-markets-permissions-rest-on-committed-simulated-paper-records-and-the-deep-brain-refuses-any-it-cannot-trace.md
 new file mode 100644
-index 0000000..2c028b8
+index 0000000..f9967bf
 --- /dev/null
 +++ b/docs/adr/NNNN-a-simulated-venue-markets-permissions-rest-on-committed-simulated-paper-records-and-the-deep-brain-refuses-any-it-cannot-trace.md
-@@ -0,0 +1,147 @@
+@@ -0,0 +1,161 @@
 +# ADR NNNN: A simulated-venue market's permissions rest on committed SIMULATED / paper records the plan carries verbatim and cites by path and SHA-256, and the deep brain refuses any factory permission that does not trace to one
 +
 +- **Status**: Accepted under owner decisions 33.111 and 33.317 at the
@@ -142,6 +142,20 @@ index 0000000..2c028b8
 +  they belong to R12-COVERAGE-5107 and the event plane, and no committed plan
 +  holds an event-markets section.
 +
++## What it costs
++
++No new spend. Dev's deep brain already mounts a breadth plan from the
++`qip-deepbrain-breadth-plan-dev` secret. The patch changes which committed
++file infra.yml's seed step writes into it, and so which bytes the deep brain
++reads, and adds no secret, volume, service or grant. The factory runs inside
++the deep brain's existing cycle on the simulated venue, and moves no capital.
++
++What it costs in work is the record discipline. Every permission the factory
++is granted must cite a committed SIMULATED / paper record by path and
++SHA-256. A record edited without its citation updated stops the deep brain
++at load, or withdraws the market at the next re-read. That is the intended
++cost: a permission nobody can open does not admit a market.
++
 +## What would make this wrong
 +
 +- A real venue, product committee or jurisdiction entering the register.
@@ -211,7 +225,7 @@ index 997de95..2733303 100644
  # --- The six optional files the central roots can be given, and why none
  # --- is named here ---
 diff --git a/infrastructure/gitops/envs/dev/deepbrain.yaml b/infrastructure/gitops/envs/dev/deepbrain.yaml
-index 6c9e5f9..d9dd5cf 100644
+index 6c9e5f9..57108aa 100644
 --- a/infrastructure/gitops/envs/dev/deepbrain.yaml
 +++ b/infrastructure/gitops/envs/dev/deepbrain.yaml
 @@ -68,9 +68,9 @@ spec:
@@ -235,3 +249,12 @@ index 6c9e5f9..d9dd5cf 100644
        startupProbe:
          initialDelaySeconds: 2
          periodSeconds: 3
+@@ -193,7 +193,7 @@ spec:
+           external: qip-deepbrain-breadth-plan-dev
+         defaultMode: 292
+         items:
+-        - path: dev-commerce-paper.json
++        - path: dev-commerce-and-factory-paper.json
+           mode: 292
+           versionRef:
+             external: latest

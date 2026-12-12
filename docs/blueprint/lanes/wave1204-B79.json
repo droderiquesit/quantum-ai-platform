@@ -2427,6 +2427,44 @@
      "restored": "cmp"
     }
    ]
+  },
+  {
+   "item": "Scratch see-through: the five sub-chain tests (and two siblings) after the release lands",
+   "built": [
+    "sequence_landed_at(dir) unwinds the longest landed prefix of the workflow sequence, restoring the placeholder over a filled trailer_required_after, and reports whether any patch had landed; release_landed() computes it once per binary",
+    "skipped_on_a_landed_release(name) says why on stderr and returns true; called first in seven tests whose sub-chain cannot apply on a landed tree. Before the release it is false, so every one of them still runs in full today",
+    "premise test the_landed_release_detector_is_false_before_the_release_and_true_after_it: false on this tree (the first workflow patch still applies), true on a scratch copy with the sequence applied"
+   ],
+   "mutations": [
+    {
+     "change": "L1 release_landed() always true",
+     "failed": "the_landed_release_detector_is_false_before_the_release_and_true_after_it (:3099)",
+     "restored": "restored, checked with cmp"
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-acceptance --test release_step_patches",
+     "result": "test result: ok. 28 passed; 0 failed"
+    }
+   ]
+  },
+  {
+   "item": "R12-EXEC-5081 mount patch, found by a release-like scratch run (patch applied, NNNN read as 0749 in that copy only)",
+   "built": [
+    "documentation.rs:892 refused the ADR for lacking '## What it costs'; the patch's NNNN ADR now carries that section",
+    "gitops.rs:2935 found the secret volume still projecting '- path: dev-commerce-paper.json'; the patch now projects dev-commerce-and-factory-paper.json",
+    "the_factory_mount_patch_moves_dev_to_the_factory_plan_at_its_hash asserts the projected item names the factory plan and that no item names the old one",
+    "qip-deepbrain breadth and commerce suites in that copy: 0 failed. The remaining failures there were release_step_patches refusing a patch already applied, which is that copy's state"
+   ],
+   "mutations": [
+    {
+     "change": "P1 the patch's projected item reverted to dev-commerce-paper.json",
+     "failed": "the_factory_mount_patch_moves_dev_to_the_factory_plan_at_its_hash (:2746)",
+     "restored": "restored, checked with cmp"
+    }
+   ],
+   "not_run": "a second release-like scratch run after the fix: disk at 99%, and deleting the scratch target directories needs a person's approval"
   }
  ],
  "gates_pass_10": {

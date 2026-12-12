@@ -380,6 +380,11 @@ fn dev_artefact_signing_horizon_is_the_ruled_date_and_after_shared_key_retiremen
 /// committed ahead of its file is an image that starts with no trust root.
 #[test]
 fn the_post_apply_patch_names_the_dev_trust_bundle_once_and_only_beside_the_file() {
+    if skipped_on_a_landed_release(
+        "the_post_apply_patch_names_the_dev_trust_bundle_once_and_only_beside_the_file",
+    ) {
+        return;
+    }
     const DEV: &str = "infrastructure/environments/dev/terraform.tfvars";
     const BUNDLE: &str = "infrastructure/trust/dev.json";
     let assignments = |text: &str| -> Vec<String> {
@@ -606,6 +611,11 @@ fn the_grant_dispatch_patch_admits_only_a_group_and_never_suggests_a_user() {
 /// condition under which `catalogue.tf` sets `QIP_ARTEFACT_SIGNER = "kms"`.
 #[test]
 fn the_real_key_check_reads_what_qip_api_prints_and_the_release_turns_kms_on() {
+    if skipped_on_a_landed_release(
+        "the_real_key_check_reads_what_qip_api_prints_and_the_release_turns_kms_on",
+    ) {
+        return;
+    }
     let script = qip_acceptance::read("docs/ops/sec-9109-post-apply-real-key-check.sh");
     let main = qip_acceptance::read("backend/crates/apps/qip-api/src/main.rs");
     let signing = qip_acceptance::read("backend/crates/apps/qip-api/src/signing.rs");
@@ -1866,6 +1876,11 @@ fn the_guard_step_checker_refuses_every_neutered_guard() {
 /// cannot lose its guard step and still pass for the policy line it adds.
 #[test]
 fn the_credential_workflows_patch_guards_every_workflow_it_refuses_to_agents() {
+    if skipped_on_a_landed_release(
+        "the_credential_workflows_patch_guards_every_workflow_it_refuses_to_agents",
+    ) {
+        return;
+    }
     let release = Scratch::applying(&[MODEL_PACK, PLAN_WORKFLOW, CREDENTIAL_WORKFLOWS]);
     let policy: serde_json::Value =
         serde_json::from_str(&release.read("scripts/agent-policy.json"))
@@ -2236,6 +2251,11 @@ fn misaligned_attributes(text: &str) -> Vec<String> {
 /// rather than pass a patch fmt rejects.
 #[test]
 fn every_release_patch_leaves_the_tfvars_it_touches_as_terraform_fmt_writes_them() {
+    if skipped_on_a_landed_release(
+        "every_release_patch_leaves_the_tfvars_it_touches_as_terraform_fmt_writes_them",
+    ) {
+        return;
+    }
     let root = repository_root();
     let mut runs_seen = 0usize;
     for env in ["dev", "test", "stage", "prod"] {
@@ -2327,6 +2347,11 @@ fn every_release_patch_leaves_the_tfvars_it_touches_as_terraform_fmt_writes_them
 /// it is applied.
 #[test]
 fn the_model_pack_upload_patch_applies_after_the_release_chain_it_follows() {
+    if skipped_on_a_landed_release(
+        "the_model_pack_upload_patch_applies_after_the_release_chain_it_follows",
+    ) {
+        return;
+    }
     let release = Scratch::applying(&[
         MODEL_PACK,
         PLAN_WORKFLOW,
@@ -2716,6 +2741,14 @@ fn the_factory_mount_patch_moves_dev_to_the_factory_plan_at_its_hash() {
         format!("mountPath: /etc/qip/{prefix}"),
         "the plan's volume is mounted somewhere other than the directory its bytes hash to"
     );
+    // The secret volume projects the file under the name the process opens
+    // (the gitops suite found the projection still naming the old plan).
+    assert!(
+        lines.contains(&"- path: dev-commerce-and-factory-paper.json")
+            && !lines.contains(&"- path: dev-commerce-paper.json"),
+        "the plan's secret volume projects its item under another file name than the one the \
+         deep brain opens"
+    );
 }
 
 /// Decision 33.287: a lane does not number an ADR. The mount patch carries
@@ -2836,6 +2869,11 @@ fn fill_from_tree(into: &Path, dirs: &[&str]) {
 /// it is run on the tree by the node suite itself.
 #[test]
 fn the_credential_workflows_patch_node_suite_passes_on_the_applied_chain() {
+    if skipped_on_a_landed_release(
+        "the_credential_workflows_patch_node_suite_passes_on_the_applied_chain",
+    ) {
+        return;
+    }
     let release = Scratch::applying(&[
         MODEL_PACK,
         PLAN_WORKFLOW,
@@ -2897,6 +2935,9 @@ fn flag_value(command: &str, flag: &str) -> Option<String> {
 /// or worse, succeeded.
 #[test]
 fn the_post_deploy_download_names_what_the_upload_step_uploaded() {
+    if skipped_on_a_landed_release("the_post_deploy_download_names_what_the_upload_step_uploaded") {
+        return;
+    }
     let doc = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
     let line = doc
         .lines()
@@ -2942,4 +2983,146 @@ fn the_post_deploy_download_names_what_the_upload_step_uploaded() {
             && line.contains("`uploaded model-pack version sha256-<digest>`"),
         "the line the check reads its digest from is not the line the upload step prints"
     );
+}
+
+/// A fresh scratch directory holding the tree's copy of every file the
+/// workflow sequence's patches touch, plus the workflows, the pins and the
+/// policy, initialised as a git work tree.
+fn sequence_scratch(tag: &str) -> PathBuf {
+    let root = repository_root();
+    let dir = std::env::temp_dir().join(format!(
+        "qip-landed-{tag}-{}-{}",
+        std::process::id(),
+        SCRATCHES.fetch_add(1, Ordering::SeqCst)
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut files: std::collections::BTreeSet<String> = ["scripts/agent-policy.json".to_string()]
+        .into_iter()
+        .collect();
+    for patch in release_workflow_sequence() {
+        for line in qip_acceptance::read(&patch).lines() {
+            if let Some(rest) = line.strip_prefix("diff --git a/")
+                && let Some((from, to)) = rest.split_once(" b/")
+            {
+                files.insert(from.to_string());
+                files.insert(to.to_string());
+            }
+        }
+    }
+    for file in &files {
+        let from = root.join(file);
+        if from.is_file() {
+            let to = dir.join(file);
+            std::fs::create_dir_all(to.parent().expect("a parent")).expect("mkdir");
+            std::fs::copy(&from, &to).expect("copy");
+        }
+    }
+    assert!(git(&dir, &["init", "-q"]), "git init");
+    dir
+}
+
+/// Whether `dir` holds the whole workflow sequence: every patch reverses,
+/// last first, once a filled trailer instant is put back to the placeholder
+/// the lane-manifest patch wrote.
+fn sequence_landed_at(dir: &Path) -> bool {
+    let policy_path = dir.join("scripts/agent-policy.json");
+    if let Ok(policy) = std::fs::read_to_string(&policy_path) {
+        let filled = policy.lines().find_map(|line| {
+            let value = line.trim().strip_prefix("\"trailer_required_after\": \"")?;
+            let value = value.strip_suffix('"')?;
+            (value.len() == 20 && value.ends_with('Z')).then(|| value.to_string())
+        });
+        if let Some(instant) = filled {
+            let _ = std::fs::write(
+                &policy_path,
+                policy.replace(
+                    &format!("\"trailer_required_after\": \"{instant}\""),
+                    "\"trailer_required_after\": \"REPLACE-WITH-THE-INSTANT-OF-THE-APPLY-COMMIT\"",
+                ),
+            );
+        }
+    }
+    let root = repository_root();
+    release_workflow_sequence().iter().rev().all(|patch| {
+        git(
+            dir,
+            &["apply", "-R", &root.join(patch).display().to_string()],
+        )
+    })
+}
+
+/// Whether this tree already holds the release's workflow sequence. The
+/// sub-chain tests below apply a few release patches to the tree; once the
+/// whole release has landed, a later patch has changed lines an earlier one
+/// wrote, so the earlier one neither applies nor reverses alone and the
+/// harness would call it stale. On such a tree those tests stop, saying so,
+/// and every_workflow_patch_in_the_release_sequence_keeps_the_pins_true,
+/// which unwinds the whole sequence, still checks the release.
+fn release_landed() -> bool {
+    static LANDED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *LANDED.get_or_init(|| {
+        let dir = sequence_scratch("tree");
+        let landed = sequence_landed_at(&dir);
+        let _ = std::fs::remove_dir_all(&dir);
+        landed
+    })
+}
+
+/// True, after saying so, when the release has landed and the sub-chain
+/// test `name` cannot apply its chain to the tree.
+fn skipped_on_a_landed_release(name: &str) -> bool {
+    let landed = release_landed();
+    if landed {
+        eprintln!(
+            "{name}: the release's workflow sequence has landed in this tree, so this sub-chain \
+             cannot be applied again; the whole sequence is checked by \
+             every_workflow_patch_in_the_release_sequence_keeps_the_pins_true"
+        );
+    }
+    landed
+}
+
+/// The landed-release detector is false on a tree the sequence has not
+/// landed in and true on one it has, so the skip above fires only after the
+/// release. A detector that always said "landed" would silently skip seven
+/// tests; this fails it on any tree where the first sequence patch still
+/// applies.
+#[test]
+fn the_landed_release_detector_is_false_before_the_release_and_true_after_it() {
+    let root = repository_root();
+    let sequence = release_workflow_sequence();
+    let first = root.join(&sequence[0]).display().to_string();
+    let probe = sequence_scratch("probe");
+    let pending = git(&probe, &["apply", "--check", &first]);
+    let _ = std::fs::remove_dir_all(&probe);
+    if pending {
+        assert!(
+            !release_landed(),
+            "the release has not landed (its first workflow patch still applies) and the \
+             detector says it has, so every sub-chain test would be skipped"
+        );
+    }
+    let landed = sequence_scratch("landed");
+    for patch in &sequence {
+        if git(
+            &landed,
+            &[
+                "apply",
+                "--check",
+                "-R",
+                &root.join(patch).display().to_string(),
+            ],
+        ) {
+            continue;
+        }
+        assert!(
+            git(&landed, &["apply", &root.join(patch).display().to_string()]),
+            "{patch} does not apply in sequence"
+        );
+    }
+    assert!(
+        sequence_landed_at(&landed),
+        "a copy holding the whole workflow sequence is not read as landed"
+    );
+    let _ = std::fs::remove_dir_all(&landed);
 }
