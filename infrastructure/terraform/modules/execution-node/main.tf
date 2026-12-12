@@ -83,6 +83,27 @@ locals {
   # map was keyed by one name used as both, and on every `cas` node every
   # peer frame was refused as `sender_mismatch`.
   service_account_id = "qip-exec-${var.node_id}-${var.environment}"
+
+  # R12-MESH-1073: whether this node fronts itself with a stable internal
+  # address, and that address's place in the subnet as integers, so a
+  # precondition can hold it inside the subnet and off the four addresses
+  # Google reserves in every subnet (the first two and the last two).
+  peer_mesh_front = var.peer_mesh == null ? null : var.peer_mesh.front_address
+  peer_mesh_front_octets = local.peer_mesh_front == null ? [] : [
+    for octet in split(".", local.peer_mesh_front) : tonumber(octet)
+  ]
+  subnet_octets = [for octet in split(".", split("/", var.subnet_cidr)[0]) : tonumber(octet)]
+  subnet_bits   = tonumber(split("/", var.subnet_cidr)[1])
+  subnet_size   = pow(2, 32 - local.subnet_bits)
+  subnet_base = (
+    local.subnet_octets[0] * 16777216 + local.subnet_octets[1] * 65536
+    + local.subnet_octets[2] * 256 + local.subnet_octets[3]
+  )
+  peer_mesh_front_offset = length(local.peer_mesh_front_octets) != 4 ? -1 : (
+    local.peer_mesh_front_octets[0] * 16777216 + local.peer_mesh_front_octets[1] * 65536
+    + local.peer_mesh_front_octets[2] * 256 + local.peer_mesh_front_octets[3]
+    -local.subnet_base
+  )
   peer_mesh_peers = var.peer_mesh == null ? null : join(",", [
     for cell, peer in var.peer_mesh.peers :
     "${cell}=qip-exec-${cell}-${var.environment}.${var.project_id}.iam.gserviceaccount.com@${peer.address}:${peer.port}"
@@ -757,6 +778,76 @@ resource "google_compute_firewall" "peer_mesh_egress" {
   }
 }
 
+# R12-MESH-1073: the stable internal address every peer names this node by.
+# A managed group's machine has no fixed address — the update policy surges a
+# replacement beside the old machine before the old one goes — so a peer that
+# named the machine would be left dialling an address that no longer exists
+# after any replacement. The address is reserved in the node's own subnet and
+# fronts the group through an internal passthrough forwarding rule on the
+# listen port alone, so whichever machine the group holds answers on it and
+# the blue-green surge is untouched. INTERNAL: no route leaves the VPC, and
+# the proxy's control of egress is unchanged. Off unless `peer_mesh` states a
+# `front_address`, so no environment bills for it until the owner writes one.
+resource "google_compute_address" "peer_mesh_front" {
+  count = local.peer_mesh_front == null ? 0 : 1
+
+  project      = var.project_id
+  name         = "${local.name}-peer-front"
+  region       = var.region
+  address_type = "INTERNAL"
+  purpose      = "GCE_ENDPOINT"
+  subnetwork   = google_compute_subnetwork.node.id
+  address      = local.peer_mesh_front
+
+  lifecycle {
+    precondition {
+      condition     = local.peer_mesh_front_offset >= 2 && local.peer_mesh_front_offset <= local.subnet_size - 3
+      error_message = "peer_mesh.front_address ${coalesce(local.peer_mesh_front, "null")} is not a usable address of this node's subnet ${var.subnet_cidr}: it must lie inside it and off the first two and last two addresses Google reserves."
+    }
+  }
+}
+
+# The node's group behind the front. The health check is the node's own:
+# a machine the group would replace is not one a peer should reach.
+resource "google_compute_region_backend_service" "peer_mesh" {
+  count = local.peer_mesh_front == null ? 0 : 1
+
+  project               = var.project_id
+  name                  = "${local.name}-peer-mesh"
+  region                = var.region
+  load_balancing_scheme = "INTERNAL"
+  protocol              = "TCP"
+  health_checks         = [google_compute_health_check.node.id]
+
+  backend {
+    group          = google_compute_instance_group_manager.node.instance_group
+    balancing_mode = "CONNECTION"
+  }
+
+  # OBS-026: every load-balancer backend logs what it carried. Whether
+  # Compute Engine accepts logging on an internal passthrough backend is
+  # checked at the first apply, not here (lane B108's record says so).
+  log_config {
+    enable      = true
+    sample_rate = 1.0
+  }
+}
+
+resource "google_compute_forwarding_rule" "peer_mesh" {
+  count = local.peer_mesh_front == null ? 0 : 1
+
+  project               = var.project_id
+  name                  = "${local.name}-peer-mesh"
+  region                = var.region
+  load_balancing_scheme = "INTERNAL"
+  ip_protocol           = "TCP"
+  ip_address            = google_compute_address.peer_mesh_front[0].address
+  ports                 = ["${var.peer_mesh.listen_port}"]
+  backend_service       = google_compute_region_backend_service.peer_mesh[0].id
+  network               = var.network_id
+  subnetwork            = google_compute_subnetwork.node.id
+}
+
 resource "google_compute_firewall" "peer_mesh_ingress" {
   count = var.peer_mesh == null ? 0 : 1
 
@@ -773,7 +864,13 @@ resource "google_compute_firewall" "peer_mesh_ingress" {
   }
 
   source_ranges = distinct([for peer in values(var.peer_mesh.peers) : "${peer.address}/32"])
-  target_tags   = [local.node_tag]
+  # R12-MESH-1073: a fronted peer's connection arrives from its machine's own
+  # address, never from its front, so the peer is also admitted by the tag
+  # its own instance of this module puts on its machine. Tags match only
+  # instances in this network; the listener still admits a connection only on
+  # a certificate bound to the peer's cell.
+  source_tags = [for cell in keys(var.peer_mesh.peers) : "qip-exec-${cell}"]
+  target_tags = [local.node_tag]
 
   log_config {
     metadata = "INCLUDE_ALL_METADATA"

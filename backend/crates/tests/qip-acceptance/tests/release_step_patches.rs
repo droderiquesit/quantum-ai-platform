@@ -3830,6 +3830,23 @@ fn the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes() {
         "the execution-node module binds no peer cell to the certificate name its node is \
          issued, so the cell-id keys below would authenticate nobody"
     );
+    // R12-MESH-1073: the front's wiring, which a mocked plan cannot resolve
+    // (the ids are computed): the forwarding rule sends the listen port to
+    // the backend service, and the service's one backend is this node's
+    // group. Whitespace is folded so alignment does not decide the check.
+    let folded: String = module.split_whitespace().collect::<Vec<_>>().join(" ");
+    for wire in [
+        "backend_service = google_compute_region_backend_service.peer_mesh[0].id",
+        "group = google_compute_instance_group_manager.node.instance_group",
+        "ip_address = google_compute_address.peer_mesh_front[0].address",
+        "ports = [\"${var.peer_mesh.listen_port}\"]",
+    ] {
+        assert!(
+            folded.contains(wire),
+            "the execution-node module's peer-mesh front lacks `{wire}`: a front that \
+             forwards nowhere reads as a stable address and reaches no node"
+        );
+    }
 
     let nodes = ["newyork-1", "chicago-1"].map(|id| {
         tfvars_block(&tfvars, &format!("\"{id}\" = {{"))
@@ -3857,6 +3874,14 @@ fn the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes() {
         assert!(
             in_cidr(address, &other_subnet) && !in_cidr(address, &own_subnet),
             "{id} reaches {other_id} at {address}, not inside {other_id}'s subnet {other_subnet}"
+        );
+        // R12-MESH-1073: what {id} dials is exactly the stable address
+        // {other_id} reserves and forwards, so the address survives every
+        // replacement of {other_id}'s machine.
+        assert_eq!(
+            tfvars_value(other, "front_address").as_deref(),
+            Some(address.as_str()),
+            "{id} dials {other_id} at {address}, which is not the front address {other_id} reserves"
         );
         assert_eq!(
             Some(port.clone()),

@@ -267,3 +267,122 @@ run "a_mesh_on_a_remote_administration_port_is_refused_at_plan" {
 
   expect_failures = [var.peer_mesh]
 }
+
+# R12-MESH-1073: the stable internal address that fronts a node's listener.
+# A peer names this node by an address, and a managed group's machine has
+# none that survives a replacement; the front is reserved in the node's own
+# subnet and forwards the listen port to whichever machine the group holds.
+#
+# The rule's backend service and the service's group are ids the mock leaves
+# unknown at plan, and this repository runs no apply, so that wiring is held
+# by qip-acceptance's release_step_patches reading main.tf.
+# Mutations: forward a port other than the listen port and the port
+# assertion fails; drop the subnet precondition and the out-of-subnet run
+# plans instead of failing; drop `source_tags` and the ingress assertion fails.
+run "a_front_address_reserves_one_internal_address_in_the_subnet_and_forwards_the_listen_port_to_the_nodes_group" {
+  command = plan
+
+  variables {
+    peer_mesh = {
+      listen_port   = 7441
+      front_address = "10.0.48.10"
+      peers         = { "london-1" = { address = "10.68.0.10", port = 7441 } }
+    }
+  }
+
+  assert {
+    condition     = length(google_compute_address.peer_mesh_front) == 1 && google_compute_address.peer_mesh_front[0].address_type == "INTERNAL" && google_compute_address.peer_mesh_front[0].address == "10.0.48.10"
+    error_message = "a stated front address does not reserve exactly that one INTERNAL address"
+  }
+
+  assert {
+    condition = (
+      google_compute_forwarding_rule.peer_mesh[0].load_balancing_scheme == "INTERNAL"
+      && google_compute_forwarding_rule.peer_mesh[0].ip_address == "10.0.48.10"
+      && google_compute_forwarding_rule.peer_mesh[0].ports == toset(["7441"])
+    )
+    error_message = "the forwarding rule does not take the listen port alone on the front address"
+  }
+
+  assert {
+    condition = (
+      google_compute_region_backend_service.peer_mesh[0].load_balancing_scheme == "INTERNAL"
+      && length(google_compute_region_backend_service.peer_mesh[0].backend) == 1
+      && one(google_compute_region_backend_service.peer_mesh[0].backend).balancing_mode == "CONNECTION"
+      && google_compute_region_backend_service.peer_mesh[0].protocol == "TCP"
+    )
+    error_message = "the front's backend service is not one TCP connection-balanced backend"
+  }
+
+  # The blue-green surge is untouched: fronting needs no fixed machine address.
+  assert {
+    condition = (
+      one(google_compute_instance_group_manager.node.update_policy).replacement_method == "SUBSTITUTE"
+      && one(google_compute_instance_group_manager.node.update_policy).max_surge_fixed == 1
+    )
+    error_message = "fronting the node changed its blue-green replacement"
+  }
+
+  assert {
+    condition     = google_compute_firewall.peer_mesh_ingress[0].source_tags == toset(["qip-exec-london-1"])
+    error_message = "the ingress rule does not admit the peer's machine by its node tag; a fronted peer connects from its machine's own address"
+  }
+}
+
+run "a_peer_mesh_with_no_front_address_reserves_and_forwards_nothing" {
+  command = plan
+
+  variables {
+    peer_mesh = {
+      listen_port = 7441
+      peers       = { "london-1" = { address = "10.68.0.10", port = 7441 } }
+    }
+  }
+
+  assert {
+    condition     = length(google_compute_address.peer_mesh_front) == 0 && length(google_compute_forwarding_rule.peer_mesh) == 0 && length(google_compute_region_backend_service.peer_mesh) == 0
+    error_message = "a node that states no front address reserves or forwards one"
+  }
+}
+
+run "a_front_address_outside_the_nodes_subnet_is_refused_at_plan" {
+  command = plan
+
+  variables {
+    peer_mesh = {
+      listen_port   = 7441
+      front_address = "10.0.49.10"
+      peers         = { "london-1" = { address = "10.68.0.10", port = 7441 } }
+    }
+  }
+
+  expect_failures = [google_compute_address.peer_mesh_front]
+}
+
+run "a_front_address_google_reserves_in_the_subnet_is_refused_at_plan" {
+  command = plan
+
+  variables {
+    peer_mesh = {
+      listen_port   = 7441
+      front_address = "10.0.48.1"
+      peers         = { "london-1" = { address = "10.68.0.10", port = 7441 } }
+    }
+  }
+
+  expect_failures = [google_compute_address.peer_mesh_front]
+}
+
+run "a_front_address_that_is_not_an_ipv4_literal_is_refused_at_plan" {
+  command = plan
+
+  variables {
+    peer_mesh = {
+      listen_port   = 7441
+      front_address = "front.internal"
+      peers         = { "london-1" = { address = "10.68.0.10", port = 7441 } }
+    }
+  }
+
+  expect_failures = [var.peer_mesh]
+}
