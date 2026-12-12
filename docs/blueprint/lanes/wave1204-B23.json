@@ -1220,7 +1220,83 @@
    "deploy_step": "",
    "post_deploy_check": "",
    "remaining": "Number the Proposed ADR (wave1204-B23-adr-promotion-by-declared-alpha-family.md); docs/adr is protected.",
-   "waits_on": "the orchestrator to number the ADR; no code waits"
+   "waits_on": "the orchestrator to number the ADR; no code waits",
+   "round_53": {
+    "finding": "Round 53 tests lens: backend/crates/apps/qip-deepbrain/src/main.rs calls qip_deepbrain::assembly::armed_promotion_register, but no test read main.rs for it, so reverting main.rs to an inline PromotionEligibility::load_seed (the register without the foundry venue) survived every test. Round 49 fixed the function; nothing pinned that the root calls it.",
+    "built": [
+     "qip-deepbrain tests/assembly.rs::the_deep_brains_main_arms_promotion_only_through_armed_promotion_register: reads src/main.rs and src/assembly.rs, drops lines that open with //, squeezes whitespace (the contract_rule.rs pattern); premise that main.rs was read as the root (fn main( and qip_deepbrain::assembly::assemble( present) and that assembly.rs carries the three spellings refused below; asserts the call seam `let promotion_eligibility = match qip_deepbrain::assembly::armed_promotion_register(qip_kernel::central::PromotionEligibility::seed_path(`, the Ok arm `), &platform_universe, ) { Ok(armed) => armed, Err(error) => {` and the hand-off `promotion_eligibility: Some(promotion_eligibility), })?;`; then that main.rs code names no load_seed, no with_foundry_venue, and PromotionEligibility only inside its seed_path call",
+     "No production code changed: main.rs already arms through armed_promotion_register (round 49); this pins the seam the finding named"
+    ],
+    "mutations": [
+     {
+      "change": "main.rs: `match qip_deepbrain::assembly::armed_promotion_register(` replaced by `match qip_kernel::central::PromotionEligibility::load_seed(` (same arguments; the bin compiled)",
+      "failed": "qip-deepbrain tests/assembly.rs::the_deep_brains_main_arms_promotion_only_through_armed_promotion_register panicked: main.rs no longer arms promotion through assembly::armed_promotion_register as the tests build it: `letpromotion_eligibility=matchqip_deepbrain::assembly::armed_promotion_register(qip_kernel::central::PromotionEligibility::seed_path(` is gone",
+      "restored": true
+     },
+     {
+      "change": "main.rs: after the match, `let promotion_eligibility = qip_kernel::central::PromotionEligibility::load_seed(qip_kernel::central::PromotionEligibility::seed_path(None), &platform_universe).unwrap_or(promotion_eligibility);` shadowing the armed register (compiled)",
+      "failed": "qip-deepbrain tests/assembly.rs::the_deep_brains_main_arms_promotion_only_through_armed_promotion_register panicked: main.rs loads the eligibility seed itself; arm through assembly::armed_promotion_register, which adds the foundry's venue",
+      "restored": true
+     },
+     {
+      "change": "main.rs: after the match, a stray code line `let promotion_eligibility = qip_deepbrain::assembly::with_foundry_venue(promotion_eligibility);` (compiled)",
+      "failed": "qip-deepbrain tests/assembly.rs::the_deep_brains_main_arms_promotion_only_through_armed_promotion_register panicked: main.rs applies with_foundry_venue itself; the arming is assembly::armed_promotion_register's alone, so the tests build what runs",
+      "restored": true
+     },
+     {
+      "change": "main.rs: after the match, `let promotion_eligibility = qip_kernel::central::PromotionEligibility::from_seed_for_universe(\"\", \"main.rs\", &platform_universe).unwrap_or(promotion_eligibility);` (compiled)",
+      "failed": "qip-deepbrain tests/assembly.rs::the_deep_brains_main_arms_promotion_only_through_armed_promotion_register panicked: assertion `left == right` failed: main.rs names PromotionEligibility outside its seed_path call, so it builds or reshapes a register the tests do not; left: 2, right: 1",
+      "restored": true
+     },
+     {
+      "change": "main.rs: hand-off to assemble becomes `promotion_eligibility: Some(promotion_eligibility).filter(|_| false),` (compiled)",
+      "failed": "qip-deepbrain tests/assembly.rs::the_deep_brains_main_arms_promotion_only_through_armed_promotion_register panicked: main.rs no longer arms promotion through assembly::armed_promotion_register as the tests build it: `promotion_eligibility:Some(promotion_eligibility),})?;` is gone",
+      "restored": true
+     },
+     {
+      "change": "control: main.rs gains a comment line `// Not PromotionEligibility::load_seed( nor with_foundry_venue( here: prose only.` after the match",
+      "failed": "did not fail, correctly: comment lines are dropped before the checks, so a comment explaining the seam is not read as arming",
+      "restored": true
+     }
+    ],
+    "restore_check": "each mutation restored by copying a saved main.rs; cmp against the saved copy printed nothing, and the test passed again after each restore (test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out)",
+    "commands": [
+     {
+      "run": "cargo test -p qip-deepbrain --test assembly",
+      "result": "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s"
+     },
+     {
+      "run": "cargo test -p qip-deepbrain --test contract_rule",
+      "result": "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s"
+     },
+     {
+      "run": "cargo test -p qip-deepbrain --test promotion_eligibility_root",
+      "result": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s"
+     },
+     {
+      "run": "cargo test -p qip-acceptance --test paper_eligibility_seed",
+      "result": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.52s"
+     },
+     {
+      "run": "cargo test -p qip-deepbrain --lib evolution::tests::the_deployed_arming_admits_a_declared_sweep_once_concentration_lets_it_reach_promote",
+      "result": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 280 filtered out; finished in 81.06s"
+     },
+     {
+      "run": "cargo fmt --all --check",
+      "result": "no output, exit 0"
+     },
+     {
+      "run": "cargo clippy -p qip-deepbrain --all-targets -- -D warnings",
+      "result": "Finished `dev` profile, no warning or error lines, exit 0"
+     },
+     {
+      "run": "./scripts/check-secrets.sh",
+      "result": "secret scan: nothing found"
+     }
+    ],
+    "not_run": "cargo test --workspace --no-fail-fast and make check were not run: the lane names the targeted gates above, and the change adds one test file's test and no production code",
+    "paper_boundary": "intact: infrastructure/terraform/variables.tf, AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and the qip-edge/qip-cost-router type layer are untouched; no production code changed"
+   }
   }
  ],
  "gates": [

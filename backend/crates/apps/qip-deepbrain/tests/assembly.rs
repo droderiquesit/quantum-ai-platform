@@ -285,3 +285,94 @@ fn the_root_arming_includes_the_foundry_venue() -> Result<()> {
     }
     Ok(())
 }
+
+/// R12-GOV-6116, round 53: `main.rs` arms the promotion register through
+/// `assembly::armed_promotion_register` and nothing else, and hands that
+/// register, untouched, to `assemble`.
+///
+/// The test above proves the function arms the foundry's venue; nothing
+/// proved the root calls it. Round 53's tests lens found that reverting
+/// `main.rs` to an inline `PromotionEligibility::load_seed` — the register
+/// without the foundry venue — survived every test, which is round 49's gap
+/// again one seam up: a fixed function the root has stopped calling. A
+/// binary cannot be called from a test, so this pins the seam by its
+/// whitespace-squeezed call text, as `contract_rule.rs` pins the platform's.
+///
+/// Comment lines are dropped before any check. A comment that names
+/// `load_seed` or `with_foundry_venue` while explaining the seam is prose,
+/// not arming, and a check that read prose would refuse the first comment
+/// that described the code correctly.
+///
+/// Mutations (each made in `main.rs`, which must still compile, since the
+/// test binary builds beside the bin): the call replaced by an inline
+/// `load_seed` fails the first seam; an inline `load_seed` shadowing the
+/// armed register fails the `load_seed` check; a `with_foundry_venue`
+/// re-applied after the match fails that check; a register rebuilt by
+/// `from_seed_for_universe` fails the `PromotionEligibility` check;
+/// `Some(promotion_eligibility).filter(|_| false)` at `assemble` fails the
+/// hand-off seam.
+#[test]
+fn the_deep_brains_main_arms_promotion_only_through_armed_promotion_register() {
+    let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    // Code only, squeezed: every line whose first non-blank characters open a
+    // comment is dropped, then all whitespace, so a reformat moves no seam.
+    let code = |file: &str| {
+        std::fs::read_to_string(manifest.join(file))
+            .unwrap_or_else(|error| panic!("{file}: {error}"))
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .flat_map(str::split_whitespace)
+            .collect::<String>()
+    };
+    let main = code("src/main.rs");
+    let assembly = code("src/assembly.rs");
+    // Premise: main.rs was read, and the comment filter left its code.
+    assert!(
+        main.contains("fnmain(") && main.contains("qip_deepbrain::assembly::assemble("),
+        "premise: src/main.rs was not read as the deep brain's root"
+    );
+    // Premise: the spellings refused below are the ones the arming really
+    // uses, so an absence is an absence of the call and not of a typo.
+    for spelling in [
+        "pubfnarmed_promotion_register(",
+        "PromotionEligibility::load_seed(",
+        "with_foundry_venue(",
+    ] {
+        assert!(
+            assembly.contains(spelling),
+            "premise: assembly.rs does not carry `{spelling}`"
+        );
+    }
+
+    for seam in [
+        // The register is the one function's, over the universe the platform
+        // sizes against, passed through the `Ok` arm unchanged.
+        "letpromotion_eligibility=matchqip_deepbrain::assembly::armed_promotion_register(\
+         qip_kernel::central::PromotionEligibility::seed_path(",
+        "),&platform_universe,){Ok(armed)=>armed,Err(error)=>{",
+        // And it is that register `assemble` is handed.
+        "promotion_eligibility:Some(promotion_eligibility),})?;",
+    ] {
+        assert!(
+            main.contains(seam),
+            "main.rs no longer arms promotion through \
+             assembly::armed_promotion_register as the tests build it: `{seam}` is gone"
+        );
+    }
+    assert!(
+        !main.contains("load_seed"),
+        "main.rs loads the eligibility seed itself; arm through \
+         assembly::armed_promotion_register, which adds the foundry's venue"
+    );
+    assert!(
+        !main.contains("with_foundry_venue"),
+        "main.rs applies with_foundry_venue itself; the arming is \
+         assembly::armed_promotion_register's alone, so the tests build what runs"
+    );
+    assert_eq!(
+        main.matches("PromotionEligibility").count(),
+        main.matches("PromotionEligibility::seed_path(").count(),
+        "main.rs names PromotionEligibility outside its seed_path call, so it builds \
+         or reshapes a register the tests do not"
+    );
+}
