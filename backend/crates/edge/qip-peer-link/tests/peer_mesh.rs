@@ -76,6 +76,7 @@ fn settings(node: &str, listen: SocketAddr, peer: &str, peer_at: SocketAddr) -> 
         node: node.to_string(),
         listen,
         peers: BTreeMap::from([(peer.to_string(), peer_at)]),
+        certificate_names: BTreeMap::new(),
         security: LinkSecurity::plaintext_for_tests(),
         clock_bound: DEFAULT_CLOCK_BOUND,
     }

@@ -2951,6 +2951,59 @@
     "rows": 8,
     "complete": 3
    }
+  },
+  {
+   "round": 61,
+   "finished": "2026-12-12",
+   "lanes": [
+    {
+     "lane": "B108",
+     "head": "df1bd7761"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-MESH-1018",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-MESH-1072",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-MESH-1074",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-MESH-1075",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-MESH-1166",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-MESH-1190",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-MESH-5052",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-MESH-5065",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-MESH-5069",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 9,
+    "complete": 0
+   }
   }
  ]
 }

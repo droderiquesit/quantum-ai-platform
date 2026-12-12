@@ -901,12 +901,40 @@ impl SimulatedGateway {
     pub fn custody_holdings(&self) -> (BTreeMap<String, Decimal>, BTreeSet<String>) {
         let mut holdings = BTreeMap::new();
         let mut cash = BTreeSet::new();
-        cash.insert(self.exchange.ledger().cash().currency.as_str().to_string());
+        let balance = self.exchange.ledger().cash();
+        cash.insert(balance.currency.as_str().to_string());
         for position in self.positions() {
             if let Some(listing) = self.listing(&position.object_id) {
                 cash.insert(listing.currency.as_str().to_string());
             }
             holdings.insert(position.object_id.as_str().to_string(), position.quantity);
+        }
+        // The venue's cash in its clearing currency, as movement since the
+        // account was funded and before the venue's costs (R12-LEDGER-10185):
+        // the ledger books no opening deposit, and no fee either — a
+        // `Filled` entry carries none — so the balance less the opening plus
+        // the cumulative costs is the trade cash the ledger can agree or
+        // disagree with. Fee custody stays a named gap; stating the balance
+        // after fees would read every fill as a break the ledger cannot
+        // close. Stated under `cash:<currency>`, which
+        // `CustodyStatement::from_entry` reads as a cash balance rather than
+        // an instrument. Left out when nothing has moved at all, so a venue
+        // that never traded still states nothing (ADR 0494 decision 2), and
+        // left out rather than guessed if the subtraction overflows.
+        if let Some(moved) = balance
+            .settled
+            .checked_sub(balance.opening)
+            .and_then(|moved| moved.checked_add(balance.costs))
+            && (!moved.is_zero() || !holdings.is_empty())
+        {
+            holdings.insert(
+                format!(
+                    "{}{}",
+                    qip_contracts::ledger::custody::CASH_BALANCE_PREFIX,
+                    balance.currency.as_str()
+                ),
+                moved,
+            );
         }
         (holdings, cash)
     }

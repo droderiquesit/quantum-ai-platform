@@ -535,9 +535,13 @@ fn every_reflex_mesh_scope_item_maps_to_a_seam_a_composition_root_reaches_and_a_
     );
     // The root: the node reads the peer settings and spawns the link, and
     // every seam below runs on what that spawn starts.
+    // Lane B108: the root reads the mesh through `PeerMesh::read`, which
+    // parses and refuses it as `PeerSettings::read` did and, under
+    // `QIP_TLS_MODE=cas`, defers the identity to the one CA Service issues;
+    // `PeerSettings::read` refused `cas` and stopped every deployed node.
     holds(
         "crates/apps/qip-edge-node/src/main.rs",
-        "PeerSettings::read(",
+        "PeerMesh::read(",
         "peer settings read at the node's root",
     );
     holds(
