@@ -677,7 +677,7 @@
     ],
     "release_step_acts": []
    },
-   "reclassified": "2026-12-11, wave 1204 lane B79 (b8f7f6b60)"
+   "reclassified": "2026-12-11, wave 1204 lane B79 (20db89d98)"
   },
   {
    "id": "R12-CAPITAL-1098",
@@ -690,7 +690,7 @@
    "mutation_evidence": "register notes 2026-11-11 batches l1-d1-01 and l1-d2-01 (mutations fired, restored with cmp)",
    "class_before_decision_33": "OWNER",
    "work": "(a) A central-treasury balance reading from qip-ledgerd in qip-api (held by another lane), carrying the applied desk-chain position, and the kernel seam that accepts it under the lag rule. (b) fund_capital_grant asking the treasury to name the grant's source from that balance, refusing the grant as unfunded financing when the reading is absent or lagging. (c) A production caller for qip_treasury::InternalFunding. Each needs mutation-verified tests. The deployed ledger half waits on the qip-ledgerd deploy (R12-LEDGER-8007).",
-   "reclassified": "2026-12-11, wave 1204 lane B82 (63d638d0f)"
+   "reclassified": "2026-12-11, wave 1204 lane B82 (90e36b3a7)"
   },
   {
    "id": "R12-CAPITAL-1099",
@@ -715,7 +715,7 @@
     ],
     "release_step_acts": []
    },
-   "reclassified": "2026-12-11, wave 1204 lane B79 (b8f7f6b60)"
+   "reclassified": "2026-12-11, wave 1204 lane B79 (20db89d98)"
   },
   {
    "id": "R12-CAPITAL-1100",
@@ -840,8 +840,19 @@
    "reason": "Paper boundary intact: nothing in this row changed code; Terraform variables.tf, AutonomyLevel::deployable in the three roots and the qip-edge/qip-cost-router type layer are untouched. The 2026-11-14 survival_gate tests are now mutation-verified (obligation and settlement halves fire). The reservation half does not hold on the default path, so its test cannot be written green: a platform with a 5% exploration share holds 500,000 of a 10,000,000 book (reserved_total 500000, deployable_capital 9,500,000) while survival_gross_ceiling stays 10,000,000 on the first and the second cycle, and a 9,800,000 order through submit_order is then admitted. Held capital and a plan overlap at the gate. The adjacent mutation that drops held capital from survival_figures (held: Decimal::ZERO) survives every survival_gate test, which is the same gap seen from the test side. The fix is in platform.rs (B83) or qip-survival, outside this lane.",
    "work": "(1) The over-commit at the gate above: fix in platform.rs ordering or qip-survival's ceiling, then the over-commit and pass-and-hold tests. (2) The store decision for a deployed qip-ledgerd and QIP_LEDGERD_URL (decision 33.35, release step).",
    "size": "M",
-   "waits_on": "lane B83's hold on platform.rs; decision 33.35 for the ledger",
-   "reclassified": "2026-12-11, wave 1204 lane B23 (bc8230562)"
+   "waits_on": "lane B23 (decision 33.313: the held-lowers-ceiling test and the 33.35 protected patch), then the reader lane; then R12-LEDGER-10041, R12-ARCH-7135 and R12-FABRIC-9182 reaching ready to release; then deployment",
+   "reclassified": "2026-12-11, wave 1204 lane B23 (bc8230562)",
+   "reader_2026_12_11_b23p2": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "9141d7d9a",
+    "build_work": [
+     "Add a qip-kernel test in tests/survival_gate.rs (e.g. a_proposal_hold_alone_lowers_what_survival_releases_by_exactly_the_hold): reserve a hold backing a proposal via ReservationLedger::reserve, assert the survival ceiling falls by the hold and a gate order into it is refused; mutate survival_figures held: Decimal::ZERO and confirm it fails.",
+     "Write the 33.35 protected patch under docs/blueprint/lanes/ (dev terraform.tfvars QIP_LEDGERD_URL on qip-api plus removal of the NO_LEDGERD_IS_DEPLOYED exception at manifest_wiring.rs:1545) and prove it with git apply --check, ordered after the 33.17 ledgerd patch.",
+     "Re-attribute 33.35 in wave1210-release-step.md to R12-CAPITAL-4086 (or drop the claim): it lists only R12-CAPITAL-4087."
+    ],
+    "release_step_acts": []
+   }
   },
   {
    "id": "R12-CAPITAL-4087",
@@ -2943,7 +2954,7 @@
    "waits_on": "lane B26 (R12-EXEC-5080); the orchestrator's choice on the deferred install",
    "class_before_decision_33": "OWNER",
    "work": "R12-EXEC-5080 slices 2 and 3 (lane B26); the deferred factory install and mount patch recorded under R12-EXEC-5081.",
-   "reclassified": "2026-12-11, wave 1204 lane B82 (63d638d0f)"
+   "reclassified": "2026-12-11, wave 1204 lane B82 (90e36b3a7)"
   },
   {
    "id": "R12-EXEC-5045",
@@ -3032,7 +3043,7 @@
    "waits_on": "orchestrator decision on the deferred install",
    "class_before_decision_33": "OWNER",
    "work": "Deferred factory install (qip-deepbrain or qip-kernel install_breadth); then the mount patch; then a deployed cycle line showing the market created and a revocation in the mounted plan withdrawing it.",
-   "reclassified": "2026-12-11, wave 1204 lane B82 (63d638d0f)"
+   "reclassified": "2026-12-11, wave 1204 lane B82 (90e36b3a7)"
   },
   {
    "id": "R12-EXEC-7004",
@@ -4465,7 +4476,7 @@
    "reason": "Code, tests and the protected patch are complete: the workloads log bucket leaves `global`, a test refuses any data-bearing resource in `global` or outside the US/EU set, the folder's gcp.resourceLocations and compute.requireShieldedVm are planned and mutation-verified at both the plan and the acceptance level, and the ADR is drafted. Owner decision 33 (owner-decisions-2026-12-10.md) delegates every decision but deployment, and the orchestrator's 33.287 numbers ADR drafts at the release step; what remains is the release patch and the apply.",
    "work": "Deployment only: the release patch and the two applies.",
    "size": "M",
-   "waits_on": "build lane (the reader_2026_12_11_b79p7 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_11_b79p8 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-11, wave 1204 lane B22 (d1d7ae9); claimed DEPLOY-READY, held at BUILD until a reader upholds it; callers lens refuted the claim 2026-12-11",
    "candidate": "release",
    "reader_2026_12_11": {
@@ -4595,6 +4606,25 @@
      "Keep the patch/ADR side as is (wave1204-B22-R12-GOV-10004-protected.patch and ADR draft exist per earlier reading)."
     ],
     "release_step_acts": []
+   },
+   "reader_2026_12_11_b79p8": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "b7019c73d",
+    "build_work": [
+     "release_step_patches.rs: re-run all six row mutations plus new ones against current file and update wave1204-B79.json R12-GOV-10004.mutations with current line numbers and cmp-restore proof",
+     "Record mutation: add `allowed_resource_locations = [\"in:eu-locations\"]` to environments/dev/terraform.tfvars in scratch copy (or patch); confirm project_scope_resource_locations_policy_is_gated_narrowed_and_inside_the_folder_set fails at the `gated_off` assertion; restore",
+     "Record mutation: add `denied_values = [\"in:asia-locations\"]` to the patch's resource; confirm failure at the denied_values/allow_all assert; restore",
+     "Record mutation: change test env region to `asia-*`-free case: set prod region to a us- region while tfvars narrows to eu only; confirm region_group assert fires",
+     "Add or point to a test that every committed protected patch touching .github/workflows keeps scripts/agent-guard-pins/<workflow>.txt in sync (apply all release patches in order in Scratch, run pinned_job_findings); report result of the check the lane asked for"
+    ],
+    "release_step_acts": [
+     "33.287 ADR number",
+     "apply wave1204-B22-R12-GOV-10004-protected.patch",
+     "scripts/bootstrap-foundation.sh",
+     "infra.yml up",
+     "gcloud org-policies describe gcp.resourceLocations --folder=<platform folder> --effective"
+    ]
    }
   },
   {
@@ -4611,7 +4641,7 @@
    "verified": "REFUTED",
    "verify_reason": "Applied literally, decision 29 clause 2 fails. It requires code reached from a main.rs under backend/crates/apps/ or a kernel cycle stage. This code is reached only by the Terraform root, which the classifier itself concedes. Whether a Terraform-only row qualifies is an owner ruling no record gives (clause 5). The 'sink is readable' clause also waits on more than the deployment. google_pubsub_topic.asset_changes has no subscription and no message_retention_duration, so a change published before someone subscribes is lost. Only the infra service account holds roles/pubsub.admin (modules/cicd/main.tf). audit-logs.tf says the subscription is 'an operator's or a SIEM's, out of band'. Declaring one in Terraform would widen blueprint_arch.rs ALLOWED_PUBSUB_RESOURCES, which pins exactly four Pub/Sub resources under ARCH-047/048. That is a guard change. No step in the deploy brief creates a subscription or grants a reader, so the post_deploy_check rests on an act outside the package. Met: the feed and topic are declared with no gate, and both named tests exist and assert their premise. security_controls.rs:180 pins asset_types [\".*\"]. Mutations are recorded in the register notes (lane L6). Brief steps 3 and 5 cover the API enablement and the apply.",
    "class_before_decision_33": "OWNER",
-   "waits_on": "build lane (the reader_2026_12_11_b82p3 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_11_b82p7 build_work), then reader lane; then deployment (ready to release)",
    "reader_2026_12_11_b82": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -4644,6 +4674,40 @@
      "brief step 5 (infra.yml up dev)",
      "post-deploy gcloud asset feeds list and pubsub pull"
     ]
+   },
+   "reader_2026_12_11_b82p5": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "02ebbf074",
+    "build_work": [
+     "In infrastructure.rs the_dev_asset_change_reader_entitlement_is_the_one_this_harness_plans: accept dev's requesters/approvers in either form: the placeholder lines, or any group:qip-security-(readers|approvers)@<domain> line. Compare all other lines (roles, max_request_duration, key) exactly. Add a second branch or test that feeds a post-copy dev entry (real-domain addresses) and asserts it passes, and one with a wrong group name that fails.",
+     "Add a foundation.tftest.hcl assertion that each group's labels contain cloudidentity.googleapis.com/groups.security and not a discussion-forum-only set, and that google_project_service.seed_cloudidentity[0].service == cloudidentity.googleapis.com. Record the mutation (delete the security label) failing the run.",
+     "Add GOV-10005 patch to a release-order apply test (extend the_spanner_patches_apply_in_release_order or add a sibling over dev tfvars, audit-logs.tf and blueprint_arch.rs) so the 10041, 5075, GOV-10005, 8140 sequence is committed, not manual; mutation: reorder or drop a hunk context line.",
+     "Add a patch-level test that, after a simulated copy of the two outputs into dev's entry, the PAM principal validation accepts it (tftest run with dev-shaped real addresses already exists in harness) and the committed dev still plans: run via the placeholder-refusal runs in reverse.",
+     "Mutate adjacent behaviour not recorded: requester and approver being the same group (patch harness should refuse), and subscription ack_deadline or push_config added; record each failing a named test."
+    ],
+    "release_step_acts": [
+     "Apply infrastructure/foundation, copy its two outputs into dev's entry, apply the GOV-10005 patch (decisions 33.163, 33.303, 33.304) - but see build_work: the copy breaks the acceptance test as written."
+    ]
+   },
+   "reader_2026_12_11_b82p7": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "42b9ee49c",
+    "build_work": [
+     "Decide how the PAM API gets enabled. Preferred: add privilegedaccessmanager.googleapis.com to the hand-enable list. That means deploy-brief-2026-11-29.md step 3 and the 33.163 release-step entry, with a gcloud services enable line and a pre-apply check, for example gcloud services list --enabled --filter=name:privilegedaccessmanager. If that is not enough, put it in the scripts/bootstrap-deploy.sh API list.",
+     "In infrastructure/terraform/modules/cicd/main.tf, give qip-infra-<env> the PAM permissions it needs to create the entitlement. Use a narrow custom role beside the bigquery/cloudasset one. Include privilegedaccessmanager.entitlements.{create,get,list,update,delete} plus whatever getIamPolicy/setIamPolicy the provider read demands. Do not use roles/privilegedaccessmanager.admin, which the PAM variable already refuses. This is a protected IAM change, so it needs an owner decision, which this row does not yet have, and a patch file under docs/blueprint/lanes/. It needs a cicd tftest asserting the role holds exactly those permissions and a mutation (drop entitlements.create) that fails it.",
+     "Add a qip-acceptance test, for example the_infra_identity_can_create_the_pam_entitlements_dev_declares, in infrastructure.rs. When any environment's tfvars declares pam_entitlements, the test asserts that the cicd custom role contains privilegedaccessmanager.entitlements.create and that the API is in the bootstrap or brief hand-enable list. Mutate it by removing the permission and by removing the API from the list.",
+     "Add the PAM API enablement and the infra permission to the 33.163 release_step_acts, or write them as a new owner decision. Then rewrite post-deploy check (1) to say what runs if the API or role is missing.",
+     "Optional hardening: extend the_asset_change_stream_has_no_subscriber_door_but_its_pam_entitlement (infrastructure.rs:17644-17772) to refuse roles/pubsub.editor and roles/pubsub.admin outside the cicd infra role. Add a mutation for each."
+    ],
+    "release_step_acts": [
+     "Apply wave1204-B82-R12-GOV-10005-protected.patch (33.163)",
+     "Apply infrastructure/foundation via scripts/bootstrap-foundation.sh, then copy security_readers_group and security_approvers_group into dev's entry (33.163, 33.304)",
+     "Populate the two groups at the owner's deploy (33.304)",
+     "Dispatch infra.yml up for dev (brief step 5)",
+     "Post-deploy checks (1)-(3) in wave1204-B82.json:619"
+    ]
    }
   },
   {
@@ -4665,8 +4729,8 @@
   {
    "id": "R12-GOV-6116",
    "class": "BUILD",
-   "reason": "2026-11-29 decision 11 rules CODE_NOW. None of it is built. infrastructure/docker/Dockerfile has no eligibility COPY. No app main.rs sets promotion_eligibility or reads paper-eligibility.json. EvolutionConfig carries an optional AlphaFamily, but promotion is not yet judged by it.",
-   "work": "Claim and write the ADR amending ADR 0155 section 22. Add the Dockerfile COPY of data/datasets/paper-eligibility.json to /etc/qip/eligibility/. Make qip-api and qip-deepbrain arm CentralConfig::promotion_eligibility from that path, exiting 78 if the file is unreadable or empty (repo copy only under QIP_DEPLOYMENT=local). Judge promotion by the declared AlphaFamily and refuse None, with mutation-verified tests.",
+   "reason": "Paper boundary intact: variables.tf, AutonomyLevel::deployable in the three roots and the type layer are untouched; the test asserts promotion leaves the autonomy ceiling unchanged. Pass 2 (decision 33.308): the bar sweep's family is declared in committed code beside the sweep (evolution::BAR_SWEEP_ALPHA_FAMILY = MomentumAndTrend) and is EvolutionConfig's default, never read from the environment. On the engine the deployed deep brain builds, the seeded register admits every declared candidate (only the holdout gate judges it), an undeclared sweep is refused naming the declaration, and an unseeded venue is refused per candidate. Pass 2 also fixed a defect pass 1 introduced: a register refusal came back as Error::Denied, which the evolution round treats as a fault, so an armed plane aborted every sweep at its first candidate; it is now Error::Guard. Kept STILL-PARTIAL because on committed configuration the deployed deep brain arms for every venue in its synthetic universe, which lists XCME (and the foundry registers at XSIM); the seed records neither, so every deep brain promotion is refused. Recording either venue is the ADR 0155 section 24 owner act, which decision 33 does not let the orchestrator take.",
+   "work": "A promotion on the deployed deep brain needs every armed venue seeded (XCME, OTC, or the foundry's XSIM); that is an ADR 0155 section 24 owner grant. Number the Proposed ADR.",
    "size": "M",
    "reader_2026_12_11_b23p1": {
     "callers": "REFUTED",
@@ -4681,7 +4745,8 @@
      "Number and accept docs/blueprint/lanes/wave1204-B23-adr-promotion-by-declared-alpha-family.md (decision 33.287) once the build work lands"
     ]
    },
-   "waits_on": "build lane (the reader_2026_12_11_b23p1 build_work), then reader lane; then deployment (ready to release)"
+   "waits_on": "an owner eligibility grant (ADR 0155 section 24) or R12-MODEL-1198",
+   "reclassified": "2026-12-11, wave 1204 lane B23 (c3ef894e6)"
   },
   {
    "id": "R12-GOV-6118",
@@ -4863,7 +4928,7 @@
    "waits_on": "orchestrator architecture choice; lane B26 (R12-EXEC-5080); R12-EXEC-5081's deferred install",
    "class_before_decision_33": "OWNER",
    "work": "(1) The architecture choice above. (2) R12-EXEC-5080 slices 2 and 3 (lane B26). (3) The producer itself in qip-kernel: a fill on a created product queued as PhysicalInventory through queue_inventory_moves' seam, keyed on the fill id, none for other instruments, each condition mutation-tested. (4) A deployed cell and a mounted factory.",
-   "reclassified": "2026-12-11, wave 1204 lane B82 (63d638d0f)"
+   "reclassified": "2026-12-11, wave 1204 lane B82 (90e36b3a7)"
   },
   {
    "id": "R12-LEDGER-5004",
@@ -5068,7 +5133,7 @@
    "waits_on": "the ledgerd image bake and fabric wiring (other rows), then the release step",
    "class_before_decision_33": "OWNER",
    "work": "(1) A qip-ledgerd boot image: a provision script beside infrastructure/images/execution-node and an image.yml entry (protected, decision 33.169). (2) QIP_LEDGER_FABRIC_URL, QIP_LEDGER_FABRIC_STREAM and QIP_LEDGER_FABRIC_PARTITIONS rendered by modules/ledgerd from the broker and the stream catalogue (fabric rows). (3) Dev tfvars ledgerd and enable_spanner (33.169, 33.170, protected). (4) Deploy, then quote qip-ledgerd's start-up naming the Spanner store and a delivery committed through it.",
-   "reclassified": "2026-12-11, wave 1204 lane B82 (63d638d0f)"
+   "reclassified": "2026-12-11, wave 1204 lane B82 (90e36b3a7)"
   },
   {
    "id": "R12-LEDGER-8132",
@@ -5580,7 +5645,7 @@
    "reason": "Decision 33 (33.182), 2026-12-10: Apply the protected model-pack upload step patch and the registry apply at release; read deployment evidence after.",
    "work": "Apply the protected model-pack upload step patch and the registry apply at release; read deployment evidence after.",
    "size": "M",
-   "waits_on": "build lane (the reader_2026_12_11_b79p6 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_11_b79p8 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-10, wave 1204 lane B20 (9c97a0b)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
@@ -5665,6 +5730,24 @@
      "commit first model pack under data/model-packs/ (33.302/33.297)",
      "artefact_signing and trust bundle hunk (33.259)",
      "dispatch model-pack-publish with second approver (33.190) and post-deploy download/sha256 compare"
+    ]
+   },
+   "reader_2026_12_11_b79p8": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "b7019c73d",
+    "build_work": [
+     "Regenerate wave1204-B12-R12-CICD-9066-protected.patch to also update scripts/agent-guard-pins/deploy.yml.txt with the new step 'a dispatch runs only from the default branch' (the deploy.yml hunk at :133).",
+     "Regenerate l6-sec-10053-kms-split-protected.patch to also update scripts/agent-guard-pins/vendor.yml.txt for its vendor.yml hunk at :181, and deploy.yml.txt if its deploy hunks (:566, :716) fall inside the gate job. Deploy hunks at 566 and 716 are past line 437, so probably not.",
+     "Regenerate wave1204-B10-SEC-9122-protected.patch and wave1204-B11-R12-GCP-9120-protected.patch (and any other infra.yml patch with hunks inside :187-3092, e.g. l6-cicd-9066 infra, l9-P1, l9-P6, l1-commerce) to update scripts/agent-guard-pins/infra.yml.txt in the same patch.",
+     "Add a release_step_patches.rs test, e.g. every_release_patch_that_edits_a_pinned_guard_job_updates_its_pin: for each pending patch in wave1210-release-step.md, apply it via Scratch::applying after its predecessors, then run pinned_job_findings and workflow_header_findings for each refused workflow. Mutate by dropping a pin hunk from the 9066 patch and confirm the test fails.",
+     "Update wave1204-B20.json (B79 pass 8 mutation record) for the added pin checks."
+    ],
+    "release_step_acts": [
+     "Apply t5-04, l6-sec-9068, then 10084 patches in order (33.225, 33.292, 33.182)",
+     "Commit first model pack under data/model-packs/ by reviewed PR (33.297/33.302)",
+     "artefact_signing and trust-bundle hunk (33.259)",
+     "Dispatch model-pack-publish with second approver (33.190), then run the download and sha256 compare post-deploy check"
     ]
    }
   },
@@ -7664,7 +7747,7 @@
    "work": "Apply wave1204-B23-R12-RISK-4094-protected.patch once lane B83 releases cycle.rs and platform.rs, then rerun its test. The ModelCard is built by risk_pca::model_card but no running ModelRegistry registers it; registering it in the deep brain's registry is the next slice. The fit has positions to read only once a feed opens them (decision 9), as decision 13's derivation says.",
    "size": "M",
    "waits_on": "lane B83's hold on cycle.rs and platform.rs",
-   "reclassified": "2026-12-11, wave 1204 lane B23 (bc8230562)"
+   "reclassified": "2026-12-11, wave 1204 lane B23 (c3ef894e6)"
   },
   {
    "id": "R12-RISK-4095",
@@ -7689,7 +7772,7 @@
    "work": "Apply wave1204-B23-R12-RISK-4099-deepbrain.patch (qip-deepbrain learning.rs and evolution.rs) so the committed round passes its regime and live row; number the Proposed ADR. The coverage half of decision 7's tolerance stays in the learning round's own candidate judgement, since a CardForecast carries no coverage figure.",
    "size": "L",
    "waits_on": "a lane owning qip-deepbrain for this row to apply the patch, and the orchestrator to number the ADR",
-   "reclassified": "2026-12-11, wave 1204 lane B23 (bc8230562)"
+   "reclassified": "2026-12-11, wave 1204 lane B23 (c3ef894e6)"
   },
   {
    "id": "R12-RISK-4101",
@@ -7780,8 +7863,8 @@
   {
    "id": "R12-RISK-9049",
    "class": "BUILD",
-   "reason": "The unwind half is built and mutation-verified (hedge_search unwind_schedule). The kernel's hedge::plan (hedge.rs:920) still calls qip_risk::hedge_search::search directly, and no hedge JobClass is submitted to qip_optimization_engine::router::ComputeRouter, as ADR 0134 decision 2 (Accepted) requires. No ruling in owner-decisions-2026-11-29/30 or wave1129-decisions.json touches this row.",
-   "work": "Formulate hedge-portfolio choice as a ComputeRouter job class under ADR 0134 decision 2. The classical answer is computed and acted on in the same cycle, and a late non-classical candidate is verified classically. Respect ADR 0150's no-new-quantum-family rule (see R12-QUANT-4056's benefit-window note). Add mutation-verified tests.",
+   "reason": "Paper boundary intact: Terraform variables.tf, AutonomyLevel::deployable in the three roots and the qip-edge/qip-cost-router type layer are untouched; nothing here places an order. Pass 2 (decision 33.306): route_hedge_choice now takes the router it is given (HedgeRouter, implemented by ComputeRouter); plan_routed takes the router and a carried late candidate; judge_late is ADR 0134 decision 2's later-cycle rule (judged only in a later cycle, re-verified against that cycle's worlds, replacing only past HEDGE_REPLACEMENT_MARGIN = 0.01, a dimensionless fraction of the classical plan's cost); a verified answer from a non-classical arm is carried as RoutedHedge.late; the run_cycle test decodes HedgePlanned from the log and finds routed Verified. Passing Platform::compute_router and the carried candidate from run_hedge_brain edits platform.rs (lane B83), so it is wave1204-B23-R12-RISK-9049-platform.patch (git apply --check exit 0, also after the CAPITAL-4086 patch); applied, the run_cycle test passes. Until it lands, production routes through a classical ComputeRouter built in hedge::plan.",
+   "work": "Apply wave1204-B23-R12-RISK-9049-platform.patch when lane B83 releases platform.rs.",
    "size": "L",
    "reader_2026_12_11_b23p1": {
     "callers": "REFUTED",
@@ -7796,7 +7879,8 @@
     ],
     "release_step_acts": []
    },
-   "waits_on": "build lane (the reader_2026_12_11_b23p1 build_work), then reader lane; then deployment (ready to release)"
+   "waits_on": "lane B83's hold on platform.rs",
+   "reclassified": "2026-12-11, wave 1204 lane B23 (c3ef894e6)"
   },
   {
    "id": "R12-SEC-10002",
@@ -7899,7 +7983,7 @@
    "work": "Usage measurement on the deployed project. Removing what it finds unused is a follow-up change after the observation window, not part of the release step; only the API, the script and the disposition check ride the deploy.",
    "size": "S",
    "waits_on": "the owner's dev deploy (33.265), then the 90-day recommender observation window, then a committed export and the follow-up removal diff",
-   "reclassified": "2026-12-11, wave 1204 lane B79 (b8f7f6b60)",
+   "reclassified": "2026-12-11, wave 1204 lane B79 (20db89d98)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "reader_2026_12_11": {
@@ -7949,7 +8033,7 @@
    "reason": "2026-12-11 (reader pass on lane B79's claims, both lenses upheld; the orchestrator's fmt check, which held the row, now passes). Orchestrator checks on 2026-12-11 after lane B79's fmt pass (wave1204-B79 at 0c5a7ebcb, merged as d97b22890): on a copy of that head, l6-sec-7014-bundle-date-protected.patch, l6-sec-10053-kms-split-protected.patch, t5-04-R12-REASON-7203.patch and wave1204-B79-R12-SEC-7014-trust-bundle-post-apply-protected.patch each pass git apply --check and apply in that order; terraform 1.9.8 fmt -check -recursive exits 0 after the first patch alone and after all four; validate Success; root test 153 passed 0 failed. Integration branch at d97b22890: fmt and clippy -D warnings clean; qip-acceptance 1876 passed (including the new guard every_release_patch_leaves_the_tfvars_it_touches_as_terraform_fmt_writes_them), qip-kernel 1455, qip-api 310, qip-deepbrain 520, 0 failed.",
    "work": "Apply bundle-date then kms-split patches; terraform plan and apply dev (USD 15/month); gcloud kms keys describe qip-dev-attestor-hsm; run sec-9109 script step 3",
    "size": "S",
-   "waits_on": "deployment: Apply bundle-date then kms-split patches; terraform plan and apply dev (USD 15/month); gcloud kms keys describe qip-dev-attestor-hsm; run sec-9109 script step 3",
+   "waits_on": "lane B79 adding this row's guard-job pin hunk to its release patch (decision 33.316; the class holds if that is the only change), then deployment: Apply bundle-date then kms-split patches; terraform plan and apply dev (USD 15/month); gcloud kms keys describe qip-dev-attestor-hsm; run sec-9109 script step 3",
    "reclassified": "2026-12-11, orchestrator fmt check passed after lane B79's fmt pass (both reader lenses upheld)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
@@ -8169,7 +8253,7 @@
    "reason": "Decision 33 (33.225), 2026-12-10: A person applies the patch and runs node --test scripts/agent-guard.test.mjs. The register's note on R12-SEC-10201 is a separate row's work.",
    "work": "A person applies the patch and runs node --test scripts/agent-guard.test.mjs. The register's note on R12-SEC-10201 is a separate row's work.",
    "size": "S",
-   "waits_on": "build lane (the reader_2026_12_11_b79p6 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_11_b79p8 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-06, wave 1204 lane B10 (9fe8091)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
@@ -8269,6 +8353,21 @@
     "release_step_acts": [
      "apply t5-04-R12-REASON-7203.patch, then l6-sec-9068-credential-workflows-protected.patch, then wave1204-B20-R12-MODEL-10084-protected.patch (33.225, 33.292, 33.182) once the checker hardening above is built"
     ]
+   },
+   "reader_2026_12_11_b79p8": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "b7019c73d",
+    "build_work": [
+     "Regenerate l6-sec-10053-kms-split-protected.patch so it also edits scripts/agent-guard-pins/vendor.yml.txt (and deploy.yml.txt if its deploy.yml hunk lies in the guard job) to match the new workflow text; confirm git apply --check in order 7014, 10053, t5-04, 9068, 10084.",
+     "Regenerate wave1204-B10-SEC-9122-protected.patch so it also edits scripts/agent-guard-pins/infra.yml.txt (line ~2330 echo text); confirm it applies after 10053/SEC-10002 in the release order.",
+     "Check every other release patch listed in wave1210-release-step.md that touches branch-cleanup/deploy/drift/fleet/image/infra/model-pack-publish/vendor.yml for guard-job hunks; after each applies in release order, node --test scripts/agent-guard.test.mjs must print fail 0.",
+     "Add a test in release_step_patches.rs (and node twin) that applies every release patch in order onto a scratch copy and runs pinned_job_findings, so a patch editing a pinned job without its pin is caught before release.",
+     "Add the patch-chain order (7014, 10053, 9122, t5-04, 9068, 10084) to wave1210-release-step.md as one checked sequence once the pins are fixed."
+    ],
+    "release_step_acts": [
+     "After build work: apply l6-sec-7014, l6-sec-10053 (33.260), wave1204-B10-SEC-9122 (33.271), t5-04 (33.225), l6-sec-9068 (33.292), wave1204-B20-R12-MODEL-10084 (33.182) in order, then node --test scripts/agent-guard.test.mjs"
+    ]
    }
   },
   {
@@ -8326,7 +8425,7 @@
    "reason": "2026-12-11 (reader pass on lane B79's second pass, callers and tests lenses both upheld). Orchestrator checks on 2026-12-11, on a copy of the integration branch at 2886ea4d0 with wave1204-B12-R12-SEC-10002-protected.patch then wave1204-B10-SEC-9122-protected.patch applied (git apply --check clean for both): terraform 1.9.8 fmt -check rc 0, validate Success, test -filter=tests/gitops-iap-members.tftest.hcl 6 passed 0 failed; cargo test -p qip-acceptance identity_separation 8 passed, infrastructure 174 passed, release_step_patches 9 passed, 0 failed each. Unpatched integration branch: qip-acceptance 1875 passed 0 failed, clippy -D warnings clean, terraform root 157 passed, node agent-guard 41 passed.",
    "work": "apply wave1204-B12-R12-SEC-10002 patch then wave1204-B10-SEC-9122-protected.patch (33.264, 33.271)",
    "size": "S",
-   "waits_on": "deployment: apply wave1204-B12-R12-SEC-10002 patch then wave1204-B10-SEC-9122-protected.patch (33.264, 33.271)",
+   "waits_on": "lane B79 adding this row's guard-job pin hunk to its release patch (decision 33.316; the class holds if that is the only change), then deployment: apply wave1204-B12-R12-SEC-10002 patch then wave1204-B10-SEC-9122-protected.patch (33.264, 33.271)",
    "reclassified": "2026-12-11, reader pass on lane B79's second pass (callers and tests lenses upheld)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",

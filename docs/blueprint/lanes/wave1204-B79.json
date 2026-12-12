@@ -451,6 +451,33 @@
       "restored": true
      }
     ]
+   },
+   "pass_7": {
+    "routing": "lane B82, via the orchestrator: after node-enable-newyork-1 and the bundle-date patch, the trust-bundle post-apply patch stopped applying, and release_step_patches failed at release_step_patches.rs:110",
+    "cause": "the patch replaced the commented template line in place, so its leading context was the bundle-date patch's artefact_signing line and its trailing context execution_nodes_enabled = false, which node-enable flips",
+    "built": [
+     "the patch re-diffed by hand: artefact_trust_bundle_file is added in its own section after `# image_bake_subnet_cidr`, with one context line either side that no release patch changes; the commented template stays",
+     "test the_trust_bundle_patch_applies_with_or_without_node_enable_and_the_bundle_date: ten orders (alone; after bundle-date; after node-enable; after both in either order; before node-enable; before bundle-date; between them both ways; before both), each leaving dev naming its bundle exactly once",
+     "terraform fmt -check on dev tfvars after each of the ten orders: ok"
+    ],
+    "mutations": [
+     {
+      "change": "T1 the previous patch restored",
+      "failed": "release_step_patches.rs:111 '...trust-bundle-post-apply-protected.patch applies neither forward nor in reverse ... it is stale'",
+      "restored": "cmp"
+     },
+     {
+      "change": "T2 a git-generated version whose trailing context is execution_nodes_enabled = false",
+      "failed": "release_step_patches.rs:111, the same",
+      "restored": "cmp"
+     }
+    ],
+    "commands": [
+     {
+      "run": "cargo test -p qip-acceptance --test release_step_patches",
+      "result": "test result: ok. 15 passed; 0 failed"
+     }
+    ]
    }
   },
   {
@@ -718,6 +745,82 @@
      }
     ],
     "patch": "The 9068 patch carries the OIDC detector, not the node checker, so it is unchanged; chain t5-04, 9068, 10084 applies on a scratch copy of the merged tree and node prints # pass 44, # fail 0."
+   },
+   "pass_7": {
+    "decision": "33.309 with its amendment (b'): pin the good shapes instead of refusing the bad ones",
+    "built": [
+     "pinned_job_findings (Rust, release_step_patches.rs) and pinnedJobFindings (node twin): the job holding the dispatch call, a column-2 key under a column-0 jobs:, is held byte-exact, normalised only for trailing whitespace and trailing blank or comment lines, to scripts/agent-guard-pins/<workflow>.txt; exactly one call; no second job of the same name. One pin directory, read by both checkers (the node twin sits beside it; the Rust checker reads it from the repository root)",
+     "workflow_header_findings / workflowHeaderFindings: column-0 keys only name, on, permissions, concurrency, jobs, env, each once, document starting at column 0; a workflow-level env: only byte-exact to that workflow's own scripts/agent-guard-pins/<workflow>.env.txt (deploy, image, vendor), and a pinned header that is missing is refused; workflow-level defaults: refused in any form because its key is not admitted; other jobs' env and defaults left alone (amendment term 5)",
+     "pins committed for the seven tree workflows (deploy gate 324 lines, infra terraform 2906, fleet 156, image bake 930, vendor mirror 481, branch-cleanup 77, drift plan 101, drift's ENVIRONMENT: dev inside it) and three headers; the 9068 patch adds model-pack-publish.yml's pin, and the 10084 patch updates it",
+     "tree test every_refused_workflow_holds_its_guard_job_to_its_pin; the node test over the policy's list checks both; the patched-chain tests check the pin after 9068 and again after 10084",
+     "fixtures in both twins, every older step fixture still refused: env member at a deeper indent, `-   name:`, job-level BASH_ENV, an earlier step writing GITHUB_ENV, one writing GITHUB_PATH, job-level flow defaults, a duplicate job, the job at indent 4, a step after the guard, workflow-level NODE_OPTIONS and BASH_ENV (header key added), a header key removed, a header value changed, the header as a flow map, the header removed while pinned, a second env, workflow defaults block, flow and quoted, the document indented; plus header-only assertions for the five header terms"
+    ],
+    "mutations": [
+     {
+      "change": "one byte in each guard job: deploy.yml:265, infra.yml:1639, fleet.yml:141, image.yml:634, vendor.yml:301, branch-cleanup.yml:82, drift.yml:102 (workflow edited, then restored)",
+      "failed": "Rust every_refused_workflow_holds_its_guard_job_to_its_pin 'differs from scripts/agent-guard-pins/<workflow>.txt at its line N' for each; node '# fail 1' for each",
+      "restored": "cmp each"
+     },
+     {
+      "change": "W1 deploy.yml header: NODE_OPTIONS added",
+      "failed": "release_step_patches.rs:1211 'the workflow-level env: differs from scripts/agent-guard-pins/deploy.yml.env.txt'; node 'deploy.yml's top level is not its pin'",
+      "restored": true
+     },
+     {
+      "change": "W2 vendor.yml header: CRANE_SHA256 removed",
+      "failed": "release_step_patches.rs:1211 'differs from scripts/agent-guard-pins/vendor.yml.env.txt'; node fail 1",
+      "restored": true
+     },
+     {
+      "change": "W3 infra.yml: workflow-level defaults: added",
+      "failed": "release_step_patches.rs:1211 'top-level key `defaults` is not one of'; node fail 1",
+      "restored": true
+     },
+     {
+      "change": "H1/HN1 header comparison dropped",
+      "failed": "Rust and node 'a guard job changed by workflow-level NODE_OPTIONS (a header key added) was admitted'",
+      "restored": true
+     },
+     {
+      "change": "H2/HN2 defaults added to WORKFLOW_KEYS",
+      "failed": "Rust and node 'the header check alone admitted workflow defaults: block' (first run without header-only assertions survived, because the pass-6 column-0 defaults rule also refuses it; header-only assertions added, then it fired)",
+      "restored": true
+     },
+     {
+      "change": "H3/HN3 missing-pinned-header branch dropped",
+      "failed": "Rust and node 'a guard job changed by the header removed while pinned was admitted' (the first Rust attempt did not compile and is not counted)",
+      "restored": true
+     },
+     {
+      "change": "P9 one byte in the 9068 patch's model-pack-publish pin",
+      "failed": "release_step_patches.rs:1630 the_credential_workflows_patch_... 'differs from ... at its line 18'",
+      "restored": true
+     },
+     {
+      "change": "P10 one byte in the 10084 patch's pin",
+      "failed": "release_step_patches.rs:2090 the_model_pack_upload_patch_applies_... 'at its line 275'",
+      "restored": true
+     }
+    ],
+    "commands": [
+     {
+      "run": "cargo test -p qip-acceptance --test release_step_patches",
+      "result": "test result: ok. 14 passed; 0 failed"
+     },
+     {
+      "run": "cargo test -p qip-acceptance --test workload_identity",
+      "result": "test result: ok. 8 passed; 0 failed"
+     },
+     {
+      "run": "node --test scripts/agent-guard.test.mjs (tree)",
+      "result": "# pass 43, # fail 0"
+     },
+     {
+      "run": "scratch: t5-04, 9068, 10084 applied in order; node --test; model_pack_upload; workload_identity",
+      "result": "# pass 45, # fail 0; 17 passed; 8 passed"
+     }
+    ],
+    "patch": "regenerated: adds scripts/agent-guard-pins/model-pack-publish.yml.txt (post-9068 job, 264 lines) beside the guard step, node test hunk and policy line"
    }
   },
   {
@@ -1321,6 +1424,65 @@
      }
     ],
     "patch": "unchanged"
+   },
+   "pass_8": {
+    "decision": "33.311: the scope of the literal inventory",
+    "built": [
+     "line_literals parses each string literal on a line, escapes read as the escaped character, every ${...} and %{...} removed and the literals nested in an interpolation included; \"glo${\"\"}bal\" is read as global",
+     "heredoc bodies under <<EOT and <<-EOT are read: a body line whose trimmed, case-folded text, interpolation removed, is global is found",
+     "is_global_fragment: a literal that case-folds to glo, glob, globa, bal, obal or lobal is refused anywhere; the tree holds none",
+     "escaped_files: the \\u/\\U check factored into one helper, used by the tree test and the new fixture test",
+     ".tftest.hcl is skipped on purpose and the reason is in the test's doc: a test deploys nothing, and several must write global to prove it is refused; fixture fx/skip.tftest.hcl pins the skip, beside fx/.terraform/modules/m/main.tf for the .terraform skip",
+     "new tests the_global_inventory_refuses_a_unicode_escape (fx/esc.tf, location = \"\\u0067lobal\") and the_global_inventory_refuses_a_fragment_of_global (join(\"\", [\"glo\",\"bal\"]) under a dimensions map in .tf, join(\"\", [\"GLOB\",\"al\"]) and \"lobal\" in .tfvars); fixtures added to the inventory test for interpolation and both heredoc forms, with a heredoc line that only contains the word, which is not found"
+    ],
+    "mutations": [
+     {
+      "change": "E1 escape check deleted (escaped_files filter returns false)",
+      "failed": "infrastructure.rs:5635 the_global_inventory_refuses_a_unicode_escape 'a `\\u` escape spelling global was admitted'",
+      "restored": "restored, checked with cmp"
+     },
+     {
+      "change": "E2 owner attribution broken (if false && starts_block)",
+      "failed": "infrastructure.rs:5572 the_global_inventory_finds_every_literal_... and :5606 the_global_inventory_refuses_a_fragment_of_global",
+      "restored": "restored, checked with cmp"
+     },
+     {
+      "change": "E3 .terraform skip dropped",
+      "failed": "infrastructure.rs:5572 'the inventory missed a `global` literal, or named one nobody wrote'",
+      "restored": "restored, checked with cmp"
+     },
+     {
+      "change": "E4 .tf.json alone dropped from TERRAFORM_SUFFIXES",
+      "failed": "infrastructure.rs:5572",
+      "restored": "restored, checked with cmp"
+     },
+     {
+      "change": "E5 heredoc arm dropped",
+      "failed": "infrastructure.rs:5572",
+      "restored": "restored, checked with cmp"
+     },
+     {
+      "change": "E6 fragment arm dropped",
+      "failed": "infrastructure.rs:5606 'a fragment of `global` was admitted'",
+      "restored": "restored, checked with cmp"
+     },
+     {
+      "change": "E7 interpolation arm dropped",
+      "failed": "infrastructure.rs:5572",
+      "restored": "restored, checked with cmp"
+     }
+    ],
+    "commands": [
+     {
+      "run": "cargo test -p qip-acceptance --test infrastructure",
+      "result": "test result: ok. 179 passed; 0 failed"
+     },
+     {
+      "run": "cargo clippy -p qip-acceptance --all-targets -- -D warnings",
+      "result": "EXIT 0"
+     }
+    ],
+    "inventory": "unchanged: the same five literals, no fragment, no escape"
    }
   }
  ],
@@ -1541,6 +1703,20 @@
     }
    ],
    "mutations": "three, recorded in wave1204-B20.json"
+  },
+  "pass_7": {
+   "built": [
+    "model_pack_upload.rs: upload_job_findings holds the upload's job (the publish job, also the guard's) to scripts/agent-guard-pins/model-pack-publish.yml.txt, which the patch updates to the post-10084 job (293 lines), and the top-level keys to name, on, permissions, concurrency, jobs (no env, no defaults)",
+    "tests the_upload_job_is_held_to_its_pin and any_change_to_the_upload_job_or_the_workflow_top_level_is_refused (an earlier step writing GITHUB_ENV, a job-level env, a workflow-level env, a workflow-level defaults, one byte of the run block)",
+    "release_step_patches checks the pin and the header after the whole chain"
+   ],
+   "commands": [
+    {
+     "run": "scratch: cargo test -p qip-acceptance --test model_pack_upload",
+     "result": "test result: ok. 17 passed; 0 failed"
+    }
+   ],
+   "mutations": "U4 pin comparison dropped and U5 env admitted, recorded in wave1204-B20.json; P10 above"
   }
  },
  "gates_pass_4": [
@@ -1692,6 +1868,60 @@
    {
     "run": "workspace-wide cargo test and make check",
     "result": "not run: lane scope is qip-acceptance, qip-api, qip-deepbrain; terraform and frontend gates not applicable (no .tf or frontend file changed in pass 6)"
+   }
+  ]
+ },
+ "gates_pass_8": {
+  "note": "gates of the orchestrator's pass 7 (33.309 as amended, 33.310, 33.311, the -304 routing item)",
+  "head": "919c731",
+  "results": [
+   {
+    "run": "cargo fmt --all --check",
+    "result": "EXIT 0"
+   },
+   {
+    "run": "cargo clippy -p qip-acceptance --all-targets -- -D warnings",
+    "result": "EXIT 0"
+   },
+   {
+    "run": "cargo test -p qip-acceptance --no-fail-fast (919c731)",
+    "result": "EXIT 0; 272 'test result:' lines, every one '0 failed'; 1893 passed"
+   },
+   {
+    "run": "cargo test -p qip-api --no-fail-fast (started at dc36533; nothing it builds changed since)",
+    "result": "EXIT 0; 23 lines, every one '0 failed'; 310 passed"
+   },
+   {
+    "run": "cargo test -p qip-deepbrain --no-fail-fast (same)",
+    "result": "EXIT 0; 35 lines, every one '0 failed'; 520 passed"
+   },
+   {
+    "run": "node --test scripts/agent-guard.test.mjs (tree)",
+    "result": "# tests 43, # pass 43, # fail 0"
+   },
+   {
+    "run": "scratch: t5-04, 9068, 10084 git apply --check then apply; node --test",
+    "result": "ok x3; # pass 45, # fail 0"
+   },
+   {
+    "run": "scratch: cargo test -p qip-acceptance --test model_pack_upload / workload_identity (patched)",
+    "result": "17 passed; 8 passed"
+   },
+   {
+    "run": "./scripts/check-dependencies.sh",
+    "result": "42 third-party package(s), all permitted"
+   },
+   {
+    "run": "./scripts/check-secrets.sh",
+    "result": "nothing found"
+   },
+   {
+    "run": "gitleaks git --log-opts=a5a359a..dc36533",
+    "result": "no leaks found"
+   },
+   {
+    "run": "workspace-wide cargo test, make check",
+    "result": "not run: lane scope is qip-acceptance, qip-api, qip-deepbrain"
    }
   ]
  }

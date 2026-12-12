@@ -5241,15 +5241,111 @@ fn terraform_files(base: &std::path::Path, under: &str) -> Vec<std::path::PathBu
     found
 }
 
+/// The string literals on one line, each as Terraform would evaluate it with
+/// every `${...}` and `%{...}` removed, the literals nested inside an
+/// interpolation included, and the marker of a heredoc that opens on the
+/// line, if one does.
+///
+/// Decision 33.311(3): `"glo${""}bal"` is `global` once its interpolation is
+/// removed, so it is read that way. An escape is read as the character it
+/// escapes; a `\u` escape never reaches here, because `escaped_files`
+/// refuses every Terraform file holding one.
+fn line_literals(line: &str) -> (Vec<String>, Option<String>) {
+    fn string(c: &[char], i: &mut usize, out: &mut Vec<String>) {
+        *i += 1;
+        let mut value = String::new();
+        while *i < c.len() {
+            match c[*i] {
+                '\\' => {
+                    if let Some(&next) = c.get(*i + 1) {
+                        value.push(next);
+                    }
+                    *i += 2;
+                }
+                '"' => {
+                    *i += 1;
+                    break;
+                }
+                '$' | '%' if c.get(*i + 1) == Some(&'{') => {
+                    *i += 2;
+                    expression(c, i, out);
+                }
+                other => {
+                    value.push(other);
+                    *i += 1;
+                }
+            }
+        }
+        out.push(value);
+    }
+    fn expression(c: &[char], i: &mut usize, out: &mut Vec<String>) {
+        let mut depth = 1usize;
+        while *i < c.len() {
+            match c[*i] {
+                '"' => string(c, i, out),
+                '{' => {
+                    depth += 1;
+                    *i += 1;
+                }
+                '}' => {
+                    *i += 1;
+                    depth -= 1;
+                    if depth == 0 {
+                        return;
+                    }
+                }
+                _ => *i += 1,
+            }
+        }
+    }
+    let c: Vec<char> = line.chars().collect();
+    let mut out = Vec::new();
+    let mut heredoc = None;
+    let mut i = 0usize;
+    while i < c.len() {
+        if c[i] == '"' {
+            string(&c, &mut i, &mut out);
+        } else if c[i] == '<' && c.get(i + 1) == Some(&'<') {
+            let mut j = i + 2;
+            if c.get(j) == Some(&'-') {
+                j += 1;
+            }
+            let marker: String = c[j..]
+                .iter()
+                .take_while(|ch| ch.is_ascii_alphanumeric() || **ch == '_')
+                .collect();
+            if !marker.is_empty() {
+                heredoc = Some(marker.clone());
+            }
+            i = j + marker.len().max(1);
+        } else {
+            i += 1;
+        }
+    }
+    (out, heredoc)
+}
+
+/// Whether a literal, case-folded, is a piece of `global` of three or more
+/// characters from either end (decision 33.311(4)): `glo`, `glob`, `globa`,
+/// `bal`, `obal`, `lobal`. Each is refused anywhere, because joined to its
+/// other half, `join("", ["glo", "bal"])`, it is `global` no literal shows.
+fn is_global_fragment(folded: &str) -> bool {
+    (3..6).contains(&folded.len()) && ("global".starts_with(folded) || "global".ends_with(folded))
+}
+
 /// Every string literal whose value is `global`, in any case, named
-/// `file: owner`.
+/// `file: owner` (`.0`), and every fragment of `global` (`.1`).
 ///
 /// Decision 33.310 replaced reading attribute shapes with this: the literal
 /// is found whatever key, list, object or line layout holds it, so
 /// `location =` with the value on the next line, `locations = ["GLOBAL"]`,
 /// a quoted `"location" = "global"` key, `coalesce(var.x, "global")` and a
-/// variable's `default = "global"` are all found the same way. Comments are
-/// not stripped, so a commented `"global"` must be named too; none is today.
+/// variable's `default = "global"` are all found the same way. Decision
+/// 33.311 adds the forms a literal hides in: a value that is `global` once
+/// its `${...}` are removed, and a heredoc line whose trimmed, case-folded
+/// text is `global` (after the same removal), in `<<EOT` and `<<-EOT` alike.
+/// Comments are read as code, so a commented `"global"` must be named too;
+/// none is today.
 ///
 /// The owner is the top-level block the literal sits in, read from the last
 /// line at column 0: `resource "a" "b"` gives `a.b`, `data` gives `data.a.b`,
@@ -5257,16 +5353,34 @@ fn terraform_files(base: &std::path::Path, under: &str) -> Vec<std::path::PathBu
 /// `output.o`, and any other line (a tfvars assignment) gives its key with
 /// quotes removed. A JSON file has no such layout and is named
 /// `file: json`.
-///
-/// What a literal inventory cannot see is a value composed at plan time,
-/// `"glo${""}bal"` or a `%{}` directive; `location_scan` above refuses those
-/// forms on every location-like attribute, and an escaped `\u` in any
-/// Terraform text is refused below.
-fn global_literals(text: &str, file: &str) -> Vec<String> {
+fn global_scan(text: &str, file: &str) -> (Vec<String>, Vec<String>) {
     let json = file.ends_with(".json");
     let mut owner = String::new();
     let mut found = Vec::new();
+    let mut fragments = Vec::new();
+    let mut heredoc: Option<String> = None;
+    let name = |owner: &str| {
+        if json {
+            format!("{file}: json")
+        } else {
+            format!("{file}: {owner}")
+        }
+    };
     for line in text.lines() {
+        if let Some(marker) = &heredoc {
+            if line.trim() == marker {
+                heredoc = None;
+            } else {
+                let (inner, _) = line_literals(&format!("\"{}\"", line.replace('"', "\\\"")));
+                if inner
+                    .first()
+                    .is_some_and(|body| body.trim().eq_ignore_ascii_case("global"))
+                {
+                    found.push(name(&owner));
+                }
+            }
+            continue;
+        }
         let starts_block = line
             .chars()
             .next()
@@ -5291,41 +5405,89 @@ fn global_literals(text: &str, file: &str) -> Vec<String> {
                     .to_string(),
             };
         }
-        let folded = line.to_ascii_lowercase();
-        for _ in folded.matches("\"global\"") {
-            found.push(if json {
-                format!("{file}: json")
-            } else {
-                format!("{file}: {owner}")
-            });
+        let (literals, opens) = line_literals(line);
+        for literal in literals {
+            let folded = literal.to_ascii_lowercase();
+            if folded == "global" {
+                found.push(name(&owner));
+            } else if is_global_fragment(&folded) {
+                fragments.push(format!("{}: \"{literal}\"", name(&owner)));
+            }
         }
+        heredoc = opens;
     }
-    found
+    (found, fragments)
 }
 
 /// The inventory over every Terraform file under `base/under`, each named
-/// by its path relative to `base`.
-fn global_inventory(base: &std::path::Path, under: &str) -> Vec<String> {
+/// by its path relative to `base`: the `global` literals, then the
+/// fragments of `global` (which must be none).
+fn global_inventory(base: &std::path::Path, under: &str) -> (Vec<String>, Vec<String>) {
     let mut found = Vec::new();
+    let mut fragments = Vec::new();
     for path in terraform_files(base, under) {
         let file = path
             .strip_prefix(base)
             .map(|p| p.display().to_string())
             .unwrap_or_default();
         let raw = std::fs::read_to_string(&path).unwrap_or_default();
-        found.extend(global_literals(&raw, &file));
+        let (globals, pieces) = global_scan(&raw, &file);
+        found.extend(globals);
+        fragments.extend(pieces);
     }
     found.sort();
-    found
+    fragments.sort();
+    (found, fragments)
 }
 
-/// The inventory on fixtures written to disk, so the walker's suffix list
-/// and the case fold are each proven by a file they must read.
+/// The Terraform files under `base/under` holding a `\u` or `\U` escape,
+/// which could spell `global` past the inventory (decision 33.311(1)).
+fn escaped_files(base: &std::path::Path, under: &str) -> Vec<String> {
+    terraform_files(base, under)
+        .into_iter()
+        .filter(|path| {
+            let raw = std::fs::read_to_string(path).unwrap_or_default();
+            raw.contains("\\u") || raw.contains("\\U")
+        })
+        .map(|path| {
+            path.strip_prefix(base)
+                .map(|p| p.display().to_string())
+                .unwrap_or_default()
+        })
+        .collect()
+}
+
+/// A scratch directory of fixture files, removed when dropped.
+struct Fixtures(std::path::PathBuf);
+
+impl Fixtures {
+    fn new(tag: &str, files: &[(&str, &str)]) -> Fixtures {
+        let base = std::env::temp_dir().join(format!("qip-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        for (name, text) in files {
+            let path = base.join(name);
+            std::fs::create_dir_all(path.parent().expect("a parent")).expect("a scratch directory");
+            std::fs::write(path, text).expect("a fixture");
+        }
+        Fixtures(base)
+    }
+}
+
+impl Drop for Fixtures {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// The inventory on fixtures written to disk, so the walker's suffix list,
+/// its skips and each reading arm are proven by a file they must read.
+///
+/// `.tftest.hcl` files are skipped on purpose (decision 33.311(5)): a test
+/// deploys nothing, and several must write `global` to prove the module under
+/// test refuses it, so inventorying them would name values no plan creates.
+/// The `fx/skip.tftest.hcl` fixture pins that skip.
 #[test]
 fn the_global_inventory_finds_every_literal_whatever_its_key_case_or_file() {
-    let base = std::env::temp_dir().join(format!("qip-global-inventory-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&base);
-    std::fs::create_dir_all(base.join("fx")).expect("a scratch directory");
     let fixtures = [
         (
             "fx/split.tf",
@@ -5367,30 +5529,118 @@ fn the_global_inventory_finds_every_literal_whatever_its_key_case_or_file() {
             "{ \"region\": \"global\" }\n",
             "fx/v.tfvars.json: json",
         ),
+        (
+            "fx/interpolated.tf",
+            "resource \"google_x\" \"f\" {\n  location = \"glo${\"\"}bal\"\n}\n",
+            "fx/interpolated.tf: google_x.f",
+        ),
+        (
+            "fx/heredoc.tf",
+            "resource \"google_x\" \"g\" {\n  location = <<EOT\nGlobal\nEOT\n}\n",
+            "fx/heredoc.tf: google_x.g",
+        ),
+        (
+            "fx/indented-heredoc.tf",
+            "resource \"google_x\" \"h\" {\n  location = <<-EOT\n    global\n    EOT\n}\n",
+            "fx/indented-heredoc.tf: google_x.h",
+        ),
     ];
-    for (name, text, _) in &fixtures {
-        std::fs::write(base.join(name), text).expect("a fixture");
-    }
-    // A file Terraform does not read, and a regional literal, are not found.
-    std::fs::write(base.join("fx/notes.md"), "location = \"global\"\n").expect("a fixture");
-    std::fs::write(
-        base.join("fx/regional.tf"),
-        "resource \"google_x\" \"e\" {\n  location = \"europe-west2\"\n  name = \"global-ish\"\n}\n",
-    )
-    .expect("a fixture");
-    let found = global_inventory(&base, "fx");
-    let _ = std::fs::remove_dir_all(&base);
+    let mut files: Vec<(&str, &str)> = fixtures.iter().map(|(n, t, _)| (*n, *t)).collect();
+    files.extend([
+        // Not read: a file Terraform does not read, a downloaded module, and
+        // a Terraform test (see above). A regional literal, a word that only
+        // contains `global`, and a heredoc line that is more than `global`
+        // are read and not found.
+        ("fx/notes.md", "location = \"global\"\n"),
+        (
+            "fx/.terraform/modules/m/main.tf",
+            "resource \"google_x\" \"i\" {\n  location = \"global\"\n}\n",
+        ),
+        (
+            "fx/skip.tftest.hcl",
+            "run \"refuses_global\" {\n  variables {\n    location = \"global\"\n  }\n  expect_failures = [var.location]\n}\n",
+        ),
+        (
+            "fx/regional.tf",
+            "resource \"google_x\" \"e\" {\n  location = \"europe-west2\"\n  name = \"global-ish\"\n  description = <<EOT\nthe global edge\nEOT\n}\n",
+        ),
+    ]);
+    let scratch = Fixtures::new("global-inventory", &files);
+    let (found, fragments) = global_inventory(&scratch.0, "fx");
     let mut expected: Vec<String> = fixtures.iter().map(|(_, _, e)| e.to_string()).collect();
     expected.sort();
     assert_eq!(
         found, expected,
         "the inventory missed a `global` literal, or named one nobody wrote"
     );
+    assert_eq!(
+        fragments,
+        Vec::<String>::new(),
+        "premise: no fragment fixture"
+    );
     // The label of a resource is a literal too, and named by the resource.
     assert_eq!(
-        global_literals("resource \"google_y\" \"global\" {\n}\n", "f.tf"),
+        global_scan("resource \"google_y\" \"global\" {\n}\n", "f.tf").0,
         ["f.tf: google_y.global"],
         "a resource labelled global was not named"
+    );
+}
+
+/// Decision 33.311(4): a piece of `global` is refused wherever it is
+/// written, under a key that is no location and in a tfvars alike.
+#[test]
+fn the_global_inventory_refuses_a_fragment_of_global() {
+    let scratch = Fixtures::new(
+        "global-fragments",
+        &[
+            (
+                "fx/quota.tf",
+                "resource \"google_q\" \"a\" {\n  dimensions = {\n    region = join(\"\", [\"glo\", \"bal\"])\n  }\n}\n",
+            ),
+            ("fx/env.tfvars", "region = join(\"\", [\"GLOB\", \"al\"])\n"),
+            ("fx/suffix.tfvars", "tail = \"lobal\"\n"),
+        ],
+    );
+    let (found, fragments) = global_inventory(&scratch.0, "fx");
+    assert_eq!(found, Vec::<String>::new(), "premise: no whole literal");
+    assert_eq!(
+        fragments,
+        [
+            "fx/env.tfvars: region: \"GLOB\"",
+            "fx/quota.tf: google_q.a: \"bal\"",
+            "fx/quota.tf: google_q.a: \"glo\"",
+            "fx/suffix.tfvars: tail: \"lobal\"",
+        ],
+        "a fragment of `global` was admitted"
+    );
+}
+
+/// Decision 33.311(1): a `\u` escape in a Terraform file is refused, by the
+/// helper the tree test uses.
+#[test]
+fn the_global_inventory_refuses_a_unicode_escape() {
+    let scratch = Fixtures::new(
+        "global-escape",
+        &[
+            (
+                "fx/esc.tf",
+                "resource \"google_x\" \"a\" {\n  location = \"\\u0067lobal\"\n}\n",
+            ),
+            (
+                "fx/plain.tf",
+                "resource \"google_x\" \"b\" {\n  location = \"europe-west2\"\n}\n",
+            ),
+        ],
+    );
+    assert_eq!(
+        escaped_files(&scratch.0, "fx"),
+        ["fx/esc.tf"],
+        "a `\\u` escape spelling global was admitted"
+    );
+    assert_eq!(
+        global_inventory(&scratch.0, "fx").0,
+        Vec::<String>::new(),
+        "premise: the escape hides the literal from the inventory, which is why it is refused"
     );
 }
 
@@ -5488,16 +5738,12 @@ fn tfvars_global_values(text: &str) -> Vec<String> {
 fn every_global_resource_is_named_with_the_reason_the_eu_only_project_policy_does_not_refuse_it() {
     let mut scanned_globals = Vec::new();
     let mut unreviewed = Vec::new();
-    let mut escaped = Vec::new();
     for path in terraform_files(&repository_root(), "infrastructure") {
         let file = path
             .strip_prefix(repository_root())
             .map(|p| p.display().to_string())
             .unwrap_or_default();
         let raw = std::fs::read_to_string(&path).unwrap_or_default();
-        if raw.contains("\\u") || raw.contains("\\U") {
-            escaped.push(file.clone());
-        }
         if file.ends_with(".tf") {
             let (globals, refused) = location_scan(&raw, &file);
             scanned_globals.extend(globals);
@@ -5505,14 +5751,20 @@ fn every_global_resource_is_named_with_the_reason_the_eu_only_project_policy_doe
         }
     }
     assert_eq!(
-        escaped,
+        escaped_files(&repository_root(), "infrastructure"),
         Vec::<String>::new(),
         "a Terraform file holds a \\u escape, which can spell `global` past the literal \
          inventory; write the character"
     );
     // Decision 33.310: the inventory is every `global` literal, in any case,
     // in every .tf, .tfvars and JSON file, whatever holds it.
-    let found = global_inventory(&repository_root(), "infrastructure");
+    let (found, fragments) = global_inventory(&repository_root(), "infrastructure");
+    assert_eq!(
+        fragments,
+        Vec::<String>::new(),
+        "a piece of `global` is written in the Terraform, which joined to its other half is \
+         `global` no literal shows; write the value whole and name it below"
+    );
     for site in &scanned_globals {
         assert!(
             found.contains(site),
@@ -17205,7 +17457,6 @@ const B82_8140_PATCH: &str = "docs/blueprint/lanes/wave1204-B82-R12-LEDGER-8140-
 const B82_GOV_PATCH: &str = "docs/blueprint/lanes/wave1204-B82-R12-GOV-10005-protected.patch";
 const B82_ENABLE_SPANNER: &str =
     "docs/blueprint/lanes/wave1204-B80-R12-LEDGER-10041-enable-spanner-protected.patch";
-const B82_NODE_ENABLE: &str = "docs/blueprint/lanes/node-enable-newyork-1-protected.patch";
 const B82_DEV: &str = "infrastructure/environments/dev/terraform.tfvars";
 const B82_QUOTE_HARNESS: &str =
     "infrastructure/terraform/modules/execution-node/tests/quote-limits.tftest.hcl";
@@ -17226,9 +17477,15 @@ impl B82Scratch {
         ));
         let _ = std::fs::remove_dir_all(&dir);
         for file in files {
+            let source = repository_root().join(file);
+            // A file a patch creates exists in the tree only once it is
+            // applied; until then there is nothing to copy.
+            if !source.exists() {
+                continue;
+            }
             let target = dir.join(file);
             std::fs::create_dir_all(target.parent().expect("a parent")).expect("scratch dir");
-            std::fs::copy(repository_root().join(file), &target).expect("copy into scratch");
+            std::fs::copy(source, &target).expect("copy into scratch");
         }
         let scratch = Self { dir };
         assert!(
@@ -17490,18 +17747,19 @@ fn the_release_steps_quote_limit_line_names_exactly_the_patchs_files() {
     );
 }
 
-/// Owner decision 33.305: the 5075 patch applies before
-/// `node-enable-newyork-1-protected.patch`, and applying it leaves every
-/// field of dev's newyork-1 entry that the root's `execution_nodes` type
-/// declares, which the node's template reads through the module. A hunk
-/// that took a field as its context and dropped it would leave the node
-/// without it at the release step. Both patches are applied, in that order,
-/// to a scratch copy of the committed tfvars.
+/// Owner decision 33.305: the 5075 patch goes in before the owner fills the
+/// node's fields by hand from `node-enable-newyork-1-protected.patch`, an
+/// owner-fill template outside the committed release chain. Applying 5075 to
+/// the committed tfvars must therefore leave every field of dev's newyork-1
+/// entry that the root's `execution_nodes` type declares, which the node's
+/// template reads through the module, where the owner will fill it. A hunk
+/// that took a field as context and dropped it would leave the owner nothing
+/// to fill.
 ///
 /// Mutation: make the 5075 patch's dev hunk remove `cross_region_mirror_path`.
 /// The field check fails.
 #[test]
-fn the_quote_limit_patch_applies_before_node_enable_and_keeps_every_node_field() {
+fn the_quote_limit_patch_keeps_every_node_field_the_owner_fills() {
     let committed = read(B82_DEV);
     let before = b82_block(&committed, "\"newyork-1\" = {").expect("dev declares newyork-1");
     let declared = read("infrastructure/terraform/variables.tf");
@@ -17550,21 +17808,17 @@ fn the_quote_limit_patch_applies_before_node_enable_and_keeps_every_node_field()
         scratch.apply(B82_5075_PATCH, &[B82_DEV]),
         "{B82_5075_PATCH} does not apply to dev's committed tfvars"
     );
-    assert!(
-        scratch.apply(B82_NODE_ENABLE, &[B82_DEV]),
-        "{B82_NODE_ENABLE} does not apply after {B82_5075_PATCH}, the order decision 33.305 sets"
-    );
     let after_text = scratch.read(B82_DEV);
-    let after = b82_block(&after_text, "\"newyork-1\" = {").expect("newyork-1 after the patches");
+    let after = b82_block(&after_text, "\"newyork-1\" = {").expect("newyork-1 after the patch");
     for field in &fields {
         assert!(
             present(after, field),
-            "applying {B82_5075_PATCH} then {B82_NODE_ENABLE} drops {field} from dev's newyork-1"
+            "applying {B82_5075_PATCH} drops {field} from dev's newyork-1"
         );
     }
     assert!(
         present(after, "venue_quote_limits"),
-        "the patches leave newyork-1 without venue_quote_limits"
+        "the patch leaves newyork-1 without venue_quote_limits"
     );
 }
 
@@ -17757,72 +18011,125 @@ fn the_asset_change_stream_has_no_subscriber_door_but_its_pam_entitlement() {
     }
 }
 
-/// R12-LEDGER-8140, owner decisions 33.170 and 33.173: the release step
-/// applies `wave1204-B80-R12-LEDGER-10041-enable-spanner-protected.patch`
-/// before `wave1204-B82-R12-LEDGER-8140-protected.patch`, whose module
-/// refuses the backup schedule without the database. Every lane patch that
-/// touches dev's tfvars must also apply around them, so the tfvars text
-/// does not force any other order on a person. Three orders are applied in
-/// sequence to a scratch copy, and each must leave Spanner on, the backup on,
-/// the node's quote limits stated and the asset-change-reader entitlement
-/// declared.
+/// The files a patch touches, read from its `diff --git` headers, the files
+/// it creates included (copied only once the tree holds them).
+fn b82_touched(patch: &str) -> Vec<String> {
+    let mut files = Vec::new();
+    for section in read(patch).split("diff --git a/").skip(1) {
+        let path = section.split(" b/").next().unwrap_or("").to_string();
+        if !files.contains(&path) {
+            files.push(path);
+        }
+    }
+    files
+}
+
+/// R12-LEDGER-8140, R12-EXEC-5075 and R12-GOV-10005, owner decisions 33.113,
+/// 33.163, 33.170, 33.173 and 33.303: this lane's protected patches and
+/// 10041's enable-spanner patch, applied in sequence to a scratch copy of
+/// every file they touch: dev's tfvars, the root's variables.tf and main.tf,
+/// audit-logs.tf, blueprint_arch.rs, the root harness and ADR 0684. The
+/// release order is 10041, 5075, GOV-10005, 8140. Two other orders are
+/// applied too, so the text forces no order on a person. The only order that
+/// matters is the plan's: 8140's backup needs 10041's database. Each order
+/// must leave all of these:
+/// - Spanner on and the backup on;
+/// - the node's quote limits stated and the pass-through wired;
+/// - the asset-change-reader entitlement declared;
+/// - the subscription declared and admitted by the Pub/Sub allow-list.
 ///
-/// Each patch once passed `git apply --check` alone while the sequence
-/// failed: 8140's hunk took `enable_spanner = false` as context, and 10041
-/// flips that exact line.
+/// Each patch once passed `git apply --check` alone while a sequence failed:
+/// 8140's hunk took `enable_spanner = false` as context, and 10041 flips
+/// that exact line. `node-enable-newyork-1-protected.patch` is an owner-fill
+/// template outside this chain (decision 33.305) and is not applied.
 ///
-/// Mutation: restore the 8140 patch's pre-8647807 dev hunk, with
-/// `enable_spanner       = false` as context and the backup set false. Each
-/// of the three order tests below fails: where 10041 comes first, 8140 does
-/// not apply; where it comes after, the backup is left off.
-fn b82_release_order_leaves_every_setting(order: [&str; 5]) {
-    let set = |text: &str, key: &str| text.lines().any(|line| b82_assigns(line, key, "true"));
-    let scratch = B82Scratch::of(&[B82_DEV]);
-    for (at, patch) in order.iter().enumerate() {
+/// Mutations: restore the 8140 patch's pre-8647807 dev hunk; drop a context
+/// line from a GOV-10005 hunk. Each of the three order tests fails.
+fn b82_release_order_leaves_every_setting(order: [&str; 4]) {
+    let mut files: Vec<String> = Vec::new();
+    for patch in order {
         assert!(
             repository_root().join(patch).exists(),
             "the order names {patch}, which is not in the tree"
         );
+        for file in b82_touched(patch) {
+            if !files.contains(&file) {
+                files.push(file);
+            }
+        }
+    }
+    let file_refs: Vec<&str> = files.iter().map(String::as_str).collect();
+    for needed in [
+        B82_DEV,
+        "infrastructure/terraform/audit-logs.tf",
+        "backend/crates/tests/qip-acceptance/tests/blueprint_arch.rs",
+        "infrastructure/terraform/main.tf",
+        "infrastructure/terraform/variables.tf",
+    ] {
         assert!(
-            scratch.apply(patch, &[B82_DEV]),
-            "{patch} does not apply to dev's tfvars after {:?}",
+            file_refs.contains(&needed),
+            "premise: the chain touches {needed}"
+        );
+    }
+    let scratch = B82Scratch::of(&file_refs);
+    for (at, patch) in order.iter().enumerate() {
+        assert!(
+            scratch.apply(patch, &file_refs),
+            "{patch} does not apply after {:?}",
             &order[..at]
         );
     }
-    let result = scratch.read(B82_DEV);
+    let set = |text: &str, key: &str| text.lines().any(|line| b82_assigns(line, key, "true"));
+    let dev = scratch.read(B82_DEV);
     assert!(
-        set(&result, "enable_spanner"),
+        set(&dev, "enable_spanner"),
         "{order:?} leaves enable_spanner off"
     );
     assert!(
-        set(&result, "spanner_backup_schedule"),
-        "{order:?} leaves spanner_backup_schedule off"
+        set(&dev, "spanner_backup_schedule"),
+        "{order:?} leaves the backup off"
     );
     assert!(
-        result.contains("venue_quote_limits = \"simulated-1="),
+        dev.contains("venue_quote_limits = \"simulated-1="),
         "{order:?} leaves the node's quote limits unstated"
     );
     assert!(
-        result.contains("\"asset-change-reader\" = {"),
+        dev.contains("\"asset-change-reader\" = {"),
         "{order:?} leaves the asset-change-reader entitlement undeclared"
+    );
+    assert!(
+        scratch
+            .read("infrastructure/terraform/main.tf")
+            .contains("venue_quote_limits = each.value.venue_quote_limits"),
+        "{order:?} leaves the quote-limit pass-through unwired"
+    );
+    assert!(
+        scratch
+            .read("infrastructure/terraform/audit-logs.tf")
+            .contains("resource \"google_pubsub_subscription\" \"asset_changes_security\""),
+        "{order:?} leaves the asset-change subscription undeclared"
+    );
+    assert!(
+        scratch
+            .read("backend/crates/tests/qip-acceptance/tests/blueprint_arch.rs")
+            .contains("\"google_pubsub_subscription.asset_changes_security\""),
+        "{order:?} leaves the subscription out of the Pub/Sub allow-list"
     );
 }
 
-/// The release order itself: 10041, 5075, node-enable, GOV-10005, 8140.
+/// The release order: 10041, 5075, GOV-10005, 8140.
 #[test]
 fn the_spanner_patches_apply_in_release_order_and_leave_spanner_and_its_backup_on() {
     b82_release_order_leaves_every_setting([
         B82_ENABLE_SPANNER,
         B82_5075_PATCH,
-        B82_NODE_ENABLE,
         B82_GOV_PATCH,
         B82_8140_PATCH,
     ]);
 }
 
-/// 10041 last of the Spanner pair's text: the tfvars hunks do not collide
-/// in this order either, though the plan still needs 10041 before the
-/// backup takes effect.
+/// 10041 last: the text does not collide in this order either, though the
+/// plan still needs 10041 before the backup takes effect.
 #[test]
 fn the_dev_tfvars_patches_also_apply_with_enable_spanner_after_the_backup_patch() {
     b82_release_order_leaves_every_setting([
@@ -17830,19 +18137,17 @@ fn the_dev_tfvars_patches_also_apply_with_enable_spanner_after_the_backup_patch(
         B82_GOV_PATCH,
         B82_8140_PATCH,
         B82_ENABLE_SPANNER,
-        B82_NODE_ENABLE,
     ]);
 }
 
-/// node-enable first, 10041 between 5075 and 8140, GOV-10005 last.
+/// 8140 first, GOV-10005 between 10041 and 5075.
 #[test]
-fn the_dev_tfvars_patches_also_apply_with_node_enable_first() {
+fn the_dev_tfvars_patches_also_apply_with_the_backup_patch_first() {
     b82_release_order_leaves_every_setting([
-        B82_NODE_ENABLE,
-        B82_5075_PATCH,
-        B82_ENABLE_SPANNER,
         B82_8140_PATCH,
+        B82_ENABLE_SPANNER,
         B82_GOV_PATCH,
+        B82_5075_PATCH,
     ]);
 }
 
@@ -18004,22 +18309,111 @@ fn the_dev_asset_change_reader_entitlement_is_the_one_this_harness_plans() {
         dev.len() >= 4,
         "premise: dev's entry states roles, requesters, approvers, duration"
     );
-    let as_dev: Vec<String> = harness
-        .iter()
-        .map(|line| {
-            line.replace(
-                &format!("group:{readers}@example.org"),
-                "group:QIP_SECURITY_READERS",
-            )
-            .replace(
-                &format!("group:{approvers}@example.org"),
-                "group:QIP_SECURITY_APPROVERS",
-            )
-        })
-        .collect();
-    assert_eq!(
-        dev, as_dev,
-        "dev's asset-change-reader entitlement and the one the root harness plans differ beyond \
-         the two placeholders the foundation's groups replace"
+    assert!(
+        b82_entitlements_agree(&dev, &harness, &readers, &approvers),
+        "dev's asset-change-reader entitlement {dev:?} and the one the root harness plans \
+         {harness:?} differ beyond the requester and approver groups the foundation creates"
     );
+}
+
+/// Whether two `asset-change-reader` entries agree. Every line must match
+/// exactly except the requester and approver lists. Each of those may hold
+/// either the placeholder dev commits (`group:QIP_SECURITY_READERS`,
+/// `group:QIP_SECURITY_APPROVERS`) or the foundation group's address on any
+/// domain (`group:<readers>@<domain>`). The 33.163 release step copies the
+/// foundation's output over the placeholder, so dev holds one form before
+/// release and the other after, and a release step must not break a gate.
+fn b82_entitlements_agree(
+    dev: &[String],
+    harness: &[String],
+    readers: &str,
+    approvers: &str,
+) -> bool {
+    let canonical = |line: &str| -> String {
+        let accepts = |value: &str, placeholder: &str, name: &str| {
+            value == format!("[\"group:{placeholder}\"]")
+                || value
+                    .strip_prefix(&format!("[\"group:{name}@"))
+                    .and_then(|rest| rest.strip_suffix("\"]"))
+                    .is_some_and(|domain| {
+                        domain.contains('.')
+                            && domain
+                                .chars()
+                                .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
+                    })
+        };
+        let mut parts = line.splitn(2, '=').map(str::trim);
+        match (parts.next(), parts.next()) {
+            (Some("requesters"), Some(value))
+                if accepts(value, "QIP_SECURITY_READERS", readers) =>
+            {
+                "requesters = <the readers' group>".to_string()
+            }
+            (Some("approvers"), Some(value))
+                if accepts(value, "QIP_SECURITY_APPROVERS", approvers) =>
+            {
+                "approvers = <the approvers' group>".to_string()
+            }
+            _ => line.to_string(),
+        }
+    };
+    let dev: Vec<String> = dev.iter().map(|line| canonical(line)).collect();
+    let harness: Vec<String> = harness.iter().map(|line| canonical(line)).collect();
+    dev == harness
+}
+
+/// The comparison `the_dev_asset_change_reader_entitlement_is_the_one_this_harness_plans`
+/// rests on, held to fixtures. Dev before the release copy agrees with the
+/// harness, and so does dev after it, on the organisation's own domain. A
+/// wrong group name, a role added, or the same group on both sides does not
+/// agree.
+#[test]
+fn the_entitlement_comparison_admits_the_placeholder_and_the_copied_address_and_nothing_else() {
+    let entry = |requesters: &str, approvers: &str, roles: &str| -> Vec<String> {
+        vec![
+            format!("roles = {roles}"),
+            format!("requesters = [\"{requesters}\"]"),
+            format!("approvers = [\"{approvers}\"]"),
+            "max_request_duration = \"3600s\"".to_string(),
+        ]
+    };
+    let role = "[\"roles/pubsub.subscriber\"]";
+    let harness = entry(
+        "group:qip-security-readers@example.org",
+        "group:qip-security-approvers@example.org",
+        role,
+    );
+    let agrees = |dev: Vec<String>| {
+        b82_entitlements_agree(
+            &dev,
+            &harness,
+            "qip-security-readers",
+            "qip-security-approvers",
+        )
+    };
+    assert!(agrees(entry(
+        "group:QIP_SECURITY_READERS",
+        "group:QIP_SECURITY_APPROVERS",
+        role
+    )));
+    assert!(agrees(entry(
+        "group:qip-security-readers@algorik.ai",
+        "group:qip-security-approvers@algorik.ai",
+        role
+    )));
+    assert!(!agrees(entry(
+        "group:qip-security-reader@algorik.ai",
+        "group:qip-security-approvers@algorik.ai",
+        role
+    )));
+    assert!(!agrees(entry(
+        "group:QIP_SECURITY_READERS",
+        "group:QIP_SECURITY_APPROVERS",
+        "[\"roles/pubsub.subscriber\", \"roles/pubsub.viewer\"]"
+    )));
+    assert!(!agrees(entry(
+        "group:qip-security-readers@algorik.ai",
+        "group:qip-security-readers@algorik.ai",
+        role
+    )));
 }

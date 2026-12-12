@@ -525,6 +525,16 @@ pub struct LedgerFigures {
     /// there would let a routed placement raise the ceiling the Risk Gate
     /// holds orders to by exactly the amount that was just taken out of play.
     pub parked: Decimal,
+    /// The part of [`Self::held`] that backs no proposal and is not parked:
+    /// the exploration budget (§13.2), held out of opportunity for probes
+    /// rather than for an approved trade (R12-CAPITAL-4086). Like
+    /// [`Self::parked`], [`Self::standing`] leaves it out of the gross
+    /// ceiling. Counting it there let the Risk Gate admit an ordinary order
+    /// into capital already held for something else: on a ten-million book
+    /// with half a million held for exploration, the ceiling read ten million
+    /// and a 9.8 million order passed beside the hold — the plan and the hold
+    /// over-committing one balance.
+    pub unbacked: Decimal,
     /// Unfunded capital commitments.
     pub obligations: Decimal,
     /// `Platform::deployable_capital` for the same instant.
@@ -576,9 +586,17 @@ impl LedgerFigures {
     /// approved proposals: what the survival kernel stands behind when it
     /// releases nothing new.
     fn standing(&self) -> Option<Decimal> {
-        self.gross
-            .abs()
-            .checked_add(self.held.checked_sub(self.parked)?)
+        let backing = self
+            .held
+            .checked_sub(self.parked)?
+            .checked_sub(self.unbacked)?;
+        // A hold cannot be parked or unbacked beyond what is held: a negative
+        // remainder is a caller's arithmetic, and reading it would *lower*
+        // the gross already stood in below the book itself.
+        if backing.is_negative() {
+            return None;
+        }
+        self.gross.abs().checked_add(backing)
     }
 }
 
@@ -1124,6 +1142,53 @@ mod tests {
             )
             .unwrap_err();
         assert_eq!(governor.gross_ceiling(), Some(dec!("440000")));
+    }
+
+    /// R12-CAPITAL-4086: a hold that backs no proposal — the exploration
+    /// budget — is withheld from opportunity like any hold and is not stood
+    /// behind, so the gate's ceiling falls by exactly the hold. Before this,
+    /// a ten-million book holding half a million for exploration read a
+    /// ten-million ceiling and admitted a 9.8 million order beside the hold.
+    /// And a hold claimed unbacked or parked beyond what is held is refused
+    /// (no ceiling, which the survival limit refuses on), never read as a
+    /// ceiling below the book.
+    ///
+    /// Mutations: leave `unbacked` out of `LedgerFigures::standing` (the two
+    /// ceilings are equal); drop the negative-remainder refusal (the
+    /// over-claimed figures produce a ceiling below the book's gross).
+    #[test]
+    fn a_hold_that_backs_no_proposal_lowers_the_gross_ceiling_by_exactly_the_hold() {
+        let mut governor = SurvivalGovernor::default();
+        let plain = governor
+            .size(figures(dec!("850000")), None, 0.20, &views(), at())
+            .unwrap();
+        let exploring = governor
+            .size(
+                LedgerFigures {
+                    unbacked: dec!("70000"),
+                    ..figures(dec!("850000"))
+                },
+                None,
+                0.20,
+                &views(),
+                at(),
+            )
+            .unwrap();
+        // Premise: the hold is inside `held` in both, so what is released is
+        // the same; only what the gate stands behind differs.
+        assert_eq!(exploring.released, plain.released);
+        assert_eq!(plain.gross_ceiling - exploring.gross_ceiling, dec!("70000"));
+
+        let over_claimed = LedgerFigures {
+            unbacked: dec!("70000"),
+            parked: dec!("60000"),
+            ..figures(dec!("850000"))
+        };
+        assert_eq!(over_claimed.standing(), None);
+        governor
+            .size(over_claimed, None, 0.20, &views(), at())
+            .unwrap_err();
+        assert_eq!(governor.gross_ceiling(), None);
     }
 
     #[test]

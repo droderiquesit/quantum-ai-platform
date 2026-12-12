@@ -692,20 +692,30 @@ impl StrategyFactory {
             // sweep at run time, and a register entry per lineage would be
             // written to pass whatever ran. A candidate that declares none is
             // refused, not judged by a label.
+            //
+            // Both refusals here are a gate's verdict on this candidate, so
+            // they are `Error::Guard`, the class a promotion loop counts as
+            // a refusal and moves past. Returned as `Denied`, the deep
+            // brain's evolution round read the register's answer as a fault
+            // and aborted the round, so an armed plane stopped every sweep
+            // at its first candidate (R12-GOV-6116, found 2026-12-11).
             let Some(family) = candidate.alpha_family() else {
-                return Err(Error::denied(format!(
+                return Err(Error::guard(format!(
                     "{strategy} declares no alpha family, so the compliance register cannot \
                      judge whether its strategy may be deployed; declare the family its sweep \
                      harvests (StrategyCandidate::with_alpha_family) and promote again"
                 )));
             };
-            eligibility.register.admit_deployment(
-                family.as_str(),
-                &eligibility.products,
-                &eligibility.venues,
-                &eligibility.jurisdiction,
-                now,
-            )?;
+            eligibility
+                .register
+                .admit_deployment(
+                    family.as_str(),
+                    &eligibility.products,
+                    &eligibility.venues,
+                    &eligibility.jurisdiction,
+                    now,
+                )
+                .map_err(|refusal| Error::guard(refusal.message().to_string()))?;
         }
         let promotion = attempt_promotion(
             &mut self.ledger,

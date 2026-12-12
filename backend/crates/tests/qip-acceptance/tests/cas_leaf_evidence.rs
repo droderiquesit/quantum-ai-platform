@@ -1,0 +1,245 @@
+//! R12-SEC-9128 (decision 33.307 c): the post-deploy evidence check,
+//! `scripts/cas-leaf-evidence.sh`, held to the template `security.tf`
+//! declares, and proven to tell a good leaf from a bad one before any
+//! deployment exists to run it against.
+//!
+//! Two halves. The script's figures are pinned to the Terraform: its default
+//! lifetime is `variables.tf`'s `max_certificate_lifetime_hours` default, and
+//! the pool and template both issue client- and server-auth leaves that are
+//! not CAs, which is what the script asserts. Then the script runs on
+//! certificates generated here with openssl: a leaf shaped as the template
+//! issues it passes and writes an evidence file saying so; a leaf missing
+//! clientAuth, a leaf from another root, and a leaf living thirty days each
+//! fail, and each failure is named in the evidence file.
+//!
+//! Mutations: delete the clientAuth check from the script (the
+//! missing-clientAuth leaf passes); drop the `openssl verify` refusal (the
+//! foreign leaf's failure no longer names the pool root); drop the lifetime
+//! ceiling (the thirty-day leaf passes); raise `DEFAULT_LIFETIME_SECS` (the
+//! pin to `variables.tf` fails). Comparing the issuer against itself survives:
+//! `openssl verify` already refuses a leaf from another root, so the issuer
+//! comparison is the second of two guards on one fact.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+fn root() -> PathBuf {
+    qip_acceptance::repository_root()
+}
+
+fn read(path: &str) -> String {
+    std::fs::read_to_string(root().join(path)).unwrap_or_else(|error| panic!("{path}: {error}"))
+}
+
+/// A whole `KEY=value` line of the script, so a substring of another
+/// variable's name cannot satisfy it.
+fn script_constant(script: &str, key: &str) -> u64 {
+    script
+        .lines()
+        .find_map(|line| line.strip_prefix(&format!("{key}=")))
+        .unwrap_or_else(|| panic!("the script declares no {key}"))
+        .trim()
+        .parse()
+        .unwrap_or_else(|error| panic!("{key} is not a number: {error}"))
+}
+
+#[test]
+fn the_evidence_check_holds_the_templates_lifetime_and_key_usage() {
+    let script = read("scripts/cas-leaf-evidence.sh");
+    let variables = read("infrastructure/terraform/variables.tf");
+    let security = read("infrastructure/terraform/security.tf");
+
+    let hours: u64 = variables
+        .lines()
+        .find_map(|line| {
+            line.trim()
+                .strip_prefix("max_certificate_lifetime_hours = optional(number, ")
+                .and_then(|rest| rest.strip_suffix(')'))
+        })
+        .expect("variables.tf states the lifetime default")
+        .parse()
+        .expect("a whole number of hours");
+    assert_eq!(
+        script_constant(&script, "DEFAULT_LIFETIME_SECS"),
+        hours * 3600,
+        "the evidence check's default lifetime is not the template's"
+    );
+
+    // The template issues what the script asserts: client and server auth,
+    // never a CA, at the pool's lifetime.
+    let template = &security[security
+        .find("resource \"google_privateca_certificate_template\" \"workload\"")
+        .expect("the workload template")..];
+    for property in ["server_auth = true", "client_auth = true", "is_ca = false"] {
+        assert!(template.contains(property), "the template lost {property}");
+    }
+    assert!(template.contains("maximum_lifetime = local.cas_maximum_lifetime"));
+    for check in [
+        "TLS Web Server Authentication",
+        "TLS Web Client Authentication",
+        "CA:FALSE",
+        "openssl verify -CAfile",
+    ] {
+        assert!(script.contains(check), "the script does not check {check}");
+    }
+    assert!(
+        !Path::new("scripts")
+            .join("check-cas-leaf-evidence.sh")
+            .exists(),
+        "the check must not sit on a protected scripts/check-*.sh path"
+    );
+}
+
+/// openssl, run in `dir`, refusing quietly-wrong runs.
+fn openssl(dir: &Path, args: &[&str]) {
+    let status = Command::new("openssl")
+        .current_dir(dir)
+        .args(args)
+        .output()
+        .expect("openssl runs");
+    assert!(
+        status.status.success(),
+        "openssl {args:?}: {}",
+        String::from_utf8_lossy(&status.stderr)
+    );
+}
+
+/// A self-signed P-256 root named `name` in `dir`.
+fn root_ca(dir: &Path, name: &str) {
+    openssl(
+        dir,
+        &[
+            "req",
+            "-x509",
+            "-newkey",
+            "ec",
+            "-pkeyopt",
+            "ec_paramgen_curve:P-256",
+            "-nodes",
+            "-keyout",
+            &format!("{name}.key"),
+            "-out",
+            &format!("{name}.pem"),
+            "-days",
+            "30",
+            "-subj",
+            &format!("/O=Algorik/CN={name}"),
+            "-addext",
+            "basicConstraints=critical,CA:TRUE,pathlen:0",
+            "-addext",
+            "keyUsage=critical,keyCertSign,cRLSign",
+        ],
+    );
+}
+
+/// A leaf signed by root `by`, living `days`, with extended key usage `eku`.
+fn leaf(dir: &Path, name: &str, by: &str, days: &str, eku: &str) {
+    openssl(
+        dir,
+        &[
+            "req",
+            "-newkey",
+            "ec",
+            "-pkeyopt",
+            "ec_paramgen_curve:P-256",
+            "-nodes",
+            "-keyout",
+            &format!("{name}.key"),
+            "-out",
+            &format!("{name}.csr"),
+            "-subj",
+            "/CN=leaf",
+        ],
+    );
+    std::fs::write(
+        dir.join(format!("{name}.ext")),
+        format!(
+            "basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage={eku}\nsubjectAltName=DNS:qip-edge-dev.project.iam.gserviceaccount.com\n"
+        ),
+    )
+    .unwrap();
+    openssl(
+        dir,
+        &[
+            "x509",
+            "-req",
+            "-in",
+            &format!("{name}.csr"),
+            "-CA",
+            &format!("{by}.pem"),
+            "-CAkey",
+            &format!("{by}.key"),
+            "-CAcreateserial",
+            "-out",
+            &format!("{name}.pem"),
+            "-days",
+            days,
+            "-extfile",
+            &format!("{name}.ext"),
+        ],
+    );
+}
+
+/// Run the script on `name.pem` against `pool.pem`; the exit code and the
+/// evidence file it wrote.
+fn evidence(dir: &Path, name: &str) -> (Option<i32>, serde_json::Value) {
+    let out = dir.join(format!("{name}.json"));
+    let status = Command::new("bash")
+        .arg(root().join("scripts/cas-leaf-evidence.sh"))
+        .args(["--leaf"])
+        .arg(dir.join(format!("{name}.pem")))
+        .arg("--root-pem")
+        .arg(dir.join("pool.pem"))
+        .arg("--out")
+        .arg(&out)
+        .output()
+        .expect("the script runs");
+    let text = std::fs::read_to_string(&out).unwrap_or_else(|error| {
+        panic!(
+            "no evidence file for {name}: {error}; stderr: {}",
+            String::from_utf8_lossy(&status.stderr)
+        )
+    });
+    (status.status.code(), serde_json::from_str(&text).unwrap())
+}
+
+#[test]
+fn the_evidence_check_passes_a_template_shaped_leaf_and_names_each_fault() {
+    let dir = std::env::temp_dir().join(format!("qip-cas-evidence-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    root_ca(&dir, "pool");
+    root_ca(&dir, "elsewhere");
+    leaf(&dir, "good", "pool", "1", "serverAuth,clientAuth");
+    leaf(&dir, "server_only", "pool", "1", "serverAuth");
+    leaf(&dir, "foreign", "elsewhere", "1", "serverAuth,clientAuth");
+    leaf(&dir, "month", "pool", "30", "serverAuth,clientAuth");
+
+    let (code, good) = evidence(&dir, "good");
+    assert_eq!(code, Some(0), "{good}");
+    assert_eq!(good["passed"], true);
+    assert_eq!(good["lifetime_secs"], 86_400);
+    assert_eq!(good["server_auth"], true);
+    assert_eq!(good["client_auth"], true);
+    assert_eq!(good["is_ca"], false);
+    assert_eq!(good["issuer"], good["pool_root"]);
+
+    for (name, fault) in [
+        ("server_only", "lacks clientAuth"),
+        ("foreign", "does not verify against the pool root"),
+        ("month", "the leaf lives 2592000s"),
+    ] {
+        let (code, found) = evidence(&dir, name);
+        assert_eq!(code, Some(1), "{name} passed: {found}");
+        assert_eq!(found["passed"], false);
+        let failures = found["failures"].as_array().unwrap();
+        assert!(
+            failures
+                .iter()
+                .any(|failure| failure.as_str().unwrap_or("").contains(fault)),
+            "{name}: {failures:?}"
+        );
+    }
+    let _removed = std::fs::remove_dir_all(&dir);
+}

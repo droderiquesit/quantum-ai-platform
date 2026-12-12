@@ -4456,6 +4456,278 @@
      ]
     }
    ]
+  },
+  "callers:B82p5-1": {
+   "tree": "02ebbf074",
+   "note": "Lane B82's GOV-10005 re-diff (13d01bc36) DEPLOY-READY claims, read on 2026-12-11.",
+   "rows": [
+    {
+     "id": "R12-GOV-10005",
+     "verdict": "UPHELD",
+     "evidence": [
+      "docs/blueprint/lanes/wave1204-B82-R12-GOV-10005-protected.patch: git apply --check ok; also ok for 10041 (3 patches), 5075, 8140 in the same tree. Patch touches dev tfvars, audit-logs.tf, asset-change-sink.tftest.hcl, blueprint_arch.rs.",
+      "infrastructure/foundation/main.tf:517 google_cloud_identity_group.security (readers/approvers, parent customers/<directory_customer_id>, domain-formed key); main.tf:~503 seed_cloudidentity API; outputs.tf:90-97 security_readers_group/approvers_group, null with no org; foundation.tftest.hcl:549-581 covers both create and no-org cases.",
+      "Decision 33.304 (owner-decisions-2026-12-10.md:~675-696) makes group naming a mechanical copy of a foundation output, same kind as 33.298. Release-step file wave1210-release-step.md:134 (33.163) carries apply-foundation, copy two outputs, apply patch.",
+      "backend/crates/tests/qip-acceptance/tests/infrastructure.rs:17618 the_dev_asset_change_reader_entitlement_is_the_one_this_harness_plans exists in tree and reads dev entry or patch hunk.",
+      "Post-deploy check (wave1204-B82.json:520) is runnable on committed config: PAM entitlement describe; feed resources at audit-logs.tf:124 (cloud_asset_project_feed.changes) with publisher IAM at :109; pull by infra identity, which holds roles/pubsub.admin (modules/cicd/main.tf:327). PAM API enabled whenever pam_entitlements non-empty (security.tf:17,46). No human-request step remains in the check."
+     ],
+     " build_work": [],
+     "build_work": [],
+     "release_step_acts": [
+      "Apply infrastructure/foundation via scripts/bootstrap-foundation.sh (creates qip-security-readers and qip-security-approvers; owner identity must be allowed to create Cloud Identity groups)",
+      "Apply docs/blueprint/lanes/wave1204-B82-R12-GOV-10005-protected.patch (after 10041, 5075 in release order, before 8140)",
+      "Copy foundation outputs security_readers_group and security_approvers_group over the two placeholders in dev's asset-change-reader entry (33.163/33.304)",
+      "infra.yml up for dev, then run the post-deploy check (entitlement describe, asset feeds list, pubsub pull as infra identity)",
+      "Put people into the two groups at the owner's deploy"
+     ],
+     "tests_to_run": [
+      "qip-acceptance infrastructure::the_dev_asset_change_reader_entitlement_is_the_one_this_harness_plans",
+      "qip-acceptance blueprint_arch",
+      "infrastructure/foundation tftest: the_security_reader_and_approver_groups_are_created_and_exported, no_organisation_creates_no_group_and_exports_null",
+      "root tftest asset-change-sink.tftest.hcl the_asset_change_reader_entitlement_plans_with_named_groups"
+     ],
+     "note": "Group naming is now a foundation output copy, not an owner-supplied input. Residual unverifiable item: whether the bootstrap identity holds Cloud Identity group-create rights (owner-run script, so treated as a release-step precondition)."
+    }
+   ]
+  },
+  "tests:B82p5-1": {
+   "tree": "02ebbf074",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-GOV-10005",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/tests/infrastructure.rs:17706-17722: acceptance test maps harness addresses (group:<name>@example.org) back to the placeholders group:QIP_SECURITY_READERS/APPROVERS and assert_eq's against dev's entry. It passes only while dev still holds placeholders.",
+      "docs/blueprint/lanes/wave1210-release-step.md:134: the release step copies the foundation outputs into dev's entry in place of the placeholders. After that copy dev holds real addresses (not @example.org), so the test at infrastructure.rs:17618 fails on the released tree (test reads dev from tree first, :17667). The release step breaks a gate the lane calls green.",
+      "No mutation or run covers the post-copy state; B82.json mutations (lines ~440-500) cover only pre-copy: entry removed, role added, readers renamed, output nulled, harness entry removed.",
+      "infrastructure/foundation/tests/foundation.tftest.hcl:542-571 asserts keys, parent, group_key id and outputs only. It does not assert the security labels (main.tf:528-531 cloudidentity.googleapis.com/groups.security), display_name, or seed_cloudidentity service. No mutation removing labels is recorded; it would survive.",
+      "foundation.tftest.hcl:573-587 covers no-org null and controls_not_applied, adequately (startswith match on one entry).",
+      "Root harness run (patch:233-258) asserts exact roles, 3600s, requester and approver sets; placeholder-refusal runs exist for both (patch ~260-290). Adequate. These run only after the patch is applied, so they are not in the unpatched tree.",
+      "release_step_patches.rs has no mention of the GOV-10005 patch (grep 10005/B82 empty). infrastructure.rs:17542 ORDER lists only 10041 and 8140. B82.json:487 says release_step_patches 'does not yet name this lane's patches'. No committed test applies the GOV-10005 patch in release order, so the apply-cleanly claim rests on a manual git apply --check.",
+      "Post-deploy check (3) pulls as the infra identity with pubsub.admin; check (1) needs real group addresses. Runnable only after the owner act, but no test or script runs it."
+     ],
+     "build_work": [
+      "In infrastructure.rs the_dev_asset_change_reader_entitlement_is_the_one_this_harness_plans: accept dev's requesters/approvers in either form: the placeholder lines, or any group:qip-security-(readers|approvers)@<domain> line. Compare all other lines (roles, max_request_duration, key) exactly. Add a second branch or test that feeds a post-copy dev entry (real-domain addresses) and asserts it passes, and one with a wrong group name that fails.",
+      "Add a foundation.tftest.hcl assertion that each group's labels contain cloudidentity.googleapis.com/groups.security and not a discussion-forum-only set, and that google_project_service.seed_cloudidentity[0].service == cloudidentity.googleapis.com. Record the mutation (delete the security label) failing the run.",
+      "Add GOV-10005 patch to a release-order apply test (extend the_spanner_patches_apply_in_release_order or add a sibling over dev tfvars, audit-logs.tf and blueprint_arch.rs) so the 10041, 5075, GOV-10005, 8140 sequence is committed, not manual; mutation: reorder or drop a hunk context line.",
+      "Add a patch-level test that, after a simulated copy of the two outputs into dev's entry, the PAM principal validation accepts it (tftest run with dev-shaped real addresses already exists in harness) and the committed dev still plans: run via the placeholder-refusal runs in reverse.",
+      "Mutate adjacent behaviour not recorded: requester and approver being the same group (patch harness should refuse), and subscription ack_deadline or push_config added; record each failing a named test."
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test infrastructure the_dev_asset_change_reader_entitlement_is_the_one_this_harness_plans the_asset_change_stream_has_no_subscriber_door_but_its_pam_entitlement --no-fail-fast",
+      "cd infrastructure/foundation && terraform test",
+      "cd infrastructure/terraform && terraform test -filter=tests/asset-change-sink.tftest.hcl (after git apply of the GOV-10005 patch on a scratch copy)",
+      "cargo test -p qip-acceptance --test release_step_patches --test blueprint_arch --no-fail-fast"
+     ],
+     "release_step_acts": [
+      "Apply infrastructure/foundation, copy its two outputs into dev's entry, apply the GOV-10005 patch (decisions 33.163, 33.303, 33.304) - but see build_work: the copy breaks the acceptance test as written."
+     ],
+     "note": "Tests exist for most properties, but the line-for-line acceptance test fails after the mandated release-step copy, and the foundation labels and patch release order are untested."
+    }
+   ]
+  },
+  "callers:B82p7-1": {
+   "tree": "42b9ee49c",
+   "note": "Lane B82's fifth pass DEPLOY-READY claims, read on 2026-12-11.",
+   "rows": [
+    {
+     "id": "R12-GOV-10005",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Patch exists and applies: git apply --check on docs/blueprint/lanes/wave1204-B82-R12-GOV-10005-protected.patch printed OK on this tree. Foundation groups and outputs are committed (infrastructure/foundation/main.tf:476-536, outputs.tf:90-99). The committed multi-file release-order tests include the patch (infrastructure.rs:17870-17897). The tie test accepts the placeholder form and the copied-address form (infrastructure.rs:18067-18110). The 33.163 substitution step is in wave1210-release-step.md:134.",
+      "Gap: the patch makes dev declare pam_entitlements, so local.pam_on is true (infrastructure/terraform/security.tf:17). That makes google_project_service.security enable privilegedaccessmanager.googleapis.com (security.tf:46,94-106) and creates google_privileged_access_manager_entitlement.this (security.tf:123-164). It does not enable that API in the committed bootstrap, and the infra identity cannot do either step.",
+      "The API is not enabled on any committed path. scripts/bootstrap-deploy.sh:194-201 lists 17 APIs and PAM is not one. deploy-brief-2026-11-29.md:118 hand-enables only cloudasset and bigquery, 'because the infra service account lacks service-usage admin'. modules/cicd/main.tf:278 says serviceusage.serviceUsageAdmin is 'deliberately absent'. grep for privilegedaccessmanager finds no match in scripts/, docs/ops, wave1210-release-step.md, the deploy brief, modules/services or modules/cicd.",
+      "The infra identity has no PAM permission. The infra_roles list in modules/cicd/main.tf (roughly :314-340) has no role carrying privilegedaccessmanager.entitlements.create/get/update/delete. The custom role at :97-116 holds only bigquery.* and cloudasset.*. The same kind of gap already refused the asset feeds on infra run 127 (docs/ops/runbooks/dev-redeploy-readiness.md:42-46). So infra.yml up for dev would be refused on both the API enablement and the entitlement create. That is a missing input on the committed deployed configuration, and the entitlement is also the post-deploy check (1).",
+      "The post-deploy check in wave1204-B82.json:619 has the same dependency. Check (1) needs the entitlement to exist. Check (3) pulls as the infra identity under roles/pubsub.admin (modules/cicd/main.tf:327) and is fine. Check (2) depends on the asset feeds, which per dev-redeploy-readiness.md:46 were still UNVERIFIED after run 127.",
+      "Guard evasion, hardening only: infrastructure.rs:17644 scans only the literal \"roles/pubsub.subscriber\". A standing grant of roles/pubsub.editor or roles/pubsub.admin to a human, or a role string built by concatenation, passes it. I did not check whether R12-SEC-10003's human-principal guard covers those shapes."
+     ],
+     "build_work": [
+      "Decide how the PAM API gets enabled. Preferred: add privilegedaccessmanager.googleapis.com to the hand-enable list. That means deploy-brief-2026-11-29.md step 3 and the 33.163 release-step entry, with a gcloud services enable line and a pre-apply check, for example gcloud services list --enabled --filter=name:privilegedaccessmanager. If that is not enough, put it in the scripts/bootstrap-deploy.sh API list.",
+      "In infrastructure/terraform/modules/cicd/main.tf, give qip-infra-<env> the PAM permissions it needs to create the entitlement. Use a narrow custom role beside the bigquery/cloudasset one. Include privilegedaccessmanager.entitlements.{create,get,list,update,delete} plus whatever getIamPolicy/setIamPolicy the provider read demands. Do not use roles/privilegedaccessmanager.admin, which the PAM variable already refuses. This is a protected IAM change, so it needs an owner decision, which this row does not yet have, and a patch file under docs/blueprint/lanes/. It needs a cicd tftest asserting the role holds exactly those permissions and a mutation (drop entitlements.create) that fails it.",
+      "Add a qip-acceptance test, for example the_infra_identity_can_create_the_pam_entitlements_dev_declares, in infrastructure.rs. When any environment's tfvars declares pam_entitlements, the test asserts that the cicd custom role contains privilegedaccessmanager.entitlements.create and that the API is in the bootstrap or brief hand-enable list. Mutate it by removing the permission and by removing the API from the list.",
+      "Add the PAM API enablement and the infra permission to the 33.163 release_step_acts, or write them as a new owner decision. Then rewrite post-deploy check (1) to say what runs if the API or role is missing.",
+      "Optional hardening: extend the_asset_change_stream_has_no_subscriber_door_but_its_pam_entitlement (infrastructure.rs:17644-17772) to refuse roles/pubsub.editor and roles/pubsub.admin outside the cicd infra role. Add a mutation for each."
+     ],
+     "release_step_acts": [
+      "Apply wave1204-B82-R12-GOV-10005-protected.patch (33.163)",
+      "Apply infrastructure/foundation via scripts/bootstrap-foundation.sh, then copy security_readers_group and security_approvers_group into dev's entry (33.163, 33.304)",
+      "Populate the two groups at the owner's deploy (33.304)",
+      "Dispatch infra.yml up for dev (brief step 5)",
+      "Post-deploy checks (1)-(3) in wave1204-B82.json:619"
+     ],
+     "tests_to_run": [
+      "qip-acceptance infrastructure::the_dev_asset_change_reader_entitlement_is_the_one_this_harness_plans",
+      "qip-acceptance infrastructure::the_entitlement_comparison_admits_the_placeholder_and_the_copied_address_and_nothing_else",
+      "qip-acceptance infrastructure::the_spanner_patches_apply_in_release_order_and_leave_spanner_and_its_backup_on",
+      "qip-acceptance infrastructure::the_asset_change_stream_has_no_subscriber_door_but_its_pam_entitlement",
+      "qip-acceptance blueprint_arch (the pubsub allow-list tests, once the patch is applied)",
+      "terraform test: foundation.tftest.hcl and asset-change-sink.tftest.hcl"
+     ]
+    }
+   ]
+  },
+  "callers:B23p2-1": {
+   "tree": "9141d7d9a",
+   "note": "Lane B23's second pass DEPLOY-READY claims, read on 2026-12-11.",
+   "rows": [
+    {
+     "id": "R12-CAPITAL-4086",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/runtime/qip-kernel/src/platform.rs:14128-14141 survival_figures sets held: reservations.reserved_total(), unbacked: exploration_held(now), ledger: self.ledger_obligations.as_ref(); the lane's own adjacent mutation held: Decimal::ZERO SURVIVED (docs: claim Mutations row 3). survival_gate.rs:598 only reads reserved_total, no test proves a hold lowers what survival releases",
+      "manifest_wiring.rs:1545 still has (\"qip-api\",\"QIP_LEDGERD_URL\",NO_LEDGERD_IS_DEPLOYED): the ledger clause is not wired on any committed configuration",
+      "docs/blueprint/lanes/wave1210-release-step.md:45 lists 33.35 (QIP_LEDGERD_URL in dev tfvars + manifest_wiring edit) under R12-CAPITAL-4087, not 4086; no *.patch under docs/blueprint/lanes contains NO_LEDGERD_IS_DEPLOYED or QIP_LEDGERD_URL, so no protected patch exists for 33.35",
+      "33.17 patch wave1204-B80-R12-LEDGER-10041-ledgerd-protected.patch exists and git apply --check printed no error (it covers the deploy matrix/tfvars, not the URL wiring)"
+     ],
+     "build_work": [
+      "Add a qip-kernel test in tests/survival_gate.rs (e.g. a_proposal_hold_alone_lowers_what_survival_releases_by_exactly_the_hold): reserve a hold backing a proposal via ReservationLedger::reserve, assert the survival ceiling falls by the hold and a gate order into it is refused; mutate survival_figures held: Decimal::ZERO and confirm it fails.",
+      "Write the 33.35 protected patch under docs/blueprint/lanes/ (dev terraform.tfvars QIP_LEDGERD_URL on qip-api plus removal of the NO_LEDGERD_IS_DEPLOYED exception at manifest_wiring.rs:1545) and prove it with git apply --check, ordered after the 33.17 ledgerd patch.",
+      "Re-attribute 33.35 in wave1210-release-step.md to R12-CAPITAL-4086 (or drop the claim): it lists only R12-CAPITAL-4087."
+     ],
+     "release_step_acts": [],
+     "tests_to_run": [
+      "qip-kernel survival_gate (new held-lowers-ceiling test, mutation-verified)",
+      "qip-acceptance manifest_wiring"
+     ],
+     "note": "Gate logic and mutations mostly sound, but one adjacent mutation survived and the 33.35 patch does not exist as a file, so more than release-step acts remain."
+    }
+   ]
+  },
+  "callers:B79p8-1": {
+   "tree": "b7019c73d",
+   "note": "Lane B79's eighth pass DEPLOY-READY claims, read on 2026-12-11.",
+   "rows": [
+    {
+     "id": "R12-SEC-9068",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Chain t5-04 -> l6-sec-9068 -> wave1204-B20-10084 applies cleanly (git apply --cached on a scratch index of HEAD b7019c73d); node --test scripts/agent-guard.test.mjs on the patched copy: pass 45 fail 0; on the tree: pass 43 fail 0. Earlier env-indent/BASH_ENV build work is done by pins: release_step_patches.rs:1098 pinned_job_findings, :1168 workflow_header_findings, scripts/agent-guard-pins/*.txt (the 9068 patch adds model-pack-publish.yml.txt).",
+      "But release patches 33.260 l6-sec-10053-kms-split-protected.patch and 33.271 wave1204-B10-SEC-9122-protected.patch edit pinned guard jobs without updating pins. Applied on top of the post-9068 tree, node test 29 'every workflow refused to agents runs the dispatch judge on itself' fails: 'vendor.yml: the guard's job `mirror` differs from scripts/agent-guard-pins/vendor.yml.txt at its line 123' (key_version ...-attestor-hsm vs pinned ...-attestor) and 'infra.yml: the guard's job `terraform` differs from scripts/agent-guard-pins/infra.yml.txt at its line 2330' (echo 'grant a Cloud Identity group' vs pinned 'grant a person'). The same patches on the unpatched tree also give fail 1, so release_step_patches.rs would fail too after they are applied.",
+      "wave1204-B80-R12-SEC-10157-protected.patch also makes the node test fail when applied (33.267 says it is already applied, so likely moot)."
+     ],
+     "build_work": [
+      "Regenerate l6-sec-10053-kms-split-protected.patch so it also edits scripts/agent-guard-pins/vendor.yml.txt (and deploy.yml.txt if its deploy.yml hunk lies in the guard job) to match the new workflow text; confirm git apply --check in order 7014, 10053, t5-04, 9068, 10084.",
+      "Regenerate wave1204-B10-SEC-9122-protected.patch so it also edits scripts/agent-guard-pins/infra.yml.txt (line ~2330 echo text); confirm it applies after 10053/SEC-10002 in the release order.",
+      "Check every other release patch listed in wave1210-release-step.md that touches branch-cleanup/deploy/drift/fleet/image/infra/model-pack-publish/vendor.yml for guard-job hunks; after each applies in release order, node --test scripts/agent-guard.test.mjs must print fail 0.",
+      "Add a test in release_step_patches.rs (and node twin) that applies every release patch in order onto a scratch copy and runs pinned_job_findings, so a patch editing a pinned job without its pin is caught before release.",
+      "Add the patch-chain order (7014, 10053, 9122, t5-04, 9068, 10084) to wave1210-release-step.md as one checked sequence once the pins are fixed."
+     ],
+     "release_step_acts": [
+      "After build work: apply l6-sec-7014, l6-sec-10053 (33.260), wave1204-B10-SEC-9122 (33.271), t5-04 (33.225), l6-sec-9068 (33.292), wave1204-B20-R12-MODEL-10084 (33.182) in order, then node --test scripts/agent-guard.test.mjs"
+     ],
+     "tests_to_run": [
+      "node --test scripts/agent-guard.test.mjs",
+      "release_step_patches (qip-acceptance), run by the builder, not by me"
+     ]
+    }
+   ]
+  },
+  "callers:B79p8-2": {
+   "tree": "b7019c73d",
+   "note": "Lane B79's eighth pass DEPLOY-READY claims, read on 2026-12-11.",
+   "rows": [
+    {
+     "id": "R12-MODEL-10084",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Chain t5-04-R12-REASON-7203.patch, l6-sec-9068-credential-workflows-protected.patch, wave1204-B20-R12-MODEL-10084-protected.patch applies cleanly in that order (git apply --cached --check on a scratch index). 10084 alone fails: model-pack-publish.yml:350 does not apply, and scripts/agent-guard-pins/model-pack-publish.yml.txt is missing. Release-step 33.292 states the same order.",
+      "10084 patch carries the upload step, the region output, the pin update, and model_pack_upload.rs (upload_job_findings, WORKFLOW_KEYS name/on/permissions/concurrency/jobs, job byte-exact to pin). It closes the earlier b79p6 refutation (job env, defaults, BASH_ENV, NODE_OPTIONS fixtures at patch :646-660).",
+      "Release-step 33.190 post-deploy check (gcloud artifacts generic download from qip-deployments-<env>, version from the echoed line) matches the upload step's echo and --repository.",
+      "Lane-reported risk is real. deploy.yml pinned job gate spans lines 103-437 (judge call :131). Pending wave1204-B12-R12-CICD-9066-protected.patch applies cleanly to HEAD and adds a step inside that job (hunk @@ -133,6 +133,31 @@, step 'a dispatch runs only from the default branch'). It touches no scripts/agent-guard-pins/*.txt, and that step name is absent from scripts/agent-guard-pins/deploy.yml.txt.",
+      "Same defect in l6-sec-10053-kms-split-protected.patch: its vendor.yml hunk @@ -181,7 is inside the vendor.yml pinned job (judge :89, pin 481 lines from job start :62) and it does not touch vendor.yml.txt. Infra patches wave1204-B10-SEC-9122 (hunks -2513, -2991) and wave1204-B11-R12-GCP-9120 (hunks -2557, -2586, -2695) land inside infra.yml's pinned job (pin 2906 lines from :187) and do not update infra.yml.txt.",
+      "release_step_patches.rs:1230 every_refused_workflow_holds_its_guard_job_to_its_pin (pinned_job_findings :1098) runs on the committed tree. It would fail once those patches are applied, so release-step acts alone leave the gate red. The 10084 test at :2092 only applies t5-04, 9068 and 10084, so CI does not see this."
+     ],
+     "build_work": [
+      "Regenerate wave1204-B12-R12-CICD-9066-protected.patch to also update scripts/agent-guard-pins/deploy.yml.txt with the new step 'a dispatch runs only from the default branch' (the deploy.yml hunk at :133).",
+      "Regenerate l6-sec-10053-kms-split-protected.patch to also update scripts/agent-guard-pins/vendor.yml.txt for its vendor.yml hunk at :181, and deploy.yml.txt if its deploy hunks (:566, :716) fall inside the gate job. Deploy hunks at 566 and 716 are past line 437, so probably not.",
+      "Regenerate wave1204-B10-SEC-9122-protected.patch and wave1204-B11-R12-GCP-9120-protected.patch (and any other infra.yml patch with hunks inside :187-3092, e.g. l6-cicd-9066 infra, l9-P1, l9-P6, l1-commerce) to update scripts/agent-guard-pins/infra.yml.txt in the same patch.",
+      "Add a release_step_patches.rs test, e.g. every_release_patch_that_edits_a_pinned_guard_job_updates_its_pin: for each pending patch in wave1210-release-step.md, apply it via Scratch::applying after its predecessors, then run pinned_job_findings and workflow_header_findings for each refused workflow. Mutate by dropping a pin hunk from the 9066 patch and confirm the test fails.",
+      "Update wave1204-B20.json (B79 pass 8 mutation record) for the added pin checks."
+     ],
+     "release_step_acts": [
+      "Apply t5-04, l6-sec-9068, then 10084 patches in order (33.225, 33.292, 33.182)",
+      "Commit first model pack under data/model-packs/ by reviewed PR (33.297/33.302)",
+      "artefact_signing and trust-bundle hunk (33.259)",
+      "Dispatch model-pack-publish with second approver (33.190), then run the download and sha256 compare post-deploy check"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test release_step_patches --no-fail-fast",
+      "cargo test -p qip-acceptance --test model_pack_upload (after applying the chain)",
+      "node --test scripts/agent-guard.test.mjs"
+     ],
+     "note": "The 10084 patch itself is sound and its chain applies. The row is REFUTED only because the already-pending release patches 9066 (deploy gate job), 10053 (vendor), 9122 and 9120 (infra) edit pinned guard jobs without updating their pins. Applying them breaks every_refused_workflow_holds_its_guard_job_to_its_pin."
+    }
+   ]
+  },
+  "callers:B79p8-3": {
+   "tree": "b7019c73d",
+   "note": "Lane B79's eighth pass DEPLOY-READY claims, read on 2026-12-11.",
+   "rows": [
+    {
+     "id": "R12-GOV-10004",
+     "verdict": "UPHELD",
+     "evidence": [
+      "git apply --check docs/blueprint/lanes/wave1204-B22-R12-GOV-10004-protected.patch printed APPLIES (clean on this tree); it carries variables.tf allowed_resource_locations (default US+EU, validated), main.tf google_org_policy_policy.resource_locations (count = var.project_key_policies_enabled ? 1 : 0, allowed_values = var.allowed_resource_locations), and test/stage/prod tfvars = [\"in:eu-locations\"]; no dev hunk",
+      "Production reader exists in the patch itself: main.tf resource reads var.allowed_resource_locations; each env tfvars sets it. Dev sets project_key_policies_enabled = false (infrastructure/environments/dev/terraform.tfvars:345) so no dev input is needed. Dev residency is the folder policy",
+      "Folder side is already committed: infrastructure/foundation/main.tf:145 resource_locations (count = local.policies_applied), foundation/variables.tf:225 default [in:us-locations, in:eu-locations], foundation/tests/foundation.tftest.hcl:176 asserts it, outputs.tf:50 lists gcp.resourceLocations; scripts/bootstrap-foundation.sh exists",
+      "ADR draft exists: docs/blueprint/lanes/wave1204-B22-adr-us-eu-resource-locations.md (Status Proposed, number to be assigned)",
+      "Release acts listed at docs/blueprint/lanes/wave1210-release-step.md:177 (33.295), cost ceiling no new spend, post-deploy check is gcloud org-policies describe gcp.resourceLocations --folder --effective, which is runnable once the committed foundation applies (policies_applied gated on org_policies_enabled)",
+      "Env compatibility: infrastructure/terraform/variables.tf:36-45 bucket_location default EU and no tfvars override, main.tf:592 log bucket uses var.region (europe-west2), so in:eu-locations narrowing does not refuse a committed resource in test/stage/prod (spanner disabled there, tfvars:118)",
+      "Test exists at backend/crates/tests/qip-acceptance/tests/release_step_patches.rs:1740 project_scope_resource_locations_policy_is_gated_narrowed_and_inside_the_folder_set (applies patch via Scratch::applying)"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "Number and accept docs/blueprint/lanes/wave1204-B22-adr-us-eu-resource-locations.md (33.287)",
+      "Apply docs/blueprint/lanes/wave1204-B22-R12-GOV-10004-protected.patch (variables.tf, main.tf, test/stage/prod tfvars)",
+      "Apply infrastructure/foundation via scripts/bootstrap-foundation.sh",
+      "Dispatch infra.yml up",
+      "Post-deploy: gcloud org-policies describe gcp.resourceLocations --folder=<platform folder> --effective lists only in:us-locations and in:eu-locations"
+     ],
+     "tests_to_run": [
+      "qip-acceptance release_step_patches::project_scope_resource_locations_policy_is_gated_narrowed_and_inside_the_folder_set"
+     ],
+     "note": "Row itself is release-ready. SEPARATE DEFECT in the release chain (other rows, not blocking this one): four committed release patches edit a pinned guard job and carry no scripts/agent-guard-pins hunk, so after they apply, every_refused_workflow_holds_its_guard_job_to_its_pin fails. (1) wave1204-B12-R12-CICD-9066-protected.patch adds step 'a dispatch runs only from the default branch' at deploy.yml ~line 136, inside job gate (103-437); pin deploy.yml.txt lacks it (grep count 0). (2) wave1204-B10-SEC-9122-protected.patch edits infra.yml (hunks at 169/2513/2991), pinned job terraform is 187-EOF; pin lacks 'as group:<address>'. (3) wave1204-B12-R12-FINOPS-8040-protected.patch edits image.yml:1014 inside pinned bake; pin lacks ',NVME'. (4) l6-sec-10053-kms-split-protected.patch edits vendor.yml:181 inside pinned mirror; pin lacks attestor-hsm. Only the 9068 and 10084 patches are chain-tested with pins (release_step_patches.rs:1666). Builder fix: add a hunk to each patch updating scripts/agent-guard-pins/{deploy,infra,image,vendor}.yml.txt and extend the patched-chain test to run pinned_job_findings after every workflow-touching release patch."
+    }
+   ]
+  },
+  "tests:B79p8-3": {
+   "tree": "b7019c73d",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-GOV-10004",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/tests/release_step_patches.rs:1740 test exists; applies patch via Scratch::applying(&[RESOURCE_LOCATIONS]) (:1741, const :41); asserts premise (exactly one resource block, :1742-1750; narrowed>=3 at end)",
+      "same test: unique constraint-holder label scan, count gate, parent, name, allowed_values=var, no denied_values/allow_all; folder set read from tree (== eu+us), root default == folder set, validation admits exactly folder set, per-env region-in-group check, dev gated-off must set no value",
+      "earlier infrastructure.rs build_work done: the_global_inventory_refuses_a_unicode_escape (infrastructure.rs:5621), ..._refuses_a_fragment_of_global (:5592), heredoc/interpolation fixtures (:5534-5544), skip.tftest.hcl fixture (:5560); mutations E1-E7 recorded in docs/blueprint/lanes/wave1204-B79.json pass_8 (~:1428) with cmp restore",
+      "GAP: row mutation list (wave1204-B79.json ~:1180-1210) cites release_step_patches.rs:823/838/884/925/942, but the test is now at :1740+; mutations were run on an older file, and pass_3 re-recorded only some (:1032,:1074,:1112)",
+      "GAP: no recorded mutation for the dev arm (dev sets allowed_resource_locations with project_key_policies_enabled=false, i.e. the dropped 33.295 hunk) nor for the denied_values/allow_all guard nor for region_group (europe-/us- prefix) logic beyond the stage case",
+      "Lane-risk item (pins of ~5,300 guard-job lines vs other release patches editing workflows): release_step_patches.rs:1098 pinned_job_findings exists, but several protected patches touch .github/workflows (cicd-9106/9107, l6-cicd-*, L02-owner-patch...); not shown to be checked in this lens"
+     ],
+     "build_work": [
+      "release_step_patches.rs: re-run all six row mutations plus new ones against current file and update wave1204-B79.json R12-GOV-10004.mutations with current line numbers and cmp-restore proof",
+      "Record mutation: add `allowed_resource_locations = [\"in:eu-locations\"]` to environments/dev/terraform.tfvars in scratch copy (or patch); confirm project_scope_resource_locations_policy_is_gated_narrowed_and_inside_the_folder_set fails at the `gated_off` assertion; restore",
+      "Record mutation: add `denied_values = [\"in:asia-locations\"]` to the patch's resource; confirm failure at the denied_values/allow_all assert; restore",
+      "Record mutation: change test env region to `asia-*`-free case: set prod region to a us- region while tfvars narrows to eu only; confirm region_group assert fires",
+      "Add or point to a test that every committed protected patch touching .github/workflows keeps scripts/agent-guard-pins/<workflow>.txt in sync (apply all release patches in order in Scratch, run pinned_job_findings); report result of the check the lane asked for"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test release_step_patches project_scope_resource_locations",
+      "cargo test -p qip-acceptance --test infrastructure the_global_inventory",
+      "cargo test -p qip-acceptance --test infrastructure every_global_resource_is_named",
+      "git -C <tree> apply --check docs/blueprint/lanes/wave1204-B22-R12-GOV-10004-protected.patch"
+     ],
+     "release_step_acts": [
+      "33.287 ADR number",
+      "apply wave1204-B22-R12-GOV-10004-protected.patch",
+      "scripts/bootstrap-foundation.sh",
+      "infra.yml up",
+      "gcloud org-policies describe gcp.resourceLocations --folder=<platform folder> --effective"
+     ]
+    }
+   ]
   }
  }
 }
