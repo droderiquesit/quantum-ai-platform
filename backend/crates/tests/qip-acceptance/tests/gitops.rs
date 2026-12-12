@@ -6495,6 +6495,55 @@ fn every_hash_named_path_a_manifest_mounts_is_the_name_terraform_publishes_the_c
                 .and_then(|by_workload| by_workload.get(&key))
                 .map(Vec::as_slice)
                 .unwrap_or_default();
+            // Decision 33.342: qip-api's copy of the CA Service pool's
+            // certificates, the one configuration file Terraform derives
+            // rather than reads from a committed file, mounted only where the
+            // environment's tfvars turn api_reads_ledger on. Its directory
+            // is the hash of bytes that exist only once the pool is applied,
+            // so it cannot be recomputed here; it is filled at release by
+            // scripts/ledger-trust-roots-dir.sh, which ledger_reads_flip.rs
+            // proves derives it as modules/cloudrun does. What is checked
+            // here is its shape and that no other environment carries it.
+            let reads_ledger = key == "api"
+                && std::fs::read_to_string(repository_root().join(format!(
+                    "infrastructure/environments/{environment}/terraform.tfvars"
+                )))
+                .map(|tfvars| {
+                    tfvars.lines().any(|line| {
+                        line.split('#').next().unwrap_or("").trim() == "api_reads_ledger = true"
+                    })
+                })
+                .unwrap_or(false);
+            let ledger_roots: Vec<&(String, String)> = under_config_root
+                .iter()
+                .filter(|(name, _)| name == "QIP_TLS_TRUST_ROOTS_PATH")
+                .collect();
+            assert_eq!(
+                ledger_roots.len(),
+                usize::from(reads_ledger),
+                "{describe} mounts QIP_TLS_TRUST_ROOTS_PATH under /etc/qip {} time(s); it is \
+                 qip-api's alone, and only where {environment}'s tfvars set api_reads_ledger",
+                ledger_roots.len()
+            );
+            for (_, value) in &ledger_roots {
+                let directory = value
+                    .strip_prefix("/etc/qip/")
+                    .and_then(|rest| rest.strip_suffix("/tls-trust-roots.pem"))
+                    .unwrap_or_default();
+                assert!(
+                    directory.len() == 16
+                        && directory
+                            .chars()
+                            .all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c)),
+                    "{describe} sets QIP_TLS_TRUST_ROOTS_PATH={value}; the pool's roots live \
+                     under the sixteen-hex directory their own bytes name, filled at release by \
+                     scripts/ledger-trust-roots-dir.sh and never typed"
+                );
+            }
+            let under_config_root: Vec<(String, String)> = under_config_root
+                .into_iter()
+                .filter(|(name, _)| name != "QIP_TLS_TRUST_ROOTS_PATH")
+                .collect();
             assert_eq!(
                 under_config_root.len(),
                 1 + named.len(),

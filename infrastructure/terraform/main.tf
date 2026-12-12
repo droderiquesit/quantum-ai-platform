@@ -408,6 +408,9 @@ module "secrets" {
   # broker is declared: `local.fabric_token_secret_names` in `fabric.tf`.
   optional_secret_names = concat(
     var.deepbrain_breadth_plan_file == null ? [] : ["qip-deepbrain-breadth-plan"],
+    # qip-api's copy of the pool's CA certificates (decision 33.342), seeded
+    # at release from the applied pool; only while api_reads_ledger.
+    var.api_reads_ledger ? ["qip-ledger-trust-roots"] : [],
     values(local.fabric_token_secret_names),
   )
 
@@ -471,6 +474,13 @@ resource "google_secret_manager_secret_iam_member" "committed_file" {
     "fastbrain-universe" = {
       workload  = "fastbrain"
       secret_id = module.secrets.secret_ids["qip-universe-catalogue"]
+    }
+    }, !var.api_reads_ledger ? {} : {
+    # qip-api's copy of the pool's CA certificates (decision 33.342): the
+    # one reader is the one workload that mounts it.
+    "api-ledger-trust-roots" = {
+      workload  = "api"
+      secret_id = module.secrets.secret_ids["qip-ledger-trust-roots"]
     }
     }, var.deepbrain_breadth_plan_file == null ? {} : {
     # The deep brain's breadth plan, only where the tfvars name one: the

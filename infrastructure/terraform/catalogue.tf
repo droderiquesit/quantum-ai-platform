@@ -51,6 +51,36 @@ locals {
   }
 }
 
+# Decision 33.342 (R12-CAPITAL-4086): qip-api's link to qip-ledgerd, only
+# when `api_reads_ledger` (api-ledger-reads.tf) is on, which no environment
+# sets: the ledger's URL, named by the host its certificate carries, the CA
+# Service settings its certificate comes from, and the pool's certificates
+# as a file. Off, nothing renders and qip-api's banner says NOT READ.
+locals {
+  # The environment qip-api's reader is built from when the switch is on.
+  api_ledger_env = var.api_reads_ledger ? {
+    QIP_LEDGERD_URL              = "https://${local.ledger_san_host}:${split(":", module.ledgerd[0].read_api)[1]}"
+    QIP_TLS_MODE                 = "cas"
+    QIP_CAS_CA_POOL              = local.cas_runtime.ca_pool
+    QIP_CAS_CERTIFICATE_TEMPLATE = local.cas_runtime.template
+    QIP_CAS_LIFETIME_SECS        = tostring(local.cas_runtime.lifetime_secs)
+  } : {}
+
+  # The pool's CA certificates, as qip-api's one Terraform-derived
+  # configuration file. Not in `optional_config_files`, whose arms are each
+  # a committed file a tfvars names: these bytes exist only once the pool is
+  # applied (SEC-10054), so the manifest's hash directory is filled at
+  # release by scripts/ledger-trust-roots-dir.sh from the applied bytes.
+  api_ledger_config_files = var.api_reads_ledger ? {
+    ledger-trust-roots = {
+      content           = local.cas_runtime.trust_roots
+      file_name         = "tls-trust-roots.pem"
+      content_type      = "application/x-pem-file"
+      env_file_variable = "QIP_TLS_TRUST_ROOTS_PATH"
+    }
+  } : {}
+}
+
 locals {
   # The listener every workload with a proxy reaches Google APIs through.
   # Read from the proxy module so the port is written once, in the bootstrap.
@@ -385,6 +415,9 @@ locals {
           QIP_TRUST_BUNDLE_PATH     = local.trust_bundle_image_path
           QIP_GOOGLE_TLS_ROOTS_PATH = local.google_roots_image_path
         },
+        # Decision 33.342: the ledger reader's link, only while
+        # api_reads_ledger (api-ledger-reads.tf). Empty everywhere today.
+        local.api_ledger_env,
       )
       # The universe every root reads, and whatever optional files the tfvars
       # named for this workload. A comprehension rather than a bare `merge`
@@ -403,6 +436,8 @@ locals {
             }
           },
           local.optional_config_files.api,
+          # Decision 33.342: the pool's roots, only while api_reads_ledger.
+          local.api_ledger_config_files,
         ) : name => document
       }
       secret_mounts = {
