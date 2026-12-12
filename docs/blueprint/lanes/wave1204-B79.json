@@ -2059,5 +2059,55 @@
     "result": "not run: lane scope is qip-acceptance, qip-api, qip-deepbrain"
    }
   ]
+ },
+ "gates_pass_9": {
+  "note": "gates after decision 33.316 (pins in the release patches, the workflow sequence, GOV-10004's re-run mutations) and the merge of main at e2f7f6249",
+  "head": "491fa42",
+  "results": [
+   {
+    "run": "cargo fmt --all --check",
+    "result": "EXIT 0"
+   },
+   {
+    "run": "cargo clippy -p qip-acceptance --all-targets -- -D warnings",
+    "result": "EXIT 0"
+   },
+   {
+    "run": "cargo test -p qip-acceptance --no-fail-fast (491fa42)",
+    "result": "EXIT 0; 273 'test result:' lines, every one '0 failed'; 1916 passed"
+   },
+   {
+    "run": "cargo test -p qip-acceptance --no-fail-fast (79c4368, before df6f283)",
+    "result": "2 result lines FAILED: deploy_provenance.rs:1328 (2 tests) and infra_change_window.rs:46, each 'stale' because its scratch copy lacked the pin file the patch now carries; fixed in df6f283"
+   },
+   {
+    "run": "cargo test -p qip-api --no-fail-fast (79c4368; no code it builds changed since)",
+    "result": "EXIT 0; 24 lines, every one '0 failed'; 311 passed"
+   },
+   {
+    "run": "cargo test -p qip-deepbrain --no-fail-fast (79c4368; same)",
+    "result": "EXIT 0; 36 lines, every one '0 failed'; 527 passed"
+   },
+   {
+    "run": "node --test scripts/agent-guard.test.mjs (tree)",
+    "result": "# pass 44, # fail 0"
+   },
+   {
+    "run": "./scripts/check-dependencies.sh",
+    "result": "42 third-party package(s), all permitted"
+   },
+   {
+    "run": "./scripts/check-secrets.sh",
+    "result": "nothing found"
+   },
+   {
+    "run": "gitleaks git --log-opts=20db89d..79c4368",
+    "result": "no leaks found"
+   },
+   {
+    "run": "workspace-wide cargo test, make check",
+    "result": "not run: lane scope"
+   }
+  ]
  }
 }
