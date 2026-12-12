@@ -37,6 +37,15 @@ fn effective_workflow() -> String {
     let target = scratch.join(".github/workflows");
     std::fs::create_dir_all(&target).expect("scratch dir");
     std::fs::write(target.join("infra.yml"), &live).expect("copy");
+    // The patch also carries the pin of infra.yml's guard job (decision
+    // 33.316), whose job it changes; `git apply` needs that file too.
+    let pins = scratch.join("scripts/agent-guard-pins");
+    std::fs::create_dir_all(&pins).expect("scratch dir");
+    std::fs::copy(
+        root.join("scripts/agent-guard-pins/infra.yml.txt"),
+        pins.join("infra.yml.txt"),
+    )
+    .expect("copy the pin");
     let out = Command::new("git")
         .arg("apply")
         .arg(&patch)
