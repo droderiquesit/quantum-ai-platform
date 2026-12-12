@@ -4593,6 +4593,141 @@
      "note": "Gate logic and mutations mostly sound, but one adjacent mutation survived and the 33.35 patch does not exist as a file, so more than release-step acts remain."
     }
    ]
+  },
+  "callers:B79p8-1": {
+   "tree": "b7019c73d",
+   "note": "Lane B79's eighth pass DEPLOY-READY claims, read on 2026-12-11.",
+   "rows": [
+    {
+     "id": "R12-SEC-9068",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Chain t5-04 -> l6-sec-9068 -> wave1204-B20-10084 applies cleanly (git apply --cached on a scratch index of HEAD b7019c73d); node --test scripts/agent-guard.test.mjs on the patched copy: pass 45 fail 0; on the tree: pass 43 fail 0. Earlier env-indent/BASH_ENV build work is done by pins: release_step_patches.rs:1098 pinned_job_findings, :1168 workflow_header_findings, scripts/agent-guard-pins/*.txt (the 9068 patch adds model-pack-publish.yml.txt).",
+      "But release patches 33.260 l6-sec-10053-kms-split-protected.patch and 33.271 wave1204-B10-SEC-9122-protected.patch edit pinned guard jobs without updating pins. Applied on top of the post-9068 tree, node test 29 'every workflow refused to agents runs the dispatch judge on itself' fails: 'vendor.yml: the guard's job `mirror` differs from scripts/agent-guard-pins/vendor.yml.txt at its line 123' (key_version ...-attestor-hsm vs pinned ...-attestor) and 'infra.yml: the guard's job `terraform` differs from scripts/agent-guard-pins/infra.yml.txt at its line 2330' (echo 'grant a Cloud Identity group' vs pinned 'grant a person'). The same patches on the unpatched tree also give fail 1, so release_step_patches.rs would fail too after they are applied.",
+      "wave1204-B80-R12-SEC-10157-protected.patch also makes the node test fail when applied (33.267 says it is already applied, so likely moot)."
+     ],
+     "build_work": [
+      "Regenerate l6-sec-10053-kms-split-protected.patch so it also edits scripts/agent-guard-pins/vendor.yml.txt (and deploy.yml.txt if its deploy.yml hunk lies in the guard job) to match the new workflow text; confirm git apply --check in order 7014, 10053, t5-04, 9068, 10084.",
+      "Regenerate wave1204-B10-SEC-9122-protected.patch so it also edits scripts/agent-guard-pins/infra.yml.txt (line ~2330 echo text); confirm it applies after 10053/SEC-10002 in the release order.",
+      "Check every other release patch listed in wave1210-release-step.md that touches branch-cleanup/deploy/drift/fleet/image/infra/model-pack-publish/vendor.yml for guard-job hunks; after each applies in release order, node --test scripts/agent-guard.test.mjs must print fail 0.",
+      "Add a test in release_step_patches.rs (and node twin) that applies every release patch in order onto a scratch copy and runs pinned_job_findings, so a patch editing a pinned job without its pin is caught before release.",
+      "Add the patch-chain order (7014, 10053, 9122, t5-04, 9068, 10084) to wave1210-release-step.md as one checked sequence once the pins are fixed."
+     ],
+     "release_step_acts": [
+      "After build work: apply l6-sec-7014, l6-sec-10053 (33.260), wave1204-B10-SEC-9122 (33.271), t5-04 (33.225), l6-sec-9068 (33.292), wave1204-B20-R12-MODEL-10084 (33.182) in order, then node --test scripts/agent-guard.test.mjs"
+     ],
+     "tests_to_run": [
+      "node --test scripts/agent-guard.test.mjs",
+      "release_step_patches (qip-acceptance), run by the builder, not by me"
+     ]
+    }
+   ]
+  },
+  "callers:B79p8-2": {
+   "tree": "b7019c73d",
+   "note": "Lane B79's eighth pass DEPLOY-READY claims, read on 2026-12-11.",
+   "rows": [
+    {
+     "id": "R12-MODEL-10084",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Chain t5-04-R12-REASON-7203.patch, l6-sec-9068-credential-workflows-protected.patch, wave1204-B20-R12-MODEL-10084-protected.patch applies cleanly in that order (git apply --cached --check on a scratch index). 10084 alone fails: model-pack-publish.yml:350 does not apply, and scripts/agent-guard-pins/model-pack-publish.yml.txt is missing. Release-step 33.292 states the same order.",
+      "10084 patch carries the upload step, the region output, the pin update, and model_pack_upload.rs (upload_job_findings, WORKFLOW_KEYS name/on/permissions/concurrency/jobs, job byte-exact to pin). It closes the earlier b79p6 refutation (job env, defaults, BASH_ENV, NODE_OPTIONS fixtures at patch :646-660).",
+      "Release-step 33.190 post-deploy check (gcloud artifacts generic download from qip-deployments-<env>, version from the echoed line) matches the upload step's echo and --repository.",
+      "Lane-reported risk is real. deploy.yml pinned job gate spans lines 103-437 (judge call :131). Pending wave1204-B12-R12-CICD-9066-protected.patch applies cleanly to HEAD and adds a step inside that job (hunk @@ -133,6 +133,31 @@, step 'a dispatch runs only from the default branch'). It touches no scripts/agent-guard-pins/*.txt, and that step name is absent from scripts/agent-guard-pins/deploy.yml.txt.",
+      "Same defect in l6-sec-10053-kms-split-protected.patch: its vendor.yml hunk @@ -181,7 is inside the vendor.yml pinned job (judge :89, pin 481 lines from job start :62) and it does not touch vendor.yml.txt. Infra patches wave1204-B10-SEC-9122 (hunks -2513, -2991) and wave1204-B11-R12-GCP-9120 (hunks -2557, -2586, -2695) land inside infra.yml's pinned job (pin 2906 lines from :187) and do not update infra.yml.txt.",
+      "release_step_patches.rs:1230 every_refused_workflow_holds_its_guard_job_to_its_pin (pinned_job_findings :1098) runs on the committed tree. It would fail once those patches are applied, so release-step acts alone leave the gate red. The 10084 test at :2092 only applies t5-04, 9068 and 10084, so CI does not see this."
+     ],
+     "build_work": [
+      "Regenerate wave1204-B12-R12-CICD-9066-protected.patch to also update scripts/agent-guard-pins/deploy.yml.txt with the new step 'a dispatch runs only from the default branch' (the deploy.yml hunk at :133).",
+      "Regenerate l6-sec-10053-kms-split-protected.patch to also update scripts/agent-guard-pins/vendor.yml.txt for its vendor.yml hunk at :181, and deploy.yml.txt if its deploy hunks (:566, :716) fall inside the gate job. Deploy hunks at 566 and 716 are past line 437, so probably not.",
+      "Regenerate wave1204-B10-SEC-9122-protected.patch and wave1204-B11-R12-GCP-9120-protected.patch (and any other infra.yml patch with hunks inside :187-3092, e.g. l6-cicd-9066 infra, l9-P1, l9-P6, l1-commerce) to update scripts/agent-guard-pins/infra.yml.txt in the same patch.",
+      "Add a release_step_patches.rs test, e.g. every_release_patch_that_edits_a_pinned_guard_job_updates_its_pin: for each pending patch in wave1210-release-step.md, apply it via Scratch::applying after its predecessors, then run pinned_job_findings and workflow_header_findings for each refused workflow. Mutate by dropping a pin hunk from the 9066 patch and confirm the test fails.",
+      "Update wave1204-B20.json (B79 pass 8 mutation record) for the added pin checks."
+     ],
+     "release_step_acts": [
+      "Apply t5-04, l6-sec-9068, then 10084 patches in order (33.225, 33.292, 33.182)",
+      "Commit first model pack under data/model-packs/ by reviewed PR (33.297/33.302)",
+      "artefact_signing and trust-bundle hunk (33.259)",
+      "Dispatch model-pack-publish with second approver (33.190), then run the download and sha256 compare post-deploy check"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test release_step_patches --no-fail-fast",
+      "cargo test -p qip-acceptance --test model_pack_upload (after applying the chain)",
+      "node --test scripts/agent-guard.test.mjs"
+     ],
+     "note": "The 10084 patch itself is sound and its chain applies. The row is REFUTED only because the already-pending release patches 9066 (deploy gate job), 10053 (vendor), 9122 and 9120 (infra) edit pinned guard jobs without updating their pins. Applying them breaks every_refused_workflow_holds_its_guard_job_to_its_pin."
+    }
+   ]
+  },
+  "callers:B79p8-3": {
+   "tree": "b7019c73d",
+   "note": "Lane B79's eighth pass DEPLOY-READY claims, read on 2026-12-11.",
+   "rows": [
+    {
+     "id": "R12-GOV-10004",
+     "verdict": "UPHELD",
+     "evidence": [
+      "git apply --check docs/blueprint/lanes/wave1204-B22-R12-GOV-10004-protected.patch printed APPLIES (clean on this tree); it carries variables.tf allowed_resource_locations (default US+EU, validated), main.tf google_org_policy_policy.resource_locations (count = var.project_key_policies_enabled ? 1 : 0, allowed_values = var.allowed_resource_locations), and test/stage/prod tfvars = [\"in:eu-locations\"]; no dev hunk",
+      "Production reader exists in the patch itself: main.tf resource reads var.allowed_resource_locations; each env tfvars sets it. Dev sets project_key_policies_enabled = false (infrastructure/environments/dev/terraform.tfvars:345) so no dev input is needed. Dev residency is the folder policy",
+      "Folder side is already committed: infrastructure/foundation/main.tf:145 resource_locations (count = local.policies_applied), foundation/variables.tf:225 default [in:us-locations, in:eu-locations], foundation/tests/foundation.tftest.hcl:176 asserts it, outputs.tf:50 lists gcp.resourceLocations; scripts/bootstrap-foundation.sh exists",
+      "ADR draft exists: docs/blueprint/lanes/wave1204-B22-adr-us-eu-resource-locations.md (Status Proposed, number to be assigned)",
+      "Release acts listed at docs/blueprint/lanes/wave1210-release-step.md:177 (33.295), cost ceiling no new spend, post-deploy check is gcloud org-policies describe gcp.resourceLocations --folder --effective, which is runnable once the committed foundation applies (policies_applied gated on org_policies_enabled)",
+      "Env compatibility: infrastructure/terraform/variables.tf:36-45 bucket_location default EU and no tfvars override, main.tf:592 log bucket uses var.region (europe-west2), so in:eu-locations narrowing does not refuse a committed resource in test/stage/prod (spanner disabled there, tfvars:118)",
+      "Test exists at backend/crates/tests/qip-acceptance/tests/release_step_patches.rs:1740 project_scope_resource_locations_policy_is_gated_narrowed_and_inside_the_folder_set (applies patch via Scratch::applying)"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "Number and accept docs/blueprint/lanes/wave1204-B22-adr-us-eu-resource-locations.md (33.287)",
+      "Apply docs/blueprint/lanes/wave1204-B22-R12-GOV-10004-protected.patch (variables.tf, main.tf, test/stage/prod tfvars)",
+      "Apply infrastructure/foundation via scripts/bootstrap-foundation.sh",
+      "Dispatch infra.yml up",
+      "Post-deploy: gcloud org-policies describe gcp.resourceLocations --folder=<platform folder> --effective lists only in:us-locations and in:eu-locations"
+     ],
+     "tests_to_run": [
+      "qip-acceptance release_step_patches::project_scope_resource_locations_policy_is_gated_narrowed_and_inside_the_folder_set"
+     ],
+     "note": "Row itself is release-ready. SEPARATE DEFECT in the release chain (other rows, not blocking this one): four committed release patches edit a pinned guard job and carry no scripts/agent-guard-pins hunk, so after they apply, every_refused_workflow_holds_its_guard_job_to_its_pin fails. (1) wave1204-B12-R12-CICD-9066-protected.patch adds step 'a dispatch runs only from the default branch' at deploy.yml ~line 136, inside job gate (103-437); pin deploy.yml.txt lacks it (grep count 0). (2) wave1204-B10-SEC-9122-protected.patch edits infra.yml (hunks at 169/2513/2991), pinned job terraform is 187-EOF; pin lacks 'as group:<address>'. (3) wave1204-B12-R12-FINOPS-8040-protected.patch edits image.yml:1014 inside pinned bake; pin lacks ',NVME'. (4) l6-sec-10053-kms-split-protected.patch edits vendor.yml:181 inside pinned mirror; pin lacks attestor-hsm. Only the 9068 and 10084 patches are chain-tested with pins (release_step_patches.rs:1666). Builder fix: add a hunk to each patch updating scripts/agent-guard-pins/{deploy,infra,image,vendor}.yml.txt and extend the patched-chain test to run pinned_job_findings after every workflow-touching release patch."
+    }
+   ]
+  },
+  "tests:B79p8-3": {
+   "tree": "b7019c73d",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-GOV-10004",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/tests/release_step_patches.rs:1740 test exists; applies patch via Scratch::applying(&[RESOURCE_LOCATIONS]) (:1741, const :41); asserts premise (exactly one resource block, :1742-1750; narrowed>=3 at end)",
+      "same test: unique constraint-holder label scan, count gate, parent, name, allowed_values=var, no denied_values/allow_all; folder set read from tree (== eu+us), root default == folder set, validation admits exactly folder set, per-env region-in-group check, dev gated-off must set no value",
+      "earlier infrastructure.rs build_work done: the_global_inventory_refuses_a_unicode_escape (infrastructure.rs:5621), ..._refuses_a_fragment_of_global (:5592), heredoc/interpolation fixtures (:5534-5544), skip.tftest.hcl fixture (:5560); mutations E1-E7 recorded in docs/blueprint/lanes/wave1204-B79.json pass_8 (~:1428) with cmp restore",
+      "GAP: row mutation list (wave1204-B79.json ~:1180-1210) cites release_step_patches.rs:823/838/884/925/942, but the test is now at :1740+; mutations were run on an older file, and pass_3 re-recorded only some (:1032,:1074,:1112)",
+      "GAP: no recorded mutation for the dev arm (dev sets allowed_resource_locations with project_key_policies_enabled=false, i.e. the dropped 33.295 hunk) nor for the denied_values/allow_all guard nor for region_group (europe-/us- prefix) logic beyond the stage case",
+      "Lane-risk item (pins of ~5,300 guard-job lines vs other release patches editing workflows): release_step_patches.rs:1098 pinned_job_findings exists, but several protected patches touch .github/workflows (cicd-9106/9107, l6-cicd-*, L02-owner-patch...); not shown to be checked in this lens"
+     ],
+     "build_work": [
+      "release_step_patches.rs: re-run all six row mutations plus new ones against current file and update wave1204-B79.json R12-GOV-10004.mutations with current line numbers and cmp-restore proof",
+      "Record mutation: add `allowed_resource_locations = [\"in:eu-locations\"]` to environments/dev/terraform.tfvars in scratch copy (or patch); confirm project_scope_resource_locations_policy_is_gated_narrowed_and_inside_the_folder_set fails at the `gated_off` assertion; restore",
+      "Record mutation: add `denied_values = [\"in:asia-locations\"]` to the patch's resource; confirm failure at the denied_values/allow_all assert; restore",
+      "Record mutation: change test env region to `asia-*`-free case: set prod region to a us- region while tfvars narrows to eu only; confirm region_group assert fires",
+      "Add or point to a test that every committed protected patch touching .github/workflows keeps scripts/agent-guard-pins/<workflow>.txt in sync (apply all release patches in order in Scratch, run pinned_job_findings); report result of the check the lane asked for"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test release_step_patches project_scope_resource_locations",
+      "cargo test -p qip-acceptance --test infrastructure the_global_inventory",
+      "cargo test -p qip-acceptance --test infrastructure every_global_resource_is_named",
+      "git -C <tree> apply --check docs/blueprint/lanes/wave1204-B22-R12-GOV-10004-protected.patch"
+     ],
+     "release_step_acts": [
+      "33.287 ADR number",
+      "apply wave1204-B22-R12-GOV-10004-protected.patch",
+      "scripts/bootstrap-foundation.sh",
+      "infra.yml up",
+      "gcloud org-policies describe gcp.resourceLocations --folder=<platform folder> --effective"
+     ]
+    }
+   ]
   }
  }
 }

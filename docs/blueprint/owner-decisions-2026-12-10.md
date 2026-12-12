@@ -1000,3 +1000,114 @@ reviewer refused.
 
   Review: none needed; this adds a test and a release-step patch, and
   relaxes nothing. Rows: R12-CAPITAL-4086, R12-CAPITAL-4087.
+- **33.314** What the hold test for R12-CAPITAL-4086 asserts (amending
+  33.313's first item). Lane B23 built
+  `a_proposal_hold_alone_lowers_what_survival_releases_by_exactly_the_hold`
+  (27fc3e70a), and the `held: Decimal::ZERO` mutation now fails it. The
+  lane showed that 33.313 asked for the wrong assertion. A proposal's own
+  ceiling must stand behind its own hold, or that proposal's order would
+  be vetoed by its own reservation, which is the failure
+  `LedgerFigures::standing` documents.
+
+  Decided:
+  - For the proposal that holds the reservation, the test asserts that
+    free cash falls by exactly the hold and that the ceiling for that
+    proposal is unchanged. This is what the lane built, and it stands.
+  - The over-commit property 33.313 was after is asserted for a different
+    proposal. A second proposal, sized into the headroom the first hold
+    consumed, is refused naming the survival limit. It is admitted once
+    the first hold is released. The `held: Decimal::ZERO` mutation must
+    fail this test too. If the design makes a second proposal's refusal
+    impossible to reach, the lane shows why in the test's doc comment,
+    and the reader judges it.
+
+  Review: none needed; this states the property precisely and relaxes
+  nothing. Rows: R12-CAPITAL-4086.
+- **33.315** How qip-api reaches a deployed qip-ledgerd (R12-CAPITAL-4086,
+  R12-CAPITAL-4087; amends how 33.35 is applied). Lane B23 found that the
+  33.35 patch cannot be written as decided:
+  - qip-api's `LedgerObligationsReader` accepts only a plaintext
+    `http://` URL.
+  - A deployed qip-ledgerd serves its read API only over mutual TLS with
+    a CA Service client certificate (`QIP_TLS_MODE=cas`).
+  - qip-api is not among `cas_requesters` in `security.tf`, which names
+    fabricd, ledgerd and the edge nodes.
+  So setting `QIP_LEDGERD_URL` would have qip-api refused on every cycle.
+
+  Decided:
+  - No second, plaintext ledgerd listener. Plaintext stays refused off
+    loopback. A plaintext path beside an mTLS one would make the mTLS
+    one decorative.
+  - qip-api becomes a CA Service requester. It reads qip-ledgerd over
+    mutual TLS using the in-tree client the other requesters already use
+    (`qip-tls`'s workload TLS), with an explicit timeout.
+    - `LedgerObligationsReader` accepts an `https://` URL with a
+      client-certificate source.
+    - It refuses an `http://` URL whose host is not loopback.
+    - A missing or unreadable certificate stops the process at start-up,
+      instead of the reader falling back to plaintext.
+  - `security.tf` gains a `qip-api` entry in `cas_requesters` and
+    `cas_requester_emails`, conditional on `var.ledgerd`, like the
+    others. The SAN check names it.
+  - The hop is recorded as an amendment to ADR 0112, drafted beside the
+    lane record and numbered at release (33.287).
+  - The 33.35 protected patch sets `QIP_LEDGERD_URL` to the `https://`
+    address and the certificate paths, and removes the manifest_wiring
+    exception. It is applied only once qip-ledgerd has its decided store
+    (33.169).
+  - Tests: refusal of a non-loopback `http://`; refusal of a missing
+    certificate; a round trip over the in-tree TLS test fixture; and a
+    root tftest showing qip-api among the requesters exactly when ledgerd
+    is declared. Each test is mutation-verified.
+
+  Review: a security-engineer read before the next reader pass, because
+  this adds a workload identity to the certificate authority. Rows:
+  R12-CAPITAL-4086, R12-CAPITAL-4087.
+- **33.316** Guard-job pins and the release patches that edit pinned jobs
+  (R12-SEC-9068, R12-MODEL-10084, R12-GOV-10004; affects the release
+  patches of R12-CICD-9066, R12-SEC-9122, R12-FINOPS-8040, R12-SEC-10053
+  and R12-GCP-9120). A reader pass on lane B79's eighth pass (2026-12-11,
+  tree b7019c73d) found a defect in the release chain. Lane B79's
+  33.309 (b') work pins each refused workflow's guard job byte-exact to
+  `scripts/agent-guard-pins/<workflow>.txt`. Five release patches already
+  judged ready to release edit a pinned job, and none updates its pin:
+  - `wave1204-B12-R12-CICD-9066-protected.patch`, deploy.yml gate;
+  - `wave1204-B10-SEC-9122-protected.patch`, infra.yml terraform;
+  - `wave1204-B12-R12-FINOPS-8040-protected.patch`, image.yml bake;
+  - `l6-sec-10053-kms-split-protected.patch`, vendor.yml mirror;
+  - `wave1204-B11-R12-GCP-9120-protected.patch`, infra.yml terraform.
+  Applied at release, each would turn
+  `every_refused_workflow_holds_its_guard_job_to_its_pin`, and the node
+  twin, red. Only the 9068 and 10084 patches were tested with the pins.
+  So the readers refuted SEC-9068 and MODEL-10084 through the callers
+  lens, and GOV-10004 through the tests lens for this and for stale
+  mutation records.
+
+  Decided:
+  - The pins stay. A pin that a release patch can silently overtake is
+    the gap 33.309 closed.
+  - Every release patch that edits a pinned guard job carries the
+    matching pin hunk in the same patch. Lane B79 owns the pins, so it
+    regenerates the five patches above. It also regenerates any further
+    patch the new test below finds.
+  - A committed test in `release_step_patches.rs`, with a node twin,
+    applies every pending release patch in the order
+    `wave1210-release-step.md` states, on a scratch copy. After each
+    patch that touches `.github/workflows/`, it runs the pinned-job and
+    header checks. Mutation: drop one pin hunk, and the test fails.
+  - `wave1210-release-step.md` states the workflow-touching patches as
+    one checked sequence.
+  - A regenerated patch whose only change is its pin hunk and that hunk's
+    context keeps its row's class. The new test is its evidence. Any
+    other change sends that row back to the readers.
+  - For GOV-10004, lane B79 re-runs the row's mutations against the
+    current `release_step_patches.rs` and records their current lines.
+    It adds three mutations, each with a restore proof:
+    - a dev value with the gate off;
+    - `denied_values` in the policy;
+    - a region outside the narrowed group.
+  - SEC-9068, MODEL-10084 and GOV-10004 go back to the readers once
+    these land.
+
+  Review: none needed; this tightens the release chain and relaxes
+  nothing. Rows: R12-SEC-9068, R12-MODEL-10084, R12-GOV-10004.
