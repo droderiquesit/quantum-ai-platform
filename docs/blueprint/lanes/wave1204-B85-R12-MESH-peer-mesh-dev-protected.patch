@@ -28,10 +28,10 @@ index 6999e97..5cbf7b6 100644
 -    # mesh naming no peer, so null is the only honest value until then.
 -    peer_mesh = null
 +    # ADR 0116, owner decision 33.174: the mesh with chicago-1 below. Each
-+    # peer is keyed by the DNS name its CA Service workload certificate
-+    # carries (qip_tls::cas: the node's service account
-+    # `qip-exec-<node>-dev@algorik-qip-dev` as a DNS name), because the link
-+    # admits a peer only by that name (ADR 0112). Its address is the stable
++    # peer is keyed by its cell id; the module binds it to the DNS name its
++    # CA Service certificate carries (qip_tls::cas: the node's service account
++    # `qip-exec-<node>-dev@algorik-qip-dev` as a DNS name, lane B108), and the
++    # link admits that name for that cell alone (ADR 0112). Its address is the stable
 +    # internal address that fronts the peer (R12-MESH-1073), never the
 +    # machine's own: a managed instance group's machine has no fixed address.
 +    # 10.67.0.10 and 10.68.0.10 are the fronting addresses this patch fixes
@@ -44,7 +44,7 @@ index 6999e97..5cbf7b6 100644
 +    peer_mesh = {
 +      listen_port = 7441
 +      peers = {
-+        "qip-exec-chicago-1-dev.algorik-qip-dev.iam.gserviceaccount.com" = { address = "10.68.0.10", port = 7441 }
++        "chicago-1" = { address = "10.68.0.10", port = 7441 }
 +      }
 +    }
 +  }
@@ -80,7 +80,7 @@ index 6999e97..5cbf7b6 100644
 +    peer_mesh = {
 +      listen_port = 7441
 +      peers = {
-+        "qip-exec-newyork-1-dev.algorik-qip-dev.iam.gserviceaccount.com" = { address = "10.67.0.10", port = 7441 }
++        "newyork-1" = { address = "10.67.0.10", port = 7441 }
 +      }
 +    }
    }
@@ -128,7 +128,7 @@ index de97e96..b39b7e9 100644
 +        peer_mesh = {
 +          listen_port = 7441
 +          peers = {
-+            "qip-exec-chicago-1-dev.node-plan-harness.iam.gserviceaccount.com" = { address = "10.68.0.10", port = 7441 }
++            "chicago-1" = { address = "10.68.0.10", port = 7441 }
 +          }
 +        }
 +      })
@@ -142,7 +142,7 @@ index de97e96..b39b7e9 100644
 +        peer_mesh = {
 +          listen_port = 7441
 +          peers = {
-+            "qip-exec-newyork-1-dev.node-plan-harness.iam.gserviceaccount.com" = { address = "10.67.0.10", port = 7441 }
++            "newyork-1" = { address = "10.67.0.10", port = 7441 }
 +          }
 +        }
 +      })

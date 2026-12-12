@@ -3328,7 +3328,7 @@ fn in_cidr(address: &str, cidr: &str) -> bool {
     network & mask == address & mask
 }
 
-/// The peers a node entry declares, as (DNS name, address, port).
+/// The peers a node entry declares, as (cell id, address, port).
 fn mesh_peers(node: &str) -> Vec<(String, String, String)> {
     node.lines()
         .filter_map(|line| {
@@ -3344,9 +3344,10 @@ fn mesh_peers(node: &str) -> Vec<(String, String, String)> {
 /// The peer-mesh patch applies after dev's tfvars chain — the node, the quote
 /// limits and the broker, decision 33.305's and 33.14's order — and not
 /// before it, and the release it produces pairs the two nodes: each names the
-/// other alone, by the DNS name the other's CA Service certificate carries
-/// (`qip-exec-<node>-<env>` as `<id>.<project>.iam.gserviceaccount.com`,
-/// `qip_tls::cas`), at an address inside the other's own subnet, on the port
+/// other alone, by its cell id, which the execution-node module binds to the
+/// DNS name the other's CA Service certificate carries (`qip-exec-<node>-<env>`
+/// as `<id>.<project>.iam.gserviceaccount.com`, `qip_tls::cas`; lane B108,
+/// because one name for both refused every frame), at an address inside the other's own subnet, on the port
 /// the other listens on. The second node is held, in a US region, in shadow
 /// with no NAT, at the delegated most restrictive allocation, and states no
 /// clock bound, because no record gives one; the root filters `held`, and
@@ -3355,7 +3356,9 @@ fn mesh_peers(node: &str) -> Vec<(String, String, String)> {
 /// Mutations, each run on 2026-12-12 and restored: change chicago-1's peer
 /// address in the patch to 10.69.0.10 — fails at "inside"; set chicago-1's
 /// `held = false` in the patch — fails at "is not held"; key newyork-1's peer
-/// by `chicago-1` — fails at "certificate carries"; read `held` the wrong
+/// by chicago-1's certificate DNS name (lane B85's form) — fails at "cell
+/// id"; drop the module's `qip-exec-${cell}` binding — fails at "binds no
+/// peer"; read `held` the wrong
 /// way round in the patch's main.tf — fails at "does not filter"; hand the
 /// order probe the chained dev tfvars — fails at "applies alone".
 #[test]
@@ -3398,6 +3401,19 @@ fn the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes() {
     );
     let project =
         tfvars_value(&lines.join("\n"), "project_id").expect("premise: dev names its project");
+    assert!(!project.is_empty(), "premise: dev names its project");
+    // The module binds each peer cell to the name its own node's service
+    // account carries, by the one formula its own account id uses.
+    let module = release.read("infrastructure/terraform/modules/execution-node/main.tf");
+    assert!(
+        module.contains("service_account_id = \"qip-exec-${var.node_id}-${var.environment}\"")
+            && module.contains("account_id = local.service_account_id")
+            && module.contains(
+                "\"${cell}=qip-exec-${cell}-${var.environment}.${var.project_id}.iam.gserviceaccount.com@${peer.address}:${peer.port}\""
+            ),
+        "the execution-node module binds no peer cell to the certificate name its node is \
+         issued, so the cell-id keys below would authenticate nobody"
+    );
 
     let nodes = ["newyork-1", "chicago-1"].map(|id| {
         tfvars_block(&tfvars, &format!("\"{id}\" = {{"))
@@ -3414,10 +3430,11 @@ fn the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes() {
             "{id} must name exactly its one peer: {peers:?}"
         );
         let (name, address, port) = &peers[0];
+        // Lane B108: keyed by the peer's cell id, which its frames carry;
+        // the module binds that cell to its certificate name (below).
         assert_eq!(
-            name,
-            &format!("qip-exec-{other_id}-dev.{project}.iam.gserviceaccount.com"),
-            "{id}'s peer is not keyed by the DNS name {other_id}'s certificate carries"
+            name, other_id,
+            "{id}'s peer is not keyed by {other_id}'s cell id"
         );
         let other_subnet = tfvars_value(other, "subnet_cidr").expect("premise: a subnet");
         let own_subnet = tfvars_value(node, "subnet_cidr").expect("premise: a subnet");
