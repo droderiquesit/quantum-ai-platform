@@ -13,7 +13,7 @@
     "backend/crates/libs/qip-events/src/event_fabric/catalogue.rs: Catalogue::spine_frames",
     "backend/crates/services/qip-mesh/src/spine.rs: CapitalGrantFrame, PolicyFrame, HaltFrame, HedgeFrame"
    ],
-   "caller": "The row's check is a catalogue check (ADR 0128 d5: one place a person reads every internal asynchronous contract). The catalogues are the committed files Catalogue::parse reads; qip-fabricd loads the local catalogue at start (its catalogue path) and the frames are the types qip_mesh::spine sends. No deployment clause.",
+   "caller": "The row's check is a catalogue check (ADR 0128 d5: one place a person reads every internal asynchronous contract). qip-fabricd parses the committed catalogue at start (qip-fabricd/src/lib.rs, Catalogue::parse); the frames are the types qip_mesh::spine sends. No deployment clause.",
    "tests": [
     "qip-acceptance::event_fabric_catalogue::every_qip_mesh_spine_frame_type_is_catalogued_beside_the_fabric_streams",
     "qip-acceptance::event_fabric_catalogue::the_spine_frame_scan_sees_every_declaration_shape_and_no_prose"
@@ -54,6 +54,30 @@
     {
      "run": "cd backend && cargo test -q -p qip-acceptance --test event_fabric_catalogue",
      "result": "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+    },
+    {
+     "run": "cd backend && cargo fmt --all --check",
+     "result": "exit 0"
+    },
+    {
+     "run": "cd backend && cargo clippy -q -p qip-acceptance --all-targets -- -D warnings",
+     "result": "exit 0, no output"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over binaries)",
+     "result": "passed 1936 failed 0"
+    },
+    {
+     "run": "./scripts/check-secrets.sh",
+     "result": "secret scan: nothing found"
+    },
+    {
+     "run": "./scripts/check-dependencies.sh",
+     "result": "dependency policy: 42 third-party package(s), all permitted"
+    },
+    {
+     "run": "cargo test -p qip-api / -p qip-deepbrain",
+     "result": "not run: this lane touched no Rust outside qip-acceptance's tests"
     }
    ],
    "decisions_proposed": [],
