@@ -387,6 +387,7 @@ fn deployments() -> Vec<(String, String, BTreeSet<String>)> {
             // absent from an environment that named no file.
             let mut sets = variables_an_entry_sets(&body);
             sets.extend(optional.get(&name).into_iter().flatten().cloned());
+            sets.extend(variables_merged_from_catalogue_locals(&body));
             (format!("catalogue.tf:{name}"), binary, sets)
         })
         .collect();
@@ -497,6 +498,69 @@ fn run_service_deployments() -> Vec<(String, String, BTreeSet<String>)> {
     found
 }
 
+/// The variables a catalogue entry gives through a `local.<name>` it merges,
+/// where that local is a map declared in catalogue.tf: each `QIP_…` key in
+/// the local's body and each `env_file_variable = "QIP_…"` it names.
+///
+/// `desk_risk_tolerance_env` and, since decision 33.342, `api_ledger_env` and
+/// `api_ledger_config_files` are such locals: switch-gated settings declared
+/// once beside the catalogue rather than inline in each entry. A walk that
+/// read only the entry's own lines saw qip-api read six variables nothing
+/// set the moment dev turned `api_reads_ledger` on. Only locals declared in
+/// catalogue.tf are followed, so the file a reader opens to see what a
+/// workload is given remains the file this walk reads.
+fn variables_merged_from_catalogue_locals(body: &str) -> BTreeSet<String> {
+    let catalogue = without_comments(&read(CATALOGUE));
+    let mut found = BTreeSet::new();
+    for line in body.lines() {
+        let Some(name) = line
+            .trim()
+            .strip_prefix("local.")
+            .and_then(|rest| rest.strip_suffix(','))
+            .filter(|name| name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
+        else {
+            continue;
+        };
+        let Some(start) = catalogue.find(&format!("\n  {name} = ")) else {
+            continue;
+        };
+        let rest = &catalogue[start + 1..];
+        let Some(open) = rest.find('{') else {
+            continue;
+        };
+        let mut depth = 0usize;
+        let mut end = rest.len();
+        for (index, character) in rest[open..].char_indices() {
+            match character {
+                '{' => depth += 1,
+                '}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        end = open + index;
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        for declared in rest[open..end].lines() {
+            let Some((key, value)) = declared.split_once('=') else {
+                continue;
+            };
+            let key = key.trim();
+            if key.starts_with("QIP_") {
+                found.insert(key.to_string());
+            } else if key == "env_file_variable" {
+                let value = value.trim().trim_matches('"');
+                if value.starts_with("QIP_") {
+                    found.insert(value.to_string());
+                }
+            }
+        }
+    }
+    found
+}
+
 /// The variables a catalogue entry sets only when a root variable is
 /// non-null — the keys inside a `var.x == null ? {} : {` arm of its `env`
 /// merge. A RunService is the entry rendered for one environment, and an
@@ -529,6 +593,9 @@ fn catalogue_conditional_variables() -> BTreeMap<String, BTreeSet<String>> {
         // same way and for the same reason: the arm they sit in renders
         // nothing where the tfvars leave the root variable null.
         names.extend(optional.get(&name).into_iter().flatten().cloned());
+        // And what a switch-gated local the entry merges gives: absent from
+        // every RunService whose environment leaves the switch off.
+        names.extend(variables_merged_from_catalogue_locals(&body));
         by_workload.insert(name, names);
     }
     by_workload
@@ -1431,16 +1498,6 @@ const NO_CLOUD_MONITORING_ROUTE_GRANT_OR_POLICY_EXISTS_YET: &str = "The \
      when an environment adds the route and the grant, from a root variable \
      so an absent value still means off.";
 
-/// The edge node's fabric partition, which has no broker to name.
-const NO_LEDGERD_IS_DEPLOYED: &str = "qip-api reads qip-ledgerd's obligations \
-     before every cycle when this names the ledger's read listener \
-     (R12-CAPITAL-4086), and no environment runs qip-ledgerd: its variable \
-     is null everywhere and no image carries it. Absent, qip-api says so at \
-     start in a loud banner, reads nothing, and the survival waterfall \
-     reserves no obligation the ledger holds, which is the honest state of a \
-     deployment with no ledger to read. The entry ends when qip-ledgerd is \
-     deployed and the catalogue sets this from a root variable.";
-
 /// ADR 0120's operator presence, which waits on a person enrolling a key.
 const NO_OPERATOR_KEY_IS_ENROLLED: &str = "qip-api verifies an operator's \
      WebAuthn assertion over a challenge it issued when all four of these are \
@@ -1532,7 +1589,6 @@ const READ_BUT_NOT_SET: &[(&str, &str, &str)] = &[
         "QIP_FABRIC_SRV_ATTEMPTS",
         NO_FABRIC_SRV_RESOLVER_IS_NAMED_BY_ANY_DEPLOYMENT,
     ),
-    ("qip-api", "QIP_LEDGERD_URL", NO_LEDGERD_IS_DEPLOYED),
     (
         "qip-api",
         "QIP_OPERATOR_KEYS_DIR",
@@ -1658,37 +1714,12 @@ const READ_BUT_NOT_SET: &[(&str, &str, &str)] = &[
     ),
     (
         "qip-api",
-        "QIP_TLS_MODE",
-        THE_DESKS_FABRIC_LINK_IS_BUILT_ONLY_WHEN_A_FABRIC_IS_NAMED,
-    ),
-    (
-        "qip-api",
         "QIP_TLS_CERTIFICATE_CHAIN_PATH",
         THE_DESKS_FABRIC_LINK_IS_BUILT_ONLY_WHEN_A_FABRIC_IS_NAMED,
     ),
     (
         "qip-api",
         "QIP_TLS_PRIVATE_KEY_PATH",
-        THE_DESKS_FABRIC_LINK_IS_BUILT_ONLY_WHEN_A_FABRIC_IS_NAMED,
-    ),
-    (
-        "qip-api",
-        "QIP_TLS_TRUST_ROOTS_PATH",
-        THE_DESKS_FABRIC_LINK_IS_BUILT_ONLY_WHEN_A_FABRIC_IS_NAMED,
-    ),
-    (
-        "qip-api",
-        "QIP_CAS_CA_POOL",
-        THE_DESKS_FABRIC_LINK_IS_BUILT_ONLY_WHEN_A_FABRIC_IS_NAMED,
-    ),
-    (
-        "qip-api",
-        "QIP_CAS_CERTIFICATE_TEMPLATE",
-        THE_DESKS_FABRIC_LINK_IS_BUILT_ONLY_WHEN_A_FABRIC_IS_NAMED,
-    ),
-    (
-        "qip-api",
-        "QIP_CAS_LIFETIME_SECS",
         THE_DESKS_FABRIC_LINK_IS_BUILT_ONLY_WHEN_A_FABRIC_IS_NAMED,
     ),
     (
