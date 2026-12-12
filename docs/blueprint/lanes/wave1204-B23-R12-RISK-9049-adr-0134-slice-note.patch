@@ -1,0 +1,37 @@
+diff --git a/docs/adr/0134-the-hybrid-solver-router-is-the-compute-router-searches-reach-it-asynchronously-through-the-kernel-and-feature-subset-selection-is-the-next-quantum-family.md b/docs/adr/0134-the-hybrid-solver-router-is-the-compute-router-searches-reach-it-asynchronously-through-the-kernel-and-feature-subset-selection-is-the-next-quantum-family.md
+index 651b9ed..8d584de 100644
+--- a/docs/adr/0134-the-hybrid-solver-router-is-the-compute-router-searches-reach-it-asynchronously-through-the-kernel-and-feature-subset-selection-is-the-next-quantum-family.md
++++ b/docs/adr/0134-the-hybrid-solver-router-is-the-compute-router-searches-reach-it-asynchronously-through-the-kernel-and-feature-subset-selection-is-the-next-quantum-family.md
+@@ -114,3 +114,32 @@ Locate them with
+ 
+ R12-COVERAGE-7183, R12-RISK-9049, R12-EXPAND-6036. Each stays PARTIAL until its
+ slice lands with a mutated test.
++
++## Slice note: R12-RISK-9049 (2026-12-12)
++
++The hedge brain's job reaches the compute router as decision 2 describes,
++and three facts about it are recorded here so the next reader need not
++rediscover them.
++
++- **The margin.** `HEDGE_REPLACEMENT_MARGIN = 0.01` (decision 33.306) is a
++  dimensionless fraction of the classical plan's cost: a carried candidate
++  beats the classical plan only when its cost is below 0.99 of it, and a tie
++  never does (ADR 0006). The figure is the promotion threshold the foundry
++  declares for `PortfolioAllocation`, the one family the router holds.
++- **A carried candidate is judged, recorded and never acted on.** The router
++  is asked to choose one single-leg option at its exact minimum whole-lot
++  size. The classical search of the judging cycle evaluates every single leg
++  at that minimum over the same candidates and worlds, and a leg's cost rises
++  with its size, so no carried candidate can undercut the classical plan.
++  The branch that acted on a beating verdict was unreachable and was removed.
++  The verdict is journalled on `HedgePlanned.late`.
++- **On committed configuration no arm answers the hedge job
++  non-classically.** The job sits below the router's exact-enumeration
++  limit, so the quantum-inspired rung declines (its win probability is zero
++  against an exact baseline), and QAOA's size threshold (more than 22
++  assets) is never met by a catalogue book's handful of options. The
++  later-cycle path is exercised through `Platform::with_hedge_router`, which
++  cannot change the plan acted on. Making a non-classical arm answer would
++  mean formulating the job over plans the classical search does not
++  enumerate, or lowering the router's thresholds; either reopens this
++  decision and ADR 0150, and is not a tuning.

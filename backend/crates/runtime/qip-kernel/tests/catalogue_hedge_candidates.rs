@@ -313,6 +313,95 @@ fn the_hedge_job_is_answered_by_the_platforms_own_compute_router() -> Result<()>
     Ok(())
 }
 
+/// A router whose answer is the classical baseline's, labelled as the QAOA
+/// arm's: the one shape of answer the committed compute router never gives
+/// the hedge job (it sits below the exact-enumeration limit, so no
+/// non-classical rung runs), and the one the later-cycle rule exists for.
+struct LabelledQuantum(qip_optimization_engine::router::ComputeRouter);
+
+impl qip_kernel::hedge::HedgeRouter for LabelledQuantum {
+    fn route(
+        &self,
+        problem: &qip_optimization_engine::problem::PortfolioProblem,
+    ) -> Result<qip_optimization_engine::router::RoutingDecision> {
+        let mut decision = self.0.solve(problem)?;
+        decision.chosen = qip_optimization_engine::router::Solver::Quantum;
+        Ok(decision)
+    }
+}
+
+/// R12-RISK-9049 (decision 33.306), the later-cycle rule through
+/// `run_cycle`. Cycle 1's router answers non-classically; the platform
+/// carries that answer, and cycle 2 judges it against cycle 2's worlds and
+/// journals the verdict on the `HedgePlanned` record — here on a book that
+/// has recovered by cycle 2, which is why a judged candidate is a finding of
+/// its own. The verdict never beats the classical plan (`hedge::judge_late`
+/// says why no carried candidate can).
+///
+/// Mutations: drop the `self.late_hedge = ..` store in
+/// `Platform::run_hedge_brain` (cycle 2 judges nothing); drop
+/// `|| report.late.is_some()` from `HedgePlanned::of` (cycle 2 writes no
+/// record). Both fail the premise or the `late` assertion.
+#[test]
+fn a_hedge_candidate_offered_in_one_cycle_is_judged_and_journalled_in_the_next() -> Result<()> {
+    let mut platform = platform(catalogue())?.with_hedge_router(std::sync::Arc::new(
+        LabelledQuantum(qip_optimization_engine::router::ComputeRouter::classical(7)),
+    ));
+    platform.observe(tape(EXPOSED, 0.0, -0.09));
+    platform.observe(tape(SUBJECT, 0.0, -0.09));
+    let order = platform.order_from(
+        ObjectId::from_string(EXPOSED),
+        Side::Buy,
+        dec!("7200"),
+        dec!("100"),
+        "prop-exposed",
+        vec!["hyp-exposed".to_string()],
+        start(),
+    );
+    platform.submit_order(order, start())?;
+    let universe = catalogue();
+    print_every_name(&mut platform, &universe, start());
+    let first = start().saturating_add(Duration::from_days(1));
+    platform.run_cycle(first);
+    let offered = logged_plans(&platform);
+    let carried = offered
+        .last()
+        .and_then(|record| record.routed.as_ref())
+        .and_then(|routed| routed.late.clone())
+        .expect("premise: cycle 1 carried a verified non-classical candidate");
+    assert!(
+        offered.last().is_some_and(|record| record.late.is_none()),
+        "cycle 1 judged a candidate nothing had offered"
+    );
+
+    print_every_name(&mut platform, &universe, first);
+    platform.run_cycle(first.saturating_add(Duration::from_days(1)));
+    let judged = logged_plans(&platform);
+    assert!(
+        judged.len() > offered.len(),
+        "premise: cycle 2 journalled a record"
+    );
+    let record = judged.last().expect("cycle 2's record");
+    let late = record
+        .late
+        .as_ref()
+        .expect("cycle 2 judged the candidate cycle 1 offered");
+    assert_eq!(late.from_cycle, carried.from_cycle);
+    assert!(late.from_cycle < record.cycle, "{late:?}");
+    assert!(
+        matches!(
+            late.verdict,
+            qip_risk::hedge_search::ProposalVerdict::Verified {
+                beats_classical: false,
+                ..
+            }
+        ),
+        "{:?}",
+        late.verdict
+    );
+    Ok(())
+}
+
 /// R12-CAPITAL-10098 (ADR 0407): the Hedge Brain's plan is what the centre
 /// derives a cell's narrowing from, and a cell's statement the settled book
 /// contradicts is read as no position at all. Premise first: before any
