@@ -1938,3 +1938,112 @@ reviewer refused.
   the release act it already was.
   Rows: R12-CAPITAL-4086, and through it R12-LEDGER-10041, R12-ARCH-7135
   and R12-FABRIC-9182.
+
+- **33.343** For R12-FABRIC-10077, the mesh spine is served on qip-api's one
+  Cloud Run port, keyed by cell in the path, and the node calls it over TLS
+  as an IAM invoker with an ID token from its own metadata server. A
+  per-cell mesh token binds each lane to its cell. This answers the
+  2026-12-12 callers refutation (round 57): the only spine sender,
+  `MeshBackbone::open`, binds one listener per configured cell, and a Cloud
+  Run service publishes one port. The address carried the cell only because
+  the mesh client replaces the URL path; nothing authenticated the caller.
+  33.126 stands, and nothing touches control.local.
+
+  Three designs were weighed by an independent judge panel:
+  - Keyed spine on qip-api's port, invoked over IAM. Chosen. ADR 0112's row
+    for a call into Cloud Run is exactly this, and it needs no peering, no
+    new firewall rule and no second port: the node's google_apis rule
+    already admits tcp 443 to the restricted VIP, and the node already calls
+    a Google endpoint over TLS with pinned roots.
+  - A spine relay inside qip-fabricd. Not chosen: no environment declares a
+    broker, it needs a broker interface on the Service VPC, and it makes a
+    cell's capital renewal depend on a broker host, which ADR 0128 refuses.
+    Its literal form, spine frames on a broker stream, is a second control
+    carrier that 33.126 forbids.
+  - qip-api dials each node over mutual TLS. Not chosen: it puts the
+    execution node on the Service VPC beside the public-edge zone and needs
+    a load balancer and a reply route the boot image does not have.
+
+  The ruling:
+  - The node polls and publishes on `/v1/mesh/cells/<cell>/`. The cell must
+    match the node-id grammar; an unknown cell answers 404 and reaches no
+    inbox. The prefix lies outside `/api/v1`, so the console gateway cannot
+    name it.
+  - The ID token rides `x-serverless-authorization`; Cloud Run's front end
+    checks and strips it, so qip-api verifies no Google token and 33.341's
+    RS256 objection does not arise.
+  - Each cell's mesh token lives in Secret Manager as
+    `qip-mesh-token-<cell>`, readable only by that node's account, fetched
+    to tmpfs as 33.331 does. qip-api keeps only its SHA-256 and refuses a
+    request whose token does not match the path's cell before any inbox is
+    read. IAM does not replace it, for 33.331's reason: two checks.
+  - A delta is accepted only if its cell equals its lane's cell. That
+    authenticates the up direction at the hop, not end to end.
+  - Authority is unchanged. Grants, policy payloads, halts and hedges are
+    still accepted only by the cell's own `verify_with`.
+  - Fail closed: a plaintext peer is refused outside local; a failed token
+    read sends no request; a cell that cannot reach the centre keeps trading
+    inside its envelope (ADR 0008).
+  - In keyed mode the centre binds no per-cell listener. The loopback
+    capital feed stays, so no remote caller can publish into a capital
+    inbox. qip-api runs as exactly one instance while it serves the spine.
+  - Two defects that exist today are fixed first, each test run against
+    today's code to record the failure: a restarted centre's inbox starts at
+    position 0 so an old cursor discards the new instance's first frames
+    (the inbox gets a position floor), and the capital and policy downlinks
+    keep separate cursors on one inbox (the node reads once per tick and
+    feeds both).
+  - A capital grant leaves the spool only once the lane acknowledged it,
+    and unreleased grants are republished to a new inbox instance.
+  - 33.341 is amended: the ledger's acknowledgement of a custody halt waits
+    until that lane's delta reports the cell halted after the halt's issue.
+
+  Decided for the owner under decision 33, so nothing waits on a question:
+  - Capital durability. The spool sits on qip-api's own `KeyValueStore`,
+    which is whatever `QIP_STORAGE_TARGET` names; dev runs `memory` today
+    for every qip-api fact, not only this one. This ruling does not change
+    the storage target, and the target's durability belongs to the rows
+    that own it. What this row owes is that an instance loss is
+    recoverable: release on acknowledgement plus republish, with the cell's
+    envelope expiry as the fail-closed floor. The ADR records that ADR
+    0128's equivalence holds only on a durable target.
+  - The node-to-API path is absent from the §46.1 adjacency list. It crosses
+    Google's front end, not a VPC route, so a zone rule would route nothing.
+    It is recorded in the new ADR as not a VPC adjacency, and the list is
+    not edited.
+  - `ControlConsumer` keeps no production caller and is pinned there by the
+    new `spine_carrier` suite.
+  - Cadence (nothing drives POST /cycle on a clock) and per-delta signatures
+    are outside this row and are not built under it.
+  - The node's `central_plane` egress rule, which names ranges a Reflex node
+    cannot route to, is narrowed in a separate change.
+
+  Build and release:
+  - Libraries (qip-transport, qip-storage, qip-mesh, qip-edge), two new
+    acceptance suites, and the off-by-default run.app zone and mesh-token
+    secrets are built now.
+  - The changes under `apps/*/src` (qip-api mesh, web, main, halt_intake;
+    qip-edge-node mesh, main) are patch files a person applies, under 33.56
+    and 33.333, each proven to apply and pass in a scratch copy.
+  - A new ADR claims its number in the index first, in its own commit.
+  - Release acts: apply the patches; generate each cell's mesh token and
+    hash by committed command; the protected manifest and catalogue patch
+    (QIP_MESH_SERVE=keyed, min = max = 1, node invokers, hash-file mount);
+    the dev plan shown with `execution_nodes_enabled` false and then true;
+    artefact signing applied and the trust bundle committed before
+    2027-01-31; and release proof of the private run.app answer, 200 with
+    and 403 without an ID token, another cell's token refused, the run.app
+    chain ending at a pinned GTS root, a grant, policy and halt verified at
+    the cell within one cycle plus one second, and one qip-api instance.
+  - The requirement's literal clause, a Fabric P0 stream, stays read by the
+    spine under 33.126; the wording is not changed. Under decision 33 the
+    row is a ready-to-release candidate once the build lands and both
+    readers uphold it.
+
+  Review: needed and recorded. It amends 33.341, withdraws the qip-fabricd
+  carrier clause of 33.14 and 33.176, and rests on three Google behaviours
+  the tree does not record (internal ingress from a same-project VM through
+  Private Google Access, `*.run.app` on the restricted VIP, and the run.app
+  chain); release proof confirms each or this ruling falls. Nothing is
+  enabled meanwhile, and `execution_nodes_enabled` stays false.
+  Rows: R12-FABRIC-10077.
