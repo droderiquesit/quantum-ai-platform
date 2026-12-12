@@ -1421,7 +1421,36 @@
     "release_step_acts": [
      "modules/cicd apply first among the identity changes (33.321, 33.327)",
      "apply t5-04, 9103, 9068, 10084 in that order"
-    ]
+    ],
+    "round_49": {
+     "note": "Round 49 readers (tree 12cce765a) refuted the callers lens; built by the orchestrator's brief of 2026-12-12.",
+     "built": [
+      "scripts/agent-guard.test.mjs (in the 9068 patch): oidcHolders(dir) reads every .yml and .yaml file and reports any other extension or subdirectory as unscanned; the refused-to-agents test asserts nothing is unscanned",
+      "new test: a .yaml workflow requesting an OIDC token is a holder, and another extension or a subdirectory is reported"
+     ],
+     "mutations": [
+      {
+       "id": "M62",
+       "change": "the workflow filter reverted to .yml only",
+       "failed": "not ok - a .yaml workflow requesting an OIDC token is a holder, and another extension or a subdirectory is reported",
+       "restored": true
+      }
+     ],
+     "commands": [
+      {
+       "run": "git apply --check in order t5-04, 9103, 9068, 10084, 9083 (fresh worktree)",
+       "result": "ok for all five"
+      },
+      {
+       "run": "node --test --test-skip-pattern \"every workflow patch in the release sequence keeps the pins true\" scripts/*.test.mjs on the chain t5-04..10084",
+       "result": "# tests 123 / # pass 123 / # fail 0"
+      },
+      {
+       "run": "cargo test -p qip-acceptance --test release_step_patches",
+       "result": "test result: ok. 33 passed; 0 failed"
+      }
+     ]
+    }
    },
    {
     "id": "R12-CICD-9103",
