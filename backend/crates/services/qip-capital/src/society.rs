@@ -117,6 +117,10 @@ pub struct SocietyInputs {
     /// The capital ceiling on record per venue. Read by the venue-allocation
     /// agent.
     pub venue_ceilings: BTreeMap<String, Decimal>,
+    /// The unrealised gain held in lots that are not yet long-term under the
+    /// desk's declared holding-period test (decision 33.344), or `None` where
+    /// the desk declares no test. Read by the tax-aware agent.
+    pub short_term_gain: Option<Decimal>,
 }
 
 /// Every agent's plan for `plan`, in [`CapitalAgent::ALL`] order.
@@ -250,9 +254,24 @@ fn propose(agent: CapitalAgent, plan: &AllocationPlan, inputs: &SocietyInputs) -
                 Proposal::Lines(lines)
             }
         }
-        CapitalAgent::TaxAware => {
-            abstain("a tax input, which ADR 0153 gives the ledger none of yet")
-        }
+        // Decision 33.344: the tax-aware agent reads the book's lots under the
+        // desk's declared holding-period test, and no rate. With no
+        // short-term gain its line is the unconstrained one; with a
+        // short-term gain the plan is held below the allocation less that
+        // gain, so the capital it deploys is not raised by realising gains
+        // before they turn long-term.
+        CapitalAgent::TaxAware => match inputs.short_term_gain {
+            None => abstain("a holding-period test the desk declares for its jurisdiction"),
+            Some(gain) if !gain.is_positive() => Proposal::Lines(every_line(plan).collect()),
+            Some(gain) => Proposal::Lines(scaled(
+                every_line(plan),
+                plan.allocated()
+                    .checked_sub(gain)
+                    .ok_or_else(|| Error::numeric("allocation less short-term gain"))?
+                    .max(Decimal::ZERO),
+                "the allocation not raised by realising short-term gains",
+            )?),
+        },
     })
 }
 

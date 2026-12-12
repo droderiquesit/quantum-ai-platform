@@ -2077,3 +2077,79 @@ reviewer refused.
 
   Review: none needed. It replaces an abstention with a sourced input and
   eases no control. Rows: R12-CAPITAL-4085.
+
+- **33.345** For R12-COVERAGE-5104, an event contract is priced only from a
+  print on the simulated exchange (ADR 0658 decision 3), and an operator
+  declares its outcome through one authenticated qip-api route. Lane B28
+  reported that the kernel has no source for an event-contract print and
+  that no record names the route or the identity it admits.
+  - **The print source is the simulated broker's own fills.**
+    `Platform::observe` refuses, and records as a problem, a Quote, Tick,
+    Trade or Book on an event contract from any venue other than the
+    simulated broker's. A print from elsewhere is a price the platform
+    cannot attribute to the exchange decision 3 names.
+  - **Order pricing is bound to that print.** `order_for` refuses an
+    event-contract order whose price differs from the last price the
+    simulated venue printed for that contract, which is its last fill.
+    Before the first print, the only admitted price is the universe
+    record's synthetic reference mark.
+  - The existing `asset_classes` event tests order at arbitrary prices.
+    They change their inputs to order at the mark or the last print. Each
+    keeps every assertion it makes today, and a new test pins each refusal
+    with a mutation.
+  - **The route is `POST /api/v1/event-contracts/:contract/outcomes`**, at
+    `required_role: Role::Operator`. It takes `occurred` and `outcome_at`
+    in the body and nothing else. The declarer is the authenticated
+    operator's subject, carried as `OperatorIdentity::verified` exactly as
+    the other mutating operator routes carry it (the eligibility, inflow
+    and registration-approval routes), and is never read from the body. The
+    route calls `Platform::declare_event_outcome`. It is entered in the
+    route table and its routes document, so discovery and the OpenAPI
+    generator read it.
+  - `declared_outcomes` is rebuilt from the journal at restart, so a
+    restart cannot pay one outcome twice.
+  - The qip-api half changes `apps/qip-api/src`. Under 33.333 the lane
+    writes it as a patch file and proves it on a scratch tree, with the
+    route test and its mutation run there.
+
+  Review: none needed. Every clause narrows what is admitted, and no
+  control is eased. Rows: R12-COVERAGE-5104.
+
+- **33.346** For R12-LEDGER-5006, the payable is unsettled purchase cash,
+  and the committed universe is not changed for a private asset. Lane B28
+  reported that the work's committed catalogue `PrivateAsset` record
+  conflicts with ADR 0155 decision 19 ("the committed universe stays
+  equities"), and that no record defines a pending payable.
+  - **ADR 0155 decision 19 stands.** No `PrivateAsset` record enters the
+    committed universe or catalogue. The requirement's acceptance is an
+    integration test: the state is readable from ledger events after the
+    producing event is applied, and dropping the posting fails the balance
+    check. A `PrivateAsset` fixture meets it for the unfunded-commitment
+    half, through the kernel's commitment producer and a qip-ledgerd
+    read-back, with that mutation.
+  - **A pending payable is the cash a filled purchase owes until it
+    settles.** The kernel records it as a ledger obligation at the fill,
+    dated by the instrument's settlement convention, and releases it at
+    settlement. It is not a venue fee, which the simulated venue charges at
+    the fill, and not tax, which decision 28 keeps out of the platform.
+  - This payable has input on the committed configuration, since every
+    equity purchase creates one, so the ledger's obligation path runs on
+    the deployed universe and not only on a fixture. A test asserts the
+    obligation is readable from the ledger after the fill, and gone after
+    settlement, with a mutation per side.
+  - Under decision 33 the row is a ready-to-release candidate once both
+    halves are built and both readers uphold them.
+
+  Review: none needed. It keeps an ADR decision rather than easing it, and
+  adds a recorded obligation. Rows: R12-LEDGER-5006.
+
+- **33.347** For R12-DATA-8120, the slice lane B28 proposed is the one to
+  build: a cursor on the knowledge delta, absorbed claims written to the
+  in-memory `KnowledgeGraph`, and a mutation-verified integration test
+  that drives a fixture source through connector, scout record, parse and
+  delta. The test asserts the manifest, hash and cursor, and asserts that
+  no payload survives. Secure egress and a transient scout worker are a
+  deployment of the scout stage, which R12-DATA-8112 owns. The row claims
+  STILL-PARTIAL on 8112 and moves with it.
+
+  Review: none needed. Rows: R12-DATA-8120.

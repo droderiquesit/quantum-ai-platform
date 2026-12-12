@@ -48,6 +48,7 @@ pub mod chain_settlement;
 pub mod class_exposure;
 pub mod commerce_ledger_journal;
 pub mod commerce_research;
+pub mod commodity_carry;
 pub mod compute_routing;
 pub mod event_contract_gate;
 /// Moved to `qip-survival` (ADR 0464); re-exported so `qip_kernel::confidence`
@@ -100,6 +101,7 @@ pub mod private_markets_feed;
 pub mod quantum_routing;
 pub mod queue_discipline;
 pub mod quote_loop;
+pub mod quote_trace;
 pub mod reconciliation_breaks;
 pub mod references;
 mod refusal_seam;

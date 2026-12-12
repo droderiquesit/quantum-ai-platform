@@ -6522,6 +6522,52 @@
      "note": "Tests lens only. Text-pin scope limit acknowledged in the test docs and lane record; no production code changed."
     }
    ]
+  },
+  "callers:B23-4086-r63": {
+   "tree": "20cc5aee4",
+   "note": "Lane B23's callers lens on B23-4086-r63 DEPLOY-READY and COMPLETE claims, read on 2026-12-12.",
+   "rows": [
+    {
+     "id": "R12-CAPITAL-4086",
+     "verdict": "REFUTED",
+     "evidence": [
+      "wave1204-B23-R12-CAPITAL-4086-ledger-reads-protected.patch exists; git apply --check OK on wt, and OK after applying wave1204-B80-R12-LEDGER-10041-ledgerd-protected.patch first (scratch copy).",
+      "infrastructure/terraform/api-ledger-reads.tf:36-45 variable api_reads_ledger default false with plan validation; catalogue.tf:61-82 api_ledger_env/api_ledger_config_files; tests/api-ledger-reads.tftest.hcl and scripts/ledger-trust-roots-dir.sh exist; qip-acceptance ledger_reads_flip.rs exists.",
+      "qip-api caller exists: ledger_obligations.rs:41 URL_VARIABLE, :219 banner, :260 pending_custody_halts, halt_intake.rs:98; ledgerd outbox routes already in tree (read_api.rs:281, store.rs:1925).",
+      "wave1210-release-step.md:742-756 says dev api.yaml references qip-ledger-trust-roots-dev so qip-acceptance gitops suite fails unless .github/workflows/infra.yml owner_supplied gains qip-ledger-trust-roots; infra.yml:787-789 owner_supplied list does not have it, gitops.rs:3969-4059 enforces it, and no .patch under docs/blueprint/lanes names owner_supplied or the slot in infra.yml (grep). Release step calls it 'a protected change for the lane that owns the workflow', i.e. not a patch that exists as a file.",
+      "Release step :736-739 precondition names wave1204-B23-R12-LEDGER-10185-ledgerd-custody-halt-outbox.patch as a thing to apply; it fails git apply --check and also --check -R on wt (store.rs:1889, read_api.rs:305, consumer.rs:475), though the outbox code is already in tree. Stale instruction; the B28 edge-node patch is already applied (-R check OK)."
+     ],
+     "build_work": [
+      "Write docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-infra-owner-supplied.patch adding qip-ledger-trust-roots to owner_supplied in .github/workflows/infra.yml (~line 787); prove with git apply --check and with the gitops suite's slot test (gitops.rs ~3969-4059) on a scratch tree with both patches applied; list it in wave1210-release-step.md step 3 as an applied patch ordered with the flip (or fold it into the flip patch).",
+      "Fix wave1210-release-step.md:736-739: the custody-halt outbox ledger half is already in tree (store.rs:1925, read_api.rs:281); drop the instruction to apply wave1204-B23-R12-LEDGER-10185-ledgerd-custody-halt-outbox.patch (it no longer applies), or regenerate the patch only if something remains unapplied."
+     ]
+    }
+   ]
+  },
+  "callers:B23-4086-r64": {
+   "tree": "6eae995bc",
+   "note": "Lane B23's callers lens on B23-4086-r64 DEPLOY-READY and COMPLETE claims, read on 2026-12-12.",
+   "rows": [
+    {
+     "id": "R12-CAPITAL-4086",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Patches exist and pass apply --check on the tree: docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-ledger-reads-protected.patch, ...-infra-owner-supplied-protected.patch, wave1204-B80-R12-LEDGER-10041-ledgerd-protected.patch, ...-enable-spanner-protected.patch. Not checked as a stacked chain.",
+      "Client has a shipped caller: backend/crates/apps/qip-api/src/main.rs:355 from_lookup, :645 with_ledger_obligations, routes.rs:2579-2606 read plus halt_intake::carry. Terraform: infrastructure/terraform/api-ledger-reads.tf, catalogue.tf:61-82 and main.tf:413.",
+      "Release step 6 (docs/blueprint/lanes/wave1210-release-step.md:~836-842) requires the ledger gauge qip_ledger_custody_halt_oldest_unacknowledged_seconds to read zero. Nothing on the committed deployed configuration can read it.",
+      "That gauge is written in qip-ledgerd consumer.rs:447-450 and served only at /metrics (read_api.rs:210).",
+      "qip-ledgerd lib.rs:301-305 puts /metrics behind the same mutual-TLS handshake, and fabric.tf:72 admits qip-api's SAN alone as a ledger peer (QIP_LEDGER_ADMITTED_PEERS).",
+      "modules/ledgerd/startup.sh.tftpl has no Ops Agent or Prometheus receiver (grep for metrics/prometheus/ops finds nothing). workload_metrics_exist is false everywhere. No operator, scraper or qip-api route can fetch the gauge; qip-api does not re-expose it.",
+      "Same step: 'a halt being raised' is checked by this gauge falling to zero. That cannot be observed either, and halt_intake.rs records no qip-api metric.",
+      "The ledgerd patch ships boot_image '...qip-ledgerd-not-yet-baked' (wave1204-B80-R12-LEDGER-10041-ledgerd-protected.patch). This is a release act (bake dispatch, then name the image), not a defect."
+     ],
+     "build_work": [
+      "Replace or supplement release step 6's gauge check with one an operator can run on the committed deployment. Either add qip-api series for halts pulled and halts acknowledged, recorded in halt_intake::carry and served at qip-api /metrics, with a test in backend/crates/apps/qip-api/tests/. Or make the check qip-api's first-cycle 'ledger obligations' problem state, which is visible on qip-api.",
+      "If the ledger gauge stays in the check: add an Ops Agent Prometheus receiver in infrastructure/terraform/modules/ledgerd/startup.sh.tftpl. It needs a scrape identity admitted to /metrics, so qip-ledgerd needs a second admitted peer or a plaintext loopback metrics port. Add a modules/ledgerd test pinning the receiver and the admitted-peers change. Also record in the release step that the Ops Agent must be present for the check to run.",
+      "Add an acceptance test (ledger_reads_flip or a new one in backend/crates/tests/qip-acceptance/tests/) that parses the post-deploy check text in wave1210-release-step.md for the R12-CAPITAL-4086 section. It fails if any named series has no reader on the committed config. A form that evades a string-match test: the gauge named in a code span, or an alias constant in telemetry.rs."
+     ]
+    }
+   ]
   }
  }
 }

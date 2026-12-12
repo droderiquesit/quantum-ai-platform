@@ -584,6 +584,7 @@ docs/blueprint/lanes/wave1204-B10-SEC-9122-protected.patch
 docs/blueprint/lanes/wave1204-B20-R12-MODEL-10084-protected.patch
 docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch
 docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-bake-protected.patch
+docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-infra-owner-supplied-protected.patch
 <!-- workflow-sequence:end -->
 
 Left off the list, from the 2026-12-11 sweep of every patch in
@@ -733,13 +734,16 @@ All three must already be true. Each is its own release act.
   ledger, with qip-api's name in `QIP_LEDGER_ADMITTED_PEERS` (`fabric.tf`
   `ledger_admitted_peers`, which already names it). R12-LEDGER-10041,
   R12-ARCH-7135 and R12-FABRIC-9182 are the rows that make that possible.
-- **The ledger half of R12-LEDGER-10185 is in B28's tree**
-  (`wave1204-B23-R12-LEDGER-10185-ledgerd-custody-halt-outbox.patch`).
-  qip-api pulls the custody-halt outbox over this same link before every
-  cycle. Against a ledger without that route, every cycle records an
-  outbox read failure as a problem.
+- **The ledger half of R12-LEDGER-10185 is already in the tree.** The
+  custody-halt outbox routes are in qip-ledgerd's `store.rs` and
+  `read_api.rs`, so no patch remains to apply for them. The lane file
+  `wave1204-B23-R12-LEDGER-10185-ledgerd-custody-halt-outbox` (a `.patch`)
+  is history: it applies neither forward nor in reverse, and applying it
+  is not a release act. qip-api pulls the custody-halt outbox over this
+  same link before every cycle, so the ledger deployed under 33.17 must be
+  built from a revision that carries those routes.
 
-### A workflow change this lane does not make
+### The workflow change that lands with the flip
 
 `.github/workflows/infra.yml`'s seed step keeps three lists: `generated`,
 `owner_supplied` and `committed`. `qip-acceptance`'s gitops suite refuses a
@@ -750,8 +754,14 @@ patches applied. The slot belongs on `owner_supplied`, the list the seed
 step reports and never writes: a person writes it in step 4, from the
 applied pool. It is not `generated` (its value is not random) and not
 `committed` (no file in the repository holds it). That one-word workflow
-edit is a protected change for the lane that owns the workflow sequence,
-and it must land with the flip.
+edit is written as
+`docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-infra-owner-supplied-protected.patch`,
+with the matching hunk in `scripts/agent-guard-pins/infra.yml.txt` because
+the seed step sits inside the pinned `terraform` job. It is the last entry
+of the workflow sequence below, and it is applied in step 3 beside the flip.
+Applied without the flip it is harmless: the seed step skips an owner slot
+whose secret does not exist, and the secret exists only while
+`api_reads_ledger` is on.
 
 ### Steps
 
@@ -784,7 +794,9 @@ Run these by a person, in this order.
    `qip-acceptance`'s `ledger_reads_flip` proves the derivation and that
    the filled patch applies.
 
-3. **Apply the filled patch.** `git apply /tmp/ledger-reads.patch`. It sets
+3. **Apply the filled patch and the seed-list patch.** `git apply /tmp/ledger-reads.patch`,
+   then `git apply docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-infra-owner-supplied-protected.patch`
+   (it puts `qip-ledger-trust-roots` on `owner_supplied`). The flip sets
    three things:
    - dev's `api_reads_ledger = true`;
    - dev's `permitted_paths` `application-identity -> ledger` (`read`, port
