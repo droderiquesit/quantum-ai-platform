@@ -33987,13 +33987,50 @@ impl Platform {
     /// The region agent reads each cell's share bound on record. The agents
     /// with no figure on record abstain, and the sentence counts them, so a
     /// society of echoes is visible as one.
+    /// The desk's own figures for the capital society (R12-CAPITAL-4085),
+    /// each measured from what the default cycle holds and none invented:
+    /// the paper book's cash; the unfunded private commitments; equity times
+    /// the limit set's `MaxLeverage`; and the maintenance the book's
+    /// positions require across venues. A figure that cannot be read is
+    /// `None`, and its agent abstains by name.
+    fn desk_figures(&self, now: Timestamp) -> crate::central::DeskFigures {
+        let leverage_ceiling = self
+            .limits()
+            .limits
+            .iter()
+            .find_map(|limit| match limit.kind {
+                // The limit is a statistic (`f64`); it crosses into money here, as
+                // the multiplier on equity, and nowhere else. A limit that does not
+                // convert exactly is not read rather than rounded into a ceiling.
+                qip_risk::limits::LimitKind::MaxLeverage { limit } => {
+                    Decimal::from_f64(limit).and_then(|limit| self.equity().checked_mul(limit))
+                }
+                _ => None,
+            });
+        let collateral_committed = crate::cross_margin::review(
+            &self.holdings_observed,
+            &self.aggregates,
+            &MarginModel::default(),
+            SETTLEMENT_CURRENCY,
+        )
+        .ok()
+        .map(|review| review.maintenance_required);
+        crate::central::DeskFigures {
+            treasury_funding: Some(self.cash()),
+            funding_obligations: self.commitments.unfunded_total(now).ok(),
+            leverage_ceiling,
+            collateral_committed,
+        }
+    }
+
     fn convene_capital_society(&mut self, now: Timestamp) -> (String, Vec<String>) {
         let released = self
             .governor
             .last()
             .filter(|budget| budget.at == now)
             .map(|budget| budget.released);
-        self.central.refresh_society_figures(released);
+        let desk = self.desk_figures(now);
+        self.central.refresh_society_figures(released, desk);
         match self.central.allocate(self.drawdown(), now) {
             // The settled plan's lines are on the plane's record and not in
             // this sentence: DECIDE's report is not where the central plane's

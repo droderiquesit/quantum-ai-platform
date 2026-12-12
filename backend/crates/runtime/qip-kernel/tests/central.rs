@@ -11159,43 +11159,51 @@ fn the_capital_society_convenes_on_every_cycle_and_records_every_plan_before_the
             "{survival:?}"
         ),
     }
-    for agent in [
-        CapitalAgent::Treasury,
-        CapitalAgent::Liquidity,
-        CapitalAgent::Funding,
-        CapitalAgent::Leverage,
-        CapitalAgent::Collateral,
-        CapitalAgent::VenueAllocation,
-        CapitalAgent::TaxAware,
-    ] {
-        assert!(
-            recorded.iter().any(|plan| plan.agent == agent
+    // The tax-aware agent has no figure anywhere in the tree (ADR 0153), so
+    // it abstains by name; the others' figures are asserted by
+    // `the_capital_society_reads_treasury_liquidity_..._on_the_default_cycle`.
+    assert!(
+        recorded
+            .iter()
+            .any(|plan| plan.agent == CapitalAgent::TaxAware
                 && matches!(&plan.proposal, Proposal::Abstain { missing } if !missing.is_empty())),
-            "{agent:?} has no figure on record and must abstain by name"
-        );
-    }
+        "the tax-aware agent has no figure on record and must abstain by name"
+    );
     Ok(())
 }
 
-/// R12-CAPITAL-4085: the region-allocation agent reads each cell's share
-/// bound as the partition last computed it, once the plane refreshes the
-/// society's figures; with none on record it abstains.
+/// R12-CAPITAL-4085: the region-allocation agent reads a ceiling for every
+/// cell. With no mesh, that is the configured per-cell ceiling, which every
+/// deployment states; once the region partition has computed a share bound
+/// for a cell while its region was lit, it is that bound.
+///
+/// The failure this prevents: the region agent abstaining on every
+/// deployment that sets no mesh, because its only source was the mesh's
+/// share bounds.
 #[test]
-fn the_region_agent_reads_each_cells_share_bound_on_record() -> Result<()> {
+fn the_region_agent_reads_each_cells_configured_ceiling_and_then_its_share_bound() -> Result<()> {
     use qip_capital::society::{CapitalAgent, Proposal};
+    use qip_kernel::central::DeskFigures;
     let mut plane = plane()?;
     let id = strategy();
     register(&mut plane, &id, CELL)?;
     walk_to(&mut plane, &id, GateStage::Pilot)?;
-    plane.refresh_society_figures(None);
+    plane.refresh_society_figures(None, DeskFigures::default());
+    let configured = CentralConfig::default().per_cell;
+    assert_eq!(
+        plane.society_inputs().cell_ceilings,
+        BTreeMap::from([(CELL.to_string(), configured)]),
+        "with no share bound on record, the cell's ceiling is the configured one"
+    );
     plane.allocate(0.0, start())?;
     assert!(
         plane
             .society()
             .iter()
             .any(|plan| plan.agent == CapitalAgent::RegionAllocation
-                && matches!(plan.proposal, Proposal::Abstain { .. })),
-        "premise: no share bound on record, so the region agent abstains"
+                && matches!(plan.proposal, Proposal::Lines(_))),
+        "{:?}",
+        plane.society()
     );
     let plan = plane.allocate(0.0, start())?;
     let region = "europe-west2".to_string();
@@ -11208,20 +11216,14 @@ fn the_region_agent_reads_each_cells_share_bound_on_record() -> Result<()> {
         .for_cell(CELL)
         .expect("the cell has a share")
         .amount();
-    plane.refresh_society_figures(None);
+    assert_ne!(
+        share, configured,
+        "premise: the share bound differs from the configured ceiling"
+    );
+    plane.refresh_society_figures(None, DeskFigures::default());
     assert_eq!(
         plane.society_inputs().cell_ceilings,
         BTreeMap::from([(CELL.to_string(), share)])
-    );
-    plane.allocate(0.0, start())?;
-    assert!(
-        plane
-            .society()
-            .iter()
-            .any(|plan| plan.agent == CapitalAgent::RegionAllocation
-                && matches!(plan.proposal, Proposal::Lines(_))),
-        "{:?}",
-        plane.society()
     );
     Ok(())
 }
@@ -11260,6 +11262,69 @@ fn the_horizon_gate_budgets_against_the_plan_the_society_settled() -> Result<()>
         settled.budgeted <= cap,
         "the gate budgeted past the settled plan: {}",
         settled.describe()
+    );
+    Ok(())
+}
+
+/// R12-CAPITAL-4085, decision 33.340: on the default cycle, with no mesh
+/// configured, the treasury, liquidity, funding, leverage, collateral and
+/// venue-allocation agents each read a figure the cycle holds and submit
+/// lines, rather than abstaining every cycle. Only the tax-aware agent, for
+/// which no tax figure exists anywhere in the tree, abstains by name.
+///
+/// The failure this prevents: a society of ten in which eight or nine
+/// abstained on every committed configuration, which a reader refuted as
+/// no competition at all.
+#[test]
+fn the_capital_society_reads_treasury_liquidity_funding_leverage_collateral_and_venue_figures_on_the_default_cycle()
+-> Result<()> {
+    use qip_capital::society::{CapitalAgent, Proposal};
+    let mut platform = platform()?;
+    let id = strategy();
+    register(platform.central_mut(), &id, CELL)?;
+    walk_to(platform.central_mut(), &id, GateStage::Pilot)?;
+    platform.run_cycle(start());
+    let recorded = platform.central().society();
+    assert_eq!(
+        recorded.len(),
+        10,
+        "premise: all ten agents recorded: {recorded:?}"
+    );
+    let inputs = platform.central().society_inputs();
+    assert!(inputs.treasury_funding.is_some(), "{inputs:?}");
+    assert!(inputs.funding_obligations.is_some(), "{inputs:?}");
+    assert!(inputs.leverage_ceiling.is_some(), "{inputs:?}");
+    assert!(inputs.collateral_committed.is_some(), "{inputs:?}");
+    assert!(inputs.exit_capacity.contains_key(id.as_str()), "{inputs:?}");
+    assert!(!inputs.venue_ceilings.is_empty(), "{inputs:?}");
+    for agent in [
+        CapitalAgent::Treasury,
+        CapitalAgent::Liquidity,
+        CapitalAgent::Funding,
+        CapitalAgent::Leverage,
+        CapitalAgent::Collateral,
+        CapitalAgent::VenueAllocation,
+        CapitalAgent::RegionAllocation,
+        CapitalAgent::StrategyAllocation,
+    ] {
+        let plan = recorded
+            .iter()
+            .find(|plan| plan.agent == agent)
+            .expect("every agent submitted");
+        match &plan.proposal {
+            Proposal::Lines(lines) => assert!(
+                lines.contains_key(id.as_str()),
+                "{agent:?} submitted no line for the piloted strategy: {lines:?}"
+            ),
+            Proposal::Abstain { missing } => {
+                panic!("{agent:?} abstained on the default cycle: {missing}")
+            }
+        }
+    }
+    assert!(
+        recorded.iter().any(|plan| plan.agent == CapitalAgent::TaxAware
+            && matches!(&plan.proposal, Proposal::Abstain { missing } if missing.contains("ADR 0153"))),
+        "the tax-aware agent abstains naming its missing input"
     );
     Ok(())
 }
