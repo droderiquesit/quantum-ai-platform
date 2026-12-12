@@ -42,6 +42,10 @@ const RESOURCE_LOCATIONS: &str = "docs/blueprint/lanes/wave1204-B22-R12-GOV-1000
 const MODEL_UPLOAD: &str = "docs/blueprint/lanes/wave1204-B20-R12-MODEL-10084-protected.patch";
 const CREDENTIAL_WORKFLOWS: &str =
     "docs/blueprint/lanes/l6-sec-9068-credential-workflows-protected.patch";
+const EXEC_5075: &str = "docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch";
+/// Decision 33.14's broker half (R12-SEC-9128), applied after the node.
+const FABRIC_BROKER: &str =
+    "docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch";
 
 /// The dev VPC Service Controls perimeter's first enable (R12-SEC-9129), the
 /// Artifact Registry hunk that applies only after it (R12-SEC-10055), and the
@@ -2413,4 +2417,137 @@ fn the_scc_findings_topic_is_created_only_after_its_key_grant_and_under_that_key
             && grant.contains("role=\"roles/cloudkms.cryptoKeyEncrypterDecrypter\""),
         "the encrypter grant is not on the findings key"
     );
+}
+
+/// R12-SEC-9128, decision 33.14's broker half. The patch applies after the
+/// node patch and EXEC-5075, in the release step's order, and the release it
+/// produces declares what the decision names: the `control-fabric` zone and
+/// `event_fabric_broker` in dev's tfvars, `qip-fabricd` in deploy.yml's image
+/// matrix, and the acceptance suite no longer excluding it. Its boot image
+/// is a placeholder the module's own validation refuses, so the plan stops
+/// until the owner writes the baked image's self-link.
+///
+/// Mutations: drop the `control-fabric` hunk from the patch (the zone
+/// assertion fails); change a context line in its deploy.yml hunk (the patch
+/// applies neither way after the other two and `Scratch::applying` fails).
+#[test]
+fn the_event_fabric_broker_patch_applies_after_the_node_and_declares_the_broker() {
+    let release = Scratch::applying(&[NODE_ENABLE, EXEC_5075, FABRIC_BROKER]);
+    let tfvars = release.read("infrastructure/environments/dev/terraform.tfvars");
+    let lines: Vec<String> = tfvars.lines().map(code).collect();
+    assert!(
+        lines.iter().any(|line| line == "\"control-fabric\" = {"),
+        "dev declares no control-fabric trust zone after the release"
+    );
+    assert!(
+        lines.iter().any(|line| line == "event_fabric_broker = {"),
+        "dev declares no event_fabric_broker after the release"
+    );
+    // The node's own placeholder is above it, so the broker's is found by
+    // the image it names, not by being the first boot_image line.
+    let boot_image = lines.iter().find(|line| {
+        line.strip_prefix("boot_image = \"OWNER-FILLS-projects/")
+            .is_some_and(|rest| rest.contains("qip-fabricd"))
+    });
+    assert!(
+        boot_image.is_some(),
+        "the broker's boot_image is not the owner-fills placeholder the module refuses"
+    );
+    let deploy = release.read(".github/workflows/deploy.yml");
+    assert!(
+        deploy.lines().any(|line| line.trim() == "- qip-fabricd"),
+        "deploy.yml's image matrix does not build qip-fabricd after the release"
+    );
+    let suite = release.read("backend/crates/tests/qip-acceptance/tests/infrastructure.rs");
+    assert!(
+        suite.contains("fn broker_binary()"),
+        "the infrastructure suite does not count the broker as a workload after the release"
+    );
+}
+
+/// The release step's evidence runs name a listener a template opens. An
+/// earlier version of the R12-SEC-9128 step ran the evidence script "against
+/// the node from the broker"; dev's node opens no TLS listener (its peer
+/// mesh is null), so that run had no address to connect to. Every
+/// `--connect host:port` in the step must be the broker's
+/// `$internal_ip:${broker_port}` as the released dev tfvars and the module's
+/// default port render it, or the node's peer-mesh listener where dev's node
+/// declares one; and no line may run the evidence against the node while
+/// the node opens nothing.
+///
+/// Mutations: restore "and again against the node from the broker" (the
+/// prose check fails); name port 9201 in the `--connect` (the listener check
+/// fails).
+#[test]
+fn every_evidence_run_in_the_release_step_names_a_listener_a_template_opens() {
+    let release = Scratch::applying(&[NODE_ENABLE, EXEC_5075, FABRIC_BROKER]);
+    let tfvars = release.read("infrastructure/environments/dev/terraform.tfvars");
+    let lines: Vec<String> = tfvars.lines().map(code).collect();
+    let broker_block = tfvars
+        .split("event_fabric_broker = {")
+        .nth(1)
+        .expect("premise: the released dev tfvars declare the broker");
+    let address = broker_block
+        .lines()
+        .map(code)
+        .find_map(|line| {
+            line.strip_prefix("internal_address = \"")
+                .and_then(|rest| rest.strip_suffix('"'))
+                .map(str::to_string)
+        })
+        .expect("the broker has an internal address");
+    let module = release.read("infrastructure/terraform/modules/event-fabric-broker/variables.tf");
+    let port = module
+        .split("variable \"broker_port\" {")
+        .nth(1)
+        .and_then(|block| {
+            block.lines().map(code).find_map(|line| {
+                line.strip_prefix("default = ")
+                    .map(|value| value.trim().to_string())
+            })
+        })
+        .expect("broker_port has a default");
+    let template =
+        release.read("infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl");
+    assert!(
+        template.contains("QIP_EVENT_FABRIC_LISTEN=$internal_ip:${broker_port}"),
+        "premise: the broker's template listens on its internal address and broker_port"
+    );
+    let mut listeners = vec![format!("{address}:{port}")];
+    let node_listens = lines
+        .iter()
+        .any(|line| line.starts_with("peer_mesh = ") && line != "peer_mesh = null");
+    if node_listens {
+        listeners.push("node peer mesh".to_string());
+    }
+
+    let step = release.read(RELEASE_STEP);
+    let section = step
+        .split("## R12-SEC-9128")
+        .nth(1)
+        .expect("premise: the release step has the R12-SEC-9128 section");
+    let targets: Vec<String> = section
+        .split("--connect ")
+        .skip(1)
+        .map(|rest| rest.split_whitespace().next().unwrap_or("").to_string())
+        .collect();
+    assert!(
+        !targets.is_empty(),
+        "premise: the section runs the evidence at an address"
+    );
+    for target in &targets {
+        assert!(
+            listeners.contains(target),
+            "the release step connects to {target}, which no template opens; listeners: \
+             {listeners:?}"
+        );
+    }
+    if !node_listens {
+        let flattened = section.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(
+            !flattened.contains("against the node"),
+            "the release step runs the evidence against the node, and dev's node opens no \
+             TLS listener"
+        );
+    }
 }
