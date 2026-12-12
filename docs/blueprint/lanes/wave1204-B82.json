@@ -857,6 +857,26 @@
     {
      "run": "./scripts/check-secrets.sh; ./scripts/check-dependencies.sh",
      "result": "secret scan: nothing found; dependency policy: 42 third-party package(s), all permitted"
+    },
+    {
+     "run": "at 3aa9d27: cargo test -p qip-acceptance --no-fail-fast",
+     "result": "273 result lines, summed passed 1919 failed 0"
+    },
+    {
+     "run": "at 3aa9d27: terraform validate and test in infrastructure/terraform, modules/cicd, infrastructure/foundation",
+     "result": "valid; 164/0, 8/0, 26/0 passed/failed. Other modules' harnesses were not re-run here; none of their files changed."
+    },
+    {
+     "run": "at 3aa9d27: terraform fmt -check -recursive terraform environments foundation; cargo fmt --all --check",
+     "result": "clean; clean"
+    },
+    {
+     "run": "at 3aa9d27: cargo clippy --workspace --all-targets -- -D warnings",
+     "result": "exit 0"
+    },
+    {
+     "run": "at 3aa9d27: ./scripts/check-secrets.sh; ./scripts/check-dependencies.sh",
+     "result": "secret scan: nothing found; dependency policy: 42 third-party package(s), all permitted"
     }
    ],
    "decisions_proposed": [
