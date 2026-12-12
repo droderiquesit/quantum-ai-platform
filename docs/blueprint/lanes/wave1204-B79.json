@@ -864,6 +864,24 @@
      }
     ],
     "class": "the five regenerated patches changed only by their pin hunk; their rows keep their class, with the new test as evidence; SEC-10053's is this lane's"
+   },
+   "pass_9": {
+    "decision": "33.319: plan.yml joins dispatch_refused_for_agents, no exemption (drift.yml precedent)",
+    "built": [
+     "the 9068 patch (this lane's, chosen over B20's 9103 so 9103 stays as its readers judged it) now also adds plan.yml to the refused list, the two guard steps at the top of plan.yml's job before checkout and auth, and scripts/agent-guard-pins/plan.yml.txt; plan.yml has no workflow-level env, so no header pin",
+     "the patch is generated on tree + t5-04 + CICD-9103, its minimal prerequisites, and applies in sequence order; 9103's own plan_workflow suite passes with the guard step (6/6)",
+     "release_step_patches applies PLAN_WORKFLOW before CREDENTIAL_WORKFLOWS in both chains that apply 9068; the credential test's premise now requires plan.yml and at least nine refused workflows",
+     "the sequence test and its node twin unwind the longest landed prefix before replaying, so they hold on a tree that already carries the list as well as on today's; checked in a scratch tree with the whole list applied (Rust 1 passed after a fresh build, node test 26 ok)",
+     "node test 31 (OIDC holders refused) passes on the whole list"
+    ],
+    "mutations": [
+     {
+      "change": "plan.yml dropped from the 9068 patch's refused list",
+      "failed": "on the whole list, node 'every workflow that can request an OIDC token is refused to agents': 'plan.yml requests an OIDC token and is not in dispatch_refused_for_agents'; Rust release_step_patches.rs:1830 the credential test's premise",
+      "restored": "cmp"
+     }
+    ],
+    "class": "the 9068 patch changed beyond a pin hunk (policy line, plan.yml guard), so the row goes back to readers"
    }
   },
   {

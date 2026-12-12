@@ -688,25 +688,49 @@ test("every workflow patch in the release sequence keeps the pins true", async (
   assert.ok(start >= 0 && end > start, "the release step lists its workflow sequence");
   const sequence = doc.slice(start, end).split("\n").slice(1).map((l) => l.trim()).filter(Boolean);
   assert.ok(sequence.length >= 10, `premise: the sequence lists the workflow patches, found ${sequence}`);
-  const dir = mkdtempSync(join(tmpdir(), "pin-sequence-"));
-  try {
-    const wanted = new Set(["scripts/agent-policy.json"]);
-    for (const name of readdirSync(join(root, ".github/workflows"))) wanted.add(`.github/workflows/${name}`);
-    for (const name of readdirSync(join(root, "scripts/agent-guard-pins"))) wanted.add(`scripts/agent-guard-pins/${name}`);
-    for (const patch of sequence) {
-      for (const match of readFileSync(join(root, patch), "utf8").matchAll(/^diff --git a\/(\S+) b\/(\S+)$/gm)) {
-        wanted.add(match[1]);
-        wanted.add(match[2]);
-      }
+  const wanted = new Set(["scripts/agent-policy.json"]);
+  for (const name of readdirSync(join(root, ".github/workflows"))) wanted.add(`.github/workflows/${name}`);
+  for (const name of readdirSync(join(root, "scripts/agent-guard-pins"))) wanted.add(`scripts/agent-guard-pins/${name}`);
+  for (const patch of sequence) {
+    for (const match of readFileSync(join(root, patch), "utf8").matchAll(/^diff --git a\/(\S+) b\/(\S+)$/gm)) {
+      wanted.add(match[1]);
+      wanted.add(match[2]);
     }
+  }
+  const copy = () => {
+    const into = mkdtempSync(join(tmpdir(), "pin-sequence-"));
     for (const file of wanted) {
       if (!existsSync(join(root, file))) continue;
-      mkdirSync(dirname(join(dir, file)), { recursive: true });
-      copyFileSync(join(root, file), join(dir, file));
+      mkdirSync(dirname(join(into, file)), { recursive: true });
+      copyFileSync(join(root, file), join(into, file));
     }
-    execFileSync("git", ["init", "-q"], { cwd: dir });
+    execFileSync("git", ["init", "-q"], { cwd: into });
+    return into;
+  };
+  const git = (cwd, args) => {
+    try {
+      execFileSync("git", args, { cwd, stdio: "ignore" });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  // The release step lands the list as a prefix, in order. Unwind the
+  // longest prefix the tree already holds, last first, so a tree holding the
+  // list can still be replayed: a later patch changes a file an earlier one
+  // creates, and the earlier one no longer reverses alone.
+  let dir;
+  for (let landed = sequence.length; landed >= 0; landed--) {
+    const candidate = copy();
+    if (sequence.slice(0, landed).reverse().every((patch) => git(candidate, ["apply", "-R", join(root, patch)]))) {
+      dir = candidate;
+      break;
+    }
+    rmSync(candidate, { recursive: true, force: true });
+  }
+  try {
     for (const patch of sequence) {
-      execFileSync("git", ["apply", join(root, patch)], { cwd: dir });
+      assert.ok(git(dir, ["apply", join(root, patch)]), `${patch} does not apply after the patches before it in the workflow sequence`);
       const policy = JSON.parse(readFileSync(join(dir, "scripts/agent-policy.json"), "utf8"));
       for (const workflow of policy.dispatch_refused_for_agents.workflows) {
         const text = readFileSync(join(dir, ".github/workflows", workflow), "utf8");
