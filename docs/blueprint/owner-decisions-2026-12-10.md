@@ -1832,3 +1832,109 @@ reviewer refused.
 
   Review: none needed. This holds the requirement to its own words.
   Rows: R12-CAPITAL-4085.
+
+- **33.341** For R12-LEDGER-10185, the custody halt travels by pull, not
+  push. Before every cycle qip-api reads qip-ledgerd's custody-halt outbox
+  over the 33.339 link, sends each halt through `MeshBackbone::halt_cell`,
+  and acknowledges a halt only when the mesh answered that it was carried.
+  This settles the blocker lane B23 raised on its pushed intake.
+
+  The push intake cannot be deployed. qip-api runs on Cloud Run, whose front
+  end terminates TLS and exposes one container port. No client certificate
+  reaches the container, and a second listener is unreachable from the VPC.
+  So qip-ledgerd cannot reach an intake on qip-api over mutual TLS.
+
+  Three options were weighed:
+  - **Pull over the 33.339 link.** Chosen. It adds no inbound path to Cloud
+    Run, no second listener and no new identity. `halt_cell` and the checks
+    in `halt_intake::accept` carry over unchanged.
+  - **Push authenticated by a Google-signed ID token.** Not chosen. qip-api
+    would need RS256 verification against Google's keys, a crypto path that
+    needs its own ADR under ADR 0109. The Cloud Run invoker list alone would
+    also admit the console.
+  - **Defer the carrier until qip-api runs off Cloud Run.** Not chosen. It
+    leaves a ledger halt with no carrier at all.
+
+  Pull has two costs, and both are stated here rather than hidden:
+  - A halt waits up to one cycle before it is sent. This is the accepted
+    price of keeping the ledger's listener closed to callers.
+  - 33.339 admitted qip-api as a read-only requester. This amends it to
+    admit exactly one write as well: an acknowledgement of a halt key that
+    the mesh answered as carried. It is the only write qip-api may make.
+
+  The acknowledgement is bounded so that it cannot erase evidence:
+  - It is appended to the ledger's own record and deletes nothing. There is
+    no DELETE route.
+  - It names one halt key. An acknowledgement for a key the outbox does not
+    hold is refused, and a repeated one changes nothing.
+  - The ledger keeps offering every halt that has no acknowledgement.
+  - The ledger publishes the age of its oldest unacknowledged halt, so a
+    halt that is not being carried shows as a number rather than a silence.
+
+  A failed outbox read is handled exactly as a failed balance read on the
+  same link. It is never skipped silently, and nothing is acknowledged on a
+  cycle that could not read the outbox.
+
+  Lane B23 converts its committed intake. It removes the inbound listener
+  and QIP_HALT_INTAKE_ADDRESS and QIP_HALT_INTAKE_ADMITTED_PEERS, so no
+  surface ships that can never be deployed. It keeps `halt_cell`, the
+  validation and their tests. The mutual-TLS intake test goes with the
+  listener it tested, and a test of the pull path's validation replaces it,
+  mutation-verified.
+
+  The qip-ledgerd half is two routes on the existing read API: the outbox
+  (GET) and the acknowledgement (POST by key). Both admit only qip-api's SAN.
+  B23 writes it as a patch for lane B28, which owns the crate.
+
+  Until the 33.339 hop is applied, QIP_LEDGERD_URL stays unset and no halt
+  is carried. That is the state already committed.
+
+  Review: none needed. No listener is opened. The one write admitted cannot
+  delete or rewrite, and the delay is stated.
+  Rows: R12-LEDGER-10185.
+
+- **33.342** For R12-CAPITAL-4086, the switch that lets qip-api read the
+  ledger is built now behind an off-by-default ledger-reads flag. Only the
+  flip is left for release. This settles the shape lane B23 asked about for
+  33.35's patch.
+
+  The flip cannot be a single tfvars line:
+  - qip-api's Cloud Run environment is the committed GitOps manifest,
+    `infrastructure/gitops/envs/dev/api.yaml`, kept in parity with
+    catalogue.tf.
+  - The flip needs QIP_LEDGERD_URL, QIP_TLS_MODE=cas, the three QIP_CAS_*
+    values and QIP_TLS_TRUST_ROOTS_PATH, which CasSettings requires.
+  - The trust-roots mount is named by a content hash of pool certificates.
+    Those certificates exist only after SEC-10054's apply.
+  - A private DNS answer for the ledger's SAN host is needed, and dev's
+    permitted_paths needs the application identity reading the ledger on
+    8090.
+
+  The ruling:
+  - Lane B23 builds the catalogue, GitOps and DNS wiring in-tree now. Every
+    piece is gated on the flag, and with the flag off nothing renders.
+    Tests pin both states.
+  - The flip is a protected patch, written now:
+    - the dev manifest values;
+    - dev's permitted_paths;
+    - the manifest_wiring change.
+  - A manifest committed to main is a deployment once Argo CD syncs it, so
+    the manifest flip stays a release act even though the file is not on
+    the protected list.
+  - Any value that exists only after an earlier apply, such as the
+    trust-roots content hash, is filled at release by a committed command.
+    The release step names that command and orders it after SEC-10054. A
+    test proves three things: the patch applies, the hash is its only
+    unfilled field, and the command fills the field from the applied
+    certificates rather than from a value typed in.
+  - B23 writes its release-step text as a separate file beside its record.
+    The orchestrator folds it into wave1210-release-step.md, which another
+    change is editing.
+
+  Under decision 33 the row is a ready-to-release candidate once the wiring
+  and patch are built and both readers uphold them.
+
+  Review: none needed. Nothing is enabled. The flag is off, and the flip is
+  the release act it already was.
+  Rows: R12-CAPITAL-4086, and through it R12-LEDGER-10041, R12-ARCH-7135
+  and R12-FABRIC-9182.
