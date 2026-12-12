@@ -1,0 +1,216 @@
+diff --git a/docs/adr/0035-one-execution-node-in-shadow-mode.md b/docs/adr/0035-one-execution-node-in-shadow-mode.md
+index 72b5701..17df3ab 100644
+--- a/docs/adr/0035-one-execution-node-in-shadow-mode.md
++++ b/docs/adr/0035-one-execution-node-in-shadow-mode.md
+@@ -1,5 +1,12 @@
+ # ADR 0035 — One execution node, in shadow mode, in one region
+ 
++- **Superseded in part** by the ADR drafted as
++  `docs/blueprint/lanes/wave1204-B85-adr-second-execution-node.md` (owner
++  decision 33.174), numbered at this release step: dev declares ONE more
++  shadow-mode, paper-only node on the simulated feed, `chicago-1` in
++  us-central1, held (`held = true`) so it is never provisioned until
++  `newyork-1` has run and a shadow-period finding is committed. Everything
++  else here stands: shadow mode, no tranche B, prod declares no node.
+ - **Status:** accepted, **not applied** — added 2026-09-05 by the architecture
+   sweep, because a record whose decision is "deploy one node" and whose status
+   reads only "accepted" is read as a node that exists.
+diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
+index 6999e97..5cbf7b6 100644
+--- a/infrastructure/environments/dev/terraform.tfvars
++++ b/infrastructure/environments/dev/terraform.tfvars
+@@ -315,10 +315,62 @@ execution_nodes = {
+     # it, qip-edge-node tests/pass.rs). Takes effect only when
+     # execution_nodes_enabled is true.
+     venue_quote_limits = "simulated-1=2048:1024:256:1024:32:256:60000"
+-    # ADR 0116: no peer. A second node and the stable address that fronts
+-    # each peer are billed (decision 5 of 2026-10-25); the module refuses a
+-    # mesh naming no peer, so null is the only honest value until then.
+-    peer_mesh = null
++    # ADR 0116, owner decision 33.174: the mesh with chicago-1 below. Each
++    # peer is keyed by the DNS name its CA Service workload certificate
++    # carries (qip_tls::cas: the node's service account
++    # `qip-exec-<node>-dev@algorik-qip-dev` as a DNS name), because the link
++    # admits a peer only by that name (ADR 0112). Its address is the stable
++    # internal address that fronts the peer (R12-MESH-1073), never the
++    # machine's own: a managed instance group's machine has no fixed address.
++    # 10.67.0.10 and 10.68.0.10 are the fronting addresses this patch fixes
++    # for the two nodes, each inside its own node's subnet; the module's
++    # fronting resources reserve exactly these. Port 7441 both ways.
++    # clock_bound_ms is left to the binary's default (5 ms) on purpose: no
++    # record states a cross-region figure, and the default only refuses, so
++    # the pair joins no epoch until the owner writes the bound measured on
++    # the deployed pair (decisions_proposed, lane B85).
++    peer_mesh = {
++      listen_port = 7441
++      peers = {
++        "qip-exec-chicago-1-dev.algorik-qip-dev.iam.gserviceaccount.com" = { address = "10.68.0.10", port = 7441 }
++      }
++    }
++  }
++  # Owner decision 33.174: ADR 0035 superseded in part (the lane B85 draft,
++  # numbered at release) for ONE more shadow-mode, paper-only node on the
++  # simulated feed, in us-central1 (delegated) so no fabric or journal data
++  # leaves the United States. Held: written and never provisioned, whatever
++  # execution_nodes_enabled says, until newyork-1 has run and a shadow-period
++  # finding is committed (ADR 0035, "What would make this wrong"). Releasing
++  # it is the owner's edit of `held` below, in its own reviewed diff.
++  "chicago-1" = {
++    held         = true
++    region       = "us-central1"
++    zone         = "us-central1-a"
++    subnet_cidr  = "10.68.0.0/20"
++    machine_type = "c4-highcpu-8"
++    # OWNER FILLS: the same self-link as newyork-1's. One bake per machine
++    # shape serves both nodes; the placeholder fails the root's boot_image
++    # validation, so the plan refuses until it is replaced.
++    boot_image = "OWNER-FILLS-projects/algorik-qip-dev/global/images/qip-execution-node-c4-highcpu-8-<commit12>-r<run>"
++    venues = {
++      "simulated-1" = { cidr = "192.0.2.0/24", port = 443 }
++    }
++    create_egress_nat = false
++    # Delegated (decision 33.174): the most restrictive positive value. One
++    # unit of reservation is a cell that can hold almost nothing, which is
++    # what a second shadow cell with no finding behind it should hold.
++    region_allocation        = "1"
++    default_pricing          = ""
++    strategy_plan_path       = ""
++    cross_region_mirror_path = ""
++    venue_quote_limits       = "simulated-1=2048:1024:256:1024:32:256:60000"
++    peer_mesh = {
++      listen_port = 7441
++      peers = {
++        "qip-exec-newyork-1-dev.algorik-qip-dev.iam.gserviceaccount.com" = { address = "10.67.0.10", port = 7441 }
++      }
++    }
+   }
+ }
+ 
+diff --git a/infrastructure/terraform/main.tf b/infrastructure/terraform/main.tf
+index 62df8c4..8fd4dec 100644
+--- a/infrastructure/terraform/main.tf
++++ b/infrastructure/terraform/main.tf
+@@ -787,8 +787,9 @@ module "execution_node" {
+   # is false everywhere, so a node committed to a tfvars creates nothing
+   # until the owner flips it, and its validations refuse the flip while the
+   # node's image or allocation is still null.
+-  source   = "./modules/execution-node"
+-  for_each = var.execution_nodes_enabled ? var.execution_nodes : {}
++  source = "./modules/execution-node"
++  # A `held` entry is declared and never planned (owner decision 33.174).
++  for_each = var.execution_nodes_enabled ? { for id, node in var.execution_nodes : id => node if !node.held } : {}
+ 
+   # Nothing here can be created before its API is on. See module "services".
+   depends_on = [module.services]
+diff --git a/infrastructure/terraform/tests/execution-node-enable.tftest.hcl b/infrastructure/terraform/tests/execution-node-enable.tftest.hcl
+index de97e96..b39b7e9 100644
+--- a/infrastructure/terraform/tests/execution-node-enable.tftest.hcl
++++ b/infrastructure/terraform/tests/execution-node-enable.tftest.hcl
+@@ -393,3 +393,89 @@ run "the_dev_nodes_quote_limits_reach_both_render_sites" {
+     error_message = "the dev node's quote limits did not reach the module input both render sites receive: ${jsonencode(module.execution_node["newyork-1"].venue_quote_limits)}"
+   }
+ }
++
++# Owner decision 33.174 (lane B85): `held` keeps a declared node out of the
++# plan however `execution_nodes_enabled` is set, because the flag is one for
++# every entry and the second node must not be created by the flip that runs
++# the first. Each node names the other as its one peer, as dev's tfvars do.
++# Fails (two planned) if main.tf's for_each stops filtering `held`.
++run "a_held_node_is_never_planned_beside_an_enabled_one" {
++  command = plan
++
++  variables {
++    execution_nodes_enabled = true
++    execution_nodes = {
++      "newyork-1" = merge(var.execution_nodes["newyork-1"], {
++        boot_image        = "projects/node-plan-harness/global/images/qip-execution-node-c4-highcpu-8-0123456789ab-r7"
++        region_allocation = "1000000"
++        peer_mesh = {
++          listen_port = 7441
++          peers = {
++            "qip-exec-chicago-1-dev.node-plan-harness.iam.gserviceaccount.com" = { address = "10.68.0.10", port = 7441 }
++          }
++        }
++      })
++      "chicago-1" = merge(var.execution_nodes["newyork-1"], {
++        held              = true
++        region            = "us-central1"
++        zone              = "us-central1-a"
++        subnet_cidr       = "10.68.0.0/20"
++        boot_image        = "projects/node-plan-harness/global/images/qip-execution-node-c4-highcpu-8-0123456789ab-r7"
++        region_allocation = "1"
++        peer_mesh = {
++          listen_port = 7441
++          peers = {
++            "qip-exec-newyork-1-dev.node-plan-harness.iam.gserviceaccount.com" = { address = "10.67.0.10", port = 7441 }
++          }
++        }
++      })
++    }
++  }
++
++  assert {
++    condition     = length(var.execution_nodes) == 2 && var.execution_nodes["chicago-1"].held
++    error_message = "The harness's premise is two declared nodes, the second held; with one, 'one planned' proves nothing."
++  }
++
++  assert {
++    condition     = keys(module.execution_node) == ["newyork-1"]
++    error_message = "A held node was planned, or the enabled one was not: ${jsonencode(keys(module.execution_node))}"
++  }
++
++  # Not planned means no identity either: the held node may request no
++  # certificate and the broker admits no name for it.
++  assert {
++    condition     = keys(google_privateca_ca_pool_iam_member.requesters) == ["edge-node-newyork-1"]
++    error_message = "The held node holds a certificate-requester grant: ${jsonencode(keys(google_privateca_ca_pool_iam_member.requesters))}"
++  }
++}
++
++# The admitting half: the same two nodes with the hold released plan both.
++# Fails (one planned) if the filter drops every node in a second region, or
++# reads `held` the wrong way round.
++run "releasing_the_held_node_plans_both" {
++  command = plan
++
++  variables {
++    execution_nodes_enabled = true
++    execution_nodes = {
++      "newyork-1" = merge(var.execution_nodes["newyork-1"], {
++        boot_image        = "projects/node-plan-harness/global/images/qip-execution-node-c4-highcpu-8-0123456789ab-r7"
++        region_allocation = "1000000"
++      })
++      "chicago-1" = merge(var.execution_nodes["newyork-1"], {
++        held              = false
++        region            = "us-central1"
++        zone              = "us-central1-a"
++        subnet_cidr       = "10.68.0.0/20"
++        boot_image        = "projects/node-plan-harness/global/images/qip-execution-node-c4-highcpu-8-0123456789ab-r7"
++        region_allocation = "1"
++      })
++    }
++  }
++
++  assert {
++    condition     = jsonencode(keys(module.execution_node)) == jsonencode(["chicago-1", "newyork-1"])
++    error_message = "Releasing the hold did not plan both nodes: ${jsonencode(keys(module.execution_node))}"
++  }
++}
+diff --git a/infrastructure/terraform/variables.tf b/infrastructure/terraform/variables.tf
+index c3c9ab7..0b6b0e0 100644
+--- a/infrastructure/terraform/variables.tf
++++ b/infrastructure/terraform/variables.tf
+@@ -318,6 +318,13 @@ variable "execution_nodes" {
+   EOT
+ 
+   type = map(object({
++    # Owner decision 33.174: a node declared and never provisioned, whatever
++    # `execution_nodes_enabled` says. The switch is one flag for every entry,
++    # so without this a second node written beside a running first would be
++    # created by the same flip that runs the first, before the first has
++    # taught anything (ADR 0035). False is every node that existed before
++    # this field; true can only remove a machine from the plan, never add one.
++    held         = optional(bool, false)
+     region       = string
+     zone         = string
+     subnet_cidr  = string

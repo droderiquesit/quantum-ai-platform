@@ -61,13 +61,19 @@ const FABRIC_BROKER: &str =
 const PERIMETER_FIRST: &str = "docs/blueprint/lanes/wave1204-B83-R12-SEC-9129-protected.patch";
 const PERIMETER_REGISTRY: &str = "docs/blueprint/lanes/wave1204-B83-R12-SEC-10055-protected.patch";
 
-/// The patches a perimeter hunk applies after, in the release step's order,
-/// or `None` for a patch outside that sequence.
+/// The patches a perimeter hunk (or, since lane B85, the dev peer-mesh
+/// patch) applies after, in the release step's order, or `None` for a patch
+/// outside those sequences.
 fn perimeter_predecessors(name: &str) -> Option<&'static [&'static str]> {
     match name {
         "wave1204-B83-R12-SEC-10055-protected.patch" => Some(&[PERIMETER_FIRST]),
         "wave1204-B83-R12-SEC-9129-enforce-protected.patch" => {
             Some(&[PERIMETER_FIRST, PERIMETER_REGISTRY])
+        }
+        // Decision 33.174's peer mesh (lane B85) is written for the tree dev's
+        // node, quote-limit and broker patches leave, in that order.
+        "wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch" => {
+            Some(&[NODE_ENABLE, EXEC_5075, FABRIC_BROKER])
         }
         _ => None,
     }
@@ -3262,4 +3268,226 @@ fn the_landed_release_detector_is_false_before_the_release_and_true_after_it() {
         "a copy holding the whole workflow sequence is not read as landed"
     );
     let _ = std::fs::remove_dir_all(&landed);
+}
+
+/// Owner decision 33.174 (lane B85): the one peer-mesh patch for dev. It sets
+/// `peer_mesh` on both node entries, writes the second node (`chicago-1`,
+/// us-central1) held, and adds the root's per-node `held` that keeps it out of
+/// the plan the flag `execution_nodes_enabled` would otherwise extend to it.
+const PEER_MESH: &str = "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch";
+
+/// The body of the `{ ... }` that follows the first line whose code is
+/// exactly `opening`, braces balanced; `None` when no such line exists.
+fn tfvars_block(text: &str, opening: &str) -> Option<String> {
+    let lines: Vec<&str> = text.lines().collect();
+    let start = lines.iter().position(|line| code(line) == opening)?;
+    let mut depth = 0i32;
+    let mut body = Vec::new();
+    for line in &lines[start..] {
+        let stripped = code(line);
+        depth += stripped.matches('{').count() as i32;
+        depth -= stripped.matches('}').count() as i32;
+        body.push(stripped);
+        if depth == 0 {
+            return Some(body.join("\n"));
+        }
+    }
+    None
+}
+
+/// A tfvars attribute's value on a code line `key = value`, quotes removed.
+fn tfvars_value(block: &str, key: &str) -> Option<String> {
+    block.lines().find_map(|line| {
+        let (name, value) = line.split_once(" = ")?;
+        (name == key).then(|| value.trim_matches('"').to_string())
+    })
+}
+
+/// Whether an IPv4 address lies in an IPv4 CIDR range.
+fn in_cidr(address: &str, cidr: &str) -> bool {
+    fn parse(text: &str) -> Option<u32> {
+        let octets: Vec<u32> = text
+            .split('.')
+            .map(|octet| octet.parse::<u8>().ok().map(u32::from))
+            .collect::<Option<_>>()?;
+        (octets.len() == 4).then(|| octets.iter().fold(0u32, |acc, octet| (acc << 8) | octet))
+    }
+    let Some((network, bits)) = cidr.split_once('/') else {
+        return false;
+    };
+    let (Some(network), Some(address), Ok(bits)) =
+        (parse(network), parse(address), bits.parse::<u32>())
+    else {
+        return false;
+    };
+    let mask = if bits == 0 {
+        0
+    } else {
+        u32::MAX << (32 - bits.min(32))
+    };
+    network & mask == address & mask
+}
+
+/// The peers a node entry declares, as (DNS name, address, port).
+fn mesh_peers(node: &str) -> Vec<(String, String, String)> {
+    node.lines()
+        .filter_map(|line| {
+            let (name, rest) = line.split_once(" = { address = ")?;
+            let name = name.trim_matches('"').to_string();
+            let (address, rest) = rest.split_once(", port = ")?;
+            let port = rest.trim_end_matches('}').trim().to_string();
+            Some((name, address.trim_matches('"').to_string(), port))
+        })
+        .collect()
+}
+
+/// The peer-mesh patch applies after dev's tfvars chain — the node, the quote
+/// limits and the broker, decision 33.305's and 33.14's order — and not
+/// before it, and the release it produces pairs the two nodes: each names the
+/// other alone, by the DNS name the other's CA Service certificate carries
+/// (`qip-exec-<node>-<env>` as `<id>.<project>.iam.gserviceaccount.com`,
+/// `qip_tls::cas`), at an address inside the other's own subnet, on the port
+/// the other listens on. The second node is held, in a US region, in shadow
+/// with no NAT, at the delegated most restrictive allocation, and states no
+/// clock bound, because no record gives one; the root filters `held`, and
+/// prod still declares no node.
+///
+/// Mutations, each run on 2026-12-12 and restored: change chicago-1's peer
+/// address in the patch to 10.69.0.10 — fails at "inside"; set chicago-1's
+/// `held = false` in the patch — fails at "is not held"; key newyork-1's peer
+/// by `chicago-1` — fails at "certificate carries"; read `held` the wrong
+/// way round in the patch's main.tf — fails at "does not filter"; hand the
+/// order probe the chained dev tfvars — fails at "applies alone".
+#[test]
+fn the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes() {
+    let root = repository_root();
+    let dev = "infrastructure/environments/dev/terraform.tfvars";
+
+    // Order: the patch is written for the tree the chain leaves, so it does
+    // not apply to the committed dev tfvars on its own.
+    let probe = Scratch::applying(&[]);
+    for file in [dev, "infrastructure/terraform/variables.tf"] {
+        let target = probe.dir.join(file);
+        std::fs::create_dir_all(target.parent().expect("a parent")).expect("mkdir");
+        std::fs::copy(root.join(file), &target).expect("copy");
+    }
+    let mesh = root.join(PEER_MESH).display().to_string();
+    if !git(
+        &probe.dir,
+        &["apply", "--check", "-R", "--include", dev, &mesh],
+    ) {
+        assert!(
+            !git(&probe.dir, &["apply", "--check", "--include", dev, &mesh]),
+            "{PEER_MESH}'s dev hunk applies alone to the committed dev tfvars, ahead of the \
+             node, quote-limit and broker patches it is ordered after"
+        );
+    }
+
+    let release = Scratch::applying(&[NODE_ENABLE, EXEC_5075, FABRIC_BROKER, PEER_MESH]);
+    let tfvars = release.read(dev);
+    let lines: Vec<String> = tfvars.lines().map(code).collect();
+    assert!(
+        lines.iter().any(|line| line == "event_fabric_broker = {"),
+        "premise: the broker patch before this one is in the release"
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|line| line == "execution_nodes_enabled = true"),
+        "premise: the node patch before this one turned the switch on"
+    );
+    let project =
+        tfvars_value(&lines.join("\n"), "project_id").expect("premise: dev names its project");
+
+    let nodes = ["newyork-1", "chicago-1"].map(|id| {
+        tfvars_block(&tfvars, &format!("\"{id}\" = {{"))
+            .unwrap_or_else(|| panic!("the release declares no {id} node"))
+    });
+    for (index, node) in nodes.iter().enumerate() {
+        let id = ["newyork-1", "chicago-1"][index];
+        let other_id = ["chicago-1", "newyork-1"][index];
+        let other = &nodes[1 - index];
+        let peers = mesh_peers(node);
+        assert_eq!(
+            peers.len(),
+            1,
+            "{id} must name exactly its one peer: {peers:?}"
+        );
+        let (name, address, port) = &peers[0];
+        assert_eq!(
+            name,
+            &format!("qip-exec-{other_id}-dev.{project}.iam.gserviceaccount.com"),
+            "{id}'s peer is not keyed by the DNS name {other_id}'s certificate carries"
+        );
+        let other_subnet = tfvars_value(other, "subnet_cidr").expect("premise: a subnet");
+        let own_subnet = tfvars_value(node, "subnet_cidr").expect("premise: a subnet");
+        assert!(
+            in_cidr(address, &other_subnet) && !in_cidr(address, &own_subnet),
+            "{id} reaches {other_id} at {address}, not inside {other_id}'s subnet {other_subnet}"
+        );
+        assert_eq!(
+            Some(port.clone()),
+            tfvars_value(other, "listen_port"),
+            "{id} dials {other_id} on a port {other_id} does not listen on"
+        );
+        assert!(
+            tfvars_value(node, "clock_bound_ms").is_none(),
+            "{id} states a clock bound no record gives"
+        );
+        assert_eq!(
+            tfvars_value(node, "create_egress_nat").as_deref(),
+            Some("false")
+        );
+    }
+    let [newyork, chicago] = &nodes;
+    assert_ne!(
+        tfvars_value(newyork, "held").as_deref(),
+        Some("true"),
+        "the release holds newyork-1, the node it was written to run"
+    );
+    assert_eq!(
+        tfvars_value(chicago, "held").as_deref(),
+        Some("true"),
+        "chicago-1 is not held: the flip that runs newyork-1 would create it"
+    );
+    assert_eq!(
+        tfvars_value(chicago, "region").as_deref(),
+        Some("us-central1")
+    );
+    assert_eq!(
+        tfvars_value(chicago, "region_allocation").as_deref(),
+        Some("1")
+    );
+
+    let variables = release.read("infrastructure/terraform/variables.tf");
+    assert!(
+        variables
+            .lines()
+            .map(code)
+            .any(|line| line == "held = optional(bool, false)"),
+        "the root's execution_nodes type carries no `held`"
+    );
+    let main = release.read("infrastructure/terraform/main.tf");
+    assert!(
+        main.lines().map(code).any(|line| line
+            == "for_each = var.execution_nodes_enabled ? { for id, node in var.execution_nodes : id => node if !node.held } : {}"),
+        "the root's execution_node module does not filter held entries"
+    );
+    let prod = release.read("infrastructure/environments/prod/terraform.tfvars");
+    assert!(
+        prod.lines()
+            .map(code)
+            .any(|line| line == "execution_nodes = {}"),
+        "prod declares a node after the release"
+    );
+    let adr = release.read("docs/adr/0035-one-execution-node-in-shadow-mode.md");
+    assert!(
+        adr.contains("wave1204-B85-adr-second-execution-node.md"),
+        "ADR 0035's status does not name the record superseding it in part"
+    );
+    assert!(
+        root.join("docs/blueprint/lanes/wave1204-B85-adr-second-execution-node.md")
+            .is_file(),
+        "the superseding ADR draft is not in the tree"
+    );
 }

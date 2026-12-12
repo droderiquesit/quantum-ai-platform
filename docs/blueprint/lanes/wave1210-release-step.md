@@ -414,6 +414,50 @@ another decision already holds. In order:
    script's checks to the template, and `release_step_patches` holds every
    `--connect` here to a listener a template opens.
 
+## The peer mesh in dev (decision 33.174, lane B85)
+
+One patch serves every MESH row that waits on `peer_mesh` in dev:
+`docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch`.
+It sets `peer_mesh` on both dev node entries, writes the second node
+`chicago-1` (us-central1, shadow, simulated feed, no NAT,
+`region_allocation = "1"` delegated) with `held = true`, adds the root's
+per-node `held` (variables.tf type, main.tf filter, and two
+`execution-node-enable.tftest.hcl` runs), and puts ADR 0035's
+superseded-in-part line naming the draft
+`docs/blueprint/lanes/wave1204-B85-adr-second-execution-node.md`.
+
+Order: after the dev tfvars chain in the R12-SEC-9128 section above, that is
+after `node-enable-newyork-1-protected.patch`,
+`wave1204-B82-R12-EXEC-5075-protected.patch` and
+`wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch`, in that
+order. It does not apply before them. qip-acceptance
+`the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes`
+applies the four in this order on every run and asserts each node names the
+other alone, by the DNS name of the other's CA Service certificate, at an
+address inside the other's subnet.
+
+What the patch does not carry, and what the owner's release waits on:
+
+- The fronting addresses `10.67.0.10` and `10.68.0.10` are reserved by the
+  execution-node module's fronting resources (R12-MESH-1073, lane B93). Until
+  that lands, nothing holds either address and the firewall the module opens
+  for a peer opens it to an address no machine answers on.
+- `clock_bound_ms` is unset, so the binary's 5 ms default refuses a
+  cross-region epoch. The owner writes the bound after measuring the pair.
+- A peer frame cannot be admitted on this configuration: `qip-peer-link`
+  admits a peer by its certificate's DNS name and then checks every frame's
+  sender against that same name, while frames name the cell id
+  (`qip_peer::PeerEndpoint::receive_from`). That is a Rust change in
+  `qip-peer-link` and `qip-edge-node`, not a release act. Until it lands no
+  MESH row is DEPLOY-READY.
+- `chicago-1` stays held until `newyork-1` has run and a shadow-period
+  finding is committed (ADR 0035). Releasing it is the owner's edit of
+  `held`, then the same plan, read and deploy as `newyork-1`.
+
+The NCC hub stays unapplied (no cited monthly price, ADR 0710 d2, ADR 0711
+d1-d3), so `l6-ncc-hubs-parked.patch` is not in this order and
+`gcp_placement.rs` does not move.
+
 ## Workflow patches, as one checked sequence (decision 33.316)
 
 Every pending release patch that changes a file under `.github/workflows/`,
