@@ -21,6 +21,20 @@ All three must already be true. Each is its own release act.
   cycle. Against a ledger without that route, every cycle records an
   outbox read failure as a problem.
 
+## A workflow change this lane does not make
+
+`.github/workflows/infra.yml`'s seed step keeps three lists: `generated`,
+`owner_supplied` and `committed`. `qip-acceptance`'s gitops suite refuses a
+RunService that references a slot on none of them. With the flip applied,
+dev's `api.yaml` references `qip-ledger-trust-roots-dev`, so the suite would
+fail. This lane proved it, running the suite on a scratch tree with the
+patches applied. The slot belongs on `owner_supplied`, the list the seed
+step reports and never writes: a person writes it in step 4, from the
+applied pool. It is not `generated` (its value is not random) and not
+`committed` (no file in the repository holds it). That one-word workflow
+edit is a protected change for the lane that owns the workflow sequence,
+and it must land with the flip.
+
 ## Steps
 
 Run these by a person, in this order.

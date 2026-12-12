@@ -43,28 +43,10 @@ locals {
   # account and so on the catalogue this feeds.
   ledger_san_host = var.api_reads_ledger ? "${module.ledgerd[0].service_account_id}.${var.project_id}.iam.gserviceaccount.com" : ""
 
-  # The environment qip-api's reader is built from when the switch is on.
-  api_ledger_env = var.api_reads_ledger ? {
-    QIP_LEDGERD_URL              = "https://${local.ledger_san_host}:${split(":", module.ledgerd[0].read_api)[1]}"
-    QIP_TLS_MODE                 = "cas"
-    QIP_CAS_CA_POOL              = local.cas_runtime.ca_pool
-    QIP_CAS_CERTIFICATE_TEMPLATE = local.cas_runtime.template
-    QIP_CAS_LIFETIME_SECS        = tostring(local.cas_runtime.lifetime_secs)
-  } : {}
-
-  # The pool's CA certificates, as qip-api's one Terraform-derived
-  # configuration file. Not in `optional_config_files`, whose arms are each
-  # a committed file a tfvars names: these bytes exist only once the pool is
-  # applied (SEC-10054), so the manifest's hash directory is filled at
-  # release by scripts/ledger-trust-roots-dir.sh from the applied bytes.
-  api_ledger_config_files = var.api_reads_ledger ? {
-    ledger-trust-roots = {
-      content           = local.cas_runtime.trust_roots
-      file_name         = "tls-trust-roots.pem"
-      content_type      = "application/x-pem-file"
-      env_file_variable = "QIP_TLS_TRUST_ROOTS_PATH"
-    }
-  } : {}
+  # The environment and the roots file built from it are in catalogue.tf
+  # (`api_ledger_env`, `api_ledger_config_files`), beside the other
+  # switch-gated settings, because that file is where every variable a
+  # workload is given is read from, by people and by manifest_wiring's scan.
 }
 
 # rustls verifies the ledger's certificate against the URL's host, and that
