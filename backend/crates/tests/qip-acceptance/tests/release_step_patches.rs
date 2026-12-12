@@ -2797,3 +2797,85 @@ fn the_pipeline_identity_apply_precedes_every_identity_patch_in_the_release_step
         );
     }
 }
+
+/// Copy every file under each of `dirs` from the tree into `into`, where
+/// the scratch copy does not already hold it (a patch wrote it), so a program
+/// run there reads the release as a whole.
+fn fill_from_tree(into: &Path, dirs: &[&str]) {
+    let root = repository_root();
+    let mut stack: Vec<PathBuf> = dirs.iter().map(|d| root.join(d)).collect();
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                stack.push(path);
+                continue;
+            }
+            let relative = path.strip_prefix(&root).expect("under the root");
+            let target = into.join(relative);
+            if !target.exists() {
+                std::fs::create_dir_all(target.parent().expect("a parent")).expect("mkdir");
+                std::fs::copy(&path, &target).expect("copy");
+            }
+        }
+    }
+}
+
+/// R12-SEC-9068 (a reader of 2026-12-12, tests lens). The node suite the
+/// credential-workflows patch extends runs on the applied chain (t5-04,
+/// CICD-9103, SEC-9068, MODEL-10084) and passes, and its two OIDC tests are
+/// among those that ran. Until this, only the lane-trailer test ran on any
+/// applied chain, so a patch whose own node tests failed once applied would
+/// have passed every check here.
+///
+/// The workflow-sequence twin is skipped by name: it replays the release's
+/// patches from `docs/blueprint/lanes`, which this copy does not hold, and
+/// it is run on the tree by the node suite itself.
+#[test]
+fn the_credential_workflows_patch_node_suite_passes_on_the_applied_chain() {
+    let release = Scratch::applying(&[
+        MODEL_PACK,
+        PLAN_WORKFLOW,
+        CREDENTIAL_WORKFLOWS,
+        MODEL_UPLOAD,
+    ]);
+    fill_from_tree(&release.dir, &["scripts", ".github", ".claude/agents"]);
+    let run = Command::new("node")
+        .args([
+            "--test",
+            "--test-skip-pattern",
+            "every workflow patch in the release sequence keeps the pins true",
+            "scripts/agent-guard.test.mjs",
+        ])
+        .current_dir(&release.dir)
+        .env_remove("NODE_TEST_CONTEXT")
+        .output()
+        .expect("node runs");
+    let out = String::from_utf8_lossy(&run.stdout);
+    let tail: String = out
+        .chars()
+        .rev()
+        .take(3000)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
+    assert!(
+        out.lines().any(|l| l == "# fail 0") && run.status.success(),
+        "the node suite fails on the applied chain:\n{tail}"
+    );
+    for name in [
+        "an OIDC request is found in every form a workflow can write it",
+        "every workflow that can request an OIDC token is refused to agents",
+        "every workflow refused to agents runs the dispatch judge on itself before authenticating",
+    ] {
+        assert!(
+            out.lines()
+                .any(|l| l.starts_with("ok ") && l.ends_with(&format!(" - {name}"))),
+            "`{name}` did not run and pass on the applied chain:\n{tail}"
+        );
+    }
+}

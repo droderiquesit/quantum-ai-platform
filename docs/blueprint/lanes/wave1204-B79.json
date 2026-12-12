@@ -882,6 +882,48 @@
      }
     ],
     "class": "the 9068 patch changed beyond a pin hunk (policy line, plan.yml guard), so the row goes back to readers"
+   },
+   "pass_10": {
+    "verdict": "readers at 6251891b9: callers UPHELD, tests REFUTED",
+    "built": [
+     "release_step_patches: the_credential_workflows_patch_node_suite_passes_on_the_applied_chain applies t5-04, CICD-9103, SEC-9068 and MODEL-10084 on a Scratch copy, fills the rest of scripts/, .github/ and .claude/agents from the tree, runs node --test scripts/agent-guard.test.mjs there (skipping only the workflow-sequence twin, which replays docs/blueprint/lanes), and asserts '# fail 0' and that the two OIDC tests and the dispatch-judge test each ran and passed",
+     "requestsOidcToken (the 9068 patch's node hunk): an anchored write-all (`permissions: &a write-all`) is read as a request, and any alias as permissions (`*name`) is read as one because the reader does not resolve anchors (fail closed); fixtures for those two and a multi-line flow map, which the regex already found",
+     "the 9068 patch regenerated; apply --check in order t5-04, CICD-9103, SEC-9068, MODEL-10084: ok x4"
+    ],
+    "mutations": [
+     {
+      "change": "P1 one line of the 9068 patch's plan.yml.txt pin deleted (hunk counts rewritten so the patch still applies)",
+      "failed": "the_credential_workflows_patch_guards_every_workflow_it_refuses_to_agents (pinned_job_findings: plan.yml's job differs from its pin)",
+      "restored": "restored, checked with cmp"
+     },
+     {
+      "change": "P2 plan.yml's guard steps removed from the 9103 patch",
+      "failed": "the_credential_workflows_patch_guards_... 'plan.yml is refused to agents and does not run agent-guard.mjs dispatch'",
+      "restored": "restored, checked with cmp"
+     },
+     {
+      "change": "P3 `--workflow plan.yml` changed to drift.yml",
+      "failed": "the_credential_workflows_patch_guards_... 'plan.yml runs the dispatch judge under another name'",
+      "restored": "restored, checked with cmp"
+     },
+     {
+      "change": "P4 the OIDC reader no longer reads a quoted key",
+      "failed": "the_credential_workflows_patch_node_suite_passes_on_the_applied_chain 'the node suite fails on the applied chain' (the quoted-key fixture)",
+      "restored": "restored, checked with cmp"
+     },
+     {
+      "change": "P5 the OIDC reader no longer reads a quoted value",
+      "failed": "the same test (the quoted-value fixture)",
+      "restored": "restored, checked with cmp"
+     }
+    ],
+    "commands": [
+     {
+      "run": "cargo test -p qip-acceptance --test release_step_patches node_suite",
+      "result": "test result: ok. 1 passed"
+     }
+    ],
+    "fourth_item": "met by decision 33.327, as the orchestrator records"
    }
   },
   {
