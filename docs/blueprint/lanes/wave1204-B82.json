@@ -25,7 +25,8 @@
     "qip-deepbrain::breadth::the_committed_plan_defers_its_factory_at_a_cold_start_and_installs_it_once_the_book_is_measured (replaces the_committed_plan_is_refused_at_a_cold_start_because_the_book_cannot_yet_be_measured, which pinned the exit-78 behaviour and said it would fail the day the install deferred)",
     "qip-deepbrain::breadth::a_permission_withdrawn_while_the_factory_waits_is_one_it_never_seeds_under",
     "qip-deepbrain::breadth::a_factory_refused_for_any_reason_but_the_book_is_refused_at_a_cold_start",
-    "qip-deepbrain::breadth::the_health_body_names_the_factory_deferred_installed_or_refused_and_readiness_ignores_it (decision 33.317)"
+    "qip-deepbrain::breadth::the_health_body_names_the_factory_deferred_installed_or_refused_and_readiness_ignores_it (decision 33.317)",
+    "qip-deepbrain::breadth::the_run_loop_moves_the_health_body_from_deferred_to_installed_as_it_installs_the_factory (drives node::run_with)"
    ],
    "mutations": [
     {
@@ -127,6 +128,11 @@
      "change": "NodeStatus::observe_market_factory: refused answers Deferred",
      "failed": "the_health_body_...: 'a refused factory is reported as something else'",
      "restored": true
+    },
+    {
+     "change": "node::run_with: delete set_status(.. breadth::observe_factory ..) after the refresh",
+     "failed": "the_run_loop_moves_...: 'the run loop installed the factory and the health body still says otherwise'",
+     "restored": true
     }
    ],
    "commands": [
@@ -195,8 +201,12 @@
      "result": "exit 0"
     },
     {
-     "run": "33.317: not covered",
-     "result": "the run loop's observe_factory call in node::run_with is not driven by the test; main's call and the function itself are"
+     "run": "33.317: run-loop coverage",
+     "result": "the run loop's observe_factory call is driven through node::run_with (four cycles, the watch in Loops) and mutation-verified; previously recorded as not covered"
+    },
+    {
+     "run": "at 7a2e5a7: cargo test -p qip-deepbrain / qip-acceptance --no-fail-fast; clippy -D warnings; terraform test root, cicd, foundation; secrets; deps",
+     "result": "deepbrain 532/0; acceptance 273 result lines 1920/0; clippy exit 0; 165/0, 8/0, 26/0; nothing found; 42 all permitted"
     }
    ],
    "decisions_proposed": [
@@ -1189,6 +1199,111 @@
    "post_deploy_check": "",
    "remaining": "(1) A qip-ledgerd boot image: a provision script beside infrastructure/images/execution-node and an image.yml entry (protected, decision 33.169). (2) QIP_LEDGER_FABRIC_URL, QIP_LEDGER_FABRIC_STREAM and QIP_LEDGER_FABRIC_PARTITIONS rendered by modules/ledgerd from the broker and the stream catalogue (fabric rows). (3) Dev tfvars ledgerd and enable_spanner (33.169, 33.170, protected). (4) Deploy, then quote qip-ledgerd's start-up naming the Spanner store and a delivery committed through it.",
    "waits_on": "the ledgerd image bake and fabric wiring (other rows), then the release step"
+  },
+  {
+   "id": "R12-CICD-9066",
+   "claim": "BUILD (tests reworked; callers were upheld)",
+   "reason": "Readers refuted the row's tests, not its callers. This pass records the requested mutations on the guard step and the provider condition, adds a_signing_job_cannot_start_unless_the_default_branch_guard_ran, and makes the provider test read the attribute_condition expression instead of the whole file, which a term moved out of the condition used to pass. The protected patch (wave1204-B12-R12-CICD-9066-protected.patch) is unchanged and still applies.",
+   "code": [
+    "backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs: attribute_condition, workflow_jobs, job_needs, job_steps, code_of, is_privileged_step; doc comments carrying the mutation record"
+   ],
+   "caller": "unchanged; the readers upheld the callers",
+   "tests": [
+    "qip-acceptance::deploy_provenance::a_dispatch_from_any_branch_but_the_default_is_refused_before_signing_once_the_patch_is_applied (mutation record in its doc comment)",
+    "qip-acceptance::deploy_provenance::the_provider_binds_deploy_yml_to_the_default_branch_once_the_patch_is_applied (now reads the condition's expression)",
+    "qip-acceptance::deploy_provenance::a_signing_job_cannot_start_unless_the_default_branch_guard_ran (new)"
+   ],
+   "mutations": [
+    {
+     "change": "step deleted",
+     "failed": "'deploy.yml has no step named \"a dispatch runs only from the default branch\"'",
+     "restored": true
+    },
+    {
+     "change": "!= to == in the ref comparison",
+     "failed": "'premise: the default branch is admitted'",
+     "restored": true
+    },
+    {
+     "change": "if: github.event_name == 'workflow_dispatch' line dropped",
+     "failed": "'the guard must run on a dispatch, the only trigger that names its own ref'",
+     "restored": true
+    },
+    {
+     "change": "if: to github.event_name != 'workflow_dispatch' (item 4)",
+     "failed": "the same assertion",
+     "restored": true
+    },
+    {
+     "change": "case pattern ''|*[!A-Za-z0-9._/-]*) to ''|*)",
+     "failed": "'premise: the default branch is admitted'",
+     "restored": true
+    },
+    {
+     "change": "DISPATCH_REF: ${{ github.ref }} to a literal refs/heads/main",
+     "failed": "'the guard's input `DISPATCH_REF: ${{ github.ref }}` is not read from the event'",
+     "restored": true
+    },
+    {
+     "change": "provider: job_workflow_ref term dropped",
+     "failed": "'deploy.yml is not pinned to the default branch in the provider condition'",
+     "restored": true
+    },
+    {
+     "change": "provider: == to startsWith in the pin",
+     "failed": "the same assertion",
+     "restored": true
+    },
+    {
+     "change": "provider: term moved out of attribute_condition into a locals value",
+     "failed": "passed the old file-wide contains(); fails the reworked test with the same assertion",
+     "restored": true
+    },
+    {
+     "change": "provider: term moved into a comment beside the condition",
+     "failed": "fails the reworked test with the same assertion",
+     "restored": true
+    },
+    {
+     "change": "images needs: [gate, simulation-gate, paper-gate] to [simulation-gate, paper-gate] (requested)",
+     "failed": "did not fail, correctly: both remaining needs require gate, so images still cannot start before the guard",
+     "restored": true
+    },
+    {
+     "change": "images needs nothing",
+     "failed": "'`images` signs, attests or authenticates and can start without `gate`'",
+     "restored": true
+    },
+    {
+     "change": "deploy needs nothing",
+     "failed": "'`deploy` signs, attests or authenticates and can start without `gate`'",
+     "restored": true
+    },
+    {
+     "change": "a Google-auth step in gate above the guard",
+     "failed": "'the gate job authenticates (step 2) before the default-branch guard (step 3)'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "method",
+     "result": "each mutation made in deploy.yml or cicd main.tf with the 9066 patch applied in a worktree, carried back into the patch with git diff, the guarded files reset, the test run, and the patch and test file restored and checked with cmp"
+    },
+    {
+     "run": "git apply --check docs/blueprint/lanes/wave1204-B12-R12-CICD-9066-protected.patch (with the reworked deploy_provenance.rs)",
+     "result": "applies; the patch file is byte-identical to its committed text, so nothing was regenerated"
+    },
+    {
+     "run": "cargo test -p qip-acceptance --test deploy_provenance (worktree)",
+     "result": "test result: ok. 21 passed; 0 failed"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "unchanged: a person applies wave1204-B12-R12-CICD-9066-protected.patch",
+   "post_deploy_check": "",
+   "remaining": "readers on the reworked tests",
+   "waits_on": "readers"
   }
  ],
  "gates": [
