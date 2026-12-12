@@ -1,0 +1,1714 @@
+{
+ "lane": "B108",
+ "branch": "wave1204-B108",
+ "base": "35d156df84a19a84dad8397768e9c00b1bb5c448",
+ "rows": [
+  {
+   "id": "R12-MESH-1018",
+   "claim": "STILL-PARTIAL",
+   "reason": "The defect B85 recorded is fixed and proven: two nodes built through main.rs's own path under QIP_TLS_MODE=cas, on certificates named for service accounts, exchange edge state, clocks and an epoch over mTLS, and a frame naming another cell is refused. The row still has no committed configuration that sets peer_mesh, and its fronting addresses do not exist.",
+   "code": [
+    "backend/crates/edge/qip-peer-link/src/wire.rs: PeerSettings.certificate_names, PeerPlan::parse/check/secure, bound_once, Tls.cells, Wire::read (admitted name to bound cell), Outbound.certificate",
+    "backend/crates/edge/qip-peer-link/src/wire.rs: Wire::handshake, Handshake::step/finish, connect (non-blocking client handshake)",
+    "backend/crates/edge/qip-peer-link/src/config.rs: PeerMesh::read/cas/settings (moved out of qip-edge-node so only main.rs names the link past its port, mesh_lane MESH-013)",
+    "backend/crates/apps/qip-edge-node/src/main.rs: NodeConfig::from_env (reads QIP_PEER_MESH_LISTEN/PEERS/CLOCK_BOUND_MS, PeerMesh::read), run (CAS identity started or shared, mesh.settings, qip_peer_link::spawn)",
+    "infrastructure/terraform/modules/execution-node/main.tf: local.service_account_id, local.peer_mesh_peers (both render sites)",
+    "infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl: QIP_PEER_MESH_PEERS=${peer_mesh_peers}",
+    "infrastructure/terraform/modules/execution-node/variables.tf: peer_mesh.peers keyed by cell id",
+    "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: peers keyed chicago-1 / newyork-1 (regenerated)"
+   ],
+   "caller": "qip-edge-node main.rs NodeConfig::from_env reads QIP_PEER_MESH_LISTEN/PEERS/CLOCK_BOUND_MS and calls qip_peer_link::PeerMesh::read under the template's QIP_TLS_MODE=cas; run() starts (or shares the fabric's) CA Service identity, PeerMesh::settings joins it, qip_peer_link::spawn starts the session thread the DecisionLoop's ReflexPort reaches. The execution-node module renders cell=qip-exec-<cell>-<env>.<project>.iam.gserviceaccount.com@ip:port at both render sites, from the same formula as google_service_account.node. No committed configuration sets peer_mesh: dev's tfvars carry it only in the B85/B108 protected patch, and chicago-1 is held there.",
+   "tests": [
+    "qip-peer-link::mtls::a_certificate_bound_to_a_cell_speaks_for_that_cell_and_is_refused_for_any_other",
+    "qip-peer-link::mtls::a_wedged_peers_handshake_does_not_hold_the_listener_for_a_healthy_one",
+    "qip-peer-link::wire::tests::a_peer_entry_binds_a_cell_to_one_certificate_name_and_a_malformed_binding_is_refused",
+    "qip-edge-node::peer_mesh_config::a_peer_mesh_under_the_templates_cas_mode_is_read_bound_by_cell_and_joined_to_the_issued_identity",
+    "qip-edge-node::peer_mesh_config::under_cas_a_malformed_mesh_is_refused_at_start_and_a_mesh_with_no_issued_identity_refuses",
+    "qip-edge-node::peer_link::two_nodes_on_service_account_certificates_measure_each_others_clocks_and_fire_one_epoch_over_the_bound_link",
+    "modules/execution-node/tests/peer-mesh.tftest.hcl: two_declared_peers_render..., a_peer_mesh_with_no_clock_bound..., the_name_a_peer_is_bound_to_is_the_name_its_own_node_is_issued, the_standby_renders_the_same_bound_peers_as_the_primary, a_peer_cell_whose_service_account_could_not_exist_is_refused_at_plan",
+    "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes"
+   ],
+   "mutations": [
+    {
+     "change": "wire.rs Wire::read: drop the tls.cells lookup (tag frames with the admitted certificate name)",
+     "failed": "mtls.rs:340 'the bound peer's own frame was refused: [Refusal { kind: \"sender_mismatch\", reason: \"an edge state names `europe-1` and arrived from `qip-exec-europe-1-dev.pool-test.iam.gserviceaccount.com`...' (the original defect); and peer_link node test 'the coordinator never fired ... frames_received: 6148, frames_refused: 6148'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs Wire::read: InboundFrame.from = None",
+     "failed": "mtls.rs:356 'a frame naming `tokyo-1` was admitted' left 0 right 1",
+     "restored": true
+    },
+    {
+     "change": "wire.rs bound_once: ignore a certificate owned by two cells",
+     "failed": "wire.rs:1305 'one certificate bound to two cells was admitted'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs checks: drop the plaintext-binding refusal",
+     "failed": "wire.rs:1329 expect_err 'a binding on a plaintext link authenticates nothing'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs PeerPlan::parse: store the binding under the certificate name",
+     "failed": "wire.rs:1277 'well formed' (parse refused the stray binding)",
+     "restored": true
+    },
+    {
+     "change": "peer_mesh.rs Issued arm: route through LinkSecurity::from_lookup (pre-B108 path)",
+     "failed": "peer_mesh_config.rs:90 'the deployed configuration is admitted: Invalid(\"configuration: QIP_TLS_MODE=cas: this link's certificate is issued by Certificate Authority Service, which this caller does not run...'",
+     "restored": true
+    },
+    {
+     "change": "peer_mesh.rs Issued arm: drop plan.check(true)",
+     "failed": "peer_mesh_config.rs:148 'a name no certificate carries was admitted under cas'",
+     "restored": true
+    },
+    {
+     "change": "peer_mesh.rs settings: clear certificate_names after securing",
+     "failed": "peer_mesh_config.rs:120 certificate_name(\"chicago-1\") assertion",
+     "restored": true
+    },
+    {
+     "change": "wire.rs connect: complete the client handshake blocking (pre-B108 shape)",
+     "failed": "mtls.rs wedged test 3 of 3: 'c's frame took 977.930477ms to reach a while a's handshake with the wedged b was outstanding'; peer_link node test failed 4 of 6 'the coordinator never fired ... sent: 0, send_failures: 58'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs Wire::handshake: write none of the held frames",
+     "failed": "mtls.rs 'no frame crossed the TLS link'",
+     "restored": true
+    },
+    {
+     "change": "module main.tf peer_mesh_peers: render cell=ip:port (no binding)",
+     "failed": "terraform test 'Failure! 57 passed, 3 failed.' (two_declared_peers..., a_peer_mesh_with_no_clock_bound..., the_standby_renders...)",
+     "restored": true
+    },
+    {
+     "change": "module main.tf account_id: a different string from service_account_id",
+     "failed": "terraform test the_name_a_peer_is_bound_to_is_the_name_its_own_node_is_issued fail; 'Failure! 59 passed, 1 failed.'",
+     "restored": true
+    },
+    {
+     "change": "module main.tf standby render site: old cell=ip:port form",
+     "failed": "terraform test the_standby_renders_the_same_bound_peers_as_the_primary fail",
+     "restored": true
+    },
+    {
+     "change": "patch: newyork-1's peer keyed by chicago-1's certificate DNS name (B85's form)",
+     "failed": "release_step_patches 'newyork-1's peer is not keyed by chicago-1's cell id'",
+     "restored": true
+    },
+    {
+     "change": "module main.tf binding formula without qip-exec-",
+     "failed": "release_step_patches 'the execution-node module binds no peer cell to the certificate name its node is issued'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "merged head 6186a58 (origin/claude/wave1204-integration-1796940926 ca97938 merged): cd backend && cargo fmt --all --check",
+     "result": "exit 0, no output"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over 274 binaries)",
+     "result": "passed 1949 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed over 61 binaries)",
+     "result": "passed 407 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-peer-link --no-fail-fast (summed over 5 binaries)",
+     "result": "passed 19 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-peer --no-fail-fast (summed over 4 binaries)",
+     "result": "passed 6 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-edge --no-fail-fast (summed over 47 binaries)",
+     "result": "passed 542 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-api --no-fail-fast (summed over 25 binaries)",
+     "result": "passed 316 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-deepbrain --no-fail-fast (summed over 36 binaries)",
+     "result": "passed 542 failed 0"
+    },
+    {
+     "run": "cd backend && cargo clippy -p qip-peer-link -p qip-edge-node -p qip-acceptance --all-targets -- -D warnings",
+     "result": "no output (zero warnings)"
+    },
+    {
+     "run": "cargo test -q -p qip-acceptance --test release_step_patches (pre-merge)",
+     "result": "test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.00s"
+    },
+    {
+     "run": "cargo test -p qip-acceptance --test manifest_wiring / mesh_lane / scope_inspections",
+     "result": "test result: ok. 28 passed; 0 failed / ok. 4 passed; 0 failed / ok. 8 passed; 0 failed"
+    },
+    {
+     "run": "peer_link two_nodes_on_service_account_certificates (binary run 40 times)",
+     "result": "ok=40 bad=0"
+    },
+    {
+     "run": "terraform 1.9.8 test (modules/execution-node, merged head)",
+     "result": "Success! 68 passed, 0 failed."
+    },
+    {
+     "run": "terraform 1.9.8 fmt -check (modules/execution-node, merged head)",
+     "result": "exit 0"
+    },
+    {
+     "run": "terraform 1.9.8 validate (infrastructure/terraform, merged head with node-enable, EXEC-5075, SEC-9128 and the regenerated peer-mesh patch applied in order)",
+     "result": "Success! The configuration is valid."
+    },
+    {
+     "run": "terraform 1.9.8 test (same worktree)",
+     "result": "Success! 168 passed, 0 failed."
+    },
+    {
+     "run": "terraform 1.9.8 fmt -check -recursive . ../environments (same worktree)",
+     "result": "exit 0"
+    },
+    {
+     "run": "./scripts/check-dependencies.sh",
+     "result": "dependency policy: 42 third-party package(s), all permitted"
+    },
+    {
+     "run": "./scripts/check-secrets.sh",
+     "result": "secret scan: nothing found"
+    }
+   ],
+   "decisions_proposed": [
+    "A peer entry with no binding is bound to a certificate carrying its own cell id (hand-placed test identities); a binding on a plaintext link, an empty binding and one certificate bound to two cells are refused. Only adds refusals; derives from ADR 0112 (one workload identity per certificate) and qip_peer sender_is.",
+    "The module derives each peer's certificate name from the peer's cell id with the formula its own google_service_account uses, rather than taking a second tfvars attribute: one formula cannot be written two ways. Derives from qip_tls::cas WorkloadSubject::from_service_account."
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "1) R12-MESH-1073 (lane B93): nothing reserves or fronts 10.67.0.10 and 10.68.0.10, so the addresses the patch names reach no node. 2) The owner's clock bound: the binary's 5 ms default refuses a cross-region epoch (see decisions_proposed). 3) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). 4) The patch is protected and unapplied: no committed configuration sets peer_mesh, so the production arm gets no input (decision 23). The peer-name defect B85 recorded is fixed on this branch, and so is a second defect on the same path (the node stopped at start under cas), and a third (symmetric mTLS pairs livelocked in the blocking client handshake). Oversized-frame refusal under mTLS at node level is not separately tested here (it is proven on the plaintext link in qip-peer-link peer_mesh.rs; the bound is read before TLS state matters).",
+   "waits_on": "lane B93 (R12-MESH-1073); owner: clock bound, hold release, protected-patch review and deploy"
+  },
+  {
+   "id": "R12-MESH-1072",
+   "claim": "STILL-PARTIAL",
+   "reason": "Peer reflex messages cross an mTLS link with CAS-shaped names and an unauthenticated or mis-bound sender is refused (mtls.rs tests); deployment is still gated as for 1018.",
+   "code": [
+    "backend/crates/edge/qip-peer-link/src/wire.rs: PeerSettings.certificate_names, PeerPlan::parse/check/secure, bound_once, Tls.cells, Wire::read (admitted name to bound cell), Outbound.certificate",
+    "backend/crates/edge/qip-peer-link/src/wire.rs: Wire::handshake, Handshake::step/finish, connect (non-blocking client handshake)",
+    "backend/crates/edge/qip-peer-link/src/config.rs: PeerMesh::read/cas/settings (moved out of qip-edge-node so only main.rs names the link past its port, mesh_lane MESH-013)",
+    "backend/crates/apps/qip-edge-node/src/main.rs: NodeConfig::from_env (reads QIP_PEER_MESH_LISTEN/PEERS/CLOCK_BOUND_MS, PeerMesh::read), run (CAS identity started or shared, mesh.settings, qip_peer_link::spawn)",
+    "infrastructure/terraform/modules/execution-node/main.tf: local.service_account_id, local.peer_mesh_peers (both render sites)",
+    "infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl: QIP_PEER_MESH_PEERS=${peer_mesh_peers}",
+    "infrastructure/terraform/modules/execution-node/variables.tf: peer_mesh.peers keyed by cell id",
+    "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: peers keyed chicago-1 / newyork-1 (regenerated)"
+   ],
+   "caller": "qip-edge-node main.rs NodeConfig::from_env reads QIP_PEER_MESH_LISTEN/PEERS/CLOCK_BOUND_MS and calls qip_peer_link::PeerMesh::read under the template's QIP_TLS_MODE=cas; run() starts (or shares the fabric's) CA Service identity, PeerMesh::settings joins it, qip_peer_link::spawn starts the session thread the DecisionLoop's ReflexPort reaches. The execution-node module renders cell=qip-exec-<cell>-<env>.<project>.iam.gserviceaccount.com@ip:port at both render sites, from the same formula as google_service_account.node. No committed configuration sets peer_mesh: dev's tfvars carry it only in the B85/B108 protected patch, and chicago-1 is held there.",
+   "tests": [
+    "qip-peer-link::mtls::a_certificate_bound_to_a_cell_speaks_for_that_cell_and_is_refused_for_any_other",
+    "qip-peer-link::mtls::a_wedged_peers_handshake_does_not_hold_the_listener_for_a_healthy_one",
+    "qip-peer-link::wire::tests::a_peer_entry_binds_a_cell_to_one_certificate_name_and_a_malformed_binding_is_refused",
+    "qip-edge-node::peer_mesh_config::a_peer_mesh_under_the_templates_cas_mode_is_read_bound_by_cell_and_joined_to_the_issued_identity",
+    "qip-edge-node::peer_mesh_config::under_cas_a_malformed_mesh_is_refused_at_start_and_a_mesh_with_no_issued_identity_refuses",
+    "qip-edge-node::peer_link::two_nodes_on_service_account_certificates_measure_each_others_clocks_and_fire_one_epoch_over_the_bound_link",
+    "modules/execution-node/tests/peer-mesh.tftest.hcl: two_declared_peers_render..., a_peer_mesh_with_no_clock_bound..., the_name_a_peer_is_bound_to_is_the_name_its_own_node_is_issued, the_standby_renders_the_same_bound_peers_as_the_primary, a_peer_cell_whose_service_account_could_not_exist_is_refused_at_plan",
+    "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes"
+   ],
+   "mutations": [
+    {
+     "change": "wire.rs Wire::read: drop the tls.cells lookup (tag frames with the admitted certificate name)",
+     "failed": "mtls.rs:340 'the bound peer's own frame was refused: [Refusal { kind: \"sender_mismatch\", reason: \"an edge state names `europe-1` and arrived from `qip-exec-europe-1-dev.pool-test.iam.gserviceaccount.com`...' (the original defect); and peer_link node test 'the coordinator never fired ... frames_received: 6148, frames_refused: 6148'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs Wire::read: InboundFrame.from = None",
+     "failed": "mtls.rs:356 'a frame naming `tokyo-1` was admitted' left 0 right 1",
+     "restored": true
+    },
+    {
+     "change": "wire.rs bound_once: ignore a certificate owned by two cells",
+     "failed": "wire.rs:1305 'one certificate bound to two cells was admitted'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs checks: drop the plaintext-binding refusal",
+     "failed": "wire.rs:1329 expect_err 'a binding on a plaintext link authenticates nothing'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs PeerPlan::parse: store the binding under the certificate name",
+     "failed": "wire.rs:1277 'well formed' (parse refused the stray binding)",
+     "restored": true
+    },
+    {
+     "change": "peer_mesh.rs Issued arm: route through LinkSecurity::from_lookup (pre-B108 path)",
+     "failed": "peer_mesh_config.rs:90 'the deployed configuration is admitted: Invalid(\"configuration: QIP_TLS_MODE=cas: this link's certificate is issued by Certificate Authority Service, which this caller does not run...'",
+     "restored": true
+    },
+    {
+     "change": "peer_mesh.rs Issued arm: drop plan.check(true)",
+     "failed": "peer_mesh_config.rs:148 'a name no certificate carries was admitted under cas'",
+     "restored": true
+    },
+    {
+     "change": "peer_mesh.rs settings: clear certificate_names after securing",
+     "failed": "peer_mesh_config.rs:120 certificate_name(\"chicago-1\") assertion",
+     "restored": true
+    },
+    {
+     "change": "wire.rs connect: complete the client handshake blocking (pre-B108 shape)",
+     "failed": "mtls.rs wedged test 3 of 3: 'c's frame took 977.930477ms to reach a while a's handshake with the wedged b was outstanding'; peer_link node test failed 4 of 6 'the coordinator never fired ... sent: 0, send_failures: 58'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs Wire::handshake: write none of the held frames",
+     "failed": "mtls.rs 'no frame crossed the TLS link'",
+     "restored": true
+    },
+    {
+     "change": "module main.tf peer_mesh_peers: render cell=ip:port (no binding)",
+     "failed": "terraform test 'Failure! 57 passed, 3 failed.' (two_declared_peers..., a_peer_mesh_with_no_clock_bound..., the_standby_renders...)",
+     "restored": true
+    },
+    {
+     "change": "module main.tf account_id: a different string from service_account_id",
+     "failed": "terraform test the_name_a_peer_is_bound_to_is_the_name_its_own_node_is_issued fail; 'Failure! 59 passed, 1 failed.'",
+     "restored": true
+    },
+    {
+     "change": "module main.tf standby render site: old cell=ip:port form",
+     "failed": "terraform test the_standby_renders_the_same_bound_peers_as_the_primary fail",
+     "restored": true
+    },
+    {
+     "change": "patch: newyork-1's peer keyed by chicago-1's certificate DNS name (B85's form)",
+     "failed": "release_step_patches 'newyork-1's peer is not keyed by chicago-1's cell id'",
+     "restored": true
+    },
+    {
+     "change": "module main.tf binding formula without qip-exec-",
+     "failed": "release_step_patches 'the execution-node module binds no peer cell to the certificate name its node is issued'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "merged head 6186a58 (origin/claude/wave1204-integration-1796940926 ca97938 merged): cd backend && cargo fmt --all --check",
+     "result": "exit 0, no output"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over 274 binaries)",
+     "result": "passed 1949 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed over 61 binaries)",
+     "result": "passed 407 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-peer-link --no-fail-fast (summed over 5 binaries)",
+     "result": "passed 19 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-peer --no-fail-fast (summed over 4 binaries)",
+     "result": "passed 6 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-edge --no-fail-fast (summed over 47 binaries)",
+     "result": "passed 542 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-api --no-fail-fast (summed over 25 binaries)",
+     "result": "passed 316 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-deepbrain --no-fail-fast (summed over 36 binaries)",
+     "result": "passed 542 failed 0"
+    },
+    {
+     "run": "cd backend && cargo clippy -p qip-peer-link -p qip-edge-node -p qip-acceptance --all-targets -- -D warnings",
+     "result": "no output (zero warnings)"
+    },
+    {
+     "run": "cargo test -q -p qip-acceptance --test release_step_patches (pre-merge)",
+     "result": "test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.00s"
+    },
+    {
+     "run": "cargo test -p qip-acceptance --test manifest_wiring / mesh_lane / scope_inspections",
+     "result": "test result: ok. 28 passed; 0 failed / ok. 4 passed; 0 failed / ok. 8 passed; 0 failed"
+    },
+    {
+     "run": "peer_link two_nodes_on_service_account_certificates (binary run 40 times)",
+     "result": "ok=40 bad=0"
+    },
+    {
+     "run": "terraform 1.9.8 test (modules/execution-node, merged head)",
+     "result": "Success! 68 passed, 0 failed."
+    },
+    {
+     "run": "terraform 1.9.8 fmt -check (modules/execution-node, merged head)",
+     "result": "exit 0"
+    },
+    {
+     "run": "terraform 1.9.8 validate (infrastructure/terraform, merged head with node-enable, EXEC-5075, SEC-9128 and the regenerated peer-mesh patch applied in order)",
+     "result": "Success! The configuration is valid."
+    },
+    {
+     "run": "terraform 1.9.8 test (same worktree)",
+     "result": "Success! 168 passed, 0 failed."
+    },
+    {
+     "run": "terraform 1.9.8 fmt -check -recursive . ../environments (same worktree)",
+     "result": "exit 0"
+    },
+    {
+     "run": "./scripts/check-dependencies.sh",
+     "result": "dependency policy: 42 third-party package(s), all permitted"
+    },
+    {
+     "run": "./scripts/check-secrets.sh",
+     "result": "secret scan: nothing found"
+    }
+   ],
+   "decisions_proposed": [
+    "A peer entry with no binding is bound to a certificate carrying its own cell id (hand-placed test identities); a binding on a plaintext link, an empty binding and one certificate bound to two cells are refused. Only adds refusals; derives from ADR 0112 (one workload identity per certificate) and qip_peer sender_is.",
+    "The module derives each peer's certificate name from the peer's cell id with the formula its own google_service_account uses, rather than taking a second tfvars attribute: one formula cannot be written two ways. Derives from qip_tls::cas WorkloadSubject::from_service_account."
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "1) R12-MESH-1073 (lane B93): nothing reserves or fronts 10.67.0.10 and 10.68.0.10, so the addresses the patch names reach no node. 2) The owner's clock bound: the binary's 5 ms default refuses a cross-region epoch (see decisions_proposed). 3) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). 4) The patch is protected and unapplied: no committed configuration sets peer_mesh, so the production arm gets no input (decision 23). The peer-name defect B85 recorded is fixed on this branch, and so is a second defect on the same path (the node stopped at start under cas), and a third (symmetric mTLS pairs livelocked in the blocking client handshake). A post-deploy check recording one frame admitted and one unauthenticated peer refused can run only once a pair is deployed.",
+   "waits_on": "lane B93 (R12-MESH-1073); owner: clock bound, hold release, protected-patch review and deploy"
+  },
+  {
+   "id": "R12-MESH-1074",
+   "claim": "STILL-PARTIAL",
+   "reason": "An opportunity epoch now crosses the bound mTLS link and fires at node level (peer_link node test); the deployed pair still cannot exist on committed configuration, and a cross-region epoch needs the owner's clock bound.",
+   "code": [
+    "backend/crates/edge/qip-peer-link/src/wire.rs: PeerSettings.certificate_names, PeerPlan::parse/check/secure, bound_once, Tls.cells, Wire::read (admitted name to bound cell), Outbound.certificate",
+    "backend/crates/edge/qip-peer-link/src/wire.rs: Wire::handshake, Handshake::step/finish, connect (non-blocking client handshake)",
+    "backend/crates/edge/qip-peer-link/src/config.rs: PeerMesh::read/cas/settings (moved out of qip-edge-node so only main.rs names the link past its port, mesh_lane MESH-013)",
+    "backend/crates/apps/qip-edge-node/src/main.rs: NodeConfig::from_env (reads QIP_PEER_MESH_LISTEN/PEERS/CLOCK_BOUND_MS, PeerMesh::read), run (CAS identity started or shared, mesh.settings, qip_peer_link::spawn)",
+    "infrastructure/terraform/modules/execution-node/main.tf: local.service_account_id, local.peer_mesh_peers (both render sites)",
+    "infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl: QIP_PEER_MESH_PEERS=${peer_mesh_peers}",
+    "infrastructure/terraform/modules/execution-node/variables.tf: peer_mesh.peers keyed by cell id",
+    "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: peers keyed chicago-1 / newyork-1 (regenerated)"
+   ],
+   "caller": "qip-edge-node main.rs NodeConfig::from_env reads QIP_PEER_MESH_LISTEN/PEERS/CLOCK_BOUND_MS and calls qip_peer_link::PeerMesh::read under the template's QIP_TLS_MODE=cas; run() starts (or shares the fabric's) CA Service identity, PeerMesh::settings joins it, qip_peer_link::spawn starts the session thread the DecisionLoop's ReflexPort reaches. The execution-node module renders cell=qip-exec-<cell>-<env>.<project>.iam.gserviceaccount.com@ip:port at both render sites, from the same formula as google_service_account.node. No committed configuration sets peer_mesh: dev's tfvars carry it only in the B85/B108 protected patch, and chicago-1 is held there.",
+   "tests": [
+    "qip-peer-link::mtls::a_certificate_bound_to_a_cell_speaks_for_that_cell_and_is_refused_for_any_other",
+    "qip-peer-link::mtls::a_wedged_peers_handshake_does_not_hold_the_listener_for_a_healthy_one",
+    "qip-peer-link::wire::tests::a_peer_entry_binds_a_cell_to_one_certificate_name_and_a_malformed_binding_is_refused",
+    "qip-edge-node::peer_mesh_config::a_peer_mesh_under_the_templates_cas_mode_is_read_bound_by_cell_and_joined_to_the_issued_identity",
+    "qip-edge-node::peer_mesh_config::under_cas_a_malformed_mesh_is_refused_at_start_and_a_mesh_with_no_issued_identity_refuses",
+    "qip-edge-node::peer_link::two_nodes_on_service_account_certificates_measure_each_others_clocks_and_fire_one_epoch_over_the_bound_link",
+    "modules/execution-node/tests/peer-mesh.tftest.hcl: two_declared_peers_render..., a_peer_mesh_with_no_clock_bound..., the_name_a_peer_is_bound_to_is_the_name_its_own_node_is_issued, the_standby_renders_the_same_bound_peers_as_the_primary, a_peer_cell_whose_service_account_could_not_exist_is_refused_at_plan",
+    "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes"
+   ],
+   "mutations": [
+    {
+     "change": "wire.rs Wire::read: drop the tls.cells lookup (tag frames with the admitted certificate name)",
+     "failed": "mtls.rs:340 'the bound peer's own frame was refused: [Refusal { kind: \"sender_mismatch\", reason: \"an edge state names `europe-1` and arrived from `qip-exec-europe-1-dev.pool-test.iam.gserviceaccount.com`...' (the original defect); and peer_link node test 'the coordinator never fired ... frames_received: 6148, frames_refused: 6148'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs Wire::read: InboundFrame.from = None",
+     "failed": "mtls.rs:356 'a frame naming `tokyo-1` was admitted' left 0 right 1",
+     "restored": true
+    },
+    {
+     "change": "wire.rs bound_once: ignore a certificate owned by two cells",
+     "failed": "wire.rs:1305 'one certificate bound to two cells was admitted'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs checks: drop the plaintext-binding refusal",
+     "failed": "wire.rs:1329 expect_err 'a binding on a plaintext link authenticates nothing'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs PeerPlan::parse: store the binding under the certificate name",
+     "failed": "wire.rs:1277 'well formed' (parse refused the stray binding)",
+     "restored": true
+    },
+    {
+     "change": "peer_mesh.rs Issued arm: route through LinkSecurity::from_lookup (pre-B108 path)",
+     "failed": "peer_mesh_config.rs:90 'the deployed configuration is admitted: Invalid(\"configuration: QIP_TLS_MODE=cas: this link's certificate is issued by Certificate Authority Service, which this caller does not run...'",
+     "restored": true
+    },
+    {
+     "change": "peer_mesh.rs Issued arm: drop plan.check(true)",
+     "failed": "peer_mesh_config.rs:148 'a name no certificate carries was admitted under cas'",
+     "restored": true
+    },
+    {
+     "change": "peer_mesh.rs settings: clear certificate_names after securing",
+     "failed": "peer_mesh_config.rs:120 certificate_name(\"chicago-1\") assertion",
+     "restored": true
+    },
+    {
+     "change": "wire.rs connect: complete the client handshake blocking (pre-B108 shape)",
+     "failed": "mtls.rs wedged test 3 of 3: 'c's frame took 977.930477ms to reach a while a's handshake with the wedged b was outstanding'; peer_link node test failed 4 of 6 'the coordinator never fired ... sent: 0, send_failures: 58'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs Wire::handshake: write none of the held frames",
+     "failed": "mtls.rs 'no frame crossed the TLS link'",
+     "restored": true
+    },
+    {
+     "change": "module main.tf peer_mesh_peers: render cell=ip:port (no binding)",
+     "failed": "terraform test 'Failure! 57 passed, 3 failed.' (two_declared_peers..., a_peer_mesh_with_no_clock_bound..., the_standby_renders...)",
+     "restored": true
+    },
+    {
+     "change": "module main.tf account_id: a different string from service_account_id",
+     "failed": "terraform test the_name_a_peer_is_bound_to_is_the_name_its_own_node_is_issued fail; 'Failure! 59 passed, 1 failed.'",
+     "restored": true
+    },
+    {
+     "change": "module main.tf standby render site: old cell=ip:port form",
+     "failed": "terraform test the_standby_renders_the_same_bound_peers_as_the_primary fail",
+     "restored": true
+    },
+    {
+     "change": "patch: newyork-1's peer keyed by chicago-1's certificate DNS name (B85's form)",
+     "failed": "release_step_patches 'newyork-1's peer is not keyed by chicago-1's cell id'",
+     "restored": true
+    },
+    {
+     "change": "module main.tf binding formula without qip-exec-",
+     "failed": "release_step_patches 'the execution-node module binds no peer cell to the certificate name its node is issued'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "merged head 6186a58 (origin/claude/wave1204-integration-1796940926 ca97938 merged): cd backend && cargo fmt --all --check",
+     "result": "exit 0, no output"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over 274 binaries)",
+     "result": "passed 1949 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed over 61 binaries)",
+     "result": "passed 407 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-peer-link --no-fail-fast (summed over 5 binaries)",
+     "result": "passed 19 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-peer --no-fail-fast (summed over 4 binaries)",
+     "result": "passed 6 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-edge --no-fail-fast (summed over 47 binaries)",
+     "result": "passed 542 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-api --no-fail-fast (summed over 25 binaries)",
+     "result": "passed 316 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-deepbrain --no-fail-fast (summed over 36 binaries)",
+     "result": "passed 542 failed 0"
+    },
+    {
+     "run": "cd backend && cargo clippy -p qip-peer-link -p qip-edge-node -p qip-acceptance --all-targets -- -D warnings",
+     "result": "no output (zero warnings)"
+    },
+    {
+     "run": "cargo test -q -p qip-acceptance --test release_step_patches (pre-merge)",
+     "result": "test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.00s"
+    },
+    {
+     "run": "cargo test -p qip-acceptance --test manifest_wiring / mesh_lane / scope_inspections",
+     "result": "test result: ok. 28 passed; 0 failed / ok. 4 passed; 0 failed / ok. 8 passed; 0 failed"
+    },
+    {
+     "run": "peer_link two_nodes_on_service_account_certificates (binary run 40 times)",
+     "result": "ok=40 bad=0"
+    },
+    {
+     "run": "terraform 1.9.8 test (modules/execution-node, merged head)",
+     "result": "Success! 68 passed, 0 failed."
+    },
+    {
+     "run": "terraform 1.9.8 fmt -check (modules/execution-node, merged head)",
+     "result": "exit 0"
+    },
+    {
+     "run": "terraform 1.9.8 validate (infrastructure/terraform, merged head with node-enable, EXEC-5075, SEC-9128 and the regenerated peer-mesh patch applied in order)",
+     "result": "Success! The configuration is valid."
+    },
+    {
+     "run": "terraform 1.9.8 test (same worktree)",
+     "result": "Success! 168 passed, 0 failed."
+    },
+    {
+     "run": "terraform 1.9.8 fmt -check -recursive . ../environments (same worktree)",
+     "result": "exit 0"
+    },
+    {
+     "run": "./scripts/check-dependencies.sh",
+     "result": "dependency policy: 42 third-party package(s), all permitted"
+    },
+    {
+     "run": "./scripts/check-secrets.sh",
+     "result": "secret scan: nothing found"
+    }
+   ],
+   "decisions_proposed": [
+    "A peer entry with no binding is bound to a certificate carrying its own cell id (hand-placed test identities); a binding on a plaintext link, an empty binding and one certificate bound to two cells are refused. Only adds refusals; derives from ADR 0112 (one workload identity per certificate) and qip_peer sender_is.",
+    "The module derives each peer's certificate name from the peer's cell id with the formula its own google_service_account uses, rather than taking a second tfvars attribute: one formula cannot be written two ways. Derives from qip_tls::cas WorkloadSubject::from_service_account.",
+    "Clock bound (owner): keep peer_mesh.clock_bound_ms null, the binary's 5 ms default, which only refuses, until the owner states a bound measured on the deployed pair; no record gives a cross-region figure, so none is proposed. The restrictive outcome is no cross-region epoch joined. Derives from decision 33.174 (names clock_bound_ms without a figure) and qip_peer_link MAX_CLOCK_BOUND."
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "1) R12-MESH-1073 (lane B93): nothing reserves or fronts 10.67.0.10 and 10.68.0.10, so the addresses the patch names reach no node. 2) The owner's clock bound: the binary's 5 ms default refuses a cross-region epoch (see decisions_proposed). 3) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). 4) The patch is protected and unapplied: no committed configuration sets peer_mesh, so the production arm gets no input (decision 23). The peer-name defect B85 recorded is fixed on this branch, and so is a second defect on the same path (the node stopped at start under cas), and a third (symmetric mTLS pairs livelocked in the blocking client handshake). Post-deploy: observe an epoch crossing (PeerStatus fires on the coordinator) after the bound is stated.",
+   "waits_on": "lane B93 (R12-MESH-1073); owner: clock bound, hold release, protected-patch review and deploy"
+  },
+  {
+   "id": "R12-MESH-1075",
+   "claim": "STILL-PARTIAL",
+   "reason": "Cross-region state exchange code works over the bound link; decision 33.174 funds one more US node, declared held in the patch, so cross-region exchange waits on its release and on R12-MESH-1073.",
+   "code": [
+    "backend/crates/edge/qip-peer-link/src/wire.rs: PeerSettings.certificate_names, PeerPlan::parse/check/secure, bound_once, Tls.cells, Wire::read (admitted name to bound cell), Outbound.certificate",
+    "backend/crates/edge/qip-peer-link/src/wire.rs: Wire::handshake, Handshake::step/finish, connect (non-blocking client handshake)",
+    "backend/crates/edge/qip-peer-link/src/config.rs: PeerMesh::read/cas/settings (moved out of qip-edge-node so only main.rs names the link past its port, mesh_lane MESH-013)",
+    "backend/crates/apps/qip-edge-node/src/main.rs: NodeConfig::from_env (reads QIP_PEER_MESH_LISTEN/PEERS/CLOCK_BOUND_MS, PeerMesh::read), run (CAS identity started or shared, mesh.settings, qip_peer_link::spawn)",
+    "infrastructure/terraform/modules/execution-node/main.tf: local.service_account_id, local.peer_mesh_peers (both render sites)",
+    "infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl: QIP_PEER_MESH_PEERS=${peer_mesh_peers}",
+    "infrastructure/terraform/modules/execution-node/variables.tf: peer_mesh.peers keyed by cell id",
+    "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: peers keyed chicago-1 / newyork-1 (regenerated)"
+   ],
+   "caller": "qip-edge-node main.rs NodeConfig::from_env reads QIP_PEER_MESH_LISTEN/PEERS/CLOCK_BOUND_MS and calls qip_peer_link::PeerMesh::read under the template's QIP_TLS_MODE=cas; run() starts (or shares the fabric's) CA Service identity, PeerMesh::settings joins it, qip_peer_link::spawn starts the session thread the DecisionLoop's ReflexPort reaches. The execution-node module renders cell=qip-exec-<cell>-<env>.<project>.iam.gserviceaccount.com@ip:port at both render sites, from the same formula as google_service_account.node. No committed configuration sets peer_mesh: dev's tfvars carry it only in the B85/B108 protected patch, and chicago-1 is held there.",
+   "tests": [
+    "qip-peer-link::mtls::a_certificate_bound_to_a_cell_speaks_for_that_cell_and_is_refused_for_any_other",
+    "qip-peer-link::mtls::a_wedged_peers_handshake_does_not_hold_the_listener_for_a_healthy_one",
+    "qip-peer-link::wire::tests::a_peer_entry_binds_a_cell_to_one_certificate_name_and_a_malformed_binding_is_refused",
+    "qip-edge-node::peer_mesh_config::a_peer_mesh_under_the_templates_cas_mode_is_read_bound_by_cell_and_joined_to_the_issued_identity",
+    "qip-edge-node::peer_mesh_config::under_cas_a_malformed_mesh_is_refused_at_start_and_a_mesh_with_no_issued_identity_refuses",
+    "qip-edge-node::peer_link::two_nodes_on_service_account_certificates_measure_each_others_clocks_and_fire_one_epoch_over_the_bound_link",
+    "modules/execution-node/tests/peer-mesh.tftest.hcl: two_declared_peers_render..., a_peer_mesh_with_no_clock_bound..., the_name_a_peer_is_bound_to_is_the_name_its_own_node_is_issued, the_standby_renders_the_same_bound_peers_as_the_primary, a_peer_cell_whose_service_account_could_not_exist_is_refused_at_plan",
+    "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes"
+   ],
+   "mutations": [
+    {
+     "change": "wire.rs Wire::read: drop the tls.cells lookup (tag frames with the admitted certificate name)",
+     "failed": "mtls.rs:340 'the bound peer's own frame was refused: [Refusal { kind: \"sender_mismatch\", reason: \"an edge state names `europe-1` and arrived from `qip-exec-europe-1-dev.pool-test.iam.gserviceaccount.com`...' (the original defect); and peer_link node test 'the coordinator never fired ... frames_received: 6148, frames_refused: 6148'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs Wire::read: InboundFrame.from = None",
+     "failed": "mtls.rs:356 'a frame naming `tokyo-1` was admitted' left 0 right 1",
+     "restored": true
+    },
+    {
+     "change": "wire.rs bound_once: ignore a certificate owned by two cells",
+     "failed": "wire.rs:1305 'one certificate bound to two cells was admitted'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs checks: drop the plaintext-binding refusal",
+     "failed": "wire.rs:1329 expect_err 'a binding on a plaintext link authenticates nothing'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs PeerPlan::parse: store the binding under the certificate name",
+     "failed": "wire.rs:1277 'well formed' (parse refused the stray binding)",
+     "restored": true
+    },
+    {
+     "change": "peer_mesh.rs Issued arm: route through LinkSecurity::from_lookup (pre-B108 path)",
+     "failed": "peer_mesh_config.rs:90 'the deployed configuration is admitted: Invalid(\"configuration: QIP_TLS_MODE=cas: this link's certificate is issued by Certificate Authority Service, which this caller does not run...'",
+     "restored": true
+    },
+    {
+     "change": "peer_mesh.rs Issued arm: drop plan.check(true)",
+     "failed": "peer_mesh_config.rs:148 'a name no certificate carries was admitted under cas'",
+     "restored": true
+    },
+    {
+     "change": "peer_mesh.rs settings: clear certificate_names after securing",
+     "failed": "peer_mesh_config.rs:120 certificate_name(\"chicago-1\") assertion",
+     "restored": true
+    },
+    {
+     "change": "wire.rs connect: complete the client handshake blocking (pre-B108 shape)",
+     "failed": "mtls.rs wedged test 3 of 3: 'c's frame took 977.930477ms to reach a while a's handshake with the wedged b was outstanding'; peer_link node test failed 4 of 6 'the coordinator never fired ... sent: 0, send_failures: 58'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs Wire::handshake: write none of the held frames",
+     "failed": "mtls.rs 'no frame crossed the TLS link'",
+     "restored": true
+    },
+    {
+     "change": "module main.tf peer_mesh_peers: render cell=ip:port (no binding)",
+     "failed": "terraform test 'Failure! 57 passed, 3 failed.' (two_declared_peers..., a_peer_mesh_with_no_clock_bound..., the_standby_renders...)",
+     "restored": true
+    },
+    {
+     "change": "module main.tf account_id: a different string from service_account_id",
+     "failed": "terraform test the_name_a_peer_is_bound_to_is_the_name_its_own_node_is_issued fail; 'Failure! 59 passed, 1 failed.'",
+     "restored": true
+    },
+    {
+     "change": "module main.tf standby render site: old cell=ip:port form",
+     "failed": "terraform test the_standby_renders_the_same_bound_peers_as_the_primary fail",
+     "restored": true
+    },
+    {
+     "change": "patch: newyork-1's peer keyed by chicago-1's certificate DNS name (B85's form)",
+     "failed": "release_step_patches 'newyork-1's peer is not keyed by chicago-1's cell id'",
+     "restored": true
+    },
+    {
+     "change": "module main.tf binding formula without qip-exec-",
+     "failed": "release_step_patches 'the execution-node module binds no peer cell to the certificate name its node is issued'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "merged head 6186a58 (origin/claude/wave1204-integration-1796940926 ca97938 merged): cd backend && cargo fmt --all --check",
+     "result": "exit 0, no output"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over 274 binaries)",
+     "result": "passed 1949 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed over 61 binaries)",
+     "result": "passed 407 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-peer-link --no-fail-fast (summed over 5 binaries)",
+     "result": "passed 19 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-peer --no-fail-fast (summed over 4 binaries)",
+     "result": "passed 6 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-edge --no-fail-fast (summed over 47 binaries)",
+     "result": "passed 542 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-api --no-fail-fast (summed over 25 binaries)",
+     "result": "passed 316 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-deepbrain --no-fail-fast (summed over 36 binaries)",
+     "result": "passed 542 failed 0"
+    },
+    {
+     "run": "cd backend && cargo clippy -p qip-peer-link -p qip-edge-node -p qip-acceptance --all-targets -- -D warnings",
+     "result": "no output (zero warnings)"
+    },
+    {
+     "run": "cargo test -q -p qip-acceptance --test release_step_patches (pre-merge)",
+     "result": "test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.00s"
+    },
+    {
+     "run": "cargo test -p qip-acceptance --test manifest_wiring / mesh_lane / scope_inspections",
+     "result": "test result: ok. 28 passed; 0 failed / ok. 4 passed; 0 failed / ok. 8 passed; 0 failed"
+    },
+    {
+     "run": "peer_link two_nodes_on_service_account_certificates (binary run 40 times)",
+     "result": "ok=40 bad=0"
+    },
+    {
+     "run": "terraform 1.9.8 test (modules/execution-node, merged head)",
+     "result": "Success! 68 passed, 0 failed."
+    },
+    {
+     "run": "terraform 1.9.8 fmt -check (modules/execution-node, merged head)",
+     "result": "exit 0"
+    },
+    {
+     "run": "terraform 1.9.8 validate (infrastructure/terraform, merged head with node-enable, EXEC-5075, SEC-9128 and the regenerated peer-mesh patch applied in order)",
+     "result": "Success! The configuration is valid."
+    },
+    {
+     "run": "terraform 1.9.8 test (same worktree)",
+     "result": "Success! 168 passed, 0 failed."
+    },
+    {
+     "run": "terraform 1.9.8 fmt -check -recursive . ../environments (same worktree)",
+     "result": "exit 0"
+    },
+    {
+     "run": "./scripts/check-dependencies.sh",
+     "result": "dependency policy: 42 third-party package(s), all permitted"
+    },
+    {
+     "run": "./scripts/check-secrets.sh",
+     "result": "secret scan: nothing found"
+    }
+   ],
+   "decisions_proposed": [
+    "A peer entry with no binding is bound to a certificate carrying its own cell id (hand-placed test identities); a binding on a plaintext link, an empty binding and one certificate bound to two cells are refused. Only adds refusals; derives from ADR 0112 (one workload identity per certificate) and qip_peer sender_is.",
+    "The module derives each peer's certificate name from the peer's cell id with the formula its own google_service_account uses, rather than taking a second tfvars attribute: one formula cannot be written two ways. Derives from qip_tls::cas WorkloadSubject::from_service_account."
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "1) R12-MESH-1073 (lane B93): nothing reserves or fronts 10.67.0.10 and 10.68.0.10, so the addresses the patch names reach no node. 2) The owner's clock bound: the binary's 5 ms default refuses a cross-region epoch (see decisions_proposed). 3) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). 4) The patch is protected and unapplied: no committed configuration sets peer_mesh, so the production arm gets no input (decision 23). The peer-name defect B85 recorded is fixed on this branch, and so is a second defect on the same path (the node stopped at start under cas), and a third (symmetric mTLS pairs livelocked in the blocking client handshake).",
+   "waits_on": "lane B93 (R12-MESH-1073); owner: clock bound, hold release, protected-patch review and deploy"
+  },
+  {
+   "id": "R12-MESH-1166",
+   "claim": "STILL-PARTIAL",
+   "reason": "Each mesh scope item is reached from qip-edge-node's main.rs under the cas template once peer_mesh is set: peer-to-peer exchange, measured clocks, reservations, epochs and the saga (peer_link node test). peer_mesh is set nowhere committed.",
+   "code": [
+    "backend/crates/edge/qip-peer-link/src/wire.rs: PeerSettings.certificate_names, PeerPlan::parse/check/secure, bound_once, Tls.cells, Wire::read (admitted name to bound cell), Outbound.certificate",
+    "backend/crates/edge/qip-peer-link/src/wire.rs: Wire::handshake, Handshake::step/finish, connect (non-blocking client handshake)",
+    "backend/crates/edge/qip-peer-link/src/config.rs: PeerMesh::read/cas/settings (moved out of qip-edge-node so only main.rs names the link past its port, mesh_lane MESH-013)",
+    "backend/crates/apps/qip-edge-node/src/main.rs: NodeConfig::from_env (reads QIP_PEER_MESH_LISTEN/PEERS/CLOCK_BOUND_MS, PeerMesh::read), run (CAS identity started or shared, mesh.settings, qip_peer_link::spawn)",
+    "infrastructure/terraform/modules/execution-node/main.tf: local.service_account_id, local.peer_mesh_peers (both render sites)",
+    "infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl: QIP_PEER_MESH_PEERS=${peer_mesh_peers}",
+    "infrastructure/terraform/modules/execution-node/variables.tf: peer_mesh.peers keyed by cell id",
+    "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: peers keyed chicago-1 / newyork-1 (regenerated)"
+   ],
+   "caller": "qip-edge-node main.rs NodeConfig::from_env reads QIP_PEER_MESH_LISTEN/PEERS/CLOCK_BOUND_MS and calls qip_peer_link::PeerMesh::read under the template's QIP_TLS_MODE=cas; run() starts (or shares the fabric's) CA Service identity, PeerMesh::settings joins it, qip_peer_link::spawn starts the session thread the DecisionLoop's ReflexPort reaches. The execution-node module renders cell=qip-exec-<cell>-<env>.<project>.iam.gserviceaccount.com@ip:port at both render sites, from the same formula as google_service_account.node. No committed configuration sets peer_mesh: dev's tfvars carry it only in the B85/B108 protected patch, and chicago-1 is held there.",
+   "tests": [
+    "qip-peer-link::mtls::a_certificate_bound_to_a_cell_speaks_for_that_cell_and_is_refused_for_any_other",
+    "qip-peer-link::mtls::a_wedged_peers_handshake_does_not_hold_the_listener_for_a_healthy_one",
+    "qip-peer-link::wire::tests::a_peer_entry_binds_a_cell_to_one_certificate_name_and_a_malformed_binding_is_refused",
+    "qip-edge-node::peer_mesh_config::a_peer_mesh_under_the_templates_cas_mode_is_read_bound_by_cell_and_joined_to_the_issued_identity",
+    "qip-edge-node::peer_mesh_config::under_cas_a_malformed_mesh_is_refused_at_start_and_a_mesh_with_no_issued_identity_refuses",
+    "qip-edge-node::peer_link::two_nodes_on_service_account_certificates_measure_each_others_clocks_and_fire_one_epoch_over_the_bound_link",
+    "modules/execution-node/tests/peer-mesh.tftest.hcl: two_declared_peers_render..., a_peer_mesh_with_no_clock_bound..., the_name_a_peer_is_bound_to_is_the_name_its_own_node_is_issued, the_standby_renders_the_same_bound_peers_as_the_primary, a_peer_cell_whose_service_account_could_not_exist_is_refused_at_plan",
+    "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes"
+   ],
+   "mutations": [
+    {
+     "change": "wire.rs Wire::read: drop the tls.cells lookup (tag frames with the admitted certificate name)",
+     "failed": "mtls.rs:340 'the bound peer's own frame was refused: [Refusal { kind: \"sender_mismatch\", reason: \"an edge state names `europe-1` and arrived from `qip-exec-europe-1-dev.pool-test.iam.gserviceaccount.com`...' (the original defect); and peer_link node test 'the coordinator never fired ... frames_received: 6148, frames_refused: 6148'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs Wire::read: InboundFrame.from = None",
+     "failed": "mtls.rs:356 'a frame naming `tokyo-1` was admitted' left 0 right 1",
+     "restored": true
+    },
+    {
+     "change": "wire.rs bound_once: ignore a certificate owned by two cells",
+     "failed": "wire.rs:1305 'one certificate bound to two cells was admitted'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs checks: drop the plaintext-binding refusal",
+     "failed": "wire.rs:1329 expect_err 'a binding on a plaintext link authenticates nothing'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs PeerPlan::parse: store the binding under the certificate name",
+     "failed": "wire.rs:1277 'well formed' (parse refused the stray binding)",
+     "restored": true
+    },
+    {
+     "change": "peer_mesh.rs Issued arm: route through LinkSecurity::from_lookup (pre-B108 path)",
+     "failed": "peer_mesh_config.rs:90 'the deployed configuration is admitted: Invalid(\"configuration: QIP_TLS_MODE=cas: this link's certificate is issued by Certificate Authority Service, which this caller does not run...'",
+     "restored": true
+    },
+    {
+     "change": "peer_mesh.rs Issued arm: drop plan.check(true)",
+     "failed": "peer_mesh_config.rs:148 'a name no certificate carries was admitted under cas'",
+     "restored": true
+    },
+    {
+     "change": "peer_mesh.rs settings: clear certificate_names after securing",
+     "failed": "peer_mesh_config.rs:120 certificate_name(\"chicago-1\") assertion",
+     "restored": true
+    },
+    {
+     "change": "wire.rs connect: complete the client handshake blocking (pre-B108 shape)",
+     "failed": "mtls.rs wedged test 3 of 3: 'c's frame took 977.930477ms to reach a while a's handshake with the wedged b was outstanding'; peer_link node test failed 4 of 6 'the coordinator never fired ... sent: 0, send_failures: 58'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs Wire::handshake: write none of the held frames",
+     "failed": "mtls.rs 'no frame crossed the TLS link'",
+     "restored": true
+    },
+    {
+     "change": "module main.tf peer_mesh_peers: render cell=ip:port (no binding)",
+     "failed": "terraform test 'Failure! 57 passed, 3 failed.' (two_declared_peers..., a_peer_mesh_with_no_clock_bound..., the_standby_renders...)",
+     "restored": true
+    },
+    {
+     "change": "module main.tf account_id: a different string from service_account_id",
+     "failed": "terraform test the_name_a_peer_is_bound_to_is_the_name_its_own_node_is_issued fail; 'Failure! 59 passed, 1 failed.'",
+     "restored": true
+    },
+    {
+     "change": "module main.tf standby render site: old cell=ip:port form",
+     "failed": "terraform test the_standby_renders_the_same_bound_peers_as_the_primary fail",
+     "restored": true
+    },
+    {
+     "change": "patch: newyork-1's peer keyed by chicago-1's certificate DNS name (B85's form)",
+     "failed": "release_step_patches 'newyork-1's peer is not keyed by chicago-1's cell id'",
+     "restored": true
+    },
+    {
+     "change": "module main.tf binding formula without qip-exec-",
+     "failed": "release_step_patches 'the execution-node module binds no peer cell to the certificate name its node is issued'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "merged head 6186a58 (origin/claude/wave1204-integration-1796940926 ca97938 merged): cd backend && cargo fmt --all --check",
+     "result": "exit 0, no output"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over 274 binaries)",
+     "result": "passed 1949 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed over 61 binaries)",
+     "result": "passed 407 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-peer-link --no-fail-fast (summed over 5 binaries)",
+     "result": "passed 19 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-peer --no-fail-fast (summed over 4 binaries)",
+     "result": "passed 6 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-edge --no-fail-fast (summed over 47 binaries)",
+     "result": "passed 542 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-api --no-fail-fast (summed over 25 binaries)",
+     "result": "passed 316 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-deepbrain --no-fail-fast (summed over 36 binaries)",
+     "result": "passed 542 failed 0"
+    },
+    {
+     "run": "cd backend && cargo clippy -p qip-peer-link -p qip-edge-node -p qip-acceptance --all-targets -- -D warnings",
+     "result": "no output (zero warnings)"
+    },
+    {
+     "run": "cargo test -q -p qip-acceptance --test release_step_patches (pre-merge)",
+     "result": "test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.00s"
+    },
+    {
+     "run": "cargo test -p qip-acceptance --test manifest_wiring / mesh_lane / scope_inspections",
+     "result": "test result: ok. 28 passed; 0 failed / ok. 4 passed; 0 failed / ok. 8 passed; 0 failed"
+    },
+    {
+     "run": "peer_link two_nodes_on_service_account_certificates (binary run 40 times)",
+     "result": "ok=40 bad=0"
+    },
+    {
+     "run": "terraform 1.9.8 test (modules/execution-node, merged head)",
+     "result": "Success! 68 passed, 0 failed."
+    },
+    {
+     "run": "terraform 1.9.8 fmt -check (modules/execution-node, merged head)",
+     "result": "exit 0"
+    },
+    {
+     "run": "terraform 1.9.8 validate (infrastructure/terraform, merged head with node-enable, EXEC-5075, SEC-9128 and the regenerated peer-mesh patch applied in order)",
+     "result": "Success! The configuration is valid."
+    },
+    {
+     "run": "terraform 1.9.8 test (same worktree)",
+     "result": "Success! 168 passed, 0 failed."
+    },
+    {
+     "run": "terraform 1.9.8 fmt -check -recursive . ../environments (same worktree)",
+     "result": "exit 0"
+    },
+    {
+     "run": "./scripts/check-dependencies.sh",
+     "result": "dependency policy: 42 third-party package(s), all permitted"
+    },
+    {
+     "run": "./scripts/check-secrets.sh",
+     "result": "secret scan: nothing found"
+    }
+   ],
+   "decisions_proposed": [
+    "A peer entry with no binding is bound to a certificate carrying its own cell id (hand-placed test identities); a binding on a plaintext link, an empty binding and one certificate bound to two cells are refused. Only adds refusals; derives from ADR 0112 (one workload identity per certificate) and qip_peer sender_is.",
+    "The module derives each peer's certificate name from the peer's cell id with the formula its own google_service_account uses, rather than taking a second tfvars attribute: one formula cannot be written two ways. Derives from qip_tls::cas WorkloadSubject::from_service_account."
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "1) R12-MESH-1073 (lane B93): nothing reserves or fronts 10.67.0.10 and 10.68.0.10, so the addresses the patch names reach no node. 2) The owner's clock bound: the binary's 5 ms default refuses a cross-region epoch (see decisions_proposed). 3) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). 4) The patch is protected and unapplied: no committed configuration sets peer_mesh, so the production arm gets no input (decision 23). The peer-name defect B85 recorded is fixed on this branch, and so is a second defect on the same path (the node stopped at start under cas), and a third (symmetric mTLS pairs livelocked in the blocking client handshake).",
+   "waits_on": "lane B93 (R12-MESH-1073); owner: clock bound, hold release, protected-patch review and deploy"
+  },
+  {
+   "id": "R12-MESH-1190",
+   "claim": "STILL-PARTIAL",
+   "reason": "Lane-1 messages flow between two nodes over the bound mTLS link with the round trip measured (clock_round_trip_ns > 0 on both, peer_link node test).",
+   "code": [
+    "backend/crates/edge/qip-peer-link/src/wire.rs: PeerSettings.certificate_names, PeerPlan::parse/check/secure, bound_once, Tls.cells, Wire::read (admitted name to bound cell), Outbound.certificate",
+    "backend/crates/edge/qip-peer-link/src/wire.rs: Wire::handshake, Handshake::step/finish, connect (non-blocking client handshake)",
+    "backend/crates/edge/qip-peer-link/src/config.rs: PeerMesh::read/cas/settings (moved out of qip-edge-node so only main.rs names the link past its port, mesh_lane MESH-013)",
+    "backend/crates/apps/qip-edge-node/src/main.rs: NodeConfig::from_env (reads QIP_PEER_MESH_LISTEN/PEERS/CLOCK_BOUND_MS, PeerMesh::read), run (CAS identity started or shared, mesh.settings, qip_peer_link::spawn)",
+    "infrastructure/terraform/modules/execution-node/main.tf: local.service_account_id, local.peer_mesh_peers (both render sites)",
+    "infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl: QIP_PEER_MESH_PEERS=${peer_mesh_peers}",
+    "infrastructure/terraform/modules/execution-node/variables.tf: peer_mesh.peers keyed by cell id",
+    "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: peers keyed chicago-1 / newyork-1 (regenerated)"
+   ],
+   "caller": "qip-edge-node main.rs NodeConfig::from_env reads QIP_PEER_MESH_LISTEN/PEERS/CLOCK_BOUND_MS and calls qip_peer_link::PeerMesh::read under the template's QIP_TLS_MODE=cas; run() starts (or shares the fabric's) CA Service identity, PeerMesh::settings joins it, qip_peer_link::spawn starts the session thread the DecisionLoop's ReflexPort reaches. The execution-node module renders cell=qip-exec-<cell>-<env>.<project>.iam.gserviceaccount.com@ip:port at both render sites, from the same formula as google_service_account.node. No committed configuration sets peer_mesh: dev's tfvars carry it only in the B85/B108 protected patch, and chicago-1 is held there.",
+   "tests": [
+    "qip-peer-link::mtls::a_certificate_bound_to_a_cell_speaks_for_that_cell_and_is_refused_for_any_other",
+    "qip-peer-link::mtls::a_wedged_peers_handshake_does_not_hold_the_listener_for_a_healthy_one",
+    "qip-peer-link::wire::tests::a_peer_entry_binds_a_cell_to_one_certificate_name_and_a_malformed_binding_is_refused",
+    "qip-edge-node::peer_mesh_config::a_peer_mesh_under_the_templates_cas_mode_is_read_bound_by_cell_and_joined_to_the_issued_identity",
+    "qip-edge-node::peer_mesh_config::under_cas_a_malformed_mesh_is_refused_at_start_and_a_mesh_with_no_issued_identity_refuses",
+    "qip-edge-node::peer_link::two_nodes_on_service_account_certificates_measure_each_others_clocks_and_fire_one_epoch_over_the_bound_link",
+    "modules/execution-node/tests/peer-mesh.tftest.hcl: two_declared_peers_render..., a_peer_mesh_with_no_clock_bound..., the_name_a_peer_is_bound_to_is_the_name_its_own_node_is_issued, the_standby_renders_the_same_bound_peers_as_the_primary, a_peer_cell_whose_service_account_could_not_exist_is_refused_at_plan",
+    "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes"
+   ],
+   "mutations": [
+    {
+     "change": "wire.rs Wire::read: drop the tls.cells lookup (tag frames with the admitted certificate name)",
+     "failed": "mtls.rs:340 'the bound peer's own frame was refused: [Refusal { kind: \"sender_mismatch\", reason: \"an edge state names `europe-1` and arrived from `qip-exec-europe-1-dev.pool-test.iam.gserviceaccount.com`...' (the original defect); and peer_link node test 'the coordinator never fired ... frames_received: 6148, frames_refused: 6148'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs Wire::read: InboundFrame.from = None",
+     "failed": "mtls.rs:356 'a frame naming `tokyo-1` was admitted' left 0 right 1",
+     "restored": true
+    },
+    {
+     "change": "wire.rs bound_once: ignore a certificate owned by two cells",
+     "failed": "wire.rs:1305 'one certificate bound to two cells was admitted'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs checks: drop the plaintext-binding refusal",
+     "failed": "wire.rs:1329 expect_err 'a binding on a plaintext link authenticates nothing'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs PeerPlan::parse: store the binding under the certificate name",
+     "failed": "wire.rs:1277 'well formed' (parse refused the stray binding)",
+     "restored": true
+    },
+    {
+     "change": "peer_mesh.rs Issued arm: route through LinkSecurity::from_lookup (pre-B108 path)",
+     "failed": "peer_mesh_config.rs:90 'the deployed configuration is admitted: Invalid(\"configuration: QIP_TLS_MODE=cas: this link's certificate is issued by Certificate Authority Service, which this caller does not run...'",
+     "restored": true
+    },
+    {
+     "change": "peer_mesh.rs Issued arm: drop plan.check(true)",
+     "failed": "peer_mesh_config.rs:148 'a name no certificate carries was admitted under cas'",
+     "restored": true
+    },
+    {
+     "change": "peer_mesh.rs settings: clear certificate_names after securing",
+     "failed": "peer_mesh_config.rs:120 certificate_name(\"chicago-1\") assertion",
+     "restored": true
+    },
+    {
+     "change": "wire.rs connect: complete the client handshake blocking (pre-B108 shape)",
+     "failed": "mtls.rs wedged test 3 of 3: 'c's frame took 977.930477ms to reach a while a's handshake with the wedged b was outstanding'; peer_link node test failed 4 of 6 'the coordinator never fired ... sent: 0, send_failures: 58'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs Wire::handshake: write none of the held frames",
+     "failed": "mtls.rs 'no frame crossed the TLS link'",
+     "restored": true
+    },
+    {
+     "change": "module main.tf peer_mesh_peers: render cell=ip:port (no binding)",
+     "failed": "terraform test 'Failure! 57 passed, 3 failed.' (two_declared_peers..., a_peer_mesh_with_no_clock_bound..., the_standby_renders...)",
+     "restored": true
+    },
+    {
+     "change": "module main.tf account_id: a different string from service_account_id",
+     "failed": "terraform test the_name_a_peer_is_bound_to_is_the_name_its_own_node_is_issued fail; 'Failure! 59 passed, 1 failed.'",
+     "restored": true
+    },
+    {
+     "change": "module main.tf standby render site: old cell=ip:port form",
+     "failed": "terraform test the_standby_renders_the_same_bound_peers_as_the_primary fail",
+     "restored": true
+    },
+    {
+     "change": "patch: newyork-1's peer keyed by chicago-1's certificate DNS name (B85's form)",
+     "failed": "release_step_patches 'newyork-1's peer is not keyed by chicago-1's cell id'",
+     "restored": true
+    },
+    {
+     "change": "module main.tf binding formula without qip-exec-",
+     "failed": "release_step_patches 'the execution-node module binds no peer cell to the certificate name its node is issued'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "merged head 6186a58 (origin/claude/wave1204-integration-1796940926 ca97938 merged): cd backend && cargo fmt --all --check",
+     "result": "exit 0, no output"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over 274 binaries)",
+     "result": "passed 1949 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed over 61 binaries)",
+     "result": "passed 407 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-peer-link --no-fail-fast (summed over 5 binaries)",
+     "result": "passed 19 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-peer --no-fail-fast (summed over 4 binaries)",
+     "result": "passed 6 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-edge --no-fail-fast (summed over 47 binaries)",
+     "result": "passed 542 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-api --no-fail-fast (summed over 25 binaries)",
+     "result": "passed 316 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-deepbrain --no-fail-fast (summed over 36 binaries)",
+     "result": "passed 542 failed 0"
+    },
+    {
+     "run": "cd backend && cargo clippy -p qip-peer-link -p qip-edge-node -p qip-acceptance --all-targets -- -D warnings",
+     "result": "no output (zero warnings)"
+    },
+    {
+     "run": "cargo test -q -p qip-acceptance --test release_step_patches (pre-merge)",
+     "result": "test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.00s"
+    },
+    {
+     "run": "cargo test -p qip-acceptance --test manifest_wiring / mesh_lane / scope_inspections",
+     "result": "test result: ok. 28 passed; 0 failed / ok. 4 passed; 0 failed / ok. 8 passed; 0 failed"
+    },
+    {
+     "run": "peer_link two_nodes_on_service_account_certificates (binary run 40 times)",
+     "result": "ok=40 bad=0"
+    },
+    {
+     "run": "terraform 1.9.8 test (modules/execution-node, merged head)",
+     "result": "Success! 68 passed, 0 failed."
+    },
+    {
+     "run": "terraform 1.9.8 fmt -check (modules/execution-node, merged head)",
+     "result": "exit 0"
+    },
+    {
+     "run": "terraform 1.9.8 validate (infrastructure/terraform, merged head with node-enable, EXEC-5075, SEC-9128 and the regenerated peer-mesh patch applied in order)",
+     "result": "Success! The configuration is valid."
+    },
+    {
+     "run": "terraform 1.9.8 test (same worktree)",
+     "result": "Success! 168 passed, 0 failed."
+    },
+    {
+     "run": "terraform 1.9.8 fmt -check -recursive . ../environments (same worktree)",
+     "result": "exit 0"
+    },
+    {
+     "run": "./scripts/check-dependencies.sh",
+     "result": "dependency policy: 42 third-party package(s), all permitted"
+    },
+    {
+     "run": "./scripts/check-secrets.sh",
+     "result": "secret scan: nothing found"
+    }
+   ],
+   "decisions_proposed": [
+    "A peer entry with no binding is bound to a certificate carrying its own cell id (hand-placed test identities); a binding on a plaintext link, an empty binding and one certificate bound to two cells are refused. Only adds refusals; derives from ADR 0112 (one workload identity per certificate) and qip_peer sender_is.",
+    "The module derives each peer's certificate name from the peer's cell id with the formula its own google_service_account uses, rather than taking a second tfvars attribute: one formula cannot be written two ways. Derives from qip_tls::cas WorkloadSubject::from_service_account."
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "1) R12-MESH-1073 (lane B93): nothing reserves or fronts 10.67.0.10 and 10.68.0.10, so the addresses the patch names reach no node. 2) The owner's clock bound: the binary's 5 ms default refuses a cross-region epoch (see decisions_proposed). 3) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). 4) The patch is protected and unapplied: no committed configuration sets peer_mesh, so the production arm gets no input (decision 23). The peer-name defect B85 recorded is fixed on this branch, and so is a second defect on the same path (the node stopped at start under cas), and a third (symmetric mTLS pairs livelocked in the blocking client handshake). Reader item not built: a test that the latency gauge recorded by PeerSeries is read in the binary that evaluates it, with a mutation of the adjacent recording site (existing: telemetry_wiring.rs a_peer_clock_exchange_records_the_measured_round_trip_in_the_scrape_registry, plaintext).",
+   "waits_on": "lane B93 (R12-MESH-1073); owner: clock bound, hold release, protected-patch review and deploy"
+  },
+  {
+   "id": "R12-MESH-5052",
+   "claim": "STILL-PARTIAL",
+   "reason": "The saga's production caller is now constructed through PeerMesh::read under the cas template and fires an epoch over the bound link (peer_link node test), which it could not before (the node stopped at start).",
+   "code": [
+    "backend/crates/edge/qip-peer-link/src/wire.rs: PeerSettings.certificate_names, PeerPlan::parse/check/secure, bound_once, Tls.cells, Wire::read (admitted name to bound cell), Outbound.certificate",
+    "backend/crates/edge/qip-peer-link/src/wire.rs: Wire::handshake, Handshake::step/finish, connect (non-blocking client handshake)",
+    "backend/crates/edge/qip-peer-link/src/config.rs: PeerMesh::read/cas/settings (moved out of qip-edge-node so only main.rs names the link past its port, mesh_lane MESH-013)",
+    "backend/crates/apps/qip-edge-node/src/main.rs: NodeConfig::from_env (reads QIP_PEER_MESH_LISTEN/PEERS/CLOCK_BOUND_MS, PeerMesh::read), run (CAS identity started or shared, mesh.settings, qip_peer_link::spawn)",
+    "infrastructure/terraform/modules/execution-node/main.tf: local.service_account_id, local.peer_mesh_peers (both render sites)",
+    "infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl: QIP_PEER_MESH_PEERS=${peer_mesh_peers}",
+    "infrastructure/terraform/modules/execution-node/variables.tf: peer_mesh.peers keyed by cell id",
+    "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: peers keyed chicago-1 / newyork-1 (regenerated)"
+   ],
+   "caller": "qip-edge-node main.rs NodeConfig::from_env reads QIP_PEER_MESH_LISTEN/PEERS/CLOCK_BOUND_MS and calls qip_peer_link::PeerMesh::read under the template's QIP_TLS_MODE=cas; run() starts (or shares the fabric's) CA Service identity, PeerMesh::settings joins it, qip_peer_link::spawn starts the session thread the DecisionLoop's ReflexPort reaches. The execution-node module renders cell=qip-exec-<cell>-<env>.<project>.iam.gserviceaccount.com@ip:port at both render sites, from the same formula as google_service_account.node. No committed configuration sets peer_mesh: dev's tfvars carry it only in the B85/B108 protected patch, and chicago-1 is held there.",
+   "tests": [
+    "qip-peer-link::mtls::a_certificate_bound_to_a_cell_speaks_for_that_cell_and_is_refused_for_any_other",
+    "qip-peer-link::mtls::a_wedged_peers_handshake_does_not_hold_the_listener_for_a_healthy_one",
+    "qip-peer-link::wire::tests::a_peer_entry_binds_a_cell_to_one_certificate_name_and_a_malformed_binding_is_refused",
+    "qip-edge-node::peer_mesh_config::a_peer_mesh_under_the_templates_cas_mode_is_read_bound_by_cell_and_joined_to_the_issued_identity",
+    "qip-edge-node::peer_mesh_config::under_cas_a_malformed_mesh_is_refused_at_start_and_a_mesh_with_no_issued_identity_refuses",
+    "qip-edge-node::peer_link::two_nodes_on_service_account_certificates_measure_each_others_clocks_and_fire_one_epoch_over_the_bound_link",
+    "modules/execution-node/tests/peer-mesh.tftest.hcl: two_declared_peers_render..., a_peer_mesh_with_no_clock_bound..., the_name_a_peer_is_bound_to_is_the_name_its_own_node_is_issued, the_standby_renders_the_same_bound_peers_as_the_primary, a_peer_cell_whose_service_account_could_not_exist_is_refused_at_plan",
+    "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes"
+   ],
+   "mutations": [
+    {
+     "change": "wire.rs Wire::read: drop the tls.cells lookup (tag frames with the admitted certificate name)",
+     "failed": "mtls.rs:340 'the bound peer's own frame was refused: [Refusal { kind: \"sender_mismatch\", reason: \"an edge state names `europe-1` and arrived from `qip-exec-europe-1-dev.pool-test.iam.gserviceaccount.com`...' (the original defect); and peer_link node test 'the coordinator never fired ... frames_received: 6148, frames_refused: 6148'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs Wire::read: InboundFrame.from = None",
+     "failed": "mtls.rs:356 'a frame naming `tokyo-1` was admitted' left 0 right 1",
+     "restored": true
+    },
+    {
+     "change": "wire.rs bound_once: ignore a certificate owned by two cells",
+     "failed": "wire.rs:1305 'one certificate bound to two cells was admitted'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs checks: drop the plaintext-binding refusal",
+     "failed": "wire.rs:1329 expect_err 'a binding on a plaintext link authenticates nothing'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs PeerPlan::parse: store the binding under the certificate name",
+     "failed": "wire.rs:1277 'well formed' (parse refused the stray binding)",
+     "restored": true
+    },
+    {
+     "change": "peer_mesh.rs Issued arm: route through LinkSecurity::from_lookup (pre-B108 path)",
+     "failed": "peer_mesh_config.rs:90 'the deployed configuration is admitted: Invalid(\"configuration: QIP_TLS_MODE=cas: this link's certificate is issued by Certificate Authority Service, which this caller does not run...'",
+     "restored": true
+    },
+    {
+     "change": "peer_mesh.rs Issued arm: drop plan.check(true)",
+     "failed": "peer_mesh_config.rs:148 'a name no certificate carries was admitted under cas'",
+     "restored": true
+    },
+    {
+     "change": "peer_mesh.rs settings: clear certificate_names after securing",
+     "failed": "peer_mesh_config.rs:120 certificate_name(\"chicago-1\") assertion",
+     "restored": true
+    },
+    {
+     "change": "wire.rs connect: complete the client handshake blocking (pre-B108 shape)",
+     "failed": "mtls.rs wedged test 3 of 3: 'c's frame took 977.930477ms to reach a while a's handshake with the wedged b was outstanding'; peer_link node test failed 4 of 6 'the coordinator never fired ... sent: 0, send_failures: 58'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs Wire::handshake: write none of the held frames",
+     "failed": "mtls.rs 'no frame crossed the TLS link'",
+     "restored": true
+    },
+    {
+     "change": "module main.tf peer_mesh_peers: render cell=ip:port (no binding)",
+     "failed": "terraform test 'Failure! 57 passed, 3 failed.' (two_declared_peers..., a_peer_mesh_with_no_clock_bound..., the_standby_renders...)",
+     "restored": true
+    },
+    {
+     "change": "module main.tf account_id: a different string from service_account_id",
+     "failed": "terraform test the_name_a_peer_is_bound_to_is_the_name_its_own_node_is_issued fail; 'Failure! 59 passed, 1 failed.'",
+     "restored": true
+    },
+    {
+     "change": "module main.tf standby render site: old cell=ip:port form",
+     "failed": "terraform test the_standby_renders_the_same_bound_peers_as_the_primary fail",
+     "restored": true
+    },
+    {
+     "change": "patch: newyork-1's peer keyed by chicago-1's certificate DNS name (B85's form)",
+     "failed": "release_step_patches 'newyork-1's peer is not keyed by chicago-1's cell id'",
+     "restored": true
+    },
+    {
+     "change": "module main.tf binding formula without qip-exec-",
+     "failed": "release_step_patches 'the execution-node module binds no peer cell to the certificate name its node is issued'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "merged head 6186a58 (origin/claude/wave1204-integration-1796940926 ca97938 merged): cd backend && cargo fmt --all --check",
+     "result": "exit 0, no output"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over 274 binaries)",
+     "result": "passed 1949 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed over 61 binaries)",
+     "result": "passed 407 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-peer-link --no-fail-fast (summed over 5 binaries)",
+     "result": "passed 19 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-peer --no-fail-fast (summed over 4 binaries)",
+     "result": "passed 6 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-edge --no-fail-fast (summed over 47 binaries)",
+     "result": "passed 542 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-api --no-fail-fast (summed over 25 binaries)",
+     "result": "passed 316 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-deepbrain --no-fail-fast (summed over 36 binaries)",
+     "result": "passed 542 failed 0"
+    },
+    {
+     "run": "cd backend && cargo clippy -p qip-peer-link -p qip-edge-node -p qip-acceptance --all-targets -- -D warnings",
+     "result": "no output (zero warnings)"
+    },
+    {
+     "run": "cargo test -q -p qip-acceptance --test release_step_patches (pre-merge)",
+     "result": "test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.00s"
+    },
+    {
+     "run": "cargo test -p qip-acceptance --test manifest_wiring / mesh_lane / scope_inspections",
+     "result": "test result: ok. 28 passed; 0 failed / ok. 4 passed; 0 failed / ok. 8 passed; 0 failed"
+    },
+    {
+     "run": "peer_link two_nodes_on_service_account_certificates (binary run 40 times)",
+     "result": "ok=40 bad=0"
+    },
+    {
+     "run": "terraform 1.9.8 test (modules/execution-node, merged head)",
+     "result": "Success! 68 passed, 0 failed."
+    },
+    {
+     "run": "terraform 1.9.8 fmt -check (modules/execution-node, merged head)",
+     "result": "exit 0"
+    },
+    {
+     "run": "terraform 1.9.8 validate (infrastructure/terraform, merged head with node-enable, EXEC-5075, SEC-9128 and the regenerated peer-mesh patch applied in order)",
+     "result": "Success! The configuration is valid."
+    },
+    {
+     "run": "terraform 1.9.8 test (same worktree)",
+     "result": "Success! 168 passed, 0 failed."
+    },
+    {
+     "run": "terraform 1.9.8 fmt -check -recursive . ../environments (same worktree)",
+     "result": "exit 0"
+    },
+    {
+     "run": "./scripts/check-dependencies.sh",
+     "result": "dependency policy: 42 third-party package(s), all permitted"
+    },
+    {
+     "run": "./scripts/check-secrets.sh",
+     "result": "secret scan: nothing found"
+    }
+   ],
+   "decisions_proposed": [
+    "A peer entry with no binding is bound to a certificate carrying its own cell id (hand-placed test identities); a binding on a plaintext link, an empty binding and one certificate bound to two cells are refused. Only adds refusals; derives from ADR 0112 (one workload identity per certificate) and qip_peer sender_is.",
+    "The module derives each peer's certificate name from the peer's cell id with the formula its own google_service_account uses, rather than taking a second tfvars attribute: one formula cannot be written two ways. Derives from qip_tls::cas WorkloadSubject::from_service_account."
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "1) R12-MESH-1073 (lane B93): nothing reserves or fronts 10.67.0.10 and 10.68.0.10, so the addresses the patch names reach no node. 2) The owner's clock bound: the binary's 5 ms default refuses a cross-region epoch (see decisions_proposed). 3) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). 4) The patch is protected and unapplied: no committed configuration sets peer_mesh, so the production arm gets no input (decision 23). The peer-name defect B85 recorded is fixed on this branch, and so is a second defect on the same path (the node stopped at start under cas), and a third (symmetric mTLS pairs livelocked in the blocking client handshake). Reader item not built as an acceptance test reading committed configuration: no committed configuration sets peer_mesh; the node test drives the same construction from the rendered line.",
+   "waits_on": "lane B93 (R12-MESH-1073); owner: clock bound, hold release, protected-patch review and deploy"
+  },
+  {
+   "id": "R12-MESH-5065",
+   "claim": "STILL-PARTIAL",
+   "reason": "Not advanced beyond the link: no two-cell test drives a peer fill end to end; the link it needs now admits frames under cas.",
+   "code": [
+    "backend/crates/edge/qip-peer-link/src/wire.rs: PeerSettings.certificate_names, PeerPlan::parse/check/secure, bound_once, Tls.cells, Wire::read (admitted name to bound cell), Outbound.certificate",
+    "backend/crates/edge/qip-peer-link/src/wire.rs: Wire::handshake, Handshake::step/finish, connect (non-blocking client handshake)",
+    "backend/crates/edge/qip-peer-link/src/config.rs: PeerMesh::read/cas/settings (moved out of qip-edge-node so only main.rs names the link past its port, mesh_lane MESH-013)",
+    "backend/crates/apps/qip-edge-node/src/main.rs: NodeConfig::from_env (reads QIP_PEER_MESH_LISTEN/PEERS/CLOCK_BOUND_MS, PeerMesh::read), run (CAS identity started or shared, mesh.settings, qip_peer_link::spawn)",
+    "infrastructure/terraform/modules/execution-node/main.tf: local.service_account_id, local.peer_mesh_peers (both render sites)",
+    "infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl: QIP_PEER_MESH_PEERS=${peer_mesh_peers}",
+    "infrastructure/terraform/modules/execution-node/variables.tf: peer_mesh.peers keyed by cell id",
+    "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: peers keyed chicago-1 / newyork-1 (regenerated)"
+   ],
+   "caller": "qip-edge-node main.rs NodeConfig::from_env reads QIP_PEER_MESH_LISTEN/PEERS/CLOCK_BOUND_MS and calls qip_peer_link::PeerMesh::read under the template's QIP_TLS_MODE=cas; run() starts (or shares the fabric's) CA Service identity, PeerMesh::settings joins it, qip_peer_link::spawn starts the session thread the DecisionLoop's ReflexPort reaches. The execution-node module renders cell=qip-exec-<cell>-<env>.<project>.iam.gserviceaccount.com@ip:port at both render sites, from the same formula as google_service_account.node. No committed configuration sets peer_mesh: dev's tfvars carry it only in the B85/B108 protected patch, and chicago-1 is held there.",
+   "tests": [
+    "qip-peer-link::mtls::a_certificate_bound_to_a_cell_speaks_for_that_cell_and_is_refused_for_any_other",
+    "qip-peer-link::mtls::a_wedged_peers_handshake_does_not_hold_the_listener_for_a_healthy_one",
+    "qip-peer-link::wire::tests::a_peer_entry_binds_a_cell_to_one_certificate_name_and_a_malformed_binding_is_refused",
+    "qip-edge-node::peer_mesh_config::a_peer_mesh_under_the_templates_cas_mode_is_read_bound_by_cell_and_joined_to_the_issued_identity",
+    "qip-edge-node::peer_mesh_config::under_cas_a_malformed_mesh_is_refused_at_start_and_a_mesh_with_no_issued_identity_refuses",
+    "qip-edge-node::peer_link::two_nodes_on_service_account_certificates_measure_each_others_clocks_and_fire_one_epoch_over_the_bound_link",
+    "modules/execution-node/tests/peer-mesh.tftest.hcl: two_declared_peers_render..., a_peer_mesh_with_no_clock_bound..., the_name_a_peer_is_bound_to_is_the_name_its_own_node_is_issued, the_standby_renders_the_same_bound_peers_as_the_primary, a_peer_cell_whose_service_account_could_not_exist_is_refused_at_plan",
+    "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes"
+   ],
+   "mutations": [
+    {
+     "change": "wire.rs Wire::read: drop the tls.cells lookup (tag frames with the admitted certificate name)",
+     "failed": "mtls.rs:340 'the bound peer's own frame was refused: [Refusal { kind: \"sender_mismatch\", reason: \"an edge state names `europe-1` and arrived from `qip-exec-europe-1-dev.pool-test.iam.gserviceaccount.com`...' (the original defect); and peer_link node test 'the coordinator never fired ... frames_received: 6148, frames_refused: 6148'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs Wire::read: InboundFrame.from = None",
+     "failed": "mtls.rs:356 'a frame naming `tokyo-1` was admitted' left 0 right 1",
+     "restored": true
+    },
+    {
+     "change": "wire.rs bound_once: ignore a certificate owned by two cells",
+     "failed": "wire.rs:1305 'one certificate bound to two cells was admitted'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs checks: drop the plaintext-binding refusal",
+     "failed": "wire.rs:1329 expect_err 'a binding on a plaintext link authenticates nothing'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs PeerPlan::parse: store the binding under the certificate name",
+     "failed": "wire.rs:1277 'well formed' (parse refused the stray binding)",
+     "restored": true
+    },
+    {
+     "change": "peer_mesh.rs Issued arm: route through LinkSecurity::from_lookup (pre-B108 path)",
+     "failed": "peer_mesh_config.rs:90 'the deployed configuration is admitted: Invalid(\"configuration: QIP_TLS_MODE=cas: this link's certificate is issued by Certificate Authority Service, which this caller does not run...'",
+     "restored": true
+    },
+    {
+     "change": "peer_mesh.rs Issued arm: drop plan.check(true)",
+     "failed": "peer_mesh_config.rs:148 'a name no certificate carries was admitted under cas'",
+     "restored": true
+    },
+    {
+     "change": "peer_mesh.rs settings: clear certificate_names after securing",
+     "failed": "peer_mesh_config.rs:120 certificate_name(\"chicago-1\") assertion",
+     "restored": true
+    },
+    {
+     "change": "wire.rs connect: complete the client handshake blocking (pre-B108 shape)",
+     "failed": "mtls.rs wedged test 3 of 3: 'c's frame took 977.930477ms to reach a while a's handshake with the wedged b was outstanding'; peer_link node test failed 4 of 6 'the coordinator never fired ... sent: 0, send_failures: 58'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs Wire::handshake: write none of the held frames",
+     "failed": "mtls.rs 'no frame crossed the TLS link'",
+     "restored": true
+    },
+    {
+     "change": "module main.tf peer_mesh_peers: render cell=ip:port (no binding)",
+     "failed": "terraform test 'Failure! 57 passed, 3 failed.' (two_declared_peers..., a_peer_mesh_with_no_clock_bound..., the_standby_renders...)",
+     "restored": true
+    },
+    {
+     "change": "module main.tf account_id: a different string from service_account_id",
+     "failed": "terraform test the_name_a_peer_is_bound_to_is_the_name_its_own_node_is_issued fail; 'Failure! 59 passed, 1 failed.'",
+     "restored": true
+    },
+    {
+     "change": "module main.tf standby render site: old cell=ip:port form",
+     "failed": "terraform test the_standby_renders_the_same_bound_peers_as_the_primary fail",
+     "restored": true
+    },
+    {
+     "change": "patch: newyork-1's peer keyed by chicago-1's certificate DNS name (B85's form)",
+     "failed": "release_step_patches 'newyork-1's peer is not keyed by chicago-1's cell id'",
+     "restored": true
+    },
+    {
+     "change": "module main.tf binding formula without qip-exec-",
+     "failed": "release_step_patches 'the execution-node module binds no peer cell to the certificate name its node is issued'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "merged head 6186a58 (origin/claude/wave1204-integration-1796940926 ca97938 merged): cd backend && cargo fmt --all --check",
+     "result": "exit 0, no output"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over 274 binaries)",
+     "result": "passed 1949 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed over 61 binaries)",
+     "result": "passed 407 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-peer-link --no-fail-fast (summed over 5 binaries)",
+     "result": "passed 19 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-peer --no-fail-fast (summed over 4 binaries)",
+     "result": "passed 6 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-edge --no-fail-fast (summed over 47 binaries)",
+     "result": "passed 542 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-api --no-fail-fast (summed over 25 binaries)",
+     "result": "passed 316 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-deepbrain --no-fail-fast (summed over 36 binaries)",
+     "result": "passed 542 failed 0"
+    },
+    {
+     "run": "cd backend && cargo clippy -p qip-peer-link -p qip-edge-node -p qip-acceptance --all-targets -- -D warnings",
+     "result": "no output (zero warnings)"
+    },
+    {
+     "run": "cargo test -q -p qip-acceptance --test release_step_patches (pre-merge)",
+     "result": "test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.00s"
+    },
+    {
+     "run": "cargo test -p qip-acceptance --test manifest_wiring / mesh_lane / scope_inspections",
+     "result": "test result: ok. 28 passed; 0 failed / ok. 4 passed; 0 failed / ok. 8 passed; 0 failed"
+    },
+    {
+     "run": "peer_link two_nodes_on_service_account_certificates (binary run 40 times)",
+     "result": "ok=40 bad=0"
+    },
+    {
+     "run": "terraform 1.9.8 test (modules/execution-node, merged head)",
+     "result": "Success! 68 passed, 0 failed."
+    },
+    {
+     "run": "terraform 1.9.8 fmt -check (modules/execution-node, merged head)",
+     "result": "exit 0"
+    },
+    {
+     "run": "terraform 1.9.8 validate (infrastructure/terraform, merged head with node-enable, EXEC-5075, SEC-9128 and the regenerated peer-mesh patch applied in order)",
+     "result": "Success! The configuration is valid."
+    },
+    {
+     "run": "terraform 1.9.8 test (same worktree)",
+     "result": "Success! 168 passed, 0 failed."
+    },
+    {
+     "run": "terraform 1.9.8 fmt -check -recursive . ../environments (same worktree)",
+     "result": "exit 0"
+    },
+    {
+     "run": "./scripts/check-dependencies.sh",
+     "result": "dependency policy: 42 third-party package(s), all permitted"
+    },
+    {
+     "run": "./scripts/check-secrets.sh",
+     "result": "secret scan: nothing found"
+    }
+   ],
+   "decisions_proposed": [
+    "A peer entry with no binding is bound to a certificate carrying its own cell id (hand-placed test identities); a binding on a plaintext link, an empty binding and one certificate bound to two cells are refused. Only adds refusals; derives from ADR 0112 (one workload identity per certificate) and qip_peer sender_is.",
+    "The module derives each peer's certificate name from the peer's cell id with the formula its own google_service_account uses, rather than taking a second tfvars attribute: one formula cannot be written two ways. Derives from qip_tls::cas WorkloadSubject::from_service_account."
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "1) R12-MESH-1073 (lane B93): nothing reserves or fronts 10.67.0.10 and 10.68.0.10, so the addresses the patch names reach no node. 2) The owner's clock bound: the binary's 5 ms default refuses a cross-region epoch (see decisions_proposed). 3) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). 4) The patch is protected and unapplied: no committed configuration sets peer_mesh, so the production arm gets no input (decision 23). The peer-name defect B85 recorded is fixed on this branch, and so is a second defect on the same path (the node stopped at start under cas), and a third (symmetric mTLS pairs livelocked in the blocking client handshake). Reader item not built: a two-cell qip-acceptance test showing a peer fill attributed end to end over qip-peer-link (lane budget spent on the three defects).",
+   "waits_on": "lane B93 (R12-MESH-1073); owner: clock bound, hold release, protected-patch review and deploy"
+  },
+  {
+   "id": "R12-MESH-5069",
+   "claim": "STILL-PARTIAL",
+   "reason": "Not advanced beyond the link: the deduction-consumer test was not built.",
+   "code": [
+    "backend/crates/edge/qip-peer-link/src/wire.rs: PeerSettings.certificate_names, PeerPlan::parse/check/secure, bound_once, Tls.cells, Wire::read (admitted name to bound cell), Outbound.certificate",
+    "backend/crates/edge/qip-peer-link/src/wire.rs: Wire::handshake, Handshake::step/finish, connect (non-blocking client handshake)",
+    "backend/crates/edge/qip-peer-link/src/config.rs: PeerMesh::read/cas/settings (moved out of qip-edge-node so only main.rs names the link past its port, mesh_lane MESH-013)",
+    "backend/crates/apps/qip-edge-node/src/main.rs: NodeConfig::from_env (reads QIP_PEER_MESH_LISTEN/PEERS/CLOCK_BOUND_MS, PeerMesh::read), run (CAS identity started or shared, mesh.settings, qip_peer_link::spawn)",
+    "infrastructure/terraform/modules/execution-node/main.tf: local.service_account_id, local.peer_mesh_peers (both render sites)",
+    "infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl: QIP_PEER_MESH_PEERS=${peer_mesh_peers}",
+    "infrastructure/terraform/modules/execution-node/variables.tf: peer_mesh.peers keyed by cell id",
+    "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: peers keyed chicago-1 / newyork-1 (regenerated)"
+   ],
+   "caller": "qip-edge-node main.rs NodeConfig::from_env reads QIP_PEER_MESH_LISTEN/PEERS/CLOCK_BOUND_MS and calls qip_peer_link::PeerMesh::read under the template's QIP_TLS_MODE=cas; run() starts (or shares the fabric's) CA Service identity, PeerMesh::settings joins it, qip_peer_link::spawn starts the session thread the DecisionLoop's ReflexPort reaches. The execution-node module renders cell=qip-exec-<cell>-<env>.<project>.iam.gserviceaccount.com@ip:port at both render sites, from the same formula as google_service_account.node. No committed configuration sets peer_mesh: dev's tfvars carry it only in the B85/B108 protected patch, and chicago-1 is held there.",
+   "tests": [
+    "qip-peer-link::mtls::a_certificate_bound_to_a_cell_speaks_for_that_cell_and_is_refused_for_any_other",
+    "qip-peer-link::mtls::a_wedged_peers_handshake_does_not_hold_the_listener_for_a_healthy_one",
+    "qip-peer-link::wire::tests::a_peer_entry_binds_a_cell_to_one_certificate_name_and_a_malformed_binding_is_refused",
+    "qip-edge-node::peer_mesh_config::a_peer_mesh_under_the_templates_cas_mode_is_read_bound_by_cell_and_joined_to_the_issued_identity",
+    "qip-edge-node::peer_mesh_config::under_cas_a_malformed_mesh_is_refused_at_start_and_a_mesh_with_no_issued_identity_refuses",
+    "qip-edge-node::peer_link::two_nodes_on_service_account_certificates_measure_each_others_clocks_and_fire_one_epoch_over_the_bound_link",
+    "modules/execution-node/tests/peer-mesh.tftest.hcl: two_declared_peers_render..., a_peer_mesh_with_no_clock_bound..., the_name_a_peer_is_bound_to_is_the_name_its_own_node_is_issued, the_standby_renders_the_same_bound_peers_as_the_primary, a_peer_cell_whose_service_account_could_not_exist_is_refused_at_plan",
+    "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes"
+   ],
+   "mutations": [
+    {
+     "change": "wire.rs Wire::read: drop the tls.cells lookup (tag frames with the admitted certificate name)",
+     "failed": "mtls.rs:340 'the bound peer's own frame was refused: [Refusal { kind: \"sender_mismatch\", reason: \"an edge state names `europe-1` and arrived from `qip-exec-europe-1-dev.pool-test.iam.gserviceaccount.com`...' (the original defect); and peer_link node test 'the coordinator never fired ... frames_received: 6148, frames_refused: 6148'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs Wire::read: InboundFrame.from = None",
+     "failed": "mtls.rs:356 'a frame naming `tokyo-1` was admitted' left 0 right 1",
+     "restored": true
+    },
+    {
+     "change": "wire.rs bound_once: ignore a certificate owned by two cells",
+     "failed": "wire.rs:1305 'one certificate bound to two cells was admitted'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs checks: drop the plaintext-binding refusal",
+     "failed": "wire.rs:1329 expect_err 'a binding on a plaintext link authenticates nothing'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs PeerPlan::parse: store the binding under the certificate name",
+     "failed": "wire.rs:1277 'well formed' (parse refused the stray binding)",
+     "restored": true
+    },
+    {
+     "change": "peer_mesh.rs Issued arm: route through LinkSecurity::from_lookup (pre-B108 path)",
+     "failed": "peer_mesh_config.rs:90 'the deployed configuration is admitted: Invalid(\"configuration: QIP_TLS_MODE=cas: this link's certificate is issued by Certificate Authority Service, which this caller does not run...'",
+     "restored": true
+    },
+    {
+     "change": "peer_mesh.rs Issued arm: drop plan.check(true)",
+     "failed": "peer_mesh_config.rs:148 'a name no certificate carries was admitted under cas'",
+     "restored": true
+    },
+    {
+     "change": "peer_mesh.rs settings: clear certificate_names after securing",
+     "failed": "peer_mesh_config.rs:120 certificate_name(\"chicago-1\") assertion",
+     "restored": true
+    },
+    {
+     "change": "wire.rs connect: complete the client handshake blocking (pre-B108 shape)",
+     "failed": "mtls.rs wedged test 3 of 3: 'c's frame took 977.930477ms to reach a while a's handshake with the wedged b was outstanding'; peer_link node test failed 4 of 6 'the coordinator never fired ... sent: 0, send_failures: 58'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs Wire::handshake: write none of the held frames",
+     "failed": "mtls.rs 'no frame crossed the TLS link'",
+     "restored": true
+    },
+    {
+     "change": "module main.tf peer_mesh_peers: render cell=ip:port (no binding)",
+     "failed": "terraform test 'Failure! 57 passed, 3 failed.' (two_declared_peers..., a_peer_mesh_with_no_clock_bound..., the_standby_renders...)",
+     "restored": true
+    },
+    {
+     "change": "module main.tf account_id: a different string from service_account_id",
+     "failed": "terraform test the_name_a_peer_is_bound_to_is_the_name_its_own_node_is_issued fail; 'Failure! 59 passed, 1 failed.'",
+     "restored": true
+    },
+    {
+     "change": "module main.tf standby render site: old cell=ip:port form",
+     "failed": "terraform test the_standby_renders_the_same_bound_peers_as_the_primary fail",
+     "restored": true
+    },
+    {
+     "change": "patch: newyork-1's peer keyed by chicago-1's certificate DNS name (B85's form)",
+     "failed": "release_step_patches 'newyork-1's peer is not keyed by chicago-1's cell id'",
+     "restored": true
+    },
+    {
+     "change": "module main.tf binding formula without qip-exec-",
+     "failed": "release_step_patches 'the execution-node module binds no peer cell to the certificate name its node is issued'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "merged head 6186a58 (origin/claude/wave1204-integration-1796940926 ca97938 merged): cd backend && cargo fmt --all --check",
+     "result": "exit 0, no output"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over 274 binaries)",
+     "result": "passed 1949 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed over 61 binaries)",
+     "result": "passed 407 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-peer-link --no-fail-fast (summed over 5 binaries)",
+     "result": "passed 19 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-peer --no-fail-fast (summed over 4 binaries)",
+     "result": "passed 6 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-edge --no-fail-fast (summed over 47 binaries)",
+     "result": "passed 542 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-api --no-fail-fast (summed over 25 binaries)",
+     "result": "passed 316 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-deepbrain --no-fail-fast (summed over 36 binaries)",
+     "result": "passed 542 failed 0"
+    },
+    {
+     "run": "cd backend && cargo clippy -p qip-peer-link -p qip-edge-node -p qip-acceptance --all-targets -- -D warnings",
+     "result": "no output (zero warnings)"
+    },
+    {
+     "run": "cargo test -q -p qip-acceptance --test release_step_patches (pre-merge)",
+     "result": "test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.00s"
+    },
+    {
+     "run": "cargo test -p qip-acceptance --test manifest_wiring / mesh_lane / scope_inspections",
+     "result": "test result: ok. 28 passed; 0 failed / ok. 4 passed; 0 failed / ok. 8 passed; 0 failed"
+    },
+    {
+     "run": "peer_link two_nodes_on_service_account_certificates (binary run 40 times)",
+     "result": "ok=40 bad=0"
+    },
+    {
+     "run": "terraform 1.9.8 test (modules/execution-node, merged head)",
+     "result": "Success! 68 passed, 0 failed."
+    },
+    {
+     "run": "terraform 1.9.8 fmt -check (modules/execution-node, merged head)",
+     "result": "exit 0"
+    },
+    {
+     "run": "terraform 1.9.8 validate (infrastructure/terraform, merged head with node-enable, EXEC-5075, SEC-9128 and the regenerated peer-mesh patch applied in order)",
+     "result": "Success! The configuration is valid."
+    },
+    {
+     "run": "terraform 1.9.8 test (same worktree)",
+     "result": "Success! 168 passed, 0 failed."
+    },
+    {
+     "run": "terraform 1.9.8 fmt -check -recursive . ../environments (same worktree)",
+     "result": "exit 0"
+    },
+    {
+     "run": "./scripts/check-dependencies.sh",
+     "result": "dependency policy: 42 third-party package(s), all permitted"
+    },
+    {
+     "run": "./scripts/check-secrets.sh",
+     "result": "secret scan: nothing found"
+    }
+   ],
+   "decisions_proposed": [
+    "A peer entry with no binding is bound to a certificate carrying its own cell id (hand-placed test identities); a binding on a plaintext link, an empty binding and one certificate bound to two cells are refused. Only adds refusals; derives from ADR 0112 (one workload identity per certificate) and qip_peer sender_is.",
+    "The module derives each peer's certificate name from the peer's cell id with the formula its own google_service_account uses, rather than taking a second tfvars attribute: one formula cannot be written two ways. Derives from qip_tls::cas WorkloadSubject::from_service_account."
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "1) R12-MESH-1073 (lane B93): nothing reserves or fronts 10.67.0.10 and 10.68.0.10, so the addresses the patch names reach no node. 2) The owner's clock bound: the binary's 5 ms default refuses a cross-region epoch (see decisions_proposed). 3) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). 4) The patch is protected and unapplied: no committed configuration sets peer_mesh, so the production arm gets no input (decision 23). The peer-name defect B85 recorded is fixed on this branch, and so is a second defect on the same path (the node stopped at start under cas), and a third (symmetric mTLS pairs livelocked in the blocking client handshake). Reader item not built: a test that the latency and unwind deductions are consumed by the binary that records them, mutating the adjacent deduction path.",
+   "waits_on": "lane B93 (R12-MESH-1073); owner: clock bound, hold release, protected-patch review and deploy"
+  }
+ ],
+ "findings": [
+  "Defect 1 (B85's): one name for TLS admission and frame tag; fixed by binding certificate name to cell.",
+  "Defect 2 (new): under QIP_TLS_MODE=cas a node with a peer mesh stopped at start, because the mesh asked LinkSecurity::from_lookup, which refuses cas; fixed by qip_edge_node::peer_mesh::PeerMesh and an issued identity in run.",
+  "Defect 3 (new): a symmetric mTLS pair livelocked in the wire thread's blocking client handshake (send_failures 58, sent 0 on both for a minute); fixed by a non-blocking handshake driven beside the listener."
+ ]
+}
