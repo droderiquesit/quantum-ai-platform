@@ -67,15 +67,17 @@ Run these by a person, in this order.
    the filled patch applies.
 
 3. **Apply the filled patch.** `git apply /tmp/ledger-reads.patch`. It sets
-   four things:
+   three things:
    - dev's `api_reads_ledger = true`;
    - dev's `permitted_paths` `application-identity -> ledger` (`read`, port
      8090);
    - `infrastructure/gitops/envs/dev/api.yaml`: `QIP_LEDGERD_URL`,
      `QIP_TLS_MODE=cas`, the three `QIP_CAS_*` settings,
-     `QIP_TLS_TRUST_ROOTS_PATH` and its volume;
-   - `manifest_wiring.rs`: removes the six qip-api read-but-not-set entries
-     the manifest now sets, and the `NO_LEDGERD_IS_DEPLOYED` reason.
+     `QIP_TLS_TRUST_ROOTS_PATH` and its volume.
+
+   No acceptance file changes with it. The catalogue sets the six variables
+   under the switch, so manifest_wiring needs no exception for them in any
+   environment, before or after the flip.
 
    Show the plan, then a person applies it. The plan creates:
    - the private zone for the ledger's certificate name, and its A record;
