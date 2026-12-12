@@ -4728,6 +4728,111 @@
      ]
     }
    ]
+  },
+  "callers:B23p3-1": {
+   "tree": "31f8cb0c9",
+   "note": "Lane B23's pass at 214cf50f8 DEPLOY-READY and COMPLETE claims, read on 2026-12-12.",
+   "rows": [
+    {
+     "id": "R12-RISK-9049",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/runtime/qip-kernel/src/platform.rs:27356-27382 run_hedge_brain passes self.constructor.router() and self.late_hedge, stores report.routed.late: wiring exists; tests named in the claim exist (hedge.rs:2059,2202,2356; tests/catalogue_hedge_candidates.rs:286)",
+      "docs/blueprint/owner-decisions-2026-12-10.md 33.306: decided the committed platform router carries the simulated quantum arm so a late non-classical candidate is 'reachable rather than hypothetical'. Lane's own Remaining says on committed configuration no arm offers a non-classical hedge answer: late/replacement arm gets no input in production",
+      "Lane mutation 'plan_routed: ignore judge_late replacement' SURVIVED (hedge.rs:1248-1260 acted = replacement); 33.306 owes mutation tests on the router-error arm, protected-empty guard and refused arm; the protected-empty guard mutation SURVIVED",
+      "self.late_hedge store (platform.rs:27379) exercised only by unit tests of route_hedge_choice/judge_late, no run_cycle test carrying a late candidate into a later cycle",
+      "docs/adr/0134 holds no HEDGE_REPLACEMENT_MARGIN figure or unit (grep finds only decision-2 prose at :57); 33.306 says builder states the unit in the ADR 0134 slice note, not found"
+     ],
+     "build_work": [
+      "Make a non-classical hedge answer reachable on committed config: in qip-kernel hedge.rs route_hedge_choice/plan_routed, ensure the SimulatedProvider arm attached at platform.rs:7214 yields a verified non-classical candidate (or a deterministic test-visible one) so RoutedHedge.late is Some for some committed catalogue book.",
+      "Add a run_cycle-level test in qip-kernel/tests/catalogue_hedge_candidates.rs named a_late_hedge_candidate_from_the_platforms_router_is_carried_and_judged_in_the_next_cycle: cycle 1 stores platform.late_hedge, cycle 2 decodes HedgePlanned.late verdict; mutate platform.rs:27379 (drop the store) and confirm failure.",
+      "Kill surviving mutation 'ignore judge_late replacement': add a plan_routed-level test (hedge.rs tests) feeding a carried LateHedge whose verified cost beats classical by more than HEDGE_REPLACEMENT_MARGIN and assert report.plan is the replacement; if unreachable by construction, remove the dead replacement path or amend via ADR rather than leave it unguarded.",
+      "Kill surviving mutation 'drop !search.protected.is_empty() guard': add a test with a router call counter asserting 0 calls when no world fails, using a router that errors if called.",
+      "Write the ADR 0134 slice note stating HEDGE_REPLACEMENT_MARGIN = 0.01 as a dimensionless fraction of the classical plan cost, per 33.306."
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-kernel hedge",
+      "cargo test -p qip-kernel --test catalogue_hedge_candidates"
+     ]
+    }
+   ]
+  },
+  "callers:B23p3-2": {
+   "tree": "31f8cb0c9",
+   "note": "Lane B23's pass at 214cf50f8 DEPLOY-READY and COMPLETE claims, read on 2026-12-12.",
+   "rows": [
+    {
+     "id": "R12-RISK-4094",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/runtime/qip-kernel/src/platform.rs:16238 discover_risk called each cycle; :16452 risk_pca::fit(&self.price_history, held set); :16758 CycleJournalEntry.risk_discovery seals it",
+      "backend/crates/apps/qip-deepbrain/src/main.rs:638 default (None,None) arm = EvolutionEngine::over_synthetic, the committed deployed feed; evolution.rs:781 sets risk_card=Some((\"synthetic-exchange\",true))",
+      "evolution.rs:853-868 maybe_learn registers card via learning.rs:1492 register_risk_brain_card (cap refusal on log at :858); node.rs:781,794 call maybe_learn from the node loop",
+      "all 5 named tests exist: risk_pca.rs:238,263,279; tests/central.rs:8333; evolution.rs:4581",
+      "no protected patch needed: B23 lane dir has no R12-RISK-4094 patch (applied and deleted); no ADR needed; no committed tape/replay config in infrastructure (grep empty), so replay arm is not a deployed path"
+     ],
+     "build_work": [],
+     "release_step_acts": [],
+     "tests_to_run": [],
+     "note": "COMPLETE. Only remaining item (replay-fed engine registers no card) is not a committed configuration. Fit returns None until >=2 held names with overlap, a documented measurement limit (decision 9), not a missing caller. Mutation list was not re-run by me; not read here."
+    }
+   ]
+  },
+  "callers:B23p3-3": {
+   "tree": "31f8cb0c9",
+   "note": "Lane B23's pass at 214cf50f8 DEPLOY-READY and COMPLETE claims, read on 2026-12-12.",
+   "rows": [
+    {
+     "id": "R12-SEC-9128",
+     "verdict": "REFUTED",
+     "evidence": [
+      "docs/blueprint/lanes/wave1210-release-step.md:378-381 step 2 says 'Apply decision 33.14's patch (event_fabric_broker, trust_zones[\"control-fabric\"], deploy.yml matrix entry)'. No file under docs/blueprint/lanes/ adds event_fabric_broker. `grep -l event_fabric_broker docs/blueprint/lanes/*.patch` returns nothing. The only matches are .json/.md records, and the .md ones are decision text.",
+      "infrastructure/environments/dev/terraform.tfvars has no event_fabric_broker and no trust_zones[\"control-fabric\"] (grep empty). The broker (qip-fabricd) is therefore not deployable on any committed configuration without an unwritten patch.",
+      "node-enable-newyork-1-protected.patch (33.15) passes `git apply --check`, as does wave1204-B82-R12-EXEC-5075-protected.patch. The node half exists. The broker half does not.",
+      "infrastructure/environments/dev/terraform.tfvars:303-305: certificate_authority is committed and execution_nodes_enabled=false. The pool apply is a legitimate release-step act.",
+      "scripts/cas-leaf-evidence.sh and backend/crates/tests/qip-acceptance/tests/cas_leaf_evidence.rs exist. Release-step doc lines 362-395 order pool, consumers and evidence run, with USD 250/190/300 ceilings. Both startup templates write QIP_TLS_MODE=cas (execution-node startup.sh.tftpl:220; event-fabric-broker startup.sh.tftpl:86). This part is fine.",
+      "Release-step doc line 392 has the evidence run 'against the node from the broker'. Nothing I read shows qip-edge-node serving a TLS listener a broker-side `openssl s_client --connect` could reach. qip-edge-node/src/main.rs:513 and :1419 only build the client LinkSecurity. This could not be fully verified and is a possible check-that-cannot-run."
+     ],
+     " build_work": [],
+     "build_work": [
+      "Write docs/blueprint/lanes/<name>-event-fabric-broker-dev-protected.patch. It must add event_fabric_broker (zone, addresses, image digest) and trust_zones[\"control-fabric\"] to infrastructure/environments/dev/terraform.tfvars, plus the deploy.yml matrix entry for qip-fabricd. Verify it with `git apply --check`, and add a qip-acceptance test that applies it after node-enable-newyork-1-protected.patch and checks the module tests' variables.",
+      "Update wave1210-release-step.md step 2 and the 33.14 row to name that patch file and its apply order relative to wave1204-B82-R12-EXEC-5075-protected.patch and node-enable-newyork-1-protected.patch.",
+      "Show the evidence run's node-side target is reachable. Either point at a TLS listener qip-edge-node actually serves (name the port in the node startup.sh.tftpl), or drop the 'from the broker against the node' run from the release-step doc and the row. Add an acceptance test that fails if the doc names a node address no template opens.",
+      "The lane's own mutation 'issuer compared against itself' SURVIVED. Add a test fixture where the issuer compare is the only failing check (leaf signed by the root's key with a different issuer DN), or delete the redundant check, so the issuer assertion is not decorative."
+     ]
+    }
+   ]
+  },
+  "tests:B23p3-2": {
+   "tree": "31f8cb0c9",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-RISK-4094",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Present: risk_pca.rs:238,263,279 unit tests; qip-kernel/tests/central.rs:8333 asserts premise (held.len()>=2), principal, emerging, journal copy; evolution.rs:4581 asserts empty-registry premise then card, synthetic provenance. Mutations recorded in wave1204-B23.json (11, restored).",
+      "Untested branch: evolution.rs:860-866 cap path (refuse_model_registration for PRINCIPAL_RISK_MODEL_ID). Only the pre-existing test a_full_registry_refuses_the_round_and_journals_why (evolution.rs:3083) covers the round-level door; it fills the registry and the door at :896 fires, so it never reaches the risk-card branch with a risk_card set differently. No mutation on :860-866 recorded.",
+      "Untested: evolution.rs:853-858 duplicate guard (!any(...)). Test at 4581 breaks after the first round; a second round re-registering would make registry.register refuse a duplicate and fail the round. No test runs two rounds; no mutation on the guard.",
+      "Untested: claim 'journalled with that round's cards'. evolution.rs:4581 asserts the registry only, not the round journal/LearningRound output.",
+      "Replay-fed engine (EvolutionEngine::new, risk_card None at evolution.rs:550) registers no card; record says Remaining, so COMPLETE is false. main.rs:548/602 build engines via new() for feed/replay arms; only over_synthetic (main.rs:638, evolution.rs:781) sets risk_card.",
+      "Test comment at evolution.rs:4578 lists only two mutations; both target the written code, none the adjacent guard/cap branches (pattern 4)."
+     ],
+     " build_work": [],
+     "build_work": [
+      "Add test in qip-deepbrain/src/evolution.rs, a_full_registry_refuses_the_risk_brains_card_on_the_log: build engine via over_synthetic path (risk_card Some), fill registry to MAX_CARDS minus 0 after round door passes (or fill so risk branch hits registry_full), run maybe_learn, assert refuse_model_registration journalled under PRINCIPAL_RISK_MODEL_ID with 'its cap'; mutation: drop the registry_full branch at :860.",
+      "Add test the_risk_brains_card_registers_once_across_two_learning_rounds: run two maybe_learn rounds on the synthetic engine, assert exactly one card with PRINCIPAL_RISK_MODEL_ID and no round error; mutation: drop the !any(...) guard at :855-858.",
+      "Extend test at :4581 to assert the round's journaled cards include the risk card (read platform replay_journal for the round entry); mutation: skip journalling.",
+      "Resolve Remaining: make replay adapter declare synthetic vs market so EvolutionEngine::new sets risk_card, with a test that a replay-fed engine registers the card stamped per adapter; or reclassify row as not COMPLETE."
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-kernel --lib risk_pca",
+      "cargo test -p qip-kernel --test central the_risk_brains_fitted_component",
+      "cargo test -p qip-deepbrain --lib the_synthetic_engine_registers_the_risk_brains_card",
+      "cargo test -p qip-deepbrain --lib a_full_registry_refuses_the_round_and_journals_why"
+     ]
+    }
+   ]
   }
  }
 }

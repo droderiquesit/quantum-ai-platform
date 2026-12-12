@@ -677,7 +677,7 @@
     ],
     "release_step_acts": []
    },
-   "reclassified": "2026-12-11, wave 1204 lane B79 (20db89d98)"
+   "reclassified": "2026-12-12, wave 1204 lane B79 (ccba3a70f)"
   },
   {
    "id": "R12-CAPITAL-1098",
@@ -715,7 +715,7 @@
     ],
     "release_step_acts": []
    },
-   "reclassified": "2026-12-11, wave 1204 lane B79 (20db89d98)"
+   "reclassified": "2026-12-12, wave 1204 lane B79 (ccba3a70f)"
   },
   {
    "id": "R12-CAPITAL-1100",
@@ -837,11 +837,11 @@
   {
    "id": "R12-CAPITAL-4086",
    "class": "BUILD",
-   "reason": "Paper boundary intact: nothing in this row changed code; Terraform variables.tf, AutonomyLevel::deployable in the three roots and the qip-edge/qip-cost-router type layer are untouched. The 2026-11-14 survival_gate tests are now mutation-verified (obligation and settlement halves fire). The reservation half does not hold on the default path, so its test cannot be written green: a platform with a 5% exploration share holds 500,000 of a 10,000,000 book (reserved_total 500000, deployable_capital 9,500,000) while survival_gross_ceiling stays 10,000,000 on the first and the second cycle, and a 9,800,000 order through submit_order is then admitted. Held capital and a plan overlap at the gate. The adjacent mutation that drops held capital from survival_figures (held: Decimal::ZERO) survives every survival_gate test, which is the same gap seen from the test side. The fix is in platform.rs (B83) or qip-survival, outside this lane.",
-   "work": "(1) The over-commit at the gate above: fix in platform.rs ordering or qip-survival's ceiling, then the over-commit and pass-and-hold tests. (2) The store decision for a deployed qip-ledgerd and QIP_LEDGERD_URL (decision 33.35, release step).",
+   "reason": "Paper boundary intact: Terraform variables.tf, AutonomyLevel::deployable in the three roots and the qip-edge/qip-cost-router type layer are untouched; the fix only lowers a ceiling. Every clause of the integration check is met in-tree (lane B83 released platform.rs, so the patch is applied and deleted). An over-committing plan is refused: a 9.8M order beside a 500k exploration hold on a 10M book is refused naming the survival limit, and admitted once the hold lapses. An ignored obligation is refused (the 2026-11-14 ledger tests). A breached hard limit is refused (the survival-limit veto test). Pass and hold are one act: ReservationLedger::reserve, and a hold now lowers the ceiling the gate reads, in DECIDE, on a ledger reseed and in the router-refusal arm. The one clause a running deployment must meet is the authoritative ledger: qip-api reads obligations from qip-ledgerd only once QIP_LEDGERD_URL is set and a qip-ledgerd is deployed. Decision 33.313: a proposal hold now has its own test (free cash falls by exactly the hold, and the ceiling stands behind it unchanged), and the held: Decimal::ZERO mutation fails it. Two findings stop the DEPLOY-READY reclaim. (1) The test 33.313 suggested asked that the ceiling fall and that an order into the headroom be refused; by design the ceiling stands behind a proposal's own hold (LedgerFigures::standing's documentation records the failure the other way caused), so the test asserts what holds: what survival releases falls by exactly the hold. (2) The 33.35 patch cannot make the post-deploy check pass. qip-api's LedgerObligationsReader accepts only a plaintext http:// URL (ledger_obligations.rs from_lookup), while a deployed qip-ledgerd serves its read API only over mutual TLS with a CA Service client certificate (qip-ledgerd config.rs listen_addr and workload_tls; modules/ledgerd startup QIP_TLS_MODE=cas), and qip-api is not a certificate requester (security.tf cas_requesters: fabricd, ledgerd, edge nodes). Setting QIP_LEDGERD_URL would leave qip-api refused at every cycle, so the patch was not written. Decision 33.314: a second proposal sized into the headroom a held proposal consumed is refused by ReservationLedger::reserve and admitted once the first hold is released; the test's doc comment states why the gate cannot refuse it alone (MaxSurvivalGross reads the book's gross and carries no proposal attribution, and the ceiling stands behind the first proposal's hold). Decision 33.315 built: LedgerObligationsReader reads https:// with this process's workload certificate (link_source: cas issued through qip_storage workload_certificate, or mtls files) over TlsHttpClient with one-second timeouts. It refuses http:// to a non-loopback host, and stops at start when the certificate is missing (no fallback). security.tf makes qip-api a requester exactly when var.ledgerd is declared, and fabric.tf keeps it out of the broker's admitted peers. Three things remain before the link carries traffic, recorded in the ADR 0112 amendment draft: a DNS record resolving the ledger's SAN-shaped name, Cloud Run VPC egress to the ledger zone, and a trust-roots file mounted for qip-api. Security-engineer read (independent subagent, verdict ACCEPTABLE-WITH-FOLLOW-UPS). Two follow-ups are acted on. (1) The ledger's read API served any pool certificate, and serves balances, postings, tax lots and the trial balance as well as obligations; it now admits qip-api's SAN alone (QIP_LEDGER_ADMITTED_PEERS from fabric.tf ledger_admitted_peers, an allowlist; the module refuses an empty list). (2) The broker's admitted peers are now an allowlist (ledgerd and edge nodes), so a future requester joins the fabric only when named. Open from that read: a test that http://localhost:80@evil.com is refused by the reader's loopback check; per-I/O one-second timeouts rather than a total deadline.",
+   "work": "The transport decision for qip-api to qip-ledgerd; then the 33.35 patch, applied after B80's ledgerd patch (33.17) at release.",
    "size": "M",
-   "waits_on": "lane B23 (decision 33.313: the held-lowers-ceiling test and the 33.35 protected patch), then the reader lane; then R12-LEDGER-10041, R12-ARCH-7135 and R12-FABRIC-9182 reaching ready to release; then deployment",
-   "reclassified": "2026-12-11, wave 1204 lane B23 (bc8230562)",
+   "waits_on": "an architecture decision on the qip-api to qip-ledgerd link; then R12-LEDGER-10041, R12-ARCH-7135 and R12-FABRIC-9182",
+   "reclassified": "2026-12-12, wave 1204 lane B23 (214cf50f8)",
    "reader_2026_12_11_b23p2": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -1278,7 +1278,7 @@
    "id": "R12-CICD-9083",
    "class": "BUILD",
    "reason": "Decision 33 (33.56, 33.57), 2026-12-10: Apply l9-CICD-9083.patch with trailer_required_after set and the policy path pointing at the running round's manifest.",
-   "waits_on": "build lane, then reader lane; then deployment (ready to release)",
+   "waits_on": "lane B79 regenerating the patch under decision 33.320 (manifest of the round running at apply, from a committed generator; the sequence tests substitute a past instant for the placeholder), then reader lane; then deployment (ready to release), where the applier writes the apply commit's instant",
    "size": "M",
    "code": "scripts/agent-lanes.mjs; scripts/agent-guard.mjs step 1b",
    "class_before_decision_33": "OWNER",
@@ -1430,7 +1430,7 @@
    "reason": "Decision 33 (33.62, 33.63, 33.64), 2026-12-10: Claim the ADR number in the index, apply the plan.yml patch and the identity and state-read grant at release.",
    "work": "Claim the ADR number in the index, apply the plan.yml patch and the identity and state-read grant at release.",
    "size": "M",
-   "waits_on": "build lane (harden plan_workflow.rs in the protected patch; pin the bootstrap state-read grant in qip-acceptance), then reader lane; then deployment (ready to release)",
+   "waits_on": "decision 33.319: lane B79 adding plan.yml to dispatch_refused_for_agents with its guard step and pins, and a security-engineer read of push-time credential exposure; build lane (harden plan_workflow.rs in the protected patch; pin the bootstrap state-read grant in qip-acceptance), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-10, wave 1204 lane B20 (9c97a0b)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
@@ -4476,7 +4476,7 @@
    "reason": "Code, tests and the protected patch are complete: the workloads log bucket leaves `global`, a test refuses any data-bearing resource in `global` or outside the US/EU set, the folder's gcp.resourceLocations and compute.requireShieldedVm are planned and mutation-verified at both the plan and the acceptance level, and the ADR is drafted. Owner decision 33 (owner-decisions-2026-12-10.md) delegates every decision but deployment, and the orchestrator's 33.287 numbers ADR drafts at the release step; what remains is the release patch and the apply.",
    "work": "Deployment only: the release patch and the two applies.",
    "size": "M",
-   "waits_on": "build lane (the reader_2026_12_11_b79p8 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "reader lane on lane B79's pass 9 (decision 33.316 mutations re-run at current lines, three added); then deployment (ready to release)",
    "reclassified": "2026-12-11, wave 1204 lane B22 (d1d7ae9); claimed DEPLOY-READY, held at BUILD until a reader upholds it; callers lens refuted the claim 2026-12-11",
    "candidate": "release",
    "reader_2026_12_11": {
@@ -4746,7 +4746,7 @@
     ]
    },
    "waits_on": "an owner eligibility grant (ADR 0155 section 24) or R12-MODEL-1198",
-   "reclassified": "2026-12-11, wave 1204 lane B23 (c3ef894e6)"
+   "reclassified": "2026-12-12, wave 1204 lane B23 (214cf50f8)"
   },
   {
    "id": "R12-GOV-6118",
@@ -7746,8 +7746,20 @@
    "reason": "Paper boundary intact: Terraform variables.tf still refuses the three live autonomy values; AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain is untouched; the qip-edge Cell constructor and qip-cost-router Determinism::Required are untouched. The decision-13 model is built: an in-tree PCA over the tape and held set MarketFactor::estimate reads (risk_pca::fit), its window, loadings and variance share, and its qip-ai ModelCard stamped synthetic on a simulated tape. Putting it on RiskDiscovery and CycleJournalEntry, and calling it from Platform::discover_risk, edits cycle.rs and platform.rs, which lane B83 holds; that change and its integration test are written as wave1204-B23-R12-RISK-4094-protected.patch (passes git apply --check), and were applied, tested and mutation-verified in the tree before being reverted.",
    "work": "Apply wave1204-B23-R12-RISK-4094-protected.patch once lane B83 releases cycle.rs and platform.rs, then rerun its test. The ModelCard is built by risk_pca::model_card but no running ModelRegistry registers it; registering it in the deep brain's registry is the next slice. The fit has positions to read only once a feed opens them (decision 9), as decision 13's derivation says.",
    "size": "M",
-   "waits_on": "lane B83's hold on cycle.rs and platform.rs",
-   "reclassified": "2026-12-11, wave 1204 lane B23 (c3ef894e6)"
+   "waits_on": "build lane (the reader_2026_12_12_b23p3 build_work), then reader lane; then deployment (ready to release)",
+   "reclassified": "2026-12-11, wave 1204 lane B23 (c3ef894e6)",
+   "reader_2026_12_12_b23p3": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "31f8cb0c9",
+    "build_work": [
+     "Add test in qip-deepbrain/src/evolution.rs, a_full_registry_refuses_the_risk_brains_card_on_the_log: build engine via over_synthetic path (risk_card Some), fill registry to MAX_CARDS minus 0 after round door passes (or fill so risk branch hits registry_full), run maybe_learn, assert refuse_model_registration journalled under PRINCIPAL_RISK_MODEL_ID with 'its cap'; mutation: drop the registry_full branch at :860.",
+     "Add test the_risk_brains_card_registers_once_across_two_learning_rounds: run two maybe_learn rounds on the synthetic engine, assert exactly one card with PRINCIPAL_RISK_MODEL_ID and no round error; mutation: drop the !any(...) guard at :855-858.",
+     "Extend test at :4581 to assert the round's journaled cards include the risk card (read platform replay_journal for the round entry); mutation: skip journalling.",
+     "Resolve Remaining: make replay adapter declare synthetic vs market so EvolutionEngine::new sets risk_card, with a test that a replay-fed engine registers the card stamped per adapter; or reclassify row as not COMPLETE."
+    ],
+    "release_step_acts": []
+   }
   },
   {
    "id": "R12-RISK-4095",
@@ -7772,7 +7784,7 @@
    "work": "Apply wave1204-B23-R12-RISK-4099-deepbrain.patch (qip-deepbrain learning.rs and evolution.rs) so the committed round passes its regime and live row; number the Proposed ADR. The coverage half of decision 7's tolerance stays in the learning round's own candidate judgement, since a CardForecast carries no coverage figure.",
    "size": "L",
    "waits_on": "a lane owning qip-deepbrain for this row to apply the patch, and the orchestrator to number the ADR",
-   "reclassified": "2026-12-11, wave 1204 lane B23 (c3ef894e6)"
+   "reclassified": "2026-12-12, wave 1204 lane B23 (214cf50f8)"
   },
   {
    "id": "R12-RISK-4101",
@@ -7879,8 +7891,21 @@
     ],
     "release_step_acts": []
    },
-   "waits_on": "lane B83's hold on platform.rs",
-   "reclassified": "2026-12-11, wave 1204 lane B23 (c3ef894e6)"
+   "waits_on": "build lane (the reader_2026_12_12_b23p3 build_work), then reader lane; then deployment (ready to release)",
+   "reclassified": "2026-12-11, wave 1204 lane B23 (c3ef894e6)",
+   "reader_2026_12_12_b23p3": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "31f8cb0c9",
+    "build_work": [
+     "Make a non-classical hedge answer reachable on committed config: in qip-kernel hedge.rs route_hedge_choice/plan_routed, ensure the SimulatedProvider arm attached at platform.rs:7214 yields a verified non-classical candidate (or a deterministic test-visible one) so RoutedHedge.late is Some for some committed catalogue book.",
+     "Add a run_cycle-level test in qip-kernel/tests/catalogue_hedge_candidates.rs named a_late_hedge_candidate_from_the_platforms_router_is_carried_and_judged_in_the_next_cycle: cycle 1 stores platform.late_hedge, cycle 2 decodes HedgePlanned.late verdict; mutate platform.rs:27379 (drop the store) and confirm failure.",
+     "Kill surviving mutation 'ignore judge_late replacement': add a plan_routed-level test (hedge.rs tests) feeding a carried LateHedge whose verified cost beats classical by more than HEDGE_REPLACEMENT_MARGIN and assert report.plan is the replacement; if unreachable by construction, remove the dead replacement path or amend via ADR rather than leave it unguarded.",
+     "Kill surviving mutation 'drop !search.protected.is_empty() guard': add a test with a router call counter asserting 0 calls when no world fails, using a router that errors if called.",
+     "Write the ADR 0134 slice note stating HEDGE_REPLACEMENT_MARGIN = 0.01 as a dimensionless fraction of the classical plan cost, per 33.306."
+    ],
+    "release_step_acts": []
+   }
   },
   {
    "id": "R12-SEC-10002",
@@ -7983,7 +8008,7 @@
    "work": "Usage measurement on the deployed project. Removing what it finds unused is a follow-up change after the observation window, not part of the release step; only the API, the script and the disposition check ride the deploy.",
    "size": "S",
    "waits_on": "the owner's dev deploy (33.265), then the 90-day recommender observation window, then a committed export and the follow-up removal diff",
-   "reclassified": "2026-12-11, wave 1204 lane B79 (20db89d98)",
+   "reclassified": "2026-12-12, wave 1204 lane B79 (ccba3a70f)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "reader_2026_12_11": {
@@ -8033,7 +8058,7 @@
    "reason": "2026-12-11 (reader pass on lane B79's claims, both lenses upheld; the orchestrator's fmt check, which held the row, now passes). Orchestrator checks on 2026-12-11 after lane B79's fmt pass (wave1204-B79 at 0c5a7ebcb, merged as d97b22890): on a copy of that head, l6-sec-7014-bundle-date-protected.patch, l6-sec-10053-kms-split-protected.patch, t5-04-R12-REASON-7203.patch and wave1204-B79-R12-SEC-7014-trust-bundle-post-apply-protected.patch each pass git apply --check and apply in that order; terraform 1.9.8 fmt -check -recursive exits 0 after the first patch alone and after all four; validate Success; root test 153 passed 0 failed. Integration branch at d97b22890: fmt and clippy -D warnings clean; qip-acceptance 1876 passed (including the new guard every_release_patch_leaves_the_tfvars_it_touches_as_terraform_fmt_writes_them), qip-kernel 1455, qip-api 310, qip-deepbrain 520, 0 failed.",
    "work": "Apply bundle-date then kms-split patches; terraform plan and apply dev (USD 15/month); gcloud kms keys describe qip-dev-attestor-hsm; run sec-9109 script step 3",
    "size": "S",
-   "waits_on": "lane B79 adding this row's guard-job pin hunk to its release patch (decision 33.316; the class holds if that is the only change), then deployment: Apply bundle-date then kms-split patches; terraform plan and apply dev (USD 15/month); gcloud kms keys describe qip-dev-attestor-hsm; run sec-9109 script step 3",
+   "waits_on": "deployment: Apply bundle-date then kms-split patches; terraform plan and apply dev (USD 15/month); gcloud kms keys describe qip-dev-attestor-hsm; run sec-9109 script step 3",
    "reclassified": "2026-12-11, orchestrator fmt check passed after lane B79's fmt pass (both reader lenses upheld)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
@@ -8253,7 +8278,7 @@
    "reason": "Decision 33 (33.225), 2026-12-10: A person applies the patch and runs node --test scripts/agent-guard.test.mjs. The register's note on R12-SEC-10201 is a separate row's work.",
    "work": "A person applies the patch and runs node --test scripts/agent-guard.test.mjs. The register's note on R12-SEC-10201 is a separate row's work.",
    "size": "S",
-   "waits_on": "build lane (the reader_2026_12_11_b79p8 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "decision 33.319 (plan.yml joins dispatch_refused_for_agents so the full workflow sequence passes node test 31); build lane (the reader_2026_12_11_b79p8 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-06, wave 1204 lane B10 (9fe8091)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
@@ -8425,7 +8450,7 @@
    "reason": "2026-12-11 (reader pass on lane B79's second pass, callers and tests lenses both upheld). Orchestrator checks on 2026-12-11, on a copy of the integration branch at 2886ea4d0 with wave1204-B12-R12-SEC-10002-protected.patch then wave1204-B10-SEC-9122-protected.patch applied (git apply --check clean for both): terraform 1.9.8 fmt -check rc 0, validate Success, test -filter=tests/gitops-iap-members.tftest.hcl 6 passed 0 failed; cargo test -p qip-acceptance identity_separation 8 passed, infrastructure 174 passed, release_step_patches 9 passed, 0 failed each. Unpatched integration branch: qip-acceptance 1875 passed 0 failed, clippy -D warnings clean, terraform root 157 passed, node agent-guard 41 passed.",
    "work": "apply wave1204-B12-R12-SEC-10002 patch then wave1204-B10-SEC-9122-protected.patch (33.264, 33.271)",
    "size": "S",
-   "waits_on": "lane B79 adding this row's guard-job pin hunk to its release patch (decision 33.316; the class holds if that is the only change), then deployment: apply wave1204-B12-R12-SEC-10002 patch then wave1204-B10-SEC-9122-protected.patch (33.264, 33.271)",
+   "waits_on": "deployment: apply wave1204-B12-R12-SEC-10002 patch then wave1204-B10-SEC-9122-protected.patch (33.264, 33.271)",
    "reclassified": "2026-12-11, reader pass on lane B79's second pass (callers and tests lenses upheld)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
@@ -8504,7 +8529,7 @@
    "reason": "The CA pool, workload template, derived requesters and the 24 h lifetime bound exist in Terraform and are asserted by security.tftest.hcl plans; the check is a plan check. Mutations recorded and one surviving boundary closed with a new run. Readers refuted twice (see wave1204-B13-readers.json): the second pass found CRL publishing, pool tier and template key_encipherment unasserted. Claim withdrawn; the fix pass is spent.",
    "work": "Assert publish_crl/publish_ca_cert, pool tier, template key_encipherment, pool baseline key usage; then a fresh reader pass.",
    "size": "S",
-   "waits_on": "build lane (the reader_2026_12_11_b23p1 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_12_b23p3 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-06, wave 1204 lane B13 (7754bb9)",
    "reader_2026_12_11_b23p1": {
     "callers": "REFUTED",
@@ -8516,6 +8541,18 @@
      "Add SEC-9128 to docs/blueprint/lanes/wave1210-release-step.md with the pool cost ceiling (USD 250/month under SEC-10054) and the decision number",
      "Resolve decision 33.151 vs 39: confirm the committed organization string is final, or patch tfvars and the test's variables block together",
      "Mutate adjacent behaviour of the security.tftest.hcl run (pool issuance_policy lifetime, requester identities, count gating by local.cas_on) to show sibling runs catch them; the lane's T12-T14 only show the same run firing"
+    ],
+    "release_step_acts": []
+   },
+   "reader_2026_12_12_b23p3": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "31f8cb0c9",
+    "build_work": [
+     "Write docs/blueprint/lanes/<name>-event-fabric-broker-dev-protected.patch. It must add event_fabric_broker (zone, addresses, image digest) and trust_zones[\"control-fabric\"] to infrastructure/environments/dev/terraform.tfvars, plus the deploy.yml matrix entry for qip-fabricd. Verify it with `git apply --check`, and add a qip-acceptance test that applies it after node-enable-newyork-1-protected.patch and checks the module tests' variables.",
+     "Update wave1210-release-step.md step 2 and the 33.14 row to name that patch file and its apply order relative to wave1204-B82-R12-EXEC-5075-protected.patch and node-enable-newyork-1-protected.patch.",
+     "Show the evidence run's node-side target is reachable. Either point at a TLS listener qip-edge-node actually serves (name the port in the node startup.sh.tftpl), or drop the 'from the broker against the node' run from the release-step doc and the row. Add an acceptance test that fails if the doc names a node address no template opens.",
+     "The lane's own mutation 'issuer compared against itself' SURVIVED. Add a test fixture where the issuer compare is the only failing check (leaf signed by the root's key with a different issuer DN), or delete the redundant check, so the issuer assertion is not decorative."
     ],
     "release_step_acts": []
    }
