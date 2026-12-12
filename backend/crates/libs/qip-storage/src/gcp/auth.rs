@@ -31,6 +31,10 @@
 //! * [`TokenFile`] — a path some other process keeps fresh: a GKE projected
 //!   service-account token, a sidecar that runs `gcloud auth print-access-token`,
 //!   a secrets agent. This crate reads; it never writes and never refreshes.
+//! * [`MetadataIdentityTokens`] — not a [`TokenSource`]: ID tokens for one
+//!   audience, which is what a call *into* a Cloud Run service presents as an
+//!   IAM invoker (decision 33.343). Same server, same lack of key material,
+//!   a different credential for a different check.
 //! * [`StaticToken`] — one token fixed at construction. Correct for a test and
 //!   for a short-lived operator task, and wrong for a long-running process,
 //!   because a GCP access token expires in about an hour and this source will
@@ -70,6 +74,28 @@ pub const DEFAULT_METADATA_TOKEN_PATH: &str =
 /// identity a workload certificate is named after (ADR 0112 §1).
 pub const DEFAULT_METADATA_EMAIL_PATH: &str =
     "/computeMetadata/v1/instance/service-accounts/default/email";
+
+/// Path of the default service account's ID token on the metadata server.
+/// The audience goes in the query, percent-encoded.
+pub const DEFAULT_METADATA_IDENTITY_PATH: &str =
+    "/computeMetadata/v1/instance/service-accounts/default/identity";
+
+/// How long [`MetadataIdentityTokens`] reuses an ID token before asking the
+/// metadata server again.
+///
+/// A fixed bound rather than an expiry, because the expiry is inside the JWT
+/// and this crate does not parse one: a decoder of a Google-signed token here
+/// would be a second, unreviewed reader of a credential format, for the sake
+/// of a timestamp a constant can stand in for. Google's ID tokens live an
+/// hour. Ten minutes is a sixth of that, so a token the metadata server had
+/// already held for up to fifty minutes before handing it over is still alive
+/// when this cache lets it go. If that assumption about the metadata server
+/// is ever wrong, the symptom is a 401 from Cloud Run on a cell's poll, which
+/// the cell already survives inside its envelope (ADR 0008).
+///
+/// Public for the reason [`REFRESH_MARGIN`] is: it sets the metadata-server
+/// request rate an operator will see.
+pub const IDENTITY_TOKEN_REUSE: qip_core::Duration = qip_core::Duration::from_secs(10 * 60);
 
 /// The header the metadata server requires on every request.
 ///
@@ -428,6 +454,177 @@ impl qip_transport::kms::BearerSource for MetadataServerTokens {
     fn bearer(&self) -> Result<String> {
         Ok(self.token()?.expose().to_string())
     }
+}
+
+/// ID tokens for one audience, fetched from the GCP metadata server: the
+/// credential a call into a Cloud Run service presents as an IAM invoker
+/// (ADR 0112; decision 33.343).
+///
+/// The access tokens [`MetadataServerTokens`] fetches authorise calls *to*
+/// Google's APIs; Cloud Run's front end does not accept them. It wants a
+/// Google-signed ID token whose audience is the service, which the metadata
+/// server mints for the instance's attached account on request. No key
+/// material is involved anywhere, for the same reason as there.
+///
+/// # What it does
+///
+/// `GET .../service-accounts/default/identity?audience=<audience>` with the
+/// `Metadata-Flavor: Google` header, over plain HTTP to the link-local
+/// address (see [`MetadataServerTokens`] for why plaintext is correct there
+/// and nowhere else). The answer is the token as text. It is checked only for
+/// being sendable in a header, never parsed, and reused for
+/// [`IDENTITY_TOKEN_REUSE`] on the injected clock before it is fetched again.
+///
+/// # What it does not promise
+///
+/// It does not know the token's expiry, because it does not read the token.
+/// It does not retry: a failed fetch fails the request that triggered it, and
+/// that request opens no connection to the service. Its `Debug` names the
+/// audience and when the cached token lapses, never the token.
+pub struct MetadataIdentityTokens {
+    base_url: String,
+    audience: String,
+    client: HttpClient,
+    clock: Arc<dyn Clock>,
+    /// The token and the instant this cache stops reusing it.
+    cache: Mutex<Option<(qip_core::secret::Secret, Timestamp)>>,
+}
+
+impl std::fmt::Debug for MetadataIdentityTokens {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let cache = self
+            .cache
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        f.debug_struct("MetadataIdentityTokens")
+            .field("base_url", &self.base_url)
+            .field("audience", &self.audience)
+            .field("cached_until", &cache.as_ref().map(|(_, until)| *until))
+            .finish_non_exhaustive()
+    }
+}
+
+impl MetadataIdentityTokens {
+    /// ID tokens for `audience` from the standard metadata address.
+    ///
+    /// The audience is the Cloud Run service's URL (or a custom audience the
+    /// service declares) exactly as Cloud Run compares it; it is refused when
+    /// blank or when it holds whitespace or a control character, because no
+    /// service is named that way and a token minted for it would be refused
+    /// as a wrong audience, which reads as a permissions fault.
+    pub fn new(audience: impl Into<String>, clock: Arc<dyn Clock>) -> Result<Self> {
+        Self::at(DEFAULT_METADATA_BASE, audience, clock)
+    }
+
+    /// The same, against another metadata address: a test's loopback
+    /// listener.
+    pub fn at(
+        base_url: impl Into<String>,
+        audience: impl Into<String>,
+        clock: Arc<dyn Clock>,
+    ) -> Result<Self> {
+        let audience = audience.into();
+        if audience.is_empty()
+            || audience
+                .chars()
+                .any(|c| c.is_whitespace() || c.is_control())
+        {
+            return Err(Error::invalid(format!(
+                "{audience:?} is not an ID-token audience: name the Cloud Run service's URL, \
+                 https://<service>.run.app, exactly as the service is addressed"
+            )));
+        }
+        Ok(Self {
+            base_url: base_url.into(),
+            audience,
+            // The same tight limits as the access-token source: an ID token
+            // is about a kilobyte from a host on the same machine.
+            client: HttpClient::new(ClientLimits {
+                max_body: 64 * 1024,
+                max_headers: 32,
+                connect_timeout: std::time::Duration::from_secs(2),
+                read_timeout: std::time::Duration::from_secs(5),
+                write_timeout: std::time::Duration::from_secs(5),
+                ..ClientLimits::default()
+            }),
+            clock,
+            cache: Mutex::new(None),
+        })
+    }
+
+    pub fn audience(&self) -> &str {
+        &self.audience
+    }
+
+    fn fetch(&self) -> Result<qip_core::secret::Secret> {
+        let target = format!(
+            "{}{DEFAULT_METADATA_IDENTITY_PATH}?audience={}",
+            self.base_url.trim_end_matches('/'),
+            percent_encode(&self.audience)
+        );
+        let request = HttpRequest::new(Method::Get, &target)
+            .map_err(Error::from)?
+            .with_header(METADATA_FLAVOR_HEADER, "Google");
+        let response = self.client.send(&request).map_err(Error::from)?;
+        if !response.is_success() {
+            return Err(Error::denied(format!(
+                "the metadata server answered HTTP {} when asked for an ID token for {}: {}. On \
+                 an instance with no attached service account this is what that looks like",
+                response.status,
+                self.audience,
+                response.body_excerpt()
+            )));
+        }
+        let token = response.body_as_str().map_err(Error::from)?.trim();
+        // Not parsed, only checked for being something a header can carry.
+        // The value is never quoted in the error: a malformed token is still
+        // most of a credential.
+        if token.is_empty() {
+            return Err(Error::denied(
+                "the metadata server answered an ID-token request with an empty body",
+            ));
+        }
+        if token.chars().any(|c| c.is_whitespace() || c.is_control()) {
+            return Err(Error::schema(
+                "the metadata server's ID token contains whitespace or a control character, \
+                 which no token it issues does and which could not travel in a header",
+            ));
+        }
+        Ok(qip_core::secret::Secret::new(token))
+    }
+}
+
+impl qip_transport::kms::IdentityTokenSource for MetadataIdentityTokens {
+    fn identity_token(&self) -> Result<qip_core::secret::Secret> {
+        let mut cache = self
+            .cache
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some((token, reuse_until)) = cache.as_ref()
+            && self.clock.now() < *reuse_until
+        {
+            return Ok(token.clone());
+        }
+        let token = self.fetch()?;
+        let reuse_until = self.clock.now().saturating_add(IDENTITY_TOKEN_REUSE);
+        *cache = Some((token.clone(), reuse_until));
+        Ok(token)
+    }
+}
+
+/// RFC 3986 percent-encoding of everything outside the unreserved set, for a
+/// query value. An audience is a URL, and its `:` and `/` written raw into a
+/// query are the metadata server's to interpret; encoded, they are not.
+fn percent_encode(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
+            out.push(char::from(byte));
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
 }
 
 /// What the metadata server's token endpoint returns.

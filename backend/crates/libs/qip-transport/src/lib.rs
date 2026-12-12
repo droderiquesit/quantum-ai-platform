@@ -66,13 +66,18 @@
 //! ([`server::Server::bind_tls`]) — and server-authenticated TLS for calls
 //! out to Google APIs ([`http::TlsHttpClient`], used by [`kms`]). [`trust`]
 //! verifies ECDSA P-256 signatures on the centre's artefacts against a trust
-//! bundle (ADR 0110). Plaintext remains for the mesh between the API on
-//! Cloud Run and a cell, where ADR 0112 assigns IAM-authenticated invocation
-//! rather than in-container TLS, and on a `local` deployment that says so.
+//! bundle (ADR 0110). The mesh between a cell and the API on Cloud Run is
+//! [`MeshSecurity::CloudRunInvoker`] (decision 33.343): TLS to Google's front
+//! end with pinned roots, an ID token Cloud Run checks against IAM, and a
+//! per-cell mesh token the centre checks against the lane the path names,
+//! which is ADR 0112's IAM-authenticated invocation rather than
+//! in-container TLS. Plaintext remains on a `local` deployment that says so
+//! and on the centre's loopback capital feed.
 //!
-//! This transport has **no TLS and no authentication of the peer.** Anything
-//! that can route a packet to the port can publish a state delta or drain the
-//! inbox, and anything on the path can read and alter what is in flight.
+//! A [`MeshSecurity::Plaintext`] link has **no TLS and no authentication of
+//! the peer.** Anything that can route a packet to the port can publish a
+//! state delta or drain the inbox, and anything on the path can read and
+//! alter what is in flight.
 //!
 //! The deployment boundary that makes that acceptable, and which is therefore
 //! load bearing rather than incidental:
@@ -146,10 +151,10 @@ pub use http::{
     Url,
 };
 pub use mesh::{
-    Admission, DeadLettered, Delivery, EndpointResponse, FlushReport, InboxFrame, InboxHealth,
-    InboxStats, MeshBatch, MeshConfig, MeshDescriptor, MeshEndpoint, MeshInbox, MeshMessage,
-    MeshPublisher, PollRequest, PollResponse, PublishAck, PublisherStats, RemoteSubscriber,
-    SubscriberStats,
+    Admission, CellTokenFile, DeadLettered, Delivery, EndpointResponse, FlushReport, InboxFrame,
+    InboxHealth, InboxStats, MeshBatch, MeshConfig, MeshDescriptor, MeshEndpoint, MeshInbox,
+    MeshMessage, MeshPublisher, MeshSecurity, PollRequest, PollResponse, PublishAck,
+    PublisherStats, RemoteSubscriber, SubscriberStats,
 };
 pub use queue::{OutboundQueue, QueueStats};
 pub use retry::{RecordingSleeper, RetryPolicy, Sleeper, ThreadSleeper};

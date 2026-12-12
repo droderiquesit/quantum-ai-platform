@@ -86,7 +86,9 @@ pub mod storage;
 /// service account (ADR 0112 §2).
 pub mod workload_certificate;
 
-pub use auth::{AccessToken, MetadataServerTokens, StaticToken, TokenFile, TokenSource};
+pub use auth::{
+    AccessToken, MetadataIdentityTokens, MetadataServerTokens, StaticToken, TokenFile, TokenSource,
+};
 pub use storage::{CloudStorageBlobStore, CloudStorageConfig};
 
 /// Environment variable naming the TLS-terminating proxy.
