@@ -112,6 +112,22 @@ pub fn capital_subject(strategy: &StrategyId, cell: &str) -> String {
     .subject()
 }
 
+/// The desk's own figures the capital society reads each cycle
+/// (R12-CAPITAL-4085), measured by the platform and handed to
+/// [`CentralPlane::refresh_society_figures`]. `None` is "not on record",
+/// and the agent that would read it abstains by name.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct DeskFigures {
+    /// The cash the paper book holds free.
+    pub treasury_funding: Option<Decimal>,
+    /// Unfunded private commitments.
+    pub funding_obligations: Option<Decimal>,
+    /// Equity times the limit set's `MaxLeverage`.
+    pub leverage_ceiling: Option<Decimal>,
+    /// The maintenance the book's positions require across venues.
+    pub collateral_committed: Option<Decimal>,
+}
+
 /// How the central plane is sized and bounded.
 ///
 /// Deliberately holds no key material. A configuration that carried a secret
@@ -2072,9 +2088,51 @@ impl CentralPlane {
     /// spread is left as [`Self::set_forecast_spread`] set it. Every figure
     /// only narrows: an agent with no figure abstains by name, and
     /// [`qip_capital::society::settle`] never raises a line.
-    pub fn refresh_society_figures(&mut self, survival_budget: Option<Decimal>) {
+    pub fn refresh_society_figures(&mut self, survival_budget: Option<Decimal>, desk: DeskFigures) {
         self.society_inputs.survival_budget = survival_budget;
-        self.society_inputs.cell_ceilings = self.lit_share_bounds.clone();
+        self.society_inputs.treasury_funding = desk.treasury_funding;
+        self.society_inputs.funding_obligations = desk.funding_obligations;
+        self.society_inputs.leverage_ceiling = desk.leverage_ceiling;
+        self.society_inputs.collateral_committed = desk.collateral_committed;
+        // Each capital-holding strategy's exit capacity, from its own
+        // proposal's liquidity: the conservative capacity, at the
+        // uncertainty the proposal states, which is what the allocator
+        // itself sizes against and no figure invented here.
+        self.society_inputs.exit_capacity = self
+            .proposals
+            .iter()
+            .map(|(strategy, proposal)| {
+                (
+                    strategy.as_str().to_string(),
+                    proposal
+                        .capacity
+                        .conservative_capacity(proposal.capacity_uncertainty)
+                        .notional,
+                )
+            })
+            .collect();
+        // The ceilings the desk configured: per venue for every venue a
+        // proposal names, and per cell — the cell's share bound as the region
+        // partition last computed it while lit, where the mesh has computed
+        // one, else the configured per-cell ceiling. A deployment with no
+        // mesh still states a ceiling per cell; it is the one in config.
+        let mut venues = BTreeMap::new();
+        let mut cells = BTreeMap::new();
+        for proposal in self.proposals.values() {
+            venues.insert(proposal.venue.as_str().to_string(), self.config.per_venue);
+            cells.insert(
+                proposal.cell.clone(),
+                self.lit_share_bounds
+                    .get(&proposal.cell)
+                    .copied()
+                    .unwrap_or(self.config.per_cell),
+            );
+        }
+        for (cell, bound) in &self.lit_share_bounds {
+            cells.insert(cell.clone(), *bound);
+        }
+        self.society_inputs.venue_ceilings = venues;
+        self.society_inputs.cell_ceilings = cells;
     }
 
     /// The figures the society reads at the next allocation.

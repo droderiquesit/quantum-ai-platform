@@ -1996,3 +1996,99 @@ fn terms_stating_a_leverage_that_contradicts_the_exposure_terms_are_refused() ->
     );
     Ok(())
 }
+
+/// R12-CAPITAL-4085, decision 33.340: each agent with a figure on record
+/// submits lines that narrow the allocator's line to that figure, and abstains
+/// naming the figure only when it is absent. Each agent is given a binding
+/// figure of half the line (the funding and collateral agents through
+/// funding less obligations or pledges), and settling through all of them
+/// leaves the line at half.
+///
+/// Mutations: any one agent's arm made to abstain, and its own assertion
+/// fails; `settle` keeping the larger figure, and the settled line stays at
+/// the allocator's.
+#[test]
+fn each_capital_agent_with_its_figure_narrows_the_line_to_it_and_abstains_by_name_without_it()
+-> Result<()> {
+    use qip_capital::society::{CapitalAgent, Proposal, SocietyInputs, propose_all, settle};
+    use std::collections::BTreeMap;
+    let plan = allocator()?.allocate(
+        &[proposal("society-a", "cell-a", 1.5, 0.2, 10_000_000)?],
+        0.0,
+        start(),
+    )?;
+    let line = plan.allocations.first().expect("premise: one line").clone();
+    assert!(line.notional.is_positive(), "premise: the line is sized");
+    let strategy = line.strategy.as_str().to_string();
+    let half = line.notional / Decimal::from_int(2);
+    let none = propose_all(&plan, &SocietyInputs::default())?;
+    for agent in [
+        CapitalAgent::Treasury,
+        CapitalAgent::Liquidity,
+        CapitalAgent::Funding,
+        CapitalAgent::Leverage,
+        CapitalAgent::Collateral,
+        CapitalAgent::VenueAllocation,
+    ] {
+        let plan = none
+            .iter()
+            .find(|p| p.agent == agent)
+            .expect("every agent submits");
+        assert!(
+            matches!(&plan.proposal, Proposal::Abstain { missing } if !missing.is_empty()),
+            "{agent:?} without its figure must abstain by name: {plan:?}"
+        );
+    }
+
+    let funding = line.notional * Decimal::from_int(4);
+    let inputs = SocietyInputs {
+        treasury_funding: Some(half),
+        funding_obligations: Some(funding - half),
+        leverage_ceiling: Some(half),
+        collateral_committed: Some(funding - half),
+        exit_capacity: BTreeMap::from([(strategy.clone(), half)]),
+        venue_ceilings: BTreeMap::from([(line.venue.as_str().to_string(), half)]),
+        ..SocietyInputs::default()
+    };
+    // The treasury figure is `half`, so funding and collateral subtract from it;
+    // give them their own run with treasury at four lines.
+    let plans = propose_all(&plan, &inputs)?;
+    let line_of = |plans: &[qip_capital::society::CapitalPlan], agent: CapitalAgent| match &plans
+        .iter()
+        .find(|p| p.agent == agent)
+        .expect("submitted")
+        .proposal
+    {
+        Proposal::Lines(lines) => lines.get(&strategy).copied(),
+        Proposal::Abstain { missing } => panic!("{agent:?} abstained: {missing}"),
+    };
+    for agent in [
+        CapitalAgent::Treasury,
+        CapitalAgent::Liquidity,
+        CapitalAgent::Leverage,
+        CapitalAgent::VenueAllocation,
+    ] {
+        assert_eq!(line_of(&plans, agent), Some(half), "{agent:?}");
+    }
+    let with_room = SocietyInputs {
+        treasury_funding: Some(funding),
+        ..inputs.clone()
+    };
+    let plans_with_room = propose_all(&plan, &with_room)?;
+    assert_eq!(
+        line_of(&plans_with_room, CapitalAgent::Funding),
+        Some(half),
+        "funding"
+    );
+    assert_eq!(
+        line_of(&plans_with_room, CapitalAgent::Collateral),
+        Some(half),
+        "collateral"
+    );
+    let settled = settle(&plan, &plans_with_room);
+    assert_eq!(
+        settled.allocations[0].notional, half,
+        "the settled line is the narrowest figure"
+    );
+    Ok(())
+}

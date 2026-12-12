@@ -539,11 +539,27 @@ fn the_application_layer_signs_nothing_but_the_centres_policy_and_halt() {
     // payload the platform built in `pending_policy`, and the halt command
     // bound just above its arms, which is pinned separately below because
     // the arm now names the binding rather than the constructor.
+    //
+    // R12-LEDGER-10185 (decision 33.341) added a third pair, and it is still
+    // a halt. `MeshBackbone::halt_cell` signs a custody halt that qip-ledgerd
+    // built, with the same halt key. It signs the ledger's bytes unchanged
+    // and sends them to the one cell the halt names. A custody halt can only
+    // stop a cell. The pair is admitted on three conditions, each pinned
+    // below:
+    // - the parameter its arms sign is typed `&HaltCommand`, so no other
+    //   artefact can reach them;
+    // - the only production caller is `halt_intake::carry`;
+    // - `carry` runs `accept` on the halt before it calls `halt_cell`, so
+    //   only an unsigned custody halt naming one cell is ever signed.
+    // The first CI run of this branch failed here, six signatures against
+    // four known, because the pair arrived without being named.
     let permitted = [
         "Signing::Asymmetric(signer) => payload.signed_by(signer.as_ref()),",
         "Signing::Shared(key) => payload.signed(key),",
         "Signing::Asymmetric(signer) => unsigned.signed_by(signer.as_ref()),",
         "Signing::Shared(key) => unsigned.signed(key),",
+        "Signing::Asymmetric(signer) => command.clone().signed_by(signer.as_ref()),",
+        "Signing::Shared(key) => command.clone().signed(key),",
     ];
     let mesh_path = repository_root().join("backend/crates/apps/qip-api/src/mesh.rs");
     let mesh = std::fs::read_to_string(&mesh_path)
@@ -554,6 +570,45 @@ fn the_application_layer_signs_nothing_but_the_centres_policy_and_halt() {
         1,
         "the `unsigned` the halt arms sign is no longer the halt command; the pins below \
          would be reviewing a different artefact"
+    );
+    // The custody pair signs `command`, and `command` must be a halt.
+    assert_eq!(
+        mesh.matches(
+            "pub fn halt_cell(&mut self, command: &HaltCommand, now: Timestamp) -> PolicySummary {"
+        )
+        .count(),
+        1,
+        "the `command` the custody-halt arms sign is no longer halt_cell's `&HaltCommand`; \
+         the pins below would be reviewing a different artefact"
+    );
+    // Only `halt_intake::carry` calls `halt_cell` in shipped code, and it
+    // calls `accept` on the same halt first.
+    let callers: Vec<(PathBuf, usize)> = application_sources()
+        .into_iter()
+        .flat_map(|(path, text)| {
+            text.match_indices(".halt_cell(")
+                .map(|(at, _)| (path.clone(), line_of(&text, at)))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    assert!(
+        callers.len() == 1
+            && callers[0]
+                .0
+                .ends_with(Path::new("qip-api/src/halt_intake.rs")),
+        "MeshBackbone::halt_cell signs whatever halt it is handed, so its one shipped caller \
+         must be halt_intake::carry, which refuses a halt `accept` does not; found {callers:?}"
+    );
+    let intake_path = repository_root().join("backend/crates/apps/qip-api/src/halt_intake.rs");
+    let intake = std::fs::read_to_string(&intake_path)
+        .unwrap_or_else(|error| panic!("cannot read {}: {error}", intake_path.display()));
+    let accepted = intake.find("if let Err(Refusal(reason)) = accept(&halt) {");
+    let carried = intake.find("let sent = mesh.halt_cell(&halt, now);");
+    assert!(
+        matches!((accepted, carried), (Some(a), Some(c)) if a < c)
+            && intake[accepted.unwrap_or(0)..carried.unwrap_or(0)].contains("continue;"),
+        "halt_intake::carry no longer refuses a halt `accept` rejects before it is signed: \
+         `accept(&halt)` at {accepted:?}, `halt_cell(&halt, now)` at {carried:?}"
     );
     let observed: Vec<String> = signed_calls
         .iter()

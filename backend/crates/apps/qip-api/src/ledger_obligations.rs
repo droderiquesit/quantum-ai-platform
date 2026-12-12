@@ -237,14 +237,95 @@ impl LedgerObligationsReader {
             "{base}/api/v1/ledger/obligations?unit={UNIT}&as_of={}",
             at.as_secs()
         );
+        self.bounded("obligations", url, |transport, url| {
+            let response = exchange(&transport, Verb::Get, &url, None)?;
+            if response.status != 200 {
+                return Err(format!(
+                    "the ledger answered {} {} for its obligations at {url}",
+                    response.status, response.reason
+                ));
+            }
+            serde_json::from_slice(&response.body).map_err(|error| {
+                format!("the ledger's obligations from {url} did not decode: {error}")
+            })
+        })
+        .map(Some)
+    }
+
+    /// The custody halts the ledger holds that the centre has not
+    /// acknowledged (R12-LEDGER-10185, decision 33.341), `Ok(None)` when no
+    /// URL is set, or the reason no reading was taken. Read over the same
+    /// link and under the same bounds as the obligations, and a failure is
+    /// handled the same way: reported, never skipped silently.
+    pub fn pending_custody_halts(&self) -> std::result::Result<Option<Vec<PendingHalt>>, String> {
+        let Some(base) = &self.base else {
+            return Ok(None);
+        };
+        let url = format!("{base}{CUSTODY_HALTS_PATH}");
+        self.bounded("custody-halt outbox", url, |transport, url| {
+            let response = exchange(&transport, Verb::Get, &url, None)?;
+            if response.status != 200 {
+                return Err(format!(
+                    "the ledger answered {} {} for its custody-halt outbox at {url}",
+                    response.status, response.reason
+                ));
+            }
+            serde_json::from_slice::<Outbox>(&response.body)
+                .map(|outbox| outbox.halts)
+                .map_err(|error| {
+                    format!("the ledger's custody-halt outbox from {url} did not decode: {error}")
+                })
+        })
+        .map(Some)
+    }
+
+    /// Acknowledge that the halt at `key`, raised at `issued_at`, was signed
+    /// and sent: the one write this process makes to the ledger (decision
+    /// 33.341). Called only after the mesh answered carried.
+    pub fn acknowledge_custody_halt(
+        &self,
+        key: &str,
+        issued_at: Timestamp,
+    ) -> std::result::Result<(), String> {
+        let Some(base) = &self.base else {
+            return Err("no ledger is configured to acknowledge to".to_string());
+        };
+        let url = format!("{base}{CUSTODY_HALT_ACK_PATH}");
+        let body = serde_json::json!({ "key": key, "issued_at": issued_at }).to_string();
+        self.bounded(
+            "custody-halt acknowledgement",
+            url,
+            move |transport, url| {
+                let response = exchange(&transport, Verb::Post, &url, Some(body.into_bytes()))?;
+                if response.status != 200 {
+                    return Err(format!(
+                        "the ledger answered {} {} to the acknowledgement at {url}: {}",
+                        response.status,
+                        response.reason,
+                        String::from_utf8_lossy(&response.body)
+                    ));
+                }
+                Ok(())
+            },
+        )
+    }
+
+    /// Run `job` on a worker thread under [`TOTAL_DEADLINE`], one at a time:
+    /// a call still running past its deadline is abandoned, and no second
+    /// call starts beside it.
+    fn bounded<T, F>(&self, what: &str, url: String, job: F) -> std::result::Result<T, String>
+    where
+        T: Send + 'static,
+        F: FnOnce(Transport, String) -> std::result::Result<T, String> + Send + 'static,
+    {
         if self
             .in_flight
             .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
             .is_err()
         {
             return Err(format!(
-                "the ledger's obligations were not read from {url}: an earlier read abandoned at \
-                 its {}s deadline is still running, and no second read is started beside it",
+                "the ledger's {what} was not read from {url}: an earlier call abandoned at \
+                 its {}s deadline is still running, and no second call is started beside it",
                 TOTAL_DEADLINE.as_secs()
             ));
         }
@@ -253,51 +334,82 @@ impl LedgerObligationsReader {
         let (sender, receiver) = std::sync::mpsc::sync_channel(1);
         let worker_url = url.clone();
         let spawned = std::thread::Builder::new()
-            .name("ledger-obligations-read".to_string())
+            .name("ledger-read".to_string())
             .spawn(move || {
                 let _guard = guard;
-                // The receiver may be gone after the deadline; the reading
-                // is then dropped, which is what abandoning it means.
-                let _ = sender.send(fetch(&transport, &worker_url));
+                // The receiver may be gone after the deadline; the answer is
+                // then dropped, which is what abandoning it means.
+                let _ = sender.send(job(transport, worker_url));
             });
         if let Err(error) = spawned {
             // The closure, and with it the guard, was dropped unrun.
             return Err(format!(
-                "the ledger's obligations were not read from {url}: no reader thread: {error}"
+                "the ledger's {what} was not read from {url}: no reader thread: {error}"
             ));
         }
         match receiver.recv_timeout(TOTAL_DEADLINE) {
-            Ok(result) => result.map(Some),
+            Ok(result) => result,
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Err(format!(
-                "the ledger's obligations were not read from {url}: no complete answer within \
+                "the ledger's {what} was not read from {url}: no complete answer within \
                  the {}s deadline",
                 TOTAL_DEADLINE.as_secs()
             )),
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => Err(format!(
-                "the ledger's obligations were not read from {url}: the reader thread ended \
+                "the ledger's {what} was not read from {url}: the reader thread ended \
                  without an answer"
             )),
         }
     }
 }
 
-/// One read over `transport`, under the per-I/O [`limits`].
-fn fetch(transport: &Transport, url: &str) -> std::result::Result<LedgerObligations, String> {
-    let fetched = match transport {
-        Transport::Plain(client) => client.get(url),
-        Transport::Tls(client, _) => {
-            qip_transport::http::HttpRequest::new_tls(qip_transport::http::Method::Get, url)
-                .and_then(|request| client.send(&request))
-        }
+/// The ledger's custody-halt outbox route.
+pub const CUSTODY_HALTS_PATH: &str = "/api/v1/ledger/custody-halts";
+/// The ledger's one acknowledgement route.
+pub const CUSTODY_HALT_ACK_PATH: &str = "/api/v1/ledger/custody-halts/ack";
+
+/// One halt the ledger offers: the key to acknowledge it by, and the
+/// ledger's unsigned command.
+#[derive(Clone, Debug, PartialEq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PendingHalt {
+    pub key: String,
+    pub halt: qip_contracts::policy::HaltCommand,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Outbox {
+    halts: Vec<PendingHalt>,
+}
+
+#[derive(Clone, Copy)]
+enum Verb {
+    Get,
+    Post,
+}
+
+/// One request over `transport`, under the per-I/O [`limits`].
+fn exchange(
+    transport: &Transport,
+    verb: Verb,
+    url: &str,
+    body: Option<Vec<u8>>,
+) -> std::result::Result<qip_transport::http::HttpResponse, String> {
+    use qip_transport::http::{HttpRequest, Method};
+    let method = match verb {
+        Verb::Get => Method::Get,
+        Verb::Post => Method::Post,
     };
-    let response = fetched
-        .map_err(|error| format!("the ledger's obligations were not read from {url}: {error}"))?;
-    if response.status != 200 {
-        return Err(format!(
-            "the ledger answered {} {} for its obligations at {url}",
-            response.status, response.reason
-        ));
+    let request = match (transport, body) {
+        (Transport::Plain(_), Some(body)) => HttpRequest::json(method, url, body),
+        (Transport::Plain(_), None) => HttpRequest::new(method, url),
+        (Transport::Tls(..), Some(body)) => HttpRequest::json_tls(method, url, body),
+        (Transport::Tls(..), None) => HttpRequest::new_tls(method, url),
     }
-    serde_json::from_slice(&response.body)
-        .map_err(|error| format!("the ledger's obligations from {url} did not decode: {error}"))
+    .map_err(|error| format!("the ledger was not called at {url}: {error}"))?;
+    match transport {
+        Transport::Plain(client) => client.send(&request),
+        Transport::Tls(client, _) => client.send(&request),
+    }
+    .map_err(|error| format!("the ledger was not reached at {url}: {error}"))
 }

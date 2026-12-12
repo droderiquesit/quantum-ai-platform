@@ -1097,6 +1097,11 @@ pub struct Platform {
     /// Event-contract orders `order_for` admitted and nothing has submitted
     /// yet, so a second admission in the pass sees what the first claimed.
     pub(crate) pending_event_orders: BTreeMap<String, crate::event_contract_gate::Reservation>,
+    /// Every event-contract outcome an operator has declared, by contract
+    /// (ADR 0658 decision 4, R12-COVERAGE-5104). One per contract: a second
+    /// declaration is refused, because a contract settled twice has paid
+    /// twice.
+    pub(crate) declared_outcomes: BTreeMap<String, EventContractSettled>,
     /// The smallest tradable unit of every instrument — lot size times
     /// contract multiplier — taken from the universe at assembly like
     /// `asset_classes`. What the symbolic rule pack prices one lot with
@@ -6096,6 +6101,31 @@ const CAPITAL_GRANT_RECALL_ORIGIN: &str = "kernel/capital-grant-recall";
 /// bytes the first process sent, and a universe record whose amount later
 /// differs is reported rather than rebooked: the commitment that was made is
 /// the one that was booked.
+/// An event contract settled on an outcome an operator declared, with the
+/// date the outcome occurred (ADR 0658 decision 4, R12-COVERAGE-5104).
+/// Journaled when the payoff is booked, so the settlement is on the log and a
+/// replay can tell which operator said what happened and when.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EventContractSettled {
+    pub contract: String,
+    pub occurred: bool,
+    /// The instant the declared outcome happened in the world.
+    pub outcome_at: Timestamp,
+    pub declared_by: String,
+    pub declared_at: Timestamp,
+    /// The units held when the contract settled.
+    pub quantity: Decimal,
+    /// One unit per contract if the outcome occurred, nothing otherwise.
+    pub payoff: Decimal,
+}
+
+impl EventBody for EventContractSettled {
+    const TOPIC: Topic = Topic::PositionUpdated;
+    const SCHEMA_VERSION: u32 = 1;
+}
+
+const EVENT_CONTRACT_SETTLEMENT_ORIGIN: &str = "kernel/event-contract-settlement";
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PrivateCommitmentMade {
     pub operation: qip_contracts::ledger_operation::LedgerOperation,
@@ -7562,6 +7592,7 @@ impl Platform {
             derivative_types,
             event_contract_ids,
             pending_event_orders: BTreeMap::new(),
+            declared_outcomes: BTreeMap::new(),
             lot_units,
             contract_expiries,
             derivative_permissions: DerivativePermissions::none(),
@@ -29738,6 +29769,97 @@ impl Platform {
         Ok(order)
     }
 
+    /// Settle an event contract on an outcome an operator declares (ADR 0658
+    /// decision 4, R12-COVERAGE-5104): book the payoff — one unit per
+    /// contract held if the outcome occurred, nothing otherwise — and journal
+    /// the declaration with the payoff in the same call.
+    ///
+    /// Refuses, before anything is booked: an id that is not an event
+    /// contract in the universe; a blank operator, because a settlement
+    /// nobody declared cannot be attributed; an undated outcome, because
+    /// nothing infers when an outcome occurred; an outcome dated after `now`,
+    /// because an outcome that has not happened cannot be declared; and a
+    /// second declaration for one contract, because it would pay twice.
+    /// Nothing here reads a feed: the operator's declaration is the only
+    /// source of an outcome.
+    pub fn declare_event_outcome(
+        &mut self,
+        contract: &str,
+        occurred: bool,
+        outcome_at: Option<Timestamp>,
+        operator: &str,
+        now: Timestamp,
+    ) -> Result<EventContractSettled> {
+        if !self.event_contract_ids.contains(contract) {
+            return Err(Error::invalid(format!(
+                "{contract} is not an event contract in this universe; only an event contract \
+                 settles on a declared outcome"
+            )));
+        }
+        if operator.trim().is_empty() {
+            return Err(Error::invalid(
+                "an event outcome must name the operator who declares it",
+            ));
+        }
+        let Some(outcome_at) = outcome_at else {
+            return Err(Error::invalid(format!(
+                "the outcome of {contract} was declared with no date; state when it occurred, \
+                 because nothing infers it (ADR 0658 decision 4)"
+            )));
+        };
+        if outcome_at > now {
+            return Err(Error::invalid(format!(
+                "the outcome of {contract} is dated {}, after {}; an outcome that has not \
+                 happened cannot be declared",
+                outcome_at.to_rfc3339(),
+                now.to_rfc3339()
+            )));
+        }
+        if let Some(earlier) = self.declared_outcomes.get(contract) {
+            return Err(Error::denied(format!(
+                "{contract} was already settled on an outcome {} declared by {} at {}; a \
+                 contract settles once",
+                if earlier.occurred {
+                    "that occurred"
+                } else {
+                    "that did not occur"
+                },
+                earlier.declared_by,
+                earlier.declared_at.to_rfc3339()
+            )));
+        }
+        let quantity = self
+            .capital
+            .positions
+            .get(contract)
+            .map_or(Decimal::ZERO, |lot| lot.quantity);
+        let per_unit = if occurred {
+            Decimal::ONE
+        } else {
+            Decimal::ZERO
+        };
+        let payoff = quantity
+            .checked_mul(per_unit)
+            .ok_or_else(|| Error::numeric(format!("the payoff of {contract} overflows")))?;
+        let settled = EventContractSettled {
+            contract: contract.to_string(),
+            occurred,
+            outcome_at,
+            declared_by: operator.to_string(),
+            declared_at: now,
+            quantity,
+            payoff,
+        };
+        self.journal_record(settled.clone(), EVENT_CONTRACT_SETTLEMENT_ORIGIN, now)?;
+        if quantity.is_positive() {
+            self.capital
+                .apply_fill(contract, Side::Sell, per_unit, quantity, Decimal::ZERO, now);
+        }
+        self.declared_outcomes
+            .insert(contract.to_string(), settled.clone());
+        Ok(settled)
+    }
+
     /// Build an order from a proposal leg, for the ACT stage.
     pub fn order_from(
         &mut self,
@@ -33987,37 +34109,66 @@ impl Platform {
     /// The region agent reads each cell's share bound on record. The agents
     /// with no figure on record abstain, and the sentence counts them, so a
     /// society of echoes is visible as one.
+    /// The desk's own figures for the capital society (R12-CAPITAL-4085),
+    /// each measured from what the default cycle holds and none invented:
+    /// the paper book's cash; the unfunded private commitments; equity times
+    /// the limit set's `MaxLeverage`; and the maintenance the book's
+    /// positions require across venues. A figure that cannot be read is
+    /// `None`, and its agent abstains by name.
+    fn desk_figures(&self, now: Timestamp) -> crate::central::DeskFigures {
+        let leverage_ceiling = self
+            .limits()
+            .limits
+            .iter()
+            .find_map(|limit| match limit.kind {
+                // The limit is a statistic (`f64`); it crosses into money here, as
+                // the multiplier on equity, and nowhere else. A limit that does not
+                // convert exactly is not read rather than rounded into a ceiling.
+                qip_risk::limits::LimitKind::MaxLeverage { limit } => {
+                    Decimal::from_f64(limit).and_then(|limit| self.equity().checked_mul(limit))
+                }
+                _ => None,
+            });
+        let collateral_committed = crate::cross_margin::review(
+            &self.holdings_observed,
+            &self.aggregates,
+            &MarginModel::default(),
+            SETTLEMENT_CURRENCY,
+        )
+        .ok()
+        .map(|review| review.maintenance_required);
+        crate::central::DeskFigures {
+            treasury_funding: Some(self.cash()),
+            funding_obligations: self.commitments.unfunded_total(now).ok(),
+            leverage_ceiling,
+            collateral_committed,
+        }
+    }
+
     fn convene_capital_society(&mut self, now: Timestamp) -> (String, Vec<String>) {
         let released = self
             .governor
             .last()
             .filter(|budget| budget.at == now)
             .map(|budget| budget.released);
-        self.central.refresh_society_figures(released);
+        let desk = self.desk_figures(now);
+        self.central.refresh_society_figures(released, desk);
         match self.central.allocate(self.drawdown(), now) {
             // The settled plan's lines are on the plane's record and not in
             // this sentence: DECIDE's report is not where the central plane's
             // allocation is read, and a sentence that varied with it would
             // make attaching a plane change a stage it is not part of.
-            Ok(_) => {
-                let plans = self.central.society();
-                let abstaining = plans
-                    .iter()
-                    .filter(|plan| {
-                        matches!(
-                            plan.proposal,
-                            qip_capital::society::Proposal::Abstain { .. }
-                        )
-                    })
-                    .count();
-                (
-                    format!(
-                        "capital society: {} plan(s) recorded, {abstaining} abstaining",
-                        plans.len()
-                    ),
-                    Vec::new(),
-                )
-            }
+            // Neither the settled lines nor the abstentions are counted
+            // here: both vary with whether a central plane holds strategies,
+            // and DECIDE's report must not change when a plane is attached.
+            // The plans themselves are on the plane's record.
+            Ok(_) => (
+                format!(
+                    "capital society: {} plan(s) recorded",
+                    self.central.society().len()
+                ),
+                Vec::new(),
+            ),
             Err(error) => (
                 "capital society: no allocation this cycle".to_string(),
                 vec![format!(

@@ -6289,6 +6289,181 @@
      "note": "Tests are strong except one uncovered adjacent mutation: main.rs call site of armed_promotion_register is unpinned. ADR draft exists (wave1204-B23-adr-promotion-by-declared-alpha-family.md), so once the guard test lands only ADR numbering remains."
     }
    ]
+  },
+  "callers:ORCH10077-r57": {
+   "tree": "0f55d6a42",
+   "note": "Lane orchestrator's FABRIC-10077 rework (pass 3, 27dedd3d7) DEPLOY-READY and COMPLETE claims, read on 2026-12-12.",
+   "rows": [
+    {
+     "id": "R12-FABRIC-10077",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Requirement (docs/blueprint/requirements.md:204): policy/envelope publish lands on a Fabric P0 stream and a cell consumes it. event_fabric_catalogue.rs only checks the catalogue and frame set (tests at :1241-2423); it exercises no publish caller.",
+      "Only producer onto control.local is the fixture CLI: backend/crates/apps/qip-cli/src/event_fabric/grant.rs:1-60 (loopback only, --fixture required, 'central plane's own issue path ... is a named follow-on packet'). No other non-test file writes CONTROL_STREAM (grep: message_routing.rs, grant.rs, edge-node control.rs only).",
+      "Production spine sender is qip-api mesh.rs (CapitalDispatcher :1201, PolicyCourier :1226, send_payload :1368, send_hedge :1393, send_halt :1443). It builds only when QIP_MESH_CELLS is set; infrastructure/terraform/catalogue.tf:32-38 and infrastructure/workload-register.json:22,131 say it is unset and unwired on every committed config. No tfvars or tftpl under infrastructure sets it.",
+      "Cell side: apps/qip-edge-node/src/event_fabric/control.rs and src/mesh.rs consume down frames, but execution_nodes = {} in test/stage/prod (infrastructure/environments/*/terraform.tfvars:56-58) and execution_nodes_enabled = false in dev (:305). So no node reads a frame.",
+      "Record and evaluate are split. The catalogue is parsed by fabricd at start, but the frames are sent by qip-api, which is unwired. The lane's own record says 'No deployment clause' and 'deploy_step' is empty, so no release-step act covers the missing wiring.",
+      "No protected patch under docs/blueprint/lanes/ names this row (grep of wave1210-release-step.md for 10077 found nothing), so no patch or ADR draft is available for a release step."
+     ],
+     "build_work": [
+      "Add a committed configuration that sets QIP_MESH_CELLS and a reachable QIP_MESH_PEER for the centre-to-cell path. Cloud Run exposes one port (catalogue.tf:32), so this needs either a fabric P0 publisher or an execution-node-hosted centre listener. The change is Terraform plus a startup.sh.tftpl line.",
+      "Or write the central plane's production issue path onto control.local, replacing the fixture-only grant.rs. It must publish CapitalGrantFrame, PolicyFrame and HaltFrame from qip-api and be called from a shipped composition root. Test: qip-api issues a grant, edge-node control.rs consumes it from control.local, and the Verified* values cross.",
+      "Add acceptance test qip-acceptance::event_fabric_catalogue::a_committed_configuration_arms_the_spine_sender, which asserts the committed tfvars or tftpl supplies QIP_MESH_CELLS on the process that runs the dispatcher. Mutate the variable out and confirm it fails.",
+      "If decision 33.126 is meant to leave the row as catalogue-only, record that narrowing in requirements.md:204 and the traceability row so the row's test is the catalogue check. Otherwise the callers gap stays.",
+      "Mutation-verify adjacent behaviour the 34 mutations skipped: the HedgeFrame and PolicyFrame TOPIC consts in spine.rs, and per-file catalogue drift (streams.local.json vs streams.managed.json).",
+      "Name a post-deploy check that can run on committed config. None exists today because no node is deployed."
+     ],
+     "release_step_acts": [],
+     "tests_to_run": [
+      "cargo +1.94.1 test -p qip-acceptance --test event_fabric_catalogue",
+      "cargo +1.94.1 test -p qip-acceptance --test manifest_wiring"
+     ],
+     "note": "Not run: tests (read-only brief); no patch needed."
+    }
+   ]
+  },
+  "callers:ORCH9066-r58": {
+   "tree": "1fbf6bb5b",
+   "note": "Lane orchestrator's CICD-9066 rework (pass 3, 64b73bb46) DEPLOY-READY and COMPLETE claims, read on 2026-12-12.",
+   "rows": [
+    {
+     "id": "R12-CICD-9066",
+     "verdict": "UPHELD",
+     "evidence": [
+      "git apply --check docs/blueprint/lanes/wave1204-B12-R12-CICD-9066-protected.patch passes on the tree. It carries deploy.yml guard step, cicd main.tf provider term, 2 tftest edits, the deploy_provenance.rs assertion edit, and scripts/agent-guard-pins/deploy.yml.txt hunk (patch lines 1-134). It has no infra.yml hunk, so the claim's 'deploy.yml and infra.yml' wording is loose.",
+      "Guard step lands in the `gate` job (.github/workflows/deploy.yml:103). simulation-gate:440 and paper-gate:462 need gate. images:519 needs [gate, simulation-gate, paper-gate]. deploy:1327 needs images. The two id-token jobs, images and deploy, therefore reach gate.",
+      "Provider term is reached by an existing mapping: modules/cicd/main.tf:100 maps attribute.job_workflow_ref, and var.default_branch exists (modules/cicd/variables.tf:37; infrastructure/terraform/main.tf:630 = main). The term is applied by terraform apply, which is decisions 33.321, 33.53 and infra.yml.",
+      "Decision 33.52 (patch) and 33.53 (WIF apply) are in docs/blueprint/lanes/wave1210-release-step.md:56-57, with 33.321 ordering at :26. The patch is in the workflow-sequence list (:529).",
+      "I applied the whole workflow-sequence list in order on a scratch copy outside the repo. The 9066 patch and the later deploy.yml patches (9082, 9097, 9098, 9083, 8040, 9120, 7203, 9068, 9122, 10084, 9128 bake) all applied. Four patches (9103, 10053, 9128 broker-dev and one more) failed only because my partial copy lacked files. In the resulting deploy.yml every id-token job still needs gate (needs at :465,:487,:544,:1358; id-token at :549,:1365).",
+      "deploy_provenance.rs has 22 #[test] fns (claim says 22). is_privileged_job (:2464) covers `uses:`, `secrets:`, write-all, top-level grants and non-read tokens, so the earlier build_work items 1-3 are met. The doc comment at ~:2470-2530 records the round-49/50 mutations. The guard-scan evasion shapes are covered by every_shape_that_evaded_the_guard_scan_is_refused_and_the_plain_forms_are_admitted (:3232).",
+      "The claim's post_deploy_check is empty and the row needs none."
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "Apply docs/blueprint/lanes/wave1204-B12-R12-CICD-9066-protected.patch in its place in the workflow sequence (decision 33.52), after the cicd module apply (33.321).",
+      "infra.yml dispatch (dev, then test, then stage) applying the modules/cicd WIF provider condition after reading the plan (33.53)."
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test deploy_provenance",
+      "cargo test -p qip-acceptance --test documentation",
+      "cargo test -p qip-acceptance --test release_step_patches",
+      "terraform test for modules/cicd and infrastructure/terraform/tests/deploy-identity.tftest.hcl after applying the patch"
+     ],
+     "note": "I did not run cargo. The one gap the reviewers named, Unicode non-space whitespace at line start, is contrived and not a caller defect."
+    }
+   ]
+  },
+  "tests:ORCH9066-r58": {
+   "tree": "1fbf6bb5b",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-CICD-9066",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs: grep -c '^#\\[test\\]' = 22, matches claim",
+      "deploy_provenance.rs:1383 dispatch test: asserts premise first (main/main exits 0, :1424), then refuses feature, main2, xmain, main/x, pull ref, tag, bare main, empty, empty default, $(id) by running the real guard script; also refuses continue-on-error on guard step and gate job",
+      "deploy_provenance.rs:2185 provider test reads attribute_condition expression only (:2147), asserts premise (repository term) before the job_workflow_ref pin, the conditional startsWith, and last-term position",
+      "deploy_provenance.rs:2732/2740 signing test + 3232 fixture test cover every job on needs path, uses:/secrets: inherit/flow-mapping jobs (:2443-2470, :3306-3338), first-job, duplicate job, open quotes, permissions forms",
+      "commit 64b73bb46 body records R1-R16 on the final file plus pass-2 N1-N18/M1-M8 re-run, each fails the fixture test, restored with cmp; wave1204-B82.json lane_record records 21 earlier mutations incl. provider term moved to locals/comment and images/simulation-gate/paper-gate always()/continue-on-error forms",
+      "git apply --check docs/blueprint/lanes/wave1204-B12-R12-CICD-9066-protected.patch exits 0 in this tree",
+      "patch carries tftest hunks (modules/cicd/tests/plan-identity.tftest.hcl slice 3, tests/deploy-identity.tftest.hcl exact condition equality at both repositories) so the Terraform side also has an assertion; default_branch variable exists at modules/cicd/variables.tf:37",
+      "release-step.md lists 33.52/33.53 as the apply acts (wave1210-release-step.md:56-57)"
+     ],
+     "build_work": [],
+     "note": "Tests present, premise-first, mutation-recorded on final text, adjacent behaviour (gate path jobs, reusable-workflow, permissions, quote hiding) covered. Residual: Unicode non-space whitespace at line start is a named, untested gap (GitHub rejects such YAML, so contrived); the tftest hunks have no mutation record of their own in the 9066 commits (condition-equality asserts would fail on any drift, but orchestrator should run terraform test after applying the patch in a scratch copy). Claim text says patch touches infra.yml but the patch holds deploy.yml, cicd main.tf, two tftests, deploy.yml.txt pin only; no infra.yml hunk. No post-deploy check is claimed.",
+     "release_step_acts": [
+      "apply wave1204-B12-R12-CICD-9066-protected.patch (33.52)",
+      "infra.yml dispatch for modules/cicd provider condition after reading plan (33.53, after 33.321 ordering)"
+     ],
+     "tests_to_run": [
+      "cargo +1.94.1 test -p qip-acceptance --test deploy_provenance",
+      "cargo +1.94.1 test -p qip-acceptance --test release_step_patches",
+      "cargo +1.94.1 test -p qip-acceptance --test documentation",
+      "terraform test in infrastructure/terraform/modules/cicd and infrastructure/terraform (-filter=tests/deploy-identity.tftest.hcl) on a scratch copy with the patch applied"
+     ]
+    }
+   ]
+  },
+  "callers:B28r3-r60": {
+   "tree": "40a775819",
+   "note": "Lane B28's formal readers on B28 round 3 claims (callers then tests) DEPLOY-READY and COMPLETE claims, read on 2026-12-12.",
+   "rows": [
+    {
+     "id": "R12-CAPITAL-4085",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/services/qip-capital/src/society.rs:253-255 TaxAware arm is hard-coded abstain(\"a tax input, which ADR 0153 gives the ledger none of yet\"), no input field, so it abstains on every cycle on every committed configuration",
+      "docs/blueprint/requirements R12-CAPITAL-4085 names tax-aware among the agents that 'submit competing capital plans'; check: each named agent submits a plan per cycle",
+      "owner-decisions-2026-12-10.md:1812 (33.340): an agent that abstains every cycle for want of an input does not count as a competing plan",
+      "backend/crates/runtime/qip-kernel/tests/central.rs:11279-11310 asserts ten recorded but figures/plans only for eight agents; tax-aware and survival not asserted non-abstaining",
+      "platform.rs:34148 convene_capital_society is called from stage_decide (24950), so the other nine arms are reached"
+     ],
+     "build_work": [
+      "Give TaxAware a real input: add a tax figure to qip-capital SocietyInputs fed from a figure the kernel already holds (no invented rate, decision 28), or put the owner ruling (reword requirement or accept tax-aware abstention) in an ADR amendment to 0229/0153. Today ADR 0229 accepts the abstention, but that contradicts 33.340.",
+      "If abstention is kept, add a draft ADR/owner-decision text under docs/blueprint/lanes/ saying tax-aware abstains by name on every config, pinned by a test, and change the row claim from COMPLETE to partial",
+      "Extend central.rs the_capital_society_reads_treasury_... to assert Survival (with a built budget) and TaxAware outcomes explicitly, with a mutation of each Survival arm"
+     ],
+     "release_step_acts": []
+    },
+    {
+     "id": "R12-DATA-9185",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Code reached: store.rs:1653-1655 apply deletes legacy_tail_key and puts tail_key; store.rs:1763-1767 tail read with legacy fallback; store.rs:2786 tail_key sharded",
+      "Enable patch docs/blueprint/lanes/wave1204-B80-R12-LEDGER-10041-enable-spanner-protected.patch applies (apply --check OK) and only flips enable_spanner=true in dev; modules/data/variables.tf:157-190 default min=max=1000, validated, tests/scaling.tftest.hcl exists, so the autoscaling-floor half is a release step",
+      "Patch wave1204-B80-R12-LEDGER-10041-ledgerd-protected.patch applies but sets boot_image 'qip-ledgerd-not-yet-baked' (its own comment: apply fails until a bake and a hand edit); dev tfvars has no ledgerd today (grep ledgerd dev/terraform.tfvars is empty)",
+      "Claimed post_deploy_check second half (scan tail/ keys in the Spanner store, three segments) needs ledgerd running and receiving deliveries; execution_nodes={} in dev and no committed producer feeds it, so no tail is written and the scan cannot pass on the committed deployed configuration",
+      "deploy_step says set spanner_min/max in tfvars, but no patch does; defaults already give 1000 so the instruction is a non-existent edit"
+     ],
+     "build_work": [
+      "Split the row: keep gcloud 'minProcessingUnits >= 1000' as the only post-deploy check, or add a deployed-config check that can actually run (e.g. a qip-ledgerd startup self-check/health field reporting tail key shard, plus a committed writer that feeds dev ledgerd)",
+      "Add a patch under docs/blueprint/lanes/ setting dev ledgerd boot_image to a real baked image, or record that the ledgerd bake is a named release step; the current ledgerd patch cannot apply cleanly to a working deploy",
+      "Remove the claimed tfvars min/max edit from deploy_step, or write the protected patch that sets them",
+      "Add a test (qip-ledgerd store.rs) that a second key family (park/, cursor/) is not a hotspot, or state in the ADR that only tail/ and chain/ are covered, and write/number the ADR draft under ADR 0720 d3 (33.98 names it as new; no draft found in lanes/ mentions tail sharding)"
+     ],
+     "release_step_acts": []
+    },
+    {
+     "id": "R12-COVERAGE-5101",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/runtime/qip-kernel/tests/asset_classes.rs:1325 a_commodity_spot_and_future_assemble_trade_on_paper_and_read_carry_from_the_term_structure exists; asserts Commodity record, ValuationEngine::TermStructure, derivative grant needed, simulated fills, withdrawing(AssetClass::Commodity) refusal",
+      "asset_class_registry.rs:244,309,725 register Commodity in the shipped registry; mutation 'shipped without Commodity' recorded failing",
+      "Requirement check (docs/blueprint/requirements/R12-M5.json): class registered, instrument assembles and trades on paper, mutation removes record and assembly refuses: all in the tree"
+     ],
+     "build_work": [],
+     "note": "Complete in tree, no release step. Carry is computed by the test's own TermStructure, not a production caller, but the requirement check does not require one.",
+     "release_step_acts": []
+    }
+   ]
+  },
+  "tests:B28r3-r60": {
+   "tree": "40a775819",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-COVERAGE-5101",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/runtime/qip-kernel/tests/asset_classes.rs:1325 test exists; premises asserted first at :1346-1355 and :1393-1397 (zero fills)",
+      "asset_classes.rs:1363-1366 asserts ValuationEngine::TermStructure and admits_family(Carry) on the registry record",
+      "asset_classes.rs:1368-1391 carry check is tautological: curve is built from the test's own `implied` value, then curve.rate_at(tenor) is asserted in 0.09..0.11. No production carry code runs, so the claim that carry is read from a TermStructure whose near point is the spot mark is unproven",
+      "asset_classes.rs:1405-1410 the derivative refusal only asserts the message contains 'obj-WTI-FUT'; any refusal naming the id passes, so it does not prove the derivative-permission gate fired",
+      "Lane record lists only 2 mutations: withdraw Commodity from shipped, and drop the spot order. None for removing the derivative gate, changing the valuation engine or Carry admission, or flipping fill.simulated. Adjacent behaviour is unmutated (failure mode 4)",
+      "asset_classes.rs:1448-1462 the withdrawal half runs admit() on a cloned registry, not through Platform order or assemble"
+     ],
+     "build_work": [
+      "In asset_classes.rs, replace the self-built curve with the production path that derives carry or term-structure input for Commodity instruments (named in ADR 0151 d14), assert it uses the spot mark as near point, and use a test-local spot mark that differs from the future so the premise is checked",
+      "Tighten the refusal at :1405: assert the specific derivative-permission message (the grant-required text), and add a test that a CommodityFuture with a grant for another desk or jurisdiction is still refused",
+      "Record and run mutations: remove the derivative gate for CommodityFuture in Platform::order_for; change the Commodity record valuation_engine; remove Carry from the Commodity admitted families; set fill.simulated false. Confirm the test fails for each and record them in the lane json"
+     ],
+     "tests_to_run": [
+      "cd backend && cargo test -p qip-kernel --test asset_classes commodity",
+      "cd backend && cargo test -p qip-kernel --test asset_classes"
+     ]
+    }
+   ]
   }
  }
 }

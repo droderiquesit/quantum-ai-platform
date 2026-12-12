@@ -79,7 +79,7 @@ pub use learning::{
 };
 pub use plane::{
     AbsorbedFill, BreakDirection, BreakOrigin, CellIngestion, CellReport, CentralConfig,
-    CentralPlane, IssuedCapital, ReconciliationBreak, capital_subject,
+    CentralPlane, DeskFigures, IssuedCapital, ReconciliationBreak, capital_subject,
 };
 pub use realised::{
     GrantedDay, REALISED_SESSIONS, RealisedCalendar, RealisedSeries, RealisedSession,

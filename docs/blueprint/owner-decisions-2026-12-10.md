@@ -1892,3 +1892,188 @@ reviewer refused.
   Review: none needed. No listener is opened. The one write admitted cannot
   delete or rewrite, and the delay is stated.
   Rows: R12-LEDGER-10185.
+
+- **33.342** For R12-CAPITAL-4086, the switch that lets qip-api read the
+  ledger is built now behind an off-by-default ledger-reads flag. Only the
+  flip is left for release. This settles the shape lane B23 asked about for
+  33.35's patch.
+
+  The flip cannot be a single tfvars line:
+  - qip-api's Cloud Run environment is the committed GitOps manifest,
+    `infrastructure/gitops/envs/dev/api.yaml`, kept in parity with
+    catalogue.tf.
+  - The flip needs QIP_LEDGERD_URL, QIP_TLS_MODE=cas, the three QIP_CAS_*
+    values and QIP_TLS_TRUST_ROOTS_PATH, which CasSettings requires.
+  - The trust-roots mount is named by a content hash of pool certificates.
+    Those certificates exist only after SEC-10054's apply.
+  - A private DNS answer for the ledger's SAN host is needed, and dev's
+    permitted_paths needs the application identity reading the ledger on
+    8090.
+
+  The ruling:
+  - Lane B23 builds the catalogue, GitOps and DNS wiring in-tree now. Every
+    piece is gated on the flag, and with the flag off nothing renders.
+    Tests pin both states.
+  - The flip is a protected patch, written now:
+    - the dev manifest values;
+    - dev's permitted_paths;
+    - the manifest_wiring change.
+  - A manifest committed to main is a deployment once Argo CD syncs it, so
+    the manifest flip stays a release act even though the file is not on
+    the protected list.
+  - Any value that exists only after an earlier apply, such as the
+    trust-roots content hash, is filled at release by a committed command.
+    The release step names that command and orders it after SEC-10054. A
+    test proves three things: the patch applies, the hash is its only
+    unfilled field, and the command fills the field from the applied
+    certificates rather than from a value typed in.
+  - B23 writes its release-step text as a separate file beside its record.
+    The orchestrator folds it into wave1210-release-step.md, which another
+    change is editing.
+
+  Under decision 33 the row is a ready-to-release candidate once the wiring
+  and patch are built and both readers uphold them.
+
+  Review: none needed. Nothing is enabled. The flag is off, and the flip is
+  the release act it already was.
+  Rows: R12-CAPITAL-4086, and through it R12-LEDGER-10041, R12-ARCH-7135
+  and R12-FABRIC-9182.
+
+- **33.343** For R12-FABRIC-10077, the mesh spine is served on qip-api's one
+  Cloud Run port, keyed by cell in the path, and the node calls it over TLS
+  as an IAM invoker with an ID token from its own metadata server. A
+  per-cell mesh token binds each lane to its cell. This answers the
+  2026-12-12 callers refutation (round 57): the only spine sender,
+  `MeshBackbone::open`, binds one listener per configured cell, and a Cloud
+  Run service publishes one port. The address carried the cell only because
+  the mesh client replaces the URL path; nothing authenticated the caller.
+  33.126 stands, and nothing touches control.local.
+
+  Three designs were weighed by an independent judge panel:
+  - Keyed spine on qip-api's port, invoked over IAM. Chosen. ADR 0112's row
+    for a call into Cloud Run is exactly this, and it needs no peering, no
+    new firewall rule and no second port: the node's google_apis rule
+    already admits tcp 443 to the restricted VIP, and the node already calls
+    a Google endpoint over TLS with pinned roots.
+  - A spine relay inside qip-fabricd. Not chosen: no environment declares a
+    broker, it needs a broker interface on the Service VPC, and it makes a
+    cell's capital renewal depend on a broker host, which ADR 0128 refuses.
+    Its literal form, spine frames on a broker stream, is a second control
+    carrier that 33.126 forbids.
+  - qip-api dials each node over mutual TLS. Not chosen: it puts the
+    execution node on the Service VPC beside the public-edge zone and needs
+    a load balancer and a reply route the boot image does not have.
+
+  The ruling:
+  - The node polls and publishes on `/v1/mesh/cells/<cell>/`. The cell must
+    match the node-id grammar; an unknown cell answers 404 and reaches no
+    inbox. The prefix lies outside `/api/v1`, so the console gateway cannot
+    name it.
+  - The ID token rides `x-serverless-authorization`; Cloud Run's front end
+    checks and strips it, so qip-api verifies no Google token and 33.341's
+    RS256 objection does not arise.
+  - Each cell's mesh token lives in Secret Manager as
+    `qip-mesh-token-<cell>`, readable only by that node's account, fetched
+    to tmpfs as 33.331 does. qip-api keeps only its SHA-256 and refuses a
+    request whose token does not match the path's cell before any inbox is
+    read. IAM does not replace it, for 33.331's reason: two checks.
+  - A delta is accepted only if its cell equals its lane's cell. That
+    authenticates the up direction at the hop, not end to end.
+  - Authority is unchanged. Grants, policy payloads, halts and hedges are
+    still accepted only by the cell's own `verify_with`.
+  - Fail closed: a plaintext peer is refused outside local; a failed token
+    read sends no request; a cell that cannot reach the centre keeps trading
+    inside its envelope (ADR 0008).
+  - In keyed mode the centre binds no per-cell listener. The loopback
+    capital feed stays, so no remote caller can publish into a capital
+    inbox. qip-api runs as exactly one instance while it serves the spine.
+  - Two defects that exist today are fixed first, each test run against
+    today's code to record the failure: a restarted centre's inbox starts at
+    position 0 so an old cursor discards the new instance's first frames
+    (the inbox gets a position floor), and the capital and policy downlinks
+    keep separate cursors on one inbox (the node reads once per tick and
+    feeds both).
+  - A capital grant leaves the spool only once the lane acknowledged it,
+    and unreleased grants are republished to a new inbox instance.
+  - 33.341 is amended: the ledger's acknowledgement of a custody halt waits
+    until that lane's delta reports the cell halted after the halt's issue.
+
+  Decided for the owner under decision 33, so nothing waits on a question:
+  - Capital durability. The spool sits on qip-api's own `KeyValueStore`,
+    which is whatever `QIP_STORAGE_TARGET` names; dev runs `memory` today
+    for every qip-api fact, not only this one. This ruling does not change
+    the storage target, and the target's durability belongs to the rows
+    that own it. What this row owes is that an instance loss is
+    recoverable: release on acknowledgement plus republish, with the cell's
+    envelope expiry as the fail-closed floor. The ADR records that ADR
+    0128's equivalence holds only on a durable target.
+  - The node-to-API path is absent from the §46.1 adjacency list. It crosses
+    Google's front end, not a VPC route, so a zone rule would route nothing.
+    It is recorded in the new ADR as not a VPC adjacency, and the list is
+    not edited.
+  - `ControlConsumer` keeps no production caller and is pinned there by the
+    new `spine_carrier` suite.
+  - Cadence (nothing drives POST /cycle on a clock) and per-delta signatures
+    are outside this row and are not built under it.
+  - The node's `central_plane` egress rule, which names ranges a Reflex node
+    cannot route to, is narrowed in a separate change.
+
+  Build and release:
+  - Libraries (qip-transport, qip-storage, qip-mesh, qip-edge), two new
+    acceptance suites, and the off-by-default run.app zone and mesh-token
+    secrets are built now.
+  - The changes under `apps/*/src` (qip-api mesh, web, main, halt_intake;
+    qip-edge-node mesh, main) are patch files a person applies, under 33.56
+    and 33.333, each proven to apply and pass in a scratch copy.
+  - A new ADR claims its number in the index first, in its own commit.
+  - Release acts: apply the patches; generate each cell's mesh token and
+    hash by committed command; the protected manifest and catalogue patch
+    (QIP_MESH_SERVE=keyed, min = max = 1, node invokers, hash-file mount);
+    the dev plan shown with `execution_nodes_enabled` false and then true;
+    artefact signing applied and the trust bundle committed before
+    2027-01-31; and release proof of the private run.app answer, 200 with
+    and 403 without an ID token, another cell's token refused, the run.app
+    chain ending at a pinned GTS root, a grant, policy and halt verified at
+    the cell within one cycle plus one second, and one qip-api instance.
+  - The requirement's literal clause, a Fabric P0 stream, stays read by the
+    spine under 33.126; the wording is not changed. Under decision 33 the
+    row is a ready-to-release candidate once the build lands and both
+    readers uphold it.
+
+  Review: needed and recorded. It amends 33.341, withdraws the qip-fabricd
+  carrier clause of 33.14 and 33.176, and rests on three Google behaviours
+  the tree does not record (internal ingress from a same-project VM through
+  Private Google Access, `*.run.app` on the restricted VIP, and the run.app
+  chain); release proof confirms each or this ruling falls. Nothing is
+  enabled meanwhile, and `execution_nodes_enabled` stays false.
+  Rows: R12-FABRIC-10077.
+
+- **33.344** For R12-CAPITAL-4085, the tax-aware capital agent reads the
+  paper book's lots under a declared holding-period test, and no tax rate.
+  The round-60 callers reader refuted the rework because `TaxAware` abstains
+  on every cycle on every committed configuration, which 33.340 says is not
+  a competing plan, and ADR 0229's acceptance of that abstention predates
+  33.340.
+  - The kernel's default desk declares its lot selection with a
+    `HoldingPeriodTest` for its jurisdiction, from a cited statute and not
+    from an estimate: for the United States, 26 U.S.C. § 1222, where a gain
+    is long-term when the asset was held for more than one year. The
+    boundary must match the statute's "more than", and a test pins the day
+    either side of it. Decision 28 is kept: a holding period is a statute
+    fact, not a rate, and no rate is introduced.
+  - `TaxAware` submits a line on every cycle where that declaration exists.
+    With no short-term unrealised gain in the book, its line is the
+    unconstrained one, which is a plan and not an abstention. With
+    short-term gains, its line narrows so that capital is not raised by
+    realising them before they turn long-term.
+  - It abstains by name only where the desk declares no holding-period
+    test, and the default configuration declares one, so the default cycle
+    never abstains.
+  - The central test asserts each of the ten agents' outcomes, Survival and
+    TaxAware included, with a mutation per arm.
+  - ADR 0229's acceptance of tax-aware abstention is superseded for the
+    default desk by this decision. The ADR is not edited; a new ADR draft
+    may record it.
+
+  Review: none needed. It replaces an abstention with a sourced input and
+  eases no control. Rows: R12-CAPITAL-4085.
