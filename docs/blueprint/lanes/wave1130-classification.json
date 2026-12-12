@@ -3,8 +3,8 @@
  "date": "2026-12-10",
  "open_rows": 915,
  "counts": {
-  "BUILD": 636,
-  "DEPLOY-READY": 28,
+  "BUILD": 635,
+  "DEPLOY-READY": 29,
   "EXTERNAL": 95,
   "NOT-CLOSABLE": 156
  },
@@ -1533,12 +1533,12 @@
   },
   {
    "id": "R12-CICD-9103",
-   "class": "BUILD",
-   "reason": "Decision 33 (33.62, 33.63, 33.64), 2026-12-10: Claim the ADR number in the index, apply the plan.yml patch and the identity and state-read grant at release.",
-   "work": "Claim the ADR number in the index, apply the plan.yml patch and the identity and state-read grant at release.",
+   "class": "DEPLOY-READY",
+   "reason": "2026-12-12 (reader pass on lane B85 and the orchestrator's round-51 claims, callers and tests lenses both upheld). Named checks by the orchestrator on c563034bb (2026-12-12), each with 0 failed: qip-acceptance workload_identity 11 passed, release_step_patches 38 passed under Node v24.24.0 (it applies t5-04 and the 9103 patch in the chain), infrastructure 197 passed; modules/cicd terraform test 10 passed; terraform fmt -check -recursive exit 0 and root validate valid on 5632b2fa4. plan_workflow.rs exists only inside the 9103 protected patch.",
+   "work": "apply wave1204-B20-R12-CICD-9103-protected.patch; modules/cicd apply (33.321); number the ADR draft (33.287)",
    "size": "M",
-   "waits_on": "build lane (the reader_2026_12_12_b1212f build_work), then reader lane; then deployment (ready to release)",
-   "reclassified": "2026-12-10, wave 1204 lane B20 (9c97a0b)",
+   "waits_on": "deployment: apply wave1204-B20-R12-CICD-9103-protected.patch; modules/cicd apply (33.321); number the ADR draft (33.287)",
+   "reclassified": "2026-12-12, reader pass on lane B85 and the orchestrator's round-51 claims (callers and tests lenses upheld)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "reader_2026_12_11": {
@@ -1615,6 +1615,11 @@
      "number the ADR draft (33.287)",
      "scripts/bootstrap-deploy.sh state-read grant (33.64)"
     ]
+   },
+   "reader_2026_12_12_b1212g": {
+    "callers": "UPHELD",
+    "tests": "UPHELD",
+    "tree": "0459af7db"
    }
   },
   {
@@ -3536,7 +3541,7 @@
    "id": "R12-FABRIC-10077",
    "class": "BUILD",
    "reason": "Decision 33 (33.126), 2026-12-10: Decision alone: ADR 0128 d2 reading stands; readers confirm the check is met by the spine.",
-   "waits_on": "build lane, then reader lane",
+   "waits_on": "build lane (the reader_2026_12_12_b1212g build_work), then reader lane; then deployment (ready to release)",
    "class_before_decision_33": "OWNER",
    "candidate": "complete",
    "work": "Decision alone: ADR 0128 d2 reading stands; readers confirm the check is met by the spine.",
@@ -3547,6 +3552,18 @@
      "In event_fabric_catalogue.rs::every_qip_mesh_spine_frame_type_is_catalogued_beside_the_fabric_streams add an expected-signing map (CapitalGrantFrame envelope_signature, PolicyFrame payload_signature, HaltFrame command_mac, HedgeFrame envelope_signature or its true class, CellStateDelta session) and assert_eq frame.signing against it; mutation-verify by swapping HaltFrame signing to payload_signature in streams.local.json and managed.json, record in doc comment",
      "Harden the frame scan: also match `pub(crate) struct`/`pub(super) struct` and any `struct *Frame` token (not only line-prefix), or assert via a quote-free token scan; add a small unit test feeding one-line/attribute-prefixed/`pub(crate)` forms and asserting they are detected; mutation: add `pub(crate) struct FooFrame(..);` to qip-mesh spine.rs, test must fail at 'catalogued'",
      "Add a test that every spine_frames entry's name is in `defined`, in both directions for CellStateDelta (delta topic == CELL_DELTA_TOPIC is covered), and mutate direction/durability of CapitalGrantFrame in the JSON to prove those assertions fire; record all mutations in the doc comment"
+    ],
+    "release_step_acts": []
+   },
+   "reader_2026_12_12_b1212g": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "0459af7db",
+    "build_work": [
+     "event_fabric_catalogue.rs: extend the premise scan to every .rs under backend/crates/services/qip-mesh/src (walk dir) and union declared *Frame names; test `every_qip_mesh_spine_frame_type_is_catalogued_beside_the_fabric_streams` must then still equal the 4-name set.",
+     "Add test `every_event_body_impl_in_qip_mesh_and_edge_mesh_is_a_catalogued_spine_frame_or_named_exception`: scan qip-mesh/src/*.rs and qip-edge/src/mesh.rs for `impl EventBody for <T>` (any suffix, one-line or multi-line), require T in the catalogued set or an explicit allow-list {WireDelta -> CellStateDelta}; derive CellStateDelta from the scan instead of hard-coding.",
+     "Extend `the_spine_frame_scan_sees_every_declaration_shape_and_no_prose` with `pub use x::ZFrame;`, `pub use x::Y as ZFrame;`, `macro_rules` generated struct, and raw-string `r#\"struct NotAFrame\"#` forms; mutate each (drop `use` arm, drop raw-string arm) and confirm failure.",
+     "Mutation-verify adjacent behaviour: delete the `impl EventBody for HedgeFrame` TOPIC const change in spine.rs and confirm the topic assertion fires; rename `PolicyFrame` topic in only one catalogue and confirm per-file message."
     ],
     "release_step_acts": []
    }
