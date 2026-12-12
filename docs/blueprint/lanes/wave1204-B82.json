@@ -1203,7 +1203,7 @@
   {
    "id": "R12-CICD-9066",
    "claim": "BUILD (tests reworked; callers were upheld)",
-   "reason": "Readers refuted the row's tests, not its callers. This pass records the requested mutations on the guard step and the provider condition, adds a_signing_job_cannot_start_unless_the_default_branch_guard_ran, and makes the provider test read the attribute_condition expression instead of the whole file, which a term moved out of the condition used to pass. The protected patch (wave1204-B12-R12-CICD-9066-protected.patch) is unchanged and still applies.",
+   "reason": "Readers refuted the row's tests, not its callers. This pass records the requested mutations on the guard step and the provider condition, adds a_signing_job_cannot_start_unless_the_default_branch_guard_ran, and makes the provider test read the attribute_condition expression instead of the whole file, which a term moved out of the condition used to pass. The protected patch (wave1204-B12-R12-CICD-9066-protected.patch) is unchanged and still applies. Second pass (readers on f71b84ec2): the dispatch test refuses continue-on-error on the guard step and the gate job; the signing test refuses, in gate's and every privileged job's header, an if: naming always(), !cancelled() or failure(), any job-level if: on gate, and continue-on-error: true.",
    "code": [
     "backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs: attribute_condition, workflow_jobs, job_needs, job_steps, code_of, is_privileged_step; doc comments carrying the mutation record"
    ],
@@ -1282,6 +1282,31 @@
     {
      "change": "a Google-auth step in gate above the guard",
      "failed": "'the gate job authenticates (step 2) before the default-branch guard (step 3)'",
+     "restored": true
+    },
+    {
+     "change": "guard step gets continue-on-error: true",
+     "failed": "dispatch test: 'the guard step carries continue-on-error, so its refusal does not stop the job'",
+     "restored": true
+    },
+    {
+     "change": "gate job gets continue-on-error: true",
+     "failed": "dispatch test: 'the gate job carries continue-on-error, so a refused guard still lets every job that needs it run'",
+     "restored": true
+    },
+    {
+     "change": "images gets if: always()",
+     "failed": "signing test: '`images` runs on `if: always()`, which starts it after `gate` failed or was skipped'",
+     "restored": true
+    },
+    {
+     "change": "deploy gets if: ${{ !cancelled() }}",
+     "failed": "signing test: '`deploy` runs on `if: ${{ !cancelled() }}` ...'",
+     "restored": true
+    },
+    {
+     "change": "gate gets a job-level if: false",
+     "failed": "signing test: 'the gate job carries a job-level `if:` (false), so the guard can be skipped'",
      "restored": true
     }
    ],
