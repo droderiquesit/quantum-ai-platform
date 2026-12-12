@@ -539,6 +539,14 @@ fn every_filled_leg_of_a_completed_cycle_posts_balanced_and_the_cycle_cash_nets_
         reports[0].verdict,
         qip_ledgerd::cycles::CycleVerdict::Complete
     );
+    // R12-LEDGER-10114: the cell's `CycleCommitted` reached the ledger on
+    // P1, so the verdict was judged against the legs the cell said it sent,
+    // not only against the legs that happened to arrive.
+    assert!(
+        reports[0].intended_known,
+        "the cycle's commitment did not reach the ledger: {reports:?}"
+    );
+    assert!(reports[0].unseen.is_empty(), "{reports:?}");
 
     // Every leg is one balanced event: the store's trial balance is zero in
     // every unit, and each event's own postings sum to zero per unit.
