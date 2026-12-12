@@ -31,6 +31,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 const BUNDLE_DATE: &str = "docs/blueprint/lanes/l6-sec-7014-bundle-date-protected.patch";
 const NODE_ENABLE: &str = "docs/blueprint/lanes/node-enable-newyork-1-protected.patch";
+/// R12-EXEC-5081 (decisions 33.111, 33.112, 33.317): dev's deep brain mounts
+/// the factory plan, and the market-reference ADR is accepted unnumbered.
+const FACTORY_MOUNT: &str =
+    "docs/blueprint/lanes/wave1204-B79-R12-EXEC-5081-dev-mount-protected.patch";
 const KMS_SPLIT: &str = "docs/blueprint/lanes/l6-sec-10053-kms-split-protected.patch";
 const MODEL_PACK: &str = "docs/blueprint/lanes/t5-04-R12-REASON-7203.patch";
 const TRUST_BUNDLE: &str =
@@ -2651,4 +2655,145 @@ fn the_scc_findings_topic_is_created_only_after_its_key_grant_and_under_that_key
             && grant.contains("role=\"roles/cloudkms.cryptoKeyEncrypterDecrypter\""),
         "the encrypter grant is not on the findings key"
     );
+}
+
+/// The prefix ADR 0245 mounts a config file under: the first sixteen hex of
+/// the SHA-256 of the file's SHA-256 hex, as modules/cloudrun derives it and
+/// the gitops suite recomputes it.
+fn mount_prefix(bytes: &[u8]) -> String {
+    let digest = qip_core::sha256_hex(bytes);
+    qip_core::sha256_hex(digest.as_bytes())[..16].to_string()
+}
+
+/// R12-EXEC-5081 (decision 33.317, lane B82's deploy step). After the mount
+/// patch, dev's tfvars name the factory plan, and the deep brain's manifest
+/// mounts exactly that file under the directory its bytes hash to. A path the
+/// tfvars name and a mount the manifest names that disagree would start the
+/// deep brain on a plan nobody reviewed, or on none.
+#[test]
+fn the_factory_mount_patch_moves_dev_to_the_factory_plan_at_its_hash() {
+    const PLAN: &str = "data/breadth/dev-commerce-and-factory-paper.json";
+    let release = Scratch::applying(&[FACTORY_MOUNT]);
+    let tfvars = release.read("infrastructure/environments/dev/terraform.tfvars");
+    let named: Vec<String> = tfvars
+        .lines()
+        .map(code)
+        .filter(|l| l.starts_with("deepbrain_breadth_plan_file"))
+        .collect();
+    assert_eq!(
+        named,
+        [format!("deepbrain_breadth_plan_file = \"{PLAN}\"")],
+        "after the patch dev's deep brain does not name the factory plan exactly once"
+    );
+    let plan = release.read(PLAN);
+    let value: serde_json::Value = serde_json::from_str(&plan).expect("the plan parses");
+    assert!(
+        !value["market_factory"].is_null(),
+        "premise: the plan dev now mounts carries the factory section"
+    );
+    let prefix = mount_prefix(plan.as_bytes());
+    let manifest = release.read("infrastructure/gitops/envs/dev/deepbrain.yaml");
+    let lines: Vec<&str> = manifest.lines().map(str::trim).collect();
+    let path = lines
+        .iter()
+        .position(|l| *l == "- name: QIP_DEEPBRAIN_BREADTH_PLAN_PATH")
+        .and_then(|at| lines.get(at + 1))
+        .copied()
+        .unwrap_or_default();
+    assert_eq!(
+        path,
+        format!("value: /etc/qip/{prefix}/dev-commerce-and-factory-paper.json"),
+        "the deep brain reads the plan from a path other than the one its bytes hash to"
+    );
+    let mount = lines
+        .iter()
+        .position(|l| *l == "- name: config-deepbrain-breadth-plan")
+        .and_then(|at| lines.get(at + 1))
+        .copied()
+        .unwrap_or_default();
+    assert_eq!(
+        mount,
+        format!("mountPath: /etc/qip/{prefix}"),
+        "the plan's volume is mounted somewhere other than the directory its bytes hash to"
+    );
+}
+
+/// Decision 33.287: a lane does not number an ADR. The mount patch carries
+/// B82's market-reference ADR as accepted with the placeholder NNNN in its
+/// file name, its heading and its index row, and the release step assigns
+/// the number. A number written here would collide with whichever draft the
+/// release step numbers first.
+#[test]
+fn the_factory_mount_patch_carries_the_adr_placeholder_not_a_number() {
+    let patch = qip_acceptance::read(FACTORY_MOUNT);
+    let rows: Vec<&str> = patch.lines().filter(|l| l.starts_with("+| [")).collect();
+    assert_eq!(
+        rows.len(),
+        1,
+        "premise: the patch adds one index row: {rows:?}"
+    );
+    assert!(
+        rows[0].starts_with("+| [NNNN](NNNN-"),
+        "the patch's index row is numbered, not NNNN: {}",
+        rows[0]
+    );
+    let adrs: Vec<&str> = patch
+        .lines()
+        .filter_map(|l| l.strip_prefix("+++ b/docs/adr/"))
+        .filter(|f| *f != "README.md")
+        .collect();
+    assert_eq!(
+        adrs.len(),
+        1,
+        "premise: the patch adds one ADR file: {adrs:?}"
+    );
+    assert!(
+        adrs[0].starts_with("NNNN-") && patch.contains("+# ADR NNNN: "),
+        "the patch's ADR file or heading is numbered, not NNNN: {}",
+        adrs[0]
+    );
+}
+
+/// Decision 33.321's security read: the `modules/cicd` apply that keys every
+/// pipeline identity on its workflow file comes first among the identity
+/// changes, for dev, test and stage each. The release step is read top to
+/// bottom, so its 33.321 line must come before every line that applies an
+/// identity patch; one read later would apply 9066's, 9103's or 9068's
+/// changes on a pool that still admits a borrowed `name:`.
+#[test]
+fn the_pipeline_identity_apply_precedes_every_identity_patch_in_the_release_step() {
+    let doc = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    let lines: Vec<&str> = doc.lines().collect();
+    let first = lines
+        .iter()
+        .position(|l| l.starts_with("- **33.321** "))
+        .expect("the release step has a 33.321 line");
+    let line = lines[first];
+    for environment in ["dev", "test", "stage"] {
+        assert!(
+            line.contains(environment),
+            "the 33.321 line does not name {environment}'s apply"
+        );
+    }
+    for patch in [
+        "wave1204-B12-R12-CICD-9066-protected.patch",
+        "wave1204-B20-R12-CICD-9103-protected.patch",
+        "l6-sec-9068-credential-workflows-protected.patch",
+        "wave1204-B12-R12-SEC-10002-protected.patch",
+        "wave1204-B10-SEC-9122-protected.patch",
+    ] {
+        let uses: Vec<usize> = lines
+            .iter()
+            .enumerate()
+            .filter(|(at, l)| *at != first && l.contains(patch))
+            .map(|(at, _)| at)
+            .collect();
+        assert!(!uses.is_empty(), "premise: the release step names {patch}");
+        assert!(
+            uses.iter().all(|&at| at > first),
+            "the release step applies {patch} (line {}) before the modules/cicd apply (line {})",
+            uses[0] + 1,
+            first + 1
+        );
+    }
 }

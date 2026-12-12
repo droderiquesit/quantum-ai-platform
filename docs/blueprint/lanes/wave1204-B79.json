@@ -2223,6 +2223,56 @@
    "known_limit": "on a tree with the whole list landed, five older release_step_patches tests that apply a sub-chain through Scratch (the_credential_workflows..., the_model_pack_upload_patch..., the_post_apply_patch..., the_real_key_check..., every_release_patch_leaves_the_tfvars...) fail: Scratch's per-patch reverse check cannot see through a later patch that edits the same lines. The new sequence test unwinds the whole prefix and passes there. Not changed here.",
    "class": "CICD-9066, CICD-9103 and SEC-9068 patches changed beyond pin hunks; those rows go back to readers",
    "note_on_first_record": "the first record of these mutations said the tftest failed for C1 and C3; that run had deleted the module's .terraform.lock.hcl between runs, so every tftest run failed for that reason. Re-run with the lock in place, the results are the ones above."
+  },
+  {
+   "item": "R12-EXEC-5081 dev mount patch (decision 33.317, lane B82's deploy_step), and decision 33.321's security-read follow-ups",
+   "built": [
+    "wave1204-B79-R12-EXEC-5081-dev-mount-protected.patch: dev's deepbrain_breadth_plan_file moves to data/breadth/dev-commerce-and-factory-paper.json, with its comment; gitops/envs/dev/deepbrain.yaml's QIP_DEEPBRAIN_BREADTH_PLAN_PATH and mountPath move to /etc/qip/7ae9c3c4a7f5a7df/ (sha256 of the file's sha256 hex, first 16; the old plan's 8395d55079b248df reproduced by the same rule); the environment-variables runbook line; B82's ADR as docs/adr/NNNN-....md with an Accepted status line saying the number is assigned at release under 33.287, and its index row after 0748 with NNNN",
+    "release_step_patches: the_factory_mount_patch_moves_dev_to_the_factory_plan_at_its_hash and the_factory_mount_patch_carries_the_adr_placeholder_not_a_number",
+    "plan.yml (CICD-9103 patch): checks out the branch with its whole history and refuses when any commit in merge-base..HEAD, not only the head, carries an agent marker; run against a branch with an agent commit under a person's head (refused, exit 1) and a person-only branch (admitted, exit 0); plan_workflow.rs 10 tests, including a_plan_workflow_that_judges_only_the_head_is_refused",
+    "the residual is stated in the release step's 33.321 section and in plan.yml's header: a person's commit plans with state read, and an agent committing as its person carries no marker; no ADR draft covers 33.321, so those two places hold it",
+    "SEC-9068 patch regenerated for plan.yml's new pin",
+    "wave1210-release-step.md: a 33.321 line first among the protected changes, naming dev, test and stage applies and the order before 33.52, 33.63, 33.292, 33.264 and 33.271; test the_pipeline_identity_apply_precedes_every_identity_patch_in_the_release_step",
+    "wave1210-release-step.md: the EXEC-5081 mount section saying the ADR number is assigned at the release step under 33.287"
+   ],
+   "mutations": [
+    {
+     "change": "F1 the mount patch keeps dev on dev-commerce-paper.json",
+     "failed": "the_factory_mount_patch_moves_dev_to_the_factory_plan_at_its_hash 'after the patch dev's deep brain does not name the factory plan exactly once'",
+     "restored": "cmp"
+    },
+    {
+     "change": "F2 the plan path under the old hash",
+     "failed": "the same test, 'the deep brain reads the plan from a path other than the one its bytes hash to'",
+     "restored": "cmp"
+    },
+    {
+     "change": "F3 the mountPath under the old hash",
+     "failed": "the same test, 'the plan's volume is mounted somewhere other than the directory its bytes hash to'",
+     "restored": "cmp"
+    },
+    {
+     "change": "F4 the index row numbered 0749",
+     "failed": "the_factory_mount_patch_carries_the_adr_placeholder_not_a_number 'the patch's index row is numbered, not NNNN'",
+     "restored": "cmp"
+    },
+    {
+     "change": "R1 the 33.321 line moved to the end of the release step",
+     "failed": "the_pipeline_identity_apply_precedes_... 'applies wave1204-B12-R12-CICD-9066-protected.patch (line 55) before the modules/cicd apply (line 529)'",
+     "restored": "cmp"
+    },
+    {
+     "change": "R2 test dropped from the 33.321 line",
+     "failed": "the same test, 'the 33.321 line does not name test's apply'",
+     "restored": "cmp"
+    },
+    {
+     "change": "plan.yml judges only the head (range emptied) and the agent check disabled",
+     "failed": "plan_workflow.rs a_plan_workflow_that_judges_only_the_head_is_refused and a_plan_workflow_that_plans_an_agent_authored_commit_is_refused, as fixture tests over the workflow text",
+     "restored": "fixtures; the file is unchanged"
+    }
+   ],
+   "class": "EXEC-5081's mount patch is new: readers. CICD-9103 and SEC-9068 changed again: readers."
   }
  ],
  "gates_pass_10": {

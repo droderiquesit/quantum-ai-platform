@@ -23,6 +23,7 @@ and its reader have run.
 
 ## Protected changes (191 decisions)
 
+- **33.321** Apply `infrastructure/terraform/modules/cicd` first, before every other identity change: `infra.yml` up for **dev, then test, then stage**, each its own apply (prod is never applied from this pool). It precedes 33.52 (wave1204-B12-R12-CICD-9066-protected.patch), 33.63 (wave1204-B20-R12-CICD-9103-protected.patch), 33.292 (l6-sec-9068-credential-workflows-protected.patch), 33.264 (wave1204-B12-R12-SEC-10002-protected.patch) and 33.271 (wave1204-B10-SEC-9122-protected.patch). Until an environment has had that apply, its CI, infrastructure and plan accounts are reachable from any branch push that names a bound workflow. See "The pipeline identities" below. Rows: R12-CICD-9066, R12-CICD-9103, R12-SEC-9068.
 - **33.1** Accept ADR 0725: Status line of docs/adr/0725-... changed to Accepted (existing ADR file, protected), applied in the release step. Rows: R12-AGENCY-3028.
 - **33.2** Name ADR 0417's producer: New ADR file plus its docs/adr/README.md index row, as a protected patch (the index is protected). Rows: R12-AGENCY-7027.
 - **33.3** Apply lane_placement.rs guard patch: qip-acceptance tests/lane_placement.rs: one exact-path admission plus mutation tests, folded into the release step. Rows: R12-AGENCY-7027.
@@ -499,17 +500,51 @@ patch) now keys every `workloadIdentityUser` member on
 `job_workflow_ref` naming this repository's bound file at
 `refs/heads/main`, and the `workflow` claim is not mapped at all.
 
-**Apply `modules/cicd` first among the identity changes**: `infra.yml` up for
-dev, before the CICD-9066, CICD-9103, SEC-9068 and SEC-10002/9122 identity
-patches are relied on. **The exposure stands in every environment until that
-apply.** Nothing committed closes it before then. After it, `infra.yml`,
+**Apply `modules/cicd` first among the identity changes** (the 33.321 line
+at the top of the protected changes): `infra.yml` up for dev, then test, then
+stage, each its own apply. That comes before 33.52 (CICD-9066), 33.63
+(CICD-9103), 33.292 (SEC-9068), 33.264 (SEC-10002) and 33.271 (SEC-9122).
+**The exposure stands in each environment until its own apply.** Nothing
+committed closes it before then. After it, `infra.yml`,
 `drift.yml`, `fleet.yml`, `image.yml`, `deploy.yml` and `vendor.yml`
 authenticate only when run from `main`. A dispatch from another branch fails
 to authenticate, and that is the intended change. `plan.yml` (CICD-9103) is
-`workflow_dispatch` from `main` with the branch to plan as its input. It
-refuses an agent actor and an agent-authored head before it authenticates.
+`workflow_dispatch` from `main` with the branch to plan as its input. Before
+it authenticates, it refuses an agent actor, a run from any other ref, and a
+branch any of whose commits since it left `main` carries an agent marker.
+
+**The residual, stated plainly.** `plan.yml` runs `terraform plan` on the
+branch's code under `qip-plan-<env>`, which reads the state bucket, and state
+holds values Terraform generated. The only gate on whose code that is, is the
+agent markers on the branch's commits. A person-authored commit plans with
+state read. An agent that commits as its person carries no marker and is not
+seen. Dispatching `plan.yml` therefore means trusting every commit on the
+named branch as much as a person's own. No ADR draft covers decision 33.321,
+so this paragraph and `plan.yml`'s header are where the residual is written.
 
 Held by qip-acceptance `workload_identity`'s
 `no_impersonation_member_is_keyed_on_a_workflow_name_the_repository_or_another_ref`
 and `modules/cicd/tests/workflow-file-binding.tftest.hcl`.
+
+### The deep brain's factory plan in dev (R12-EXEC-5081, decisions 33.111, 33.112, 33.317)
+
+`wave1204-B79-R12-EXEC-5081-dev-mount-protected.patch` does three things:
+1. Moves dev's `deepbrain_breadth_plan_file` to
+   `data/breadth/dev-commerce-and-factory-paper.json`.
+2. Moves the deep brain's mount in `infrastructure/gitops/envs/dev/deepbrain.yaml`
+   to `/etc/qip/7ae9c3c4a7f5a7df/`, the directory that file's bytes hash to
+   (ADR 0245).
+3. Accepts lane B82's market-reference ADR, with its status line and index row.
+
+**The ADR's number is assigned here, at the release step, under decision
+33.287.** The patch writes `NNNN` in the ADR's file name, heading and index
+row. The owner replaces it with the next number after main's highest when the
+patch is applied, in the order the drafts were written. A lane does not write
+it, and `the_factory_mount_patch_carries_the_adr_placeholder_not_a_number`
+fails if the patch carries a number.
+
+On a cold start the factory is deferred, not refused (33.317), and the deep
+brain's health body names it `deferred`, `installed` or `refused`.
+`the_factory_mount_patch_moves_dev_to_the_factory_plan_at_its_hash` holds the
+path and the mount together.
 
