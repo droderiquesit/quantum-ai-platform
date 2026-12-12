@@ -552,6 +552,7 @@ fn a_recorded_reactions_belief_reaches_the_platform_and_the_engine_through_the_r
             start,
             qip_market_ingestion::synthetic::EnvironmentConfig::default(),
         )),
+        qip_deepbrain::evolution::CardProvenance::Synthetic,
         7,
         Universe::new(),
     )?;

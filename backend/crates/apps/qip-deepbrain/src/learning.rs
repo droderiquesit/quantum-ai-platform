@@ -1486,17 +1486,22 @@ impl LearningDesk {
     /// Register the Risk Brain's fitted principal-component model
     /// (R12-RISK-4094, `qip_kernel::risk_pca`) in this desk's registry, so the
     /// model whose component the kernel reports every cycle is a registered
-    /// model with a card, not an anonymous fit. `synthetic` stamps the card's
-    /// training provenance (2026-11-28 decision 4). Registered once; a second
-    /// call is refused by the registry as a duplicate reference.
+    /// model with a card, not an anonymous fit. `provenance` stamps the card's
+    /// training provenance as the engine's stream declared it (2026-11-28
+    /// decision 4; decision 33.325). The registry overwrites a card offered
+    /// again under the same reference, so the caller registers it once
+    /// (`EvolutionEngine::maybe_learn` guards that).
     pub fn register_risk_brain_card(
         &mut self,
         tape_source: &str,
-        synthetic: bool,
+        provenance: qip_kernel::risk_pca::CardProvenance,
         at: Timestamp,
     ) -> Result<()> {
-        self.registry
-            .register(qip_kernel::risk_pca::model_card(tape_source, synthetic, at))
+        self.registry.register(qip_kernel::risk_pca::model_card(
+            tape_source,
+            provenance,
+            at,
+        ))
     }
 
     pub const fn registry(&self) -> &ModelRegistry {
@@ -4184,6 +4189,75 @@ mod tests {
                 .is_none_or(|evaluation| evaluation.evaluated_at < crossing)
                 .then_some(crossing)
         }
+    }
+
+    /// R12-RISK-4099 through the evolution round's own step
+    /// (`EvolutionEngine::offer_round_card_forecasts`, which the round calls
+    /// with the regime it read once from the platform). The card was fitted
+    /// and validated in `REGIME`; the platform reads the subject in another
+    /// regime, so the round's step withholds the production card as
+    /// `[regime_mismatch]` and does not enter it.
+    ///
+    /// Mutations: call `offer_card_forecasts` (no regime, no live row) in
+    /// `offer_round_card_forecasts`; pass the constant `REGIME` there in place
+    /// of the round's regime. Either enters the card.
+    #[test]
+    fn a_production_card_is_withheld_as_model_risk_through_the_evolution_round() -> Result<()> {
+        let bbb = ObjectId::from_string("obj-BBB");
+        let mut desk = learning_desk();
+        let mut platform = regime_platform()?;
+        let bars = super::tests_support::learnable(400);
+        let round = desk
+            .maybe_learn(&bbb, &bars, REGIME, 1, at())?
+            .ok_or_else(|| Error::not_found("the round"))?;
+        let reference = round
+            .registration
+            .as_ref()
+            .ok_or_else(|| Error::not_found("a registration"))?
+            .reference
+            .clone();
+        let promoted = through_shadow_for(
+            &mut desk,
+            &mut platform,
+            &bbb,
+            |step| super::tests_support::learnable(400 + step)[step..].to_vec(),
+            1,
+            at(),
+        )?;
+        assert!(
+            matches!(promoted, Some(PromotionOutcome::Promoted { .. })),
+            "premise: the model reached production: {promoted:?}"
+        );
+        let window = super::tests_support::learnable(460)[60..].to_vec();
+        desk.maybe_learn(&bbb, &window, REGIME, 9, at())?;
+
+        let read = platform.regime_context(bbb.as_str());
+        assert_ne!(
+            read, REGIME,
+            "premise: the platform reads another regime than the fit's"
+        );
+        let mut engine = crate::evolution::EvolutionEngine::new(
+            crate::evolution::EvolutionConfig::default(),
+            Box::new(qip_market_ingestion::synthetic::SyntheticEnvironment::demo(
+                at(),
+                qip_market_ingestion::synthetic::EnvironmentConfig::default(),
+            )),
+            crate::evolution::CardProvenance::Synthetic,
+            7,
+            qip_financial::universe::Universe::new(),
+        )?
+        .with_learning_desk(desk);
+        let offers = engine.offer_round_card_forecasts(&mut platform, &window, &read, at())?;
+        assert!(
+            offers
+                .withheld
+                .iter()
+                .any(|w| w.starts_with(&format!("{reference}: model risk [regime_mismatch]"))),
+            "{:?}",
+            offers.withheld
+        );
+        assert!(!offers.entered.iter().any(|f| f.reference == reference));
+        Ok(())
     }
 
     /// R12-RISK-4099, the input-shaped model-risk classes at the decision
