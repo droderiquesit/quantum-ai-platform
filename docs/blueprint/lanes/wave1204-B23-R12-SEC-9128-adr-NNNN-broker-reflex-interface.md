@@ -106,8 +106,11 @@ of the three VPCs stays as it was: not joined.
   its interfaces as before; it listened on the Fabric address alone (found
   in round 53). What reaches the Reflex address is decided by the three
   rules above and by the token and certificate at the handshake.
-- The broker's replies leave by the interface the request arrived on. A
-  Compute Engine guest's default route leaves its first interface, the
+- Packets sourced from the Reflex address leave by the Reflex interface.
+  This is source-address policy routing, not routing by the interface a
+  request arrived on; for the Reflex listener the two come to the same
+  thing, because its replies are sourced from the address it listens on.
+  A Compute Engine guest's default route leaves its first interface, the
   Fabric one, and a node's subnet is not the broker-access range, so
   without a rule a reply to a node would leave by Fabric and never
   arrive. Under `reflex_access` the template reads the second interface's
@@ -117,7 +120,22 @@ of the three VPCs stays as it was: not joined.
   gateway out of the device with that MAC. It changes the guest's routing
   and not Google's: the broker still forwards nothing, and the table is
   reached only by packets from the Reflex address (found in round 53's
-  review of its second pass).
+  review of its second pass). The rule's priority, 338, is below the main
+  table's rule at 32766; at or above it the main table answers first and
+  the replies leave by Fabric again, so the acceptance test and the
+  module's terraform test hold it between 1 and 32765 (found in the review
+  of the third pass, which set it to 40000 and saw a node's connection
+  time out).
+- The rule and its table are installed by the startup script at every
+  boot and by nothing between boots. A network manager that removes rules
+  and routes it did not configure, as systemd-networkd does by default
+  when it restarts or reconfigures the link, would take them away while
+  the listener still answers and the broker's health stays ready. Which
+  network manager the baked Debian 12 image runs has not been inspected.
+  The release step says to read `ip -4 rule show` after any package
+  upgrade or network restart and to run the startup script again if the
+  rule is gone. Holding the rule in the guest's own network configuration
+  would close this, and waits on knowing that configuration.
 - Enabling it in dev is the protected patch
   `wave1204-B23-R12-SEC-9128-broker-reflex-access-protected.patch`, ordered
   after the token patch in `wave1210-release-step.md`. It must be applied
@@ -133,7 +151,8 @@ of the three VPCs stays as it was: not joined.
   2026-12-12, all plan. Mutations fire: forwarding on, a source range
   added, a port added, deny-egress below the allows, the overlap check
   dropped; and for the reply route, its guard dropped, the gateway read
-  from `network-interfaces/0`, and the read's `exit 1` dropped.
+  from `network-interfaces/0`, the read's `exit 1` dropped, and the
+  rule's priority set to 40000.
 - `modules/execution-node/tests/fabric-token.tftest.hcl`. The node's egress
   is the /32 on 9200. A token without a fabric names no fabric.
 - `qip-acceptance` `release_step_patches::the_broker_reflex_patch_applies_after_the_token_and_names_a_range_beside_the_nodes`.

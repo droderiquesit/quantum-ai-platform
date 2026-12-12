@@ -4639,6 +4639,15 @@ fn brokers_reflex_listener() -> Result<String, String> {
 /// [`fabric_url_values`] reads, as the URL's `host:port`. A pass that read
 /// two spellings let a node-side `nc -z 10.0.36.10 9200` or a fabric URL at
 /// the Fabric address through unread.
+///
+/// The review of that pass found the `curl` and `wget` reader still blind to
+/// an address with no scheme (`curl -fsS 10.0.36.10:9200/`, which both
+/// tools take as `http`) and to `curl --connect-to` and `--resolve`, which
+/// send the connection somewhere other than the URL names; `telnet`,
+/// `socat`'s `TCP:` and the `name`/`value` form of an environment entry
+/// unread; and prose such as "To curl it, read https://…" refused as a
+/// connection. Each is now read, and prose is read as
+/// [`command_arguments`] says.
 fn connection_targets(text: &str) -> Vec<(&'static str, String)> {
     let mut found = flag_connection_targets(text);
     found.extend(command_connection_targets(text));
@@ -4731,7 +4740,299 @@ const METADATA_HOSTS: [&str; 2] = ["metadata.google.internal", "169.254.169.254"
 /// port` reads `host port` and not `5 host`.
 const NC_VALUE_OPTIONS: &str = "IiMmOPpqsTVWwXx";
 
-/// The connections a text makes through a tool rather than a flag:
+/// The `telnet` options that take a value (`-b address`, `-e char`,
+/// `-l user`, `-n file`, `-k realm`, `-X type`), so `telnet -l x host port`
+/// reads `host port`.
+const TELNET_VALUE_OPTIONS: &str = "beklnX";
+
+/// The `socat` address types that open a TCP connection, compared without
+/// case, each followed by `host:port` and then `,`-separated options.
+const SOCAT_CONNECTING: [&str; 9] = [
+    "TCP:",
+    "TCP4:",
+    "TCP6:",
+    "TCP-CONNECT:",
+    "TCP4-CONNECT:",
+    "TCP6-CONNECT:",
+    "OPENSSL:",
+    "OPENSSL-CONNECT:",
+    "SSL:",
+];
+
+/// Whether `text` is a dotted-quad IPv4 address.
+fn dotted_quad(text: &str) -> bool {
+    let octets: Vec<&str> = text.split('.').collect();
+    octets.len() == 4
+        && octets.iter().all(|octet| {
+            !octet.is_empty()
+                && octet.len() <= 3
+                && octet.chars().all(|c| c.is_ascii_digit())
+                && octet.parse::<u8>().is_ok()
+        })
+}
+
+/// The host of a `host:port` target: a bracketed IPv6 address with its
+/// brackets, or what comes before the last `:`.
+fn target_host(target: &str) -> &str {
+    if target.starts_with('[') {
+        return target.split_inclusive(']').next().unwrap_or(target);
+    }
+    target.rsplit_once(':').map_or(target, |(host, _)| host)
+}
+
+/// Whether a target is on the machine the command runs on: the metadata
+/// server ([`METADATA_HOSTS`]) or loopback (`localhost`, `127.0.0.0/8` as a
+/// dotted quad, `[::1]`). Neither leaves the machine, so neither is a
+/// connection the node's egress rule or the Reflex partition decides, on
+/// whichever machine a step runs it: the broker-side metadata read in step
+/// 3, or a loopback health check on either machine. `127.0.0.1.nip.io` is a
+/// name, not a loopback address, and is not excepted.
+fn machine_local(target: &str) -> bool {
+    let host = target_host(target);
+    METADATA_HOSTS.contains(&host)
+        || host == "localhost"
+        || host == "[::1]"
+        || (dotted_quad(host) && host.starts_with("127."))
+}
+
+/// Whether a token is shaped like a host: a bracketed IPv6 address, or a
+/// name of letters, digits, `.` and `-` holding at least one `.`, or
+/// `localhost`. A single label (`it`, `is`, `user`) is not, so prose and a
+/// `user:1234` credential are not read as places.
+fn host_shaped(host: &str) -> bool {
+    (host.starts_with('[') && host.ends_with(']') && host.len() > 2)
+        || host == "localhost"
+        || (host.contains('.')
+            && !host.starts_with('.')
+            && host
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-')))
+}
+
+/// The authority of a URL's remainder or of a scheme-less address: up to the
+/// first `/`, `?` or `#`, without any `user@`.
+fn authority_of(rest: &str) -> &str {
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host)
+}
+
+/// What a `curl` or `wget` argument connects to, when it names a place:
+///
+/// - a URL of any scheme, as its `host:port`, the port 80 or 443 for `http`
+///   or `https` when it names none and empty for another scheme with none,
+///   so a caller refuses it rather than guessing;
+/// - a `host:port`, with an optional path, user or query, the host being
+///   [`host_shaped`] and the port digits: both tools take an address with no
+///   scheme as `http`, so `curl -fsS 10.0.36.10:9200/` connects there;
+/// - a dotted-quad IPv4 address with no port, at 80, `http`'s port.
+///
+/// Anything else (an option, a file path, a header word, `user:1234`) is not
+/// a place. A portless name with no scheme (`broker.internal/x`) is not read
+/// either: it cannot be told from a relative file an option takes, and its
+/// port, 80, is not the broker's.
+fn curl_argument_target(token: &str) -> Option<String> {
+    let port_or = |authority: &str, default: &str| -> String {
+        let after_host = if authority.starts_with('[') {
+            authority.split_once(']').map_or("", |(_, rest)| rest)
+        } else {
+            authority
+        };
+        if after_host.contains(':') {
+            authority.to_string()
+        } else {
+            format!("{authority}:{default}")
+        }
+    };
+    if let Some((scheme, rest)) = token.split_once("://") {
+        let scheme_shaped = !scheme.is_empty()
+            && scheme
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'));
+        if !scheme_shaped {
+            return None;
+        }
+        let default = match scheme.to_ascii_lowercase().as_str() {
+            "https" => "443",
+            "http" => "80",
+            _ => "",
+        };
+        return Some(port_or(authority_of(rest), default));
+    }
+    let authority = authority_of(token);
+    if let Some((host, port)) = authority.rsplit_once(':') {
+        let port_shaped = !port.is_empty() && port.chars().all(|c| c.is_ascii_digit());
+        return (host_shaped(host) && port_shaped).then(|| authority.to_string());
+    }
+    dotted_quad(authority).then(|| format!("{authority}:80"))
+}
+
+/// `value` split on the `:` that are outside brackets, so an IPv6 address
+/// in `[…]` stays one field.
+fn colon_fields(value: &str) -> Vec<String> {
+    let mut fields = vec![String::new()];
+    let mut depth = 0_i32;
+    for c in value.chars() {
+        match c {
+            '[' => depth += 1,
+            ']' => depth -= 1,
+            ':' if depth == 0 => {
+                fields.push(String::new());
+                continue;
+            }
+            _ => {}
+        }
+        if let Some(field) = fields.last_mut() {
+            field.push(c);
+        }
+    }
+    fields
+}
+
+/// Where `curl --connect-to HOST1:PORT1:HOST2:PORT2` connects: `HOST2:PORT2`,
+/// each part `HOST1`'s or `PORT1`'s when empty. A value that is not four
+/// fields is returned whole, so a caller refuses it rather than skipping it.
+fn connect_to_target(value: &str) -> String {
+    let fields = colon_fields(value);
+    let [host1, port1, host2, port2] = fields.as_slice() else {
+        return value.to_string();
+    };
+    let host = if host2.is_empty() { host1 } else { host2 };
+    let port = if port2.is_empty() { port1 } else { port2 };
+    format!("{host}:{port}")
+}
+
+/// Where `curl --resolve [+]HOST:PORT:ADDR[,ADDR]…` connects: each `ADDR`
+/// at `PORT`. A removal (`-HOST:PORT`) adds no address and names nothing. A
+/// value with no address field is returned whole, so a caller refuses it.
+fn resolve_targets(value: &str) -> Vec<String> {
+    if value.starts_with('-') {
+        return Vec::new();
+    }
+    let value = value.strip_prefix('+').unwrap_or(value);
+    let fields = colon_fields(value);
+    let [_, port, addresses @ ..] = fields.as_slice() else {
+        return vec![value.to_string()];
+    };
+    if addresses.is_empty() {
+        return vec![value.to_string()];
+    }
+    addresses
+        .join(":")
+        .split(',')
+        .map(|address| format!("{address}:{port}"))
+        .collect()
+}
+
+/// The pieces of a markdown text a command can be written in, each with
+/// whether it is prose: every inline code span (the text between two
+/// backtick runs of one length), every line of a fenced block (```` ``` ````
+/// or `~~~`) with its backslash continuations joined, and last the prose
+/// left over, where each span stands as one backtick and each block as a
+/// blank line, so that no command read in prose runs into code.
+fn command_pieces(text: &str) -> Vec<(String, bool)> {
+    let mut pieces = Vec::new();
+    let mut prose = String::new();
+    let mut fence: Option<&str> = None;
+    let mut block = String::new();
+    fn close_block(block: &mut String, pieces: &mut Vec<(String, bool)>) {
+        for line in block.replace("\\\n", " ").lines() {
+            pieces.push((line.to_string(), false));
+        }
+        block.clear();
+    }
+    for line in text.split_inclusive('\n') {
+        let marker = line.trim_start();
+        match fence {
+            Some(opened) if marker.starts_with(opened) => {
+                close_block(&mut block, &mut pieces);
+                fence = None;
+                prose.push_str("\n\n");
+            }
+            Some(_) => block.push_str(line),
+            None if marker.starts_with("```") || marker.starts_with("~~~") => {
+                fence = Some(&marker[..3]);
+                prose.push_str("\n\n");
+            }
+            None => prose.push_str(line),
+        }
+    }
+    close_block(&mut block, &mut pieces);
+
+    let mut left = String::new();
+    let mut rest = prose.as_str();
+    while let Some(open) = rest.find('`') {
+        left.push_str(&rest[..open]);
+        let run = rest[open..].bytes().take_while(|&b| b == b'`').count();
+        let after = &rest[open + run..];
+        let mut search = 0;
+        let mut close = None;
+        while let Some(found) = after[search..].find('`') {
+            let at = search + found;
+            let length = after[at..].bytes().take_while(|&b| b == b'`').count();
+            if length == run {
+                close = Some(at);
+                break;
+            }
+            search = at + length;
+        }
+        match close {
+            Some(at) => {
+                pieces.push((after[..at].to_string(), false));
+                left.push('`');
+                rest = &after[at + run..];
+            }
+            None => {
+                left.push_str(&rest[open..open + run]);
+                rest = after;
+            }
+        }
+    }
+    left.push_str(rest);
+    pieces.push((left, true));
+    pieces
+}
+
+/// The arguments of a command named at byte `at` of `piece`, or `None` when
+/// the name is a mention: inside a longer word, or followed by anything but
+/// whitespace (`` `nc` ``, `s_client` before a backtick). In code the
+/// arguments run to the end of the command ([`command_extent`]). In prose
+/// they also stop at the first `,` or `.` before whitespace, the end of a
+/// clause, and they are a command only when the first is an option or
+/// shaped like a place ([`curl_argument_target`] or [`host_shaped`]):
+/// "To curl it, read https://…" names a tool and then a link, and is a
+/// sentence, not a connection.
+fn command_arguments(piece: &str, prose: bool, at: usize, word: &str) -> Option<String> {
+    let rest = &piece[at + word.len()..];
+    if !starts_a_command(piece, at) || !rest.starts_with(char::is_whitespace) {
+        return None;
+    }
+    let extent = command_extent(rest);
+    if !prose {
+        return Some(extent.to_string());
+    }
+    let clause_end = extent
+        .char_indices()
+        .find(|&(index, c)| {
+            matches!(c, ',' | '.')
+                && extent[index + 1..]
+                    .chars()
+                    .next()
+                    .is_none_or(char::is_whitespace)
+        })
+        .map_or(extent.len(), |(index, _)| index);
+    let clause = &extent[..clause_end];
+    let first = clause.split_whitespace().next()?;
+    let first = first.trim_matches(['"', '\'']);
+    (first.starts_with('-') || curl_argument_target(first).is_some() || host_shaped(first))
+        .then(|| clause.to_string())
+}
+
+/// The connections a text makes through a tool rather than a flag, read in
+/// each code span and fenced line in full and in prose as
+/// [`command_arguments`] says, every tool across every piece before the
+/// next tool:
 ///
 /// - `openssl s_client -connect host:port` (or `-connect=host:port`). An
 ///   `s_client` with no `-connect` connects to `localhost:4433` and is
@@ -4739,47 +5040,125 @@ const NC_VALUE_OPTIONS: &str = "IiMmOPpqsTVWwXx";
 /// - `nc host port`, `ncat` and `netcat` alike, whatever options come first
 ///   (`nc -z host port`, `nc -zv -w 5 host port`). A missing host or port is
 ///   returned empty.
-/// - every `http://` or `https://` URL in a `curl` or `wget` command, as its
-///   `host:port`, except the metadata server's ([`METADATA_HOSTS`]).
+/// - in a `curl` or `wget` command, every argument that names a place
+///   ([`curl_argument_target`]: a URL, a scheme-less `host:port`, a bare
+///   IPv4 address), and the address `--connect-to` or `--resolve` (spaced or
+///   with `=`) sends the connection to ([`connect_to_target`],
+///   [`resolve_targets`]).
+/// - `telnet host [port]`, at 23 when no port is named.
+/// - each `socat` address of a connecting type ([`SOCAT_CONNECTING`]).
 ///
-/// A tool name followed by anything but whitespace (`` `nc` ``, `s_client`
-/// before a backtick) is a mention, not a connection, as for `--connect`.
+/// A target on the machine itself ([`machine_local`]) is not returned.
 fn command_connection_targets(text: &str) -> Vec<(&'static str, String)> {
     let unquote = |token: &str| token.trim_matches(['"', '\'']).to_string();
+    let pieces = command_pieces(text);
     let mut found = Vec::new();
-    for (at, word) in text.match_indices("s_client") {
-        let rest = &text[at + word.len()..];
-        if !rest.starts_with(char::is_whitespace) {
-            continue;
-        }
-        let mut tokens = command_extent(rest).split_whitespace();
-        let mut target = String::new();
-        while let Some(token) = tokens.next() {
-            if token == "-connect" {
-                target = tokens.next().map(unquote).unwrap_or_default();
-                break;
+    for (piece, prose) in &pieces {
+        for (at, word) in piece.match_indices("s_client") {
+            let Some(arguments) = command_arguments(piece, *prose, at, word) else {
+                continue;
+            };
+            let mut tokens = arguments.split_whitespace();
+            let mut target = String::new();
+            while let Some(token) = tokens.next() {
+                if token == "-connect" {
+                    target = tokens.next().map(unquote).unwrap_or_default();
+                    break;
+                }
+                if let Some(joined) = token.strip_prefix("-connect=") {
+                    target = unquote(joined);
+                    break;
+                }
             }
-            if let Some(joined) = token.strip_prefix("-connect=") {
-                target = unquote(joined);
-                break;
+            if !machine_local(&target) {
+                found.push(("s_client -connect", target));
             }
         }
-        found.push(("s_client -connect", target));
     }
     for tool in ["nc", "ncat", "netcat"] {
-        for (at, word) in text.match_indices(tool) {
-            let rest = &text[at + word.len()..];
-            if !starts_a_command(text, at) || !rest.starts_with(char::is_whitespace) {
-                continue;
+        for (piece, prose) in &pieces {
+            for (at, word) in piece.match_indices(tool) {
+                let Some(arguments) = command_arguments(piece, *prose, at, word) else {
+                    continue;
+                };
+                let mut tokens = arguments.split_whitespace();
+                let mut operands = Vec::new();
+                while let Some(token) = tokens.next() {
+                    if let Some(options) = token.strip_prefix('-') {
+                        if options
+                            .chars()
+                            .next_back()
+                            .is_some_and(|option| NC_VALUE_OPTIONS.contains(option))
+                        {
+                            tokens.next();
+                        }
+                        continue;
+                    }
+                    operands.push(unquote(token));
+                    if operands.len() == 2 {
+                        break;
+                    }
+                }
+                let host = operands.first().cloned().unwrap_or_default();
+                let port: String = operands
+                    .get(1)
+                    .map(|port| port.chars().take_while(char::is_ascii_digit).collect())
+                    .unwrap_or_default();
+                let target = format!("{host}:{port}");
+                if !machine_local(&target) {
+                    found.push(("nc", target));
+                }
             }
-            let mut tokens = command_extent(rest).split_whitespace();
+        }
+    }
+    for tool in ["curl", "wget"] {
+        for (piece, prose) in &pieces {
+            for (at, word) in piece.match_indices(tool) {
+                let Some(arguments) = command_arguments(piece, *prose, at, word) else {
+                    continue;
+                };
+                let mut tokens = arguments.split_whitespace().map(unquote);
+                while let Some(token) = tokens.next() {
+                    let mut flag_value = |flag: &str| -> Option<String> {
+                        if token == flag {
+                            return Some(tokens.next().unwrap_or_default());
+                        }
+                        token
+                            .strip_prefix(flag)
+                            .and_then(|rest| rest.strip_prefix('='))
+                            .map(str::to_string)
+                    };
+                    let targets = if let Some(value) = flag_value("--connect-to") {
+                        vec![connect_to_target(&value)]
+                    } else if let Some(value) = flag_value("--resolve") {
+                        resolve_targets(&value)
+                    } else if token.starts_with('-') {
+                        Vec::new()
+                    } else {
+                        curl_argument_target(&token).into_iter().collect()
+                    };
+                    for target in targets {
+                        if !machine_local(&target) {
+                            found.push((tool, target));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    for (piece, prose) in &pieces {
+        for (at, word) in piece.match_indices("telnet") {
+            let Some(arguments) = command_arguments(piece, *prose, at, word) else {
+                continue;
+            };
+            let mut tokens = arguments.split_whitespace();
             let mut operands = Vec::new();
             while let Some(token) = tokens.next() {
                 if let Some(options) = token.strip_prefix('-') {
                     if options
                         .chars()
                         .next_back()
-                        .is_some_and(|option| NC_VALUE_OPTIONS.contains(option))
+                        .is_some_and(|option| TELNET_VALUE_OPTIONS.contains(option))
                     {
                         tokens.next();
                     }
@@ -4791,28 +5170,33 @@ fn command_connection_targets(text: &str) -> Vec<(&'static str, String)> {
                 }
             }
             let host = operands.first().cloned().unwrap_or_default();
-            let port: String = operands
-                .get(1)
-                .map(|port| port.chars().take_while(char::is_ascii_digit).collect())
-                .unwrap_or_default();
-            found.push(("nc", format!("{host}:{port}")));
+            let port = operands.get(1).cloned().unwrap_or_else(|| "23".to_string());
+            let target = format!("{host}:{port}");
+            if !machine_local(&target) {
+                found.push(("telnet", target));
+            }
         }
     }
-    for tool in ["curl", "wget"] {
-        for (at, word) in text.match_indices(tool) {
-            let rest = &text[at + word.len()..];
-            if !starts_a_command(text, at) || !rest.starts_with(char::is_whitespace) {
+    for (piece, prose) in &pieces {
+        for (at, word) in piece.match_indices("socat") {
+            let Some(arguments) = command_arguments(piece, *prose, at, word) else {
                 continue;
-            }
-            for token in command_extent(rest).split_whitespace() {
-                let Some(target) = url_target(&unquote(token)) else {
+            };
+            for token in arguments.split_whitespace().map(unquote) {
+                let upper = token.to_ascii_uppercase();
+                let Some(kind) = SOCAT_CONNECTING
+                    .iter()
+                    .find(|kind| upper.starts_with(**kind))
+                else {
                     continue;
                 };
-                let host = target
-                    .rsplit_once(':')
-                    .map_or(target.as_str(), |(host, _)| host);
-                if !METADATA_HOSTS.contains(&host) {
-                    found.push((tool, target));
+                let target = token[kind.len()..]
+                    .split(',')
+                    .next()
+                    .unwrap_or("")
+                    .to_string();
+                if !machine_local(&target) {
+                    found.push(("socat", target));
                 }
             }
         }
@@ -4849,18 +5233,33 @@ fn stated_cidrhosts(text: &str) -> Vec<(String, String)> {
 /// `"QIP_FABRIC_URL": "…"`. A mention of the name with neither separator
 /// after it is not a value. Round 53's second pass read `=` alone, so the
 /// HCL and YAML spellings passed unread.
+///
+/// Since the review of round 53's third pass it also reads the name as the
+/// value of a `name` key with its `value` key next, as an environment list
+/// spells it: JSON's `{"name": "QIP_FABRIC_URL", "value": "…"}`, YAML's
+/// `- name: QIP_FABRIC_URL` above `value: …`, and HCL's `name = "…"` above
+/// `value = "…"`. A `value` key before the `name` key is not read.
 fn fabric_url_values(text: &str) -> Vec<String> {
+    fn separated(rest: &str) -> Option<&str> {
+        rest.trim_start_matches(' ')
+            .strip_prefix(['=', ':'])
+            .map(|value| value.trim_start_matches(' '))
+    }
     text.match_indices("QIP_FABRIC_URL")
         .filter_map(|(at, name)| {
             let rest = &text[at + name.len()..];
-            let rest = match text[..at].chars().next_back() {
-                Some(quote @ ('"' | '\'')) => rest.strip_prefix(quote).unwrap_or(rest),
-                _ => rest,
+            let quote = match text[..at].chars().next_back() {
+                Some(quote @ ('"' | '\'')) => Some(quote),
+                _ => None,
             };
-            let value = rest
-                .trim_start_matches(' ')
-                .strip_prefix(['=', ':'])?
-                .trim_start_matches(' ');
+            let rest = quote.map_or(rest, |quote| rest.strip_prefix(quote).unwrap_or(rest));
+            let value = separated(rest).or_else(|| {
+                let key = rest.trim_start_matches(|c: char| c == ',' || c.is_whitespace());
+                let key = key.strip_prefix(['"', '\'']).unwrap_or(key);
+                let key = key.strip_prefix("value")?;
+                let key = key.strip_prefix(['"', '\'']).unwrap_or(key);
+                separated(key)
+            })?;
             Some(match value.chars().next() {
                 Some(quote @ ('"' | '\'')) => {
                     value[1..].split(quote).next().unwrap_or("").to_string()
@@ -4980,6 +5379,19 @@ fn the_brokers_template_opens_its_reflex_listener_on_the_address_the_release_der
 /// `nc host port`, `nc -z host port`, a `curl` URL, a `wget` URL,
 /// `"QIP_FABRIC_URL" = "…"`, `QIP_FABRIC_URL: …` and
 /// `export QIP_FABRIC_URL=…`; this fails on each, naming its spelling.
+///
+/// The review of pass 3 found a node-side `curl -fsS 10.0.36.10:9200/`,
+/// `wget -qO- 10.0.36.10:9200` and
+/// `curl --connect-to ::10.0.36.10:9200 https://10.67.16.10:9200/` each
+/// passing, `telnet`, `socat` and an environment list's `name`/`value`
+/// entry unread, and "To curl it, read https://cloud.google.com/…" in prose
+/// refused. The third premise holds the reader to each. Mutations, each a
+/// line added to step 3 and run on 2026-12-12, restored byte for byte: the
+/// three the review ran, `curl --resolve 10.67.16.10:9200:10.0.36.10 …`,
+/// `telnet 10.0.36.10 9200`, `socat - TCP:10.0.36.10:9200` and
+/// `{"name": "QIP_FABRIC_URL", "value": "https://10.0.36.10:9200"}`; this
+/// fails on each. And "To curl it, read https://cloud.google.com/vpc/docs/"
+/// added to the section passes.
 #[test]
 fn every_node_side_connection_in_the_release_step_reaches_the_brokers_reflex_address() {
     // Premise: the reader sees both spellings, a target on the next line and
@@ -5024,6 +5436,43 @@ fn every_node_side_connection_in_the_release_step_reaches_the_brokers_reflex_add
             ("QIP_FABRIC_URL", "8.8.8.8:8".to_string()),
         ],
         "premise: the connection reader reads every node-side spelling"
+    );
+    // Premise: the spellings the review of pass 3 found unread, read; a
+    // target on the machine itself (the metadata server, loopback) excepted
+    // in every tool; and prose read only where it is a command, so a tool
+    // named in a sentence before a link is not a connection. A fenced line
+    // is code.
+    assert_eq!(
+        connection_targets(
+            "`curl -fsS 10.10.10.10:10/` and `wget -qO- 11.11.11.11:11` and \
+             `curl -s 12.12.12.12/x -o out.json -u user:1234` and \
+             `curl --connect-to ::13.13.13.13:13 https://14.14.14.14:14/` and \
+             `curl --resolve=x.example:15:15.15.15.15 https://x.example:15/` and \
+             `curl -fsS http://127.0.0.1:9201/healthz` and `nc -z localhost 9201` and \
+             `telnet 16.16.16.16 16` and `socat - TCP:17.17.17.17:17,connect-timeout=5` and \
+             {\"name\": \"QIP_FABRIC_URL\", \"value\": \"https://18.18.18.18:18\"} and\n\
+             - name: QIP_FABRIC_URL\n  value: https://19.19.19.19:19\n\
+             To curl it, read https://cloud.example/docs. Then run curl -fsS \
+             https://20.20.20.20:20/ on the node. telnet is absent, so is socat.\n\
+             ```\ntelnet 21.21.21.21\nwget \\\n  http://22.22.22.22:22/\n```\n"
+        ),
+        vec![
+            ("curl", "10.10.10.10:10".to_string()),
+            ("curl", "12.12.12.12:80".to_string()),
+            ("curl", "13.13.13.13:13".to_string()),
+            ("curl", "14.14.14.14:14".to_string()),
+            ("curl", "15.15.15.15:15".to_string()),
+            ("curl", "x.example:15".to_string()),
+            ("curl", "20.20.20.20:20".to_string()),
+            ("wget", "22.22.22.22:22".to_string()),
+            ("wget", "11.11.11.11:11".to_string()),
+            ("telnet", "21.21.21.21:23".to_string()),
+            ("telnet", "16.16.16.16:16".to_string()),
+            ("socat", "17.17.17.17:17".to_string()),
+            ("QIP_FABRIC_URL", "18.18.18.18:18".to_string()),
+            ("QIP_FABRIC_URL", "19.19.19.19:19".to_string()),
+        ],
+        "premise: the connection reader reads the spellings the review of pass 3 found unread"
     );
 
     let release = Scratch::applying(&REFLEX_RELEASE);
@@ -5245,6 +5694,68 @@ fn is_ip_routing(line: &str) -> bool {
     line.starts_with("ip ") && (line.contains(" route ") || line.contains(" rule "))
 }
 
+/// The kernel's rule for the main table sits at priority 32766, and a rule
+/// is consulted in ascending priority order, so a rule at 32766 or above is
+/// reached only after the main table's default route (via the Fabric
+/// interface) has already answered. Priority 0 is the local table's rule.
+const MAIN_RULE_PRIORITY: u32 = 32766;
+
+/// The priority a policy rule's `priority` argument gives, as the template
+/// sets it: a decimal literal, or `"$name"` where `name` is assigned once in
+/// the whole template, to a decimal literal, on a line of its own before
+/// line `before`. Returns the priority and the variable, if one was named.
+fn rule_priority(
+    logical: &[String],
+    argument: &str,
+    before: usize,
+) -> Result<(u32, Option<String>), String> {
+    let decimal = |text: &str| -> Option<u32> {
+        (!text.is_empty() && text.chars().all(|c| c.is_ascii_digit()))
+            .then(|| text.parse::<u32>().ok())
+            .flatten()
+    };
+    if let Some(literal) = decimal(argument) {
+        return Ok((literal, None));
+    }
+    let name = argument
+        .strip_prefix("\"$")
+        .and_then(|rest| rest.strip_suffix('"'))
+        .filter(|name| !name.is_empty() && name.chars().all(|c| c.is_ascii_lowercase() || c == '_'))
+        .ok_or_else(|| {
+            format!(
+                "the Reflex rule's priority is {argument}, neither a number nor one quoted \
+                 variable, so nothing here can say it is below the main table's rule at \
+                 {MAIN_RULE_PRIORITY}"
+            )
+        })?;
+    let assigned: Vec<usize> = (0..logical.len())
+        .filter(|&index| assigns(&logical[index], name))
+        .collect();
+    let [line] = assigned.as_slice() else {
+        return Err(format!(
+            "${name}, the Reflex rule's priority, is assigned {} times; it is assigned once",
+            assigned.len()
+        ));
+    };
+    let value = logical[*line]
+        .trim()
+        .strip_prefix(&format!("{name}="))
+        .and_then(decimal)
+        .ok_or_else(|| {
+            format!(
+                "${name}, the Reflex rule's priority, is not assigned a number on a line of its \
+                 own: {}",
+                logical[*line].trim()
+            )
+        })?;
+    if *line >= before {
+        return Err(format!(
+            "${name}, the Reflex rule's priority, is assigned after the rule that names it"
+        ));
+    }
+    Ok((value, Some(name.to_string())))
+}
+
 /// What the broker's template does so that its replies to a node leave by
 /// the Reflex interface, or why it does not. Under decision 33.338 the node
 /// reaches the broker on its Reflex address, and a Compute Engine guest's
@@ -5260,9 +5771,20 @@ fn is_ip_routing(line: &str) -> bool {
 /// a number that is not the kernel's main, default or local table; the
 /// table's default route is via the gateway read; routes are `replace`d and
 /// the table's rules deleted before its one rule from the listener's
-/// address is added, so a second run leaves one rule; all of it comes before
-/// the environment file and the restart; and every line of it sits under
+/// address is added, so a second run leaves one rule; that rule states its
+/// `priority`, the last argument, and the priority is between 1 and 32765
+/// ([`rule_priority`], [`MAIN_RULE_PRIORITY`]); all of it comes before the
+/// environment file and the restart; and every line of it sits under
 /// `%{ if reflex_access }`.
+///
+/// The priority is held since the review of round 53's third pass, which
+/// set the template's `reflex_table=338` to `40000` and found this and the
+/// module's terraform test both still passing, while the rule then sat
+/// after the main table's and a node's connection timed out in a network
+/// namespace built like the broker. An omitted priority is refused too, not
+/// accepted on the kernel's choice: the kernel places such a rule before
+/// the first rule after 0, which is below 32766 today only because nothing
+/// else on the machine has added one.
 fn reflex_route_findings(template: &str) -> Result<(), String> {
     let listeners: Vec<&str> = template
         .lines()
@@ -5421,11 +5943,37 @@ fn reflex_route_findings(template: &str) -> Result<(), String> {
             adds.len()
         ));
     };
-    if !logical[*add].trim().starts_with(&rule) {
+    let added = logical[*add].trim();
+    let Some(after_table) = added.strip_prefix(&rule) else {
         return Err(format!(
             "the policy rule does not send what leaves the Reflex listener's address to the \
-             Reflex table: {} (expected `{rule}`)",
-            logical[*add].trim()
+             Reflex table: {added} (expected `{rule} priority <1-{}>`)",
+            MAIN_RULE_PRIORITY - 1
+        ));
+    };
+    let priority_argument = match after_table.split_whitespace().collect::<Vec<_>>()[..] {
+        [] => {
+            return Err(format!(
+                "the Reflex rule names no priority, so the kernel chooses where it sits against \
+                 the main table's rule at {MAIN_RULE_PRIORITY}: {added}"
+            ));
+        }
+        ["priority", argument] => argument,
+        _ => {
+            return Err(format!(
+                "the Reflex rule's arguments after its table are not one `priority <value>`: \
+                 {added}"
+            ));
+        }
+    };
+    let (priority, priority_variable) = rule_priority(&logical, priority_argument, *add)?;
+    if !(1..MAIN_RULE_PRIORITY).contains(&priority) {
+        return Err(format!(
+            "the Reflex rule's priority is {priority}, not between 1 and {}: at or after the \
+             main table's rule at {MAIN_RULE_PRIORITY} the main table's default route via the \
+             Fabric interface answers first and the replies leave by Fabric, and at 0 the rule \
+             would sit beside the local table's: {added}",
+            MAIN_RULE_PRIORITY - 1
         ));
     }
     let clear = format!("while ip -4 rule del table \"${table}\" 2>/dev/null; do :; done");
@@ -5453,12 +6001,15 @@ fn reflex_route_findings(template: &str) -> Result<(), String> {
     }
 
     let conditions = template_conditions(template)?;
-    let named = [
+    let mut named = vec![
         gateway.as_str(),
         mac.as_str(),
         device.as_str(),
         table.as_str(),
     ];
+    if let Some(variable) = priority_variable.as_deref() {
+        named.push(variable);
+    }
     let mut guarded = 0;
     for (line, under) in template.lines().zip(&conditions) {
         if line.trim().starts_with("%{") {
@@ -5573,11 +6124,34 @@ systemctl restart qip-fabricd.service
         1,
     );
     let guessed = fixture.replace("dev \"$d\" table", "dev eth1 table");
+    // The review of pass 3: a table, and so a rule priority, after the main
+    // table's rule at 32766; and a rule with no priority at all.
+    let after_main = fixture.replace("t=338\n", "t=40000\n");
+    let at_main = fixture.replace("t=338\n", "t=32766\n");
+    let unprioritised = fixture.replace(" priority \"$t\"\n", "\n");
+    // A priority with a variable of its own is read through that variable.
+    let separate = fixture
+        .replace("t=338\n", "t=338\np=100\n")
+        .replace("priority \"$t\"", "priority \"$p\"");
+    assert_eq!(
+        reflex_route_findings(&separate),
+        Ok(()),
+        "premise: a priority variable of its own, assigned once before the rule, is accepted"
+    );
+    let reassigned = separate.replace("p=100\n", "p=100\np=40000\n");
+    let late = separate
+        .replace("t=338\np=100\n", "t=338\n")
+        .replace("priority \"$p\"\n", "priority \"$p\"\np=100\n");
     for (mutant, finding) in [
         (unguarded, "outside"),
         (fabric_gateway, "network-interfaces/0"),
         (tolerant, "does not exit 1"),
         (guessed, "guessed"),
+        (after_main, "priority is 40000, not between 1 and 32765"),
+        (at_main, "priority is 32766, not between 1 and 32765"),
+        (unprioritised, "names no priority"),
+        (reassigned, "is assigned 2 times"),
+        (late, "assigned after the rule"),
     ] {
         assert_ne!(
             mutant, fixture,
@@ -5587,6 +6161,18 @@ systemctl restart qip-fabricd.service
         assert!(
             found.as_ref().is_err_and(|found| found.contains(finding)),
             "premise: the findings name {finding:?} for its fixture, got {found:?}"
+        );
+    }
+
+    // Premise: a literal priority below the main table's rule is read too,
+    // and one at 32765, the last below it, is accepted.
+    for priority in ["priority 100", "priority 32765"] {
+        let literal = fixture.replace("priority \"$t\"", priority);
+        assert_ne!(literal, fixture, "premise: the literal fixture differs");
+        assert_eq!(
+            reflex_route_findings(&literal),
+            Ok(()),
+            "premise: a rule at the literal {priority} is accepted"
         );
     }
 

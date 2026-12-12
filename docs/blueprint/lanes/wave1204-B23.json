@@ -803,7 +803,164 @@
      }
     ],
     "not_run": "cargo test --workspace --no-fail-fast and make check were not run: the lane names the targeted gates above. No terraform plan or apply against a project, and no broker has booted the template: ip was absent from this container, so the routing commands ran only against a stub that records them. Not verified, and not claimed: that the applied broker's replies reach the node. The template now installs the rule and route, and step 3's /dev/tcp check is still where that shows on a machine. The rp_filter and guest-agent behaviour of the baked image were not inspected.",
-    "paper_boundary": "Intact. No order path, autonomy ceiling or venue credential is touched. The three layers are unchanged: infrastructure/terraform/variables.tf's refusal of the live ceilings, AutonomyLevel::deployable in the composition roots, and qip-edge's Cell constructors; no file of any is in this diff. The change routes the broker's replies on an interface it already has, makes a dead listener visible, and widens a test's reader."
+    "paper_boundary": "Intact. No order path, autonomy ceiling or venue credential is touched. The three layers are unchanged: infrastructure/terraform/variables.tf's refusal of the live ceilings, AutonomyLevel::deployable in the composition roots, and qip-edge's Cell constructors; no file of any is in this diff. The change routes the broker's replies on an interface it already has, makes a dead listener visible, and widens a test's reader.",
+    "review": {
+     "finding": "An independent review refuted pass 3 (72811f2a2) with one medium finding, three low and one nit. Medium: nothing held the policy rule's priority below the main table's rule at 32766. The rule's priority is $reflex_table; reflex_route_findings refused only the tables 0 and 253-255, and the tftest asserted the variable's spelling and never its value. With reflex_table=40000 both pins stayed green. In a network-namespace emulation of the broker, ip rule show then listed the 40000 rule after main's 32766 and the node's connect to 10.67.16.10:9200 timed out at rp_filter 0 and 1. Low (1): the curl and wget reader read only http and https URLs, so a scheme-less address (curl -fsS 10.0.36.10:9200/, wget -qO- 10.0.36.10:9200) and curl --connect-to ::10.0.36.10:9200 passed, and telnet, socat TCP: and an environment list's name and value entry went unread. Low (2): prose naming curl before a documentation link was refused as a node-side connection, and so would any broker-side curl other than the metadata server's. Low (3): the rule and table are installed once per boot, and a network manager that removes rules and routes it did not configure (systemd-networkd by default) would take them away with health still ready. Nit: the ADR draft described routing by ingress interface where the mechanism is source-address policy routing.",
+     "built": [
+      "release_step_patches.rs reflex_route_findings: after its table the rule line must carry exactly one priority argument. rule_priority reads it as a decimal literal or as one quoted variable. The variable must be assigned once in the whole template, to a number on a line of its own, before the rule. The value must lie in 1..=32765 (MAIN_RULE_PRIORITY is 32766). An omitted priority is refused rather than left to the kernel's choice. A priority variable of its own joins the names the reflex_access guard check reads. The fixture loop gains t=40000, t=32766, the priority dropped, a separate priority variable assigned twice, and one assigned after the rule. A separate variable and the literals 100 and 32765 are asserted accepted first.",
+      "reflex-access.tftest.hcl, the with-reflex run: a new assertion requires one reflex_table assignment, to a number between 1 and 32765. The existing rule-line assertion already pins priority \"$reflex_table\", so together they pin the priority's value.",
+      "startup.sh.tftpl, inside the reflex_access guard only, so the reflex_access=false render is unchanged: comments state the 1-32765 bound and that nothing installs the rule again between boots.",
+      "release_step_patches.rs readers. command_pieces splits markdown into inline code spans, fenced lines with continuations joined, and the prose left over. command_arguments reads a command in code whole. In prose it reads one only when its first argument is an option or an address, and only to the end of the clause. In a curl or wget command it now reads a URL of any scheme, a scheme-less host and port, a bare IPv4 address at 80, and the address --connect-to or --resolve sends the connection to, spaced or joined with =. telnet and socat's connecting address types are read. machine_local excepts the metadata server and loopback in every tool: 127.0.0.0/8 as a dotted quad, localhost and [::1]. fabric_url_values also reads an environment list's name and value entry in JSON, YAML and HCL. A third premise in the routability test holds the reader to each, with a fenced block and two prose cases.",
+      "wave1210-release-step.md step 3: the broker-replies check states the priority bound and the between-boots limitation. After any package upgrade or network restart on the broker, and before any evidence run, it says to read ip -4 rule show again, and to restore a missing rule with sudo google_metadata_script_runner startup. The closing paragraph lists every spelling, says how code and prose are read, and says that a broker-side command naming another address is refused.",
+      "The ADR draft's reply-route consequence now says packets sourced from the Reflex address leave by the Reflex interface, names the mechanism as source-address policy routing, and states the priority bound. A new consequence states the between-boots limitation. The evidence line adds the priority mutation."
+     ],
+     "mutations": [
+      {
+       "change": "startup.sh.tftpl: reflex_table=338 set to 40000",
+       "failed": "acceptance: the broker's replies to a node do not leave by its Reflex interface: the Reflex rule's priority is 40000, not between 1 and 32765. test result: FAILED. 43 passed; 1 failed. terraform test -filter=tests/reflex-access.tftest.hcl: the with-reflex run failed at the new priority assertion, Failure! 9 passed, 1 failed.",
+       "restored": true
+      },
+      {
+       "change": "startup.sh.tftpl: priority \"$reflex_table\" removed from the rule",
+       "failed": "acceptance: the Reflex rule names no priority, so the kernel chooses where it sits against the main table's rule at 32766. 43 passed; 1 failed. terraform test: the with-reflex run failed at the clear-then-add assertion, Failure! 9 passed, 1 failed.",
+       "restored": true
+      },
+      {
+       "change": "reflex_route_findings: the 1..32766 range check disabled",
+       "failed": "premise: the findings name \"priority is 40000, not between 1 and 32765\" for its fixture, got Ok(())",
+       "restored": true
+      },
+      {
+       "change": "reflex_route_findings: an omitted priority read as 338",
+       "failed": "premise: the findings name \"names no priority\" for its fixture, got Ok(())",
+       "restored": true
+      },
+      {
+       "change": "rule_priority: the first of several assignments taken",
+       "failed": "premise: the findings name \"is assigned 2 times\" for its fixture, got Ok(())",
+       "restored": true
+      },
+      {
+       "change": "rule_priority: the assigned-before-the-rule check disabled",
+       "failed": "premise: the findings name \"assigned after the rule\" for its fixture, got Ok(())",
+       "restored": true
+      },
+      {
+       "change": "curl_argument_target: scheme-less host and port no longer read",
+       "failed": "third premise, left == right failed; missing curl 10.10.10.10:10 and wget 11.11.11.11:11",
+       "restored": true
+      },
+      {
+       "change": "curl reader: --connect-to no longer read",
+       "failed": "third premise; missing curl 13.13.13.13:13",
+       "restored": true
+      },
+      {
+       "change": "curl reader: --resolve no longer read",
+       "failed": "third premise; missing curl 15.15.15.15:15",
+       "restored": true
+      },
+      {
+       "change": "telnet no longer read",
+       "failed": "third premise; missing telnet 21.21.21.21:23 and telnet 16.16.16.16:16",
+       "restored": true
+      },
+      {
+       "change": "socat no longer read",
+       "failed": "third premise; missing socat 17.17.17.17:17",
+       "restored": true
+      },
+      {
+       "change": "fabric_url_values: the name and value form no longer read",
+       "failed": "third premise; missing QIP_FABRIC_URL 18.18.18.18:18 and 19.19.19.19:19",
+       "restored": true
+      },
+      {
+       "change": "machine_local: the loopback exception removed",
+       "failed": "third premise; extra nc localhost:9201 and curl 127.0.0.1:9201",
+       "restored": true
+      },
+      {
+       "change": "command_arguments: prose read as code",
+       "failed": "third premise; extra curl cloud.example:443 and telnet is:absent, (the review's prose false refusal, reproduced)",
+       "restored": true
+      },
+      {
+       "change": "command_pieces: fenced lines dropped",
+       "failed": "third premise; missing wget 22.22.22.22:22 and telnet 21.21.21.21:23",
+       "restored": true
+      },
+      {
+       "change": "wave1210-release-step.md step 3: `curl -fsS 10.0.36.10:9200/` added",
+       "failed": "every_node_side_connection_... the release step's node-side curl names 10.0.36.10:9200. 43 passed; 1 failed",
+       "restored": true
+      },
+      {
+       "change": "wave1210-release-step.md step 3: `wget -qO- 10.0.36.10:9200` added",
+       "failed": "the release step's node-side wget names 10.0.36.10:9200. 43 passed; 1 failed",
+       "restored": true
+      },
+      {
+       "change": "wave1210-release-step.md step 3: `curl --connect-to ::10.0.36.10:9200 https://10.67.16.10:9200/` added",
+       "failed": "the release step's node-side curl names 10.0.36.10:9200. 43 passed; 1 failed",
+       "restored": true
+      },
+      {
+       "change": "wave1210-release-step.md step 3: `curl --resolve 10.67.16.10:9200:10.0.36.10 https://10.67.16.10:9200/` added",
+       "failed": "the release step's node-side curl names 10.0.36.10:9200. 43 passed; 1 failed",
+       "restored": true
+      },
+      {
+       "change": "wave1210-release-step.md step 3: `telnet 10.0.36.10 9200` added",
+       "failed": "the release step's node-side telnet names 10.0.36.10:9200. 43 passed; 1 failed",
+       "restored": true
+      },
+      {
+       "change": "wave1210-release-step.md step 3: `socat - TCP:10.0.36.10:9200` added",
+       "failed": "the release step's node-side socat names 10.0.36.10:9200. 43 passed; 1 failed",
+       "restored": true
+      },
+      {
+       "change": "wave1210-release-step.md step 3: the JSON environment entry naming QIP_FABRIC_URL with value https://10.0.36.10:9200 added",
+       "failed": "the release step's node-side QIP_FABRIC_URL names 10.0.36.10:9200, and the spelling test failed (the release step's fabric URL is not the one the root builds). 42 passed; 2 failed",
+       "restored": true
+      }
+     ],
+     "admitted": "Added to step 3 and run, each then removed: the review's prose probe, To curl it, read https://cloud.google.com/vpc/docs/, and a broker-side loopback health check with curl at 127.0.0.1:9201. Each gave test result: ok. 44 passed; 0 failed. Before this rework the first was refused.",
+     "restore_check": "Each mutated file was copied to scratchpad before the mutation and copied back after it, and filecmp reported it equal. The test file, the template and the release step were each compared with cmp against a copy saved before the mutation series, and printed nothing. rustfmt then reformatted three expressions in the test file (whitespace only), and every gate below ran on the formatted tree. Every cargo run touched qip-acceptance's src/lib.rs first, and its Compiling line named this worktree.",
+     "commands": [
+      {
+       "run": "cargo +1.94.1 fmt --all --check",
+       "result": "no output, exit 0"
+      },
+      {
+       "run": "cargo +1.94.1 clippy -p qip-acceptance --all-targets -j 4 -- -D warnings",
+       "result": "Finished `dev` profile, no warning or error lines"
+      },
+      {
+       "run": "cargo +1.94.1 test -p qip-acceptance -j 4 --no-fail-fast with release_step_patches, cas_leaf_evidence, event_fabric_infrastructure, terraform_contract, no_service_mesh, architecture_memory_index, identity_separation, event_fabric_catalogue, event_fabric_scaling, infrastructure, pipeline_waivers and infra_change_window",
+       "result": "every binary test result: ok, 0 failed. release_step_patches 44 passed, cas_leaf_evidence 4, event_fabric_infrastructure 13, terraform_contract 14, infrastructure 197, event_fabric_scaling 17, event_fabric_catalogue 16, architecture_memory_index 9, identity_separation 9, pipeline_waivers 8, no_service_mesh 2, infra_change_window 1"
+      },
+      {
+       "run": "terraform 1.9.8 fmt -check -recursive (modules/event-fabric-broker, and infrastructure/terraform)",
+       "result": "no output, exit 0 in both"
+      },
+      {
+       "run": "terraform validate (modules/event-fabric-broker, and infrastructure/terraform after init -backend=false, TF_DATA_DIR in scratch)",
+       "result": "Success! The configuration is valid. (both)"
+      },
+      {
+       "run": "terraform test in modules/event-fabric-broker (mock_provider \"google\", no project)",
+       "result": "Success! 41 passed, 0 failed."
+      },
+      {
+       "run": "./scripts/check-secrets.sh",
+       "result": "secret scan: nothing found"
+      }
+     ],
+     "not_run": "Not run: cargo test --workspace --no-fail-fast and make check; qip-fabricd's suite, since no file of that crate is in this diff; any terraform plan or apply against a project. The network-namespace emulation the review ran was not reproduced here: ip is absent from this container, and the template's commands did not change in this rework, only its comments. Not built: holding the rule and route in the guest's own network configuration, or a runtime re-check. Which network manager the baked Debian 12 image runs is unknown here, and writing a networkd or ifupdown file for a stack nobody has inspected would be a guess. The limitation is stated in the template, the ADR draft and step 3, which gives the re-check and the restore. Still read as the node's: a broker-side command in the section naming an address other than the metadata server, loopback or the Reflex address. It is refused, which fails loudly. A sentence-scoped reader could be talked out of reading a node-side command by the words before it.",
+     "paper_boundary": "Intact. No order path, autonomy ceiling or venue credential is touched. The three layers are unchanged: infrastructure/terraform/variables.tf's refusal of the live ceilings, AutonomyLevel::deployable in the composition roots, and qip-edge's Cell constructors. No file of any of them is in this diff. The change pins a routing priority, widens a test's reader and states a limitation."
+    }
    }
   },
   {

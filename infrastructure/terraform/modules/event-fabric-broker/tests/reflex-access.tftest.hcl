@@ -269,7 +269,10 @@ run "a_broker_with_the_reflex_interface_listens_on_that_interfaces_own_address" 
 # Mutations: drop the `%{ if reflex_access ~}` guard around the routing (the
 # first run's absence assertion fails); read the gateway from
 # network-interfaces/0 (the second run's gateway assertions fail); drop the
-# gateway read's `exit 1` (the second run's fail-closed assertion fails).
+# gateway read's `exit 1` (the second run's fail-closed assertion fails);
+# set reflex_table=40000, the rule's priority, past the main table's rule at
+# 32766 (the second run's priority assertion fails; the review of round 53's
+# third pass found this passing every run here before that assertion).
 
 run "a_broker_without_the_reflex_interface_installs_no_reflex_route" {
   command = plan
@@ -332,6 +335,19 @@ run "a_broker_with_the_reflex_interface_routes_replies_from_its_reflex_address_o
       ] : strcontains(split("cat > /etc/qip/fabricd.env <<EOF", google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"])[0], line)
     ])
     error_message = "the rule from the Reflex address and its table's route via the Reflex gateway are not installed, idempotently, before the environment file and the restart"
+  }
+
+  # The rule's priority is $reflex_table (the assertion above holds that
+  # spelling), so the value $reflex_table is assigned is the priority, and it
+  # must be below the main table's rule at 32766 or the main table answers
+  # first and the replies leave by Fabric.
+  assert {
+    condition = (
+      length(regexall("\nreflex_table=[0-9]+\n", google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"])) == 1
+      && try(tonumber(regex("\nreflex_table=([0-9]+)\n", google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"])[0]), 0) >= 1
+      && try(tonumber(regex("\nreflex_table=([0-9]+)\n", google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"])[0]), 32766) <= 32765
+    )
+    error_message = "the rule from the Reflex address is not at a priority between 1 and 32765; at or after the main table's rule at 32766 the main table's default route via the Fabric interface answers first and the replies leave by Fabric"
   }
 
   assert {

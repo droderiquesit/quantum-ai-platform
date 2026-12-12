@@ -473,7 +473,21 @@ another decision already holds. In order:
      `link/ether` in `ip -o link` is the Reflex MAC. The repository proves
      only that the template installs the rule and the route; the
      `/dev/tcp` check below is what proves they work on the applied
-     machine.
+     machine. The rule's priority is 338, below the main table's rule at
+     32766; at 32766 or above the main table would answer first and the
+     replies would leave by Fabric again, and `release_step_patches` and
+     the module's terraform test refuse any such value. The startup script
+     installs the rule and the route at every boot, and nothing installs
+     them again between boots. A network manager that removes rules and
+     routes it did not configure takes them away while the listener still
+     answers and the broker's health stays ready: systemd-networkd does by
+     default when it restarts or reconfigures the link, as a package
+     upgrade can make it do. Which network manager the baked Debian 12
+     image runs has not been inspected. So after any package upgrade or
+     network restart on the broker, and before any evidence run, read
+     `ip -4 rule show` there again. If the rule is gone, run the startup
+     script again with `sudo google_metadata_script_runner startup`, which
+     installs both again and restarts the broker.
    - **The broker listens on that address.** With `reflex_access` set, the
      broker's template (`modules/event-fabric-broker/startup.sh.tftpl`)
      reads the same metadata value into `$reflex_ip`, refuses to start if
@@ -514,11 +528,21 @@ another decision already holds. In order:
    address derived from the patched dev range, in every spelling it
    reads: the script's `--connect`, spaced or with `=`; the `/dev/tcp`
    check; an `openssl s_client`'s `-connect`; `nc`, with `-z` or
-   without; a URL in a `curl` or `wget` command, the metadata server's
-   excepted; and each `QIP_FABRIC_URL` value, in the shell's, the
-   `export`, HCL's and YAML's spellings. It holds that address to the listener line the broker's
+   without; in a `curl` or `wget` command, a URL, an address with no
+   scheme, and the address `--connect-to` or `--resolve` sends the
+   connection to; `telnet`; a `socat` TCP or OpenSSL address; and each
+   `QIP_FABRIC_URL` value, in the shell's, the `export`, HCL's and
+   YAML's spellings and as an environment list's `name` and `value`. A
+   command is read whole in a code span or a fenced block, and in prose
+   only where its first argument is an option or an address, so a
+   sentence that names a tool before a link is not read as a command.
+   The metadata server and loopback are excepted, on either machine. Any
+   other command in this section is read as the node's, so a broker-side
+   command naming another address is refused, which fails loudly rather
+   than letting a node-side command through. It holds that address to the listener line the broker's
    template writes from its second interface only when `reflex_access` is
-   set, and that template to the reply route above, under the same guard.
+   set, and that template to the reply route above, under the same guard
+   and at a rule priority below the main table's 32766.
    It holds each `cidrhost` derivation, each address named inside the
    range and each `QIP_FABRIC_URL` to the same derivation. It reads text
    and templates: whether the applied broker answers on that address is
