@@ -61,11 +61,17 @@ locals {
   cas_requesters = merge(
     var.event_fabric_broker == null ? {} : { fabricd = "${google_service_account.fabricd[0].account_id}@${var.project_id}.iam.gserviceaccount.com" },
     var.ledgerd == null ? {} : { ledgerd = "${module.ledgerd[0].service_account_id}@${var.project_id}.iam.gserviceaccount.com" },
+    # qip-api reads the ledger's obligations over the ledger's mutual-TLS
+    # read API (decision 33.315, R12-CAPITAL-4086), so it is a requester
+    # exactly when a ledger is declared to read from, bound like every other
+    # to the template and its own SAN.
+    var.ledgerd == null ? {} : { api = "${module.cloud_run["api"].service_account_id}@${var.project_id}.iam.gserviceaccount.com" },
     { for id, node in module.execution_node : "edge-node-${id}" => "${node.service_account_id}@${var.project_id}.iam.gserviceaccount.com" },
   )
   cas_requester_emails = merge(
     var.event_fabric_broker == null ? {} : { fabricd = google_service_account.fabricd[0].email },
     var.ledgerd == null ? {} : { ledgerd = module.ledgerd[0].service_account_email },
+    var.ledgerd == null ? {} : { api = module.cloud_run["api"].service_account_email },
     { for id, node in module.execution_node : "edge-node-${id}" => node.service_account_email },
   )
   cas_san_of = { for key, email in local.cas_requesters : key => replace(email, "@", ".") }

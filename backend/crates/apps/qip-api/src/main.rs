@@ -352,10 +352,11 @@ fn run() -> Result<()> {
     )?;
     println!("  {}", desk_shipper.banner());
     // The ledger's obligations, read before every cycle (R12-CAPITAL-4086).
-    let ledger_obligations =
-        qip_api::ledger_obligations::LedgerObligationsReader::from_lookup(&|name| {
-            std::env::var(name).ok()
-        })?;
+    let ledger_obligations = qip_api::ledger_obligations::LedgerObligationsReader::from_lookup(
+        &|name| std::env::var(name).ok(),
+        deployment,
+        clock.clone(),
+    )?;
     println!("  {}", ledger_obligations.banner());
     qip_kernel::decision_record::require_source_commit(deployment)
         .map_err(|error| Error::invalid(format!("configuration: {}", error.message())))?;

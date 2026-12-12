@@ -511,10 +511,15 @@
   {
    "id": "R12-CAPITAL-4086",
    "claim": "STILL-PARTIAL",
-   "reason": "Paper boundary intact: Terraform variables.tf, AutonomyLevel::deployable in the three roots and the qip-edge/qip-cost-router type layer are untouched; the fix only lowers a ceiling. Every clause of the integration check is met in-tree (lane B83 released platform.rs, so the patch is applied and deleted). An over-committing plan is refused: a 9.8M order beside a 500k exploration hold on a 10M book is refused naming the survival limit, and admitted once the hold lapses. An ignored obligation is refused (the 2026-11-14 ledger tests). A breached hard limit is refused (the survival-limit veto test). Pass and hold are one act: ReservationLedger::reserve, and a hold now lowers the ceiling the gate reads, in DECIDE, on a ledger reseed and in the router-refusal arm. The one clause a running deployment must meet is the authoritative ledger: qip-api reads obligations from qip-ledgerd only once QIP_LEDGERD_URL is set and a qip-ledgerd is deployed. Decision 33.313: a proposal hold now has its own test (free cash falls by exactly the hold, and the ceiling stands behind it unchanged), and the held: Decimal::ZERO mutation fails it. Two findings stop the DEPLOY-READY reclaim. (1) The test 33.313 suggested asked that the ceiling fall and that an order into the headroom be refused; by design the ceiling stands behind a proposal's own hold (LedgerFigures::standing's documentation records the failure the other way caused), so the test asserts what holds: what survival releases falls by exactly the hold. (2) The 33.35 patch cannot make the post-deploy check pass. qip-api's LedgerObligationsReader accepts only a plaintext http:// URL (ledger_obligations.rs from_lookup), while a deployed qip-ledgerd serves its read API only over mutual TLS with a CA Service client certificate (qip-ledgerd config.rs listen_addr and workload_tls; modules/ledgerd startup QIP_TLS_MODE=cas), and qip-api is not a certificate requester (security.tf cas_requesters: fabricd, ledgerd, edge nodes). Setting QIP_LEDGERD_URL would leave qip-api refused at every cycle, so the patch was not written. Decision 33.314: a second proposal sized into the headroom a held proposal consumed is refused by ReservationLedger::reserve and admitted once the first hold is released; the test's doc comment states why the gate cannot refuse it alone (MaxSurvivalGross reads the book's gross and carries no proposal attribution, and the ceiling stands behind the first proposal's hold).",
+   "reason": "Paper boundary intact: Terraform variables.tf, AutonomyLevel::deployable in the three roots and the qip-edge/qip-cost-router type layer are untouched; the fix only lowers a ceiling. Every clause of the integration check is met in-tree (lane B83 released platform.rs, so the patch is applied and deleted). An over-committing plan is refused: a 9.8M order beside a 500k exploration hold on a 10M book is refused naming the survival limit, and admitted once the hold lapses. An ignored obligation is refused (the 2026-11-14 ledger tests). A breached hard limit is refused (the survival-limit veto test). Pass and hold are one act: ReservationLedger::reserve, and a hold now lowers the ceiling the gate reads, in DECIDE, on a ledger reseed and in the router-refusal arm. The one clause a running deployment must meet is the authoritative ledger: qip-api reads obligations from qip-ledgerd only once QIP_LEDGERD_URL is set and a qip-ledgerd is deployed. Decision 33.313: a proposal hold now has its own test (free cash falls by exactly the hold, and the ceiling stands behind it unchanged), and the held: Decimal::ZERO mutation fails it. Two findings stop the DEPLOY-READY reclaim. (1) The test 33.313 suggested asked that the ceiling fall and that an order into the headroom be refused; by design the ceiling stands behind a proposal's own hold (LedgerFigures::standing's documentation records the failure the other way caused), so the test asserts what holds: what survival releases falls by exactly the hold. (2) The 33.35 patch cannot make the post-deploy check pass. qip-api's LedgerObligationsReader accepts only a plaintext http:// URL (ledger_obligations.rs from_lookup), while a deployed qip-ledgerd serves its read API only over mutual TLS with a CA Service client certificate (qip-ledgerd config.rs listen_addr and workload_tls; modules/ledgerd startup QIP_TLS_MODE=cas), and qip-api is not a certificate requester (security.tf cas_requesters: fabricd, ledgerd, edge nodes). Setting QIP_LEDGERD_URL would leave qip-api refused at every cycle, so the patch was not written. Decision 33.314: a second proposal sized into the headroom a held proposal consumed is refused by ReservationLedger::reserve and admitted once the first hold is released; the test's doc comment states why the gate cannot refuse it alone (MaxSurvivalGross reads the book's gross and carries no proposal attribution, and the ceiling stands behind the first proposal's hold). Decision 33.315 built: LedgerObligationsReader reads https:// with this process's workload certificate (link_source: cas issued through qip_storage workload_certificate, or mtls files) over TlsHttpClient with one-second timeouts. It refuses http:// to a non-loopback host, and stops at start when the certificate is missing (no fallback). security.tf makes qip-api a requester exactly when var.ledgerd is declared, and fabric.tf keeps it out of the broker's admitted peers. Three things remain before the link carries traffic, recorded in the ADR 0112 amendment draft: a DNS record resolving the ledger's SAN-shaped name, Cloud Run VPC egress to the ledger zone, and a trust-roots file mounted for qip-api.",
    "code": [
     "backend/crates/services/qip-survival/src/survival.rs: LedgerFigures::unbacked, LedgerFigures::standing",
-    "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::exploration_held, survival_figures (unbacked), stage_decide reseed after the exploration review, lower_survival_ceiling_to_the_book"
+    "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::exploration_held, survival_figures (unbacked), stage_decide reseed after the exploration review, lower_survival_ceiling_to_the_book",
+    "backend/crates/apps/qip-api/src/ledger_obligations.rs: LedgerObligationsReader::from_lookup (https with workload identity, loopback-only http), over_tls, Transport",
+    "backend/crates/apps/qip-api/src/main.rs: from_lookup(lookup, deployment, clock)",
+    "infrastructure/terraform/security.tf: cas_requesters/cas_requester_emails api entry (var.ledgerd)",
+    "infrastructure/terraform/fabric.tf: fabric_admitted_peers excludes api",
+    "docs/blueprint/lanes/wave1204-B23-adr-0112-amendment-api-to-ledgerd.md (Proposed)"
    ],
    "caller": "qip-api main -> POST /cycle -> Platform::run_cycle -> stage_decide -> exploration::review (hold) -> reseed_survival_ceiling -> survival_figures(unbacked) -> SurvivalGovernor -> MaxSurvivalGross in the Risk Gate -> submit_order refused.",
    "tests": [
@@ -526,7 +531,11 @@
     "qip-kernel tests/survival_gate.rs::the_same_order_is_admitted_once_the_exploration_hold_is_released",
     "qip-kernel::platform::decide_tests::a_refused_survival_routing_stands_behind_proposal_holds_and_not_the_exploration_budget",
     "qip-kernel::platform::decide_tests::a_proposal_hold_alone_lowers_what_survival_releases_by_exactly_the_hold",
-    "qip-kernel::platform::decide_tests::a_second_proposal_sized_into_a_held_proposals_headroom_is_refused_until_the_hold_is_released"
+    "qip-kernel::platform::decide_tests::a_second_proposal_sized_into_a_held_proposals_headroom_is_refused_until_the_hold_is_released",
+    "qip-api tests/ledger_obligations_mtls.rs::plaintext_to_a_host_that_is_not_loopback_is_refused_at_start",
+    "qip-api tests/ledger_obligations_mtls.rs::an_https_ledger_with_no_or_missing_workload_certificate_stops_the_process",
+    "qip-api tests/ledger_obligations_mtls.rs::the_reader_round_trips_over_mutual_tls_and_a_foreign_certificate_is_refused",
+    "infrastructure/terraform/tests/fabric.tftest.hcl::qip_api_may_request_a_certificate_only_when_a_ledger_is_declared"
    ],
    "mutations": [
     {
@@ -588,6 +597,31 @@
      "change": "qip-capital reservation.rs reserve: free-balance check disabled",
      "failed": "a_second_proposal_sized... panicked at platform.rs:38916: B over-commits the balance A holds: ()",
      "restored": true
+    },
+    {
+     "change": "ledger_obligations.rs: admit any http host",
+     "failed": "plaintext_to_a_host... panicked at ledger_obligations_mtls.rs:54",
+     "restored": true
+    },
+    {
+     "change": "ledger_obligations.rs: fall back to plaintext when no certificate source",
+     "failed": "an_https_ledger... panicked at ledger_obligations_mtls.rs:82",
+     "restored": true
+    },
+    {
+     "change": "ledger_obligations.rs: server-authenticated client without the workload identity",
+     "failed": "the_reader_round_trips... panicked at ledger_obligations_mtls.rs:206",
+     "restored": true
+    },
+    {
+     "change": "security.tf: api requester unconditional on var.ledgerd",
+     "failed": "fabric.tftest: neither_is_provisioned_unless_an_environment_names_it fails (Failure! 0 passed, 1 failed, 12 skipped)",
+     "restored": true
+    },
+    {
+     "change": "fabric.tf: api not excluded from fabric_admitted_peers",
+     "failed": "fabric.tftest: a_named_broker_and_ledger... and the_three_socket_owning_binaries... fail (Failure! 11 passed, 2 failed)",
+     "restored": true
     }
    ],
    "commands": [
@@ -614,6 +648,14 @@
     {
      "run": "cargo clippy -p qip-kernel -p qip-survival --all-targets -- -D warnings",
      "result": "Finished `dev` profile [unoptimized] target(s) in 27.65s"
+    },
+    {
+     "run": "cargo test -p qip-api --test ledger_obligations_mtls",
+     "result": "test result: ok. 3 passed; 0 failed"
+    },
+    {
+     "run": "terraform test -filter=tests/fabric.tftest.hcl",
+     "result": "Success! 13 passed, 0 failed."
     }
    ],
    "decisions_proposed": [
