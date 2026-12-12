@@ -35585,6 +35585,25 @@ mod decide_tests {
             dec!("100"),
             "a lot held exactly the span is still short-term"
         );
+        // A second short-term lot at a loss (bought at 120, closed at 110)
+        // does not offset the gain: the figure is the gain at risk of being
+        // realised early, and a loss in another lot does not shrink it.
+        platform
+            .asset_book
+            .apply_fill(
+                &us_object,
+                dec!("10"),
+                dec!("120"),
+                Decimal::ZERO,
+                bought,
+                None,
+            )
+            .expect("the fill books");
+        assert_eq!(
+            platform.short_term_gain(&test, exactly),
+            dec!("100"),
+            "a losing lot offset the short-term gain"
+        );
         let after = bought.saturating_add(Duration::from_days(367));
         assert_eq!(
             platform.short_term_gain(&test, after),
@@ -35608,6 +35627,17 @@ mod decide_tests {
             .asset_book
             .apply_fill(&msft, dec!("1"), dec!("50"), Decimal::ZERO, bought, None)
             .expect("the fill books");
+        // With no observed close, the position is not marked at a price
+        // nobody saw: it adds nothing.
+        assert!(
+            !platform.bar_history.contains_key("MSFT"),
+            "premise: MSFT has no close"
+        );
+        assert_eq!(
+            platform.short_term_gain(&test, after),
+            Decimal::ZERO,
+            "an unmarked position was marked"
+        );
         let mut msft_bar = bar(dec!("60"), bought);
         msft_bar.object_id = ObjectId::from_string("MSFT");
         platform

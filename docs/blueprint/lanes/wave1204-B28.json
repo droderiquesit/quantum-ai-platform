@@ -538,6 +538,36 @@
      }
     ],
     "note": "every_capital_agent_plan_is_recorded_before_the_choice_and_only_narrows_the_allocators_line asserted the old abstention reason (ADR 0153). At the plane, with no declaration handed over, it now asserts the new reason ('holding-period test'). The behaviour it pins, abstention without a declared test, is unchanged."
+   },
+   "round6": {
+    "change": "r65 callers reader gaps. The kernel test now adds a second short-term lot at a loss (bought at 120, closed at 110), and the gain stays 100; it also adds a position with no observed close, which contributes nothing. A new plane test pins the TaxAware arithmetic: lines sum to allocated minus exactly the gain. Negative survival budget: I chose the restrictive reading. A negative release is a caller bug, since the waterfall never releases below zero, so scaled() refuses it and the allocation fails, rather than clamping. The society.rs comment now says so, and a qip-capital test pins the refusal.",
+    "tests": [
+     "qip-kernel::platform::decide_tests::the_tax_aware_agent_reads_short_term_gains_under_the_declared_test_and_narrows_on_them (extended)",
+     "qip-kernel::central::the_tax_aware_agents_lines_sum_to_the_allocation_less_the_short_term_gain",
+     "qip-capital::capital::a_negative_survival_budget_is_refused_rather_than_read_as_nothing"
+    ],
+    "mutations": [
+     {
+      "change": "is_positive guard in Platform::short_term_gain deleted",
+      "failed": "platform.rs:35600 a losing lot offset the short-term gain",
+      "restored": true
+     },
+     {
+      "change": "an unmarked position marked at 1000 instead of skipped",
+      "failed": "platform.rs:35637 an unmarked position was marked",
+      "restored": true
+     },
+     {
+      "change": "TaxAware arm subtracts zero instead of the gain",
+      "failed": "central.rs:11387 assertion left == right",
+      "restored": true
+     },
+     {
+      "change": "survival budget clamped with .max(Decimal::ZERO)",
+      "failed": "capital.rs:2169 a negative survival budget was accepted",
+      "restored": true
+     }
+    ]
    }
   },
   {
