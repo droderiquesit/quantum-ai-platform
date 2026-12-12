@@ -619,11 +619,24 @@
     }
    ],
    "decisions_proposed": [],
-   "deploy_step": "At release (decision 33.98/33.121, protected tfvars): set the ledger Spanner enable flag with spanner_min_processing_units = 1000 and spanner_max_processing_units = 1000 in the target environment's terraform.tfvars, plan, and apply with owner approval.",
-   "post_deploy_check": "gcloud spanner instances describe <ledger instance> --format='value(autoscalingConfig.autoscalingLimits.minProcessingUnits)' prints 1000 or more; and a qip-ledgerd store opened on it writes tails under tail/<shard>/ (scan the tail/ prefix: every key has three segments).",
+   "deploy_step": "Release step 33.121 (Accept and fund Spanner): enable_spanner and ledgerd in the target environment's protected tfvars; spanner_min_processing_units and spanner_max_processing_units keep their default of 1000 and are not edited. The ledgerd image is built through release step 33.169 (the deploy.yml and image.yml entries for qip-ledgerd), not a placeholder boot image. Plan, then apply with owner approval.",
+   "post_deploy_check": "Run against the committed deployment: (1) `gcloud spanner instances describe <ledger instance> --format='value(autoscalingConfig.autoscalingLimits.minProcessingUnits)'` prints 1000 or more; (2) GET <ledgerd>/health returns key_layout.tail = \"sharded:16\" (and chain, journal, watermark the same).",
    "remaining": "Only the release flip above.",
    "waits_on": "release (owner apply)",
-   "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched; a key-layout change in qip-ledgerd only. The fourth paper fence in LedgerStore::apply runs before the tail is read and is unchanged."
+   "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched; a key-layout change in qip-ledgerd only. The fourth paper fence in LedgerStore::apply runs before the tail is read and is unchanged.",
+   "round4": {
+    "change": "Reworked after the callers reader. The post-deploy check is now two reads on the committed deployment: the Spanner minProcessingUnits floor, and ledgerd's health body, which now names its key layout per family. Each family's layout is read from its key function, so a build whose tail key lost its shard reports 'unsharded'. The deploy step names release steps 33.121 and 33.169 and drops the tfvars min/max edit (the defaults are 1000). ADR draft: docs/blueprint/lanes/wave1204-B28-adr-ledger-tail-keys-sharded.md, naming the covered and uncovered families.",
+    "tests": [
+     "qip-ledgerd::read_api::tests::health_names_the_key_layout_with_the_tail_family_sharded"
+    ],
+    "mutations": [
+     {
+      "change": "tail_key without its shard segment",
+      "failed": "read_api.rs:583 key_layout tail = \"unsharded\"",
+      "restored": true
+     }
+    ]
+   }
   },
   {
    "id": "R12-COVERAGE-5101",
