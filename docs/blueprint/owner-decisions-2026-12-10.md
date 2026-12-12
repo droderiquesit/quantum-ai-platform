@@ -1583,3 +1583,79 @@ reviewer refused.
 
   Review: none needed. It keeps 33.297 and 33.328 as decided. Rows:
   R12-MODEL-10084, R12-CICD-9083.
+- **33.331** The execution node authenticates to the event-fabric broker
+  with mutual TLS and its producer token both. mTLS does not replace the
+  token (R12-SEC-9128). Lane B23 found the gap. A node with
+  `QIP_FABRIC_URL` set and no `QIP_FABRIC_TOKEN` refuses to start,
+  because `outbox::FabricSettings::read` requires one bearer token per
+  producer, and no template provisions one.
+
+  B23 offered letting mTLS admission replace the token on this hop.
+  That is refused. It removes one of two independent checks to save a
+  secret, and a code change outside the lane would carry the weakening.
+
+  Decided:
+  - Each cell's producer token is a Secret Manager secret,
+    `qip-fabric-token-<cell>`.
+    - Only the node's service account may read it. The grant is
+      `secretAccessor` on that one secret.
+    - The startup script fetches it to tmpfs and sets
+      `QIP_FABRIC_TOKEN_FILE`, which `qip_core::secret` already reads.
+      It is never an environment value (ADR 0024).
+  - The broker keeps only the token's SHA-256, in its existing
+    identities file (`<identity> <sha256 of its token>`). So the broker
+    holds no secret for this hop.
+  - Generating the token and adding it as the secret's first version
+    is a release-step act. So is writing its hash line into the
+    broker's identities file. The release step names both commands.
+  - Tests:
+    - the node template fetches the secret to tmpfs and exports only
+      the `_FILE` name;
+    - the grant names only the node's account;
+    - the broker's identities file format is unchanged.
+  - Mutations:
+    - export the token value instead of the file;
+    - grant the broker's account too;
+    - drop the fetch.
+  - These are protected-path changes, so they ship as patches under
+    `docs/blueprint/lanes/`.
+
+  Review: none needed. It adds a secret and a narrow grant, and keeps
+  both checks. Rows: R12-SEC-9128.
+- **33.332** The node-to-broker network path is declared through the
+  trust-zone model, not as an ad hoc firewall rule (R12-SEC-9128).
+  `modules/trust-zones` already sanctions execution to control-fabric
+  for publishing. Dev declares no `execution` zone, and the node sits
+  on its own Reflex-network subnet.
+
+  Decided:
+  - Dev's `trust_zones` gain an `execution` zone. Its CIDR is the
+    node's Reflex subnet, read from the same value the network module
+    builds that subnet from, not typed twice. The permitted path then
+    comes from the module's sanction.
+  - `fabric.tf` gains no rule of its own. The trust-zone module stays
+    the one source of which zone may reach which, as ADR 0010 sets
+    out.
+  - Test: after the release patches, the `execution` zone's CIDR
+    equals the node subnet's CIDR, and the broker's ingress admits
+    that zone on the broker port only.
+  - Mutations:
+    - change the CIDR;
+    - widen the port;
+    - drop the path.
+
+  Review: none needed. It uses the sanction the module already
+  carries. Rows: R12-SEC-9128.
+- **33.333** The lane manifest's path groups that no role may edit stay that
+  way (R12-CICD-9083). They are `apps/*/src`, `Cargo.lock`, `data/**` and
+  `.github/rulesets/**`. Lane B83's path-group test reads these four as
+  refused to every agent: every changed file has exactly one lane owner or
+  is named not declarable, and these four have no owner.
+
+  Giving any of them a lane owner so the test reads "covered" would let an
+  agent role edit a composition root, the lockfile, the data domain or the
+  merge rules. That eases a control, so it is refused. A change to one of
+  these paths is made by a person, as the manifest's release step says.
+
+  Review: none needed. It keeps the restrictive reading. Rows:
+  R12-CICD-9083.
