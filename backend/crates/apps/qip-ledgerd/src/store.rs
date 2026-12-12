@@ -1908,6 +1908,11 @@ impl LedgerStore {
     ) -> Result<(LedgerBatch, Vec<CustodyBreak>)> {
         let mark_key = format!("{PREFIX_CUSTODY}{}/{}", statement.cell, statement.venue);
         let mut ledger: BTreeMap<String, Decimal> = BTreeMap::new();
+        // The cell's cash per unit the venue states a balance in
+        // (R12-LEDGER-10185): `trading:` and `in_settlement:` together, so a
+        // fill whose cash waits on the venue's `Settled` counts once, and a
+        // settlement, which moves cash between the two, changes nothing.
+        let mut cash: BTreeMap<String, Decimal> = BTreeMap::new();
         for event in self.fill_events()? {
             let source = event.source();
             if source.cell != statement.cell
@@ -1917,6 +1922,26 @@ impl LedgerStore {
                 continue;
             }
             for posting in event.postings() {
+                let own_cash = statement.cash_balances.contains_key(&posting.unit)
+                    && matches!(
+                        &posting.account,
+                        Account::Trading { cell, .. } | Account::InSettlement { cell, .. }
+                            if *cell == statement.cell
+                    );
+                if own_cash {
+                    let entry = cash.entry(posting.unit.clone()).or_insert(Decimal::ZERO);
+                    let moved = match posting.direction {
+                        Direction::Debit => entry.checked_add(posting.amount),
+                        Direction::Credit => entry.checked_sub(posting.amount),
+                    };
+                    *entry = moved.ok_or_else(|| {
+                        Error::numeric(format!(
+                            "the ledger's {} cash for {} would overflow while reconciling \
+                             custody; nothing was compared",
+                            posting.unit, statement.cell
+                        ))
+                    })?;
+                }
                 if !matches!(&posting.account, Account::Trading { cell, .. } if *cell == statement.cell)
                 {
                     continue;
@@ -1936,7 +1961,8 @@ impl LedgerStore {
             }
         }
 
-        let breaks = custody::compare(&ledger, statement);
+        let mut breaks = custody::compare(&ledger, statement);
+        breaks.extend(custody::compare_cash(&cash, statement));
         let mut batch = batch;
         if let Some(halt) = custody::halt_for(statement, &breaks) {
             batch = batch.put_as(

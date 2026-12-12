@@ -94,6 +94,97 @@
    "remaining": "Apply docs/blueprint/lanes/wave1204-B28-R12-LEDGER-10114-edge-node.patch (qip-edge-node writer.rs and the cycle_ledger acceptance assertion) once the lane holding qip-edge-node can take it and the ADR draft is numbered. Not built: a node -> broker -> ledgerd test of a two-region cycle with a hedge (the existing cycle_ledger suite is one cell, spool to store, broker not reached); verdicts are reported, not counted or carried to a halt.",
    "waits_on": "orchestrator: the ADR draft and the qip-edge-node patch (lanes B23/B83 hold qip-edge-node)",
    "paper_boundary": "Intact. Terraform variables.tf refusal untouched; AutonomyLevel::deployable in qip-api, qip-fastbrain, qip-deepbrain untouched; qip-edge Cell paper-only constructor and qip-cost-router Determinism::Required untouched. The change is a read-side memo in qip-ledgerd that moves no balance; the fourth paper fence in LedgerStore::apply runs before cycle_move and is unchanged."
+  },
+  {
+   "id": "R12-LEDGER-10185",
+   "claim": "STILL-PARTIAL",
+   "reason": "qip-ledgerd now compares the venue's stated cash balance (a `cash:<unit>` key of the custody statement, read into CustodyStatement::cash_balances) with the cell's trading: plus in_settlement: cash at the statement's chain position, journaling a `cash:<unit>` custody_break counted by direction and outboxing the halt. The producer, the simulated venue gateway in qip-edge-node (held by another lane), does not yet state cash on the committed configuration, so the arm gets no input (decision 23); that change is a patch file, proven against the node pass. The carrier from a custody_break to the centre's halt signer needs a qip-api intake (held by another lane) and is not built.",
+   "code": [
+    "backend/crates/libs/qip-contracts/src/ledger/custody.rs: CustodyStatement::cash_balances, cash_balance, CASH_BALANCE_PREFIX, from_entry, compare_cash",
+    "backend/crates/apps/qip-ledgerd/src/store.rs: LedgerStore::compare_custody (cash ledger side, compare_cash)"
+   ],
+   "caller": "qip-ledgerd main.rs -> lib.rs PartitionWorker -> LedgerStore::apply -> CustodyStatement::from_entry -> compare_custody -> custody::compare_cash; breaks counted in apply via LedgerTelemetry::custody_break(direction). Producer (patch): qip-edge-node pass.rs run_pass -> SimulatedGateway::custody_holdings -> Cell::record_custody_statement.",
+   "tests": [
+    "qip-contracts::ledger::custody::tests::a_stated_cash_balance_is_compared_and_a_cash_unit_without_one_is_not",
+    "qip-contracts::ledger::custody::tests::a_journaled_cash_holding_key_is_read_as_the_venues_cash_balance",
+    "qip-ledgerd::store::the_venues_cash_balance_is_compared_with_the_cells_cash_and_a_difference_is_a_cash_break_counted_by_direction",
+    "qip-ledgerd::store::cash_still_in_settlement_is_the_cells_cash_for_the_custody_comparison",
+    "(in patch) qip-acceptance::custody_reconciliation::a_node_pass_that_fills_journals_the_venues_custody_statement_on_p1_and_the_ledger_finds_it_agrees, new cash assertion"
+   ],
+   "mutations": [
+    {
+     "change": "store.rs: compare_cash result not added to breaks",
+     "failed": "the_venues_cash_balance... panicked at tests/store.rs:2186 left: CustodyCompared { breaks: 0 }",
+     "restored": true
+    },
+    {
+     "change": "store.rs: in_settlement: dropped from the cell's cash",
+     "failed": "cash_still_in_settlement... panicked at tests/store.rs:2222 left: CustodyCompared { breaks: 1 }",
+     "restored": true
+    },
+    {
+     "change": "custody.rs: from_entry no longer reads the cash: prefix",
+     "failed": "the_venues_cash_balance... panicked at tests/store.rs:2177; cash_still_in_settlement... at :2222",
+     "restored": true
+    },
+    {
+     "change": "custody.rs: compare_cash direction comparison inverted",
+     "failed": "the_venues_cash_balance... panicked at tests/store.rs:2186 left: CustodyCompared { breaks: 0 }",
+     "restored": true
+    },
+    {
+     "change": "custody.rs: cash_balance accepts a unit not named as cash",
+     "failed": "custody.rs:462 assertion failed: statement().cash_balance(\"ACME\", d(\"1\")).is_err(); custody.rs:497 a balance in a unit not named as cash is refused",
+     "restored": true
+    },
+    {
+     "change": "(patch) gateway.rs: costs not added back to the venue's cash",
+     "failed": "custody_reconciliation.rs:631 one statement, compared once, agreeing left: [1]",
+     "restored": true
+    },
+    {
+     "change": "(patch) gateway.rs: cash key never stated (`&& false`)",
+     "failed": "custody_reconciliation.rs:605 the venue's cash is not in its custody statement: [(\"obj-ACME\", \"3.75\")]",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-ledgerd --test store",
+     "result": "test result: ok. 35 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    },
+    {
+     "run": "cargo test -p qip-contracts --lib",
+     "result": "test result: ok. 114 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    },
+    {
+     "run": "cargo clippy -p qip-ledgerd -p qip-contracts --all-targets -- -D warnings",
+     "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 16.89s"
+    },
+    {
+     "run": "(patch applied) cargo test -p qip-acceptance --test custody_reconciliation --no-fail-fast",
+     "result": "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    },
+    {
+     "run": "(patch applied) cargo test -p qip-edge-node --no-fail-fast",
+     "result": "no test result line with a nonzero failure count (count of such lines: 0)"
+    },
+    {
+     "run": "git apply --check docs/blueprint/lanes/wave1204-B28-R12-LEDGER-10185-edge-node.patch",
+     "result": "exit 0 (APPLY-OK)"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "decision": "The venue states cash as movement since funding and before its costs, under a `cash:<currency>` holdings key (no change to the sealed CustodyStatement entry's shape); fee custody stays a named gap because Filled carries no fee and the ledger books none. Restrictive: it adds a comparison and relaxes none.",
+     "record": "ADR 0442 (cash custody named as a gap), ADR 0494; finding: on the node pass the venue's cash was -378.82575 against the ledger's -378.75, the 0.07575 being venue costs the ledger never booked"
+    }
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Apply docs/blueprint/lanes/wave1204-B28-R12-LEDGER-10185-edge-node.patch (gateway custody_holdings states cash; acceptance assertion). Build the custody_break carrier: an HTTP HaltSink in qip-ledgerd to an authenticated qip-api intake that signs and broadcasts (qip-api is held by another lane; PartitionWorker::with_halt_sink has no production caller). Fee custody (the ledger books no venue cost). CustodyMovement postings and an authoritative deployed store remain as the register says.",
+   "waits_on": "the lane holding qip-edge-node (patch) and qip-api (halt intake)",
+   "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, and qip-edge Cell's paper-only constructor with qip-cost-router Determinism::Required are untouched. A custody statement not marked simulated still parks the cell before any comparison (LedgerStore::apply, unchanged); a cash break only adds a halt."
   }
  ]
 }

@@ -2150,6 +2150,85 @@ fn a_cycle_the_cell_abandoned_before_any_leg_filled_is_missed_and_a_second_commi
     );
 }
 
+// --- R12-LEDGER-10185: the venue's cash, compared with trading: and in_settlement:
+
+fn custody_with_cash(holdings: &[(&str, &str)], cash: &str) -> Decision {
+    let mut decision = custody(holdings, true);
+    if let Decision::CustodyStatement { holdings, .. } = &mut decision {
+        holdings.push((format!("cash:{UNIT}"), cash.to_string()));
+    }
+    decision
+}
+
+#[test]
+fn the_venues_cash_balance_is_compared_with_the_cells_cash_and_a_difference_is_a_cash_break_counted_by_direction()
+ {
+    // The failure this prevents: positions reconciled against the venue
+    // while the cash the venue holds for the cell drifted from the ledger's
+    // unnoticed — the gap ADR 0442 named and R12-LEDGER-10185's statement
+    // ("positions and cash") asks to close.
+    let (store, metrics, mut j, held, _dir) = holding_ten("custody-cash");
+    let cash = store.balance(&trading("alpha"), UNIT).expect("cash");
+    assert!(!cash.is_zero(), "premise: the fills moved the cell's cash");
+    let agrees = j.outcome(custody_with_cash(
+        &[(OBJECT, &held.to_string())],
+        &cash.to_string(),
+    ));
+    assert_eq!(
+        store.apply(&at(2, &agrees)).expect("apply"),
+        Disposition::CustodyCompared { breaks: 0 }
+    );
+    let short = cash.checked_sub(Decimal::from_int(7)).expect("arithmetic");
+    let broken = j.outcome(custody_with_cash(
+        &[(OBJECT, &held.to_string())],
+        &short.to_string(),
+    ));
+    assert_eq!(
+        store.apply(&at(3, &broken)).expect("apply"),
+        Disposition::CustodyCompared { breaks: 1 }
+    );
+    let notes = custody_notes(&store);
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(notes[0].starts_with(&format!("cash:{UNIT}: ")), "{notes:?}");
+    assert_eq!(custody_breaks(&metrics, "ledger_over_venue"), 1);
+    assert_eq!(custody_breaks(&metrics, "venue_over_ledger"), 0);
+    // The break raised the cell's halt into the outbox for the carrier.
+    assert_eq!(store.pending_custody_halts().expect("outbox").len(), 1);
+    // Never an adjustment.
+    assert_eq!(store.balance(&trading("alpha"), UNIT).expect("cash"), cash);
+}
+
+#[test]
+fn cash_still_in_settlement_is_the_cells_cash_for_the_custody_comparison() {
+    // A sale at a settlement-cycle venue books its proceeds to
+    // `in_settlement:`; the venue already counts them. Reading `trading:`
+    // alone would call every unsettled sale a venue-over-ledger break.
+    let dir = temp_dir("custody-cash-settling");
+    let (store, metrics) = settling(&dir);
+    let mut j = Journal::new("cell-a", 1);
+    let sale = j.outcome(fill("a-0", 10, "10", BookSide::Bid, true));
+    store.apply(&at(0, &sale)).expect("apply");
+    assert_eq!(
+        store.balance(&trading("alpha"), UNIT).expect("cash"),
+        Decimal::ZERO,
+        "premise: the proceeds are not yet in trading:"
+    );
+    assert_eq!(
+        store
+            .balance(&in_settlement("alpha"), UNIT)
+            .expect("pending"),
+        Decimal::from_int(100),
+        "premise: the proceeds wait in in_settlement:"
+    );
+    let statement = j.outcome(custody_with_cash(&[(OBJECT, "-10")], "100"));
+    assert_eq!(
+        store.apply(&at(1, &statement)).expect("apply"),
+        Disposition::CustodyCompared { breaks: 0 }
+    );
+    assert_eq!(custody_breaks(&metrics, "venue_over_ledger"), 0);
+    assert_eq!(custody_breaks(&metrics, "ledger_over_venue"), 0);
+}
+
 // --- R12-LEDGER-8139: a custody break's halt is outboxed and carried -------
 
 struct RecordingSink {
