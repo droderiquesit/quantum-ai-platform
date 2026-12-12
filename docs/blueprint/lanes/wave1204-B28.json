@@ -184,7 +184,42 @@
    "post_deploy_check": "",
    "remaining": "Apply docs/blueprint/lanes/wave1204-B28-R12-LEDGER-10185-edge-node.patch (gateway custody_holdings states cash; acceptance assertion). Build the custody_break carrier: an HTTP HaltSink in qip-ledgerd to an authenticated qip-api intake that signs and broadcasts (qip-api is held by another lane; PartitionWorker::with_halt_sink has no production caller). Fee custody (the ledger books no venue cost). CustodyMovement postings and an authoritative deployed store remain as the register says.",
    "waits_on": "the lane holding qip-edge-node (patch) and qip-api (halt intake)",
-   "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, and qip-edge Cell's paper-only constructor with qip-cost-router Determinism::Required are untouched. A custody statement not marked simulated still parks the cell before any comparison (LedgerStore::apply, unchanged); a cash break only adds a halt."
+   "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, and qip-edge Cell's paper-only constructor with qip-cost-router Determinism::Required are untouched. A custody statement not marked simulated still parks the cell before any comparison (LedgerStore::apply, unchanged); a cash break only adds a halt.",
+   "round3": {
+    "change": "Applied docs/blueprint/lanes/wave1204-B23-R12-LEDGER-10185-ledgerd-custody-halt-outbox.patch (decision 33.341): GET /api/v1/ledger/custody-halts for unacknowledged halts, POST /api/v1/ledger/custody-halts/ack by {key, issued_at} appended as a custody_halt_ack row, and the gauge qip_ledger_custody_halt_oldest_unacknowledged_seconds. Two changes of mine on top. (1) The patch recorded an acknowledgement with no authenticated peer under the placeholder 'unauthenticated', so on a plaintext listener any caller could withdraw a custody halt before the centre carried it. It is now refused 403 (Error::denied, mapped in error_response). (2) The push carrier is retired, so no path deletes a halt: HaltSink, carry_pending_halts, PartitionWorker::with_halt_sink and LedgerStore::custody_halt_carried had no production caller. The 8139 test now asserts that an acknowledgement withdraws the halt from the unacknowledged view and leaves its row.",
+    "tests": [
+     "qip-ledgerd::read_api::tests::the_custody_halt_outbox_is_read_and_acknowledged_on_its_own_route_alone (patch's, extended with the 403 arm)",
+     "qip-ledgerd::store::a_custody_break_queues_a_durable_halt_that_an_acknowledgement_withdraws_without_deleting_it (replaces the carrier test)"
+    ],
+    "mutations": [
+     {
+      "change": "ack accepted with no peer identity",
+      "failed": "read_api.rs:625 assertion left == right (expected 403)",
+      "restored": true
+     },
+     {
+      "change": "acknowledge_custody_halt also deletes the halt row",
+      "failed": "store.rs:2397 the acknowledgement deleted the halt",
+      "restored": true
+     },
+     {
+      "change": "the unacknowledged view ignores acknowledgements",
+      "failed": "store.rs:2390 an acknowledged halt is still offered",
+      "restored": true
+     }
+    ],
+    "commands": [
+     {
+      "run": "cargo test -p qip-ledgerd --no-fail-fast",
+      "result": "10 test result lines, summed: 89 passed, 0 failed"
+     },
+     {
+      "run": "cargo clippy -p qip-ledgerd --all-targets -- -D warnings",
+      "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.34s"
+     }
+    ],
+    "remaining": "qip-api's puller over the 33.339 link (B23). Narrowing the acknowledgement to qip-api's SAN alone rather than any admitted peer: no record names that SAN for ledgerd's config. The gateway cash producer patch (wave1204-B28-R12-LEDGER-10185-edge-node.patch) is still unapplied."
+   }
   },
   {
    "id": "R12-SEC-9065",
@@ -281,18 +316,21 @@
   {
    "id": "R12-CAPITAL-4085",
    "claim": "COMPLETE",
-   "reason": "Each of the ten named agents submits a plan on every cycle, and the kernel records all of them before it chooses. DECIDE convenes the society on every cycle through Platform::convene_capital_society: it hands the plane this cycle's released survival budget (only one built at now) and each cell's share bound on record (CentralPlane::refresh_society_figures), then calls CentralPlane::allocate. allocate records every agent's plan before settling the plan acted on. arm_horizons now budgets the pools against the plan the society settled. An agent with no figure on record abstains by name: treasury, liquidity, funding, leverage, collateral, venue-allocation and tax-aware, plus survival on a cycle that built no budget and region-allocation before any share bound exists. The requirement's check ('each named agent submits a plan per cycle and the kernel records all of them before choosing') holds on the default path.",
+   "reason": "Reworked under decision 33.340 after the callers lens refuted 'constant abstention'. On the default cycle with no mesh, nine of the ten agents now submit competing lines from figures the cycle holds, and none is invented. Treasury reads the paper book's cash. Funding reads cash less unfunded private commitments (commitments.unfunded_total). Leverage reads equity times the limit set's MaxLeverage. Collateral reads cash less the maintenance cross_margin::review requires. Liquidity reads each proposal's conservative capacity. Venue-allocation reads CentralConfig.per_venue for each venue a proposal names. Region-allocation reads each cell's lit share bound, falling back to CentralConfig.per_cell, so no mesh is needed. Survival reads this cycle's released budget. Strategy-allocation is the allocator. Tax-aware alone abstains by name: no tax figure exists in the kernel (`grep -rn 'tax_lot\\|TaxCharge\\|tax_rate\\|TaxRate' backend/crates/runtime/qip-kernel/src/platform.rs` outside comments prints nothing). The kernel records all ten before settle takes the per-line minimum, and arm_horizons budgets against the settled plan.",
    "code": [
-    "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::convene_capital_society, called in stage_decide before plan_pre_positioning",
-    "backend/crates/runtime/qip-kernel/src/central/plane.rs: CentralPlane::refresh_society_figures, society_inputs, settle_through_society (used by allocate and arm_or_refuse)"
+    "backend/crates/services/qip-capital/src/society.rs: SocietyInputs (treasury_funding, funding_obligations, leverage_ceiling, collateral_committed, exit_capacity, venue_ceilings); Treasury/Liquidity/Funding/Leverage/Collateral/VenueAllocation arms",
+    "backend/crates/runtime/qip-kernel/src/central/plane.rs: DeskFigures, refresh_society_figures (exit capacity, venue ceilings, per-cell fallback), settle_through_society",
+    "backend/crates/runtime/qip-kernel/src/platform.rs: desk_figures, convene_capital_society (called in stage_decide)"
    ],
    "caller": "run_cycle -> stage_decide -> convene_capital_society -> CentralPlane::refresh_society_figures + CentralPlane::allocate -> qip_capital::society::propose_all (recorded) -> settle -> narrow_for_disagreement; stage_learn -> arm_horizon_gate -> CentralPlane::arm_horizons -> arm_or_refuse -> settle_through_society.",
    "tests": [
+    "qip-kernel::central::the_capital_society_reads_treasury_liquidity_funding_leverage_collateral_and_venue_figures_on_the_default_cycle",
     "qip-kernel::central::the_capital_society_convenes_on_every_cycle_and_records_every_plan_before_the_choice",
-    "qip-kernel::central::the_region_agent_reads_each_cells_share_bound_on_record",
+    "qip-kernel::central::the_region_agent_reads_each_cells_configured_ceiling_and_then_its_share_bound",
     "qip-kernel::central::the_horizon_gate_budgets_against_the_plan_the_society_settled",
     "qip-kernel::platform::idle_routing_tests::the_capital_society_reads_the_budget_this_cycle_released",
-    "qip-kernel::platform::idle_routing_tests::a_cycle_that_built_no_budget_hands_the_society_no_survival_figure"
+    "qip-kernel::platform::idle_routing_tests::a_cycle_that_built_no_budget_hands_the_society_no_survival_figure",
+    "qip-capital::capital::each_capital_agent_with_its_figure_narrows_the_line_to_it_and_abstains_by_name_without_it"
    ],
    "mutations": [
     {
@@ -324,30 +362,303 @@
      "change": "(adjacent) settle_through_society skips narrow_for_disagreement",
      "failed": "wider_forecast_disagreement_reduces_the_emitted_grant, the_plane_records_the_grant_beside_the_allocators_total, attaching_the_central_plane_changes_no_stage_but_the_family_review_the_learn_stage_now_runs ... FAILED",
      "restored": true
+    },
+    {
+     "change": "society.rs Treasury arm made to abstain",
+     "failed": "capital.rs:2063 Treasury abstained",
+     "restored": true
+    },
+    {
+     "change": "society.rs Liquidity arm made to abstain",
+     "failed": "capital.rs:2063",
+     "restored": true
+    },
+    {
+     "change": "society.rs Funding arm made to abstain",
+     "failed": "capital.rs:2063",
+     "restored": true
+    },
+    {
+     "change": "society.rs Leverage arm made to abstain",
+     "failed": "capital.rs:2063",
+     "restored": true
+    },
+    {
+     "change": "society.rs Collateral arm made to abstain",
+     "failed": "capital.rs:2063 Collateral abstained: the treasury's per-desk funding position",
+     "restored": true
+    },
+    {
+     "change": "society.rs VenueAllocation arm made to abstain",
+     "failed": "capital.rs:2063",
+     "restored": true
+    },
+    {
+     "change": "settle keeps the larger figure",
+     "failed": "capital.rs:2089 the settled line is the narrowest figure",
+     "restored": true
+    },
+    {
+     "change": "desk_figures drops the treasury feed",
+     "failed": "central.rs:11292",
+     "restored": true
+    },
+    {
+     "change": "desk_figures drops the obligations feed",
+     "failed": "central.rs:11293",
+     "restored": true
+    },
+    {
+     "change": "desk_figures drops the leverage feed",
+     "failed": "central.rs:11294",
+     "restored": true
+    },
+    {
+     "change": "desk_figures drops the collateral feed",
+     "failed": "central.rs:11295",
+     "restored": true
+    },
+    {
+     "change": "refresh_society_figures drops exit capacity",
+     "failed": "central.rs:11296",
+     "restored": true
+    },
+    {
+     "change": "refresh_society_figures drops venue ceilings",
+     "failed": "central.rs:11297",
+     "restored": true
+    },
+    {
+     "change": "per-cell fallback read as zero",
+     "failed": "central.rs:11191 (region test)",
+     "restored": true
     }
    ],
    "commands": [
     {
-     "run": "cargo clippy -p qip-kernel --all-targets -- -D warnings",
-     "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 22.77s"
+     "run": "cargo test -p qip-capital --no-fail-fast",
+     "result": "10 test result lines, summed: 183 passed, 0 failed"
+    },
+    {
+     "run": "cargo test -p qip-kernel --test central society",
+     "result": "test result: ok. 3 passed; 0 failed"
+    },
+    {
+     "run": "cargo test -p qip-kernel --lib society",
+     "result": "test result: ok. 2 passed; 0 failed"
+    },
+    {
+     "run": "cargo clippy -p qip-capital -p qip-kernel --all-targets -- -D warnings",
+     "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 30.91s"
     }
    ],
    "decisions_proposed": [
     {
      "decision": "The survival agent reads only a budget built at this cycle's instant; a cycle that built none hands it None and it abstains. The region agent reads CentralPlane's lit share bounds, the bound each cell last had while its region was lit. Both only narrow.",
      "record": "ADR 0229 (agents propose, kernel acts on the per-line minimum); ADR 0039/0079 (share bounds)"
+    },
+    {
+     "decision": "A negative desk figure (overdrawn cash, negative equity) is read as a bound of nothing rather than refused: it narrows, never widens. Region falls back to CentralConfig.per_cell when the mesh has computed no share bound, so no ADR draft for a no-mesh abstention is needed.",
+     "record": "decision 33.340; ADR 0229"
     }
    ],
    "deploy_step": "",
    "post_deploy_check": "",
-   "remaining": "Six agents (treasury, liquidity, funding, leverage, collateral, venue-allocation) and tax-aware still abstain by name for want of a figure on record. That is decision 28's truthfully declared state, not a missing plan.",
+   "remaining": "The tax-aware agent abstains by name until a tax figure exists (ADR 0153).",
    "waits_on": "",
    "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched. The society only narrows an allocation line (settle takes the minimum) and reaches no order path.",
    "tests_to_run": [
+    "cd backend && cargo test -p qip-capital",
     "cd backend && cargo test -p qip-kernel --test central society",
     "cd backend && cargo test -p qip-kernel --test central region_agent",
     "cd backend && cargo test -p qip-kernel --lib society"
    ]
+  },
+  {
+   "id": "R12-LEDGER-5006",
+   "claim": "STILL-PARTIAL",
+   "reason": "The ledger half of the check is built. A qip-ledgerd test applies the operation PrivateCommitmentMade carries (OperationKind::Commitment, Commit then Draw) and reads the undrawn commitment and the obligation back from LedgerStore::events(). Dropping the Commit posting, or the Draw's commitment leg, fails it. The row stays partial on two clauses the classification names. Pending payables have no producer. The committed catalogue holds no PrivateAsset record, so Platform::queue_private_commitments gets no input on the committed configuration (decision 23).",
+   "code": [],
+   "caller": "Producer: Platform::queue_private_commitments (assembly) -> PrivateCommitmentMade on LedgerOperationRecorded. Ledger: qip-ledgerd LedgerStore::apply_operation -> LedgerOperation postings (qip-contracts ledger_operation.rs OperationKind::Commitment).",
+   "tests": [
+    "qip-ledgerd::operations_on_the_stream::a_private_commitment_is_ledger_state_read_back_from_the_events_that_booked_it"
+   ],
+   "mutations": [
+    {
+     "change": "ledger_operation.rs: CommitmentStage::Commit posts nothing",
+     "failed": "operations_on_the_stream.rs:391 Err(Invalid(\"a ledger event needs at least two postings to be double-entry; got 0\"))",
+     "restored": true
+    },
+    {
+     "change": "ledger_operation.rs: the Draw stage drops its owed/undrawn pair",
+     "failed": "operations_on_the_stream.rs:462 left: Decimal(500) (expected 300 undrawn)",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-ledgerd --test operations_on_the_stream commitment",
+     "result": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "A producer for pending payables. A committed catalogue PrivateAsset record, so the kernel's commitment producer has input on the committed configuration.",
+   "waits_on": "a catalogue record (data/ or the committed universe; owner choice of which private asset) and a payables producer",
+   "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched; a test-only change in qip-ledgerd."
+  },
+  {
+   "id": "R12-DATA-9185",
+   "claim": "DEPLOY-READY",
+   "reason": "Key design: both families decision 33.98 names are now sharded in qip-ledgerd. chain/ was sharded by R12-LEDGER-8137. tail/ is now keyed tail/<shard>/<cell> by a fixed mix of the cell's bytes, so cells' tail rewrites spread over sixteen ranges instead of one. A store written before still opens at its tails, and the next apply moves each tail and deletes the old key in the same commit. Floor: modules/data/variables.tf refuses spanner_min_processing_units below 1000 or off a whole node, and spanner_max below min, at plan (modules/data/tests/scaling.tftest.hcl). The Spanner instance is off by default (decision 33.98/33.121), so autoscaling with min at or above the floor exists only once the release flips it.",
+   "code": [
+    "backend/crates/apps/qip-ledgerd/src/store.rs: tail_key (sharded), legacy_tail_key, cell_seed, LedgerStore::tail (legacy read), apply (legacy delete in the tail's commit)"
+   ],
+   "caller": "qip-ledgerd main.rs -> lib.rs PartitionWorker -> LedgerStore::apply -> tail_key; LedgerStore::tail on every apply.",
+   "tests": [
+    "qip-ledgerd::store::cells_tails_are_spread_over_shards_and_a_tail_written_before_sharding_is_read_and_moved",
+    "(existing) qip-ledgerd::store::consecutive_deliveries_for_one_cell_never_write_chain_keys_that_sort_in_write_order_and_the_chain_reads_back_in_sequence_order",
+    "(existing) infrastructure/terraform/modules/data/tests/scaling.tftest.hcl (not run in this lane: no Terraform touched)"
+   ],
+   "tests_to_run": [
+    "cd backend && cargo test -p qip-ledgerd --test store tail_written",
+    "cd infrastructure/terraform/modules/data && terraform test (1.9.8)"
+   ],
+   "mutations": [
+    {
+     "change": "tail_key without its shard segment",
+     "failed": "store.rs:1170 a tail key is not sharded: tail/63656c6c2d3030",
+     "restored": true
+    },
+    {
+     "change": "LedgerStore::tail drops the legacy read",
+     "failed": "store.rs:1203 a tail written before sharding is not read",
+     "restored": true
+    },
+    {
+     "change": "apply no longer deletes the legacy tail key",
+     "failed": "store.rs:1223 the unsharded tail survived the move",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-ledgerd --no-fail-fast",
+     "result": "10 test result lines, summed: 87 passed, 0 failed"
+    },
+    {
+     "run": "cargo clippy -p qip-ledgerd --all-targets -- -D warnings",
+     "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 23.80s"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "At release (decision 33.98/33.121, protected tfvars): set the ledger Spanner enable flag with spanner_min_processing_units = 1000 and spanner_max_processing_units = 1000 in the target environment's terraform.tfvars, plan, and apply with owner approval.",
+   "post_deploy_check": "gcloud spanner instances describe <ledger instance> --format='value(autoscalingConfig.autoscalingLimits.minProcessingUnits)' prints 1000 or more; and a qip-ledgerd store opened on it writes tails under tail/<shard>/ (scan the tail/ prefix: every key has three segments).",
+   "remaining": "Only the release flip above.",
+   "waits_on": "release (owner apply)",
+   "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched; a key-layout change in qip-ledgerd only. The fourth paper fence in LedgerStore::apply runs before the tail is read and is unchanged."
+  },
+  {
+   "id": "R12-COVERAGE-5101",
+   "claim": "COMPLETE",
+   "reason": "Owner decision 14 is built as a test. A commodity spot (InstrumentType::CommoditySpot) and a commodity future (CommodityFuture) are test-input fixtures under ADR 0155 d19. Both assemble in the Commodity class, which registers on ValuationEngine::TermStructure and admits AlphaFamily::Carry. The future is refused until a derivative grant is made in the test. Both then fill on the simulated venue, stamped simulated. The pair's carry is read from a TermStructure whose near point is the spot mark (ADR 0151 d14). Withdrawing the Commodity record refuses the spot by its class.",
+   "code": [],
+   "caller": "Platform::new -> AssetClassRegistry::admit (each instrument) ; Platform::order_for -> derivative permission gate ; Platform::submit_order -> simulated broker.",
+   "tests": [
+    "qip-kernel::asset_classes::a_commodity_spot_and_future_assemble_trade_on_paper_and_read_carry_from_the_term_structure"
+   ],
+   "tests_to_run": [
+    "cd backend && cargo test -p qip-kernel --test asset_classes commodity"
+   ],
+   "mutations": [
+    {
+     "change": "AssetClassRegistry::shipped returns the registry with Commodity withdrawn",
+     "failed": "assemble Error: Invalid(\"2 instrument(s) in this universe are in classes this platform is not registered to trade ... obj-WTI is a commodity and no r...\")",
+     "restored": true
+    },
+    {
+     "change": "the spot order dropped from the submit loop",
+     "failed": "asset_classes.rs:1439 (filled.contains(&\"obj-WTI\"))",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-kernel --test asset_classes",
+     "result": "test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    },
+    {
+     "run": "cargo clippy -p qip-kernel --all-targets -- -D warnings",
+     "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 40.57s"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "",
+   "waits_on": "",
+   "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched; a test only, and every fill is asserted simulated."
+  },
+  {
+   "id": "R12-COVERAGE-5104",
+   "claim": "STILL-PARTIAL",
+   "reason": "ADR 0658 decision 4 is built in qip-kernel. Platform::declare_event_outcome settles an event contract only on an operator's declaration with a date. It books the payoff (one unit per contract held if the outcome occurred, nothing otherwise) through the paper book, journals EventContractSettled on PositionUpdated, and refuses an undated, future-dated, unattributed, non-event-contract or repeated declaration before anything is booked. Not built: the authenticated qip-api route that reaches it (qip-api is outside this round's crates), and decision 3's print-only pricing refusal, whose source of a simulated-exchange print in the kernel needs a design choice. The register's check (class registered, assembles and trades on paper, the remove-the-record mutation) was already met by the existing asset_classes test.",
+   "code": [
+    "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::declare_event_outcome, EventContractSettled, declared_outcomes"
+   ],
+   "caller": "None in production yet: the qip-api route is the intended caller (an operator's authenticated declaration). Reached today from tests only, so decision 23 keeps the row partial.",
+   "tests": [
+    "qip-kernel::asset_classes::an_event_contract_settles_only_on_a_dated_declared_outcome_once_and_books_its_payoff"
+   ],
+   "mutations": [
+    {
+     "change": "declare_event_outcome skips the payoff booking",
+     "failed": "asset_classes.rs:1550 the occurred outcome paid one unit",
+     "restored": true
+    },
+    {
+     "change": "the repeat-declaration check disabled",
+     "failed": "asset_classes.rs:1572 a contract was settled twice",
+     "restored": true
+    },
+    {
+     "change": "an undated declaration takes now as its date",
+     "failed": "asset_classes.rs:1537 a undated declaration was accepted",
+     "restored": true
+    },
+    {
+     "change": "the future-date check disabled",
+     "failed": "asset_classes.rs:1537 a future-dated declaration was accepted",
+     "restored": true
+    },
+    {
+     "change": "the payoff is one unit whether or not the outcome occurred",
+     "failed": "asset_classes.rs:1563 (the outcome that did not occur paid)",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-kernel --test asset_classes event_contract_settles",
+     "result": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out"
+    },
+    {
+     "run": "cargo clippy -p qip-kernel --all-targets -- -D warnings",
+     "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 22.98s"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "decision": "A declared outcome dated after the declaring instant is refused, and a declaration must name its operator; both only add refusals.",
+     "record": "ADR 0658 decision 4"
+    }
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "An authenticated qip-api route (operator identity, as AutonomyController changes carry) calling Platform::declare_event_outcome. The print-only pricing refusal of ADR 0658 decision 3, which needs the kernel's source of a simulated-exchange print named. Rebuilding declared_outcomes from the journal at restart.",
+   "waits_on": "a lane holding qip-api; a design note on the print source for decision 3",
+   "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched. Settlement books into the paper book only and creates no order."
   }
  ],
  "gates": [

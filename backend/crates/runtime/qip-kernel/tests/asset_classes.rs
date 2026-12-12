@@ -1273,3 +1273,307 @@ fn warm_up(platform: &mut Platform) {
         platform.run_cycle(start());
     }
 }
+
+/// A commodity future on `underlying`: `InstrumentType::CommodityFuture`,
+/// with the details the object model demands of a derivative.
+fn commodity_future(
+    id: &str,
+    underlying: &str,
+    price: qip_core::Decimal,
+) -> Result<FinancialObject> {
+    use qip_financial::extensions::{Extension, FutureDetails, SettlementStyle};
+    let expiry = start().saturating_add(qip_core::time::Duration::from_days(91));
+    FinancialObject::builder(
+        ObjectId::from_string(id),
+        id,
+        InstrumentType::CommodityFuture,
+        liquidity(),
+    )
+    .venue("XNYS")
+    .sector(Sector::Energy)
+    .price(price)
+    .underlying(ObjectId::from_string(underlying))
+    .extension(Extension::Future(FutureDetails {
+        underlying_object_id: underlying.to_string(),
+        expiry,
+        contract_size: dec!("1"),
+        tick_size: dec!("0.01"),
+        tick_value: dec!("0.01"),
+        initial_margin: dec!("10"),
+        maintenance_margin: dec!("8"),
+        settlement: SettlementStyle::Cash,
+        contract_month_index: 1,
+    }))
+    .provenance(Provenance::synthetic("asset-class-test", start()))
+    .build(start())
+}
+
+/// R12-COVERAGE-5101, owner decision 14: a commodity spot and a commodity
+/// future — test-input fixtures, as ADR 0155 d19 keeps the committed universe
+/// equities — assemble in the `Commodity` class and trade on paper, the
+/// future only under a derivative grant made here. The class registers on
+/// the term-structure engine and admits the carry family (ADR 0151 d14), and
+/// the carry the pair implies is read from a `TermStructure` whose spot mark
+/// is the near point, not from storage and freight, which the class does
+/// not price.
+///
+/// Mutations: delete the `Commodity` record from `AssetClassRegistry::shipped`
+/// (and the hedges into it) and `assemble` stops naming `obj-WTI` as a
+/// commodity no record registers; drop the spot order and its fill assertion
+/// fails.
+#[test]
+fn a_commodity_spot_and_future_assemble_trade_on_paper_and_read_carry_from_the_term_structure()
+-> Result<()> {
+    use qip_execution_engine::order::Side;
+    use qip_financial::constraints::Jurisdiction;
+    use qip_financial::derivative_permissions::DerivativePermissions;
+    use qip_kernel::ValuationEngine;
+    use qip_market::curve::{CurvePoint, TermStructure};
+    use qip_optimization_engine::universe::AlphaFamily;
+
+    let spot = FinancialObject::builder(
+        ObjectId::from_string("obj-WTI"),
+        "obj-WTI",
+        InstrumentType::CommoditySpot,
+        liquidity(),
+    )
+    .venue("XNYS")
+    .sector(Sector::Energy)
+    .price(dec!("80"))
+    .provenance(Provenance::synthetic("asset-class-test", start()))
+    .build(start())?;
+    let fut = commodity_future("obj-WTI-FUT", "obj-WTI", dec!("82"))?;
+    assert_eq!(
+        spot.asset_class,
+        AssetClass::Commodity,
+        "premise: the spot is a commodity"
+    );
+    assert_eq!(
+        fut.asset_class,
+        AssetClass::Commodity,
+        "premise: the future is a commodity"
+    );
+    let mut platform = assemble(universe_of(vec![
+        object("obj-AAA", InstrumentType::CommonStock, None)?,
+        spot.clone(),
+        fut,
+    ])?)?;
+    let record = platform
+        .asset_class_registry()
+        .get(AssetClass::Commodity)
+        .expect("the commodity class is registered");
+    assert_eq!(record.valuation_engine(), ValuationEngine::TermStructure);
+    assert!(record.admits_family(AlphaFamily::Carry));
+
+    // Carry, read from the term structure: the spot mark at the near point,
+    // the future's implied rate at its tenor.
+    let tenor = 91.0 / 365.0;
+    let implied = (82.0 / 80.0 - 1.0) / tenor;
+    let curve = TermStructure::new(
+        "WTI basis".to_string(),
+        qip_core::Currency::USD,
+        start(),
+        vec![
+            CurvePoint {
+                tenor_years: 1.0 / 365.0,
+                value: 0.0,
+            },
+            CurvePoint {
+                tenor_years: tenor,
+                value: implied,
+            },
+        ],
+    )?;
+    let carry = curve.rate_at(tenor);
+    assert!(
+        carry > 0.09 && carry < 0.11,
+        "contango carry read from the curve: {carry}"
+    );
+
+    let order = |platform: &mut Platform, id: &str| {
+        platform.order_for(
+            ObjectId::from_string(id),
+            Side::Buy,
+            dec!("10"),
+            dec!("80"),
+            "prop-commodity",
+            vec!["hyp-commodity".to_string()],
+            start(),
+        )
+    };
+    let refused = order(&mut platform, "obj-WTI-FUT")
+        .expect_err("an ungranted commodity future got an order");
+    assert!(
+        refused.message().contains("obj-WTI-FUT"),
+        "{}",
+        refused.message()
+    );
+    let mut permissions = DerivativePermissions::none();
+    permissions.grant(
+        "desk-a",
+        Jurisdiction::UnitedStates,
+        InstrumentType::CommodityFuture,
+    )?;
+    platform.authorise_derivatives("desk-a", Jurisdiction::UnitedStates, permissions);
+
+    assert_eq!(
+        platform.orders().fills().len(),
+        0,
+        "premise: nothing filled yet"
+    );
+    for id in ["obj-WTI", "obj-WTI-FUT"] {
+        let order = order(&mut platform, id)?;
+        platform.submit_order(order, start())?;
+    }
+    let fills = platform.orders().fills();
+    let filled: Vec<&str> = fills
+        .iter()
+        .filter_map(|fill| {
+            platform
+                .orders()
+                .orders()
+                .find(|order| order.order_id == fill.order_id)
+                .map(|order| order.object_id.as_str())
+        })
+        .collect();
+    assert!(filled.contains(&"obj-WTI"), "{filled:?}");
+    assert!(filled.contains(&"obj-WTI-FUT"), "{filled:?}");
+    assert!(
+        fills.iter().all(|fill| fill.simulated),
+        "a commodity fill was not simulated"
+    );
+
+    // The refusing half on the table the platform assembles against.
+    let narrowed = platform
+        .asset_class_registry()
+        .clone()
+        .withdrawing(AssetClass::Commodity)?;
+    let error = narrowed
+        .admit(&spot)
+        .err()
+        .ok_or_else(|| qip_core::Error::invalid("a commodity was admitted with no record"))?;
+    assert!(
+        error
+            .message()
+            .contains("obj-WTI is a commodity and no record registers"),
+        "{}",
+        error.message()
+    );
+    Ok(())
+}
+
+/// R12-COVERAGE-5104, ADR 0658 decision 4: an event contract settles only on
+/// an outcome an operator declares with a date. The payoff is booked — one
+/// unit per contract if the outcome occurred, nothing otherwise — the
+/// declaration is journaled, and an undated, future-dated or repeated
+/// declaration is refused before anything is booked.
+///
+/// Mutations: skip the payoff booking in `declare_event_outcome` and the cash
+/// assertion fails; drop the repeat check and the second declaration pays
+/// again.
+#[test]
+fn an_event_contract_settles_only_on_a_dated_declared_outcome_once_and_books_its_payoff()
+-> Result<()> {
+    use qip_execution_engine::order::Side;
+    let contract = |id: &str| -> Result<FinancialObject> {
+        FinancialObject::builder(
+            ObjectId::from_string(id),
+            id,
+            InstrumentType::EventContract,
+            liquidity(),
+        )
+        .venue("XNYS")
+        .sector(Sector::InformationTechnology)
+        .price(dec!("0.4"))
+        .provenance(Provenance::synthetic("asset-class-test", start()))
+        .build(start())
+    };
+    let mut platform = assemble(universe_of(vec![
+        object("obj-AAA", InstrumentType::CommonStock, None)?,
+        contract("obj-EVT-YES")?,
+        contract("obj-EVT-NO")?,
+    ])?)?;
+    for id in ["obj-EVT-YES", "obj-EVT-NO"] {
+        let order = platform.order_for(
+            ObjectId::from_string(id),
+            Side::Buy,
+            dec!("1"),
+            dec!("0.4"),
+            "prop-event",
+            vec!["hyp-event".to_string()],
+            start(),
+        )?;
+        platform.submit_order(order, start())?;
+    }
+    let later = start().saturating_add(qip_core::time::Duration::from_hours(1));
+    let occurred_at = start().saturating_add(qip_core::time::Duration::from_mins(30));
+
+    // Refusals first, each before anything is booked.
+    let cash = platform.cash();
+    for (refused, why) in [
+        (
+            platform.declare_event_outcome("obj-EVT-YES", true, None, "alice.chen", later),
+            "undated",
+        ),
+        (
+            platform.declare_event_outcome(
+                "obj-EVT-YES",
+                true,
+                Some(later.saturating_add(qip_core::time::Duration::from_mins(1))),
+                "alice.chen",
+                later,
+            ),
+            "future-dated",
+        ),
+        (
+            platform.declare_event_outcome("obj-EVT-YES", true, Some(occurred_at), " ", later),
+            "unattributed",
+        ),
+        (
+            platform.declare_event_outcome("obj-AAA", true, Some(occurred_at), "alice.chen", later),
+            "not an event contract",
+        ),
+    ] {
+        assert!(refused.is_err(), "a {why} declaration was accepted");
+    }
+    assert_eq!(platform.cash(), cash, "a refused declaration moved cash");
+
+    let yes = platform.declare_event_outcome(
+        "obj-EVT-YES",
+        true,
+        Some(occurred_at),
+        "alice.chen",
+        later,
+    )?;
+    assert_eq!(yes.quantity, dec!("1"), "premise: one contract was held");
+    assert_eq!(yes.payoff, dec!("1"));
+    assert_eq!(
+        platform.cash(),
+        cash + dec!("1"),
+        "the occurred outcome paid one unit"
+    );
+    let no = platform.declare_event_outcome(
+        "obj-EVT-NO",
+        false,
+        Some(occurred_at),
+        "alice.chen",
+        later,
+    )?;
+    assert_eq!(no.quantity, dec!("1"));
+    assert_eq!(no.payoff, dec!("0"));
+    assert_eq!(
+        platform.cash(),
+        cash + dec!("1"),
+        "the outcome that did not occur paid nothing"
+    );
+
+    let again =
+        platform.declare_event_outcome("obj-EVT-YES", true, Some(occurred_at), "bob.ng", later);
+    assert!(again.is_err(), "a contract was settled twice");
+    assert_eq!(
+        platform.cash(),
+        cash + dec!("1"),
+        "a repeated declaration paid again"
+    );
+    Ok(())
+}

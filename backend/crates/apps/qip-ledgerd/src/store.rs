@@ -140,6 +140,13 @@ const PREFIX_CUSTODY: &str = "custody/";
 /// the batch that journals the break, so a break the ledger holds is never
 /// a halt nobody was told to send; deleted only once a carrier has taken it.
 const PREFIX_CUSTODY_HALT: &str = "custody_halt/";
+/// `custody_halt_ack/<cell>/<venue>`: qip-api's acknowledgement that it
+/// signed and sent the halt at the same suffix under [`PREFIX_CUSTODY_HALT`]
+/// (R12-LEDGER-10185, decision 33.341). Appended beside the halt, never in
+/// its place: nothing is deleted, and the acknowledgement names the halt's
+/// `issued_at`, so a later break re-raising the same cell and venue is a new
+/// halt the old acknowledgement does not cover.
+const PREFIX_CUSTODY_HALT_ACK: &str = "custody_halt_ack/";
 /// The fills of one order whose cash waits on the venue's `Settled`
 /// record, keyed `pending/<cell>/<order>` (ADR 0440). Bounded by the orders
 /// in settlement: a settlement deletes its order's row in the batch that
@@ -1640,6 +1647,10 @@ impl LedgerStore {
             }
         }
 
+        // The tail moves to its sharded key, and a row an earlier build wrote
+        // under the unsharded key is deleted in the same commit, so a cell
+        // never has two tails that could disagree (R12-DATA-9185).
+        batch = batch.delete(legacy_tail_key(cell));
         batch = batch.put_as(
             tail_key(cell),
             &ChainTail {
@@ -1749,7 +1760,12 @@ impl LedgerStore {
 
     /// A cell's chain tail, if anything of it has been applied.
     pub fn tail(&self, cell: &str) -> Result<Option<ChainTail>> {
-        self.read(&tail_key(cell))
+        match self.read(&tail_key(cell))? {
+            Some(tail) => Ok(Some(tail)),
+            // A store written before the tail was sharded still opens and
+            // still knows where each cell's chain stands.
+            None => self.read(&legacy_tail_key(cell)),
+        }
     }
 
     /// Every parked cell, by cell.
@@ -1882,17 +1898,86 @@ impl LedgerStore {
         Ok(halts)
     }
 
-    /// Drop one halt from the outbox, once a carrier has taken it. `key` is
-    /// the key [`Self::pending_custody_halts`] returned. A halt not in the
-    /// outbox is not an error: two carriers may race to clear it.
-    pub fn custody_halt_carried(&self, key: &str) -> Result<()> {
-        if !key.starts_with(PREFIX_CUSTODY_HALT) {
+    /// How long the oldest unacknowledged halt has waited, by the store's
+    /// clock, or zero when none waits.
+    pub fn oldest_unacknowledged_halt_age_seconds(&self) -> Result<f64> {
+        self.oldest_unacknowledged_halt_age_seconds_at(self.clock.now())
+    }
+
+    /// [`Self::oldest_unacknowledged_halt_age_seconds`] as of `now`.
+    pub fn oldest_unacknowledged_halt_age_seconds_at(&self, now: Timestamp) -> Result<f64> {
+        Ok(self
+            .unacknowledged_custody_halts()?
+            .iter()
+            .map(|(_, halt)| {
+                now.as_secs()
+                    .saturating_sub(halt.issued_at.as_secs())
+                    .max(0)
+            })
+            .max()
+            // Whole seconds to a gauge: a statistic, so an f64.
+            .map_or(0.0, |seconds| seconds as f64))
+    }
+
+    /// Halts not yet acknowledged by the centre, in key order: every halt
+    /// whose acknowledgement is absent or names a different `issued_at`
+    /// (R12-LEDGER-10185). Every one keeps being offered until acknowledged.
+    pub fn unacknowledged_custody_halts(&self) -> Result<Vec<(String, HaltCommand)>> {
+        let mut halts = Vec::new();
+        for (key, halt) in self.pending_custody_halts()? {
+            let acknowledged = self
+                .read::<HaltAcknowledgement>(&acknowledgement_key(&key)?)?
+                .is_some_and(|ack| ack.issued_at == halt.issued_at);
+            if !acknowledged {
+                halts.push((key, halt));
+            }
+        }
+        Ok(halts)
+    }
+
+    /// Record that the centre signed and sent the halt at `key` raised at
+    /// `issued_at` (decision 33.341: the one write the centre makes here),
+    /// stamped by the store's clock.
+    /// An unknown key is refused; an acknowledgement for a halt since
+    /// re-raised at another instant is refused and the new halt stays
+    /// offered; a repeated acknowledgement changes nothing.
+    pub fn acknowledge_custody_halt(
+        &self,
+        key: &str,
+        issued_at: Timestamp,
+        by: &str,
+    ) -> Result<Acknowledged> {
+        let at = self.clock.now();
+        let ack_key = acknowledgement_key(key)?;
+        let _writer = self.writer.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(halt) = self.read::<HaltCommand>(key)? else {
+            return Err(Error::not_found(format!(
+                "no custody halt at {key:?}; nothing was acknowledged"
+            )));
+        };
+        if halt.issued_at != issued_at {
             return Err(Error::invalid(format!(
-                "{key:?} is not a custody halt key; nothing was cleared"
+                "the halt at {key:?} was raised at {} and the acknowledgement names {}; it was \
+                 re-raised since it was read, and the new halt stays offered",
+                halt.issued_at.as_secs(),
+                issued_at.as_secs()
             )));
         }
-        let _writer = self.writer.lock().unwrap_or_else(|e| e.into_inner());
-        self.store.commit(LedgerBatch::new().delete(key))
+        if self
+            .read::<HaltAcknowledgement>(&ack_key)?
+            .is_some_and(|ack| ack.issued_at == issued_at)
+        {
+            return Ok(Acknowledged::Already);
+        }
+        self.store.commit(LedgerBatch::new().put_as(
+            ack_key,
+            &HaltAcknowledgement {
+                issued_at,
+                acknowledged_at: at,
+                by: by.to_string(),
+            },
+        )?)?;
+        Ok(Acknowledged::Recorded)
     }
 
     /// The comparison itself, added to `batch` and not committed: the cell's
@@ -2405,6 +2490,40 @@ fn refuse_blank(what: &str, value: &str) -> Result<()> {
     Ok(())
 }
 
+/// The acknowledgement row beside the halt at `key`.
+fn acknowledgement_key(key: &str) -> Result<String> {
+    key.strip_prefix(PREFIX_CUSTODY_HALT)
+        .filter(|suffix| !suffix.is_empty())
+        .map(|suffix| format!("{PREFIX_CUSTODY_HALT_ACK}{suffix}"))
+        .ok_or_else(|| Error::invalid(format!("{key:?} is not a custody halt key")))
+}
+
+/// What the centre acknowledged, and when, and as whom.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HaltAcknowledgement {
+    pub issued_at: Timestamp,
+    pub acknowledged_at: Timestamp,
+    pub by: String,
+}
+
+/// The outcome of an acknowledgement.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Acknowledged {
+    /// Written now.
+    Recorded,
+    /// Already on record for this halt; nothing was written.
+    Already,
+}
+
+impl Acknowledged {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Recorded => "recorded",
+            Self::Already => "already",
+        }
+    }
+}
+
 fn decode<T: DeserializeOwned>(value: serde_json::Value) -> Result<T> {
     serde_json::from_value(value).map_err(|e| {
         Error::schema(format!(
@@ -2604,8 +2723,8 @@ fn chain_position(key: &str) -> Result<(String, u64, u64)> {
 
 /// One row per cell, rewritten on every commit for that cell
 /// (R12-LEDGER-8137): a per-cell hot row, bounded by the cell count rather
-/// than growing, and left unsharded because a cell's tail is read and
-/// written as one value. Recorded here so it is a stated choice.
+/// than growing. Since R12-DATA-9185 the rows are spread over shards by
+/// cell ([`tail_key`]); each row is still one value read and written whole.
 fn pending_key(cell: &str, order_id: &str) -> String {
     format!("{PREFIX_PENDING}{}/{}", hex(cell), hex(order_id))
 }
@@ -2657,8 +2776,34 @@ fn parse_quantity(order_id: &str, what: &str, text: &str) -> Result<Decimal> {
     }
 }
 
+/// A cell's tail key, sharded by the cell (R12-DATA-9185):
+/// `tail/<shard>/<cell>`. Each commit rewrites the tail of the cell it
+/// applies, and unsharded every cell's tail sat in one key range under
+/// `tail/`, so every commit of every cell wrote into that one range — on
+/// Spanner, one split taking every apply, the hotspot ADR 0720 and the
+/// schema guidance name. The shard is a fixed mix of the cell's bytes, so a
+/// cell's tail is always at the same key and a read is one point lookup.
 fn tail_key(cell: &str) -> String {
+    format!(
+        "{PREFIX_TAIL}{:02x}/{}",
+        shard_of(cell_seed(cell)),
+        hex(cell)
+    )
+}
+
+/// The key a cell's tail was written under before sharding, read so a store
+/// written by an earlier build still opens, and deleted when the tail next
+/// moves.
+fn legacy_tail_key(cell: &str) -> String {
     format!("{PREFIX_TAIL}{}", hex(cell))
+}
+
+/// A fixed 64-bit seed for `cell` (FNV-1a), for [`shard_of`]: the same cell
+/// always yields the same seed, in every process and every build.
+fn cell_seed(cell: &str) -> u64 {
+    cell.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
+    })
 }
 
 fn park_key(cell: &str) -> String {
