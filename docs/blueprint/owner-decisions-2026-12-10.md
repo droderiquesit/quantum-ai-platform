@@ -1331,3 +1331,331 @@ reviewer refused.
 
   Review: none needed. It turns an operating rule into a check.
   Rows: R12-GOV-10005.
+- **33.323** The PAM service agent's grant is made in
+  `infrastructure/foundation`, with an organisation-level member
+  (R12-GOV-10005, under 33.312). Lane B82 read Google's PAM setup page
+  (read 2026-12-12). It says PAM "uses only the organization-level
+  service agent" and "doesn't create or use folder-level or
+  project-level service agents". The role is granted "for your
+  organization, folder, or project".
+
+  Decided:
+  - The grant is project-scoped, and its member is the
+    organisation-level PAM service agent.
+  - `infrastructure/foundation` makes it as `pam_service_agent`, in
+    organisation mode, for each enabled project. Only that root holds
+    the organisation number, and the owner applies it first.
+  - Foundation tftest runs prove it. A project-level member form fails
+    them, and so does granting the admin role.
+
+  What stays unverified until that apply: whether the agent exists
+  before PAM is first set up in the organisation. The documentation
+  does not settle it. So the release step names one console act, "Set
+  up PAM" for the organisation, to take only if the binding is refused
+  for that reason.
+
+  Review: none needed. It follows the vendor's documented model, and
+  the harness refuses the two wrong forms. Rows: R12-GOV-10005.
+- **33.324** On committed configuration, no router arm answers the hedge
+  job non-classically. That is accepted as correct, not treated as a gap
+  (R12-RISK-9049). Lane B23 probed cardinality-1 jobs with 2, 3 and 5
+  options, with the inspired rung enabled. The router chose exact
+  enumeration every time. The inspired rung declined, because the job
+  is under the exact-enumeration limit. QAOA needs more than 22 assets
+  and a registered foundry family.
+
+  Exact enumeration is optimal for a job under that limit. Forcing a
+  non-classical answer would run a quantum method where no measured
+  benefit over the classical baseline can exist. ADR 0006 and the
+  product direction refuse that ("We used a quantum computer" is not
+  a result). Reformulating the job or lowering router thresholds to
+  make an arm answer would change `qip-optimization-engine`'s policy
+  against ADR 0150.
+
+  Decided:
+  - The router's committed policy stays as it is.
+  - The later-cycle path is proven through `Platform::with_hedge_router`.
+    It can attach a router but cannot change the plan acted on. A
+    `run_cycle` test there shows cycle 1 storing a candidate and cycle
+    2 judging and journalling it. Lane B23 built that at 9679d69.
+  - The reader build work "make a non-classical hedge answer reachable
+    on committed config" is withdrawn by this decision.
+  - The ADR 0134 slice note is a protected-path patch. Applying it is
+    a release-step act.
+
+  Review: none needed. It keeps the committed policy and the classical
+  baseline as they are. Rows: R12-RISK-9049.
+- **33.325** A replayed or tape-fed engine's Risk Brain card carries the
+  provenance its stream declares. A replay is never promoted to market
+  data (R12-RISK-4094). Today, replay- and tape-fed engines
+  (`EvolutionEngine::new`) register no card. Their adapter declares no
+  provenance, and stamping one would be a guess.
+
+  The tree already answers what a replay is. `StreamProvenance` in
+  `qip-market-ingestion` says replayed bytes are the recording
+  author's word, not a vendor's, and ADR 0057 resolves a `Replayed`
+  stream to its own door.
+
+  Decided:
+  - The card's provenance is derived from what the engine's stream
+    declares:
+    - a live, catalogue-admitted stream is market;
+    - the synthetic arm is synthetic;
+    - a `Replayed` stream is a distinct replayed class, never market
+      and never synthetic.
+  - An engine whose stream declares no provenance cannot be
+    constructed. It is refused, not given a default. Principle 4 says
+    a type holds this better than a runtime check.
+  - Tests: one per arm. Mutations:
+    - map `Replayed` to market, and a test fails;
+    - give the engine a default provenance, and the test that an
+      undeclared stream is refused fails.
+
+  Review: none needed. It applies ADR 0057's existing rule to the card.
+  Rows: R12-RISK-4094.
+- **33.326** Concentration is not weakened to make promotion reachable
+  on the deployed configuration (R12-GOV-6116). The readers on
+  6251891b9 refuted lane B23's COMPLETE claim. The eligibility seed
+  exists and the alpha family is declared. But `StrategyFactory::promote`
+  runs only when concentration is sufficient, which needs at least two
+  independent vendor sources. The deployed deep brain's only source is
+  the synthetic exchange, counted as generated. So every sweep is held
+  back, and on committed configuration promote never consults the
+  register.
+
+  The readers offered two ways out. Neither is taken:
+  - Admitting the synthetic or replayed source as an independent
+    source would weaken a control that exists so a strategy backed by
+    one source is never promoted.
+  - Committing a second vendor source needs a vendor licence and an
+    egress path. That is outside the repository, so it cannot be made
+    true by a change here.
+
+  Decided:
+  - The row's acceptance is its own statement: each of the five
+    subject kinds has an eligibility record, and an absent record
+    refuses.
+  - The positive promotion case is proven through the deployed
+    assembly (`reference::node_assembly` or the equivalent root), with
+    a second independent admitted source injected by the test only.
+    The test asserts that promote consulted the seeded register and
+    admitted the candidate, and that removing a seed record refuses
+    it. The committed configuration is not changed.
+  - Mutations:
+    - drop `.with_alpha_family`;
+    - force concentration sufficient unconditionally, and the
+      committed-config test that every sweep is held back fails;
+    - remove the XSIM seed record;
+    - move an expiry into the past.
+  - On the deployed configuration, promotion waits on a vendor
+    connector, which is external. That wait is not a gap in
+    eligibility, and the row does not wait on it.
+  - The ADR draft is numbered at release (33.287).
+
+  Review: none needed. It keeps the concentration control at full
+  strength and proves the eligibility path without it. Rows:
+  R12-GOV-6116.
+- **33.327** The plan.yml exposure that 33.319 left open is answered by
+  33.321 (R12-SEC-9068, R12-CICD-9103). The 33.319 security read found
+  that plan.yml, run on push from a branch's own copy, could mint the
+  plan identity's credential. Under 33.321, plan.yml is
+  `workflow_dispatch` from the default branch alone, and every member
+  is keyed on the workflow file at `refs/heads/main`.
+
+  An independent security read on 6251891b9 returned CLOSED-ON-APPLY.
+  It left one residual: plan.yml checks out the dispatched branch and
+  runs Terraform under the plan identity, which reads state. A
+  person-authored head, or an earlier person-authored commit, still
+  runs with state read. That residual is stated in the release step
+  and the ADR draft. It is not hidden.
+
+  Decided:
+  - The reader build work "land the 33.319 security read as its own
+    decision before 9068 is deploy-ready" is met by this entry.
+  - The release step lists the `modules/cicd` apply first among the
+    identity changes, in dev, test and stage. Until that apply, the
+    exposure stands.
+
+  Review: the 2026-12-12 security read, as above. Rows: R12-SEC-9068,
+  R12-CICD-9103.
+- **33.328** At apply, the running round's lane manifest and the lane
+  trailer's start instant come from one committed command, not from
+  hand edits (R12-CICD-9083, refining 33.320). The readers on
+  6251891b9 refuted the row:
+  - after the patch, `scripts/lanes/round-wave1204.json` does not
+    exist;
+  - `trailer_required_after` stays the placeholder;
+  - so the release step asked the owner to produce both by hand;
+  - decision 33.56's release-step line still names
+    `l9-CICD-9083.patch`, which no longer applies.
+
+  Decided:
+  - `scripts/lanes/generate-round.mjs`, shipped in the 9083 patch,
+    gets an apply mode that writes both outputs in one run:
+    - the manifest for the round running at apply;
+    - `trailer_required_after` set to the instant of the run.
+  - The release step's act is that one command, followed by the
+    validate and completeness tests.
+  - A test runs the command on a Scratch tree and asserts three
+    things: the manifest validates under `agent-lanes.mjs`, it names
+    every merged lane, and the instant is a past ISO instant.
+  - Mutations, each of which must fail `agent-guard.test.mjs`'s "the
+    committed policy turns the lane trailer on":
+    - a future instant;
+    - null;
+    - the placeholder left in place.
+  - 33.56's line in `wave1210-decisions.json`, and the rendered release
+    step, name `l6-cicd-9083-lane-manifest.patch`.
+
+  Review: none needed. A scripted act replaces a hand edit, and
+  nothing is eased. Rows: R12-CICD-9083.
+
+  Also recorded here: the MODEL-10084 readers' first build item, to
+  author and commit a first pack, is withdrawn by 33.297. A person
+  writes that pack as a release-step act. Their trust-bundle item is
+  the 33.259 post-apply hunk, rendered after the artefact_signing
+  apply, which is also a release act. The item still owed is a test
+  that the 33.190 download command matches the upload step's
+  repository, package and version strings.
+- **33.329** The credential-workflows patch's OIDC reader fails closed on
+  any `permissions` syntax it does not parse, rather than listing YAML
+  forms one at a time (R12-SEC-9068). Three reader passes have each
+  found a form `requestsOidcToken` missed:
+  - a flow map without spaces;
+  - an anchored `write-all`, an alias, and a multi-line flow map;
+  - on 2026-12-12, a merge key (`<<: *x`), a quoted `"permissions":`
+    key, and a `!!str` tag.
+
+  A list of known evasions can always be extended by a reader, so each
+  pass reopens the row without making the guard any stronger.
+
+  Decided:
+  - The reader accepts exactly two shapes of a `permissions` value:
+    - a plain block map of unquoted scalar keys and values;
+    - a plain single-line flow map.
+  - Anything else under a `permissions` key, at any level, counts as
+    requesting an OIDC token, so the workflow is refused to agents.
+    That covers anchors, aliases, merge keys, tags, quoted keys,
+    multi-line flow, and any value that is not a scalar or one of
+    those maps.
+  - Any key that is not a plain `permissions` but quotes it counts the
+    same way.
+  - Tests: one fixture for each class named above, plus a fixture of
+    syntax the reader has never seen, which must be refused.
+  - Mutation: make the reader admit unparsed syntax, and the
+    never-seen fixture fails.
+  - A workflow that legitimately needs one of these forms is rewritten
+    into a plain map. That costs nothing, because no committed workflow
+    uses one.
+
+  Review: none needed. It turns a deny-list into a fail-closed reader,
+  which can only refuse more. Rows: R12-SEC-9068.
+- **33.330** What the readers may ask of R12-MODEL-10084 and R12-CICD-9083
+  after 33.297 and 33.328.
+
+  MODEL-10084:
+  - The first model pack stays a release-step act by a person (33.297).
+    It is not build work.
+  - The readers asked for a premise test that at least one pack is
+    committed. That test is rejected. It would fail on today's correct
+    state, where no pack exists and the publish workflow refuses. A
+    test that fails on the restrictive state guards nothing.
+  - The trust bundle is rendered after the artefact_signing apply
+    (33.259). The release step's 33.259 and 33.190 lines must name the
+    exact render command and the file it writes.
+  - The lane records each mutation it ran.
+
+  CICD-9083:
+  - The manifest and the instant are produced at apply by the one
+    command 33.328 names.
+  - The readers asked for a committed manifest with a concrete instant
+    instead. That request is withdrawn, because it would reverse
+    33.328.
+  - Their other items stand:
+    - a cargo test that applies the 9083 patch on a Scratch copy and
+      runs both node suites there, asserting `# fail 0`;
+    - a node test that fails when a path group has no lane owner;
+    - mutations of `applyRound`'s shallow-clone refusal, of its
+      refuse-and-write-nothing path, and of per-commit pull-request
+      judging;
+    - an apply-mode test that does not depend on a moving previous
+      manifest.
+
+  Review: none needed. It keeps 33.297 and 33.328 as decided. Rows:
+  R12-MODEL-10084, R12-CICD-9083.
+- **33.331** The execution node authenticates to the event-fabric broker
+  with mutual TLS and its producer token both. mTLS does not replace the
+  token (R12-SEC-9128). Lane B23 found the gap. A node with
+  `QIP_FABRIC_URL` set and no `QIP_FABRIC_TOKEN` refuses to start,
+  because `outbox::FabricSettings::read` requires one bearer token per
+  producer, and no template provisions one.
+
+  B23 offered letting mTLS admission replace the token on this hop.
+  That is refused. It removes one of two independent checks to save a
+  secret, and a code change outside the lane would carry the weakening.
+
+  Decided:
+  - Each cell's producer token is a Secret Manager secret,
+    `qip-fabric-token-<cell>`.
+    - Only the node's service account may read it. The grant is
+      `secretAccessor` on that one secret.
+    - The startup script fetches it to tmpfs and sets
+      `QIP_FABRIC_TOKEN_FILE`, which `qip_core::secret` already reads.
+      It is never an environment value (ADR 0024).
+  - The broker keeps only the token's SHA-256, in its existing
+    identities file (`<identity> <sha256 of its token>`). So the broker
+    holds no secret for this hop.
+  - Generating the token and adding it as the secret's first version
+    is a release-step act. So is writing its hash line into the
+    broker's identities file. The release step names both commands.
+  - Tests:
+    - the node template fetches the secret to tmpfs and exports only
+      the `_FILE` name;
+    - the grant names only the node's account;
+    - the broker's identities file format is unchanged.
+  - Mutations:
+    - export the token value instead of the file;
+    - grant the broker's account too;
+    - drop the fetch.
+  - These are protected-path changes, so they ship as patches under
+    `docs/blueprint/lanes/`.
+
+  Review: none needed. It adds a secret and a narrow grant, and keeps
+  both checks. Rows: R12-SEC-9128.
+- **33.332** The node-to-broker network path is declared through the
+  trust-zone model, not as an ad hoc firewall rule (R12-SEC-9128).
+  `modules/trust-zones` already sanctions execution to control-fabric
+  for publishing. Dev declares no `execution` zone, and the node sits
+  on its own Reflex-network subnet.
+
+  Decided:
+  - Dev's `trust_zones` gain an `execution` zone. Its CIDR is the
+    node's Reflex subnet, read from the same value the network module
+    builds that subnet from, not typed twice. The permitted path then
+    comes from the module's sanction.
+  - `fabric.tf` gains no rule of its own. The trust-zone module stays
+    the one source of which zone may reach which, as ADR 0010 sets
+    out.
+  - Test: after the release patches, the `execution` zone's CIDR
+    equals the node subnet's CIDR, and the broker's ingress admits
+    that zone on the broker port only.
+  - Mutations:
+    - change the CIDR;
+    - widen the port;
+    - drop the path.
+
+  Review: none needed. It uses the sanction the module already
+  carries. Rows: R12-SEC-9128.
+- **33.333** The lane manifest's path groups that no role may edit stay that
+  way (R12-CICD-9083). They are `apps/*/src`, `Cargo.lock`, `data/**` and
+  `.github/rulesets/**`. Lane B83's path-group test reads these four as
+  refused to every agent: every changed file has exactly one lane owner or
+  is named not declarable, and these four have no owner.
+
+  Giving any of them a lane owner so the test reads "covered" would let an
+  agent role edit a composition root, the lockfile, the data domain or the
+  merge rules. That eases a control, so it is refused. A change to one of
+  these paths is made by a person, as the manifest's release step says.
+
+  Review: none needed. It keeps the restrictive reading. Rows:
+  R12-CICD-9083.

@@ -603,3 +603,39 @@ run "no_organisation_creates_no_group_and_exports_null" {
     error_message = "with no organisation controls_not_applied must say the security groups were not created"
   }
 }
+
+# Decision 33.323: each enabled environment's project grants PAM's
+# organisation-level service agent its role, and nothing else does. Mutations:
+# make the member `service-${var.org_id}@...` (a project-level form PAM does
+# not use) or the role `roles/privilegedaccessmanager.admin`; each fails here.
+run "each_enabled_project_grants_pam_its_organisation_level_service_agent" {
+  command = plan
+
+  assert {
+    condition     = keys(google_project_iam_member.pam_service_agent) == ["dev"]
+    error_message = "The PAM service agent is granted on a project other than the enabled ones: ${join(", ", keys(google_project_iam_member.pam_service_agent))}"
+  }
+
+  assert {
+    condition     = google_project_iam_member.pam_service_agent["dev"].member == "serviceAccount:service-org-111122223333@gcp-sa-pam.iam.gserviceaccount.com"
+    error_message = "The PAM grant names someone other than the organisation-level PAM service agent."
+  }
+
+  assert {
+    condition     = google_project_iam_member.pam_service_agent["dev"].role == "roles/privilegedaccessmanager.serviceAgent"
+    error_message = "The PAM service agent is granted a role other than roles/privilegedaccessmanager.serviceAgent."
+  }
+}
+
+run "no_org_mode_grants_no_pam_service_agent" {
+  command = plan
+
+  variables {
+    org_id = null
+  }
+
+  assert {
+    condition     = length(google_project_iam_member.pam_service_agent) == 0
+    error_message = "Without an organisation there is no organisation-level PAM agent to grant."
+  }
+}

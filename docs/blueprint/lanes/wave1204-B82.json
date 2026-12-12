@@ -5,7 +5,7 @@
  "rows": [
   {
    "id": "R12-EXEC-5081",
-   "claim": "STILL-PARTIAL",
+   "claim": "BUILD",
    "reason": "Built: the ADR draft decision 33.111 asks for, three committed SIMULATED / paper records, an unmounted plan with the one approved market (decision 33.112), and a trace check that refuses any factory permission not resting on a carried, hashed record. Tests show the committed plan's market created, then withdrawn by the validity review when its permission lapses or its economics fail. Pass 6 (2026-12-11, under the orchestrator's instruction to take rows needing no held crate) builds the deferred install that was only proposed before. A factory section offered to an unmeasured book (decision 33.286) is held, not refused. Every check the book does not decide still refuses at start-up: event access, the permission register's create, list and seed, each pricing rule, and the listing venue. The plan's other sections install at once. PermissionWatch::refresh offers the held section to the first measured book, under the register re-read from the plan file then, and a refusal is final for the process and reported once. So a cold start on the committed plan no longer stops with exit 78. Not deploy-ready: nothing mounts the plan, and the mount is a protected release patch in the chain lane B79 holds.",
    "code": [
     "backend/crates/runtime/qip-kernel/src/market_factory_stage.rs: FactoryPlan::trace, FactoryPlan.records, PermissionRecord, SIMULATED_POSTURE; FactoryStage::precheck (pass 6)",
@@ -13,7 +13,8 @@
     "backend/crates/apps/qip-deepbrain/src/breadth.rs: trace, load, install (now deferring), PermissionWatch::refresh (offers the deferred section, then the registers), reread",
     "data/breadth/dev-commerce-and-factory-paper.json (nothing mounts it)",
     "data/breadth/market-factory/simulated-venue-rulebook.json, simulated-product-approval.json, simulated-jurisdiction-record.json",
-    "docs/blueprint/lanes/wave1204-B82-adr-simulated-venue-market-references.md (Status: Proposed)"
+    "docs/blueprint/lanes/wave1204-B82-adr-simulated-venue-market-references.md (Status: Proposed)",
+    "backend/crates/apps/qip-deepbrain/src/status.rs: MarketFactoryState, NodeStatus::observe_market_factory, StatusView.market_factory; breadth::observe_factory, called in main after install and in node::run_with after each refresh (decision 33.317)"
    ],
    "caller": "qip-deepbrain main.rs: breadth::install (load, trace, install_breadth_deferring_factory) before the first cycle, and node::run_with calling PermissionWatch::refresh (install_deferred_market_factory, then the registers) before node::step each cycle. The review is MarketFactory::review in the kernel's SIMULATE-stage factory step. On committed configuration dev mounts data/breadth/dev-commerce-paper.json, whose market_factory is null. So no deployed path defers, installs or reviews a factory (decision 23 exclusion applies).",
    "tests": [
@@ -23,7 +24,9 @@
     "qip-deepbrain::breadth::a_permission_revoked_in_the_plan_file_withdraws_the_created_market_at_the_next_cycle (fixtures now cite traced records)",
     "qip-deepbrain::breadth::the_committed_plan_defers_its_factory_at_a_cold_start_and_installs_it_once_the_book_is_measured (replaces the_committed_plan_is_refused_at_a_cold_start_because_the_book_cannot_yet_be_measured, which pinned the exit-78 behaviour and said it would fail the day the install deferred)",
     "qip-deepbrain::breadth::a_permission_withdrawn_while_the_factory_waits_is_one_it_never_seeds_under",
-    "qip-deepbrain::breadth::a_factory_refused_for_any_reason_but_the_book_is_refused_at_a_cold_start"
+    "qip-deepbrain::breadth::a_factory_refused_for_any_reason_but_the_book_is_refused_at_a_cold_start",
+    "qip-deepbrain::breadth::the_health_body_names_the_factory_deferred_installed_or_refused_and_readiness_ignores_it (decision 33.317)",
+    "qip-deepbrain::breadth::the_run_loop_moves_the_health_body_from_deferred_to_installed_as_it_installs_the_factory (drives node::run_with)"
    ],
    "mutations": [
     {
@@ -115,6 +118,21 @@
      "change": "install_breadth_deferring_factory: precheck a copy of the section with no markets",
      "failed": "a_factory_refused_for_any_reason_...: 'a factory with no create permission was deferred: Some([\"market factory deferred: 1 market(s) ...\"])'",
      "restored": true
+    },
+    {
+     "change": "NodeStatus::observe_market_factory: deferred answers Installed",
+     "failed": "the_health_body_...: 'a factory waiting for a measured book is reported as something else'",
+     "restored": true
+    },
+    {
+     "change": "NodeStatus::observe_market_factory: refused answers Deferred",
+     "failed": "the_health_body_...: 'a refused factory is reported as something else'",
+     "restored": true
+    },
+    {
+     "change": "node::run_with: delete set_status(.. breadth::observe_factory ..) after the refresh",
+     "failed": "the_run_loop_moves_...: 'the run loop installed the factory and the health body still says otherwise'",
+     "restored": true
     }
    ],
    "commands": [
@@ -169,6 +187,26 @@
     {
      "run": "pass 6 at 7cd9dc2: cd backend && cargo fmt --all --check",
      "result": "no output, exit 0"
+    },
+    {
+     "run": "33.317 at bd12d80: cargo test -p qip-deepbrain --no-fail-fast",
+     "result": "36 result lines, summed passed 530 failed 0"
+    },
+    {
+     "run": "33.317 at bd12d80: cargo test -p qip-acceptance --no-fail-fast",
+     "result": "273 result lines, summed passed 1917 failed 0"
+    },
+    {
+     "run": "33.317 at bd12d80: cargo clippy --workspace --all-targets -- -D warnings",
+     "result": "exit 0"
+    },
+    {
+     "run": "33.317: run-loop coverage",
+     "result": "the run loop's observe_factory call is driven through node::run_with (four cycles, the watch in Loops) and mutation-verified; previously recorded as not covered"
+    },
+    {
+     "run": "at 7a2e5a7: cargo test -p qip-deepbrain / qip-acceptance --no-fail-fast; clippy -D warnings; terraform test root, cicd, foundation; secrets; deps",
+     "result": "deepbrain 532/0; acceptance 273 result lines 1920/0; clippy exit 0; 165/0, 8/0, 26/0; nothing found; 42 all permitted"
     }
    ],
    "decisions_proposed": [
@@ -191,7 +229,7 @@
    "deploy_step": "One release patch moving dev's deepbrain_breadth_plan_file to data/breadth/dev-commerce-and-factory-paper.json (protected) and deepbrain.yaml's mount to /etc/qip/7ae9c3c4a7f5a7df/, with the ADR's number, status line and index row. Not written: it would join the release-step patch chain lane B79 holds.",
    "post_deploy_check": "",
    "remaining": "The mount patch (release-step chain, lane B79), then a deployed cycle line showing the factory deferred, then created once measured, and a revocation in the mounted plan withdrawing it.",
-   "waits_on": "orchestrator ruling on the pass-6 deferral; lane B79 for the mount patch"
+   "waits_on": "lane B79's dev mount patch (decision 33.317 accepted the deferral; its health-body condition is built at bd12d80)"
   },
   {
    "id": "R12-CAPITAL-1098",
@@ -517,7 +555,10 @@
     "qip-acceptance::infrastructure::the_infra_identity_can_create_the_pam_entitlements_an_environment_declares (33.312, patch-applied)",
     "qip-acceptance::infrastructure::the_asset_change_stream_has_no_subscriber_door_but_its_pam_entitlement (extended: pubsub.editor/admin only in infra_roles, and that one must be admin)",
     "modules/cicd/tests/infra-entitlements.tftest.hcl (exact permission set; environment refusal)",
-    "terraform/tests/pam.tftest.hcl, in the GOV patch: a_service_account_written_as_a_user_requester_is_refused, a_service_account_written_as_a_user_approver_is_refused"
+    "terraform/tests/pam.tftest.hcl, in the GOV patch: a_service_account_written_as_a_user_requester_is_refused, a_service_account_written_as_a_user_approver_is_refused",
+    "qip-acceptance::infrastructure::the_security_group_check_refuses_any_service_account_member_however_it_is_cased (33.322, stub gcloud, both ways)",
+    "qip-acceptance::infrastructure::the_asset_change_release_step_names_every_post_deploy_check_and_its_ceiling (readers on 3e30ded14)",
+    "infrastructure/foundation/tests/foundation.tftest.hcl: each_enabled_project_grants_pam_its_organisation_level_service_agent, no_org_mode_grants_no_pam_service_agent (33.323)"
    ],
    "mutations": [
     {
@@ -694,6 +735,36 @@
      "change": "infra_roles pubsub.admin swapped to pubsub.editor",
      "failed": "subscriber door: 'infra_roles set holds \"roles/pubsub.editor\"'",
      "restored": true
+    },
+    {
+     "change": "scripts/security-group-members.sh: lowered=\"${member,,}\" to lowered=\"${member}\" (case fold dropped)",
+     "failed": "the_security_group_check_...: 'upper-cased: a service account member was admitted'",
+     "restored": true
+    },
+    {
+     "change": "33.163 line: post-deploy check (2) deleted",
+     "failed": "the_asset_change_release_step_...: 'the 33.163 line's post-deploy check (2) does not run `gcloud asset feeds list`'",
+     "restored": true
+    },
+    {
+     "change": "lane record: check (4) without its script command",
+     "failed": "the_asset_change_release_step_...: 'the lane record's post-deploy checks do not run `scripts/security-group-members.sh`'",
+     "restored": true
+    },
+    {
+     "change": "33.163 line: ceiling USD 4 to USD 5",
+     "failed": "the_asset_change_release_step_...: 'the 33.163 line does not name the asset-change retention ceiling'",
+     "restored": true
+    },
+    {
+     "change": "foundation pam_service_agent member service-org- to service- (a project-level form PAM does not use)",
+     "failed": "foundation.tftest.hcl each_enabled_project_grants_pam_its_organisation_level_service_agent fails",
+     "restored": true
+    },
+    {
+     "change": "foundation pam_service_agent role to roles/privilegedaccessmanager.admin",
+     "failed": "foundation.tftest.hcl each_enabled_project_grants_pam_its_organisation_level_service_agent fails",
+     "restored": true
     }
    ],
    "commands": [
@@ -796,6 +867,26 @@
     {
      "run": "./scripts/check-secrets.sh; ./scripts/check-dependencies.sh",
      "result": "secret scan: nothing found; dependency policy: 42 third-party package(s), all permitted"
+    },
+    {
+     "run": "at 3aa9d27: cargo test -p qip-acceptance --no-fail-fast",
+     "result": "273 result lines, summed passed 1919 failed 0"
+    },
+    {
+     "run": "at 3aa9d27: terraform validate and test in infrastructure/terraform, modules/cicd, infrastructure/foundation",
+     "result": "valid; 164/0, 8/0, 26/0 passed/failed. Other modules' harnesses were not re-run here; none of their files changed."
+    },
+    {
+     "run": "at 3aa9d27: terraform fmt -check -recursive terraform environments foundation; cargo fmt --all --check",
+     "result": "clean; clean"
+    },
+    {
+     "run": "at 3aa9d27: cargo clippy --workspace --all-targets -- -D warnings",
+     "result": "exit 0"
+    },
+    {
+     "run": "at 3aa9d27: ./scripts/check-secrets.sh; ./scripts/check-dependencies.sh",
+     "result": "secret scan: nothing found; dependency policy: 42 third-party package(s), all permitted"
     }
    ],
    "decisions_proposed": [
@@ -806,10 +897,15 @@
     {
      "choice": "ack_deadline_seconds 60, delegated.",
      "derives_from": "owner decision 33.163"
+    },
+    {
+     "choice": "Decision 33.323 case: the PAM grant is project-scoped and its member is the organisation-level agent, so infrastructure/foundation (owner-applied, holding the organisation number) makes it on each enabled environment's project, rather than a gcloud act or the platform root.",
+     "derives_from": "docs.cloud.google.com/iam/docs/pam-permissions-and-setup: 'Privileged Access Manager uses only the organization-level service agent'; 'doesn't create or use folder-level or project-level service agents'; the role is granted 'for your organization, folder, or project'.",
+     "why_not_taken": "Taken. Unverified until the foundation apply: whether the organisation-level agent exists before PAM is first set up in the organisation; the release step names the one console act if the binding is refused for that reason. The service-agents page lists project and folder PAM agent formats too, contradicting the setup page; the setup page was followed."
     }
    ],
    "deploy_step": "Apply infrastructure/foundation (it creates the two groups) and copy its outputs security_readers_group and security_approvers_group into the patch's dev entry in place of the two placeholders (33.304; the same mechanical copy as 33.298). Then apply wave1204-B82-R12-GOV-10005-protected.patch (33.163, 33.303), then brief steps 3 (enable cloudasset.googleapis.com) and 5 (infra.yml up for dev). The Pub/Sub retention storage ceiling is priced in the deploy brief.",
-   "post_deploy_check": "(1) gcloud pam entitlements describe asset-change-reader --location=global --project=<dev> (gcloud beta pam on an SDK without the GA group): the entitlement exists, granting roles/pubsub.subscriber, with requesters exactly the foundation's security_readers_group and approvers exactly its security_approvers_group. If it does not exist, read the infra.yml up log for google_privileged_access_manager_entitlement.this[\"asset-change-reader\"] (decision 33.312). A SERVICE_DISABLED or \"has not been used in project\" error naming privilegedaccessmanager.googleapis.com means the API was not enabled by hand: run gcloud services enable privilegedaccessmanager.googleapis.com --project=<dev> as the owner, confirm with scripts/require-enabled-apis.sh <dev> privilegedaccessmanager.googleapis.com, and re-dispatch up. A 403 naming privilegedaccessmanager.entitlements.create (or .get, or operations.get) means the infra identity lacks qipInfraEntitlements_dev: check gcloud projects get-iam-policy <dev> --flatten=bindings[].members --filter=\"bindings.role:projects/<dev>/roles/qipInfraEntitlements_dev\" lists serviceAccount:qip-infra-dev@<dev>.iam.gserviceaccount.com. If it does, the binding is minutes old and IAM has not propagated: re-dispatch up. If it does not, module.cicd did not apply: the owner applies once with scripts/bootstrap-deploy.sh dev. Never grant roles/privilegedaccessmanager.admin or serviceusage admin to clear either error. A refusal that names neither the API nor a privilegedaccessmanager permission may be PAM's organisation-level service agent setup (deploy brief step 3); that is the owner's organisation grant, and the error is recorded rather than worked around. (2) gcloud asset feeds list --project=<dev>: shows qip-dev-resources and qip-dev-iam-policies publishing to qip-dev-asset-changes. (3) After one planned change, gcloud pubsub subscriptions pull qip-dev-asset-changes-security --project=<dev> --limit=1, run as the infra identity (roles/pubsub.admin, modules/cicd), receives an asset-change message; quote its asset name. A person's approved request is an operational use, not part of this check. Note (33.304): the two groups start empty, and an empty group reaches nothing. Putting people into them is part of standing the environment up, at the owner's deploy. A one-person organisation cannot both request and approve, which is why the check does not include an approved request.",
+   "post_deploy_check": "(1) gcloud pam entitlements describe asset-change-reader --location=global --project=<dev> (gcloud beta pam on an SDK without the GA group): the entitlement exists, granting roles/pubsub.subscriber, with requesters exactly the foundation's security_readers_group and approvers exactly its security_approvers_group. If it does not exist, read the infra.yml up log for google_privileged_access_manager_entitlement.this[\"asset-change-reader\"] (decision 33.312). A SERVICE_DISABLED or \"has not been used in project\" error naming privilegedaccessmanager.googleapis.com means the API was not enabled by hand: run gcloud services enable privilegedaccessmanager.googleapis.com --project=<dev> as the owner, confirm with scripts/require-enabled-apis.sh <dev> privilegedaccessmanager.googleapis.com, and re-dispatch up. A 403 naming privilegedaccessmanager.entitlements.create (or .get, or operations.get) means the infra identity lacks qipInfraEntitlements_dev: check gcloud projects get-iam-policy <dev> --flatten=bindings[].members --filter=\"bindings.role:projects/<dev>/roles/qipInfraEntitlements_dev\" lists serviceAccount:qip-infra-dev@<dev>.iam.gserviceaccount.com. If it does, the binding is minutes old and IAM has not propagated: re-dispatch up. If it does not, module.cicd did not apply: the owner applies once with scripts/bootstrap-deploy.sh dev. Never grant roles/privilegedaccessmanager.admin or serviceusage admin to clear either error. A refusal that names neither the API nor a privilegedaccessmanager permission may be PAM's organisation-level service agent setup (deploy brief step 3); that is the owner's organisation grant, and the error is recorded rather than worked around. (2) gcloud asset feeds list --project=<dev>: shows qip-dev-resources and qip-dev-iam-policies publishing to qip-dev-asset-changes. (3) After one planned change, gcloud pubsub subscriptions pull qip-dev-asset-changes-security --project=<dev> --limit=1, run as the infra identity (roles/pubsub.admin, modules/cicd), receives an asset-change message; quote its asset name. (4) Decision 33.322: scripts/security-group-members.sh qip-security-readers@<domain> qip-security-approvers@<domain> exits 0 listing only people; exit 1 names any gserviceaccount.com member (case-folded), any service-account member, or any nested group it could not expand. Remove the named member, or expand the group, and re-run. A person's approved request is an operational use, not part of this check. Note (33.304): the two groups start empty, and an empty group reaches nothing. Putting people into them is part of standing the environment up, at the owner's deploy. A one-person organisation cannot both request and approve, which is why the check does not include an approved request.",
    "remaining": "Release-step acts only: apply the foundation, copy its two outputs into the patch's dev entry, apply the patch, brief steps 3 and 5.",
    "waits_on": "release step (33.163, 33.303, 33.304), brief steps 3 and 5",
    "security_review": {
@@ -1103,6 +1199,111 @@
    "post_deploy_check": "",
    "remaining": "(1) A qip-ledgerd boot image: a provision script beside infrastructure/images/execution-node and an image.yml entry (protected, decision 33.169). (2) QIP_LEDGER_FABRIC_URL, QIP_LEDGER_FABRIC_STREAM and QIP_LEDGER_FABRIC_PARTITIONS rendered by modules/ledgerd from the broker and the stream catalogue (fabric rows). (3) Dev tfvars ledgerd and enable_spanner (33.169, 33.170, protected). (4) Deploy, then quote qip-ledgerd's start-up naming the Spanner store and a delivery committed through it.",
    "waits_on": "the ledgerd image bake and fabric wiring (other rows), then the release step"
+  },
+  {
+   "id": "R12-CICD-9066",
+   "claim": "BUILD (tests reworked; callers were upheld)",
+   "reason": "Readers refuted the row's tests, not its callers. This pass records the requested mutations on the guard step and the provider condition, adds a_signing_job_cannot_start_unless_the_default_branch_guard_ran, and makes the provider test read the attribute_condition expression instead of the whole file, which a term moved out of the condition used to pass. The protected patch (wave1204-B12-R12-CICD-9066-protected.patch) is unchanged and still applies.",
+   "code": [
+    "backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs: attribute_condition, workflow_jobs, job_needs, job_steps, code_of, is_privileged_step; doc comments carrying the mutation record"
+   ],
+   "caller": "unchanged; the readers upheld the callers",
+   "tests": [
+    "qip-acceptance::deploy_provenance::a_dispatch_from_any_branch_but_the_default_is_refused_before_signing_once_the_patch_is_applied (mutation record in its doc comment)",
+    "qip-acceptance::deploy_provenance::the_provider_binds_deploy_yml_to_the_default_branch_once_the_patch_is_applied (now reads the condition's expression)",
+    "qip-acceptance::deploy_provenance::a_signing_job_cannot_start_unless_the_default_branch_guard_ran (new)"
+   ],
+   "mutations": [
+    {
+     "change": "step deleted",
+     "failed": "'deploy.yml has no step named \"a dispatch runs only from the default branch\"'",
+     "restored": true
+    },
+    {
+     "change": "!= to == in the ref comparison",
+     "failed": "'premise: the default branch is admitted'",
+     "restored": true
+    },
+    {
+     "change": "if: github.event_name == 'workflow_dispatch' line dropped",
+     "failed": "'the guard must run on a dispatch, the only trigger that names its own ref'",
+     "restored": true
+    },
+    {
+     "change": "if: to github.event_name != 'workflow_dispatch' (item 4)",
+     "failed": "the same assertion",
+     "restored": true
+    },
+    {
+     "change": "case pattern ''|*[!A-Za-z0-9._/-]*) to ''|*)",
+     "failed": "'premise: the default branch is admitted'",
+     "restored": true
+    },
+    {
+     "change": "DISPATCH_REF: ${{ github.ref }} to a literal refs/heads/main",
+     "failed": "'the guard's input `DISPATCH_REF: ${{ github.ref }}` is not read from the event'",
+     "restored": true
+    },
+    {
+     "change": "provider: job_workflow_ref term dropped",
+     "failed": "'deploy.yml is not pinned to the default branch in the provider condition'",
+     "restored": true
+    },
+    {
+     "change": "provider: == to startsWith in the pin",
+     "failed": "the same assertion",
+     "restored": true
+    },
+    {
+     "change": "provider: term moved out of attribute_condition into a locals value",
+     "failed": "passed the old file-wide contains(); fails the reworked test with the same assertion",
+     "restored": true
+    },
+    {
+     "change": "provider: term moved into a comment beside the condition",
+     "failed": "fails the reworked test with the same assertion",
+     "restored": true
+    },
+    {
+     "change": "images needs: [gate, simulation-gate, paper-gate] to [simulation-gate, paper-gate] (requested)",
+     "failed": "did not fail, correctly: both remaining needs require gate, so images still cannot start before the guard",
+     "restored": true
+    },
+    {
+     "change": "images needs nothing",
+     "failed": "'`images` signs, attests or authenticates and can start without `gate`'",
+     "restored": true
+    },
+    {
+     "change": "deploy needs nothing",
+     "failed": "'`deploy` signs, attests or authenticates and can start without `gate`'",
+     "restored": true
+    },
+    {
+     "change": "a Google-auth step in gate above the guard",
+     "failed": "'the gate job authenticates (step 2) before the default-branch guard (step 3)'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "method",
+     "result": "each mutation made in deploy.yml or cicd main.tf with the 9066 patch applied in a worktree, carried back into the patch with git diff, the guarded files reset, the test run, and the patch and test file restored and checked with cmp"
+    },
+    {
+     "run": "git apply --check docs/blueprint/lanes/wave1204-B12-R12-CICD-9066-protected.patch (with the reworked deploy_provenance.rs)",
+     "result": "applies; the patch file is byte-identical to its committed text, so nothing was regenerated"
+    },
+    {
+     "run": "cargo test -p qip-acceptance --test deploy_provenance (worktree)",
+     "result": "test result: ok. 21 passed; 0 failed"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "unchanged: a person applies wave1204-B12-R12-CICD-9066-protected.patch",
+   "post_deploy_check": "",
+   "remaining": "readers on the reworked tests",
+   "waits_on": "readers"
   }
  ],
  "gates": [

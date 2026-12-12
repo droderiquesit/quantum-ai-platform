@@ -373,6 +373,39 @@ resource "google_project_service" "environment" {
   disable_dependent_services = false
 }
 
+# --- Privileged Access Manager's service agent (decision 33.323) ------------
+#
+# The platform root's security.tf creates PAM entitlements on an
+# environment's project (dev's asset-change-reader, R12-GOV-10005), and PAM
+# acts on that project's IAM policy through a service agent that must hold
+# `roles/privilegedaccessmanager.serviceAgent` there. Google's PAM setup
+# page (docs.cloud.google.com/iam/docs/pam-permissions-and-setup) says
+# "Privileged Access Manager uses only the organization-level service
+# agent", whose address is
+# "service-org-ORGANIZATION_NUMBER@gcp-sa-pam.iam.gserviceaccount.com", and
+# that it "doesn't create or use folder-level or project-level service
+# agents"; the grant is made "for your organization, folder, or project".
+#
+# So the grant is project-scoped and the member is organisation-level. It
+# lives here and not in the platform root, for two reasons: the root has no
+# organisation number to write the member with, and the infra identity
+# that applies the root should not be the one granting a Google agent rights
+# over project IAM. The owner applies this root, with the organisation's
+# rights, before the platform root (wave1210 release step, 33.163).
+#
+# Org mode only: an account with no organisation has no organisation-level
+# agent. Unverified until the first apply: whether the agent exists before
+# PAM is first set up for the organisation. If the binding is refused naming
+# a member that does not exist, the console's "Set up PAM" on the project
+# creates it, and this apply is run again; the release step says so.
+resource "google_project_iam_member" "pam_service_agent" {
+  for_each = local.org_mode ? local.enabled : {}
+
+  project = google_project.environment[each.key].project_id
+  role    = "roles/privilegedaccessmanager.serviceAgent"
+  member  = "serviceAccount:service-org-${var.org_id}@gcp-sa-pam.iam.gserviceaccount.com"
+}
+
 # --- Budgets -------------------------------------------------------------------
 #
 # A budget alerts; it does not stop spending. Each one emails the billing

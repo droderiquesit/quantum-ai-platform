@@ -1160,3 +1160,220 @@ fn a_factory_refused_for_any_reason_but_the_book_is_refused_at_a_cold_start() ->
     );
     Ok(())
 }
+
+/// Owner decision 33.317: the health body names the Market Factory's state
+/// as deferred, installed or refused, read from the platform as it stands,
+/// and readiness does not move with it. Driven through the binary's path:
+/// `breadth::install` then `observe_factory`, as `main` does, and each
+/// `PermissionWatch::refresh` then `observe_factory`, as the run loop does.
+///
+/// Deferred and installed are one node: a cold start on the committed plan,
+/// then three cycles measure the book and the refresh installs it. Refused is
+/// a second node whose seeding permission is withdrawn while it waits, so the
+/// deferred install is refused when offered. A node given no factory reports
+/// none.
+///
+/// Mutation: make `NodeStatus::observe_market_factory` answer `Installed`
+/// when `deferred` holds and the first assertion fails with the body naming
+/// "installed" for a factory that is deferred.
+#[test]
+fn the_health_body_names_the_factory_deferred_installed_or_refused_and_readiness_ignores_it()
+-> Result<()> {
+    use qip_deepbrain::breadth::{PermissionWatch, observe_factory};
+    use qip_deepbrain::config::DeepBrainConfig;
+    use qip_deepbrain::health::{Request, respond};
+    use qip_deepbrain::status::NodeStatus;
+
+    let opening = || -> Result<NodeStatus> {
+        let roster = qip_deepbrain::roster::clear(start())?;
+        Ok(NodeStatus::opening(
+            &roster,
+            &DeepBrainConfig::default(),
+            start(),
+        ))
+    };
+    let body = |status: &NodeStatus| -> serde_json::Value {
+        let request = Request {
+            method: "GET".to_string(),
+            path: "/".to_string(),
+            from_loopback: false,
+        };
+        let response = respond(&request, status, start());
+        serde_json::from_str(&response.body).expect("the status body is JSON")
+    };
+    // Readiness as a node with no factory at all would report it.
+    let plain = opening()?;
+    let ready_without = body(&plain)["ready"].clone();
+    assert!(
+        body(&plain).get("market_factory").is_none(),
+        "a node given no factory reports a factory state"
+    );
+
+    // Deferred, then installed.
+    let path = plan_file("health-states", &committed_plan_text())?;
+    let set = lookup(BTreeMap::from([(PLAN_VARIABLE.to_string(), path)]));
+    let mut platform = platform()?;
+    let mut status = opening()?;
+    install(&mut platform, &set, start())?.expect("a plan was set");
+    observe_factory(&mut status, &platform);
+    assert_eq!(
+        body(&status)["market_factory"],
+        "deferred",
+        "a factory waiting for a measured book is reported as something else"
+    );
+    assert_eq!(
+        body(&status)["ready"],
+        ready_without,
+        "a deferred factory moved readiness; every other section still serves"
+    );
+    let mut watch = PermissionWatch::from_lookup(&set).expect("a plan is named");
+    for _ in 0..3 {
+        platform.run_cycle(start());
+    }
+    watch.refresh(&mut platform)?;
+    observe_factory(&mut status, &platform);
+    assert_eq!(
+        body(&status)["market_factory"],
+        "installed",
+        "an installed factory is reported as something else"
+    );
+
+    // Refused: the seeding permission is withdrawn while the factory waits.
+    let path = plan_file("health-refused", &committed_plan_text())?;
+    let set = lookup(BTreeMap::from([(PLAN_VARIABLE.to_string(), path.clone())]));
+    let mut refusing = crate::platform()?;
+    let mut status = opening()?;
+    install(&mut refusing, &set, start())?.expect("a plan was set");
+    observe_factory(&mut status, &refusing);
+    assert_eq!(
+        body(&status)["market_factory"],
+        "deferred",
+        "premise: deferred"
+    );
+    let mut plan = committed_plan_value();
+    plan["market_factory"]["permissions"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|permission| {
+            !(permission["authority"] == "jurisdiction" && permission["action"] == "seed")
+        });
+    std::fs::write(&path, serde_json::to_string_pretty(&plan).unwrap()).unwrap();
+    let mut watch = PermissionWatch::from_lookup(&set).expect("a plan is named");
+    for _ in 0..3 {
+        refusing.run_cycle(start());
+    }
+    assert!(
+        watch.refresh(&mut refusing).is_err(),
+        "premise: the deferred install is refused"
+    );
+    observe_factory(&mut status, &refusing);
+    assert_eq!(
+        body(&status)["market_factory"],
+        "refused",
+        "a refused factory is reported as something else"
+    );
+    assert_eq!(
+        body(&status)["ready"],
+        ready_without,
+        "a refused factory moved readiness"
+    );
+    Ok(())
+}
+
+/// Owner decision 33.317, the run loop's half: `node::run_with` refreshes
+/// the permission watch before each cycle and then records the factory's
+/// state on the node's status, so a factory deferred at start-up reads
+/// `installed` on the health body once the loop's own cycles have measured
+/// the book and its own refresh has installed it. Driven through
+/// `run_with` with the watch in `Loops`, on the platform's clock, with
+/// nothing but the loop touching the status after `main`'s first
+/// observation.
+///
+/// Mutation: delete the `set_status(.. observe_factory ..)` call after the
+/// refresh in `node::run_with` and the status still reads `deferred` after
+/// the factory was installed.
+#[test]
+fn the_run_loop_moves_the_health_body_from_deferred_to_installed_as_it_installs_the_factory()
+-> Result<()> {
+    use qip_core::{Clock, Context, ManualClock};
+    use qip_deepbrain::breadth::{PermissionWatch, observe_factory};
+    use qip_deepbrain::config::DeepBrainConfig;
+    use qip_deepbrain::node::{self, Loops};
+    use qip_deepbrain::status::{MarketFactoryState, NodeStatus};
+    use qip_storage::{ChainArchive, MemoryKeyValueStore};
+    use std::sync::atomic::AtomicBool;
+    use std::sync::{Arc, Mutex};
+
+    let clock: Arc<dyn Clock> = Arc::new(ManualClock::new(start()));
+    let config = PlatformConfig::default();
+    let context = Context::new(clock.clone(), config.seed);
+    let mut platform = Platform::new(
+        config,
+        context,
+        Telemetry::silent(),
+        Universe::new(),
+        LimitSet::conservative_default(),
+    )?;
+    let path = plan_file("run-loop-health", &committed_plan_text())?;
+    let set = lookup(BTreeMap::from([(PLAN_VARIABLE.to_string(), path)]));
+    install(&mut platform, &set, start())?.expect("a plan was set");
+    assert!(
+        platform.market_factory_deferred(),
+        "premise: a cold start defers"
+    );
+
+    // Four cycles: three measure the book, and the fourth's refresh, which
+    // runs before its cycle, installs the factory.
+    let node_config = DeepBrainConfig {
+        cycle_interval: qip_core::Duration::from_millis(1),
+        max_cycles: Some(4),
+        ..DeepBrainConfig::default()
+    };
+    let roster = qip_deepbrain::roster::clear(start())?;
+    let status = Arc::new(Mutex::new(NodeStatus::opening(
+        &roster,
+        &node_config,
+        start(),
+    )));
+    observe_factory(&mut status.lock().expect("a fresh lock"), &platform);
+    let factory_state = |status: &Arc<Mutex<NodeStatus>>| {
+        status
+            .lock()
+            .expect("the status is readable")
+            .view(start())
+            .market_factory
+    };
+    assert_eq!(
+        factory_state(&status),
+        Some(MarketFactoryState::Deferred),
+        "premise: main's observation reads deferred"
+    );
+
+    let mut watch = PermissionWatch::from_lookup(&set).expect("a plan is named");
+    let archive = ChainArchive::open(Arc::new(MemoryKeyValueStore::default()))?;
+    node::run_with(
+        &mut platform,
+        &archive,
+        &node_config,
+        &status,
+        &Arc::new(AtomicBool::new(false)),
+        &clock,
+        0,
+        None,
+        Loops {
+            permissions: Some(&mut watch),
+            ..Loops::default()
+        },
+        |_| {},
+    )?;
+    assert!(
+        platform.market_factory().is_some() && !platform.market_factory_deferred(),
+        "premise: the loop's own refresh installed the factory"
+    );
+    assert_eq!(
+        factory_state(&status),
+        Some(MarketFactoryState::Installed),
+        "the run loop installed the factory and the health body still says otherwise"
+    );
+    Ok(())
+}

@@ -346,5 +346,41 @@
     "granted_by": "ADR 0155 section 24 (owner approval, 2026-10-19): simulated subjects, paper jurisdiction only",
     "granted_at": "2026-10-19T00:00:00Z",
     "expires_at": "2027-10-19T00:00:00Z"
+  },
+  {
+    "subject": {
+      "kind": "venue",
+      "id": "XCME"
+    },
+    "jurisdictions": [
+      "paper"
+    ],
+    "granted_by": "decision 33.318 under ADR 0155 section 24 (2026-12-12): a venue the deployed binaries serve only from a simulated source; paper jurisdiction only",
+    "granted_at": "2026-12-12T00:00:00Z",
+    "expires_at": "2027-06-30T00:00:00Z"
+  },
+  {
+    "subject": {
+      "kind": "venue",
+      "id": "OTC"
+    },
+    "jurisdictions": [
+      "paper"
+    ],
+    "granted_by": "decision 33.318 under ADR 0155 section 24 (2026-12-12): a venue the deployed binaries serve only from a simulated source; paper jurisdiction only",
+    "granted_at": "2026-12-12T00:00:00Z",
+    "expires_at": "2027-06-30T00:00:00Z"
+  },
+  {
+    "subject": {
+      "kind": "venue",
+      "id": "XSIM"
+    },
+    "jurisdictions": [
+      "paper"
+    ],
+    "granted_by": "decision 33.318 under ADR 0155 section 24 (2026-12-12): a venue the deployed binaries serve only from a simulated source; paper jurisdiction only",
+    "granted_at": "2026-12-12T00:00:00Z",
+    "expires_at": "2027-06-30T00:00:00Z"
   }
 ]

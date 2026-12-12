@@ -11,6 +11,7 @@ variables {
   project_id        = "cicd-actor-harness"
   environment       = "dev"
   github_repository = "example/example"
+  default_branch    = "main"
 }
 
 run "the_provider_refuses_every_agent_actor_pattern_and_keeps_the_repository_and_branch_terms" {
@@ -35,12 +36,12 @@ run "each_write_capable_account_is_bound_to_named_judged_workflows_only" {
   command = plan
 
   assert {
-    condition     = toset(keys(google_service_account_iam_member.github_impersonation)) == toset(["deploy", "vendor"])
+    condition     = toset(keys(google_service_account_iam_member.github_impersonation)) == toset(["deploy.yml", "vendor.yml"])
     error_message = "The CI account is bound to workflows other than deploy and vendor."
   }
 
   assert {
-    condition     = toset(keys(google_service_account_iam_member.infra_impersonation)) == toset(["drift", "fleet", "image", "infra"])
+    condition     = toset(keys(google_service_account_iam_member.infra_impersonation)) == toset(["drift.yml", "fleet.yml", "image.yml", "infra.yml"])
     error_message = "The infrastructure account is bound to workflows other than drift, fleet, image and infra."
   }
 }

@@ -18722,3 +18722,211 @@ fn the_infra_identity_can_create_the_pam_entitlements_an_environment_declares() 
         "{CHECK} does not list the enabled services"
     );
 }
+
+/// Run `scripts/security-group-members.sh` against a stub `gcloud` whose
+/// group listings are `groups` (email, then `member<TAB>type` lines); a
+/// group absent from `groups` is one the stub refuses to list. Returns the
+/// exit code and stderr.
+fn b82_group_check(case: &str, groups: &[(&str, &str)]) -> (Option<i32>, String) {
+    let dir = std::env::temp_dir().join(format!("qip-b82-groups-{}-{case}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let bin = dir.join("bin");
+    let listings = dir.join("groups");
+    std::fs::create_dir_all(&bin).expect("stub bin");
+    std::fs::create_dir_all(&listings).expect("stub listings");
+    for (group, members) in groups {
+        std::fs::write(listings.join(group), members).expect("stub listing");
+    }
+    let stub = "#!/bin/bash\nfor a in \"$@\"; do case $a in --group-email=*) g=${a#--group-email=};; esac; done\n\
+                f=\"$STUB_GROUPS/$g\"; [ -f \"$f\" ] || { echo PERMISSION_DENIED >&2; exit 1; }\ncat \"$f\"\n";
+    let gcloud = bin.join("gcloud");
+    std::fs::write(&gcloud, stub).expect("stub gcloud");
+    let made_executable = std::process::Command::new("chmod")
+        .arg("+x")
+        .arg(&gcloud)
+        .status()
+        .is_ok_and(|status| status.success());
+    assert!(made_executable, "premise: the stub gcloud is executable");
+    let path = format!(
+        "{}:{}",
+        bin.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let output = std::process::Command::new("bash")
+        .arg(repository_root().join("scripts/security-group-members.sh"))
+        .arg("readers@example.org")
+        .arg("approvers@example.org")
+        .env("PATH", path)
+        .env("STUB_GROUPS", &listings)
+        .output()
+        .expect("the group check runs");
+    let _ = std::fs::remove_dir_all(&dir);
+    (
+        output.status.code(),
+        String::from_utf8_lossy(&output.stderr).into_owned(),
+    )
+}
+
+/// Owner decision 33.322: a `group:` is as people-only as its membership,
+/// and nothing in this repository manages the membership of the two groups
+/// dev's asset-change-reader entitlement names. The post-deploy check lists
+/// both and refuses a service account however it is written. Driven against
+/// a stub `gcloud`, both ways: people only, nested one level, admitted; a
+/// service account by type, an upper-cased one listed as a user, one inside
+/// a nested group, and a nested group the check cannot list, each refused.
+///
+/// Mutation: drop the case fold (`lowered="${member,,}"` to
+/// `lowered="${member}"`) and the upper-cased case exits 0.
+#[test]
+fn the_security_group_check_refuses_any_service_account_member_however_it_is_cased() {
+    let people = [
+        ("readers@example.org", "ana@example.org\tUSER\n"),
+        (
+            "approvers@example.org",
+            "bo@example.org\tUSER\nnested@example.org\tGROUP\n",
+        ),
+        ("nested@example.org", "cy@example.org\tUSER\n"),
+    ];
+    let (code, stderr) = b82_group_check("people", &people);
+    assert_eq!(
+        code,
+        Some(0),
+        "a membership of people only, nested once, was refused: {stderr}"
+    );
+
+    let refused = [
+        (
+            "by-type",
+            "readers@example.org",
+            "ana@example.org\tUSER\nqip-infra-dev@p.iam.gserviceaccount.com\tSERVICE_ACCOUNT\n",
+            "qip-infra-dev@p.iam.gserviceaccount.com",
+        ),
+        (
+            "upper-cased",
+            "approvers@example.org",
+            "bo@example.org\tUSER\nBot@P.IAM.GServiceAccount.COM\tUSER\n",
+            "Bot@P.IAM.GServiceAccount.COM",
+        ),
+        (
+            "nested",
+            "nested@example.org",
+            "cy@example.org\tUSER\nrobot@developer.gserviceaccount.com\tUSER\n",
+            "robot@developer.gserviceaccount.com",
+        ),
+    ];
+    for (case, group, members, named) in refused {
+        let groups: Vec<(&str, &str)> = people
+            .iter()
+            .map(|(g, m)| if *g == group { (*g, members) } else { (*g, *m) })
+            .collect();
+        let (code, stderr) = b82_group_check(case, &groups);
+        assert_eq!(
+            code,
+            Some(1),
+            "{case}: a service account member was admitted: {stderr}"
+        );
+        assert!(
+            stderr.contains(named),
+            "{case}: refused without naming {named}: {stderr}"
+        );
+    }
+
+    let unreadable: Vec<(&str, &str)> = people[..2].to_vec();
+    let (code, stderr) = b82_group_check("unreadable", &unreadable);
+    assert_eq!(
+        code,
+        Some(1),
+        "a nested group nobody could list was admitted: {stderr}"
+    );
+    assert!(
+        stderr.contains("nested@example.org's members could not be listed"),
+        "the unreadable group is not named: {stderr}"
+    );
+}
+
+/// The 33.163 release-step line carries every R12-GOV-10005 post-deploy
+/// check by its command, (1) to (4), the cost ceiling the deploy brief
+/// prices, and the PAM service agent's grant, so the person releasing has
+/// one line to follow. The lane record's post_deploy_check names the same
+/// commands, so neither can drop one alone. Readers on 3e30ded14 found the
+/// checks only in the record and the retention unpriced.
+///
+/// Mutations: delete check (2) from the 33.163 line; delete check (4) from
+/// the record; change the line's ceiling to USD 5/month. Each fails here.
+#[test]
+fn the_asset_change_release_step_names_every_post_deploy_check_and_its_ceiling() {
+    const CHECKS: [(&str, &str); 4] = [
+        (
+            "(1)",
+            "gcloud pam entitlements describe asset-change-reader",
+        ),
+        ("(2)", "gcloud asset feeds list"),
+        (
+            "(3)",
+            "gcloud pubsub subscriptions pull qip-dev-asset-changes-security",
+        ),
+        ("(4)", "scripts/security-group-members.sh"),
+    ];
+    let line = read("docs/blueprint/lanes/wave1210-release-step.md")
+        .lines()
+        .find(|line| line.starts_with("- **33.163**"))
+        .expect("the release step has a 33.163 line")
+        .to_string();
+    let checks = line
+        .split(" Post-deploy checks:")
+        .nth(1)
+        .expect("the 33.163 line lists its post-deploy checks");
+    let record: serde_json::Value =
+        serde_json::from_str(&read("docs/blueprint/lanes/wave1204-B82.json"))
+            .expect("the lane record parses");
+    let gov = record["rows"]
+        .as_array()
+        .expect("rows")
+        .iter()
+        .find(|row| row["id"] == "R12-GOV-10005")
+        .expect("the record holds R12-GOV-10005");
+    let recorded = gov["post_deploy_check"].as_str().expect("a check text");
+    for (number, command) in CHECKS {
+        let numbered = checks
+            .split(number)
+            .nth(1)
+            .is_some_and(|rest| rest.trim_start().contains(command));
+        assert!(
+            numbered,
+            "the 33.163 line's post-deploy check {number} does not run `{command}`"
+        );
+        assert!(
+            recorded.contains(command),
+            "the lane record's post-deploy checks do not run `{command}`"
+        );
+    }
+    assert!(
+        read(CHECKS[3].1).contains("gcloud identity groups memberships list"),
+        "the group check does not list memberships"
+    );
+
+    assert!(
+        line.contains("ceiling of USD 4/month"),
+        "the 33.163 line does not name the asset-change retention ceiling: {line}"
+    );
+    let brief = read("docs/blueprint/deploy-brief-2026-11-29.md");
+    let row = brief
+        .lines()
+        .find(|row| row.starts_with("| Asset-change retention"))
+        .expect("the deploy brief prices the asset-change retention");
+    assert!(
+        row.contains("ceiling **$4/month**") && row.contains("$0.27 per GiB-month"),
+        "the deploy brief's retention row does not carry the ceiling the line names: {row}"
+    );
+
+    assert!(
+        line.contains("roles/privilegedaccessmanager.serviceAgent")
+            && line.contains("`pam_service_agent`"),
+        "the 33.163 line does not say how the PAM service agent gets its role"
+    );
+    let foundation = read("infrastructure/foundation/main.tf");
+    assert!(
+        foundation.contains("resource \"google_project_iam_member\" \"pam_service_agent\" {"),
+        "the 33.163 line names a foundation grant the foundation does not make"
+    );
+}

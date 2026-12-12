@@ -408,9 +408,14 @@ fn only_this_repositorys_github_tokens_can_act_as_the_signing_identities() {
         for principal in principals(&body) {
             // Since ADR 0718 decision 3 each grant names one workflow, not
             // the whole repository; still only this pool's principals.
+            // Since decision 33.321 each names one workflow file at the
+            // default branch, through local.member_keys.
             assert!(
-                principal
-                    == "\"principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.workflow/${each.value}\"",
+                [
+                    "\"principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/${local.member_keys.ci[each.value]}\"",
+                    "\"principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/${local.member_keys.infra[each.value]}\"",
+                ]
+                .contains(&principal.as_str()),
                 "{file}: {name} lets {principal} act as a pipeline account; only this \
                  repository's federated GitHub tokens may"
             );

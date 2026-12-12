@@ -759,9 +759,10 @@ pub struct HedgeBrainReport {
     /// protecting.
     pub routed: Option<RoutedHedge>,
     /// A non-classical candidate carried from an earlier cycle, re-verified
-    /// against this cycle's worlds, and whether it replaced the classical
-    /// plan (ADR 0134 decision 2's later-cycle rule). `None` when nothing was
-    /// carried.
+    /// against this cycle's worlds, and whether it cleared the margin (ADR
+    /// 0134 decision 2's later-cycle rule). Recorded, never acted on: see
+    /// [`judge_late`] for why no carried candidate can beat the classical
+    /// plan of the cycle that judges it. `None` when nothing was carried.
     pub late: Option<LateVerdict>,
 }
 
@@ -811,19 +812,33 @@ pub struct LateVerdict {
     pub from_cycle: u64,
     pub solver: String,
     pub verdict: qip_risk::hedge_search::ProposalVerdict,
-    /// Whether it replaced the classical plan this cycle.
-    pub replaced: bool,
 }
 
-/// ADR 0134 decision 2's replacement rule. A carried candidate is judged
+/// ADR 0134 decision 2's later-cycle rule. A carried candidate is judged
 /// only in a cycle *after* the one it was offered in — the cycle that asked
 /// acts on its classical answer — and it is re-verified against *this*
-/// cycle's worlds, never the ones it was found against. It replaces the
-/// classical plan only when it verifies and undercuts the classical cost by
-/// more than [`HEDGE_REPLACEMENT_MARGIN`]; a carried candidate with no
-/// classical plan to beat replaces nothing (`verify_proposal` reads `None`
-/// as not beaten). Returns the verdict, and the plan to act on when it
-/// replaces.
+/// cycle's worlds, never the ones it was found against. Its verdict says
+/// whether it undercuts the classical cost by more than
+/// [`HEDGE_REPLACEMENT_MARGIN`]; a carried candidate with no classical plan
+/// to beat beats nothing (`verify_proposal` reads `None` as not beaten).
+///
+/// **The verdict is recorded and never acted on, because a carried
+/// candidate cannot beat the classical plan of the cycle that judges it.**
+/// A carried proposal is one single-leg option at a whole number of lots
+/// ([`route_hedge_choice`] maps the router's answer back to
+/// [`qip_risk::hedge_search::single_leg_options`]). The classical search of
+/// the judging cycle runs over the same candidates and worlds and evaluates
+/// every single leg at its exact minimum whole-lot size (`solve_single`'s
+/// `ceil`), so a cheaper protecting size of the same instrument does not
+/// exist, and a leg's cost rises with its size. The cheapest plan that
+/// protects every failing world is therefore already the classical plan, and
+/// `beats_classical` can only be true against an incumbent the search did
+/// not produce. `plan_routed` once replaced the classical plan on such a
+/// verdict; no input reaches that branch, so it was removed rather than
+/// kept as a path that reads as live and is not (reader, 2026-12-12). What
+/// would make it reachable: a classical search that stops short of the
+/// exact single-leg minimum, or a router job over plans the classical search
+/// does not enumerate. Either is an ADR 0134 question, not a tuning.
 pub fn judge_late(
     late: &LateHedge,
     cycle: u64,
@@ -831,7 +846,7 @@ pub fn judge_late(
     candidates: &[qip_risk::hedge_search::HedgeCandidate],
     objective: &HedgeObjective,
     classical: Option<&qip_risk::hedge_search::HedgeSolution>,
-) -> Result<(LateVerdict, Option<qip_risk::hedge_search::HedgeSolution>)> {
+) -> Result<LateVerdict> {
     use qip_risk::hedge_search::ProposalVerdict;
     let verdict = if late.from_cycle >= cycle {
         ProposalVerdict::Refused {
@@ -856,22 +871,11 @@ pub fn judge_late(
             HEDGE_REPLACEMENT_MARGIN,
         )?
     };
-    let replacement = match &verdict {
-        ProposalVerdict::Verified {
-            plan,
-            beats_classical: true,
-        } => Some(plan.clone()),
-        _ => None,
-    };
-    Ok((
-        LateVerdict {
-            from_cycle: late.from_cycle,
-            solver: late.solver.clone(),
-            verdict,
-            replaced: replacement.is_some(),
-        },
-        replacement,
-    ))
+    Ok(LateVerdict {
+        from_cycle: late.from_cycle,
+        solver: late.solver.clone(),
+        verdict,
+    })
 }
 
 /// The hedge-portfolio choice as the compute router answered it.
@@ -1223,29 +1227,30 @@ pub fn plan_routed(
     // optimisation job, and its answer is verified classically and recorded.
     // A router failure is recorded, never allowed to take the classical plan
     // down with it.
-    if !search.protected.is_empty() {
-        match route_hedge_choice(
-            router,
-            &worlds,
-            &candidates,
-            &objective,
-            search.plan.as_ref(),
-            inputs.cycle,
-        ) {
-            Ok(routed) => report.routed = routed,
-            Err(error) => {
-                report.unresolved.push(format!(
-                    "the compute router could not answer the hedge job: {}",
-                    error.message()
-                ));
-            }
+    // A book that survives every world has no single-leg option, and
+    // `route_hedge_choice` returns before asking the router; that early
+    // return is the one guard, and a second one here could never fire.
+    match route_hedge_choice(
+        router,
+        &worlds,
+        &candidates,
+        &objective,
+        search.plan.as_ref(),
+        inputs.cycle,
+    ) {
+        Ok(routed) => report.routed = routed,
+        Err(error) => {
+            report.unresolved.push(format!(
+                "the compute router could not answer the hedge job: {}",
+                error.message()
+            ));
         }
     }
     // ADR 0134 decision 2's later-cycle rule: a candidate an earlier cycle's
-    // router offered is re-verified against this cycle's worlds and acted on
-    // only past the margin. A failure to judge it is recorded and leaves the
-    // classical plan in place.
-    let mut acted = search.plan.clone();
+    // router offered is re-verified against this cycle's worlds and its
+    // verdict recorded. The plan acted on is the classical one: `judge_late`
+    // says why no carried candidate can beat it. A failure to judge is
+    // recorded the same way.
     if let Some(late) = late {
         match judge_late(
             late,
@@ -1255,19 +1260,14 @@ pub fn plan_routed(
             &objective,
             search.plan.as_ref(),
         ) {
-            Ok((verdict, replacement)) => {
-                if let Some(replacement) = replacement {
-                    acted = Some(replacement);
-                }
-                report.late = Some(verdict);
-            }
+            Ok(verdict) => report.late = Some(verdict),
             Err(error) => report.unresolved.push(format!(
                 "a carried hedge candidate could not be judged: {}",
                 error.message()
             )),
         }
     }
-    if let Some(solution) = &acted {
+    if let Some(solution) = &search.plan {
         match contract(solution, &search, inputs) {
             Ok(plan) => report.plan = Some(plan),
             Err(error) => {
@@ -1395,6 +1395,11 @@ pub struct HedgePlanned {
     /// above. Omitted when no job was routed, so older records read as before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub routed: Option<RoutedHedge>,
+    /// A candidate an earlier cycle's router offered, judged this cycle
+    /// (ADR 0134 decision 2's later-cycle rule). Recorded, never acted on.
+    /// Omitted when nothing was carried, so older records read as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub late: Option<LateVerdict>,
 }
 
 impl HedgePlanned {
@@ -1417,9 +1422,14 @@ impl HedgePlanned {
         // configuration, not this cycle's finding, and a record repeating it
         // each cycle is one nobody reads. Once a candidate is declared, a
         // failing world is a finding whether or not anything protects it.
+        // A carried candidate judged this cycle is a finding too, whether or
+        // not the book still fails a world: the verdict exists nowhere else,
+        // and a record withheld because the book recovered would leave the
+        // later-cycle rule's only evidence unwritten.
         let finding = (report.declared > 0 && !protected.is_empty())
             || report.refused.is_some()
-            || !report.unresolved.is_empty();
+            || !report.unresolved.is_empty()
+            || report.late.is_some();
         finding.then(|| Self {
             cycle,
             at,
@@ -1435,6 +1445,7 @@ impl HedgePlanned {
                 .and_then(|search| search.plan.as_ref())
                 .map(|solution| solution.measures.clone()),
             routed: report.routed.clone(),
+            late: report.late.clone(),
         })
     }
 }
@@ -2193,14 +2204,18 @@ mod tests {
     /// and then 0.985 (past it). Premise: both verify against the cycle's
     /// worlds. Past the margin but offered in the same cycle, it is refused.
     ///
+    /// The incumbent here is searched over DEAR alone, which is the only way
+    /// to stand up a classical plan a carried candidate can beat: inside
+    /// `plan_routed` the search sees CHEAP too, and the next test holds that
+    /// it then never beats. So this test is about the verdict's arithmetic,
+    /// and the verdict is recorded rather than acted on.
+    ///
     /// Mutations: compare `from_cycle > cycle` in `judge_late` (the
-    /// same-cycle candidate replaces); pass a margin of zero to
-    /// `verify_proposal` there (the 0.995 candidate replaces); act on the
-    /// classical plan whatever `judge_late` returns in `plan_routed` is aimed
-    /// at by the router test below.
+    /// same-cycle candidate is verified and beats); pass a margin of zero to
+    /// `verify_proposal` there (the 0.995 candidate beats).
     #[test]
-    fn a_late_nonclassical_hedge_candidate_replaces_only_in_a_later_cycle_and_only_past_the_margin()
-    {
+    fn a_late_nonclassical_hedge_candidate_is_judged_only_in_a_later_cycle_and_beats_only_past_the_margin()
+     {
         let cheap = future("CHEAP", 0.5);
         let cheap_plan = qip_risk::hedge_search::search(
             &crash_worlds(),
@@ -2247,8 +2262,7 @@ mod tests {
             .expect("judged")
         };
 
-        let (inside, none) = judge(0.995, 11);
-        assert!(none.is_none() && !inside.replaced, "{inside:?}");
+        let inside = judge(0.995, 11);
         assert!(
             matches!(
                 inside.verdict,
@@ -2260,13 +2274,16 @@ mod tests {
             "premise: it verifies and only the margin holds it back: {inside:?}"
         );
 
-        let (past, replacement) = judge(0.985, 11);
-        assert!(past.replaced, "{past:?}");
-        let replacement = replacement.expect("the plan to act on");
-        assert_eq!(replacement.legs[0].symbol, "CHEAP");
+        let past = judge(0.985, 11);
+        match &past.verdict {
+            qip_risk::hedge_search::ProposalVerdict::Verified {
+                plan,
+                beats_classical: true,
+            } => assert_eq!(plan.legs[0].symbol, "CHEAP"),
+            other => panic!("past the margin it beats: {other:?}"),
+        }
 
-        let (same_cycle, none) = judge(0.985, 10);
-        assert!(none.is_none() && !same_cycle.replaced, "{same_cycle:?}");
+        let same_cycle = judge(0.985, 10);
         assert!(matches!(
             same_cycle.verdict,
             qip_risk::hedge_search::ProposalVerdict::Refused { .. }
@@ -2312,6 +2329,15 @@ mod tests {
     }
 
     fn routed_report(router: &dyn HedgeRouter, loss: f64) -> HedgeBrainReport {
+        routed_report_at(router, loss, 11, None)
+    }
+
+    fn routed_report_at(
+        router: &dyn HedgeRouter,
+        loss: f64,
+        cycle: u64,
+        late: Option<&LateHedge>,
+    ) -> HedgeBrainReport {
         let mut universe = Universe::new();
         universe.insert(hedge_record()).expect("insertable");
         for record in held_records() {
@@ -2332,11 +2358,11 @@ mod tests {
                 hedge_capacity: dec!("100000"),
                 funding: Decimal::ZERO,
                 tolerance: 0.20,
-                cycle: 11,
+                cycle,
                 at: at(),
             },
             router,
-            None,
+            late,
         )
     }
 
@@ -2347,8 +2373,9 @@ mod tests {
     /// verifies is carried for a later cycle and not acted on now.
     ///
     /// Mutations: on the router-error arm, return before the classical plan
-    /// is contracted (no plan); drop the `!search.protected.is_empty()`
-    /// guard (the router is called on a safe book); route `other` to
+    /// is contracted (no plan); drop `route_hedge_choice`'s
+    /// `options.is_empty()` early return (a safe book records a router
+    /// failure); route `other` to
     /// `verify_proposal` with the first option (a malformed answer verifies);
     /// carry every answer including the classical baseline's (`late` is set
     /// for an exact enumeration).
@@ -2381,6 +2408,18 @@ mod tests {
             "the router was asked about a safe book"
         );
         assert!(safe.routed.is_none());
+        // And nothing was attempted: without the early return the empty job
+        // fails to build before the router is asked, so the call count alone
+        // stays zero while a router failure is recorded for a book that
+        // needed nothing (the mutation that survived the count, 2026-12-12).
+        assert!(
+            !safe
+                .unresolved
+                .iter()
+                .any(|line| line.contains("compute router")),
+            "{:?}",
+            safe.unresolved
+        );
 
         let none_chosen = scripted(Ok((Solver::ExactEnumeration, vec![0.0])));
         let malformed = routed_report(&none_chosen, 0.35);
@@ -2409,6 +2448,72 @@ mod tests {
             offered.plan, baseline.plan,
             "the cycle that asked acted on the classical plan"
         );
+    }
+
+    /// The later-cycle rule inside `plan_routed`, where the classical search
+    /// sees every candidate the carried proposal could name. A verified
+    /// non-classical answer offered in cycle 11 is judged in cycle 12: it
+    /// verifies, it does not beat the classical plan, and the plan acted on
+    /// is the classical one — the property `judge_late`'s doc argues. A
+    /// proposal one lot short of the classical size is refused outright,
+    /// which is the half of that argument the search's `ceil` carries: no
+    /// cheaper size of the same leg protects.
+    ///
+    /// Mutations: `solve_single` sizes with `floor` instead of `ceil` (the
+    /// classical size no longer protects and the premise fails); judge the
+    /// carried proposal with a margin of -1 (`verify_proposal` refuses it).
+    #[test]
+    fn a_carried_candidate_is_judged_in_the_next_cycle_and_never_beats_the_classical_plan() {
+        use qip_optimization_engine::router::Solver;
+        let quantum = scripted(Ok((Solver::Quantum, vec![1.0])));
+        let offered = routed_report(&quantum, 0.35);
+        assert!(offered.plan.is_some(), "premise: a classical plan");
+        // The plan the judging cycle's classical search alone produces; its
+        // id carries the cycle, so it is built at cycle 12 with nothing carried.
+        let classical = routed_report_at(&quantum, 0.35, 12, None)
+            .plan
+            .expect("premise: a classical plan at cycle 12");
+        let late = offered
+            .routed
+            .as_ref()
+            .and_then(|routed| routed.late.clone())
+            .expect("premise: a verified non-classical answer is carried");
+
+        let judged = routed_report_at(&quantum, 0.35, 12, Some(&late));
+        let verdict = judged
+            .late
+            .as_ref()
+            .expect("the carried candidate is judged");
+        assert_eq!(verdict.from_cycle, 11);
+        assert!(
+            matches!(
+                verdict.verdict,
+                qip_risk::hedge_search::ProposalVerdict::Verified {
+                    beats_classical: false,
+                    ..
+                }
+            ),
+            "{verdict:?}"
+        );
+        assert_eq!(judged.plan.as_ref(), Some(&classical));
+
+        let lot = hedge_record().lot_size.to_f64();
+        assert!(lot > 0.0, "premise: a lot to fall short by");
+        let (object, units) = late.proposal[0].clone();
+        let short = LateHedge {
+            proposal: vec![(object, units - units.signum() * lot)],
+            ..late.clone()
+        };
+        let refused = routed_report_at(&quantum, 0.35, 12, Some(&short));
+        assert!(
+            matches!(
+                refused.late.as_ref().expect("judged").verdict,
+                qip_risk::hedge_search::ProposalVerdict::Refused { .. }
+            ),
+            "one lot short of the classical size still protected: {:?}",
+            refused.late
+        );
+        assert_eq!(refused.plan.as_ref(), Some(&classical));
     }
 
     /// A world the book does not survive and no candidate to protect it: the

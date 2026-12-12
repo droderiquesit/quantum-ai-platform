@@ -272,6 +272,17 @@ pub const EXECUTION_HISTORY_KEPT: usize = 256;
 /// covers no more than a month of sessions.
 pub const COMPOUNDING_WINDOW_SESSIONS: usize = qip_capital::compounding::MINIMUM_TRAILING_SESSIONS;
 
+/// A hedge router attached through [`Platform::with_hedge_router`], held
+/// opaquely so the platform's `Debug` does not need the router's.
+#[derive(Clone)]
+struct HedgeRouterSeam(Arc<dyn crate::hedge::HedgeRouter + Send + Sync>);
+
+impl std::fmt::Debug for HedgeRouterSeam {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("HedgeRouterSeam")
+    }
+}
+
 /// The assembled platform.
 #[derive(Debug)]
 pub struct Platform {
@@ -577,6 +588,10 @@ pub struct Platform {
     /// earlier cycle, judged in the next under ADR 0134 decision 2's
     /// later-cycle rule (`hedge::judge_late`). Bounded at one.
     late_hedge: Option<crate::hedge::LateHedge>,
+    /// The router the hedge job is submitted to when one other than the
+    /// constructor's compute router is attached ([`Platform::with_hedge_router`]).
+    /// `None` in every shipped binary.
+    hedge_router: Option<HedgeRouterSeam>,
     /// The precedent recorded beside each hypothesis, most recent last,
     /// bounded by [`PREDICTION_HISTORY`].
     precedents: Vec<HypothesisPrecedent>,
@@ -7606,6 +7621,7 @@ impl Platform {
             pending_episodes: Vec::new(),
             hedge_plan: None,
             late_hedge: None,
+            hedge_router: None,
             precedents: Vec::new(),
             reasoning: ReasoningEngine::new(config.review),
             opportunities: OpportunityEngine::new(
@@ -27337,6 +27353,23 @@ impl Platform {
     /// waterfall withheld, and zero before any construction — no plan is
     /// funded by capital the waterfall never set aside. A journal that failed
     /// is a capture problem, as the policy survey's is.
+    /// Submit the hedge job to `router` instead of the constructor's compute
+    /// router (decision 33.306). On committed configuration no arm of the
+    /// compute router ever answers the hedge job with anything but its
+    /// classical baseline — the job is below the exact-enumeration limit, so
+    /// the quantum-inspired rung declines and QAOA's size threshold is never
+    /// met — so the later-cycle path (`hedge::judge_late`) is unreachable
+    /// through it. This seam lets a caller attach an arm that does answer,
+    /// and it cannot change what the platform acts on: `plan_routed` acts on
+    /// the classical plan whatever any router says.
+    pub fn with_hedge_router(
+        mut self,
+        router: Arc<dyn crate::hedge::HedgeRouter + Send + Sync>,
+    ) -> Self {
+        self.hedge_router = Some(HedgeRouterSeam(router));
+        self
+    }
+
     fn run_hedge_brain(&mut self, now: Timestamp) -> crate::hedge::HedgeBrainReport {
         let state = self.risk_state();
         let (hedge_capacity, funding) = self
@@ -27369,13 +27402,16 @@ impl Platform {
                     cycle: self.cycle,
                     at: now,
                 },
-                self.constructor.router(),
+                match &self.hedge_router {
+                    Some(seam) => seam.0.as_ref(),
+                    None => self.constructor.router(),
+                },
                 self.late_hedge.as_ref(),
             )
         };
         self.hedge_plan = report.plan.clone().map(|plan| (plan, now));
         // A candidate offered this cycle waits for the next; one judged this
-        // cycle is spent, whether or not it replaced.
+        // cycle is spent.
         self.late_hedge = report
             .routed
             .as_ref()

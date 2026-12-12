@@ -16,9 +16,8 @@
 //! missing-clientAuth leaf passes); drop the `openssl verify` refusal (the
 //! foreign leaf's failure no longer names the pool root); drop the lifetime
 //! ceiling (the thirty-day leaf passes); raise `DEFAULT_LIFETIME_SECS` (the
-//! pin to `variables.tf` fails). Comparing the issuer against itself survives:
-//! `openssl verify` already refuses a leaf from another root, so the issuer
-//! comparison is the second of two guards on one fact.
+//! pin to `variables.tf` fails); compare the issuer against itself (the
+//! second test's leaf, which `openssl verify` admits, passes).
 
 #![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
 
@@ -241,5 +240,96 @@ fn the_evidence_check_passes_a_template_shaped_leaf_and_names_each_fault() {
             "{name}: {failures:?}"
         );
     }
+    let _removed = std::fs::remove_dir_all(&dir);
+}
+
+/// The issuer check is not a second copy of `openssl verify`. `--root-pem`
+/// may hold more than one certificate — `pemCaCertificates` is a list, and a
+/// pool mid-rotation answers with two — and `openssl verify -CAfile` trusts
+/// every one of them, while the script names the *first* as the pool root.
+/// So a leaf a second certificate in the bundle issued verifies and is
+/// still not the pool root's. The second certificate here carries the pool
+/// root's own key under another subject, so the leaf is signed by the pool's
+/// key and names a different issuer: the one shape `openssl verify` admits
+/// and the issuer comparison exists to refuse. An earlier version of this
+/// suite recorded the comparison as a survivor, because its only foreign
+/// leaf came from a root outside the bundle, which `openssl verify` already
+/// refused.
+///
+/// Mutation: compare the issuer against itself in the script (this leaf
+/// passes).
+#[test]
+fn a_leaf_another_certificate_in_the_root_bundle_issued_is_not_the_pool_roots() {
+    let dir = std::env::temp_dir().join(format!("qip-cas-renamed-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    root_ca(&dir, "pool");
+    // The pool root's key under another subject.
+    openssl(
+        &dir,
+        &[
+            "req",
+            "-x509",
+            "-key",
+            "pool.key",
+            "-out",
+            "renamed.pem",
+            "-days",
+            "30",
+            "-subj",
+            "/O=Algorik/CN=renamed",
+            "-addext",
+            "basicConstraints=critical,CA:TRUE,pathlen:0",
+            "-addext",
+            "keyUsage=critical,keyCertSign,cRLSign",
+        ],
+    );
+    std::fs::copy(dir.join("pool.key"), dir.join("renamed.key")).unwrap();
+    leaf(
+        &dir,
+        "renamed_leaf",
+        "renamed",
+        "1",
+        "serverAuth,clientAuth",
+    );
+    leaf(&dir, "good", "pool", "1", "serverAuth,clientAuth");
+    // The bundle the script is handed: the pool root first, then the other.
+    let bundle = format!(
+        "{}{}",
+        std::fs::read_to_string(dir.join("pool.pem")).unwrap(),
+        std::fs::read_to_string(dir.join("renamed.pem")).unwrap()
+    );
+    std::fs::write(dir.join("pool.pem"), bundle).unwrap();
+
+    // Premise: `openssl verify` admits the leaf against the bundle, so only
+    // the issuer comparison stands between it and a pass.
+    let verified = Command::new("openssl")
+        .args(["verify", "-CAfile", "pool.pem", "renamed_leaf.pem"])
+        .current_dir(&dir)
+        .output()
+        .expect("openssl runs");
+    assert!(
+        verified.status.success(),
+        "premise: openssl verify admits the leaf: {}",
+        String::from_utf8_lossy(&verified.stdout)
+    );
+    // And the bundle still passes the pool root's own leaf.
+    let (code, good) = evidence(&dir, "good");
+    assert_eq!(code, Some(0), "{good}");
+
+    let (code, found) = evidence(&dir, "renamed_leaf");
+    assert_eq!(
+        code,
+        Some(1),
+        "a leaf the renamed certificate issued passed: {found}"
+    );
+    let failures = found["failures"].as_array().unwrap();
+    assert!(
+        failures.iter().any(|failure| failure
+            .as_str()
+            .unwrap_or("")
+            .contains("is not the pool root")),
+        "{failures:?}"
+    );
     let _removed = std::fs::remove_dir_all(&dir);
 }
