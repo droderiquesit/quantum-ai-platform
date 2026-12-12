@@ -866,7 +866,7 @@
    "reason": "Paper boundary intact: Terraform variables.tf, AutonomyLevel::deployable in the three roots and the qip-edge/qip-cost-router type layer are untouched; the fix only lowers a ceiling. Every clause of the integration check is met in-tree (lane B83 released platform.rs, so the patch is applied and deleted). An over-committing plan is refused: a 9.8M order beside a 500k exploration hold on a 10M book is refused naming the survival limit, and admitted once the hold lapses. An ignored obligation is refused (the 2026-11-14 ledger tests). A breached hard limit is refused (the survival-limit veto test). Pass and hold are one act: ReservationLedger::reserve, and a hold now lowers the ceiling the gate reads, in DECIDE, on a ledger reseed and in the router-refusal arm. The one clause a running deployment must meet is the authoritative ledger: qip-api reads obligations from qip-ledgerd only once QIP_LEDGERD_URL is set and a qip-ledgerd is deployed. Decision 33.313: a proposal hold now has its own test (free cash falls by exactly the hold, and the ceiling stands behind it unchanged), and the held: Decimal::ZERO mutation fails it. Two findings stop the DEPLOY-READY reclaim. (1) The test 33.313 suggested asked that the ceiling fall and that an order into the headroom be refused; by design the ceiling stands behind a proposal's own hold (LedgerFigures::standing's documentation records the failure the other way caused), so the test asserts what holds: what survival releases falls by exactly the hold. (2) The 33.35 patch cannot make the post-deploy check pass. qip-api's LedgerObligationsReader accepts only a plaintext http:// URL (ledger_obligations.rs from_lookup), while a deployed qip-ledgerd serves its read API only over mutual TLS with a CA Service client certificate (qip-ledgerd config.rs listen_addr and workload_tls; modules/ledgerd startup QIP_TLS_MODE=cas), and qip-api is not a certificate requester (security.tf cas_requesters: fabricd, ledgerd, edge nodes). Setting QIP_LEDGERD_URL would leave qip-api refused at every cycle, so the patch was not written. Decision 33.314: a second proposal sized into the headroom a held proposal consumed is refused by ReservationLedger::reserve and admitted once the first hold is released; the test's doc comment states why the gate cannot refuse it alone (MaxSurvivalGross reads the book's gross and carries no proposal attribution, and the ceiling stands behind the first proposal's hold). Decision 33.315 built: LedgerObligationsReader reads https:// with this process's workload certificate (link_source: cas issued through qip_storage workload_certificate, or mtls files) over TlsHttpClient with one-second timeouts. It refuses http:// to a non-loopback host, and stops at start when the certificate is missing (no fallback). security.tf makes qip-api a requester exactly when var.ledgerd is declared, and fabric.tf keeps it out of the broker's admitted peers. Three things remain before the link carries traffic, recorded in the ADR 0112 amendment draft: a DNS record resolving the ledger's SAN-shaped name, Cloud Run VPC egress to the ledger zone, and a trust-roots file mounted for qip-api. Security-engineer read (independent subagent, verdict ACCEPTABLE-WITH-FOLLOW-UPS). Two follow-ups are acted on. (1) The ledger's read API served any pool certificate, and serves balances, postings, tax lots and the trial balance as well as obligations; it now admits qip-api's SAN alone (QIP_LEDGER_ADMITTED_PEERS from fabric.tf ledger_admitted_peers, an allowlist; the module refuses an empty list). (2) The broker's admitted peers are now an allowlist (ledgerd and edge nodes), so a future requester joins the fabric only when named. Open from that read: a test that http://localhost:80@evil.com is refused by the reader's loopback check; per-I/O one-second timeouts rather than a total deadline. Decision 33.339 (2026-12-12) settles the transport the row waited on: qip-api originates mutual TLS itself through rustls (qip-tls) on a short-lived CA Service certificate for its own service account, key generated in memory, SAN constrained, no plaintext fallback; qip-ledgerd keeps one listener. That is the client this row built under 33.315 (LedgerObligationsReader over TlsHttpClient with the issued identity; tests/ledger_obligations_mtls.rs and the 2bd5e21 host-confusion and total-deadline tests, each mutation-verified), so no client code changed. The ledger's admitted requesters are configuration (QIP_LEDGER_ADMITTED_PEERS from fabric.tf ledger_admitted_peers, qip-api's SAN alone), so no qip-ledgerd patch is needed for them. The qip-kernel hold test the reader asked for in tests/survival_gate.rs exists in-crate in platform.rs (a_proposal_hold_alone_lowers_what_survival_releases_by_exactly_the_hold, and the 33.314 second-proposal test), because the reservation ledger is private to the crate; its held: Decimal::ZERO mutation fires; no B28 patch is needed for it. The ADR 0112 amendment draft now records 33.339 and the release-time pieces. The 33.35 patch is not written: qip-api's Cloud Run environment is the committed GitOps manifest (gitops/envs/dev/api.yaml), not a tfvars line, so 33.35's 'dev tfvars QIP_LEDGERD_URL' names the wrong file; the flip needs QIP_LEDGERD_URL, QIP_TLS_MODE=cas, the three QIP_CAS_* settings and QIP_TLS_TRUST_ROOTS_PATH in that manifest and the catalogue, a trust-roots mount whose content-hashed path depends on pool certificates that exist only after SEC-10054's apply, a private DNS answer for the ledger's SAN-shaped host, and dev's permitted_paths application-identity->ledger read on 8090. A patch written now would carry a guessed hash. Decision 33.342 built: infrastructure/terraform/api-ledger-reads.tf adds api_reads_ledger (default false, refused at plan without a ledger and the pool). On, the catalogue gives qip-api QIP_LEDGERD_URL=https://<ledger SAN>:8090, QIP_TLS_MODE=cas and the three QIP_CAS_* settings, mounts the pool's certificates as a configuration file at QIP_TLS_TRUST_ROOTS_PATH under their own hash directory (from a qip-ledger-trust-roots slot only qip-api reads), and adds a private zone for exactly the ledger's service-account-shaped name on the Service VPC. Off, nothing renders (tests/api-ledger-reads.tftest.hcl, 3 runs, both states pinned). The protected flip, wave1204-B23-R12-CAPITAL-4086-ledger-reads-protected.patch, applies after 33.17's ledgerd patch: dev api_reads_ledger, dev permitted_paths application-identity->ledger read on 8090, dev api.yaml's six variables and the roots volume, and manifest_wiring's six obsolete qip-api entries. Its one open field, the roots directory, is filled at release by scripts/ledger-trust-roots-dir.sh from the applied certificates (qip-acceptance ledger_reads_flip proves the patch applies, the directory is its only OWNER-FILLS field at both places, and the script derives it as modules/cloudrun does and the filled patch applies). gitops.rs's hash-path test gains an arm for this one Terraform-derived file, shape-checked and allowed only where api_reads_ledger is set. Release-step text: wave1204-B23-R12-CAPITAL-4086-release-step.md, for folding into wave1210-release-step.md. The manifest change is a template change and must ride the next Kargo promotion's new revision name.",
    "work": "Release acts only: SEC-10054's pool applied, 33.17's ledger deployed with B28's custody-halt outbox routes, then the release step in wave1204-B23-R12-CAPITAL-4086-release-step.md (fill, apply with the plan shown, seed the roots slot, ship the manifest on a new revision).",
    "size": "M",
-   "waits_on": "R12-LEDGER-10041, R12-ARCH-7135 and R12-FABRIC-9182 (the ledger itself), SEC-10054 (the pool whose roots the mount carries), and B28 applying the R12-LEDGER-10185 ledger patch",
+   "waits_on": "build lane (the reader_2026_12_12_r64 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-12, wave 1204 lane B23 (0fc2148)",
    "reader_2026_12_11_b23p2": {
     "callers": "REFUTED",
@@ -876,6 +876,27 @@
      "Add a qip-kernel test in tests/survival_gate.rs (e.g. a_proposal_hold_alone_lowers_what_survival_releases_by_exactly_the_hold): reserve a hold backing a proposal via ReservationLedger::reserve, assert the survival ceiling falls by the hold and a gate order into it is refused; mutate survival_figures held: Decimal::ZERO and confirm it fails.",
      "Write the 33.35 protected patch under docs/blueprint/lanes/ (dev terraform.tfvars QIP_LEDGERD_URL on qip-api plus removal of the NO_LEDGERD_IS_DEPLOYED exception at manifest_wiring.rs:1545) and prove it with git apply --check, ordered after the 33.17 ledgerd patch.",
      "Re-attribute 33.35 in wave1210-release-step.md to R12-CAPITAL-4086 (or drop the claim): it lists only R12-CAPITAL-4087."
+    ],
+    "release_step_acts": []
+   },
+   "reader_2026_12_12_r63": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "20cc5aee4",
+    "build_work": [
+     "Write docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-infra-owner-supplied.patch adding qip-ledger-trust-roots to owner_supplied in .github/workflows/infra.yml (~line 787); prove with git apply --check and with the gitops suite's slot test (gitops.rs ~3969-4059) on a scratch tree with both patches applied; list it in wave1210-release-step.md step 3 as an applied patch ordered with the flip (or fold it into the flip patch).",
+     "Fix wave1210-release-step.md:736-739: the custody-halt outbox ledger half is already in tree (store.rs:1925, read_api.rs:281); drop the instruction to apply wave1204-B23-R12-LEDGER-10185-ledgerd-custody-halt-outbox.patch (it no longer applies), or regenerate the patch only if something remains unapplied."
+    ],
+    "release_step_acts": []
+   },
+   "reader_2026_12_12_r64": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "6eae995bc",
+    "build_work": [
+     "Replace or supplement release step 6's gauge check with one an operator can run on the committed deployment. Either add qip-api series for halts pulled and halts acknowledged, recorded in halt_intake::carry and served at qip-api /metrics, with a test in backend/crates/apps/qip-api/tests/. Or make the check qip-api's first-cycle 'ledger obligations' problem state, which is visible on qip-api.",
+     "If the ledger gauge stays in the check: add an Ops Agent Prometheus receiver in infrastructure/terraform/modules/ledgerd/startup.sh.tftpl. It needs a scrape identity admitted to /metrics, so qip-ledgerd needs a second admitted peer or a plaintext loopback metrics port. Add a modules/ledgerd test pinning the receiver and the admitted-peers change. Also record in the release step that the Ops Agent must be present for the check to run.",
+     "Add an acceptance test (ledger_reads_flip or a new one in backend/crates/tests/qip-acceptance/tests/) that parses the post-deploy check text in wave1210-release-step.md for the R12-CAPITAL-4086 section. It fails if any named series has no reader on the committed config. A form that evades a string-match test: the gauge named in a code span, or an alias constant in telemetry.rs."
     ],
     "release_step_acts": []
    }
@@ -1903,7 +1924,7 @@
    "work": "An authenticated qip-api route (operator identity, as AutonomyController changes carry) calling Platform::declare_event_outcome. The print-only pricing refusal of ADR 0658 decision 3, which needs the kernel's source of a simulated-exchange print named. Rebuilding declared_outcomes from the journal at restart.",
    "size": "L",
    "waits_on": "a lane holding qip-api; a design note on the print source for decision 3",
-   "reclassified": "2026-12-12, wave 1204 lane B28 (afdd8c114c9ca7261535fc52471d5108374b9866)"
+   "reclassified": "2026-12-12, wave 1204 lane B28 (44f3ead)"
   },
   {
    "id": "R12-COVERAGE-5105",
@@ -2129,9 +2150,11 @@
   {
    "id": "R12-COVERAGE-7178",
    "class": "BUILD",
-   "reason": "qip-kernel fusion::fuse has one production caller, the off-by-default tick desk (qip-deepbrain/src/tick_desk.rs:1063). grep finds no fuse call in platform.rs, so stage_understand journals no fused state. The acceptance suite tests/fusion.rs exists, with mutations recorded. WORLD constituents R12-WORLD-9035 (WorldBranch records not journaled) and R12-WORLD-9037 (business_twin has no caller outside tests) are PARTIAL on code.",
-   "work": "Call fusion::fuse in Platform::stage_understand over the world graph and recorded market points as of the cycle instant, and journal the fused state read-only, with a remove-the-call mutation test. Then close R12-WORLD-9035 (journal WorldBranch records) and R12-WORLD-9037 (shipped caller of the business twin), and enumerate the constituents.",
-   "size": "XL"
+   "reason": "Both named pieces of the fusion half are built. (1) qip-kernel quote_trace::QuoteTraces is a bounded quote-trace history: TRACE_POINTS per instrument and venue, TRACED_PAIRS pairs, and a new pair past the bound is refused, not evicted. A point exists only where a quote or a book stated both sides, and a read of a spread never observed is refused, not answered with zero. (2) UNDERSTAND calls fusion::fuse over the world graph and those traces as of the cycle instant (Platform::understand_fusion) and journals FusedStateRecorded read-only on WorldModelUpdated, so fuse's clears_spread reads only an observed spread. The row is a composite: its check needs every constituent COMPLETE and an acceptance suite over the composite. R12-WORLD-9035 (journal WorldBranch records) and R12-WORLD-9037 (a shipped caller of the business twin) are not built here.",
+   "work": "R12-WORLD-9035 (journal WorldBranch records), R12-WORLD-9037 (a shipped caller of business_twin), and an acceptance suite proving the composite, with the constituents enumerated. On the committed configuration no quote feed reaches a deployed kernel until a connector is enabled, so the traces are empty there and the fused state records zero traced pairs.",
+   "size": "XL",
+   "waits_on": "the two constituent rows",
+   "reclassified": "2026-12-12, wave 1204 lane B28 (44f3ead)"
   },
   {
    "id": "R12-COVERAGE-7179",
@@ -5194,7 +5217,7 @@
    "work": "Apply docs/blueprint/lanes/wave1204-B28-R12-LEDGER-10114-edge-node.patch (qip-edge-node writer.rs and the cycle_ledger acceptance assertion) once the lane holding qip-edge-node can take it and the ADR draft is numbered. Not built: a node -> broker -> ledgerd test of a two-region cycle with a hedge (the existing cycle_ledger suite is one cell, spool to store, broker not reached); verdicts are reported, not counted or carried to a halt.",
    "size": "L",
    "waits_on": "orchestrator: the ADR draft and the qip-edge-node patch (lanes B23/B83 hold qip-edge-node)",
-   "reclassified": "2026-12-12, wave 1204 lane B28 (afdd8c114c9ca7261535fc52471d5108374b9866)"
+   "reclassified": "2026-12-12, wave 1204 lane B28 (44f3ead)"
   },
   {
    "id": "R12-LEDGER-10163",
@@ -5243,7 +5266,7 @@
    "work": "Apply docs/blueprint/lanes/wave1204-B28-R12-LEDGER-10185-edge-node.patch (gateway custody_holdings states cash; acceptance assertion). Build the custody_break carrier: an HTTP HaltSink in qip-ledgerd to an authenticated qip-api intake that signs and broadcasts (qip-api is held by another lane; PartitionWorker::with_halt_sink has no production caller). Fee custody (the ledger books no venue cost). CustodyMovement postings and an authoritative deployed store remain as the register says.",
    "size": "L",
    "waits_on": "the lane holding qip-edge-node (patch) and qip-api (halt intake)",
-   "reclassified": "2026-12-12, wave 1204 lane B28 (afdd8c114c9ca7261535fc52471d5108374b9866)"
+   "reclassified": "2026-12-12, wave 1204 lane B28 (44f3ead)"
   },
   {
    "id": "R12-LEDGER-1164",
@@ -5286,7 +5309,7 @@
    "work": "A producer for pending payables. A committed catalogue PrivateAsset record, so the kernel's commitment producer has input on the committed configuration.",
    "size": "M",
    "waits_on": "a catalogue record (data/ or the committed universe; owner choice of which private asset) and a payables producer",
-   "reclassified": "2026-12-12, wave 1204 lane B28 (afdd8c114c9ca7261535fc52471d5108374b9866)"
+   "reclassified": "2026-12-12, wave 1204 lane B28 (44f3ead)"
   },
   {
    "id": "R12-LEDGER-5008",
