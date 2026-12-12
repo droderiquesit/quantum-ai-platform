@@ -2589,6 +2589,26 @@ impl Api {
                         }
                         Err(problem) => platform.note_ledger_obligations_problem(problem),
                     }
+                    // R12-LEDGER-10185 (decision 33.341): the ledger's custody
+                    // halts, pulled over the same link, signed here and sent
+                    // to the one cell each names, and acknowledged once
+                    // carried. Platform then mesh, the order this route
+                    // already takes them in below. A failure is a cycle
+                    // problem exactly as a failed obligations read is.
+                    if let Some(mesh) = &self.mesh {
+                        match mesh.lock() {
+                            Ok(mut mesh) => {
+                                let carried = crate::halt_intake::carry(reader, &mut mesh, now);
+                                for problem in carried.problems {
+                                    platform.note_ledger_obligations_problem(problem);
+                                }
+                            }
+                            Err(_) => platform.note_ledger_obligations_problem(
+                                "custody halts not pulled: the mesh backbone lock is poisoned"
+                                    .to_string(),
+                            ),
+                        }
+                    }
                 }
                 let report = platform.run_cycle(now);
                 // Recorded before anything that can fail below, so the page
