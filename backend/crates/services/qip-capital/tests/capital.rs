@@ -2092,3 +2092,53 @@ fn each_capital_agent_with_its_figure_narrows_the_line_to_it_and_abstains_by_nam
     );
     Ok(())
 }
+
+/// Decision 33.344: the tax-aware agent abstains by name only where no
+/// holding-period test is declared; with one declared and no short-term gain
+/// its line is the allocator's, unconstrained; with a short-term gain it
+/// holds the plan below the allocation less that gain.
+///
+/// Mutations: read a declared zero gain as abstention and the second
+/// assertion fails; drop the narrowing and the third fails.
+#[test]
+fn the_tax_aware_agent_abstains_only_without_a_test_and_narrows_only_on_short_term_gains()
+-> Result<()> {
+    use qip_capital::society::{CapitalAgent, Proposal, SocietyInputs, propose_all};
+    let plan = allocator()?.allocate(
+        &[proposal("society-a", "cell-a", 1.5, 0.2, 10_000_000)?],
+        0.0,
+        start(),
+    )?;
+    let line = plan.allocations.first().expect("premise: one line").clone();
+    assert!(line.notional.is_positive(), "premise: the line is sized");
+    let strategy = line.strategy.as_str().to_string();
+    let tax = |inputs: &SocietyInputs| -> Result<Proposal> {
+        Ok(propose_all(&plan, inputs)?
+            .into_iter()
+            .find(|p| p.agent == CapitalAgent::TaxAware)
+            .expect("submitted")
+            .proposal)
+    };
+    assert!(matches!(
+        tax(&SocietyInputs::default())?,
+        Proposal::Abstain { missing } if missing.contains("holding-period test")
+    ));
+    match tax(&SocietyInputs {
+        short_term_gain: Some(Decimal::ZERO),
+        ..SocietyInputs::default()
+    })? {
+        Proposal::Lines(lines) => assert_eq!(lines.get(&strategy), Some(&line.notional)),
+        other => panic!("a declared test with no gain abstained: {other:?}"),
+    }
+    let gain = line.notional / Decimal::from_int(4);
+    match tax(&SocietyInputs {
+        short_term_gain: Some(gain),
+        ..SocietyInputs::default()
+    })? {
+        Proposal::Lines(lines) => {
+            assert_eq!(lines.get(&strategy), Some(&(line.notional - gain)))
+        }
+        other => panic!("{other:?}"),
+    }
+    Ok(())
+}

@@ -1,6 +1,8 @@
 # R12-CAPITAL-4086 release step: qip-api reads qip-ledgerd (decision 33.342)
 
-For the orchestrator to fold into `wave1210-release-step.md`. Rows:
+Folded into `wave1210-release-step.md` on 2026-12-12; that section is
+authoritative and carries the corrections the formal readers asked for.
+This file is the lane's original text. Rows:
 R12-CAPITAL-4086 and R12-CAPITAL-4087 (decision 33.35, reshaped by 33.342).
 
 ## Preconditions

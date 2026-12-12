@@ -444,3 +444,33 @@ fn a_gain_booked_with_no_rule_declared_is_reported_undetermined_and_not_short() 
     assert_eq!(split[&HoldingTerm::Short], Decimal::ZERO);
     assert_eq!(split[&HoldingTerm::Long], Decimal::ZERO);
 }
+
+/// Decision 33.344: 26 U.S.C. § 1222 makes a gain long-term on property held
+/// "more than 1 year", so a lot held exactly the declared span is short-term
+/// and one held a nanosecond longer is long-term. Pinned on both sides.
+///
+/// Mutation: `term_of` comparing with `>=` makes the exact-span lot long-term
+/// and the first assertion fails.
+#[test]
+fn a_lot_held_exactly_the_declared_span_is_short_term_and_a_moment_longer_is_long_term() {
+    use qip_portfolio::HoldingTerm;
+    let test = us_test();
+    let acquired = now();
+    let exactly = acquired.saturating_add(one_year());
+    assert_eq!(
+        test.term_of(Some(Jurisdiction::UnitedStates), acquired, exactly),
+        HoldingTerm::Short
+    );
+    assert_eq!(
+        test.term_of(
+            Some(Jurisdiction::UnitedStates),
+            acquired,
+            exactly.saturating_add(Duration::from_nanos(1))
+        ),
+        HoldingTerm::Long
+    );
+    assert_eq!(
+        test.term_of(Some(Jurisdiction::UnitedStates), acquired, days_after(364)),
+        HoldingTerm::Short
+    );
+}

@@ -126,6 +126,9 @@ pub struct DeskFigures {
     pub leverage_ceiling: Option<Decimal>,
     /// The maintenance the book's positions require across venues.
     pub collateral_committed: Option<Decimal>,
+    /// Unrealised gain in lots not yet long-term under the desk's declared
+    /// holding-period test; `None` where no test is declared.
+    pub short_term_gain: Option<Decimal>,
 }
 
 /// How the central plane is sized and bounded.
@@ -2094,6 +2097,7 @@ impl CentralPlane {
         self.society_inputs.funding_obligations = desk.funding_obligations;
         self.society_inputs.leverage_ceiling = desk.leverage_ceiling;
         self.society_inputs.collateral_committed = desk.collateral_committed;
+        self.society_inputs.short_term_gain = desk.short_term_gain;
         // Each capital-holding strategy's exit capacity, from its own
         // proposal's liquidity: the conservative capacity, at the
         // uncertainty the proposal states, which is what the allocator
