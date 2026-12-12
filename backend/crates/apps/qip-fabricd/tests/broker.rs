@@ -2981,3 +2981,119 @@ fn every_sealed_segment_reaches_the_locked_archive_byte_for_byte_beside_the_land
     }
     let _ = std::fs::remove_file(&token);
 }
+
+/// Decision 33.338 (R12-SEC-9128). The execution nodes reach the broker on
+/// its Reflex interface, so the broker serves the protocol on a second
+/// address beside its first. This holds that the second listener is the same
+/// door, not a side door: under mutual TLS a certificate the peer list
+/// admits gets the same answer on both listeners, and on the second listener
+/// a certificate the pool issued to a workload the list does not name is
+/// refused, as is a plaintext client. The outsider's refusal on the first
+/// listener is asserted too, so the comparison is between two listeners that
+/// each refuse it, not one that was never asked.
+///
+/// Mutation: bind the second listener with `Server::bind` (plaintext) in
+/// `start_composed`; the admitted certificate's call on it fails and so
+/// does this.
+#[test]
+fn a_second_listen_address_serves_the_protocol_under_the_same_mutual_tls_admission_as_the_first() {
+    use qip_transport::tls::{LinkSecurity, WorkloadIdentity};
+
+    const OUTSIDER: &str = "ledgerd-test";
+    let ca = certs::authority("fabric pool");
+    let server = certs::leaf(&ca, 2, "localhost");
+    let admitted_leaf = certs::leaf(&ca, 3, OPERATOR);
+    let outsider_leaf = certs::leaf(&ca, 4, OUTSIDER);
+    let pki = std::env::temp_dir().join(format!(
+        "qip-fabricd-second-listener-pki-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&pki);
+    std::fs::create_dir_all(&pki).unwrap();
+    let write = |name: &str, text: String| {
+        let path = pki.join(name);
+        std::fs::write(&path, text).unwrap();
+        path.display().to_string()
+    };
+    let chain = write("chain.pem", server.certificate_pem());
+    let key = write("key.pem", server.key_pem());
+    let roots = write("roots.pem", ca.certificate_pem());
+
+    let fabric = Fabric::start_configured(
+        "second-listener",
+        &catalogue_json(&base_grants(), "archived"),
+        &[
+            (qip_transport::tls::TLS_MODE_VARIABLE, "mtls"),
+            (qip_transport::tls::TLS_CERTIFICATE_CHAIN_VARIABLE, &chain),
+            (qip_transport::tls::TLS_PRIVATE_KEY_VARIABLE, &key),
+            (qip_transport::tls::TLS_TRUST_ROOTS_VARIABLE, &roots),
+            (qip_fabricd::config::ADMITTED_PEERS, OPERATOR),
+            (qip_fabricd::config::LISTEN_REFLEX, "127.0.0.1:0"),
+        ],
+    )
+    .expect("a broker with two mutual-TLS protocol listeners starts");
+    let port_of = |address: &str| address.rsplit(':').next().unwrap().to_string();
+    let first = port_of(fabric.running().address());
+    let second = port_of(
+        fabric
+            .running()
+            .reflex_address()
+            .expect("the broker reports its second listener"),
+    );
+    assert_ne!(
+        first, second,
+        "premise: two listeners, not one reported twice"
+    );
+
+    let request = || {
+        Request::Metadata(MetadataRequest {
+            stream: JOURNAL.to_string(),
+            partition: 0,
+        })
+    };
+    let over_tls = |leaf: &certs::Minted, port: &str| {
+        let identity = WorkloadIdentity::from_pem(
+            leaf.certificate_pem().as_bytes(),
+            leaf.key_pem().as_bytes(),
+            ca.certificate_pem().as_bytes(),
+        )
+        .expect("minted material loads");
+        HttpTransport::over(
+            &LinkSecurity::MutualTls(Arc::new(identity)),
+            &format!("localhost:{port}"),
+            BearerToken::new(token(fabric.number, AUDITOR)).unwrap(),
+        )
+        .expect("a transport over the link")
+        .call(request(), timeouts())
+    };
+
+    let on_first = match over_tls(&admitted_leaf, &first) {
+        Ok(Response::Metadata(metadata)) => metadata.leader_epoch(),
+        other => panic!("premise: the first listener serves an admitted peer, got {other:?}"),
+    };
+    match over_tls(&admitted_leaf, &second) {
+        Ok(Response::Metadata(metadata)) => assert_eq!(
+            metadata.leader_epoch(),
+            on_first,
+            "the second listener answered from another broker"
+        ),
+        other => panic!("the second listener refused a peer the first admits: {other:?}"),
+    }
+    for (port, which) in [(&first, "first"), (&second, "second")] {
+        let outsider = over_tls(&outsider_leaf, port);
+        assert!(
+            !matches!(outsider, Ok(Response::Metadata(_))),
+            "the {which} listener served a certificate the peer list does not name: {outsider:?}"
+        );
+    }
+    let plaintext = HttpTransport::new(
+        format!("http://127.0.0.1:{second}"),
+        BearerToken::new(token(fabric.number, AUDITOR)).unwrap(),
+    )
+    .call(request(), timeouts());
+    assert!(
+        !matches!(plaintext, Ok(Response::Metadata(_))),
+        "the second listener served a plaintext client: {plaintext:?}"
+    );
+    let _ = std::fs::remove_dir_all(&pki);
+}

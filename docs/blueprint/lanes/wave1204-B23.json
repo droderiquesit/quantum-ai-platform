@@ -557,6 +557,128 @@
       "result": "Finished `dev` profile, no warning or error lines, exit 0"
      }
     ]
+   },
+   "round_53_pass2": {
+    "finding": "Round 53's reader refuted the row: wave1210-release-step.md step 3 ran the node-side evidence (scripts/cas-leaf-evidence.sh --connect 10.0.36.10:9200) at the broker's Fabric address, which the node cannot route to under decision 33.338. The first pass (55386d943) recorded why the target could not simply move: the broker's template read internal_ip from network-interfaces/0 and wrote QIP_EVENT_FABRIC_LISTEN=$internal_ip:${broker_port}, and qip-fabricd bound that one address, so nothing listened on the Reflex address 10.67.16.10. The review of the first pass also listed two parse gaps in its test: a cidrhost with no space after the comma, and a quoted QIP_FABRIC_URL value, each passed unread. This pass builds round_53.open's code item as a second listener on the Reflex interface's own address, not the wildcard bind round_53.open also named.",
+    "built": [
+     "qip-fabricd config.rs: QIP_EVENT_FABRIC_LISTEN_REFLEX (config::LISTEN_REFLEX), optional, parsed into Config::reflex_listen as a SocketAddr so no host name reaches the socket layer. Refused by name when it is not an IP socket address (host name, no port, named or out-of-range port, a comma list), when it is a wildcard (0.0.0.0, [::]), and when it repeats LISTEN or HEALTH_LISTEN on a fixed port. Unset, the broker serves one protocol listener as before. Unit tests a_second_listen_address_is_served_only_when_set_and_only_as_a_named_ip_socket_address and a_second_listen_address_that_is_not_one_named_ip_socket_address_is_refused.",
+     "qip-fabricd lib.rs: start_composed binds every protocol listener through one closure, so the second has the same handler, limits, TlsServer (certificate and PeerNames) as the first, or plaintext on both where a local deployment chose it. The second is bound beside the first, before health.set_serving(true); a failed bind stops the start. Running::reflex_address reports it; stop_data_plane stops and joins both. main.rs logs both addresses from the configuration. tests/broker.rs a_second_listen_address_serves_the_protocol_under_the_same_mutual_tls_admission_as_the_first: an admitted certificate gets the same Metadata answer on both listeners; a pool-issued certificate the peer list does not name is refused on each; a plaintext client is refused on the second.",
+     "modules/event-fabric-broker: main.tf hands the template reflex_access = var.reflex_access != null. startup.sh.tftpl, only under %{ if reflex_access }, reads network-interfaces/1/ip into $reflex_ip, exits 1 with a message when the read fails or is not IPv4, writes QIP_EVENT_FABRIC_LISTEN_REFLEX=$reflex_ip:${broker_port} into fabricd.env, and logs both addresses. The Fabric listener line is unchanged and unconditional. Rendered with templatefile in a scratch directory, reflex_access = false gives HEAD's script except the header comment; both renders pass bash -n. tests/reflex-access.tftest.hcl gains two runs: without reflex_access the script names neither network-interfaces/1 nor the Reflex listener; with it the Fabric listener is unchanged, the Reflex listener is written, the read is the fatal network-interfaces/1 read, and the instance's second interface is on 10.67.16.10.",
+     "wave1210-release-step.md: step 3's node-side run is now --connect 10.67.16.10:9200, host 10 of the patched dev reflex_access range. The 'It cannot run yet' block is rewritten as two checks to pass before the run (the Reflex interface's metadata address; the broker's fabricd.env names QIP_EVENT_FABRIC_LISTEN_REFLEX=10.67.16.10:9200 and the node's /dev/tcp check exits 0), item 6 says the broker listens on the address, and the closing paragraph no longer says release_step_patches holds every --connect to a listener a template opens: it names what the suite holds and says that whether the applied broker answers is the /dev/tcp check's and the run's to show.",
+     "wave1204-B23-R12-SEC-9128-adr-NNNN-broker-reflex-interface.md: the consequence that said qip-fabricd 'listens on its interfaces as before' is corrected to the second listener, with the round-53 finding named.",
+     "release_step_patches.rs, appended at the end with their helpers (reflex_derivation, template_conditions, reflex_listener_findings, brokers_reflex_listener, connection_targets, stated_cidrhosts, fabric_url_values): the_brokers_template_opens_its_reflex_listener_on_the_address_the_release_derives_and_only_with_reflex_access; every_node_side_connection_in_the_release_step_reaches_the_brokers_reflex_address (every --connect X, --connect=X and /dev/tcp target in the section equals the derived Reflex address; premise: at least one --connect); the_release_steps_reflex_derivations_and_fabric_urls_are_read_in_every_spelling (cidrhost at any spacing, QIP_FABRIC_URL bare or quoted). Each reader is checked on a fixture first. Above the append, two edits only: every_evidence_run_in_the_release_step_names_a_listener_a_template_opens admits brokers_reflex_listener() beside the Fabric listener (one line, and its doc comment), and the first-pass test's doc comment no longer says the --connect clause is unbuilt. No existing assertion changed."
+    ],
+    "mutations": [
+     {
+      "change": "wave1210-release-step.md: the run's --connect back to 10.0.36.10:9200",
+      "failed": "every_node_side_connection_in_the_release_step_reaches_the_brokers_reflex_address panicked: the release step's node-side --connect names 10.0.36.10:9200; from the node only the broker's Reflex address 10.67.16.10:9200 is routable. The listener check passed. test result: FAILED. 42 passed; 1 failed",
+      "restored": true
+     },
+     {
+      "change": "wave1210-release-step.md: a second run `scripts/cas-leaf-evidence.sh --connect=10.0.36.10:9200` added beside the first",
+      "failed": "every_node_side_connection_in_the_release_step_reaches_the_brokers_reflex_address panicked: the release step's node-side --connect= names 10.0.36.10:9200. every_evidence_run_in_the_release_step_names_a_listener_a_template_opens and the first-pass derivation test passed. test result: FAILED. 42 passed; 1 failed",
+      "restored": true
+     },
+     {
+      "change": "startup.sh.tftpl: the QIP_EVENT_FABRIC_LISTEN_REFLEX=$reflex_ip:${broker_port} line removed",
+      "failed": "every_evidence_run_in_the_release_step_names_a_listener_a_template_opens panicked: the release step connects to 10.67.16.10:9200, which no template opens; listeners: [\"10.0.36.10:9200\"]. the_brokers_template_opens_its_reflex_listener_... panicked: the broker's template writes 0 QIP_EVENT_FABRIC_LISTEN_REFLEX lines. test result: FAILED. 41 passed; 2 failed. terraform test -filter=tests/reflex-access.tftest.hcl: a_broker_with_the_reflex_interface_listens_on_that_interfaces_own_address fail, 'Failure! 7 passed, 1 failed.'",
+      "restored": true
+     },
+     {
+      "change": "startup.sh.tftpl: the %{ if reflex_access ~} and %{ endif ~} around the network-interfaces/1 read removed, so the read is unconditional",
+      "failed": "the_brokers_template_opens_its_reflex_listener_... panicked: a line of the broker's template reads or opens the Reflex interface outside `%{ if reflex_access }`, so a broker with no second interface would run it (under []); the listener check failed with it (no template opens 10.67.16.10:9200). test result: FAILED. 41 passed; 2 failed. terraform test: a_broker_without_the_reflex_interface_neither_reads_nor_listens_on_one fail, 'Failure! 7 passed, 1 failed.'",
+      "restored": true
+     },
+     {
+      "change": "qip-fabricd config.rs reflex_listen: the parse arm's refusal replaced by `Err(_) => return Ok(None),`",
+      "failed": "config::tests::a_second_listen_address_that_is_not_one_named_ip_socket_address_is_refused panicked: QIP_EVENT_FABRIC_LISTEN_REFLEX=fabric-broker:9200 started a broker (reflex_listen: None). test result: FAILED. 28 passed; 1 failed (cargo test -p qip-fabricd --lib)",
+      "restored": true
+     },
+     {
+      "change": "qip-fabricd lib.rs start_composed: the second listener bound with Server::bind (plaintext) instead of the shared closure",
+      "failed": "a_second_listen_address_serves_the_protocol_under_the_same_mutual_tls_admission_as_the_first panicked: the second listener refused a peer the first admits: the TLS handshake ... failed: received corrupt message of type InvalidContentType. test result: FAILED. 0 passed; 1 failed; 24 filtered out",
+      "restored": true
+     },
+     {
+      "change": "wave1210-release-step.md step 3: `cidrhost(\"10.67.32.0/28\",10)` added beside the stated derivation",
+      "failed": "the_release_steps_reflex_derivations_and_fabric_urls_are_read_in_every_spelling panicked: the release step states a cidrhost the release does not derive; left: (\"10.67.32.0/28\", \"10\"), right: (\"10.67.16.0/28\", \"10\"). The first-pass test passed, which was the gap. test result: FAILED. 42 passed; 1 failed",
+      "restored": true
+     },
+     {
+      "change": "wave1210-release-step.md item 6: `QIP_FABRIC_URL=\"https://10.67.16.10:9201\"` added",
+      "failed": "the_release_steps_reflex_derivations_and_fabric_urls_are_read_in_every_spelling panicked: the release step's fabric URL is not the one the root builds; left: \"https://10.67.16.10:9201\", right: \"https://10.67.16.10:9200\". The first-pass test passed, which was the gap. test result: FAILED. 42 passed; 1 failed",
+      "restored": true
+     },
+     {
+      "change": "qip-fabricd config.rs reflex_listen: the wildcard refusal disabled (`is_unspecified() && false`)",
+      "failed": "config::tests::a_second_listen_address_that_is_not_one_named_ip_socket_address_is_refused panicked: QIP_EVENT_FABRIC_LISTEN_REFLEX=0.0.0.0:9200 started a broker (reflex_listen: Some(0.0.0.0:9200)). test result: FAILED. 28 passed; 1 failed",
+      "restored": true
+     },
+     {
+      "change": "startup.sh.tftpl: the Reflex read pointed at network-interfaces/0/ip",
+      "failed": "the_brokers_template_opens_its_reflex_listener_... panicked: $reflex_ip is not read from the broker's second interface (network-interfaces/1); the listener check failed with it. test result: FAILED. 41 passed; 2 failed. terraform test: a_broker_with_the_reflex_interface_listens_on_that_interfaces_own_address fail, 'Failure! 7 passed, 1 failed.'",
+      "restored": true
+     },
+     {
+      "change": "modules/event-fabric-broker/main.tf: the template handed `reflex_access = true` instead of `var.reflex_access != null`",
+      "failed": "the_brokers_template_opens_its_reflex_listener_... panicked at its fixture premise with Err(\"the broker module does not hand its template reflex_access as `var.reflex_access != null`\"); the listener check failed with it. test result: FAILED. 41 passed; 2 failed. terraform test: a_broker_without_the_reflex_interface_neither_reads_nor_listens_on_one fail, 'Failure! 7 passed, 1 failed.'",
+      "restored": true
+     },
+     {
+      "change": "wave1210-release-step.md step 3: the /dev/tcp check at 10.0.36.10/9200",
+      "failed": "every_node_side_connection_in_the_release_step_reaches_the_brokers_reflex_address panicked: the release step's node-side /dev/tcp names 10.0.36.10:9200. test result: FAILED. 42 passed; 1 failed",
+      "restored": true
+     }
+    ],
+    "restore_check": "Each mutated file was copied to a scratch baseline before the mutation and copied back after it; cmp against the baseline printed nothing after every restore, and the final gates below ran on the restored tree.",
+    "commands": [
+     {
+      "run": "cargo test -p qip-fabricd --no-fail-fast",
+      "result": "lib: test result: ok. 29 passed; 0 failed; tests/broker.rs: test result: ok. 25 passed; 0 failed; every other binary ok, none failed"
+     },
+     {
+      "run": "cargo test -p qip-acceptance --test release_step_patches",
+      "result": "test result: ok. 43 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.16s"
+     },
+     {
+      "run": "cargo test -p qip-acceptance --test cas_leaf_evidence",
+      "result": "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.76s"
+     },
+     {
+      "run": "cargo test -p qip-acceptance --test terraform_contract",
+      "result": "test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s"
+     },
+     {
+      "run": "cargo test -p qip-acceptance --test event_fabric_catalogue",
+      "result": "test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.30s"
+     },
+     {
+      "run": "cargo fmt --all --check",
+      "result": "no output, exit 0"
+     },
+     {
+      "run": "cargo clippy -p qip-fabricd -p qip-acceptance --all-targets -- -D warnings",
+      "result": "Finished `dev` profile, no warning or error lines, exit 0"
+     },
+     {
+      "run": "terraform fmt -check -recursive (modules/event-fabric-broker, and infrastructure/terraform)",
+      "result": "no output, exit 0 in both"
+     },
+     {
+      "run": "terraform init -backend=false (TF_DATA_DIR in scratch) then terraform validate (modules/event-fabric-broker, and infrastructure/terraform)",
+      "result": "Success! The configuration is valid. (both); no lock file changed"
+     },
+     {
+      "run": "terraform test in modules/event-fabric-broker (mock_provider \"google\", no project)",
+      "result": "Success! 39 passed, 0 failed."
+     },
+     {
+      "run": "./scripts/check-secrets.sh",
+      "result": "secret scan: nothing found"
+     }
+    ],
+    "not_run": "cargo test --workspace --no-fail-fast and make check were not run: the lane names the targeted gates above. No terraform plan or apply against a project. Not verified, and not claimed: that the applied broker answers on 10.67.16.10:9200 from the node. A Compute Engine guest's default route is via its first interface, and nothing in this repository adds a route or policy rule sending the broker's replies to the node's subnet (10.67.0.0/20) out of its Reflex interface; step 3's /dev/tcp check is where that shows, and it says to stop and report if it fails. The row's remaining and waits_on still name the listener as open code (round_53.open); this pass builds that item and leaves those fields for the reader.",
+    "paper_boundary": "Intact. No order path, autonomy ceiling or venue credential is touched. The three layers are unchanged: infrastructure/terraform/variables.tf's refusal of the live ceilings, AutonomyLevel::deployable in the composition roots, and qip-edge's Cell constructors; no file of any is in this diff. The change admits one more listener on the event-fabric broker under the same mutual-TLS admission and peer list as its first."
    }
   },
   {

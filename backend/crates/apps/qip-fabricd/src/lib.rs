@@ -17,7 +17,9 @@
 //!    persists the leader epoch, the archive directory takes and returns a
 //!    probe object, and every declared partition is opened so that a segment
 //!    that cannot be recovered stops the start rather than the first produce.
-//! 3. **Both listeners are bound.** The protocol's, and health's own.
+//! 3. **Every listener is bound.** The protocol's, its second one where
+//!    `QIP_EVENT_FABRIC_LISTEN_REFLEX` asks for it (decision 33.338), and
+//!    health's own.
 //! 4. **Only then does it serve**, and only then does health say ready.
 //!
 //! # What this process is not
@@ -445,9 +447,19 @@ impl Handler for HealthPlane {
 /// binary already owns the filesystem of.
 pub const DRAIN_FILE: &str = "DRAIN";
 
-/// A started broker: its two addresses, and the handles that stop it.
+/// A protocol listener beside the first (decision 33.338): its address as
+/// bound, the flag that stops it and the thread serving it.
+struct SecondListener {
+    address: String,
+    stop: Arc<AtomicBool>,
+    thread: Option<JoinHandle<()>>,
+}
+
+/// A started broker: its addresses, and the handles that stop it.
 pub struct Running {
     address: String,
+    /// The second protocol listener, when the configuration names one.
+    reflex: Option<SecondListener>,
     health_address: String,
     service: Arc<Service>,
     health: Arc<Health>,
@@ -477,6 +489,10 @@ impl std::fmt::Debug for Running {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Running")
             .field("address", &self.address)
+            .field(
+                "reflex_address",
+                &self.reflex.as_ref().map(|reflex| &reflex.address),
+            )
             .field("health_address", &self.health_address)
             .finish_non_exhaustive()
     }
@@ -493,6 +509,12 @@ impl Running {
     /// The address the fabric protocol is served on, as bound.
     pub fn address(&self) -> &str {
         &self.address
+    }
+
+    /// The second address the fabric protocol is served on, as bound, when
+    /// `QIP_EVENT_FABRIC_LISTEN_REFLEX` names one.
+    pub fn reflex_address(&self) -> Option<&str> {
+        self.reflex.as_ref().map(|reflex| reflex.address.as_str())
     }
 
     /// The address health and metrics are served on, as bound.
@@ -547,6 +569,14 @@ impl Running {
         stop_listener(&self.stop_data, &self.address);
         if let Some(thread) = self.data_thread.take() {
             let _ = thread.join();
+        }
+        // Both protocol listeners, or a stopped data plane would still be
+        // served on the second.
+        if let Some(reflex) = self.reflex.as_mut() {
+            stop_listener(&reflex.stop, &reflex.address);
+            if let Some(thread) = reflex.thread.take() {
+                let _ = thread.join();
+            }
         }
     }
 
@@ -868,17 +898,33 @@ fn start_composed(
         }
         (None, _) => None,
     };
-    let data = match server_config {
-        Some(server_config) => Server::bind_tls(
-            &config.listen,
-            data_plane,
-            data_limits,
-            TlsServer {
-                config: server_config,
-                peers: PeerNames::new(config.admitted_peers.clone())?,
-            },
-        )?,
-        None => Server::bind(&config.listen, data_plane, data_limits)?,
+    let tls_server = match server_config {
+        Some(server_config) => Some(TlsServer {
+            config: server_config,
+            peers: PeerNames::new(config.admitted_peers.clone())?,
+        }),
+        None => None,
+    };
+    // Every protocol listener is bound by this one function, so the second
+    // (decision 33.338) cannot be configured to admit what the first does
+    // not: the same handler, the same limits, the same certificate and peer
+    // list, or plaintext on both where a `local` deployment chose it. Each
+    // listener caps its own connections, so a burst from the execution nodes
+    // on the second cannot take the slots the central producers use on the
+    // first.
+    let bind_data_plane = |address: &str| -> Result<Server> {
+        match &tls_server {
+            Some(tls) => Server::bind_tls(address, data_plane.clone(), data_limits, tls.clone()),
+            None => Server::bind(address, data_plane.clone(), data_limits),
+        }
+    };
+    let data = bind_data_plane(&config.listen)?;
+    // Bound here, with the first, before health is told the broker serves: a
+    // second address that cannot be bound stops the start rather than
+    // leaving the nodes a URL with nothing behind it.
+    let reflex = match config.reflex_listen {
+        Some(address) => Some(bind_data_plane(&address.to_string())?),
+        None => None,
     };
     let probe = Server::bind(
         &config.health_listen,
@@ -893,11 +939,22 @@ fn start_composed(
     let stop_data = data.shutdown_handle();
     let stop_health = probe.shutdown_handle();
     let stop_housekeeping = Arc::new(AtomicBool::new(false));
+    let reflex = match reflex {
+        Some(server) => Some((server.local_address()?, server.shutdown_handle(), server)),
+        None => None,
+    };
 
     health.set_serving(true);
     telemetry.serving(true);
     let data_thread = std::thread::spawn(move || {
         let _ = data.serve();
+    });
+    let reflex = reflex.map(|(address, stop, server)| SecondListener {
+        address,
+        stop,
+        thread: Some(std::thread::spawn(move || {
+            let _ = server.serve();
+        })),
     });
     let health_thread = std::thread::spawn(move || {
         let _ = probe.serve();
@@ -1006,6 +1063,7 @@ fn start_composed(
 
     Ok(Running {
         address,
+        reflex,
         health_address,
         service,
         health,

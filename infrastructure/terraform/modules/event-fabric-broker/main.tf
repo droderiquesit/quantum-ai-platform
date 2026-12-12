@@ -141,6 +141,9 @@ resource "google_compute_instance_template" "event_fabric_broker" {
       has_identities             = length(var.identities) > 0
       managed_log_database       = var.managed_log == null ? "" : var.managed_log.spanner_database
       managed_log_lease_ttl_ms   = var.managed_log == null ? 0 : var.managed_log.lease_ttl_ms
+      # Decision 33.338: whether the broker has a Reflex interface, and so a
+      # second protocol listener on that interface's address.
+      reflex_access = var.reflex_access != null
     })
     block-project-ssh-keys = "true"
   }
