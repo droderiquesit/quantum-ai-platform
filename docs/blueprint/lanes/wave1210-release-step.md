@@ -150,7 +150,7 @@ and its reader have run.
 - **33.183** Rule ADR 0122 lockfile needs own ADR 0109 admission: New allow-list file and any change to scripts/check-dependencies.sh or scripts/dependency-allowlist.txt are protected: supplied as a patch applied at release. Rows: R12-MODEL-1082.
 - **33.184** Register StrategyFoundry candidates at desk broker venue: If the paper seed register lives in a protected path, a patch adding the desk venue as one named paper-jurisdiction entry. Rows: R12-MODEL-1198.
 - **33.187** Accept ADR amending ADR 0436 / extending ADR 0648: ADR 0436 and ADR 0648 status lines get 'amended by <new ADR>' in the release patch. Rows: R12-MODEL-4022.
-- **33.190** Dispatch model-pack-publish with second approver: Release step: dev tfvars artefact_signing horizon (:301 bundle_not_after 2027-04-30T00:00:00Z per brief) and artefact_trust_bundle_file; no new patch for the dispatch itself. Before it (33.297): the ADR 0110 model-pack author writes the first pack and it is committed under data/model-packs/ by reviewed pull request, after artefact_signing and the 33.259 trust-bundle hunk; no agent authors a pack. Post-deploy check for R12-MODEL-10084, after the run: take <digest> from the line the upload step prints, `uploaded model-pack version sha256-<digest>` (in the run's log for the step `upload the signed pack to the deployment repository`), then `gcloud artifacts generic download --project <dev project_id> --location <dev region> --repository qip-deployments-dev --package model-pack --version sha256-<digest> --destination "$dir"` and `sha256sum "$dir"/*`; the printed hash must equal <digest>, and must equal `sha256sum` of the run's signed-model-pack artifact. Rows: R12-MODEL-9009, R12-MODEL-10084.
+- **33.190** Dispatch model-pack-publish with second approver: Release step: dev tfvars artefact_signing horizon (:301 bundle_not_after 2027-04-30T00:00:00Z per brief) and artefact_trust_bundle_file; no new patch for the dispatch itself. Before it (33.297): the ADR 0110 model-pack author writes the first pack and it is committed under data/model-packs/ by reviewed pull request, after artefact_signing and the 33.259 trust-bundle hunk, whose bundle is rendered by `terraform -chdir=infrastructure/terraform output -json artefact_trust_bundle | jq . > infrastructure/trust/dev.json` into infrastructure/trust/dev.json (33.330); no agent authors a pack. Post-deploy check for R12-MODEL-10084, after the run: take <digest> from the line the upload step prints, `uploaded model-pack version sha256-<digest>` (in the run's log for the step `upload the signed pack to the deployment repository`), then `gcloud artifacts generic download --project <dev project_id> --location <dev region> --repository qip-deployments-dev --package model-pack --version sha256-<digest> --destination "$dir"` and `sha256sum "$dir"/*`; the printed hash must equal <digest>, and must equal `sha256sum` of the run's signed-model-pack artifact. Rows: R12-MODEL-9009, R12-MODEL-10084.
 - **33.191** Provide strategy plan with inline model: dev tfvars strategy_plan_path set in the node patch (see decision 'Set strategy_plan_path in dev tfvars'). Rows: R12-MODEL-9009.
 - **33.192** Deploy execution node newyork-1: Dev tfvars: boot_image :265, region_allocation :270, execution_nodes_enabled :305, bake subnet :327; image.yml bake of an attested qip-edge-node image; CA Service pool first (brief steps 9-10). Rows: R12-ARCH-9014, R12-COVERAGE-7149, R12-FINOPS-8040, R12-OBS-1172, R12-OBS-9155.
 - **33.193** Accept and fund OTLP collector: ADR 0156 amendment status line; gitops/tfvars wiring of QIP_OPENOBSERVE_URL in the release step. Rows: R12-OBS-10089, R12-OBS-7115.
@@ -195,7 +195,7 @@ and its reader have run.
 - **33.253** Accept ADR recording platform-credential expiry: ADR status line. Rows: R12-RISK-4101.
 - **33.254** Apply patch l1-risk-4101 image.yml: .github/workflows/image.yml via l1-risk-4101 patch. Rows: R12-RISK-4101.
 - **33.255** Accept ADR amending ADR 0146 decision 6: ADR 0146 amendment status line. Rows: R12-RISK-4103.
-- **33.259** Apply artefact_signing KMS in dev: Release step applies, in order: docs/blueprint/lanes/l6-sec-7014-bundle-date-protected.patch, then l6-sec-10053-kms-split-protected.patch, then t5-04-R12-REASON-7203.patch (model-pack-publish.yml signing step), then the dev tfvars hunk enabling artefact_signing. Post-apply: tfvars hunk uncommenting artefact_trust_bundle_file. Rows: R12-MODEL-9009, R12-REASON-10099, R12-REASON-7203, R12-SEC-7014, R12-SEC-9109, R12-SEC-9127, R12-SEC-9137.
+- **33.259** Apply artefact_signing KMS in dev: Release step applies, in order: docs/blueprint/lanes/l6-sec-7014-bundle-date-protected.patch, then l6-sec-10053-kms-split-protected.patch, then t5-04-R12-REASON-7203.patch (model-pack-publish.yml signing step), then the dev tfvars hunk enabling artefact_signing. Post-apply (33.330): render the trust bundle with `terraform -chdir=infrastructure/terraform output -json artefact_trust_bundle | jq . > infrastructure/trust/dev.json`, which writes infrastructure/trust/dev.json; commit that file, then apply docs/blueprint/lanes/wave1204-B79-R12-SEC-7014-trust-bundle-post-apply-protected.patch, which uncomments artefact_trust_bundle_file = "infrastructure/trust/dev.json". Rows: R12-MODEL-9009, R12-REASON-10099, R12-REASON-7203, R12-SEC-7014, R12-SEC-9109, R12-SEC-9127, R12-SEC-9137.
 - **33.260** Apply patch l6-sec-10053-kms-split: docs/blueprint/lanes/l6-sec-10053-kms-split-protected.patch (variables.tf, dev and test tfvars, deploy.yml, vendor.yml) applied at release after the 7014 bundle-date patch. Rows: R12-SEC-10053, R12-SEC-9109, R12-SEC-9127, R12-SEC-9137.
 - **33.261** Fund HSM keys: None beyond decisions 1, 2 and 5; the funding is the deploy brief line. Rows: R12-SEC-10053, R12-SEC-7014, R12-SEC-9137.
 - **33.262** Fund DLP discovery: NOT in the release patch (decision 33.262 says so; this line said "applied at release" until 2026-12-11). Order: the dev deploy holds a lake bucket (the enable_cloud_storage hunk, docs/blueprint/lanes/wave1204-B80-R12-SEC-9134-enable-cloud-storage-protected.patch); a builder names the monthly discovery cost by measurement; then, post-deploy, the owner applies docs/blueprint/lanes/wave1204-B80-R12-SEC-9134-sdp-protected.patch (sensitive_data_protection = {}) with that named ceiling; one discovery run is committed. Rows: R12-SEC-10056, R12-SEC-9134.
@@ -389,16 +389,66 @@ another decision already holds. In order:
       estimate in the same brief). Its `boot_image` is an OWNER FILLS
       placeholder the module's validation refuses, so the plan stops until
       the owner writes the self-link of the baked `qip-fabricd` image
-      (decision 33.131).
+      (decision 33.131);
+   4. `docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-bake-protected.patch`,
+      which adds `.github/workflows/image-broker.yml`: it bakes the attested
+      `qip-fabricd` with the reviewed `qip-fabricd.service` and
+      `provision.sh` from `infrastructure/images/event-fabric-broker/` and
+      the trust files out of the same image, and prints the self-link step 3
+      waits on. It is refused to agents like `image.yml` and pinned the same
+      way. Dispatch it after `deploy.yml` has built and attested
+      `qip-fabricd` at the commit to bake.
+   5. `docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-fabric-token-protected.patch`
+      (decision 33.331), after patch 3: root `variables.tf` admits
+      `event_fabric_broker.identities`, and dev's broker carries an
+      OWNER FILLS hash line the broker module refuses until it is real.
+      `modules/secrets` already creates `qip-fabric-token-newyork-1-dev`
+      (the node's token secret, under the key and rotation every platform
+      secret carries) and the node module grants `secretAccessor` on it to
+      the node's account alone. Then, by a
+      person, in this order:
+      - generate the token where it is used and nowhere else:
+        `token="$(openssl rand -hex 32)"`;
+      - write it as the secret's first version, from standard input so it
+        is in no file and no shell history:
+        `printf '%s' "$token" | gcloud secrets versions add qip-fabric-token-newyork-1-dev --project <dev project> --data-file=-`;
+      - take its hash, the only form of it that enters the repository:
+        `printf '%s' "$token" | sha256sum | cut -d' ' -f1`, and write that
+        64-character value over the placeholder in dev's
+        `event_fabric_broker.identities["reflex:cell-local"]`;
+      - `unset token`, then plan and apply as above.
+      The node fetches the token to its tmpfs; the broker holds only the
+      hash. No node is pointed at the broker yet (decision 33.338): the
+      node is on the Reflex VPC and the broker on Fabric, nothing joins
+      them, so `QIP_FABRIC_URL` and `QIP_FABRIC_TOKEN_FILE` are written
+      only once the broker's Reflex interface exists. The token is still
+      provisioned now, because the node's boot fetches it whenever a broker
+      is declared. Mutual TLS stays on the link when it exists: the token
+      does not replace it.
+   6. `docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-reflex-access-protected.patch`
+      (decision 33.338), after patch 5: root `variables.tf` admits
+      `event_fabric_broker.reflex_access`, and dev's broker gains a second
+      interface on the Reflex VPC in `10.67.16.0/28`, beside the node's
+      `10.67.0.0/20`. The broker admits TCP 9200 there from the node's
+      service account alone, originates nothing on Reflex, and does not
+      forward. With it the node's `node.env` names
+      `QIP_FABRIC_URL=https://10.67.16.10:9200` and its token's file. The
+      design is the ADR draft
+      `docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-adr-NNNN-broker-reflex-interface.md`;
+      it narrows GCP-009's partition by one port in one direction, so read
+      it before applying.
 
    `qip-acceptance`'s `release_step_patches` applies the three in this
-   order on every run and fails if the third stops applying. Then deploy
+   order on every run and fails if the third stops applying; patches 5 and
+   6 are applied in their order by their own tests. Then deploy
    both. Each machine's grant to request a certificate is derived in
    security.tf from its service account, with no tfvars entry.
-3. **The evidence run.** Fetch the pool root with
-   `gcloud privateca roots describe qip-dev-root --pool=qip-dev-internal --location=us-east4 --format='value(pemCaCertificates)' > root.pem`,
-   then run
-   `scripts/cas-leaf-evidence.sh --connect 10.0.36.10:9200 --root-pem root.pem --out sec-9128-evidence.json`
+3. **The evidence run.** On the node, with the pool's roots its startup
+   script already wrote (`$CONF_DIR/tls-trust-roots.pem`, CONF_DIR being
+   `/etc/qip/execution-node`), so the run needs only bash and openssl on the
+   node's image and no gcloud or jq, copy the script to the node (it is
+   public text and reads nothing secret) and run
+   `scripts/cas-leaf-evidence.sh --connect 10.0.36.10:9200 --root-pem /etc/qip/execution-node/tls-trust-roots.pem --out sec-9128-evidence.json`
    from the node: the broker's listener, `$internal_ip:${broker_port}` in
    `modules/event-fabric-broker/startup.sh.tftpl` (`broker_port` defaults
    to 9200). The run must exit 0, and the evidence file must read
@@ -490,6 +540,7 @@ docs/blueprint/lanes/l6-sec-9068-credential-workflows-protected.patch
 docs/blueprint/lanes/wave1204-B10-SEC-9122-protected.patch
 docs/blueprint/lanes/wave1204-B20-R12-MODEL-10084-protected.patch
 docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch
+docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-bake-protected.patch
 <!-- workflow-sequence:end -->
 
 Left off the list, from the 2026-12-11 sweep of every patch in

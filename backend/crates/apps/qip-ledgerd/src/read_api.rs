@@ -235,6 +235,14 @@ impl ReadApi {
                 let parked = self.store.parked()?;
                 Ok(Response::json(200, serde_json::to_string(&parked)?))
             }
+            // R12-LEDGER-10114: what became of each multi-region cycle, judged
+            // from the register and the cell's own record of the cycle. The
+            // replay a reader runs to find a cycle that filled one leg and
+            // lost the other, or was admitted and never sent.
+            "/api/v1/ledger/cycles" => {
+                let cycles = self.store.cycles()?;
+                Ok(Response::json(200, serde_json::to_string(&cycles)?))
+            }
             "/api/v1/ledger/tax-lots" => {
                 let lots = self.store.tax_lots()?;
                 Ok(Response::json(200, serde_json::to_string(&lots)?))
@@ -387,6 +395,18 @@ mod tests {
                 "{missing:?} was not refused"
             );
         }
+    }
+
+    #[test]
+    fn the_cycles_route_answers_the_ledgers_cycle_replay() {
+        // R12-LEDGER-10114: the replay is reached from the shipped binary's
+        // read API, not only from a test calling the store.
+        let api = api();
+        let response = api.handle(&get("/api/v1/ledger/cycles", &[]));
+        assert_eq!(response.status, 200);
+        let body: serde_json::Value =
+            serde_json::from_slice(&response.body).expect("the cycles route answers json");
+        assert_eq!(body, serde_json::json!([]));
     }
 
     #[test]

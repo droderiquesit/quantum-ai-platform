@@ -243,3 +243,45 @@ fn the_assembled_plane_carries_the_promotion_register_the_root_armed() {
         "premise: the fixture without a register assembles unarmed"
     );
 }
+
+/// R12-GOV-6116, round 49: the register the deployed root arms, built through
+/// the one function `main.rs` calls, over the committed seed and the
+/// committed catalogue as the node sizes against it. The register asks about
+/// the foundry's venue beside the seed's own venues.
+///
+/// The root built this register inline until round 49, so dropping
+/// `with_foundry_venue` there survived every test: the tests armed their own
+/// copy. Mutation: drop `with_foundry_venue` inside
+/// `assembly::armed_promotion_register` (the foundry venue is missing and
+/// this fails).
+#[test]
+fn the_root_arming_includes_the_foundry_venue() -> Result<()> {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../..");
+    let catalogue = qip_financial::catalogue::load(
+        &std::fs::read_to_string(format!("{root}/data/datasets/universe.json"))?,
+        // Read as of an instant after the catalogue's own date; only its
+        // instruments are used.
+        Timestamp::from_secs(1_798_761_600),
+    )?
+    .universe;
+    let (deployed, _) = qip_deepbrain::reference::node_assembly(
+        catalogue,
+        false,
+        false,
+        7,
+        Duration::from_mins(1),
+        start(),
+    )?;
+    let armed = qip_deepbrain::assembly::armed_promotion_register(
+        &format!("{root}/data/datasets/paper-eligibility.json"),
+        &deployed,
+    )?;
+    for venue in [qip_deepbrain::evolution::FOUNDRY_VENUE, "XCME", "OTC"] {
+        assert!(
+            armed.venues.iter().any(|v| v == venue),
+            "the root's register does not ask about {venue}: {:?}",
+            armed.venues
+        );
+    }
+    Ok(())
+}

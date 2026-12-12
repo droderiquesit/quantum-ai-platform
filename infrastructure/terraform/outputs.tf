@@ -144,7 +144,7 @@ output "infra_service_account" {
 }
 
 output "plan_service_account" {
-  description = "The read-only account plan.yml authenticates as for a branch-push plan (ADR 0231). scripts/bootstrap-deploy.sh grants it read on the state bucket."
+  description = "The read-only account plan.yml authenticates as for a dispatched plan from the default branch (ADR 0231). scripts/bootstrap-deploy.sh grants it read on the state bucket."
   value       = module.cicd.plan_service_account
 }
 

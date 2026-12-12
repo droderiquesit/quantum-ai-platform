@@ -1798,6 +1798,10 @@ fn no_zone_or_node_has_an_egress_rule_that_bypasses_the_proxy() {
         // refuses a non-private address at plan — asserted below — so the
         // shape cannot name anything outside the platform's own network.
         "distinct([for peer in values(var.peer_mesh.peers) : \"${peer.address}/32\"])",
+        // The event-fabric broker's Reflex address (decision 33.338), as a
+        // /32, admitted on the same terms as a peer: the module refuses a
+        // non-private fabric address at plan, asserted below.
+        "[\"${local.fabric_host}/32\"]",
     ];
     let node_variables = without_comments(&read(
         "infrastructure/terraform/modules/execution-node/variables.tf",
@@ -1809,6 +1813,14 @@ fn no_zone_or_node_has_an_egress_rule_that_bypasses_the_proxy() {
         "the execution-node module no longer refuses a public peer address at plan, so the \
          peer-mesh egress rule's destination shape is no longer bounded to the private \
          network and must come out of the permitted list"
+    );
+    assert!(
+        node_variables.contains(
+            "can(regex(\"^https://(10\\\\.|192\\\\.168\\\\.|172\\\\.(1[6-9]|2[0-9]|3[01])\\\\.)\", try(var.fabric.url, \"\")))"
+        ),
+        "the execution-node module no longer refuses a public fabric address at plan, so the \
+         fabric egress rule's destination shape is no longer bounded to the private network and \
+         must come out of the permitted list"
     );
     let mut allows = 0usize;
     for path in [TRUST_ZONES_MODULE, NODE_MODULE] {

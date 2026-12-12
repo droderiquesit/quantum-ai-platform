@@ -1583,3 +1583,312 @@ reviewer refused.
 
   Review: none needed. It keeps 33.297 and 33.328 as decided. Rows:
   R12-MODEL-10084, R12-CICD-9083.
+- **33.331** The execution node authenticates to the event-fabric broker
+  with mutual TLS and its producer token both. mTLS does not replace the
+  token (R12-SEC-9128). Lane B23 found the gap. A node with
+  `QIP_FABRIC_URL` set and no `QIP_FABRIC_TOKEN` refuses to start,
+  because `outbox::FabricSettings::read` requires one bearer token per
+  producer, and no template provisions one.
+
+  B23 offered letting mTLS admission replace the token on this hop.
+  That is refused. It removes one of two independent checks to save a
+  secret, and a code change outside the lane would carry the weakening.
+
+  Decided:
+  - Each cell's producer token is a Secret Manager secret,
+    `qip-fabric-token-<cell>`.
+    - Only the node's service account may read it. The grant is
+      `secretAccessor` on that one secret.
+    - The startup script fetches it to tmpfs and sets
+      `QIP_FABRIC_TOKEN_FILE`, which `qip_core::secret` already reads.
+      It is never an environment value (ADR 0024).
+  - The broker keeps only the token's SHA-256, in its existing
+    identities file (`<identity> <sha256 of its token>`). So the broker
+    holds no secret for this hop.
+  - Generating the token and adding it as the secret's first version
+    is a release-step act. So is writing its hash line into the
+    broker's identities file. The release step names both commands.
+  - Tests:
+    - the node template fetches the secret to tmpfs and exports only
+      the `_FILE` name;
+    - the grant names only the node's account;
+    - the broker's identities file format is unchanged.
+  - Mutations:
+    - export the token value instead of the file;
+    - grant the broker's account too;
+    - drop the fetch.
+  - These are protected-path changes, so they ship as patches under
+    `docs/blueprint/lanes/`.
+
+  Review: none needed. It adds a secret and a narrow grant, and keeps
+  both checks. Rows: R12-SEC-9128.
+- **33.332** The node-to-broker network path is declared through the
+  trust-zone model, not as an ad hoc firewall rule (R12-SEC-9128).
+  `modules/trust-zones` already sanctions execution to control-fabric
+  for publishing. Dev declares no `execution` zone, and the node sits
+  on its own Reflex-network subnet.
+
+  Decided:
+  - Dev's `trust_zones` gain an `execution` zone. Its CIDR is the
+    node's Reflex subnet, read from the same value the network module
+    builds that subnet from, not typed twice. The permitted path then
+    comes from the module's sanction.
+  - `fabric.tf` gains no rule of its own. The trust-zone module stays
+    the one source of which zone may reach which, as ADR 0010 sets
+    out.
+  - Test: after the release patches, the `execution` zone's CIDR
+    equals the node subnet's CIDR, and the broker's ingress admits
+    that zone on the broker port only.
+  - Mutations:
+    - change the CIDR;
+    - widen the port;
+    - drop the path.
+
+  Review: none needed. It uses the sanction the module already
+  carries. Rows: R12-SEC-9128.
+- **33.333** The lane manifest's path groups that no role may edit stay that
+  way (R12-CICD-9083). They are `apps/*/src`, `Cargo.lock`, `data/**` and
+  `.github/rulesets/**`. Lane B83's path-group test reads these four as
+  refused to every agent: every changed file has exactly one lane owner or
+  is named not declarable, and these four have no owner.
+
+  Giving any of them a lane owner so the test reads "covered" would let an
+  agent role edit a composition root, the lockfile, the data domain or the
+  merge rules. That eases a control, so it is refused. A change to one of
+  these paths is made by a person, as the manifest's release step says.
+
+  Review: none needed. It keeps the restrictive reading. Rows:
+  R12-CICD-9083.
+
+- **33.334** Decision 33.124 stands as written: prod declares one event
+  fabric broker (R12-FABRIC-8004, R12-FABRIC-8096). Lane B85 recorded
+  33.124 as five brokers in three zones and proposed three in its place.
+  33.124 says one broker: one address, one zone, managed_log null, no
+  Spanner settings. Its five-broker figure is the priced ceiling, not the
+  set to declare.
+  - The prod tfvars patch that 33.124 describes is lane work. It is the
+    patch R12-FABRIC-8004 waits on, with the deploy.yml qip-fabricd and
+    qip-ledgerd matrix entries of 33.134.
+  - The row's check, a production plan containing broker instances, is
+    run by a person with the prod tfvars at release. infra.yml and the
+    deploy gate keep refusing prod; no plan-only path for prod is added.
+  - Three prod brokers stay with R12-FABRIC-8096. That row waits on the
+    europe-west2 residency review ADR 0393 requires.
+
+  Review: none needed. It reads the record as written and adds nothing.
+  Rows: R12-FABRIC-8004, R12-FABRIC-8096.
+
+- **33.335** Dev's event fabric gets three brokers in three zones, with the
+  managed log on its own database in the one nam3 instance (R12-FABRIC-7136,
+  R12-FABRIC-8076, R12-FABRIC-8092). This prices item (3) that 33.121
+  deferred, for dev only.
+  - Addresses 10.0.36.10, .11 and .12, in us-east4-a, -b and -c, are
+    written as the 33.121 tfvars hunk after lane B23's broker patch (33.14).
+  - The managed log is a separate google_spanner_database carrying
+    infrastructure/event-fabric/spanner.ddl. It rides the instance
+    modules/data creates (33.121, 33.122), so it adds no processing units.
+  - The broker's service account gets roles/spanner.databaseUser on that
+    database only. The broker reaches Spanner through an egress proxy
+    beside it, rendered from the infrastructure/egress bootstrap the
+    execution node already runs, not through open egress. The broker
+    template installs no proxy today, so adding one is lane work.
+  - Ceiling: USD 570 per month for the three broker VMs, at the
+    deploy-brief estimate of USD 155-190 per broker that 33.174 cites.
+    The database is inside 33.121's ceiling. Everything stays off by
+    default and is spent only when the owner deploys.
+
+  The Terraform for the database, the grant and the egress is lane work.
+  The tfvars hunk is a protected patch at release. A post-deploy check
+  stops the leader and shows the quorum elect another.
+
+  Review: none needed. It is reversible, off by default and capped.
+  Rows: R12-FABRIC-7136, R12-FABRIC-8076, R12-FABRIC-8092.
+
+- **33.336** The peer mesh's clock bound keeps the binary's refusing default
+  until it is measured on the deployed pair (R12-MESH-1018, R12-MESH-1074
+  and the other MESH rows of 33.174). clock_bound_ms stays null, so the
+  5 ms default holds and only refuses.
+  - The release step measures the deployed pair's p99 one-way clock offset
+    over the shadow period.
+  - It then writes clock_bound_ms as that figure rounded up to the next
+    millisecond, as a protected tfvars patch.
+  - Nothing widens the bound before a measurement exists. A bound set from
+    a guess would admit frames the cell cannot order.
+
+  Review: none needed. It keeps the restrictive default.
+
+- **33.337** The second dev node is written but held, by a per-node flag
+  (R12-MESH-1018 and the rows of 33.174). Root execution_nodes gains
+  `held = optional(bool, false)`, because execution_nodes_enabled is one
+  flag and node-enable would otherwise create the second node too.
+  - chicago-1 is written held: us-central1-a, subnet 10.68.0.0/20,
+    fronting addresses 10.67.0.10 and 10.68.0.10, port 7441,
+    region_allocation "1" (the most restrictive positive value, marked
+    delegated), and the same owner-filled boot image placeholder as
+    newyork-1.
+  - The flag only removes machines from a plan.
+
+  Lane B85's peer-mesh patch writes this, ordered after node-enable,
+  R12-EXEC-5075 and R12-SEC-9128. The peer-name defect B85 found, that a
+  CAS certificate name is also used as the frame's sender tag, is lane
+  B108's build work. No MESH row is ready to release until it is fixed.
+
+  Review: none needed. It follows 33.174 and only narrows a plan.
+
+- **33.338** The execution node reaches the event-fabric broker through a
+  second broker interface on the Reflex network, off by default. Until that
+  path is built, no node is wired to the broker. This amends 33.332 and
+  withdraws its execution trust zone (R12-SEC-9128).
+
+  Lane B23 found 33.332 could not hold. Its findings were checked against
+  the tree:
+  - The node is on the qip-<env>-reflex network and the broker's one
+    interface is on qip-<env>-fabric. modules/network joins them with no
+    peering, hub or spoke.
+  - A trust-zones path writes firewall rules on each network. It cannot
+    route between unpeered networks, so it would read as a permitted route
+    to nothing: the control-that-reads-as-protection failure.
+  - The zone's own subnet would duplicate the node's on the same network,
+    which GCP refuses at apply.
+
+  The ruling:
+  - Now: nodes carry fabric = null, so no QIP_FABRIC_* line is written.
+    Module support, the per-cell token secret, the tmpfs fetch and the
+    broker's identities file (33.331) stay.
+  - The design: the broker gets a second interface on a dedicated
+    broker-access subnet on Reflex, in its own region, owned by
+    modules/event-fabric-broker. It must not overlap any node subnet.
+  - The broker keeps can_ip_forward = false, so it cannot carry traffic
+    between the two networks.
+  - Reflex admits tcp 9200 to that interface from the execution nodes'
+    service accounts and nothing else. The interface sends nothing but
+    return traffic. A test pins each of these.
+  - QIP_FABRIC_URL is written only when the path is enabled.
+  - Peering and a Network Connectivity Center spoke were not chosen. Both
+    join whole networks, and 33.174 prices the hub separately.
+
+  An ADR draft records what this changes about the network partition: one
+  port, one direction, no forwarding. The enabling tfvars is a protected
+  patch at release.
+
+  Review: none needed. The interim state is the restrictive one. The design
+  admits one port from named identities and is off by default.
+  Rows: R12-SEC-9128.
+
+- **33.339** qip-api reaches qip-ledgerd's read API over mutual TLS. qip-api
+  originates the TLS itself through rustls (qip-tls). qip-ledgerd keeps its
+  one mutual-TLS listener and admits qip-api's identity as a read-only
+  requester. This settles the open question lane B23 recorded on
+  R12-CAPITAL-4086.
+
+  The two options B23 named, and a third, were weighed against ADR 0112:
+  - **A second, read-only listener on qip-ledgerd** reachable over Cloud
+    Run's VPC path. Refused. It relaxes the ledger's listener to admit a
+    caller, which is the direction principle 3 forbids.
+  - **qip-api's egress sidecar originates the mutual TLS.** Not chosen. The
+    workload key would sit in a second process and its configuration, and
+    the sidecar exists to carry plaintext HTTP/1.1 to outside hosts, not to
+    hold the platform's workload identity.
+  - **qip-api originates it through rustls.** Chosen. This is the mechanism
+    ADR 0112 already gives Compute Engine processes, extended to this one
+    Cloud Run to Compute Engine hop:
+    - a short-lived CA Service certificate for qip-api's service account;
+    - the key generated in memory;
+    - the SAN constrained to that identity;
+    - no plaintext fallback.
+
+  Until the hop is applied, QIP_LEDGERD_URL stays unset, which is the
+  restrictive state 33.35 already holds. qip-api's banner keeps saying the
+  balance is NOT READ.
+
+  The ADR draft adds the hop to ADR 0112's table. The dev tfvars line is
+  33.35's protected patch, ordered after 33.17's ledgerd patch.
+
+  Review: none needed. Nothing is relaxed. The interim state is the one
+  already committed.
+  Rows: R12-CAPITAL-4086, and through it R12-LEDGER-10041, R12-ARCH-7135
+  and R12-FABRIC-9182.
+
+- **33.340** For R12-CAPITAL-4085, an agent that abstains on every cycle for
+  want of an input field does not count as a competing capital plan.
+
+  The round-52 callers reader found the society's plumbing, recording and
+  settle-by-minimum are real. But on the committed configuration eight or
+  nine of the ten agents abstain on every cycle:
+  - Treasury, liquidity, funding, leverage, collateral, venue-allocation and
+    tax-aware are hard-coded to abstain, with no input field to read.
+  - Region needs a mesh no committed environment configures.
+
+  The ruling:
+  - Each agent reads the figure the tree already holds for it, and abstains
+    by name only when that figure is absent.
+  - No figure is invented (decision 28).
+  - Region gets either a no-mesh source for its cell ceilings or an ADR
+    draft saying it abstains on a no-mesh deployment, pinned by a test.
+  - The requirement's wording is not changed to make constant abstention
+    pass.
+
+  Lane B28 builds it before its other rows.
+
+  Review: none needed. This holds the requirement to its own words.
+  Rows: R12-CAPITAL-4085.
+
+- **33.341** For R12-LEDGER-10185, the custody halt travels by pull, not
+  push. Before every cycle qip-api reads qip-ledgerd's custody-halt outbox
+  over the 33.339 link, sends each halt through `MeshBackbone::halt_cell`,
+  and acknowledges a halt only when the mesh answered that it was carried.
+  This settles the blocker lane B23 raised on its pushed intake.
+
+  The push intake cannot be deployed. qip-api runs on Cloud Run, whose front
+  end terminates TLS and exposes one container port. No client certificate
+  reaches the container, and a second listener is unreachable from the VPC.
+  So qip-ledgerd cannot reach an intake on qip-api over mutual TLS.
+
+  Three options were weighed:
+  - **Pull over the 33.339 link.** Chosen. It adds no inbound path to Cloud
+    Run, no second listener and no new identity. `halt_cell` and the checks
+    in `halt_intake::accept` carry over unchanged.
+  - **Push authenticated by a Google-signed ID token.** Not chosen. qip-api
+    would need RS256 verification against Google's keys, a crypto path that
+    needs its own ADR under ADR 0109. The Cloud Run invoker list alone would
+    also admit the console.
+  - **Defer the carrier until qip-api runs off Cloud Run.** Not chosen. It
+    leaves a ledger halt with no carrier at all.
+
+  Pull has two costs, and both are stated here rather than hidden:
+  - A halt waits up to one cycle before it is sent. This is the accepted
+    price of keeping the ledger's listener closed to callers.
+  - 33.339 admitted qip-api as a read-only requester. This amends it to
+    admit exactly one write as well: an acknowledgement of a halt key that
+    the mesh answered as carried. It is the only write qip-api may make.
+
+  The acknowledgement is bounded so that it cannot erase evidence:
+  - It is appended to the ledger's own record and deletes nothing. There is
+    no DELETE route.
+  - It names one halt key. An acknowledgement for a key the outbox does not
+    hold is refused, and a repeated one changes nothing.
+  - The ledger keeps offering every halt that has no acknowledgement.
+  - The ledger publishes the age of its oldest unacknowledged halt, so a
+    halt that is not being carried shows as a number rather than a silence.
+
+  A failed outbox read is handled exactly as a failed balance read on the
+  same link. It is never skipped silently, and nothing is acknowledged on a
+  cycle that could not read the outbox.
+
+  Lane B23 converts its committed intake. It removes the inbound listener
+  and QIP_HALT_INTAKE_ADDRESS and QIP_HALT_INTAKE_ADMITTED_PEERS, so no
+  surface ships that can never be deployed. It keeps `halt_cell`, the
+  validation and their tests. The mutual-TLS intake test goes with the
+  listener it tested, and a test of the pull path's validation replaces it,
+  mutation-verified.
+
+  The qip-ledgerd half is two routes on the existing read API: the outbox
+  (GET) and the acknowledgement (POST by key). Both admit only qip-api's SAN.
+  B23 writes it as a patch for lane B28, which owns the crate.
+
+  Until the 33.339 hop is applied, QIP_LEDGERD_URL stays unset and no halt
+  is carried. That is the state already committed.
+
+  Review: none needed. No listener is opened. The one write admitted cannot
+  delete or rewrite, and the delay is stated.
+  Rows: R12-LEDGER-10185.

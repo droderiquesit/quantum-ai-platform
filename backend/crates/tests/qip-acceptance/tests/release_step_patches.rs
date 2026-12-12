@@ -75,6 +75,16 @@ fn perimeter_predecessors(name: &str) -> Option<&'static [&'static str]> {
         "wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch" => {
             Some(&[NODE_ENABLE, EXEC_5075, FABRIC_BROKER])
         }
+        // Decision 33.331's hash line sits in the broker block decision
+        // 33.14's patch adds, which follows the node patches.
+        "wave1204-B23-R12-SEC-9128-fabric-token-protected.patch" => {
+            Some(&[NODE_ENABLE, EXEC_5075, FABRIC_BROKER])
+        }
+        // Decision 33.338's reflex_access sits after the hash line in the
+        // same broker block, so it follows the token patch.
+        "wave1204-B23-R12-SEC-9128-broker-reflex-access-protected.patch" => {
+            Some(&[NODE_ENABLE, EXEC_5075, FABRIC_BROKER, FABRIC_TOKEN])
+        }
         _ => None,
     }
 }
@@ -2414,6 +2424,16 @@ fn the_model_pack_upload_patch_applies_after_the_release_chain_it_follows() {
 // --- 33.298, 33.300, 33.301).
 
 const RELEASE_STEP: &str = "docs/blueprint/lanes/wave1210-release-step.md";
+/// R12-SEC-9128 (b), decision 33.331: the broker's token hashes.
+const FABRIC_TOKEN: &str =
+    "docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-fabric-token-protected.patch";
+/// R12-SEC-9128, decision 33.338: the broker's Reflex interface, enabled in
+/// dev after the token patch.
+const BROKER_REFLEX: &str =
+    "docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-reflex-access-protected.patch";
+/// R12-SEC-9128 (a): the broker's boot-image bake.
+const BROKER_BAKE: &str =
+    "docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-bake-protected.patch";
 const PERIMETER_EDITORS: &str = "wave1204-B83-R12-SEC-9129-foundation-editors.patch";
 const PERIMETER_ENFORCE: &str = "wave1204-B83-R12-SEC-9129-enforce-protected.patch";
 const SCC_FINDINGS: &str = "wave1204-B83-R12-SEC-9132-protected.patch";
@@ -2825,6 +2845,95 @@ fn every_evidence_run_in_the_release_step_names_a_listener_a_template_opens() {
     }
 }
 
+/// R12-SEC-9128 (a). Nothing baked `qip-fabricd`, so dev's broker had no
+/// image to name. The bake patch adds `image-broker.yml`, and this holds it
+/// to what the broker's template checks at boot: the unit the template
+/// refuses an image without is the unit the workflow takes from the reviewed
+/// tree and the provision script installs, the unit runs the binary the
+/// provision script installs, the binary comes from the attested
+/// `qip-fabricd` image, the image name is the one dev's placeholder spells,
+/// and the workflow is refused to agents.
+///
+/// Mutations: rename the unit in the workflow's reviewed members (the unit
+/// assertion fails); drop `image-broker.yml` from the agent policy in the
+/// patch (the refusal assertion fails).
+#[test]
+fn the_broker_bake_bakes_attested_qip_fabricd_with_the_unit_the_broker_template_checks() {
+    // Applied where the release step applies it: last on the workflow
+    // sequence, after every patch that also edits the agent policy.
+    let sequence = release_workflow_sequence();
+    let at = sequence
+        .iter()
+        .position(|patch| patch == BROKER_BAKE)
+        .expect("the broker bake is on the release step's workflow sequence");
+    let prefix: Vec<&str> = sequence[..=at].iter().map(String::as_str).collect();
+    let release = Scratch::applying(&prefix);
+    let template =
+        release.read("infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl");
+    let unit = template
+        .lines()
+        .find_map(|line| {
+            line.trim()
+                .strip_prefix("if ! systemctl cat ")
+                .and_then(|rest| rest.split_whitespace().next())
+                .map(str::to_string)
+        })
+        .expect("premise: the broker template checks a unit before it starts");
+    let workflow = release.read(".github/workflows/image-broker.yml");
+    assert!(
+        workflow.contains(&format!("infrastructure/images/event-fabric-broker/{unit}")),
+        "the bake does not take {unit} from the reviewed tree"
+    );
+    assert!(
+        workflow.contains("/qip-fabricd:${BAKE_SHA}"),
+        "the bake reads no qip-fabricd image"
+    );
+    assert!(
+        workflow.contains("gcloud container binauthz attestations list"),
+        "the bake does not require the qip-fabricd image to be attested"
+    );
+    assert!(workflow.contains("name=\"qip-fabricd-${short}-r${GITHUB_RUN_NUMBER}\""));
+    assert!(
+        workflow.contains("echo \"self_link=projects/"),
+        "the bake prints no self-link"
+    );
+    let provision = release.read("infrastructure/images/event-fabric-broker/provision.sh");
+    assert!(
+        provision.contains(&format!("{unit} /etc/systemd/system/{unit}")),
+        "the provision script does not install {unit}"
+    );
+    assert!(
+        provision
+            .contains("install -D -m 0755 -o root -g root qip-fabricd /usr/local/bin/qip-fabricd")
+    );
+    let unit_file = release.read(&format!("infrastructure/images/event-fabric-broker/{unit}"));
+    assert!(
+        unit_file
+            .lines()
+            .any(|line| line.trim() == "ExecStart=/usr/local/bin/qip-fabricd")
+    );
+    assert!(
+        unit_file
+            .lines()
+            .any(|line| line.trim() == "EnvironmentFile=/etc/qip/fabricd.env")
+    );
+    assert!(
+        template.contains("cat > /etc/qip/fabricd.env"),
+        "premise: the template writes the environment file the unit reads"
+    );
+    let policy: serde_json::Value =
+        serde_json::from_str(&release.read("scripts/agent-policy.json"))
+            .expect("the policy parses");
+    assert!(
+        policy["dispatch_refused_for_agents"]["workflows"]
+            .as_array()
+            .expect("a workflows list")
+            .iter()
+            .any(|w| w == "image-broker.yml"),
+        "image-broker.yml is not refused to agents"
+    );
+}
+
 /// The prefix ADR 0245 mounts a config file under: the first sixteen hex of
 /// the SHA-256 of the file's SHA-256 hex, as modules/cloudrun derives it and
 /// the gitops suite recomputes it.
@@ -3027,12 +3136,20 @@ fn the_credential_workflows_patch_node_suite_passes_on_the_applied_chain() {
     let run = Command::new("node")
         .args([
             "--test",
+            // The assertions below read TAP (`ok N - name`, `# fail 0`).
+            // Node 23 made `spec` the default reporter even when stdout is a
+            // pipe, so without this flag the suite passes and the test still
+            // fails on a runner with a newer Node (CI's run on d271bdd76).
+            "--test-reporter=tap",
             "--test-skip-pattern",
             "every workflow patch in the release sequence keeps the pins true",
             "scripts/agent-guard.test.mjs",
         ])
         .current_dir(&release.dir)
         .env_remove("NODE_TEST_CONTEXT")
+        // An ambient NODE_OPTIONS reporter would clash with the one named
+        // above (node refuses two reporters with one destination).
+        .env_remove("NODE_OPTIONS")
         .output()
         .expect("node runs");
     let out = String::from_utf8_lossy(&run.stdout);
@@ -3268,6 +3385,305 @@ fn the_landed_release_detector_is_false_before_the_release_and_true_after_it() {
         "a copy holding the whole workflow sequence is not read as landed"
     );
     let _ = std::fs::remove_dir_all(&landed);
+}
+
+#[test]
+fn the_plan_adr_draft_describes_the_dispatched_workflow_and_not_the_branch_push_one() {
+    // R12-CICD-9103, decisions 33.321 and 33.327. The draft said plan.yml
+    // ran on every branch push; under 33.321 it is dispatched from main with
+    // the branch as input, and a reader following the old text would look
+    // for a push trigger the workflow no longer has, or argue the exposure
+    // 33.321 closed still stands.
+    let draft = qip_acceptance::read("docs/blueprint/lanes/wave1204-B20-adr-branch-push-plan.md");
+    let compact = draft.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        compact.contains("`workflow_dispatch` alone"),
+        "the plan ADR draft does not say plan.yml is dispatched"
+    );
+    for stale in ["on every branch push", "push` to any branch"] {
+        assert!(
+            !compact.contains(stale),
+            "the plan ADR draft still says plan.yml runs `{stale}`"
+        );
+    }
+    for refusal in [
+        "an agent actor",
+        "a run started from any ref but `refs/heads/main`",
+        "agent-marked commit in `merge-base..HEAD`",
+        "no `push` and no `pull_request` trigger",
+        "**Residual (33.321, 33.327).**",
+    ] {
+        assert!(
+            compact.contains(refusal),
+            "the plan ADR draft does not state: {refusal}"
+        );
+    }
+}
+
+#[test]
+fn the_signing_and_publish_lines_name_the_trust_bundle_render_and_the_file_it_writes() {
+    // R12-MODEL-10084, decision 33.330. The trust bundle is rendered after
+    // the artefact_signing apply, and the person releasing must run the one
+    // command that writes the file the post-apply hunk then names. A line
+    // that said only "render the bundle" left the command and the path to be
+    // guessed, and a bundle written anywhere else is one no image carries.
+    const RENDER: &str = "terraform -chdir=infrastructure/terraform output -json artefact_trust_bundle | jq . > infrastructure/trust/dev.json";
+    const FILE: &str = "infrastructure/trust/dev.json";
+    let hunk = qip_acceptance::read(TRUST_BUNDLE);
+    assert!(
+        hunk.lines()
+            .filter_map(|l| l.strip_prefix('+'))
+            .any(|l| l.split_whitespace().collect::<String>()
+                == format!("artefact_trust_bundle_file=\"{FILE}\"")),
+        "premise: the post-apply hunk names {FILE}"
+    );
+    let decisions: serde_json::Value = serde_json::from_str(&qip_acceptance::read(
+        "docs/blueprint/lanes/wave1210-decisions.json",
+    ))
+    .expect("wave1210-decisions.json parses");
+    for number in ["33.259", "33.190"] {
+        let line = release_line(&format!("- **{number}**"));
+        assert!(
+            line.contains(RENDER) && line.contains(&format!("writes {FILE}"))
+                || line.contains(RENDER) && line.contains(&format!("into {FILE}")),
+            "the {number} release-step line does not name the render command and the file it writes: {line}"
+        );
+        let entry = decisions["owner_decisions"]
+            .as_array()
+            .expect("owner_decisions is a list")
+            .iter()
+            .find(|e| e["number"] == number)
+            .unwrap_or_else(|| panic!("premise: {number} is in wave1210-decisions.json"));
+        let source = entry["protected_patch"].as_str().unwrap_or_default();
+        assert!(
+            source.contains(RENDER) && source.contains(FILE),
+            "{number}'s protected_patch in wave1210-decisions.json does not name the render command"
+        );
+    }
+}
+
+/// R12-CICD-9083 (decisions 33.328 and 33.330). The lane-manifest patch and
+/// the release command it ships leave both node suites passing. A Scratch
+/// copy of the scripts, workflows, agent definitions and lane records is
+/// given a small history of its own, because the apply command reads the
+/// history since the previous manifest and a CI checkout is shallow: the tree
+/// as the previous manifest, the patch, one lane of the round merged the way
+/// the orchestrator merges, and then the release step's one command. Both
+/// suites must then report `# fail 0`, with the committed-manifest and
+/// trailer tests among the passes.
+#[test]
+fn the_lane_manifest_patch_and_its_release_command_leave_both_node_suites_passing() {
+    let root = repository_root();
+    let patch = root.join("docs/blueprint/lanes/l6-cicd-9083-lane-manifest.patch");
+    let scratch = Scratch::applying(&[]);
+    let dir = &scratch.dir;
+    fill_from_tree(
+        dir,
+        &[
+            "scripts",
+            ".github",
+            ".claude/agents",
+            "docs/blueprint/lanes",
+        ],
+    );
+    let run = |program: &str, args: &[&str]| {
+        let out = Command::new(program)
+            .args(args)
+            .current_dir(dir)
+            .env("GIT_AUTHOR_NAME", "person")
+            .env("GIT_AUTHOR_EMAIL", "person@example.com")
+            .env("GIT_COMMITTER_NAME", "person")
+            .env("GIT_COMMITTER_EMAIL", "person@example.com")
+            .env_remove("NODE_TEST_CONTEXT")
+            .output()
+            .expect("the command runs");
+        assert!(
+            out.status.success(),
+            "{program} {args:?} failed:\n{}\n{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8_lossy(&out.stdout).to_string()
+    };
+    run("git", &["symbolic-ref", "HEAD", "refs/heads/main"]);
+    run("git", &["add", "-A"]);
+    run(
+        "git",
+        &[
+            "commit",
+            "-q",
+            "-m",
+            "the tree as the previous manifest left it",
+        ],
+    );
+    let patch_arg = patch.display().to_string();
+    let landed = git(dir, &["apply", "--check", "-R", &patch_arg]);
+    if !landed {
+        run("git", &["apply", "--whitespace=nowarn", &patch_arg]);
+        run("git", &["add", "-A"]);
+        run(
+            "git",
+            &["commit", "-q", "-m", "apply the lane-manifest patch"],
+        );
+    }
+    let lane = "wave1204-B83";
+    assert!(
+        dir.join("docs/blueprint/lanes/wave1204-B83.json").is_file(),
+        "premise: the round's lane record for {lane} is in the scratch"
+    );
+    run("git", &["checkout", "-q", "-b", lane]);
+    let code = dir.join("backend/crates/services/qip-x/src/lib.rs");
+    std::fs::create_dir_all(code.parent().expect("a parent")).expect("mkdir");
+    std::fs::write(&code, "// a lane's code\n").expect("write");
+    run("git", &["add", "-A"]);
+    run("git", &["commit", "-q", "-m", "a lane's work"]);
+    let short = run("git", &["rev-parse", "--short", lane])
+        .trim()
+        .to_string();
+    run("git", &["checkout", "-q", "main"]);
+    let subject = format!("Merge lane B83 ({lane} at {short}) into the integration branch");
+    run("git", &["merge", "-q", "--no-ff", lane, "-m", &subject]);
+    run(
+        "node",
+        &[
+            "scripts/lanes/generate-round.mjs",
+            "--apply",
+            "--round",
+            "wave1204",
+            "--orchestrator",
+            "claude/wave1204-integration-1796940926",
+        ],
+    );
+    run("git", &["add", "-A"]);
+    run(
+        "git",
+        &["commit", "-q", "-m", "the release step's one command"],
+    );
+
+    let suites = Command::new("node")
+        .args([
+            "--test",
+            // The assertions below read TAP (`ok N - name`, `# fail 0`). Node
+            // 23 made `spec` the default reporter even when stdout is a pipe,
+            // so without this flag both suites pass and this test still fails
+            // on CI's Node 24.
+            "--test-reporter=tap",
+            // The sequence test re-applies every workflow patch to files this
+            // scratch does not copy (backend sources); the plain node run in
+            // ci.yml's scripts job runs it on the whole tree.
+            "--test-skip-pattern",
+            "every workflow patch in the release sequence keeps the pins true",
+            "scripts/agent-lanes.test.mjs",
+            "scripts/agent-guard.test.mjs",
+        ])
+        .current_dir(dir)
+        .env_remove("NODE_TEST_CONTEXT")
+        // An ambient NODE_OPTIONS reporter would clash with the one named
+        // above (node refuses two reporters with one destination).
+        .env_remove("NODE_OPTIONS")
+        .output()
+        .expect("node runs");
+    let out = String::from_utf8_lossy(&suites.stdout);
+    let tail: String = out
+        .lines()
+        .filter(|l| l.starts_with("not ok") || l.starts_with("# "))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        out.lines().any(|l| l == "# fail 0") && suites.status.success(),
+        "the node suites fail on the applied lane-manifest patch:\n{tail}"
+    );
+    for name in [
+        "the committed policy turns the lane trailer on, against the running round's manifest",
+        "the committed lane manifest names every lane that merged since the previous manifest",
+        "the apply mode writes a valid manifest naming every merged lane and a past instant, in one command",
+        "the apply mode refuses a future instant, an invalid manifest and a shallow clone, and writes nothing",
+        "every file the round changed has one lane owner or is named not declarable, and the unowned path groups are ones no role may edit",
+    ] {
+        assert!(
+            out.lines()
+                .any(|l| l.starts_with("ok ") && l.ends_with(&format!(" - {name}"))),
+            "`{name}` did not run and pass on the applied lane-manifest patch:\n{tail}"
+        );
+    }
+}
+
+/// R12-CICD-9103 (round 49, callers lens). docs/adr/README.md is protected,
+/// so the 0231 row's correction travels in the plan patch. Applied after the
+/// patch before it in the workflow sequence, the row says plan.yml is
+/// dispatched and no longer says it runs on every branch push. A reader who
+/// trusts the index would otherwise look for a push trigger that is gone.
+#[test]
+fn the_plan_patch_corrects_the_adr_index_row() {
+    if skipped_on_a_landed_release("the_plan_patch_corrects_the_adr_index_row") {
+        return;
+    }
+    let release = Scratch::applying(&[MODEL_PACK, PLAN_WORKFLOW]);
+    let index = "docs/adr/README.md";
+    if !release.dir.join(index).exists() {
+        std::fs::create_dir_all(release.dir.join("docs/adr")).expect("mkdir");
+        std::fs::copy(repository_root().join(index), release.dir.join(index)).expect("copy");
+    }
+    let text = release.read(index);
+    let rows: Vec<&str> = text.lines().filter(|l| l.starts_with("| 0231 |")).collect();
+    assert_eq!(rows.len(), 1, "premise: the index has one 0231 row");
+    let row = rows[0];
+    assert!(
+        row.contains("dispatches") && row.contains("plan.yml"),
+        "the 0231 row does not say plan.yml is dispatched: {row}"
+    );
+    assert!(
+        !row.contains("every branch push"),
+        "the 0231 row still says infrastructure is planned on every branch push: {row}"
+    );
+}
+
+/// R12-CICD-9083 (round 49, callers lens). The lane-manifest patch's ci.yml
+/// hunk is what makes CI run the round's checks at all. It keeps the
+/// `scripts` job on a full clone, because the committed-manifest test reads
+/// the merges since the previous manifest and a one-commit clone has none.
+/// And it validates the running round's manifest, not round-3's. Dropping
+/// either half from the patch left every test green until now.
+#[test]
+fn the_lane_manifest_patch_keeps_the_scripts_job_on_a_full_clone_and_validates_the_round_manifest()
+{
+    const LANE_MANIFEST: &str = "docs/blueprint/lanes/l6-cicd-9083-lane-manifest.patch";
+    let release = Scratch::applying(&[LANE_MANIFEST]);
+    let workflow = release.read(".github/workflows/ci.yml");
+    // The `scripts:` job, sliced as pipeline_scripts.rs's ci_job slices one.
+    let job: Vec<&str> = workflow
+        .lines()
+        .skip_while(|line| line.trim_end() != "  scripts:")
+        .skip(1)
+        .take_while(|line| {
+            !(line.starts_with("  ")
+                && !line.starts_with("   ")
+                && !line.trim_start().starts_with('#'))
+        })
+        .map(str::trim)
+        .collect();
+    let checkout = job
+        .iter()
+        .position(|line| line.starts_with("- uses: actions/checkout@"))
+        .expect("premise: the scripts job checks the repository out");
+    let step: Vec<&str> = job[checkout + 1..]
+        .iter()
+        .copied()
+        .take_while(|line| !line.starts_with("- "))
+        .collect();
+    assert!(
+        step.contains(&"fetch-depth: 0"),
+        "the scripts job's checkout is not a full clone: {step:?}"
+    );
+    let validate = "- run: node scripts/agent-lanes.mjs validate --policy scripts/agent-policy.json --manifest scripts/lanes/round-wave1204.json";
+    assert!(
+        job.contains(&validate),
+        "the scripts job does not validate the round's manifest with `{validate}`"
+    );
+    assert!(
+        !job.iter().any(|line| line.contains("round-3.json")),
+        "the scripts job still names round-3.json"
+    );
 }
 
 /// Owner decision 33.174 (lane B85): the one peer-mesh patch for dev. It sets
@@ -3506,5 +3922,163 @@ fn the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes() {
         root.join("docs/blueprint/lanes/wave1204-B85-adr-second-execution-node.md")
             .is_file(),
         "the superseding ADR draft is not in the tree"
+    );
+}
+
+/// R12-SEC-9128 (b), decision 33.331. The token patch applies after the
+/// broker patch and leaves dev's broker holding a hash line that is a
+/// placeholder the module refuses, never a token; the root type admits the
+/// identities; and the release step names the commands that make the token,
+/// write its first secret version from standard input, and take the hash
+/// that replaces the placeholder.
+///
+/// Mutations: put a 64-hex value in the patch's placeholder (the placeholder
+/// assertion fails); drop the `gcloud secrets versions add` command from the
+/// release step (the commands assertion fails).
+#[test]
+fn the_fabric_token_patch_leaves_a_refused_hash_placeholder_and_the_step_names_the_commands() {
+    let release = Scratch::applying(&[NODE_ENABLE, EXEC_5075, FABRIC_BROKER, FABRIC_TOKEN]);
+    let variables = release.read("infrastructure/terraform/variables.tf");
+    assert!(
+        variables
+            .lines()
+            .map(code)
+            .any(|line| line == "identities = optional(map(string), {})"),
+        "the root type does not admit event_fabric_broker.identities"
+    );
+    let tfvars = release.read("infrastructure/environments/dev/terraform.tfvars");
+    let hash = tfvars
+        .lines()
+        .map(code)
+        .find_map(|line| {
+            line.strip_prefix("\"reflex:cell-local\" = \"")
+                .and_then(|rest| rest.strip_suffix('"'))
+                .map(str::to_string)
+        })
+        .expect("dev's broker names a hash for reflex:cell-local");
+    assert!(
+        !(hash.len() == 64 && hash.chars().all(|c| c.is_ascii_hexdigit())),
+        "the patch commits a hash; the hash line is a release act and the patch carries only a \
+         placeholder the module refuses"
+    );
+    let module = release.read("infrastructure/terraform/modules/event-fabric-broker/variables.tf");
+    assert!(
+        module.contains("can(regex(\"^[0-9a-f]{64}$\", hash))"),
+        "premise: the broker module refuses anything but a sha256"
+    );
+    let step = release.read(RELEASE_STEP);
+    for command in [
+        "openssl rand -hex 32",
+        "gcloud secrets versions add qip-fabric-token-newyork-1-dev",
+        "--data-file=-",
+        "sha256sum",
+    ] {
+        assert!(
+            step.contains(command),
+            "the release step does not name `{command}`"
+        );
+    }
+}
+
+/// R12-SEC-9128, decision 33.338. The node is on the Reflex VPC and the
+/// broker on Fabric, and nothing joins them, so the node reaches the broker
+/// only through the broker's Reflex interface. The patch enabling it applies
+/// after the token patch, the root type admits `reflex_access`, and dev's
+/// broker-access range is a /28 overlapping neither the node's subnet nor
+/// any other range dev declares. Range overlap at plan is the broker
+/// module's validation, proven by its own harness; this holds the value the
+/// patch commits.
+///
+/// Mutations: write the range inside the node's 10.67.0.0/20 (the overlap
+/// assertion fails); drop the root type's `reflex_access` (the type
+/// assertion fails).
+#[test]
+fn the_broker_reflex_patch_applies_after_the_token_and_names_a_range_beside_the_nodes() {
+    let release = Scratch::applying(&[
+        NODE_ENABLE,
+        EXEC_5075,
+        FABRIC_BROKER,
+        FABRIC_TOKEN,
+        BROKER_REFLEX,
+    ]);
+    let variables = release.read("infrastructure/terraform/variables.tf");
+    assert!(
+        variables
+            .lines()
+            .map(code)
+            .any(|line| line == "reflex_access = optional(object({"),
+        "the root type does not admit event_fabric_broker.reflex_access"
+    );
+    let tfvars = release.read("infrastructure/environments/dev/terraform.tfvars");
+    let quoted = |prefix: &str| -> Vec<String> {
+        tfvars
+            .lines()
+            .map(code)
+            .filter_map(|line| {
+                line.strip_prefix(prefix)
+                    .and_then(|rest| rest.strip_prefix('"'))
+                    .and_then(|rest| rest.strip_suffix('"'))
+                    .map(str::to_string)
+            })
+            .collect()
+    };
+    // The range inside the `reflex_access` block alone: the trust zones
+    // above it spell their ranges the same way.
+    let lines: Vec<String> = tfvars.lines().map(code).collect();
+    let access: Vec<String> = lines
+        .windows(2)
+        .filter(|pair| pair[0] == "reflex_access = {")
+        .filter_map(|pair| {
+            pair[1]
+                .strip_prefix("subnet_cidr = \"")
+                .and_then(|rest| rest.strip_suffix('"'))
+                .map(str::to_string)
+        })
+        .collect();
+    assert_eq!(
+        access.len(),
+        1,
+        "dev names one broker-access range: {access:?}"
+    );
+    // Every other range dev declares, the node's subnet among them.
+    let node_ranges: Vec<String> = quoted("subnet_cidr = ")
+        .into_iter()
+        .filter(|range| *range != access[0])
+        .collect();
+    assert!(
+        node_ranges.iter().any(|range| range == "10.67.0.0/20"),
+        "premise: dev's node declares its subnet: {node_ranges:?}"
+    );
+    let parse = |cidr: &str| -> (u32, u32) {
+        let (address, prefix) = cidr.split_once('/').expect("a CIDR");
+        let octets: Vec<u32> = address
+            .split('.')
+            .map(|octet| octet.parse().expect("an octet"))
+            .collect();
+        assert_eq!(octets.len(), 4, "an IPv4 address: {cidr}");
+        let value = octets.iter().fold(0_u32, |acc, octet| (acc << 8) | octet);
+        (value, prefix.parse().expect("a prefix"))
+    };
+    let (base, prefix) = parse(&access[0]);
+    assert!(
+        (28..=29).contains(&prefix),
+        "the broker-access range is wider than a /28: {}",
+        access[0]
+    );
+    for node in &node_ranges {
+        let (node_base, node_prefix) = parse(node);
+        let shorter = prefix.min(node_prefix);
+        let mask = u32::MAX.checked_shl(32 - shorter).unwrap_or(0);
+        assert_ne!(
+            base & mask,
+            node_base & mask,
+            "the broker-access range {} overlaps dev's {node}",
+            access[0]
+        );
+    }
+    let step = release.read(RELEASE_STEP);
+    assert!(
+        step.contains("wave1204-B23-R12-SEC-9128-broker-reflex-access-protected.patch"),
+        "the release step does not order the Reflex patch"
     );
 }
