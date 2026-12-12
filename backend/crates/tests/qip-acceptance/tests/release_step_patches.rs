@@ -80,6 +80,11 @@ fn perimeter_predecessors(name: &str) -> Option<&'static [&'static str]> {
         "wave1204-B23-R12-SEC-9128-fabric-token-protected.patch" => {
             Some(&[NODE_ENABLE, EXEC_5075, FABRIC_BROKER])
         }
+        // Decision 33.338's reflex_access sits after the hash line in the
+        // same broker block, so it follows the token patch.
+        "wave1204-B23-R12-SEC-9128-broker-reflex-access-protected.patch" => {
+            Some(&[NODE_ENABLE, EXEC_5075, FABRIC_BROKER, FABRIC_TOKEN])
+        }
         _ => None,
     }
 }
@@ -2422,6 +2427,10 @@ const RELEASE_STEP: &str = "docs/blueprint/lanes/wave1210-release-step.md";
 /// R12-SEC-9128 (b), decision 33.331: the broker's token hashes.
 const FABRIC_TOKEN: &str =
     "docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-fabric-token-protected.patch";
+/// R12-SEC-9128, decision 33.338: the broker's Reflex interface, enabled in
+/// dev after the token patch.
+const BROKER_REFLEX: &str =
+    "docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-reflex-access-protected.patch";
 /// R12-SEC-9128 (a): the broker's boot-image bake.
 const BROKER_BAKE: &str =
     "docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-bake-protected.patch";
@@ -3952,4 +3961,107 @@ fn the_fabric_token_patch_leaves_a_refused_hash_placeholder_and_the_step_names_t
             "the release step does not name `{command}`"
         );
     }
+}
+
+/// R12-SEC-9128, decision 33.338. The node is on the Reflex VPC and the
+/// broker on Fabric, and nothing joins them, so the node reaches the broker
+/// only through the broker's Reflex interface. The patch enabling it applies
+/// after the token patch, the root type admits `reflex_access`, and dev's
+/// broker-access range is a /28 overlapping neither the node's subnet nor
+/// any other range dev declares. Range overlap at plan is the broker
+/// module's validation, proven by its own harness; this holds the value the
+/// patch commits.
+///
+/// Mutations: write the range inside the node's 10.67.0.0/20 (the overlap
+/// assertion fails); drop the root type's `reflex_access` (the type
+/// assertion fails).
+#[test]
+fn the_broker_reflex_patch_applies_after_the_token_and_names_a_range_beside_the_nodes() {
+    let release = Scratch::applying(&[
+        NODE_ENABLE,
+        EXEC_5075,
+        FABRIC_BROKER,
+        FABRIC_TOKEN,
+        BROKER_REFLEX,
+    ]);
+    let variables = release.read("infrastructure/terraform/variables.tf");
+    assert!(
+        variables
+            .lines()
+            .map(code)
+            .any(|line| line == "reflex_access = optional(object({"),
+        "the root type does not admit event_fabric_broker.reflex_access"
+    );
+    let tfvars = release.read("infrastructure/environments/dev/terraform.tfvars");
+    let quoted = |prefix: &str| -> Vec<String> {
+        tfvars
+            .lines()
+            .map(code)
+            .filter_map(|line| {
+                line.strip_prefix(prefix)
+                    .and_then(|rest| rest.strip_prefix('"'))
+                    .and_then(|rest| rest.strip_suffix('"'))
+                    .map(str::to_string)
+            })
+            .collect()
+    };
+    // The range inside the `reflex_access` block alone: the trust zones
+    // above it spell their ranges the same way.
+    let lines: Vec<String> = tfvars.lines().map(code).collect();
+    let access: Vec<String> = lines
+        .windows(2)
+        .filter(|pair| pair[0] == "reflex_access = {")
+        .filter_map(|pair| {
+            pair[1]
+                .strip_prefix("subnet_cidr = \"")
+                .and_then(|rest| rest.strip_suffix('"'))
+                .map(str::to_string)
+        })
+        .collect();
+    assert_eq!(
+        access.len(),
+        1,
+        "dev names one broker-access range: {access:?}"
+    );
+    // Every other range dev declares, the node's subnet among them.
+    let node_ranges: Vec<String> = quoted("subnet_cidr = ")
+        .into_iter()
+        .filter(|range| *range != access[0])
+        .collect();
+    assert!(
+        node_ranges.iter().any(|range| range == "10.67.0.0/20"),
+        "premise: dev's node declares its subnet: {node_ranges:?}"
+    );
+    let parse = |cidr: &str| -> (u32, u32) {
+        let (address, prefix) = cidr.split_once('/').expect("a CIDR");
+        let octets: Vec<u32> = address
+            .split('.')
+            .map(|octet| octet.parse().expect("an octet"))
+            .collect();
+        assert_eq!(octets.len(), 4, "an IPv4 address: {cidr}");
+        let value = octets.iter().fold(0_u32, |acc, octet| (acc << 8) | octet);
+        (value, prefix.parse().expect("a prefix"))
+    };
+    let (base, prefix) = parse(&access[0]);
+    assert!(
+        (28..=29).contains(&prefix),
+        "the broker-access range is wider than a /28: {}",
+        access[0]
+    );
+    for node in &node_ranges {
+        let (node_base, node_prefix) = parse(node);
+        let shorter = prefix.min(node_prefix);
+        let mask = u32::MAX.checked_shl(32 - shorter).unwrap_or(0);
+        assert_ne!(
+            base & mask,
+            node_base & mask,
+            "the broker-access range {} overlaps dev's {node}",
+            access[0]
+        );
+    }
+    let step = release.read(RELEASE_STEP);
+    assert!(
+        step.contains("wave1204-B23-R12-SEC-9128-broker-reflex-access-protected.patch"),
+        "the release step does not order the Reflex patch"
+    );
 }

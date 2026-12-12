@@ -72,6 +72,11 @@ locals {
   # nothing silently.
   node_tag = "qip-exec-${var.node_id}"
 
+  # The broker's address and port, out of the fabric URL the variable's
+  # validation holds to a private IPv4 address and a port (decision 33.338).
+  fabric_host = var.fabric == null ? "" : regex("^https://([0-9.]+):([0-9]+)$", var.fabric.url)[0]
+  fabric_port = var.fabric == null ? "" : regex("^https://([0-9.]+):([0-9]+)$", var.fabric.url)[1]
+
   # The shape's vCPU count, read off the machine type rather than asked for
   # separately. Two sources for one fact disagree eventually, and the
   # disagreement here would be an `isolcpus` range naming cores the machine
@@ -247,10 +252,10 @@ resource "google_secret_manager_secret_iam_member" "venue_credential" {
 # written at release, by a person, and never by Terraform: a token in state is
 # a token in every plan.
 resource "google_secret_manager_secret_iam_member" "fabric_token" {
-  count = var.fabric == null ? 0 : 1
+  count = var.fabric_token_secret_id == null ? 0 : 1
 
   project   = var.project_id
-  secret_id = var.fabric.token_secret_id
+  secret_id = var.fabric_token_secret_id
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${google_service_account.node.email}"
 }
@@ -477,7 +482,7 @@ resource "google_compute_instance_template" "node" {
     startup-script = templatefile("${path.module}/templates/startup.sh.tftpl", {
       fabric_url                 = try(var.fabric.url, "")
       fabric_partition           = try(var.fabric.partition, 0)
-      fabric_token_secret_id     = try(var.fabric.token_secret_id, "")
+      fabric_token_secret_id     = var.fabric_token_secret_id == null ? "" : var.fabric_token_secret_id
       project_id                 = var.project_id
       node_id                    = var.node_id
       region                     = var.region
@@ -666,6 +671,34 @@ resource "google_compute_firewall" "venue" {
   }
 
   destination_ranges = [each.value.cidr]
+  target_tags        = [local.node_tag]
+
+  log_config {
+    metadata = "INCLUDE_ALL_METADATA"
+  }
+}
+
+# The event-fabric broker (decision 33.338), and only when a fabric is named:
+# egress to the broker's one Reflex address on its one port. The broker
+# admits this node by its service account on the other side; this rule is
+# what lets the connection leave. Per address, never per range, for the
+# peer mesh's reason below.
+resource "google_compute_firewall" "fabric_egress" {
+  count = var.fabric == null ? 0 : 1
+
+  project = var.project_id
+  name    = "${local.name}-fabric-egress"
+  network = var.network_id
+
+  direction = "EGRESS"
+  priority  = 1000
+
+  allow {
+    protocol = "tcp"
+    ports    = ["${local.fabric_port}"]
+  }
+
+  destination_ranges = ["${local.fabric_host}/32"]
   target_tags        = [local.node_tag]
 
   log_config {
@@ -980,7 +1013,7 @@ resource "google_compute_instance_template" "standby" {
     startup-script = templatefile("${path.module}/templates/startup.sh.tftpl", {
       fabric_url                 = try(var.fabric.url, "")
       fabric_partition           = try(var.fabric.partition, 0)
-      fabric_token_secret_id     = try(var.fabric.token_secret_id, "")
+      fabric_token_secret_id     = var.fabric_token_secret_id == null ? "" : var.fabric_token_secret_id
       project_id                 = var.project_id
       node_id                    = var.node_id
       region                     = var.region

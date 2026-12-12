@@ -807,10 +807,12 @@ module "execution_node" {
   region  = each.value.region
 
   # The broker this node produces to, when one is declared (decision 33.331).
-  fabric = local.fabric_url == null ? null : {
-    url             = local.fabric_url
-    token_secret_id = module.secrets.secret_ids[local.fabric_token_secret_names[each.key]]
-  }
+  fabric = local.fabric_url == null ? null : { url = local.fabric_url }
+  fabric_token_secret_id = (
+    contains(keys(local.fabric_token_secret_names), each.key)
+    ? module.secrets.secret_ids[local.fabric_token_secret_names[each.key]]
+    : null
+  )
   zone = each.value.zone
 
   # Execution nodes attach to the Reflex network (GCP-009).

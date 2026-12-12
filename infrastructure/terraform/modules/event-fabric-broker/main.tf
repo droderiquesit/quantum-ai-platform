@@ -100,6 +100,26 @@ resource "google_compute_instance_template" "event_fabric_broker" {
     stack_type = "IPV4_ONLY"
   }
 
+  # The broker's Reflex interface (decision 33.338), only when
+  # `reflex_access` is set. No access_config: no external address on it
+  # either.
+  dynamic "network_interface" {
+    for_each = var.reflex_access == null ? [] : [var.reflex_access]
+
+    content {
+      network    = network_interface.value.network_id
+      subnetwork = google_compute_subnetwork.reflex_access[0].id
+      stack_type = "IPV4_ONLY"
+    }
+  }
+
+  # Never a router (decision 33.338). With two interfaces on two VPCs, a
+  # broker that forwarded would be the peering GCP-009's partition refuses;
+  # with forwarding off, a packet that arrives on Reflex for a Fabric address
+  # is dropped by Google's network before the guest sees it. Stated
+  # explicitly though false is the default, so a test can pin it.
+  can_ip_forward = false
+
   # `startup-script`, which the guest agent on every Google image runs. This
   # was `user-data`, which only a cloud-init image reads, so on the images
   # this platform bakes the script never ran at all.
@@ -227,6 +247,17 @@ resource "google_compute_instance_from_template" "event_fabric_broker" {
     stack_type = "IPV4_ONLY"
   }
 
+  dynamic "network_interface" {
+    for_each = var.reflex_access == null ? [] : [var.reflex_access]
+
+    content {
+      network    = network_interface.value.network_id
+      subnetwork = google_compute_subnetwork.reflex_access[0].id
+      network_ip = google_compute_address.reflex_access[each.value].address
+      stack_type = "IPV4_ONLY"
+    }
+  }
+
   lifecycle {
     precondition {
       condition     = length(distinct([for address in local.brokers : local.broker_zone[address]])) == length(local.brokers)
@@ -267,4 +298,115 @@ resource "google_dns_record_set" "event_fabric_broker_srv_tcp" {
     # The target is the A record above, by its fully qualified name.
     "0 10 ${var.broker_port} qip-event-fabric-broker.${var.dns_zone_name}."
   ]
+}
+
+# --- the Reflex interface (decision 33.338) ----------------------------------
+#
+# Execution nodes are on the Reflex VPC and the broker on Fabric, and the two
+# VPCs are not joined (GCP-009). What changes about that partition is exactly
+# this, and nothing else: one small subnet on Reflex holding only the
+# brokers' second interfaces; one admitted port, inbound, from the execution
+# nodes' service accounts; nothing originated outward from it; and no
+# forwarding on the broker, so the interface is an endpoint and not a route.
+# Peering or a Network Connectivity Center spoke would join the whole of both
+# VPCs, which is the decision GCP-009 exists to refuse. Off by default.
+
+resource "google_compute_subnetwork" "reflex_access" {
+  count = var.enabled && var.reflex_access != null ? 1 : 0
+
+  project = var.project_id
+  name    = "qip-event-fabric-broker-reflex-access"
+  region  = var.region
+  network = var.reflex_access.network_id
+
+  ip_cidr_range = var.reflex_access.subnet_cidr
+
+  # Kept on for the reason every subnet here keeps it (no external address
+  # anywhere). It opens nothing: the deny-egress rule below refuses every
+  # packet the broker's account originates on Reflex, Google APIs included,
+  # and the broker reaches them through its Fabric interface.
+  private_ip_google_access = true
+
+  log_config {
+    aggregation_interval = "INTERVAL_5_SEC"
+    flow_sampling        = 1.0
+    metadata             = "INCLUDE_ALL_METADATA"
+  }
+}
+
+# Each broker's Reflex address, reserved for the reason its Fabric address is
+# (FABRIC-089): the nodes' fabric URL names it, and a literal on the
+# interface is held only while the machine exists.
+resource "google_compute_address" "reflex_access" {
+  for_each = var.reflex_access == null ? toset([]) : local.brokers
+
+  name         = "qip-event-fabric-broker-reflex-${replace(each.value, ".", "-")}"
+  project      = var.project_id
+  region       = var.region
+  subnetwork   = google_compute_subnetwork.reflex_access[0].id
+  address_type = "INTERNAL"
+  purpose      = "GCE_ENDPOINT"
+  address      = var.reflex_access.addresses[each.value]
+  description  = "An event-fabric broker's Reflex interface; execution nodes' fabric URL names it (decision 33.338)."
+
+  lifecycle {
+    precondition {
+      condition     = contains(keys(var.reflex_access.addresses), each.value)
+      error_message = "Broker ${each.value} has no Reflex address in reflex_access.addresses; every broker with a Reflex interface needs its own."
+    }
+  }
+}
+
+# The one admitted path: TCP on the broker port, inbound, from the execution
+# nodes' service accounts to the broker's. Google refuses a rule mixing
+# source service accounts with target tags, so the target is the broker's
+# own service account, which on this network only its Reflex interface
+# carries. No source range: a range admits whatever else lands in it.
+resource "google_compute_firewall" "reflex_access_ingress" {
+  count = length(google_compute_subnetwork.reflex_access)
+
+  project = var.project_id
+  name    = "qip-event-fabric-broker-reflex-in"
+  network = var.reflex_access.network_id
+
+  direction = "INGRESS"
+  priority  = 1000
+
+  allow {
+    protocol = "tcp"
+    ports    = ["${var.broker_port}"]
+  }
+
+  source_service_accounts = var.reflex_access.node_service_accounts
+  target_service_accounts = [var.service_account_email]
+
+  log_config {
+    metadata = "INCLUDE_ALL_METADATA"
+  }
+}
+
+# Nothing outward from the Reflex interface. Above every allow (priority
+# 900, where the allows are 1000), so an allow added later for this account
+# on Reflex is still denied. Return traffic for the admitted connections is
+# unaffected: Google's firewall is stateful.
+resource "google_compute_firewall" "reflex_access_deny_egress" {
+  count = length(google_compute_subnetwork.reflex_access)
+
+  project = var.project_id
+  name    = "qip-event-fabric-broker-reflex-deny-out"
+  network = var.reflex_access.network_id
+
+  direction = "EGRESS"
+  priority  = 900
+
+  deny {
+    protocol = "all"
+  }
+
+  destination_ranges      = ["0.0.0.0/0"]
+  target_service_accounts = [var.service_account_email]
+
+  log_config {
+    metadata = "INCLUDE_ALL_METADATA"
+  }
 }

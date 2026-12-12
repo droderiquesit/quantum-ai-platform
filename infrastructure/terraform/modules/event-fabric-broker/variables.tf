@@ -437,3 +437,78 @@ variable "identities" {
   }
 }
 
+
+variable "reflex_access" {
+  description = <<-EOT
+    The broker's second interface, on the Reflex VPC, through which execution
+    nodes reach it (decision 33.338), or null for none -- the default, and the
+    state of every environment until a person enables it.
+
+    Reflex and Fabric are separate VPCs with no peering and no hub (GCP-009),
+    so a node on Reflex cannot reach the broker's Fabric address. This gives
+    the broker one interface in a small subnet this module owns on Reflex,
+    and admits exactly one thing through it: TCP on `broker_port`, inbound,
+    from the execution nodes' service accounts. The broker does not forward
+    (`can_ip_forward = false`), so the interface joins the broker to Reflex
+    and does not join Reflex to Fabric; and it may originate nothing on
+    Reflex, by a deny-egress rule above every allow.
+
+    * `network_id`: the Reflex VPC.
+    * `subnet_cidr`: the broker-access subnet, a /28 or smaller, overlapping
+      no execution node's subnet (`node_subnet_cidrs`).
+    * `addresses`: each broker's Reflex address, keyed by its Fabric address,
+      every one inside `subnet_cidr`. The root computes them once and builds
+      each node's fabric URL from the same map.
+    * `node_service_accounts`: the execution nodes' service accounts, the
+      only sources the ingress rule admits. Never a range or a tag: a range
+      admits whatever else lands in it, and a tag is set by anyone who can
+      edit an instance.
+  EOT
+
+  type = object({
+    network_id            = string
+    subnet_cidr           = string
+    addresses             = map(string)
+    node_service_accounts = list(string)
+    node_subnet_cidrs     = list(string)
+  })
+  default = null
+
+  validation {
+    condition = var.reflex_access == null ? true : (
+      can(cidrhost(var.reflex_access.subnet_cidr, 0))
+      && tonumber(split("/", var.reflex_access.subnet_cidr)[1]) >= 28
+      && tonumber(split("/", var.reflex_access.subnet_cidr)[1]) <= 29
+    )
+    error_message = "reflex_access.subnet_cidr is a /28 or /29: one small range holding the brokers' Reflex interfaces and nothing else."
+  }
+
+  # Two ranges overlap exactly when they agree on the shorter prefix's network
+  # address. A broker-access range inside a node's subnet would be refused by
+  # Google at apply, after the plan was approved; this refuses it at plan.
+  validation {
+    condition = var.reflex_access == null ? true : alltrue([
+      for node in var.reflex_access.node_subnet_cidrs : (
+        cidrhost("${split("/", var.reflex_access.subnet_cidr)[0]}/${min(tonumber(split("/", var.reflex_access.subnet_cidr)[1]), tonumber(split("/", node)[1]))}", 0)
+        != cidrhost("${split("/", node)[0]}/${min(tonumber(split("/", var.reflex_access.subnet_cidr)[1]), tonumber(split("/", node)[1]))}", 0)
+      )
+    ])
+    error_message = "reflex_access.subnet_cidr overlaps an execution node's subnet on the Reflex VPC. Choose a range outside every execution_nodes subnet_cidr."
+  }
+
+  validation {
+    condition = var.reflex_access == null ? true : alltrue([
+      for address in values(var.reflex_access.addresses) : can(cidrhost("${address}/32", 0))
+      && cidrhost("${address}/${split("/", var.reflex_access.subnet_cidr)[1]}", 0) == cidrhost(var.reflex_access.subnet_cidr, 0)
+    ])
+    error_message = "Every reflex_access address is an IPv4 address inside reflex_access.subnet_cidr."
+  }
+
+  validation {
+    condition = var.reflex_access == null ? true : (
+      length(var.reflex_access.node_service_accounts) > 0
+      && alltrue([for account in var.reflex_access.node_service_accounts : can(regex("^[a-z][a-z0-9-]{4,28}[a-z0-9]@[a-z][a-z0-9-]{4,28}[a-z0-9]\\.iam\\.gserviceaccount\\.com$", account))])
+    )
+    error_message = "reflex_access.node_service_accounts names at least one execution node's service account, and nothing but service accounts: the broker's Reflex port is admitted from those identities alone, never from a range or a tag."
+  }
+}
