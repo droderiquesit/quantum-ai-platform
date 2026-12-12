@@ -582,13 +582,32 @@ resource "google_compute_instance_group_manager" "node" {
   # for it to pass the health check, then take the old one away. The old node
   # keeps serving until the new one is proven, which is the only ordering that
   # makes a replacement reversible.
+  #
+  # A node that states `peer_mesh.front_address` cannot be replaced that way.
+  # Compute Engine refuses a group with a stateful internal address unless it
+  # replaces by RECREATE with no surge: a surged machine would need a second
+  # copy of the one address the peers hold. That node is replaced in place,
+  # old machine first and new one after, and is down for the gap — the price
+  # of an address a peer can name without a load balancer in front of it
+  # (R12-MESH-1073). A node with no front keeps the surge.
   update_policy {
     type                           = "PROACTIVE"
     minimal_action                 = "REPLACE"
     most_disruptive_allowed_action = "REPLACE"
-    max_surge_fixed                = 1
-    max_unavailable_fixed          = 0
-    replacement_method             = "SUBSTITUTE"
+    max_surge_fixed                = local.peer_mesh_front == null ? 1 : 0
+    max_unavailable_fixed          = local.peer_mesh_front == null ? 0 : 1
+    replacement_method             = local.peer_mesh_front == null ? "SUBSTITUTE" : "RECREATE"
+  }
+
+  # Keeps the machine's internal address across a replacement when the node
+  # is fronted; NEVER on delete, for the reason the per-instance
+  # configuration below gives.
+  dynamic "stateful_internal_ip" {
+    for_each = local.peer_mesh_front == null ? [] : ["nic0"]
+    content {
+      interface_name = stateful_internal_ip.value
+      delete_rule    = "NEVER"
+    }
   }
 
   auto_healing_policies {
@@ -779,15 +798,13 @@ resource "google_compute_firewall" "peer_mesh_egress" {
 }
 
 # R12-MESH-1073: the stable internal address every peer names this node by.
-# A managed group's machine has no fixed address — the update policy surges a
-# replacement beside the old machine before the old one goes — so a peer that
-# named the machine would be left dialling an address that no longer exists
-# after any replacement. The address is reserved in the node's own subnet and
-# fronts the group through an internal passthrough forwarding rule on the
-# listen port alone, so whichever machine the group holds answers on it and
-# the blue-green surge is untouched. INTERNAL: no route leaves the VPC, and
-# the proxy's control of egress is unchanged. Off unless `peer_mesh` states a
-# `front_address`, so no environment bills for it until the owner writes one.
+# A managed group's machine is otherwise handed whatever address the subnet
+# has free, so after any replacement a peer would be left dialling an address
+# that no longer exists. The address is reserved in the node's own subnet and
+# bound to the machine's nic0 itself — no forwarding rule and no load
+# balancer, which `qip-acceptance`'s gcp_placement suite refuses on the
+# execution node because a proxy on the Reflex path has latency and failure
+# nobody measured. Off unless `peer_mesh` states a `front_address`.
 resource "google_compute_address" "peer_mesh_front" {
   count = local.peer_mesh_front == null ? 0 : 1
 
@@ -807,45 +824,38 @@ resource "google_compute_address" "peer_mesh_front" {
   }
 }
 
-# The node's group behind the front. The health check is the node's own:
-# a machine the group would replace is not one a peer should reach.
-resource "google_compute_region_backend_service" "peer_mesh" {
+# The binding: the group's one machine holds the reserved address on nic0,
+# and keeps it across a replacement (`auto_delete = NEVER`: the address is the
+# identity peers hold and must not return to the subnet's pool). One machine,
+# because one address cannot serve two.
+resource "google_compute_per_instance_config" "peer_mesh" {
   count = local.peer_mesh_front == null ? 0 : 1
 
-  project               = var.project_id
-  name                  = "${local.name}-peer-mesh"
-  region                = var.region
-  load_balancing_scheme = "INTERNAL"
-  protocol              = "TCP"
-  health_checks         = [google_compute_health_check.node.id]
+  project                = var.project_id
+  zone                   = var.zone
+  instance_group_manager = google_compute_instance_group_manager.node.name
+  name                   = "${local.name}-peer"
 
-  backend {
-    group          = google_compute_instance_group_manager.node.instance_group
-    balancing_mode = "CONNECTION"
+  preserved_state {
+    internal_ip {
+      interface_name = "nic0"
+      auto_delete    = "NEVER"
+      ip_address {
+        address = "projects/${var.project_id}/regions/${var.region}/addresses/${local.name}-peer-front"
+      }
+    }
   }
 
-  # OBS-026: every load-balancer backend logs what it carried. Whether
-  # Compute Engine accepts logging on an internal passthrough backend is
-  # checked at the first apply, not here (lane B108's record says so).
-  log_config {
-    enable      = true
-    sample_rate = 1.0
+  # The URL is built from the reservation's own name, known at plan, so the
+  # binding is checkable in a plan; the dependency is stated here.
+  depends_on = [google_compute_address.peer_mesh_front]
+
+  lifecycle {
+    precondition {
+      condition     = var.node_count <= 1
+      error_message = "A node that states peer_mesh.front_address holds one reserved internal address, and one address cannot serve two machines; set node_count to 0 or 1."
+    }
   }
-}
-
-resource "google_compute_forwarding_rule" "peer_mesh" {
-  count = local.peer_mesh_front == null ? 0 : 1
-
-  project               = var.project_id
-  name                  = "${local.name}-peer-mesh"
-  region                = var.region
-  load_balancing_scheme = "INTERNAL"
-  ip_protocol           = "TCP"
-  ip_address            = google_compute_address.peer_mesh_front[0].address
-  ports                 = ["${var.peer_mesh.listen_port}"]
-  backend_service       = google_compute_region_backend_service.peer_mesh[0].id
-  network               = var.network_id
-  subnetwork            = google_compute_subnetwork.node.id
 }
 
 resource "google_compute_firewall" "peer_mesh_ingress" {
@@ -864,13 +874,7 @@ resource "google_compute_firewall" "peer_mesh_ingress" {
   }
 
   source_ranges = distinct([for peer in values(var.peer_mesh.peers) : "${peer.address}/32"])
-  # R12-MESH-1073: a fronted peer's connection arrives from its machine's own
-  # address, never from its front, so the peer is also admitted by the tag
-  # its own instance of this module puts on its machine. Tags match only
-  # instances in this network; the listener still admits a connection only on
-  # a certificate bound to the peer's cell.
-  source_tags = [for cell in keys(var.peer_mesh.peers) : "qip-exec-${cell}"]
-  target_tags = [local.node_tag]
+  target_tags   = [local.node_tag]
 
   log_config {
     metadata = "INCLUDE_ALL_METADATA"

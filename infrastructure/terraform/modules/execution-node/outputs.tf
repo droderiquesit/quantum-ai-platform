@@ -99,6 +99,6 @@ output "venue_quote_limits" {
 # R12-MESH-1073: the stable address peers name this node by; null when the
 # node fronts nothing.
 output "peer_mesh_front_address" {
-  description = "The reserved internal address fronting this node's peer-mesh listener, or null."
+  description = "The reserved internal address this node holds on nic0 for its peers, or null."
   value       = length(google_compute_address.peer_mesh_front) == 0 ? null : google_compute_address.peer_mesh_front[0].address
 }
