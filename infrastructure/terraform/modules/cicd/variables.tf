@@ -23,3 +23,20 @@ variable "github_repository" {
     error_message = "The repository is owner/name, with no scheme and no trailing path."
   }
 }
+
+variable "default_branch" {
+  description = <<-EOT
+    The branch every impersonation member is pinned to (decision 33.321): a
+    token reaches the CI, infrastructure or plan account only when its
+    `job_workflow_ref` names that account's workflow file at
+    `refs/heads/<default_branch>`. A branch's own copy of a workflow, or a
+    new file that borrows a bound file's `name:`, reaches nothing. No
+    default: a default here is a value nobody chose.
+  EOT
+  type        = string
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9._/-]+$", var.default_branch))
+    error_message = "The default branch is a branch name, not a ref and not a pattern."
+  }
+}

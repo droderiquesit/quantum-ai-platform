@@ -486,3 +486,30 @@ trailer on" refuses the placeholder, a null and a future instant.
 `round-wave1031.json` is kept only as a test fixture, at
 `scripts/lanes/fixtures/round-wave1031.json`.
 
+### The pipeline identities, first among the identity changes (decision 33.321)
+
+The pipeline's pool admitted any branch of this repository, and its members
+were keyed on the token's `workflow` claim, which is the file's `name:` line.
+So a branch push of a new file declaring `name: infra` and `id-token: write`
+minted `qip-infra-<env>` (secretmanager.admin, projectIamAdmin) with no guard
+step. And `qip-plan-<env>` was bound to the whole repository and reads the
+state bucket. `infrastructure/terraform/modules/cicd` (in the tree, not a
+patch) now keys every `workloadIdentityUser` member on
+`attribute.workflow_file`. The provider maps that only from a
+`job_workflow_ref` naming this repository's bound file at
+`refs/heads/main`, and the `workflow` claim is not mapped at all.
+
+**Apply `modules/cicd` first among the identity changes**: `infra.yml` up for
+dev, before the CICD-9066, CICD-9103, SEC-9068 and SEC-10002/9122 identity
+patches are relied on. **The exposure stands in every environment until that
+apply.** Nothing committed closes it before then. After it, `infra.yml`,
+`drift.yml`, `fleet.yml`, `image.yml`, `deploy.yml` and `vendor.yml`
+authenticate only when run from `main`. A dispatch from another branch fails
+to authenticate, and that is the intended change. `plan.yml` (CICD-9103) is
+`workflow_dispatch` from `main` with the branch to plan as its input. It
+refuses an agent actor and an agent-authored head before it authenticates.
+
+Held by qip-acceptance `workload_identity`'s
+`no_impersonation_member_is_keyed_on_a_workflow_name_the_repository_or_another_ref`
+and `modules/cicd/tests/workflow-file-binding.tftest.hcl`.
+

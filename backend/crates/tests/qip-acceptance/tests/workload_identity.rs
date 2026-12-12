@@ -10,7 +10,7 @@
 //!
 //! Failure messages name files and roles, never an account.
 
-use qip_acceptance::read;
+use qip_acceptance::{files_with_extension, read, repository_root};
 use std::collections::BTreeSet;
 
 /// Every `"roles/..."` literal outside a comment.
@@ -473,8 +473,8 @@ fn the_plan_account_is_impersonated_by_the_same_principal_set_as_the_ci_account_
     );
     assert!(
         plan.iter()
-            .any(|l| l.ends_with("/attribute.repository/${var.github_repository}\"")),
-        "the plan account's member is not this repository's principal set: {plan:?}"
+            .any(|l| l.ends_with("/attribute.workflow_file/plan.yml\"")),
+        "the plan account's member is not plan.yml at the default branch: {plan:?}"
     );
     // Until 2026-12-10 this asserted the plan grant equal to the CI grant.
     // ADR 0718 decision 3 narrowed the CI grant to two named workflows, so
@@ -482,12 +482,16 @@ fn the_plan_account_is_impersonated_by_the_same_principal_set_as_the_ci_account_
     // property kept is the one the equality stood for: the plan account's
     // member is exactly this repository's principal set, nothing wider, and
     // the CI account's is narrower still (held by the test below).
+    // Decision 33.321: until 2026-12-12 the member was this repository's
+    // whole principal set, so any branch push could read the state bucket
+    // through the plan account. It is now plan.yml as the default branch
+    // holds it, and nothing else.
     assert!(
         plan.contains(
-            &"member = \"principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repository/${var.github_repository}\""
+            &"member = \"principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.workflow_file/plan.yml\""
                 .to_string()
         ),
-        "the plan account's member is not exactly this repository's principal set: {plan:?}"
+        "the plan account's member is not exactly plan.yml at the default branch: {plan:?}"
     );
 }
 
@@ -561,11 +565,11 @@ fn every_federation_a_write_capable_account_trusts_refuses_an_agent_actor_and_no
     for (resource, expected) in [
         (
             "github_impersonation",
-            "ci_workflows=[\"deploy\",\"vendor\"]",
+            "ci_workflows=[\"deploy.yml\",\"vendor.yml\"]",
         ),
         (
             "infra_impersonation",
-            "infra_workflows=[\"drift\",\"fleet\",\"image\",\"infra\"]",
+            "infra_workflows=[\"drift.yml\",\"fleet.yml\",\"image.yml\",\"infra.yml\"]",
         ),
     ] {
         let body = flat
@@ -578,7 +582,7 @@ fn every_federation_a_write_capable_account_trusts_refuses_an_agent_actor_and_no
             .next()
             .unwrap_or_default();
         assert!(
-            body.contains("/attribute.workflow/${each.value}\"")
+            body.contains("/attribute.workflow_file/${each.value}\"")
                 && !body.contains("attribute.repository"),
             "{resource} admits a principal set other than one named workflow: {body}"
         );
@@ -593,16 +597,106 @@ fn every_federation_a_write_capable_account_trusts_refuses_an_agent_actor_and_no
             "{workflow}.yml is bound to a write-capable account and not listed in \
              dispatch_refused_for_agents"
         );
-        let file = read(&format!(".github/workflows/{workflow}.yml"));
+        // Decision 33.321: the `name:` line decides nothing now; the
+        // binding is the file, so the file must exist at that path.
         assert!(
-            file.lines().any(|l| l == format!("name: {workflow}")),
-            "{workflow}.yml's `name:` is not {workflow}, so the token's workflow claim would \
-             not match its binding"
+            repository_root()
+                .join(format!(".github/workflows/{workflow}.yml"))
+                .is_file(),
+            "{workflow}.yml is bound to a write-capable account and is not a workflow file"
         );
+        let file = read(&format!(".github/workflows/{workflow}.yml"));
         assert!(
             file.contains("- name: refuse an agent actor")
                 && file.contains("agent-guard.mjs dispatch"),
             "{workflow}.yml is bound to a write-capable account and runs no dispatch judge"
         );
     }
+}
+
+/// Decision 33.321. No workloadIdentityUser member on the pipeline's pool is
+/// keyed on the token's `workflow` claim, on the repository, or on any ref
+/// but the default branch: each is keyed on `attribute.workflow_file`, which
+/// the provider maps from `job_workflow_ref` only for this repository's bound
+/// files at `refs/heads/<default_branch>`, and the `workflow` claim is not
+/// mapped at all.
+///
+/// The failure this prevents, found 2026-12-12: the CI and infrastructure
+/// members were keyed on `attribute.workflow`, the file's `name:` line, and
+/// the provider admits any branch of this repository, so a branch push of a
+/// new file declaring `name: infra` and `id-token: write` minted the
+/// infrastructure account (secretmanager.admin, projectIamAdmin) with no
+/// guard step; and the plan account was bound to the whole repository and
+/// read the state bucket.
+///
+/// Mutations: key one member on `attribute.workflow` again; widen the
+/// mapping's pin to any branch; bind the plan account to the repository.
+#[test]
+fn no_impersonation_member_is_keyed_on_a_workflow_name_the_repository_or_another_ref() {
+    let cicd = read(CICD);
+    let flat: String = cicd.split_whitespace().collect();
+    let pool =
+        "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/";
+    let members: Vec<&str> = cicd
+        .lines()
+        .map(str::trim)
+        .filter(|l| l.starts_with("member") && l.contains(pool))
+        .collect();
+    assert_eq!(
+        members.len(),
+        3,
+        "premise: the CI, infrastructure and plan members are found: {members:?}"
+    );
+    for member in &members {
+        let key = member
+            .split(pool)
+            .nth(1)
+            .unwrap_or_default()
+            .trim_end_matches('"');
+        assert!(
+            key == "attribute.workflow_file/${each.value}"
+                || key == "attribute.workflow_file/plan.yml",
+            "a workloadIdentityUser member is keyed on {key}, not on one workflow file at the \
+             default branch"
+        );
+    }
+    // Nothing else in the tree names the pipeline's pool in a member.
+    for path in files_with_extension("infrastructure", "tf") {
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        if path.ends_with("modules/cicd/main.tf") || path.to_string_lossy().contains("/.terraform/")
+        {
+            continue;
+        }
+        assert!(
+            !text.contains("google_iam_workload_identity_pool.github.name}/attribute."),
+            "{} binds a member on the pipeline's pool outside modules/cicd",
+            path.display()
+        );
+    }
+    assert!(
+        !flat.contains("\"attribute.workflow\"="),
+        "the token's workflow claim (the file's name:) is mapped, so a member could be keyed on it"
+    );
+    assert!(
+        flat.contains("\"attribute.workflow_file\"=local.workflow_file_mapping"),
+        "attribute.workflow_file is not mapped from the reviewed expression"
+    );
+    assert!(
+        flat.contains(
+            "\"assertion.job_workflow_ref=='${var.github_repository}/.github/workflows/${file}@refs/heads/${var.default_branch}'?'${file}':\""
+        ) && flat.contains("[\"'none'\"]"),
+        "the workflow_file mapping is not each bound file of this repository at \
+         refs/heads/<default_branch>, and none otherwise"
+    );
+    assert!(
+        !flat.contains("startsWith('refs/heads/')?") && !flat.contains("@refs/heads/*"),
+        "the workflow_file mapping admits a ref other than the default branch"
+    );
+    let root: String = read("infrastructure/terraform/main.tf")
+        .split_whitespace()
+        .collect();
+    assert!(
+        root.contains("default_branch=\"main\""),
+        "the root does not pin the module to main, the repository's default branch"
+    );
 }

@@ -705,6 +705,14 @@ test("every workflow patch in the release sequence keeps the pins true", async (
       copyFileSync(join(root, file), join(into, file));
     }
     execFileSync("git", ["init", "-q"], { cwd: into });
+    // A landed tree carries the instant the owner wrote in the apply commit
+    // (decision 33.320) where the lane-manifest patch wrote its placeholder;
+    // put the placeholder back so that patch reverses.
+    const policyFile = join(into, "scripts/agent-policy.json");
+    if (existsSync(policyFile)) {
+      const text = readFileSync(policyFile, "utf8");
+      writeFileSync(policyFile, text.replace(/"trailer_required_after": "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z"/, '"trailer_required_after": "REPLACE-WITH-THE-INSTANT-OF-THE-APPLY-COMMIT"'));
+    }
     return into;
   };
   const git = (cwd, args) => {

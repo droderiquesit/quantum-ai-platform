@@ -1379,6 +1379,28 @@ fn every_workflow_patch_in_the_release_sequence_keeps_the_pins_true() {
             }
         }
         assert!(git(&dir, &["init", "-q"]), "git init");
+        // A landed tree carries the instant the owner wrote in the apply
+        // commit (decision 33.320) where the lane-manifest patch wrote its
+        // placeholder; put the placeholder back so that patch reverses.
+        let policy_path = dir.join("scripts/agent-policy.json");
+        if let Ok(policy) = std::fs::read_to_string(&policy_path) {
+            let filled = policy.lines().find_map(|line| {
+                let value = line.trim().strip_prefix("\"trailer_required_after\": \"")?;
+                let value = value.strip_suffix('"')?;
+                (value.len() == 20 && value.ends_with('Z') && value.as_bytes()[10] == b'T')
+                    .then(|| value.to_string())
+            });
+            if let Some(instant) = filled {
+                std::fs::write(
+                    &policy_path,
+                    policy.replace(
+                        &format!("\"trailer_required_after\": \"{instant}\""),
+                        "\"trailer_required_after\": \"REPLACE-WITH-THE-INSTANT-OF-THE-APPLY-COMMIT\"",
+                    ),
+                )
+                .expect("write the policy");
+            }
+        }
         dir
     };
     let patch_path = |patch: &str| root.join(patch).display().to_string();

@@ -83,12 +83,23 @@ resource "google_iam_workload_identity_pool_provider" "github" {
     local.agent_actor_terms,
   ))
 
+  # `attribute.workflow_file` is what every impersonation member below is
+  # keyed on (decision 33.321). It is the workflow file the token's job ran,
+  # read from `job_workflow_ref` (`<owner>/<repo>/.github/workflows/<file>@<ref>`),
+  # and only when that is one of the bound files of this repository at
+  # `refs/heads/<default_branch>`; any other token maps to `none`, which no
+  # member names. The `workflow` claim is the file's `name:` line, which
+  # whoever pushes a file chooses: until 2026-12-12 the members were keyed on
+  # it, so a branch push of a new file declaring `name: infra` and
+  # `id-token: write` minted the infrastructure account, guard or no guard.
+  # It is no longer mapped, so nothing here can be keyed on it.
   attribute_mapping = {
-    "google.subject"       = "assertion.sub"
-    "attribute.repository" = "assertion.repository"
-    "attribute.ref"        = "assertion.ref"
-    "attribute.workflow"   = "assertion.workflow"
-    "attribute.actor"      = "assertion.actor"
+    "google.subject"             = "assertion.sub"
+    "attribute.repository"       = "assertion.repository"
+    "attribute.ref"              = "assertion.ref"
+    "attribute.job_workflow_ref" = "assertion.job_workflow_ref"
+    "attribute.workflow_file"    = local.workflow_file_mapping
+    "attribute.actor"            = "assertion.actor"
   }
 
   oidc {
@@ -120,24 +131,44 @@ locals {
     ])}$')"
   ]
 
-  # The workflows that impersonate each write-capable account, by the
-  # `name:` GitHub puts in the token's `workflow` claim. Every one is a
-  # workflow `dispatch_refused_for_agents` lists, so it runs the guard step
-  # that refuses an agent before anything authenticates; the precondition
-  # below refuses a name the policy does not list.
-  ci_workflows    = ["deploy", "vendor"]
-  infra_workflows = ["drift", "fleet", "image", "infra"]
+  # The workflow files that impersonate each account, by path under
+  # .github/workflows/ at the default branch (decision 33.321). Every
+  # write-capable one is a workflow `dispatch_refused_for_agents` lists, so it
+  # runs the guard step that refuses an agent before anything authenticates;
+  # the preconditions below refuse a file the policy does not list.
+  ci_workflows    = ["deploy.yml", "vendor.yml"]
+  infra_workflows = ["drift.yml", "fleet.yml", "image.yml", "infra.yml"]
+  plan_workflows  = ["plan.yml"]
+  bound_workflows = concat(local.ci_workflows, local.infra_workflows, local.plan_workflows)
 
-  judged_workflows = [for file in local.agent_policy.dispatch_refused_for_agents.workflows : trimsuffix(file, ".yml")]
+  # The CEL the provider maps `attribute.workflow_file` with: the bound file a
+  # token's `job_workflow_ref` names exactly, at the default branch, else
+  # `none`. A branch's own copy of a workflow, a new file carrying a bound
+  # file's `name:`, and a bound file run from any other ref all map to
+  # `none`. The repository and branch are validated to characters that
+  # cannot close the quoted literal.
+  workflow_file_mapping = join("", concat(
+    [for file in local.bound_workflows : "assertion.job_workflow_ref == '${var.github_repository}/.github/workflows/${file}@refs/heads/${var.default_branch}' ? '${file}' : "],
+    ["'none'"],
+  ))
+
+  judged_workflows = local.agent_policy.dispatch_refused_for_agents.workflows
 }
 
 resource "terraform_data" "impersonation_is_judged" {
-  input = concat(local.ci_workflows, local.infra_workflows)
+  input = local.bound_workflows
 
   lifecycle {
     precondition {
       condition     = alltrue([for workflow in concat(local.ci_workflows, local.infra_workflows) : contains(local.judged_workflows, workflow)])
       error_message = "A write-capable account is bound to a workflow that scripts/agent-policy.json dispatch_refused_for_agents does not list, so nothing refuses an agent that starts it (ADR 0718 decision 3). List the workflow there, with its guard step, or do not bind it."
+    }
+    # The plan account is read-only, and plan.yml joins the refused list with
+    # the patch that gives it its guard step (decision 33.319). Until that
+    # file exists its member names a file no token can carry.
+    precondition {
+      condition     = contains(local.judged_workflows, "plan.yml") || !fileexists("${path.module}/../../../../.github/workflows/plan.yml")
+      error_message = ".github/workflows/plan.yml exists and scripts/agent-policy.json dispatch_refused_for_agents does not list it, so nothing refuses an agent that starts it before it authenticates as the plan account (decision 33.319)."
     }
     precondition {
       condition     = length(local.agent_actor_terms) > 0
@@ -146,9 +177,10 @@ resource "terraform_data" "impersonation_is_judged" {
   }
 }
 
-# Which federated principals may impersonate the pipeline account: the named
-# workflows that deploy or vendor, each of which runs the dispatch judge, and
-# nothing else in the pool (ADR 0718 decision 3). Until 2026-12-10 the member
+# Which federated principals may impersonate the pipeline account: the two
+# workflow files that deploy or vendor, as the default branch holds them, each
+# of which runs the dispatch judge, and nothing else in the pool (ADR 0718
+# decision 3; decision 33.321 keyed them on the file, not the `name:`). Until 2026-12-10 the member
 # was every token from this repository, so any workflow anyone pushed could
 # act as the account that deploys.
 resource "google_service_account_iam_member" "github_impersonation" {
@@ -156,7 +188,7 @@ resource "google_service_account_iam_member" "github_impersonation" {
 
   service_account_id = google_service_account.ci.name
   role               = "roles/iam.workloadIdentityUser"
-  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.workflow/${each.value}"
+  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.workflow_file/${each.value}"
 }
 
 # Deploying means moving a Cloud Run service to a new image and reading it
@@ -293,14 +325,15 @@ resource "google_service_account" "infra" {
   description  = "Applies and tears down Terraform from infra.yml. Impersonated through workload identity federation; it has no key."
 }
 
-# The named workflows that apply, plan for drift, build images or dispatch the
-# fleet, each judged before it authenticates (ADR 0718 decision 3).
+# The workflow files that apply, plan for drift, build images or dispatch the
+# fleet, as the default branch holds them, each judged before it
+# authenticates (ADR 0718 decision 3; decision 33.321).
 resource "google_service_account_iam_member" "infra_impersonation" {
   for_each = toset(local.infra_workflows)
 
   service_account_id = google_service_account.infra.name
   role               = "roles/iam.workloadIdentityUser"
-  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.workflow/${each.value}"
+  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.workflow_file/${each.value}"
 }
 
 resource "google_project_iam_member" "infra_roles" {
@@ -509,10 +542,14 @@ resource "google_service_account" "plan" {
   description  = "Runs terraform plan on branch pushes. Read-only; impersonated through workload identity federation; it has no key."
 }
 
+# The plan account is reached from plan.yml as the default branch holds it,
+# and from nothing else (decision 33.321). Until 2026-12-12 its member was
+# every token from this repository, so any branch push could read the state
+# bucket through it.
 resource "google_service_account_iam_member" "plan_impersonation" {
   service_account_id = google_service_account.plan.name
   role               = "roles/iam.workloadIdentityUser"
-  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repository/${var.github_repository}"
+  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.workflow_file/plan.yml"
 }
 
 resource "google_project_iam_member" "plan_roles" {

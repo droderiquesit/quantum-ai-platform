@@ -410,7 +410,7 @@ fn only_this_repositorys_github_tokens_can_act_as_the_signing_identities() {
             // the whole repository; still only this pool's principals.
             assert!(
                 principal
-                    == "\"principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.workflow/${each.value}\"",
+                    == "\"principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.workflow_file/${each.value}\"",
                 "{file}: {name} lets {principal} act as a pipeline account; only this \
                  repository's federated GitHub tokens may"
             );

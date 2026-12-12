@@ -2178,6 +2178,39 @@
     }
    ],
    "class": "CICD-9083's patch changed beyond a pin hunk; that row goes back to readers"
+  },
+  {
+   "item": "decision 33.321 (amends 33.319): pipeline identities keyed on the workflow file at the default branch",
+   "finding_checked": "modules/cicd keyed qip-ci and qip-infra members on attribute.workflow (the name: claim) and the provider admits any refs/heads/ ref, so a branch push of a new file with name: infra and id-token: write minted qip-infra-<env>; the plan member was attribute.repository; 9066 pinned deploy.yml only when the token's file was deploy.yml",
+   "built": [
+    "modules/cicd (tree): attribute.workflow_file mapped in CEL from job_workflow_ref, '<file>' only for <repo>/.github/workflows/<file>@refs/heads/<default_branch> of the seven bound files, else 'none'; attribute.workflow no longer mapped; ci, infra and plan members keyed on attribute.workflow_file; new required variable default_branch (validated), root passes \"main\"; precondition: plan.yml may be bound only once the policy refuses it or while it does not exist",
+    "modules/cicd/tests/workflow-file-binding.tftest.hcl: applies against the mock and asserts the rendered members and mapping; agent-actor and plan-identity tftests take default_branch and the file keys",
+    "workload_identity.rs: no_impersonation_member_is_keyed_on_a_workflow_name_the_repository_or_another_ref; the plan and write-capable tests and identity_separation.rs now expect workflow_file members",
+    "CICD-9066 patch regenerated: its mapping, variable, root default_branch and tftest variable lines are in the tree now; it keeps the deploy.yml condition term, its test expectations, the deploy.yml step, deploy_provenance and its pin; deploy_provenance 20/20",
+    "CICD-9103 patch regenerated: plan.yml is workflow_dispatch from the default branch with a branch input; guard first, then a refusal of any run ref but the default branch, a branch-name check, the checkout, a refusal of an agent-authored head (isAgentCommit with the policy's markers, run here against a person's and an agent's commit: admitted and refused), identity from the default branch's tfvars, then auth and plan; plan_workflow.rs rewritten, 9 tests",
+    "SEC-9068 patch regenerated on t5-04 + new 9103: policy line and plan.yml's pin, no plan.yml hunk (the guard is in 9103's file now)",
+    "the sequence twins restore the placeholder over a filled instant before unwinding, so a landed tree (instant written by the owner) still unwinds; on a scratch tree with the whole list applied and the instant filled: node 47/47, release_step_patches' sequence test passes, plan_workflow 9/9, workload_identity, identity_separation and deploy_provenance pass, cicd tftest 8/8",
+    "release-step section naming the modules/cicd apply first among the identity changes, and that the exposure stands until it"
+   ],
+   "mutations": [
+    {
+     "change": "C1 github_impersonation keyed on attribute.workflow/${each.value} again",
+     "failed": "workload_identity no_impersonation_member... 'a workloadIdentityUser member is keyed on attribute.workflow/${each.value}'; workflow-file-binding.tftest.hcl 1 failed",
+     "restored": "cmp"
+    },
+    {
+     "change": "C2 the mapping's pin widened to startsWith(.../<file>@refs/heads/)",
+     "failed": "workload_identity 'the workflow_file mapping is not each bound file of this repository at refs/heads/<default_branch>'; tftest 1 failed",
+     "restored": "cmp"
+    },
+    {
+     "change": "C3 plan bound to attribute.repository/${var.github_repository} again",
+     "failed": "workload_identity 'keyed on attribute.repository/${var.github_repository}'; tftest 1 failed",
+     "restored": "cmp"
+    }
+   ],
+   "known_limit": "on a tree with the whole list landed, five older release_step_patches tests that apply a sub-chain through Scratch (the_credential_workflows..., the_model_pack_upload_patch..., the_post_apply_patch..., the_real_key_check..., every_release_patch_leaves_the_tfvars...) fail: Scratch's per-patch reverse check cannot see through a later patch that edits the same lines. The new sequence test unwinds the whole prefix and passes there. Not changed here.",
+   "class": "CICD-9066, CICD-9103 and SEC-9068 patches changed beyond pin hunks; those rows go back to readers"
   }
  ]
 }
