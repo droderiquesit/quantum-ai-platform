@@ -169,6 +169,15 @@ module "event_fabric_broker" {
   # The sha256 of each producer's token, by identity (decision 33.331). The
   # hash lines are written at release; absent, the broker admits no token.
   identities = try(var.event_fabric_broker.identities, {})
+  # Decision 33.338: the broker's second interface, on Reflex, admitting the
+  # broker port from the execution nodes' accounts alone. Null by default.
+  reflex_access = local.fabric_reflex == null ? null : {
+    network_id            = module.network.reflex_network_id
+    subnet_cidr           = local.fabric_reflex.subnet_cidr
+    addresses             = local.fabric_reflex_addresses
+    node_service_accounts = [for node in values(module.execution_node) : node.service_account_email]
+    node_subnet_cidrs     = [for node in values(var.execution_nodes) : node.subnet_cidr]
+  }
   workload_certificates = {
     ca_pool              = local.cas_runtime.ca_pool
     certificate_template = local.cas_runtime.template
@@ -248,12 +257,33 @@ locals {
   # node produces to (decision 33.331): mutual TLS to the broker's one
   # internal address, with the node's token beside its certificate.
   fabric_broker_port = 9200
-  fabric_url         = var.event_fabric_broker == null ? null : "https://${var.event_fabric_broker.internal_address}:${local.fabric_broker_port}"
+
+  # The broker's Reflex interface (decision 33.338), when the environment
+  # enables it: `event_fabric_broker.reflex_access`, read through try() so
+  # this file plans before the protected patch admits the field. Null in
+  # every environment today.
+  fabric_reflex = var.event_fabric_broker == null ? null : try(var.event_fabric_broker.reflex_access, null)
+
+  # Each broker's Reflex address, keyed by its Fabric address: host 10 of the
+  # broker-access range for the first broker, 11 for the next. Computed once,
+  # here; the broker reserves exactly these and each node's URL names the
+  # first, so the two cannot disagree.
+  fabric_reflex_addresses = local.fabric_reflex == null ? {} : {
+    for index, address in concat([var.event_fabric_broker.internal_address], var.event_fabric_broker.additional_addresses) :
+    address => cidrhost(local.fabric_reflex.subnet_cidr, 10 + index)
+  }
+
+  # What each node produces to. Null unless the broker's Reflex interface is
+  # enabled and nodes are provisioned: the node is on the Reflex VPC and the
+  # broker's Fabric address is unroutable from it, so a URL naming that
+  # address would be a link that cannot connect. The token, its grant and
+  # the node's fetch are provisioned regardless.
+  fabric_url = local.fabric_reflex == null || !var.execution_nodes_enabled ? null : "https://${local.fabric_reflex_addresses[var.event_fabric_broker.internal_address]}:${local.fabric_broker_port}"
 
   # One token secret per provisioned node, created by `modules/secrets` so it
   # carries the platform's key, rotation and topic. Keyed by node so the
   # node's module receives its own secret and nobody else's.
-  fabric_token_secret_names = local.fabric_url == null || !var.execution_nodes_enabled ? {} : {
+  fabric_token_secret_names = var.event_fabric_broker == null || !var.execution_nodes_enabled ? {} : {
     for node_id, _ in var.execution_nodes : node_id => "qip-fabric-token-${node_id}"
   }
 }

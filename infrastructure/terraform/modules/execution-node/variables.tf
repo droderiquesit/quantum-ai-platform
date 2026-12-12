@@ -1174,35 +1174,63 @@ variable "standby_subnet_cidr" {
   }
 }
 
+variable "fabric_token_secret_id" {
+  description = <<-EOT
+    The node's fabric token secret (R12-SEC-9128, decision 33.331),
+    `qip-fabric-token-<node_id>-<environment>`, which `modules/secrets`
+    creates, or null for none. This module grants `secretAccessor` on it to
+    this node's service account and to nothing else, and the startup script
+    fetches it to the tmpfs at 0400. The secret's first version is a release
+    act; until it exists the fetch fails and the node does not start.
+
+    Separate from `fabric` on purpose (decision 33.338): the token, its grant
+    and its fetch are provisioned while the node has no routable path to the
+    broker, so `fabric` stays null and no `QIP_FABRIC_*` line points the node
+    at an address it cannot reach.
+  EOT
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.fabric_token_secret_id == null ? true : can(regex("^qip-fabric-token-[a-z0-9-]{1,200}$", var.fabric_token_secret_id))
+    error_message = "fabric_token_secret_id names the node's own qip-fabric-token-<node> secret; it is substituted into a root-run startup script, so nothing else is admitted."
+  }
+}
+
 variable "fabric" {
   description = <<-EOT
-    The event-fabric broker this node produces to (R12-SEC-9128, decision
-    33.331), or null for none. `token_secret_id` names the node's token secret,
-    `qip-fabric-token-<node_id>-<environment>`, which `modules/secrets`
-    creates; this module grants `secretAccessor` on it to this node's service
-    account and to nothing else, and the startup script fetches
-    it to the tmpfs and names it to the binary as `QIP_FABRIC_TOKEN_FILE` —
-    never the value. The secret's first version is a release act; until it
-    exists the fetch fails and the node refuses to start rather than produce
-    unauthenticated. The link is mutual TLS as well (ADR 0112): the token does
-    not replace the certificate and the certificate does not replace it.
+    The event-fabric broker this node produces to, or null for none. Set only
+    where the node has a routable path to the broker (decision 33.338: the
+    node is on the Reflex VPC, the broker on Fabric, and nothing joins them
+    until the broker's Reflex interface exists). When set, node.env names the
+    broker, the partition and the token's file as `QIP_FABRIC_TOKEN_FILE` --
+    never the value -- and `fabric_token_secret_id` must be set too. The link
+    is mutual TLS as well (ADR 0112): the token does not replace the
+    certificate and the certificate does not replace it.
   EOT
 
   type = object({
-    url             = string
-    token_secret_id = string
-    partition       = optional(number, 0)
+    url       = string
+    partition = optional(number, 0)
   })
   default = null
 
   validation {
-    condition     = var.fabric == null ? true : can(regex("^https://[a-z0-9.-]+:[0-9]{2,5}$", try(var.fabric.url, "")))
-    error_message = "fabric.url is https://<host>:<port> with no path; the node refuses anything else at start, and a plaintext fabric link is refused outside a developer's machine."
+    condition     = var.fabric == null ? true : can(regex("^https://([0-9]{1,3}\\.){3}[0-9]{1,3}:[0-9]{2,5}$", try(var.fabric.url, "")))
+    error_message = "fabric.url is https://<IPv4 address>:<port> with no path: the broker's Reflex address (decision 33.338), which the node's egress rule admits as a /32. The node refuses anything else at start, and a plaintext fabric link is refused outside a developer's machine."
+  }
+
+  # The node's egress rule to the broker is this address as a /32, so the
+  # address is held to the private network here, as a peer's is: a public
+  # one would be a route out of the machine that holds the hot path.
+  validation {
+    condition     = var.fabric == null ? true : can(regex("^https://(10\\.|192\\.168\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.)", try(var.fabric.url, "")))
+    error_message = "fabric.url names a private IPv4 address (10/8, 172.16/12 or 192.168/16): the broker's Reflex interface. A public address would open an egress route around the proxy."
   }
 
   validation {
-    condition     = var.fabric == null ? true : can(regex("^qip-fabric-token-[a-z0-9-]{1,200}$", try(var.fabric.token_secret_id, "")))
-    error_message = "fabric.token_secret_id names the node's own qip-fabric-token-<node> secret; it is substituted into a root-run startup script, so nothing else is admitted."
+    condition     = var.fabric == null ? true : var.fabric_token_secret_id != null
+    error_message = "fabric is set and fabric_token_secret_id is null; the node would name a broker with no token to present, and qip-edge-node refuses a fabric URL without one."
   }
 
   validation {
@@ -1210,4 +1238,3 @@ variable "fabric" {
     error_message = "fabric.partition is a whole, non-negative partition number."
   }
 }
-
