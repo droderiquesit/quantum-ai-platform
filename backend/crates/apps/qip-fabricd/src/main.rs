@@ -64,10 +64,17 @@ fn main() {
             // Printed from the configuration, never from `running`: the
             // broker holds the workload certificate's key, and no value read
             // out of a key-holding value reaches a log line.
-            eprintln!(
-                "qip-fabricd: serving the event-fabric protocol on {} and health on {}",
-                config.listen, config.health_listen
-            );
+            match config.reflex_listen {
+                Some(reflex) => eprintln!(
+                    "qip-fabricd: serving the event-fabric protocol on {} and on {reflex}, and \
+                     health on {}",
+                    config.listen, config.health_listen
+                ),
+                None => eprintln!(
+                    "qip-fabricd: serving the event-fabric protocol on {} and health on {}",
+                    config.listen, config.health_listen
+                ),
+            }
             running.wait();
         }
         Err(error) => refuse(&error),

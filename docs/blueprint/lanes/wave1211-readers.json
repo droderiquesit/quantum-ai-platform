@@ -6464,6 +6464,64 @@
      ]
     }
    ]
+  },
+  "callers:ORCH53p2-r62": {
+   "tree": "e10f74b86",
+   "note": "Lane B23's formal readers on GOV-6116 after round-53 passes 1 and 2 DEPLOY-READY and COMPLETE claims, read on 2026-12-12.",
+   "rows": [
+    {
+     "id": "R12-GOV-6116",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/apps/qip-deepbrain/src/main.rs:315-341 arms via qip_deepbrain::assembly::armed_promotion_register(seed_path(QIP_DEPLOYMENT), &platform_universe), exits EX_CONFIG on error, hands Some(register) to assemble",
+      "backend/crates/apps/qip-deepbrain/src/assembly.rs:83-90 armed_promotion_register = load_seed + with_foundry_venue (single function tests and main share)",
+      "backend/crates/runtime/qip-kernel/src/central/factory.rs:288,301-306 seed_path: image path /etc/qip/eligibility/paper-eligibility.json unless QIP_DEPLOYMENT=local",
+      "infrastructure/docker/Dockerfile:137 copies data/datasets/paper-eligibility.json to image path; seed file committed at data/datasets/paper-eligibility.json (input exists on committed deployed config)",
+      "backend/crates/apps/qip-deepbrain/tests/assembly.rs:320 and :431 and :558 exist (arm-only-through-register, no reshape/disarm/hide with token-skeleton lexer, strip_comments lexer test); seams pinned include &platform_universe, Ok(armed)=>armed, promotion_eligibility:Some(promotion_eligibility); site-count, central_mut/factory_mut/set_central/.venues and cfg( inside run refused",
+      "backend/crates/apps/qip-deepbrain/src/evolution.rs:130,143,2241 BAR_SWEEP_ALPHA_FAMILY default and FOUNDRY_VENUE XSIM are committed code, not env-read",
+      "docs/blueprint/lanes/wave1204-B23-adr-promotion-by-declared-alpha-family.md exists, Status Proposed (number at release per 33.287); no protected patch needed for this row",
+      "Remaining evasions (local fn Some, shadowing mod, unarmed local assemble) are deliberate sabotage, not plausible shapes; I judge them out of scope"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "Number and accept docs/blueprint/lanes/wave1204-B23-adr-promotion-by-declared-alpha-family.md as an ADR (decision 33.287)",
+      "Deploy qip-deepbrain and qip-api images carrying the seed (deploy.yml dispatch of committed code; dev/test/stage only)"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-deepbrain --test assembly",
+      "cargo test -p qip-deepbrain --test promotion_eligibility_root",
+      "cargo test -p qip-deepbrain --test contract_rule",
+      "cargo test -p qip-acceptance --test paper_eligibility_seed"
+     ],
+     "note": "Not run (read-only lens); verdict from reading code. Row is code-complete; only ADR numbering and deploy remain."
+    }
+   ]
+  },
+  "tests:ORCH53p2-r62": {
+   "tree": "e10f74b86",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-GOV-6116",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/apps/qip-deepbrain/tests/assembly.rs:320 the_deep_brains_main_arms_promotion_only_through_armed_promotion_register asserts premises first (main reads fn main + assemble; assembly.rs carries the refused spellings) before the seam and absence checks",
+      "assembly.rs:431 the_deep_brains_main_neither_reshapes_nor_disarms_nor_hides_the_register_it_arms asserts fn run found once and closes, then site counts, refused tokens, cfg( inside run",
+      "assembly.rs:558 the_root_pins_strip_comments_as_rust_lexes_them pins the lexer on a fixture with nested/trailing/doc comments, strings, raw strings, char literals, lifetimes",
+      "docs/blueprint/lanes/wave1204-B23.json:1500-1535 records mutations that fired and were restored with cmp clean: cfg(any()) copy in run, block-comment copy, cfg(any()) fn beside run, set_central of fresh plane, nested-comment lexer mutant, escaped-char lexer mutant, plus a control naming every refused token in comments/strings that passes",
+      "Adjacent behaviour covered: assembly.rs:216 the_assembled_plane_carries_the_promotion_register_the_root_armed and :258 the_root_arming_includes_the_foundry_venue test the register itself and that assemble arms it; promotion_eligibility_root.rs:18 covers the missing-seed exit 78",
+      "main.rs:315/331/341 shows the pinned three sites exist in the tree; lane record states the remaining evasions (local fn Some, shadowing mod, unarmed local assemble) are deliberate sabotage, so the residual risk is a stated scope limit"
+     ],
+     "build_work": [],
+     "tests_to_run": [
+      "cargo test -p qip-deepbrain --test assembly",
+      "cargo test -p qip-deepbrain --test promotion_eligibility_root",
+      "cargo test -p qip-deepbrain --test contract_rule",
+      "cargo test -p qip-acceptance --test paper_eligibility_seed"
+     ],
+     "note": "Tests lens only. Text-pin scope limit acknowledged in the test docs and lane record; no production code changed."
+    }
+   ]
   }
  }
 }
