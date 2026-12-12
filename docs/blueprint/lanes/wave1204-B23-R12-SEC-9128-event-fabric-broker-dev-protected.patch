@@ -1,0 +1,242 @@
+diff --git a/.github/workflows/deploy.yml b/.github/workflows/deploy.yml
+index 4fa8efc..12c189d 100644
+--- a/.github/workflows/deploy.yml
++++ b/.github/workflows/deploy.yml
+@@ -482,6 +482,12 @@ jobs:
+   # One image per deployed artefact. Four of the five are workspace binaries
+   # built from the one Dockerfile, so those four cannot drift apart.
+   #
++  # `qip-fabricd` joins `qip-edge-node` as an attested artefact a boot image
++  # is contracted to be built from (decision 33.14): the event-fabric broker
++  # runs bare under systemd on the machine `fabric.tf` creates, never on
++  # Cloud Run, so its image is the input to the bake and nothing deploys it
++  # as a service.
++  #
+   # The workspace builds seven binaries and this matrix names four of them.
+   # Which ones deploy, and why the others do not, is decided in
+   # docs/adr/0010-what-gets-deployed.md rather than here — a reason living only
+@@ -530,6 +536,7 @@ jobs:
+           - qip-fastbrain
+           - qip-deepbrain
+           - qip-edge-node
++          - qip-fabricd
+           - qip-portal
+         # How each image is built, where it differs from the default.
+         #
+diff --git a/backend/crates/tests/qip-acceptance/tests/event_fabric_infrastructure.rs b/backend/crates/tests/qip-acceptance/tests/event_fabric_infrastructure.rs
+index f4fdb02..319eab7 100644
+--- a/backend/crates/tests/qip-acceptance/tests/event_fabric_infrastructure.rs
++++ b/backend/crates/tests/qip-acceptance/tests/event_fabric_infrastructure.rs
+@@ -645,15 +645,20 @@ fn fabric_090_an_archived_segment_is_named_by_the_hash_of_its_bytes_and_a_mismat
+ 
+ /// FABRIC-106, what exists: the broker template declares no `access_config`,
+ /// so a broker has no external address and no public-internet route of its
+-/// own. **Gap:** the archiver does not reach Cloud Storage at all yet (W1.14),
+-/// and the broker module is not instantiated from the root module, so there
+-/// is no deployed path — private or public — to assert about. Both are
+-/// pinned.
++/// own. **Gap:** the archiver does not reach Cloud Storage at all yet (W1.14).
+ ///
+-/// Mutation: add `access_config {}` inside the template's
+-/// `network_interface` — the first assertion fires.
++/// Decision 33.14 declares the broker in dev, which is the moment this test
++/// asked for: an environment that sets `event_fabric_broker` must declare
++/// the `control-fabric` zone the broker's subnet is, and every trust-zone
++/// subnet keeps private Google access, so the broker reaches Google's APIs
++/// with no public address. test, stage and prod still set no broker.
++///
++/// Mutations: add `access_config {}` inside the template's
++/// `network_interface` (the first assertion fires); set the trust-zone
++/// subnet's `private_ip_google_access = false` (the private-access assertion
++/// fires).
+ #[test]
+-fn fabric_106_the_broker_template_has_no_external_address_and_the_module_is_instantiated_but_off_in_every_environment()
++fn fabric_106_the_broker_template_has_no_external_address_and_a_declared_broker_sits_on_a_private_google_access_subnet()
+  {
+     let main = broker_module("main.tf");
+     let interface = hcl_block(&main, "network_interface {")
+@@ -711,20 +716,48 @@ fn fabric_106_the_broker_template_has_no_external_address_and_the_module_is_inst
+         declared.iter().any(|line| line == "default = null"),
+         "the broker is on by default now: {declared:?}"
+     );
+-    // ...and no environment sets it, so it is off everywhere.
++    // ...and where an environment sets it, the broker's subnet is a
++    // trust-zone subnet with private Google access.
++    let zones = qip_acceptance::read("infrastructure/terraform/modules/trust-zones/main.tf");
++    let subnet: Vec<String> = zones
++        .lines()
++        .skip_while(|line| !line.starts_with("resource \"google_compute_subnetwork\" \"zone\" {"))
++        .take_while(|line| !line.starts_with("}"))
++        .map(norm)
++        .collect();
++    assert!(
++        subnet
++            .iter()
++            .any(|line| line == "private_ip_google_access = true"),
++        "the trust-zone subnets no longer keep private Google access: {subnet:?}"
++    );
++    let mut declaring = Vec::new();
+     for environment in ["dev", "test", "stage", "prod"] {
+         let tfvars = qip_acceptance::read(&format!(
+             "infrastructure/environments/{environment}/terraform.tfvars"
+         ));
+-        assert!(
+-            !tfvars.lines().any(|line| {
+-                let line = line.trim_start();
+-                !line.starts_with('#') && line.starts_with("event_fabric_broker")
+-            }),
+-            "{environment} now sets event_fabric_broker, so a broker is declared there; assert its \
+-             subnet's private Google access and the plan here"
+-        );
++        let code: Vec<String> = tfvars
++            .lines()
++            .filter(|line| !line.trim_start().starts_with('#'))
++            .map(norm)
++            .collect();
++        if code
++            .iter()
++            .any(|line| line.starts_with("event_fabric_broker"))
++        {
++            assert!(
++                code.iter().any(|line| line == "\"control-fabric\" = {"),
++                "{environment} sets event_fabric_broker and declares no control-fabric zone"
++            );
++            declaring.push(environment);
++        }
+     }
++    assert_eq!(
++        declaring,
++        ["dev"],
++        "decision 33.14 declares the broker in dev alone; another environment setting it \
++         needs its own decision"
++    );
+ }
+ 
+ /// FABRIC-095 does not apply as written: no trading or warm service runs on
+diff --git a/backend/crates/tests/qip-acceptance/tests/infrastructure.rs b/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
+index b8e9ee3..c8a0a3e 100644
+--- a/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
++++ b/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
+@@ -9100,23 +9100,14 @@ const NOT_IN_THE_IMAGE_MATRIX: &[(&str, &str, &str)] = &[
+         "an operator's tool, run by a person against a deployment rather than \
+          scheduled in one",
+     ),
+-    (
+-        "qip-fabricd",
+-        "qip-fabricd",
+-        "ADR 0100 assigns the event-fabric broker role and its composition \
+-         root now serves, but an image is built to be scheduled somewhere \
+-         and where this broker runs is undecided. Excluded while GCP \
+-         placement waits on ADR 0099 C8. See \
+-         docs/adr/0010-what-gets-deployed.md",
+-    ),
+     (
+         "qip-ledgerd",
+         "qip-ledgerd",
+         "ADR 0100 assigns the ledger's role, but its composition-root \
+          modules are doc-only stubs and the binary refuses to start; an \
+          image built from it would ship a process that exits the instant \
+-         Cloud Run started it. Excluded for the same reason as qip-fabricd, \
+-         while GCP placement waits on ADR 0099 C8. See \
++         Cloud Run started it. Excluded while GCP placement waits on ADR \
++         0099 C8. See \
+          docs/adr/0010-what-gets-deployed.md",
+     ),
+ ];
+@@ -9226,13 +9217,34 @@ fn node_binary() -> String {
+         .expect("the node's unit names the binary it runs")
+ }
+ 
+-/// Every binary something deploys: the catalogue's services and the node.
++/// The binary the event-fabric broker's machine runs (decision 33.14). Its
++/// systemd unit is baked into the boot image with the binary, so the
++/// startup script does not write it; the script restarts it by name, and
++/// that name is the binary the image is built from.
++fn broker_binary() -> String {
++    read(BROKER_STARTUP)
++        .lines()
++        .find_map(|line| {
++            line.trim()
++                .strip_prefix("systemctl restart ")
++                .and_then(|rest| rest.strip_suffix(".service"))
++                .map(str::to_string)
++        })
++        .expect("the broker's startup script restarts the unit it runs")
++}
++
++const BROKER_STARTUP: &str =
++    "infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl";
++
++/// Every binary something deploys: the catalogue's services, the node and
++/// the event-fabric broker.
+ fn deployed_binaries() -> Vec<String> {
+     let mut deployed: Vec<String> = catalogue_workloads()
+         .iter()
+         .map(|(_, body)| catalogue_field(body, "binary"))
+         .collect();
+     deployed.push(node_binary());
++    deployed.push(broker_binary());
+     deployed.sort();
+     deployed.dedup();
+     deployed
+diff --git a/docs/adr/0010-what-gets-deployed.md b/docs/adr/0010-what-gets-deployed.md
+index 35568ff..6552cf6 100644
+--- a/docs/adr/0010-what-gets-deployed.md
++++ b/docs/adr/0010-what-gets-deployed.md
+@@ -17,7 +17,7 @@ in a build matrix.
+ | `qip-edge-node` | `qip-edge-node` | yes | one cell's hot path, applied per cell by a runbook rather than by the pipeline |
+ | `qip-cli` | `qip` | **no** | an operator's tool, run by a person |
+ | `qip-web` | *none* | **no** | not a binary — a library `qip-api` links and renders from |
+-| `qip-fabricd` | `qip-fabricd` | **no** | event fabric broker (ADR 0100); GCP placement is undecided (ADR 0099 C8) |
++| `qip-fabricd` | `qip-fabricd` | yes (decision 33.14) | event fabric broker (ADR 0100); an attested artefact the broker's boot image is baked from, run under systemd on the machine `fabric.tf` creates, as `qip-edge-node` is on the node |
+ | `qip-ledgerd` | `qip-ledgerd` | **no** | ledger writer (ADR 0100); composition root unfinished, and GCP placement is undecided (ADR 0099 C8) |
+ 
+ Deployed means all three of: an entry in the image matrix in
+@@ -184,3 +184,12 @@ here, in a record someone reads on purpose, rather than only in a `const`.
+   account, and leaving it on `NOT_A_WORKLOAD` / `NOT_IN_THE_IMAGE_MATRIX` past
+   that point is the exclusion list becoming a place to hide, which this
+   record's own `## What it costs` already names as the risk to watch.
++
++## Amendment (2026-12-12, decision 33.14)
++
++`qip-fabricd` enters the image matrix. Decision 33.14 places the broker on
++one machine in dev's `control-fabric` zone (`event_fabric_broker` in dev's
++tfvars), so the question this record left open for it — where it runs — has
++an answer, and the answer is the `qip-edge-node` shape: an attested
++artefact a boot image is baked from, run bare under systemd, never a Cloud
++Run service. `qip-ledgerd` stays excluded on its own terms.
+diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
+index 43722e8..6999e97 100644
+--- a/infrastructure/environments/dev/terraform.tfvars
++++ b/infrastructure/environments/dev/terraform.tfvars
+@@ -126,6 +126,30 @@ trust_zones = {
+     region      = "us-east4"
+     subnet_cidr = "10.0.35.0/24"
+   }
++  # Decision 33.14 (R12-SEC-9128, R12-ARCH-1001): the event-fabric broker's
++  # zone, a /24 of its own on the Fabric network. fabric.tf refuses a broker
++  # without it, and every firewall rule for the fabric targets its tag.
++  "control-fabric" = {
++    region      = "us-east4"
++    subnet_cidr = "10.0.36.0/24"
++  }
++}
++
++# Decision 33.14 (R12-SEC-9128, R12-ARCH-1001, R12-CONTRACT-7063): the
++# centre-to-node path is the event-fabric broker, `qip-fabricd` (ADR 0100),
++# one RF1 machine in the control-fabric zone. It speaks mutual TLS on a CA
++# Service leaf from the pool declared above (ADR 0112) and admits the
++# execution node beside it by name. Ceiling USD 190/month (the fabricd
++# estimate in deploy-brief-2026-11-29.md), spent only on the owner's apply.
++event_fabric_broker = {
++  zone = "us-east4-a"
++  # OWNER FILLS (decision 33.131): the `self_link` the owner's image.yml
++  # bake of the attested `qip-fabricd` artefact printed. The placeholder
++  # fails the module's `^projects/.+/global/images/.+$` validation on
++  # purpose, so the plan refuses until a real self-link replaces it.
++  boot_image       = "OWNER-FILLS-projects/algorik-qip-dev/global/images/qip-fabricd-<commit12>-r<run>"
++  internal_address = "10.0.36.10"
++  dns_domain       = "fabric.qip-dev.internal"
+ }
+ 
+ # No path between zones, no external egress declared here, no public

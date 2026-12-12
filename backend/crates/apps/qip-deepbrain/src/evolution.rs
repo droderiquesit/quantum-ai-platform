@@ -954,11 +954,11 @@ impl EvolutionEngine {
         // round's promotion, renewal and rollbacks: each production card on
         // the subject forecasts its own instrument's next bar from its own
         // held-out error and enters the tournament on it (ADR 0390).
-        round.card_forecasts = Some(self.learning.offer_card_forecasts(
-            platform,
-            &window.bars,
-            now,
-        )?);
+        round.card_forecasts =
+            Some(
+                self.learning
+                    .offer_card_forecasts_in(platform, &window.bars, &regime, now)?,
+            );
         // The microstructure models the cells' folded residuals support,
         // registered before the journal below so a restart rebuilds them
         // (R12-MODEL-7022). Registers only; a refusal is a declined entry,
@@ -1363,7 +1363,7 @@ impl EvolutionEngine {
                         catalogue,
                         grammar,
                         "central-research",
-                        VenueId::new("XSIM"),
+                        VenueId::new(FOUNDRY_VENUE),
                         format!("evo-{subject}"),
                         seed,
                     )?
@@ -2165,7 +2165,13 @@ fn period_charges(result: &qip_simulation_engine::backtest::BacktestResult) -> V
 ///
 /// The same simulated venue the foundry mints its candidates against, so the
 /// re-measurement is not quietly a different market.
-const CROWDING_VENUE: &str = "XSIM";
+const CROWDING_VENUE: &str = FOUNDRY_VENUE;
+
+/// The simulated venue every foundry candidate is minted against. Named so
+/// the paper eligibility seed's acceptance suite can read the venue the deep
+/// brain declares its strategies at from the code that declares it, rather
+/// than from a copy of the literal (R12-GOV-6116, decision 33.318).
+pub const FOUNDRY_VENUE: &str = "XSIM";
 
 fn tradeable_capital(bars: &[Bar], max_weight: f64) -> Result<Decimal> {
     /// Half the impact model's own ceiling, leaving room on a thin bar.
@@ -4417,7 +4423,8 @@ mod tests {
     /// the foundry (the declared run is refused by the register); default
     /// `alpha_family` to `None` (the premise on the default fails); return
     /// the register's refusal as `Denied` rather than `Guard` in
-    /// `StrategyFactory::promote` (the XCME round aborts with an error).
+    /// `StrategyFactory::promote` (the unseeded XNAS round aborts with an
+    /// error).
     #[test]
     fn a_declared_sweep_promotes_through_the_seeded_register_and_an_undeclared_one_is_refused()
     -> Result<()> {
@@ -4536,14 +4543,20 @@ mod tests {
             "{undeclared:?}"
         );
 
-        // A plane armed for a venue the seed does not record (XCME, which the
-        // deployed deep brain's synthetic universe lists) refuses every
+        // A plane armed for a venue the seed does not record refuses every
         // declared candidate, and the round completes and counts them rather
-        // than aborting on the register's answer.
+        // than aborting on the register's answer. This was XCME until
+        // decision 33.318 seeded the venues the deployed deep brain serves
+        // only from its synthetic arm; XNAS is a real venue no deployed
+        // binary arms, and the premise below holds it unseeded.
+        assert!(
+            !seed.contains("\"id\": \"XNAS\""),
+            "premise: the committed seed records no XNAS"
+        );
         let unseeded = qip_kernel::central::PromotionEligibility::from_seed(
             &seed,
             "the committed seed",
-            vec!["XCME".to_string()],
+            vec!["XNAS".to_string()],
             vec!["equity".to_string()],
         )?;
         let (refused, _) = run_armed(unseeded, EvolutionConfig::default())?;
@@ -4554,7 +4567,7 @@ mod tests {
             refused
                 .gate_refusals
                 .iter()
-                .all(|refusal| refusal.contains("venue `XCME` has no eligibility record")),
+                .all(|refusal| refusal.contains("venue `XNAS` has no eligibility record")),
             "{:?}",
             refused.gate_refusals
         );
@@ -4575,8 +4588,13 @@ mod tests {
     /// in its learning desk's registry at its first learning round, stamped
     /// synthetic, after starting empty.
     ///
+    /// The card also reaches the log: the round's registry journal carries
+    /// it, so a restarted node rebuilds it like any fitted card.
+    ///
     /// Mutations: declare no `risk_card` in `over_synthetic`, or drop the
-    /// `register_risk_brain_card` call in `maybe_learn` (no card is found).
+    /// `register_risk_brain_card` call in `maybe_learn` (no card is found);
+    /// drop the round's `journal_model_registry` call (the card is not on
+    /// the log).
     #[test]
     fn the_synthetic_engine_registers_the_risk_brains_card_stamped_synthetic() -> Result<()> {
         let mut platform = platform()?;
@@ -4609,6 +4627,145 @@ mod tests {
             vec!["synthetic:synthetic-exchange".to_string()]
         );
         assert!(card.limitations.iter().any(|l| l.contains("simulated")));
+        assert!(
+            platform
+                .registered_model_cards()
+                .any(|card| card.model_id.as_str() == qip_kernel::risk_pca::PRINCIPAL_RISK_MODEL_ID),
+            "the round's journal does not carry the Risk Brain's card"
+        );
+        Ok(())
+    }
+
+    /// Runs learning rounds until `rounds` of them have returned, sensing a
+    /// minute between attempts.
+    fn learn_rounds(
+        engine: &mut EvolutionEngine,
+        platform: &mut Platform,
+        rounds: usize,
+        mut now: Timestamp,
+    ) -> Result<Vec<LearningRound>> {
+        let mut out = Vec::new();
+        for cycle in 1..=128u64 {
+            if let Some(round) = engine.maybe_learn(platform, cycle, now)? {
+                out.push(round);
+                if out.len() == rounds {
+                    break;
+                }
+            }
+            now = now.saturating_add(Duration::from_mins(1));
+            engine.sense(platform, now)?;
+        }
+        Ok(out)
+    }
+
+    /// R12-RISK-4094: a registry already at its cap when the first round
+    /// runs refuses the Risk Brain's card on the log under its model id, as
+    /// any card refused at the cap is, and does not register it.
+    ///
+    /// Mutation: drop the `registry_full` branch before
+    /// `register_risk_brain_card` in `maybe_learn` (the registry refuses the
+    /// card as an error and the round fails, or nothing is journalled).
+    #[test]
+    fn a_full_registry_refuses_the_risk_brains_card_on_the_log() -> Result<()> {
+        let mut platform = platform()?;
+        let mut engine = engine(1);
+        let mut now = start();
+        for _ in 0..((engine.config.minimum_bars as i64 + 30) * 6) {
+            now = now.saturating_add(Duration::from_mins(1));
+            engine.sense(&mut platform, now)?;
+        }
+        for n in 0..qip_ai::registry::MAX_CARDS {
+            engine
+                .learning
+                .registry_mut()
+                .register(qip_ai::registry::ModelCard::new(
+                    qip_core::ModelId::from_string(format!("m-full-{n}")),
+                    "filler",
+                    format!("9.{n}.0"),
+                    "research",
+                    start(),
+                ))?;
+        }
+        assert!(
+            engine.learning.registry_full(),
+            "premise: the registry is full"
+        );
+        let rounds = learn_rounds(&mut engine, &mut platform, 1, now)?;
+        assert_eq!(rounds.len(), 1, "premise: a learning round ran");
+        let journaled = platform.refused_model_registrations()?;
+        assert!(
+            journaled.iter().any(|record| {
+                record.refused == qip_kernel::risk_pca::PRINCIPAL_RISK_MODEL_ID
+                    && record.reason.contains("cap")
+            }),
+            "the Risk Brain's card was not refused on the log: {journaled:?}"
+        );
+        assert!(
+            !engine
+                .learning
+                .registry()
+                .iter()
+                .any(|card| card.model_id.as_str() == qip_kernel::risk_pca::PRINCIPAL_RISK_MODEL_ID),
+            "the card was registered past the cap"
+        );
+        Ok(())
+    }
+
+    /// R12-RISK-4094: the card is registered once for the life of the
+    /// registry, not once per round. The registry overwrites a card offered
+    /// again under the same reference, so without the guard every round
+    /// would replace the standing card with a fresh one stamped at that
+    /// round, discarding whatever the card had accumulated since.
+    ///
+    /// Mutation: drop the `!registry().iter().any(..)` guard in `maybe_learn`
+    /// (the second round re-registers the card, and the card standing after
+    /// it is not the one the first round registered).
+    #[test]
+    fn the_risk_brains_card_registers_once_across_two_learning_rounds() -> Result<()> {
+        let mut platform = platform()?;
+        let mut engine = engine(1);
+        let mut now = start();
+        for _ in 0..((engine.config.minimum_bars as i64 + 30) * 6) {
+            now = now.saturating_add(Duration::from_mins(1));
+            engine.sense(&mut platform, now)?;
+        }
+        let principal = |engine: &EvolutionEngine| {
+            engine
+                .learning
+                .registry()
+                .iter()
+                .filter(|card| {
+                    card.model_id.as_str() == qip_kernel::risk_pca::PRINCIPAL_RISK_MODEL_ID
+                })
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        let mut first = None;
+        let mut rounds = 0;
+        for cycle in 1..=128u64 {
+            if engine.maybe_learn(&mut platform, cycle, now)?.is_some() {
+                rounds += 1;
+                if rounds == 1 {
+                    first = Some(principal(&engine));
+                } else {
+                    break;
+                }
+            }
+            now = now.saturating_add(Duration::from_mins(7));
+            engine.sense(&mut platform, now)?;
+        }
+        assert_eq!(rounds, 2, "premise: two learning rounds ran");
+        let first = first.ok_or_else(|| Error::not_found("the first round"))?;
+        assert_eq!(
+            first.len(),
+            1,
+            "premise: the first round registered the card"
+        );
+        assert_eq!(
+            principal(&engine),
+            first,
+            "the second round replaced the card the first registered"
+        );
         Ok(())
     }
 

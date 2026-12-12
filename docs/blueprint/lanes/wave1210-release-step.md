@@ -32,7 +32,7 @@ and its reader have run.
 - **33.8** Accept held per-subject value design: The four environment tfvars files (protected), as one patch in the release step. Rows: R12-AMBIENT-3073.
 - **33.10** Accept priced ADR for LB, Cloud Armor, CDN: New ADR file and index row (protected patch). Rows: R12-API-9057 and R12-API-9058.
 - **33.13** Accept ADR splitting cognitive services out of qip-kernel: New ADR file and index row (protected patch). Rows: R12-ARCH-1001, R12-ARCH-9012.
-- **33.14** Choose centre-to-node path: dev tfvars trust_zones["control-fabric"], event_fabric_broker and the deploy.yml matrix entry (protected), one patch in the release step. Rows: R12-ARCH-1001, R12-CONTRACT-7063.
+- **33.14** Choose centre-to-node path: dev tfvars trust_zones["control-fabric"], event_fabric_broker and the deploy.yml matrix entry (protected), one patch in the release step: `docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch`, applied after `node-enable-newyork-1-protected.patch` and `wave1204-B82-R12-EXEC-5075-protected.patch` (the R12-SEC-9128 section below gives the order). Rows: R12-ARCH-1001, R12-CONTRACT-7063.
 - **33.15** Choose committed strategy and pricing for execution node: dev tfvars node patch: boot_image, region_allocation, execution_nodes_enabled, bake subnet (protected), folded into brief step 10. Order (decision 33.305): docs/blueprint/lanes/node-enable-newyork-1-protected.patch goes after docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch (33.113). Rows: R12-ARCH-9014, R12-OBS-9159.
 - **33.16** Accept ADR adding Lane 2 advisory slot to PolicyPayload: New ADR file, ADR 0035 status line and index rows (protected), plus dev tfvars second-node declaration with execution_nodes_enabled false. Rows: R12-ARCH-1191.
 - **33.17** Apply qip-ledgerd deploy matrix and dev tfvars patch: .github/workflows/deploy.yml matrix entry for qip-ledgerd; dev tfvars ledgerd, trust_zones["ledger"], enable_spanner; new ADR and index row. Rows: R12-ARCH-7135.
@@ -375,23 +375,43 @@ another decision already holds. In order:
    then up creates `qip-dev-internal`, its root `qip-dev-root` and the
    template `qip-dev-workload` in us-east4. Ceiling USD 250/month (the CA
    Service pool funded under R12-SEC-10054, not counted again).
-2. **The consumers.** Apply decision 33.14's patch (event_fabric_broker,
-   trust_zones["control-fabric"] and the deploy.yml matrix entry; ceiling
-   USD 190/month, the fabricd estimate in deploy-brief-2026-11-29.md) and
-   decision 33.15's node patch (execution_nodes_enabled = true for
-   newyork-1; ceiling USD 300/month, the node estimate in the same brief),
-   then deploy both. Each machine's grant to request a certificate is
-   derived in security.tf from its service account, with no tfvars entry.
+2. **The consumers.** Apply, in this order, with `git apply`:
+   1. `docs/blueprint/lanes/node-enable-newyork-1-protected.patch`
+      (decision 33.15: execution_nodes_enabled = true for newyork-1;
+      ceiling USD 300/month, the node estimate in deploy-brief-2026-11-29.md);
+   2. `docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch`;
+   3. `docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch`
+      (decision 33.14: dev's `trust_zones["control-fabric"]` and
+      `event_fabric_broker` at 10.0.36.10 in us-east4-a, the deploy.yml
+      matrix entry for `qip-fabricd`, the acceptance suite's matching
+      change and an ADR 0010 amendment; ceiling USD 190/month, the fabricd
+      estimate in the same brief). Its `boot_image` is an OWNER FILLS
+      placeholder the module's validation refuses, so the plan stops until
+      the owner writes the self-link of the baked `qip-fabricd` image
+      (decision 33.131).
+
+   `qip-acceptance`'s `release_step_patches` applies the three in this
+   order on every run and fails if the third stops applying. Then deploy
+   both. Each machine's grant to request a certificate is derived in
+   security.tf from its service account, with no tfvars entry.
 3. **The evidence run.** Fetch the pool root with
    `gcloud privateca roots describe qip-dev-root --pool=qip-dev-internal --location=us-east4 --format='value(pemCaCertificates)' > root.pem`,
    then run
-   `scripts/cas-leaf-evidence.sh --connect <broker address>:<port> --root-pem root.pem --out sec-9128-evidence.json`
-   from the node, and again against the node from the broker. Each run must
-   exit 0, and each evidence file must read `"passed": true`: issuer equal
-   to the pool root, a lifetime equal to the template's 86400s, serverAuth
-   and clientAuth present, and CA:FALSE. Commit both evidence files beside
-   the row. qip-acceptance's `cas_leaf_evidence` suite holds the script's
-   checks to the template.
+   `scripts/cas-leaf-evidence.sh --connect 10.0.36.10:9200 --root-pem root.pem --out sec-9128-evidence.json`
+   from the node: the broker's listener, `$internal_ip:${broker_port}` in
+   `modules/event-fabric-broker/startup.sh.tftpl` (`broker_port` defaults
+   to 9200). The run must exit 0, and the evidence file must read
+   `"passed": true`: issuer equal to the pool root, a lifetime equal to the
+   template's 86400s, serverAuth and clientAuth present, and CA:FALSE.
+   Commit the evidence file beside the row. There is no run in the other
+   direction. dev's node opens no TLS listener (`peer_mesh = null`), so
+   nothing serves the node's leaf to fetch, and an earlier version of this
+   step that asked for one named an address no template opens. The node's
+   leaf is exercised by the broker admitting it: the broker's listener
+   requires a client certificate that chains to the pool and names an
+   admitted peer. qip-acceptance's `cas_leaf_evidence` suite holds the
+   script's checks to the template, and `release_step_patches` holds every
+   `--connect` here to a listener a template opens.
 
 ## Workflow patches, as one checked sequence (decision 33.316)
 
@@ -424,6 +444,7 @@ docs/blueprint/lanes/t5-04-R12-REASON-7203.patch
 docs/blueprint/lanes/l6-sec-9068-credential-workflows-protected.patch
 docs/blueprint/lanes/wave1204-B10-SEC-9122-protected.patch
 docs/blueprint/lanes/wave1204-B20-R12-MODEL-10084-protected.patch
+docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch
 <!-- workflow-sequence:end -->
 
 Left off the list, from the 2026-12-11 sweep of every patch in
