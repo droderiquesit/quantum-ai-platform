@@ -6210,6 +6210,85 @@
      ]
     }
    ]
+  },
+  "callers:B23p5-r53": {
+   "tree": "66fd81090",
+   "note": "Lane B23's de7d2ed (SEC-9128) and cc2155450 (GOV-6116) DEPLOY-READY and COMPLETE claims, read on 2026-12-12.",
+   "rows": [
+    {
+     "id": "R12-SEC-9128",
+     "verdict": "REFUTED",
+     "evidence": [
+      "docs/blueprint/lanes/wave1210-release-step.md:451 evidence run: from the node, `cas-leaf-evidence.sh --connect 10.0.36.10:9200`. 10.0.36.10 is the broker's Fabric-VPC address (doc :386).",
+      "Same doc :431-435 and :414-417: node is on the Reflex VPC (10.67.0.0/20), nothing joins Reflex and Fabric (decision 33.338). Broker's only reachable address from the node is the Reflex 10.67.16.10:9200, and the node's one egress rule is that /32 only. The step as written cannot connect (failure mode 1).",
+      "backend/crates/tests/qip-acceptance/tests/release_step_patches.rs:2764-2834 only checks that each --connect target is a listener some template opens, not that it is routable from the node, so the stale address was not caught (guard evasion, mode 2).",
+      "Patches exist (broker-dev, broker-bake, fabric-token, broker-reflex-access .patch, ADR draft adr-NNNN-broker-reflex-interface.md). Standalone `git apply --check` fails for bake (scripts/agent-policy.json:47), reflex-access (dev tfvars:157, variables.tf:1847) and fabric-token (dev tfvars:150) because each assumes the earlier patches in the release order. Sequential apply was not testable read-only; the lane records that it passes.",
+      "Committed config passes fabric=null to every node (lane record), so QIP_FABRIC_URL is written only after patch 6; the node-as-caller path exists only post-patch."
+     ],
+     "build_work": [
+      "Edit wave1210-release-step.md step 3 (line ~451): change `--connect 10.0.36.10:9200` to the broker's Reflex address `10.67.16.10:9200`, the same value as the node's QIP_FABRIC_URL from patch 6, and fix the prose at :458-460 that names `$internal_ip`.",
+      "Strengthen release_step_patches.rs (the --connect check near :2823): require the target IP to lie inside the node's own subnet, or equal the broker's reflex_access address from the patched dev tfvars, or equal the node's fabric egress /32. Add test `the_release_step_evidence_run_connects_to_an_address_the_node_can_route_to`.",
+      "Mutation for that test: restore 10.0.36.10 in the doc, and the test must fail. Record it in wave1204-B23.json.",
+      "Make the evidence-run precondition explicit in the release step: patch 6 must be applied and the broker's Reflex interface must exist before the run."
+     ],
+     "release_step_acts": [
+      "apply broker-dev, broker-bake, fabric-token and broker-reflex-access patches in order",
+      "number and accept ADR draft adr-NNNN-broker-reflex-interface.md (33.287)",
+      "dispatch image-broker.yml and write the boot_image self-link",
+      "write the token version and hash line (33.288/33.331)",
+      "infra.yml plan then up",
+      "run the evidence script, once the address is fixed"
+     ],
+     "tests_to_run": [
+      "release_step_patches",
+      "cas_leaf_evidence"
+     ]
+    },
+    {
+     "id": "R12-GOV-6116",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/apps/qip-deepbrain/src/assembly.rs:83 `armed_promotion_register` calls load_seed then with_foundry_venue; main.rs:315 calls only it (the root-arming fix is in the tree).",
+      "tests/assembly.rs:258 `the_root_arming_includes_the_foundry_venue` builds through that function and asserts XSIM, XCME and OTC. evolution.rs:4632-4676 `the_deployed_arming_admits_a_declared_sweep_once_concentration_lets_it_reach_promote` arms through the same function, asserts `registered >= 1`, and checks the removed-XSIM and expired-XCME refusals.",
+      "wave1204-B23.json:1170-1180 records the with_foundry_venue-dropped mutation failing both tests; the XSIM-record, expiry, force-concentration and drop-.with_alpha_family mutations are recorded as well.",
+      "Owner decision 33.326 (owner-decisions-2026-12-10.md:1417-1457) accepts that the committed config holds every sweep back on concentration and that the register is not consulted there. It sets the row's acceptance as five subject kinds with records, absent record refuses, positive path proven with an injected second source. The pattern-3 concern is therefore ruled on by the owner. Committed-config test a_universe_backed_by_one_source_is_held_back_from_promotion_past_validation exists at evolution.rs:4398.",
+      "Seed and root tests exist: qip-acceptance/tests/paper_eligibility_seed.rs, qip-deepbrain/tests/promotion_eligibility_root.rs, qip-kernel/tests/central.rs:8975 and :9020. Not run (read-only lens)."
+     ],
+     "build_work": [],
+     "release_step_acts": [],
+     "tests_to_run": []
+    }
+   ]
+  },
+  "tests:B23p5-r53": {
+   "tree": "66fd81090",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-GOV-6116",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/apps/qip-deepbrain/src/main.rs:315 main.rs calls assembly::armed_promotion_register; no test reads main.rs for it (grep: only tests/assembly.rs:275 and evolution.rs:4676 call the function directly)",
+      "backend/crates/apps/qip-deepbrain/tests/assembly.rs:258 the_root_arming_includes_the_foundry_venue and evolution.rs:4632 the_deployed_arming_admits_a_declared_sweep... both call the function, so reverting main.rs to inline PromotionEligibility::load_seed (no foundry venue) survives every test; promotion_eligibility_root.rs only checks exit 78",
+      "contract_rule.rs:343-366 shows the repo's own pattern for pinning main.rs seams by squeezed call text; not applied here",
+      "docs/blueprint/lanes/wave1204-B23.json mutations (grep with_foundry_venue) only mutate inside assembly::armed_promotion_register, never main.rs call site (adjacent-mutation class 4)",
+      "Present and adequate otherwise: paper_eligibility_seed.rs:243 asserts premises (armed non-empty, synthetic arm taken, line 111-125), seeded, register admits MomentumAndTrend; non_simulated_source (165-240) guarded; 20+ recorded mutations with restore",
+      "paper_eligibility_seed.rs:165-240 scan is line-shape based (QIP_CONNECTOR_SOURCE guard must be the line directly above ending '== null ? {} : {'); a one-line map or other guard shape yields a refusal rather than a pass, so it fails closed; acceptable"
+     ],
+     "build_work": [
+      "Add test in backend/crates/apps/qip-deepbrain/tests/contract_rule.rs (or tests/assembly.rs), e.g. the_deep_brains_main_arms_promotion_only_through_armed_promotion_register: read src/main.rs, squeeze whitespace, assert it contains 'qip_deepbrain::assembly::armed_promotion_register(' and that main.matches('PromotionEligibility::load_seed(').count()==0 and main.matches('with_foundry_venue').count()==0.",
+      "Mutation-verify it: change main.rs:315 call to qip_kernel::central::PromotionEligibility::load_seed(...) directly; the new test must fail; restore byte-for-byte; record mutation and failing test name in docs/blueprint/lanes/wave1204-B23.json."
+     ],
+     " tests_to_run": [],
+     "tests_to_run": [
+      "cargo test -p qip-deepbrain --test assembly",
+      "cargo test -p qip-deepbrain --lib evolution::tests::the_deployed_arming_admits_a_declared_sweep_once_concentration_lets_it_reach_promote",
+      "cargo test -p qip-acceptance --test paper_eligibility_seed",
+      "cargo test -p qip-deepbrain --test promotion_eligibility_root"
+     ],
+     "note": "Tests are strong except one uncovered adjacent mutation: main.rs call site of armed_promotion_register is unpinned. ADR draft exists (wave1204-B23-adr-promotion-by-declared-alpha-family.md), so once the guard test lands only ADR numbering remains."
+    }
+   ]
   }
  }
 }
