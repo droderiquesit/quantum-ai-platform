@@ -254,3 +254,88 @@ run "a_broker_with_the_reflex_interface_listens_on_that_interfaces_own_address" 
     error_message = "premise: the second interface the listener reads is on the broker's reserved Reflex address"
   }
 }
+
+# R12-SEC-9128, round 53 pass 3: the broker's replies to a node leave by its
+# Reflex interface. The guest's default route leaves the first interface,
+# the Fabric one, and a node's subnet is not the broker-access range, so
+# without a policy rule a reply to the node would leave by Fabric and never
+# arrive. Under reflex_access the template reads the second interface's
+# gateway and MAC, each fatally, finds the device by that MAC, and sends
+# everything sourced from the Reflex address to a table of its own whose
+# default route is that gateway out of that device, before the environment
+# file is written and the broker restarted. Without reflex_access none of it
+# is rendered.
+#
+# Mutations: drop the `%{ if reflex_access ~}` guard around the routing (the
+# first run's absence assertion fails); read the gateway from
+# network-interfaces/0 (the second run's gateway assertions fail); drop the
+# gateway read's `exit 1` (the second run's fail-closed assertion fails).
+
+run "a_broker_without_the_reflex_interface_installs_no_reflex_route" {
+  command = plan
+
+  assert {
+    condition     = strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "\nsystemctl restart qip-fabricd.service\n")
+    error_message = "premise: the rendered script restarts the broker"
+  }
+
+  assert {
+    condition = (
+      !strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "/gateway)")
+      && !strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "/mac)")
+      && !strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "/sys/class/net/")
+      && !strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "ip -4 route")
+      && !strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "ip -4 rule")
+    )
+    error_message = "a broker with no Reflex interface reads a gateway or a MAC for one, or installs a route or rule; it has no network-interfaces/1 and would refuse to boot"
+  }
+}
+
+run "a_broker_with_the_reflex_interface_routes_replies_from_its_reflex_address_out_of_that_interface" {
+  command = plan
+
+  variables {
+    reflex_access = {
+      network_id            = "projects/test-project/global/networks/reflex"
+      subnet_cidr           = "10.67.16.0/28"
+      addresses             = { "10.0.20.10" = "10.67.16.10" }
+      node_service_accounts = ["qip-dev-exec-newyork-1@test-project.iam.gserviceaccount.com"]
+      node_subnet_cidrs     = ["10.67.0.0/20"]
+    }
+  }
+
+  assert {
+    condition     = strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "if ! reflex_gateway=\"$(curl -fs -H \"Metadata-Flavor: Google\" \\\n  http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/1/gateway)\"; then\n  echo \"refusing to start: reflex_access is set and the metadata server gave no gateway for the Reflex interface (network-interfaces/1)\" >&2\n  exit 1\nfi\n")
+    error_message = "the Reflex route's gateway is not read from the second interface, or a failed read does not stop the broker"
+  }
+
+  assert {
+    condition     = !strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "network-interfaces/0/gateway")
+    error_message = "the broker reads its Fabric interface's gateway; the Reflex route must leave by the Reflex gateway"
+  }
+
+  assert {
+    condition     = strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "if ! reflex_mac=\"$(curl -fs -H \"Metadata-Flavor: Google\" \\\n  http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/1/mac)\"; then\n  echo \"refusing to start: reflex_access is set and the metadata server gave no MAC for the Reflex interface (network-interfaces/1)\" >&2\n  exit 1\nfi\n")
+    error_message = "the Reflex interface's MAC is not read from the second interface, or a failed read does not stop the broker"
+  }
+
+  assert {
+    condition     = strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "for address_file in /sys/class/net/*/address; do\n  [ \"$(cat \"$address_file\")\" = \"$reflex_mac\" ] || continue\n")
+    error_message = "the Reflex device is not found by the second interface's MAC"
+  }
+
+  assert {
+    condition = alltrue([
+      for line in [
+        "\nip -4 route replace default via \"$reflex_gateway\" dev \"$reflex_device\" table \"$reflex_table\"\n",
+        "\nwhile ip -4 rule del table \"$reflex_table\" 2>/dev/null; do :; done\nip -4 rule add from \"$reflex_ip/32\" table \"$reflex_table\" priority \"$reflex_table\"\n",
+      ] : strcontains(split("cat > /etc/qip/fabricd.env <<EOF", google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"])[0], line)
+    ])
+    error_message = "the rule from the Reflex address and its table's route via the Reflex gateway are not installed, idempotently, before the environment file and the restart"
+  }
+
+  assert {
+    condition     = google_compute_instance_from_template.event_fabric_broker["10.0.20.10"].network_interface[1].network_ip == "10.67.16.10"
+    error_message = "premise: the second interface whose gateway and MAC the script reads is on the broker's reserved Reflex address"
+  }
+}

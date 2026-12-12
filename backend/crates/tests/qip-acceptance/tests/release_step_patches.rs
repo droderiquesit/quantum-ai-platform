@@ -4632,7 +4632,26 @@ fn brokers_reflex_listener() -> Result<String, String> {
 /// runs to the first whitespace, backtick, quote, parenthesis, `;` or `|`,
 /// after one opening quote or backtick is dropped; an empty one is returned
 /// as empty, so a caller refuses it rather than skipping it.
+///
+/// Since round 53's third pass it also reads the spellings
+/// [`command_connection_targets`] reads (`openssl s_client -connect`, `nc`,
+/// and `curl` and `wget` URLs) and every `QIP_FABRIC_URL` value
+/// [`fabric_url_values`] reads, as the URL's `host:port`. A pass that read
+/// two spellings let a node-side `nc -z 10.0.36.10 9200` or a fabric URL at
+/// the Fabric address through unread.
 fn connection_targets(text: &str) -> Vec<(&'static str, String)> {
+    let mut found = flag_connection_targets(text);
+    found.extend(command_connection_targets(text));
+    for url in fabric_url_values(text) {
+        let target = url_target(&url).unwrap_or(url);
+        found.push(("QIP_FABRIC_URL", target));
+    }
+    found
+}
+
+/// The two spellings round 53's second pass read: `--connect` and
+/// `/dev/tcp`. See [`connection_targets`].
+fn flag_connection_targets(text: &str) -> Vec<(&'static str, String)> {
     let token = |rest: &str| -> String {
         let rest = rest.strip_prefix(['"', '\'', '`']).unwrap_or(rest);
         rest.chars()
@@ -4659,6 +4678,148 @@ fn connection_targets(text: &str) -> Vec<(&'static str, String)> {
     found
 }
 
+/// Whether a command word starting at byte `at` of `text` starts a command:
+/// at the start of the text, or after whitespace, a backtick, a quote, `(`,
+/// `;`, `|` or `&`. `sync` and `once` do not hold an `nc`.
+fn starts_a_command(text: &str, at: usize) -> bool {
+    text[..at].chars().next_back().is_none_or(|before| {
+        before.is_whitespace() || matches!(before, '`' | '"' | '\'' | '(' | ';' | '|' | '&')
+    })
+}
+
+/// The rest of a command whose arguments begin at `rest`: up to the first
+/// backtick, `;`, `|`, `&`, `)` or blank line. A single newline is
+/// whitespace, so a command wrapped across two lines of prose is read whole.
+fn command_extent(rest: &str) -> &str {
+    let end = rest
+        .char_indices()
+        .find(|&(at, c)| matches!(c, '`' | ';' | '|' | '&' | ')') || rest[at..].starts_with("\n\n"))
+        .map_or(rest.len(), |(at, _)| at);
+    &rest[..end]
+}
+
+/// A URL's `host:port`, the scheme's port when it names none (443 for
+/// `https`, 80 for `http`), or `None` for a value that is not an `http` or
+/// `https` URL.
+fn url_target(url: &str) -> Option<String> {
+    let (rest, port) = if let Some(rest) = url.strip_prefix("https://") {
+        (rest, "443")
+    } else if let Some(rest) = url.strip_prefix("http://") {
+        (rest, "80")
+    } else {
+        return None;
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let authority = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host);
+    Some(if authority.contains(':') {
+        authority.to_string()
+    } else {
+        format!("{authority}:{port}")
+    })
+}
+
+/// The Compute Engine metadata server, which every guest reaches on a
+/// link-local address without a route on either VPC. A `curl` to it is a
+/// read of the machine's own settings, not a connection the node's egress
+/// rule or the Reflex partition decides; step 3's broker-side read of
+/// `network-interfaces/1/ip` is one.
+const METADATA_HOSTS: [&str; 2] = ["metadata.google.internal", "169.254.169.254"];
+
+/// The `nc` options that take a value (OpenBSD netcat's), so `nc -w 5 host
+/// port` reads `host port` and not `5 host`.
+const NC_VALUE_OPTIONS: &str = "IiMmOPpqsTVWwXx";
+
+/// The connections a text makes through a tool rather than a flag:
+///
+/// - `openssl s_client -connect host:port` (or `-connect=host:port`). An
+///   `s_client` with no `-connect` connects to `localhost:4433` and is
+///   returned with an empty target, so a caller refuses it.
+/// - `nc host port`, `ncat` and `netcat` alike, whatever options come first
+///   (`nc -z host port`, `nc -zv -w 5 host port`). A missing host or port is
+///   returned empty.
+/// - every `http://` or `https://` URL in a `curl` or `wget` command, as its
+///   `host:port`, except the metadata server's ([`METADATA_HOSTS`]).
+///
+/// A tool name followed by anything but whitespace (`` `nc` ``, `s_client`
+/// before a backtick) is a mention, not a connection, as for `--connect`.
+fn command_connection_targets(text: &str) -> Vec<(&'static str, String)> {
+    let unquote = |token: &str| token.trim_matches(['"', '\'']).to_string();
+    let mut found = Vec::new();
+    for (at, word) in text.match_indices("s_client") {
+        let rest = &text[at + word.len()..];
+        if !rest.starts_with(char::is_whitespace) {
+            continue;
+        }
+        let mut tokens = command_extent(rest).split_whitespace();
+        let mut target = String::new();
+        while let Some(token) = tokens.next() {
+            if token == "-connect" {
+                target = tokens.next().map(unquote).unwrap_or_default();
+                break;
+            }
+            if let Some(joined) = token.strip_prefix("-connect=") {
+                target = unquote(joined);
+                break;
+            }
+        }
+        found.push(("s_client -connect", target));
+    }
+    for tool in ["nc", "ncat", "netcat"] {
+        for (at, word) in text.match_indices(tool) {
+            let rest = &text[at + word.len()..];
+            if !starts_a_command(text, at) || !rest.starts_with(char::is_whitespace) {
+                continue;
+            }
+            let mut tokens = command_extent(rest).split_whitespace();
+            let mut operands = Vec::new();
+            while let Some(token) = tokens.next() {
+                if let Some(options) = token.strip_prefix('-') {
+                    if options
+                        .chars()
+                        .next_back()
+                        .is_some_and(|option| NC_VALUE_OPTIONS.contains(option))
+                    {
+                        tokens.next();
+                    }
+                    continue;
+                }
+                operands.push(unquote(token));
+                if operands.len() == 2 {
+                    break;
+                }
+            }
+            let host = operands.first().cloned().unwrap_or_default();
+            let port: String = operands
+                .get(1)
+                .map(|port| port.chars().take_while(char::is_ascii_digit).collect())
+                .unwrap_or_default();
+            found.push(("nc", format!("{host}:{port}")));
+        }
+    }
+    for tool in ["curl", "wget"] {
+        for (at, word) in text.match_indices(tool) {
+            let rest = &text[at + word.len()..];
+            if !starts_a_command(text, at) || !rest.starts_with(char::is_whitespace) {
+                continue;
+            }
+            for token in command_extent(rest).split_whitespace() {
+                let Some(target) = url_target(&unquote(token)) else {
+                    continue;
+                };
+                let host = target
+                    .rsplit_once(':')
+                    .map_or(target.as_str(), |(host, _)| host);
+                if !METADATA_HOSTS.contains(&host) {
+                    found.push((tool, target));
+                }
+            }
+        }
+    }
+    found
+}
+
 /// Every `cidrhost(range, host)` a text states, as `(range, host)` with
 /// quotes and whitespace removed, whatever the spacing around the comma. A
 /// call that does not split into two arguments is returned with its whole
@@ -4680,20 +4841,32 @@ fn stated_cidrhosts(text: &str) -> Vec<(String, String)> {
 }
 
 /// Every value a text gives `QIP_FABRIC_URL`: the name, optional spaces,
-/// `=`, optional spaces, then the value bare to the first whitespace or
-/// backtick, or quoted (`"…"` or `'…'`) to its closing quote. A mention of
-/// the name with no `=` after it is not a value.
+/// `=` or `:`, optional spaces, then the value bare to the first whitespace,
+/// backtick or quote, or quoted (`"…"` or `'…'`) to its closing quote. The
+/// name may be quoted itself, its closing quote before the separator: the
+/// shell's `QIP_FABRIC_URL=…` and `export QIP_FABRIC_URL=…`, HCL's
+/// `"QIP_FABRIC_URL" = "…"`, and YAML's or JSON's `QIP_FABRIC_URL: …` and
+/// `"QIP_FABRIC_URL": "…"`. A mention of the name with neither separator
+/// after it is not a value. Round 53's second pass read `=` alone, so the
+/// HCL and YAML spellings passed unread.
 fn fabric_url_values(text: &str) -> Vec<String> {
     text.match_indices("QIP_FABRIC_URL")
         .filter_map(|(at, name)| {
-            let rest = text[at + name.len()..].trim_start_matches(' ');
-            let value = rest.strip_prefix('=')?.trim_start_matches(' ');
+            let rest = &text[at + name.len()..];
+            let rest = match text[..at].chars().next_back() {
+                Some(quote @ ('"' | '\'')) => rest.strip_prefix(quote).unwrap_or(rest),
+                _ => rest,
+            };
+            let value = rest
+                .trim_start_matches(' ')
+                .strip_prefix(['=', ':'])?
+                .trim_start_matches(' ');
             Some(match value.chars().next() {
                 Some(quote @ ('"' | '\'')) => {
                     value[1..].split(quote).next().unwrap_or("").to_string()
                 }
                 _ => value
-                    .split(|c: char| c.is_whitespace() || c == '`')
+                    .split(|c: char| c.is_whitespace() || matches!(c, '`' | '"' | '\''))
                     .next()
                     .unwrap_or("")
                     .to_string(),
@@ -4796,6 +4969,17 @@ fn the_brokers_template_opens_its_reflex_listener_on_the_address_the_release_der
 /// a second run with `--connect=10.0.36.10:9200` beside the first (fails,
 /// while the listener check, which reads only the spaced form, passes); the
 /// `/dev/tcp` check at `10.0.36.10/9200` (fails).
+///
+/// Round 53 pass 3: the review of pass 2 found that this read `--connect`
+/// and `/dev/tcp` alone, so a node-side `openssl s_client -connect`, `nc`,
+/// `curl` or `wget`, or a `QIP_FABRIC_URL` in its HCL, YAML or `export`
+/// spelling, could name the Fabric address unread. [`connection_targets`]
+/// now reads each, and the second premise below holds the reader to every
+/// one. Mutations, each a line naming `10.0.36.10:9200` added to step 3 and
+/// run on 2026-12-12, restored byte for byte: `openssl s_client -connect`,
+/// `nc host port`, `nc -z host port`, a `curl` URL, a `wget` URL,
+/// `"QIP_FABRIC_URL" = "…"`, `QIP_FABRIC_URL: …` and
+/// `export QIP_FABRIC_URL=…`; this fails on each, naming its spelling.
 #[test]
 fn every_node_side_connection_in_the_release_step_reaches_the_brokers_reflex_address() {
     // Premise: the reader sees both spellings, a target on the next line and
@@ -4812,6 +4996,34 @@ fn every_node_side_connection_in_the_release_step_reaches_the_brokers_reflex_add
             ("/dev/tcp", "16.17.18.19:20".to_string()),
         ],
         "premise: the connection reader"
+    );
+    // Premise: the reader sees every tool and fabric-URL spelling, skips the
+    // metadata server and a bare mention of a tool, and returns an
+    // `s_client` with no `-connect` empty rather than dropping it.
+    assert_eq!(
+        connection_targets(
+            "`openssl s_client -connect 1.1.1.1:1 -servername x` and `nc 2.2.2.2 2` and \
+             `nc -z -w 5 3.3.3.3 3` and `curl -fsS https://4.4.4.4:4/health` and \
+             `wget -qO- http://5.5.5.5/x` and \
+             `curl -fs -H 'Metadata-Flavor: Google' http://metadata.google.internal/x` and \
+             `ncat -zv\n 9.9.9.9 9` and `openssl s_client -servername y` and \
+             \"QIP_FABRIC_URL\" = \"https://6.6.6.6:6\" and QIP_FABRIC_URL: https://7.7.7.7:7 \
+             and export QIP_FABRIC_URL=https://8.8.8.8:8 and a bare `nc`, `curl` and \
+             `openssl s_client` mention in sync once"
+        ),
+        vec![
+            ("s_client -connect", "1.1.1.1:1".to_string()),
+            ("s_client -connect", String::new()),
+            ("nc", "2.2.2.2:2".to_string()),
+            ("nc", "3.3.3.3:3".to_string()),
+            ("nc", "9.9.9.9:9".to_string()),
+            ("curl", "4.4.4.4:4".to_string()),
+            ("wget", "5.5.5.5:80".to_string()),
+            ("QIP_FABRIC_URL", "6.6.6.6:6".to_string()),
+            ("QIP_FABRIC_URL", "7.7.7.7:7".to_string()),
+            ("QIP_FABRIC_URL", "8.8.8.8:8".to_string()),
+        ],
+        "premise: the connection reader reads every node-side spelling"
     );
 
     let release = Scratch::applying(&REFLEX_RELEASE);
@@ -4902,5 +5114,484 @@ fn the_release_steps_reflex_derivations_and_fabric_urls_are_read_in_every_spelli
             &format!("https://{}:{}", derived.address, derived.port),
             "the release step's fabric URL is not the one the root builds"
         );
+    }
+}
+// --- R12-SEC-9128, round 53 pass 3: the broker's replies to a node leave by
+// --- its Reflex interface (decision 33.338).
+
+/// The lines of a template with each backslash-newline continuation joined,
+/// so a command split over two lines is one line.
+fn logical_lines(template: &str) -> Vec<String> {
+    template
+        .replace("\\\n", " ")
+        .lines()
+        .map(str::to_string)
+        .collect()
+}
+
+/// The shell variable a template reads, fatally, from the metadata server's
+/// `network-interfaces/1/<attribute>`, or why it does not. Every read of the
+/// attribute must name interface 1, the Reflex interface: interface 0 is
+/// the Fabric one, and a route built from its gateway would send the Reflex
+/// replies where they cannot go. The read is
+/// `if ! <v>="$(curl …/network-interfaces/1/<attribute>)"; then`, its branch
+/// exits 1 before its `fi`, and the next `case` after it validates `"$<v>"`
+/// with an arm that exits 1.
+fn fatal_reflex_metadata_read(logical: &[String], attribute: &str) -> Result<String, String> {
+    const MARKER: &str = "/computeMetadata/v1/instance/network-interfaces/";
+    let mut reads = Vec::new();
+    for (index, line) in logical.iter().enumerate() {
+        for (at, marker) in line.match_indices(MARKER) {
+            let rest = &line[at + marker.len()..];
+            let (interface, tail) = rest.split_once('/').unwrap_or((rest, ""));
+            let read: String = tail
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+                .collect();
+            if read != attribute {
+                continue;
+            }
+            if interface != "1" {
+                return Err(format!(
+                    "the broker's template reads the {attribute} from \
+                     network-interfaces/{interface}, not the Reflex interface \
+                     (network-interfaces/1): {}",
+                    line.trim()
+                ));
+            }
+            reads.push(index);
+        }
+    }
+    let [read] = reads.as_slice() else {
+        return Err(format!(
+            "the broker's template reads network-interfaces/1/{attribute} {} times; the Reflex \
+             route reads it once",
+            reads.len()
+        ));
+    };
+    let line = logical[*read].trim();
+    let variable = line
+        .strip_prefix("if ! ")
+        .and_then(|rest| rest.split_once("=\"$(curl "))
+        .map(|(variable, _)| variable)
+        .filter(|variable| {
+            !variable.is_empty() && variable.chars().all(|c| c.is_ascii_lowercase() || c == '_')
+        })
+        .filter(|_| line.ends_with("; then"))
+        .ok_or_else(|| {
+            format!(
+                "a failed read of the Reflex {attribute} does not stop the broker's script: {line}"
+            )
+        })?;
+    let branch: Vec<&str> = logical[read + 1..]
+        .iter()
+        .map(|line| line.trim())
+        .take_while(|line| *line != "fi")
+        .collect();
+    if !branch.contains(&"exit 1") {
+        return Err(format!(
+            "the branch for a failed read of ${variable} (the Reflex {attribute}) does not exit 1"
+        ));
+    }
+    let after = read + 1 + branch.len();
+    let validation = logical[after..]
+        .iter()
+        .position(|line| line.trim().starts_with("case "))
+        .map(|offset| after + offset)
+        .filter(|&at| logical[at].trim() == format!("case \"${variable}\" in"))
+        .ok_or_else(|| {
+            format!(
+                "the Reflex {attribute} read into ${variable} is not validated by the case after it"
+            )
+        })?;
+    let refuses = logical[validation + 1..]
+        .iter()
+        .take_while(|line| line.trim() != "esac")
+        .any(|arm| arm.contains("exit 1"));
+    if !refuses {
+        return Err(format!(
+            "a malformed Reflex {attribute} in ${variable} does not stop the broker's script"
+        ));
+    }
+    Ok(variable.to_string())
+}
+
+/// The quoted variable after `keyword` in a command line, as in
+/// `dev "$name"`: `Ok(name)`, `Err(the token)` when the argument is anything
+/// else (a literal such as `eth1`), or `Ok("")` when the keyword is absent.
+fn quoted_argument(line: &str, keyword: &str) -> Result<String, String> {
+    let mut tokens = line.split_whitespace();
+    while let Some(token) = tokens.next() {
+        if token == keyword {
+            let argument = tokens.next().unwrap_or("");
+            return argument
+                .strip_prefix("\"$")
+                .and_then(|rest| rest.strip_suffix('"'))
+                .filter(|name| {
+                    !name.is_empty() && name.chars().all(|c| c.is_ascii_lowercase() || c == '_')
+                })
+                .map(str::to_string)
+                .ok_or_else(|| argument.to_string());
+        }
+    }
+    Ok(String::new())
+}
+
+/// Whether a template line is an `ip` route or rule command, alone or as a
+/// `while` condition.
+fn is_ip_routing(line: &str) -> bool {
+    let line = line.trim_start();
+    let line = line.strip_prefix("while ").unwrap_or(line);
+    line.starts_with("ip ") && (line.contains(" route ") || line.contains(" rule "))
+}
+
+/// What the broker's template does so that its replies to a node leave by
+/// the Reflex interface, or why it does not. Under decision 33.338 the node
+/// reaches the broker on its Reflex address, and a Compute Engine guest's
+/// default route leaves its first interface, the Fabric one, so without a
+/// policy rule the broker's replies would leave by Fabric and never arrive.
+///
+/// Held: the Reflex gateway and MAC are each read fatally from
+/// `network-interfaces/1` ([`fatal_reflex_metadata_read`]); the device is
+/// assigned only inside the loop over `/sys/class/net/*/address` that
+/// compares each MAC with the one read, and finding none stops the script,
+/// so no route names a guessed device; every `ip` route and rule line names
+/// that device (where it names one) and one table, which is assigned once to
+/// a number that is not the kernel's main, default or local table; the
+/// table's default route is via the gateway read; routes are `replace`d and
+/// the table's rules deleted before its one rule from the listener's
+/// address is added, so a second run leaves one rule; all of it comes before
+/// the environment file and the restart; and every line of it sits under
+/// `%{ if reflex_access }`.
+fn reflex_route_findings(template: &str) -> Result<(), String> {
+    let listeners: Vec<&str> = template
+        .lines()
+        .map(str::trim)
+        .filter(|line| line.starts_with("QIP_EVENT_FABRIC_LISTEN_REFLEX=$"))
+        .collect();
+    let [listener] = listeners.as_slice() else {
+        return Err(format!(
+            "premise: one Reflex listener line, found {listeners:?}"
+        ));
+    };
+    let source = listener
+        .strip_prefix("QIP_EVENT_FABRIC_LISTEN_REFLEX=$")
+        .and_then(|rest| rest.strip_suffix(":${broker_port}"))
+        .ok_or_else(|| format!("premise: the Reflex listener names a variable: {listener}"))?;
+
+    let logical = logical_lines(template);
+    let gateway = fatal_reflex_metadata_read(&logical, "gateway")?;
+    let mac = fatal_reflex_metadata_read(&logical, "mac")?;
+
+    let routing: Vec<usize> = (0..logical.len())
+        .filter(|&index| is_ip_routing(&logical[index]))
+        .collect();
+    if routing.is_empty() {
+        return Err(
+            "the broker's template installs no route or rule for its Reflex replies, so they \
+             leave by the Fabric interface's default route"
+                .to_string(),
+        );
+    }
+    let mut devices = std::collections::BTreeSet::new();
+    let mut tables = std::collections::BTreeSet::new();
+    for &index in &routing {
+        let line = logical[index].trim();
+        let device = quoted_argument(line, "dev").map_err(|literal| {
+            format!(
+                "a Reflex route names the device {literal}, a name guessed rather than the one \
+                 whose MAC is the Reflex interface's: {line}"
+            )
+        })?;
+        if !device.is_empty() {
+            devices.insert(device);
+        }
+        let table = quoted_argument(line, "table").map_err(|literal| {
+            format!("a Reflex route or rule names the table {literal}: {line}")
+        })?;
+        if table.is_empty() {
+            return Err(format!(
+                "a Reflex route or rule names no table, so it changes the main table: {line}"
+            ));
+        }
+        tables.insert(table);
+        if line.contains(" route ") && !line.starts_with("ip -4 route replace ") {
+            return Err(format!(
+                "a Reflex route is added rather than replaced, so a second run of the script \
+                 fails on it: {line}"
+            ));
+        }
+    }
+    let devices: Vec<String> = devices.into_iter().collect();
+    let tables: Vec<String> = tables.into_iter().collect();
+    let ([device], [table]) = (devices.as_slice(), tables.as_slice()) else {
+        return Err(format!(
+            "the Reflex routes name devices {devices:?} and tables {tables:?}; one of each"
+        ));
+    };
+
+    let scan = logical
+        .iter()
+        .position(|line| {
+            let line = line.trim();
+            line.starts_with("for ")
+                && line.contains(" in /sys/class/net/*/address")
+                && line.ends_with("; do")
+        })
+        .ok_or("the Reflex device is not found by a scan of /sys/class/net/*/address")?;
+    let scan_end = logical[scan..]
+        .iter()
+        .position(|line| line.trim() == "done")
+        .map(|offset| scan + offset)
+        .ok_or("the scan for the Reflex device has no done")?;
+    let compared = format!("= \"${mac}\"");
+    if !logical[scan + 1..scan_end]
+        .iter()
+        .any(|line| line.contains(&compared))
+    {
+        return Err(format!(
+            "the scan for the Reflex device does not compare each interface's MAC with ${mac}"
+        ));
+    }
+    let initial = format!("{device}=\"\"");
+    let assigned: Vec<usize> = (0..logical.len())
+        .filter(|&index| assigns(&logical[index], device) && logical[index].trim() != initial)
+        .collect();
+    if assigned.is_empty()
+        || assigned
+            .iter()
+            .any(|&index| index <= scan || index >= scan_end)
+    {
+        return Err(format!(
+            "${device} is assigned outside the scan matching the Reflex MAC (lines \
+             {assigned:?}), so the route may leave by an interface nobody matched"
+        ));
+    }
+    let empty_check = format!("if [ -z \"${device}\" ]; then");
+    let refuses_none = logical[scan_end..]
+        .iter()
+        .position(|line| line.trim() == empty_check)
+        .is_some_and(|offset| {
+            logical[scan_end + offset + 1..]
+                .iter()
+                .map(|line| line.trim())
+                .take_while(|line| *line != "fi")
+                .any(|line| line == "exit 1")
+        });
+    if !refuses_none {
+        return Err(format!(
+            "an interface matching no Reflex MAC does not stop the script (no `{empty_check}` \
+             branch that exits 1)"
+        ));
+    }
+
+    let table_prefix = format!("{table}=");
+    let table_values: Vec<&str> = logical
+        .iter()
+        .filter_map(|line| line.trim().strip_prefix(table_prefix.as_str()))
+        .collect();
+    let [value] = table_values.as_slice() else {
+        return Err(format!("${table} is assigned {} times", table_values.len()));
+    };
+    match value.parse::<u32>() {
+        Ok(number) if !matches!(number, 0 | 253..=255) => {}
+        _ => {
+            return Err(format!(
+                "${table} is {value}, not a table of its own (0 and 253-255 are the kernel's)"
+            ));
+        }
+    }
+
+    let default_route = format!(
+        "ip -4 route replace default via \"${gateway}\" dev \"${device}\" table \"${table}\""
+    );
+    if !routing
+        .iter()
+        .any(|&index| logical[index].trim() == default_route)
+    {
+        return Err(format!("the Reflex table has no `{default_route}`"));
+    }
+    let rule = format!("ip -4 rule add from \"${source}/32\" table \"${table}\"");
+    let adds: Vec<usize> = (0..logical.len())
+        .filter(|&index| logical[index].contains(" rule add "))
+        .collect();
+    let [add] = adds.as_slice() else {
+        return Err(format!(
+            "the template adds {} policy rules; the Reflex route is one",
+            adds.len()
+        ));
+    };
+    if !logical[*add].trim().starts_with(&rule) {
+        return Err(format!(
+            "the policy rule does not send what leaves the Reflex listener's address to the \
+             Reflex table: {} (expected `{rule}`)",
+            logical[*add].trim()
+        ));
+    }
+    let clear = format!("while ip -4 rule del table \"${table}\" 2>/dev/null; do :; done");
+    if !logical[..*add].iter().any(|line| line.trim() == clear) {
+        return Err(format!(
+            "the Reflex table's rules are not cleared before its rule is added, so a second run \
+             stacks a second rule (no `{clear}` before it)"
+        ));
+    }
+    let environment = logical
+        .iter()
+        .position(|line| line.trim() == "cat > /etc/qip/fabricd.env <<EOF")
+        .ok_or("premise: the template writes the broker's environment file")?;
+    let restart = logical
+        .iter()
+        .position(|line| line.trim() == "systemctl restart qip-fabricd.service")
+        .ok_or("premise: the template restarts the broker")?;
+    let last = routing.iter().max().copied().unwrap_or(0);
+    if last > environment || last > restart {
+        return Err(
+            "the Reflex route is installed after the environment file or the restart, so the \
+             broker serves before its replies can arrive"
+                .to_string(),
+        );
+    }
+
+    let conditions = template_conditions(template)?;
+    let named = [
+        gateway.as_str(),
+        mac.as_str(),
+        device.as_str(),
+        table.as_str(),
+    ];
+    let mut guarded = 0;
+    for (line, under) in template.lines().zip(&conditions) {
+        if line.trim().starts_with("%{") {
+            continue;
+        }
+        let reflex = is_ip_routing(line)
+            || line.contains("/sys/class/net/")
+            || line.contains("network-interfaces/1/")
+            || named.iter().any(|name| names_variable(line, name));
+        if !reflex {
+            continue;
+        }
+        if !under.iter().any(|condition| condition == "reflex_access") {
+            return Err(format!(
+                "a line of the broker's Reflex routing sits outside `%{{ if reflex_access }}`, \
+                 so a broker with no second interface would run it: {line} (under {under:?})"
+            ));
+        }
+        guarded += 1;
+    }
+    if guarded < routing.len() + 4 {
+        return Err(format!(
+            "premise: the reads, the scan and the routes all sit under reflex_access \
+             ({guarded} lines)"
+        ));
+    }
+    Ok(())
+}
+
+/// R12-SEC-9128, round 53 pass 3 (decision 33.338). Pass 2 opened the
+/// broker's listener on its Reflex address, and its review found the reply
+/// path open: a Compute Engine guest's default route leaves its first
+/// interface, the Fabric one, and a node's subnet (dev's `10.67.0.0/20`, the
+/// peer-mesh patch's second node in `10.68.0.0/20`) is not the broker-access
+/// range, so the broker's replies to a node would leave by Fabric and the
+/// node's connection would never complete. This holds the template to the
+/// source policy routing [`reflex_route_findings`] states: a rule from the
+/// Reflex address to a table of its own, whose default route is the Reflex
+/// gateway out of the device whose MAC is the Reflex interface's, each read
+/// fatally from `network-interfaces/1`, installed idempotently before the
+/// broker starts, and only under `%{ if reflex_access }`. The module's
+/// `reflex-access.tftest.hcl` renders the template both ways.
+///
+/// The findings are checked on fixtures first, so a clean result is about
+/// the template and not a parser that cannot see.
+///
+/// Mutations, each run on 2026-12-12 and restored byte for byte: the
+/// routing moved below the guard's `%{ endif ~}` (fails at "outside"); the
+/// gateway read pointed at `network-interfaces/0` (fails at
+/// "network-interfaces/0"); the gateway read's `exit 1` dropped (fails at
+/// "does not exit 1"); the default route's device written as `eth1` (fails
+/// at "guessed").
+#[test]
+fn the_brokers_template_routes_its_reflex_replies_out_of_the_reflex_interface_and_only_with_reflex_access()
+ {
+    let fixture = "\
+set -euo pipefail
+%{ if reflex_access ~}
+if ! r=\"$(curl -fs \\
+  http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/1/ip)\"; then
+  exit 1
+fi
+if ! g=\"$(curl -fs \\
+  http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/1/gateway)\"; then
+  exit 1
+fi
+case \"$g\" in
+  ''|*[!0-9.]*) exit 1 ;;
+esac
+if ! m=\"$(curl -fs \\
+  http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/1/mac)\"; then
+  exit 1
+fi
+case \"$m\" in
+  *) exit 1 ;;
+esac
+d=\"\"
+for f in /sys/class/net/*/address; do
+  [ \"$(cat \"$f\")\" = \"$m\" ] || continue
+  d=\"$(basename \"$(dirname \"$f\")\")\"
+done
+if [ -z \"$d\" ]; then
+  exit 1
+fi
+t=338
+ip -4 route replace default via \"$g\" dev \"$d\" table \"$t\"
+while ip -4 rule del table \"$t\" 2>/dev/null; do :; done
+ip -4 rule add from \"$r/32\" table \"$t\" priority \"$t\"
+%{ endif ~}
+cat > /etc/qip/fabricd.env <<EOF
+%{ if reflex_access ~}
+QIP_EVENT_FABRIC_LISTEN_REFLEX=$r:${broker_port}
+%{ endif ~}
+EOF
+systemctl restart qip-fabricd.service
+";
+    assert_eq!(
+        reflex_route_findings(fixture),
+        Ok(()),
+        "premise: a guarded, fatal, MAC-matched route before the restart is accepted"
+    );
+    let unguarded = fixture
+        .replacen("t=338\n", "%{ endif ~}\nt=338\n", 1)
+        .replacen("priority \"$t\"\n%{ endif ~}\n", "priority \"$t\"\n", 1);
+    let fabric_gateway = fixture.replace(
+        "network-interfaces/1/gateway",
+        "network-interfaces/0/gateway",
+    );
+    let tolerant = fixture.replacen(
+        "/1/gateway)\"; then\n  exit 1\n",
+        "/1/gateway)\"; then\n  true\n",
+        1,
+    );
+    let guessed = fixture.replace("dev \"$d\" table", "dev eth1 table");
+    for (mutant, finding) in [
+        (unguarded, "outside"),
+        (fabric_gateway, "network-interfaces/0"),
+        (tolerant, "does not exit 1"),
+        (guessed, "guessed"),
+    ] {
+        assert_ne!(
+            mutant, fixture,
+            "premise: the fixture mutant for {finding:?} differs"
+        );
+        let found = reflex_route_findings(&mutant);
+        assert!(
+            found.as_ref().is_err_and(|found| found.contains(finding)),
+            "premise: the findings name {finding:?} for its fixture, got {found:?}"
+        );
+    }
+
+    let template = qip_acceptance::read(BROKER_TEMPLATE);
+    if let Err(finding) = reflex_route_findings(&template) {
+        panic!("the broker's replies to a node do not leave by its Reflex interface: {finding}");
     }
 }

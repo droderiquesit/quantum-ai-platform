@@ -679,6 +679,131 @@
     ],
     "not_run": "cargo test --workspace --no-fail-fast and make check were not run: the lane names the targeted gates above. No terraform plan or apply against a project. Not verified, and not claimed: that the applied broker answers on 10.67.16.10:9200 from the node. A Compute Engine guest's default route is via its first interface, and nothing in this repository adds a route or policy rule sending the broker's replies to the node's subnet (10.67.0.0/20) out of its Reflex interface; step 3's /dev/tcp check is where that shows, and it says to stop and report if it fails. The row's remaining and waits_on still name the listener as open code (round_53.open); this pass builds that item and leaves those fields for the reader.",
     "paper_boundary": "Intact. No order path, autonomy ceiling or venue credential is touched. The three layers are unchanged: infrastructure/terraform/variables.tf's refusal of the live ceilings, AutonomyLevel::deployable in the composition roots, and qip-edge's Cell constructors; no file of any is in this diff. The change admits one more listener on the event-fabric broker under the same mutual-TLS admission and peer list as its first."
+   },
+   "round_53_pass3": {
+    "finding": "The independent review of round 53 pass 2 (494537877) upheld it and named three gaps. (1) Reply routing: on Compute Engine the guest's default route leaves its first interface, the Fabric one, and a node's subnet (dev's 10.67.0.0/20; the peer-mesh patch's chicago-1 is in 10.68.0.0/20, outside 10.67.0.0/16) is not the broker-access range 10.67.16.0/28, so the broker's replies to a node would leave by Fabric and the node's connection would never complete; nothing in the tree added a route. (2) The routability test in release_step_patches read only --connect and /dev/tcp, so a node-side openssl s_client -connect, nc, curl or wget URL, or a QIP_FABRIC_URL in its HCL, YAML or export spelling, could name the Fabric address unread. (3) qip-fabricd's Running::wait joined the first listener's thread alone and nothing cleared serving when a listener's thread ended, so a dead second listener left health 200 ready, the serving gauge at 1 and wait blocking; main then never exited and the unit's Restart=on-failure never restarted the broker.",
+    "built": [
+     "modules/event-fabric-broker/startup.sh.tftpl, inside the existing %{ if reflex_access } block after the $reflex_ip read: reads network-interfaces/1/gateway and network-interfaces/1/mac from the metadata server, each as if ! v=\"$(curl ...)\"; then ... exit 1, each validated by a case that exits 1 (IPv4 charset for the gateway, six lowercase hex pairs for the MAC); finds the device by scanning /sys/class/net/*/address for that MAC, refusing two matches or none; waits up to 60s for that device to hold $reflex_ip and refuses if it does not; then ip -4 route replace of the gateway (scope link) and of default via the gateway on that device in table 338, deletes every rule into table 338 and adds one rule from $reflex_ip/32 to table 338 at priority 338. All before the env file and systemctl restart. A default route rather than the nodes' ranges because only packets sourced from the Reflex address reach the table and a second node is outside 10.67.0.0/16. Idempotent: routes are replaced and the table's rules cleared before the add; a reboot clears the kernel state and the startup script runs at every boot. Rendered with templatefile in scratch: reflex_access = false is byte-identical to HEAD's render (diff empty) and differs from pass 2's base only by the header comment pass 2 changed; both renders pass bash -n. The rendered Reflex block was run under bash with stub curl, ip and sleep: it routes out of the device holding the stubbed MAC, a second run leaves one rule, and a failed or malformed gateway, a failed or malformed MAC, no interface with the MAC, and a device not holding the address each exit 1 with their message.",
+     "modules/event-fabric-broker/tests/reflex-access.tftest.hcl gains two runs: without reflex_access the script names no gateway or MAC read, no /sys/class/net scan and no ip route or rule; with it, the gateway and MAC are read fatally from interface 1, interface 0's gateway is never read, the device is matched by MAC, and the default route and the clear-then-add rule appear before the env file.",
+     "release_step_patches.rs: the_brokers_template_routes_its_reflex_replies_out_of_the_reflex_interface_and_only_with_reflex_access, appended with helpers logical_lines, fatal_reflex_metadata_read, quoted_argument, is_ip_routing and reflex_route_findings. It refuses a route or rule line outside %{ if reflex_access }, a gateway or MAC read from any interface but 1, a read whose branch does not exit 1 or whose case does not, a device assigned outside the MAC scan or named as a literal, a missing empty-device refusal, a route added rather than replaced, a rule not cleared first, a table that is the kernel's, and routing after the env file or restart. Its parser is checked on a fixture and four fixture mutants first.",
+     "release_step_patches.rs: connection_targets now also reads command_connection_targets (openssl s_client -connect or -connect=; nc, ncat and netcat with options skipped, value-taking options consuming their value; every http or https URL in a curl or wget command, except the metadata server's link-local host, which is a read of the machine's own settings and is in step 3 on the broker) and every QIP_FABRIC_URL value as its URL's host:port. fabric_url_values reads = or : after the name, a quoted name (HCL \"QIP_FABRIC_URL\" = \"...\", JSON), and stops a bare value at a quote. The pass-2 reader is kept as flag_connection_targets. The routability test gains a premise asserting the reader on every new spelling, the metadata exception, bare mentions skipped and an s_client with no -connect returned empty. Its first premise and its assertions are unchanged.",
+     "qip-fabricd lib.rs: each protocol listener's thread holds a ListenerGuard whose Drop, on any exit of the thread, clears health's serving flag and the serving gauge and records which listener stopped first in a Mutex and Condvar. Running::wait(&mut self) -> ProtocolListener blocks on that signal, stops the other listener through stop_data_plane, and names which stopped. Running::stop_reflex_listener is a test seam that ends the second listener alone; main never calls it. main.rs exits 1 after wait, naming the stopped listener by its variable name from the configuration, never a value read from Running, so the unit's Restart=on-failure restarts the broker. tests/broker.rs a_second_listener_that_stops_is_reported_by_health_and_ends_wait: both listeners answer and health is 200; the second is stopped, the first still answers; health is 503 not_ready with serving false and the gauge 0; wait returns Reflex within 10s; the first listener no longer answers.",
+     "wave1210-release-step.md step 3: a third check, before the listener check, says the broker's replies leave by Reflex and how to see it on the broker (ip -4 rule show lists from 10.67.16.10 lookup 338 once; table 338's default route is via the Reflex gateway on the device with the Reflex MAC), and that the /dev/tcp check is what proves it on the applied machine. The closing paragraph lists every spelling the routability test reads and that it holds the template to the reply route. The ADR draft gains a consequence for the reply route and its evidence line now counts 10 tftest runs."
+    ],
+    "mutations": [
+     {
+      "change": "startup.sh.tftpl: the guard's %{ endif ~} moved above the table assignment, so the routes and rule render without reflex_access",
+      "failed": "the_brokers_template_routes_its_reflex_replies_... panicked: a line of the broker's Reflex routing sits outside `%{ if reflex_access }` ... reflex_table=338 (under []). The pass-2 listener test also failed (outside, at the rule line naming $reflex_ip) and so did every_evidence_run_... (no template opens 10.67.16.10:9200). test result: FAILED. 41 passed; 3 failed. terraform test: a_broker_without_the_reflex_interface_installs_no_reflex_route fail, Failure! 9 passed, 1 failed.",
+      "restored": true
+     },
+     {
+      "change": "startup.sh.tftpl: the gateway read pointed at network-interfaces/0/gateway",
+      "failed": "the_brokers_template_routes_its_reflex_replies_... panicked: the broker's template reads the gateway from network-interfaces/0, not the Reflex interface (network-interfaces/1). test result: FAILED. 43 passed; 1 failed. terraform test: the with-reflex run failed at its gateway assertions (two), Failure! 9 passed, 1 failed.",
+      "restored": true
+     },
+     {
+      "change": "startup.sh.tftpl: the exit 1 in the failed-gateway-read branch removed",
+      "failed": "the_brokers_template_routes_its_reflex_replies_... panicked: the branch for a failed read of $reflex_gateway (the Reflex gateway) does not exit 1. test result: FAILED. 43 passed; 1 failed. terraform test: the with-reflex run failed at the fail-closed gateway assertion, Failure! 9 passed, 1 failed.",
+      "restored": true
+     },
+     {
+      "change": "startup.sh.tftpl: the default route's dev \"$reflex_device\" written as dev eth1",
+      "failed": "the_brokers_template_routes_its_reflex_replies_... panicked: a Reflex route names the device eth1, a name guessed rather than the one whose MAC is the Reflex interface's. test result: FAILED. 43 passed; 1 failed. terraform test: the with-reflex run failed at the route assertion, Failure! 9 passed, 1 failed.",
+      "restored": true
+     },
+     {
+      "change": "wave1210-release-step.md step 3: a line `openssl s_client -connect 10.0.36.10:9200` added",
+      "failed": "every_node_side_connection_... panicked: the release step's node-side s_client -connect names 10.0.36.10:9200; from the node only the broker's Reflex address 10.67.16.10:9200 is routable. 43 passed; 1 failed",
+      "restored": true
+     },
+     {
+      "change": "wave1210-release-step.md step 3: a line `nc 10.0.36.10 9200` added",
+      "failed": "every_node_side_connection_... panicked: the release step's node-side nc names 10.0.36.10:9200. 43 passed; 1 failed",
+      "restored": true
+     },
+     {
+      "change": "wave1210-release-step.md step 3: a line `nc -z 10.0.36.10 9200` added",
+      "failed": "every_node_side_connection_... panicked: the release step's node-side nc names 10.0.36.10:9200. 43 passed; 1 failed",
+      "restored": true
+     },
+     {
+      "change": "wave1210-release-step.md step 3: a line `curl -fsS https://10.0.36.10:9200/health` added",
+      "failed": "every_node_side_connection_... panicked: the release step's node-side curl names 10.0.36.10:9200. 43 passed; 1 failed",
+      "restored": true
+     },
+     {
+      "change": "wave1210-release-step.md step 3: a line `wget -qO- https://10.0.36.10:9200/health` added",
+      "failed": "every_node_side_connection_... panicked: the release step's node-side wget names 10.0.36.10:9200. 43 passed; 1 failed",
+      "restored": true
+     },
+     {
+      "change": "wave1210-release-step.md step 3: a line `\"QIP_FABRIC_URL\" = \"https://10.0.36.10:9200\"` added (HCL)",
+      "failed": "every_node_side_connection_... panicked: the release step's node-side QIP_FABRIC_URL names 10.0.36.10:9200; the_release_steps_reflex_derivations_and_fabric_urls_are_read_in_every_spelling also failed (fabric URL is not the one the root builds), which its pass-2 reader did not read. 42 passed; 2 failed",
+      "restored": true
+     },
+     {
+      "change": "wave1210-release-step.md step 3: a line `QIP_FABRIC_URL: https://10.0.36.10:9200` added (YAML)",
+      "failed": "every_node_side_connection_... panicked: the release step's node-side QIP_FABRIC_URL names 10.0.36.10:9200; the spelling test also failed. 42 passed; 2 failed",
+      "restored": true
+     },
+     {
+      "change": "wave1210-release-step.md step 3: a line `export QIP_FABRIC_URL=https://10.0.36.10:9200` added",
+      "failed": "every_node_side_connection_... panicked: the release step's node-side QIP_FABRIC_URL names 10.0.36.10:9200; the spelling test and the first-pass derivation test also failed, as they did before this pass for the = form. 41 passed; 3 failed",
+      "restored": true
+     },
+     {
+      "change": "qip-fabricd lib.rs: ListenerGuard::drop no longer clears health's serving flag or the serving gauge",
+      "failed": "a_second_listener_that_stops_is_reported_by_health_and_ends_wait panicked: health reports ready while the listener the nodes reach is down ... \"serving\":true,\"status\":\"ready\" left: 200 right: 503. 0 passed; 1 failed (filtered)",
+      "restored": true
+     },
+     {
+      "change": "qip-fabricd lib.rs: the second listener's thread given no guard (let reflex_guard = ();)",
+      "failed": "a_second_listener_that_stops_is_reported_by_health_and_ends_wait panicked: health reports ready while the listener the nodes reach is down, left: 200 right: 503",
+      "restored": true
+     },
+     {
+      "change": "qip-fabricd lib.rs: Running::wait reverted to joining the first listener's thread alone",
+      "failed": "a_second_listener_that_stops_is_reported_by_health_and_ends_wait panicked: wait did not return when the second listener stopped: Timeout (after 10.03s)",
+      "restored": true
+     }
+    ],
+    "restore_check": "Each mutated file was copied to scratchpad/base53/current before the mutations and copied back after each; cmp against that copy printed nothing after every restore, and all three files were cmp-checked again before the gates below ran. Every cargo run touched the tested crate's src/lib.rs first and its Compiling line named this worktree, because the shared target directory gives two worktrees the same artefact names: one run without the touch executed another worktree's binary and reported five failures against that worktree's files, and was discarded.",
+    "commands": [
+     {
+      "run": "cargo +1.94.1 test -p qip-fabricd --no-fail-fast",
+      "result": "lib: test result: ok. 29 passed; 0 failed; tests/broker.rs: test result: ok. 26 passed; 0 failed; bench 1, chaos 1, managed 9, mirror 2, mirror_catalogue 1, mirror_durable 4, overload 1, retention 2 passed; no binary failed"
+     },
+     {
+      "run": "cargo +1.94.1 test -p qip-acceptance --test release_step_patches --test cas_leaf_evidence --test terraform_contract --test event_fabric_infrastructure --no-fail-fast",
+      "result": "release_step_patches: test result: ok. 44 passed; 0 failed; cas_leaf_evidence: ok. 4 passed; 0 failed; terraform_contract: ok. 14 passed; 0 failed; event_fabric_infrastructure: ok. 13 passed; 0 failed"
+     },
+     {
+      "run": "cargo +1.94.1 fmt --all --check",
+      "result": "no output, exit 0"
+     },
+     {
+      "run": "cargo +1.94.1 clippy -p qip-fabricd -p qip-acceptance --all-targets -- -D warnings",
+      "result": "Finished `dev` profile, no warning or error lines, exit 0"
+     },
+     {
+      "run": "terraform 1.9.8 fmt -check -recursive (modules/event-fabric-broker, and infrastructure/terraform)",
+      "result": "no output, exit 0 in both"
+     },
+     {
+      "run": "terraform init -backend=false (TF_DATA_DIR in scratch) then terraform validate (modules/event-fabric-broker, and infrastructure/terraform)",
+      "result": "Success! The configuration is valid. (both); no lock file changed"
+     },
+     {
+      "run": "terraform test in modules/event-fabric-broker (mock_provider \"google\", no project)",
+      "result": "Success! 41 passed, 0 failed."
+     },
+     {
+      "run": "./scripts/check-secrets.sh",
+      "result": "secret scan: nothing found"
+     }
+    ],
+    "not_run": "cargo test --workspace --no-fail-fast and make check were not run: the lane names the targeted gates above. No terraform plan or apply against a project, and no broker has booted the template: ip was absent from this container, so the routing commands ran only against a stub that records them. Not verified, and not claimed: that the applied broker's replies reach the node. The template now installs the rule and route, and step 3's /dev/tcp check is still where that shows on a machine. The rp_filter and guest-agent behaviour of the baked image were not inspected.",
+    "paper_boundary": "Intact. No order path, autonomy ceiling or venue credential is touched. The three layers are unchanged: infrastructure/terraform/variables.tf's refusal of the live ceilings, AutonomyLevel::deployable in the composition roots, and qip-edge's Cell constructors; no file of any is in this diff. The change routes the broker's replies on an interface it already has, makes a dead listener visible, and widens a test's reader."
    }
   },
   {

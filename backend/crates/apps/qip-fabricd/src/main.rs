@@ -39,7 +39,7 @@ fn main() {
         Err(error) => refuse(&error),
     };
     match start(&config) {
-        Ok(running) => {
+        Ok(mut running) => {
             // The OpenObserve drain (ADR 0028, ADR 0156 §5.5): unset means this
             // broker's metrics and its produce spans stay local, as they
             // always have. Set means a thread exports them on an interval;
@@ -75,7 +75,23 @@ fn main() {
                     config.listen, config.health_listen
                 ),
             }
-            running.wait();
+            // Either protocol listener stopping ends the broker, and not
+            // quietly: an exit of 0 is one `Restart=on-failure` leaves
+            // stopped, so a broker whose second listener died would stay
+            // down with the nodes refused. Named from the configuration, as
+            // above.
+            let stopped = match running.wait() {
+                qip_fabricd::ProtocolListener::First => qip_fabricd::config::LISTEN,
+                qip_fabricd::ProtocolListener::Reflex => qip_fabricd::config::LISTEN_REFLEX,
+            };
+            eprintln!(
+                "qip-fabricd: the protocol listener {stopped} names stopped serving, and the \
+                 broker no longer serves on either address; exiting so that the unit restarts it"
+            );
+            // Dropped as returning from `main` dropped it before, since
+            // `exit` runs no destructor.
+            drop(_drain);
+            std::process::exit(1);
         }
         Err(error) => refuse(&error),
     }
