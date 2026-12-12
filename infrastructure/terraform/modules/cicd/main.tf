@@ -458,6 +458,69 @@ resource "google_project_iam_member" "infra_warehouse_and_feeds" {
   member  = "serviceAccount:${google_service_account.infra.email}"
 }
 
+# The Privileged Access Manager entitlements the root's security.tf declares
+# (R12-GOV-10005, owner decision 33.312). Dev's `pam_entitlements` makes it
+# the first environment with one, and nothing above carries a
+# `privilegedaccessmanager.*` permission, so `up` would stop at the
+# entitlement's create with a 403, the way run 127 stopped at the feeds.
+#
+# A custom role rather than `roles/privilegedaccessmanager.admin`: admin
+# also holds `entitlements.setIamPolicy` (who may manage an entitlement),
+# `grants.*` (including revoking a person's approved grant) and the
+# `settings.*` and `locations.*` reads, none of which a plan of
+# `google_privileged_access_manager_entitlement` calls. The set is the verbs
+# that resource calls, each named with the call:
+#
+# - `entitlements.create`, `.get`, `.update`, `.delete`: the resource's
+#   create, read (every refresh), update and delete calls.
+# - `entitlements.list`: what the resource's import and the post-deploy
+#   check's `gcloud pam entitlements` listing read.
+# - `operations.get`: create, update and delete are long-running operations
+#   the provider polls by GET on `.../locations/global/operations/<id>`
+#   until done; without it the call succeeds and the apply still fails.
+#
+# Two permissions PAM's create page also lists for "create entitlements for
+# a project" are not added, because the account already holds both through
+# `roles/resourcemanager.projectIamAdmin` above:
+# `resourcemanager.projects.get` and `resourcemanager.projects.setIamPolicy`.
+#
+# What this widens, said plainly: the account may now create an entitlement
+# naming any requester, approver and role. That is escalation in waiting,
+# so the root refuses, at plan, every requester or approver that is not
+# written `user:` or `group:`, every one at a `gserviceaccount.com` address
+# however it is prefixed (the GOV-10005 release patch), and every
+# self-approval; qip-acceptance's
+# `no_service_account_can_ever_request_or_approve_an_entitlement` pins those
+# refusals. Through Terraform, then, the account cannot name itself. Two
+# things that bounds and two it does not. A `group:` is as people-only as
+# its membership, which nothing here manages: keeping accounts out of the
+# foundation's security groups is an operating rule. And the account could
+# already rewrite project IAM outright (projectIamAdmin, roleAdmin; see the
+# infra account's comment above), so this role adds a slower door beside an
+# open one, not a new class of power, and the guard is a tripwire against a
+# reviewed change, not a boundary against the account itself.
+resource "google_project_iam_custom_role" "infra_entitlements" {
+  project     = var.project_id
+  role_id     = "qipInfraEntitlements_${var.environment}"
+  title       = "qip infrastructure PAM entitlements (${var.environment})"
+  description = "Create, read, update and delete the Privileged Access Manager entitlements the root declares, and poll their operations. No grant, IAM-policy or settings permission."
+
+  permissions = [
+    "privilegedaccessmanager.entitlements.create",
+    "privilegedaccessmanager.entitlements.delete",
+    "privilegedaccessmanager.entitlements.get",
+    "privilegedaccessmanager.entitlements.list",
+    "privilegedaccessmanager.entitlements.update",
+    "privilegedaccessmanager.operations.get",
+  ]
+}
+
+resource "google_project_iam_member" "infra_entitlements" {
+  project = var.project_id
+  role    = google_project_iam_custom_role.infra_entitlements.id
+  member  = "serviceAccount:${google_service_account.infra.email}"
+}
+
 # The plan-only identity (R12-CICD-9103, ADR 0231).
 #
 # CI planned nothing real: `terraform fmt`, `validate` and mocked `terraform
