@@ -3951,65 +3951,135 @@ mod attested {
     }
 }
 
-/// R12-LEDGER-10185: a custody halt qip-ledgerd raised, posted to the
-/// intake from the ledger's certificate, is signed by the centre and reaches
-/// the one cell it names over the real socket, carrying the ledger's own
-/// instant and reason; the cell verifies it. A halt for a cell this centre
-/// does not serve is refused as such (422), so the ledger reports it rather
-/// than retrying for ever; and a caller outside the admitted names halts
-/// nothing (403), whatever it posts.
+/// A ledger on loopback serving a fixed custody-halt outbox (or a failing
+/// one) and recording every acknowledgement it is sent.
+struct FakeLedger {
+    outbox: Option<String>,
+    acks: Mutex<Vec<serde_json::Value>>,
+}
+
+impl qip_transport::server::Handler for FakeLedger {
+    fn handle(&self, request: &qip_transport::server::Request) -> qip_transport::server::Response {
+        use qip_api::ledger_obligations::{CUSTODY_HALT_ACK_PATH, CUSTODY_HALTS_PATH};
+        if request.path == CUSTODY_HALTS_PATH {
+            return match &self.outbox {
+                Some(body) => qip_transport::server::Response::json(200, body.clone()),
+                None => qip_transport::server::Response::json(500, r#"{"error":"down"}"#),
+            };
+        }
+        if request.path == CUSTODY_HALT_ACK_PATH {
+            if let Ok(mut acks) = self.acks.lock()
+                && let Ok(ack) = serde_json::from_slice(&request.body)
+            {
+                acks.push(ack);
+            }
+            return qip_transport::server::Response::json(200, r#"{"acknowledged":"recorded"}"#);
+        }
+        qip_transport::server::Response::json(404, "{}")
+    }
+}
+
+/// A fake ledger served on loopback until [`LedgerUnderTest::stop`], so
+/// every request the reader makes is answered: a test that stopped after a
+/// fixed number would read an unanswered acknowledgement as a refused one.
+struct LedgerUnderTest {
+    address: String,
+    shutdown: Arc<std::sync::atomic::AtomicBool>,
+    serving: std::thread::JoinHandle<()>,
+}
+
+impl LedgerUnderTest {
+    fn serve(ledger: Arc<FakeLedger>) -> Result<Self> {
+        let server = qip_transport::server::Server::bind(
+            "127.0.0.1:0",
+            ledger,
+            qip_transport::server::ServerLimits::default(),
+        )?;
+        let address = server.local_address()?;
+        let shutdown = server.shutdown_handle();
+        let serving = std::thread::spawn(move || {
+            let _ = server.serve();
+        });
+        Ok(Self {
+            address,
+            shutdown,
+            serving,
+        })
+    }
+
+    fn reader(&self) -> qip_api::ledger_obligations::LedgerObligationsReader {
+        qip_api::ledger_obligations::LedgerObligationsReader::new(Some(format!(
+            "http://{}",
+            self.address
+        )))
+    }
+
+    /// Stop the accept loop: set the flag, then wake it with one connection.
+    fn stop(self) -> Result<()> {
+        self.shutdown
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        let _ = std::net::TcpStream::connect(&self.address);
+        self.serving
+            .join()
+            .map_err(|_| Error::unavailable("the fake ledger thread panicked"))
+    }
+}
+
+/// R12-LEDGER-10185, decision 33.341: qip-api pulls qip-ledgerd's custody
+/// halts over the 33.339 link, signs each and sends it to the one cell it
+/// names over the real socket, carrying the ledger's own instant and reason,
+/// and acknowledges only what the mesh carried, by key and `issued_at`. A
+/// halt that is not a custody break, and one for a cell this centre does not
+/// serve, are reported and not acknowledged, so the ledger keeps offering
+/// them; an outbox that cannot be read acknowledges nothing and is reported.
 ///
 /// Mutations: make `MeshBackbone::halt_cell` restate the halt at `now`
 /// rather than sign the ledger's command (the instant assertion fails);
-/// answer an unknown cell 503 like a transient failure (the 422 assertion
-/// fails); drop the intake's admitted-name check (the 403 assertion fails).
+/// acknowledge whatever the mesh answered (the unknown cell's halt is
+/// acknowledged and the ack count fails); drop `accept` from `carry` (the
+/// drill halt reaches the cell and is acknowledged).
 #[test]
-fn a_custody_halt_posted_by_the_ledger_is_signed_and_reaches_the_one_cell_it_names() -> Result<()> {
-    use qip_api::halt_intake::{HaltIntake, PATH};
+fn custody_halts_pulled_from_the_ledger_reach_their_one_cell_and_only_the_carried_are_acknowledged()
+-> Result<()> {
     use qip_contracts::policy::HaltCommand;
 
-    const LEDGER: &str = "qip-dev-ledgerd.paper.iam.gserviceaccount.com";
     let rig = rig(64)?;
-    let mut downlink = policy_downlink(&rig, "policy-custody-halt")?;
-    let intake = HaltIntake::new(
-        vec![LEDGER.to_string()],
-        Some(rig.mesh.clone()),
-        Arc::new(ManualClock::new(at(Duration::from_secs(3)))) as Arc<dyn Clock>,
-    );
+    let mut downlink = policy_downlink(&rig, "policy-custody-pull")?;
     let issued = at(Duration::from_secs(1));
     let reason = "custody reconciliation break at XSIM for session s-1 sequence 7: cash:USD \
                   venue over cell";
-    let post = |peer: &str, command: &HaltCommand| -> Result<Response> {
-        let mut request = request(Method::Post, PATH);
-        request.headers.remove("authorization");
-        request.headers.insert(
-            qip_transport::server::PEER_IDENTITY_HEADER.to_string(),
-            peer.to_string(),
-        );
-        request.body = serde_json::to_vec(command)
-            .map_err(|error| Error::schema(format!("a halt serialises: {error}")))?;
-        Ok(intake.handle(&request))
+    let entry = |key: &str, halt: HaltCommand| serde_json::json!({ "key": key, "halt": halt });
+    let outbox = serde_json::json!({ "halts": [
+        entry("custody_halt/london-1/XSIM", HaltCommand::new(CELL, issued, reason)),
+        entry("custody_halt/london-1/DRILL", HaltCommand::new(CELL, issued, "operator drill")),
+        entry("custody_halt/tokyo-9/XSIM", HaltCommand::new("tokyo-9", issued, reason)),
+    ]})
+    .to_string();
+    let ledger = Arc::new(FakeLedger {
+        outbox: Some(outbox),
+        acks: Mutex::new(Vec::new()),
+    });
+    let served = LedgerUnderTest::serve(ledger.clone())?;
+    let summary = {
+        let mut mesh = rig
+            .mesh
+            .lock()
+            .map_err(|_| Error::unavailable("the mesh lock is poisoned"))?;
+        qip_api::halt_intake::carry(&served.reader(), &mut mesh, at(Duration::from_secs(3)))
     };
-
-    // A caller outside the admitted names: refused, and nothing is sent.
-    let forged = post(
-        "qip-dev-fabricd.paper.iam.gserviceaccount.com",
-        &HaltCommand::new(CELL, issued, reason),
-    )?;
+    served.stop()?;
+    assert_eq!(summary.offered, 3, "{summary:?}");
+    assert_eq!(summary.acknowledged, 1, "{summary:?}");
+    assert_eq!(summary.problems.len(), 2, "{summary:?}");
+    let acks = ledger
+        .acks
+        .lock()
+        .map_err(|_| Error::unavailable("the ack lock is poisoned"))?
+        .clone();
     assert_eq!(
-        forged.status,
-        403,
-        "{}",
-        String::from_utf8_lossy(&forged.body)
-    );
-
-    // The ledger's halt: carried.
-    let carried = post(LEDGER, &HaltCommand::new(CELL, issued, reason))?;
-    assert_eq!(
-        carried.status,
-        202,
-        "{}",
-        String::from_utf8_lossy(&carried.body)
+        acks,
+        vec![serde_json::json!({ "key": "custody_halt/london-1/XSIM", "issued_at": issued })],
+        "the ledger was acknowledged something other than the one halt carried"
     );
 
     let batch = downlink.poll(at(Duration::from_secs(5)))?;
@@ -4022,13 +4092,30 @@ fn a_custody_halt_posted_by_the_ledger_is_signed_and_reaches_the_one_cell_it_nam
     );
     assert_eq!(batch.halts[0].reason(), reason);
 
-    // A cell this centre does not serve: refused as such, not retried.
-    let unknown = post(LEDGER, &HaltCommand::new("tokyo-9", issued, reason))?;
-    assert_eq!(
-        unknown.status,
-        422,
-        "{}",
-        String::from_utf8_lossy(&unknown.body)
+    // An outbox that cannot be read: reported, nothing acknowledged.
+    let down = Arc::new(FakeLedger {
+        outbox: None,
+        acks: Mutex::new(Vec::new()),
+    });
+    let served = LedgerUnderTest::serve(down.clone())?;
+    let failed = {
+        let mut mesh = rig
+            .mesh
+            .lock()
+            .map_err(|_| Error::unavailable("the mesh lock is poisoned"))?;
+        qip_api::halt_intake::carry(&served.reader(), &mut mesh, at(Duration::from_secs(4)))
+    };
+    served.stop()?;
+    assert_eq!(failed.acknowledged, 0);
+    assert!(
+        failed.problems.len() == 1 && failed.problems[0].contains("500"),
+        "{failed:?}"
+    );
+    assert!(
+        down.acks
+            .lock()
+            .map(|acks| acks.is_empty())
+            .unwrap_or(false)
     );
     Ok(())
 }

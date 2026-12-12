@@ -1441,15 +1441,6 @@ const NO_LEDGERD_IS_DEPLOYED: &str = "qip-api reads qip-ledgerd's obligations \
      deployment with no ledger to read. The entry ends when qip-ledgerd is \
      deployed and the catalogue sets this from a root variable.";
 
-/// R12-LEDGER-10185's custody-halt intake, which waits on a deployed ledger.
-const NO_LEDGER_CARRIES_A_CUSTODY_HALT: &str = "qip-api serves the custody-halt \
-     intake on its own mutual-TLS listener when these are set, admitting \
-     qip-ledgerd's certificate alone, and no environment runs qip-ledgerd or \
-     gives qip-api a workload certificate. Absent, qip-api says so at start \
-     and a custody break the ledger journals stays in its outbox, which is \
-     the honest state of a deployment with no ledger. The entry ends when the \
-     ledger is deployed and the catalogue sets both from root variables.";
-
 /// ADR 0120's operator presence, which waits on a person enrolling a key.
 const NO_OPERATOR_KEY_IS_ENROLLED: &str = "qip-api verifies an operator's \
      WebAuthn assertion over a challenge it issued when all four of these are \
@@ -1542,16 +1533,6 @@ const READ_BUT_NOT_SET: &[(&str, &str, &str)] = &[
         NO_FABRIC_SRV_RESOLVER_IS_NAMED_BY_ANY_DEPLOYMENT,
     ),
     ("qip-api", "QIP_LEDGERD_URL", NO_LEDGERD_IS_DEPLOYED),
-    (
-        "qip-api",
-        "QIP_HALT_INTAKE_ADDRESS",
-        NO_LEDGER_CARRIES_A_CUSTODY_HALT,
-    ),
-    (
-        "qip-api",
-        "QIP_HALT_INTAKE_ADMITTED_PEERS",
-        NO_LEDGER_CARRIES_A_CUSTODY_HALT,
-    ),
     (
         "qip-api",
         "QIP_OPERATOR_KEYS_DIR",

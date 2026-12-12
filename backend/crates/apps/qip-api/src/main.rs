@@ -646,31 +646,6 @@ fn run() -> Result<()> {
     if let Some(mesh) = &mesh {
         api = api.with_mesh(mesh.clone());
     }
-    // R12-LEDGER-10185: the custody-halt intake, on its own mutual-TLS
-    // listener admitting qip-ledgerd's certificate alone. Unset, a custody
-    // break the ledger journals halts no cell, and the banner says so.
-    let intake_settings = qip_api::halt_intake::IntakeSettings::from_lookup(deployment, &|name| {
-        std::env::var(name).ok()
-    })?;
-    println!(
-        "  {}",
-        qip_api::halt_intake::HaltIntake::banner(intake_settings.as_ref())
-    );
-    let _halt_intake = match &intake_settings {
-        Some(settings) => {
-            let bound = qip_api::halt_intake::bind(settings, mesh.clone(), clock.clone())?;
-            let qip_api::halt_intake::BoundIntake {
-                server: intake_server,
-                certificate,
-            } = bound;
-            let serving = std::thread::Builder::new()
-                .name("qip-api-halt-intake".to_string())
-                .spawn(move || intake_server.serve())
-                .map_err(|error| Error::io(format!("the halt intake thread: {error}")))?;
-            Some((serving, certificate))
-        }
-        None => None,
-    };
     // ADR 0120: operator presence by WebAuthn assertion. All four settings or
     // none; a partial set stops the process (`PresenceSettings::assemble`).
     // With none, the capital-grant route refuses every caller, as it has
