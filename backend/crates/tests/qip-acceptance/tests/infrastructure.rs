@@ -17924,6 +17924,15 @@ fn the_asset_change_stream_has_no_subscriber_door_but_its_pam_entitlement() {
         "google_pubsub_subscription_iam_binding",
         "google_pubsub_subscription_iam_policy",
     ];
+    // Owner decision 33.312, hardening: either role reads every subscription
+    // in the project, the security one included, with no approval at all.
+    // The infra account holds `roles/pubsub.admin` to manage the topics and
+    // subscriptions Terraform declares; that one grant, in modules/cicd's
+    // `infra_roles` set, is the only place either may appear.
+    const WIDE_ROLES: [&str; 2] = ["\"roles/pubsub.editor\"", "\"roles/pubsub.admin\""];
+    const CICD: &str = "infrastructure/terraform/modules/cicd/main.tf";
+    const INFRA_ROLES: &str = "resource \"google_project_iam_member\" \"infra_roles\"";
+    let mut admitted_wide = 0;
 
     let mut files = files_with_extension("infrastructure/terraform", "tf");
     files.extend(files_with_extension(
@@ -17981,8 +17990,31 @@ fn the_asset_change_stream_has_no_subscriber_door_but_its_pam_entitlement() {
         let mut depth = 0i32;
         let mut in_entitlements = false;
         let mut in_admitted_entry = false;
+        let mut in_infra_roles = false;
+        let is_cicd = file.ends_with(CICD);
         for line in &code {
             let trimmed = line.trim_start();
+            if is_cicd && depth == 0 && trimmed.starts_with(INFRA_ROLES) {
+                in_infra_roles = true;
+            }
+            for wide in WIDE_ROLES {
+                if line.contains(wide) {
+                    assert!(
+                        in_infra_roles,
+                        "{} names {wide} outside modules/cicd's infra_roles set: `{}`. It reads \
+                         every subscription, the asset-change one included, with no approval \
+                         (owner decision 33.312)",
+                        file.display(),
+                        line.trim()
+                    );
+                    assert_eq!(
+                        wide, "\"roles/pubsub.admin\"",
+                        "modules/cicd's infra_roles set holds {wide}; the one admitted wide \
+                         Pub/Sub role is roles/pubsub.admin, which manages what Terraform declares"
+                    );
+                    admitted_wide += 1;
+                }
+            }
             if is_tfvars && depth == 0 && trimmed.starts_with(ENTITLEMENTS) {
                 in_entitlements = true;
             }
@@ -18006,9 +18038,17 @@ fn the_asset_change_stream_has_no_subscriber_door_but_its_pam_entitlement() {
             if depth <= 0 {
                 depth = 0;
                 in_entitlements = false;
+                in_infra_roles = false;
             }
         }
     }
+    // Premise for the exemption: the one admitted grant exists and was seen
+    // inside the set, so a scan that never entered it cannot pass silently.
+    assert_eq!(
+        admitted_wide, 1,
+        "expected exactly one wide Pub/Sub role, the infra account's roles/pubsub.admin in \
+         modules/cicd's infra_roles set; found {admitted_wide}"
+    );
 }
 
 /// The files a patch touches, read from its `diff --git` headers, the files
@@ -18416,4 +18456,269 @@ fn the_entitlement_comparison_admits_the_placeholder_and_the_copied_address_and_
         "group:qip-security-readers@algorik.ai",
         role
     )));
+}
+
+/// Every environment's tfvars, as the tree holds them and as the GOV-10005
+/// release patch leaves them: the place an entitlement is declared.
+const B82_ENVIRONMENTS: [&str; 4] = [
+    "infrastructure/environments/dev/terraform.tfvars",
+    "infrastructure/environments/test/terraform.tfvars",
+    "infrastructure/environments/stage/terraform.tfvars",
+    "infrastructure/environments/prod/terraform.tfvars",
+];
+
+/// The tfvars texts of every environment: the tree's, then the GOV-10005
+/// patch applied (decision 33.163), so a check holds before and after the
+/// release step.
+fn b82_environment_texts() -> Vec<(String, String)> {
+    let mut texts: Vec<(String, String)> = B82_ENVIRONMENTS
+        .iter()
+        .map(|file| (format!("{file} (tree)"), read(file)))
+        .collect();
+    let scratch = B82Scratch::of(&B82_ENVIRONMENTS);
+    assert!(
+        scratch.apply(B82_GOV_PATCH, &B82_ENVIRONMENTS),
+        "premise: the GOV-10005 patch applies to the environments' tfvars"
+    );
+    texts.extend(
+        B82_ENVIRONMENTS
+            .iter()
+            .map(|file| (format!("{file} (GOV-10005 applied)"), scratch.read(file))),
+    );
+    texts
+}
+
+/// The principals a tfvars text names inside its `pam_entitlements` map:
+/// every quoted string there holding a `:`. Roles (`roles/...`) and
+/// durations (`3600s`) hold none, so what is left is who may request and
+/// who may approve.
+fn b82_pam_principals(text: &str) -> Vec<String> {
+    let code: String = text
+        .lines()
+        .map(|line| line.split('#').next().unwrap_or(""))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let Some(block) = code
+        .find("pam_entitlements")
+        .and_then(|at| b82_block(&code[at..], "{"))
+    else {
+        return Vec::new();
+    };
+    block
+        .split('"')
+        .skip(1)
+        .step_by(2)
+        .filter(|quoted| quoted.contains(':'))
+        .map(str::to_string)
+        .collect()
+}
+
+/// Owner decision 33.312: creating entitlements must never become
+/// self-grant through Terraform. The infra account may now create any
+/// entitlement the root declares, so no service account — the infra account
+/// included — may be a requester or an approver of one. Four places hold
+/// that, and this pins all four:
+///
+/// 1. the root's validation on `pam_entitlements` admits only `user:` and
+///    `group:` on both sides, applied to requesters and approvers together;
+/// 2. once the GOV-10005 patch is applied, a second validation refuses any
+///    principal at a `gserviceaccount.com` address, case-folded, because the
+///    first reads only the prefix and admitted
+///    `user:<account>@<project>.iam.gserviceaccount.com` (found by the
+///    security read of 33.312);
+/// 3. `security.tf` writes an entitlement's requesters and approvers from
+///    that variable and nowhere else, so no principal reaches the resource
+///    around the validation;
+/// 4. every environment's tfvars, before and after the GOV-10005 release
+///    patch, names only people.
+///
+/// What this does not bound, said plainly. A `group:` is as people-only as
+/// its membership, which no Terraform here manages; an account added to the
+/// foundation's approvers group would approve for itself, and keeping
+/// accounts out of the two groups is an operating rule, not a check. And the
+/// infra account already holds projectIamAdmin and roleAdmin, so it can
+/// grant itself any role outside Terraform altogether: this guard is a
+/// tripwire against a reviewed change that names an account, not a boundary
+/// against that identity. That boundary is the workload-identity condition
+/// and the branch rules on who may run infra.yml.
+///
+/// The planned refusals are `tests/pam.tftest.hcl`'s; this keeps them from
+/// being widened, bypassed or contradicted by a committed value.
+///
+/// Mutations, each failing here: (1) widen the validation's regex to
+/// `^(user|group|serviceAccount):`; (2) make security.tf's approvers
+/// `concat(sort(tolist(each.value.approvers)), ["serviceAccount:x@p.iam.gserviceaccount.com"])`;
+/// (3) give dev's entitlement a `serviceAccount:` approver in the patch;
+/// (4) drop `lower(` from the patch's gserviceaccount.com validation.
+#[test]
+fn no_service_account_can_ever_request_or_approve_an_entitlement() {
+    const PEOPLE_ONLY: &str = "can(regex(\"^(user|group):[^,\\\\s]+@[^,\\\\s]+$\", p))";
+    const BOTH_SIDES: &str = "for p in setunion(e.requesters, e.approvers) :";
+
+    let variables = read("infrastructure/terraform/variables.tf");
+    let declaration = b82_block(&variables, "variable \"pam_entitlements\" {")
+        .expect("variables.tf declares pam_entitlements");
+    let people_only = declaration
+        .split("validation {")
+        .skip(1)
+        .find(|validation| validation.contains(BOTH_SIDES))
+        .expect("pam_entitlements validates its requesters and approvers together");
+    assert!(
+        people_only.contains(PEOPLE_ONLY),
+        "pam_entitlements' principal validation is no longer exactly people-only \
+         (`user:` or `group:`): {people_only}"
+    );
+
+    const NO_ACCOUNT_ADDRESS: &str = "!strcontains(lower(p), \"gserviceaccount.com\")";
+    let scratch = B82Scratch::of(&["infrastructure/terraform/variables.tf"]);
+    assert!(
+        scratch.apply(B82_GOV_PATCH, &["infrastructure/terraform/variables.tf"]),
+        "premise: the GOV-10005 patch applies to variables.tf"
+    );
+    let patched = scratch.read("infrastructure/terraform/variables.tf");
+    let patched_declaration = b82_block(&patched, "variable \"pam_entitlements\" {")
+        .expect("the patched variables.tf declares pam_entitlements");
+    assert!(
+        patched_declaration
+            .split("validation {")
+            .skip(1)
+            .any(|validation| validation.contains(BOTH_SIDES)
+                && validation.contains(NO_ACCOUNT_ADDRESS)),
+        "with the GOV-10005 patch applied, nothing refuses a requester or approver at a \
+         gserviceaccount.com address written as user: or group: (decision 33.312)"
+    );
+
+    let security = read("infrastructure/terraform/security.tf");
+    let entitlement = b82_block(
+        &security,
+        "resource \"google_privileged_access_manager_entitlement\" \"this\" {",
+    )
+    .expect("security.tf declares the entitlement");
+    let principals: Vec<&str> = entitlement
+        .lines()
+        .map(str::trim)
+        .filter(|line| line.starts_with("principals"))
+        .collect();
+    assert_eq!(
+        principals,
+        [
+            "principals = sort(tolist(each.value.requesters))",
+            "principals = sort(tolist(each.value.approvers))",
+        ],
+        "the entitlement's requesters and approvers come from somewhere other than the \
+         validated variable"
+    );
+    assert!(
+        !entitlement.contains("serviceAccount") && !entitlement.contains("gserviceaccount.com"),
+        "security.tf's entitlement names a service account"
+    );
+
+    let texts = b82_environment_texts();
+    let named: Vec<(String, String)> = texts
+        .iter()
+        .flat_map(|(file, text)| {
+            b82_pam_principals(text)
+                .into_iter()
+                .map(move |principal| (file.clone(), principal))
+        })
+        .collect();
+    assert!(
+        named
+            .iter()
+            .any(|(file, _)| file.ends_with("(GOV-10005 applied)")),
+        "premise: once the GOV-10005 patch is applied, an environment names entitlement \
+         principals"
+    );
+    for (file, principal) in &named {
+        assert!(
+            (principal.starts_with("user:") || principal.starts_with("group:"))
+                && !principal.contains("gserviceaccount.com"),
+            "{file} names {principal} as an entitlement requester or approver; only people \
+             (`user:` or `group:`) may be, so creating entitlements cannot become self-grant \
+             (owner decision 33.312)"
+        );
+    }
+}
+
+/// Owner decision 33.312: once any environment declares an entitlement, the
+/// identity that applies it can create one, and the API it lives under is on
+/// the owner's hand-enable list with a pre-apply check that refuses without
+/// it. Read on the tree and with the GOV-10005 patch applied, as for 5075,
+/// because the patch is what makes dev the first environment to declare one.
+///
+/// Mutations, each failing here: (1) drop
+/// `privilegedaccessmanager.entitlements.create` from modules/cicd's
+/// `infra_entitlements`; (2) drop `privilegedaccessmanager` from the deploy
+/// brief's step 3; (3) drop the API from the 33.163 release-step line's
+/// pre-apply check.
+#[test]
+fn the_infra_identity_can_create_the_pam_entitlements_an_environment_declares() {
+    const API: &str = "privilegedaccessmanager.googleapis.com";
+    const CHECK: &str = "scripts/require-enabled-apis.sh";
+
+    let declaring: Vec<String> = b82_environment_texts()
+        .into_iter()
+        .filter(|(_, text)| !b82_pam_principals(text).is_empty())
+        .map(|(file, _)| file)
+        .collect();
+    assert!(
+        declaring
+            .iter()
+            .any(|file| file.starts_with(B82_DEV) && file.ends_with("(GOV-10005 applied)")),
+        "premise: dev declares an entitlement once the GOV-10005 patch is applied; \
+         found {declaring:?}"
+    );
+
+    let cicd = read("infrastructure/terraform/modules/cicd/main.tf");
+    let role = b82_block(
+        &cicd,
+        "resource \"google_project_iam_custom_role\" \"infra_entitlements\" {",
+    )
+    .expect("modules/cicd declares the infra account's entitlement role");
+    assert!(
+        role.contains("\"privilegedaccessmanager.entitlements.create\","),
+        "{declaring:?} declare an entitlement and the infra account's role cannot create one"
+    );
+    let binding = b82_block(
+        &cicd,
+        "resource \"google_project_iam_member\" \"infra_entitlements\" {",
+    )
+    .expect("modules/cicd binds the entitlement role");
+    assert!(
+        binding.contains("role    = google_project_iam_custom_role.infra_entitlements.id")
+            && binding
+                .contains("member  = \"serviceAccount:${google_service_account.infra.email}\""),
+        "the entitlement role is not bound to the infra account: {binding}"
+    );
+
+    let brief = read("docs/blueprint/deploy-brief-2026-11-29.md");
+    let step = brief
+        .split("## What the owner does, in order")
+        .nth(1)
+        .and_then(|list| list.split("\n3. ").nth(1))
+        .and_then(|rest| rest.split("\n4. ").next())
+        .expect("the deploy brief has a step 3");
+    assert!(
+        step.contains("`privilegedaccessmanager`") && step.contains("by\n   hand"),
+        "{declaring:?} declare an entitlement and the deploy brief's step 3 does not enable \
+         the PAM API by hand: {step}"
+    );
+    let line = read("docs/blueprint/lanes/wave1210-release-step.md")
+        .lines()
+        .find(|line| line.starts_with("- **33.163**"))
+        .expect("the release step has a 33.163 line")
+        .to_string();
+    let check = line
+        .split(CHECK)
+        .nth(1)
+        .and_then(|rest| rest.split('`').next())
+        .unwrap_or("");
+    assert!(
+        check.split_whitespace().any(|word| word == API),
+        "the 33.163 release-step line runs no pre-apply check naming {API}: {line}"
+    );
+    assert!(
+        read(CHECK).contains("gcloud services list --enabled"),
+        "{CHECK} does not list the enabled services"
+    );
 }
