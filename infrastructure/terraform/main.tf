@@ -617,6 +617,11 @@ module "cicd" {
   # Which repository may impersonate the pipeline account. No default: see the
   # variable.
   github_repository = var.github_repository
+
+  # The branch every impersonation member is pinned to (decision 33.321,
+  # and R12-CICD-9066 for deploy.yml). Passed here and not defaulted in the
+  # module, because the module takes no defaults.
+  default_branch = "main"
 }
 
 module "registry" {

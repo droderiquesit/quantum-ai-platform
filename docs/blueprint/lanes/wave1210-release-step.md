@@ -173,7 +173,7 @@ and its reader have run.
 - **33.224** Admit JAX/PyTorch stack: Dependency allow-list line naming the ADR, if the offline lane's pins are tracked in scripts/dependency-allowlist.txt. Rows: R12-QUANT-9044.
 - **33.225** Apply model-pack-publish.yml patch (t5-04, decision 17): .github/workflows/model-pack-publish.yml via docs/blueprint/lanes/t5-04-R12-REASON-7203.patch Rows: R12-REASON-10099, R12-REASON-7203, R12-SEC-9068.
 - **33.265** IAM usage measurement for R12-SEC-10050, riding the owner's single dev deploy (no separate deploy): in the deploying change set `deployed_on` in docs/ops/iam-usage/observation.json to the deploy date; after the deploy run scripts/iam-usage-export.sh dev and commit docs/ops/iam-usage/dev.json with a dispositions.txt line per unused role; once the 90-day observation window has passed, export again, then remove unused roles in a follow-up Terraform change. qip-acceptance's iam_usage suite fails from day 90 after deployed_on until an export dated after the window is committed. Cost ceiling: none (the Recommender API is free). Rows: R12-SEC-10050.
-- **33.292** Apply the credential-workflows patch under 33.225: docs/blueprint/lanes/l6-sec-9068-credential-workflows-protected.patch (.github/workflows/model-pack-publish.yml guard step, scripts/agent-policy.json dispatch list, scripts/agent-guard.test.mjs), applied after t5-04-R12-REASON-7203.patch and before 33.182's MODEL-10084 patch; then run node --test scripts/agent-guard.test.mjs. Order checked 2026-12-11 by lane B79: 9068 applies before and after t5-04, and wave1204-B20-R12-MODEL-10084-protected.patch applies after 9068 alone, but not after t5-04 (model-pack-publish.yml:324) in either order; lane B79 regenerated 33.182's patch on 2026-12-11 on top of t5-04 and this patch, so the order is t5-04, this patch, then 33.182's. Rows: R12-SEC-9068.
+- **33.292** Apply the credential-workflows patch under 33.225: docs/blueprint/lanes/l6-sec-9068-credential-workflows-protected.patch (.github/workflows/model-pack-publish.yml guard step, scripts/agent-policy.json dispatch list, scripts/agent-guard.test.mjs), applied after t5-04-R12-REASON-7203.patch and before 33.182's MODEL-10084 patch; then run node --test scripts/agent-guard.test.mjs. Order checked 2026-12-11 by lane B79: 9068 applies before and after t5-04, and wave1204-B20-R12-MODEL-10084-protected.patch applies after 9068 alone, but not after t5-04 (model-pack-publish.yml:324) in either order; lane B79 regenerated 33.182's patch on 2026-12-11 on top of t5-04 and this patch, so the order is t5-04, this patch, then 33.182's. Since decision 33.319 this patch also puts plan.yml on the refused list and gives it its guard step, so it applies after wave1204-B20-R12-CICD-9103-protected.patch too. Rows: R12-SEC-9068.
 - **33.295** R12-GOV-10004's release acts, in order: number and accept docs/blueprint/lanes/wave1204-B22-adr-us-eu-resource-locations.md (33.287); apply docs/blueprint/lanes/wave1204-B22-R12-GOV-10004-protected.patch (root variables.tf allowed_resource_locations, the project-scope gcp.resourceLocations policy in main.tf, test/stage/prod tfvars; no dev hunk, because dev's project_key_policies_enabled is false and dev's residency is the folder policy); apply infrastructure/foundation through scripts/bootstrap-foundation.sh; then infra.yml up. Cost ceiling: no new spend. Post-deploy check (dev): gcloud org-policies describe gcp.resourceLocations --folder=<platform folder> --effective lists in:us-locations and in:eu-locations only. Rows: R12-GOV-10004.
 - **33.297** First model pack: written by the ADR 0110 model-pack author, committed under data/model-packs/ by reviewed pull request after artefact_signing and the 33.259 trust-bundle hunk, before the 33.190 dispatch; no agent authors a pack. Cost none. Rows: R12-MODEL-10084.
 - **33.230** Accept ADR 0722 d1 sequence: docs/adr/0722 status line to Accepted. Rows: R12-REFLEX-10024.
@@ -450,10 +450,66 @@ patches takes it for one:
 Two findings from applying the list that are not about pins. Both are
 reported to the orchestrator:
 
-- After CICD-9103, `plan.yml` requests an OIDC token. The node test that
-  SEC-9068's patch adds requires every such workflow to be refused to agents,
-  and `plan.yml` is not. The two rows disagree on whether an agent may
-  dispatch the plan-only workflow.
-- After `l6-cicd-9083-lane-manifest`,
-  `lane_manifest.trailer_required_after` is its owner-fill placeholder, which
-  the node test refuses until the owner writes the apply commit's instant.
+- After CICD-9103, `plan.yml` requests an OIDC token. Decision 33.319 puts
+  it on `dispatch_refused_for_agents` with no exemption, as `drift.yml` is.
+  The SEC-9068 patch carries the policy line, `plan.yml`'s guard step before
+  anything authenticates, and its job pin. So SEC-9068 now applies after
+  CICD-9103.
+- After `l6-cicd-9083-lane-manifest`, `lane_manifest.trailer_required_after`
+  is its owner-fill placeholder. Decision 33.320: it is filled at apply,
+  below, and the sequence tests assert the placeholder is there and then
+  write a fixed past instant in their scratch copy, so the lane-trailer
+  test runs on the applied list.
+
+### The lane manifest and the trailer instant, at apply (decision 33.320)
+
+The CICD-9083 patch (`l6-cicd-9083-lane-manifest`, decision 33.56) points
+`scripts/agent-policy.json`'s `lane_manifest.path` at
+`scripts/lanes/round-wave1204.json` and ships
+`REPLACE-WITH-THE-INSTANT-OF-THE-APPLY-COMMIT` as `trailer_required_after`.
+Neither is in the patch, because neither can be known before the apply
+commit. **The owner applying the release step** does both, in the apply
+commit, from a clone with its whole history:
+
+1. `node scripts/lanes/generate-round.mjs --round wave1204 --orchestrator
+   claude/wave1204-integration-1796940926 > scripts/lanes/round-wave1204.json`.
+   If the running round has moved on, name it and its integration branch
+   instead, and change `lane_manifest.path` to match.
+2. Write the apply commit's own instant, ISO 8601 UTC, into
+   `trailer_required_after`. Tell every lane the trailer is required
+   first, because from that instant every agent commit names its lane.
+
+`agent-lanes.test.mjs`'s "the committed lane manifest names every lane that
+merged since the previous manifest" refuses a manifest missing a lane that
+merged. `agent-guard.test.mjs`'s "the committed policy turns the lane
+trailer on" refuses the placeholder, a null and a future instant.
+`round-wave1031.json` is kept only as a test fixture, at
+`scripts/lanes/fixtures/round-wave1031.json`.
+
+### The pipeline identities, first among the identity changes (decision 33.321)
+
+The pipeline's pool admitted any branch of this repository, and its members
+were keyed on the token's `workflow` claim, which is the file's `name:` line.
+So a branch push of a new file declaring `name: infra` and `id-token: write`
+minted `qip-infra-<env>` (secretmanager.admin, projectIamAdmin) with no guard
+step. And `qip-plan-<env>` was bound to the whole repository and reads the
+state bucket. `infrastructure/terraform/modules/cicd` (in the tree, not a
+patch) now keys every `workloadIdentityUser` member on
+`attribute.workflow_file`. The provider maps that only from a
+`job_workflow_ref` naming this repository's bound file at
+`refs/heads/main`, and the `workflow` claim is not mapped at all.
+
+**Apply `modules/cicd` first among the identity changes**: `infra.yml` up for
+dev, before the CICD-9066, CICD-9103, SEC-9068 and SEC-10002/9122 identity
+patches are relied on. **The exposure stands in every environment until that
+apply.** Nothing committed closes it before then. After it, `infra.yml`,
+`drift.yml`, `fleet.yml`, `image.yml`, `deploy.yml` and `vendor.yml`
+authenticate only when run from `main`. A dispatch from another branch fails
+to authenticate, and that is the intended change. `plan.yml` (CICD-9103) is
+`workflow_dispatch` from `main` with the branch to plan as its input. It
+refuses an agent actor and an agent-authored head before it authenticates.
+
+Held by qip-acceptance `workload_identity`'s
+`no_impersonation_member_is_keyed_on_a_workflow_name_the_repository_or_another_ref`
+and `modules/cicd/tests/workflow-file-binding.tftest.hcl`.
+

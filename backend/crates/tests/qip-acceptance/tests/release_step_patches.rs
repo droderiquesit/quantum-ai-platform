@@ -42,6 +42,10 @@ const RESOURCE_LOCATIONS: &str = "docs/blueprint/lanes/wave1204-B22-R12-GOV-1000
 const MODEL_UPLOAD: &str = "docs/blueprint/lanes/wave1204-B20-R12-MODEL-10084-protected.patch";
 const CREDENTIAL_WORKFLOWS: &str =
     "docs/blueprint/lanes/l6-sec-9068-credential-workflows-protected.patch";
+/// Lane B20's plan-only workflow (R12-CICD-9103). Since decision 33.319 the
+/// credential-workflows patch puts plan.yml on the refused list and gives it
+/// the guard step, so it applies after this one.
+const PLAN_WORKFLOW: &str = "docs/blueprint/lanes/wave1204-B20-R12-CICD-9103-protected.patch";
 
 /// The dev VPC Service Controls perimeter's first enable (R12-SEC-9129), the
 /// Artifact Registry hunk that applies only after it (R12-SEC-10055), and the
@@ -1336,12 +1340,122 @@ fn every_workflow_patch_in_the_release_sequence_keeps_the_pins_true() {
              release step's workflow sequence"
         );
     }
-    for at in 0..sequence.len() {
-        let prefix: Vec<&str> = sequence[..=at].iter().map(String::as_str).collect();
-        let release = Scratch::applying(&prefix);
-        let policy: serde_json::Value =
-            serde_json::from_str(&release.read("scripts/agent-policy.json"))
-                .expect("the policy parses");
+    // The files the replay needs: every workflow, every pin, the policy,
+    // and every file a listed patch touches.
+    let mut files: std::collections::BTreeSet<String> = ["scripts/agent-policy.json".to_string()]
+        .into_iter()
+        .collect();
+    for dir in [".github/workflows", "scripts/agent-guard-pins"] {
+        for entry in std::fs::read_dir(root.join(dir))
+            .expect("a directory")
+            .flatten()
+        {
+            files.insert(format!("{dir}/{}", entry.file_name().to_string_lossy()));
+        }
+    }
+    for patch in &sequence {
+        for line in qip_acceptance::read(patch).lines() {
+            if let Some(rest) = line.strip_prefix("diff --git a/")
+                && let Some((from, to)) = rest.split_once(" b/")
+            {
+                files.insert(from.to_string());
+                files.insert(to.to_string());
+            }
+        }
+    }
+    let copy = |tag: &str| -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "qip-pin-sequence-{}-{tag}-{}",
+            std::process::id(),
+            SCRATCHES.fetch_add(1, Ordering::SeqCst)
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        for file in &files {
+            let from = root.join(file);
+            if from.is_file() {
+                let to = dir.join(file);
+                std::fs::create_dir_all(to.parent().expect("a parent")).expect("mkdir");
+                std::fs::copy(&from, &to).expect("copy");
+            }
+        }
+        assert!(git(&dir, &["init", "-q"]), "git init");
+        // A landed tree carries the instant the owner wrote in the apply
+        // commit (decision 33.320) where the lane-manifest patch wrote its
+        // placeholder; put the placeholder back so that patch reverses.
+        let policy_path = dir.join("scripts/agent-policy.json");
+        if let Ok(policy) = std::fs::read_to_string(&policy_path) {
+            let filled = policy.lines().find_map(|line| {
+                let value = line.trim().strip_prefix("\"trailer_required_after\": \"")?;
+                let value = value.strip_suffix('"')?;
+                (value.len() == 20 && value.ends_with('Z') && value.as_bytes()[10] == b'T')
+                    .then(|| value.to_string())
+            });
+            if let Some(instant) = filled {
+                std::fs::write(
+                    &policy_path,
+                    policy.replace(
+                        &format!("\"trailer_required_after\": \"{instant}\""),
+                        "\"trailer_required_after\": \"REPLACE-WITH-THE-INSTANT-OF-THE-APPLY-COMMIT\"",
+                    ),
+                )
+                .expect("write the policy");
+            }
+        }
+        dir
+    };
+    let patch_path = |patch: &str| root.join(patch).display().to_string();
+    // The release step lands the list as a prefix, in order. Find how much
+    // of it the tree already holds by unwinding: the longest prefix whose
+    // patches reverse-apply, last first, on a copy of the tree. Without this
+    // a tree holding the list cannot be replayed (a later patch changes a
+    // file an earlier one creates, so the earlier one no longer reverses
+    // alone), and this test would fail the moment the release landed.
+    let mut base = None;
+    for landed in (0..=sequence.len()).rev() {
+        let dir = copy("unwind");
+        if sequence[..landed]
+            .iter()
+            .rev()
+            .all(|patch| git(&dir, &["apply", "-R", &patch_path(patch)]))
+        {
+            base = Some(dir);
+            break;
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    let dir = base.expect("the empty prefix always unwinds");
+    for patch in &sequence {
+        assert!(
+            git(&dir, &["apply", &patch_path(patch)]),
+            "{patch} does not apply after the patches before it in the workflow sequence"
+        );
+        // Decision 33.320: the lane-manifest patch ships a placeholder for the
+        // apply commit's instant, which the owner writes in the apply commit.
+        // It must be there, so a forgotten fill-in stops the merge, and it is
+        // replaced here by a fixed past instant so every later step reads a
+        // policy the guard accepts.
+        if patch.ends_with("l6-cicd-9083-lane-manifest.patch") {
+            let policy_path = dir.join("scripts/agent-policy.json");
+            let policy = std::fs::read_to_string(&policy_path).expect("the policy");
+            assert!(
+                policy.contains(
+                    "\"trailer_required_after\": \"REPLACE-WITH-THE-INSTANT-OF-THE-APPLY-COMMIT\""
+                ),
+                "{patch} no longer ships the instant's placeholder, so the apply commit cannot be told to write it"
+            );
+            std::fs::write(
+                &policy_path,
+                policy.replace(
+                    "\"trailer_required_after\": \"REPLACE-WITH-THE-INSTANT-OF-THE-APPLY-COMMIT\"",
+                    "\"trailer_required_after\": \"2026-12-12T00:00:00Z\"",
+                ),
+            )
+            .expect("write the policy");
+        }
+        let policy: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(dir.join("scripts/agent-policy.json")).expect("the policy"),
+        )
+        .expect("the policy parses");
         let refused: Vec<String> = policy["dispatch_refused_for_agents"]["workflows"]
             .as_array()
             .expect("a workflows list")
@@ -1349,26 +1463,26 @@ fn every_workflow_patch_in_the_release_sequence_keeps_the_pins_true() {
             .filter_map(|w| w.as_str().map(String::from))
             .collect();
         for workflow in &refused {
-            let text = release.read(&format!(".github/workflows/{workflow}"));
+            let read = |relative: &str| std::fs::read_to_string(dir.join(relative)).ok();
+            let text = read(&format!(".github/workflows/{workflow}"))
+                .unwrap_or_else(|| panic!("after {patch} the refused {workflow} does not exist"));
             let mut findings = pinned_job_findings(
                 &text,
                 workflow,
-                &release.read(&format!("scripts/agent-guard-pins/{workflow}.txt")),
+                &read(&format!("scripts/agent-guard-pins/{workflow}.txt")).unwrap_or_default(),
             );
             findings.extend(workflow_header_findings(
                 &text,
                 workflow,
-                release
-                    .read_optional(&format!("scripts/agent-guard-pins/{workflow}.env.txt"))
-                    .as_deref(),
+                read(&format!("scripts/agent-guard-pins/{workflow}.env.txt")).as_deref(),
             ));
             assert!(
                 findings.is_empty(),
-                "after {} the pins are not true: {findings:#?}",
-                sequence[at]
+                "after {patch} the pins are not true: {findings:#?}"
             );
         }
     }
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// The pin against fixtures: a correct workflow is admitted, and every shape
@@ -1748,7 +1862,7 @@ fn the_guard_step_checker_refuses_every_neutered_guard() {
 /// cannot lose its guard step and still pass for the policy line it adds.
 #[test]
 fn the_credential_workflows_patch_guards_every_workflow_it_refuses_to_agents() {
-    let release = Scratch::applying(&[MODEL_PACK, CREDENTIAL_WORKFLOWS]);
+    let release = Scratch::applying(&[MODEL_PACK, PLAN_WORKFLOW, CREDENTIAL_WORKFLOWS]);
     let policy: serde_json::Value =
         serde_json::from_str(&release.read("scripts/agent-policy.json"))
             .expect("the policy parses");
@@ -1759,7 +1873,9 @@ fn the_credential_workflows_patch_guards_every_workflow_it_refuses_to_agents() {
         .filter_map(|w| w.as_str().map(String::from))
         .collect();
     assert!(
-        refused.iter().any(|w| w == "model-pack-publish.yml") && refused.len() >= 7,
+        refused.iter().any(|w| w == "model-pack-publish.yml")
+            && refused.iter().any(|w| w == "plan.yml")
+            && refused.len() >= 9,
         "premise: after the patch the policy refuses model-pack-publish.yml beside the deploying \
          workflows, found {refused:?}"
     );
@@ -2207,7 +2323,12 @@ fn every_release_patch_leaves_the_tfvars_it_touches_as_terraform_fmt_writes_them
 /// it is applied.
 #[test]
 fn the_model_pack_upload_patch_applies_after_the_release_chain_it_follows() {
-    let release = Scratch::applying(&[MODEL_PACK, CREDENTIAL_WORKFLOWS, MODEL_UPLOAD]);
+    let release = Scratch::applying(&[
+        MODEL_PACK,
+        PLAN_WORKFLOW,
+        CREDENTIAL_WORKFLOWS,
+        MODEL_UPLOAD,
+    ]);
     let workflow = release.read(".github/workflows/model-pack-publish.yml");
     let at = |name: &str| -> Vec<usize> {
         workflow

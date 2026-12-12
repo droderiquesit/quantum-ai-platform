@@ -1,116 +1,3 @@
-diff --git a/infrastructure/terraform/modules/cicd/main.tf b/infrastructure/terraform/modules/cicd/main.tf
-index 2af2561..11ba0d0 100644
---- a/infrastructure/terraform/modules/cicd/main.tf
-+++ b/infrastructure/terraform/modules/cicd/main.tf
-@@ -79,16 +79,18 @@ resource "google_iam_workload_identity_pool_provider" "github" {
-     [
-       "attribute.repository == '${var.github_repository}'",
-       "attribute.ref.startsWith('refs/heads/')",
-+      "(!attribute.job_workflow_ref.startsWith('${var.github_repository}/.github/workflows/deploy.yml@') || attribute.job_workflow_ref == '${var.github_repository}/.github/workflows/deploy.yml@refs/heads/${var.default_branch}')",
-     ],
-     local.agent_actor_terms,
-   ))
- 
-   attribute_mapping = {
--    "google.subject"       = "assertion.sub"
--    "attribute.repository" = "assertion.repository"
--    "attribute.ref"        = "assertion.ref"
--    "attribute.workflow"   = "assertion.workflow"
--    "attribute.actor"      = "assertion.actor"
-+    "google.subject"             = "assertion.sub"
-+    "attribute.repository"       = "assertion.repository"
-+    "attribute.ref"              = "assertion.ref"
-+    "attribute.job_workflow_ref" = "assertion.job_workflow_ref"
-+    "attribute.workflow"         = "assertion.workflow"
-+    "attribute.actor"            = "assertion.actor"
-   }
- 
-   oidc {
-diff --git a/infrastructure/terraform/modules/cicd/variables.tf b/infrastructure/terraform/modules/cicd/variables.tf
-index 6208c99..0e72997 100644
---- a/infrastructure/terraform/modules/cicd/variables.tf
-+++ b/infrastructure/terraform/modules/cicd/variables.tf
-@@ -23,3 +23,19 @@ variable "github_repository" {
-     error_message = "The repository is owner/name, with no scheme and no trailing path."
-   }
- }
-+
-+variable "default_branch" {
-+  description = <<-EOT
-+    The branch `deploy.yml` may obtain the signing identity from. The provider
-+    refuses a token whose `job_workflow_ref` names deploy.yml at any other ref,
-+    so a branch's own copy of the workflow cannot sign (R12-CICD-9066). Other
-+    workflows are not bound: infra.yml is dispatched from the branch whose
-+    change it applies.
-+  EOT
-+  type        = string
-+
-+  validation {
-+    condition     = can(regex("^[A-Za-z0-9._/-]+$", var.default_branch))
-+    error_message = "The default branch is a branch name, not a ref and not a pattern."
-+  }
-+}
-diff --git a/infrastructure/terraform/modules/cicd/tests/plan-identity.tftest.hcl b/infrastructure/terraform/modules/cicd/tests/plan-identity.tftest.hcl
-index 2c9962f..daec87f 100644
---- a/infrastructure/terraform/modules/cicd/tests/plan-identity.tftest.hcl
-+++ b/infrastructure/terraform/modules/cicd/tests/plan-identity.tftest.hcl
-@@ -9,6 +9,7 @@ variables {
-   project_id        = "cicd-plan-harness"
-   environment       = "dev"
-   github_repository = "example/example"
-+  default_branch    = "main"
- }
- 
- run "the_plan_account_holds_read_roles_only_and_is_impersonated_through_the_pool" {
-@@ -51,8 +52,8 @@ run "the_pool_still_admits_only_branch_refs_of_this_repository" {
-     # after them is one more refusal of an agent actor (ADR 0718 decision 2),
-     # so the condition can only have narrowed. Until 2026-12-10 this was an
-     # equality with the two terms alone.
--    condition = startswith(google_iam_workload_identity_pool_provider.github.attribute_condition, "attribute.repository == 'example/example' && attribute.ref.startsWith('refs/heads/') && ") && alltrue([
--      for term in slice(split(" && ", google_iam_workload_identity_pool_provider.github.attribute_condition), 2, length(split(" && ", google_iam_workload_identity_pool_provider.github.attribute_condition))) :
-+    condition = startswith(google_iam_workload_identity_pool_provider.github.attribute_condition, "attribute.repository == 'example/example' && attribute.ref.startsWith('refs/heads/') && (!attribute.job_workflow_ref.startsWith('example/example/.github/workflows/deploy.yml@') || attribute.job_workflow_ref == 'example/example/.github/workflows/deploy.yml@refs/heads/main') && ") && alltrue([
-+      for term in slice(split(" && ", google_iam_workload_identity_pool_provider.github.attribute_condition), 3, length(split(" && ", google_iam_workload_identity_pool_provider.github.attribute_condition))) :
-       startswith(term, "!attribute.actor.matches(")
-     ])
-     error_message = "The provider's condition changed; a plan identity must not widen the pool to a pull request's ref (ADR 0231), and every term after the repository and branch terms must refuse an agent actor."
-diff --git a/infrastructure/terraform/main.tf b/infrastructure/terraform/main.tf
-index 0bd34c9..c3596d5 100644
---- a/infrastructure/terraform/main.tf
-+++ b/infrastructure/terraform/main.tf
-@@ -612,6 +612,11 @@ module "cicd" {
-   # Which repository may impersonate the pipeline account. No default: see the
-   # variable.
-   github_repository = var.github_repository
-+
-+  # The branch deploy.yml may obtain the signing identity from
-+  # (R12-CICD-9066). Passed here and not defaulted in the module, because the
-+  # module takes no defaults: a default there is a value nobody chose.
-+  default_branch = "main"
- }
- 
- module "registry" {
-diff --git a/infrastructure/terraform/tests/deploy-identity.tftest.hcl b/infrastructure/terraform/tests/deploy-identity.tftest.hcl
-index 13a5fdc..b2ad71a 100644
---- a/infrastructure/terraform/tests/deploy-identity.tftest.hcl
-+++ b/infrastructure/terraform/tests/deploy-identity.tftest.hcl
-@@ -128,7 +128,7 @@ run "the_committed_repository_plans_to_the_end_and_reaches_the_pool_provider" {
-   # repository able to contain a quote could close the literal and append its
-   # own disjunct.
-   assert {
--    condition     = output.deploy_attribute_condition == "attribute.repository == 'droderiquesit/quantum-ai-platform' && attribute.ref.startsWith('refs/heads/') && !attribute.actor.matches('(?i)^.*[[]bot[]]$') && !attribute.actor.matches('(?i)^claude.*$')"
-+    condition     = output.deploy_attribute_condition == "attribute.repository == 'droderiquesit/quantum-ai-platform' && attribute.ref.startsWith('refs/heads/') && (!attribute.job_workflow_ref.startsWith('droderiquesit/quantum-ai-platform/.github/workflows/deploy.yml@') || attribute.job_workflow_ref == 'droderiquesit/quantum-ai-platform/.github/workflows/deploy.yml@refs/heads/main') && !attribute.actor.matches('(?i)^.*[[]bot[]]$') && !attribute.actor.matches('(?i)^claude.*$')"
-     error_message = "the committed repository did not reach the pool provider's condition intact, so the pool would admit a repository other than the one the tfvars name"
-   }
- }
-@@ -146,7 +146,7 @@ run "a_repository_using_every_permitted_character_is_admitted" {
-   }
- 
-   assert {
--    condition     = output.deploy_attribute_condition == "attribute.repository == 'Example-Org.io/qip_platform-v2.1' && attribute.ref.startsWith('refs/heads/') && !attribute.actor.matches('(?i)^.*[[]bot[]]$') && !attribute.actor.matches('(?i)^claude.*$')"
-+    condition     = output.deploy_attribute_condition == "attribute.repository == 'Example-Org.io/qip_platform-v2.1' && attribute.ref.startsWith('refs/heads/') && (!attribute.job_workflow_ref.startsWith('Example-Org.io/qip_platform-v2.1/.github/workflows/deploy.yml@') || attribute.job_workflow_ref == 'Example-Org.io/qip_platform-v2.1/.github/workflows/deploy.yml@refs/heads/main') && !attribute.actor.matches('(?i)^.*[[]bot[]]$') && !attribute.actor.matches('(?i)^claude.*$')"
-     error_message = "a repository using characters GitHub permits was admitted by the validation but did not reach the provider unchanged"
-   }
- }
 diff --git a/.github/workflows/deploy.yml b/.github/workflows/deploy.yml
 index 4fa8efc..cb9c20a 100644
 --- a/.github/workflows/deploy.yml
@@ -148,7 +35,7 @@ index 4fa8efc..cb9c20a 100644
        # is believed about either. This job gates the rest — `images` needs it
        # and `deploy` needs `images` — so a refusal here is a refusal for the
 diff --git a/backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs b/backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs
-index 6272b09..45ee741 100644
+index 7081df2..fea7dad 100644
 --- a/backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs
 @@ -195,7 +195,7 @@ fn only_a_branch_of_this_repository_can_obtain_the_signing_identity() {
@@ -160,18 +47,55 @@ index 6272b09..45ee741 100644
          ),
          "the GitHub provider admits a token from a pull-request or tag ref, so a run that is \
           not a branch of this repository can impersonate the account that signs"
-diff --git a/infrastructure/terraform/modules/cicd/tests/agent-actor.tftest.hcl b/infrastructure/terraform/modules/cicd/tests/agent-actor.tftest.hcl
-index 4b625ee..295a4b6 100644
---- a/infrastructure/terraform/modules/cicd/tests/agent-actor.tftest.hcl
-+++ b/infrastructure/terraform/modules/cicd/tests/agent-actor.tftest.hcl
-@@ -11,6 +11,7 @@ variables {
-   project_id        = "cicd-actor-harness"
-   environment       = "dev"
-   github_repository = "example/example"
-+  default_branch    = "main"
+diff --git a/infrastructure/terraform/modules/cicd/main.tf b/infrastructure/terraform/modules/cicd/main.tf
+index b803ef7..ba553cd 100644
+--- a/infrastructure/terraform/modules/cicd/main.tf
++++ b/infrastructure/terraform/modules/cicd/main.tf
+@@ -79,6 +79,7 @@ resource "google_iam_workload_identity_pool_provider" "github" {
+     [
+       "attribute.repository == '${var.github_repository}'",
+       "attribute.ref.startsWith('refs/heads/')",
++      "(!attribute.job_workflow_ref.startsWith('${var.github_repository}/.github/workflows/deploy.yml@') || attribute.job_workflow_ref == '${var.github_repository}/.github/workflows/deploy.yml@refs/heads/${var.default_branch}')",
+     ],
+     local.agent_actor_terms,
+   ))
+diff --git a/infrastructure/terraform/modules/cicd/tests/plan-identity.tftest.hcl b/infrastructure/terraform/modules/cicd/tests/plan-identity.tftest.hcl
+index b797a29..daec87f 100644
+--- a/infrastructure/terraform/modules/cicd/tests/plan-identity.tftest.hcl
++++ b/infrastructure/terraform/modules/cicd/tests/plan-identity.tftest.hcl
+@@ -52,8 +52,8 @@ run "the_pool_still_admits_only_branch_refs_of_this_repository" {
+     # after them is one more refusal of an agent actor (ADR 0718 decision 2),
+     # so the condition can only have narrowed. Until 2026-12-10 this was an
+     # equality with the two terms alone.
+-    condition = startswith(google_iam_workload_identity_pool_provider.github.attribute_condition, "attribute.repository == 'example/example' && attribute.ref.startsWith('refs/heads/') && ") && alltrue([
+-      for term in slice(split(" && ", google_iam_workload_identity_pool_provider.github.attribute_condition), 2, length(split(" && ", google_iam_workload_identity_pool_provider.github.attribute_condition))) :
++    condition = startswith(google_iam_workload_identity_pool_provider.github.attribute_condition, "attribute.repository == 'example/example' && attribute.ref.startsWith('refs/heads/') && (!attribute.job_workflow_ref.startsWith('example/example/.github/workflows/deploy.yml@') || attribute.job_workflow_ref == 'example/example/.github/workflows/deploy.yml@refs/heads/main') && ") && alltrue([
++      for term in slice(split(" && ", google_iam_workload_identity_pool_provider.github.attribute_condition), 3, length(split(" && ", google_iam_workload_identity_pool_provider.github.attribute_condition))) :
+       startswith(term, "!attribute.actor.matches(")
+     ])
+     error_message = "The provider's condition changed; a plan identity must not widen the pool to a pull request's ref (ADR 0231), and every term after the repository and branch terms must refuse an agent actor."
+diff --git a/infrastructure/terraform/tests/deploy-identity.tftest.hcl b/infrastructure/terraform/tests/deploy-identity.tftest.hcl
+index e2e153f..f89ea49 100644
+--- a/infrastructure/terraform/tests/deploy-identity.tftest.hcl
++++ b/infrastructure/terraform/tests/deploy-identity.tftest.hcl
+@@ -131,7 +131,7 @@ run "the_committed_repository_plans_to_the_end_and_reaches_the_pool_provider" {
+   # repository able to contain a quote could close the literal and append its
+   # own disjunct.
+   assert {
+-    condition     = output.deploy_attribute_condition == "attribute.repository == 'droderiquesit/quantum-ai-platform' && attribute.ref.startsWith('refs/heads/') && !attribute.actor.matches('(?i)^.*[[]bot[]]$') && !attribute.actor.matches('(?i)^claude.*$')"
++    condition     = output.deploy_attribute_condition == "attribute.repository == 'droderiquesit/quantum-ai-platform' && attribute.ref.startsWith('refs/heads/') && (!attribute.job_workflow_ref.startsWith('droderiquesit/quantum-ai-platform/.github/workflows/deploy.yml@') || attribute.job_workflow_ref == 'droderiquesit/quantum-ai-platform/.github/workflows/deploy.yml@refs/heads/main') && !attribute.actor.matches('(?i)^.*[[]bot[]]$') && !attribute.actor.matches('(?i)^claude.*$')"
+     error_message = "the committed repository did not reach the pool provider's condition intact, so the pool would admit a repository other than the one the tfvars name"
+   }
  }
+@@ -149,7 +149,7 @@ run "a_repository_using_every_permitted_character_is_admitted" {
+   }
  
- run "the_provider_refuses_every_agent_actor_pattern_and_keeps_the_repository_and_branch_terms" {
+   assert {
+-    condition     = output.deploy_attribute_condition == "attribute.repository == 'Example-Org.io/qip_platform-v2.1' && attribute.ref.startsWith('refs/heads/') && !attribute.actor.matches('(?i)^.*[[]bot[]]$') && !attribute.actor.matches('(?i)^claude.*$')"
++    condition     = output.deploy_attribute_condition == "attribute.repository == 'Example-Org.io/qip_platform-v2.1' && attribute.ref.startsWith('refs/heads/') && (!attribute.job_workflow_ref.startsWith('Example-Org.io/qip_platform-v2.1/.github/workflows/deploy.yml@') || attribute.job_workflow_ref == 'Example-Org.io/qip_platform-v2.1/.github/workflows/deploy.yml@refs/heads/main') && !attribute.actor.matches('(?i)^.*[[]bot[]]$') && !attribute.actor.matches('(?i)^claude.*$')"
+     error_message = "a repository using characters GitHub permits was admitted by the validation but did not reach the provider unchanged"
+   }
+ }
 diff --git a/scripts/agent-guard-pins/deploy.yml.txt b/scripts/agent-guard-pins/deploy.yml.txt
 index 0cc6e7a..f8e925b 100644
 --- a/scripts/agent-guard-pins/deploy.yml.txt
