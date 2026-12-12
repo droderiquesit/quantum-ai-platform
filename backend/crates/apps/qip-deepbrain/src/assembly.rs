@@ -55,6 +55,23 @@ pub struct Assembled {
     pub provenance: KeyProvenance,
 }
 
+/// The promotion register as the deployed deep brain arms it (R12-GOV-6116,
+/// decision 33.326): the seed's records for every venue and class
+/// `universe` holds, plus the foundry's venue (`evolution::FOUNDRY_VENUE`).
+/// Every strategy the foundry mints is declared at that venue, so a promotion
+/// is a deployment there, and a register that did not ask about it would
+/// admit a strategy at a venue nobody recorded.
+pub fn with_foundry_venue(
+    mut armed: qip_kernel::central::PromotionEligibility,
+) -> qip_kernel::central::PromotionEligibility {
+    let venue = crate::evolution::FOUNDRY_VENUE.to_string();
+    if !armed.venues.contains(&venue) {
+        armed.venues.push(venue);
+        armed.venues.sort();
+    }
+    armed
+}
+
 /// The central plane's configuration the deep brain runs under: the kernel's
 /// defaults with the deployment's horizon policy overlaid.
 ///

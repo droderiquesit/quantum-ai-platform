@@ -316,7 +316,9 @@ fn run() -> Result<()> {
         ),
         &platform_universe,
     ) {
-        Ok(armed) => armed,
+        // Armed for the foundry's venue too: every strategy it mints is
+        // declared there (decision 33.326).
+        Ok(armed) => qip_deepbrain::assembly::with_foundry_venue(armed),
         Err(error) => {
             eprintln!("qip-deepbrain: {}", error.message());
             std::process::exit(EX_CONFIG);

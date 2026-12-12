@@ -4476,6 +4476,163 @@ mod tests {
         Ok(())
     }
 
+    /// One round of the default engine over a platform armed with `armed`,
+    /// its subjects backed by two independent admitted sources the test
+    /// injects (never a committed source), so concentration lets the sweep
+    /// reach `promote`.
+    fn round_armed(armed: qip_kernel::central::PromotionEligibility) -> Result<RoundSummary> {
+        let config_platform =
+            PlatformConfig::default().with_central(qip_kernel::central::CentralConfig {
+                promotion_eligibility: Some(armed),
+                ..qip_kernel::central::CentralConfig::default()
+            });
+        let (context, _clock) = Context::deterministic(start(), config_platform.seed);
+        let mut platform = Platform::new(
+            config_platform,
+            context,
+            Telemetry::silent(),
+            Universe::new(),
+            LimitSet::conservative_default(),
+        )?;
+        let mut engine = engine_with(EvolutionConfig {
+            every_cycles: 1,
+            ..EvolutionConfig::default()
+        });
+        let mut now = start();
+        for _ in 0..((engine.config.minimum_bars as i64 + 30) * 2) {
+            now = now.saturating_add(Duration::from_mins(1));
+            engine.sense(&mut platform, now)?;
+        }
+        for subject in engine.history.keys().cloned().collect::<Vec<_>>() {
+            back_with_two_admitted_sources(&mut platform, &subject, now)?;
+        }
+        engine
+            .maybe_turn(&mut platform, 1, now)
+            .and_then(|summary| summary.ok_or_else(|| Error::not_found("a round")))
+    }
+
+    /// R12-GOV-6116, decision 33.326: the positive case through the
+    /// deployed root's arming. The register is armed as `main.rs` arms it —
+    /// the committed seed for every venue and class the deployed universe
+    /// holds (`reference::node_assembly` over the committed catalogue, on the
+    /// synthetic arm), plus the foundry's venue
+    /// (`assembly::with_foundry_venue`). With a second independent source
+    /// injected by the test only, concentration lets the sweep reach
+    /// `promote`, and the register admits every declared candidate: no
+    /// refusal is the register's. Removing the XSIM record, or moving XCME's
+    /// expiry into the past, turns every candidate into a register refusal
+    /// naming that venue — which is what shows `promote` consulted the
+    /// register rather than never reaching it. The committed-config half,
+    /// that one generated source holds every sweep back, is
+    /// `a_universe_backed_by_one_source_is_held_back_from_promotion_past_validation`.
+    ///
+    /// Mutations: drop `.with_alpha_family(..)` on the foundry (every
+    /// refusal is the register's, for no declared family); remove the XSIM
+    /// record from the committed seed (the positive half fails); force
+    /// `concentration.is_sufficient()` true (the held-back test fails).
+    #[test]
+    fn the_deployed_arming_admits_a_declared_sweep_once_concentration_lets_it_reach_promote()
+    -> Result<()> {
+        let committed = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../../data/datasets/paper-eligibility.json"
+        ))?;
+        // The grants are dated after this module's test clock (2025-10);
+        // moved before it, every other field as committed.
+        let seed = committed
+            .replace("2026-10-19T00:00:00Z", "2025-01-01T00:00:00Z")
+            .replace("2026-12-12T00:00:00Z", "2025-01-01T00:00:00Z");
+        let catalogue = qip_financial::catalogue::load(
+            &std::fs::read_to_string(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../../../data/datasets/universe.json"
+            ))?,
+            // The catalogue is dated after this module's clock; it is read
+            // as of a later instant, and only its instruments are used.
+            Timestamp::from_secs(1_798_761_600),
+        )?
+        .universe;
+        let (deployed, _) = crate::reference::node_assembly(
+            catalogue,
+            false,
+            false,
+            7,
+            Duration::from_mins(1),
+            start(),
+        )?;
+        let arm = |text: &str| -> Result<qip_kernel::central::PromotionEligibility> {
+            Ok(crate::assembly::with_foundry_venue(
+                qip_kernel::central::PromotionEligibility::from_seed_for_universe(
+                    text,
+                    "the committed seed",
+                    &deployed,
+                )?,
+            ))
+        };
+        let armed = arm(&seed)?;
+        for venue in ["XCME", "OTC", FOUNDRY_VENUE] {
+            assert!(
+                armed.venues.iter().any(|v| v == venue),
+                "premise: the deployed arming asks about {venue}: {:?}",
+                armed.venues
+            );
+        }
+
+        let admitted = round_armed(armed)?;
+        assert!(admitted.registered >= 1, "premise: {admitted:?}");
+        assert_eq!(
+            admitted.held_back, 0,
+            "premise: concentration let the sweep through"
+        );
+        assert_eq!(
+            admitted.promoted + admitted.gate_refused,
+            admitted.registered,
+            "{admitted:?}"
+        );
+        assert!(
+            !admitted
+                .gate_refusals
+                .iter()
+                .any(|r| r.contains("eligibility record") || r.contains("alpha family")),
+            "the register refused a declared candidate: {:?}",
+            admitted.gate_refusals
+        );
+
+        // Consulted, not bypassed: without XSIM's record, every candidate is
+        // the register's refusal naming it.
+        let raw: Vec<serde_json::Value> = serde_json::from_str(&seed)?;
+        let without_xsim = serde_json::to_string(
+            &raw.iter()
+                .filter(|record| record["subject"]["id"] != FOUNDRY_VENUE)
+                .collect::<Vec<_>>(),
+        )?;
+        let refused = round_armed(arm(&without_xsim)?)?;
+        assert!(refused.registered >= 1, "premise: {refused:?}");
+        assert_eq!(refused.gate_refused, refused.registered, "{refused:?}");
+        assert!(
+            refused.gate_refusals.iter().all(|r| r.contains(&format!(
+                "venue `{FOUNDRY_VENUE}` has no eligibility record"
+            ))),
+            "{:?}",
+            refused.gate_refusals
+        );
+
+        // And an expired record refuses as an absent one does.
+        let expired = seed.replace(
+            "\"id\": \"XCME\"\n    },\n    \"jurisdictions\": [\n      \"paper\"\n    ],\n    \"granted_by\": \"decision 33.318 under ADR 0155 section 24 (2026-12-12): a venue the deployed binaries serve only from a simulated source; paper jurisdiction only\",\n    \"granted_at\": \"2025-01-01T00:00:00Z\",\n    \"expires_at\": \"2027-06-30T00:00:00Z\"",
+            "\"id\": \"XCME\"\n    },\n    \"jurisdictions\": [\n      \"paper\"\n    ],\n    \"granted_by\": \"decision 33.318 under ADR 0155 section 24 (2026-12-12): a venue the deployed binaries serve only from a simulated source; paper jurisdiction only\",\n    \"granted_at\": \"2025-01-01T00:00:00Z\",\n    \"expires_at\": \"2025-06-30T00:00:00Z\"",
+        );
+        assert_ne!(expired, seed, "premise: XCME's expiry moved");
+        let lapsed = round_armed(arm(&expired)?)?;
+        assert_eq!(lapsed.gate_refused, lapsed.registered, "{lapsed:?}");
+        assert!(
+            lapsed.gate_refusals.iter().all(|r| r.contains("XCME")),
+            "{:?}",
+            lapsed.gate_refusals
+        );
+        Ok(())
+    }
+
     /// R12-GOV-6116 (decision 33.308) on the engine the deployed deep brain
     /// builds (`EvolutionEngine::over_synthetic`, its default config): a
     /// sweep declaring its family promotes through a plane armed with the
