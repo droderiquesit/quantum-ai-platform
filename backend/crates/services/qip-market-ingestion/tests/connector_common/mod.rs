@@ -134,17 +134,17 @@ impl SourceConnector for TestConnector {
     }
 
     fn map(&self, event: &RawEvent, _ingest_time: Timestamp) -> Result<SensedRecord> {
-        let price = event
-            .body
-            .get("price")
-            .and_then(Value::as_str)
-            .and_then(Decimal::parse)
-            .ok_or_else(|| {
-                Error::schema(format!(
-                    "the event {} has no exact `price` this platform can hold",
-                    event.key
-                ))
-            })?;
+        let price = event.validate_body(|body| {
+            body.get("price")
+                .and_then(Value::as_str)
+                .and_then(Decimal::parse)
+                .ok_or_else(|| {
+                    Error::schema(format!(
+                        "the event {} has no exact `price` this platform can hold",
+                        event.key
+                    ))
+                })
+        })?;
         Ok(SensedRecord::Tick(Tick {
             object_id: self.object_id.clone(),
             venue: "TEST".to_string(),

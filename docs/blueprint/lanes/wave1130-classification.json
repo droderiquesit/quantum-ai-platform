@@ -830,9 +830,11 @@
   {
    "id": "R12-CAPITAL-4085",
    "class": "BUILD",
-   "reason": "ADR 0229 society code exists (qip-capital society.rs; CentralPlane::allocate records the plans). CentralPlane::set_society_inputs (central/plane.rs:2057) has no non-test caller, so nine agents abstain on every default path. allocate is reached per cycle only through plan_pre_positioning, which returns early when forecast_lanes == 0. arm_horizons budgets with unnarrowed figures. A skeptic REFUTED promotion.",
-   "work": "Feed the society its inputs from a production path and run CentralPlane::allocate every cycle, not only when forecast_lanes > 0. Make arm_horizons read the settled plan. Add mutation-verified tests through the cycle.",
-   "size": "L"
+   "reason": "Nothing built. All three remaining clauses are in qip-kernel, which lanes B23 and B83 hold, and none is in qip-capital: CentralPlane::set_society_inputs (central/plane.rs) still has no non-test caller, so nine agents abstain on every default path; CentralPlane::allocate is reached per cycle only from plan_pre_positioning, which returns early when forecast_lanes == 0; and arm_horizon_gate budgets with the allocator's unnarrowed figures. A patch against platform.rs was not written: the file is roughly 34,000 lines under concurrent edit, and an L-sized patch to it would not apply by the time it was read.",
+   "work": "In qip-kernel: (1) build SocietyInputs each cycle from figures the platform already holds (the survival waterfall's released budget and each cell's capital ceiling from the region share) and hand them to CentralPlane::set_society_inputs; (2) call CentralPlane::allocate every cycle, not only from plan_pre_positioning; (3) make arm_horizon_gate read the settled plan instead of calling the allocator; then a mutation-verified test through the cycle that all ten plans are recorded before the choice. The six agents with no input on record (treasury, liquidity, funding, leverage, collateral, venue-allocation) and tax-aware keep abstaining by name until their inputs exist.",
+   "size": "L",
+   "waits_on": "the lane holding qip-kernel (B23/B83)",
+   "reclassified": "2026-12-12, wave 1204 lane B28 (224e8e310)"
   },
   {
    "id": "R12-CAPITAL-4086",
@@ -5104,9 +5106,11 @@
   {
    "id": "R12-LEDGER-10114",
    "class": "BUILD",
-   "reason": "ADR 0652 added cycle_id on OrderSent and qip_ledgerd::cycles::evaluate (Open/Complete/Partial/Failed). Its 'What it costs' section says what is still unbuilt: a missed cycle leaves no register row, a lone sent leg reads Complete, verdicts are not raised, and no node -> broker -> ledgerd test of a two-region cycle with a hedge exists.",
-   "work": "Make replay evaluate missed and failed cycles: get the intended leg count or CycleCommitted's order list to the ledger so an unsent leg or an admitted-but-unsent cycle is judged. Add a node -> broker -> ledgerd acceptance test of a two-region cycle with a hedge, and mutation-verify both.",
-   "size": "L"
+   "reason": "qip-ledgerd now keeps a per-cycle manifest from CyclePathAssigned, CycleCommitted and CycleAbandoned and judges each cycle against it (a committed leg never opened bars Complete; an admitted cycle nothing was sent for reads Missed once its session is superseded or it is abandoned), served at /api/v1/ledger/cycles. On the committed configuration those three records stay on P2 (writer.rs is_outcome, qip-edge-node, held by another lane), so the manifest arm gets no input in a deployment (decision 23); the routing change and its acceptance assertion are a patch file.",
+   "work": "Apply docs/blueprint/lanes/wave1204-B28-R12-LEDGER-10114-edge-node.patch (qip-edge-node writer.rs and the cycle_ledger acceptance assertion) once the lane holding qip-edge-node can take it and the ADR draft is numbered. Not built: a node -> broker -> ledgerd test of a two-region cycle with a hedge (the existing cycle_ledger suite is one cell, spool to store, broker not reached); verdicts are reported, not counted or carried to a halt.",
+   "size": "L",
+   "waits_on": "orchestrator: the ADR draft and the qip-edge-node patch (lanes B23/B83 hold qip-edge-node)",
+   "reclassified": "2026-12-12, wave 1204 lane B28 (224e8e310)"
   },
   {
    "id": "R12-LEDGER-10163",
@@ -5151,9 +5155,11 @@
   {
    "id": "R12-LEDGER-10185",
    "class": "BUILD",
-   "reason": "The ledger refold, the venue drop-copy reconcile and position custody comparison exist and are mutation-verified (ADR 0494). The register gap names unbuilt work: the venue's cash balance statement and its comparison with trading:/in_settlement: cash (ADR 0442 names cash custody as a gap), and the custody_break carrier to the centre's halt signer (R12-LEDGER-8139). The check says breaks are counted by direction, and cash breaks are not counted.",
-   "work": "Journal the simulated venue's cash balance in its custody statement and compare it in qip-ledgerd against trading:/in_settlement: cash, counting cash breaks by direction. Carry a custody_break to the centre's halt signer, and mutation-verify each.",
-   "size": "L"
+   "reason": "qip-ledgerd now compares the venue's stated cash balance (a `cash:<unit>` key of the custody statement, read into CustodyStatement::cash_balances) with the cell's trading: plus in_settlement: cash at the statement's chain position, journaling a `cash:<unit>` custody_break counted by direction and outboxing the halt. The producer, the simulated venue gateway in qip-edge-node (held by another lane), does not yet state cash on the committed configuration, so the arm gets no input (decision 23); that change is a patch file, proven against the node pass. The carrier from a custody_break to the centre's halt signer needs a qip-api intake (held by another lane) and is not built.",
+   "work": "Apply docs/blueprint/lanes/wave1204-B28-R12-LEDGER-10185-edge-node.patch (gateway custody_holdings states cash; acceptance assertion). Build the custody_break carrier: an HTTP HaltSink in qip-ledgerd to an authenticated qip-api intake that signs and broadcasts (qip-api is held by another lane; PartitionWorker::with_halt_sink has no production caller). Fee custody (the ledger books no venue cost). CustodyMovement postings and an authoritative deployed store remain as the register says.",
+   "size": "L",
+   "waits_on": "the lane holding qip-edge-node (patch) and qip-api (halt intake)",
+   "reclassified": "2026-12-12, wave 1204 lane B28 (224e8e310)"
   },
   {
    "id": "R12-LEDGER-1164",
@@ -8566,9 +8572,11 @@
   {
    "id": "R12-SEC-9065",
    "class": "BUILD",
-   "reason": "Decision 13 (owner-decisions-2026-11-29.md:326) settles the design. Item 2 is met: probe.rs:146 holds the body as Untrusted<String>. Item 3 is still open: qip-market-ingestion/src/connector/envelope.rs:60 is still `pub body: serde_json::Value`.",
-   "work": "Make RawEvent.body Untrusted, with a validator per connector that decodes it into typed fields. Extend untrusted_content.rs with mutation-verified tests, including one that the inspect allow-list keeps model requests away from fetched content.",
-   "size": "M"
+   "reason": "Every source connector in qip-market-ingestion now reads a raw event's body only through RawEvent::validate_body, which holds it as Untrusted and lets out only the connector's typed record or a refusal; untrusted_content.rs gains a scan of that and a test that no file building a model request reads fetched content directly. Making RawEvent.body a private Untrusted (the structural guard, decision 13 item 3) breaks a qip-kernel test that reads event.body, and qip-kernel is held by another lane, so that change is a patch file, proven: with it the workspace checks and the named suites pass.",
+   "work": "Apply docs/blueprint/lanes/wave1204-B28-R12-SEC-9065-kernel.patch: RawEvent.body becomes a private Untrusted (envelope.rs), qip-kernel tests/evidence_intake.rs maps through validate_body, envelope.rs joins INSPECT_ALLOWED. Until then the field is public and the acceptance scan is the only net, which an alias (`let e = event; e.body`) evades. Decision 13 item 1 stays a tested type with no production model request over fetched content, as the register says.",
+   "size": "M",
+   "waits_on": "the lane holding qip-kernel, for the patch",
+   "reclassified": "2026-12-12, wave 1204 lane B28 (224e8e310)"
   },
   {
    "id": "R12-SEC-9068",

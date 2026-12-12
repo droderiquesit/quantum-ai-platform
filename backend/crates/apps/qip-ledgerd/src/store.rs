@@ -151,6 +151,12 @@ const PREFIX_PENDING: &str = "pending/";
 /// the batch that books them. It grows by one row per order, as the chain
 /// grows by one record per outcome, and nothing in it moves a balance.
 const PREFIX_ORDER: &str = "order/";
+/// The cell's own record of each multi-region cycle (R12-LEDGER-10114),
+/// keyed `cycle/<cell>/<cycle>`: its admission, the orders its
+/// `CycleCommitted` named, and its abandonment, written in the batch that
+/// advances the chain onto each. One row per cycle, as the register holds
+/// one per order; it moves no balance.
+const PREFIX_CYCLE: &str = "cycle/";
 const KEY_PROBE: &str = "meta/probe";
 
 /// How many key ranges a monotonic key family is spread over
@@ -733,7 +739,83 @@ impl LedgerStore {
     /// What became of each multi-region cycle the register has legs of
     /// (R12-LEDGER-10114, ADR 0652).
     pub fn cycles(&self) -> Result<Vec<crate::cycles::CycleReport>> {
-        Ok(crate::cycles::evaluate(&self.orders()?))
+        let manifests = self.cycle_manifests()?;
+        let mut sessions = BTreeMap::new();
+        for manifest in &manifests {
+            if !sessions.contains_key(&manifest.cell)
+                && let Some(tail) = self.tail(&manifest.cell)?
+            {
+                sessions.insert(manifest.cell.clone(), tail.session);
+            }
+        }
+        Ok(crate::cycles::evaluate(
+            &self.orders()?,
+            &manifests,
+            &sessions,
+        ))
+    }
+
+    /// Every cycle manifest (R12-LEDGER-10114), ordered by cell and cycle.
+    pub fn cycle_manifests(&self) -> Result<Vec<crate::cycles::CycleManifest>> {
+        let mut manifests = Vec::new();
+        for (_, value) in self.store.scan_prefix(PREFIX_CYCLE)? {
+            manifests.push(decode::<crate::cycles::CycleManifest>(value)?);
+        }
+        manifests.sort_by(|a, b| (&a.cell, &a.cycle_id).cmp(&(&b.cell, &b.cycle_id)));
+        Ok(manifests)
+    }
+
+    /// The manifest row `outcome` writes, if it is the cell's record of a
+    /// cycle: `CyclePathAssigned` admits it, `CycleCommitted` names the
+    /// orders sent, `CycleAbandoned` gives it up. A second commitment naming
+    /// different orders is refused: two lists of one cycle's legs are two
+    /// claims about which positions belong together.
+    fn cycle_move(
+        &self,
+        outcome: &OutcomeRecord,
+    ) -> Result<Option<(String, crate::cycles::CycleManifest)>> {
+        let cycle_id = match &outcome.entry.decision {
+            Decision::CyclePathAssigned { cycle_id, .. }
+            | Decision::CycleCommitted { cycle_id, .. }
+            | Decision::CycleAbandoned { cycle_id, .. } => cycle_id,
+            _ => return Ok(None),
+        };
+        refuse_blank("cycle id", cycle_id)?;
+        let cell = outcome.cell.as_str();
+        let key = cycle_key(cell, cycle_id);
+        let mut manifest = self
+            .read::<crate::cycles::CycleManifest>(&key)?
+            .unwrap_or_else(|| crate::cycles::CycleManifest {
+                cell: cell.to_string(),
+                cycle_id: cycle_id.clone(),
+                admitted_session: None,
+                committed: None,
+                abandoned: None,
+            });
+        match &outcome.entry.decision {
+            Decision::CyclePathAssigned { .. } => {
+                manifest.admitted_session.get_or_insert(outcome.session);
+            }
+            Decision::CycleCommitted { orders, .. } => {
+                let mut orders = orders.clone();
+                orders.sort();
+                if let Some(earlier) = &manifest.committed
+                    && *earlier != orders
+                {
+                    return Err(Error::invalid(format!(
+                        "cycle {cycle_id} on {cell} was committed again at sequence {} naming \
+                         different orders; one cycle has one set of legs",
+                        outcome.entry.sequence
+                    )));
+                }
+                manifest.committed = Some(orders);
+            }
+            Decision::CycleAbandoned { reason, .. } => {
+                manifest.abandoned.get_or_insert_with(|| reason.clone());
+            }
+            _ => return Ok(None),
+        }
+        Ok(Some((key, manifest)))
     }
 
     /// Every row of the order register (ADR 0490): each order and hedge a
@@ -1496,12 +1578,31 @@ impl LedgerStore {
             },
             P1Record::Span(_) => None,
         };
+        let cycle = match &delivery.record {
+            P1Record::Outcome(outcome) => match self.cycle_move(outcome) {
+                Ok(cycle) => cycle,
+                Err(refusal) => {
+                    return self.park_cell(
+                        delivery,
+                        &cursor,
+                        park,
+                        ParkReason::Integrity,
+                        refusal.message().to_string(),
+                    );
+                }
+            },
+            P1Record::Span(_) => None,
+        };
 
         let mut batch = LedgerBatch::new();
         // The register row moves in the batch that books the record, so an
         // order and the fill that closes it are never committed apart.
         if let Some((key, row)) = &register {
             batch = batch.put_as(key.clone(), row)?;
+        }
+        // The cycle's manifest moves with the chain record that states it.
+        if let Some((key, manifest)) = &cycle {
+            batch = batch.put_as(key.clone(), manifest)?;
         }
         // The statement is compared in the batch that advances the chain onto
         // it (ADR 0494): the chain checks above proved every earlier entry of
@@ -1807,6 +1908,11 @@ impl LedgerStore {
     ) -> Result<(LedgerBatch, Vec<CustodyBreak>)> {
         let mark_key = format!("{PREFIX_CUSTODY}{}/{}", statement.cell, statement.venue);
         let mut ledger: BTreeMap<String, Decimal> = BTreeMap::new();
+        // The cell's cash per unit the venue states a balance in
+        // (R12-LEDGER-10185): `trading:` and `in_settlement:` together, so a
+        // fill whose cash waits on the venue's `Settled` counts once, and a
+        // settlement, which moves cash between the two, changes nothing.
+        let mut cash: BTreeMap<String, Decimal> = BTreeMap::new();
         for event in self.fill_events()? {
             let source = event.source();
             if source.cell != statement.cell
@@ -1816,6 +1922,26 @@ impl LedgerStore {
                 continue;
             }
             for posting in event.postings() {
+                let own_cash = statement.cash_balances.contains_key(&posting.unit)
+                    && matches!(
+                        &posting.account,
+                        Account::Trading { cell, .. } | Account::InSettlement { cell, .. }
+                            if *cell == statement.cell
+                    );
+                if own_cash {
+                    let entry = cash.entry(posting.unit.clone()).or_insert(Decimal::ZERO);
+                    let moved = match posting.direction {
+                        Direction::Debit => entry.checked_add(posting.amount),
+                        Direction::Credit => entry.checked_sub(posting.amount),
+                    };
+                    *entry = moved.ok_or_else(|| {
+                        Error::numeric(format!(
+                            "the ledger's {} cash for {} would overflow while reconciling \
+                             custody; nothing was compared",
+                            posting.unit, statement.cell
+                        ))
+                    })?;
+                }
                 if !matches!(&posting.account, Account::Trading { cell, .. } if *cell == statement.cell)
                 {
                     continue;
@@ -1835,7 +1961,8 @@ impl LedgerStore {
             }
         }
 
-        let breaks = custody::compare(&ledger, statement);
+        let mut breaks = custody::compare(&ledger, statement);
+        breaks.extend(custody::compare_cash(&cash, statement));
         let mut batch = batch;
         if let Some(halt) = custody::halt_for(statement, &breaks) {
             batch = batch.put_as(
@@ -2489,6 +2616,10 @@ enum Movement<'a> {
     Fill(Decimal),
     /// A withdrawal, carrying the venue's answer.
     Withdraw(&'a String),
+}
+
+fn cycle_key(cell: &str, cycle_id: &str) -> String {
+    format!("{PREFIX_CYCLE}{}/{}", hex(cell), hex(cycle_id))
 }
 
 fn order_key(cell: &str, session: u64, order_id: &str) -> String {

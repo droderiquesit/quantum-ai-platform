@@ -2787,6 +2787,39 @@
     "complete": 1
    },
    "note": "Lane B85 claimed R12-FABRIC-10077 COMPLETE (sent to readers); its MESH rows wait on the peer-name defect, assigned to lane B108."
+  },
+  {
+   "round": 55,
+   "finished": "2026-12-12",
+   "lanes": [
+    {
+     "lane": "B28",
+     "head": "224e8e310"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-LEDGER-10114",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-LEDGER-10185",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-SEC-9065",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-CAPITAL-4085",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 4,
+    "complete": 0
+   }
   }
  ]
 }

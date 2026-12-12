@@ -413,52 +413,47 @@ impl SourceConnector for FrankfurterRatesConnector {
     /// connector whose two halves disagree about what it asked for is a
     /// connector where only one of them is the gate.
     fn map(&self, event: &RawEvent, ingest_time: Timestamp) -> Result<SensedRecord> {
-        let base = Self::base(&event.body)?;
-        let quote = event
-            .body
-            .get("quote")
-            .and_then(Value::as_str)
-            .ok_or_else(|| {
+        event.validate_body(|body| {
+            let body = &body;
+            let base = Self::base(body)?;
+            let quote = body.get("quote").and_then(Value::as_str).ok_or_else(|| {
                 Error::schema("a decoded rate event lost its quote currency between decode and map")
             })?;
-        let rate = event
-            .body
-            .get("rate")
-            .and_then(Value::as_f64)
-            .ok_or_else(|| {
+            let rate = body.get("rate").and_then(Value::as_f64).ok_or_else(|| {
                 Error::schema("a decoded rate event lost its rate between decode and map")
             })?;
-        self.requested_pair(base, quote)?;
-        self.admissible_rate(quote, rate)?;
-        let provenance = Provenance::new(
-            self.manifest.source_id.clone(),
-            event.event_time,
-            // The caller's horizon, not the wall clock: the same fetch
-            // replayed in a backtest must produce the same record.
-            ingest_time,
-        )
-        .with_licensing(self.manifest.licensing)
-        .with_upstream_id(event.key.clone());
-        Ok(SensedRecord::Macro(Box::new(MacroObservation {
-            series_id: Self::series_id(base, quote),
-            region: Self::REGION.to_string(),
-            value: rate,
-            unit: format!("{quote} per {base}"),
-            reference_date: event.event_time,
-            // The ECB publishes no consensus and no prior value on this feed,
-            // and inventing either would put a surprise into a signal that
-            // nobody forecast.
-            consensus: None,
-            previous: None,
-            // These rates are fixed once and not revised. A source that began
-            // revising them would show up as a second event with the same key
-            // and a different body, which is a new fingerprint — visible as a
-            // duplicate key rather than a silent overwrite.
-            is_revision: false,
-            provenance,
-            quality: DataQuality::clean(),
-            evidence_unretrievable: false,
-        })))
+            self.requested_pair(base, quote)?;
+            self.admissible_rate(quote, rate)?;
+            let provenance = Provenance::new(
+                self.manifest.source_id.clone(),
+                event.event_time,
+                // The caller's horizon, not the wall clock: the same fetch
+                // replayed in a backtest must produce the same record.
+                ingest_time,
+            )
+            .with_licensing(self.manifest.licensing)
+            .with_upstream_id(event.key.clone());
+            Ok(SensedRecord::Macro(Box::new(MacroObservation {
+                series_id: Self::series_id(base, quote),
+                region: Self::REGION.to_string(),
+                value: rate,
+                unit: format!("{quote} per {base}"),
+                reference_date: event.event_time,
+                // The ECB publishes no consensus and no prior value on this feed,
+                // and inventing either would put a surprise into a signal that
+                // nobody forecast.
+                consensus: None,
+                previous: None,
+                // These rates are fixed once and not revised. A source that began
+                // revising them would show up as a second event with the same key
+                // and a different body, which is a new fingerprint — visible as a
+                // duplicate key rather than a silent overwrite.
+                is_revision: false,
+                provenance,
+                quality: DataQuality::clean(),
+                evidence_unretrievable: false,
+            })))
+        })
     }
 }
 

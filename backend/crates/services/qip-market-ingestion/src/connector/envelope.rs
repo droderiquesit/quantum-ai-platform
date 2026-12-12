@@ -40,8 +40,13 @@ use super::manifest::{SchemaVersion, SourceManifest};
 use crate::adapter::SensedRecord;
 use qip_core::Timestamp;
 use qip_core::error::{Error, Result};
+use qip_core::untrusted::Untrusted;
 use qip_financial::quality::{DataQuality, LicensingClass, Provenance};
 use serde::{Deserialize, Serialize};
+
+/// The origin every raw event's body is held under: this platform's own
+/// words, never the source's key, which a stranger chose.
+pub const RAW_EVENT_ORIGIN: &str = "a source connector's raw event";
 
 /// One event as the source stated it, before it becomes a platform record.
 ///
@@ -67,6 +72,26 @@ impl RawEvent {
             event_time,
             body,
         }
+    }
+
+    /// The one way a connector reads this event's payload (R12-SEC-9065,
+    /// owner decision 13 item 3): the body is handed to `validator` as
+    /// [`Untrusted`] content and leaves only as what the validator builds —
+    /// the connector's typed record — or as its refusal. A connector that
+    /// reached into the JSON directly could carry a string a stranger wrote
+    /// into a field nothing checked; through here the narrowing step is
+    /// named and findable.
+    pub fn validate_body<U>(
+        &self,
+        validator: impl FnOnce(serde_json::Value) -> Result<U>,
+    ) -> Result<U> {
+        Untrusted::new(RAW_EVENT_ORIGIN, self.body.clone()).validate(validator)
+    }
+
+    /// The body as JSON text, for a quarantine record to store: storage
+    /// only, never a field of a record (R12-SEC-9065).
+    pub fn stored_body(&self) -> String {
+        self.body.to_string()
     }
 
     /// This event's fingerprint under a manifest.
