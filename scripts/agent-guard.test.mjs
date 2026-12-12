@@ -667,6 +667,61 @@ const pinnedHeader = (workflow) => {
 
 const pinnedJob = (workflow) => readFileSync(new URL(`./agent-guard-pins/${workflow}.txt`, import.meta.url), "utf8");
 
+// Decision 33.316, the twin of qip-acceptance's
+// every_workflow_patch_in_the_release_sequence_keeps_the_pins_true: the
+// release step's workflow patches, read from between the markers in
+// docs/blueprint/lanes/wave1210-release-step.md, applied in order with
+// `git apply` on a scratch copy, and after each one every workflow the
+// policy then refuses to agents is held to its pins. Five patches judged
+// ready once changed a pinned job and carried no pin hunk. Mutation: drop
+// the pin hunk from any of them.
+test("every workflow patch in the release sequence keeps the pins true", async () => {
+  // Imported here, not at the top, so this test adds no line other release
+  // patches read as context in this file.
+  const { execFileSync } = await import("node:child_process");
+  const { copyFileSync, existsSync, mkdirSync } = await import("node:fs");
+  const { dirname } = await import("node:path");
+  const root = new URL("../", import.meta.url).pathname;
+  const doc = readFileSync(join(root, "docs/blueprint/lanes/wave1210-release-step.md"), "utf8");
+  const start = doc.indexOf("<!-- workflow-sequence:start -->");
+  const end = doc.indexOf("<!-- workflow-sequence:end -->");
+  assert.ok(start >= 0 && end > start, "the release step lists its workflow sequence");
+  const sequence = doc.slice(start, end).split("\n").slice(1).map((l) => l.trim()).filter(Boolean);
+  assert.ok(sequence.length >= 10, `premise: the sequence lists the workflow patches, found ${sequence}`);
+  const dir = mkdtempSync(join(tmpdir(), "pin-sequence-"));
+  try {
+    const wanted = new Set(["scripts/agent-policy.json"]);
+    for (const name of readdirSync(join(root, ".github/workflows"))) wanted.add(`.github/workflows/${name}`);
+    for (const name of readdirSync(join(root, "scripts/agent-guard-pins"))) wanted.add(`scripts/agent-guard-pins/${name}`);
+    for (const patch of sequence) {
+      for (const match of readFileSync(join(root, patch), "utf8").matchAll(/^diff --git a\/(\S+) b\/(\S+)$/gm)) {
+        wanted.add(match[1]);
+        wanted.add(match[2]);
+      }
+    }
+    for (const file of wanted) {
+      if (!existsSync(join(root, file))) continue;
+      mkdirSync(dirname(join(dir, file)), { recursive: true });
+      copyFileSync(join(root, file), join(dir, file));
+    }
+    execFileSync("git", ["init", "-q"], { cwd: dir });
+    for (const patch of sequence) {
+      execFileSync("git", ["apply", join(root, patch)], { cwd: dir });
+      const policy = JSON.parse(readFileSync(join(dir, "scripts/agent-policy.json"), "utf8"));
+      for (const workflow of policy.dispatch_refused_for_agents.workflows) {
+        const text = readFileSync(join(dir, ".github/workflows", workflow), "utf8");
+        const pin = readFileSync(join(dir, "scripts/agent-guard-pins", `${workflow}.txt`), "utf8");
+        const headerPath = join(dir, "scripts/agent-guard-pins", `${workflow}.env.txt`);
+        const header = existsSync(headerPath) ? readFileSync(headerPath, "utf8") : undefined;
+        const findings = [...pinnedJobFindings(text, workflow, pin), ...workflowHeaderFindings(text, workflow, header)];
+        assert.deepEqual(findings, [], `after ${patch} the pins are not true`);
+      }
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("the pinned guard job refuses every change to the job", () => {
   const step = [
     "      - name: refuse an agent actor",
