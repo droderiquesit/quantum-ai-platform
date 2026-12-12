@@ -43,7 +43,7 @@ and its reader have run.
 - **33.25** Rule ADR 0183 exit-plan covers every submit path: Amendment note on ADR 0183 (existing ADR file, protected), in the release step. Rows: R12-ASSET-4069.
 - **33.26** Accept amendment to ADR 0228 decision 4: ADR 0228 amendment text (existing ADR file, protected), in the release step. Rows: R12-ASSET-4070.
 - **33.30** Accept ADR 0045: ADR 0045 status line and dev tfvars region_allocation (protected), in the release step. Rows: R12-CAPITAL-1100, R12-GCP-7002.
-- **33.35** Set QIP_LEDGERD_URL in dev tfvars: dev tfvars QIP_LEDGERD_URL and qip-acceptance manifest_wiring.rs NO_LEDGERD_IS_DEPLOYED edit (protected), release step. Rows: R12-CAPITAL-4087.
+- **33.35** Set QIP_LEDGERD_URL in dev tfvars: dev tfvars QIP_LEDGERD_URL and qip-acceptance manifest_wiring.rs NO_LEDGERD_IS_DEPLOYED edit (protected), release step. Reshaped by 33.342: the variable goes in the GitOps manifest through `api_reads_ledger`, not a tfvars line; see the R12-CAPITAL-4086 section below. Rows: R12-CAPITAL-4086, R12-CAPITAL-4087.
 - **33.36** Accept ADR fixing funding/collateral optimiser objective: New ADR file and index row (protected patch). Rows: R12-CAPITAL-4090.
 - **33.39** Accept ADR amending ADR 0148 decision 6: ADR 0148 amendment text (existing ADR file, protected), in the release step. Rows: R12-CAPITAL-9051.
 - **33.40** Fund Cloud Build private pool: dev tfvars cloud_build_private_pool_enabled = true and infrastructure/terraform/build-pool.tf no_external_ip = true (both protected), applied after dev serves. Rows: R12-CICD-10045, R12-CICD-10160, R12-CICD-8008, R12-CICD-9097, R12-GCP-10012.
@@ -237,7 +237,7 @@ uncited USD 100 in 33.17 and 33.35.
 | 33.15 | Choose committed strategy and pricing for execution node | USD 300 per month (execution node newyork-1 estimate, deploy-brief-2026-11-29.md), off by default | R12-ARCH-9014, R12-OBS-9159 |
 | 33.16 | Accept ADR adding Lane 2 advisory slot to PolicyPayload | USD 300 per month for the second node (same estimate as the first, deploy-brief-2026-11-29.md), off by default | R12-ARCH-1191 |
 | 33.17 | Apply qip-ledgerd deploy matrix and dev tfvars patch | USD 100 per month (100 processing units regional at assumed list price about USD 0.09/hour plus storage; not fetched, to be re-priced in the deploy brief; the deploy stops if the plan prices higher), off by default | R12-ARCH-7135 |
-| 33.35 | Set QIP_LEDGERD_URL in dev tfvars | within the ledgerd line, USD 100 per month (decision 16) | R12-CAPITAL-4087 |
+| 33.35 | Set QIP_LEDGERD_URL in dev tfvars | within the ledgerd line, USD 100 per month (decision 16) | R12-CAPITAL-4086, R12-CAPITAL-4087 |
 | 33.40 | Fund Cloud Build private pool | ceiling to be priced in the deploy brief; per-minute billing, nothing standing, off by default | R12-CICD-10045, R12-CICD-10160, R12-CICD-8008, R12-CICD-9097, R12-GCP-10012 |
 | 33.41 | Deploy base services to dev | USD 730 per month for base services; USD 1290 for the first tranche (deploy-brief-2026-11-29.md); off until the owner dispatches | R12-CICD-10088, R12-CICD-10117, R12-CICD-7119, R12-GCP-7005 |
 | 33.42 | Set secondary_region and fund it | USD 10 per month (about 20 GB at assumed list price plus key; to be re-priced in the deploy brief) | R12-CICD-10046, R12-RES-9177 |
