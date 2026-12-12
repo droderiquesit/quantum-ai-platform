@@ -3440,7 +3440,7 @@ fn audit_features_as_of(bars: &[Bar], columns: &BTreeMap<String, Vec<f64>>) -> R
 
 #[cfg(test)]
 #[allow(clippy::panic_in_result_fn)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::features::ratio;
 
@@ -3512,13 +3512,13 @@ mod tests {
         ObjectId::from_string("OBJ0000000000000000000ZZZ")
     }
 
-    fn at() -> Timestamp {
+    pub(crate) fn at() -> Timestamp {
         Timestamp::from_secs(1_760_000_000)
     }
 
     /// The regime key a production round hands in from
     /// `Platform::regime_context`; the pair shape is the platform's.
-    const REGIME: &str = "trending/calm";
+    pub(crate) const REGIME: &str = "trending/calm";
 
     /// Record a completed shadow stage for a desk-fitted card, for a test that
     /// stages a promotion by hand to reach a branch past it. The registry
@@ -3622,7 +3622,7 @@ mod tests {
 
     /// [`through_shadow_on`] for a named subject, for a test whose platform
     /// must know the instrument the desk fits.
-    fn through_shadow_for(
+    pub(crate) fn through_shadow_for(
         desk: &mut LearningDesk,
         platform: &mut Platform,
         subject: &ObjectId,
@@ -3897,7 +3897,7 @@ mod tests {
         Ok(())
     }
 
-    fn learning_desk() -> LearningDesk {
+    pub(crate) fn learning_desk() -> LearningDesk {
         LearningDesk::new(
             LearningConfig {
                 every_cycles: 1,
@@ -4082,7 +4082,7 @@ mod tests {
     /// as `qip-kernel/tests/regime_boundary.rs` stages one, so a later spread
     /// blow-out moves the subject's regime key and the platform marks a
     /// crossing.
-    fn regime_platform() -> Result<Platform> {
+    pub(crate) fn regime_platform() -> Result<Platform> {
         use qip_financial::asset_class::{InstrumentType, Sector};
         use qip_financial::object::FinancialObject;
         use qip_financial::quality::Provenance;
@@ -8032,7 +8032,7 @@ mod tests {
 }
 
 #[cfg(test)]
-mod tests_support {
+pub(crate) mod tests_support {
     use qip_core::rng::{Rng, Xoshiro256};
     use qip_core::{Decimal, ObjectId, Timestamp};
     use qip_financial::quality::DataQuality;
@@ -8045,7 +8045,7 @@ mod tests_support {
     /// bar can be cleared honestly. A constant ramp cannot: its returns have no
     /// variance, so there is nothing for a holdout R-squared to be a share of,
     /// and a model that "passed" on it would have passed on nothing.
-    pub(super) fn learnable(count: usize) -> Vec<Bar> {
+    pub(crate) fn learnable(count: usize) -> Vec<Bar> {
         autoregressive(count, |_| 0.6)
     }
 

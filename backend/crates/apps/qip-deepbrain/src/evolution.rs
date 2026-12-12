@@ -4476,6 +4476,104 @@ mod tests {
         Ok(())
     }
 
+    /// R12-RISK-4099 through the learning round itself (`maybe_learn`), the
+    /// reader's ask after the step-level test: a production card on the
+    /// round's subject, fitted and validated in `REGIME`, while the platform
+    /// reads that subject in another regime. The round files its card offer
+    /// — `card_forecasts` is set — and the offer withholds the card as
+    /// `[regime_mismatch]`, judged on the round's own window.
+    ///
+    /// Premises first: the card is in production, and the platform holds a
+    /// regime for the subject that is not the fit's.
+    ///
+    /// Mutations: delete the `round.card_forecasts = Some(..)` assignment
+    /// (`card_forecasts` is `None`); pass a constant `REGIME` to
+    /// `offer_round_card_forecasts` (the card is entered); pass the round's
+    /// bars truncated to one (no live row, nothing offered or withheld).
+    #[test]
+    fn a_learning_round_files_the_card_offer_with_its_regime_and_bars() -> Result<()> {
+        use crate::learning::tests::{
+            REGIME, at, learning_desk, regime_platform, through_shadow_for,
+        };
+        use crate::learning::tests_support::learnable;
+        let bbb = ObjectId::from_string("obj-BBB");
+        let mut desk = learning_desk();
+        let mut platform = regime_platform()?;
+        let round = desk
+            .maybe_learn(&bbb, &learnable(400), REGIME, 1, at())?
+            .ok_or_else(|| Error::not_found("the fitting round"))?;
+        let reference = round
+            .registration
+            .as_ref()
+            .ok_or_else(|| Error::not_found("a registration"))?
+            .reference
+            .clone();
+        through_shadow_for(
+            &mut desk,
+            &mut platform,
+            &bbb,
+            |step| learnable(400 + step)[step..].to_vec(),
+            1,
+            at(),
+        )?;
+        assert!(
+            desk.registry()
+                .iter()
+                .any(|card| card.reference() == reference
+                    && card.stage == qip_ai::registry::ModelStage::Production),
+            "premise: the card is in production"
+        );
+        let read = platform.regime_context(bbb.as_str());
+        assert_ne!(
+            read, REGIME,
+            "premise: the platform reads another regime than the fit's"
+        );
+
+        let mut engine = EvolutionEngine::new(
+            EvolutionConfig {
+                every_cycles: 0,
+                learning: LearningConfig {
+                    every_cycles: 1,
+                    ..LearningConfig::default()
+                },
+                ..EvolutionConfig::default()
+            },
+            Box::new(SyntheticEnvironment::demo(
+                at(),
+                qip_market_ingestion::synthetic::EnvironmentConfig::default(),
+            )),
+            CardProvenance::Synthetic,
+            7,
+            Universe::new(),
+        )?
+        .with_learning_desk(desk);
+        engine
+            .history
+            .insert(bbb.as_str().to_string(), learnable(460)[60..].to_vec());
+        let round = engine
+            .maybe_learn(&mut platform, 2, at())?
+            .ok_or_else(|| Error::not_found("a learning round"))?;
+        assert!(
+            round.refused_by_door.is_none(),
+            "{:?}",
+            round.refused_by_door
+        );
+        let offers = round
+            .card_forecasts
+            .as_ref()
+            .ok_or_else(|| Error::not_found("the round's card offer"))?;
+        assert!(
+            offers
+                .withheld
+                .iter()
+                .any(|w| w.starts_with(&format!("{reference}: model risk [regime_mismatch]"))),
+            "{:?}",
+            offers.withheld
+        );
+        assert!(!offers.entered.iter().any(|f| f.reference == reference));
+        Ok(())
+    }
+
     /// One round of the default engine over a platform armed with `armed`,
     /// its subjects backed by two independent admitted sources the test
     /// injects (never a committed source), so concentration lets the sweep

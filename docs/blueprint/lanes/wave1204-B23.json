@@ -547,7 +547,7 @@
   {
    "id": "R12-RISK-4099",
    "claim": "COMPLETE",
-   "reason": "Paper boundary intact: Terraform variables.tf still refuses the three live autonomy values; AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain is untouched; the qip-edge Cell constructor and qip-cost-router Determinism::Required are untouched. Each of the six named exposures now has a measurement and a classed refusal at the decision seam the design names (Platform::stage_card_forecasts), filed as the learning round's withheld finding, with one test per class. Since the orchestrator released qip-deepbrain to this lane, the deep brain's evolution round calls LearningDesk::offer_card_forecasts_in with the round's regime, and the round's live feature row is zipped with the fit's feature names into the DecisionContext, so all six classes are judged on the committed path; the patch is applied in-tree and deleted. Reader verdict on 6251891b9 (tests refuted) acted on, 2026-12-12. (1) The round's card-offer step is now EvolutionEngine::offer_round_card_forecasts, which maybe_learn calls. A production card validated in the fit's regime is withheld as [regime_mismatch] when the platform reads another regime. (2) Four boundary tests in model_risk_seam: a card naming no regime is admitted in any regime; a forecast on exactly the row floor is admitted; a drift equal to its threshold is admitted; an evaluation exactly at its validity age is admitted. (3) A missing bound feature is named feature_failure beside an out-of-range one. (4) qip-kernel tests/model_risk_staging.rs: stage_card_forecasts_in with a context files drift, uncertainty and regime_mismatch, and stage_card_forecasts with none judges none of the three context classes.",
+   "reason": "Paper boundary intact: Terraform variables.tf still refuses the three live autonomy values; AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain is untouched; the qip-edge Cell constructor and qip-cost-router Determinism::Required are untouched. Each of the six named exposures now has a measurement and a classed refusal at the decision seam the design names (Platform::stage_card_forecasts), filed as the learning round's withheld finding, with one test per class. Since the orchestrator released qip-deepbrain to this lane, the deep brain's evolution round calls LearningDesk::offer_card_forecasts_in with the round's regime, and the round's live feature row is zipped with the fit's feature names into the DecisionContext, so all six classes are judged on the committed path; the patch is applied in-tree and deleted. Reader verdict on 6251891b9 (tests refuted) acted on, 2026-12-12. (1) The round's card-offer step is now EvolutionEngine::offer_round_card_forecasts, which maybe_learn calls. A production card validated in the fit's regime is withheld as [regime_mismatch] when the platform reads another regime. (2) Four boundary tests in model_risk_seam: a card naming no regime is admitted in any regime; a forecast on exactly the row floor is admitted; a drift equal to its threshold is admitted; an evaluation exactly at its validity age is admitted. (3) A missing bound feature is named feature_failure beside an out-of-range one. (4) qip-kernel tests/model_risk_staging.rs: stage_card_forecasts_in with a context files drift, uncertainty and regime_mismatch, and stage_card_forecasts with none judges none of the three context classes. Reader verdict on f71b84ec2 (tests refuted) acted on: a_learning_round_files_the_card_offer_with_its_regime_and_bars drives maybe_learn itself. It sets up a production card on the round's subject fitted in REGIME while the platform reads another regime, and asserts its premises first (the card is in production, the platform's regime differs). It then asserts that round.card_forecasts is set and withholds the card as [regime_mismatch].",
    "code": [
     "backend/crates/runtime/qip-kernel/src/model_risk_seam.rs: judge, ModelRiskClass, ModelRiskRefusal, DecisionContext, CALIBRATION_ROW_FLOOR, UNCERTAINTY_Z",
     "backend/crates/runtime/qip-kernel/src/model_serving.rs: Platform::stage_card_forecasts, Platform::stage_card_forecasts_in",
@@ -567,7 +567,8 @@
     "qip-deepbrain src/learning.rs::a_production_card_is_withheld_as_model_risk_outside_its_regime_and_its_fitted_range (in-tree)",
     "qip-deepbrain learning::tests::a_production_card_is_withheld_as_model_risk_through_the_evolution_round",
     "qip-kernel model_risk_seam::tests::{a_card_naming_no_regime_is_admitted_in_any_regime, a_forecast_on_exactly_the_row_floor_is_admitted, a_drift_equal_to_its_threshold_is_admitted, an_evaluation_exactly_at_its_validity_age_is_admitted, a_missing_bound_feature_is_feature_failure_even_beside_one_out_of_range}",
-    "qip-kernel tests/model_risk_staging.rs::staging_with_a_context_files_every_class_and_staging_without_one_judges_only_the_card_borne_three"
+    "qip-kernel tests/model_risk_staging.rs::staging_with_a_context_files_every_class_and_staging_without_one_judges_only_the_card_borne_three",
+    "qip-deepbrain evolution::tests::a_learning_round_files_the_card_offer_with_its_regime_and_bars"
    ],
    "mutations": [
     {
@@ -673,6 +674,21 @@
     {
      "change": "model_serving: judge skipped",
      "failed": "model_risk_staging: no drift filed",
+     "restored": true
+    },
+    {
+     "change": "maybe_learn: round.card_forecasts assignment deleted",
+     "failed": "a_learning_round_files...: no card offer (None)",
+     "restored": true
+    },
+    {
+     "change": "maybe_learn: constant \"trending/calm\" passed as the regime",
+     "failed": "a_learning_round_files...: withheld []",
+     "restored": true
+    },
+    {
+     "change": "maybe_learn: the round's bars truncated to one",
+     "failed": "a_learning_round_files...: withheld []",
      "restored": true
     }
    ],
