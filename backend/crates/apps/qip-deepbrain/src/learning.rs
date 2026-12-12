@@ -1483,6 +1483,22 @@ impl LearningDesk {
         self.config.every_cycles > 0
     }
 
+    /// Register the Risk Brain's fitted principal-component model
+    /// (R12-RISK-4094, `qip_kernel::risk_pca`) in this desk's registry, so the
+    /// model whose component the kernel reports every cycle is a registered
+    /// model with a card, not an anonymous fit. `synthetic` stamps the card's
+    /// training provenance (2026-11-28 decision 4). Registered once; a second
+    /// call is refused by the registry as a duplicate reference.
+    pub fn register_risk_brain_card(
+        &mut self,
+        tape_source: &str,
+        synthetic: bool,
+        at: Timestamp,
+    ) -> Result<()> {
+        self.registry
+            .register(qip_kernel::risk_pca::model_card(tape_source, synthetic, at))
+    }
+
     pub const fn registry(&self) -> &ModelRegistry {
         &self.registry
     }

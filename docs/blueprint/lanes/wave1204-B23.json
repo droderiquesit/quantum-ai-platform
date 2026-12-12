@@ -239,19 +239,22 @@
   },
   {
    "id": "R12-RISK-4094",
-   "claim": "STILL-PARTIAL",
-   "reason": "Paper boundary intact: Terraform variables.tf still refuses the three live autonomy values; AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain is untouched; the qip-edge Cell constructor and qip-cost-router Determinism::Required are untouched. The decision-13 model is built: an in-tree PCA over the tape and held set MarketFactor::estimate reads (risk_pca::fit), its window, loadings and variance share, and its qip-ai ModelCard stamped synthetic on a simulated tape. Lane B83 released cycle.rs and platform.rs, so the wiring is in-tree (patch applied and deleted): Platform::discover_risk fits the component every cycle, RiskDiscovery::principal carries it and it emerges when its share rises, and CycleJournalEntry seals it.",
+   "claim": "COMPLETE",
+   "reason": "Paper boundary intact: Terraform variables.tf still refuses the three live autonomy values; AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain is untouched; the qip-edge Cell constructor and qip-cost-router Determinism::Required are untouched. The decision-13 model is built: an in-tree PCA over the tape and held set MarketFactor::estimate reads (risk_pca::fit), its window, loadings and variance share, and its qip-ai ModelCard stamped synthetic on a simulated tape. Lane B83 released cycle.rs and platform.rs, so the wiring is in-tree (patch applied and deleted): Platform::discover_risk fits the component every cycle, RiskDiscovery::principal carries it and it emerges when its share rises, and CycleJournalEntry seals it. Next slice built: the card is registered in the deep brain's ModelRegistry by the first learning round of the engine over the synthetic exchange (the deployed feed), stamped synthetic, journalled with that round's cards, refused on the log at the cap like any card.",
    "code": [
     "backend/crates/runtime/qip-kernel/src/risk_pca.rs: fit, PrincipalRisk, model_card, PRINCIPAL_RISK_MODEL_ID",
     "backend/crates/runtime/qip-kernel/src/cycle.rs: RiskDiscovery::principal, with_emerging_since (principal_component)",
-    "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::discover_risk (risk_pca::fit)"
+    "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::discover_risk (risk_pca::fit)",
+    "backend/crates/apps/qip-deepbrain/src/learning.rs: LearningDesk::register_risk_brain_card",
+    "backend/crates/apps/qip-deepbrain/src/evolution.rs: EvolutionEngine::risk_card, over_synthetic, maybe_learn"
    ],
    "caller": "qip-api main -> POST /cycle -> Platform::run_cycle -> discover_risk -> risk_pca::fit(price_history, held) -> RiskDiscovery::principal -> CycleReport::risk_discovery and CycleJournalEntry::risk_discovery.",
    "tests": [
     "qip-kernel::risk_pca::tests::a_common_mode_nobody_named_is_the_first_component_and_carries_most_of_the_variance",
     "qip-kernel::risk_pca::tests::one_name_or_a_flat_tape_is_not_measured",
     "qip-kernel::risk_pca::tests::the_card_says_the_fit_saw_a_synthetic_tape",
-    "qip-kernel tests/central.rs::the_risk_brains_fitted_component_is_reported_journaled_and_reaches_nothing_the_gate_reads"
+    "qip-kernel tests/central.rs::the_risk_brains_fitted_component_is_reported_journaled_and_reaches_nothing_the_gate_reads",
+    "qip-deepbrain::evolution::tests::the_synthetic_engine_registers_the_risk_brains_card_stamped_synthetic"
    ],
    "mutations": [
     {
@@ -298,6 +301,16 @@
      "change": "(in-tree, adjacent) platform.rs CycleJournalEntry: risk_discovery: None",
      "failed": "the_risk_brains_fitted... panicked at central.rs:8417 (the journal copy is missing)",
      "restored": true
+    },
+    {
+     "change": "evolution.rs over_synthetic: declare no risk_card",
+     "failed": "the_synthetic_engine_registers... panicked at evolution.rs:4606: the Risk Brain's card is registered",
+     "restored": true
+    },
+    {
+     "change": "evolution.rs maybe_learn: skip register_risk_brain_card",
+     "failed": "the_synthetic_engine_registers... panicked at evolution.rs:4605: the Risk Brain's card is registered",
+     "restored": true
     }
    ],
    "commands": [
@@ -316,12 +329,16 @@
     {
      "run": "cargo test -p qip-kernel --test central the_risk_brains_fitted (in-tree)",
      "result": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 114 filtered out"
+    },
+    {
+     "run": "cargo test -p qip-deepbrain --no-fail-fast",
+     "result": "36 test binaries, 524 passed, 0 failed"
     }
    ],
    "decisions_proposed": [],
    "deploy_step": "",
    "post_deploy_check": "",
-   "remaining": "Registering risk_pca::model_card in the deep brain's ModelRegistry (next slice).",
+   "remaining": "A replay-fed engine (EvolutionEngine::new over a recording) registers no card, because the adapter does not say whether its tape is synthetic or market.",
    "waits_on": ""
   },
   {
