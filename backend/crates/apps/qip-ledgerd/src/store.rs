@@ -1640,6 +1640,10 @@ impl LedgerStore {
             }
         }
 
+        // The tail moves to its sharded key, and a row an earlier build wrote
+        // under the unsharded key is deleted in the same commit, so a cell
+        // never has two tails that could disagree (R12-DATA-9185).
+        batch = batch.delete(legacy_tail_key(cell));
         batch = batch.put_as(
             tail_key(cell),
             &ChainTail {
@@ -1749,7 +1753,12 @@ impl LedgerStore {
 
     /// A cell's chain tail, if anything of it has been applied.
     pub fn tail(&self, cell: &str) -> Result<Option<ChainTail>> {
-        self.read(&tail_key(cell))
+        match self.read(&tail_key(cell))? {
+            Some(tail) => Ok(Some(tail)),
+            // A store written before the tail was sharded still opens and
+            // still knows where each cell's chain stands.
+            None => self.read(&legacy_tail_key(cell)),
+        }
     }
 
     /// Every parked cell, by cell.
@@ -2604,8 +2613,8 @@ fn chain_position(key: &str) -> Result<(String, u64, u64)> {
 
 /// One row per cell, rewritten on every commit for that cell
 /// (R12-LEDGER-8137): a per-cell hot row, bounded by the cell count rather
-/// than growing, and left unsharded because a cell's tail is read and
-/// written as one value. Recorded here so it is a stated choice.
+/// than growing. Since R12-DATA-9185 the rows are spread over shards by
+/// cell ([`tail_key`]); each row is still one value read and written whole.
 fn pending_key(cell: &str, order_id: &str) -> String {
     format!("{PREFIX_PENDING}{}/{}", hex(cell), hex(order_id))
 }
@@ -2657,8 +2666,34 @@ fn parse_quantity(order_id: &str, what: &str, text: &str) -> Result<Decimal> {
     }
 }
 
+/// A cell's tail key, sharded by the cell (R12-DATA-9185):
+/// `tail/<shard>/<cell>`. Each commit rewrites the tail of the cell it
+/// applies, and unsharded every cell's tail sat in one key range under
+/// `tail/`, so every commit of every cell wrote into that one range — on
+/// Spanner, one split taking every apply, the hotspot ADR 0720 and the
+/// schema guidance name. The shard is a fixed mix of the cell's bytes, so a
+/// cell's tail is always at the same key and a read is one point lookup.
 fn tail_key(cell: &str) -> String {
+    format!(
+        "{PREFIX_TAIL}{:02x}/{}",
+        shard_of(cell_seed(cell)),
+        hex(cell)
+    )
+}
+
+/// The key a cell's tail was written under before sharding, read so a store
+/// written by an earlier build still opens, and deleted when the tail next
+/// moves.
+fn legacy_tail_key(cell: &str) -> String {
     format!("{PREFIX_TAIL}{}", hex(cell))
+}
+
+/// A fixed 64-bit seed for `cell` (FNV-1a), for [`shard_of`]: the same cell
+/// always yields the same seed, in every process and every build.
+fn cell_seed(cell: &str) -> u64 {
+    cell.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
+    })
 }
 
 fn park_key(cell: &str) -> String {

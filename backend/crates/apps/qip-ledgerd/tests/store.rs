@@ -1115,6 +1115,123 @@ fn consecutive_deliveries_for_one_cell_never_write_chain_keys_that_sort_in_write
     );
 }
 
+/// R12-DATA-9185. Every apply rewrites the applying cell's tail, and the
+/// tails were keyed `tail/<cell>`: one key range taking every commit of every
+/// cell, the hotspot the chain and journal keys were already spread to avoid.
+/// The tail key is now sharded by the cell, a store written before that still
+/// opens at its tails, and the first apply after the change moves the cell's
+/// tail to its sharded key and deletes the old one in the same commit.
+///
+/// Mutations: drop the shard segment from `tail_key` and the first
+/// assertion block fails (every key has two segments, all in one range);
+/// drop the legacy read in `LedgerStore::tail` and the reopened store treats
+/// the migrated cell as new and parks its next record; drop the legacy delete
+/// and the old key survives.
+#[test]
+fn cells_tails_are_spread_over_shards_and_a_tail_written_before_sharding_is_read_and_moved() {
+    let dir = temp_dir("tail-shards");
+    let cells: Vec<String> = (0..24).map(|n| format!("cell-{n:02}")).collect();
+    {
+        let (store, _) = open(&dir);
+        for (offset, cell) in cells.iter().enumerate() {
+            let mut journal = Journal::new(cell, 1);
+            let record = journal.outcome(fill(
+                &format!("{cell}-o0"),
+                1,
+                "100.00",
+                BookSide::Bid,
+                true,
+            ));
+            store.apply(&at(offset as u64, &record)).expect("apply");
+        }
+        for cell in &cells {
+            assert!(
+                store.tail(cell).expect("tail").is_some(),
+                "premise: {cell} has a tail"
+            );
+        }
+    }
+    let raw = qip_storage::DurableStore::open(&dir, config()).expect("the store reopens");
+    let keys: Vec<String> = raw
+        .scan_prefix("tail/")
+        .expect("scan")
+        .into_iter()
+        .map(|(key, _)| key)
+        .collect();
+    assert_eq!(
+        keys.len(),
+        cells.len(),
+        "premise: one tail per cell: {keys:?}"
+    );
+    let shards: std::collections::BTreeSet<&str> = keys
+        .iter()
+        .map(|key| {
+            let segments: Vec<&str> = key.split('/').collect();
+            assert_eq!(segments.len(), 3, "a tail key is not sharded: {key}");
+            segments[1]
+        })
+        .collect();
+    assert!(
+        shards.len() > 4,
+        "twenty-four cells' tails sit in {} shard(s): {keys:?}",
+        shards.len()
+    );
+
+    // A store an earlier build wrote: cell-00's tail under the unsharded key.
+    let sharded = keys
+        .iter()
+        .find(|key| key.ends_with(&hex_of("cell-00")))
+        .expect("cell-00's tail")
+        .clone();
+    let value = raw
+        .scan_prefix(&sharded)
+        .expect("scan")
+        .into_iter()
+        .next()
+        .expect("the tail row")
+        .1;
+    let legacy = format!("tail/{}", hex_of("cell-00"));
+    raw.commit(
+        qip_storage::WriteBatch::new()
+            .put(legacy.clone(), value)
+            .delete(sharded.clone()),
+    )
+    .expect("rewrite as legacy");
+    drop(raw);
+
+    let (store, _) = open(&dir);
+    assert!(
+        store.tail("cell-00").expect("tail").is_some(),
+        "a tail written before sharding is not read"
+    );
+    let mut journal = Journal::new("cell-00", 1);
+    journal.outcome(fill("cell-00-o0", 1, "100.00", BookSide::Bid, true));
+    let next = journal.outcome(fill("cell-00-o1", 1, "100.00", BookSide::Bid, true));
+    let disposition = store.apply(&at(cells.len() as u64, &next)).expect("apply");
+    assert!(
+        matches!(disposition, Disposition::Posted { .. }),
+        "the migrated cell's next record did not chain onto its old tail: {disposition:?}"
+    );
+    drop(store);
+    let raw = qip_storage::DurableStore::open(&dir, config()).expect("the store reopens");
+    let after: Vec<String> = raw
+        .scan_prefix("tail/")
+        .expect("scan")
+        .into_iter()
+        .map(|(key, _)| key)
+        .collect();
+    assert!(
+        !after.contains(&legacy),
+        "the unsharded tail survived the move: {after:?}"
+    );
+    assert!(after.contains(&sharded), "{after:?}");
+    assert_eq!(after.len(), cells.len());
+}
+
+fn hex_of(text: &str) -> String {
+    text.bytes().map(|b| format!("{b:02x}")).collect()
+}
+
 // --- settlement state (R12-LEDGER-5011, ADR 0130 decision 1-2, ADR 0440) ----
 
 fn settled(order: &str, settlement_date: Timestamp, simulated: bool) -> Decision {

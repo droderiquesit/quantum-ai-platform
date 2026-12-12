@@ -382,6 +382,57 @@
    "remaining": "A producer for pending payables. A committed catalogue PrivateAsset record, so the kernel's commitment producer has input on the committed configuration.",
    "waits_on": "a catalogue record (data/ or the committed universe; owner choice of which private asset) and a payables producer",
    "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched; a test-only change in qip-ledgerd."
+  },
+  {
+   "id": "R12-DATA-9185",
+   "claim": "DEPLOY-READY",
+   "reason": "Key design: both families decision 33.98 names are now sharded in qip-ledgerd. chain/ was sharded by R12-LEDGER-8137. tail/ is now keyed tail/<shard>/<cell> by a fixed mix of the cell's bytes, so cells' tail rewrites spread over sixteen ranges instead of one. A store written before still opens at its tails, and the next apply moves each tail and deletes the old key in the same commit. Floor: modules/data/variables.tf refuses spanner_min_processing_units below 1000 or off a whole node, and spanner_max below min, at plan (modules/data/tests/scaling.tftest.hcl). The Spanner instance is off by default (decision 33.98/33.121), so autoscaling with min at or above the floor exists only once the release flips it.",
+   "code": [
+    "backend/crates/apps/qip-ledgerd/src/store.rs: tail_key (sharded), legacy_tail_key, cell_seed, LedgerStore::tail (legacy read), apply (legacy delete in the tail's commit)"
+   ],
+   "caller": "qip-ledgerd main.rs -> lib.rs PartitionWorker -> LedgerStore::apply -> tail_key; LedgerStore::tail on every apply.",
+   "tests": [
+    "qip-ledgerd::store::cells_tails_are_spread_over_shards_and_a_tail_written_before_sharding_is_read_and_moved",
+    "(existing) qip-ledgerd::store::consecutive_deliveries_for_one_cell_never_write_chain_keys_that_sort_in_write_order_and_the_chain_reads_back_in_sequence_order",
+    "(existing) infrastructure/terraform/modules/data/tests/scaling.tftest.hcl (not run in this lane: no Terraform touched)"
+   ],
+   "tests_to_run": [
+    "cd backend && cargo test -p qip-ledgerd --test store tail_written",
+    "cd infrastructure/terraform/modules/data && terraform test (1.9.8)"
+   ],
+   "mutations": [
+    {
+     "change": "tail_key without its shard segment",
+     "failed": "store.rs:1170 a tail key is not sharded: tail/63656c6c2d3030",
+     "restored": true
+    },
+    {
+     "change": "LedgerStore::tail drops the legacy read",
+     "failed": "store.rs:1203 a tail written before sharding is not read",
+     "restored": true
+    },
+    {
+     "change": "apply no longer deletes the legacy tail key",
+     "failed": "store.rs:1223 the unsharded tail survived the move",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-ledgerd --no-fail-fast",
+     "result": "10 test result lines, summed: 87 passed, 0 failed"
+    },
+    {
+     "run": "cargo clippy -p qip-ledgerd --all-targets -- -D warnings",
+     "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 23.80s"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "At release (decision 33.98/33.121, protected tfvars): set the ledger Spanner enable flag with spanner_min_processing_units = 1000 and spanner_max_processing_units = 1000 in the target environment's terraform.tfvars, plan, and apply with owner approval.",
+   "post_deploy_check": "gcloud spanner instances describe <ledger instance> --format='value(autoscalingConfig.autoscalingLimits.minProcessingUnits)' prints 1000 or more; and a qip-ledgerd store opened on it writes tails under tail/<shard>/ (scan the tail/ prefix: every key has three segments).",
+   "remaining": "Only the release flip above.",
+   "waits_on": "release (owner apply)",
+   "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched; a key-layout change in qip-ledgerd only. The fourth paper fence in LedgerStore::apply runs before the tail is read and is unchanged."
   }
  ],
  "gates": [
