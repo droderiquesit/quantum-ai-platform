@@ -1191,15 +1191,15 @@ index 0000000..ef2ea49
 +          } >> "$GITHUB_STEP_SUMMARY"
 +          echo "boot_image = \"${SELF_LINK}\""
 diff --git a/scripts/agent-policy.json b/scripts/agent-policy.json
-index 2550ac3..98d03d9 100644
+index ec3d6cd..c4d0306 100644
 --- a/scripts/agent-policy.json
 +++ b/scripts/agent-policy.json
 @@ -47,7 +47,7 @@
  
    "dispatch_refused_for_agents": {
      "comment": "Workflows an agent identity may never start: each deploys, applies infrastructure or reaches a cloud credential. A planner may read and plan; no agent merges or deploys (GOV-9067). Enforced by the guard step at the top of each workflow, before anything authenticates.",
--    "workflows": ["deploy.yml", "infra.yml", "fleet.yml", "image.yml", "vendor.yml", "branch-cleanup.yml", "drift.yml", "model-pack-publish.yml"]
-+    "workflows": ["deploy.yml", "infra.yml", "fleet.yml", "image.yml", "image-broker.yml", "vendor.yml", "branch-cleanup.yml", "drift.yml", "model-pack-publish.yml"]
+-    "workflows": ["deploy.yml", "infra.yml", "fleet.yml", "image.yml", "vendor.yml", "branch-cleanup.yml", "drift.yml", "model-pack-publish.yml", "plan.yml"]
++    "workflows": ["deploy.yml", "infra.yml", "fleet.yml", "image.yml", "image-broker.yml", "vendor.yml", "branch-cleanup.yml", "drift.yml", "model-pack-publish.yml", "plan.yml"]
    },
    "deploy_range_advisory": {
      "comment": "ADR 0124 §3 (the owner accepted this on 2026-10-12 citing ADR 0123, whose record was never written; 0123 is the ledger-operations ADR, and 0124 records this decision under its own number). dev reads the agent-boundary range verdict as advice: refusals are printed, the deploy proceeds. The guard admits only dev whatever this list says.",
