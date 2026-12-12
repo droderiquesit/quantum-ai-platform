@@ -188,18 +188,20 @@
   },
   {
    "id": "R12-SEC-9065",
-   "claim": "STILL-PARTIAL",
-   "reason": "Every source connector in qip-market-ingestion now reads a raw event's body only through RawEvent::validate_body, which holds it as Untrusted and lets out only the connector's typed record or a refusal; untrusted_content.rs gains a scan of that and a test that no file building a model request reads fetched content directly. Making RawEvent.body a private Untrusted (the structural guard, decision 13 item 3) breaks a qip-kernel test that reads event.body, and qip-kernel is held by another lane, so that change is a patch file, proven: with it the workspace checks and the named suites pass.",
+   "claim": "COMPLETE",
+   "reason": "Owner decision 13's three items are in the tree. (3) RawEvent.body is a private Untrusted<serde_json::Value>: it leaves only through RawEvent::validate_body as each connector's typed record, or as bytes to hash or store (fingerprint, RawPayload, stored_body, all in envelope.rs on INSPECT_ALLOWED); three compile_fail doc tests refuse a direct read, an alias read and a destructuring pattern. (1) untrusted_content.rs::no_file_that_builds_a_model_request_reads_fetched_content_directly holds that only qip-ai language.rs both builds a model request and inspects fetched content. (2) RobotsRecord was already met (561ec0d38).",
    "code": [
-    "backend/crates/services/qip-market-ingestion/src/connector/envelope.rs: RawEvent::validate_body, RawEvent::stored_body, RAW_EVENT_ORIGIN",
-    "backend/crates/services/qip-market-ingestion/src/connectors/{alpaca_bars,coinbase_ticker,ecb_key_rates,frankfurter_rates,kalshi_markets,nws_station_observations,nyfed_effr}.rs: map, feed_sequence, location_of, quality_of through validate_body",
-    "backend/crates/services/qip-market-ingestion/src/connector/runtime.rs: quarantine records store stored_body()"
+    "backend/crates/services/qip-market-ingestion/src/connector/envelope.rs: RawEvent { body: Untrusted<Value> } (private), validate_body, stored_body, RAW_EVENT_ORIGIN",
+    "backend/crates/services/qip-market-ingestion/src/connectors/{alpaca_bars,coinbase_ticker,ecb_key_rates,frankfurter_rates,kalshi_markets,nws_station_observations,nyfed_effr}.rs: every body read through validate_body",
+    "backend/crates/runtime/qip-kernel/tests/evidence_intake.rs: test connector maps through validate_body",
+    "backend/crates/tests/qip-acceptance/tests/untrusted_content.rs: INSPECT_ALLOWED gains envelope.rs; two new tests"
    ],
    "caller": "qip-deepbrain connectors.rs builds the ConnectorRuntime -> runtime poll -> SourceConnector::map (each connector) -> RawEvent::validate_body -> Untrusted::validate.",
    "tests": [
+    "qip-market-ingestion doc tests on RawEvent::body (three compile_fail, one control)",
     "qip-acceptance::untrusted_content::every_source_connector_reads_a_raw_events_body_only_through_its_validator",
     "qip-acceptance::untrusted_content::no_file_that_builds_a_model_request_reads_fetched_content_directly",
-    "(in patch) qip-market-ingestion doc test on RawEvent: compile_fail reading event.body"
+    "qip-acceptance::untrusted_content::untrusted_content_is_inspected_only_where_it_is_displayed_hashed_or_stored"
    ],
    "mutations": [
     {
@@ -228,56 +230,53 @@
      "restored": true
     },
     {
-     "change": "(patch) RawEvent.body made pub",
-     "failed": "qip-market-ingestion doctest RawEvent compile_fail: test result: FAILED. 0 passed; 1 failed",
+     "change": "survived first: a ModelRequest::new/.inspect literal added to qip-agents tools.rs `use` line alone (tools.rs builds its request only under cfg(test), so it is no production builder); re-aimed as the two mutations above",
+     "failed": "survived; not counted",
      "restored": true
     },
     {
-     "change": "survived first: a ModelRequest::new/.inspect literal added to qip-agents tools.rs `use` line alone (tools.rs builds its request only under cfg(test), so it is no production builder); re-aimed as the two mutations above",
-     "failed": "survived; not counted",
+     "change": "RawEvent.body made pub (the field the alias and destructuring rely on)",
+     "failed": "doc tests RawEvent::body (line 69), (line 77) alias, (line 84) destructuring - compile fail ... FAILED; test result: FAILED. 0 passed; 3 failed",
      "restored": true
     }
    ],
    "commands": [
     {
      "run": "cargo test -p qip-market-ingestion --no-fail-fast",
-     "result": "sum over binaries: passed 440 failed 0"
+     "result": "22 test result lines, summed: 444 passed, 0 failed"
     },
     {
-     "run": "cargo test -p qip-acceptance --test untrusted_content",
-     "result": "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+     "run": "cargo test -p qip-market-ingestion --doc RawEvent",
+     "result": "test result: ok. 3 passed; 0 failed (compile_fail blocks at lines 69, 77, 84); control: ok. 1 passed"
     },
     {
-     "run": "cargo clippy -p qip-market-ingestion -p qip-acceptance --all-targets -- -D warnings",
-     "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 00s"
-    },
-    {
-     "run": "(patch applied) cargo check --workspace --all-targets",
-     "result": "no error lines"
-    },
-    {
-     "run": "(patch applied) cargo test -p qip-kernel --test evidence_intake",
+     "run": "cargo test -p qip-kernel --test evidence_intake",
      "result": "test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
     },
     {
-     "run": "(patch applied) cargo test -p qip-acceptance --test untrusted_content",
-     "result": "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+     "run": "cargo test -p qip-acceptance --test untrusted_content --test order_placement_paths",
+     "result": "test result: ok. 7 passed; 0 failed (untrusted_content); test result: ok. 13 passed; 0 failed (order_placement_paths)"
     },
     {
-     "run": "(patch applied) cargo test -p qip-market-ingestion --no-fail-fast; --doc RawEvent",
-     "result": "passed 441 failed 0; doc: test result: ok. 1 passed; 0 failed"
+     "run": "cargo check --workspace --all-targets",
+     "result": "no error lines"
     },
     {
-     "run": "git apply --check docs/blueprint/lanes/wave1204-B28-R12-SEC-9065-kernel.patch",
-     "result": "exit 0 (APPLY-OK)"
+     "run": "cargo clippy -p qip-market-ingestion -p qip-acceptance --all-targets -- -D warnings",
+     "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 02s"
     }
    ],
    "decisions_proposed": [],
    "deploy_step": "",
    "post_deploy_check": "",
-   "remaining": "Apply docs/blueprint/lanes/wave1204-B28-R12-SEC-9065-kernel.patch: RawEvent.body becomes a private Untrusted (envelope.rs), qip-kernel tests/evidence_intake.rs maps through validate_body, envelope.rs joins INSPECT_ALLOWED. Until then the field is public and the acceptance scan is the only net, which an alias (`let e = event; e.body`) evades. Decision 13 item 1 stays a tested type with no production model request over fetched content, as the register says.",
-   "waits_on": "the lane holding qip-kernel, for the patch",
-   "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched; the change narrows how ingestion reads fetched content and reaches no order or capital path."
+   "remaining": "",
+   "waits_on": "",
+   "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched; the change narrows how ingestion reads fetched content and reaches no order or capital path.",
+   "tests_to_run": [
+    "cd backend && cargo test -p qip-market-ingestion --doc RawEvent",
+    "cd backend && cargo test -p qip-acceptance --test untrusted_content",
+    "cd backend && cargo test -p qip-kernel --test evidence_intake"
+   ]
   },
   {
    "id": "R12-CAPITAL-4085",
