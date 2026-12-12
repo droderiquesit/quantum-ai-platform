@@ -1160,3 +1160,122 @@ fn a_factory_refused_for_any_reason_but_the_book_is_refused_at_a_cold_start() ->
     );
     Ok(())
 }
+
+/// Owner decision 33.317: the health body names the Market Factory's state
+/// as deferred, installed or refused, read from the platform as it stands,
+/// and readiness does not move with it. Driven through the binary's path:
+/// `breadth::install` then `observe_factory`, as `main` does, and each
+/// `PermissionWatch::refresh` then `observe_factory`, as the run loop does.
+///
+/// Deferred and installed are one node: a cold start on the committed plan,
+/// then three cycles measure the book and the refresh installs it. Refused is
+/// a second node whose seeding permission is withdrawn while it waits, so the
+/// deferred install is refused when offered. A node given no factory reports
+/// none.
+///
+/// Mutation: make `NodeStatus::observe_market_factory` answer `Installed`
+/// when `deferred` holds and the first assertion fails with the body naming
+/// "installed" for a factory that is deferred.
+#[test]
+fn the_health_body_names_the_factory_deferred_installed_or_refused_and_readiness_ignores_it()
+-> Result<()> {
+    use qip_deepbrain::breadth::{PermissionWatch, observe_factory};
+    use qip_deepbrain::config::DeepBrainConfig;
+    use qip_deepbrain::health::{Request, respond};
+    use qip_deepbrain::status::NodeStatus;
+
+    let opening = || -> Result<NodeStatus> {
+        let roster = qip_deepbrain::roster::clear(start())?;
+        Ok(NodeStatus::opening(
+            &roster,
+            &DeepBrainConfig::default(),
+            start(),
+        ))
+    };
+    let body = |status: &NodeStatus| -> serde_json::Value {
+        let request = Request {
+            method: "GET".to_string(),
+            path: "/".to_string(),
+            from_loopback: false,
+        };
+        let response = respond(&request, status, start());
+        serde_json::from_str(&response.body).expect("the status body is JSON")
+    };
+    // Readiness as a node with no factory at all would report it.
+    let plain = opening()?;
+    let ready_without = body(&plain)["ready"].clone();
+    assert!(
+        body(&plain).get("market_factory").is_none(),
+        "a node given no factory reports a factory state"
+    );
+
+    // Deferred, then installed.
+    let path = plan_file("health-states", &committed_plan_text())?;
+    let set = lookup(BTreeMap::from([(PLAN_VARIABLE.to_string(), path)]));
+    let mut platform = platform()?;
+    let mut status = opening()?;
+    install(&mut platform, &set, start())?.expect("a plan was set");
+    observe_factory(&mut status, &platform);
+    assert_eq!(
+        body(&status)["market_factory"],
+        "deferred",
+        "a factory waiting for a measured book is reported as something else"
+    );
+    assert_eq!(
+        body(&status)["ready"],
+        ready_without,
+        "a deferred factory moved readiness; every other section still serves"
+    );
+    let mut watch = PermissionWatch::from_lookup(&set).expect("a plan is named");
+    for _ in 0..3 {
+        platform.run_cycle(start());
+    }
+    watch.refresh(&mut platform)?;
+    observe_factory(&mut status, &platform);
+    assert_eq!(
+        body(&status)["market_factory"],
+        "installed",
+        "an installed factory is reported as something else"
+    );
+
+    // Refused: the seeding permission is withdrawn while the factory waits.
+    let path = plan_file("health-refused", &committed_plan_text())?;
+    let set = lookup(BTreeMap::from([(PLAN_VARIABLE.to_string(), path.clone())]));
+    let mut refusing = crate::platform()?;
+    let mut status = opening()?;
+    install(&mut refusing, &set, start())?.expect("a plan was set");
+    observe_factory(&mut status, &refusing);
+    assert_eq!(
+        body(&status)["market_factory"],
+        "deferred",
+        "premise: deferred"
+    );
+    let mut plan = committed_plan_value();
+    plan["market_factory"]["permissions"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|permission| {
+            !(permission["authority"] == "jurisdiction" && permission["action"] == "seed")
+        });
+    std::fs::write(&path, serde_json::to_string_pretty(&plan).unwrap()).unwrap();
+    let mut watch = PermissionWatch::from_lookup(&set).expect("a plan is named");
+    for _ in 0..3 {
+        refusing.run_cycle(start());
+    }
+    assert!(
+        watch.refresh(&mut refusing).is_err(),
+        "premise: the deferred install is refused"
+    );
+    observe_factory(&mut status, &refusing);
+    assert_eq!(
+        body(&status)["market_factory"],
+        "refused",
+        "a refused factory is reported as something else"
+    );
+    assert_eq!(
+        body(&status)["ready"],
+        ready_without,
+        "a refused factory moved readiness"
+    );
+    Ok(())
+}

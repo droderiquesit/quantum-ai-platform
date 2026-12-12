@@ -111,6 +111,17 @@ pub fn install(
     Ok(Some(lines))
 }
 
+/// Record on the node's status where the Market Factory stands (owner
+/// decision 33.317). Called once after [`install`] and after every
+/// [`PermissionWatch::refresh`], so the health body moves with the platform
+/// rather than with what the code that installed it believed.
+pub fn observe_factory(status: &mut crate::status::NodeStatus, platform: &Platform) {
+    status.observe_market_factory(
+        platform.market_factory_deferred(),
+        platform.market_factory().is_some(),
+    );
+}
+
 /// The plan's permission registers, re-read on every iteration of the run
 /// loop so a revocation reaches the Market Factory's validity monitor
 /// (R12-EXEC-5081) and the event plane (R12-COVERAGE-5107).
