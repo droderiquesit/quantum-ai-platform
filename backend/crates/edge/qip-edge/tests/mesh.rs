@@ -27,19 +27,20 @@ use qip_core::error::Result;
 use qip_core::{
     Clock, CorrelationId, Decimal, Duration, Id, Lineage, ManualClock, ObjectId, Timestamp, dec,
 };
+use qip_edge::TrustRoot;
 use qip_edge::cell::{Cell, CellConfig, PlacedOrder, WorkReport};
 use qip_edge::envelope::{VerifiedEnvelope, sign_payload};
 use qip_edge::mesh::{
     CapitalDownlink, CapitalGrantTopic, CellStateDelta, CellUplink, Dispatch, DownlinkConfig,
-    UplinkConfig,
+    SharedRead, UplinkConfig,
 };
 use qip_events::{AnyEvent, Envelope, EventBody, Topic};
 use qip_feature_dag::engine::FeatureEngine;
 use qip_feature_dag::state::MarketState;
 use qip_transport::breaker::{BreakerPolicy, BreakerState};
 use qip_transport::{
-    ClientLimits, MemoryDeadLetters, MeshConfig, MeshEndpoint, MeshInbox, MeshPublisher, Method,
-    RecordingSleeper, RetryPolicy, Sleeper,
+    Admission, ClientLimits, MemoryDeadLetters, MeshConfig, MeshEndpoint, MeshInbox, MeshMessage,
+    MeshPublisher, Method, RecordingSleeper, RetryPolicy, Sleeper,
 };
 use serde::{Deserialize, Serialize};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -72,6 +73,12 @@ struct MeshServer {
 
 impl MeshServer {
     fn spawn(endpoint: MeshEndpoint) -> Result<Self> {
+        Self::spawn_refusing_polls(endpoint, 0)
+    }
+
+    /// A server that answers the first `refusals` polls with 503, as a
+    /// centre does while it restarts, and serves every request after them.
+    fn spawn_refusing_polls(endpoint: MeshEndpoint, refusals: usize) -> Result<Self> {
         let listener = TcpListener::bind("127.0.0.1:0")
             .map_err(|error| qip_core::Error::io(error.to_string()))?;
         let address = listener
@@ -86,13 +93,14 @@ impl MeshServer {
         let served = Arc::new(AtomicUsize::new(0));
         let thread_stop = Arc::clone(&stop);
         let thread_served = Arc::clone(&served);
+        let refusals = AtomicUsize::new(refusals);
         let handle = std::thread::spawn(move || {
             while !thread_stop.load(Ordering::SeqCst) {
                 match listener.accept() {
                     Ok((stream, _)) => {
                         let _ = stream.set_nonblocking(false);
                         thread_served.fetch_add(1, Ordering::SeqCst);
-                        serve_one(stream, &endpoint);
+                        serve_one(stream, &endpoint, &refusals);
                     }
                     Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
                         std::thread::sleep(std::time::Duration::from_millis(1));
@@ -127,7 +135,7 @@ impl Drop for MeshServer {
     }
 }
 
-fn serve_one(mut stream: TcpStream, endpoint: &MeshEndpoint) {
+fn serve_one(mut stream: TcpStream, endpoint: &MeshEndpoint, poll_refusals: &AtomicUsize) {
     let Ok(clone) = stream.try_clone() else {
         return;
     };
@@ -167,7 +175,21 @@ fn serve_one(mut stream: TcpStream, endpoint: &MeshEndpoint) {
         return;
     }
 
-    let response = endpoint.handle(method, &target, &body);
+    let is_poll = target.split('?').next() == Some(qip_transport::mesh::POLL_PATH);
+    let refused = is_poll
+        && poll_refusals
+            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |left| {
+                left.checked_sub(1)
+            })
+            .is_ok();
+    let response = if refused {
+        qip_transport::EndpointResponse {
+            status: 503,
+            body: b"{\"error\":\"the centre is restarting\"}".to_vec(),
+        }
+    } else {
+        endpoint.handle(method, &target, &body)
+    };
     let mut out = format!(
         "HTTP/1.1 {} OK\r\ncontent-type: {}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
         response.status,
@@ -903,5 +925,144 @@ fn an_uplink_refuses_to_relabel_another_cells_delta_as_its_own() -> Result<()> {
         .expect_err("a delta belonging to another cell was published");
     assert!(error.message().contains("tokyo-2"), "{}", error.message());
     assert_eq!(inbox.depth(), 0, "the mislabelled delta was sent anyway");
+    Ok(())
+}
+
+// --- down: one read of the inbox per tick ---------------------------------
+
+/// A link that asks once and does not retry, so one refused poll is one
+/// failed ask and the breaker sees it.
+fn one_shot_config(name: &str, peer: &str) -> MeshConfig {
+    mesh_config(name, peer).with_retry(RetryPolicy {
+        max_attempts: 1,
+        ..ladder()
+    })
+}
+
+/// Put a frame straight into the centre's inbox, as the centre's own
+/// dispatcher does through its loopback feed.
+fn queue_at_centre(inbox: &MeshInbox, frame: AnyEvent) -> Result<()> {
+    let admission = inbox.accept(&MeshMessage {
+        key: frame.dedup_key(),
+        attempt: 1,
+        frame,
+    });
+    assert!(
+        matches!(admission, Admission::Accepted(_)),
+        "premise: the centre's inbox took the frame: {admission:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn two_downlinks_fed_from_one_read_lose_no_grant_when_the_capital_half_fails() -> Result<()> {
+    // Capital and policy share this cell's inbox at the centre, and a poll
+    // acknowledges — so the inbox discards — everything the previous poll
+    // returned. The node used to give each downlink a subscriber of its own,
+    // so each had its own cursor: the capital half's ask failed and opened its
+    // circuit, the policy half's ask succeeded and was shown the grant, and
+    // the policy half's next poll acknowledged the grant past the capital half,
+    // which never read it. This test was run first against that wiring and
+    // failed: "the grant never reached the capital downlink ... left: 0,
+    // right: 1". With one read per tick there is one ask: when it fails
+    // neither half reads, nothing is acknowledged, and the grant waits.
+    let inbox = MeshInbox::new("london-1-inbox", 64, 256)?;
+    let server = MeshServer::spawn_refusing_polls(MeshEndpoint::new(inbox.clone()), 1)?;
+    let grant = signed_envelope(CELL, "2000", KEY, 7_200)?;
+    queue_at_centre(&inbox, grant_frame(&grant, "EVT-GRANT", t(30))?)?;
+
+    let clock = Arc::new(ManualClock::new(t(60)));
+    let breaker = BreakerPolicy {
+        failure_threshold: 1,
+        ..BreakerPolicy::default()
+    };
+    let shared_clock: Arc<dyn Clock> = clock.clone();
+    let mut read = SharedRead::connect(
+        DownlinkConfig::new(CELL, one_shot_config("downlink:london-1", &server.url()))
+            .with_breaker(breaker, 3),
+        TrustRoot::shared_key(KEY)?,
+        shared_clock,
+        sleeper(),
+    )?;
+
+    let mut verified = 0;
+    // Tick one: the ask that used to be the capital half's alone fails.
+    let first = read.poll(clock.now());
+    assert!(
+        first.capital.is_err(),
+        "premise: the first ask of the centre failed"
+    );
+    // Tick two: the circuit that failure opened is still open.
+    clock.advance(Duration::from_secs(1));
+    let second = read.poll(clock.now());
+    verified += second.capital?.verified.len();
+    second.policy?;
+    // Tick three: the circuit has cooled and the probe reads the inbox.
+    clock.advance(breaker.max_cooldown);
+    let third = read.poll(clock.now());
+    verified += third.capital?.verified.len();
+    third.policy?;
+    assert_eq!(
+        read.policy_stats().ignored,
+        1,
+        "premise: the policy half was handed the same frames and read past the grant"
+    );
+
+    assert_eq!(
+        verified, 1,
+        "the grant never reached the capital downlink: a poll acknowledged it past the capital \
+         half, and the inbox discarded it"
+    );
+    Ok(())
+}
+
+#[test]
+fn an_unsigned_grant_through_the_shared_read_is_refused_by_the_one_absorb() -> Result<()> {
+    // The shared read hands frames over and nothing else. A grant that
+    // arrives through it is checked by the capital downlink's own absorb —
+    // the same signature check every other source gets — so an unsigned
+    // grant is refused and recorded, beside a genuine one that verifies.
+    let inbox = MeshInbox::new("london-1-inbox", 64, 256)?;
+    let server = MeshServer::spawn(MeshEndpoint::new(inbox.clone()))?;
+    let unsigned = CapitalEnvelope::new(
+        StrategyId::new("mean-reversion-1"),
+        CELL,
+        dec!("9000000"),
+        dec!("400"),
+        dec!("50000"),
+        vec![VenueId::new("XLON")],
+        t(0),
+        t(3_600),
+        "alice@example.com",
+        "unsigned",
+    )?;
+    queue_at_centre(&inbox, grant_frame(&unsigned, "EVT-UNSIGNED", t(30))?)?;
+    let genuine = signed_envelope(CELL, "2000", KEY, 7_200)?;
+    queue_at_centre(&inbox, grant_frame(&genuine, "EVT-GENUINE", t(31))?)?;
+
+    let mut read = SharedRead::connect(
+        DownlinkConfig::new(CELL, mesh_config("downlink:london-1", &server.url())),
+        TrustRoot::shared_key(KEY)?,
+        clock(),
+        sleeper(),
+    )?;
+    let batch = read.poll(t(60));
+    let capital = batch.capital?;
+    assert_eq!(
+        capital.verified.len(),
+        1,
+        "premise: the genuine grant beside it verified through the shared read"
+    );
+    assert_eq!(
+        capital.refused.len(),
+        1,
+        "the unsigned grant was not refused by the capital downlink's absorb: {capital:?}"
+    );
+    assert_eq!(capital.refused[0].event_id, "EVT-UNSIGNED");
+    assert_eq!(read.capital_stats().refused, 1);
+    // One read fed both halves: the policy half was handed the same two
+    // frames and set them aside as not its own.
+    batch.policy?;
+    assert_eq!(read.policy_stats().ignored, 2);
     Ok(())
 }
