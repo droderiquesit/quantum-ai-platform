@@ -1646,7 +1646,20 @@ fn is_privileged_step(step: &str) -> bool {
 ///   which starts it after `gate` failed or was skipped";
 /// - give `deploy` `if: ${{ !cancelled() }}`: fails, the same for `deploy`;
 /// - give `gate` a job-level `if: false`: fails, "the gate job carries a
-///   job-level `if:` (false), so the guard can be skipped".
+///   job-level `if:` (false), so the guard can be skipped";
+///
+/// Round 49 (the scan reached only `gate` and the privileged jobs; each of
+/// these passed that scan and fails the scan of every job on a `needs:`
+/// path):
+///
+/// - `simulation-gate` gets `if: always()` and `images` needs
+///   `[simulation-gate, paper-gate]`: fails, "`simulation-gate` runs on
+///   `if: always()`, which starts it after `gate` failed or was skipped";
+/// - `paper-gate` gets `continue-on-error: true`: fails, "`paper-gate`
+///   carries `continue-on-error: true`, so its failure counts as success";
+/// - `images` drops `gate` from its needs while `simulation-gate` has
+///   `if: ${{ !cancelled() }}`: fails, "`simulation-gate` runs on
+///   `if: ${{ !cancelled() }}`".
 #[test]
 fn a_signing_job_cannot_start_unless_the_default_branch_guard_ran() {
     let files = guarded_files_with_patch();
@@ -1706,10 +1719,32 @@ fn a_signing_job_cannot_start_unless_the_default_branch_guard_ran() {
     // `continue-on-error: true` lets a failed one count as passed, so either
     // in a header opens what `needs:` closed. The gate itself must carry no
     // job `if:` at all: a skipped gate is one the guard never ran in.
-    for (name, body) in jobs
-        .iter()
-        .filter(|(name, _)| name == "gate" || privileged.contains(&name.as_str()))
-    {
+    //
+    // Every job on a `needs:` path from a privileged job back to `gate` is
+    // scanned, not only the two ends: a privileged job that reaches `gate`
+    // only through `simulation-gate` is opened just as well by
+    // `simulation-gate: if: always()` as by its own. Round 49's readers
+    // found the scan stopped at the ends.
+    let mut on_path: std::collections::BTreeSet<String> =
+        std::collections::BTreeSet::from(["gate".to_string()]);
+    for job in &privileged {
+        let mut frontier = vec![(*job).to_string()];
+        while let Some(next) = frontier.pop() {
+            if !on_path.insert(next.clone()) && next != *job {
+                continue;
+            }
+            for need in needs.get(next.as_str()).into_iter().flatten() {
+                if !on_path.contains(need) {
+                    frontier.push(need.clone());
+                }
+            }
+        }
+    }
+    assert!(
+        on_path.contains("simulation-gate") && on_path.contains("paper-gate"),
+        "premise: the jobs between images and gate are on the scanned path, found {on_path:?}"
+    );
+    for (name, body) in jobs.iter().filter(|(name, _)| on_path.contains(name)) {
         let header = job_header(body);
         for line in header.lines() {
             let key = line.trim_start();
