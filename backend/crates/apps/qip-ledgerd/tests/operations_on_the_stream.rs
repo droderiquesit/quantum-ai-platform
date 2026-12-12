@@ -363,3 +363,109 @@ fn for_any_redelivery_order_and_restart_the_operation_balances_equal_one_deliver
     assert!(saw_duplicate, "premise: some case redelivered an operation");
     assert!(saw_restart, "premise: some case restarted mid-stream");
 }
+
+fn commitment(
+    id: &str,
+    stage: qip_contracts::ledger_operation::CommitmentStage,
+    amount: Decimal,
+) -> LedgerOperation {
+    Validated::new(LedgerOperationFields {
+        schema_version: 1,
+        operation_id: id.to_string(),
+        origin: "kernel/private-commitment".to_string(),
+        sequence: 0,
+        recorded_at: Timestamp::from_secs(1_790_000_100),
+        settlement: Settlement::Simulated,
+        kind: OperationKind::Commitment {
+            commitment: "fund-iv".to_string(),
+            counterparty: "fund-iv-gp".to_string(),
+            book: Book {
+                cell: "desk".to_string(),
+                strategy: "central-desk".to_string(),
+            },
+            unit: "USD".to_string(),
+            amount,
+            stage,
+        },
+    })
+    .unwrap()
+}
+
+/// R12-LEDGER-5006: an unfunded private commitment is ledger state, readable
+/// back from the ledger's own events once the operation is applied — not
+/// only from a balance row a cache could hold. The kernel's
+/// `queue_private_commitments` produces this operation; this is the ledger
+/// half of the round trip.
+///
+/// The failure this prevents: a commitment the desk made and the books never
+/// held, so the capital the desk owes on a future call reads as free.
+/// Mutation: make the `Commit` stage post nothing — the operation is no
+/// longer booked and the read-back finds no commitment.
+#[test]
+fn a_private_commitment_is_ledger_state_read_back_from_the_events_that_booked_it() {
+    use qip_contracts::ledger::Direction;
+    use qip_contracts::ledger_operation::CommitmentStage;
+    let dir = temp_dir("commitment");
+    let store = open(&dir);
+    assert!(
+        store.events().unwrap().is_empty(),
+        "premise: an empty ledger"
+    );
+    assert_eq!(
+        store
+            .apply_operation(&at(
+                0,
+                "c0",
+                commitment(
+                    "desk:commitment:fund-iv:0",
+                    CommitmentStage::Commit,
+                    dec!("500")
+                )
+            ))
+            .unwrap(),
+        OperationApplied::Posted { postings: 2 }
+    );
+    assert!(matches!(
+        store
+            .apply_operation(&at(
+                1,
+                "c1",
+                commitment(
+                    "desk:commitment:fund-iv:1",
+                    CommitmentStage::Draw,
+                    dec!("200")
+                )
+            ))
+            .unwrap(),
+        OperationApplied::Posted { .. }
+    ));
+
+    let undrawn = Account::Commitment {
+        commitment: "fund-iv".to_string(),
+    };
+    let owed = Account::Obligation {
+        counterparty: "fund-iv-gp".to_string(),
+    };
+    let read_back = |account: &Account| {
+        store
+            .events()
+            .unwrap()
+            .iter()
+            .flat_map(|event| event.postings().to_vec())
+            .filter(|posting| &posting.account == account && posting.unit == "USD")
+            .fold(Decimal::ZERO, |sum, posting| match posting.direction {
+                Direction::Debit => sum + posting.amount,
+                Direction::Credit => sum - posting.amount,
+            })
+    };
+    // Committed 500, drew 200: 300 still undrawn and still owed.
+    assert_eq!(read_back(&undrawn), dec!("300"));
+    assert_eq!(read_back(&owed), dec!("-300"));
+    // The stored balances agree with the events they were folded from.
+    assert_eq!(store.balance(&undrawn, "USD").unwrap(), dec!("300"));
+    assert_eq!(store.balance(&owed, "USD").unwrap(), dec!("-300"));
+    // The draw paid the counterparty from the book.
+    assert_eq!(store.balance(&trading(), "USD").unwrap(), dec!("-200"));
+    let trial = store.trial_balance().unwrap();
+    assert!(trial.values().all(|total| total.is_zero()), "{trial:?}");
+}

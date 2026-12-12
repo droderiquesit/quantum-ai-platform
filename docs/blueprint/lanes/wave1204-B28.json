@@ -348,6 +348,40 @@
     "cd backend && cargo test -p qip-kernel --test central region_agent",
     "cd backend && cargo test -p qip-kernel --lib society"
    ]
+  },
+  {
+   "id": "R12-LEDGER-5006",
+   "claim": "STILL-PARTIAL",
+   "reason": "The ledger half of the check is built. A qip-ledgerd test applies the operation PrivateCommitmentMade carries (OperationKind::Commitment, Commit then Draw) and reads the undrawn commitment and the obligation back from LedgerStore::events(). Dropping the Commit posting, or the Draw's commitment leg, fails it. The row stays partial on two clauses the classification names. Pending payables have no producer. The committed catalogue holds no PrivateAsset record, so Platform::queue_private_commitments gets no input on the committed configuration (decision 23).",
+   "code": [],
+   "caller": "Producer: Platform::queue_private_commitments (assembly) -> PrivateCommitmentMade on LedgerOperationRecorded. Ledger: qip-ledgerd LedgerStore::apply_operation -> LedgerOperation postings (qip-contracts ledger_operation.rs OperationKind::Commitment).",
+   "tests": [
+    "qip-ledgerd::operations_on_the_stream::a_private_commitment_is_ledger_state_read_back_from_the_events_that_booked_it"
+   ],
+   "mutations": [
+    {
+     "change": "ledger_operation.rs: CommitmentStage::Commit posts nothing",
+     "failed": "operations_on_the_stream.rs:391 Err(Invalid(\"a ledger event needs at least two postings to be double-entry; got 0\"))",
+     "restored": true
+    },
+    {
+     "change": "ledger_operation.rs: the Draw stage drops its owed/undrawn pair",
+     "failed": "operations_on_the_stream.rs:462 left: Decimal(500) (expected 300 undrawn)",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-ledgerd --test operations_on_the_stream commitment",
+     "result": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "A producer for pending payables. A committed catalogue PrivateAsset record, so the kernel's commitment producer has input on the committed configuration.",
+   "waits_on": "a catalogue record (data/ or the committed universe; owner choice of which private asset) and a payables producer",
+   "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched; a test-only change in qip-ledgerd."
   }
  ],
  "gates": [
