@@ -3506,3 +3506,51 @@ fn the_plan_patch_corrects_the_adr_index_row() {
         "the 0231 row still says infrastructure is planned on every branch push: {row}"
     );
 }
+
+/// R12-CICD-9083 (round 49, callers lens). The lane-manifest patch's ci.yml
+/// hunk is what makes CI run the round's checks at all. It keeps the
+/// `scripts` job on a full clone, because the committed-manifest test reads
+/// the merges since the previous manifest and a one-commit clone has none.
+/// And it validates the running round's manifest, not round-3's. Dropping
+/// either half from the patch left every test green until now.
+#[test]
+fn the_lane_manifest_patch_keeps_the_scripts_job_on_a_full_clone_and_validates_the_round_manifest()
+{
+    const LANE_MANIFEST: &str = "docs/blueprint/lanes/l6-cicd-9083-lane-manifest.patch";
+    let release = Scratch::applying(&[LANE_MANIFEST]);
+    let workflow = release.read(".github/workflows/ci.yml");
+    // The `scripts:` job, sliced as pipeline_scripts.rs's ci_job slices one.
+    let job: Vec<&str> = workflow
+        .lines()
+        .skip_while(|line| line.trim_end() != "  scripts:")
+        .skip(1)
+        .take_while(|line| {
+            !(line.starts_with("  ")
+                && !line.starts_with("   ")
+                && !line.trim_start().starts_with('#'))
+        })
+        .map(str::trim)
+        .collect();
+    let checkout = job
+        .iter()
+        .position(|line| line.starts_with("- uses: actions/checkout@"))
+        .expect("premise: the scripts job checks the repository out");
+    let step: Vec<&str> = job[checkout + 1..]
+        .iter()
+        .copied()
+        .take_while(|line| !line.starts_with("- "))
+        .collect();
+    assert!(
+        step.iter().any(|line| *line == "fetch-depth: 0"),
+        "the scripts job's checkout is not a full clone: {step:?}"
+    );
+    let validate = "- run: node scripts/agent-lanes.mjs validate --policy scripts/agent-policy.json --manifest scripts/lanes/round-wave1204.json";
+    assert!(
+        job.iter().any(|line| *line == validate),
+        "the scripts job does not validate the round's manifest with `{validate}`"
+    );
+    assert!(
+        !job.iter().any(|line| line.contains("round-3.json")),
+        "the scripts job still names round-3.json"
+    );
+}

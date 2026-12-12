@@ -1615,7 +1615,33 @@
     "release_step_acts": [
      "apply l6-cicd-9083-lane-manifest.patch",
      "run `node scripts/lanes/generate-round.mjs --apply --round <round> --orchestrator <integration branch>` (33.328), then the validate and completeness tests"
-    ]
+    ],
+    "round_49": {
+     "note": "Round 49 readers (tree 12cce765a) refuted the callers lens; built by the orchestrator's brief of 2026-12-12.",
+     "built": [
+      "release_step_patches::the_lane_manifest_patch_keeps_the_scripts_job_on_a_full_clone_and_validates_the_round_manifest: applies the 9083 patch to a Scratch ci.yml, slices the scripts job, asserts a whole line fetch-depth: 0 under its checkout step, the whole validate line naming scripts/lanes/round-wave1204.json, and no round-3.json"
+     ],
+     "mutations": [
+      {
+       "id": "M64",
+       "change": "the with: and fetch-depth: 0 lines dropped from the patch ci.yml hunk (header corrected; the patch still applies)",
+       "failed": "release_step_patches.rs:3543 the scripts job checkout is not a full clone",
+       "restored": true
+      },
+      {
+       "id": "M65",
+       "change": "round-3.json put back in the patch validate line (the patch still applies)",
+       "failed": "release_step_patches.rs:3548 the scripts job does not validate the round manifest",
+       "restored": true
+      }
+     ],
+     "commands": [
+      {
+       "run": "cargo test -p qip-acceptance --test release_step_patches",
+       "result": "test result: ok. 35 passed; 0 failed"
+      }
+     ]
+    }
    },
    {
     "id": "R12-MODEL-10084",
