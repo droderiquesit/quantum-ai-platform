@@ -129,6 +129,7 @@ resource "google_compute_instance" "ledgerd" {
       account_id               = var.account_id
       fabric_consumer_group    = var.fabric_consumer_group
       listen_port              = var.listen_port
+      admitted_peers           = join(",", var.admitted_peers)
       deployment               = var.environment
       cas_ca_pool              = var.workload_certificates.ca_pool
       cas_certificate_template = var.workload_certificates.certificate_template

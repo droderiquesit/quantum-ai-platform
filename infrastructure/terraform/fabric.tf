@@ -61,9 +61,15 @@ resource "terraform_data" "event_fabric_broker_is_placed" {
 # a certificate is exactly a client the broker names (FABRIC, item 8 of the
 # round-2 review: QIP_EVENT_FABRIC_ADMITTED_PEERS).
 locals {
-  # qip-api requests a certificate only to read the ledger's read API
-  # (decision 33.315); it is no fabric client and is not admitted here.
-  fabric_admitted_peers = sort([for key, san in local.cas_san_of : san if key != "fabricd" && key != "api"])
+  # The broker's clients, by allowlist (fail closed): the ledger and the
+  # execution nodes. A requester added later — qip-api, which requests a
+  # certificate only to read the ledger (decision 33.315) — is admitted to
+  # the fabric by nobody until it is named here.
+  fabric_admitted_peers = sort([for key, san in local.cas_san_of : san if key == "ledgerd" || startswith(key, "edge-node-")])
+
+  # The ledger read API's readers, by allowlist: qip-api alone (decision
+  # 33.315). Without it the listener serves any pool certificate.
+  ledger_admitted_peers = sort([for key, san in local.cas_san_of : san if key == "api"])
 }
 
 # The broker's own identity: logs and metrics, nothing else. It reads no
@@ -210,6 +216,7 @@ module "ledgerd" {
   archive_disk_size_gb  = var.ledgerd.archive_disk_size_gb
   account_id            = var.ledgerd.account_id
   fabric_consumer_group = var.ledgerd.fabric_consumer_group
+  admitted_peers        = local.ledger_admitted_peers
 
   # The store of record (ADR 0113): the instance and database modules/data
   # creates under enable_spanner, which `ledgerd_is_placed` requires.

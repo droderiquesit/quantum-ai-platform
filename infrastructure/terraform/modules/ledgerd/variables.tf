@@ -217,3 +217,20 @@ variable "ledger_database" {
     error_message = "ledger_database names a project id, an instance id and a database id, each a plain identifier. It is null-free on purpose: a deployed qip-ledgerd refuses a local store, so a ledger machine with no database is a machine that can only refuse to start (ADR 0113). The root fills it from modules/data, which publishes the instance and database only while enable_spanner is true."
   }
 }
+
+variable "admitted_peers" {
+  description = <<-EOT
+    The DNS SANs a client certificate must carry one of for the read API to
+    serve it (QIP_LEDGER_ADMITTED_PEERS, ADR 0112). Without it the listener
+    serves any leaf the CA pool issued, and the read API answers balances,
+    postings, tax lots and the trial balance as well as obligations, so every
+    workload that holds a pool certificate could read the whole ledger. The
+    root passes the readers it declares (qip-api, decision 33.315).
+  EOT
+  type        = list(string)
+
+  validation {
+    condition     = length(var.admitted_peers) > 0 && alltrue([for peer in var.admitted_peers : can(regex("^[a-z0-9][a-z0-9.-]*[a-z0-9]$", peer))])
+    error_message = "admitted_peers names at least one reader, each a DNS name of lower-case letters, digits, dots and hyphens; it is written into the ledger's environment file by a shell heredoc, so anything else is an injection, and an empty list serves every pool certificate."
+  }
+}

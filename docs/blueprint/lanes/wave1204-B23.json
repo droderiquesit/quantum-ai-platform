@@ -511,7 +511,7 @@
   {
    "id": "R12-CAPITAL-4086",
    "claim": "STILL-PARTIAL",
-   "reason": "Paper boundary intact: Terraform variables.tf, AutonomyLevel::deployable in the three roots and the qip-edge/qip-cost-router type layer are untouched; the fix only lowers a ceiling. Every clause of the integration check is met in-tree (lane B83 released platform.rs, so the patch is applied and deleted). An over-committing plan is refused: a 9.8M order beside a 500k exploration hold on a 10M book is refused naming the survival limit, and admitted once the hold lapses. An ignored obligation is refused (the 2026-11-14 ledger tests). A breached hard limit is refused (the survival-limit veto test). Pass and hold are one act: ReservationLedger::reserve, and a hold now lowers the ceiling the gate reads, in DECIDE, on a ledger reseed and in the router-refusal arm. The one clause a running deployment must meet is the authoritative ledger: qip-api reads obligations from qip-ledgerd only once QIP_LEDGERD_URL is set and a qip-ledgerd is deployed. Decision 33.313: a proposal hold now has its own test (free cash falls by exactly the hold, and the ceiling stands behind it unchanged), and the held: Decimal::ZERO mutation fails it. Two findings stop the DEPLOY-READY reclaim. (1) The test 33.313 suggested asked that the ceiling fall and that an order into the headroom be refused; by design the ceiling stands behind a proposal's own hold (LedgerFigures::standing's documentation records the failure the other way caused), so the test asserts what holds: what survival releases falls by exactly the hold. (2) The 33.35 patch cannot make the post-deploy check pass. qip-api's LedgerObligationsReader accepts only a plaintext http:// URL (ledger_obligations.rs from_lookup), while a deployed qip-ledgerd serves its read API only over mutual TLS with a CA Service client certificate (qip-ledgerd config.rs listen_addr and workload_tls; modules/ledgerd startup QIP_TLS_MODE=cas), and qip-api is not a certificate requester (security.tf cas_requesters: fabricd, ledgerd, edge nodes). Setting QIP_LEDGERD_URL would leave qip-api refused at every cycle, so the patch was not written. Decision 33.314: a second proposal sized into the headroom a held proposal consumed is refused by ReservationLedger::reserve and admitted once the first hold is released; the test's doc comment states why the gate cannot refuse it alone (MaxSurvivalGross reads the book's gross and carries no proposal attribution, and the ceiling stands behind the first proposal's hold). Decision 33.315 built: LedgerObligationsReader reads https:// with this process's workload certificate (link_source: cas issued through qip_storage workload_certificate, or mtls files) over TlsHttpClient with one-second timeouts. It refuses http:// to a non-loopback host, and stops at start when the certificate is missing (no fallback). security.tf makes qip-api a requester exactly when var.ledgerd is declared, and fabric.tf keeps it out of the broker's admitted peers. Three things remain before the link carries traffic, recorded in the ADR 0112 amendment draft: a DNS record resolving the ledger's SAN-shaped name, Cloud Run VPC egress to the ledger zone, and a trust-roots file mounted for qip-api.",
+   "reason": "Paper boundary intact: Terraform variables.tf, AutonomyLevel::deployable in the three roots and the qip-edge/qip-cost-router type layer are untouched; the fix only lowers a ceiling. Every clause of the integration check is met in-tree (lane B83 released platform.rs, so the patch is applied and deleted). An over-committing plan is refused: a 9.8M order beside a 500k exploration hold on a 10M book is refused naming the survival limit, and admitted once the hold lapses. An ignored obligation is refused (the 2026-11-14 ledger tests). A breached hard limit is refused (the survival-limit veto test). Pass and hold are one act: ReservationLedger::reserve, and a hold now lowers the ceiling the gate reads, in DECIDE, on a ledger reseed and in the router-refusal arm. The one clause a running deployment must meet is the authoritative ledger: qip-api reads obligations from qip-ledgerd only once QIP_LEDGERD_URL is set and a qip-ledgerd is deployed. Decision 33.313: a proposal hold now has its own test (free cash falls by exactly the hold, and the ceiling stands behind it unchanged), and the held: Decimal::ZERO mutation fails it. Two findings stop the DEPLOY-READY reclaim. (1) The test 33.313 suggested asked that the ceiling fall and that an order into the headroom be refused; by design the ceiling stands behind a proposal's own hold (LedgerFigures::standing's documentation records the failure the other way caused), so the test asserts what holds: what survival releases falls by exactly the hold. (2) The 33.35 patch cannot make the post-deploy check pass. qip-api's LedgerObligationsReader accepts only a plaintext http:// URL (ledger_obligations.rs from_lookup), while a deployed qip-ledgerd serves its read API only over mutual TLS with a CA Service client certificate (qip-ledgerd config.rs listen_addr and workload_tls; modules/ledgerd startup QIP_TLS_MODE=cas), and qip-api is not a certificate requester (security.tf cas_requesters: fabricd, ledgerd, edge nodes). Setting QIP_LEDGERD_URL would leave qip-api refused at every cycle, so the patch was not written. Decision 33.314: a second proposal sized into the headroom a held proposal consumed is refused by ReservationLedger::reserve and admitted once the first hold is released; the test's doc comment states why the gate cannot refuse it alone (MaxSurvivalGross reads the book's gross and carries no proposal attribution, and the ceiling stands behind the first proposal's hold). Decision 33.315 built: LedgerObligationsReader reads https:// with this process's workload certificate (link_source: cas issued through qip_storage workload_certificate, or mtls files) over TlsHttpClient with one-second timeouts. It refuses http:// to a non-loopback host, and stops at start when the certificate is missing (no fallback). security.tf makes qip-api a requester exactly when var.ledgerd is declared, and fabric.tf keeps it out of the broker's admitted peers. Three things remain before the link carries traffic, recorded in the ADR 0112 amendment draft: a DNS record resolving the ledger's SAN-shaped name, Cloud Run VPC egress to the ledger zone, and a trust-roots file mounted for qip-api. Security-engineer read (independent subagent, verdict ACCEPTABLE-WITH-FOLLOW-UPS). Two follow-ups are acted on. (1) The ledger's read API served any pool certificate, and serves balances, postings, tax lots and the trial balance as well as obligations; it now admits qip-api's SAN alone (QIP_LEDGER_ADMITTED_PEERS from fabric.tf ledger_admitted_peers, an allowlist; the module refuses an empty list). (2) The broker's admitted peers are now an allowlist (ledgerd and edge nodes), so a future requester joins the fabric only when named. Open from that read: a test that http://localhost:80@evil.com is refused by the reader's loopback check; per-I/O one-second timeouts rather than a total deadline.",
    "code": [
     "backend/crates/services/qip-survival/src/survival.rs: LedgerFigures::unbacked, LedgerFigures::standing",
     "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::exploration_held, survival_figures (unbacked), stage_decide reseed after the exploration review, lower_survival_ceiling_to_the_book",
@@ -519,7 +519,9 @@
     "backend/crates/apps/qip-api/src/main.rs: from_lookup(lookup, deployment, clock)",
     "infrastructure/terraform/security.tf: cas_requesters/cas_requester_emails api entry (var.ledgerd)",
     "infrastructure/terraform/fabric.tf: fabric_admitted_peers excludes api",
-    "docs/blueprint/lanes/wave1204-B23-adr-0112-amendment-api-to-ledgerd.md (Proposed)"
+    "docs/blueprint/lanes/wave1204-B23-adr-0112-amendment-api-to-ledgerd.md (Proposed)",
+    "infrastructure/terraform/fabric.tf: ledger_admitted_peers, fabric_admitted_peers (allowlist), module.ledgerd admitted_peers",
+    "infrastructure/terraform/modules/ledgerd: variable admitted_peers (non-empty, DNS-shaped), QIP_LEDGER_ADMITTED_PEERS in startup.sh.tftpl"
    ],
    "caller": "qip-api main -> POST /cycle -> Platform::run_cycle -> stage_decide -> exploration::review (hold) -> reseed_survival_ceiling -> survival_figures(unbacked) -> SurvivalGovernor -> MaxSurvivalGross in the Risk Gate -> submit_order refused.",
    "tests": [
@@ -622,6 +624,16 @@
      "change": "fabric.tf: api not excluded from fabric_admitted_peers",
      "failed": "fabric.tftest: a_named_broker_and_ledger... and the_three_socket_owning_binaries... fail (Failure! 11 passed, 2 failed)",
      "restored": true
+    },
+    {
+     "change": "fabric.tf: ledger_admitted_peers widened to every requester",
+     "failed": "fabric.tftest the_three_socket_owning_binaries... fails (Failure! 12 passed, 1 failed)",
+     "restored": true
+    },
+    {
+     "change": "fabric.tf: fabric_admitted_peers back to the != fabricd denylist",
+     "failed": "fabric.tftest a_named_broker_and_ledger... and the_three_socket_owning_binaries... fail (Failure! 11 passed, 2 failed)",
+     "restored": true
     }
    ],
    "commands": [
@@ -665,7 +677,18 @@
    "deploy_step": "Not yet a release act: the qip-api to qip-ledgerd transport above needs a decision first, then 33.35 with 33.17.",
    "post_deploy_check": "",
    "remaining": "The transport decision for qip-api to qip-ledgerd; then the 33.35 patch, applied after B80's ledgerd patch (33.17) at release.",
-   "waits_on": "an architecture decision on the qip-api to qip-ledgerd link; then R12-LEDGER-10041, R12-ARCH-7135 and R12-FABRIC-9182"
+   "waits_on": "an architecture decision on the qip-api to qip-ledgerd link; then R12-LEDGER-10041, R12-ARCH-7135 and R12-FABRIC-9182",
+   "security_review": {
+    "by": "security-engineer subagent, independent of the builder",
+    "verdict": "ACCEPTABLE-WITH-FOLLOW-UPS",
+    "findings": [
+     "MEDIUM: ledger read API served any pool leaf (acted on: ledger_admitted_peers)",
+     "LOW: IAM condition remains one SAN per requester",
+     "LOW: fabric exclusion was a denylist (acted on: allowlist)",
+     "LOW: loopback parse of userinfo URLs unverified; per-I/O not total timeouts (open)",
+     "paper boundary: all three layers untouched"
+    ]
+   }
   },
   {
    "id": "R12-GOV-6116",

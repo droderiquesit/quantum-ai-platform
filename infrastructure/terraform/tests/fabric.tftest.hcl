@@ -392,6 +392,14 @@ run "the_three_socket_owning_binaries_and_only_they_may_request_certificates" {
     error_message = "A requester may obtain a certificate for a SAN other than its own."
   }
 
+  # The ledger's read API serves qip-api alone (decision 33.315, the
+  # security read's follow-up): no other pool certificate reads the ledger.
+  # Mutation: widen ledger_admitted_peers to every requester in fabric.tf.
+  assert {
+    condition     = local.ledger_admitted_peers == tolist(["qip-api-dev.fabric-plan-harness.iam.gserviceaccount.com"])
+    error_message = "The ledger's read API does not admit exactly qip-api: ${jsonencode(local.ledger_admitted_peers)}"
+  }
+
   assert {
     condition = local.fabric_admitted_peers == tolist([
       "qip-dev-ledgerd.fabric-plan-harness.iam.gserviceaccount.com",
