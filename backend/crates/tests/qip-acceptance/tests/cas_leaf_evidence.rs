@@ -333,3 +333,65 @@ fn a_leaf_another_certificate_in_the_root_bundle_issued_is_not_the_pool_roots() 
     );
     let _removed = std::fs::remove_dir_all(&dir);
 }
+
+/// The evidence run executes on the execution node, so the script may call
+/// only what the node's image carries: bash and openssl (with coreutils,
+/// grep, sed and tr). A reader found it needed jq, and the release step
+/// fetched the root with gcloud, neither of which the node is known to
+/// carry. The step now hands the script the roots the node's startup script
+/// already wrote, and this holds the two together: no `jq` or `gcloud`
+/// command in the script outside its comments, and the step's `--root-pem`
+/// is the file the node template writes.
+///
+/// Mutations: restore a `jq -n` writer in the script (the first assertion
+/// fails); point the step's `--root-pem` back at `root.pem` (the second
+/// fails).
+#[test]
+fn the_evidence_run_needs_only_what_the_node_carries_and_reads_the_roots_the_node_wrote() {
+    let script = read("scripts/cas-leaf-evidence.sh");
+    for line in script.lines() {
+        let code = line.split('#').next().unwrap_or("");
+        let words: Vec<&str> = code
+            .split(|c: char| c.is_whitespace() || c == '(' || c == '|' || c == ';')
+            .collect();
+        for tool in ["jq", "gcloud"] {
+            assert!(
+                !words.contains(&tool),
+                "the evidence script calls {tool}, which the execution node's image does not \
+                 carry: {line}"
+            );
+        }
+    }
+    let template =
+        read("infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl");
+    let conf_dir = template
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("readonly CONF_DIR="))
+        .expect("the node template names its configuration directory")
+        .to_string();
+    assert!(
+        template.contains("\"$CONF_DIR/tls-trust-roots.pem\""),
+        "premise: the node template writes the pool's roots under CONF_DIR"
+    );
+    let roots = format!("{conf_dir}/tls-trust-roots.pem");
+    let step = read("docs/blueprint/lanes/wave1210-release-step.md");
+    let section = step
+        .split("## R12-SEC-9128")
+        .nth(1)
+        .expect("premise: the release step has the R12-SEC-9128 section");
+    let named: Vec<&str> = section
+        .split("--root-pem ")
+        .skip(1)
+        .map(|rest| rest.split_whitespace().next().unwrap_or(""))
+        .collect();
+    assert!(
+        !named.is_empty(),
+        "premise: the step runs the evidence script"
+    );
+    for path in named {
+        assert_eq!(
+            path, roots,
+            "the evidence run reads roots the node never wrote"
+        );
+    }
+}

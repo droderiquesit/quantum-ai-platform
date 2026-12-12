@@ -394,10 +394,12 @@ another decision already holds. In order:
    order on every run and fails if the third stops applying. Then deploy
    both. Each machine's grant to request a certificate is derived in
    security.tf from its service account, with no tfvars entry.
-3. **The evidence run.** Fetch the pool root with
-   `gcloud privateca roots describe qip-dev-root --pool=qip-dev-internal --location=us-east4 --format='value(pemCaCertificates)' > root.pem`,
-   then run
-   `scripts/cas-leaf-evidence.sh --connect 10.0.36.10:9200 --root-pem root.pem --out sec-9128-evidence.json`
+3. **The evidence run.** On the node, with the pool's roots its startup
+   script already wrote (`$CONF_DIR/tls-trust-roots.pem`, CONF_DIR being
+   `/etc/qip/execution-node`), so the run needs only bash and openssl on the
+   node's image and no gcloud or jq, copy the script to the node (it is
+   public text and reads nothing secret) and run
+   `scripts/cas-leaf-evidence.sh --connect 10.0.36.10:9200 --root-pem /etc/qip/execution-node/tls-trust-roots.pem --out sec-9128-evidence.json`
    from the node: the broker's listener, `$internal_ip:${broker_port}` in
    `modules/event-fabric-broker/startup.sh.tftpl` (`broker_port` defaults
    to 9200). The run must exit 0, and the evidence file must read
