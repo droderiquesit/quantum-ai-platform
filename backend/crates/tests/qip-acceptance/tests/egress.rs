@@ -1487,6 +1487,29 @@ fn no_workload_is_configured_with_an_address_that_leaves_the_instance_except_thr
         if !value.starts_with("http://") && !value.starts_with("https://") {
             continue;
         }
+        // Decision 33.342: qip-api's read of qip-ledgerd is the one address
+        // a workload is given that is not the proxy's, because it never
+        // leaves the platform's own network: a mutual-TLS hop to the ledger's
+        // listener on the Service VPC, named by the host the ledger's
+        // certificate carries, which a private zone visible on that VPC alone
+        // answers. Admitted in exactly that shape, and only while the module
+        // that builds it keeps the name private and service-account-shaped.
+        if key == "QIP_LEDGERD_URL"
+            && value
+                == "https://${local.ledger_san_host}:${split(\":\", module.ledgerd[0].read_api)[1]}"
+        {
+            let reads = without_comments(&read("infrastructure/terraform/api-ledger-reads.tf"));
+            assert!(
+                reads.contains("visibility  = \"private\"")
+                    && reads.contains("network_url = module.network.service_network_id")
+                    && reads.contains(".iam.gserviceaccount.com\" : \"\""),
+                "QIP_LEDGERD_URL is admitted as an internal hop only while its host is the \
+                 ledger's service-account-shaped name, answered by a private zone on the \
+                 Service VPC; api-ledger-reads.tf no longer says so"
+            );
+            checked += 1;
+            continue;
+        }
         assert!(
             value.starts_with("http://127.0.0.1:")
                 && ports
