@@ -496,8 +496,8 @@
    "decisions_proposed": [],
    "deploy_step": "Release: infra.yml apply of the committed certificate_authority (pool, root, template), then decisions 33.14 (event-fabric broker) and 33.15 (newyork-1 node) and their deploys.",
    "post_deploy_check": "After the pool apply and the 33.14/33.15 deploys: scripts/cas-leaf-evidence.sh --connect <broker>:<port> --root-pem root.pem --out sec-9128-evidence.json from the newyork-1 node, and the reverse, each exit 0 with passed: true in the evidence file.",
-   "remaining": "(c) the execution zone under decision 33.332.",
-   "waits_on": "decisions on (b) the fabric token and (c) the execution zone; (a) is this lane's next build"
+   "remaining": "Release acts only, under decision 33.338: apply the perimeter patches in their release order (node-enable-newyork-1, EXEC-5075, the event-fabric broker patch, wave1204-B23-R12-SEC-9128-fabric-token-protected.patch, then wave1204-B23-R12-SEC-9128-broker-reflex-access-protected.patch); bake qip-fabricd through the broker-bake patch's image-broker.yml; write each node's fabric-token version and the broker's identities hash line; apply; then the evidence run (scripts/cas-leaf-evidence.sh) over the applied node-to-broker hop on the Reflex interface. Number the ADR draft wave1204-B23-R12-SEC-9128-adr-NNNN-broker-reflex-interface.md. The earlier '(c) the execution zone under decision 33.332' is withdrawn by 33.338.",
+   "waits_on": "deployment (release acts only)"
   },
   {
    "id": "R12-RISK-4094",
