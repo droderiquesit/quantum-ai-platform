@@ -206,10 +206,10 @@ index 35568ff..6552cf6 100644
 +artefact a boot image is baked from, run bare under systemd, never a Cloud
 +Run service. `qip-ledgerd` stays excluded on its own terms.
 diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
-index 43722e8..7d23612 100644
+index 43722e8..6999e97 100644
 --- a/infrastructure/environments/dev/terraform.tfvars
 +++ b/infrastructure/environments/dev/terraform.tfvars
-@@ -126,6 +126,13 @@ trust_zones = {
+@@ -126,6 +126,30 @@ trust_zones = {
      region      = "us-east4"
      subnet_cidr = "10.0.35.0/24"
    }
@@ -220,13 +220,7 @@ index 43722e8..7d23612 100644
 +    region      = "us-east4"
 +    subnet_cidr = "10.0.36.0/24"
 +  }
- }
- 
- # No path between zones, no external egress declared here, no public
-@@ -858,3 +865,20 @@ deepbrain_quantum_inspired = "on"
- # they turned main's ci red on ec1c81ce. The guard is the restrictive half
- # and stays; turning the cadence on is a reviewed change that either sets it
- # in the later environments too or narrows the guard with an argument.
++}
 +
 +# Decision 33.14 (R12-SEC-9128, R12-ARCH-1001, R12-CONTRACT-7063): the
 +# centre-to-node path is the event-fabric broker, `qip-fabricd` (ADR 0100),
@@ -243,4 +237,6 @@ index 43722e8..7d23612 100644
 +  boot_image       = "OWNER-FILLS-projects/algorik-qip-dev/global/images/qip-fabricd-<commit12>-r<run>"
 +  internal_address = "10.0.36.10"
 +  dns_domain       = "fabric.qip-dev.internal"
-+}
+ }
+ 
+ # No path between zones, no external egress declared here, no public
