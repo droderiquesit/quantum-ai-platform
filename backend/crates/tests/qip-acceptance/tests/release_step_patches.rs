@@ -4065,3 +4065,219 @@ fn the_broker_reflex_patch_applies_after_the_token_and_names_a_range_beside_the_
         "the release step does not order the Reflex patch"
     );
 }
+
+// --- R12-SEC-9128, round 53: the broker's Reflex address as the release
+// --- derives it (decision 33.338).
+
+/// Every dotted-quad IPv4 address a text names, in order. A range's network
+/// address (`a.b.c.d/n`, n at most 32) is left out; a port or a path after an
+/// address (`:9200`, `/9200`) keeps it an address.
+fn named_ipv4_addresses(text: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut rest = text;
+    while let Some(start) = rest.find(|c: char| c.is_ascii_digit()) {
+        let tail = &rest[start..];
+        let end = tail
+            .find(|c: char| !(c.is_ascii_digit() || c == '.'))
+            .unwrap_or(tail.len());
+        let candidate = tail[..end].trim_end_matches('.');
+        let after = &tail[end..];
+        rest = after;
+        let octets: Vec<&str> = candidate.split('.').collect();
+        if octets.len() != 4 || octets.iter().any(|octet| octet.parse::<u8>().is_err()) {
+            continue;
+        }
+        let prefix = after
+            .strip_prefix('/')
+            .map(|path| {
+                path.chars()
+                    .take_while(char::is_ascii_digit)
+                    .collect::<String>()
+            })
+            .and_then(|digits| digits.parse::<u32>().ok());
+        if prefix.is_some_and(|bits| bits <= 32) {
+            continue;
+        }
+        found.push(candidate.to_string());
+    }
+    found
+}
+
+/// Terraform's `cidrhost(range, host)` for an IPv4 range: `None` when the
+/// range is malformed, not aligned to its prefix, or too small for `host`.
+fn reflex_cidr_host(range: &str, host: u32) -> Option<String> {
+    let (network, bits) = range.split_once('/')?;
+    let octets: Vec<u32> = network
+        .split('.')
+        .map(|octet| octet.parse::<u8>().ok().map(u32::from))
+        .collect::<Option<_>>()?;
+    if octets.len() != 4 {
+        return None;
+    }
+    let network = octets.iter().fold(0u32, |acc, octet| (acc << 8) | octet);
+    let bits: u32 = bits.parse().ok().filter(|bits| *bits <= 32)?;
+    let size = 1u64 << (32 - bits);
+    if u64::from(host) >= size || u64::from(network) % size != 0 {
+        return None;
+    }
+    let value = network + host;
+    Some(format!(
+        "{}.{}.{}.{}",
+        value >> 24,
+        (value >> 16) & 0xff,
+        (value >> 8) & 0xff,
+        value & 0xff
+    ))
+}
+
+/// R12-SEC-9128, round 53 (decision 33.338). The round-53 callers reader
+/// found step 3 running the evidence from the node at `10.0.36.10:9200`, the
+/// broker's Fabric address, while under 33.338 the node is on Reflex with
+/// one egress rule, the broker's Reflex `/32`, so the run as written cannot
+/// connect. The address the node can route to is the broker's Reflex
+/// address, and the release step had it from memory: nothing held the
+/// `10.67.16.10` it names to the range the reflex-access patch commits.
+///
+/// This applies the release patches in order, reads dev's
+/// `event_fabric_broker.reflex_access.subnet_cidr` from the result, takes
+/// the host offset `fabric.tf` gives the first broker (the one whose
+/// address the node's fabric URL is built from), computes the address as
+/// `cidrhost` would, and requires the section to agree with it everywhere:
+/// each `cidrhost("range", n)` it states, each address it names inside the
+/// range, and each `QIP_FABRIC_URL` it names, with the root's broker port.
+///
+/// It does not yet require the run's `--connect` to be that address,
+/// because the broker does not listen there: its template binds
+/// `QIP_EVENT_FABRIC_LISTEN` to `network-interfaces/0`, the Fabric
+/// interface, and
+/// `every_evidence_run_in_the_release_step_names_a_listener_a_template_opens`
+/// refuses a target no template opens (it fails on `10.67.16.10:9200`, run
+/// on 2026-12-12). When the broker listens on its Reflex address, the
+/// `--connect` clause belongs here, beside that check.
+///
+/// Mutations, each run on 2026-12-12 and restored byte for byte: the step's
+/// metadata line prints `10.67.16.11` (fails at "derives"); the computed
+/// host offset plus one (fails at "derives"); the item-6 fabric URL on port
+/// 9201 (fails at "fabric URL"); the stated `cidrhost` range `10.67.32.0/28`
+/// (fails at "range"); the stated derivation removed (the premise fires).
+#[test]
+fn the_release_step_names_the_brokers_reflex_address_as_the_patched_dev_tfvars_derive_it() {
+    let release = Scratch::applying(&[
+        NODE_ENABLE,
+        EXEC_5075,
+        FABRIC_BROKER,
+        FABRIC_TOKEN,
+        BROKER_REFLEX,
+    ]);
+    let tfvars = release.read("infrastructure/environments/dev/terraform.tfvars");
+    let broker = tfvars_block(&tfvars, "event_fabric_broker = {")
+        .expect("premise: the released dev tfvars declare the broker");
+    let access = tfvars_block(&broker, "reflex_access = {")
+        .expect("premise: the released dev broker enables its Reflex interface");
+    let range = tfvars_value(&access, "subnet_cidr")
+        .expect("premise: the released reflex_access names its range");
+
+    // The root's derivation, read rather than restated: each broker's Reflex
+    // address is host `offset + index` of the range, the internal address is
+    // index 0, and the node's URL is built from that entry on the root's port.
+    let fabric: Vec<String> = release
+        .read("infrastructure/terraform/fabric.tf")
+        .lines()
+        .map(code)
+        .collect();
+    assert!(
+        fabric.iter().any(|line| line
+            == "for index, address in concat([var.event_fabric_broker.internal_address], \
+                var.event_fabric_broker.additional_addresses) :"),
+        "premise: fabric.tf indexes the brokers from the internal address"
+    );
+    let offset: u32 = fabric
+        .iter()
+        .find_map(|line| {
+            line.strip_prefix("address => cidrhost(local.fabric_reflex.subnet_cidr, ")
+                .and_then(|rest| rest.strip_suffix(" + index)"))
+                .and_then(|offset| offset.parse().ok())
+        })
+        .expect("premise: fabric.tf derives each broker's Reflex address with cidrhost");
+    assert!(
+        fabric.iter().any(|line| line.contains(
+            "\"https://${local.fabric_reflex_addresses[var.event_fabric_broker.internal_address]}\
+             :${local.fabric_broker_port}\""
+        )),
+        "premise: the node's fabric URL is built from the internal address's Reflex entry"
+    );
+    let port = fabric
+        .iter()
+        .find_map(|line| {
+            line.strip_prefix("fabric_broker_port = ")
+                .map(str::to_string)
+        })
+        .expect("premise: fabric.tf names the broker port once");
+    let address = reflex_cidr_host(&range, offset)
+        .unwrap_or_else(|| panic!("host {offset} of {range} is not an address in it"));
+
+    let section = release_section("## R12-SEC-9128");
+    let derivations: Vec<(String, String)> = section
+        .split("cidrhost(\"")
+        .skip(1)
+        .filter_map(|rest| {
+            let (stated, tail) = rest.split_once("\", ")?;
+            let host = tail.split(')').next()?;
+            Some((stated.to_string(), host.trim().to_string()))
+        })
+        .collect();
+    assert!(
+        !derivations.is_empty(),
+        "premise: the release step derives the broker's Reflex address from the range"
+    );
+    for (stated, host) in &derivations {
+        assert_eq!(
+            stated, &range,
+            "the release step derives the Reflex address from a range the release does not \
+             commit"
+        );
+        assert_eq!(
+            host,
+            &offset.to_string(),
+            "the release step takes a host of the range fabric.tf does not"
+        );
+    }
+
+    let named: Vec<String> = named_ipv4_addresses(&section)
+        .into_iter()
+        .filter(|named| in_cidr(named, &range))
+        .collect();
+    assert!(
+        !named.is_empty(),
+        "premise: the release step names an address in the broker-access range {range}"
+    );
+    for named in &named {
+        assert_eq!(
+            named, &address,
+            "the release step names {named} in {range}; the release derives the broker's \
+             Reflex address as host {offset}, {address}"
+        );
+    }
+
+    let urls: Vec<String> = section
+        .split("QIP_FABRIC_URL=https://")
+        .skip(1)
+        .map(|rest| {
+            rest.split(|c: char| c == '`' || c.is_whitespace())
+                .next()
+                .unwrap_or("")
+                .to_string()
+        })
+        .collect();
+    assert!(
+        !urls.is_empty(),
+        "premise: the release step names the node's fabric URL"
+    );
+    for url in &urls {
+        assert_eq!(
+            url,
+            &format!("{address}:{port}"),
+            "the release step's fabric URL is not the one the root builds"
+        );
+    }
+}

@@ -432,7 +432,10 @@ another decision already holds. In order:
       `10.67.0.0/20`. The broker admits TCP 9200 there from the node's
       service account alone, originates nothing on Reflex, and does not
       forward. With it the node's `node.env` names
-      `QIP_FABRIC_URL=https://10.67.16.10:9200` and its token's file. The
+      `QIP_FABRIC_URL=https://10.67.16.10:9200` and its token's file. That
+      host is the broker's Reflex address, host 10 of the range
+      (`fabric.tf`'s `fabric_reflex_addresses`), and the broker does not
+      yet listen on it: step 3 says why and what that blocks. The
       design is the ADR draft
       `docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-adr-NNNN-broker-reflex-interface.md`;
       it narrows GCP-009's partition by one port in one direction, so read
@@ -443,15 +446,50 @@ another decision already holds. In order:
    6 are applied in their order by their own tests. Then deploy
    both. Each machine's grant to request a certificate is derived in
    security.tf from its service account, with no tfvars entry.
-3. **The evidence run.** On the node, with the pool's roots its startup
+3. **The evidence run.** It cannot run yet. Do not start it until both
+   preconditions below hold, and check them in this order.
+   - **The broker's Reflex interface is present.** Patch 6 is applied,
+     planned and applied, so dev's `event_fabric_broker.reflex_access`
+     reads `subnet_cidr = "10.67.16.0/28"`. Derive the broker's Reflex
+     address from that range the way the root does: `fabric.tf`'s
+     `fabric_reflex_addresses` takes host 10 for the first broker,
+     `cidrhost("10.67.16.0/28", 10)`, which is `10.67.16.10`. It is the
+     host in the node's `QIP_FABRIC_URL` (item 6). On the broker,
+     `curl -fs -H 'Metadata-Flavor: Google' http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/1/ip`
+     prints `10.67.16.10`.
+   - **The broker listens on that address.** From the node,
+     `timeout 5 bash -c '</dev/tcp/10.67.16.10/9200'` exits 0. One
+     connection proves the listener, the Reflex firewall rule and the
+     broker's route back to the node together. As the broker's template
+     is committed, this check fails. The template writes
+     `QIP_EVENT_FABRIC_LISTEN=$internal_ip:${broker_port}`
+     (`modules/event-fabric-broker/startup.sh.tftpl`, `broker_port`
+     defaulting to 9200), and `$internal_ip` is read from
+     `network-interfaces/0/ip`. That is the broker's first interface, on
+     Fabric: `10.0.36.10` in dev. `qip-fabricd` binds that one address,
+     so nothing answers on the Reflex interface, and the node's
+     `QIP_FABRIC_URL` reaches no listener either. Closing this changes how
+     the broker binds its listener. That is code, open on R12-SEC-9128
+     since round 53, and not a release act.
+
+   The node cannot use the Fabric address instead. Under decision 33.338
+   the node is on the Reflex VPC, its one egress rule is the broker's
+   Reflex `/32` on 9200, and no route joins Reflex to Fabric, so
+   `10.0.36.10` is unroutable from the node. The command below still names
+   `10.0.36.10:9200`, the broker's listener as its template opens it,
+   because that is the only listener on this hop and `release_step_patches`
+   refuses a target no template opens. Once the broker listens on its
+   Reflex address, the run's target becomes `10.67.16.10:9200`; make that
+   change here, with the test that holds the target to the address the
+   node can route to.
+
+   The run itself is on the node, with the pool's roots its startup
    script already wrote (`$CONF_DIR/tls-trust-roots.pem`, CONF_DIR being
    `/etc/qip/execution-node`), so the run needs only bash and openssl on the
-   node's image and no gcloud or jq, copy the script to the node (it is
+   node's image and no gcloud or jq. Copy the script to the node (it is
    public text and reads nothing secret) and run
-   `scripts/cas-leaf-evidence.sh --connect 10.0.36.10:9200 --root-pem /etc/qip/execution-node/tls-trust-roots.pem --out sec-9128-evidence.json`
-   from the node: the broker's listener, `$internal_ip:${broker_port}` in
-   `modules/event-fabric-broker/startup.sh.tftpl` (`broker_port` defaults
-   to 9200). The run must exit 0, and the evidence file must read
+   `scripts/cas-leaf-evidence.sh --connect 10.0.36.10:9200 --root-pem /etc/qip/execution-node/tls-trust-roots.pem --out sec-9128-evidence.json`.
+   The run must exit 0, and the evidence file must read
    `"passed": true`: issuer equal to the pool root, a lifetime equal to the
    template's 86400s, serverAuth and clientAuth present, and CA:FALSE.
    Commit the evidence file beside the row. There is no run in the other
@@ -462,7 +500,8 @@ another decision already holds. In order:
    requires a client certificate that chains to the pool and names an
    admitted peer. qip-acceptance's `cas_leaf_evidence` suite holds the
    script's checks to the template, and `release_step_patches` holds every
-   `--connect` here to a listener a template opens.
+   `--connect` here to a listener a template opens and every Reflex
+   address this section names to host 10 of the patched dev range.
 
 ## The peer mesh in dev (decision 33.174, lane B85)
 

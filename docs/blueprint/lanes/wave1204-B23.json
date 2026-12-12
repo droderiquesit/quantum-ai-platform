@@ -496,8 +496,68 @@
    "decisions_proposed": [],
    "deploy_step": "Release: infra.yml apply of the committed certificate_authority (pool, root, template), then decisions 33.14 (event-fabric broker) and 33.15 (newyork-1 node) and their deploys.",
    "post_deploy_check": "After the pool apply and the 33.14/33.15 deploys: scripts/cas-leaf-evidence.sh --connect <broker>:<port> --root-pem root.pem --out sec-9128-evidence.json from the newyork-1 node, and the reverse, each exit 0 with passed: true in the evidence file.",
-   "remaining": "Release acts only, under decision 33.338: apply the perimeter patches in their release order (node-enable-newyork-1, EXEC-5075, the event-fabric broker patch, wave1204-B23-R12-SEC-9128-fabric-token-protected.patch, then wave1204-B23-R12-SEC-9128-broker-reflex-access-protected.patch); bake qip-fabricd through the broker-bake patch's image-broker.yml; write each node's fabric-token version and the broker's identities hash line; apply; then the evidence run (scripts/cas-leaf-evidence.sh) over the applied node-to-broker hop on the Reflex interface. Number the ADR draft wave1204-B23-R12-SEC-9128-adr-NNNN-broker-reflex-interface.md. The earlier '(c) the execution zone under decision 33.332' is withdrawn by 33.338.",
-   "waits_on": "deployment (release acts only)"
+   "remaining": "Release acts, under decision 33.338, and one code item (below): apply the perimeter patches in their release order (node-enable-newyork-1, EXEC-5075, the event-fabric broker patch, wave1204-B23-R12-SEC-9128-fabric-token-protected.patch, then wave1204-B23-R12-SEC-9128-broker-reflex-access-protected.patch); bake qip-fabricd through the broker-bake patch's image-broker.yml; write each node's fabric-token version and the broker's identities hash line; apply; then the evidence run (scripts/cas-leaf-evidence.sh) over the applied node-to-broker hop on the Reflex interface. Number the ADR draft wave1204-B23-R12-SEC-9128-adr-NNNN-broker-reflex-interface.md. The earlier '(c) the execution zone under decision 33.332' is withdrawn by 33.338. Round 53 found one item that is code, not a release act: the broker's template binds its protocol listener (QIP_EVENT_FABRIC_LISTEN=$internal_ip:${broker_port}) to network-interfaces/0, the Fabric interface, and qip-fabricd binds that one address, so nothing listens on the Reflex address 10.67.16.10 that the node's QIP_FABRIC_URL and the evidence run need (round_53.open).",
+   "waits_on": "deployment (release acts), and the broker listening on its Reflex address (code; round_53.open)",
+   "round_53": {
+    "finding": "Round 53 callers lens, decision 33.338: wave1210-release-step.md step 3 ran scripts/cas-leaf-evidence.sh from the node with --connect 10.0.36.10:9200, the broker's Fabric address. Under 33.338 the node is on Reflex with one egress rule, the broker's Reflex /32 (10.67.16.10 on 9200, host 10 of dev's 10.67.16.0/28 from the reflex-access patch), and no route joins Reflex to Fabric, so the run as written cannot connect. release_step_patches only held each --connect to a listener a template opens, not to an address the node can route to.",
+    "found_while_building": "The briefed fix (switch --connect to 10.67.16.10:9200 and require every node-side --connect to equal that address, keeping the listener check) cannot be green: the broker does not listen on its Reflex address. Its template writes QIP_EVENT_FABRIC_LISTEN=$internal_ip:${broker_port} with internal_ip read from metadata network-interfaces/0/ip (the Fabric NIC, 10.0.36.10 in dev); the Reflex NIC is the second network_interface in modules/event-fabric-broker/main.tf; qip-fabricd binds config.listen alone (Server::bind_tls in qip-fabricd/src/lib.rs). With the doc switched to --connect 10.67.16.10:9200, every_evidence_run_in_the_release_step_names_a_listener_a_template_opens failed: 'the release step connects to 10.67.16.10:9200, which no template opens; listeners: [\"10.0.36.10:9200\"]' (doc then restored, cmp clean). That check is right, so it was not widened. The same gap means the node's QIP_FABRIC_URL=https://10.67.16.10:9200 reaches no listener once the path is enabled.",
+    "built": [
+     "wave1210-release-step.md step 3: states it cannot run yet and gives two preconditions in order. (1) Patch 6 applied, with the broker's Reflex address derived as the root derives it: dev's reflex_access subnet_cidr 10.67.16.0/28, fabric.tf fabric_reflex_addresses host 10 for the first broker, cidrhost(\"10.67.16.0/28\", 10) = 10.67.16.10, checked on the broker by metadata network-interfaces/1/ip. (2) The broker listens there, checked from the node with timeout 5 bash -c '</dev/tcp/10.67.16.10/9200', which proves listener, Reflex firewall and the return route in one connection, and which fails as the template is committed, with the reason. The $internal_ip prose now says $internal_ip is network-interfaces/0, the Fabric NIC. The step says why the Fabric address is unroutable from the node and why the command still names it (the only listener a template opens; release_step_patches refuses any other), and that its target becomes 10.67.16.10:9200 once the broker listens there. Item 6 says the URL's host is host 10 of the range and that the broker does not yet listen on it.",
+     "release_step_patches.rs::the_release_step_names_the_brokers_reflex_address_as_the_patched_dev_tfvars_derive_it (appended with its helpers named_ipv4_addresses and reflex_cidr_host; nothing above them changed): applies node-enable, EXEC-5075, the broker, fabric-token and reflex-access patches in order on the Scratch copy, reads the patched dev event_fabric_broker.reflex_access.subnet_cidr, reads the host offset and port from fabric.tf (premises: brokers indexed from the internal address; addresses by cidrhost(range, offset + index); the node URL built from the internal address's entry), computes the address as cidrhost does, and requires every cidrhost(\"range\", n) the section states, every address it names inside the range, and every QIP_FABRIC_URL it names to agree. Premises: at least one stated derivation, one in-range address and one fabric URL.",
+     "Not built, on purpose: the briefed requirement that every node-side --connect equal the Reflex address. It would be red until the broker listens there, and the listener check would be red if the doc named the Reflex address now. The new test's doc comment says the --connect clause belongs beside the listener check once the listener lands."
+    ],
+    "open": "Code, not a release act: make the broker listen on its Reflex address (template and qip-fabricd, or a wildcard bind; that choice needs its own decision). Then switch step 3's --connect to 10.67.16.10:9200, add the Reflex listener to every_evidence_run_in_the_release_step_names_a_listener_a_template_opens from the template that opens it, and add the --connect clause to the_release_step_names_the_brokers_reflex_address_as_the_patched_dev_tfvars_derive_it. Not verified here: whether the broker's guest routes replies to 10.67.0.0/20 out of its Reflex NIC; the step's /dev/tcp precondition would show it.",
+    "mutations": [
+     {
+      "change": "wave1210-release-step.md: the step's metadata line prints `10.67.16.11` instead of `10.67.16.10`",
+      "failed": "the_release_step_names_the_brokers_reflex_address_as_the_patched_dev_tfvars_derive_it panicked: the release step names 10.67.16.11 in 10.67.16.0/28; the release derives the broker's Reflex address as host 10, 10.67.16.10 (first run of this mutation failed instead on the premise 'docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-fabric-token-protected.patch exists', a shared-target clobber by another worktree's build; rerun alone, it failed for the right reason as quoted)",
+      "restored": true
+     },
+     {
+      "change": "the test: reflex_cidr_host(&range, offset) becomes reflex_cidr_host(&range, offset + 1)",
+      "failed": "the_release_step_names_the_brokers_reflex_address_as_the_patched_dev_tfvars_derive_it panicked: the release step names 10.67.16.10 in 10.67.16.0/28; the release derives the broker's Reflex address as host 10, 10.67.16.11",
+      "restored": true
+     },
+     {
+      "change": "wave1210-release-step.md item 6: QIP_FABRIC_URL=https://10.67.16.10:9201",
+      "failed": "the_release_step_names_the_brokers_reflex_address_as_the_patched_dev_tfvars_derive_it panicked: the release step's fabric URL is not the one the root builds; left: \"10.67.16.10:9201\", right: \"10.67.16.10:9200\"",
+      "restored": true
+     },
+     {
+      "change": "wave1210-release-step.md step 3: cidrhost(\"10.67.32.0/28\", 10)",
+      "failed": "the_release_step_names_the_brokers_reflex_address_as_the_patched_dev_tfvars_derive_it panicked: the release step derives the Reflex address from a range the release does not commit; left: \"10.67.32.0/28\", right: \"10.67.16.0/28\"",
+      "restored": true
+     },
+     {
+      "change": "wave1210-release-step.md step 3: the stated derivation `cidrhost(\"10.67.16.0/28\", 10)`, which is removed",
+      "failed": "the_release_step_names_the_brokers_reflex_address_as_the_patched_dev_tfvars_derive_it panicked: premise: the release step derives the broker's Reflex address from the range",
+      "restored": true
+     }
+    ],
+    "restore_check": "each mutation restored by copying saved files; cmp against the saved doc and test printed nothing, and the test passed after each restore (test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 39 filtered out)",
+    "commands": [
+     {
+      "run": "cargo test -p qip-acceptance --test release_step_patches",
+      "result": "test result: ok. 40 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.52s"
+     },
+     {
+      "run": "cargo test -p qip-acceptance --test cas_leaf_evidence",
+      "result": "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.85s"
+     },
+     {
+      "run": "cargo test -p qip-acceptance --test release_step_patches every_evidence_run (doc --connect switched to 10.67.16.10:9200, then restored)",
+      "result": "test result: FAILED. 0 passed; 1 failed; 'the release step connects to 10.67.16.10:9200, which no template opens; listeners: [\"10.0.36.10:9200\"]'"
+     },
+     {
+      "run": "cargo fmt --all --check",
+      "result": "no output, exit 0"
+     },
+     {
+      "run": "cargo clippy -p qip-acceptance --all-targets -- -D warnings",
+      "result": "Finished `dev` profile, no warning or error lines, exit 0"
+     }
+    ]
+   }
   },
   {
    "id": "R12-RISK-4094",
