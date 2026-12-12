@@ -3541,12 +3541,12 @@ fn the_lane_manifest_patch_keeps_the_scripts_job_on_a_full_clone_and_validates_t
         .take_while(|line| !line.starts_with("- "))
         .collect();
     assert!(
-        step.iter().any(|line| *line == "fetch-depth: 0"),
+        step.contains(&"fetch-depth: 0"),
         "the scripts job's checkout is not a full clone: {step:?}"
     );
     let validate = "- run: node scripts/agent-lanes.mjs validate --policy scripts/agent-policy.json --manifest scripts/lanes/round-wave1204.json";
     assert!(
-        job.iter().any(|line| *line == validate),
+        job.contains(&validate),
         "the scripts job does not validate the round's manifest with `{validate}`"
     );
     assert!(
