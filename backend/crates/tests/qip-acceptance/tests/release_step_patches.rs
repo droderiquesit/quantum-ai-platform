@@ -3113,12 +3113,20 @@ fn the_credential_workflows_patch_node_suite_passes_on_the_applied_chain() {
     let run = Command::new("node")
         .args([
             "--test",
+            // The assertions below read TAP (`ok N - name`, `# fail 0`).
+            // Node 23 made `spec` the default reporter even when stdout is a
+            // pipe, so without this flag the suite passes and the test still
+            // fails on a runner with a newer Node (CI's run on d271bdd76).
+            "--test-reporter=tap",
             "--test-skip-pattern",
             "every workflow patch in the release sequence keeps the pins true",
             "scripts/agent-guard.test.mjs",
         ])
         .current_dir(&release.dir)
         .env_remove("NODE_TEST_CONTEXT")
+        // An ambient NODE_OPTIONS reporter would clash with the one named
+        // above (node refuses two reporters with one destination).
+        .env_remove("NODE_OPTIONS")
         .output()
         .expect("node runs");
     let out = String::from_utf8_lossy(&run.stdout);
