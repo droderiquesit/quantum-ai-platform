@@ -1216,8 +1216,8 @@ variable "fabric" {
   default = null
 
   validation {
-    condition     = var.fabric == null ? true : can(regex("^https://[a-z0-9.-]+:[0-9]{2,5}$", try(var.fabric.url, "")))
-    error_message = "fabric.url is https://<host>:<port> with no path; the node refuses anything else at start, and a plaintext fabric link is refused outside a developer's machine."
+    condition     = var.fabric == null ? true : can(regex("^https://([0-9]{1,3}\\.){3}[0-9]{1,3}:[0-9]{2,5}$", try(var.fabric.url, "")))
+    error_message = "fabric.url is https://<IPv4 address>:<port> with no path: the broker's Reflex address (decision 33.338), which the node's egress rule admits as a /32. The node refuses anything else at start, and a plaintext fabric link is refused outside a developer's machine."
   }
 
   validation {

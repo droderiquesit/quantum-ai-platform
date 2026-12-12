@@ -32,3 +32,8 @@ output "broker_instances" {
   description = "Each broker machine's self-link, keyed by its internal address. A machine with a fixed name, so a connectivity test can name it as a source (R12-GCP-10060); empty while no broker is declared."
   value       = { for address, machine in google_compute_instance_from_template.event_fabric_broker : address => machine.self_link }
 }
+
+output "reflex_addresses" {
+  description = "Each broker's Reflex address, keyed by its Fabric address; empty while reflex_access is null (decision 33.338)."
+  value       = { for broker, address in google_compute_address.reflex_access : broker => address.address }
+}

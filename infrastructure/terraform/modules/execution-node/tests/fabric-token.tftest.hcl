@@ -78,6 +78,13 @@ run "a_node_with_a_fabric_fetches_its_token_to_the_tmpfs_and_names_it_by_file_on
     condition     = !strcontains(google_compute_instance_template.node.metadata["startup-script"], "\nQIP_FABRIC_TOKEN=")
     error_message = "node.env carries the token's value; the token reaches the binary as a file only"
   }
+
+  # Decision 33.338: the connection may leave for the broker's one address
+  # on its one port, and nowhere else on that rule.
+  assert {
+    condition     = tolist(google_compute_firewall.fabric_egress[0].destination_ranges) == tolist(["10.0.36.10/32"]) && one(google_compute_firewall.fabric_egress[0].allow).ports == tolist(["9200"])
+    error_message = "the node's fabric egress is not the broker's one address on its one port"
+  }
 }
 
 run "a_token_without_a_routable_broker_is_fetched_and_granted_and_names_no_fabric" {
@@ -105,6 +112,11 @@ run "a_token_without_a_routable_broker_is_fetched_and_granted_and_names_no_fabri
   assert {
     condition     = !strcontains(google_compute_instance_template.node.metadata["startup-script"], "QIP_FABRIC_")
     error_message = "node.env names a fabric the node has no route to"
+  }
+
+  assert {
+    condition     = length(google_compute_firewall.fabric_egress) == 0
+    error_message = "the node may connect to a fabric it was not given"
   }
 }
 

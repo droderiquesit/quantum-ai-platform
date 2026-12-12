@@ -425,9 +425,22 @@ another decision already holds. In order:
       provisioned now, because the node's boot fetches it whenever a broker
       is declared. Mutual TLS stays on the link when it exists: the token
       does not replace it.
+   6. `docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-reflex-access-protected.patch`
+      (decision 33.338), after patch 5: root `variables.tf` admits
+      `event_fabric_broker.reflex_access`, and dev's broker gains a second
+      interface on the Reflex VPC in `10.67.16.0/28`, beside the node's
+      `10.67.0.0/20`. The broker admits TCP 9200 there from the node's
+      service account alone, originates nothing on Reflex, and does not
+      forward. With it the node's `node.env` names
+      `QIP_FABRIC_URL=https://10.67.16.10:9200` and its token's file. The
+      design is the ADR draft
+      `docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-adr-NNNN-broker-reflex-interface.md`;
+      it narrows GCP-009's partition by one port in one direction, so read
+      it before applying.
 
    `qip-acceptance`'s `release_step_patches` applies the three in this
-   order on every run and fails if the third stops applying. Then deploy
+   order on every run and fails if the third stops applying; patches 5 and
+   6 are applied in their order by their own tests. Then deploy
    both. Each machine's grant to request a certificate is derived in
    security.tf from its service account, with no tfvars entry.
 3. **The evidence run.** On the node, with the pool's roots its startup

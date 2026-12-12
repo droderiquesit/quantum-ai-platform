@@ -673,6 +673,34 @@ resource "google_compute_firewall" "venue" {
   }
 }
 
+# The event-fabric broker (decision 33.338), and only when a fabric is named:
+# egress to the broker's one Reflex address on its one port. The broker
+# admits this node by its service account on the other side; this rule is
+# what lets the connection leave. Per address, never per range, for the
+# peer mesh's reason below.
+resource "google_compute_firewall" "fabric_egress" {
+  count = var.fabric == null ? 0 : 1
+
+  project = var.project_id
+  name    = "${local.name}-fabric-egress"
+  network = var.network_id
+
+  direction = "EGRESS"
+  priority  = 1000
+
+  allow {
+    protocol = "tcp"
+    ports    = [regex("^https://([^:/]+):([0-9]+)$", var.fabric.url)[1]]
+  }
+
+  destination_ranges = ["${regex("^https://([^:/]+):([0-9]+)$", var.fabric.url)[0]}/32"]
+  target_tags        = [local.node_tag]
+
+  log_config {
+    metadata = "INCLUDE_ALL_METADATA"
+  }
+}
+
 # The peer mesh (ADR 0116), both ways and for the peers named alone.
 #
 # Egress to each peer's stable address on its port, and ingress from each
