@@ -946,9 +946,12 @@ variable "peer_mesh" {
     would stop the node at start rather than leave the mesh off.
 
     Set, `peers` names every other node this one coordinates with, each by
-    the DNS name its workload certificate carries (ADR 0112: the link is
-    mutual TLS off-host, and the binary refuses a plaintext mesh anywhere
-    but loopback in a `local` deployment) and by a **stable** internal
+    its cell id — the peer's own `node_id`, which its frames carry — and the
+    module binds that cell to the DNS name of the certificate CA Service
+    issues the peer's node (its `qip-exec-<cell>-<environment>` service
+    account as a DNS name, ADR 0112: the link is mutual TLS off-host, and
+    the binary refuses a plaintext mesh anywhere but loopback in a `local`
+    deployment), and by a **stable** internal
     address and port. Stable is the word that keeps this null today: a
     managed instance group's machine has no fixed address — the update
     policy surges a replacement beside the old machine, so a reserved
@@ -998,15 +1001,19 @@ variable "peer_mesh" {
   }
 
   validation {
-    # Under mutual TLS each peer name is the DNS name its certificate
-    # carries (qip_peer_link::PeerSettings::validate), and every value here
-    # is interpolated unquoted into node.env, so the character class is the
-    # control against a second line or a command substitution as root.
+    # Each peer key is a cell id — the peer node's own node_id, held to the
+    # same shape as `node_id` above — because the module binds it to the
+    # certificate its node's service account is issued
+    # (`qip-exec-<cell>-<environment>`, lane B108) and the frames that peer
+    # sends name it. Every value here is interpolated unquoted into node.env,
+    # so the character class is also the control against a second line or a
+    # command substitution as root. The length bound is the service account
+    # id's: a key longer than that names a peer whose node could never exist.
     condition = var.peer_mesh == null ? true : alltrue([
-      for name in keys(var.peer_mesh.peers) :
-      can(regex("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$", name))
+      for cell in keys(var.peer_mesh.peers) :
+      can(regex("^[a-z][a-z0-9-]{1,26}[a-z0-9]$", cell)) && length("qip-exec-${cell}-${var.environment}") <= 30
     ])
-    error_message = "Each peer_mesh.peers key must be a DNS name a workload certificate can carry: lower-case letters, digits and dashes in labels joined by dots, no label starting or ending with a dash."
+    error_message = "Each peer_mesh.peers key must be the peer node's cell id, shaped like node_id (lower case, starting with a letter, letters, digits and hyphens), short enough that qip-exec-<cell>-<environment> is a service account id of at most 30 characters: the module binds the cell to that account's certificate name."
   }
 
   validation {

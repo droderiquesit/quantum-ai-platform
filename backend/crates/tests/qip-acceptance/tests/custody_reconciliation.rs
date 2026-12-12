@@ -600,6 +600,14 @@ fn a_node_pass_that_fills_journals_the_venues_custody_statement_on_p1_and_the_le
             .any(|(unit, quantity)| unit == object().as_str() && quantity != "0"),
         "premise: the venue states the traded units: {holdings:?}"
     );
+    // R12-LEDGER-10185: the venue states its cash too, and the ledger
+    // compares it (the `compared` assertion below is then over cash as well).
+    assert!(
+        holdings
+            .iter()
+            .any(|(unit, quantity)| unit.starts_with("cash:") && quantity != "0"),
+        "the venue's cash is not in its custody statement: {holdings:?}"
+    );
 
     let clock: Arc<dyn Clock> = Arc::new(ManualClock::new(t(0)));
     let metrics = Arc::new(Metrics::new("qip-ledgerd"));
