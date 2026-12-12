@@ -1734,3 +1734,43 @@ reviewer refused.
   B108's build work. No MESH row is ready to release until it is fixed.
 
   Review: none needed. It follows 33.174 and only narrows a plan.
+
+- **33.338** The execution node reaches the event-fabric broker through a
+  second broker interface on the Reflex network, off by default. Until that
+  path is built, no node is wired to the broker. This amends 33.332 and
+  withdraws its execution trust zone (R12-SEC-9128).
+
+  Lane B23 found 33.332 could not hold. Its findings were checked against
+  the tree:
+  - The node is on the qip-<env>-reflex network and the broker's one
+    interface is on qip-<env>-fabric. modules/network joins them with no
+    peering, hub or spoke.
+  - A trust-zones path writes firewall rules on each network. It cannot
+    route between unpeered networks, so it would read as a permitted route
+    to nothing: the control-that-reads-as-protection failure.
+  - The zone's own subnet would duplicate the node's on the same network,
+    which GCP refuses at apply.
+
+  The ruling:
+  - Now: nodes carry fabric = null, so no QIP_FABRIC_* line is written.
+    Module support, the per-cell token secret, the tmpfs fetch and the
+    broker's identities file (33.331) stay.
+  - The design: the broker gets a second interface on a dedicated
+    broker-access subnet on Reflex, in its own region, owned by
+    modules/event-fabric-broker. It must not overlap any node subnet.
+  - The broker keeps can_ip_forward = false, so it cannot carry traffic
+    between the two networks.
+  - Reflex admits tcp 9200 to that interface from the execution nodes'
+    service accounts and nothing else. The interface sends nothing but
+    return traffic. A test pins each of these.
+  - QIP_FABRIC_URL is written only when the path is enabled.
+  - Peering and a Network Connectivity Center spoke were not chosen. Both
+    join whole networks, and 33.174 prices the hub separately.
+
+  An ADR draft records what this changes about the network partition: one
+  port, one direction, no forwarding. The enabling tfvars is a protected
+  patch at release.
+
+  Review: none needed. The interim state is the restrictive one. The design
+  admits one port from named identities and is off by default.
+  Rows: R12-SEC-9128.
