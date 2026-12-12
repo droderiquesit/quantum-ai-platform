@@ -11,6 +11,9 @@
 #![allow(clippy::panic_in_result_fn)]
 #![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
 
+#[path = "../../../libs/qip-transport/tests/support/certs.rs"]
+mod certs;
+
 use qip_contracts::capital::CapitalEnvelope;
 use qip_contracts::policy::{GrantManifest, HaltCommand, PolicyPayload, Slot};
 use qip_contracts::signal::{SignalKind, StrategyId};
@@ -224,6 +227,9 @@ struct Rig {
     /// the real writer thread (it republishes its own reading every cycle)
     /// does not let a test do (R12-COVERAGE-7193).
     drainable: Option<SpoolPublisher>,
+    /// The registry the node's health port serves at `/metrics`, the one
+    /// `main.rs` hands every series it builds.
+    scrape: Arc<qip_observability::metrics::Metrics>,
 }
 
 /// The node as `main.rs` composes it: an assembled cell with the journal
@@ -313,6 +319,7 @@ fn build_rig(
     gateway.seed_touch(&object(), Side::Sell, dec!("101"), dec!("400"), t(1))?;
 
     let metrics = Arc::clone(node.scrape_registry());
+    let scrape = Arc::clone(&metrics);
     let telemetry = Arc::new(OutboxTelemetry::new(metrics));
     let clock: Arc<dyn Clock> = Arc::new(InstantClock::anchored_at(t(0)));
     let thresholds = Thresholds::new(
@@ -393,6 +400,7 @@ fn build_rig(
         drain_publisher: Some(drain_publisher),
         telemetry,
         drainable,
+        scrape,
     })
 }
 
@@ -3130,4 +3138,125 @@ fn a_turn_with_registered_features_ships_exactly_one_digest_per_pass_naming_them
         );
     }
     Ok(())
+}
+
+/// R12-MESH-1190: lane-1 messages flow between two nodes with their latency
+/// measured, and the measurement is recorded and served by the binary that
+/// measured it. The two nodes are configured as the deployed template
+/// configures them — `QIP_TLS_MODE=cas`, certificates named for each node's
+/// service account, each peer cell bound to its certificate — and read
+/// through `PeerMesh::read`; the decision loop holds the port and a
+/// `PeerSeries` on the assembly's scrape registry, exactly as `main.rs`
+/// wires them; and the figure is read back through `telemetry::respond`,
+/// the function `main.rs`'s health server answers `/metrics` with.
+///
+/// Mutations: drop `series.observe(&status)` from `DecisionLoop::turn` and
+/// the wait times out with no gauge served; write the gauge in nanoseconds
+/// instead of milliseconds and the loopback bound fails; drop the
+/// `clock_round_trip_ns` store from `qip-peer-link`'s `Host::record` (the
+/// adjacent recording site) and the wait times out.
+#[test]
+fn two_nodes_on_the_deployed_configuration_measure_their_round_trip_and_serve_it_from_the_nodes_own_scrape()
+-> Result<()> {
+    use qip_observability::metrics::{labels, names};
+    use qip_peer_link::PeerMesh;
+    use std::collections::BTreeMap;
+    let ca = certs::authority("qip dev internal pool");
+    let name = |cell: &str| format!("qip-exec-{cell}-dev.peer-harness.iam.gserviceaccount.com");
+    let identity = |leaf: &certs::Minted| {
+        Arc::new(
+            qip_transport::tls::WorkloadIdentity::from_pem(
+                leaf.certificate_pem().as_bytes(),
+                leaf.key_pem().as_bytes(),
+                ca.certificate_pem().as_bytes(),
+            )
+            .expect("minted material loads"),
+        )
+    };
+    let ours = certs::leaf(&ca, 2, &name(CELL));
+    let theirs = certs::leaf(&ca, 3, &name("tokyo-1"));
+    let spawn = |cell: &str, at: std::net::SocketAddr, peer: &str, peer_at, leaf| {
+        let env = BTreeMap::from([
+            ("QIP_TLS_MODE", "cas".to_string()),
+            (
+                "QIP_CAS_CA_POOL",
+                "projects/peer-harness/locations/us-east4/caPools/qip-dev-internal".to_string(),
+            ),
+            (
+                "QIP_TLS_TRUST_ROOTS_PATH",
+                "/etc/qip/tls-trust-roots.pem".to_string(),
+            ),
+            (
+                "QIP_GOOGLE_TLS_ROOTS_PATH",
+                "/etc/qip/trust/google-roots.pem".to_string(),
+            ),
+        ]);
+        let peers = format!("{peer}={}@{peer_at}", name(peer));
+        let mesh = PeerMesh::read(
+            cell,
+            Some(&at.to_string()),
+            Some(&peers),
+            None,
+            qip_core::deployment::Deployment::Dev,
+            &|key| env.get(key).cloned(),
+        )?
+        .expect("a mesh is configured");
+        let settings = mesh.settings(Some(identity(leaf)))?;
+        qip_peer_link::spawn(&settings, Arc::new(SystemClock)).map(|(port, _)| port)
+    };
+    let free = || {
+        std::net::TcpListener::bind("127.0.0.1:0")
+            .and_then(|probe| probe.local_addr())
+            .expect("a loopback port")
+    };
+    let (a_at, b_at) = (free(), free());
+    let port = spawn(CELL, a_at, "tokyo-1", b_at, &ours)?;
+    let _peer = spawn("tokyo-1", b_at, CELL, a_at, &theirs)?;
+
+    let store = Arc::new(MemoryKeyValueStore::new());
+    let rig = rig(store as Arc<dyn KeyValueStore>, 1 << 16, 64)?;
+    let scrape = Arc::clone(&rig.scrape);
+    let series = qip_edge_node::telemetry::PeerSeries::new(Arc::clone(&scrape), CELL, REGION);
+    let mut decisions = rig.decisions.with_peers(port).with_peer_series(series);
+    let key = labels([("cell", CELL), ("region", REGION)]);
+    let served =
+        || qip_edge_node::telemetry::respond(b"GET /metrics HTTP/1.1\r\n\r\n", &scrape, "{}").1;
+    assert!(
+        !served().contains(names::EDGE_PEER_ROUND_TRIP_MS),
+        "premise: the scrape serves no round trip before a turn has read a measured clock"
+    );
+    let waited = std::time::Instant::now();
+    let mut second: i64 = 10;
+    loop {
+        decisions.turn(t(second))?;
+        second += 1;
+        if let Some(ms) = scrape
+            .snapshot()
+            .gauge(names::EDGE_PEER_ROUND_TRIP_MS, &key)
+        {
+            assert!(
+                ms > 0.0 && ms < 1_000.0,
+                "a loopback round trip of {ms} ms is not a millisecond measurement"
+            );
+            let exposition = served();
+            assert!(
+                exposition
+                    .lines()
+                    .any(|line| line.starts_with(names::EDGE_PEER_ROUND_TRIP_MS)
+                        && line.contains(&format!("cell=\"{CELL}\""))),
+                "the node's /metrics does not serve the round trip it recorded:\n{exposition}"
+            );
+            let status = decisions.peers().expect("the loop holds the port").status();
+            assert!(
+                status.frames_received > 0 && status.frames_refused < status.frames_received / 2,
+                "the measurement did not ride admitted lane-1 frames: {status:?}"
+            );
+            return Ok(());
+        }
+        assert!(
+            waited.elapsed() < PATIENCE,
+            "no peer round trip reached the node's scrape"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
 }
