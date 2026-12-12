@@ -1513,7 +1513,27 @@
      "apply wave1204-B20-R12-CICD-9103-protected.patch (plan.yml, plan_workflow.rs, README 0231 row) in the workflow sequence",
      "modules/cicd apply (33.321)",
      "number the ADR draft (33.287)"
-    ]
+    ],
+    "round_49": {
+     "note": "Round 49 readers (tree 12cce765a) refuted the callers lens; built by the orchestrator's brief of 2026-12-12.",
+     "built": [
+      "release_step_patches::the_plan_patch_corrects_the_adr_index_row: applies t5-04 and the 9103 patch on Scratch (copying docs/adr/README.md in if absent), asserts the one 0231 row contains dispatches and plan.yml and not every branch push"
+     ],
+     "mutations": [
+      {
+       "id": "M63",
+       "change": "the docs/adr/README.md hunk deleted from the 9103 patch (the patch still applies)",
+       "failed": "release_step_patches.rs:3500 the 0231 row does not say plan.yml is dispatched",
+       "restored": true
+      }
+     ],
+     "commands": [
+      {
+       "run": "cargo test -p qip-acceptance --test release_step_patches",
+       "result": "test result: ok. 34 passed; 0 failed"
+      }
+     ]
+    }
    },
    {
     "id": "R12-CICD-9083",

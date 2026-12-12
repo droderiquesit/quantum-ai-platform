@@ -3476,3 +3476,33 @@ fn the_lane_manifest_patch_and_its_release_command_leave_both_node_suites_passin
         );
     }
 }
+
+/// R12-CICD-9103 (round 49, callers lens). docs/adr/README.md is protected,
+/// so the 0231 row's correction travels in the plan patch. Applied after the
+/// patch before it in the workflow sequence, the row says plan.yml is
+/// dispatched and no longer says it runs on every branch push. A reader who
+/// trusts the index would otherwise look for a push trigger that is gone.
+#[test]
+fn the_plan_patch_corrects_the_adr_index_row() {
+    if skipped_on_a_landed_release("the_plan_patch_corrects_the_adr_index_row") {
+        return;
+    }
+    let release = Scratch::applying(&[MODEL_PACK, PLAN_WORKFLOW]);
+    let index = "docs/adr/README.md";
+    if !release.dir.join(index).exists() {
+        std::fs::create_dir_all(release.dir.join("docs/adr")).expect("mkdir");
+        std::fs::copy(repository_root().join(index), release.dir.join(index)).expect("copy");
+    }
+    let text = release.read(index);
+    let rows: Vec<&str> = text.lines().filter(|l| l.starts_with("| 0231 |")).collect();
+    assert_eq!(rows.len(), 1, "premise: the index has one 0231 row");
+    let row = rows[0];
+    assert!(
+        row.contains("dispatches") && row.contains("plan.yml"),
+        "the 0231 row does not say plan.yml is dispatched: {row}"
+    );
+    assert!(
+        !row.contains("every branch push"),
+        "the 0231 row still says infrastructure is planned on every branch push: {row}"
+    );
+}
