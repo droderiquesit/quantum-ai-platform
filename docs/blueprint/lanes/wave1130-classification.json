@@ -833,7 +833,7 @@
    "reason": "Nothing built. All three remaining clauses are in qip-kernel, which lanes B23 and B83 hold, and none is in qip-capital: CentralPlane::set_society_inputs (central/plane.rs) still has no non-test caller, so nine agents abstain on every default path; CentralPlane::allocate is reached per cycle only from plan_pre_positioning, which returns early when forecast_lanes == 0; and arm_horizon_gate budgets with the allocator's unnarrowed figures. A patch against platform.rs was not written: the file is roughly 34,000 lines under concurrent edit, and an L-sized patch to it would not apply by the time it was read.",
    "work": "In qip-kernel: (1) build SocietyInputs each cycle from figures the platform already holds (the survival waterfall's released budget and each cell's capital ceiling from the region share) and hand them to CentralPlane::set_society_inputs; (2) call CentralPlane::allocate every cycle, not only from plan_pre_positioning; (3) make arm_horizon_gate read the settled plan instead of calling the allocator; then a mutation-verified test through the cycle that all ten plans are recorded before the choice. The six agents with no input on record (treasury, liquidity, funding, leverage, collateral, venue-allocation) and tax-aware keep abstaining by name until their inputs exist.",
    "size": "L",
-   "waits_on": "build lane (the reader_2026_12_12_r60 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_12_r65 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-12, wave 1204 lane B28 (224e8e310)",
    "reader_2026_12_12_b1212h": {
     "callers": "REFUTED",
@@ -856,6 +856,18 @@
      "Give TaxAware a real input: add a tax figure to qip-capital SocietyInputs fed from a figure the kernel already holds (no invented rate, decision 28), or put the owner ruling (reword requirement or accept tax-aware abstention) in an ADR amendment to 0229/0153. Today ADR 0229 accepts the abstention, but that contradicts 33.340.",
      "If abstention is kept, add a draft ADR/owner-decision text under docs/blueprint/lanes/ saying tax-aware abstains by name on every config, pinned by a test, and change the row claim from COMPLETE to partial",
      "Extend central.rs the_capital_society_reads_treasury_... to assert Survival (with a built budget) and TaxAware outcomes explicitly, with a mutation of each Survival arm"
+    ],
+    "release_step_acts": []
+   },
+   "reader_2026_12_12_r65": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "41daee38b",
+    "build_work": [
+     "platform.rs decide_tests: extend the_tax_aware_agent_reads_short_term_gains_under_the_declared_test_and_narrows_on_them with a second AAPL lot bought at 120 (close 110, loss) and assert short_term_gain stays 100; mutation: delete the is_positive guard in Platform::short_term_gain and show it fails.",
+     "Same test: book a position in an instrument with no bar_history entry and assert it adds nothing to short_term_gain; mutate the `continue` and show it fails.",
+     "Same test: after stage_decide assert the TaxAware CapitalPlan's lines sum is below the allocator's allocated() by the gain (not only matches Proposal::Lines); mutate the gain subtraction at society.rs TaxAware arm and show the kernel test fails.",
+     "society.rs: either clamp survival_budget with .max(Decimal::ZERO) like the other arms or fix the comment; add a capital.rs test for a negative survival budget."
     ],
     "release_step_acts": []
    }
@@ -1915,7 +1927,18 @@
     ],
     "release_step_acts": []
    },
-   "waits_on": "build lane (the reader_2026_12_12_r60 build_work), then reader lane; then deployment (ready to release)"
+   "waits_on": "build lane (the reader_2026_12_12_r65 build_work), then reader lane; then deployment (ready to release)",
+   "reader_2026_12_12_r65": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "41daee38b",
+    "build_work": [
+     "Add a production consumer: a Carry-family signal path in qip-kernel (e.g. in the stage that produces AlphaFamily::Carry proposals) that calls Platform::commodity_curves().carry(spot, tenor) for commodity spots, with a default-cycle test in qip-kernel/tests/asset_classes.rs that a commodity universe yields a Carry proposal sourced from it.",
+     "Refresh CommodityCurves from the latest bar_history marks each cycle (or document and test that it is assembly-only), with a test that a later spot close moves the near point.",
+     "Mutation-verify: make the consumer ignore carry() (use 0) and show the new test fails; make carry() use the future mark as near point and show the near-point test fails."
+    ],
+    "release_step_acts": []
+   }
   },
   {
    "id": "R12-COVERAGE-5104",
@@ -2885,7 +2908,7 @@
    "id": "R12-DATA-9185",
    "class": "BUILD",
    "reason": "Decision 33 (33.98, 33.121), 2026-12-10: Shard the chain/ and tail/ key families in qip-ledgerd store.rs with mutation-verified tests; floor stated at 1000 units; Spanner flip at release.",
-   "waits_on": "build lane (the reader_2026_12_12_r60 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_12_r65 build_work), then reader lane; then deployment (ready to release)",
    "size": "S",
    "class_before_decision_33": "OWNER",
    "work": "Shard the chain/ and tail/ key families in qip-ledgerd store.rs with mutation-verified tests; floor stated at 1000 units; Spanner flip at release.",
@@ -2898,6 +2921,17 @@
      "Add a patch under docs/blueprint/lanes/ setting dev ledgerd boot_image to a real baked image, or record that the ledgerd bake is a named release step; the current ledgerd patch cannot apply cleanly to a working deploy",
      "Remove the claimed tfvars min/max edit from deploy_step, or write the protected patch that sets them",
      "Add a test (qip-ledgerd store.rs) that a second key family (park/, cursor/) is not a hotspot, or state in the ADR that only tail/ and chain/ are covered, and write/number the ADR draft under ADR 0720 d3 (33.98 names it as new; no draft found in lanes/ mentions tail sharding)"
+    ],
+    "release_step_acts": []
+   },
+   "reader_2026_12_12_r65": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "41daee38b",
+    "build_work": [
+     "Write a protected patch under docs/blueprint/lanes/ adding the qip-ledgerd deploy.yml matrix entry and the image.yml bake entry (33.169), and a tfvars hunk replacing the qip-ledgerd-not-yet-baked boot_image with the baked image self-link or a data lookup; verify with git apply --check.",
+     "Make post-deploy check (2) runnable: commit a path (firewall rule or trust_zone route in the ledgerd patch plus a named probe host, or a deploy.yml post-step) from which GET :8090/health is reachable, and a test in qip-acceptance infrastructure suite asserting that route exists.",
+     "Number nothing yet; keep ADR draft, but add the mutation for chain_key/journal/watermark layout reporting (only tail_key was mutated) in read_api.rs tests."
     ],
     "release_step_acts": []
    }
