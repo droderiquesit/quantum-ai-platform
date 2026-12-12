@@ -564,6 +564,66 @@
    "remaining": "",
    "waits_on": "",
    "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched; a test only, and every fill is asserted simulated."
+  },
+  {
+   "id": "R12-COVERAGE-5104",
+   "claim": "STILL-PARTIAL",
+   "reason": "ADR 0658 decision 4 is built in qip-kernel. Platform::declare_event_outcome settles an event contract only on an operator's declaration with a date. It books the payoff (one unit per contract held if the outcome occurred, nothing otherwise) through the paper book, journals EventContractSettled on PositionUpdated, and refuses an undated, future-dated, unattributed, non-event-contract or repeated declaration before anything is booked. Not built: the authenticated qip-api route that reaches it (qip-api is outside this round's crates), and decision 3's print-only pricing refusal, whose source of a simulated-exchange print in the kernel needs a design choice. The register's check (class registered, assembles and trades on paper, the remove-the-record mutation) was already met by the existing asset_classes test.",
+   "code": [
+    "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::declare_event_outcome, EventContractSettled, declared_outcomes"
+   ],
+   "caller": "None in production yet: the qip-api route is the intended caller (an operator's authenticated declaration). Reached today from tests only, so decision 23 keeps the row partial.",
+   "tests": [
+    "qip-kernel::asset_classes::an_event_contract_settles_only_on_a_dated_declared_outcome_once_and_books_its_payoff"
+   ],
+   "mutations": [
+    {
+     "change": "declare_event_outcome skips the payoff booking",
+     "failed": "asset_classes.rs:1550 the occurred outcome paid one unit",
+     "restored": true
+    },
+    {
+     "change": "the repeat-declaration check disabled",
+     "failed": "asset_classes.rs:1572 a contract was settled twice",
+     "restored": true
+    },
+    {
+     "change": "an undated declaration takes now as its date",
+     "failed": "asset_classes.rs:1537 a undated declaration was accepted",
+     "restored": true
+    },
+    {
+     "change": "the future-date check disabled",
+     "failed": "asset_classes.rs:1537 a future-dated declaration was accepted",
+     "restored": true
+    },
+    {
+     "change": "the payoff is one unit whether or not the outcome occurred",
+     "failed": "asset_classes.rs:1563 (the outcome that did not occur paid)",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-kernel --test asset_classes event_contract_settles",
+     "result": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out"
+    },
+    {
+     "run": "cargo clippy -p qip-kernel --all-targets -- -D warnings",
+     "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 22.98s"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "decision": "A declared outcome dated after the declaring instant is refused, and a declaration must name its operator; both only add refusals.",
+     "record": "ADR 0658 decision 4"
+    }
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "An authenticated qip-api route (operator identity, as AutonomyController changes carry) calling Platform::declare_event_outcome. The print-only pricing refusal of ADR 0658 decision 3, which needs the kernel's source of a simulated-exchange print named. Rebuilding declared_outcomes from the journal at restart.",
+   "waits_on": "a lane holding qip-api; a design note on the print source for decision 3",
+   "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched. Settlement books into the paper book only and creates no order."
   }
  ],
  "gates": [

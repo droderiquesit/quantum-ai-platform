@@ -1097,6 +1097,11 @@ pub struct Platform {
     /// Event-contract orders `order_for` admitted and nothing has submitted
     /// yet, so a second admission in the pass sees what the first claimed.
     pub(crate) pending_event_orders: BTreeMap<String, crate::event_contract_gate::Reservation>,
+    /// Every event-contract outcome an operator has declared, by contract
+    /// (ADR 0658 decision 4, R12-COVERAGE-5104). One per contract: a second
+    /// declaration is refused, because a contract settled twice has paid
+    /// twice.
+    pub(crate) declared_outcomes: BTreeMap<String, EventContractSettled>,
     /// The smallest tradable unit of every instrument — lot size times
     /// contract multiplier — taken from the universe at assembly like
     /// `asset_classes`. What the symbolic rule pack prices one lot with
@@ -6096,6 +6101,31 @@ const CAPITAL_GRANT_RECALL_ORIGIN: &str = "kernel/capital-grant-recall";
 /// bytes the first process sent, and a universe record whose amount later
 /// differs is reported rather than rebooked: the commitment that was made is
 /// the one that was booked.
+/// An event contract settled on an outcome an operator declared, with the
+/// date the outcome occurred (ADR 0658 decision 4, R12-COVERAGE-5104).
+/// Journaled when the payoff is booked, so the settlement is on the log and a
+/// replay can tell which operator said what happened and when.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EventContractSettled {
+    pub contract: String,
+    pub occurred: bool,
+    /// The instant the declared outcome happened in the world.
+    pub outcome_at: Timestamp,
+    pub declared_by: String,
+    pub declared_at: Timestamp,
+    /// The units held when the contract settled.
+    pub quantity: Decimal,
+    /// One unit per contract if the outcome occurred, nothing otherwise.
+    pub payoff: Decimal,
+}
+
+impl EventBody for EventContractSettled {
+    const TOPIC: Topic = Topic::PositionUpdated;
+    const SCHEMA_VERSION: u32 = 1;
+}
+
+const EVENT_CONTRACT_SETTLEMENT_ORIGIN: &str = "kernel/event-contract-settlement";
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PrivateCommitmentMade {
     pub operation: qip_contracts::ledger_operation::LedgerOperation,
@@ -7562,6 +7592,7 @@ impl Platform {
             derivative_types,
             event_contract_ids,
             pending_event_orders: BTreeMap::new(),
+            declared_outcomes: BTreeMap::new(),
             lot_units,
             contract_expiries,
             derivative_permissions: DerivativePermissions::none(),
@@ -29736,6 +29767,97 @@ impl Platform {
             );
         }
         Ok(order)
+    }
+
+    /// Settle an event contract on an outcome an operator declares (ADR 0658
+    /// decision 4, R12-COVERAGE-5104): book the payoff — one unit per
+    /// contract held if the outcome occurred, nothing otherwise — and journal
+    /// the declaration with the payoff in the same call.
+    ///
+    /// Refuses, before anything is booked: an id that is not an event
+    /// contract in the universe; a blank operator, because a settlement
+    /// nobody declared cannot be attributed; an undated outcome, because
+    /// nothing infers when an outcome occurred; an outcome dated after `now`,
+    /// because an outcome that has not happened cannot be declared; and a
+    /// second declaration for one contract, because it would pay twice.
+    /// Nothing here reads a feed: the operator's declaration is the only
+    /// source of an outcome.
+    pub fn declare_event_outcome(
+        &mut self,
+        contract: &str,
+        occurred: bool,
+        outcome_at: Option<Timestamp>,
+        operator: &str,
+        now: Timestamp,
+    ) -> Result<EventContractSettled> {
+        if !self.event_contract_ids.contains(contract) {
+            return Err(Error::invalid(format!(
+                "{contract} is not an event contract in this universe; only an event contract \
+                 settles on a declared outcome"
+            )));
+        }
+        if operator.trim().is_empty() {
+            return Err(Error::invalid(
+                "an event outcome must name the operator who declares it",
+            ));
+        }
+        let Some(outcome_at) = outcome_at else {
+            return Err(Error::invalid(format!(
+                "the outcome of {contract} was declared with no date; state when it occurred, \
+                 because nothing infers it (ADR 0658 decision 4)"
+            )));
+        };
+        if outcome_at > now {
+            return Err(Error::invalid(format!(
+                "the outcome of {contract} is dated {}, after {}; an outcome that has not \
+                 happened cannot be declared",
+                outcome_at.to_rfc3339(),
+                now.to_rfc3339()
+            )));
+        }
+        if let Some(earlier) = self.declared_outcomes.get(contract) {
+            return Err(Error::denied(format!(
+                "{contract} was already settled on an outcome {} declared by {} at {}; a \
+                 contract settles once",
+                if earlier.occurred {
+                    "that occurred"
+                } else {
+                    "that did not occur"
+                },
+                earlier.declared_by,
+                earlier.declared_at.to_rfc3339()
+            )));
+        }
+        let quantity = self
+            .capital
+            .positions
+            .get(contract)
+            .map_or(Decimal::ZERO, |lot| lot.quantity);
+        let per_unit = if occurred {
+            Decimal::ONE
+        } else {
+            Decimal::ZERO
+        };
+        let payoff = quantity
+            .checked_mul(per_unit)
+            .ok_or_else(|| Error::numeric(format!("the payoff of {contract} overflows")))?;
+        let settled = EventContractSettled {
+            contract: contract.to_string(),
+            occurred,
+            outcome_at,
+            declared_by: operator.to_string(),
+            declared_at: now,
+            quantity,
+            payoff,
+        };
+        self.journal_record(settled.clone(), EVENT_CONTRACT_SETTLEMENT_ORIGIN, now)?;
+        if quantity.is_positive() {
+            self.capital
+                .apply_fill(contract, Side::Sell, per_unit, quantity, Decimal::ZERO, now);
+        }
+        self.declared_outcomes
+            .insert(contract.to_string(), settled.clone());
+        Ok(settled)
     }
 
     /// Build an order from a proposal leg, for the ACT stage.

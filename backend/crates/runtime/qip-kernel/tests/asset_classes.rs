@@ -1461,3 +1461,119 @@ fn a_commodity_spot_and_future_assemble_trade_on_paper_and_read_carry_from_the_t
     );
     Ok(())
 }
+
+/// R12-COVERAGE-5104, ADR 0658 decision 4: an event contract settles only on
+/// an outcome an operator declares with a date. The payoff is booked — one
+/// unit per contract if the outcome occurred, nothing otherwise — the
+/// declaration is journaled, and an undated, future-dated or repeated
+/// declaration is refused before anything is booked.
+///
+/// Mutations: skip the payoff booking in `declare_event_outcome` and the cash
+/// assertion fails; drop the repeat check and the second declaration pays
+/// again.
+#[test]
+fn an_event_contract_settles_only_on_a_dated_declared_outcome_once_and_books_its_payoff()
+-> Result<()> {
+    use qip_execution_engine::order::Side;
+    let contract = |id: &str| -> Result<FinancialObject> {
+        FinancialObject::builder(
+            ObjectId::from_string(id),
+            id,
+            InstrumentType::EventContract,
+            liquidity(),
+        )
+        .venue("XNYS")
+        .sector(Sector::InformationTechnology)
+        .price(dec!("0.4"))
+        .provenance(Provenance::synthetic("asset-class-test", start()))
+        .build(start())
+    };
+    let mut platform = assemble(universe_of(vec![
+        object("obj-AAA", InstrumentType::CommonStock, None)?,
+        contract("obj-EVT-YES")?,
+        contract("obj-EVT-NO")?,
+    ])?)?;
+    for id in ["obj-EVT-YES", "obj-EVT-NO"] {
+        let order = platform.order_for(
+            ObjectId::from_string(id),
+            Side::Buy,
+            dec!("1"),
+            dec!("0.4"),
+            "prop-event",
+            vec!["hyp-event".to_string()],
+            start(),
+        )?;
+        platform.submit_order(order, start())?;
+    }
+    let later = start().saturating_add(qip_core::time::Duration::from_hours(1));
+    let occurred_at = start().saturating_add(qip_core::time::Duration::from_mins(30));
+
+    // Refusals first, each before anything is booked.
+    let cash = platform.cash();
+    for (refused, why) in [
+        (
+            platform.declare_event_outcome("obj-EVT-YES", true, None, "alice.chen", later),
+            "undated",
+        ),
+        (
+            platform.declare_event_outcome(
+                "obj-EVT-YES",
+                true,
+                Some(later.saturating_add(qip_core::time::Duration::from_mins(1))),
+                "alice.chen",
+                later,
+            ),
+            "future-dated",
+        ),
+        (
+            platform.declare_event_outcome("obj-EVT-YES", true, Some(occurred_at), " ", later),
+            "unattributed",
+        ),
+        (
+            platform.declare_event_outcome("obj-AAA", true, Some(occurred_at), "alice.chen", later),
+            "not an event contract",
+        ),
+    ] {
+        assert!(refused.is_err(), "a {why} declaration was accepted");
+    }
+    assert_eq!(platform.cash(), cash, "a refused declaration moved cash");
+
+    let yes = platform.declare_event_outcome(
+        "obj-EVT-YES",
+        true,
+        Some(occurred_at),
+        "alice.chen",
+        later,
+    )?;
+    assert_eq!(yes.quantity, dec!("1"), "premise: one contract was held");
+    assert_eq!(yes.payoff, dec!("1"));
+    assert_eq!(
+        platform.cash(),
+        cash + dec!("1"),
+        "the occurred outcome paid one unit"
+    );
+    let no = platform.declare_event_outcome(
+        "obj-EVT-NO",
+        false,
+        Some(occurred_at),
+        "alice.chen",
+        later,
+    )?;
+    assert_eq!(no.quantity, dec!("1"));
+    assert_eq!(no.payoff, dec!("0"));
+    assert_eq!(
+        platform.cash(),
+        cash + dec!("1"),
+        "the outcome that did not occur paid nothing"
+    );
+
+    let again =
+        platform.declare_event_outcome("obj-EVT-YES", true, Some(occurred_at), "bob.ng", later);
+    assert!(again.is_err(), "a contract was settled twice");
+    assert_eq!(
+        platform.cash(),
+        cash + dec!("1"),
+        "a repeated declaration paid again"
+    );
+    Ok(())
+}
