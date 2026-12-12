@@ -2224,5 +2224,63 @@
    "class": "CICD-9066, CICD-9103 and SEC-9068 patches changed beyond pin hunks; those rows go back to readers",
    "note_on_first_record": "the first record of these mutations said the tftest failed for C1 and C3; that run had deleted the module's .terraform.lock.hcl between runs, so every tftest run failed for that reason. Re-run with the lock in place, the results are the ones above."
   }
- ]
+ ],
+ "gates_pass_10": {
+  "note": "gates after decisions 33.321, 33.319 and 33.320",
+  "head": "867e27d5d",
+  "results": [
+   {
+    "run": "cargo fmt --all --check",
+    "result": "EXIT 0"
+   },
+   {
+    "run": "cargo clippy -p qip-acceptance --all-targets -- -D warnings",
+    "result": "EXIT 0"
+   },
+   {
+    "run": "cargo test -p qip-acceptance --no-fail-fast (867e27d5d)",
+    "result": "EXIT 0; 273 'test result:' lines, every one '0 failed'; 1917 passed"
+   },
+   {
+    "run": "cargo test -p qip-acceptance --no-fail-fast (5ab351fe5)",
+    "result": "1 failed: terraform_plan.rs:190, the new cicd tftest used command = apply; fixed in 867e27d5d"
+   },
+   {
+    "run": "cargo test -p qip-api / qip-deepbrain --no-fail-fast (5ab351fe5; no code they build changed since)",
+    "result": "311 and 527 passed, every line 0 failed"
+   },
+   {
+    "run": "terraform -chdir=infrastructure/terraform test (867e27d5d)",
+    "result": "Success! 164 passed, 0 failed"
+   },
+   {
+    "run": "modules/cicd terraform test",
+    "result": "Success! 8 passed, 0 failed"
+   },
+   {
+    "run": "terraform fmt -check -recursive; terraform validate",
+    "result": "clean; Success! The configuration is valid."
+   },
+   {
+    "run": "node --test scripts/agent-guard.test.mjs",
+    "result": "# pass 44, # fail 0"
+   },
+   {
+    "run": "./scripts/check-dependencies.sh",
+    "result": "42 third-party package(s), all permitted"
+   },
+   {
+    "run": "./scripts/check-secrets.sh",
+    "result": "nothing found"
+   },
+   {
+    "run": "gitleaks git --log-opts=ccba3a7..5ab351fe5",
+    "result": "no leaks found"
+   },
+   {
+    "run": "workspace-wide cargo test, make check",
+    "result": "not run: lane scope"
+   }
+  ]
+ }
 }
