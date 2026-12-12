@@ -1407,6 +1407,29 @@ fn every_workflow_patch_in_the_release_sequence_keeps_the_pins_true() {
             git(&dir, &["apply", &patch_path(patch)]),
             "{patch} does not apply after the patches before it in the workflow sequence"
         );
+        // Decision 33.320: the lane-manifest patch ships a placeholder for the
+        // apply commit's instant, which the owner writes in the apply commit.
+        // It must be there, so a forgotten fill-in stops the merge, and it is
+        // replaced here by a fixed past instant so every later step reads a
+        // policy the guard accepts.
+        if patch.ends_with("l6-cicd-9083-lane-manifest.patch") {
+            let policy_path = dir.join("scripts/agent-policy.json");
+            let policy = std::fs::read_to_string(&policy_path).expect("the policy");
+            assert!(
+                policy.contains(
+                    "\"trailer_required_after\": \"REPLACE-WITH-THE-INSTANT-OF-THE-APPLY-COMMIT\""
+                ),
+                "{patch} no longer ships the instant's placeholder, so the apply commit cannot be told to write it"
+            );
+            std::fs::write(
+                &policy_path,
+                policy.replace(
+                    "\"trailer_required_after\": \"REPLACE-WITH-THE-INSTANT-OF-THE-APPLY-COMMIT\"",
+                    "\"trailer_required_after\": \"2026-12-12T00:00:00Z\"",
+                ),
+            )
+            .expect("write the policy");
+        }
         let policy: serde_json::Value = serde_json::from_str(
             &std::fs::read_to_string(dir.join("scripts/agent-policy.json")).expect("the policy"),
         )

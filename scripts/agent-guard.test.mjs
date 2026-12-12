@@ -731,6 +731,16 @@ test("every workflow patch in the release sequence keeps the pins true", async (
   try {
     for (const patch of sequence) {
       assert.ok(git(dir, ["apply", join(root, patch)]), `${patch} does not apply after the patches before it in the workflow sequence`);
+      // Decision 33.320: the lane-manifest patch ships a placeholder for the
+      // apply commit's instant, which the owner writes in the apply commit. It
+      // must be there; it is replaced by a fixed past instant so the policy
+      // reads as the applied one will.
+      if (patch.endsWith("l6-cicd-9083-lane-manifest.patch")) {
+        const policyFile = join(dir, "scripts/agent-policy.json");
+        const text = readFileSync(policyFile, "utf8");
+        assert.ok(text.includes('"trailer_required_after": "REPLACE-WITH-THE-INSTANT-OF-THE-APPLY-COMMIT"'), `${patch} no longer ships the instant's placeholder`);
+        writeFileSync(policyFile, text.replace('"trailer_required_after": "REPLACE-WITH-THE-INSTANT-OF-THE-APPLY-COMMIT"', '"trailer_required_after": "2026-12-12T00:00:00Z"'));
+      }
       const policy = JSON.parse(readFileSync(join(dir, "scripts/agent-policy.json"), "utf8"));
       for (const workflow of policy.dispatch_refused_for_agents.workflows) {
         const text = readFileSync(join(dir, ".github/workflows", workflow), "utf8");
@@ -740,6 +750,36 @@ test("every workflow patch in the release sequence keeps the pins true", async (
         const findings = [...pinnedJobFindings(text, workflow, pin), ...workflowHeaderFindings(text, workflow, header)];
         assert.deepEqual(findings, [], `after ${patch} the pins are not true`);
       }
+    }
+    // With the whole list applied, the committed-policy lane-trailer test
+    // runs on the result. The round's manifest is generated at apply from the
+    // history (decision 33.320), which this copy does not have, so a stand-in
+    // with one orchestrator lane is written at the policy's path; whether the
+    // generated one names every lane is agent-lanes.test.mjs's own test.
+    const finalPolicy = JSON.parse(readFileSync(join(dir, "scripts/agent-policy.json"), "utf8"));
+    if (finalPolicy.lane_manifest?.trailer_required_after) {
+      const { cpSync } = await import("node:fs");
+      cpSync(join(root, "scripts"), join(dir, "scripts.tree"), { recursive: true });
+      for (const name of readdirSync(join(dir, "scripts.tree"))) {
+        if (!existsSync(join(dir, "scripts", name))) cpSync(join(dir, "scripts.tree", name), join(dir, "scripts", name), { recursive: true });
+      }
+      const standIn = {
+        comment: "A stand-in for the generated manifest, written by the workflow-sequence test.",
+        lanes: [{ id: "orchestrator-platform", role: "cloud-platform-engineer", branch: "claude/integration", owns: ["scripts/agent-policy.json"], depends_on: [], acceptance: ["true"], budget: { minutes: 60, usd: 0, tokens: 0 } }],
+      };
+      if (!existsSync(join(dir, finalPolicy.lane_manifest.path))) writeFileSync(join(dir, finalPolicy.lane_manifest.path), JSON.stringify(standIn));
+      // A child `node --test` that inherits NODE_TEST_CONTEXT reports to this
+      // runner instead of printing, so the count below would read nothing.
+      const childEnv = { ...process.env };
+      delete childEnv.NODE_TEST_CONTEXT;
+      let run;
+      try {
+        run = execFileSync("node", ["--test", "--test-name-pattern", "the committed policy turns the lane trailer on", "scripts/agent-guard.test.mjs"], { cwd: dir, encoding: "utf8", env: childEnv });
+      } catch (error) {
+        run = `${error.stdout ?? ""}${error.stderr ?? ""}`;
+      }
+      // node --test exits 0 when the pattern matches nothing, so count it.
+      assert.match(run, /^# pass 1$/m, `the lane-trailer test did not run and pass on the applied list:\n${run.slice(-1500)}`);
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });

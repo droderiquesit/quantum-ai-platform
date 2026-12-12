@@ -2127,5 +2127,57 @@
     "result": "not run: lane scope"
    }
   ]
- }
+ },
+ "routing": [
+  {
+   "item": "decision 33.320 (R12-CICD-9083, lane manifest and trailer instant), assigned to lane B79 by the orchestrator",
+   "built": [
+    "scripts/lanes/generate-round.mjs (in the regenerated l6-cicd-9083-lane-manifest.patch): writes the running round's manifest from the round's lane records and the history since the previous manifest; a lane's territory is what the merges of its branch brought in (git's, and the orchestrator's 'Merge lane <id> (<branch> at <sha>)', 'Integrate <branch>:' and 'Merge lane <id>:' forms; a merge 'into <lane>' is the lane taking the integration branch and names no lane); every other file is the orchestrator's; files split by role as round-3 and round-wave1031 were; overlaps ordered; refuses a shallow clone",
+    "on this repository at 4592274 it wrote 32 lane branches plus the orchestrator, 102 lanes, and agent-lanes.mjs validate accepted it",
+    "lane_manifest.path is scripts/lanes/round-wave1204.json, generated at apply; round-wave1031.json moved to scripts/lanes/fixtures/ and its test keeps it only as a fixture",
+    "ci.yml's scripts job checks out with fetch-depth: 0, and validates the generated manifest",
+    "agent-lanes.test.mjs: the committed lane manifest names every lane that merged since the previous manifest, read from the merges with its own pattern, refusing a shallow clone",
+    "agent-guard.test.mjs's committed-policy test reads the generated manifest's orchestrator lanes rather than round-wave1031's",
+    "both sequence twins assert the placeholder is present after the patch and write a fixed past instant; the node twin then runs the lane-trailer test on the applied list (with a stand-in manifest, since the copy has no history) and asserts it ran and passed exactly once",
+    "wave1210-release-step.md: the release-step lines naming the owner as the one who generates the manifest and writes the instant, in the apply commit"
+   ],
+   "mutations": [
+    {
+     "change": "Q1 the node twin's stand-in manifest without an orchestrator lane",
+     "failed": "node 'the manifest names no orchestrator lane on the integration branch' from the child run (first try survived: node --test exits 0 when no test matches, and a child inheriting NODE_TEST_CONTEXT prints nothing; both fixed, the run is now counted)",
+     "restored": "cmp"
+    },
+    {
+     "change": "Q2 the patch ships null instead of the placeholder",
+     "failed": "Rust release_step_patches.rs:1418 'no longer ships the instant's placeholder'; node test 26",
+     "restored": "cmp"
+    },
+    {
+     "change": "Q3 the generated manifest without wave1204-B30's lanes (post-apply worktree)",
+     "failed": "agent-lanes 'wave1204-B30 merged since the previous manifest and has no lane in scripts/lanes/round-wave1204.json'",
+     "restored": "regenerated"
+    },
+    {
+     "change": "Q4 the generator without the 'Merge lane <id>' form",
+     "failed": "agent-lanes 'wave1204-B21 merged since the previous manifest and has no lane'",
+     "restored": "cmp"
+    }
+   ],
+   "commands": [
+    {
+     "run": "post-apply worktree (patch applied, manifest generated, instant written): node --test scripts/agent-guard.test.mjs scripts/agent-lanes.test.mjs scripts/game-day/harness.test.mjs",
+     "result": "105 of 106 pass; the one failure is the workflow-sequence test, which cannot replay a tree holding a patch version the list does not"
+    },
+    {
+     "run": "tree: node --test scripts/agent-guard.test.mjs",
+     "result": "# pass 44, # fail 0"
+    },
+    {
+     "run": "tree: cargo test -p qip-acceptance --test release_step_patches",
+     "result": "test result: ok. 22 passed"
+    }
+   ],
+   "class": "CICD-9083's patch changed beyond a pin hunk; that row goes back to readers"
+  }
+ ]
 }

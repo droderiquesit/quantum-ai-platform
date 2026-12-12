@@ -455,6 +455,34 @@ reported to the orchestrator:
   The SEC-9068 patch carries the policy line, `plan.yml`'s guard step before
   anything authenticates, and its job pin. So SEC-9068 now applies after
   CICD-9103.
-- After `l6-cicd-9083-lane-manifest`,
-  `lane_manifest.trailer_required_after` is its owner-fill placeholder, which
-  the node test refuses until the owner writes the apply commit's instant.
+- After `l6-cicd-9083-lane-manifest`, `lane_manifest.trailer_required_after`
+  is its owner-fill placeholder. Decision 33.320: it is filled at apply,
+  below, and the sequence tests assert the placeholder is there and then
+  write a fixed past instant in their scratch copy, so the lane-trailer
+  test runs on the applied list.
+
+### The lane manifest and the trailer instant, at apply (decision 33.320)
+
+The CICD-9083 patch (`l6-cicd-9083-lane-manifest`, decision 33.56) points
+`scripts/agent-policy.json`'s `lane_manifest.path` at
+`scripts/lanes/round-wave1204.json` and ships
+`REPLACE-WITH-THE-INSTANT-OF-THE-APPLY-COMMIT` as `trailer_required_after`.
+Neither is in the patch, because neither can be known before the apply
+commit. **The owner applying the release step** does both, in the apply
+commit, from a clone with its whole history:
+
+1. `node scripts/lanes/generate-round.mjs --round wave1204 --orchestrator
+   claude/wave1204-integration-1796940926 > scripts/lanes/round-wave1204.json`.
+   If the running round has moved on, name it and its integration branch
+   instead, and change `lane_manifest.path` to match.
+2. Write the apply commit's own instant, ISO 8601 UTC, into
+   `trailer_required_after`. Tell every lane the trailer is required
+   first, because from that instant every agent commit names its lane.
+
+`agent-lanes.test.mjs`'s "the committed lane manifest names every lane that
+merged since the previous manifest" refuses a manifest missing a lane that
+merged. `agent-guard.test.mjs`'s "the committed policy turns the lane
+trailer on" refuses the placeholder, a null and a future instant.
+`round-wave1031.json` is kept only as a test fixture, at
+`scripts/lanes/fixtures/round-wave1031.json`.
+
