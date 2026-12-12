@@ -4,7 +4,7 @@
 //! until lane B108 a node given a peer mesh under it stopped at start: the
 //! mesh asked for its security through `LinkSecurity::from_lookup`, which
 //! refuses `cas` because no file can satisfy it. These tests read the mesh
-//! through `qip_edge_node::peer_mesh::PeerMesh::read` — what `main.rs`
+//! through `qip_peer_link::PeerMesh::read` — what `main.rs`
 //! calls — under the template's own mode and the exact
 //! `QIP_PEER_MESH_PEERS` line the execution-node module renders for
 //! `newyork-1` (`modules/execution-node/tests/peer-mesh.tftest.hcl` pins
@@ -17,7 +17,7 @@
 mod certs;
 
 use qip_core::deployment::Deployment;
-use qip_edge_node::peer_mesh::PeerMesh;
+use qip_peer_link::PeerMesh;
 use qip_peer_link::PeerSettings;
 use qip_transport::tls::{LinkSecurity, WorkloadIdentity};
 use std::collections::BTreeMap;
@@ -53,6 +53,22 @@ fn deployed(peers: &str) -> BTreeMap<&'static str, String> {
     ])
 }
 
+/// What `main.rs` does: read the three mesh variables, hand the rest of
+/// the environment to `link_source` through `lookup`.
+fn read(
+    cell: &str,
+    lookup: &dyn Fn(&str) -> Option<String>,
+) -> qip_core::error::Result<Option<PeerMesh>> {
+    PeerMesh::read(
+        cell,
+        lookup("QIP_PEER_MESH_LISTEN").as_deref(),
+        lookup("QIP_PEER_MESH_PEERS").as_deref(),
+        lookup("QIP_PEER_MESH_CLOCK_BOUND_MS").as_deref(),
+        Deployment::Dev,
+        lookup,
+    )
+}
+
 /// Mutations: route the `Issued` arm of `PeerMesh::read` through
 /// `LinkSecurity::from_lookup` (the pre-B108 path) and the first `expect`
 /// fails with the `cas` refusal; make `PeerMesh::settings` ignore the issued
@@ -86,7 +102,7 @@ fn a_peer_mesh_under_the_templates_cas_mode_is_read_bound_by_cell_and_joined_to_
         "the pre-B108 path admitted cas: {before:?}"
     );
 
-    let mesh = PeerMesh::read("newyork-1", Deployment::Dev, &lookup)
+    let mesh = read("newyork-1", &lookup)
         .expect("the deployed configuration is admitted")
         .expect("a mesh is configured");
     assert!(
@@ -144,11 +160,11 @@ fn under_cas_a_malformed_mesh_is_refused_at_start_and_a_mesh_with_no_issued_iden
         ),
     ] {
         let env = deployed(peers);
-        let read = PeerMesh::read("newyork-1", Deployment::Dev, &|name| env.get(name).cloned());
+        let read = read("newyork-1", &|name| env.get(name).cloned());
         assert!(read.is_err(), "{why} was admitted under cas: {read:?}");
     }
     let env = deployed(&format!("chicago-1={CHICAGO_CERTIFICATE}@10.68.0.10:7441"));
-    let mesh = PeerMesh::read("newyork-1", Deployment::Dev, &|name| env.get(name).cloned())
+    let mesh = read("newyork-1", &|name| env.get(name).cloned())
         .expect("admitted")
         .expect("configured");
     let refused = mesh.settings(None).expect_err("no identity, no mesh");

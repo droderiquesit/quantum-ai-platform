@@ -13,6 +13,10 @@
 //! configurations that read a mesh at all were the hand-placed-file and
 //! local plaintext ones no deployment uses.
 //!
+//! It lives in this crate rather than in `qip-edge-node` because ADR 0116
+//! lets only the node's `main.rs` name the link beyond
+//! `qip_peer_link::boundary`; the root calls [`PeerMesh::read`].
+//!
 //! [`PeerMesh::read`] parses and refuses the mesh at configuration time as
 //! before — a malformed entry, a certificate bound to two cells, a name no
 //! certificate can carry all stop the process before anything opens — and
@@ -30,13 +34,11 @@
 //! bound cell, so `qip_peer::PeerEndpoint::receive_from` admits the peer's
 //! own frames and still refuses one naming any other cell.
 
+use crate::wire::{CLOCK_BOUND_VARIABLE, LISTEN_VARIABLE, PEERS_VARIABLE, PeerPlan, PeerSettings};
 use qip_core::deployment::Deployment;
 use qip_core::error::{Error, Result};
-use qip_peer_link::{
-    CLOCK_BOUND_VARIABLE, LISTEN_VARIABLE, PEERS_VARIABLE, PeerPlan, PeerSettings,
-};
-use qip_transport::tls::cas::CasSettings;
-use qip_transport::tls::{LinkSecurity, TlsSource, WorkloadIdentity, link_source};
+use qip_tls::cas::CasSettings;
+use qip_tls::{LinkSecurity, TlsSource, WorkloadIdentity, link_source};
 use std::sync::Arc;
 
 /// A peer mesh read from configuration, with or without its identity yet.
@@ -52,22 +54,20 @@ pub enum PeerMesh {
 
 impl PeerMesh {
     /// `None` when neither `QIP_PEER_MESH_LISTEN` nor `QIP_PEER_MESH_PEERS`
-    /// is set. Refuses everything `PeerPlan::parse` and
+    /// is set; the root reads the three mesh variables and passes them, and
+    /// `lookup` serves the TLS variables `link_source` reads. Refuses everything `PeerPlan::parse` and
     /// `PeerSettings::validate` refuse, and a TLS configuration
     /// `link_source` refuses — checked only when a mesh is configured, so a
     /// node with no peers needs no certificate for a link it does not open.
     pub fn read(
         cell: &str,
+        listen: Option<&str>,
+        peers: Option<&str>,
+        clock_bound: Option<&str>,
         deployment: Deployment,
         lookup: &dyn Fn(&str) -> Option<String>,
     ) -> Result<Option<Self>> {
-        let Some(plan) = PeerPlan::parse(
-            cell,
-            lookup(LISTEN_VARIABLE).as_deref(),
-            lookup(PEERS_VARIABLE).as_deref(),
-            lookup(CLOCK_BOUND_VARIABLE).as_deref(),
-        )?
-        else {
+        let Some(plan) = PeerPlan::parse(cell, listen, peers, clock_bound)? else {
             return Ok(None);
         };
         let configuration =

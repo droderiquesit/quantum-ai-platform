@@ -25,10 +25,12 @@
 //!   paper execution, fill and unwind.
 
 pub mod boundary;
+pub mod config;
 mod host;
 pub mod saga;
 pub mod wire;
 
+pub use config::PeerMesh;
 pub use host::{PROBE_INTERVAL, TURN, spawn};
 pub use wire::{
     CLOCK_BOUND_VARIABLE, DEFAULT_CLOCK_BOUND, InboundFrame, LISTEN_VARIABLE, MAX_CLOCK_BOUND,

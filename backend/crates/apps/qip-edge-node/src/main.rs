@@ -84,7 +84,6 @@ use qip_edge_node::outbox::{
     read_fabric, spool_dir, spool_survives_the_machine,
 };
 use qip_edge_node::pass::PassMeter;
-use qip_edge_node::peer_mesh::PeerMesh;
 use qip_edge_node::quote_limits::{QUOTE_LIMITS_VARIABLE, VenueQuoteLimits};
 use qip_edge_node::reprice::{REPRICE_VARIABLE, Requoter, parse_reprice};
 use qip_edge_node::risk::{CellRiskLimits, RISK_LIMITS_VARIABLE};
@@ -106,7 +105,7 @@ use qip_edge_node::{NodeAssembly, assemble_with_risk};
 use qip_feature_dag::engine::FeatureEngine;
 use qip_feature_dag::state::MarketState;
 use qip_observability::metrics::Metrics;
-use qip_peer_link::{LISTEN_VARIABLE, PEERS_VARIABLE};
+use qip_peer_link::{CLOCK_BOUND_VARIABLE, LISTEN_VARIABLE, PEERS_VARIABLE, PeerMesh};
 use qip_routing::reprice::RepricePolicy;
 use qip_storage::lake::LAKE_NAMESPACE;
 use qip_storage::segment::log::{SegmentLog, SegmentLogConfig};
@@ -506,8 +505,15 @@ impl NodeConfig {
         // is loaded only when a peer mesh is configured, so a cell with no
         // peers needs none; under `cas` it is issued in `run`, and the mesh
         // is refused here, before anything opens, if it is malformed
-        // (`qip_edge_node::peer_mesh`, lane B108).
-        let peers = PeerMesh::read(&cell_id, deployment, &|name| std::env::var(name).ok())?;
+        // (`qip_peer_link::PeerMesh`, lane B108).
+        let peers = PeerMesh::read(
+            &cell_id,
+            std::env::var(LISTEN_VARIABLE).ok().as_deref(),
+            std::env::var(PEERS_VARIABLE).ok().as_deref(),
+            std::env::var(CLOCK_BOUND_VARIABLE).ok().as_deref(),
+            deployment,
+            &|name| std::env::var(name).ok(),
+        )?;
         let standby = StandbySettings::read(
             std::env::var(LEASE_VARIABLE).ok().as_deref(),
             std::env::var(ROLE_VARIABLE).ok().as_deref(),
@@ -1569,12 +1575,12 @@ fn run() -> Result<()> {
     // `qip_peer_link::boundary`, because it is the one that spawns it.
     match config.peers.take() {
         Some(mesh) => {
-            let settings = mesh.settings(
+            let settings = &mesh.settings(
                 issued
                     .as_ref()
                     .map(qip_transport::cas::CasIdentity::identity),
             )?;
-            let (port, local) = qip_peer_link::spawn(&settings, Arc::clone(&clock))?;
+            let (port, local) = qip_peer_link::spawn(settings, Arc::clone(&clock))?;
             println!(
                 "qip-edge-node: peer mesh listening on {local} for {} peer(s) over {}; joins an \
                  epoch only with every counterparty's clock measured within {} ms",

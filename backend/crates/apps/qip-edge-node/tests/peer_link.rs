@@ -353,8 +353,11 @@ fn spawn_issued(
             format!("{peer}={}@{peer_at}", cas_name(peer)),
         ),
     ]);
-    let mesh = qip_edge_node::peer_mesh::PeerMesh::read(
+    let mesh = qip_peer_link::PeerMesh::read(
         node,
+        env.get("QIP_PEER_MESH_LISTEN").map(String::as_str),
+        env.get("QIP_PEER_MESH_PEERS").map(String::as_str),
+        None,
         qip_core::deployment::Deployment::Dev,
         &|name| env.get(name).cloned(),
     )
