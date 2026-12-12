@@ -2,7 +2,8 @@
 
 - **Status**: Proposed (wave 1204, lane B23)
 - **Amends**: ADR 0112 §1, the hop table
-- **Decision record**: owner decision 33.315 (2026-12-11)
+- **Decision record**: owner decisions 33.315 (2026-12-11) and 33.339
+  (2026-12-12), which settles the transport
 - **Rows**: R12-CAPITAL-4086, R12-CAPITAL-4087
 
 ## Context
@@ -29,6 +30,19 @@ row for a Cloud Run caller reaching a Compute Engine binary's socket, and
    is not loopback. A certificate that cannot be loaded stops the process
    at start, with no plaintext fallback.
 
+4. **Decided (33.339): origination stays in `qip-api`.** `qip-api` itself
+   originates the mutual TLS through `rustls` (`qip-tls`), on a short-lived
+   CA Service certificate for its own service account, its key generated in
+   memory, its SAN constrained by the template to that one name, with no
+   plaintext fallback. `qip-ledgerd` keeps its one listener and admits
+   `qip-api`'s name as a read-only requester through
+   `QIP_LEDGER_ADMITTED_PEERS` (configuration, from `fabric.tf`
+   `ledger_admitted_peers`; no ledger code changes). Rejected: a second,
+   read-only listener on the ledger (a second surface serving balances and
+   tax lots), and origination in the egress sidecar (a second process
+   holding the identity, and a hop whose TLS the binary cannot see).
+   `QIP_LEDGERD_URL` stays unset until the hop is applied.
+
 ## Open before the link can carry traffic (release step)
 
 - **Server name.** `rustls` checks the ledger's certificate against the URL
@@ -42,8 +56,21 @@ row for a Cloud Run caller reaching a Compute Engine binary's socket, and
   as a file for `qip-api`, as the Compute Engine binaries' startup scripts
   write theirs.
 
-Until all three exist, `QIP_LEDGERD_URL` stays unset, and `qip-api` says
-"NOT READ" in its banner.
+- **Where the settings live.** `qip-api`'s environment on Cloud Run is the
+  committed GitOps manifest (`infrastructure/gitops/envs/<env>/api.yaml`),
+  held in parity with `catalogue.tf`, and not a tfvars line. The 33.35 flip
+  is therefore a manifest change beside the catalogue's: `QIP_LEDGERD_URL`,
+  `QIP_TLS_MODE=cas`, the three `QIP_CAS_*` settings and
+  `QIP_TLS_TRUST_ROOTS_PATH`. The roots file is mounted under a
+  content-hashed directory, and its content is the pool's CA certificates,
+  which exist only once the pool is applied (SEC-10054), so that line of
+  the patch is generated at release rather than written ahead.
+- **The firewall path.** `application-identity -> ledger` (`read`) is
+  sanctioned in `modules/trust-zones`; dev's `permitted_paths` must name it
+  on the ledger's read port (8090, `modules/ledgerd` `listen_port`).
+
+Until all of these exist, `QIP_LEDGERD_URL` stays unset, and `qip-api`
+says "NOT READ" in its banner.
 
 ## What it costs
 
