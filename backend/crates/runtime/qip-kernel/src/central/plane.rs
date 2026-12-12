@@ -2020,12 +2020,7 @@ impl CentralPlane {
         // the plan acted on is chosen, and the plan acted on is the
         // allocator's narrowed to the per-line minimum, so no agent can
         // widen a line.
-        let plans = qip_capital::society::propose_all(&plan, &self.society_inputs)?;
-        let settled = qip_capital::society::settle(&plan, &plans);
-        let settled = qip_capital::society::narrow_for_disagreement(
-            &settled,
-            self.society_inputs.forecast_spread,
-        )?;
+        let (plans, settled) = self.settle_through_society(&plan)?;
         *self.society.lock().unwrap_or_else(|e| e.into_inner()) = plans;
         *self.last_grants.lock().unwrap_or_else(|e| e.into_inner()) = Some(GrantsRecord {
             allocator_total: plan.allocated(),
@@ -2050,6 +2045,41 @@ impl CentralPlane {
         authority: Option<qip_contracts::capital::AuthorityBounds>,
     ) {
         self.authority = authority;
+    }
+
+    /// Every capital agent's plan for `plan`, and `plan` narrowed to the
+    /// per-line minimum of them and by the forecast spread: the one place
+    /// the society's settlement is computed, so the plan the desk deploys
+    /// and the plan the horizon gate budgets against cannot be settled two
+    /// ways (R12-CAPITAL-4085, ADR 0229).
+    fn settle_through_society(
+        &self,
+        plan: &AllocationPlan,
+    ) -> Result<(Vec<qip_capital::society::CapitalPlan>, AllocationPlan)> {
+        let plans = qip_capital::society::propose_all(plan, &self.society_inputs)?;
+        let settled = qip_capital::society::settle(plan, &plans);
+        let settled = qip_capital::society::narrow_for_disagreement(
+            &settled,
+            self.society_inputs.forecast_spread,
+        )?;
+        Ok((plans, settled))
+    }
+
+    /// Hand the society this cycle's figures on record (R12-CAPITAL-4085):
+    /// what the survival waterfall released to opportunity, or `None` when
+    /// this cycle built no budget, and each cell's share bound as the region
+    /// partition last computed it while its region was lit. The forecast
+    /// spread is left as [`Self::set_forecast_spread`] set it. Every figure
+    /// only narrows: an agent with no figure abstains by name, and
+    /// [`qip_capital::society::settle`] never raises a line.
+    pub fn refresh_society_figures(&mut self, survival_budget: Option<Decimal>) {
+        self.society_inputs.survival_budget = survival_budget;
+        self.society_inputs.cell_ceilings = self.lit_share_bounds.clone();
+    }
+
+    /// The figures the society reads at the next allocation.
+    pub fn society_inputs(&self) -> &qip_capital::society::SocietyInputs {
+        &self.society_inputs
     }
 
     /// The figures on record the capital society reads from the next
@@ -2308,7 +2338,13 @@ impl CentralPlane {
         // `allocate` — which is why the numerator shrinks exactly rather than
         // to whatever an `f64` product rounded to.
         let proposals: Vec<StrategyProposal> = self.proposals.values().cloned().collect();
-        let plan = self.allocator.allocate(&proposals, drawdown, now)?;
+        // R12-CAPITAL-4085: the pools are budgeted against the plan as the
+        // capital society settles it, not the allocator's figures before it,
+        // so the gate and the deployed plan read one number for each line.
+        // The society's record is not replaced here: this plan sizes every
+        // proposal, candidates included, and is not the plan acted on.
+        let (_, plan) =
+            self.settle_through_society(&self.allocator.allocate(&proposals, drawdown, now)?)?;
         let mut budgeted = Decimal::ZERO;
         for allocation in &plan.allocations {
             reconciler.budget(&allocation.strategy, allocation.notional)?;

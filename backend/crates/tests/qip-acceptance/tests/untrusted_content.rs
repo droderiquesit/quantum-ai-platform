@@ -394,7 +394,12 @@ fn no_fetching_crate_opens_a_socket_of_its_own() {
 
 /// The files that may read untrusted content directly, and why each one
 /// needs to. Everything else goes through `validate`.
-const INSPECT_ALLOWED: [(&str, &str); 4] = [
+const INSPECT_ALLOWED: [(&str, &str); 5] = [
+    (
+        "backend/crates/services/qip-market-ingestion/src/connector/envelope.rs",
+        "RawEvent's fingerprint and RawPayload hash and store the event's bytes, and \
+         stored_body hands them to a quarantine record (R12-SEC-9065)",
+    ),
     (
         "backend/crates/libs/qip-ai/src/language.rs",
         "UntrustedModelRequest::render: the one place a fetched block is shown to a model, under \
@@ -507,9 +512,9 @@ fn no_file_that_builds_a_model_request_reads_fetched_content_directly() {
 ///
 /// The failure this prevents: a connector reading `event.body` straight into
 /// a field, which is a stranger's string reaching a record with no named
-/// narrowing step. This scan is the coarse net while the field is public;
-/// making the field a private `Untrusted` is the structural guard
-/// (docs/blueprint/lanes/wave1204-B28-R12-SEC-9065-kernel.patch).
+/// narrowing step. The field is a private `Untrusted`, which is the
+/// structural guard (a compile_fail doc test on `RawEvent` proves it); this
+/// scan is the coarse net beside it.
 #[test]
 fn every_source_connector_reads_a_raw_events_body_only_through_its_validator() {
     let mut maps = 0;
