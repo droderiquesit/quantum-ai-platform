@@ -23,6 +23,11 @@ variables {
   }
 
   google_tls_roots_path = "/etc/qip/trust/google-roots.pem"
+
+  # The read API's readers by allowlist (decision 33.315): qip-api's SAN, the
+  # form security.tf derives from the account email.
+  admitted_peers = ["qip-dev-api.test-project.iam.gserviceaccount.com"]
+
   workload_certificates = {
     ca_pool              = "projects/test-project/locations/us-east4/caPools/qip-dev-internal"
     certificate_template = "projects/test-project/locations/us-east4/certificateTemplates/qip-dev-workload"
@@ -144,6 +149,37 @@ run "the_ledger_is_told_its_deployment_and_its_workload_certificate" {
     ])
     error_message = "The ledger's environment file lacks a variable qip-ledgerd needs for its mTLS fabric client."
   }
+
+  # Without the allowlist the read API serves any certificate the pool
+  # issued, so every workload holding one could read the whole ledger.
+  assert {
+    condition     = strcontains(google_compute_instance.ledgerd.metadata["startup-script"], "\nQIP_LEDGER_ADMITTED_PEERS=qip-dev-api.test-project.iam.gserviceaccount.com\n")
+    error_message = "The ledger's environment file does not name its admitted readers, so the read API would serve every pool certificate."
+  }
+}
+
+# An empty allowlist serves every pool certificate; the module refuses it
+# rather than reading it as "no restriction".
+run "a_ledger_admitting_no_named_reader_is_refused" {
+  command = plan
+
+  variables {
+    admitted_peers = []
+  }
+
+  expect_failures = [var.admitted_peers]
+}
+
+# The list is written by a shell heredoc, so a peer carrying shell syntax is
+# an injection into the ledger's environment file.
+run "an_admitted_peer_carrying_shell_syntax_is_refused" {
+  command = plan
+
+  variables {
+    admitted_peers = ["qip-dev-api.example$(id)"]
+  }
+
+  expect_failures = [var.admitted_peers]
 }
 
 run "a_ledger_certificate_living_longer_than_a_day_is_refused" {

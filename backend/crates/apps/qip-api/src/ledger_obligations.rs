@@ -24,55 +24,158 @@
 
 use qip_contracts::ledger::LedgerObligations;
 use qip_core::Timestamp;
+use qip_core::deployment::Deployment;
 use qip_core::error::{Error, Result};
-use qip_transport::http::{ClientLimits, HttpClient};
+use qip_transport::http::{ClientLimits, HttpClient, TlsHttpClient};
+use qip_transport::tls::{TlsSource, WorkloadIdentity};
+use std::sync::Arc;
 use std::time::Duration as StdDuration;
 
-/// The variable naming `qip-ledgerd`'s read API, as `http://host:port`.
+/// The variable naming `qip-ledgerd`'s read API: `https://host:port` on a
+/// deployment, where the ledger serves its read API only over mutual TLS
+/// (decision 33.315, ADR 0112), or `http://` to a loopback address on a
+/// developer's machine.
 pub const URL_VARIABLE: &str = "QIP_LEDGERD_URL";
 
 /// The settlement currency the survival waterfall sizes in, which is the
 /// unit the reading is taken in.
 pub const UNIT: &str = "USD";
 
+/// The explicit bounds every read is taken under: a ledger that does not
+/// answer in a second costs the cycle a second, not a hang.
+fn limits() -> ClientLimits {
+    ClientLimits {
+        connect_timeout: StdDuration::from_secs(1),
+        read_timeout: StdDuration::from_secs(1),
+        write_timeout: StdDuration::from_secs(1),
+        max_body: 64 * 1024,
+        ..ClientLimits::default()
+    }
+}
+
+/// How the reader reaches the ledger.
+#[derive(Clone)]
+enum Transport {
+    /// Plaintext, to a loopback address only.
+    Plain(HttpClient),
+    /// Mutual TLS presenting this process's workload certificate. The issued
+    /// identity, when CA Service issues it, is held so its renewal loop runs
+    /// for as long as the reader exists.
+    Tls(
+        TlsHttpClient,
+        #[allow(dead_code)] Option<Arc<qip_transport::cas::CasIdentity>>,
+    ),
+}
+
+impl std::fmt::Debug for Transport {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Plain(_) => f.write_str("Plain"),
+            Self::Tls(..) => f.write_str("MutualTls"),
+        }
+    }
+}
+
 /// Reads `qip-ledgerd`'s obligations, or nothing when no URL is set.
 #[derive(Clone, Debug)]
 pub struct LedgerObligationsReader {
     base: Option<String>,
-    client: HttpClient,
+    transport: Transport,
+}
+
+/// Whether `host` (as a URL carries it) is a loopback address.
+fn is_loopback(host: &str) -> bool {
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    host == "localhost"
+        || host
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|address| address.is_loopback())
+}
+
+/// The host of an `http://` or `https://` base, without port or path.
+fn host_of(base: &str) -> &str {
+    let rest = base.split_once("://").map_or(base, |(_, rest)| rest);
+    let authority = rest.split('/').next().unwrap_or(rest);
+    if let Some(stripped) = authority.strip_prefix('[') {
+        return stripped.split(']').next().unwrap_or(stripped);
+    }
+    authority
+        .rsplit_once(':')
+        .map_or(authority, |(host, _)| host)
 }
 
 impl LedgerObligationsReader {
-    /// From the environment. A URL that is not plaintext `http://` is
-    /// refused at start rather than at the first cycle: the client speaks
-    /// plaintext only, and the egress proxy is where TLS lives.
-    pub fn from_lookup(lookup: &dyn Fn(&str) -> Option<String>) -> Result<Self> {
+    /// From the environment (decision 33.315). Unset reads nothing. An
+    /// `https://` URL needs this process's workload certificate —
+    /// `QIP_TLS_MODE=cas` (CA Service issues it to qip-api's own service
+    /// account) or `mtls` with the certificate, key and roots placed — and a
+    /// certificate that cannot be loaded stops the process here: there is no
+    /// plaintext fallback. An `http://` URL is admitted only to a loopback
+    /// address, a developer's own machine; anything else is refused.
+    pub fn from_lookup(
+        lookup: &dyn Fn(&str) -> Option<String>,
+        deployment: Deployment,
+        clock: Arc<dyn qip_core::Clock>,
+    ) -> Result<Self> {
         let base = lookup(URL_VARIABLE)
             .map(|value| value.trim().trim_end_matches('/').to_string())
             .filter(|value| !value.is_empty());
-        if let Some(base) = &base
-            && !base.starts_with("http://")
-        {
+        let Some(base) = base else {
+            return Ok(Self::new(None));
+        };
+        if base.starts_with("http://") {
+            if !is_loopback(host_of(&base)) {
+                return Err(Error::invalid(format!(
+                    "configuration: {URL_VARIABLE}={base} is plaintext to a host that is not \
+                     loopback; qip-ledgerd serves its read API only over mutual TLS (decision \
+                     33.315, ADR 0112), so name it https:// and give this process its workload \
+                     certificate"
+                )));
+            }
+            return Ok(Self::new(Some(base)));
+        }
+        if !base.starts_with("https://") {
             return Err(Error::invalid(format!(
-                "configuration: {URL_VARIABLE}={base} is not a plaintext http:// URL; this \
-                 client speaks plaintext only, so point it at qip-ledgerd's read listener or \
-                 its local egress proxy"
+                "configuration: {URL_VARIABLE}={base} is neither https:// nor a loopback http://"
             )));
         }
-        Ok(Self::new(base))
+        let source = qip_transport::tls::link_source(deployment, lookup)?.ok_or_else(|| {
+            Error::invalid(format!(
+                "configuration: {URL_VARIABLE}={base} is mutual TLS and this process has no \
+                 workload certificate; set QIP_TLS_MODE=cas (or mtls with the certificate, key \
+                 and roots). There is no plaintext fallback"
+            ))
+        })?;
+        let (identity, issued) = match source {
+            TlsSource::Files(paths) => (Arc::new(WorkloadIdentity::from_files(&paths)?), None),
+            TlsSource::Issued(settings) => {
+                let issued = qip_storage::gcp::workload_certificate::workload_certificate(
+                    &settings, "qip-api", clock,
+                )?;
+                (issued.identity(), Some(Arc::new(issued)))
+            }
+        };
+        let client = TlsHttpClient::new(limits(), identity.client_config()?);
+        Ok(Self {
+            base: Some(base),
+            transport: Transport::Tls(client, issued),
+        })
     }
 
-    /// A reader for `base`, or one that reads nothing for `None`.
+    /// A plaintext reader for `base`, or one that reads nothing for `None`.
     pub fn new(base: Option<String>) -> Self {
         Self {
             base,
-            client: HttpClient::new(ClientLimits {
-                connect_timeout: StdDuration::from_secs(1),
-                read_timeout: StdDuration::from_secs(1),
-                write_timeout: StdDuration::from_secs(1),
-                max_body: 64 * 1024,
-                ..ClientLimits::default()
-            }),
+            transport: Transport::Plain(HttpClient::new(limits())),
+        }
+    }
+
+    /// A mutual-TLS reader for `base` with the given client configuration —
+    /// for a test holding the in-tree fixture's identity.
+    pub fn over_tls(base: String, config: Arc<qip_transport::rustls::ClientConfig>) -> Self {
+        Self {
+            base: Some(base),
+            transport: Transport::Tls(TlsHttpClient::new(limits(), config), None),
         }
     }
 
@@ -99,7 +202,14 @@ impl LedgerObligationsReader {
             "{base}/api/v1/ledger/obligations?unit={UNIT}&as_of={}",
             at.as_secs()
         );
-        let response = self.client.get(&url).map_err(|error| {
+        let fetched = match &self.transport {
+            Transport::Plain(client) => client.get(&url),
+            Transport::Tls(client, _) => {
+                qip_transport::http::HttpRequest::new_tls(qip_transport::http::Method::Get, &url)
+                    .and_then(|request| client.send(&request))
+            }
+        };
+        let response = fetched.map_err(|error| {
             format!("the ledger's obligations were not read from {url}: {error}")
         })?;
         if response.status != 200 {

@@ -412,6 +412,52 @@ impl FactoryStage {
         })
     }
 
+    /// Every check [`Self::install`] makes that does not depend on the book
+    /// or the venue: the permission register parses, each market's pricing
+    /// rule is valid, and the register admits its create, list and seed.
+    /// Run where a factory is deferred until the book can be measured
+    /// (R12-EXEC-5081), so that a section refused for any other reason is
+    /// refused when it is offered, not when the book is next measured.
+    /// What it cannot judge is whether the desk's limits admit each ladder
+    /// over the book as it will then stand; that is the deferred part.
+    pub fn precheck(plan: &FactoryPlan) -> Result<()> {
+        let permissions = register(&plan.permissions)?;
+        for market in &plan.markets {
+            let named = |error: Error| {
+                Error::denied(format!(
+                    "market {} at {}: {}",
+                    market.product,
+                    market.venue,
+                    error.message()
+                ))
+            };
+            PricingRule::new(
+                market.reference_price,
+                market.half_spread,
+                market.level_step,
+                market.level_size,
+                market.levels,
+                market.tolerance,
+            )
+            .map_err(named)?;
+            for action in [
+                CreationAction::Create,
+                CreationAction::List,
+                CreationAction::Seed,
+            ] {
+                permissions
+                    .admit(&CreationRequest::new(
+                        action,
+                        market.venue.as_str(),
+                        market.product.as_str(),
+                        market.jurisdiction.as_str(),
+                    ))
+                    .map_err(named)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Create, list and seed every planned market, recording in `placed`
     /// each product whose book reached the venue before the step that
     /// might fail after it.

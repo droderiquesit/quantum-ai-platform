@@ -5,21 +5,22 @@
  "rows": [
   {
    "id": "R12-RISK-9049",
-   "claim": "STILL-PARTIAL",
-   "reason": "Paper boundary intact: Terraform variables.tf, AutonomyLevel::deployable in the three roots and the qip-edge/qip-cost-router type layer are untouched; nothing here places an order. Pass 2 (decision 33.306): route_hedge_choice now takes the router it is given (HedgeRouter, implemented by ComputeRouter); plan_routed takes the router and a carried late candidate; judge_late is ADR 0134 decision 2's later-cycle rule (judged only in a later cycle, re-verified against that cycle's worlds, replacing only past HEDGE_REPLACEMENT_MARGIN = 0.01, a dimensionless fraction of the classical plan's cost); a verified answer from a non-classical arm is carried as RoutedHedge.late; the run_cycle test decodes HedgePlanned from the log and finds routed Verified. Passing Platform::compute_router and the carried candidate from run_hedge_brain edits platform.rs (lane B83), so it is wave1204-B23-R12-RISK-9049-platform.patch (git apply --check exit 0, also after the CAPITAL-4086 patch); applied, the run_cycle test passes. Until it lands, production routes through a classical ComputeRouter built in hedge::plan.",
+   "claim": "COMPLETE",
+   "reason": "Paper boundary intact: Terraform variables.tf, AutonomyLevel::deployable in the three roots and the qip-edge/qip-cost-router type layer are untouched; nothing here places an order. Pass 2 (decision 33.306): route_hedge_choice now takes the router it is given (HedgeRouter, implemented by ComputeRouter); plan_routed takes the router and a carried late candidate; judge_late is ADR 0134 decision 2's later-cycle rule (judged only in a later cycle, re-verified against that cycle's worlds, replacing only past HEDGE_REPLACEMENT_MARGIN = 0.01, a dimensionless fraction of the classical plan's cost); a verified answer from a non-classical arm is carried as RoutedHedge.late; the run_cycle test decodes HedgePlanned from the log and finds routed Verified. Lane B83 released platform.rs, so the wiring is in-tree (patch applied and deleted): run_hedge_brain passes the platform's own ComputeRouter (self.constructor.router()) and the carried late candidate, and stores the next one. A quantum-enabled platform's journalled hedge routing carries that router's assessment, not a bare classical router's.",
    "code": [
     "backend/crates/runtime/qip-kernel/src/hedge.rs: HedgeRouter, plan_routed, route_hedge_choice(router, ..), judge_late, LateHedge, LateVerdict, HEDGE_REPLACEMENT_MARGIN, RoutedHedge::late, HedgeBrainReport::late",
     "backend/crates/libs/qip-risk/src/hedge_search.rs: evaluate_portfolio, single_leg_options, verify_proposal (pass 1)",
-    "docs/blueprint/lanes/wave1204-B23-R12-RISK-9049-platform.patch: Platform::run_hedge_brain calls plan_routed(.., self.constructor.router(), self.late_hedge), Platform::late_hedge"
+    "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::run_hedge_brain (plan_routed with self.constructor.router() and self.late_hedge), Platform::late_hedge"
    ],
-   "caller": "Today: qip-api main -> POST /cycle -> run_cycle -> stage_decide -> run_hedge_brain -> hedge::plan -> plan_routed(ComputeRouter::classical(cycle), None). With the patch: run_hedge_brain -> plan_routed(Platform's ComputeRouter, carried late) -> route_hedge_choice and judge_late; HedgePlanned journals routed.",
+   "caller": "qip-api main -> POST /cycle -> run_cycle -> stage_decide -> run_hedge_brain -> hedge::plan_routed(Platform's ComputeRouter, carried late) -> qip_risk::hedge_search::search (acted on), route_hedge_choice -> ComputeRouter::solve -> verify_proposal, judge_late; HedgePlanned journals routed and late.",
    "tests": [
     "qip-kernel::hedge::tests::the_hedge_choice_is_routed_through_the_compute_router_and_the_classical_plan_is_acted_on",
     "qip-risk::hedge_search::tests::a_proposal_from_another_solver_is_verified_classically_and_a_tie_never_beats_the_baseline",
     "qip-risk::hedge_search::tests::the_routed_choice_set_holds_only_candidates_that_protect_every_failing_world",
     "qip-kernel::hedge::tests::a_late_nonclassical_hedge_candidate_replaces_only_in_a_later_cycle_and_only_past_the_margin",
     "qip-kernel::hedge::tests::the_router_arms_leave_the_classical_plan_acted_on_and_carry_only_a_nonclassical_answer",
-    "qip-kernel tests/catalogue_hedge_candidates.rs::a_book_failing_a_library_world_is_planned_a_hedge_from_the_committed_catalogue (routed asserted from the log)"
+    "qip-kernel tests/catalogue_hedge_candidates.rs::a_book_failing_a_library_world_is_planned_a_hedge_from_the_committed_catalogue (routed asserted from the log)",
+    "qip-kernel tests/catalogue_hedge_candidates.rs::the_hedge_job_is_answered_by_the_platforms_own_compute_router"
    ],
    "mutations": [
     {
@@ -91,6 +92,11 @@
      "change": "plan_routed: ignore judge_late's replacement",
      "failed": "SURVIVED: the replacement is unreachable with constructible inputs, because the classical search is exhaustive over singles and pairs and no committed configuration attaches a non-classical arm that could find a cheaper verified portfolio; judge_late's own boundary test holds the rule",
      "restored": true
+    },
+    {
+     "change": "platform.rs run_hedge_brain passes ComputeRouter::classical(self.cycle) instead of self.constructor.router()",
+     "failed": "the_hedge_job_is_answered_by_the_platforms_own_compute_router panicked at catalogue_hedge_candidates.rs:309: left: \"no quantum provider is configured; the classical solver is the default\"",
+     "restored": true
     }
    ],
    "commands": [
@@ -113,6 +119,10 @@
     {
      "run": "git apply --check wave1204-B23-R12-RISK-9049-platform.patch (alone, and after the CAPITAL-4086 patch)",
      "result": "exit 0 both"
+    },
+    {
+     "run": "cargo test -p qip-kernel --test catalogue_hedge_candidates (in-tree)",
+     "result": "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
     }
    ],
    "decisions_proposed": [
@@ -120,20 +130,25 @@
    ],
    "deploy_step": "",
    "post_deploy_check": "",
-   "remaining": "Apply wave1204-B23-R12-RISK-9049-platform.patch when lane B83 releases platform.rs.",
-   "waits_on": "lane B83's hold on platform.rs"
+   "remaining": "None for the unit check. The platform's storing of the next late candidate (self.late_hedge = ...) is exercised only by the unit tests of route_hedge_choice and judge_late; on committed configuration no arm offers a non-classical hedge answer.",
+   "waits_on": ""
   },
   {
    "id": "R12-SEC-9128",
    "claim": "DEPLOY-READY",
-   "reason": "Paper boundary intact: Terraform variables.tf still refuses the three live autonomy values; AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain is untouched; the qip-edge Cell constructor and qip-cost-router Determinism::Required are untouched. Every property the second B13 reader pass found unasserted is now asserted in its own plan run: pool tier ENTERPRISE, publish_crl and publish_ca_cert, the pool's baseline key usage (digital signature, key encipherment, server and client auth), the template's key encipherment, and the root CA (self-signed, EC P-256 key, is_ca with path length 0, cert_sign and crl_sign, deletion refused with live certificates and grace period kept). The plan check is met; dev commits certificate_authority, so the pool and root exist after the owner's apply. Each mutation fails exactly the assertion aimed at it.",
+   "reason": "Paper boundary intact: Terraform variables.tf still refuses the three live autonomy values; AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain is untouched; the qip-edge Cell constructor and qip-cost-router Determinism::Required are untouched. Every property the second B13 reader pass found unasserted is now asserted in its own plan run: pool tier ENTERPRISE, publish_crl and publish_ca_cert, the pool's baseline key usage (digital signature, key encipherment, server and client auth), the template's key encipherment, and the root CA (self-signed, EC P-256 key, is_ca with path length 0, cert_sign and crl_sign, deletion refused with live certificates and grace period kept). The plan check is met; dev commits certificate_authority, so the pool and root exist after the owner's apply. Each mutation fails exactly the assertion aimed at it. Pass 2 (decision 33.307): (a) the closing link is ADR 0112's edge-node to fabricd hop, the dev newyork-1 execution node and the event-fabric broker. Both startup templates already write QIP_TLS_MODE=cas and the pool, template and lifetime, so no tfvars patch is needed beyond decisions 33.14 and 33.15. (b) wave1210-release-step.md orders the pool apply (USD 250/month, SEC-10054), the consumers (33.14 USD 190, 33.15 USD 300) and the evidence run. (c) scripts/cas-leaf-evidence.sh is the runnable check: issuer is the pool root, lifetime is the template's, serverAuth and clientAuth present, CA:FALSE. It writes an evidence file, and qip-acceptance's cas_leaf_evidence holds it to the template. (d) sibling mutations run on the full terraform test suite.",
    "code": [
     "infrastructure/terraform/security.tf: google_privateca_ca_pool.internal, google_privateca_certificate_authority.internal, google_privateca_certificate_template.workload (unchanged)",
-    "infrastructure/terraform/tests/security.tftest.hcl: run the_pool_publishes_revocation_and_the_root_signs_only_leaves"
+    "infrastructure/terraform/tests/security.tftest.hcl: run the_pool_publishes_revocation_and_the_root_signs_only_leaves",
+    "scripts/cas-leaf-evidence.sh",
+    "backend/crates/tests/qip-acceptance/tests/cas_leaf_evidence.rs",
+    "docs/blueprint/lanes/wave1210-release-step.md: R12-SEC-9128 section"
    ],
    "caller": "infrastructure/environments/dev/terraform.tfvars:303 sets certificate_authority = { location = \"us-east4\", organization = \"Algorik\" }; root main.tf -> security.tf count = local.cas_on; infra.yml plan/up applies it.",
    "tests": [
-    "infrastructure/terraform/tests/security.tftest.hcl::the_pool_publishes_revocation_and_the_root_signs_only_leaves"
+    "infrastructure/terraform/tests/security.tftest.hcl::the_pool_publishes_revocation_and_the_root_signs_only_leaves",
+    "qip-acceptance tests/cas_leaf_evidence.rs::the_evidence_check_holds_the_templates_lifetime_and_key_usage",
+    "qip-acceptance tests/cas_leaf_evidence.rs::the_evidence_check_passes_a_template_shaped_leaf_and_names_each_fault"
    ],
    "mutations": [
     {
@@ -205,6 +220,61 @@
      "change": "T14 (adjacent) pool baseline is_ca false -> true",
      "failed": "run the_pool_... fail (T12-T13: run the_pool_admits_only_strong_keys...; T14: run every_security_service_plans_when_named_soundly): Error: Test assertion failed; The pool may issue a CA certificate; a leaked workload key would then mint",
      "restored": true
+    },
+    {
+     "change": "script: clientAuth check removed",
+     "failed": "the_evidence_check_passes... panicked at cas_leaf_evidence.rs:233",
+     "restored": true
+    },
+    {
+     "change": "script: openssl verify refusal removed",
+     "failed": "the_evidence_check_passes... panicked at cas_leaf_evidence.rs:236",
+     "restored": true
+    },
+    {
+     "change": "script: lifetime ceiling removed",
+     "failed": "the_evidence_check_passes... panicked at cas_leaf_evidence.rs:233",
+     "restored": true
+    },
+    {
+     "change": "script: DEFAULT_LIFETIME_SECS 86400 -> 172800",
+     "failed": "the_evidence_check_holds... panicked at cas_leaf_evidence.rs:63",
+     "restored": true
+    },
+    {
+     "change": "script: issuer compared against itself",
+     "failed": "SURVIVED: openssl verify already refuses a leaf from another root; the issuer comparison is the second guard on one fact",
+     "restored": true
+    },
+    {
+     "change": "security.tf D1: pool issuance maximum_lifetime 2592000s",
+     "failed": "Failure! 156 passed, 2 failed: every_security_service_plans_when_named_soundly, a_workload_certificate_lifetime_of_hours_is_admitted",
+     "restored": true
+    },
+    {
+     "change": "security.tf D2: requester SAN hasOnly clause dropped",
+     "failed": "Failure! 155 passed, 3 failed: a_complete_node_is_provisioned_once_the_owner_enables_it, a_named_broker_and_ledger_are_provisioned_in_their_zones, the_three_socket_owning_binaries_and_only_they_may_request_certificates",
+     "restored": true
+    },
+    {
+     "change": "security.tf D3: requester member a foreign account",
+     "failed": "Failure! 155 passed, 3 failed (the same three runs)",
+     "restored": true
+    },
+    {
+     "change": "security.tf D4: requesters for_each ungated by local.cas_on",
+     "failed": "SURVIVED: Success! 158 passed. The state it would expose is unreachable: fabric.tf refuses a broker or ledger with no certificate_authority at plan (preconditions fabric.tf:38 and :184), which fabric.tftest's a_broker_and_ledger_with_no_certificate_authority_are_refused proves; dropping the ledger precondition fails that run",
+     "restored": true
+    },
+    {
+     "change": "security.tf D5: pool count ungated",
+     "failed": "Failure! 17 passed, 17 failed, 124 skipped",
+     "restored": true
+    },
+    {
+     "change": "security.tf D6: template count ungated",
+     "failed": "Failure! 17 passed, 17 failed, 124 skipped",
+     "restored": true
     }
    ],
    "commands": [
@@ -219,28 +289,40 @@
     {
      "run": "terraform validate",
      "result": "Success! The configuration is valid."
+    },
+    {
+     "run": "terraform test (full suite, terraform 1.9.8)",
+     "result": "Success! 158 passed, 0 failed."
+    },
+    {
+     "run": "cargo test -p qip-acceptance --test cas_leaf_evidence",
+     "result": "test result: ok. 2 passed; 0 failed"
     }
    ],
    "decisions_proposed": [],
-   "deploy_step": "Owner's dev apply through infra.yml (plan, then up), which creates the CA pool qip-dev-internal, its root qip-dev-root and the template qip-dev-workload in us-east4 under the committed certificate_authority value (release step; CA Service funded under R12-SEC-10054).",
-   "post_deploy_check": "gcloud privateca pools describe qip-dev-internal --location=us-east4 --format='value(tier,publishingOptions.publishCrl,publishingOptions.publishCaCert)' prints ENTERPRISE True True; gcloud privateca roots describe qip-dev-root --pool=qip-dev-internal --location=us-east4 --format='value(state,keySpec.algorithm)' prints ENABLED EC_P256_SHA256.",
-   "remaining": "Issuing a leaf to a workload needs a requester, which committed dev does not declare (no broker, ledger or execution node; execution_nodes_enabled = false). That is the node/fabric release patch of decisions 33.14 and 33.15, not this row's plan check.",
-   "waits_on": "the owner's dev apply"
+   "deploy_step": "Release: infra.yml apply of the committed certificate_authority (pool, root, template), then decisions 33.14 (event-fabric broker) and 33.15 (newyork-1 node) and their deploys.",
+   "post_deploy_check": "After the pool apply and the 33.14/33.15 deploys: scripts/cas-leaf-evidence.sh --connect <broker>:<port> --root-pem root.pem --out sec-9128-evidence.json from the newyork-1 node, and the reverse, each exit 0 with passed: true in the evidence file.",
+   "remaining": "Only the release step and the evidence run.",
+   "waits_on": "the owner's release step (pool apply, 33.14, 33.15)"
   },
   {
    "id": "R12-RISK-4094",
-   "claim": "STILL-PARTIAL",
-   "reason": "Paper boundary intact: Terraform variables.tf still refuses the three live autonomy values; AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain is untouched; the qip-edge Cell constructor and qip-cost-router Determinism::Required are untouched. The decision-13 model is built: an in-tree PCA over the tape and held set MarketFactor::estimate reads (risk_pca::fit), its window, loadings and variance share, and its qip-ai ModelCard stamped synthetic on a simulated tape. Putting it on RiskDiscovery and CycleJournalEntry, and calling it from Platform::discover_risk, edits cycle.rs and platform.rs, which lane B83 holds; that change and its integration test are written as wave1204-B23-R12-RISK-4094-protected.patch (passes git apply --check), and were applied, tested and mutation-verified in the tree before being reverted.",
+   "claim": "COMPLETE",
+   "reason": "Paper boundary intact: Terraform variables.tf still refuses the three live autonomy values; AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain is untouched; the qip-edge Cell constructor and qip-cost-router Determinism::Required are untouched. The decision-13 model is built: an in-tree PCA over the tape and held set MarketFactor::estimate reads (risk_pca::fit), its window, loadings and variance share, and its qip-ai ModelCard stamped synthetic on a simulated tape. Lane B83 released cycle.rs and platform.rs, so the wiring is in-tree (patch applied and deleted): Platform::discover_risk fits the component every cycle, RiskDiscovery::principal carries it and it emerges when its share rises, and CycleJournalEntry seals it. Next slice built: the card is registered in the deep brain's ModelRegistry by the first learning round of the engine over the synthetic exchange (the deployed feed), stamped synthetic, journalled with that round's cards, refused on the log at the cap like any card.",
    "code": [
     "backend/crates/runtime/qip-kernel/src/risk_pca.rs: fit, PrincipalRisk, model_card, PRINCIPAL_RISK_MODEL_ID",
-    "docs/blueprint/lanes/wave1204-B23-R12-RISK-4094-protected.patch: RiskDiscovery::principal, with_emerging_since principal_component branch, Platform::discover_risk fit call, test in tests/central.rs"
+    "backend/crates/runtime/qip-kernel/src/cycle.rs: RiskDiscovery::principal, with_emerging_since (principal_component)",
+    "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::discover_risk (risk_pca::fit)",
+    "backend/crates/apps/qip-deepbrain/src/learning.rs: LearningDesk::register_risk_brain_card",
+    "backend/crates/apps/qip-deepbrain/src/evolution.rs: EvolutionEngine::risk_card, over_synthetic, maybe_learn"
    ],
-   "caller": "With the patch applied: Platform::run_cycle -> discover_risk -> risk_pca::fit(price_history, held) -> RiskDiscovery::principal -> CycleReport::risk_discovery and CycleJournalEntry::risk_discovery. Without it, risk_pca::fit has no production caller.",
+   "caller": "qip-api main -> POST /cycle -> Platform::run_cycle -> discover_risk -> risk_pca::fit(price_history, held) -> RiskDiscovery::principal -> CycleReport::risk_discovery and CycleJournalEntry::risk_discovery.",
    "tests": [
     "qip-kernel::risk_pca::tests::a_common_mode_nobody_named_is_the_first_component_and_carries_most_of_the_variance",
     "qip-kernel::risk_pca::tests::one_name_or_a_flat_tape_is_not_measured",
     "qip-kernel::risk_pca::tests::the_card_says_the_fit_saw_a_synthetic_tape",
-    "qip-kernel tests/central.rs::the_risk_brains_fitted_component_is_reported_journaled_and_reaches_nothing_the_gate_reads (in the patch)"
+    "qip-kernel tests/central.rs::the_risk_brains_fitted_component_is_reported_journaled_and_reaches_nothing_the_gate_reads",
+    "qip-deepbrain::evolution::tests::the_synthetic_engine_registers_the_risk_brains_card_stamped_synthetic"
    ],
    "mutations": [
     {
@@ -269,18 +351,33 @@
      "restored": true
     },
     {
-     "change": "(patch applied) platform.rs discover_risk: principal: None",
+     "change": "(in-tree) platform.rs discover_risk: principal: None",
      "failed": "the_risk_brains_fitted... panicked at tests/central.rs:8353: the cycle's discovery carries the fitted component",
      "restored": true
     },
     {
-     "change": "(patch applied) cycle.rs with_emerging_since: principal branch guarded by false",
+     "change": "(in-tree) cycle.rs with_emerging_since: principal branch guarded by false",
      "failed": "the_risk_brains_fitted... panicked at tests/central.rs:8372: emerging lists only factor and causal_driver",
      "restored": true
     },
     {
-     "change": "(patch applied) platform.rs: fit over every tape name, not the held set",
+     "change": "(in-tree) platform.rs: fit over every tape name, not the held set",
      "failed": "the_risk_brains_fitted... panicked at tests/central.rs:8360: obj-AAA-DRV is not held",
+     "restored": true
+    },
+    {
+     "change": "(in-tree, adjacent) platform.rs CycleJournalEntry: risk_discovery: None",
+     "failed": "the_risk_brains_fitted... panicked at central.rs:8417 (the journal copy is missing)",
+     "restored": true
+    },
+    {
+     "change": "evolution.rs over_synthetic: declare no risk_card",
+     "failed": "the_synthetic_engine_registers... panicked at evolution.rs:4606: the Risk Brain's card is registered",
+     "restored": true
+    },
+    {
+     "change": "evolution.rs maybe_learn: skip register_risk_brain_card",
+     "failed": "the_synthetic_engine_registers... panicked at evolution.rs:4605: the Risk Brain's card is registered",
      "restored": true
     }
    ],
@@ -294,19 +391,23 @@
      "result": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 112 filtered out"
     },
     {
-     "run": "git apply --check docs/blueprint/lanes/wave1204-B23-R12-RISK-4094-protected.patch",
-     "result": "exit 0"
-    },
-    {
      "run": "cargo clippy -p qip-kernel --all-targets -- -D warnings",
      "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 23.88s"
+    },
+    {
+     "run": "cargo test -p qip-kernel --test central the_risk_brains_fitted (in-tree)",
+     "result": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 114 filtered out"
+    },
+    {
+     "run": "cargo test -p qip-deepbrain --no-fail-fast",
+     "result": "36 test binaries, 524 passed, 0 failed"
     }
    ],
    "decisions_proposed": [],
    "deploy_step": "",
    "post_deploy_check": "",
-   "remaining": "Apply wave1204-B23-R12-RISK-4094-protected.patch once lane B83 releases cycle.rs and platform.rs, then rerun its test. The ModelCard is built by risk_pca::model_card but no running ModelRegistry registers it; registering it in the deep brain's registry is the next slice. The fit has positions to read only once a feed opens them (decision 9), as decision 13's derivation says.",
-   "waits_on": "lane B83's hold on cycle.rs and platform.rs"
+   "remaining": "A replay-fed engine (EvolutionEngine::new over a recording) registers no card, because the adapter does not say whether its tape is synthetic or market.",
+   "waits_on": ""
   },
   {
    "id": "R12-RISK-4099",
@@ -409,11 +510,18 @@
   },
   {
    "id": "R12-CAPITAL-4086",
-   "claim": "DEPLOY-READY",
-   "reason": "Paper boundary intact: Terraform variables.tf, AutonomyLevel::deployable in the three roots and the qip-edge/qip-cost-router type layer are untouched; the fix only lowers a ceiling. Every clause of the integration check is met in-tree (lane B83 released platform.rs, so the patch is applied and deleted). An over-committing plan is refused: a 9.8M order beside a 500k exploration hold on a 10M book is refused naming the survival limit, and admitted once the hold lapses. An ignored obligation is refused (the 2026-11-14 ledger tests). A breached hard limit is refused (the survival-limit veto test). Pass and hold are one act: ReservationLedger::reserve, and a hold now lowers the ceiling the gate reads, in DECIDE, on a ledger reseed and in the router-refusal arm. The one clause a running deployment must meet is the authoritative ledger: qip-api reads obligations from qip-ledgerd only once QIP_LEDGERD_URL is set and a qip-ledgerd is deployed.",
+   "claim": "STILL-PARTIAL",
+   "reason": "Paper boundary intact: Terraform variables.tf, AutonomyLevel::deployable in the three roots and the qip-edge/qip-cost-router type layer are untouched; the fix only lowers a ceiling. Every clause of the integration check is met in-tree (lane B83 released platform.rs, so the patch is applied and deleted). An over-committing plan is refused: a 9.8M order beside a 500k exploration hold on a 10M book is refused naming the survival limit, and admitted once the hold lapses. An ignored obligation is refused (the 2026-11-14 ledger tests). A breached hard limit is refused (the survival-limit veto test). Pass and hold are one act: ReservationLedger::reserve, and a hold now lowers the ceiling the gate reads, in DECIDE, on a ledger reseed and in the router-refusal arm. The one clause a running deployment must meet is the authoritative ledger: qip-api reads obligations from qip-ledgerd only once QIP_LEDGERD_URL is set and a qip-ledgerd is deployed. Decision 33.313: a proposal hold now has its own test (free cash falls by exactly the hold, and the ceiling stands behind it unchanged), and the held: Decimal::ZERO mutation fails it. Two findings stop the DEPLOY-READY reclaim. (1) The test 33.313 suggested asked that the ceiling fall and that an order into the headroom be refused; by design the ceiling stands behind a proposal's own hold (LedgerFigures::standing's documentation records the failure the other way caused), so the test asserts what holds: what survival releases falls by exactly the hold. (2) The 33.35 patch cannot make the post-deploy check pass. qip-api's LedgerObligationsReader accepts only a plaintext http:// URL (ledger_obligations.rs from_lookup), while a deployed qip-ledgerd serves its read API only over mutual TLS with a CA Service client certificate (qip-ledgerd config.rs listen_addr and workload_tls; modules/ledgerd startup QIP_TLS_MODE=cas), and qip-api is not a certificate requester (security.tf cas_requesters: fabricd, ledgerd, edge nodes). Setting QIP_LEDGERD_URL would leave qip-api refused at every cycle, so the patch was not written. Decision 33.314: a second proposal sized into the headroom a held proposal consumed is refused by ReservationLedger::reserve and admitted once the first hold is released; the test's doc comment states why the gate cannot refuse it alone (MaxSurvivalGross reads the book's gross and carries no proposal attribution, and the ceiling stands behind the first proposal's hold). Decision 33.315 built: LedgerObligationsReader reads https:// with this process's workload certificate (link_source: cas issued through qip_storage workload_certificate, or mtls files) over TlsHttpClient with one-second timeouts. It refuses http:// to a non-loopback host, and stops at start when the certificate is missing (no fallback). security.tf makes qip-api a requester exactly when var.ledgerd is declared, and fabric.tf keeps it out of the broker's admitted peers. Three things remain before the link carries traffic, recorded in the ADR 0112 amendment draft: a DNS record resolving the ledger's SAN-shaped name, Cloud Run VPC egress to the ledger zone, and a trust-roots file mounted for qip-api. Security-engineer read (independent subagent, verdict ACCEPTABLE-WITH-FOLLOW-UPS). Two follow-ups are acted on. (1) The ledger's read API served any pool certificate, and serves balances, postings, tax lots and the trial balance as well as obligations; it now admits qip-api's SAN alone (QIP_LEDGER_ADMITTED_PEERS from fabric.tf ledger_admitted_peers, an allowlist; the module refuses an empty list). (2) The broker's admitted peers are now an allowlist (ledgerd and edge nodes), so a future requester joins the fabric only when named. Open from that read: a test that http://localhost:80@evil.com is refused by the reader's loopback check; per-I/O one-second timeouts rather than a total deadline.",
    "code": [
     "backend/crates/services/qip-survival/src/survival.rs: LedgerFigures::unbacked, LedgerFigures::standing",
-    "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::exploration_held, survival_figures (unbacked), stage_decide reseed after the exploration review, lower_survival_ceiling_to_the_book"
+    "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::exploration_held, survival_figures (unbacked), stage_decide reseed after the exploration review, lower_survival_ceiling_to_the_book",
+    "backend/crates/apps/qip-api/src/ledger_obligations.rs: LedgerObligationsReader::from_lookup (https with workload identity, loopback-only http), over_tls, Transport",
+    "backend/crates/apps/qip-api/src/main.rs: from_lookup(lookup, deployment, clock)",
+    "infrastructure/terraform/security.tf: cas_requesters/cas_requester_emails api entry (var.ledgerd)",
+    "infrastructure/terraform/fabric.tf: fabric_admitted_peers excludes api",
+    "docs/blueprint/lanes/wave1204-B23-adr-0112-amendment-api-to-ledgerd.md (Proposed)",
+    "infrastructure/terraform/fabric.tf: ledger_admitted_peers, fabric_admitted_peers (allowlist), module.ledgerd admitted_peers",
+    "infrastructure/terraform/modules/ledgerd: variable admitted_peers (non-empty, DNS-shaped), QIP_LEDGER_ADMITTED_PEERS in startup.sh.tftpl"
    ],
    "caller": "qip-api main -> POST /cycle -> Platform::run_cycle -> stage_decide -> exploration::review (hold) -> reseed_survival_ceiling -> survival_figures(unbacked) -> SurvivalGovernor -> MaxSurvivalGross in the Risk Gate -> submit_order refused.",
    "tests": [
@@ -423,7 +531,13 @@
     "qip-survival::survival::tests::a_hold_that_backs_no_proposal_lowers_the_gross_ceiling_by_exactly_the_hold",
     "qip-kernel tests/survival_gate.rs::an_order_into_capital_held_for_exploration_is_refused",
     "qip-kernel tests/survival_gate.rs::the_same_order_is_admitted_once_the_exploration_hold_is_released",
-    "qip-kernel::platform::decide_tests::a_refused_survival_routing_stands_behind_proposal_holds_and_not_the_exploration_budget"
+    "qip-kernel::platform::decide_tests::a_refused_survival_routing_stands_behind_proposal_holds_and_not_the_exploration_budget",
+    "qip-kernel::platform::decide_tests::a_proposal_hold_alone_lowers_what_survival_releases_by_exactly_the_hold",
+    "qip-kernel::platform::decide_tests::a_second_proposal_sized_into_a_held_proposals_headroom_is_refused_until_the_hold_is_released",
+    "qip-api tests/ledger_obligations_mtls.rs::plaintext_to_a_host_that_is_not_loopback_is_refused_at_start",
+    "qip-api tests/ledger_obligations_mtls.rs::an_https_ledger_with_no_or_missing_workload_certificate_stops_the_process",
+    "qip-api tests/ledger_obligations_mtls.rs::the_reader_round_trips_over_mutual_tls_and_a_foreign_certificate_is_refused",
+    "infrastructure/terraform/tests/fabric.tftest.hcl::qip_api_may_request_a_certificate_only_when_a_ledger_is_declared"
    ],
    "mutations": [
     {
@@ -470,6 +584,56 @@
      "change": "in-tree platform.rs lower_survival_ceiling_to_the_book: exploration subtraction dropped (survived the gate tests, so a unit test was added)",
      "failed": "a_refused_survival_routing... panicked at platform.rs:38781: left: Some(Decimal(50000))",
      "restored": true
+    },
+    {
+     "change": "platform.rs survival_figures: held: Decimal::ZERO",
+     "failed": "a_proposal_hold_alone... panicked at platform.rs:38849: the proposal hold did not lower free cash by exactly the hold, left: Decimal(0)",
+     "restored": true
+    },
+    {
+     "change": "platform.rs survival_figures: held: Decimal::ZERO",
+     "failed": "a_second_proposal_sized... panicked at platform.rs:38904: A's hold left free cash",
+     "restored": true
+    },
+    {
+     "change": "qip-capital reservation.rs reserve: free-balance check disabled",
+     "failed": "a_second_proposal_sized... panicked at platform.rs:38916: B over-commits the balance A holds: ()",
+     "restored": true
+    },
+    {
+     "change": "ledger_obligations.rs: admit any http host",
+     "failed": "plaintext_to_a_host... panicked at ledger_obligations_mtls.rs:54",
+     "restored": true
+    },
+    {
+     "change": "ledger_obligations.rs: fall back to plaintext when no certificate source",
+     "failed": "an_https_ledger... panicked at ledger_obligations_mtls.rs:82",
+     "restored": true
+    },
+    {
+     "change": "ledger_obligations.rs: server-authenticated client without the workload identity",
+     "failed": "the_reader_round_trips... panicked at ledger_obligations_mtls.rs:206",
+     "restored": true
+    },
+    {
+     "change": "security.tf: api requester unconditional on var.ledgerd",
+     "failed": "fabric.tftest: neither_is_provisioned_unless_an_environment_names_it fails (Failure! 0 passed, 1 failed, 12 skipped)",
+     "restored": true
+    },
+    {
+     "change": "fabric.tf: api not excluded from fabric_admitted_peers",
+     "failed": "fabric.tftest: a_named_broker_and_ledger... and the_three_socket_owning_binaries... fail (Failure! 11 passed, 2 failed)",
+     "restored": true
+    },
+    {
+     "change": "fabric.tf: ledger_admitted_peers widened to every requester",
+     "failed": "fabric.tftest the_three_socket_owning_binaries... fails (Failure! 12 passed, 1 failed)",
+     "restored": true
+    },
+    {
+     "change": "fabric.tf: fabric_admitted_peers back to the != fabricd denylist",
+     "failed": "fabric.tftest a_named_broker_and_ledger... and the_three_socket_owning_binaries... fail (Failure! 11 passed, 2 failed)",
+     "restored": true
     }
    ],
    "commands": [
@@ -496,15 +660,35 @@
     {
      "run": "cargo clippy -p qip-kernel -p qip-survival --all-targets -- -D warnings",
      "result": "Finished `dev` profile [unoptimized] target(s) in 27.65s"
+    },
+    {
+     "run": "cargo test -p qip-api --test ledger_obligations_mtls",
+     "result": "test result: ok. 3 passed; 0 failed"
+    },
+    {
+     "run": "terraform test -filter=tests/fabric.tftest.hcl",
+     "result": "Success! 13 passed, 0 failed."
     }
    ],
    "decisions_proposed": [
-    "The exploration budget is the one unbacked hold today; a future hold backing no proposal joins Platform::exploration_held rather than being stood behind."
+    "The exploration budget is the one unbacked hold today; a future hold backing no proposal joins Platform::exploration_held rather than being stood behind.",
+    "Open (needs an architecture decision, likely an ADR): how qip-api on Cloud Run reaches qip-ledgerd's mutual-TLS read API. Options: qip-api's egress sidecar originates mutual TLS with a CA Service leaf for qip-api's service account (adds a requester to security.tf and a hop ADR 0112's table lacks), or qip-ledgerd adds a second, read-only listener reachable over Cloud Run's VPC path. Restrictive recommendation until decided: leave QIP_LEDGERD_URL unset (qip-api says NOT READ in its banner) and do not relax qip-ledgerd's listener."
    ],
-   "deploy_step": "Release act 33.35 (dev tfvars QIP_LEDGERD_URL plus qip-acceptance manifest_wiring.rs NO_LEDGERD_IS_DEPLOYED edit, protected) with 33.17 (qip-ledgerd deploy matrix entry, dev tfvars ledgerd, trust_zones[\"ledger\"], enable_spanner), then the owner's deploy.",
-   "post_deploy_check": "qip-api's startup log prints 'ledger obligations: read from <QIP_LEDGERD_URL> before every cycle, in USD' rather than 'ledger obligations: NOT READ'; GET <QIP_LEDGERD_URL>/api/v1/ledger/obligations answers the fold.",
-   "remaining": "The deployed ledger only: decisions 33.35 and 33.17.",
-   "waits_on": "the owner's release step (33.35, 33.17)"
+   "deploy_step": "Not yet a release act: the qip-api to qip-ledgerd transport above needs a decision first, then 33.35 with 33.17.",
+   "post_deploy_check": "",
+   "remaining": "The transport decision for qip-api to qip-ledgerd; then the 33.35 patch, applied after B80's ledgerd patch (33.17) at release.",
+   "waits_on": "an architecture decision on the qip-api to qip-ledgerd link; then R12-LEDGER-10041, R12-ARCH-7135 and R12-FABRIC-9182",
+   "security_review": {
+    "by": "security-engineer subagent, independent of the builder",
+    "verdict": "ACCEPTABLE-WITH-FOLLOW-UPS",
+    "findings": [
+     "MEDIUM: ledger read API served any pool leaf (acted on: ledger_admitted_peers)",
+     "LOW: IAM condition remains one SAN per requester",
+     "LOW: fabric exclusion was a denylist (acted on: allowlist)",
+     "LOW: loopback parse of userinfo URLs unverified; per-I/O not total timeouts (open)",
+     "paper boundary: all three layers untouched"
+    ]
+   }
   },
   {
    "id": "R12-GOV-6116",
