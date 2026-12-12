@@ -3950,3 +3950,85 @@ mod attested {
         request(Method::Post, path)
     }
 }
+
+/// R12-LEDGER-10185: a custody halt qip-ledgerd raised, posted to the
+/// intake from the ledger's certificate, is signed by the centre and reaches
+/// the one cell it names over the real socket, carrying the ledger's own
+/// instant and reason; the cell verifies it. A halt for a cell this centre
+/// does not serve is refused as such (422), so the ledger reports it rather
+/// than retrying for ever; and a caller outside the admitted names halts
+/// nothing (403), whatever it posts.
+///
+/// Mutations: make `MeshBackbone::halt_cell` restate the halt at `now`
+/// rather than sign the ledger's command (the instant assertion fails);
+/// answer an unknown cell 503 like a transient failure (the 422 assertion
+/// fails); drop the intake's admitted-name check (the 403 assertion fails).
+#[test]
+fn a_custody_halt_posted_by_the_ledger_is_signed_and_reaches_the_one_cell_it_names() -> Result<()> {
+    use qip_api::halt_intake::{HaltIntake, PATH};
+    use qip_contracts::policy::HaltCommand;
+
+    const LEDGER: &str = "qip-dev-ledgerd.paper.iam.gserviceaccount.com";
+    let rig = rig(64)?;
+    let mut downlink = policy_downlink(&rig, "policy-custody-halt")?;
+    let intake = HaltIntake::new(
+        vec![LEDGER.to_string()],
+        Some(rig.mesh.clone()),
+        Arc::new(ManualClock::new(at(Duration::from_secs(3)))) as Arc<dyn Clock>,
+    );
+    let issued = at(Duration::from_secs(1));
+    let reason = "custody reconciliation break at XSIM for session s-1 sequence 7: cash:USD \
+                  venue over cell";
+    let post = |peer: &str, command: &HaltCommand| -> Result<Response> {
+        let mut request = request(Method::Post, PATH);
+        request.headers.remove("authorization");
+        request.headers.insert(
+            qip_transport::server::PEER_IDENTITY_HEADER.to_string(),
+            peer.to_string(),
+        );
+        request.body = serde_json::to_vec(command)
+            .map_err(|error| Error::schema(format!("a halt serialises: {error}")))?;
+        Ok(intake.handle(&request))
+    };
+
+    // A caller outside the admitted names: refused, and nothing is sent.
+    let forged = post(
+        "qip-dev-fabricd.paper.iam.gserviceaccount.com",
+        &HaltCommand::new(CELL, issued, reason),
+    )?;
+    assert_eq!(
+        forged.status,
+        403,
+        "{}",
+        String::from_utf8_lossy(&forged.body)
+    );
+
+    // The ledger's halt: carried.
+    let carried = post(LEDGER, &HaltCommand::new(CELL, issued, reason))?;
+    assert_eq!(
+        carried.status,
+        202,
+        "{}",
+        String::from_utf8_lossy(&carried.body)
+    );
+
+    let batch = downlink.poll(at(Duration::from_secs(5)))?;
+    assert_eq!(batch.halts.len(), 1, "{batch:?}");
+    assert!(batch.refused.is_empty(), "{:?}", batch.refused);
+    assert_eq!(
+        batch.halts[0].issued_at(),
+        issued,
+        "the centre restated the ledger's halt instead of signing it"
+    );
+    assert_eq!(batch.halts[0].reason(), reason);
+
+    // A cell this centre does not serve: refused as such, not retried.
+    let unknown = post(LEDGER, &HaltCommand::new("tokyo-9", issued, reason))?;
+    assert_eq!(
+        unknown.status,
+        422,
+        "{}",
+        String::from_utf8_lossy(&unknown.body)
+    );
+    Ok(())
+}
