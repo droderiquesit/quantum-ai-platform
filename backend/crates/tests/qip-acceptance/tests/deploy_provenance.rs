@@ -1316,7 +1316,13 @@ fn guarded_files_with_patch() -> Vec<(String, String)> {
             .status
             .success()
     };
-    let scratch = std::env::temp_dir().join(format!("qip-9066-{}", std::process::id()));
+    // One directory per call, not per process: the tests of this binary run
+    // on parallel threads, and with one directory each call's
+    // `remove_dir_all` could empty it under another call mid-apply, which
+    // reads as a stale patch rather than as the race it is.
+    static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let call = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let scratch = std::env::temp_dir().join(format!("qip-9066-{}-{call}", std::process::id()));
     let _ = std::fs::remove_dir_all(&scratch);
     for file in GUARDED_FILES {
         let to = scratch.join(file);
@@ -1461,11 +1467,171 @@ fn a_dispatch_from_any_branch_but_the_default_is_refused_before_signing_once_the
     );
 }
 
-/// A job's own keys, before its `steps:`, with comment lines dropped: where
+/// A job's own keys, with comment lines and the `steps:` list dropped: where
 /// `if:`, `needs:` and `continue-on-error:` live for the job as a whole.
+///
+/// Every key at the job's indent is kept wherever it sits, not only those
+/// above `steps:`. YAML does not order a mapping's keys, so an `if:` or a
+/// `continue-on-error:` written after the steps binds the job exactly as one
+/// written before them, and this header stopped at `steps:` until round 50.
 fn job_header(body: &str) -> String {
-    let end = body.find("\n    steps:").map_or(body.len(), |at| at + 1);
-    code_of(&body[..end])
+    let mut kept: Vec<&str> = Vec::new();
+    let mut in_steps = false;
+    for line in body.lines() {
+        let code = line.trim_start();
+        if !code.is_empty() && !code.starts_with('#') && line.len() - code.len() <= 4 {
+            // A line at the key indent that opens no readable key (a step
+            // written at four spaces) leaves the state as it was; `job_keys`
+            // refuses it outright.
+            if let Some((key, _)) = key_of(code) {
+                in_steps = key == "steps";
+            }
+        }
+        if !in_steps {
+            kept.push(line);
+        }
+    }
+    code_of(&kept.join("\n"))
+}
+
+/// The key a mapping line opens, unquoted, with the text after its colon;
+/// `None` when the line opens no key this scan can read — a sequence item,
+/// a flow mapping, a complex key, or `if:always()`, which YAML reads as a
+/// plain scalar rather than a key because no space follows the colon.
+fn key_of(code: &str) -> Option<(String, &str)> {
+    let at = code
+        .match_indices(':')
+        .map(|(at, _)| at)
+        .find(|&at| matches!(code.as_bytes().get(at + 1), None | Some(b' ')))?;
+    let key = code[..at].trim();
+    let key = key
+        .strip_prefix('"')
+        .and_then(|key| key.strip_suffix('"'))
+        .or_else(|| {
+            key.strip_prefix('\'')
+                .and_then(|key| key.strip_suffix('\''))
+        })
+        .unwrap_or(key);
+    let readable = !key.is_empty()
+        && !key.starts_with('-')
+        && key
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+    readable.then(|| (key.to_string(), code[at + 1..].trim()))
+}
+
+/// One job-level key: its name, the text after its colon on its own line,
+/// and every line after that up to the next job-level key, as written —
+/// continuation lines, block-scalar content, comments and blank lines alike.
+struct JobKey {
+    name: String,
+    inline: String,
+    rest: Vec<String>,
+}
+
+/// A job's keys at its own indent (four spaces), wherever they sit in its
+/// body, each with what follows it.
+///
+/// A line this cannot place is an error rather than skipped, because a
+/// skipped line is a key nobody checked: a line at the key indent that opens
+/// no readable key (a step or a `needs:` item written at four spaces, a flow
+/// mapping), a key declared twice, content before any key, or anything
+/// shallower than a key — which is where a whole job written in flow style
+/// (`  publish: {uses: ..., secrets: inherit}`) lands, because
+/// `workflow_jobs` opens a job only on a line ending in `:` and folds this
+/// one into the job before it.
+fn job_keys(job: &str, body: &str) -> Result<Vec<JobKey>, String> {
+    let mut keys: Vec<JobKey> = Vec::new();
+    for line in body.lines() {
+        let code = line.trim_start();
+        let indent = line.len() - code.len();
+        if code.is_empty() || code.starts_with('#') || indent > 4 {
+            match keys.last_mut() {
+                Some(key) => key.rest.push(line.to_string()),
+                None if code.is_empty() || code.starts_with('#') => {}
+                None => return Err(format!("`{job}` has `{code}` before any key of its own")),
+            }
+            continue;
+        }
+        if indent < 4 {
+            return Err(format!(
+                "`{job}` has `{code}` shallower than its keys, which this scan cannot read"
+            ));
+        }
+        let Some((name, inline)) = key_of(code) else {
+            return Err(format!(
+                "`{job}` has `{code}` at its key indent, which this scan cannot read as a key"
+            ));
+        };
+        if keys.iter().any(|key| key.name == name) {
+            return Err(format!("`{job}` declares `{name}:` twice"));
+        }
+        keys.push(JobKey {
+            name,
+            inline: inline.to_string(),
+            rest: Vec::new(),
+        });
+    }
+    Ok(keys)
+}
+
+/// A job-level key's value on one line: the text after its colon, with a
+/// block-scalar indicator (`>`, `>-`, `|`, `|-` and the rest) dropped,
+/// joined to every more-indented line after it — comment-looking ones too,
+/// since inside a block scalar a `#` is content. A folded or literal `if:`
+/// puts its whole expression on the lines below the key, and a plain scalar
+/// may continue there, so a check of the key's own line reads `>-` and
+/// nothing it opens. That is how `if: >-` over `always()` passed until
+/// round 50.
+fn key_value(key: &JobKey) -> String {
+    let inline = key.inline.trim();
+    let block = inline.starts_with(['|', '>'])
+        && inline[1..]
+            .chars()
+            .all(|c| matches!(c, '+' | '-' | '1'..='9'));
+    let mut parts: Vec<&str> = Vec::new();
+    if !block && !inline.is_empty() {
+        parts.push(inline);
+    }
+    for line in &key.rest {
+        let code = line.trim_start();
+        if !code.is_empty() && line.len() - code.len() > 4 {
+            parts.push(code.trim_end());
+        }
+    }
+    parts.join(" ")
+}
+
+/// Whether a job-level `if:` names nothing but the success of jobs it
+/// needs: `needs.<job>.result == 'success'` terms joined by `&&`, inside
+/// `${{ }}` or not. A condition with no status function gets GitHub's
+/// implicit `success()`, so these terms only narrow what `needs:` already
+/// waits for. Anything else is refused, not judged: `cancelled() || true`
+/// names no function the opener list looks for and still runs after a
+/// failed `gate`, because naming any status function drops the implicit
+/// `success()`.
+fn only_needs_succeeded(condition: &str) -> bool {
+    let condition = condition.trim();
+    let expression = condition
+        .strip_prefix("${{")
+        .and_then(|inner| inner.strip_suffix("}}"))
+        .unwrap_or(condition)
+        .trim();
+    !expression.is_empty()
+        && expression.split("&&").all(|term| {
+            let sides: Vec<&str> = term.split("==").map(str::trim).collect();
+            let [left, "'success'"] = sides.as_slice() else {
+                return false;
+            };
+            left.strip_prefix("needs.")
+                .and_then(|rest| rest.strip_suffix(".result"))
+                .is_some_and(|job| {
+                    !job.is_empty()
+                        && job
+                            .chars()
+                            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+                })
+        })
 }
 
 /// `attribute_condition`'s expression, from the parenthesis after the
@@ -1544,7 +1710,11 @@ fn the_provider_binds_deploy_yml_to_the_default_branch_once_the_patch_is_applied
 }
 
 /// deploy.yml's jobs, each as its name and its body: the lines at two
-/// spaces of indent under `jobs:` that end in `:` open one.
+/// spaces of indent under `jobs:` that end in `:` open one. A line at two
+/// spaces that does not — a job written as a one-line flow mapping, or a
+/// job key with a comment after it — opens nothing and is folded into the
+/// job before it, where `job_keys` refuses it as shallower than a key
+/// rather than letting the job it declares go unread.
 fn workflow_jobs(workflow: &str) -> Vec<(String, String)> {
     let at = workflow
         .find("\njobs:\n")
@@ -1566,32 +1736,107 @@ fn workflow_jobs(workflow: &str) -> Vec<(String, String)> {
 }
 
 /// The jobs a job's `needs:` names, in its one-line, bracketed or listed
-/// form.
-fn job_needs(body: &str) -> Vec<String> {
-    let lines: Vec<&str> = body.lines().collect();
-    let Some(at) = lines.iter().position(|l| l.starts_with("    needs:")) else {
-        return Vec::new();
+/// form, and an error for every other form.
+///
+/// A form this cannot read is refused, never read as naming nothing or as
+/// naming what it does not. Until round 50 a comment line between `needs:`
+/// and its list was read as an empty list, and the bracketed form was read
+/// by trimming brackets off the ends of the line, so `needs: [] # images,
+/// gate` — which YAML reads as needing nothing — was read as needing `gate`.
+fn job_needs(job: &str, body: &str) -> Result<Vec<String>, String> {
+    let keys = job_keys(job, body)?;
+    let Some(key) = keys.iter().find(|key| key.name == "needs") else {
+        return Ok(Vec::new());
     };
-    let inline = lines[at]["    needs:".len()..].trim();
+    let unreadable = |form: &str| {
+        format!(
+            "`{job}`'s `needs:` is in a form this scan cannot read ({form}), so it is refused \
+             rather than read as naming nothing or as naming what it does not"
+        )
+    };
+    let is_name = |name: &str| {
+        !name.is_empty()
+            && name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    };
+    let mut names: Vec<String> = Vec::new();
+    let inline = key.inline.as_str();
     if !inline.is_empty() {
-        return inline
-            .trim_matches(|c| c == '[' || c == ']')
-            .split(',')
-            .map(|name| name.trim().to_string())
-            .filter(|name| !name.is_empty())
-            .collect();
+        match inline
+            .strip_prefix('[')
+            .and_then(|list| list.strip_suffix(']'))
+        {
+            Some(list) => {
+                for name in list.split(',').map(str::trim) {
+                    if !is_name(name) {
+                        return Err(unreadable(&format!("`{inline}`")));
+                    }
+                    names.push(name.to_string());
+                }
+            }
+            None if is_name(inline) => names.push(inline.to_string()),
+            None => return Err(unreadable(&format!("`{inline}`"))),
+        }
+        // Only comments and blank lines may follow the one-line form: a
+        // bracketed list continued onto the next line is a form this does
+        // not read.
+        if let Some(code) = key
+            .rest
+            .iter()
+            .map(|line| line.trim())
+            .find(|code| !code.is_empty() && !code.starts_with('#'))
+        {
+            return Err(unreadable(&format!("`{inline}` continued by `{code}`")));
+        }
+        return Ok(names);
     }
-    lines[at + 1..]
-        .iter()
-        .take_while(|l| l.starts_with("      - "))
-        .map(|l| l.trim_start_matches("      - ").trim().to_string())
-        .collect()
+    // The listed form: `- <job>` items with nothing before or between them.
+    // Comments and blank lines after the last item belong to what follows.
+    let mut ended = false;
+    for line in &key.rest {
+        let code = line.trim();
+        if code.is_empty() || code.starts_with('#') {
+            if names.is_empty() {
+                let what = if code.is_empty() {
+                    "a blank line"
+                } else {
+                    code
+                };
+                return Err(unreadable(&format!("`{what}` before its first item")));
+            }
+            ended = true;
+            continue;
+        }
+        match code.strip_prefix("- ").map(str::trim) {
+            Some(name) if !ended && is_name(name) => names.push(name.to_string()),
+            _ => return Err(unreadable(&format!("`{code}` in its list"))),
+        }
+    }
+    if names.is_empty() {
+        return Err(unreadable("a `needs:` naming nothing"));
+    }
+    Ok(names)
 }
 
-/// A job's steps, in order, each as its text from its `- ` line.
+/// A job's steps, in order, each as its text from its `- ` line, read from
+/// its `steps:` list only: an item of a listed `needs:` is not a step.
 fn job_steps(body: &str) -> Vec<String> {
     let mut steps: Vec<String> = Vec::new();
+    let mut in_steps = false;
     for line in body.lines() {
+        let code = line.trim_start();
+        if !code.is_empty()
+            && !code.starts_with('#')
+            && line.len() - code.len() <= 4
+            && let Some((key, _)) = key_of(code)
+        {
+            in_steps = key == "steps";
+            continue;
+        }
+        if !in_steps {
+            continue;
+        }
         if line.starts_with("      - ") {
             steps.push(String::new());
         }
@@ -1621,14 +1866,41 @@ fn is_privileged_step(step: &str) -> bool {
         || code.contains("cosign")
 }
 
+/// A job that asks for an OIDC token, holds a sign, attest or Google-auth
+/// step, or hands its work to a workflow this file does not hold.
+///
+/// A job-level `uses:` calls a reusable workflow. Its steps are not in
+/// deploy.yml, so none of them can be read for a sign or an auth, and with
+/// `secrets:` (`inherit` or a mapping) the call passes this workflow's
+/// secrets to steps nobody here can see; either key makes the job
+/// privileged by construction. Until round 50 such a job had no steps for
+/// `is_privileged_step` to read and so needed no `gate`. `permissions:
+/// write-all` grants `id-token: write` without naming it, and the job's
+/// whole code is read beside its steps, so a sign written where
+/// `job_steps` does not look is still seen.
+fn is_privileged_job(job: &str, body: &str) -> Result<bool, String> {
+    let keys = job_keys(job, body)?;
+    let compact: String = code_of(body).split_whitespace().collect();
+    Ok(compact.contains("id-token:write")
+        || compact.contains("permissions:write-all")
+        || compact.contains("secrets:inherit")
+        || keys
+            .iter()
+            .any(|key| key.name == "uses" || key.name == "secrets")
+        || is_privileged_step(body)
+        || job_steps(body).iter().any(|step| is_privileged_step(step)))
+}
+
 /// R12-CICD-9066: the default-branch guard is in the gate job, and a guard
 /// is only a guard if nothing that signs can start without it. With the
 /// 9066 patch applied (a scratch copy until a person applies it), every job
 /// holding a sign, attest or Google-auth step, or asking for an OIDC token
-/// (`id-token: write`), must reach `gate` through `needs:`, directly or
-/// through jobs that do; and inside `gate`, the guard must come before any
-/// step that authenticates. A job that signs beside the gate rather than
-/// after it would run on a branch dispatch whatever the guard said.
+/// (`id-token: write`, or `write-all`), or — since round 50 — calling a
+/// reusable workflow or passing it secrets, must reach `gate` through
+/// `needs:`, directly or through jobs that do; and inside `gate`, the guard
+/// must come before any step that authenticates. A job that signs beside
+/// the gate rather than after it would run on a branch dispatch whatever
+/// the guard said.
 ///
 /// Mutations, made in the applied deploy.yml, carried back into the patch
 /// and restored with `cmp` — wave1204 lane B82, 2026-12-12:
@@ -1660,10 +1932,71 @@ fn is_privileged_step(step: &str) -> bool {
 /// - `images` drops `gate` from its needs while `simulation-gate` has
 ///   `if: ${{ !cancelled() }}`: fails, "`simulation-gate` runs on
 ///   `if: ${{ !cancelled() }}`".
+///
+/// Round 50 (the scan read each header line on its own and only above
+/// `steps:`, took a job's privilege from its steps alone, and read `needs:`
+/// by trimming brackets). Each shape below is written into the applied
+/// deploy.yml in memory by
+/// `every_shape_that_evaded_the_guard_scan_is_refused_and_the_plain_forms_are_admitted`,
+/// run through this test's own scan, and must fail with the text quoted.
+///
+/// Run through the round-49 scan on 2026-12-12 (the old test body built as
+/// a scratch test target, run, and deleted), thirteen of these sixteen were
+/// admitted; the three it refused, it refused by accident, as noted.
+///
+/// - (a) `images` gets `if: >-` with `always()` on the next line: fails,
+///   "`images` runs on a job-level `if:` reading `always()` once its lines
+///   are joined";
+/// - (a) `deploy` gets `if: |` over `${{ !cancelled() }}`: fails, the same
+///   for `deploy`, reading `${{ !cancelled() }}`;
+/// - (a) `simulation-gate` gets `if: success() ||` continued by `failure()`
+///   on the next line: fails, the same, reading `success() || failure()`;
+/// - (a) `paper-gate` gets `if: ${{ cancelled() || true }}`, which names no
+///   opener and still runs after a failed `gate`: fails, "`paper-gate`
+///   carries a job-level `if: ${{ cancelled() || true }}`, which is not only
+///   `needs.<job>.result == 'success'` terms joined by `&&`";
+/// - (a) `gate` gets `if: false` after its steps: fails, "the gate job
+///   carries a job-level `if:` (false), so the guard can be skipped";
+/// - (a) `simulation-gate` gets `if: always()` after its steps: fails,
+///   "`simulation-gate` runs on `if: always()`";
+/// - (b) `paper-gate` gets `continue-on-error: ${{ github.event_name ==
+///   'workflow_dispatch' }}`: fails, "`paper-gate` carries
+///   `continue-on-error: ${{ github.event_name == 'workflow_dispatch' }}`,
+///   which is not the literal `false`";
+/// - (b) `images` gets `continue-on-error: >-` over `true`: fails,
+///   "`images` carries `continue-on-error: true`, which is not the literal
+///   `false`";
+/// - (c) a new job `publish` holding only `uses:
+///   ./.github/workflows/image.yml`, with no `needs:`: fails, "`publish`
+///   signs, attests or authenticates and can start without `gate`"; so do
+///   a steps job carrying `secrets: inherit` and one granted `permissions:
+///   write-all`;
+/// - (c) `publish` written as the one-line flow mapping `{uses:
+///   ./.github/workflows/image.yml, secrets: inherit}`: fails, "`images` has
+///   `publish: {uses: ./.github/workflows/image.yml, secrets: inherit}`
+///   shallower than its keys";
+/// - (d) a comment line between `images`'s `needs:` and its list, at the
+///   item indent or at the key indent: fails, "`images`'s `needs:` is in a
+///   form this scan cannot read (`# the gate and both acceptance jobs`
+///   before its first item)". Round 49 refused both only because it read
+///   the list as empty and so found `images` unable to reach `gate`;
+/// - (d) `deploy` gets `needs: [] # images, gate`, which YAML reads as
+///   needing nothing: fails, "`deploy`'s `needs:` is in a form this scan
+///   cannot read (`[] # images, gate`)". Round 49 trimmed brackets off the
+///   line's ends, read `gate` out of the comment, and admitted it;
+/// - (d) `images` gets `needs: [gate,` continued on the next line: fails,
+///   "`images`'s `needs:` is in a form this scan cannot read (`[gate,`)".
+///   Round 49 refused it only on its on-path premise.
 #[test]
 fn a_signing_job_cannot_start_unless_the_default_branch_guard_ran() {
     let files = guarded_files_with_patch();
-    let workflow = &files[0].1;
+    assert_every_signing_job_waits_for_the_guard(&files[0].1);
+}
+
+/// The scan the test above runs on the applied deploy.yml and the test below
+/// runs on each shape that evaded it, so a shape is refused by the very code
+/// that admits the committed workflow.
+fn assert_every_signing_job_waits_for_the_guard(workflow: &str) {
     let jobs = workflow_jobs(workflow);
     let names: Vec<&str> = jobs.iter().map(|(name, _)| name.as_str()).collect();
     assert!(
@@ -1673,7 +2006,10 @@ fn a_signing_job_cannot_start_unless_the_default_branch_guard_ran() {
 
     let needs: std::collections::BTreeMap<&str, Vec<String>> = jobs
         .iter()
-        .map(|(name, body)| (name.as_str(), job_needs(body)))
+        .map(|(name, body)| {
+            let named = job_needs(name, body).unwrap_or_else(|error| panic!("{error}"));
+            (name.as_str(), named)
+        })
         .collect();
     let reaches_gate = |start: &str| -> bool {
         let mut seen = std::collections::BTreeSet::new();
@@ -1695,9 +2031,8 @@ fn a_signing_job_cannot_start_unless_the_default_branch_guard_ran() {
     let privileged: Vec<&str> = jobs
         .iter()
         .filter(|(name, _)| name != "gate")
-        .filter(|(_, body)| {
-            code_of(body).contains("id-token: write")
-                || job_steps(body).iter().any(|step| is_privileged_step(step))
+        .filter(|(name, body)| {
+            is_privileged_job(name, body).unwrap_or_else(|error| panic!("{error}"))
         })
         .map(|(name, _)| name.as_str())
         .collect();
@@ -1768,6 +2103,47 @@ fn a_signing_job_cannot_start_unless_the_default_branch_guard_ran() {
                 "`{name}` carries `continue-on-error: true`, so its failure counts as success"
             );
         }
+        // The same keys read whole, wherever they sit and however they are
+        // written. The line scan above reads one line at a time, so a folded
+        // or literal `if:` (`>-`, `|`) or a plain one continued below the
+        // key showed it only the indicator; and a `continue-on-error:`
+        // expression need not spell `true` to evaluate to it. Round 50's
+        // readers found both. A job-level `if:` on this path may only narrow
+        // what `needs:` waits for, and `continue-on-error:` may only be the
+        // literal `false`.
+        let keys = job_keys(name, body).unwrap_or_else(|error| panic!("{error}"));
+        for key in &keys {
+            let value = key_value(key);
+            match key.name.as_str() {
+                "if" => {
+                    assert!(
+                        name != "gate",
+                        "the gate job carries a job-level `if:` ({value}), so the guard can be skipped"
+                    );
+                    let compact: String = value.split_whitespace().collect();
+                    for opener in ["always()", "!cancelled()", "failure()"] {
+                        assert!(
+                            !compact.contains(opener),
+                            "`{name}` runs on a job-level `if:` reading `{value}` once its lines \
+                             are joined, which starts it after `gate` failed or was skipped, \
+                             whatever the default-branch guard decided"
+                        );
+                    }
+                    assert!(
+                        only_needs_succeeded(&value),
+                        "`{name}` carries a job-level `if: {value}`, which is not only \
+                         `needs.<job>.result == 'success'` terms joined by `&&`, so it can start \
+                         the job where `needs:` alone would not"
+                    );
+                }
+                "continue-on-error" => assert!(
+                    value == "false",
+                    "`{name}` carries `continue-on-error: {value}`, which is not the literal \
+                     `false`, so its failure can count as success"
+                ),
+                _ => {}
+            }
+        }
     }
 
     let gate = jobs
@@ -1790,4 +2166,273 @@ fn a_signing_job_cannot_start_unless_the_default_branch_guard_ran() {
         !code_of(gate).contains("id-token: write"),
         "the gate job asks for an OIDC token, so it could authenticate before its own guard ran"
     );
+}
+
+/// The message a `catch_unwind` payload carries. Takes the payload already
+/// dereferenced (`&*payload`): a reference to the `Box` itself also
+/// satisfies `Any`, and downcasting it answers "is the payload a `Box`" —
+/// always no, silently. The idiom is `event_fabric_harness.rs`'s.
+fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
+    payload
+        .downcast_ref::<String>()
+        .cloned()
+        .or_else(|| payload.downcast_ref::<&str>().map(|s| (*s).to_string()))
+        .unwrap_or_default()
+}
+
+const IMAGES_NEEDS: &str = "    needs: [gate, simulation-gate, paper-gate]\n";
+const DEPLOY_NEEDS: &str = "    needs: images\n";
+const SIMULATION_HEAD: &str = "    name: simulation engine and twin acceptance\n    needs: gate\n";
+const PAPER_HEAD: &str = "    name: paper-trading boundary acceptance\n    needs: gate\n";
+const BEFORE_SIMULATION: &str = "\n  simulation-gate:\n";
+const BEFORE_PAPER: &str = "\n  paper-gate:\n";
+const BEFORE_DEPLOY: &str = "\n  deploy:\n";
+
+/// Each job-header shape round 50's readers found passing the scan, written
+/// into the applied deploy.yml in memory and run through
+/// `assert_every_signing_job_waits_for_the_guard`, the scan
+/// `a_signing_job_cannot_start_unless_the_default_branch_guard_ran` runs on
+/// the file itself; and beside them the plain forms the scan must still
+/// admit, so a scan that refused everything fails here too. Each refusal
+/// must carry its own reason, so a shape refused by accident — by a premise
+/// or a neighbouring check — is reported rather than counted.
+///
+/// Mutations of the scan, each made in this file, run with this test, and
+/// the file restored byte-for-byte (checked with `cmp`) — wave1204 round
+/// 50, 2026-12-12:
+///
+/// - (a) `key_value` keeps only the key's own line (its continuation test
+///   made `if false && ...`): fails, "(a) a folded `if: >-` on `images` with
+///   `always()` on the next line was refused, but not for the reason it
+///   carries", the scan then reading an empty `if:` and refusing it as no
+///   needs-success term. The allow-list fails closed without the join; the
+///   join is what names the opener, and what admits a folded condition
+///   that is only needs-success terms;
+/// - (a) `only_needs_succeeded` made `true || ...`: fails, "(a) `if: ${{
+///   cancelled() || true }}` on `paper-gate`, naming no opener was admitted
+///   by the guard scan";
+/// - (b) the `continue-on-error` arm put back to round 49's
+///   `!value.contains("true")`: fails, "(b) `continue-on-error:` on
+///   `paper-gate` as an expression with no literal `true` was admitted by
+///   the guard scan";
+/// - (c) `is_privileged_job`'s `uses`/`secrets` key term made `false &&
+///   ...`: fails, "(c) a job calling a reusable workflow with no `needs:`
+///   was admitted by the guard scan";
+/// - (d) `job_needs` reading the one-line form as round 49 did, trimming
+///   brackets off its ends: fails, "(d) `needs: [] # images, gate` on
+///   `deploy`, which YAML reads as needing nothing was admitted by the guard
+///   scan";
+/// - (d) `job_needs` reading a comment before its list as an empty list, as
+///   round 49 did (`return Ok(Vec::new())`): fails, "(d) a comment line
+///   between `images`'s `needs:` and its list was refused, but not for the
+///   reason it carries", the refusal being "`images` signs, attests or
+///   authenticates and can start without `gate`";
+/// - `job_header` stopping at `steps:` again: fails, "(a) a job-level `if:
+///   always()` on `simulation-gate` written after its steps was refused, but
+///   not for the reason it carries" — the key scan still refuses the shape,
+///   so a header that stops at `steps:` is caught twice, and the reason is
+///   what says which check did;
+/// - `job_keys` skipping a line shallower than a key (`continue;`) instead
+///   of refusing it: fails, "(c) a reusable-workflow call written as a
+///   one-line flow mapping was admitted by the guard scan".
+#[test]
+fn every_shape_that_evaded_the_guard_scan_is_refused_and_the_plain_forms_are_admitted() {
+    let files = guarded_files_with_patch();
+    let applied = files[0].1.as_str();
+    // The premise every case starts from: the applied file itself passes.
+    assert_every_signing_job_waits_for_the_guard(applied);
+    let edit = |shape: &str, anchor: &str, replacement: &str| -> String {
+        assert_eq!(
+            applied.matches(anchor).count(),
+            1,
+            "premise: the anchor for {shape} occurs exactly once in the applied deploy.yml: \
+             {anchor:?}"
+        );
+        applied.replacen(anchor, replacement, 1)
+    };
+    let images_needs = |line: &str| format!("{IMAGES_NEEDS}{line}");
+    let refused: Vec<(&str, &str, String, &str)> = vec![
+        (
+            "(a) a folded `if: >-` on `images` with `always()` on the next line",
+            IMAGES_NEEDS,
+            images_needs("    if: >-\n      always()\n"),
+            "`images` runs on a job-level `if:` reading `always()`",
+        ),
+        (
+            "(a) a literal `if: |` on `deploy` holding `${{ !cancelled() }}`",
+            DEPLOY_NEEDS,
+            format!("{DEPLOY_NEEDS}    if: |\n      ${{{{ !cancelled() }}}}\n"),
+            "`deploy` runs on a job-level `if:` reading `${{ !cancelled() }}`",
+        ),
+        (
+            "(a) a plain `if:` on `simulation-gate` continued onto a second line",
+            SIMULATION_HEAD,
+            format!("{SIMULATION_HEAD}    if: success() ||\n      failure()\n"),
+            "`simulation-gate` runs on a job-level `if:` reading `success() || failure()`",
+        ),
+        (
+            "(a) `if: ${{ cancelled() || true }}` on `paper-gate`, naming no opener",
+            PAPER_HEAD,
+            format!("{PAPER_HEAD}    if: ${{{{ cancelled() || true }}}}\n"),
+            "`paper-gate` carries a job-level `if: ${{ cancelled() || true }}`, which is not \
+             only `needs.<job>.result == 'success'` terms",
+        ),
+        (
+            "(a) a job-level `if: false` on `gate` written after its steps",
+            BEFORE_SIMULATION,
+            format!("\n    if: false\n{BEFORE_SIMULATION}"),
+            "the gate job carries a job-level `if:` (false), so the guard can be skipped",
+        ),
+        (
+            "(a) a job-level `if: always()` on `simulation-gate` written after its steps",
+            BEFORE_PAPER,
+            format!("\n    if: always()\n{BEFORE_PAPER}"),
+            "`simulation-gate` runs on `if: always()`",
+        ),
+        (
+            "(b) `continue-on-error:` on `paper-gate` as an expression with no literal `true`",
+            PAPER_HEAD,
+            format!(
+                "{PAPER_HEAD}    continue-on-error: ${{{{ github.event_name == 'workflow_dispatch' }}}}\n"
+            ),
+            "`paper-gate` carries `continue-on-error: ${{ github.event_name == \
+             'workflow_dispatch' }}`, which is not the literal `false`",
+        ),
+        (
+            "(b) a folded `continue-on-error: >-` on `images` over `true`",
+            IMAGES_NEEDS,
+            images_needs("    continue-on-error: >-\n      true\n"),
+            "`images` carries `continue-on-error: true`, which is not the literal `false`",
+        ),
+        (
+            "(c) a job calling a reusable workflow with no `needs:`",
+            BEFORE_DEPLOY,
+            format!("\n  publish:\n    uses: ./.github/workflows/image.yml\n{BEFORE_DEPLOY}"),
+            "`publish` signs, attests or authenticates and can start without `gate`",
+        ),
+        (
+            "(c) a job carrying `secrets: inherit` with no `needs:`",
+            BEFORE_DEPLOY,
+            format!(
+                "\n  publish:\n    runs-on: ubuntu-latest\n    secrets: inherit\n    steps:\n      \
+                 - run: echo publish\n{BEFORE_DEPLOY}"
+            ),
+            "`publish` signs, attests or authenticates and can start without `gate`",
+        ),
+        (
+            "(c) a job granted `permissions: write-all` with no `needs:`",
+            BEFORE_DEPLOY,
+            format!(
+                "\n  publish:\n    runs-on: ubuntu-latest\n    permissions: write-all\n    \
+                 steps:\n      - run: echo publish\n{BEFORE_DEPLOY}"
+            ),
+            "`publish` signs, attests or authenticates and can start without `gate`",
+        ),
+        (
+            "(c) a reusable-workflow call written as a one-line flow mapping",
+            BEFORE_DEPLOY,
+            format!(
+                "\n  publish: {{uses: ./.github/workflows/image.yml, secrets: inherit}}\n\
+                 {BEFORE_DEPLOY}"
+            ),
+            "`images` has `publish: {uses: ./.github/workflows/image.yml, secrets: inherit}` \
+             shallower than its keys",
+        ),
+        (
+            "(d) a comment line between `images`'s `needs:` and its list",
+            IMAGES_NEEDS,
+            "    needs:\n      # the gate and both acceptance jobs\n      - gate\n      \
+             - simulation-gate\n      - paper-gate\n"
+                .to_string(),
+            "`images`'s `needs:` is in a form this scan cannot read (`# the gate and both \
+             acceptance jobs` before its first item)",
+        ),
+        (
+            "(d) a comment line at the key indent between `needs:` and its list",
+            IMAGES_NEEDS,
+            "    needs:\n    # the gate\n      - gate\n      - simulation-gate\n      \
+             - paper-gate\n"
+                .to_string(),
+            "`images`'s `needs:` is in a form this scan cannot read (`# the gate` before its \
+             first item)",
+        ),
+        (
+            "(d) `needs: [] # images, gate` on `deploy`, which YAML reads as needing nothing",
+            DEPLOY_NEEDS,
+            "    needs: [] # images, gate\n".to_string(),
+            "`deploy`'s `needs:` is in a form this scan cannot read (`[] # images, gate`)",
+        ),
+        (
+            "(d) a bracketed `needs:` continued onto a second line",
+            IMAGES_NEEDS,
+            "    needs: [gate,\n      simulation-gate, paper-gate]\n".to_string(),
+            "`images`'s `needs:` is in a form this scan cannot read (`[gate,`)",
+        ),
+    ];
+    for (shape, anchor, replacement, reason) in &refused {
+        let mutated = edit(shape, anchor, replacement);
+        let outcome =
+            std::panic::catch_unwind(|| assert_every_signing_job_waits_for_the_guard(&mutated));
+        let message = match outcome {
+            Ok(()) => panic!("{shape} was admitted by the guard scan:\n{replacement}"),
+            Err(payload) => panic_message(&*payload),
+        };
+        assert!(
+            message.contains(reason),
+            "{shape} was refused, but not for the reason it carries: expected `{reason}` \
+             in:\n{message}"
+        );
+    }
+    let admitted: Vec<(&str, &str, String)> = vec![
+        (
+            "the listed `needs:` form on `images`",
+            IMAGES_NEEDS,
+            "    needs:\n      - gate\n      - simulation-gate\n      - paper-gate\n".to_string(),
+        ),
+        (
+            "a one-line `needs:` followed by a comment line",
+            SIMULATION_HEAD,
+            format!("{SIMULATION_HEAD}    # waits for the guard\n"),
+        ),
+        (
+            "`if:` naming only `needs.<job>.result == 'success'` terms on `images`",
+            IMAGES_NEEDS,
+            images_needs(
+                "    if: ${{ needs.gate.result == 'success' && needs.paper-gate.result == \
+                 'success' }}\n",
+            ),
+        ),
+        (
+            "the same condition folded with `if: >-`",
+            IMAGES_NEEDS,
+            images_needs(
+                "    if: >-\n      needs.gate.result == 'success' &&\n      \
+                 needs.paper-gate.result == 'success'\n",
+            ),
+        ),
+        (
+            "`continue-on-error: false` on `paper-gate`",
+            PAPER_HEAD,
+            format!("{PAPER_HEAD}    continue-on-error: false\n"),
+        ),
+        (
+            "a reusable-workflow call that needs `images`",
+            BEFORE_DEPLOY,
+            format!(
+                "\n  publish:\n    needs: images\n    uses: ./.github/workflows/image.yml\n    \
+                 secrets: inherit\n{BEFORE_DEPLOY}"
+            ),
+        ),
+    ];
+    for (shape, anchor, replacement) in &admitted {
+        let mutated = edit(shape, anchor, replacement);
+        if let Err(payload) =
+            std::panic::catch_unwind(|| assert_every_signing_job_waits_for_the_guard(&mutated))
+        {
+            panic!(
+                "{shape} was refused, and it must be admitted:\n{}",
+                panic_message(&*payload)
+            );
+        }
+    }
 }
