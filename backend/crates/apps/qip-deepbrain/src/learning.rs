@@ -2175,6 +2175,30 @@ impl LearningDesk {
         bars: &[Bar],
         now: Timestamp,
     ) -> Result<CardOffers> {
+        self.offer_card_forecasts_with(platform, bars, None, now)
+    }
+
+    /// [`Self::offer_card_forecasts`] in the round's regime, so the platform
+    /// judges every model-risk class (R12-RISK-4099): the regime against each
+    /// card's validated regimes, and the live feature row the prediction was
+    /// scored on against each card's training bounds.
+    pub fn offer_card_forecasts_in(
+        &mut self,
+        platform: &mut Platform,
+        bars: &[Bar],
+        regime: &str,
+        now: Timestamp,
+    ) -> Result<CardOffers> {
+        self.offer_card_forecasts_with(platform, bars, Some(regime), now)
+    }
+
+    fn offer_card_forecasts_with(
+        &mut self,
+        platform: &mut Platform,
+        bars: &[Bar],
+        regime: Option<&str>,
+        now: Timestamp,
+    ) -> Result<CardOffers> {
         let Some((subject, holdout)) = self.renewal_rows.clone() else {
             return Ok(CardOffers::default());
         };
@@ -2249,10 +2273,22 @@ impl LearningDesk {
                 bar,
             });
         }
-        offers.withheld.extend(platform.stage_card_forecasts(
+        // The decision context: the round's regime and the live row the
+        // prediction was scored on, named as the fit named its columns.
+        let context = regime.map(|regime| qip_kernel::model_risk_seam::DecisionContext {
+            regime: regime.to_string(),
+            inputs: holdout
+                .feature_names()
+                .iter()
+                .cloned()
+                .zip(live.iter().copied())
+                .collect(),
+        });
+        offers.withheld.extend(platform.stage_card_forecasts_in(
             &self.registry,
             &subject,
             offered,
+            context.as_ref(),
             now,
         ));
         offers.entered = platform.standing_card_forecasts(&subject);
@@ -4148,6 +4184,90 @@ mod tests {
                 .is_none_or(|evaluation| evaluation.evaluated_at < crossing)
                 .then_some(crossing)
         }
+    }
+
+    /// R12-RISK-4099, the input-shaped model-risk classes at the decision
+    /// seam: the round passes its regime and the live feature row, so a
+    /// production card is kept out of the tournament in a regime it was
+    /// never validated in, and on a live row outside the range it was fitted
+    /// on, each filed on the round's withheld line under its class.
+    ///
+    /// Premise first: in the regime it was fitted in, on the round's own
+    /// window, the card is entered. Then a crisis regime refuses it as
+    /// regime_mismatch, and a newest close ten times the last refuses it as
+    /// adversarial_input; neither leaves it standing.
+    ///
+    /// Mutations: call `offer_card_forecasts_with(.., None, ..)` from
+    /// `offer_card_forecasts_in` (no context: both refusals vanish); build the
+    /// context's inputs empty (every bounded feature is a feature_failure and
+    /// the premise fails); skip `judge` in `stage_card_forecasts_in` (nothing
+    /// is withheld).
+    #[test]
+    fn a_production_card_is_withheld_as_model_risk_outside_its_regime_and_its_fitted_range()
+    -> Result<()> {
+        let bbb = ObjectId::from_string("obj-BBB");
+        let mut desk = learning_desk();
+        let mut platform = regime_platform()?;
+        let bars = super::tests_support::learnable(400);
+        let round = desk
+            .maybe_learn(&bbb, &bars, REGIME, 1, at())?
+            .ok_or_else(|| Error::not_found("the round"))?;
+        let reference = round
+            .registration
+            .as_ref()
+            .ok_or_else(|| Error::not_found("a registration"))?
+            .reference
+            .clone();
+        let promoted = through_shadow_for(
+            &mut desk,
+            &mut platform,
+            &bbb,
+            |step| super::tests_support::learnable(400 + step)[step..].to_vec(),
+            1,
+            at(),
+        )?;
+        assert!(
+            matches!(promoted, Some(PromotionOutcome::Promoted { .. })),
+            "premise: the model reached production: {promoted:?}"
+        );
+        let window = super::tests_support::learnable(460)[60..].to_vec();
+        desk.maybe_learn(&bbb, &window, REGIME, 9, at())?;
+
+        let home = desk.offer_card_forecasts_in(&mut platform, &window, REGIME, at())?;
+        assert!(
+            home.entered.iter().any(|f| f.reference == reference),
+            "premise: in its own regime the card is entered: {home:?}"
+        );
+
+        let crisis =
+            desk.offer_card_forecasts_in(&mut platform, &window, "crisis/extreme", at())?;
+        assert!(
+            crisis
+                .withheld
+                .iter()
+                .any(|w| w.starts_with(&format!("{reference}: model risk [regime_mismatch]"))),
+            "{:?}",
+            crisis.withheld
+        );
+        assert!(!crisis.entered.iter().any(|f| f.reference == reference));
+
+        let mut shocked = window.clone();
+        let last = shocked
+            .last_mut()
+            .ok_or_else(|| Error::not_found("a newest bar"))?;
+        last.close = last.close * qip_core::dec!("10");
+        last.high = last.close;
+        let shifted = desk.offer_card_forecasts_in(&mut platform, &shocked, REGIME, at())?;
+        assert!(
+            shifted
+                .withheld
+                .iter()
+                .any(|w| w.starts_with(&format!("{reference}: model risk [adversarial_input]"))),
+            "{:?}",
+            shifted.withheld
+        );
+        assert!(!shifted.entered.iter().any(|f| f.reference == reference));
+        Ok(())
     }
 
     /// R12-MODEL-10096, the half that was missing and the half that was

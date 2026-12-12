@@ -954,11 +954,11 @@ impl EvolutionEngine {
         // round's promotion, renewal and rollbacks: each production card on
         // the subject forecasts its own instrument's next bar from its own
         // held-out error and enters the tournament on it (ADR 0390).
-        round.card_forecasts = Some(self.learning.offer_card_forecasts(
-            platform,
-            &window.bars,
-            now,
-        )?);
+        round.card_forecasts =
+            Some(
+                self.learning
+                    .offer_card_forecasts_in(platform, &window.bars, &regime, now)?,
+            );
         // The microstructure models the cells' folded residuals support,
         // registered before the journal below so a restart rebuilds them
         // (R12-MODEL-7022). Registers only; a refusal is a declined entry,
