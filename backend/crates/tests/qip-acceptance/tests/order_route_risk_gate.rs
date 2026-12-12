@@ -3359,8 +3359,127 @@ fn local_bindings(body: &str) -> Vec<(String, String)> {
         let end = expression_end(body, start, b";", true);
         found.push((pattern.to_string(), body[start..end].to_string()));
     }
+    found.extend(match_arm_bindings(body));
     found
 }
+
+/// Each `match` arm's pattern in `body`, with the scrutinee it binds from:
+/// `match discovery.causal_drivers { Some(d) => self.f = d.total, .. }`
+/// binds `d` from the advice as surely as a `let` does (R12-RISK-3022, the
+/// conditional-assignment arm).
+fn match_arm_bindings(body: &str) -> Vec<(String, String)> {
+    let mut found = Vec::new();
+    for at in token_offsets(body, "match") {
+        let start = at + "match".len();
+        let Some(open) = body[start..].find('{').map(|offset| start + offset) else {
+            continue;
+        };
+        let scrutinee = body[start..open].trim();
+        if scrutinee.is_empty() || scrutinee.contains(';') {
+            continue;
+        }
+        let Some(close) = closing_bracket(body, open) else {
+            continue;
+        };
+        let block = &body[open + 1..close];
+        let bytes = block.as_bytes();
+        let (mut depth, mut arm_start, mut index) = (0usize, 0usize, 0usize);
+        while index < bytes.len() {
+            match bytes[index] {
+                b'(' | b'[' | b'{' => depth += 1,
+                b')' | b']' | b'}' => {
+                    depth = depth.saturating_sub(1);
+                    if depth == 0 && bytes[index] == b'}' {
+                        arm_start = index + 1;
+                    }
+                }
+                b',' if depth == 0 => arm_start = index + 1,
+                b'=' if depth == 0 && bytes.get(index + 1) == Some(&b'>') => {
+                    let pattern = block[arm_start..index].trim();
+                    let pattern = pattern.split(" if ").next().unwrap_or(pattern);
+                    if !pattern.is_empty() {
+                        found.push((pattern.to_string(), scrutinee.to_string()));
+                    }
+                    index += 1;
+                }
+                _ => {}
+            }
+            index += 1;
+        }
+    }
+    found
+}
+
+/// The fields a `let Self { .. } = self` (or `Platform`, by reference or
+/// through `*self`) destructures in `body`, each with the local it binds:
+/// `concentration_hint` for a shorthand field, `hint` for
+/// `concentration_hint: hint`. A destructured field is read and written
+/// through its local, never as `self.` anything (R12-RISK-3022).
+fn destructured_self_fields(body: &str) -> Vec<(String, String)> {
+    let ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let mut found = Vec::new();
+    for (pattern, source) in local_bindings(body) {
+        let pattern = pattern.trim();
+        let source = source.trim();
+        let Some(inner) = ["Self", "Platform"]
+            .iter()
+            .find_map(|name| pattern.strip_prefix(name))
+            .map(str::trim_start)
+            .and_then(|rest| rest.strip_prefix('{'))
+            .and_then(|rest| rest.strip_suffix('}'))
+        else {
+            continue;
+        };
+        if ![
+            "self",
+            "&self",
+            "&mut self",
+            "*self",
+            "&mut *self",
+            "&*self",
+        ]
+        .contains(&source)
+        {
+            continue;
+        }
+        for part in outermost_parts(inner, false) {
+            let part = part.trim();
+            if part.starts_with("..") || part.is_empty() {
+                continue;
+            }
+            let (field, local) = match split_at_colon(part) {
+                Some((field, local)) => (field.trim(), local.trim()),
+                None => (part, part),
+            };
+            let local = local
+                .trim_start_matches("ref ")
+                .trim_start_matches("mut ")
+                .trim();
+            if field.chars().all(ident) && local.chars().all(ident) && !local.is_empty() {
+                found.push((field.to_string(), local.to_string()));
+            }
+        }
+    }
+    found
+}
+
+/// The collection mutators a value is stored into a field through. Not
+/// `append`: on `Platform` it is the event log's, and a journal holds
+/// every record by design, the advice among them; treating the log as
+/// holding the advice made everything the platform resumes from it
+/// (capital, the asset book) read as advice. A gated read of the log is a
+/// replay, and the advice scans already refuse a gated function naming a
+/// discovery it decodes.
+const FIELD_MUTATORS: &[&str] = &[
+    "push",
+    "push_back",
+    "push_front",
+    "insert",
+    "extend",
+    "replace",
+    "get_or_insert",
+    "get_or_insert_with",
+];
 
 /// Every offset in `text` (a [`joined_chains`] text) where the field
 /// `field` of `self` is named — `self.field`, not `self.field(..)`, which
@@ -3439,11 +3558,22 @@ fn field_assignments(body: &str) -> Vec<(String, String)> {
         if body[cursor..].trim_start().starts_with('(') {
             continue;
         }
+        let mut mutated = None;
         loop {
             let tail = &body[cursor..];
             if let Some(after) = tail.strip_prefix('.') {
                 let length = after.chars().take_while(|c| ident(*c)).count();
                 let next = after[length..].trim_start();
+                // `self.f.push(x)`, `self.f.insert(k, x)`: the arguments are
+                // what the field now holds (R12-RISK-3022, the collection arm).
+                if length > 0 && next.starts_with('(') && FIELD_MUTATORS.contains(&&after[..length])
+                {
+                    let open = body.len() - next.len();
+                    if let Some(close) = closing_bracket(body, open) {
+                        mutated = Some(body[open + 1..close].trim().to_string());
+                    }
+                    break;
+                }
                 if length == 0 || next.starts_with('(') || next.starts_with("::") {
                     break;
                 }
@@ -3456,6 +3586,10 @@ fn field_assignments(body: &str) -> Vec<(String, String)> {
             } else {
                 break;
             }
+        }
+        if let Some(arguments) = mutated {
+            found.push((field, arguments));
+            continue;
         }
         let after = body[cursor..].trim_start();
         let operator = ["<<=", ">>=", "+=", "-=", "*=", "/=", "%=", "|=", "&=", "^="]
@@ -3472,6 +3606,68 @@ fn field_assignments(body: &str) -> Vec<(String, String)> {
         let start = body.len() - after.len() + length;
         let end = expression_end(body, start, b";,", false);
         found.push((field, body[start..end].trim().to_string()));
+    }
+    // `fill(&mut self.f, &discovery)`: a field handed out by `&mut` holds
+    // whatever the call is also given (R12-RISK-3022, the handoff arm).
+    for at in token_offsets(body, "self") {
+        if !body[..at].trim_end().ends_with("&mut") {
+            continue;
+        }
+        let Some(rest) = body[at + "self".len()..].strip_prefix('.') else {
+            continue;
+        };
+        let field: String = rest.chars().take_while(|c| ident(*c)).collect();
+        if field.is_empty() {
+            continue;
+        }
+        let mut depth = 0usize;
+        let mut open = None;
+        for (index, byte) in body[..at].bytes().enumerate().rev() {
+            match byte {
+                b')' | b']' | b'}' => depth += 1,
+                b'(' if depth == 0 => {
+                    open = Some(index);
+                    break;
+                }
+                b'(' | b'[' => depth = depth.saturating_sub(1),
+                b'{' | b';' if depth == 0 => break,
+                b'{' => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+        }
+        let Some(open) = open else {
+            continue;
+        };
+        if let Some(close) = closing_bracket(body, open) {
+            found.push((field, body[open + 1..close].trim().to_string()));
+        }
+    }
+    // `let Self { f, .. } = self;` then `*f = x` or `f.push(x)`: the
+    // destructured field is written through its local (R12-RISK-3022, the
+    // destructured-self arm).
+    for (field, local) in destructured_self_fields(body) {
+        for at in token_offsets(body, &local) {
+            let tail = body[at + local.len()..].trim_start();
+            if body[..at].ends_with('*') {
+                if let Some(value) = tail
+                    .strip_prefix('=')
+                    .filter(|v| !v.starts_with(['=', '>']))
+                {
+                    let start = body.len() - value.len();
+                    let end = expression_end(body, start, b";,", false);
+                    found.push((field.clone(), body[start..end].trim().to_string()));
+                }
+            } else if let Some(after) = tail.strip_prefix('.') {
+                let length = after.chars().take_while(|c| ident(*c)).count();
+                let next = after[length..].trim_start();
+                if next.starts_with('(') && FIELD_MUTATORS.contains(&&after[..length]) {
+                    let open = body.len() - next.len();
+                    if let Some(close) = closing_bracket(body, open) {
+                        found.push((field.clone(), body[open + 1..close].trim().to_string()));
+                    }
+                }
+            }
+        }
     }
     for name in ["Self", "Platform"] {
         for at in token_offsets(body, name) {
@@ -3529,12 +3725,29 @@ fn advice_fields(fields: &[(String, String)], functions: &[KernelFn]) -> BTreeMa
     loop {
         let before = held.len();
         let names: BTreeSet<String> = held.keys().cloned().collect();
+        // A `Platform` method that returns a value and names the advice
+        // returns the advice as far as a name scan can tell: `self.f =
+        // self.summary()` holds whatever `summary` read (R12-RISK-3022, the
+        // helper-return arm). Only the advice by name, not a held field:
+        let returning: Vec<&str> = methods
+            .iter()
+            .filter(|(_, body)| signature_of(body).contains("->"))
+            // The advice itself, named in the helper: following every helper
+            // that merely mentions a field already held made each such
+            // field taint every method returning anything near it, and the
+            // fixed point swallowed the book's own capital.
+            .filter(|(_, body)| !advice_named(body).is_empty())
+            .map(|(method, _)| *method)
+            .collect();
         for (method, body) in &methods {
             let locals = advice_locals(body, &names);
             for (field, source) in field_assignments(body) {
                 if declared.contains(field.as_str())
                     && !held.contains_key(&field)
-                    && names_held_advice(&source, &locals, &names)
+                    && (names_held_advice(&source, &locals, &names)
+                        || returning
+                            .iter()
+                            .any(|helper| source.contains(&format!("self.{helper}("))))
                 {
                     held.insert(field, format!("assigned in `{method}` from `{source}`"));
                 }
@@ -3557,8 +3770,14 @@ fn gated_advice_field_reads(fields: &[(String, String)], functions: &[KernelFn])
         .filter(|(_, function)| function.owner.as_deref() == Some("Platform"))
         .flat_map(|(chain, function)| {
             let body = joined_chains(&function.body);
+            let destructured: BTreeSet<String> = destructured_self_fields(&body)
+                .into_iter()
+                .map(|(field, _)| field)
+                .collect();
             held.iter()
-                .filter(|(field, _)| !self_field_mentions(&body, field).is_empty())
+                .filter(|(field, _)| {
+                    !self_field_mentions(&body, field).is_empty() || destructured.contains(*field)
+                })
                 .map(|(field, how)| {
                     format!(
                         "{} reads self.{field}, {how} ({})",
@@ -3688,6 +3907,113 @@ fn the_field_scan_reports_a_gated_read_of_a_field_the_advice_was_copied_into() {
     );
 }
 
+/// R12-RISK-3022, the widened field scan, on a fixture: `run_cycle` holds the
+/// cycle's discovery and copies it into five plain fields by the five routes
+/// a name scan used to miss — through a helper's return
+/// (`self.from_helper = self.summary()`), a collection's mutator
+/// (`self.queued.push(..)`), a `match` arm's binding (`Some(drivers) =>
+/// self.arm_copy = drivers.total`), a destructured `self` (`let Self {
+/// unpacked, .. } = self; *unpacked = ..`) and a `&mut` handoff
+/// (`fill(&mut self.handed, &discovery)`). The gated `size_survival` reads
+/// four of them and its helper reads the fifth through its own destructured
+/// `self`. None of it names the advice inside the gate (asserted first), so
+/// only this scan sees it; the honest field it assigns from the book is
+/// not reported.
+///
+/// Mutations, one per arm, each losing exactly its field: stop following
+/// advice-naming helpers' returns; drop the collection-mutator arm of
+/// [`field_assignments`]; drop [`match_arm_bindings`] from
+/// [`local_bindings`]; drop the destructured-self writes; drop the `&mut`
+/// handoff arm; and drop the destructured read in
+/// [`gated_advice_field_reads`] (the helper's read of `unpacked` is lost).
+#[test]
+fn the_field_scan_follows_returns_collections_match_arms_destructured_self_and_mut_handoffs() {
+    let fixture = "pub struct Platform {\n    \
+                   pub(crate) last_risk_discovery: Option<RiskDiscovery>,\n    \
+                   from_helper: Decimal,\n    \
+                   queued: Vec<Decimal>,\n    \
+                   arm_copy: Decimal,\n    \
+                   unpacked: Decimal,\n    \
+                   handed: Decimal,\n    \
+                   honest: Decimal,\n}\n\
+                   impl Platform {\n    \
+                   fn summary(&self) -> Decimal {\n        \
+                   self.last_risk_discovery.as_ref().map_or(Decimal::ZERO, |d: &RiskDiscovery| d.total)\n    }\n    \
+                   fn run_cycle(&mut self, now: Timestamp) {\n        \
+                   let discovery = self.discover_risk();\n        \
+                   self.from_helper = self.summary();\n        \
+                   self.queued.push(discovery.total);\n        \
+                   match discovery.causal_drivers {\n            \
+                   Some(drivers) => self.arm_copy = drivers.total,\n            \
+                   None => {}\n        }\n        \
+                   let Self { unpacked, .. } = self;\n        \
+                   *unpacked = discovery.total;\n        \
+                   fill(&mut self.handed, &discovery);\n        \
+                   self.honest = self.capital.equity();\n    }\n    \
+                   fn size_survival(&mut self, gate: &DeterministicGate, now: Timestamp) {\n        \
+                   let ceiling = self.from_helper + self.queued[0] + self.arm_copy + self.handed + self.honest;\n        \
+                   self.helper(now);\n    }\n    \
+                   fn helper(&mut self, now: Timestamp) -> Decimal {\n        \
+                   let Self { unpacked, .. } = self;\n        \
+                   *unpacked\n    }\n}\n";
+    let code = code_only(fixture);
+    let sources = vec![("fixture.rs".to_string(), code.clone())];
+    let functions = kernel_functions(&sources);
+    let roots = gated_kernel_functions(&functions);
+    let closure = kernel_closure(&functions, &roots);
+    assert_eq!(
+        closure
+            .iter()
+            .map(|(_, function)| function.name.as_str())
+            .collect::<BTreeSet<_>>(),
+        BTreeSet::from(["size_survival", "helper"]),
+        "premise: the gated closure is the decision and its helper"
+    );
+    assert!(
+        closure
+            .iter()
+            .all(|(_, function)| advice_named(&function.body).is_empty()),
+        "premise: the gated closure names no advice, so only the field scan can see the copies"
+    );
+    let fields = struct_fields(&code, "pub struct Platform {");
+    assert_eq!(fields.len(), 7, "premise: every field was read: {fields:?}");
+    let held: BTreeSet<String> = advice_fields(&fields, &functions).into_keys().collect();
+    assert_eq!(
+        held,
+        BTreeSet::from(
+            [
+                "last_risk_discovery",
+                "from_helper",
+                "queued",
+                "arm_copy",
+                "unpacked",
+                "handed",
+            ]
+            .map(str::to_string)
+        ),
+        "the fields the advice reaches by a return, a collection, a match arm, a destructured \
+         self and a &mut handoff are not exactly the five copies and the declared field"
+    );
+    let reads: BTreeSet<String> = gated_advice_field_reads(&fields, &functions)
+        .into_iter()
+        .map(|read| read.split(',').next().unwrap_or_default().to_string())
+        .collect();
+    assert_eq!(
+        reads,
+        BTreeSet::from(
+            [
+                "size_survival reads self.from_helper",
+                "size_survival reads self.queued",
+                "size_survival reads self.arm_copy",
+                "size_survival reads self.handed",
+                "size_survival -> Platform::helper reads self.unpacked",
+            ]
+            .map(str::to_string)
+        ),
+        "the gated reads of the five copies are not exactly what was reported"
+    );
+}
+
 /// R12-RISK-3022 (b), through a field: no field of `Platform` that can hold
 /// the Risk Brain's advice — declared with a type naming `RiskDiscovery`,
 /// `EmergingRisk`, `ExposureFinding` or `RiskControl`, or assigned or
@@ -3700,13 +4026,18 @@ fn the_field_scan_reports_a_gated_read_of_a_field_the_advice_was_copied_into() {
 /// `size_survival`, made the advice a second gate while naming it nowhere
 /// the closure scan looks.
 ///
-/// What a name scan still cannot see: the advice carried through a helper's
-/// return (`self.f = self.summary()` where `summary` reads the discovery)
-/// or a collection's mutator (`self.f.push(d)`, `self.f.insert(k, d)`), a
-/// `match` arm's or a closure's binding, a `std::mem::replace`, a write
-/// through `&mut self.f` handed to a function, a field read by a free
-/// function or another type's method given the `Platform`, and a field of
-/// a type other than `Platform`.
+/// Since R12-RISK-3022's widening it also follows the advice through a
+/// helper that names it and returns (`self.f = self.summary()`), a
+/// collection's mutator (`self.f.push(d)`, `self.f.insert(k, d)`), a
+/// `match` arm's binding, a destructured `self` (written and read through
+/// its locals) and a `&mut self.f` handed to a call beside the advice —
+/// proven on a fixture by
+/// [`the_field_scan_follows_returns_collections_match_arms_destructured_self_and_mut_handoffs`].
+/// What a name scan still cannot see: a closure's binding, a
+/// `std::mem::replace`, a field read by a free function or another type's
+/// method given the `Platform`, a field of a type other than `Platform`,
+/// and the event log, which records the advice by design and is not a
+/// collection the gate reads.
 ///
 /// Mutation: write `self.concentration_hint = Some(dec!(0.1))` beside the
 /// discovery in `run_cycle`, with the field declared, and read it in
