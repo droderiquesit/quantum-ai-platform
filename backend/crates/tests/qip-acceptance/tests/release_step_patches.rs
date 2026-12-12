@@ -3263,3 +3263,36 @@ fn the_landed_release_detector_is_false_before_the_release_and_true_after_it() {
     );
     let _ = std::fs::remove_dir_all(&landed);
 }
+
+#[test]
+fn the_plan_adr_draft_describes_the_dispatched_workflow_and_not_the_branch_push_one() {
+    // R12-CICD-9103, decisions 33.321 and 33.327. The draft said plan.yml
+    // ran on every branch push; under 33.321 it is dispatched from main with
+    // the branch as input, and a reader following the old text would look
+    // for a push trigger the workflow no longer has, or argue the exposure
+    // 33.321 closed still stands.
+    let draft = qip_acceptance::read("docs/blueprint/lanes/wave1204-B20-adr-branch-push-plan.md");
+    let compact = draft.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        compact.contains("`workflow_dispatch` alone"),
+        "the plan ADR draft does not say plan.yml is dispatched"
+    );
+    for stale in ["on every branch push", "push` to any branch"] {
+        assert!(
+            !compact.contains(stale),
+            "the plan ADR draft still says plan.yml runs `{stale}`"
+        );
+    }
+    for refusal in [
+        "an agent actor",
+        "a run started from any ref but `refs/heads/main`",
+        "agent-marked commit in `merge-base..HEAD`",
+        "no `push` and no `pull_request` trigger",
+        "**Residual (33.321, 33.327).**",
+    ] {
+        assert!(
+            compact.contains(refusal),
+            "the plan ADR draft does not state: {refusal}"
+        );
+    }
+}
