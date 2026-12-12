@@ -96,9 +96,16 @@ of the three VPCs stays as it was: not joined.
 - One more subnet, two reserved addresses per broker, three firewall rules
   and a second interface on the broker. These are not billed beyond the
   broker's existing machine, and there is no NAT and no external address.
-- The broker's `qip-fabricd` listens on its interfaces as before. What
-  reaches the Reflex address is decided by the three rules above and by the
-  token and certificate at the handshake.
+- The broker's `qip-fabricd` gains a second protocol listener. Its Fabric
+  listener is unchanged; when `reflex_access` is set, the template reads
+  the second interface's address from the metadata server, refuses to
+  start without it, and writes `QIP_EVENT_FABRIC_LISTEN_REFLEX` on that
+  address and the broker port. `qip-fabricd` binds both before it reports
+  ready, with one certificate and one peer list, and refuses a wildcard or
+  a host name for the second. An earlier draft said the broker listened on
+  its interfaces as before; it listened on the Fabric address alone (found
+  in round 53). What reaches the Reflex address is decided by the three
+  rules above and by the token and certificate at the handshake.
 - Enabling it in dev is the protected patch
   `wave1204-B23-R12-SEC-9128-broker-reflex-access-protected.patch`, ordered
   after the token patch in `wave1210-release-step.md`. It must be applied
