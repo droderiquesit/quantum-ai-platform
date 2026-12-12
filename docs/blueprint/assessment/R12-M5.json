@@ -138,7 +138,7 @@
       "backend/crates/runtime/qip-kernel/tests/capital_calls.rs::a_private_asset_commitment_is_booked_once_as_a_commit_stage_operation_and_a_restart_does_not_book_it_again",
       "backend/crates/libs/qip-contracts/src/ledger_operation.rs::OperationKind::Commitment"
     ],
-    "gap": "2026-10-24: the commitment reaches ledger state only if a catalogue holds a private asset and QIP_FABRIC_URL ships the desk queue; no committed catalogue has a PrivateAsset record and no committed deployment sets QIP_FABRIC_URL, so no ledger event is produced by any default composition",
+    "gap": "2026-12-12 (wave 1204, lane B28, afdd8c114c9ca7261535fc52471d5108374b9866). Remaining: A producer for pending payables. A committed catalogue PrivateAsset record, so the kernel's commitment producer has input on the committed configuration. Waits on: a catalogue record (data/ or the committed universe; owner choice of which private asset) and a payables producer Earlier gap text, which may be stale: 2026-10-24: the commitment reaches ledger state only if a catalogue holds a private asset and QIP_FABRIC_URL ships the desk queue; no committed catalogue has a PrivateAsset record and no committed deployment sets QIP_FABRIC_URL, so no ledger event is produced by any default composition",
     "implemented": true,
     "tested": false,
     "integrated": false,
@@ -149,7 +149,7 @@
     "verification": "cargo test -p qip-kernel --test capital_calls a_private_asset_commitment_is_booked_once",
     "work_item": "",
     "size": "M",
-    "notes": "Lane T4-LEDGER 2026-10-24 (ADR 0153 decision 2). Mutation that fired: ignoring the journalled record on restart (rebuilding the operation at the restart's clock) made the test fail on 'the restart must re-send the operation as written' with recorded_at 2025-10-12 against 2025-10-09. The producer runs on the assembly path of every binary; it books nothing until the operator's catalogue carries a PrivateAsset record, and no committed catalogue does. AUDIT-2 2026-10-24: regraded, the commitment reaches ledger state only if a catalogue holds a private asset and QIP_FABRIC_URL ships the desk queue; no committed catalogue has a PrivateAsset record and no committed deployment sets QIP_FABRIC_URL, so no ledger event is produced by any default composition"
+    "notes": "Lane T4-LEDGER 2026-10-24 (ADR 0153 decision 2). Mutation that fired: ignoring the journalled record on restart (rebuilding the operation at the restart's clock) made the test fail on 'the restart must re-send the operation as written' with recorded_at 2025-10-12 against 2025-10-09. The producer runs on the assembly path of every binary; it books nothing until the operator's catalogue carries a PrivateAsset record, and no committed catalogue does. AUDIT-2 2026-10-24: regraded, the commitment reaches ledger state only if a catalogue holds a private asset and QIP_FABRIC_URL ships the desk queue; no committed catalogue has a PrivateAsset record and no committed deployment sets QIP_FABRIC_URL, so no ledger event is produced by any default composition 2026-12-12 (wave 1204, lane B28, afdd8c114c9ca7261535fc52471d5108374b9866): The ledger half of the check is built. A qip-ledgerd test applies the operation PrivateCommitmentMade carries (OperationKind::Commitment, Commit then Draw) and reads the undrawn commitment and the obligation back from LedgerStore::events(). Dropping the Commit posting, or the Draw's commitment leg, fails it. The row stays partial on two clauses the classification names. Pending payables have no producer. The committed catalogue holds no PrivateAsset record, so Platform::queue_private_commitments gets no input on the committed configuration (decision 23)."
   },
   {
     "id": "R12-LEDGER-5007",
@@ -2600,7 +2600,7 @@
     "evidence": [
       "backend/crates/runtime/qip-kernel/src/asset_class_registry.rs:540"
     ],
-    "gap": "Trading path (see §19 rows).",
+    "gap": "2026-12-12 (wave 1204, lane B28, afdd8c114c9ca7261535fc52471d5108374b9866). Remaining: An authenticated qip-api route (operator identity, as AutonomyController changes carry) calling Platform::declare_event_outcome. The print-only pricing refusal of ADR 0658 decision 3, which needs the kernel's source of a simulated-exchange print named. Rebuilding declared_outcomes from the journal at restart. Waits on: a lane holding qip-api; a design note on the print source for decision 3 Earlier gap text, which may be stale: Trading path (see §19 rows).",
     "implemented": true,
     "tested": true,
     "integrated": true,
@@ -2611,7 +2611,7 @@
     "verification": "cargo test -p qip-kernel --test asset_classes",
     "work_item": "",
     "size": "L",
-    "notes": "Owner ruling 2026-10-31 (ADR_THEN_IMPLEMENT): Event contracts trade on paper only. An event contract is a fully-funded payoff bounded to one unit, priced only where the simulated exchange prints it, and settled only on an operator-declared, dated outcome. Handed to lane L6 (wave1031-handoff-2026-10-31.json); stays PARTIAL until the lane closes it. ADR to claim first, title: An event contract is a fully-funded payoff bounded to one unit, traded only where the simulated exchange prints it and settled only on a declared outcome; a prediction-market venue stays unlicensed."
+    "notes": "Owner ruling 2026-10-31 (ADR_THEN_IMPLEMENT): Event contracts trade on paper only. An event contract is a fully-funded payoff bounded to one unit, priced only where the simulated exchange prints it, and settled only on an operator-declared, dated outcome. Handed to lane L6 (wave1031-handoff-2026-10-31.json); stays PARTIAL until the lane closes it. ADR to claim first, title: An event contract is a fully-funded payoff bounded to one unit, traded only where the simulated exchange prints it and settled only on a declared outcome; a prediction-market venue stays unlicensed. 2026-12-12 (wave 1204, lane B28, afdd8c114c9ca7261535fc52471d5108374b9866): ADR 0658 decision 4 is built in qip-kernel. Platform::declare_event_outcome settles an event contract only on an operator's declaration with a date. It books the payoff (one unit per contract held if the outcome occurred, nothing otherwise) through the paper book, journals EventContractSettled on PositionUpdated, and refuses an undated, future-dated, unattributed, non-event-contract or repeated declaration before anything is booked. Not built: the authenticated qip-api route that reaches it (qip-api is outside this round's crates), and decision 3's print-only pricing refusal, whose source of a simulated-exchange print in the kernel needs a design choice. The register's check (class registered, assembles and trades on paper, the remove-the-record mutation) was already met by the existing asset_classes test."
   },
   {
     "id": "R12-COVERAGE-5105",
