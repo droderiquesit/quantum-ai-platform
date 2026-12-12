@@ -298,10 +298,14 @@ fn the_root_arming_includes_the_foundry_venue() -> Result<()> {
 /// binary cannot be called from a test, so this pins the seam by its
 /// whitespace-squeezed call text, as `contract_rule.rs` pins the platform's.
 ///
-/// Comment lines are dropped before any check. A comment that names
-/// `load_seed` or `with_foundry_venue` while explaining the seam is prose,
-/// not arming, and a check that read prose would refuse the first comment
-/// that described the code correctly.
+/// Comments are dropped before any check — line and block, nested, wherever
+/// they start (`strip_comments`). A comment that names `load_seed` or
+/// `with_foundry_venue` while explaining the seam is prose, not arming, and a
+/// check that read prose would refuse the first comment that described the
+/// code correctly. Until round 53's second pass only lines that open with
+/// `//` were dropped, so the three seams copied into a `/* ... */` block read
+/// as code and a root handing `assemble` no register passed; the sibling
+/// below proves that copy now fails.
 ///
 /// Mutations (each made in `main.rs`, which must still compile, since the
 /// test binary builds beside the bin): the call replaced by an inline
@@ -310,20 +314,13 @@ fn the_root_arming_includes_the_foundry_venue() -> Result<()> {
 /// re-applied after the match fails that check; a register rebuilt by
 /// `from_seed_for_universe` fails the `PromotionEligibility` check;
 /// `Some(promotion_eligibility).filter(|_| false)` at `assemble` fails the
-/// hand-off seam.
+/// hand-off seam; the three seams moved into a block comment while `run`
+/// hands `None` fails the first seam (round 53, second pass).
 #[test]
 fn the_deep_brains_main_arms_promotion_only_through_armed_promotion_register() {
-    let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    // Code only, squeezed: every line whose first non-blank characters open a
-    // comment is dropped, then all whitespace, so a reformat moves no seam.
-    let code = |file: &str| {
-        std::fs::read_to_string(manifest.join(file))
-            .unwrap_or_else(|error| panic!("{file}: {error}"))
-            .lines()
-            .filter(|line| !line.trim_start().starts_with("//"))
-            .flat_map(str::split_whitespace)
-            .collect::<String>()
-    };
+    // Code only, squeezed: every comment is dropped, then all whitespace, so
+    // a reformat moves no seam.
+    let code = |file: &str| squeezed(&root_source(file).code);
     let main = code("src/main.rs");
     let assembly = code("src/assembly.rs");
     // Premise: main.rs was read, and the comment filter left its code.
@@ -375,4 +372,388 @@ fn the_deep_brains_main_arms_promotion_only_through_armed_promotion_register() {
         "main.rs names PromotionEligibility outside its seed_path call, so it builds \
          or reshapes a register the tests do not"
     );
+}
+
+/// R12-GOV-6116, round 53, second pass: `main.rs` neither reshapes nor
+/// disarms the register it armed, and does not keep the arming somewhere the
+/// compiled root never runs.
+///
+/// The test above pins three squeezed seams and refuses `load_seed`,
+/// `with_foundry_venue` and any `PromotionEligibility` outside `seed_path`.
+/// An independent review proved two edits to `main.rs` that compile and pass
+/// it while undoing the arming: the register reshaped after the match through
+/// its public field (`let promotion_eligibility = { let mut armed =
+/// promotion_eligibility; armed.venues.retain(..); armed };`, which drops the
+/// foundry's venue), and the factory disarmed after assembly
+/// (`std::mem::take(platform.central_mut().factory_mut())` put back
+/// `.with_promotion_eligibility(None)`). Less realistic, but as silent: the
+/// three seams copied into `#[cfg(any())]` dead code or a block comment while
+/// `run` hands `assemble` no register. Each rule below closes one of those
+/// shapes, read from the comment-free skeleton (string and character
+/// contents dropped, so a message that names a token is not code naming it),
+/// and each is as narrow as the shape:
+///
+/// - `promotion_eligibility` occurs exactly at its three sites — the
+///   let-match that binds the armed register, and the field and value of the
+///   hand-off to `assemble` — once each and nowhere else. Rebinding, a second
+///   hand-off or a copy beside a live `None` names it again. Not over-broad:
+///   that is today's code token for token, and a message or comment naming it
+///   is not read.
+/// - No `with_promotion_eligibility`, `factory_mut`, `central_mut` or
+///   `set_central`, and no `.venues` field access. The first two are the
+///   review's disarm; `central_mut` is the only road to the factory from a
+///   root and `set_central` replaces the plane `assemble` armed, which
+///   disarms as surely. Not over-broad: `main.rs` code names none of them
+///   today, assembly installs the trust root through `set_central` inside
+///   `trust::harden_central`, the kernel gave roots
+///   `Platform::install_envelope_signer` so that none is handed
+///   `central_mut` (`qip-api`'s boundary test refuses it), and a root has no
+///   business reading a register's venues: what it should ask about is
+///   `armed_promotion_register`'s answer.
+/// - Every `promotion_eligibility` sits inside `fn run`'s body, and that body
+///   carries no `cfg(` or `cfg_attr(` attribute. A gated copy inside `run`
+///   or in a gated item beside it is code the compiled root never runs. Not
+///   over-broad: `run`'s body has no conditional compilation today, and the
+///   rest of `main.rs` — its `#[cfg(test)]` module among it — may keep or add
+///   its own. `cfg!` is not refused: it compiles both arms, as `if false`
+///   does, and a live `None` beside a dead arm already names the binding a
+///   fourth time.
+///
+/// Mutations (each in `main.rs`; the bin compiled for each): the review's
+/// reshape fails the site count and the `.venues` refusal; the review's
+/// disarm fails `central_mut`, `factory_mut` and `with_promotion_eligibility`;
+/// a `set_central` of a fresh plane fails that refusal; the seams copied into
+/// a `#[cfg(any())]` block inside `run` while `run` hands `None` fail the
+/// site count and the `cfg(` refusal; the same copy in a `#[cfg(any())]`
+/// function beside `run` fails the site count and the inside-`run` rule.
+/// Control: comments of every form naming every refused token pass.
+#[test]
+fn the_deep_brains_main_neither_reshapes_nor_disarms_nor_hides_the_register_it_arms() {
+    let main = tokens(&root_source("src/main.rs").skeleton);
+
+    // Premise: the body `main` runs is found, once, and closes.
+    let headers = windows_at(&main, &["fn", "run", "(", ")"]);
+    assert_eq!(
+        headers.len(),
+        1,
+        "premise: main.rs declares `fn run()` once, the body `main` calls"
+    );
+    let open = headers
+        .first()
+        .and_then(|header| (*header..main.len()).find(|index| main[*index] == "{"))
+        .expect("premise: `fn run()` has a body");
+    let mut depth = 0_usize;
+    let close = (open..main.len())
+        .find(|index| {
+            match main[*index].as_str() {
+                "{" => depth += 1,
+                "}" => depth -= 1,
+                _ => {}
+            }
+            depth == 0
+        })
+        .expect("premise: `fn run()`'s body closes");
+    let run = open..=close;
+
+    let mut violations = Vec::new();
+
+    // The three sites, each named, each once.
+    let binding = windows_at(&main, &["let", "promotion_eligibility", "=", "match"]);
+    let hand_off = windows_at(
+        &main,
+        &[
+            "promotion_eligibility",
+            ":",
+            "Some",
+            "(",
+            "promotion_eligibility",
+            ")",
+        ],
+    );
+    for (site, found) in [
+        ("the let-match binding the armed register", &binding),
+        (
+            "the hand-off `promotion_eligibility: Some(promotion_eligibility)`",
+            &hand_off,
+        ),
+    ] {
+        if found.len() != 1 {
+            violations.push(format!("{site} occurs {} time(s), not once", found.len()));
+        }
+    }
+    let sites: Vec<usize> = binding
+        .iter()
+        .map(|index| index + 1)
+        .chain(hand_off.iter().flat_map(|index| [*index, index + 4]))
+        .collect();
+    for (index, token) in main.iter().enumerate() {
+        if token != "promotion_eligibility" {
+            continue;
+        }
+        if !sites.contains(&index) {
+            violations.push(format!(
+                "`promotion_eligibility` outside its three sites, so the register is rebound \
+                 or a second path hands one: `{}`",
+                around(&main, index)
+            ));
+        }
+        if !run.contains(&index) {
+            violations.push(format!(
+                "`promotion_eligibility` outside `fn run`'s body, where the compiled root \
+                 does not arm: `{}`",
+                around(&main, index)
+            ));
+        }
+    }
+
+    // Nothing reaches the plane, the factory or a register's venues.
+    for (index, token) in main.iter().enumerate() {
+        let after_dot = |back: usize| {
+            index
+                .checked_sub(back)
+                .and_then(|before| main.get(before))
+                .is_some_and(|before| before == ".")
+        };
+        let why = match token.as_str() {
+            "with_promotion_eligibility" => "re-arms or disarms the factory's register",
+            "factory_mut" => "reaches the strategy factory promotions are judged by",
+            "central_mut" => "reaches every mutator the central plane has",
+            "set_central" => "replaces the central plane `assemble` armed",
+            "venues" if after_dot(1) && !after_dot(2) => "reads or edits a register's venues",
+            _ => continue,
+        };
+        violations.push(format!("`{token}` {why}: `{}`", around(&main, index)));
+    }
+
+    // Nothing in `run` is compiled conditionally.
+    for index in run.clone() {
+        if matches!(main[index].as_str(), "cfg" | "cfg_attr")
+            && main.get(index + 1).is_some_and(|next| next == "(")
+        {
+            violations.push(format!(
+                "conditional compilation inside `fn run`'s body, behind which a copy of the \
+                 arming never runs: `{}`",
+                around(&main, index)
+            ));
+        }
+    }
+
+    assert!(
+        violations.is_empty(),
+        "main.rs reshapes, disarms or hides the register it arms through \
+         assembly::armed_promotion_register:\n{}",
+        violations.join("\n")
+    );
+}
+
+/// The stripper the root pins read through is a lexer, not a line filter:
+/// nested block comments and trailing line comments go, while a `//` or `/*`
+/// inside a string, a `"` inside a raw string or a character literal, and a
+/// lifetime stay code. The skeleton keeps only the literals' delimiters.
+///
+/// Mutation: block comments counted without nesting (the inner `*/` closes
+/// the comment) fails this, and so does a `"` arm that does not skip an
+/// escaped character.
+#[test]
+fn the_root_pins_strip_comments_as_rust_lexes_them() {
+    let source = "a /* b /* c */ d */ e // f\n\
+                  g(\"h // i /* j \\\" k\", r#\"l \" m\"#, '\"', b'n', &'static o) /** p */ q";
+    let stripped = strip_comments(source);
+    assert_eq!(
+        squeezed(&stripped.code),
+        "aeg(\"h//i/*j\\\"k\",r#\"l\"m\"#,'\"',b'n',&'statico)q"
+    );
+    assert_eq!(
+        squeezed(&stripped.skeleton),
+        "aeg(\"\",\"\",'',b'',&'statico)q"
+    );
+}
+
+/// One file of the deep brain's source with every comment removed, in two
+/// views. `code` keeps string and character literals whole, as the seam
+/// checks have always read them; `skeleton` keeps only their delimiters, so a
+/// message that names a refused token is not read as code naming it.
+struct Stripped {
+    code: String,
+    skeleton: String,
+}
+
+fn root_source(file: &str) -> Stripped {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(file);
+    strip_comments(
+        &std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{file}: {error}")),
+    )
+}
+
+fn squeezed(text: &str) -> String {
+    text.split_whitespace().collect()
+}
+
+fn is_identifier(c: char) -> bool {
+    c.is_alphanumeric() || c == '_'
+}
+
+/// Strip Rust comments as the compiler does, by lexing.
+///
+/// Round 53's first pass dropped lines that open with `//`, and its second
+/// review proved that blind: the three seams copied into a `/* ... */` block
+/// read as code, so a root handing `assemble` no register while a comment
+/// carried the arming passed. Block comments nest, as Rust's do; a comment
+/// separates tokens, as whitespace does. Strings are tracked so the `//` in
+/// `"https://..."` opens no comment, raw strings so a `"` inside `r#"..."#`
+/// closes nothing, and character literals so `'"'` opens no string; a
+/// lifetime (`'static`) is none of these.
+fn strip_comments(source: &str) -> Stripped {
+    let chars: Vec<char> = source.chars().collect();
+    let at = |index: usize| chars.get(index).copied();
+    let literal = |start: usize, end: usize| -> String {
+        chars[start..end.min(chars.len())].iter().collect()
+    };
+    // Where a raw string that opens at `start` (its `r`) ends, if one does.
+    let raw_end = |start: usize| -> Option<usize> {
+        let mut quote = start + 1;
+        while at(quote) == Some('#') {
+            quote += 1;
+        }
+        if at(quote) != Some('"') {
+            return None;
+        }
+        let hashes = quote - start - 1;
+        let mut index = quote + 1;
+        loop {
+            match at(index) {
+                None => return Some(index),
+                Some('"') if (1..=hashes).all(|hash| at(index + hash) == Some('#')) => {
+                    return Some(index + 1 + hashes);
+                }
+                Some(_) => index += 1,
+            }
+        }
+    };
+    let mut out = Stripped {
+        code: String::new(),
+        skeleton: String::new(),
+    };
+    let mut i = 0;
+    while let Some(c) = at(i) {
+        let next = at(i + 1);
+        // A raw string's `r` starts a token, or follows a `b` or `c` that does.
+        let starts_token = |index: usize| {
+            index
+                .checked_sub(1)
+                .and_then(at)
+                .is_none_or(|before| !is_identifier(before))
+        };
+        let prefixed = i
+            .checked_sub(1)
+            .is_some_and(|prefix| matches!(at(prefix), Some('b' | 'c')) && starts_token(prefix));
+        let raw = (c == 'r' && (starts_token(i) || prefixed))
+            .then(|| raw_end(i))
+            .flatten();
+        let character = (c == '\'')
+            .then(|| {
+                if next == Some('\\') {
+                    (i + 3..=chars.len())
+                        .find(|end| at(*end).is_none_or(|c| c == '\''))
+                        .map(|end| end + 1)
+                } else if next.is_some_and(|c| c != '\'') && at(i + 2) == Some('\'') {
+                    Some(i + 3)
+                } else {
+                    None
+                }
+            })
+            .flatten();
+        if c == '/' && next == Some('/') {
+            while at(i).is_some_and(|c| c != '\n') {
+                i += 1;
+            }
+        } else if c == '/' && next == Some('*') {
+            let mut depth = 0_usize;
+            while let Some(c) = at(i) {
+                if c == '/' && at(i + 1) == Some('*') {
+                    depth += 1;
+                    i += 2;
+                } else if c == '*' && at(i + 1) == Some('/') {
+                    depth -= 1;
+                    i += 2;
+                    if depth == 0 {
+                        break;
+                    }
+                } else {
+                    i += 1;
+                }
+            }
+            out.code.push(' ');
+            out.skeleton.push(' ');
+        } else if c == '"' {
+            let start = i;
+            i += 1;
+            while let Some(c) = at(i) {
+                i += if c == '\\' { 2 } else { 1 };
+                if c == '"' {
+                    break;
+                }
+            }
+            out.code.push_str(&literal(start, i));
+            out.skeleton.push_str("\"\"");
+        } else if let Some(end) = raw {
+            out.code.push_str(&literal(i, end));
+            out.skeleton.push_str("\"\"");
+            i = end;
+        } else if let Some(end) = character {
+            out.code.push_str(&literal(i, end));
+            out.skeleton.push_str("''");
+            i = end;
+        } else {
+            out.code.push(c);
+            out.skeleton.push(c);
+            i += 1;
+        }
+    }
+    out
+}
+
+/// The skeleton as tokens: an identifier (a maximal run of letters, digits
+/// and `_`) is one token and every other non-blank character is its own, so
+/// a count of `promotion_eligibility` counts that identifier, never
+/// `with_promotion_eligibility`, and never a keyword a squeeze fused to it.
+fn tokens(skeleton: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut word = String::new();
+    for c in skeleton.chars() {
+        if is_identifier(c) {
+            word.push(c);
+            continue;
+        }
+        if !word.is_empty() {
+            out.push(std::mem::take(&mut word));
+        }
+        if !c.is_whitespace() {
+            out.push(c.to_string());
+        }
+    }
+    if !word.is_empty() {
+        out.push(word);
+    }
+    out
+}
+
+/// Every index at which `pattern` starts in `tokens`.
+fn windows_at(tokens: &[String], pattern: &[&str]) -> Vec<usize> {
+    tokens
+        .windows(pattern.len())
+        .enumerate()
+        .filter(|(_, window)| {
+            window
+                .iter()
+                .zip(pattern)
+                .all(|(token, want)| token == want)
+        })
+        .map(|(index, _)| index)
+        .collect()
+}
+
+/// The tokens around `index`, squeezed, for a refusal that says where.
+fn around(tokens: &[String], index: usize) -> String {
+    tokens[index.saturating_sub(8)..(index + 9).min(tokens.len())].concat()
 }

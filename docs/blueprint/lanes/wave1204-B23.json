@@ -1356,6 +1356,96 @@
     ],
     "not_run": "cargo test --workspace --no-fail-fast and make check were not run: the lane names the targeted gates above, and the change adds one test file's test and no production code",
     "paper_boundary": "intact: infrastructure/terraform/variables.tf, AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and the qip-edge/qip-cost-router type layer are untouched; no production code changed"
+   },
+   "round_53_pass2": {
+    "finding": "Independent review of 62d70f7df: two edits to main.rs compile and pass the_deep_brains_main_arms_promotion_only_through_armed_promotion_register while undoing the arming. (1) After the match, `let promotion_eligibility = { let mut armed = promotion_eligibility; armed.venues.retain(|venue| venue != qip_deepbrain::evolution::FOUNDRY_VENUE); armed };` drops the foundry venue through the register's pub field. (2) After assembly, `let factory = std::mem::take(platform.central_mut().factory_mut()); *platform.central_mut().factory_mut() = factory.with_promotion_eligibility(None);` disarms the factory promotions are judged by. Lower realism: the three seams copied into #[cfg(any())] dead code or a block comment while run() hands None (the line filter dropped only lines opening with //, so a /* */ block read as code).",
+    "built": [
+     "qip-deepbrain tests/assembly.rs: the comment filter is now a lexer, strip_comments, used by every root pin in the file. Line comments anywhere, block comments nested; strings, raw strings and character literals are tracked so `//` or `/*` inside a literal opens nothing and a lifetime is not a literal. Two views: `code` keeps literals whole (the first-pass checks read it, unchanged), `skeleton` keeps only literal delimiters (the new checks read it, so a message naming a token is not code naming it).",
+     "the_deep_brains_main_arms_promotion_only_through_armed_promotion_register: every assertion kept as it was; its input is now comment-free by the lexer instead of by the line filter, so a block-comment copy of the seams no longer satisfies them. Doc updated to say so.",
+     "New sibling the_deep_brains_main_neither_reshapes_nor_disarms_nor_hides_the_register_it_arms, over main.rs's skeleton as identifier tokens. Premise: `fn run()` is declared once and its body brace-matches. Rule 1: the identifier promotion_eligibility occurs exactly at its three sites, each once: `let promotion_eligibility = match` (the binding) and the field and value of `promotion_eligibility: Some(promotion_eligibility)` (the hand-off); any other occurrence is refused. Not over-broad: that is today's code token for token; literals and comments are not read. Rule 2: no with_promotion_eligibility, factory_mut, central_mut or set_central identifier and no `.venues` field access. Not over-broad: main.rs code names none today; set_central is called by trust::harden_central inside assemble, and the kernel's install_envelope_signer exists so no root is handed central_mut (qip-api's boundary test refuses it). set_central and central_mut go beyond the review's two edits; set_central is a sibling disarm found while reading the kernel (a fresh plane replaces the armed one) and has its own mutant. Rule 3: every promotion_eligibility lies inside fn run's body, and that body has no `cfg(` or `cfg_attr(` attribute. Not over-broad: run's body has no conditional compilation today, and the rest of main.rs, its #[cfg(test)] module included, may keep or add its own; cfg! is not refused because it compiles both arms, as `if false` does.",
+     "New the_root_pins_strip_comments_as_rust_lexes_them: the lexer over a fixture holding a nested block comment, a trailing line comment, a doc block comment, a string with `//`, `/*` and an escaped quote, a raw string with a quote inside, '\"', b'n' and &'static; asserts both views exactly.",
+     "No production code changed. All violations of the sibling are collected and printed together, so a mutant that breaks two rules shows both."
+    ],
+    "mutations": [
+     {
+      "change": "main.rs: the review's reshape, after the match: `let promotion_eligibility = { let mut armed = promotion_eligibility; armed.venues.retain(|venue| venue != qip_deepbrain::evolution::FOUNDRY_VENUE); armed };` (cargo check -p qip-deepbrain --bin qip-deepbrain: Finished, exit 0)",
+      "failed": "qip-deepbrain tests/assembly.rs::the_deep_brains_main_neither_reshapes_nor_disarms_nor_hides_the_register_it_arms panicked: main.rs reshapes, disarms or hides the register it arms through assembly::armed_promotion_register: `promotion_eligibility` outside its three sites, so the register is rebound or a second path hands one (twice: the rebinding and its initialiser); `venues` reads or edits a register's venues. The first-pass test alone, run against the same main.rs, passed (test result: ok. 1 passed; 0 failed), so this was the gap.",
+      "restored": true
+     },
+     {
+      "change": "main.rs: the review's disarm, after assemble: `let factory = std::mem::take(platform.central_mut().factory_mut()); *platform.central_mut().factory_mut() = factory.with_promotion_eligibility(None);` (bin check Finished, exit 0)",
+      "failed": "qip-deepbrain tests/assembly.rs::the_deep_brains_main_neither_reshapes_nor_disarms_nor_hides_the_register_it_arms panicked: main.rs reshapes, disarms or hides the register it arms through assembly::armed_promotion_register: `central_mut` reaches every mutator the central plane has (x2); `factory_mut` reaches the strategy factory promotions are judged by (x2); `with_promotion_eligibility` re-arms or disarms the factory's register. The first-pass test alone passed against the same main.rs (test result: ok. 1 passed; 0 failed).",
+      "restored": true
+     },
+     {
+      "change": "main.rs: the let-match and the assemble call copied verbatim into a `#[cfg(any())] { ... }` block inside run, and the live assemble call hands `promotion_eligibility: None` (bin check Finished, exit 0)",
+      "failed": "qip-deepbrain tests/assembly.rs::the_deep_brains_main_neither_reshapes_nor_disarms_nor_hides_the_register_it_arms panicked: main.rs reshapes, disarms or hides the register it arms through assembly::armed_promotion_register: `promotion_eligibility` outside its three sites (the live `promotion_eligibility:None`); conditional compilation inside `fn run`'s body, behind which a copy of the arming never runs: `))))?;#[cfg(any())]{let`. The first-pass test alone passed against the same main.rs (test result: ok. 1 passed; 0 failed).",
+      "restored": true
+     },
+     {
+      "change": "main.rs: the same copy inside a `/* ... */` block comment in run, the live call handing `promotion_eligibility: None` (bin check Finished, exit 0)",
+      "failed": "qip-deepbrain tests/assembly.rs::the_deep_brains_main_arms_promotion_only_through_armed_promotion_register panicked: main.rs no longer arms promotion through assembly::armed_promotion_register as the tests build it: `letpromotion_eligibility=matchqip_deepbrain::assembly::armed_promotion_register(qip_kernel::central::PromotionEligibility::seed_path(` is gone; and qip-deepbrain tests/assembly.rs::the_deep_brains_main_neither_reshapes_nor_disarms_nor_hides_the_register_it_arms panicked: the let-match binding the armed register occurs 0 time(s), not once; the hand-off `promotion_eligibility: Some(promotion_eligibility)` occurs 0 time(s), not once; `promotion_eligibility` outside its three sites. The first-pass test, with its line filter, passed against the same main.rs (test result: ok. 1 passed; 0 failed).",
+      "restored": true
+     },
+     {
+      "change": "main.rs: the copy moved into `#[cfg(any())] fn dead_arming() -> Result<()> { ... }` placed before run, run handing `promotion_eligibility: None` (bin check Finished, exit 0)",
+      "failed": "qip-deepbrain tests/assembly.rs::the_deep_brains_main_neither_reshapes_nor_disarms_nor_hides_the_register_it_arms panicked: main.rs reshapes, disarms or hides the register it arms through assembly::armed_promotion_register: `promotion_eligibility` outside `fn run`'s body, where the compiled root does not arm (x3, the dead copy's three sites); `promotion_eligibility` outside its three sites (the live None). The first-pass test alone passed against the same main.rs (test result: ok. 1 passed; 0 failed).",
+      "restored": true
+     },
+     {
+      "change": "main.rs: after assemble, `platform.set_central(qip_kernel::central::CentralPlane::new(b\"mutant-plane-not-a-key-0000000000\", qip_kernel::central::CentralConfig::default())?);`, a fresh unarmed plane (bin check Finished, exit 0)",
+      "failed": "qip-deepbrain tests/assembly.rs::the_deep_brains_main_neither_reshapes_nor_disarms_nor_hides_the_register_it_arms panicked: main.rs reshapes, disarms or hides the register it arms through assembly::armed_promotion_register: `set_central` replaces the central plane `assemble` armed: `),})?;platform.set_central(qip_kernel::central::CentralPlane`",
+      "restored": true
+     },
+     {
+      "change": "control: main.rs gains a trailing line comment on the hand-off naming promotion_eligibility, .venues and factory_mut(); three line comments and a nested block comment naming promotion_eligibility, PromotionEligibility::load_seed(, with_foundry_venue(, central_mut().factory_mut(), set_central(, with_promotion_eligibility(None), armed.venues.retain(..) and #[cfg(any())]; and a string literal `let _note = \"promotion_eligibility .venues factory_mut central_mut set_central with_promotion_eligibility cfg(any()) // /* not a comment\";` (bin check Finished, exit 0)",
+      "failed": "did not fail, correctly: test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out. Comments of every form are prose, and the new checks read a skeleton without literal contents",
+      "restored": true
+     },
+     {
+      "change": "tests/assembly.rs strip_comments: block comments counted without nesting (`&& depth == 0` added to the inner `/*` arm, so the inner `*/` closes the comment)",
+      "failed": "qip-deepbrain tests/assembly.rs::the_root_pins_strip_comments_as_rust_lexes_them panicked: assertion `left == right` failed; left: \"ad*/eg(...)q\", right: \"aeg(...)q\" (the code view)",
+      "restored": true
+     },
+     {
+      "change": "tests/assembly.rs strip_comments: the string arm stops skipping an escaped character (`i += if c == '\\\\' { 2 } else { 1 };` became `i += 1;`)",
+      "failed": "qip-deepbrain tests/assembly.rs::the_root_pins_strip_comments_as_rust_lexes_them panicked: assertion `left == right` failed; left: \"aeg(\\\"\\\"k\\\"\\\"l\\\"\\\"#,'',b'',&'statico)q\", right: \"aeg(\\\"\\\",\\\"\\\",'',b'',&'statico)q\" (the skeleton view)",
+      "restored": true
+     }
+    ],
+    "restore_check": "main.rs mutants were generated from a saved copy of main.rs and the saved copy put back after each; cmp against it printed nothing every time. Test-file mutants and the first-pass test swaps were restored from a saved copy of the new tests/assembly.rs, cmp clean each time. The final tree differs from HEAD only in tests/assembly.rs and this record.",
+    "commands": [
+     {
+      "run": "cargo test -p qip-deepbrain --test assembly",
+      "result": "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s"
+     },
+     {
+      "run": "cargo test -p qip-deepbrain --test contract_rule",
+      "result": "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.33s"
+     },
+     {
+      "run": "cargo test -p qip-deepbrain --test promotion_eligibility_root",
+      "result": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s"
+     },
+     {
+      "run": "cargo test -p qip-acceptance --test paper_eligibility_seed",
+      "result": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s"
+     },
+     {
+      "run": "cargo fmt --all --check",
+      "result": "no output, exit 0"
+     },
+     {
+      "run": "cargo clippy -p qip-deepbrain --all-targets -- -D warnings",
+      "result": "Finished `dev` profile, no warning or error lines, exit 0"
+     },
+     {
+      "run": "./scripts/check-secrets.sh",
+      "result": "secret scan: nothing found"
+     }
+    ],
+    "not_run": "cargo test --workspace --no-fail-fast and make check were not run: the lane names the targeted gates above, and the change is one test file and no production code. Not closed by a text pin, and not claimed: arming kept only in runtime-dead code (`if false { ... }`) while run builds its platform without assemble, or a disarm through an API main.rs does not name today; each needs a rewrite of run's construction rather than an edit beside it.",
+    "paper_boundary": "intact: infrastructure/terraform/variables.tf, AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and the qip-edge/qip-cost-router type layer are untouched; no production code changed"
    }
   }
  ],
