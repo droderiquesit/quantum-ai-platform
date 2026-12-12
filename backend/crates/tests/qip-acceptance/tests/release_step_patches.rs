@@ -3296,3 +3296,45 @@ fn the_plan_adr_draft_describes_the_dispatched_workflow_and_not_the_branch_push_
         );
     }
 }
+
+#[test]
+fn the_signing_and_publish_lines_name_the_trust_bundle_render_and_the_file_it_writes() {
+    // R12-MODEL-10084, decision 33.330. The trust bundle is rendered after
+    // the artefact_signing apply, and the person releasing must run the one
+    // command that writes the file the post-apply hunk then names. A line
+    // that said only "render the bundle" left the command and the path to be
+    // guessed, and a bundle written anywhere else is one no image carries.
+    const RENDER: &str = "terraform -chdir=infrastructure/terraform output -json artefact_trust_bundle | jq . > infrastructure/trust/dev.json";
+    const FILE: &str = "infrastructure/trust/dev.json";
+    let hunk = qip_acceptance::read(TRUST_BUNDLE);
+    assert!(
+        hunk.lines()
+            .filter_map(|l| l.strip_prefix('+'))
+            .any(|l| l.split_whitespace().collect::<String>()
+                == format!("artefact_trust_bundle_file=\"{FILE}\"")),
+        "premise: the post-apply hunk names {FILE}"
+    );
+    let decisions: serde_json::Value = serde_json::from_str(&qip_acceptance::read(
+        "docs/blueprint/lanes/wave1210-decisions.json",
+    ))
+    .expect("wave1210-decisions.json parses");
+    for number in ["33.259", "33.190"] {
+        let line = release_line(&format!("- **{number}**"));
+        assert!(
+            line.contains(RENDER) && line.contains(&format!("writes {FILE}"))
+                || line.contains(RENDER) && line.contains(&format!("into {FILE}")),
+            "the {number} release-step line does not name the render command and the file it writes: {line}"
+        );
+        let entry = decisions["owner_decisions"]
+            .as_array()
+            .expect("owner_decisions is a list")
+            .iter()
+            .find(|e| e["number"] == number)
+            .unwrap_or_else(|| panic!("premise: {number} is in wave1210-decisions.json"));
+        let source = entry["protected_patch"].as_str().unwrap_or_default();
+        assert!(
+            source.contains(RENDER) && source.contains(FILE),
+            "{number}'s protected_patch in wave1210-decisions.json does not name the render command"
+        );
+    }
+}
