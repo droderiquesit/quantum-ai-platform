@@ -520,3 +520,91 @@ fn an_authenticated_peer_declaring_a_frame_past_the_bound_is_cut_off_and_deliver
     assert!(receiver.link().take_inbound().is_empty());
     Ok(())
 }
+
+/// R12-MESH-1072's unauthenticated-peer check, exactly as
+/// `scripts/post-deploy/peer-mesh.sh` makes it: the six bytes it sends
+/// (`00 00 00 02 7b 7d`, a length-prefixed `{}`) over plain TCP to a running
+/// TLS listener. The listener answers with nothing or a TLS alert (a reply
+/// whose first byte is 0x15), never admits the bytes as a frame, counts the
+/// connection refused, and still serves its bound peer afterwards.
+///
+/// Mutation: build inbound connections with no TLS session (the listener
+/// accepts plaintext) and the probe's frame is received, failing "admitted
+/// as a frame".
+#[test]
+fn the_check_scripts_plaintext_probe_is_refused_and_the_listener_still_serves_its_bound_peer()
+-> Result<()> {
+    use std::io::Read;
+    let ca = certs::authority("qip peer mesh test pool");
+    let americas = certs::leaf(&ca, 2, AMERICAS_CERTIFICATE);
+    let europe = certs::leaf(&ca, 3, EUROPE_CERTIFICATE);
+    let (receiver, sender) = with_ports(|[europe_at, americas_at]| {
+        Ok((
+            bound_session(
+                "europe-1",
+                europe_at,
+                "americas-1",
+                AMERICAS_CERTIFICATE,
+                americas_at,
+                security(&europe, &ca),
+            )?,
+            bound_session(
+                "americas-1",
+                americas_at,
+                "europe-1",
+                EUROPE_CERTIFICATE,
+                europe_at,
+                security(&americas, &ca),
+            )?,
+        ))
+    })?;
+    let at = receiver.link().local_addr();
+
+    let mut probe = TcpStream::connect(at).expect("the listener accepts TCP");
+    probe
+        .set_read_timeout(Some(std::time::Duration::from_secs(3)))
+        .expect("a timeout");
+    probe
+        .write_all(&[0x00, 0x00, 0x00, 0x02, 0x7b, 0x7d])
+        .expect("the probe is written");
+    let mut reply = [0u8; 1];
+    let answered = match probe.read(&mut reply) {
+        Ok(0) | Err(_) => None,
+        Ok(_) => Some(reply[0]),
+    };
+    assert!(
+        answered.is_none() || answered == Some(0x15),
+        "plaintext was answered with byte {answered:02x?}; the listener is not requiring TLS"
+    );
+    let began = std::time::Instant::now();
+    while receiver.link().stats().handshakes_refused < 1 {
+        assert!(
+            began.elapsed() < PATIENCE,
+            "the plaintext connection was not refused: {:?}",
+            receiver.link().stats()
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert_eq!(
+        receiver.link().stats().received,
+        0,
+        "the probe's bytes were admitted as a frame"
+    );
+
+    // The listener still serves the bound peer.
+    assert!(sender.send(edge_state("americas-1")));
+    let began = std::time::Instant::now();
+    while receiver.link().stats().received < 1 {
+        assert!(
+            began.elapsed() < PATIENCE,
+            "the bound peer's frame did not arrive after the probe: {:?}",
+            receiver.link().stats()
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let arrived = receiver.link().take_inbound();
+    assert_eq!(arrived.len(), 1, "{arrived:?}");
+    assert_eq!(arrived[0].from.as_deref(), Some("americas-1"));
+    drop(probe);
+    Ok(())
+}
