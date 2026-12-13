@@ -2213,7 +2213,7 @@
    "work": "R12-WORLD-9035 (journal WorldBranch records), R12-WORLD-9037 (a shipped caller of business_twin), and an acceptance suite proving the composite, with the constituents enumerated. On the committed configuration no quote feed reaches a deployed kernel until a connector is enabled, so the traces are empty there and the fused state records zero traced pairs.",
    "size": "XL",
    "waits_on": "the two constituent rows",
-   "reclassified": "2026-12-13, wave 1204 lane B28 (ff0e2ea1f)"
+   "reclassified": "2026-12-13, wave 1204 lane B28 (9f245111d)"
   },
   {
    "id": "R12-COVERAGE-7179",
@@ -2813,9 +2813,11 @@
   {
    "id": "R12-DATA-8120",
    "class": "BUILD",
-   "reason": "Slice is built (lanes/b52-15.json, commit 3d86fd64): knowledge_delta_for in qip-kernel/src/evidence_intake.rs carries source:, via: and doc: provenance. Test qip-kernel/tests/evidence_intake.rs::a_fixture_source_leaves_a_delta_with_its_manifest_and_provenance_and_none_of_its_text has its mutation in the doc comment. Lane 'remains': no cursor on the delta; no graph, Bigtable or memory-graph write; the fixture starts at absorb_evidence, not at connector, egress and scout.",
-   "work": "Add the cursor to the knowledge delta and write absorbed claims to the in-memory KnowledgeGraph. Add a mutation-verified integration test that drives a fixture source through connector, scout record, parse and delta, asserting manifest, hash and cursor and no payload. The scout stage's deployment waits on R12-DATA-8112.",
-   "size": "L"
+   "reason": "Decision 33.347's slice is built. A scouted fetch is parsed: qip-kernel scout_intake::parse_scouted builds one claim per decoded record from the scout record's version-2 manifest, refusing a version-1 manifest or a denied entitlement, and Platform::absorb_scouted re-admits the claims through the world fabric. Each keyed, admissible claim's knowledge delta now names the fetch (manifest:<source>/<sha256>.json), the body's hash (doc:<sha256>) and the feed's cursor (cursor:<position>) in its provenance, and writes its key's node in the in-memory KnowledgeGraph (knowledge:<subject>/<attribute>, one per key, so the graph grows with the keys and not with every print; an older claim admitted late leaves a newer node as it was). The graph write also runs on the connector poll path, without the fetch reference, which that path does not hold. A fixture test drives the recorded Coinbase emulator through the connector, scout::run_once, read_scout_records, the parse and the delta, and asserts manifest, hash, cursor and that nothing only the body said reaches the log, the deltas or the graph. Secure egress and the transient scout job are the deployment of this stage and belong to R12-DATA-8112, so the row stays partial and moves with it. No contract changed: the manifest and cursor are provenance entries.",
+   "work": "The scout stage's deployment under R12-DATA-8112: the scout job, its identity, bucket, egress routes and schedule, and the deep brain reading the bucket into Platform::absorb_scouted (apps/*/src, person-only).",
+   "size": "L",
+   "waits_on": "R12-DATA-8112",
+   "reclassified": "2026-12-13, wave 1204 lane B28 (9f245111d)"
   },
   {
    "id": "R12-DATA-8122",
@@ -5299,7 +5301,7 @@
    "work": "Apply docs/blueprint/lanes/wave1204-B28-R12-LEDGER-10114-edge-node.patch (qip-edge-node writer.rs and the cycle_ledger acceptance assertion) once the lane holding qip-edge-node can take it and the ADR draft is numbered. Not built: a node -> broker -> ledgerd test of a two-region cycle with a hedge (the existing cycle_ledger suite is one cell, spool to store, broker not reached); verdicts are reported, not counted or carried to a halt.",
    "size": "L",
    "waits_on": "orchestrator: the ADR draft and the qip-edge-node patch (lanes B23/B83 hold qip-edge-node)",
-   "reclassified": "2026-12-13, wave 1204 lane B28 (ff0e2ea1f)"
+   "reclassified": "2026-12-13, wave 1204 lane B28 (9f245111d)"
   },
   {
    "id": "R12-LEDGER-10163",
@@ -5348,7 +5350,7 @@
    "work": "Apply docs/blueprint/lanes/wave1204-B28-R12-LEDGER-10185-edge-node.patch (gateway custody_holdings states cash; acceptance assertion). Build the custody_break carrier: an HTTP HaltSink in qip-ledgerd to an authenticated qip-api intake that signs and broadcasts (qip-api is held by another lane; PartitionWorker::with_halt_sink has no production caller). Fee custody (the ledger books no venue cost). CustodyMovement postings and an authoritative deployed store remain as the register says.",
    "size": "L",
    "waits_on": "the lane holding qip-edge-node (patch) and qip-api (halt intake)",
-   "reclassified": "2026-12-13, wave 1204 lane B28 (ff0e2ea1f)"
+   "reclassified": "2026-12-13, wave 1204 lane B28 (9f245111d)"
   },
   {
    "id": "R12-LEDGER-1164",

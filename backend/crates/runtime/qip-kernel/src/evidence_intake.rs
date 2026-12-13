@@ -217,6 +217,68 @@ struct AdmittedClaim<'a> {
     contradicts: &'a [String],
     /// The fabric's version before and after the claim; one apart.
     versions: (u64, u64),
+    /// The scouted fetch the claim was parsed from, when it came that way.
+    fetch: Option<&'a ScoutedFetch>,
+}
+
+/// The fetch a scouted claim was parsed from, as the delta and the graph
+/// name it (R12-DATA-8120): the scout record's object name, which is the
+/// source and the body's hash, and the resume cursor the connector stood at
+/// after it. A reference, never the body: a delta that carried the document
+/// would be the copy ADR 0180 decision 4 says the platform does not keep.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScoutedFetch {
+    /// `<source>/<sha256>.json`: the scout bucket's name for the fetch.
+    pub manifest: String,
+    /// Where the feed would resume, or `None` for a source without one.
+    pub cursor: Option<String>,
+}
+
+impl ScoutedFetch {
+    /// The provenance entries a delta parsed from this fetch carries.
+    fn provenance(&self) -> [String; 2] {
+        [
+            format!("manifest:{}", self.manifest),
+            format!("cursor:{}", self.cursor.as_deref().unwrap_or("none")),
+        ]
+    }
+}
+
+/// The node an admitted, keyed claim writes to the in-memory knowledge
+/// graph (R12-DATA-8120): one per subject and attribute, holding the latest
+/// value admitted for it and the references it rests on, so the graph grows
+/// with the keys the sources speak about and not with every print.
+pub fn knowledge_node_id(key: &ClaimKey) -> String {
+    format!("knowledge:{}/{}", key.subject, key.attribute)
+}
+
+/// The attribute a knowledge node keeps its claim instant under, in
+/// nanoseconds, so a later write of an older claim leaves it as it was.
+const KNOWLEDGE_AS_OF: &str = "as_of_nanos";
+
+fn knowledge_node(claim: &AdmittedClaim<'_>, delta_id: &str, now: Timestamp) -> Node {
+    let mut node = Node::new(
+        knowledge_node_id(claim.key),
+        qip_world_model::graph::NodeKind::Evidence,
+        claim.id,
+        now,
+    );
+    let mut put = |key: &str, value: String| {
+        node.attributes.insert(key.to_string(), value);
+    };
+    put("value", claim.value.to_string());
+    put("claim", claim.id.to_string());
+    put("delta", delta_id.to_string());
+    put("document_hash", claim.document_hash.to_string());
+    put("source", claim.source_identity.to_string());
+    put(KNOWLEDGE_AS_OF, claim.key.instant.as_nanos().to_string());
+    if let Some(fetch) = claim.fetch {
+        put("manifest", fetch.manifest.clone());
+        if let Some(cursor) = &fetch.cursor {
+            put("cursor", cursor.clone());
+        }
+    }
+    node
 }
 
 /// The one spelling of a claim key a knowledge delta asserts under, written
@@ -275,7 +337,10 @@ fn knowledge_delta_for(claim: &AdmittedClaim<'_>, now: Timestamp) -> Result<Know
             format!("doc:{}", claim.document_hash),
             format!("source:{}", claim.source_identity),
             format!("via:{}", claim.extraction_method),
-        ],
+        ]
+        .into_iter()
+        .chain(claim.fetch.into_iter().flat_map(ScoutedFetch::provenance))
+        .collect(),
         // Rounded from a value just proven to be in [0, 1], so the cast
         // cannot leave [0, 10000].
         confidence_bp: (claim.weight * 10_000.0).round() as u32,
@@ -333,6 +398,12 @@ pub struct EvidenceIntake {
     /// name, and an operator reading a count of one could not say which
     /// claim the world had refused or why.
     pub withheld: BTreeMap<String, String>,
+    /// Of `knowledge_deltas`' claims, those written to the knowledge graph's
+    /// node for their key (R12-DATA-8120).
+    pub graph_written: usize,
+    /// Claims whose node the graph refused (a reference over its excerpt
+    /// limit). Counted, never fatal: the claim and its delta stand.
+    pub graph_refused: usize,
 }
 
 /// One record [`Platform::admit_world_records`] kept from `observe`: the
@@ -500,6 +571,25 @@ impl Platform {
         batch: Vec<CheckedEvidence>,
         now: Timestamp,
     ) -> EvidenceIntake {
+        self.absorb_claims(
+            batch
+                .into_iter()
+                .map(|checked| (checked.record, checked.document_hash))
+                .collect(),
+            None,
+            now,
+        )
+    }
+
+    /// [`Self::absorb_evidence`] over records and the hash of the body each
+    /// was extracted from, naming the scouted fetch they were parsed from
+    /// when there was one.
+    pub(crate) fn absorb_claims(
+        &mut self,
+        batch: Vec<(qip_world_model::evidence::EvidenceRecord, String)>,
+        fetch: Option<&ScoutedFetch>,
+        now: Timestamp,
+    ) -> EvidenceIntake {
         let mut intake = EvidenceIntake::default();
         if batch.is_empty() {
             return intake;
@@ -508,23 +598,23 @@ impl Platform {
         let mut deltas: Vec<KnowledgeDelta> = Vec::new();
         let mut admitted_claims: Vec<JournaledClaim> = Vec::new();
         self.world.update(|world| {
-            for checked in batch {
-                if world.evidence().get(&checked.record.id).is_some() {
+            for (record, document_hash) in batch {
+                if world.evidence().get(&record.id).is_some() {
                     intake.duplicate += 1;
                     metrics.count(EVIDENCE_ABSORBED, labels([("outcome", "duplicate")]));
                     continue;
                 }
-                let id = checked.record.id.clone();
-                let source_identity = checked.record.source_identity.clone();
-                let extraction_method = checked.record.extraction_method.clone();
-                let claim = ClaimKey::of(&checked.record);
+                let id = record.id.clone();
+                let source_identity = record.source_identity.clone();
+                let extraction_method = record.extraction_method.clone();
+                let claim = ClaimKey::of(&record);
                 let before = world.evidence().version();
                 let mut journaled = JournaledClaim {
-                    record: checked.record.clone(),
-                    document_hash: Some(checked.document_hash.clone()),
+                    record: record.clone(),
+                    document_hash: Some(document_hash.clone()),
                     admitted_at: now,
                 };
-                match world.absorb_evidence(checked.record, Some(&checked.document_hash), now) {
+                match world.absorb_evidence(record, Some(&document_hash), now) {
                     Ok((verdict, outcome)) => {
                         intake.admitted += 1;
                         // The world fabric's own temporal verdict, checked
@@ -545,15 +635,34 @@ impl Platform {
                                 id: &id,
                                 key: &key,
                                 value: &value,
-                                document_hash: &checked.document_hash,
+                                document_hash: &document_hash,
                                 source_identity: &source_identity,
                                 extraction_method: &extraction_method,
                                 weight: verdict.belief_weight,
                                 contradicts: &verdict.contradicts,
                                 versions: (before, world.evidence().version()),
+                                fetch,
                             };
                             match knowledge_delta_for(&admitted, now) {
-                                Ok(delta) => deltas.push(delta),
+                                Ok(delta) => {
+                                    // The graph keeps the latest claim per
+                                    // key: an older claim admitted late
+                                    // leaves the newer node as it was.
+                                    let node = knowledge_node(&admitted, &delta.delta_id, now);
+                                    let newer = world.graph().node(&node.id).is_none_or(|held| {
+                                        held.attributes
+                                            .get(KNOWLEDGE_AS_OF)
+                                            .and_then(|nanos| nanos.parse::<i64>().ok())
+                                            .is_none_or(|held_at| held_at <= key.instant.as_nanos())
+                                    });
+                                    if newer {
+                                        match world.graph_mut().add_node(node) {
+                                            Ok(()) => intake.graph_written += 1,
+                                            Err(_) => intake.graph_refused += 1,
+                                        }
+                                    }
+                                    deltas.push(delta);
+                                }
                                 Err(_) => intake.deltas_refused += 1,
                             }
                         }

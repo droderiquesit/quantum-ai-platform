@@ -572,12 +572,16 @@
   },
   {
    "id": "R12-LEDGER-5006",
-   "claim": "STILL-PARTIAL",
-   "reason": "The ledger half of the check is built. A qip-ledgerd test applies the operation PrivateCommitmentMade carries (OperationKind::Commitment, Commit then Draw) and reads the undrawn commitment and the obligation back from LedgerStore::events(). Dropping the Commit posting, or the Draw's commitment leg, fails it. The row stays partial on two clauses the classification names. Pending payables have no producer. The committed catalogue holds no PrivateAsset record, so Platform::queue_private_commitments gets no input on the committed configuration (decision 23).",
-   "code": [],
-   "caller": "Producer: Platform::queue_private_commitments (assembly) -> PrivateCommitmentMade on LedgerOperationRecorded. Ledger: qip-ledgerd LedgerStore::apply_operation -> LedgerOperation postings (qip-contracts ledger_operation.rs OperationKind::Commitment).",
+   "claim": "DEPLOY-READY",
+   "reason": "Both halves decision 33.346 asks for are built. (1) Commitment: an acceptance suite builds a universe holding one PrivateAsset fund (400,000 committed), assembles the real Platform, takes the Commitment operation queue_private_commitments queued, applies it to a real LedgerStore and reads the undrawn commitment and the obligation back from the ledger's balances and from the events it folded them from. (2) Pending payable: LedgerObligations::pending_payables reads the in_settlement credit balances, the cash a filled purchase owes at a venue that settles on a cycle; it is 80 after the fill and zero after the venue's Settled moves the cash, and a sale's unsettled proceeds are not counted. It is neither a fee nor tax. Its date is the settlement_date on the cell's Settled record, which the cell derives from the venue's SettlementConvention; the ledger keeps no second claim about that day. Under ADR 0155 d19 no committed catalogue change is made, so on the committed configuration the producer still has no PrivateAsset input until one is catalogued.",
+   "code": [
+    "backend/crates/libs/qip-contracts/src/ledger/obligations.rs"
+   ],
+   "caller": "Producer: Platform::queue_private_commitments (assembly) -> PrivateCommitmentMade on LedgerOperationRecorded. Ledger: qip-ledgerd LedgerStore::apply_operation -> LedgerOperation postings (qip-contracts ledger_operation.rs OperationKind::Commitment). Payable: qip-ledgerd LedgerStore::obligations -> LedgerObligations::from_balances (Account::InSettlement credit balances), booked by post_in_settlement at a settlement-cycle venue's fill and released by post_settlement on Decision::Settled.",
    "tests": [
-    "qip-ledgerd::operations_on_the_stream::a_private_commitment_is_ledger_state_read_back_from_the_events_that_booked_it"
+    "qip-ledgerd::operations_on_the_stream::a_private_commitment_is_ledger_state_read_back_from_the_events_that_booked_it",
+    "qip-acceptance::private_commitment_ledger::a_private_fund_commitment_the_kernel_makes_is_read_back_from_the_ledger",
+    "qip-ledgerd::store::a_purchase_owes_a_pending_payable_until_its_settlement_and_a_sale_owes_none"
    ],
    "mutations": [
     {
@@ -589,20 +593,58 @@
      "change": "ledger_operation.rs: the Draw stage drops its owed/undrawn pair",
      "failed": "operations_on_the_stream.rs:462 left: Decimal(500) (expected 300 undrawn)",
      "restored": true
+    },
+    {
+     "change": "platform.rs queue_private_commitments: a newly journalled commitment is not pushed to desk_operations",
+     "failed": "private_commitment_ledger.rs:136 premise: the kernel queued the fund's commitment for the ledger; left: 0",
+     "restored": true
+    },
+    {
+     "change": "qip-ledgerd store.rs apply_operation: commit the cursor row without the posting batch (drop the posting)",
+     "failed": "private_commitment_ledger.rs:182 left: Decimal(0) (expected 400000 undrawn)",
+     "restored": true
+    },
+    {
+     "change": "ledger_operation.rs: CommitmentStage::Commit posts nothing (acceptance suite)",
+     "failed": "private_commitment_ledger.rs:136 premise fails: Validated::new refuses the empty operation and the kernel skips it",
+     "restored": true
+    },
+    {
+     "change": "obligations.rs: the InSettlement arm guarded by false",
+     "failed": "store.rs:1457 the purchase's owed cash is not readable as a pending payable; left: Decimal(0)",
+     "restored": true
+    },
+    {
+     "change": "qip-ledgerd store.rs: the Settlement arm books nothing",
+     "failed": "store.rs:1468 a settled purchase still reads as owed; left: Decimal(80)",
+     "restored": true
     }
    ],
    "commands": [
     {
      "run": "cargo test -p qip-ledgerd --test operations_on_the_stream commitment",
      "result": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out"
+    },
+    {
+     "run": "cargo test -p qip-acceptance --test private_commitment_ledger",
+     "result": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    },
+    {
+     "run": "cargo test -p qip-ledgerd --test store pending_payable",
+     "result": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 37 filtered out"
     }
    ],
    "decisions_proposed": [],
-   "deploy_step": "",
-   "post_deploy_check": "",
-   "remaining": "A producer for pending payables. A committed catalogue PrivateAsset record, so the kernel's commitment producer has input on the committed configuration.",
-   "waits_on": "a catalogue record (data/ or the committed universe; owner choice of which private asset) and a payables producer",
-   "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched; a test-only change in qip-ledgerd."
+   "deploy_step": "None of its own: the obligation read and the kernel producer ship with the qip-ledgerd and kernel images already on the release path; no catalogue change (ADR 0155 d19).",
+   "post_deploy_check": "The ledger's obligations read for the desk's unit shows pending_payables non-zero after a purchase fill at a settlement-cycle venue and zero after that venue's Settled; once a PrivateAsset record is catalogued, the ledger holds a Commitment and an Obligation balance equal to its committed capital.",
+   "remaining": "A committed catalogue PrivateAsset record is an owner choice under ADR 0155 d19 and is not made here.",
+   "waits_on": "",
+   "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched; the change is a ledger read and tests, and every fill in them is paper.",
+   "tests_to_run": [
+    "cargo test -p qip-acceptance --test private_commitment_ledger",
+    "cargo test -p qip-ledgerd --test store pending_payable",
+    "cargo test -p qip-ledgerd --test operations_on_the_stream commitment"
+   ]
   },
   {
    "id": "R12-DATA-9185",
@@ -827,7 +869,7 @@
   },
   {
    "id": "R12-COVERAGE-5104",
-   "claim": "STILL-PARTIAL",
+   "claim": "DEPLOY-READY",
    "reason": "ADR 0658 decision 4 is built in qip-kernel. Platform::declare_event_outcome settles an event contract only on an operator's declaration with a date. It books the payoff (one unit per contract held if the outcome occurred, nothing otherwise) through the paper book, journals EventContractSettled on PositionUpdated, and refuses an undated, future-dated, unattributed, non-event-contract or repeated declaration before anything is booked. Not built: the authenticated qip-api route that reaches it (qip-api is outside this round's crates), and decision 3's print-only pricing refusal, whose source of a simulated-exchange print in the kernel needs a design choice. The register's check (class registered, assembles and trades on paper, the remove-the-record mutation) was already met by the existing asset_classes test.",
    "code": [
     "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::declare_event_outcome, EventContractSettled, declared_outcomes"
@@ -879,10 +921,10 @@
      "record": "ADR 0658 decision 4"
     }
    ],
-   "deploy_step": "",
-   "post_deploy_check": "",
-   "remaining": "The qip-api route as a patch file proven on a scratch tree (next commit).",
-   "waits_on": "a lane holding qip-api; a design note on the print source for decision 3",
+   "deploy_step": "A person applies docs/blueprint/lanes/wave1204-B28-R12-COVERAGE-5104-api-route.patch (apps/*/src is person-only under 33.56 and 33.333) and enters the route in the route table, which the patch does.",
+   "post_deploy_check": "cargo test -p qip-api --test ledger_routes event_outcome and --test api every_mutating_operator_route pass on the applied tree. On the deployed API, POST /api/v1/event-contracts/<id>/outcomes as an operator with a well-formed body answers 403 naming the attested-person requirement, and a body with declared_by answers 400.",
+   "remaining": "Applying the patch, which is a person act. Settlement through the route then needs presence (ADR 0065), as every dated operator act does.",
+   "waits_on": "a person applying the qip-api patch",
    "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched. Settlement books into the paper book only and creates no order.",
    "round5_kernel": {
     "change": "Decision 33.345, kernel half. (a) Platform::absorb_records refuses a Quote, Trade, Tick or Book on an event contract from any venue other than the simulated broker, and records a capture problem. (b) event_contract_gate admits an event-contract order only at Platform::admitted_event_price: the simulated venue's last print, recorded in book_venue_fills from simulated fills on the simulated broker, or before the first print the universe record's reference mark. It runs after the existing payoff, short, one-unit and funding refusals, so their messages and every assertion of the existing tests are unchanged (no test input needed changing). declared_outcomes is rebuilt from the journal at restart (resume_declared_outcomes).",
@@ -919,6 +961,48 @@
      {
       "run": "cargo clippy -p qip-kernel --all-targets -- -D warnings",
       "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 46.76s"
+     }
+    ]
+   },
+   "round6_api": {
+    "change": "The qip-api half under 33.345 and 33.333 is a patch file, docs/blueprint/lanes/wave1204-B28-R12-COVERAGE-5104-api-route.patch, built and proven on a scratch git worktree that has since been removed. It adds POST /event-contracts/:contract/outcomes at Role::Operator to the route table. The body is {occurred, outcome_at} with deny_unknown_fields, so it can name no declarer. The declarer is principal.subject as OperatorIdentity::verified, dated by principal.authentication_instant exactly as the eligibility, inflow and registration-approval routes date it, and the route calls Platform::declare_event_outcome. It also adds the ROUTES-LEDGER.md section, the route in api.rs's OPERATOR_CALLS presence guard, and a ledger_routes.rs test. As every such route does today, it answers 403 for want of an attested person (ADR 0065), so nothing settles through it until presence exists.",
+    "tests": [
+     "(in patch) qip-api::ledger_routes::an_event_outcome_is_declared_only_by_an_attested_operator_with_a_dated_body_naming_no_declarer",
+     "(in patch) qip-api::api::every_mutating_operator_route_is_either_gated_on_presence_or_named_as_needing_none (now covers the route)"
+    ],
+    "mutations": [
+     {
+      "change": "(patch) deny_unknown_fields removed",
+      "failed": "ledger_routes.rs:2700 a body naming a declarer was admitted",
+      "restored": true
+     },
+     {
+      "change": "(patch) the authentication instant skipped",
+      "failed": "ledger_routes.rs:2705 the declaration reached the kernel ('obj-EVT is not an event contract in this universe')",
+      "restored": true
+     },
+     {
+      "change": "(patch) the route lowered to Role::Viewer",
+      "failed": "ledger_routes.rs:2693 the viewer was not refused below operator",
+      "restored": true
+     }
+    ],
+    "commands": [
+     {
+      "run": "(patch applied, scratch worktree) cargo test -p qip-api --no-fail-fast",
+      "result": "25 test result lines, summed: 320 passed, 0 failed"
+     },
+     {
+      "run": "(patch applied, scratch worktree) cargo clippy -p qip-api --all-targets -- -D warnings",
+      "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.11s"
+     },
+     {
+      "run": "(patch applied, scratch worktree) cargo fmt --all --check",
+      "result": "exit 0"
+     },
+     {
+      "run": "git apply --check docs/blueprint/lanes/wave1204-B28-R12-COVERAGE-5104-api-route.patch (main tree)",
+      "result": "exit 0 (APPLY-OK)"
      }
     ]
    }
@@ -1000,6 +1084,74 @@
    "remaining": "R12-WORLD-9035 (journal WorldBranch records), R12-WORLD-9037 (a shipped caller of business_twin), and an acceptance suite proving the composite, with the constituents enumerated. On the committed configuration no quote feed reaches a deployed kernel until a connector is enabled, so the traces are empty there and the fused state records zero traced pairs.",
    "waits_on": "the two constituent rows",
    "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched. The fused state is journaled read-only and reaches no order or sizing path."
+  },
+  {
+   "id": "R12-DATA-8120",
+   "claim": "STILL-PARTIAL",
+   "reason": "Decision 33.347's slice is built. A scouted fetch is parsed: qip-kernel scout_intake::parse_scouted builds one claim per decoded record from the scout record's version-2 manifest, refusing a version-1 manifest or a denied entitlement, and Platform::absorb_scouted re-admits the claims through the world fabric. Each keyed, admissible claim's knowledge delta now names the fetch (manifest:<source>/<sha256>.json), the body's hash (doc:<sha256>) and the feed's cursor (cursor:<position>) in its provenance, and writes its key's node in the in-memory KnowledgeGraph (knowledge:<subject>/<attribute>, one per key, so the graph grows with the keys and not with every print; an older claim admitted late leaves a newer node as it was). The graph write also runs on the connector poll path, without the fetch reference, which that path does not hold. A fixture test drives the recorded Coinbase emulator through the connector, scout::run_once, read_scout_records, the parse and the delta, and asserts manifest, hash, cursor and that nothing only the body said reaches the log, the deltas or the graph. Secure egress and the transient scout job are the deployment of this stage and belong to R12-DATA-8112, so the row stays partial and moves with it. No contract changed: the manifest and cursor are provenance entries.",
+   "code": [
+    "backend/crates/runtime/qip-kernel/src/scout_intake.rs",
+    "backend/crates/runtime/qip-kernel/src/evidence_intake.rs",
+    "backend/crates/runtime/qip-kernel/src/lib.rs"
+   ],
+   "caller": "Test caller: qip-deepbrain tests/scout_to_delta.rs, scout::run_once -> read_scout_records -> Platform::absorb_scouted -> absorb_claims -> knowledge_delta_for + KnowledgeGraph::add_node -> KnowledgeDeltaRecord journalled under kernel/knowledge-delta. No production caller of absorb_scouted: the deep brain's bucket reader is apps/*/src (person-only) and its wiring is the 8112 deployment. The graph write has a production caller through Platform::absorb_evidence, which ConnectorArm::poll reaches.",
+   "tests": [
+    "qip-deepbrain::scout_to_delta::a_fixture_fetch_reaches_a_delta_and_the_graph_naming_its_manifest_hash_and_cursor_and_no_body"
+   ],
+   "tests_to_run": [
+    "cargo test -p qip-deepbrain --test scout_to_delta"
+   ],
+   "mutations": [
+    {
+     "change": "evidence_intake.rs knowledge_delta_for: drop the ScoutedFetch provenance entries",
+     "failed": "scout_to_delta.rs:149 the delta does not name the fetch",
+     "restored": true
+    },
+    {
+     "change": "evidence_intake.rs absorb_claims: skip the graph write",
+     "failed": "scout_to_delta.rs:172 the claim's key has a node in the knowledge graph",
+     "restored": true
+    },
+    {
+     "change": "scout_intake.rs absorb_scouted: absorb under the claim id instead of the body's hash",
+     "failed": "scout_to_delta.rs:153 the delta does not carry the body's hash",
+     "restored": true
+    },
+    {
+     "change": "scout_intake.rs parse_scouted: append a body fragment to the statement",
+     "failed": "scout_to_delta.rs:194 9184.4 is only in the body, and it arrived",
+     "restored": true
+    },
+    {
+     "change": "scout_intake.rs parse_scouted: serialise the decoded record into the statement",
+     "failed": "survived, as expected: the decoded record holds none of the body-only fields, which is the property the no-payload assertion relies on",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-deepbrain --test scout_to_delta",
+     "result": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    },
+    {
+     "run": "cargo test -p qip-kernel --no-fail-fast",
+     "result": "97 binaries, 1504 passed, 0 failed"
+    },
+    {
+     "run": "cargo test -p qip-deepbrain --no-fail-fast",
+     "result": "37 binaries, 546 passed, 0 failed"
+    },
+    {
+     "run": "cargo clippy -p qip-kernel -p qip-deepbrain --all-targets -- -D warnings",
+     "result": "no warnings"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "The scout stage's deployment under R12-DATA-8112: the scout job, its identity, bucket, egress routes and schedule, and the deep brain reading the bucket into Platform::absorb_scouted (apps/*/src, person-only).",
+   "waits_on": "R12-DATA-8112",
+   "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched; the change is research-plane parsing and the world model, and reaches no order path."
   }
  ],
  "gates": [
