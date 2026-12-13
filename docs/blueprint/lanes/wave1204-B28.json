@@ -538,6 +538,36 @@
      }
     ],
     "note": "every_capital_agent_plan_is_recorded_before_the_choice_and_only_narrows_the_allocators_line asserted the old abstention reason (ADR 0153). At the plane, with no declaration handed over, it now asserts the new reason ('holding-period test'). The behaviour it pins, abstention without a declared test, is unchanged."
+   },
+   "round6": {
+    "change": "r65 callers reader gaps. The kernel test now adds a second short-term lot at a loss (bought at 120, closed at 110), and the gain stays 100; it also adds a position with no observed close, which contributes nothing. A new plane test pins the TaxAware arithmetic: lines sum to allocated minus exactly the gain. Negative survival budget: I chose the restrictive reading. A negative release is a caller bug, since the waterfall never releases below zero, so scaled() refuses it and the allocation fails, rather than clamping. The society.rs comment now says so, and a qip-capital test pins the refusal.",
+    "tests": [
+     "qip-kernel::platform::decide_tests::the_tax_aware_agent_reads_short_term_gains_under_the_declared_test_and_narrows_on_them (extended)",
+     "qip-kernel::central::the_tax_aware_agents_lines_sum_to_the_allocation_less_the_short_term_gain",
+     "qip-capital::capital::a_negative_survival_budget_is_refused_rather_than_read_as_nothing"
+    ],
+    "mutations": [
+     {
+      "change": "is_positive guard in Platform::short_term_gain deleted",
+      "failed": "platform.rs:35600 a losing lot offset the short-term gain",
+      "restored": true
+     },
+     {
+      "change": "an unmarked position marked at 1000 instead of skipped",
+      "failed": "platform.rs:35637 an unmarked position was marked",
+      "restored": true
+     },
+     {
+      "change": "TaxAware arm subtracts zero instead of the gain",
+      "failed": "central.rs:11387 assertion left == right",
+      "restored": true
+     },
+     {
+      "change": "survival budget clamped with .max(Decimal::ZERO)",
+      "failed": "capital.rs:2169 a negative survival budget was accepted",
+      "restored": true
+     }
+    ]
    }
   },
   {
@@ -620,7 +650,7 @@
    ],
    "decisions_proposed": [],
    "deploy_step": "Release step 33.121 (Accept and fund Spanner): enable_spanner and ledgerd in the target environment's protected tfvars; spanner_min_processing_units and spanner_max_processing_units keep their default of 1000 and are not edited. The ledgerd image is built through release step 33.169 (the deploy.yml and image.yml entries for qip-ledgerd), not a placeholder boot image. Plan, then apply with owner approval.",
-   "post_deploy_check": "Run against the committed deployment: (1) `gcloud spanner instances describe <ledger instance> --format='value(autoscalingConfig.autoscalingLimits.minProcessingUnits)'` prints 1000 or more; (2) GET <ledgerd>/health returns key_layout.tail = \"sharded:16\" (and chain, journal, watermark the same).",
+   "post_deploy_check": "(1) After 33.121 applies: `gcloud spanner instances describe <ledger instance> --format='value(autoscalingConfig.autoscalingLimits.minProcessingUnits)'` prints 1000 or more. (2) After R12-ARCH-7135's deploy (33.17/33.169), from inside the ledger trust zone: GET <ledgerd>:8090/health returns key_layout.tail, chain, journal and watermark = \"sharded:16\".",
    "remaining": "Only the release flip above.",
    "waits_on": "release (owner apply)",
    "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched; a key-layout change in qip-ledgerd only. The fourth paper fence in LedgerStore::apply runs before the tail is read and is unchanged.",
@@ -636,6 +666,22 @@
       "restored": true
      }
     ]
+   },
+   "round6": {
+    "change": "r65 callers reader. (1) The key-layout test now asserts chain, journal and watermark as well as tail. The chain_key and sharded_key (journal and watermark) shard segments are each mutated, and each mutation fails it. (2) The ledgerd image bake and deploy entry is not this row's. Release step 33.17 ('Apply qip-ledgerd deploy matrix and dev tfvars patch: .github/workflows/deploy.yml matrix entry for qip-ledgerd ...') names Rows: R12-ARCH-7135, and 33.169 ('Decide store for deployed qip-ledgerd ... deploy.yml and image.yml entries') names R12-ARCH-7135 and others but not R12-DATA-9185. 9185 appears only in 33.98 and 33.121 (the Spanner floor and funding). So 9185's post-deploy check (2), the /health key_layout read, waits on the ledger deployment's own release acts (33.17/33.169, row R12-ARCH-7135) and is not a patch for this lane. Check (1), the gcloud minProcessingUnits read, runs once 33.121 applies the instance. I did not write the deploy.yml/image.yml patch, to avoid a second, competing deploy patch beside the ledger row's own and the SEC-9128 pin.",
+    "mutations": [
+     {
+      "change": "chain_key without its shard segment",
+      "failed": "read_api.rs:584 key_layout chain = \"unsharded\"",
+      "restored": true
+     },
+     {
+      "change": "sharded_key (journal, watermark) without its shard segment",
+      "failed": "read_api.rs:585 key_layout journal = \"unsharded\", watermark = \"unsharded\"",
+      "restored": true
+     }
+    ],
+    "waits_on": "release acts 33.121 (Spanner instance, check 1) and 33.17/33.169 for row R12-ARCH-7135 (ledgerd bake and deploy, check 2)"
    }
   },
   {
@@ -739,6 +785,44 @@
       "result": "clean"
      }
     ]
+   },
+   "round6": {
+    "change": "r65 callers reader: the curve had no consumer. DISCOVER now calls Platform::discover_commodity_carry. It rebuilds every commodity spot's futures curve at this cycle's latest observed closes (CommodityCurves::from_marks over bar_history, falling back to the universe price), reads each spot's carry to its nearest live future with carry(), and journals CommodityCarryProposed (family 'carry', tenor, near point, carry) read-only. It is counted on DISCOVER's sentence, and a carry that cannot be read is a stage problem.",
+    "caller": "run_cycle -> stage_discover -> discover_commodity_carry -> CommodityCurves::from_marks + nearest_tenors + carry -> journal_record(CommodityCarryProposed).",
+    "tests": [
+     "qip-kernel::asset_classes::a_commodity_universe_yields_a_carry_proposal_read_from_the_curve_and_refreshed_at_each_close"
+    ],
+    "tests_to_run": [
+     "cd backend && cargo test -p qip-kernel --test asset_classes commodity",
+     "cd backend && cargo test -p qip-kernel --test asset_classes refreshed_at_each_close"
+    ],
+    "mutations": [
+     {
+      "change": "the consumer journals 0.0 instead of carry()",
+      "failed": "asset_classes.rs:1786 carry: 0.0 expected 0.10034340659340624",
+      "restored": true
+     },
+     {
+      "change": "the near point is read 2 above the spot mark (i.e. the future's 82)",
+      "failed": "asset_classes.rs:1784 near_point: 82.0",
+      "restored": true
+     },
+     {
+      "change": "the curve not refreshed from closes",
+      "failed": "asset_classes.rs:1814 the near point did not follow the later close: near_point 80.0",
+      "restored": true
+     }
+    ],
+    "commands": [
+     {
+      "run": "cargo test -p qip-kernel --no-fail-fast",
+      "result": "97 test result lines, summed: 1504 passed, 0 failed"
+     },
+     {
+      "run": "cargo clippy -p qip-kernel --all-targets -- -D warnings",
+      "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 25.03s"
+     }
+    ]
    }
   },
   {
@@ -797,9 +881,47 @@
    ],
    "deploy_step": "",
    "post_deploy_check": "",
-   "remaining": "An authenticated qip-api route (operator identity, as AutonomyController changes carry) calling Platform::declare_event_outcome. The print-only pricing refusal of ADR 0658 decision 3, which needs the kernel's source of a simulated-exchange print named. Rebuilding declared_outcomes from the journal at restart.",
+   "remaining": "The qip-api route as a patch file proven on a scratch tree (next commit).",
    "waits_on": "a lane holding qip-api; a design note on the print source for decision 3",
-   "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched. Settlement books into the paper book only and creates no order."
+   "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched. Settlement books into the paper book only and creates no order.",
+   "round5_kernel": {
+    "change": "Decision 33.345, kernel half. (a) Platform::absorb_records refuses a Quote, Trade, Tick or Book on an event contract from any venue other than the simulated broker, and records a capture problem. (b) event_contract_gate admits an event-contract order only at Platform::admitted_event_price: the simulated venue's last print, recorded in book_venue_fills from simulated fills on the simulated broker, or before the first print the universe record's reference mark. It runs after the existing payoff, short, one-unit and funding refusals, so their messages and every assertion of the existing tests are unchanged (no test input needed changing). declared_outcomes is rebuilt from the journal at restart (resume_declared_outcomes).",
+    "tests": [
+     "qip-kernel::asset_classes::an_event_contract_is_priced_only_from_the_simulated_print_and_its_settlement_survives_a_restart"
+    ],
+    "mutations": [
+     {
+      "change": "the admitted-price check disabled",
+      "failed": "the off-mark refusal assertion panicked",
+      "restored": true
+     },
+     {
+      "change": "the print not recorded from the simulated fill",
+      "failed": "the print-admitted assertion panicked",
+      "restored": true
+     },
+     {
+      "change": "the observe refusal disabled",
+      "failed": "a foreign event-contract quote was absorbed",
+      "restored": true
+     },
+     {
+      "change": "declared_outcomes rebuilt empty at restart",
+      "failed": "a restarted platform settled the contract a second time",
+      "restored": true
+     }
+    ],
+    "commands": [
+     {
+      "run": "cargo test -p qip-kernel --no-fail-fast",
+      "result": "97 test result lines, summed: 1502 passed, 0 failed"
+     },
+     {
+      "run": "cargo clippy -p qip-kernel --all-targets -- -D warnings",
+      "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 46.76s"
+     }
+    ]
+   }
   },
   {
    "id": "R12-COVERAGE-7178",

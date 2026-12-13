@@ -279,6 +279,10 @@ fn propose(agent: CapitalAgent, plan: &AllocationPlan, inputs: &SocietyInputs) -
 // bound of nothing rather than refused: the figure is a real measurement, and
 // the plan it permits on it is no new capital at all. It narrows, never
 // widens, so it is the restrictive reading, not a correction of a bad input.
+// The survival budget is not a desk figure in this sense and is not read this
+// way: the waterfall's release is never negative by construction, so a
+// negative one is a caller bug, and `scaled` refuses it — the allocation then
+// fails and the cycle reports it, rather than sizing on a corrected figure.
 
 /// Every line of `plan`, as (strategy, notional).
 fn every_line(plan: &AllocationPlan) -> impl Iterator<Item = (String, Decimal)> + '_ {

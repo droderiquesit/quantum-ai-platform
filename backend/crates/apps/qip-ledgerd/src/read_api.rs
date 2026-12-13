@@ -582,6 +582,8 @@ y+tWW22AN6xQlVPo3gIgJH4TQbQ5DbBEaFi8NBD1YPhsi93qd8LFwl7M9NuVuYo=
             serde_json::from_slice(&api.handle(&get("/health", &[])).body).expect("json");
         assert_eq!(body["key_layout"]["tail"], "sharded:16", "{body}");
         assert_eq!(body["key_layout"]["chain"], "sharded:16", "{body}");
+        assert_eq!(body["key_layout"]["journal"], "sharded:16", "{body}");
+        assert_eq!(body["key_layout"]["watermark"], "sharded:16", "{body}");
     }
 
     #[test]

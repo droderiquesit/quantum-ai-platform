@@ -11353,3 +11353,37 @@ fn the_capital_society_reads_treasury_liquidity_funding_leverage_collateral_and_
     assert_eq!(recorded.len(), 10);
     Ok(())
 }
+
+/// Decision 33.344, the arithmetic at the plane: with a short-term gain on
+/// record the tax-aware agent's lines sum to the allocation less exactly that
+/// gain, so the plan the desk deploys is not raised by realising it.
+///
+/// Mutation: drop the gain subtraction in society.rs's TaxAware arm and the
+/// sum equals the allocation.
+#[test]
+fn the_tax_aware_agents_lines_sum_to_the_allocation_less_the_short_term_gain() -> Result<()> {
+    use qip_capital::society::{CapitalAgent, Proposal, SocietyInputs};
+    let mut plane = plane()?;
+    let id = strategy();
+    register(&mut plane, &id, CELL)?;
+    walk_to(&mut plane, &id, GateStage::Pilot)?;
+    let allocated = plane.allocate(0.0, start())?.allocated();
+    assert!(allocated.is_positive(), "premise: the plan allocates");
+    let gain = allocated / Decimal::from_int(4);
+    plane.set_society_inputs(SocietyInputs {
+        short_term_gain: Some(gain),
+        ..SocietyInputs::default()
+    });
+    plane.allocate(0.0, start())?;
+    let lines = plane
+        .society()
+        .into_iter()
+        .find_map(|plan| match plan.proposal {
+            Proposal::Lines(lines) if plan.agent == CapitalAgent::TaxAware => Some(lines),
+            _ => None,
+        })
+        .expect("the tax-aware agent submitted lines");
+    let sum = lines.values().fold(Decimal::ZERO, |sum, line| sum + *line);
+    assert_eq!(sum, allocated - gain);
+    Ok(())
+}
