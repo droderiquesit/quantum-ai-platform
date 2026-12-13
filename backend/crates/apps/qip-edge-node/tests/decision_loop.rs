@@ -3415,3 +3415,93 @@ fn on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_orig
     }
     Ok(())
 }
+
+/// The keys `scripts/post-deploy/peer-mesh.sh` reads from `/health` are
+/// keys this binary serves (the orchestrator's r66 item 1: an earlier record
+/// cited `frames_received` and `frames_refused`, which no node serves). The
+/// keys are read out of the script itself, so a check added there is held
+/// here without a second list; the body is the one the decision loop
+/// publishes for the health server, with a peer link attached.
+///
+/// Mutation: rename `received` to `frames_received` in
+/// `DecisionLoop::health_body` and this fails naming the key.
+#[test]
+fn every_peer_mesh_key_the_post_deploy_check_reads_is_one_the_node_serves() -> Result<()> {
+    use qip_edge_node::health::HealthSnapshot;
+    use qip_edge_node::scheduler::HealthFacts;
+    use qip_peer_link::{DEFAULT_CLOCK_BOUND, PeerSettings};
+    use qip_transport::tls::LinkSecurity;
+    use std::collections::{BTreeMap, BTreeSet};
+    let script_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../../scripts/post-deploy/peer-mesh.sh");
+    let script = std::fs::read_to_string(&script_path).map_err(|error| {
+        qip_core::error::Error::io(format!("{}: {error}", script_path.display()))
+    })?;
+    let read: BTreeSet<String> = script
+        .match_indices(".peer_mesh.")
+        .map(|(at, needle)| {
+            script[at + needle.len()..]
+                .chars()
+                .take_while(|c| c.is_ascii_lowercase() || *c == '_')
+                .collect::<String>()
+        })
+        .filter(|key| !key.is_empty())
+        .collect();
+    assert!(
+        read.contains("received") && read.contains("refusals") && read.len() >= 6,
+        "premise: the script reads the mesh figures it judges: {read:?}"
+    );
+
+    let free = || {
+        std::net::TcpListener::bind("127.0.0.1:0")
+            .and_then(|probe| probe.local_addr())
+            .expect("a loopback port")
+    };
+    let (a_at, b_at) = (free(), free());
+    let spawn = |node: &str, at, peer: &str, peer_at| {
+        qip_peer_link::spawn(
+            &PeerSettings {
+                node: node.to_string(),
+                listen: at,
+                peers: BTreeMap::from([(peer.to_string(), peer_at)]),
+                certificate_names: BTreeMap::new(),
+                security: LinkSecurity::plaintext_for_tests(),
+                clock_bound: DEFAULT_CLOCK_BOUND,
+            },
+            Arc::new(SystemClock),
+        )
+        .map(|(port, _)| port)
+    };
+    let port = spawn(CELL, a_at, "tokyo-1", b_at)?;
+    let _peer = spawn("tokyo-1", b_at, CELL, a_at)?;
+    let rig = rig(Arc::new(MemoryKeyValueStore::new()), 1 << 16, 64)?;
+    let snapshot = HealthSnapshot::new(r#"{"turns":0}"#);
+    let mut decisions = rig.decisions.with_peers(port).with_health(
+        snapshot.clone(),
+        HealthFacts {
+            cell: CELL.to_string(),
+            region: REGION.to_string(),
+            venues: 1,
+            halt_flag_path: None,
+            storage_target: "memory".to_string(),
+            durable: false,
+            started_secs: 0,
+        },
+    );
+    decisions.turn(t(10))?;
+    decisions.turn(t(11))?;
+    let body: serde_json::Value = serde_json::from_str(&snapshot.read())
+        .map_err(|error| qip_core::error::Error::invalid(error.to_string()))?;
+    let served = body["peer_mesh"]
+        .as_object()
+        .unwrap_or_else(|| panic!("premise: the body serves a peer_mesh object: {body}"));
+    for key in &read {
+        assert!(
+            served.contains_key(key),
+            "the post-deploy check reads .peer_mesh.{key}, which /health does not serve; it \
+             serves {:?}",
+            served.keys().collect::<Vec<_>>()
+        );
+    }
+    Ok(())
+}
