@@ -188,3 +188,151 @@ fn the_release_command_fills_the_directory_from_the_certificates_and_the_filled_
         "the script named a directory from something that holds no certificate"
     );
 }
+
+const ENABLE_SPANNER: &str =
+    "docs/blueprint/lanes/wave1204-B80-R12-LEDGER-10041-enable-spanner-protected.patch";
+const OWNER_SUPPLIED: &str =
+    "docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-infra-owner-supplied-protected.patch";
+const DEV_TFVARS: &str = "infrastructure/environments/dev/terraform.tfvars";
+const DEV_API: &str = "infrastructure/gitops/envs/dev/api.yaml";
+const INFRA_WORKFLOW: &str = ".github/workflows/infra.yml";
+
+/// The register's release order, one entry per release step:
+/// 1. 33.170's enable-spanner patch;
+/// 2. 33.17's ledgerd patch;
+/// 3. the flip, filled by `scripts/ledger-trust-roots-dir.sh`, applied
+///    together with the seed-list patch that puts `qip-ledger-trust-roots`
+///    on `owner_supplied`.
+const RELEASE_ORDER: [&[&str]; 3] = [&[ENABLE_SPANNER], &[LEDGERD], &[FLIP, OWNER_SUPPLIED]];
+
+/// What must hold after every release step, read off the scratch tree. The
+/// patches touch different lines and apply in any order, so applying them
+/// proves nothing about the order. These are the constraints the order
+/// exists for:
+/// - `api_reads_ledger = true` is refused at plan without a declared
+///   ledger (`api-ledger-reads.tf`);
+/// - the ledger runs on Spanner;
+/// - a manifest naming the roots slot fails the gitops suite unless the
+///   seed step lists it.
+fn violations(dir: &Path) -> Vec<String> {
+    let read = |file: &str| {
+        std::fs::read_to_string(dir.join(file))
+            .unwrap_or_default()
+            .lines()
+            .map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "))
+            .collect::<Vec<_>>()
+    };
+    let tfvars = read(DEV_TFVARS);
+    let has = |line: &str| tfvars.iter().any(|held| held == line);
+    let spanner = has("enable_spanner = true");
+    let ledger = has("ledgerd = {");
+    let reads = has("api_reads_ledger = true");
+    let mut found = Vec::new();
+    if reads && !ledger {
+        found.push("api_reads_ledger is on with no ledger declared".to_string());
+    }
+    if ledger && !spanner {
+        found.push("a ledger is declared with Spanner off".to_string());
+    }
+    let mounts_roots = read(DEV_API)
+        .iter()
+        .any(|line| line.contains("qip-ledger-trust-roots-dev"));
+    let seeds_roots = read(INFRA_WORKFLOW)
+        .iter()
+        .any(|line| line.contains("qip-ledger-trust-roots"));
+    if mounts_roots && !seeds_roots {
+        found.push("api.yaml mounts the roots slot and the seed step does not list it".to_string());
+    }
+    found
+}
+
+/// Apply `steps` in order on a fresh scratch copy of every file the four
+/// patches touch, the flip filled from [`ROOTS`] first. Returns, per step,
+/// whether every patch applied and what [`violations`] found after it.
+fn apply_in_order(label: &str, steps: &[&[&str]]) -> Vec<(bool, Vec<String>)> {
+    let dir = std::env::temp_dir().join(format!(
+        "qip-ledger-reads-order-{label}-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    assert!(
+        git(&dir, &["init", "-q"]),
+        "premise: git initialises a scratch"
+    );
+    for patch in RELEASE_ORDER.iter().flat_map(|step| step.iter()) {
+        let text = std::fs::read_to_string(root().join(patch)).unwrap();
+        for file in text.lines().filter_map(|line| line.strip_prefix("+++ b/")) {
+            let file = file.split('\t').next().unwrap();
+            let target = dir.join(file);
+            if target.exists() {
+                continue;
+            }
+            std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+            std::fs::copy(root().join(file), &target).unwrap();
+        }
+    }
+    let roots = dir.join("roots.pem");
+    std::fs::write(&roots, ROOTS).unwrap();
+    let filled = fill(&roots, Some(&root().join(FLIP)));
+    assert!(filled.status.success(), "premise: the flip fills");
+    let filled_path = dir.join("filled.patch");
+    std::fs::write(&filled_path, &filled.stdout).unwrap();
+    let mut report = Vec::new();
+    for step in steps {
+        let applied = step.iter().all(|patch| {
+            let path = if *patch == FLIP {
+                filled_path.clone()
+            } else {
+                root().join(patch)
+            };
+            git(&dir, &["apply", &path.display().to_string()])
+        });
+        report.push((applied, violations(&dir)));
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    report
+}
+
+/// Reader r69: the filled flip patch and the seed-list patch apply on a
+/// tree with the 33.17 ledgerd patch and the 33.170 enable-spanner patch
+/// already applied, in the register's release order, and no step leaves
+/// the tree in a state a plan or the gitops suite refuses.
+///
+/// Premise: the release in reverse order still applies and does leave a
+/// violation. Without it, an invariant that could never fire would pass
+/// any order.
+///
+/// Mutations of the ordering, each in [`RELEASE_ORDER`] and restored
+/// byte-for-byte:
+/// - the ledgerd patch before enable-spanner: a ledger is declared with
+///   Spanner off;
+/// - the flip step before the ledgerd patch: api_reads_ledger is on with no
+///   ledger;
+/// - the seed-list patch split into a step after the flip: the manifest
+///   mounts a slot the seed step does not list.
+#[test]
+fn the_flip_and_seed_list_patches_apply_after_the_ledgerd_and_spanner_patches_in_release_order() {
+    let reversed: Vec<&[&str]> = RELEASE_ORDER.iter().rev().copied().collect();
+    let backwards = apply_in_order("reversed", &reversed);
+    assert!(
+        backwards.iter().all(|(applied, _)| *applied)
+            && backwards.iter().any(|(_, found)| !found.is_empty()),
+        "premise: the patches apply in reverse too, and the invariants catch that order: \
+         {backwards:?}"
+    );
+    let release = apply_in_order("release", &RELEASE_ORDER);
+    assert_eq!(
+        release.len(),
+        RELEASE_ORDER.len(),
+        "premise: every release step ran"
+    );
+    for (step, (applied, found)) in release.iter().enumerate() {
+        assert!(applied, "release step {} does not apply", step + 1);
+        assert!(
+            found.is_empty(),
+            "release step {} leaves the tree refused: {found:?}",
+            step + 1
+        );
+    }
+}

@@ -220,7 +220,7 @@ and its reader have run.
 - **33.298** The dev VPC Service Controls perimeter, in the order of the section below: `wave1204-B83-R12-SEC-9129-foundation-editors.patch` (infrastructure/foundation/terraform.tfvars, perimeter_editors_ready = true) with the foundation re-apply, then `wave1204-B83-R12-SEC-9129-protected.patch`, then `wave1204-B83-R12-SEC-10055-protected.patch`, then `wave1204-B83-R12-SEC-9129-enforce-protected.patch` after seven days. Ingress stays exactly qip-ci-dev and qip-infra-dev; qip-plan-dev is not admitted. Rows: R12-SEC-9129, R12-SEC-10055.
 - **33.301** Security Command Center findings to a responder (the organisation number from the foundation's `org_id` output): `wave1204-B83-R12-SEC-9132-protected.patch` (root variables.tf scc_finding_notifications, main.tf wiring, tests/scc-notifications.tftest.hcl, dev tfvars enable_security_command_center = true). Replace ORG_NUMBER with `terraform -chdir=infrastructure/foundation output -raw org_id`; both validations refuse the placeholder. Apply only after SCC Premium is activated at the organisation, at the ceiling 33.300 prices. Rows: R12-SEC-9132.
 
-## Cost ceilings (89 decisions)
+## Cost ceilings (90 decisions)
 
 Every figure is a ceiling, not a forecast, and every line is off by default.
 "To be priced in the deploy brief" means no committed record states a price.
@@ -319,6 +319,7 @@ uncited USD 100 in 33.17 and 33.35.
 | 33.283 | Apply patch for enable_replay_pool | USD 105/month | R12-TICK-7020 |
 | 33.285 | Committed paper rule naming promoted distillate as expected edge | ceiling to be priced in the deploy brief (standby node, default off) | R12-WORLD-9023 |
 | 33.300 | Activate Security Command Center Premium, pay-as-you-go, for `wave1204-B83-R12-SEC-9132-protected.patch` | USD 155/month for dev: Google's PAYG list rates read 2026-12-11 from cloud.google.com/security-command-center/pricing (organisation-level Compute Engine, Autopilot and Cloud Run USD 0.0057 per vCPU-hour, registry scanning USD 0.20 per scan; project-level about a quarter dearer), on the assumed usage in `docs/blueprint/deploy-brief-2026-11-29.md` (USD 132.74 organisation-level, USD 153.11 project-level). No USD 15,000/year subscription | R12-SEC-9132 |
+| 33.352 | crawler egress probe | USD 5 per month in dev | R12-SEC-10013 |
 
 ## The dev VPC Service Controls perimeter (decisions 33.272, 33.296, 33.298)
 
