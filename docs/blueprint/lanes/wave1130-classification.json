@@ -5777,7 +5777,7 @@
    "work": "On the committed configuration no epoch can be originated: the deployed simulated venue holds no book (no production caller of SimulatedGateway::seed_touch or tape::TapeDriver), so the node publishes no quote and authorises no leg; qip-edge-node on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch is the evidence. The epoch clause waits on a market source for the simulated venue (an orchestrator or owner decision), then on clock_bound_ms under 33.336. What is observable now (frames, refusals, clocks) is in the post-deploy check.",
    "size": "M",
    "waits_on": "a market source for the simulated venue on the committed configuration (decision), then release acts and clock_bound_ms (33.336)",
-   "reclassified": "2026-12-13, wave 1204 lane B108 (8cf637a)"
+   "reclassified": "2026-12-13, wave 1204 lane B108 (b24c4fb)"
   },
   {
    "id": "R12-MESH-10110",
@@ -5793,7 +5793,7 @@
    "work": "On the committed configuration no epoch can be originated: the deployed simulated venue holds no book (no production caller of SimulatedGateway::seed_touch or tape::TapeDriver), so the node publishes no quote and authorises no leg; qip-edge-node on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch is the evidence. The epoch clause waits on a market source for the simulated venue (an orchestrator or owner decision), then on clock_bound_ms under 33.336. What is observable now (frames, refusals, clocks) is in the post-deploy check.",
    "size": "M",
    "waits_on": "a market source for the simulated venue on the committed configuration (decision), then release acts and clock_bound_ms (33.336)",
-   "reclassified": "2026-12-13, wave 1204 lane B108 (8cf637a)"
+   "reclassified": "2026-12-13, wave 1204 lane B108 (b24c4fb)"
   },
   {
    "id": "R12-MESH-10113",
@@ -5949,7 +5949,7 @@
      "infra.yml up dev"
     ]
    },
-   "reclassified": "2026-12-13, wave 1204 lane B108 (8cf637a)"
+   "reclassified": "2026-12-13, wave 1204 lane B108 (b24c4fb)"
   },
   {
    "id": "R12-MESH-1074",
@@ -5969,7 +5969,7 @@
     ],
     "release_step_acts": []
    },
-   "reclassified": "2026-12-13, wave 1204 lane B108 (8cf637a)",
+   "reclassified": "2026-12-13, wave 1204 lane B108 (b24c4fb)",
    "reader_2026_12_12_r66": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -6178,7 +6178,7 @@
     ],
     "release_step_acts": []
    },
-   "reclassified": "2026-12-13, wave 1204 lane B108 (8cf637a)",
+   "reclassified": "2026-12-13, wave 1204 lane B108 (b24c4fb)",
    "reader_2026_12_12_r66": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -6271,7 +6271,7 @@
     ],
     "release_step_acts": []
    },
-   "reclassified": "2026-12-13, wave 1204 lane B108 (8cf637a)",
+   "reclassified": "2026-12-13, wave 1204 lane B108 (b24c4fb)",
    "reader_2026_12_12_r66": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -6323,7 +6323,7 @@
     ],
     "release_step_acts": []
    },
-   "reclassified": "2026-12-13, wave 1204 lane B108 (8cf637a)",
+   "reclassified": "2026-12-13, wave 1204 lane B108 (b24c4fb)",
    "reader_2026_12_12_r66": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -6356,7 +6356,7 @@
    "work": "1) The qip-edge-node scheduler test: a pass that fails after sending, its marked report shipped on exactly one delta, then cleared. It needs the node rig to run an arbitrage pass that a venue breaks, and a centre double that records delta bodies; neither exists in decision_loop.rs. 2) That the Hedge Brain plans against the leftover leg: on this rig a platform cycle reports 'the hedge brain read 6 of 8 axes; the book was not stressed' with the leg and without it, so a stressed scenario (price history and a declared candidate) is needed to show a plan change.",
    "size": "M",
    "waits_on": "build work (this lane, next pass)",
-   "reclassified": "2026-12-13, wave 1204 lane B108 (8cf637a)"
+   "reclassified": "2026-12-13, wave 1204 lane B108 (b24c4fb)"
   },
   {
    "id": "R12-MESH-8003",
