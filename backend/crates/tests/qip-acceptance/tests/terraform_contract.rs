@@ -1414,3 +1414,72 @@ fn no_warehouse_table_or_staged_row_carries_a_document_column() {
         .expect("premise: ship() uploads the staged file");
     assert!(guard < upload, "the guard runs after the upload");
 }
+
+/// R12-LEDGER-5006, r69 callers reader: the deployed ledger is told which
+/// venues settle on a cycle, under the variable the binary reads, and the
+/// default is the committed universe's venue set. Without the line a
+/// deployed ledger books every fill's cash at once, so a purchase never
+/// reads as a pending payable and the obligation the desk carries until
+/// settlement is invisible on the committed configuration.
+///
+/// The rendered script is checked by the module's own tftest
+/// (`the_ledger_is_told_the_venues_that_settle_on_a_cycle`); this holds the
+/// three committed sources that render it to the binary and the universe.
+///
+/// Mutations, each restored byte-for-byte: drop the template line — the
+/// first assertion fails; drop the `templatefile` binding — the second
+/// fails; take XPAR out of the default — the universe assertion fails.
+#[test]
+fn the_ledger_is_told_the_committed_universes_settlement_cycle_venues() {
+    let module = terraform_root().join("modules/ledgerd");
+    let read = |name: &str| {
+        std::fs::read_to_string(module.join(name)).unwrap_or_else(|e| panic!("{name}: {e}"))
+    };
+    let variable = qip_ledgerd::config::SETTLEMENT_CYCLE_VENUES;
+    assert!(
+        read("startup.sh.tftpl")
+            .lines()
+            .any(|line| line == format!("{variable}=${{settlement_cycle_venues}}")),
+        "the ledger's startup script does not write {variable}"
+    );
+    assert!(
+        without_comments(&read("main.tf"))
+            .contains("settlement_cycle_venues  = join(\",\", var.settlement_cycle_venues)"),
+        "main.tf does not render the module's settlement_cycle_venues into the script"
+    );
+    let variables = without_comments(&read("variables.tf"));
+    let block = variables
+        .split("variable \"settlement_cycle_venues\"")
+        .nth(1)
+        .expect("the module declares settlement_cycle_venues");
+    let default: BTreeSet<String> = block
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("default"))
+        .expect("settlement_cycle_venues has a default")
+        .split('"')
+        .skip(1)
+        .step_by(2)
+        .map(str::to_string)
+        .collect();
+    let universe: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(repository_root().join("data/datasets/universe.json"))
+            .expect("the committed universe"),
+    )
+    .expect("the universe parses");
+    let objects = universe
+        .as_array()
+        .or_else(|| universe.get("instruments").and_then(|o| o.as_array()))
+        .expect("the universe lists objects");
+    let venues: BTreeSet<String> = objects
+        .iter()
+        .filter_map(|o| o.get("venue").and_then(|v| v.as_str()).map(str::to_string))
+        .collect();
+    assert!(
+        !venues.is_empty(),
+        "premise: the committed universe names venues"
+    );
+    assert_eq!(
+        default, venues,
+        "the ledger's settlement-cycle venues are not the committed universe's venues"
+    );
+}

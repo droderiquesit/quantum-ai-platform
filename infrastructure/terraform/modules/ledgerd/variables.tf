@@ -125,6 +125,23 @@ variable "fabric_consumer_group" {
   }
 }
 
+variable "settlement_cycle_venues" {
+  type        = list(string)
+  description = "Venues whose paper fills settle on a cycle, so a fill's cash waits in in_settlement until the venue's Settled record (QIP_LEDGER_SETTLEMENT_CYCLE_VENUES, ADR 0440, R12-LEDGER-5006)."
+  # The committed universe's venues (data/datasets/universe.json names XNYS,
+  # XLON and XPAR, every one an equity listing), and the shipped class table
+  # settles equity on T+1 (AssetClassRegistry::shipped, ClassSettlement::
+  # Exchange(T1)). A venue left off books its cash at the fill and owes no
+  # pending payable, which reads as a desk owing nothing it has not settled.
+  default  = ["XLON", "XNYS", "XPAR"]
+  nullable = false
+
+  validation {
+    condition     = alltrue([for venue in var.settlement_cycle_venues : can(regex("^[A-Z0-9][A-Z0-9_-]{0,31}$", venue))])
+    error_message = "settlement_cycle_venues names venues as their codes (uppercase letters, digits, '_' or '-'), none blank: ledgerd refuses a blank venue at start, and a refusal at plan time is cheaper."
+  }
+}
+
 variable "listen_port" {
   type        = number
   description = "Port the read-side API listens on, on the internal address."

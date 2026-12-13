@@ -158,6 +158,28 @@ run "the_ledger_is_told_its_deployment_and_its_workload_certificate" {
   }
 }
 
+# R12-LEDGER-5006: the ledger is told which venues settle on a cycle, so a
+# purchase's cash waits in in_settlement and reads as a pending payable. A
+# ledger told none books every fill's cash at once and owes nothing.
+run "the_ledger_is_told_the_venues_that_settle_on_a_cycle" {
+  command = plan
+
+  assert {
+    condition     = strcontains(google_compute_instance.ledgerd.metadata["startup-script"], "\nQIP_LEDGER_SETTLEMENT_CYCLE_VENUES=XLON,XNYS,XPAR\n")
+    error_message = "The ledger's environment file does not name the committed universe's settlement-cycle venues."
+  }
+}
+
+run "a_blank_settlement_venue_is_refused" {
+  command = plan
+
+  variables {
+    settlement_cycle_venues = ["XNYS", ""]
+  }
+
+  expect_failures = [var.settlement_cycle_venues]
+}
+
 # An empty allowlist serves every pool certificate; the module refuses it
 # rather than reading it as "no restriction".
 run "a_ledger_admitting_no_named_reader_is_refused" {
