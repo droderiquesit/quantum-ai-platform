@@ -811,6 +811,7 @@
     "qip-kernel::asset_classes::a_commodity_spot_and_future_assemble_trade_on_paper_and_read_carry_from_the_term_structure"
    ],
    "tests_to_run": [
+    "cd backend && cargo test -p qip-kernel --lib does_not_admit_carry",
     "cd backend && cargo test -p qip-kernel --test asset_classes commodity"
    ],
    "mutations": [
@@ -963,6 +964,28 @@
      }
     ],
     "tests_to_run": [
+     "cd backend && cargo test -p qip-kernel --test asset_classes commodity"
+    ]
+   },
+   "round8": {
+    "change": "r69 tests reader. AssetClassRegistry::withdrawing_family narrows one family out of a class's record (refused when the class holds no record or would be left no family). The new lib test installs a shipped registry with Carry withdrawn from Commodity on the platform's field (no public setter: the registry is the reviewed table), asserts the premises that the shipped registry admits Carry and that nearest_tenors() is non-empty, runs a cycle, and asserts no COMMODITY_CARRY_ORIGIN event, the stage problem naming 'does not admit the carry family', and the cycle summary carrying it. The row stays fixture-only: the committed universe is equities (decision 33.349); it is not marked release-ready.",
+    "tests": [
+     "qip-kernel::platform::decide_tests::a_commodity_class_that_does_not_admit_carry_proposes_none_and_says_so"
+    ],
+    "mutations": [
+     {
+      "change": "discover_commodity_carry: admits_carry forced true",
+      "failed": "platform.rs:35611 a class that does not admit carry was proposed for it; left 2",
+      "restored": true
+     },
+     {
+      "change": "discover_commodity_carry: the problems.push skipped",
+      "failed": "platform.rs:35615 the stage did not say why: []",
+      "restored": true
+     }
+    ],
+    "tests_to_run": [
+     "cd backend && cargo test -p qip-kernel --lib does_not_admit_carry",
      "cd backend && cargo test -p qip-kernel --test asset_classes commodity"
     ]
    }

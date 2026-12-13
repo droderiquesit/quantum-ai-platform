@@ -1035,6 +1035,31 @@ impl AssetClassRegistry {
         Ok(self)
     }
 
+    /// This registry with `family` withdrawn from `class`'s eligible
+    /// families (R12-COVERAGE-5101, r69).
+    ///
+    /// Narrowing only, like [`Self::without`]: a family is removed, never
+    /// added. Refused when `class` holds no record, and when the withdrawal
+    /// would leave the class no family at all — the refusal
+    /// [`AssetClassRecord::new`] makes of a record nobody may trade.
+    pub fn withdrawing_family(mut self, class: AssetClass, family: AlphaFamily) -> Result<Self> {
+        let record = self.records.get_mut(&class).ok_or_else(|| {
+            Error::invalid(format!(
+                "asset class {} holds no record, so it has no family to withdraw",
+                class.as_str()
+            ))
+        })?;
+        record.eligible_families.remove(&family);
+        if record.eligible_families.is_empty() {
+            return Err(Error::invalid(format!(
+                "withdrawing {family:?} would leave asset class {} no eligible family; withdraw \
+                 the class instead",
+                class.as_str()
+            )));
+        }
+        Ok(self)
+    }
+
     /// Admit one instrument, or refuse naming its class.
     ///
     /// §17.7's "an unregistered class cannot be traded", as the one sentence
