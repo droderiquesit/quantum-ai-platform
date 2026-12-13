@@ -2177,3 +2177,39 @@ reviewer refused.
 
   Review: none needed. It keeps a placement guard rather than easing it,
   and opens no new path. Rows: R12-MESH-1073.
+
+- **33.349** R12-COVERAGE-5101 is a COMPLETE candidate, not a DEPLOY-READY
+  one. It does not need a decision-path consumer.
+  - Reader r67 upheld the row on callers and refuted it on tests. Its
+    build work offered a choice: wire the carry into an opportunity the
+    panel sees, or say the arm is fixture-only and change the claim.
+  - Decision 14 asks for a carry read from the term structure, not a sized
+    order. ADR 0155 decision 19 and 33.346 keep the committed universe at
+    equities. So the commodity arm runs on a test fixture until a
+    commodity instrument is admitted.
+  - No deploy act reaches it, which makes it a COMPLETE candidate.
+  - The row text must say plainly that the arm is fixture-only.
+  - The remaining tests-lens items stay build work: a consumer-level
+    mutation that removes Commodity from `admits_family(Carry)`, and
+    citations refreshed against the tree.
+
+  Review: none needed. It narrows a claim and opens no path. Rows:
+  R12-COVERAGE-5101.
+
+- **33.350** 33.348 is amended for R12-MESH-1073. The reserved address
+  goes on `nic0` through the node's instance template `network_ip`, not
+  through a per-instance config.
+  - Lane B108 found the per-instance config made a second machine beside
+    the group's own.
+  - Sizing the group to zero instead fails `gcp_placement`. That guard
+    sizes the specific reservation to the group's target, and a template
+    that requires the reservation cannot start a machine at zero.
+  - So the group stays sized to `node_count`, and `stateful_internal_ip`
+    with RECREATE keeps the address across a replacement. Nothing but the
+    group creates a machine.
+  - `node_count = 0` with a front holds the address and starts nothing.
+    Two nodes with a front are refused.
+  - The first-apply release act now reads the template's address on the
+    machine's `networkIP`.
+
+  Review: none needed. Every guard is kept. Rows: R12-MESH-1073.
