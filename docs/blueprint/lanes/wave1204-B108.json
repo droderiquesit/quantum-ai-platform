@@ -32,7 +32,10 @@
     "qip-edge-node::decision_loop::every_peer_mesh_key_the_post_deploy_check_reads_is_one_the_node_serves",
     "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_only_keys_the_edge_node_serves",
     "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_the_recorded_round_trip_metric_and_parses",
-    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch"
+    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch",
+    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch (default clock bound; sent, received, edge_states_held, clocks_measured, refusals == 0 on both)",
+    "qip-acceptance::post_deploy_scripts::the_round_trip_check_admits_only_a_positive_number",
+    "qip-acceptance::scope_inspections (names scripts/post-deploy/peer-mesh.sh)"
    ],
    "tests_to_run": [
     "qip-peer-link::mtls::a_certificate_bound_to_a_cell_speaks_for_that_cell_and_is_refused_for_any_other",
@@ -45,7 +48,10 @@
     "qip-edge-node::decision_loop::every_peer_mesh_key_the_post_deploy_check_reads_is_one_the_node_serves",
     "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_only_keys_the_edge_node_serves",
     "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_the_recorded_round_trip_metric_and_parses",
-    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch"
+    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch",
+    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch (default clock bound; sent, received, edge_states_held, clocks_measured, refusals == 0 on both)",
+    "qip-acceptance::post_deploy_scripts::the_round_trip_check_admits_only_a_positive_number",
+    "qip-acceptance::scope_inspections (names scripts/post-deploy/peer-mesh.sh)"
    ],
    "mutations": [
     {
@@ -147,6 +153,26 @@
      "change": "test rig: seed the touch (premise flip)",
      "failed": "decision_loop.rs:3398 'premise: the committed venue holds a book after 29 passes'",
      "restored": true
+    },
+    {
+     "change": "wire.rs: tag inbound frames with the certificate name (forced sender_mismatch)",
+     "failed": "decision_loop.rs:3402 wait: refusals 1666 of 1666",
+     "restored": true
+    },
+    {
+     "change": "scheduler.rs: drop the turn's try_publish of the empty offer",
+     "failed": "decision_loop.rs:3402 wait: edge_peers_held 0",
+     "restored": true
+    },
+    {
+     "change": "script: one read rewritten as `.peer_mesh | .received`",
+     "failed": "post_deploy_scripts and the node key test: 'reads `.peer_mesh` other than as `.peer_mesh.<key>`'",
+     "restored": true
+    },
+    {
+     "change": "script: restore the string-compared RTT check",
+     "failed": "post_deploy_scripts 'the round-trip check admitted `abc`'",
+     "restored": true
     }
    ],
    "commands": [
@@ -218,9 +244,10 @@
     "Plan, review and apply dev with both nodes enabled (infra.yml up), the boot image baked for c4-highcpu-8."
    ],
    "deploy_step": "The release acts above, in order; the last is infra.yml up on dev with the peer-mesh patch applied and chicago-1 released.",
-   "post_deploy_check": "scripts/post-deploy/peer-mesh.sh with PROJECT=<dev project> ENVIRONMENT=dev NODES='newyork-1:us-east4-a:10.67.0.10 chicago-1:us-central1-a:10.68.0.10'. Observes: compressed state frames cross both ways: received > 0 and edge_states_held >= 1 on each node, refusals == 0. The oversized-frame refusal is shown in test (mtls an_authenticated_peer_declaring_a_frame_past_the_bound_...); /health serves no oversized counter. FAILS if: either group runs other than one machine or its machine's networkIP != its front_address; /health serves no peer_mesh; .peer_mesh.sent or .received is 0; .peer_mesh.edge_states_held < 1; .peer_mesh.refusals != 0; .peer_mesh.clocks_measured < 1; qip_edge_peer_round_trip_ms absent or <= 0; plaintext to the peer's TLS port answered with anything but nothing or a 0x15 alert byte.",
+   "post_deploy_check": "scripts/post-deploy/peer-mesh.sh with PROJECT=<dev project> ENVIRONMENT=dev NODES='newyork-1:us-east4-a:10.67.0.10 chicago-1:us-central1-a:10.68.0.10'. Observes: compressed state frames cross both ways: received > 0 and edge_states_held >= 1 on each node, refusals == 0. The oversized-frame refusal is shown in test (mtls an_authenticated_peer_declaring_a_frame_past_the_bound_...); /health serves no oversized counter. FAILS if: either group runs other than one machine or its machine's networkIP != its front_address; /health serves no peer_mesh (.peer_mesh.sent null); .peer_mesh.sent or .received is 0; .peer_mesh.edge_states_held < 1; .peer_mesh.refusals != 0; .peer_mesh.clocks_measured < 1; qip_edge_peer_round_trip_ms absent, not a number, or <= 0; plaintext to the peer's TLS port answered with anything but nothing or a 0x15 alert byte.",
    "remaining": "",
-   "waits_on": "release acts only (33.336, 33.337)"
+   "waits_on": "release acts only (33.336, 33.337)",
+   "clock_bound": "clock_bound_ms is an owner measurement under 33.336/33.353: the release step (step 5) names the method (chronyc tracking offsets and the served round trip, p99, 24 h). The DEPLOY-READY checks above read nothing an epoch needs."
   },
   {
    "id": "R12-MESH-1072",
@@ -250,7 +277,11 @@
     "qip-edge-node::decision_loop::every_peer_mesh_key_the_post_deploy_check_reads_is_one_the_node_serves",
     "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_only_keys_the_edge_node_serves",
     "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_the_recorded_round_trip_metric_and_parses",
-    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch"
+    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch",
+    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch (default clock bound; sent, received, edge_states_held, clocks_measured, refusals == 0 on both)",
+    "qip-acceptance::post_deploy_scripts::the_round_trip_check_admits_only_a_positive_number",
+    "qip-acceptance::scope_inspections (names scripts/post-deploy/peer-mesh.sh)",
+    "qip-peer-link::mtls::the_check_scripts_plaintext_probe_is_refused_and_the_listener_still_serves_its_bound_peer"
    ],
    "tests_to_run": [
     "qip-peer-link::mtls::a_certificate_bound_to_a_cell_speaks_for_that_cell_and_is_refused_for_any_other",
@@ -262,7 +293,11 @@
     "qip-edge-node::decision_loop::every_peer_mesh_key_the_post_deploy_check_reads_is_one_the_node_serves",
     "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_only_keys_the_edge_node_serves",
     "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_the_recorded_round_trip_metric_and_parses",
-    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch"
+    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch",
+    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch (default clock bound; sent, received, edge_states_held, clocks_measured, refusals == 0 on both)",
+    "qip-acceptance::post_deploy_scripts::the_round_trip_check_admits_only_a_positive_number",
+    "qip-acceptance::scope_inspections (names scripts/post-deploy/peer-mesh.sh)",
+    "qip-peer-link::mtls::the_check_scripts_plaintext_probe_is_refused_and_the_listener_still_serves_its_bound_peer"
    ],
    "mutations": [
     {
@@ -359,6 +394,31 @@
      "change": "test rig: seed the touch (premise flip)",
      "failed": "decision_loop.rs:3398 'premise: the committed venue holds a book after 29 passes'",
      "restored": true
+    },
+    {
+     "change": "wire.rs: tag inbound frames with the certificate name (forced sender_mismatch)",
+     "failed": "decision_loop.rs:3402 wait: refusals 1666 of 1666",
+     "restored": true
+    },
+    {
+     "change": "scheduler.rs: drop the turn's try_publish of the empty offer",
+     "failed": "decision_loop.rs:3402 wait: edge_peers_held 0",
+     "restored": true
+    },
+    {
+     "change": "script: one read rewritten as `.peer_mesh | .received`",
+     "failed": "post_deploy_scripts and the node key test: 'reads `.peer_mesh` other than as `.peer_mesh.<key>`'",
+     "restored": true
+    },
+    {
+     "change": "script: restore the string-compared RTT check",
+     "failed": "post_deploy_scripts 'the round-trip check admitted `abc`'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs accept: no TLS session for inbound connections (listener accepts plaintext)",
+     "failed": "mtls.rs:581 'the plaintext connection was not refused: ... received: 1'",
+     "restored": true
     }
    ],
    "commands": [
@@ -430,9 +490,10 @@
     "Plan, review and apply dev with both nodes enabled (infra.yml up), the boot image baked for c4-highcpu-8."
    ],
    "deploy_step": "The release acts above, in order; the last is infra.yml up on dev with the peer-mesh patch applied and chicago-1 released.",
-   "post_deploy_check": "scripts/post-deploy/peer-mesh.sh with PROJECT=<dev project> ENVIRONMENT=dev NODES='newyork-1:us-east4-a:10.67.0.10 chicago-1:us-central1-a:10.68.0.10'. Observes: peer reflex messaging: received > 0, refusals == 0 on a healthy pair (any refusal is a mis-bound or forged frame); an unauthenticated peer: plaintext to the TLS port gets nothing or a TLS alert. FAILS if: either group runs other than one machine or its machine's networkIP != its front_address; /health serves no peer_mesh; .peer_mesh.sent or .received is 0; .peer_mesh.edge_states_held < 1; .peer_mesh.refusals != 0; .peer_mesh.clocks_measured < 1; qip_edge_peer_round_trip_ms absent or <= 0; plaintext to the peer's TLS port answered with anything but nothing or a 0x15 alert byte.",
+   "post_deploy_check": "scripts/post-deploy/peer-mesh.sh with PROJECT=<dev project> ENVIRONMENT=dev NODES='newyork-1:us-east4-a:10.67.0.10 chicago-1:us-central1-a:10.68.0.10'. Observes: peer reflex messaging: received > 0, refusals == 0 on a healthy pair (any refusal is a mis-bound or forged frame); an unauthenticated peer: plaintext to the TLS port gets nothing or a TLS alert. FAILS if: either group runs other than one machine or its machine's networkIP != its front_address; /health serves no peer_mesh (.peer_mesh.sent null); .peer_mesh.sent or .received is 0; .peer_mesh.edge_states_held < 1; .peer_mesh.refusals != 0; .peer_mesh.clocks_measured < 1; qip_edge_peer_round_trip_ms absent, not a number, or <= 0; plaintext to the peer's TLS port answered with anything but nothing or a 0x15 alert byte.",
    "remaining": "",
-   "waits_on": "release acts only (33.336, 33.337)"
+   "waits_on": "release acts only (33.336, 33.337)",
+   "clock_bound": "clock_bound_ms is an owner measurement under 33.336/33.353: the release step (step 5) names the method (chronyc tracking offsets and the served round trip, p99, 24 h). The DEPLOY-READY checks above read nothing an epoch needs."
   },
   {
    "id": "R12-MESH-1073",
@@ -937,7 +998,10 @@
     "qip-edge-node::decision_loop::every_peer_mesh_key_the_post_deploy_check_reads_is_one_the_node_serves",
     "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_only_keys_the_edge_node_serves",
     "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_the_recorded_round_trip_metric_and_parses",
-    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch"
+    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch",
+    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch (default clock bound; sent, received, edge_states_held, clocks_measured, refusals == 0 on both)",
+    "qip-acceptance::post_deploy_scripts::the_round_trip_check_admits_only_a_positive_number",
+    "qip-acceptance::scope_inspections (names scripts/post-deploy/peer-mesh.sh)"
    ],
    "tests_to_run": [
     "qip-peer-link::mtls::a_certificate_bound_to_a_cell_speaks_for_that_cell_and_is_refused_for_any_other",
@@ -949,7 +1013,10 @@
     "qip-edge-node::decision_loop::every_peer_mesh_key_the_post_deploy_check_reads_is_one_the_node_serves",
     "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_only_keys_the_edge_node_serves",
     "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_the_recorded_round_trip_metric_and_parses",
-    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch"
+    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch",
+    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch (default clock bound; sent, received, edge_states_held, clocks_measured, refusals == 0 on both)",
+    "qip-acceptance::post_deploy_scripts::the_round_trip_check_admits_only_a_positive_number",
+    "qip-acceptance::scope_inspections (names scripts/post-deploy/peer-mesh.sh)"
    ],
    "mutations": [
     {
@@ -1046,6 +1113,26 @@
      "change": "test rig: seed the touch (premise flip)",
      "failed": "decision_loop.rs:3398 'premise: the committed venue holds a book after 29 passes'",
      "restored": true
+    },
+    {
+     "change": "wire.rs: tag inbound frames with the certificate name (forced sender_mismatch)",
+     "failed": "decision_loop.rs:3402 wait: refusals 1666 of 1666",
+     "restored": true
+    },
+    {
+     "change": "scheduler.rs: drop the turn's try_publish of the empty offer",
+     "failed": "decision_loop.rs:3402 wait: edge_peers_held 0",
+     "restored": true
+    },
+    {
+     "change": "script: one read rewritten as `.peer_mesh | .received`",
+     "failed": "post_deploy_scripts and the node key test: 'reads `.peer_mesh` other than as `.peer_mesh.<key>`'",
+     "restored": true
+    },
+    {
+     "change": "script: restore the string-compared RTT check",
+     "failed": "post_deploy_scripts 'the round-trip check admitted `abc`'",
+     "restored": true
     }
    ],
    "commands": [
@@ -1117,9 +1204,10 @@
     "Plan, review and apply dev with both nodes enabled (infra.yml up), the boot image baked for c4-highcpu-8."
    ],
    "deploy_step": "The release acts above, in order; the last is infra.yml up on dev with the peer-mesh patch applied and chicago-1 released.",
-   "post_deploy_check": "scripts/post-deploy/peer-mesh.sh with PROJECT=<dev project> ENVIRONMENT=dev NODES='newyork-1:us-east4-a:10.67.0.10 chicago-1:us-central1-a:10.68.0.10'. Observes: cross-region state exchange between us-east4 and us-central1: received > 0, edge_states_held >= 1 on both, refusals == 0; plaintext refused. FAILS if: either group runs other than one machine or its machine's networkIP != its front_address; /health serves no peer_mesh; .peer_mesh.sent or .received is 0; .peer_mesh.edge_states_held < 1; .peer_mesh.refusals != 0; .peer_mesh.clocks_measured < 1; qip_edge_peer_round_trip_ms absent or <= 0; plaintext to the peer's TLS port answered with anything but nothing or a 0x15 alert byte.",
+   "post_deploy_check": "scripts/post-deploy/peer-mesh.sh with PROJECT=<dev project> ENVIRONMENT=dev NODES='newyork-1:us-east4-a:10.67.0.10 chicago-1:us-central1-a:10.68.0.10'. Observes: cross-region state exchange between us-east4 and us-central1: received > 0, edge_states_held >= 1 on both, refusals == 0; plaintext refused. FAILS if: either group runs other than one machine or its machine's networkIP != its front_address; /health serves no peer_mesh (.peer_mesh.sent null); .peer_mesh.sent or .received is 0; .peer_mesh.edge_states_held < 1; .peer_mesh.refusals != 0; .peer_mesh.clocks_measured < 1; qip_edge_peer_round_trip_ms absent, not a number, or <= 0; plaintext to the peer's TLS port answered with anything but nothing or a 0x15 alert byte.",
    "remaining": "",
-   "waits_on": "release acts only (33.336, 33.337)"
+   "waits_on": "release acts only (33.336, 33.337)",
+   "clock_bound": "clock_bound_ms is an owner measurement under 33.336/33.353: the release step (step 5) names the method (chronyc tracking offsets and the served round trip, p99, 24 h). The DEPLOY-READY checks above read nothing an epoch needs."
   },
   {
    "id": "R12-MESH-1166",
@@ -1150,7 +1238,10 @@
     "qip-edge-node::decision_loop::every_peer_mesh_key_the_post_deploy_check_reads_is_one_the_node_serves",
     "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_only_keys_the_edge_node_serves",
     "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_the_recorded_round_trip_metric_and_parses",
-    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch"
+    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch",
+    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch (default clock bound; sent, received, edge_states_held, clocks_measured, refusals == 0 on both)",
+    "qip-acceptance::post_deploy_scripts::the_round_trip_check_admits_only_a_positive_number",
+    "qip-acceptance::scope_inspections (names scripts/post-deploy/peer-mesh.sh)"
    ],
    "tests_to_run": [
     "qip-peer-link::mtls::a_certificate_bound_to_a_cell_speaks_for_that_cell_and_is_refused_for_any_other",
@@ -1163,7 +1254,10 @@
     "qip-edge-node::decision_loop::every_peer_mesh_key_the_post_deploy_check_reads_is_one_the_node_serves",
     "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_only_keys_the_edge_node_serves",
     "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_the_recorded_round_trip_metric_and_parses",
-    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch"
+    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch",
+    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch (default clock bound; sent, received, edge_states_held, clocks_measured, refusals == 0 on both)",
+    "qip-acceptance::post_deploy_scripts::the_round_trip_check_admits_only_a_positive_number",
+    "qip-acceptance::scope_inspections (names scripts/post-deploy/peer-mesh.sh)"
    ],
    "mutations": [
     {
@@ -1260,6 +1354,26 @@
      "change": "test rig: seed the touch (premise flip)",
      "failed": "decision_loop.rs:3398 'premise: the committed venue holds a book after 29 passes'",
      "restored": true
+    },
+    {
+     "change": "wire.rs: tag inbound frames with the certificate name (forced sender_mismatch)",
+     "failed": "decision_loop.rs:3402 wait: refusals 1666 of 1666",
+     "restored": true
+    },
+    {
+     "change": "scheduler.rs: drop the turn's try_publish of the empty offer",
+     "failed": "decision_loop.rs:3402 wait: edge_peers_held 0",
+     "restored": true
+    },
+    {
+     "change": "script: one read rewritten as `.peer_mesh | .received`",
+     "failed": "post_deploy_scripts and the node key test: 'reads `.peer_mesh` other than as `.peer_mesh.<key>`'",
+     "restored": true
+    },
+    {
+     "change": "script: restore the string-compared RTT check",
+     "failed": "post_deploy_scripts 'the round-trip check admitted `abc`'",
+     "restored": true
     }
    ],
    "commands": [
@@ -1331,9 +1445,10 @@
     "Plan, review and apply dev with both nodes enabled (infra.yml up), the boot image baked for c4-highcpu-8."
    ],
    "deploy_step": "The release acts above, in order; the last is infra.yml up on dev with the peer-mesh patch applied and chicago-1 released.",
-   "post_deploy_check": "scripts/post-deploy/peer-mesh.sh with PROJECT=<dev project> ENVIRONMENT=dev NODES='newyork-1:us-east4-a:10.67.0.10 chicago-1:us-central1-a:10.68.0.10'. Observes: inspection: scope_inspections names each seam and test; the deployed check confirms the link half (frames, clocks, refusals 0). FAILS if: either group runs other than one machine or its machine's networkIP != its front_address; /health serves no peer_mesh; .peer_mesh.sent or .received is 0; .peer_mesh.edge_states_held < 1; .peer_mesh.refusals != 0; .peer_mesh.clocks_measured < 1; qip_edge_peer_round_trip_ms absent or <= 0; plaintext to the peer's TLS port answered with anything but nothing or a 0x15 alert byte.",
+   "post_deploy_check": "scripts/post-deploy/peer-mesh.sh with PROJECT=<dev project> ENVIRONMENT=dev NODES='newyork-1:us-east4-a:10.67.0.10 chicago-1:us-central1-a:10.68.0.10'. Observes: inspection: scope_inspections names each seam and test; the deployed check confirms the link half (frames, clocks, refusals 0). FAILS if: either group runs other than one machine or its machine's networkIP != its front_address; /health serves no peer_mesh (.peer_mesh.sent null); .peer_mesh.sent or .received is 0; .peer_mesh.edge_states_held < 1; .peer_mesh.refusals != 0; .peer_mesh.clocks_measured < 1; qip_edge_peer_round_trip_ms absent, not a number, or <= 0; plaintext to the peer's TLS port answered with anything but nothing or a 0x15 alert byte.",
    "remaining": "",
-   "waits_on": "release acts only (33.336, 33.337)"
+   "waits_on": "release acts only (33.336, 33.337)",
+   "clock_bound": "clock_bound_ms is an owner measurement under 33.336/33.353: the release step (step 5) names the method (chronyc tracking offsets and the served round trip, p99, 24 h). The DEPLOY-READY checks above read nothing an epoch needs."
   },
   {
    "id": "R12-MESH-1190",
@@ -1364,7 +1479,10 @@
     "qip-edge-node::decision_loop::every_peer_mesh_key_the_post_deploy_check_reads_is_one_the_node_serves",
     "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_only_keys_the_edge_node_serves",
     "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_the_recorded_round_trip_metric_and_parses",
-    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch"
+    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch",
+    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch (default clock bound; sent, received, edge_states_held, clocks_measured, refusals == 0 on both)",
+    "qip-acceptance::post_deploy_scripts::the_round_trip_check_admits_only_a_positive_number",
+    "qip-acceptance::scope_inspections (names scripts/post-deploy/peer-mesh.sh)"
    ],
    "tests_to_run": [
     "qip-peer-link::mtls::a_certificate_bound_to_a_cell_speaks_for_that_cell_and_is_refused_for_any_other",
@@ -1377,7 +1495,10 @@
     "qip-edge-node::decision_loop::every_peer_mesh_key_the_post_deploy_check_reads_is_one_the_node_serves",
     "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_only_keys_the_edge_node_serves",
     "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_the_recorded_round_trip_metric_and_parses",
-    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch"
+    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch",
+    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch (default clock bound; sent, received, edge_states_held, clocks_measured, refusals == 0 on both)",
+    "qip-acceptance::post_deploy_scripts::the_round_trip_check_admits_only_a_positive_number",
+    "qip-acceptance::scope_inspections (names scripts/post-deploy/peer-mesh.sh)"
    ],
    "mutations": [
     {
@@ -1489,6 +1610,36 @@
      "change": "test rig: seed the touch (premise flip)",
      "failed": "decision_loop.rs:3398 'premise: the committed venue holds a book after 29 passes'",
      "restored": true
+    },
+    {
+     "change": "wire.rs: tag inbound frames with the certificate name (forced sender_mismatch)",
+     "failed": "decision_loop.rs:3402 wait: refusals 1666 of 1666",
+     "restored": true
+    },
+    {
+     "change": "scheduler.rs: drop the turn's try_publish of the empty offer",
+     "failed": "decision_loop.rs:3402 wait: edge_peers_held 0",
+     "restored": true
+    },
+    {
+     "change": "script: one read rewritten as `.peer_mesh | .received`",
+     "failed": "post_deploy_scripts and the node key test: 'reads `.peer_mesh` other than as `.peer_mesh.<key>`'",
+     "restored": true
+    },
+    {
+     "change": "script: restore the string-compared RTT check",
+     "failed": "post_deploy_scripts 'the round-trip check admitted `abc`'",
+     "restored": true
+    },
+    {
+     "change": "telemetry.rs PeerSeries::observe: remove the gauge call",
+     "failed": "decision_loop.rs:3297 'no peer round trip reached the node's scrape'",
+     "restored": true
+    },
+    {
+     "change": "telemetry.rs: clocks_measured == 0 early return writes 0",
+     "failed": "decision_loop.rs:3266 'a loopback round trip of 0 ms'",
+     "restored": true
     }
    ],
    "commands": [
@@ -1560,9 +1711,10 @@
     "Plan, review and apply dev with both nodes enabled (infra.yml up), the boot image baked for c4-highcpu-8."
    ],
    "deploy_step": "The release acts above, in order; the last is infra.yml up on dev with the peer-mesh patch applied and chicago-1 released.",
-   "post_deploy_check": "scripts/post-deploy/peer-mesh.sh with PROJECT=<dev project> ENVIRONMENT=dev NODES='newyork-1:us-east4-a:10.67.0.10 chicago-1:us-central1-a:10.68.0.10'. Observes: lane-1 messages flow with measured latency: clocks_measured >= 1 and qip_edge_peer_round_trip_ms > 0 on both nodes. FAILS if: either group runs other than one machine or its machine's networkIP != its front_address; /health serves no peer_mesh; .peer_mesh.sent or .received is 0; .peer_mesh.edge_states_held < 1; .peer_mesh.refusals != 0; .peer_mesh.clocks_measured < 1; qip_edge_peer_round_trip_ms absent or <= 0; plaintext to the peer's TLS port answered with anything but nothing or a 0x15 alert byte.",
+   "post_deploy_check": "scripts/post-deploy/peer-mesh.sh with PROJECT=<dev project> ENVIRONMENT=dev NODES='newyork-1:us-east4-a:10.67.0.10 chicago-1:us-central1-a:10.68.0.10'. Observes: lane-1 messages flow with measured latency: clocks_measured >= 1 and qip_edge_peer_round_trip_ms > 0 on both nodes. FAILS if: either group runs other than one machine or its machine's networkIP != its front_address; /health serves no peer_mesh (.peer_mesh.sent null); .peer_mesh.sent or .received is 0; .peer_mesh.edge_states_held < 1; .peer_mesh.refusals != 0; .peer_mesh.clocks_measured < 1; qip_edge_peer_round_trip_ms absent, not a number, or <= 0; plaintext to the peer's TLS port answered with anything but nothing or a 0x15 alert byte.",
    "remaining": "",
-   "waits_on": "release acts only (33.336, 33.337)"
+   "waits_on": "release acts only (33.336, 33.337)",
+   "clock_bound": "clock_bound_ms is an owner measurement under 33.336/33.353: the release step (step 5) names the method (chronyc tracking offsets and the served round trip, p99, 24 h). The DEPLOY-READY checks above read nothing an epoch needs."
   },
   {
    "id": "R12-MESH-5052",
