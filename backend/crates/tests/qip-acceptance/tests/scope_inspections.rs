@@ -549,6 +549,14 @@ fn every_reflex_mesh_scope_item_maps_to_a_seam_a_composition_root_reaches_and_a_
         "qip_peer_link::spawn(settings, Arc::clone(&clock))",
         "peer link spawned at the node's root",
     );
+    // Lane B108, reader round 69: the post-deploy reader of the deployed
+    // mesh, the check a person runs once the pair is released, reading the
+    // keys the node serves (held by post_deploy_scripts).
+    holds(
+        "../scripts/post-deploy/peer-mesh.sh",
+        "jq -e '.peer_mesh.received > 0'",
+        "the deployed mesh's post-deploy reader",
+    );
     for (item, seam_file, seam, test_file, test) in REFLEX_MESH_SCOPE {
         holds(seam_file, seam, item);
         holds(test_file, test, item);

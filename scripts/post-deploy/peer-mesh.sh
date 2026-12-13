@@ -48,7 +48,7 @@ for entry in $NODES; do
   pass "${cell}: ${instance} holds ${front}"
 
   health="$(node_ssh "$zone" "$instance" "curl -sf localhost:${HEALTH_PORT}/health")"
-  echo "$health" | jq -e '.peer_mesh != null' >/dev/null \
+  echo "$health" | jq -e '.peer_mesh.sent != null' >/dev/null \
     || fail "${cell}: /health serves no peer_mesh; the mesh is not configured or not spawned"
 
   # R12-MESH-1018, 1072, 1075: frames cross both ways and the bound peer's
@@ -69,8 +69,11 @@ for entry in $NODES; do
   echo "$health" | jq -e '.peer_mesh.clocks_measured >= 1' >/dev/null || fail "${cell}: no peer clock measured"
   metrics="$(node_ssh "$zone" "$instance" "curl -sf localhost:${HEALTH_PORT}/metrics")"
   rtt="$(echo "$metrics" | awk '/^qip_edge_peer_round_trip_ms\{/ {print $2; exit}')"
-  if ! { [ -n "$rtt" ] && awk -v v="$rtt" 'BEGIN{exit !(v > 0)}'; }; then
-    fail "${cell}: qip_edge_peer_round_trip_ms is absent or not positive (${rtt:-absent})"
+  # A number, then above zero: awk compares a non-numeric string as a
+  # string, and "abc" > 0 holds there.
+  if ! [[ "$rtt" =~ ^[0-9]+(\.[0-9]+)?([eE][-+]?[0-9]+)?$ ]] \
+    || ! awk -v v="$rtt" 'BEGIN{exit !(v + 0 > 0)}'; then
+    fail "${cell}: qip_edge_peer_round_trip_ms is absent, not a number or not positive (${rtt:-absent})"
   fi
   pass "${cell}: round trip ${rtt} ms served"
 
