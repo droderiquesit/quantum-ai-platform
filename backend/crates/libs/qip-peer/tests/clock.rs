@@ -268,3 +268,73 @@ fn a_node_with_no_leg_in_an_epoch_cannot_open_it() {
     assert_eq!(tokyo.refusals().last().unwrap().kind, "no_own_leg");
     assert_eq!(tokyo.held_opportunities(), 0);
 }
+
+/// R12-MESH-1010's leg bound, stated at both ends and at both doors: an epoch
+/// of one leg or of twenty-one is refused whether it is built here or
+/// arrives as a token, and two and twenty are admitted, so the refusal is
+/// the bound and not a refusal of everything. The token path is checked
+/// with the receiver's own clock already measured, so nothing but the leg
+/// count can refuse it (the node test of the same bound in qip-edge-node
+/// found a one-leg token refused by `clock_unknown` first).
+///
+/// Mutations: `MIN_LEGS = 1` and the one-leg cases are admitted;
+/// `MAX_LEGS = 21` and the twenty-one-leg cases are.
+#[test]
+fn an_epoch_of_one_or_twenty_one_legs_is_refused_and_two_or_twenty_admitted() -> Result<()> {
+    let opened = at(0);
+    let with_legs = |count: usize| {
+        let mut e = epoch(opened);
+        e.legs = (0..count)
+            .map(|index| {
+                let mut leg = e.legs[index % 2].clone();
+                leg.leg = format!("leg-{index}");
+                leg.node = if index == 0 { "newyork" } else { "london" }.into();
+                leg
+            })
+            .collect();
+        e
+    };
+    for count in [2, 20] {
+        with_legs(count)
+            .validate(Duration::from_secs(30))
+            .unwrap_or_else(|e| panic!("{count} legs refused: {}", e.message()));
+    }
+    for count in [1, 21] {
+        let refused = with_legs(count)
+            .validate(Duration::from_secs(30))
+            .expect_err("a leg count outside 2..=20 must be refused");
+        assert!(
+            refused.message().contains(&format!("holds {count} legs")),
+            "{count} legs refused for another reason: {}",
+            refused.message()
+        );
+    }
+
+    // The token door: newyork, whose clock offset is known, receives each.
+    for (count, admitted) in [(2, true), (1, false), (21, false)] {
+        let mut newyork = PeerEndpoint::new("newyork", limits());
+        newyork.observe_clock_offset(0);
+        let token = encode(
+            &PeerMessage::Token {
+                epoch: with_legs(count),
+            },
+            64 * 1024,
+        )?;
+        let result = newyork.receive(&token, opened);
+        if admitted {
+            assert!(
+                result.is_ok(),
+                "a {count}-leg token was refused: {:?}",
+                newyork.refusals()
+            );
+        } else {
+            assert!(result.is_err(), "a {count}-leg token was admitted");
+            let refusal = newyork.refusals().last().expect("the refusal is kept");
+            assert!(
+                refusal.reason.contains(&format!("holds {count} legs")),
+                "a {count}-leg token was refused for another reason: {refusal:?}"
+            );
+        }
+    }
+    Ok(())
+}

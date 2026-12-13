@@ -567,6 +567,35 @@ fn the_failed_passs_kept_report_lets_the_centre_settle_the_leftover_leg() -> Res
         "the settled book still disagrees with the cell: {:?}",
         ingestion.advisory_disagreements
     );
+    // R12-MESH-7143: the settled leftover leg is charged into the risk
+    // aggregate the pre-trade gate and the Hedge Brain read
+    // (`Platform::charge_cell_fills`), by exactly the leg's signed notional;
+    // a fill settled and not charged would leave the book reading low.
+    let figures = platform.risk_figures();
+    assert_eq!(figures.fills(), 1, "the settled fill was not charged once");
+    // The leg as it was sent: an order taking the ask is a buy and charges
+    // plus quantity times price; one hitting the bid is a sale.
+    let expected = match leg.2 {
+        BookSide::Ask => leg.3 * leg.4,
+        BookSide::Bid => -(leg.3 * leg.4),
+    };
+    assert!(
+        expected != Decimal::ZERO,
+        "premise: the leftover leg has a notional"
+    );
+    let charged = qip_risk::aggregate::AggregateFigures::position_notionals(figures)
+        .get(EXPOSED)
+        .copied();
+    assert_eq!(
+        charged,
+        Some(expected),
+        "the leftover leg is not in the aggregate at its notional"
+    );
+    assert_eq!(
+        qip_risk::limits::RiskState::from_figures(figures).gross_exposure,
+        expected.abs(),
+        "the gross the Hedge Brain reads is not the leftover leg"
+    );
     Ok(())
 }
 
