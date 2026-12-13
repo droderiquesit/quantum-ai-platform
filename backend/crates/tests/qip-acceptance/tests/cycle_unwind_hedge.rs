@@ -579,7 +579,10 @@ fn the_failed_passs_kept_report_lets_the_centre_settle_the_leftover_leg() -> Res
         BookSide::Ask => leg.3 * leg.4,
         BookSide::Bid => -(leg.3 * leg.4),
     };
-    assert!(expected != Decimal::ZERO, "premise: the leftover leg has a notional");
+    assert!(
+        expected != Decimal::ZERO,
+        "premise: the leftover leg has a notional"
+    );
     let charged = qip_risk::aggregate::AggregateFigures::position_notionals(figures)
         .get(EXPOSED)
         .copied();
