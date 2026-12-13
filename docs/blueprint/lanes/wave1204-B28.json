@@ -827,7 +827,7 @@
   },
   {
    "id": "R12-COVERAGE-5104",
-   "claim": "STILL-PARTIAL",
+   "claim": "DEPLOY-READY",
    "reason": "ADR 0658 decision 4 is built in qip-kernel. Platform::declare_event_outcome settles an event contract only on an operator's declaration with a date. It books the payoff (one unit per contract held if the outcome occurred, nothing otherwise) through the paper book, journals EventContractSettled on PositionUpdated, and refuses an undated, future-dated, unattributed, non-event-contract or repeated declaration before anything is booked. Not built: the authenticated qip-api route that reaches it (qip-api is outside this round's crates), and decision 3's print-only pricing refusal, whose source of a simulated-exchange print in the kernel needs a design choice. The register's check (class registered, assembles and trades on paper, the remove-the-record mutation) was already met by the existing asset_classes test.",
    "code": [
     "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::declare_event_outcome, EventContractSettled, declared_outcomes"
@@ -879,10 +879,10 @@
      "record": "ADR 0658 decision 4"
     }
    ],
-   "deploy_step": "",
-   "post_deploy_check": "",
-   "remaining": "The qip-api route as a patch file proven on a scratch tree (next commit).",
-   "waits_on": "a lane holding qip-api; a design note on the print source for decision 3",
+   "deploy_step": "A person applies docs/blueprint/lanes/wave1204-B28-R12-COVERAGE-5104-api-route.patch (apps/*/src is person-only under 33.56 and 33.333) and enters the route in the route table, which the patch does.",
+   "post_deploy_check": "cargo test -p qip-api --test ledger_routes event_outcome and --test api every_mutating_operator_route pass on the applied tree. On the deployed API, POST /api/v1/event-contracts/<id>/outcomes as an operator with a well-formed body answers 403 naming the attested-person requirement, and a body with declared_by answers 400.",
+   "remaining": "Applying the patch, which is a person act. Settlement through the route then needs presence (ADR 0065), as every dated operator act does.",
+   "waits_on": "a person applying the qip-api patch",
    "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched. Settlement books into the paper book only and creates no order.",
    "round5_kernel": {
     "change": "Decision 33.345, kernel half. (a) Platform::absorb_records refuses a Quote, Trade, Tick or Book on an event contract from any venue other than the simulated broker, and records a capture problem. (b) event_contract_gate admits an event-contract order only at Platform::admitted_event_price: the simulated venue's last print, recorded in book_venue_fills from simulated fills on the simulated broker, or before the first print the universe record's reference mark. It runs after the existing payoff, short, one-unit and funding refusals, so their messages and every assertion of the existing tests are unchanged (no test input needed changing). declared_outcomes is rebuilt from the journal at restart (resume_declared_outcomes).",
@@ -919,6 +919,48 @@
      {
       "run": "cargo clippy -p qip-kernel --all-targets -- -D warnings",
       "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 46.76s"
+     }
+    ]
+   },
+   "round6_api": {
+    "change": "The qip-api half under 33.345 and 33.333 is a patch file, docs/blueprint/lanes/wave1204-B28-R12-COVERAGE-5104-api-route.patch, built and proven on a scratch git worktree that has since been removed. It adds POST /event-contracts/:contract/outcomes at Role::Operator to the route table. The body is {occurred, outcome_at} with deny_unknown_fields, so it can name no declarer. The declarer is principal.subject as OperatorIdentity::verified, dated by principal.authentication_instant exactly as the eligibility, inflow and registration-approval routes date it, and the route calls Platform::declare_event_outcome. It also adds the ROUTES-LEDGER.md section, the route in api.rs's OPERATOR_CALLS presence guard, and a ledger_routes.rs test. As every such route does today, it answers 403 for want of an attested person (ADR 0065), so nothing settles through it until presence exists.",
+    "tests": [
+     "(in patch) qip-api::ledger_routes::an_event_outcome_is_declared_only_by_an_attested_operator_with_a_dated_body_naming_no_declarer",
+     "(in patch) qip-api::api::every_mutating_operator_route_is_either_gated_on_presence_or_named_as_needing_none (now covers the route)"
+    ],
+    "mutations": [
+     {
+      "change": "(patch) deny_unknown_fields removed",
+      "failed": "ledger_routes.rs:2700 a body naming a declarer was admitted",
+      "restored": true
+     },
+     {
+      "change": "(patch) the authentication instant skipped",
+      "failed": "ledger_routes.rs:2705 the declaration reached the kernel ('obj-EVT is not an event contract in this universe')",
+      "restored": true
+     },
+     {
+      "change": "(patch) the route lowered to Role::Viewer",
+      "failed": "ledger_routes.rs:2693 the viewer was not refused below operator",
+      "restored": true
+     }
+    ],
+    "commands": [
+     {
+      "run": "(patch applied, scratch worktree) cargo test -p qip-api --no-fail-fast",
+      "result": "25 test result lines, summed: 320 passed, 0 failed"
+     },
+     {
+      "run": "(patch applied, scratch worktree) cargo clippy -p qip-api --all-targets -- -D warnings",
+      "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.11s"
+     },
+     {
+      "run": "(patch applied, scratch worktree) cargo fmt --all --check",
+      "result": "exit 0"
+     },
+     {
+      "run": "git apply --check docs/blueprint/lanes/wave1204-B28-R12-COVERAGE-5104-api-route.patch (main tree)",
+      "result": "exit 0 (APPLY-OK)"
      }
     ]
    }
