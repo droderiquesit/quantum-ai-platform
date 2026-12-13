@@ -3541,14 +3541,26 @@ fn destructured_self_fields(body: &str) -> Vec<(String, String)> {
 /// advice. The list is therefore explicit, and each entry was asked for or
 /// is the standard-library store it stands beside.
 ///
-/// Not `append`. On `Platform` it is the event log's, and a journal holds
-/// every record by design, the advice among them. Treating the log as
-/// holding the advice made everything the platform resumes from it
+/// `append` is a store on every field but [`JOURNAL_FIELD`] (reader r69).
+/// The event log. A journal holds every record by design, the advice among
+/// them, and its `append` is not a copy a decision reads back: treating the
+/// log as holding the advice made everything the platform resumes from it
 /// (capital, the asset book) read as advice. A gated read of the log is a
 /// replay, and the advice scans already refuse a gated function naming a
-/// discovery it decodes.
+/// discovery it decodes. Named here so `append` on any other field is a
+/// store.
+const JOURNAL_FIELD: &str = "event_log";
+
 const FIELD_STORES: &[&str] = &[
+    "and_modify",
+    "append",
+    "clone_from",
+    "copy_from_slice",
     "extend",
+    "extend_from_slice",
+    "extend_from_within",
+    "fill",
+    "fill_with",
     "get_or_insert",
     "get_or_insert_with",
     "insert",
@@ -3562,6 +3574,7 @@ const FIELD_STORES: &[&str] = &[
     "push_front",
     "push_str",
     "replace",
+    "replace_range",
     "resize",
     "resize_with",
     "set",
@@ -3676,7 +3689,7 @@ fn field_assignments(body: &str) -> Vec<(String, String)> {
                         method = &chained[..named];
                         open = body.len() - call.len();
                     }
-                    if stores {
+                    if stores && field != JOURNAL_FIELD {
                         mutated = Some(arguments.join(", "));
                     }
                     break;
@@ -4269,6 +4282,102 @@ impl Platform {
             .map(|field| format!("size_survival reads self.{field}"))
             .collect::<BTreeSet<_>>(),
         "the gated reads of the eleven copies are not exactly what was reported"
+    );
+}
+
+/// R12-RISK-3022, the third widening (reader r69): slice and buffer stores,
+/// `and_modify` closures, and `append` on any field but the event log. Each
+/// of nine fields takes the discovery by one route. Two fields are written
+/// with no advice and must stay admitted: an honest `fill` from the book,
+/// and the event log's `append` of the discovery.
+///
+/// Mutations, each failing on exactly its own field:
+/// - each of `extend_from_slice`, `extend_from_within`, `copy_from_slice`,
+///   `clone_from`, `fill`, `fill_with`, `replace_range`, `and_modify` and
+///   `append` removed from [`FIELD_STORES`];
+/// - the [`JOURNAL_FIELD`] exclusion dropped: `event_log` is held;
+/// - every write to a field counted as advice whatever it was given (the
+///   source check in [`advice_fields`] forced true): `honest` is held. That
+///   is the widening the negative fixture exists to refuse. Reading every
+///   call as a store does not fail this test, because the honest fill's
+///   arguments name no advice, and that is the property proven.
+#[test]
+fn the_field_scan_follows_slice_stores_and_modify_and_append_but_not_the_journal_or_an_honest_fill()
+{
+    let fixture = r#"pub struct Platform {
+    pub(crate) last_risk_discovery: Option<RiskDiscovery>,
+    sliced: Vec<Decimal>,
+    within: Vec<Decimal>,
+    copied: Vec<Decimal>,
+    cloned: Vec<Decimal>,
+    filled: Vec<Decimal>,
+    filled_with: Vec<Decimal>,
+    ranged: String,
+    modified: BTreeMap<u32, Decimal>,
+    appended: Vec<Decimal>,
+    event_log: EventLog,
+    honest: Vec<Decimal>,
+}
+impl Platform {
+    fn run_cycle(&mut self, now: Timestamp) {
+        let discovery = self.discover_risk();
+        let key = 1;
+        self.sliced.extend_from_slice(&discovery.drivers);
+        self.within.extend_from_within(discovery.range);
+        self.copied.copy_from_slice(&discovery.drivers);
+        self.cloned.clone_from(&discovery.drivers);
+        self.filled.fill(discovery.total);
+        self.filled_with.fill_with(|| discovery.total);
+        self.ranged.replace_range(0..1, &discovery.summary);
+        self.modified.entry(key).and_modify(|v| *v = discovery.total);
+        self.appended.append(&mut discovery.drivers);
+        self.event_log.append(&discovery.to_frame());
+        self.honest.fill(self.capital.total());
+    }
+    fn size_survival(&mut self, gate: &DeterministicGate, now: Timestamp) {
+        let reads = (self.sliced, self.within, self.copied, self.cloned, self.filled,
+            self.filled_with, self.ranged, self.modified, self.appended, self.event_log,
+            self.honest);
+    }
+}
+"#;
+    let code = code_only(fixture);
+    let sources = vec![("fixture.rs".to_string(), code.clone())];
+    let functions = kernel_functions(&sources);
+    let closure = kernel_closure(&functions, &gated_kernel_functions(&functions));
+    assert!(
+        !closure.is_empty()
+            && closure
+                .iter()
+                .all(|(_, function)| advice_named(&function.body).is_empty()),
+        "premise: a gated closure exists and names no advice"
+    );
+    let fields = struct_fields(&code, "pub struct Platform {");
+    assert_eq!(
+        fields.len(),
+        12,
+        "premise: every field was read: {fields:?}"
+    );
+    let held: BTreeSet<String> = advice_fields(&fields, &functions).into_keys().collect();
+    let mut expected: BTreeSet<String> = [
+        "sliced",
+        "within",
+        "copied",
+        "cloned",
+        "filled",
+        "filled_with",
+        "ranged",
+        "modified",
+        "appended",
+    ]
+    .iter()
+    .map(|field| field.to_string())
+    .collect();
+    expected.insert("last_risk_discovery".to_string());
+    assert_eq!(
+        held, expected,
+        "the held fields are not exactly the nine copies and the declared field; the journal \
+         and the honest fill must stay admitted"
     );
 }
 
