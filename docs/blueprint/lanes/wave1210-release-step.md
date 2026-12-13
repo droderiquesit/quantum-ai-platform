@@ -836,9 +836,37 @@ Run these by a person, in this order.
 6. **Check.** qip-api's start-up banner says
    `ledger obligations: read from https://qip-dev-ledgerd.algorik-qip-dev.iam.gserviceaccount.com:8090 …`,
    and not `NOT READ`. The first cycle after it records no
-   `ledger obligations` problem. The ledger's
-   `qip_ledger_custody_halt_oldest_unacknowledged_seconds` gauge reads
-   zero, or falls to zero within a cycle of a halt being raised.
+   `ledger obligations` problem in the cycle's record. That problem is
+   where a failed read of the ledger's obligations is reported.
+
+   **Not checked at this release: the custody-halt pull.**
+   `halt_intake::carry` runs only on a `/cycle` whose API holds a mesh.
+   qip-api builds a mesh only when `QIP_MESH_CELLS` is set, and dev's
+   `api.yaml` does not set it (decision 33.351). So on dev, at this
+   release:
+   - qip-api reads the ledger's obligations;
+   - it does not pull the ledger's custody halts at all;
+   - qip-api's two custody-halt counters never appear. They are
+     `CUSTODY_HALTS_PULLED` and `CUSTODY_HALTS_ACKNOWLEDGED` in
+     `halt_intake.rs`, from
+     `wave1204-B23-R12-CAPITAL-4086-custody-halt-series-qip-api.patch`.
+
+   Check them at the first release that sets `QIP_MESH_CELLS` for dev's
+   qip-api. After that release's first cycle, read
+   `/api/v1/metrics` with the Monitor token, as `docs/ops/RUNBOOK.md`
+   reads health:
+   - the pulled counter is present and equals the acknowledged one;
+   - a custody halt raised at the ledger moves both by one within a
+     cycle;
+   - a halt pulled and not acknowledged moves only the pulled counter,
+     every cycle, and the cycle's `ledger obligations` problem names it.
+
+   Do not read the ledger's own custody-halt age gauge, at this release
+   or later. Nothing on the committed deployment can scrape it:
+   - qip-ledgerd serves `/metrics` only behind its mutual-TLS listener;
+   - `fabric.tf` admits qip-api's certificate name alone;
+   - `modules/ledgerd` runs no Ops Agent receiver;
+   - `workload_metrics_exist` is false.
 
 ### Cost
 

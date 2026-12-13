@@ -20,15 +20,22 @@
 //! label. qip-ledgerd is null in every environment, so its own series
 //! cannot satisfy a check.
 //!
-//! The replacement step 6 and the qip-api series it reads are lane patches
-//! until the orchestrator folds them:
-//! - `wave1204-B23-R12-CAPITAL-4086-custody-halt-series-qip-api.patch`;
-//! - `wave1204-B23-R12-CAPITAL-4086-step6-release-step.patch`.
+//! A recording site is not enough on its own. Reader r68 refuted the
+//! rewritten step 6 because qip-api records its two custody-halt series
+//! only inside `halt_intake::carry`, and the `/cycle` route calls that only
+//! when the API holds a mesh. qip-api builds a mesh only when
+//! `QIP_MESH_CELLS` is set, and dev's `api.yaml` does not set it. So a site
+//! listed in [`GATES`] counts only where the deploying manifest sets the
+//! gate's setting. Each gate's premise is checked against the source it
+//! describes (decision 33.351).
 //!
-//! The suite reads the tree with each patch applied, or as it stands when a
-//! patch is already folded (it applies in reverse). A patch that does
-//! neither fails the suite, because then the text checked is neither the
-//! tree's nor the release's.
+//! qip-api's custody-halt series are a lane patch,
+//! `wave1204-B23-R12-CAPITAL-4086-custody-halt-series-qip-api.patch`,
+//! until a person applies it under 33.333. The suite reads the tree with
+//! that patch applied, or as the tree stands when the patch is already
+//! folded (it applies in reverse). A patch that does neither fails the
+//! suite, because then the source checked is neither the tree's nor the
+//! release's.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
 
@@ -38,11 +45,27 @@ use std::process::Command;
 
 const REGISTER: &str = "docs/blueprint/lanes/wave1210-release-step.md";
 const SECTION: &str = "## R12-CAPITAL-4086";
-const PATCHES: [&str; 2] = [
-    "docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-custody-halt-series-qip-api.patch",
-    "docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-step6-release-step.patch",
-];
+const PATCHES: [&str; 1] =
+    ["docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-custody-halt-series-qip-api.patch"];
 const DEPLOYING_ENVIRONMENT: &str = "infrastructure/gitops/envs/dev";
+
+/// A recording site that runs only when a setting is set: the file holding
+/// the site, the setting, and the manifest that would have to set it.
+struct Gate {
+    file: &'static str,
+    setting: &'static str,
+    manifest: &'static str,
+}
+
+/// qip-api's custody-halt pull. `halt_intake::carry` is called only inside
+/// the `/cycle` route's `if let Some(mesh) = &self.mesh` block, and `main`
+/// gives the API a mesh only when `QIP_MESH_CELLS` names cells.
+/// [`the_mesh_gate_describes_the_source`] holds both halves.
+const GATES: [Gate; 1] = [Gate {
+    file: "backend/crates/apps/qip-api/src/halt_intake.rs",
+    setting: "QIP_MESH_CELLS",
+    manifest: "infrastructure/gitops/envs/dev/api.yaml",
+}];
 
 fn root() -> PathBuf {
     qip_acceptance::repository_root()
@@ -88,10 +111,6 @@ impl Released {
                 touched.insert(file);
             }
         }
-        assert!(
-            touched.contains(REGISTER),
-            "premise: a patch rewrites the register's step"
-        );
         for patch in PATCHES {
             let path = root().join(patch).display().to_string();
             if git(&dir, &["apply", "--check", &path]) {
@@ -116,6 +135,13 @@ impl Released {
             .collect();
         let _ = std::fs::remove_dir_all(&dir);
         Released { overlay }
+    }
+
+    /// The same release with `relative` replaced by `text`: how a test asks
+    /// what the rule says of a manifest or a step that is not committed.
+    fn with(mut self, relative: &str, text: String) -> Self {
+        self.overlay.insert(relative.to_string(), text);
+        self
     }
 
     fn read(&self, relative: &str) -> Option<String> {
@@ -336,9 +362,44 @@ fn recording_sites(files: &[(String, String)], series: &str) -> Vec<String> {
     sites
 }
 
-fn unrecorded_series(released: &Released) -> (BTreeSet<String>, Vec<String>) {
-    let register = released.read(REGISTER).unwrap();
-    let named = series_named(&check_step(&register));
+/// Whether `manifest` sets `setting` as an environment variable.
+fn manifest_sets(released: &Released, manifest: &str, setting: &str) -> bool {
+    released.read(manifest).is_some_and(|text| {
+        text.lines()
+            .any(|line| line.trim() == format!("- name: {setting}"))
+    })
+}
+
+/// What the deployed source says of one series.
+#[derive(Debug, PartialEq, Eq)]
+enum Standing {
+    /// A site runs on the committed configuration.
+    Recorded,
+    /// Every site is behind a setting the deploying manifest does not set.
+    Gated(&'static str),
+    /// No site anywhere a deployed binary runs.
+    Unrecorded,
+}
+
+fn standing(released: &Released, files: &[(String, String)], series: &str) -> Standing {
+    let sites = recording_sites(files, series);
+    if sites.is_empty() {
+        return Standing::Unrecorded;
+    }
+    let mut gated = None;
+    for site in &sites {
+        match GATES.iter().find(|gate| gate.file == site) {
+            Some(gate) if !manifest_sets(released, gate.manifest, gate.setting) => {
+                gated = Some(gate.setting);
+            }
+            _ => return Standing::Recorded,
+        }
+    }
+    gated.map_or(Standing::Recorded, Standing::Gated)
+}
+
+/// The production source of every binary dev deploys, with its closure.
+fn deployed_source(released: &Released) -> Vec<(String, String)> {
     let binaries = deployed_binaries(released);
     assert!(
         binaries.contains("backend/crates/apps/qip-api"),
@@ -350,38 +411,165 @@ fn unrecorded_series(released: &Released) -> (BTreeSet<String>, Vec<String>) {
             files.extend(production_source(released, &dir));
         }
     }
-    let missing = named
-        .iter()
-        .filter(|series| recording_sites(&files, series).is_empty())
-        .cloned()
-        .collect();
-    (named, missing)
+    files
 }
 
-/// The rule itself, on the release's text and the release's source. Fails
-/// if step 6 names a series nothing deployed records: the r64 refutation.
+/// Every series `step` names that does not stand recorded, with why.
+fn refused(released: &Released, step: &str) -> BTreeMap<String, Standing> {
+    let files = deployed_source(released);
+    series_named(step)
+        .into_iter()
+        .map(|series| {
+            let standing = standing(released, &files, &series);
+            (series, standing)
+        })
+        .filter(|(_, standing)| *standing != Standing::Recorded)
+        .collect()
+}
+
+/// The rule on the committed step 6, with the qip-api patch applied. Fails
+/// if step 6 names a series nothing deployed records (the r64 refutation),
+/// or one recorded only behind a setting dev does not set (r68).
 ///
-/// Mutations, each on a lane patch and restored byte-for-byte:
-/// - the step-6 patch's "do not read" line rewritten to name the ledger's
-///   `qip_ledger_custody_halt_oldest_unacknowledged_seconds` gauge again
-///   (recorded only in qip-ledgerd, which nothing deploys);
-/// - the qip-api patch's pulled-series constant renamed, so the series step
-///   6 reads is recorded nowhere;
-/// - the qip-api patch's `increment` of that series renamed to a method
-///   that is not a recorder, so the constant exists and nothing records it.
+/// Mutations, each restored byte-for-byte:
+/// - step 6 names the ledger's
+///   `qip_ledger_custody_halt_oldest_unacknowledged_seconds` gauge again,
+///   recorded only in qip-ledgerd, which nothing deploys: refused,
+///   unrecorded;
+/// - step 6 names `qip_api_custody_halts_pulled_total` as checked at this
+///   release: refused, gated on `QIP_MESH_CELLS`.
 #[test]
-fn every_series_the_4086_check_step_names_is_recorded_by_a_deployed_binary() {
+fn every_series_the_4086_check_step_names_is_recorded_on_the_committed_configuration() {
     let released = Released::new("rule");
-    let (named, missing) = unrecorded_series(&released);
+    let step = check_step(&released.read(REGISTER).unwrap());
     assert!(
-        named.contains("qip_api_custody_halts_pulled_total")
-            && named.contains("qip_api_custody_halts_acknowledged_total"),
-        "premise: the check step reads qip-api's two custody-halt series: {named:?}"
+        step.contains("QIP_MESH_CELLS"),
+        "premise: step 6 says what the custody-halt counters wait on"
     );
+    let refused = refused(&released, &step);
     assert!(
-        missing.is_empty(),
-        "the R12-CAPITAL-4086 check step names series no deployed binary records: {missing:?}. \
-         Name a series a binary under {DEPLOYING_ENVIRONMENT} records, or record it there first."
+        refused.is_empty(),
+        "the R12-CAPITAL-4086 check step reads series that do not stand recorded on dev: \
+         {refused:?}. Name only a series a binary under {DEPLOYING_ENVIRONMENT} records on the \
+         configuration it is deployed with, or defer the check to the release that sets the \
+         gate's setting."
+    );
+}
+
+/// Decision 33.351: qip-api records its custody-halt series only behind
+/// the mesh, so a step reading them is refused while dev's `api.yaml` sets
+/// no `QIP_MESH_CELLS`, and admitted on the same manifest with it set. The
+/// admitting half is what tells a gate from a rule that refuses everything.
+///
+/// Mutations, each restored byte-for-byte:
+/// - drop the [`GATES`] entry's lookup in `standing` (every site counts):
+///   the series is admitted on dev;
+/// - make `manifest_sets` answer true always: the series is admitted on dev;
+/// - make `manifest_sets` answer false always: the admitting half fails.
+#[test]
+#[allow(non_snake_case)]
+fn a_series_recorded_only_behind_the_mesh_needs_QIP_MESH_CELLS_in_dev() {
+    let gate = &GATES[0];
+    let released = Released::new("mesh-gate");
+    assert!(
+        !manifest_sets(&released, gate.manifest, gate.setting),
+        "premise: dev's api.yaml sets no QIP_MESH_CELLS"
+    );
+    let step = "6. **Check.** read qip_api_custody_halts_pulled_total and \
+                qip_api_custody_halts_acknowledged_total off /api/v1/metrics.";
+    let files = deployed_source(&released);
+    for series in [
+        "qip_api_custody_halts_pulled_total",
+        "qip_api_custody_halts_acknowledged_total",
+    ] {
+        assert!(
+            recording_sites(&files, series)
+                .iter()
+                .all(|site| site == gate.file)
+                && !recording_sites(&files, series).is_empty(),
+            "premise: {series} is recorded in halt_intake.rs and nowhere else"
+        );
+    }
+    let on_dev = refused(&released, step);
+    assert_eq!(
+        on_dev.values().collect::<Vec<_>>(),
+        vec![&Standing::Gated("QIP_MESH_CELLS"); 2],
+        "a step reading the custody-halt series is not refused on QIP_MESH_CELLS: {on_dev:?}"
+    );
+
+    let manifest = released.read(gate.manifest).unwrap();
+    let anchor = "      - name: QIP_AUTONOMY_CEILING";
+    assert!(
+        manifest.contains(anchor),
+        "premise: api.yaml's env list has the anchor"
+    );
+    let meshed = manifest.replacen(
+        anchor,
+        &format!(
+            "      - name: QIP_MESH_CELLS\n        value: london-1=http://127.0.0.1:9\n{anchor}"
+        ),
+        1,
+    );
+    let with_mesh = Released::new("mesh-gate-set").with(gate.manifest, meshed);
+    assert!(manifest_sets(&with_mesh, gate.manifest, gate.setting));
+    assert!(
+        refused(&with_mesh, step).is_empty(),
+        "the series are refused even where dev sets QIP_MESH_CELLS"
+    );
+}
+
+/// The gate's premise, read from the source it describes: every production
+/// call of `halt_intake::carry` sits inside a `/cycle` block that runs only
+/// with a mesh, `main` attaches the mesh only when it built one, and the
+/// mesh's cell list is `QIP_MESH_CELLS`. Fails if `carry` is ever called
+/// outside the mesh arm, which would make the gate refuse a series that runs.
+#[test]
+fn the_mesh_gate_describes_the_source() {
+    let released = Released::new("gate-premise");
+    let routes = released
+        .read("backend/crates/apps/qip-api/src/routes.rs")
+        .unwrap();
+    let block = "if let Some(mesh) = &self.mesh {";
+    let calls: Vec<usize> = routes
+        .match_indices("halt_intake::carry(")
+        .map(|(at, _)| at)
+        .collect();
+    assert!(!calls.is_empty(), "premise: routes.rs calls carry");
+    for call in calls {
+        let opened = routes[..call]
+            .rfind(block)
+            .unwrap_or_else(|| panic!("carry is called outside a mesh block at byte {call}"));
+        let mut depth = 0i32;
+        for byte in routes[opened + block.len() - 1..call].bytes() {
+            match byte {
+                b'{' => depth += 1,
+                b'}' => depth -= 1,
+                _ => {}
+            }
+        }
+        assert!(
+            depth > 0,
+            "carry at byte {call} is after the mesh block closed: it runs without a mesh"
+        );
+    }
+    let main = released
+        .read("backend/crates/apps/qip-api/src/main.rs")
+        .unwrap();
+    let attach = main
+        .find("api = api.with_mesh(")
+        .expect("premise: main attaches a mesh");
+    assert!(
+        main[..attach]
+            .trim_end()
+            .ends_with("if let Some(mesh) = &mesh {"),
+        "main attaches a mesh it did not build conditionally"
+    );
+    let mesh = released
+        .read("backend/crates/apps/qip-api/src/mesh.rs")
+        .unwrap();
+    assert!(
+        mesh.contains("pub const CELLS_VARIABLE: &str = \"QIP_MESH_CELLS\";"),
+        "the mesh's cell list is no longer QIP_MESH_CELLS; re-read the gate"
     );
 }
 
