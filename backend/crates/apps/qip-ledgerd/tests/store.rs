@@ -1424,6 +1424,69 @@ fn a_purchase_filled_in_parts_keeps_its_cash_in_the_book_until_one_settlement_pa
     );
 }
 
+/// Decision 33.346, R12-LEDGER-5006: a pending payable is the cash a filled
+/// purchase owes at a venue that settles on a cycle. It is ledger state
+/// readable from the ledger's own balances after the fill
+/// (`LedgerObligations::pending_payables`) and gone once the venue's
+/// `Settled` moves the cash; a sale's unsettled proceeds are not a payable.
+///
+/// Mutations: drop the `InSettlement` arm in `LedgerObligations::from_balances`
+/// and the after-fill read is zero; make the store's `Settlement` arm book
+/// nothing and the after-settlement read stays at 80.
+#[test]
+fn a_purchase_owes_a_pending_payable_until_its_settlement_and_a_sale_owes_none() {
+    let dir = temp_dir("pending-payable");
+    let (store, _) = settling(&dir);
+    let mut j = Journal::new("cell-a", 1);
+    let obligations = |store: &LedgerStore| {
+        store
+            .obligations(UNIT, Timestamp::from_secs(1_790_100_000))
+            .expect("obligations")
+    };
+    assert_eq!(
+        obligations(&store).pending_payables(),
+        Decimal::ZERO,
+        "premise"
+    );
+    store
+        .apply(&at(
+            0,
+            &j.outcome(fill("a-0", 8, "10", BookSide::Ask, true)),
+        ))
+        .expect("apply");
+    assert_eq!(
+        obligations(&store).pending_payables(),
+        Decimal::from_int(80),
+        "the purchase's owed cash is not readable as a pending payable"
+    );
+    store
+        .apply(&at(
+            1,
+            &j.outcome(settled("a-0", Timestamp::from_secs(1_790_172_800), true)),
+        ))
+        .expect("apply");
+    assert_eq!(
+        obligations(&store).pending_payables(),
+        Decimal::ZERO,
+        "a settled purchase still reads as owed"
+    );
+    // A sale's proceeds waiting in settlement are owed to the desk, not by it.
+    store
+        .apply(&at(
+            2,
+            &j.outcome(fill("a-1", 5, "10", BookSide::Bid, true)),
+        ))
+        .expect("apply");
+    assert!(
+        store
+            .balance(&in_settlement("alpha"), UNIT)
+            .expect("receivable")
+            .is_positive(),
+        "premise: the sale's proceeds wait in settlement"
+    );
+    assert_eq!(obligations(&store).pending_payables(), Decimal::ZERO);
+}
+
 #[test]
 fn a_fill_at_a_venue_with_no_declared_cycle_books_its_cash_at_once_and_reads_as_immediate() {
     // The failure this prevents: every venue's cash held pending because

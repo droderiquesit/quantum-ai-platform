@@ -67,6 +67,13 @@ pub struct LedgerObligations {
     margin: Decimal,
     collateral: Decimal,
     settlement: Decimal,
+    /// Cash owed on purchases filled and not yet settled: the
+    /// `in_settlement:<cell>/<strategy>` credit balances (decision 33.346,
+    /// R12-LEDGER-5006). Recorded when the purchase fills at a venue that
+    /// settles on a cycle, and gone when the venue's `Settled` moves the cash.
+    /// A sale's unsettled proceeds are a receivable and are not counted.
+    #[serde(default)]
+    pending_payables: Decimal,
 }
 
 impl LedgerObligations {
@@ -85,6 +92,7 @@ impl LedgerObligations {
         let mut margin = Decimal::ZERO;
         let mut collateral = Decimal::ZERO;
         let mut settlement = Decimal::ZERO;
+        let mut pending_payables = Decimal::ZERO;
         for ((account, account_unit), balance) in balances {
             let (name, total, amount) = match account {
                 Account::Margin { .. } => ("margin", &mut margin, *balance),
@@ -93,6 +101,10 @@ impl LedgerObligations {
                 // amount. A receivable is skipped, never netted.
                 Account::Accrual { .. } if balance.is_negative() => {
                     ("settlement", &mut settlement, -*balance)
+                }
+                // A purchase's cash owed in settlement: a credit balance.
+                Account::InSettlement { .. } if balance.is_negative() => {
+                    ("pending payable", &mut pending_payables, -*balance)
                 }
                 _ => continue,
             };
@@ -123,7 +135,13 @@ impl LedgerObligations {
             margin,
             collateral,
             settlement,
+            pending_payables,
         })
+    }
+
+    /// Cash owed on purchases filled and not yet settled.
+    pub const fn pending_payables(&self) -> Decimal {
+        self.pending_payables
     }
 
     pub fn unit(&self) -> &str {
