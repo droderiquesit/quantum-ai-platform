@@ -19517,6 +19517,27 @@ impl Platform {
         };
         let mut problems = Vec::new();
         let mut proposed = 0usize;
+        // The class table decides which alpha families may act on a class
+        // (§16.1); this producer is the commodity class's carry family, so it
+        // proposes only while the table says the class admits carry. Until
+        // the r67 read the producer never asked, and the table's Carry entry
+        // for commodities was a claim nothing on the discovery path held.
+        let admits_carry = self
+            .asset_class_registry
+            .get(qip_financial::asset_class::AssetClass::Commodity)
+            .is_some_and(|record| {
+                record.admits_family(qip_optimization_engine::universe::AlphaFamily::Carry)
+            });
+        if !admits_carry {
+            if !self.commodity_curves.nearest_tenors().is_empty() {
+                problems.push(
+                    "the commodity class does not admit the carry family, so no commodity carry \
+                     was proposed"
+                        .to_string(),
+                );
+            }
+            return (String::new(), problems);
+        }
         for (spot, tenor_years) in self.commodity_curves.nearest_tenors() {
             let carry = match self.commodity_curves.carry(&spot, tenor_years) {
                 Ok(carry) => carry,

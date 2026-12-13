@@ -865,6 +865,31 @@
       "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 25.03s"
      }
     ]
+   },
+   "round7": {
+    "change": "r67 tests reader, decision 33.349 (COMPLETE candidate, no decision-path consumer required). The commodity arm is fixture-only: the committed universe holds equities (33.346), so on the committed configuration CommodityCurves is empty and discover_commodity_carry proposes nothing; every proposal in the tests comes from a commodity spot and future built as test input under ADR 0155 d19. The producer now asks the class table before proposing: discover_commodity_carry proposes only while AssetClassRegistry's Commodity record admits AlphaFamily::Carry, and names the refusal as a stage problem when curves exist and the family is not admitted. Until this round the table's Carry entry for commodities was a claim nothing on the discovery path read, so the mutation the reader asked for would have survived.",
+    "code": [
+     "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::discover_commodity_carry (admits_family gate)"
+    ],
+    "citations": {
+     "producer": "grep -n 'fn discover_commodity_carry' backend/crates/runtime/qip-kernel/src/platform.rs (19508 on 2026-12-13)",
+     "caller": "grep -n 'self.discover_commodity_carry(now)' backend/crates/runtime/qip-kernel/src/platform.rs (19452, inside stage_discover)",
+     "record": "grep -n 'pub struct CommodityCarryProposed\\|pub const COMMODITY_CARRY_ORIGIN' backend/crates/runtime/qip-kernel/src/platform.rs (6171, 6186)",
+     "curves": "grep -n 'pub fn from_marks\\|pub fn nearest_tenors' backend/crates/runtime/qip-kernel/src/commodity_carry.rs (46, 103)",
+     "class_table": "grep -n 'AssetClass::Commodity,' backend/crates/runtime/qip-kernel/src/asset_class_registry.rs (the shipped() record, 725)",
+     "admits_family": "grep -n 'pub fn admits_family' backend/crates/runtime/qip-kernel/src/asset_class_registry.rs (474)",
+     "test": "grep -n 'fn a_commodity_universe_yields_a_carry_proposal' backend/crates/runtime/qip-kernel/tests/asset_classes.rs (1749)"
+    },
+    "mutations": [
+     {
+      "change": "asset_class_registry.rs shipped(): the Commodity record's families without F::Carry",
+      "failed": "asset_classes.rs:1777 the default cycle proposed no commodity carry",
+      "restored": true
+     }
+    ],
+    "tests_to_run": [
+     "cd backend && cargo test -p qip-kernel --test asset_classes commodity"
+    ]
    }
   },
   {

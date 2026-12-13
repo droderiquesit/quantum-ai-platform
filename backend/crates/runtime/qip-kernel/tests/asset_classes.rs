@@ -1742,7 +1742,9 @@ fn an_event_contract_is_priced_only_from_the_simulated_print_and_its_settlement_
 /// Mutations: the consumer journals a carry of 0.0 instead of reading
 /// `carry()`, and the carry assertion fails; the curve takes the future's
 /// mark as the near point, and the near-point assertion fails; the curve is
-/// not refreshed from closes, and the later near point stays at 80.
+/// not refreshed from closes, and the later near point stays at 80; the
+/// Commodity record in `AssetClassRegistry::shipped` no longer admits
+/// `AlphaFamily::Carry`, and the producer proposes nothing (r67).
 #[test]
 fn a_commodity_universe_yields_a_carry_proposal_read_from_the_curve_and_refreshed_at_each_close()
 -> Result<()> {
