@@ -3835,14 +3835,16 @@ fn the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes() {
     );
     // R12-MESH-1073: the front's binding, which a mocked plan proves for the
     // module's own harness but not for this release: the reserved address is
-    // the one the per-instance configuration puts on the node group's nic0,
-    // and the group pins it across a replacement. Whitespace is folded so
+    // the one the node's template puts on nic0, the group is sized to
+    // node_count and nothing else creates a machine (a named per-instance
+    // configuration once made a second), and the group pins it across a
+    // replacement. Whitespace is folded so
     // alignment does not decide the check.
     let folded: String = module.split_whitespace().collect::<Vec<_>>().join(" ");
     for wire in [
         "name = \"${local.name}-peer-front\"",
-        "address = \"projects/${var.project_id}/regions/${var.region}/addresses/${local.name}-peer-front\"",
-        "instance_group_manager = google_compute_instance_group_manager.node.name",
+        "network_ip = local.peer_mesh_front == null ? null : google_compute_address.peer_mesh_front[0].address",
+        "base_instance_name = local.name target_size = var.node_count",
         "delete_rule = \"NEVER\"",
     ] {
         assert!(
