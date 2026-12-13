@@ -3762,6 +3762,95 @@ mod attested {
         Ok(())
     }
 
+    /// Two capital keys sign the desk's grant on a rig, after `trigger` has
+    /// run on its platform. Returns the issued grant's gross limit and the
+    /// second signature's record.
+    fn attested_grant_after(
+        label: &str,
+        trigger: impl FnOnce(&mut Platform),
+    ) -> Result<(Decimal, serde_json::Value)> {
+        let alice = Authenticator::new("alice.chen");
+        let bram = Authenticator::new("bram.oduya");
+        let dir = enrol(label, &[("capital", &alice), ("capital", &bram)]);
+        let centre = rig(64)?;
+        {
+            let mut platform = centre
+                .platform
+                .lock()
+                .map_err(|_| Error::invalid("the platform lock is poisoned"))?;
+            register_the_desk_at_pilot(platform.central_mut())?;
+            trigger(&mut platform);
+        }
+        let api = centre.api.with_operator_presence(presence(&dir));
+        let first = sign_grant(&api, &alice, GRANT_BODY)?;
+        assert_eq!(first.status, 200, "{}", body_json(&first)?);
+        let second = sign_grant(&api, &bram, COUNTER_BODY)?;
+        let record = body_json(&second)?;
+        assert_eq!(second.status, 200, "{record}");
+        assert_eq!(text(&record, "outcome"), "issued", "{record}");
+        let gross = centre
+            .platform
+            .lock()
+            .map_err(|_| Error::invalid("the platform lock is poisoned"))?
+            .central()
+            .envelope(CELL, &desk())
+            .map(CapitalEnvelope::gross_limit)
+            .ok_or_else(|| Error::not_found("the grant the route issued"))?;
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok((gross, record))
+    }
+
+    /// R12-RISK-4114 at the shipped route: an out-of-distribution spike
+    /// narrows the grant two attested capital signatures issue, by the OOD
+    /// schedule's floor, and the issued record names the shift. Until this
+    /// the narrowing was proven against `Platform::issue_capital` called
+    /// directly, and no test showed a grant issued by the route
+    /// `qip-api` serves (ADR 0120's attested path) carrying it.
+    ///
+    /// The shift is fed exactly as the cycle's feature statistics feed it,
+    /// through `observe_distribution`, on an instrument whose statistics are
+    /// quantised (unreadable), which the governor scores at its worst.
+    ///
+    /// Mutation: remove the OOD arm of `ConfidenceSignals::decide_for_grant`
+    /// (`contractions.extend(worst_ood)` in qip-survival's
+    /// `confidence.rs`); the shifted grant is issued at the calm figure.
+    #[test]
+    fn an_out_of_distribution_spike_narrows_the_grant_the_attested_route_issues() -> Result<()> {
+        use qip_kernel::confidence::OOD_FLOOR;
+        let (calm, calm_record) = attested_grant_after("ood-calm", |_| {})?;
+        let calm_detail = text(&calm_record, "detail");
+        assert!(
+            calm > Decimal::from_int(0) && !calm_detail.contains("recent returns"),
+            "premise: the calm grant is issued with no OOD contraction: {calm_record}"
+        );
+
+        let (shifted, record) = attested_grant_after("ood-shifted", |platform| {
+            platform.confidence_signals_mut().observe_distribution(
+                &qip_kernel::feature_statistics::FeatureStatisticsReview {
+                    instruments: Vec::new(),
+                    unmeasured: Vec::new(),
+                    shifted: Vec::new(),
+                    quantised: vec!["obj-ANY".to_string()],
+                    bytes: 0,
+                    cycle: 1,
+                    at: start(),
+                }
+                .distribution_reading(),
+            );
+        })?;
+        assert_eq!(
+            shifted,
+            calm * OOD_FLOOR,
+            "the attested route issued a grant the OOD spike did not narrow by its floor"
+        );
+        let detail = text(&record, "detail");
+        assert!(
+            detail.contains("obj-ANY") && detail.contains("recent returns"),
+            "the issued record does not name the shift that narrowed it: {record}"
+        );
+        Ok(())
+    }
+
     /// The checks in front of the authority check, each refusing on its own:
     /// a replayed assertion, a challenge sent with a different body than it
     /// was issued for, an authenticator that did not verify the user, and a
