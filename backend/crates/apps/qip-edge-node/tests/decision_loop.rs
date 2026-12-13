@@ -298,6 +298,30 @@ fn build_rig(
     handoff_capacity: usize,
     drainable: bool,
 ) -> Result<Rig> {
+    build_rig_with(
+        config,
+        features,
+        store,
+        bound,
+        handoff_capacity,
+        drainable,
+        true,
+    )
+}
+
+/// [`build_rig`], with the venue's touch seeded or not. `main.rs` seeds
+/// nothing: no production path calls `SimulatedGateway::seed_touch` or
+/// `tape::TapeDriver`, so the unseeded rig is the committed deployment's
+/// venue (lane B108's epoch-reachability finding).
+fn build_rig_with(
+    config: CellConfig,
+    features: FeatureEngine,
+    store: Arc<dyn KeyValueStore>,
+    bound: usize,
+    handoff_capacity: usize,
+    drainable: bool,
+    seeded: bool,
+) -> Result<Rig> {
     let allocation = RegionCapital::read(Some("1000000000"))?;
     let mut node = assemble(config, features, Arc::new(SystemClock), allocation, None)?;
     // The one instrument the firing strategy trades and the touch below
@@ -315,8 +339,10 @@ fn build_rig(
     )?;
     let named = grant()?.signature().to_string();
     node.cell.apply_policy(share_policy(vec![named])?, t(5))?;
-    gateway.seed_touch(&object(), Side::Buy, dec!("99"), dec!("500"), t(1))?;
-    gateway.seed_touch(&object(), Side::Sell, dec!("101"), dec!("400"), t(1))?;
+    if seeded {
+        gateway.seed_touch(&object(), Side::Buy, dec!("99"), dec!("500"), t(1))?;
+        gateway.seed_touch(&object(), Side::Sell, dec!("101"), dec!("400"), t(1))?;
+    }
 
     let metrics = Arc::clone(node.scrape_registry());
     let scrape = Arc::clone(&metrics);
@@ -3259,4 +3285,133 @@ fn two_nodes_on_the_deployed_configuration_measure_their_round_trip_and_serve_it
         );
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
+}
+
+/// R12-MESH-1018/1073/1074/5065/5069, the epoch clause on the committed dev
+/// configuration (the orchestrator's r66 item 3). The deployed node's venue
+/// is the simulated one with no book: nothing in production seeds it (no
+/// caller of `SimulatedGateway::seed_touch` or `tape::TapeDriver` outside
+/// tests). Two such nodes, on the deployed security (`cas`, bound
+/// certificate names, `PeerMesh::read`) and a clock bound wide enough that
+/// the clock cannot be what refuses, exchange frames and measure each
+/// other's clocks — and publish no quote, authorise no leg and so
+/// originate no epoch, pass after pass. This is the evidence that, on the
+/// committed configuration, the epoch clause waits on a market source for
+/// the simulated venue, not on the link.
+///
+/// Mutation: seed the touch (the rig's `seeded = true`) and the
+/// no-quote premise fails, so the assertion reads the venue and not a
+/// constant.
+#[test]
+fn on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch()
+-> Result<()> {
+    use qip_peer_link::PeerMesh;
+    use std::collections::BTreeMap;
+    let ca = certs::authority("qip dev internal pool");
+    let name = |cell: &str| format!("qip-exec-{cell}-dev.peer-harness.iam.gserviceaccount.com");
+    let identity = |leaf: &certs::Minted| {
+        Arc::new(
+            qip_transport::tls::WorkloadIdentity::from_pem(
+                leaf.certificate_pem().as_bytes(),
+                leaf.key_pem().as_bytes(),
+                ca.certificate_pem().as_bytes(),
+            )
+            .expect("minted material loads"),
+        )
+    };
+    let free = || {
+        std::net::TcpListener::bind("127.0.0.1:0")
+            .and_then(|probe| probe.local_addr())
+            .expect("a loopback port")
+    };
+    let spawn = |cell: &str, at: std::net::SocketAddr, peer: &str, peer_at, leaf| {
+        let env = BTreeMap::from([
+            ("QIP_TLS_MODE", "cas".to_string()),
+            (
+                "QIP_CAS_CA_POOL",
+                "projects/peer-harness/locations/us-east4/caPools/qip-dev-internal".to_string(),
+            ),
+            (
+                "QIP_TLS_TRUST_ROOTS_PATH",
+                "/etc/qip/tls-trust-roots.pem".to_string(),
+            ),
+            (
+                "QIP_GOOGLE_TLS_ROOTS_PATH",
+                "/etc/qip/trust/google-roots.pem".to_string(),
+            ),
+        ]);
+        let peers = format!("{peer}={}@{peer_at}", name(peer));
+        let mesh = PeerMesh::read(
+            cell,
+            Some(&at.to_string()),
+            Some(&peers),
+            Some("1000"),
+            qip_core::deployment::Deployment::Dev,
+            &|key| env.get(key).cloned(),
+        )?
+        .expect("a mesh is configured");
+        qip_peer_link::spawn(&mesh.settings(Some(identity(leaf)))?, Arc::new(SystemClock))
+            .map(|(port, _)| port)
+    };
+    let ours = certs::leaf(&ca, 2, &name(CELL));
+    let theirs = certs::leaf(&ca, 3, &name("tokyo-1"));
+    let (a_at, b_at) = (free(), free());
+    let port = spawn(CELL, a_at, "tokyo-1", b_at, &ours)?;
+    let peer_port = spawn("tokyo-1", b_at, CELL, a_at, &theirs)?;
+
+    let unseeded = || {
+        let config = CellConfig::new(CELL, REGION)
+            .with_venue(venue())
+            .with_journal_trimmed_on_ship()
+            .with_journal_heartbeat(qip_edge_node::event_fabric::pressure::HEARTBEAT_BOUND)
+            .expect("a positive heartbeat bound");
+        let features = FeatureEngine::new(MarketState::default(), Duration::from_secs(5));
+        build_rig_with(
+            config,
+            features,
+            Arc::new(MemoryKeyValueStore::new()) as Arc<dyn KeyValueStore>,
+            1 << 16,
+            64,
+            false,
+            false,
+        )
+    };
+    let mut ours_loop = unseeded()?.decisions.with_peers(port);
+    let mut theirs_loop = unseeded()?.decisions.with_peers(peer_port);
+    let waited = std::time::Instant::now();
+    let mut second: i64 = 10;
+    loop {
+        ours_loop.turn(t(second))?;
+        theirs_loop.turn(t(second))?;
+        second += 1;
+        let status = ours_loop.peers().expect("the loop holds the port").status();
+        if status.clocks_measured >= 1 && status.frames_received >= 20 {
+            break;
+        }
+        assert!(
+            waited.elapsed() < PATIENCE,
+            "the deployed-shape pair never exchanged and measured: {status:?}"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let now = t(second);
+    assert!(
+        qip_edge_node::edge_quotes::cell_offer(ours_loop.cell(), now)
+            .quotes
+            .is_empty(),
+        "premise: the committed venue holds a book after {second} passes"
+    );
+    for (who, loop_) in [(CELL, &ours_loop), ("tokyo-1", &theirs_loop)] {
+        let status = loop_.peers().expect("the loop holds the port").status();
+        assert_eq!(
+            (status.cycles_originated, status.reservations, status.fires),
+            (0, 0, 0),
+            "{who} coordinated an epoch with no book behind it: {status:?}"
+        );
+        assert!(
+            status.frames_refused < status.frames_received / 2,
+            "{who} refused most of the bound peer's frames: {status:?}"
+        );
+    }
+    Ok(())
 }
