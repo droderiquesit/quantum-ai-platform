@@ -624,9 +624,22 @@ Release order. Each step is an owner act, in this order:
 4. Release chicago-1's hold (`held = false`) only once newyork-1 has run and a
    shadow-period finding is committed (ADR 0035, decision 33.337). Then run
    the same plan, read and apply.
-5. Measure the deployed pair's p99 clock offset. Write `clock_bound_ms` as a
-   protected tfvars patch (decision 33.336). Until then the binary's 5 ms
-   default refuses a cross-region epoch.
+5. Measure the deployed pair's p99 one-way clock offset and write
+   `clock_bound_ms` from it as a protected tfvars patch (decisions 33.336,
+   33.353). Until then the binary's 5 ms default refuses a cross-region
+   epoch. This is an owner measurement: no node serves its per-peer clock
+   samples (`/health` serves `clocks_measured` only, `/metrics` the nearest
+   peer's round trip only), so the bound is not read off the binary.
+   Method, on both nodes over IAP SSH, every 15 s for 24 h after step 4:
+   record `chronyc tracking`'s "System time" offset (the node's own error
+   against its Google time source) and `qip_edge_peer_round_trip_ms` from
+   `curl -s localhost:8080/metrics`. For each instant, the pair's
+   disagreement is bounded by |offset newyork-1| + |offset chicago-1|, and
+   the node joins an epoch while that plus half the round trip is within the
+   bound. Take the p99 of |offset newyork-1| + |offset chicago-1| + half the
+   round trip over the window, round it up to a whole
+   millisecond, and keep it within 1..=1000 (the binary refuses anything
+   else). Commit the samples beside the patch, so the figure can be checked.
 6. Run `scripts/post-deploy/peer-mesh.sh` (PROJECT, ENVIRONMENT=dev,
    NODES="newyork-1:us-east4-a:10.67.0.10 chicago-1:us-central1-a:10.68.0.10").
    It fails on the first of these:
