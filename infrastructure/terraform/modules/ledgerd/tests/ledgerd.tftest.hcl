@@ -165,8 +165,8 @@ run "the_ledger_is_told_the_venues_that_settle_on_a_cycle" {
   command = plan
 
   assert {
-    condition     = strcontains(google_compute_instance.ledgerd.metadata["startup-script"], "\nQIP_LEDGER_SETTLEMENT_CYCLE_VENUES=XLON,XNYS,XPAR\n")
-    error_message = "The ledger's environment file does not name the committed universe's settlement-cycle venues."
+    condition     = strcontains(google_compute_instance.ledgerd.metadata["startup-script"], "\nQIP_LEDGER_SETTLEMENT_CYCLE_VENUES=simulated-1,simulated-venue\n")
+    error_message = "The ledger's environment file does not name the venues the committed producers fill at."
   }
 }
 

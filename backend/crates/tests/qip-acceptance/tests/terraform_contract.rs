@@ -1417,20 +1417,24 @@ fn no_warehouse_table_or_staged_row_carries_a_document_column() {
 
 /// R12-LEDGER-5006, r69 callers reader: the deployed ledger is told which
 /// venues settle on a cycle, under the variable the binary reads, and the
-/// default is the committed universe's venue set. Without the line a
-/// deployed ledger books every fill's cash at once, so a purchase never
-/// reads as a pending payable and the obligation the desk carries until
-/// settlement is invisible on the committed configuration.
+/// default names exactly the venues the committed producers stamp their
+/// fills with. Without the line a deployed ledger books every fill's cash at
+/// once, so a purchase never reads as a pending payable; with a default
+/// naming venues no fill carries, the same. The first draft of this default
+/// named the universe's listing codes, and the desk fills at
+/// `simulated-venue`, so it would have shipped a line that matched nothing.
 ///
 /// The rendered script is checked by the module's own tftest
 /// (`the_ledger_is_told_the_venues_that_settle_on_a_cycle`); this holds the
-/// three committed sources that render it to the binary and the universe.
+/// committed sources that render it to the binary and the producers.
 ///
 /// Mutations, each restored byte-for-byte: drop the template line — the
 /// first assertion fails; drop the `templatefile` binding — the second
-/// fails; take XPAR out of the default — the universe assertion fails.
+/// fails; take `simulated-venue` out of the default — the producer
+/// assertion fails.
 #[test]
-fn the_ledger_is_told_the_committed_universes_settlement_cycle_venues() {
+fn the_ledger_is_told_the_venues_the_committed_producers_fill_at() {
+    use qip_execution_engine::broker::{Broker, SimulatedBroker};
     let module = terraform_root().join("modules/ledgerd");
     let read = |name: &str| {
         std::fs::read_to_string(module.join(name)).unwrap_or_else(|e| panic!("{name}: {e}"))
@@ -1461,25 +1465,36 @@ fn the_ledger_is_told_the_committed_universes_settlement_cycle_venues() {
         .step_by(2)
         .map(str::to_string)
         .collect();
-    let universe: serde_json::Value = serde_json::from_str(
-        &std::fs::read_to_string(repository_root().join("data/datasets/universe.json"))
-            .expect("the committed universe"),
+    // The producers: the desk's broker, and every venue key dev's execution
+    // nodes declare.
+    let mut producers = BTreeSet::from([SimulatedBroker::new(
+        qip_execution_engine::broker::SimulationSettings::default(),
+        0,
     )
-    .expect("the universe parses");
-    let objects = universe
-        .as_array()
-        .or_else(|| universe.get("instruments").and_then(|o| o.as_array()))
-        .expect("the universe lists objects");
-    let venues: BTreeSet<String> = objects
-        .iter()
-        .filter_map(|o| o.get("venue").and_then(|v| v.as_str()).map(str::to_string))
-        .collect();
+    .name()
+    .to_string()]);
+    let tfvars = without_comments(
+        &std::fs::read_to_string(
+            repository_root().join("infrastructure/environments/dev/terraform.tfvars"),
+        )
+        .expect("dev's tfvars"),
+    );
+    let mut in_venues = false;
+    for line in tfvars.lines().map(str::trim) {
+        if line.starts_with("venues = {") {
+            in_venues = true;
+        } else if in_venues && line == "}" {
+            in_venues = false;
+        } else if in_venues && let Some(key) = line.split('"').nth(1) {
+            producers.insert(key.to_string());
+        }
+    }
     assert!(
-        !venues.is_empty(),
-        "premise: the committed universe names venues"
+        producers.len() >= 2,
+        "premise: the desk's broker and at least one node venue: {producers:?}"
     );
     assert_eq!(
-        default, venues,
-        "the ledger's settlement-cycle venues are not the committed universe's venues"
+        default, producers,
+        "the ledger's settlement-cycle venues are not the venues the committed producers fill at"
     );
 }
