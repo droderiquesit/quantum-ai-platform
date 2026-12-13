@@ -887,3 +887,82 @@ Unchanged. The link reads balances and the custody-halt outbox, and writes
 one acknowledgement. A custody halt can only stop a cell. The Terraform
 live-value refusal, `AutonomyLevel::deployable` in the three roots, and the
 Cell and `Determinism::Required` types are untouched.
+
+## R12-SEC-10013: the crawler egress probe (decision 33.352)
+
+Folded in from `wave1204-B23-R12-SEC-10013-release-step.md` (lane B23,
+d861e3d).
+
+Rows: R12-SEC-10013.
+
+The crawler half of the egress control has no planned connectivity test.
+The root's tests take their source from a module output, and a Cloud Run
+revision is not one: the manifests own the services and Config Connector
+names the revisions. So the probe is a script a person runs after the
+apply. `scripts/probe-crawler-egress.sh` does the following:
+- it reads every RunService that carries the `qip-egress` sidecar from
+  `infrastructure/gitops/envs/<env>/` (today `qip-dev-api` and
+  `qip-dev-deepbrain`);
+- it asks each live service for its latest ready revision;
+- from each revision it creates two Network Intelligence Center tests:
+  Google APIs on 443, expected `REACHABLE`, and the forbidden address on
+  443, expected `UNREACHABLE`;
+- it exits 1 on any other answer, `AMBIGUOUS` and `UNDETERMINED` included.
+
+Its destinations come from the root output `crawler_egress_probe`, read off
+the same locals the planned tests use.
+
+### Preconditions
+
+- **The Network Management API is on in the project.** The root enables
+  `networkmanagement.googleapis.com` only where a broker or a ledger
+  machine is declared (`module "services"`, `enable_connectivity_tests`).
+  Where neither is declared, a person enables it once:
+  `gcloud services enable networkmanagement.googleapis.com --project <project>`.
+- **The person running it can create and read the tests:**
+  `roles/networkmanagement.admin` on the project, and `roles/run.viewer` to
+  read the revisions.
+- **The crawlers are serving.** The fleet root, the platform root and the
+  Envoy sidecar are applied and promoted, as `infrastructure/CLAUDE.md`
+  orders it: `up`, then CI green, then `deploy.yml`, then `apps`. The
+  script refuses a service with no ready revision before it creates
+  anything.
+
+### Steps
+
+1. Apply `infrastructure/fleet` (owner apply, after a reviewed plan), then
+   read both of its egress probes' results. Record the run URL.
+2. Run `infra.yml` `up`, `deploy.yml` and `apps` for dev. Record each run
+   URL.
+3. From a checkout at the deployed commit:
+
+   ```
+   terraform -chdir=infrastructure/terraform output -json crawler_egress_probe \
+     > /tmp/crawler-egress-probe.json
+   scripts/probe-crawler-egress.sh dev /tmp/crawler-egress-probe.json
+   ```
+
+   Commit its output with the run URLs. Each `<service>-to-internet-<run>`
+   line reading `expected=UNREACHABLE result=UNREACHABLE` is the record of
+   the refused direct route.
+4. From the same window, commit one allowed and one refused firewall log
+   entry for a crawler. Every zone egress rule writes
+   `INCLUDE_ALL_METADATA`.
+
+The script refuses prod. A person runs that check there by hand, if ever.
+
+### Cost (decision 33.352)
+
+The ceiling is **USD 5 a month in dev**.
+- Each run creates two tests per `qip-egress` service: four a run today.
+- At Google's list price of USD 0.15 per test run (read 2026-12-13), after
+  the small monthly free allowance, a run costs at most USD 0.60.
+- The ceiling admits about eight runs a month. The probe runs once per
+  release in dev.
+- Re-read the price before raising the ceiling.
+
+### Paper boundary
+
+Unchanged. The probe reads paths and creates analysis records, and nothing
+else. The Terraform live-value refusal, `AutonomyLevel::deployable` in the
+three roots, and the Cell and `Determinism::Required` types are untouched.

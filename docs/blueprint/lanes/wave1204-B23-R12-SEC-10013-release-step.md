@@ -1,5 +1,9 @@
 # R12-SEC-10013 — release step: apply the egress paths and run the crawler probe
 
+**Folded into `wave1210-release-step.md` as the R12-SEC-10013 section
+(decision 33.352).** That section is the one to follow; this file is the
+lane record it came from.
+
 Lane B23, wave 1204. This is release text for the orchestrator to fold into the
 release-step register. It is not run by this lane. Every step below is an
 owner act: an apply, a dispatch, or the creation of resources in a project.
