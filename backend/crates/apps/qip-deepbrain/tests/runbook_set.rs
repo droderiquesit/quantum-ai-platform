@@ -130,3 +130,40 @@ fn the_node_refuses_to_build_against_a_digest_the_shipped_set_does_not_have() {
 fn the_node_builds_on_the_reviewed_set() {
     assert!(Operations::new(Timestamp::from_secs(1_760_000_000)).is_ok());
 }
+
+/// A sink that keeps nothing and refuses nothing: the build under test never
+/// reaches it, because the refusal comes first.
+#[derive(Debug, Default)]
+struct Discard;
+
+impl qip_observability::aiops::AuditSink for Discard {
+    fn journal(
+        &mut self,
+        _record: &qip_observability::aiops::AuditRecord,
+    ) -> qip_core::error::Result<()> {
+        Ok(())
+    }
+}
+
+/// Reader 2026-12-11: the journalled build, the arm a deployed node takes,
+/// refuses a digest the shipped set does not have. The test above proves
+/// only the in-memory arm, so a `Some(sink)` arm that skipped the check
+/// would ship unseen.
+///
+/// Mutation: in `Operations::build`'s `Some(sink)` arm, pass `runbooks()`
+/// instead of `reviewed_runbooks(reviewed)?`. The wrong digest builds and
+/// this test fails.
+#[test]
+fn the_journalled_node_refuses_to_build_against_a_digest_the_shipped_set_does_not_have() {
+    let at = Timestamp::from_secs(1_760_000_000);
+    assert!(
+        Operations::journalled_against_reviewed(at, Box::new(Discard), REVIEWED_RUNBOOK_SET_DIGEST)
+            .is_ok(),
+        "premise: the journalled build admits the reviewed set"
+    );
+    let refused = Operations::journalled_against_reviewed(at, Box::new(Discard), &"0".repeat(64));
+    assert!(
+        refused.is_err(),
+        "the journalled node built on a set nobody reviewed"
+    );
+}

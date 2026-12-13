@@ -981,6 +981,20 @@ impl Operations {
         )
     }
 
+    /// [`Self::journalled_to`] against `reviewed` instead of the shipped
+    /// digest: the journalled build, the one a deployed node takes, proven to
+    /// refuse a set that digests otherwise (reader 2026-12-11, R12-OBS-9074).
+    /// [`Self::new_against_reviewed`] proves only the unjournalled arm. Like
+    /// it, this can only refuse: a matching digest builds what
+    /// [`Self::journalled_to`] builds.
+    pub fn journalled_against_reviewed(
+        started: Timestamp,
+        sink: Box<dyn AuditSink>,
+        reviewed: &str,
+    ) -> Result<Self> {
+        Self::build(started, Some(sink), in_memory_book()?, reviewed)
+    }
+
     /// Key this process's signals on `key` instead of the default literal
     /// deployment, which two deployments of the same binary would share.
     /// Build `key` with [`deployment_entity_key`].
