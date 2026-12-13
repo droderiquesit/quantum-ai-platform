@@ -3956,6 +3956,143 @@ fn the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes() {
     );
 }
 
+/// The moved ADR 0035 guard's dev rule, applied to a tfvars text: dev holds
+/// `newyork-1` in us-east4, and optionally `chicago-1` in us-central1 with
+/// `held = true`, in that order, and nothing else. This restates the loop the
+/// MESH patch writes into `infrastructure.rs`; the test below holds the two
+/// together by also requiring the patched guard's own lines, so neither can
+/// change alone.
+fn dev_node_guard(tfvars: &str) -> Result<(), String> {
+    let authorised = [
+        ("newyork-1", "us-east4", false),
+        ("chicago-1", "us-central1", true),
+    ];
+    let lines: Vec<String> = tfvars.lines().map(code).collect();
+    let text = lines.join("\n");
+    let map = tfvars_block(&text, "execution_nodes = {").unwrap_or_default();
+    let mut declared = Vec::new();
+    let mut depth = 0i32;
+    for line in map.lines() {
+        // Only the map's direct entries: `"id" = {` one level inside it.
+        if depth == 1 {
+            if let Some(id) = line
+                .strip_prefix('"')
+                .and_then(|rest| rest.strip_suffix("\" = {"))
+            {
+                declared.push(id.to_string());
+            }
+        }
+        depth += line.matches('{').count() as i32;
+        depth -= line.matches('}').count() as i32;
+    }
+    if declared.len() > authorised.len()
+        || declared
+            .iter()
+            .zip(authorised)
+            .any(|(d, (id, _, _))| d != id)
+        || declared.first().map(String::as_str) != Some("newyork-1")
+    {
+        return Err(format!("dev declares {declared:?}"));
+    }
+    for (id, (_, region, held)) in declared.iter().zip(authorised) {
+        let block = tfvars_block(&text, &format!("\"{id}\" = {{"))
+            .ok_or_else(|| format!("no block for {id}"))?;
+        if tfvars_value(&block, "region").as_deref() != Some(region) {
+            return Err(format!("{id} is not in {region}"));
+        }
+        if block.lines().any(|line| line == "held = true") != held {
+            return Err(format!("{id} has the wrong hold"));
+        }
+    }
+    Ok(())
+}
+
+/// Decision 33.354. The ADR 0035 guard moves in the MESH patch itself, so the
+/// two dev nodes and the rule that admits them cannot be applied apart. Runs
+/// the guard against the chain-patched dev tfvars, and requires the patched
+/// `infrastructure.rs` to carry the same rule, while the tree's own guard is
+/// still the one-node rule (it moves only with the patch).
+///
+/// Mutations (each fails here): add a third dev node; drop `held = true` from
+/// chicago-1; put chicago-1 in us-east4; drop the guard hunk from the patch.
+#[test]
+fn the_adr_0035_guard_moves_with_the_peer_mesh_patch_and_admits_exactly_the_two_dev_nodes() {
+    let release = Scratch::applying(&[NODE_ENABLE, EXEC_5075, FABRIC_BROKER, PEER_MESH]);
+    let dev = "infrastructure/environments/dev/terraform.tfvars";
+    let tfvars = release.read(dev);
+    let lines: Vec<String> = tfvars.lines().map(code).collect();
+    // Premise: the patched tfvars really holds two nodes, and the guard
+    // refuses a fixture the patch did not write.
+    assert!(
+        lines.iter().any(|l| l == "\"newyork-1\" = {")
+            && lines.iter().any(|l| l == "\"chicago-1\" = {"),
+        "premise: the patched dev tfvars declares both nodes"
+    );
+    assert!(
+        dev_node_guard(
+            "execution_nodes = {\n  \"newyork-1\" = {\n    region = \"us-east1\"\n  }\n}\n"
+        )
+        .is_err(),
+        "premise: the guard refuses a node in the wrong region"
+    );
+    dev_node_guard(&tfvars).expect("the patched dev tfvars is admitted by the moved guard");
+
+    // Both directions, on the patched text itself.
+    let third = tfvars.replacen(
+        "\n  \"chicago-1\" = {",
+        "\n  \"extra-1\" = {\n    region = \"us-east4\"\n  }\n  \"chicago-1\" = {",
+        1,
+    );
+    assert!(
+        dev_node_guard(&third).is_err(),
+        "a third dev node is admitted"
+    );
+    let unheld = tfvars.replacen("    held         = true", "    held         = false", 1);
+    assert_ne!(unheld, tfvars, "premise: chicago-1 carried `held = true`");
+    assert!(
+        dev_node_guard(&unheld).is_err(),
+        "an unheld chicago-1 is admitted"
+    );
+    let wrong_region = tfvars.replacen(
+        "region       = \"us-central1\"",
+        "region       = \"us-east4\"",
+        1,
+    );
+    assert_ne!(
+        wrong_region, tfvars,
+        "premise: chicago-1 sat in us-central1"
+    );
+    assert!(
+        dev_node_guard(&wrong_region).is_err(),
+        "chicago-1 in us-east4 is admitted"
+    );
+
+    // The patched guard in infrastructure.rs is this rule, and names its
+    // authority; the tree's own guard is still the one-node rule.
+    let guard = release.read("backend/crates/tests/qip-acceptance/tests/infrastructure.rs");
+    for needle in [
+        "(\"newyork-1\", \"us-east4\", false), (\"chicago-1\", \"us-central1\", true)",
+        "wave1204-B85-adr-second-execution-node.md",
+        "decision 33.174",
+        "decision 33.354",
+        "collapsed(line) == \"held = true\"",
+    ] {
+        let folded = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(
+            folded(&guard).contains(&folded(needle)),
+            "the patched infrastructure.rs guard lacks `{needle}`"
+        );
+    }
+    let tree_guard = std::fs::read_to_string(
+        repository_root().join("backend/crates/tests/qip-acceptance/tests/infrastructure.rs"),
+    )
+    .expect("read the tree's guard");
+    assert!(
+        tree_guard.contains("nodes.len() <= 1,") || tree_guard.contains("(\"chicago-1\""),
+        "premise: the tree holds a guard"
+    );
+}
+
 /// R12-SEC-9128 (b), decision 33.331. The token patch applies after the
 /// broker patch and leaves dev's broker holding a hash line that is a
 /// placeholder the module refuses, never a token; the root type admits the
