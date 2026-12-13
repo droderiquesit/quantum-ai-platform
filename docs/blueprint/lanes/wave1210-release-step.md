@@ -447,8 +447,8 @@ another decision already holds. In order:
    6 are applied in their order by their own tests. Then deploy
    both. Each machine's grant to request a certificate is derived in
    security.tf from its service account, with no tfvars entry.
-3. **The evidence run.** Run it once both checks below pass, and check
-   them in this order.
+3. **The evidence run.** Run it once the three checks below pass, and
+   check them in this order.
    - **The broker's Reflex interface is present.** Patch 6 is applied,
      planned and applied, so dev's `event_fabric_broker.reflex_access`
      reads `subnet_cidr = "10.67.16.0/28"`. Derive the broker's Reflex
@@ -458,6 +458,51 @@ another decision already holds. In order:
      host in the node's `QIP_FABRIC_URL` (item 6). On the broker,
      `curl -fs -H 'Metadata-Flavor: Google' http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/1/ip`
      prints `10.67.16.10`.
+   - **The broker's replies leave by Reflex.** The guest's default route
+     leaves its first interface, the Fabric one, and the node's
+     `10.67.0.0/20` is not the broker-access range, so without a rule the
+     broker's replies to the node would leave by Fabric and never arrive.
+     With `reflex_access` set, the template reads the second interface's
+     gateway and MAC from the metadata server, refusing to start if either
+     read fails or is malformed, finds the device whose MAC matches, and
+     before the broker starts installs a rule sending everything from
+     `$reflex_ip` to table 338, whose default route is that gateway out of
+     that device. On the broker, `ip -4 rule show` lists
+     `from 10.67.16.10 lookup 338` once, and `ip -4 route show table 338`
+     shows the default route via the Reflex gateway on the device whose
+     `link/ether` in `ip -o link` is the Reflex MAC. The repository proves
+     only that the template installs the rule and the route; the
+     `/dev/tcp` check below is what proves they work on the applied
+     machine. The rule's priority is 338, below the main table's rule at
+     32766; at 32766 or above the main table would answer first and the
+     replies would leave by Fabric again, and `release_step_patches` and
+     the module's terraform test refuse any such value. Both read the
+     priority and the table as the numbers written on the template's
+     lines and refuse either written as a variable, which a later
+     assignment could move: the review of the rework appended `+=00` to
+     the variable they were and moved the priority to 33800 past both.
+     The rule and the route are re-checked between boots, not installed
+     at boot alone. The startup script writes them as
+     `/etc/qip/reflex-route.sh`, over the address, gateway and device it
+     read (`/etc/qip/reflex-route.vars`), runs it once before the broker
+     starts, and starts `qip-reflex-route.timer`, which runs the same
+     script every 15 seconds. The script does nothing while the rule at
+     priority 338 and table 338's default route via the Reflex gateway
+     are both present, and installs both again when either is missing. A
+     network manager that removes rules and routes it did not configure
+     (systemd-networkd does, by default, when it restarts or reconfigures
+     the link) would otherwise take them away while the listener still
+     answers and the broker's health stays ready. The template assumes
+     nothing about which manager the baked Debian 12 image runs: the timer
+     undoes a removal within about 15 seconds under any of them. This was
+     chosen over a readiness check in `qip-fabricd` because it restores
+     the route rather than only reporting it gone, and because it is the
+     smaller change, the template alone, held by render assertions in the
+     module's terraform test. On the broker, `systemctl list-timers
+     qip-reflex-route.timer` shows the timer and its next run, and
+     `journalctl -u qip-reflex-route.service` shows each run. A removal
+     still leaves the replies on Fabric for up to 15 seconds, so read
+     `ip -4 rule show` once more immediately before the evidence run.
    - **The broker listens on that address.** With `reflex_access` set, the
      broker's template (`modules/event-fabric-broker/startup.sh.tftpl`)
      reads the same metadata value into `$reflex_ip`, refuses to start if
@@ -470,9 +515,6 @@ another decision already holds. In order:
      0. One connection proves the listener, the Reflex firewall rule and
      the broker's route back to the node together. If it does not exit 0,
      stop and report it; the run below would fail at the same connection.
-     Nothing in the repository proves the broker's guest sends its replies
-     to the node out of its Reflex interface; this check is where that
-     shows.
 
    The run targets the broker's Reflex address and never its Fabric
    address (`network-interfaces/0`). Under decision 33.338 the node is on
@@ -497,15 +539,37 @@ another decision already holds. In order:
    requires a client certificate that chains to the pool and names an
    admitted peer. qip-acceptance's `cas_leaf_evidence` suite holds the
    script's checks to the template. `release_step_patches` holds each
-   connection this section makes from the node (the script's `--connect`,
-   spaced or with `=`, and the `/dev/tcp` check) to the broker's Reflex
-   address derived from the patched dev range, and that address to the
-   listener line the broker's template writes from its second interface
-   only when `reflex_access` is set. It holds each `cidrhost` derivation,
-   each address named inside the range and each `QIP_FABRIC_URL`, quoted
-   or not, to the same derivation. It reads text and templates: whether
-   the applied broker answers on that address is the `/dev/tcp` check's
-   to show, and the run's.
+   connection this section makes from the node to the broker's Reflex
+   address derived from the patched dev range, in every spelling it
+   reads: the script's `--connect`, spaced or with `=`; the `/dev/tcp`
+   check; an `openssl s_client`'s `-connect`; `nc`, with `-z` or
+   without; in a `curl` or `wget` command, a URL, an address with no
+   scheme, and the address `--connect-to` or `--resolve` sends the
+   connection to; in a `curl` command, the value of a proxy or URL
+   option (`--proxy`, `--preproxy`, `-x`, `--url` and the SOCKS ones),
+   joined with `=` (for `-x`, with nothing) as well as spaced;
+   `telnet`; a `socat` TCP or OpenSSL address; and each
+   `QIP_FABRIC_URL` value, in the shell's, the `export`, HCL's and
+   YAML's spellings, as an environment list's `name` and `value`, and
+   as the cell after it in a markdown table row when that cell names a
+   place. A tool is read wherever it starts a command, including after
+   a path to it and after `sudo` or `env`. A
+   command is read whole in a code span or a fenced block, and in prose
+   only where its first argument is an option or an address, so a
+   sentence that names a tool before a link is not read as a command.
+   The metadata server and loopback are excepted, on either machine. Any
+   other command in this section is read as the node's, so a broker-side
+   command naming another address is refused, which fails loudly rather
+   than letting a node-side command through. It holds that address to the listener line the broker's
+   template writes from its second interface only when `reflex_access` is
+   set, and that template to the reply route above, under the same guard,
+   at a rule priority below the main table's 32766 written as a number on
+   the rule line, and installed by the script the boot runs before the
+   broker starts and the timer runs after.
+   It holds each `cidrhost` derivation, each address named inside the
+   range and each `QIP_FABRIC_URL` to the same derivation. It reads text
+   and templates: whether the applied broker answers on that address is
+   the `/dev/tcp` check's to show, and the run's.
 
 ## The peer mesh in dev (decision 33.174, lane B85)
 

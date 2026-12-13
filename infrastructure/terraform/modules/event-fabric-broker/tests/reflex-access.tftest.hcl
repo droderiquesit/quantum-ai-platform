@@ -254,3 +254,163 @@ run "a_broker_with_the_reflex_interface_listens_on_that_interfaces_own_address" 
     error_message = "premise: the second interface the listener reads is on the broker's reserved Reflex address"
   }
 }
+
+# R12-SEC-9128, round 53 pass 3: the broker's replies to a node leave by its
+# Reflex interface. The guest's default route leaves the first interface,
+# the Fabric one, and a node's subnet is not the broker-access range, so
+# without a policy rule a reply to the node would leave by Fabric and never
+# arrive. Under reflex_access the template reads the second interface's
+# gateway and MAC, each fatally, finds the device by that MAC, and sends
+# everything sourced from the Reflex address to a table of its own whose
+# default route is that gateway out of that device, before the environment
+# file is written and the broker restarted. Without reflex_access none of it
+# is rendered.
+#
+# Mutations: drop the `%{ if reflex_access ~}` guard around the routing (the
+# first run's absence assertion fails); read the gateway from
+# network-interfaces/0 (the second run's gateway assertions fail); drop the
+# gateway read's `exit 1` (the second run's fail-closed assertion fails);
+# set reflex_table=40000, the rule's priority, past the main table's rule at
+# 32766 (the second run's priority assertion fails; the review of round 53's
+# third pass found this passing every run here before that assertion).
+#
+# The review of the rework found that assertion reading only a plain
+# `reflex_table=<n>` line, so `reflex_table+=00` after `reflex_table=338`
+# made the priority 33800 and every run here still passed. The table and
+# the priority are now numbers on the lines that use them, and the
+# priority assertion reads the number on the rule line itself. The same
+# review found the rule installed at boot alone; the template now writes
+# the install as /etc/qip/reflex-route.sh, runs it before the broker
+# starts, and has qip-reflex-route.timer run it every 15 seconds, doing
+# nothing while the rule and the route are present and installing both
+# when either is missing. The mutations each assertion below was run
+# against are named beside it.
+
+run "a_broker_without_the_reflex_interface_installs_no_reflex_route" {
+  command = plan
+
+  assert {
+    condition     = strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "\nsystemctl restart qip-fabricd.service\n")
+    error_message = "premise: the rendered script restarts the broker"
+  }
+
+  assert {
+    condition = (
+      !strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "/gateway)")
+      && !strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "/mac)")
+      && !strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "/sys/class/net/")
+      && !strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "ip -4 route")
+      && !strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "ip -4 rule")
+    )
+    error_message = "a broker with no Reflex interface reads a gateway or a MAC for one, or installs a route or rule; it has no network-interfaces/1 and would refuse to boot"
+  }
+
+  # Mutation: the timer's start moved below the guard's `%{ endif ~}`.
+  assert {
+    condition     = !strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "reflex-route")
+    error_message = "a broker with no Reflex interface writes, runs or times the Reflex route's re-check; it has no Reflex address to route from"
+  }
+}
+
+run "a_broker_with_the_reflex_interface_routes_replies_from_its_reflex_address_out_of_that_interface" {
+  command = plan
+
+  variables {
+    reflex_access = {
+      network_id            = "projects/test-project/global/networks/reflex"
+      subnet_cidr           = "10.67.16.0/28"
+      addresses             = { "10.0.20.10" = "10.67.16.10" }
+      node_service_accounts = ["qip-dev-exec-newyork-1@test-project.iam.gserviceaccount.com"]
+      node_subnet_cidrs     = ["10.67.0.0/20"]
+    }
+  }
+
+  assert {
+    condition     = strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "if ! reflex_gateway=\"$(curl -fs -H \"Metadata-Flavor: Google\" \\\n  http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/1/gateway)\"; then\n  echo \"refusing to start: reflex_access is set and the metadata server gave no gateway for the Reflex interface (network-interfaces/1)\" >&2\n  exit 1\nfi\n")
+    error_message = "the Reflex route's gateway is not read from the second interface, or a failed read does not stop the broker"
+  }
+
+  assert {
+    condition     = !strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "network-interfaces/0/gateway")
+    error_message = "the broker reads its Fabric interface's gateway; the Reflex route must leave by the Reflex gateway"
+  }
+
+  assert {
+    condition     = strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "if ! reflex_mac=\"$(curl -fs -H \"Metadata-Flavor: Google\" \\\n  http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/1/mac)\"; then\n  echo \"refusing to start: reflex_access is set and the metadata server gave no MAC for the Reflex interface (network-interfaces/1)\" >&2\n  exit 1\nfi\n")
+    error_message = "the Reflex interface's MAC is not read from the second interface, or a failed read does not stop the broker"
+  }
+
+  assert {
+    condition     = strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "for address_file in /sys/class/net/*/address; do\n  [ \"$(cat \"$address_file\")\" = \"$reflex_mac\" ] || continue\n")
+    error_message = "the Reflex device is not found by the second interface's MAC"
+  }
+
+  # The install, inside the script the boot and the timer both run: table
+  # 338 written as a number on every line, routes replaced and the table's
+  # rules cleared before its one rule is added. Mutations: the table written
+  # as "$reflex_table" again; the rule-clearing loop dropped.
+  assert {
+    condition = alltrue([
+      for line in [
+        "\nip -4 route replace \"$reflex_gateway\" dev \"$reflex_device\" scope link table 338\n",
+        "\nip -4 route replace default via \"$reflex_gateway\" dev \"$reflex_device\" table 338\n",
+        "\nwhile ip -4 rule del table 338 2>/dev/null; do :; done\nip -4 rule add from \"$reflex_ip/32\" table 338 priority ",
+      ] : strcontains(split("\nEOF\n", split("cat > /etc/qip/reflex-route.sh <<'EOF'\n", google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"])[1])[0], line)
+    ])
+    error_message = "the rule from the Reflex address and table 338's route via the Reflex gateway are not installed, idempotently, by /etc/qip/reflex-route.sh"
+  }
+
+  # The rule's priority is the number on the rule line, read from that line:
+  # the one rule the script adds, below the main table's rule at 32766 or
+  # the main table answers first and the replies leave by Fabric. Read here
+  # rather than from an assignment, which a later compound assignment could
+  # move. Mutations: `priority 40000`; `priority 32766`; `priority 0`;
+  # `priority "$reflex_table"` with `reflex_table=338` and `reflex_table+=00`
+  # above it (the review's probe); a second `ip -4 rule add` line.
+  assert {
+    condition = (
+      length(regexall("ip -4 rule add ", google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"])) == 1
+      && length(regexall("\nip -4 rule add from \"\\$reflex_ip/32\" table 338 priority [0-9]+\n", google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"])) == 1
+      && try(tonumber(regex("\nip -4 rule add from \"\\$reflex_ip/32\" table 338 priority ([0-9]+)\n", google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"])[0]), 0) >= 1
+      && try(tonumber(regex("\nip -4 rule add from \"\\$reflex_ip/32\" table 338 priority ([0-9]+)\n", google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"])[0]), 32766) <= 32765
+    )
+    error_message = "the rule from the Reflex address is not the one rule added, at a priority written as a number between 1 and 32765 on its own line; at or after the main table's rule at 32766 the main table's default route via the Fabric interface answers first and the replies leave by Fabric"
+  }
+
+  # The re-check: the script does nothing while the rule from the Reflex
+  # address at priority 338 into table 338 and table 338's default route
+  # via the Reflex gateway on the Reflex device are both present, and falls
+  # through to the install when either is missing. Mutations: the check's
+  # priority written as "339:"; its `exit 0` replaced by `true`.
+  assert {
+    condition     = strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "\nset -euo pipefail\n. /etc/qip/reflex-route.vars\nif ip -4 rule show | awk -v from=\"$reflex_ip\" '$1 == \"338:\" && $2 == \"from\" && $3 == from && $4 == \"lookup\" && $5 == \"338\" { found = 1 } END { exit !found }' \\\n  && ip -4 route show table 338 | awk -v via=\"$reflex_gateway\" -v dev=\"$reflex_device\" '$1 == \"default\" && $2 == \"via\" && $3 == via && $4 == \"dev\" && $5 == dev { found = 1 } END { exit !found }'; then\n  exit 0\nfi\nip -4 route replace ")
+    error_message = "the Reflex route script does not skip the install only while the rule at priority 338 into table 338 and that table's default route via the Reflex gateway are both present"
+  }
+
+  # The boot runs the script once, over this boot's values, before the
+  # environment file and the restart. Mutations: the run moved below the
+  # restart; the vars line dropping reflex_device.
+  assert {
+    condition     = strcontains(split("cat > /etc/qip/fabricd.env <<EOF", google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"])[0], "\ndeclare -p reflex_ip reflex_gateway reflex_device > /etc/qip/reflex-route.vars\nchmod 0600 /etc/qip/reflex-route.vars\ncat > /etc/qip/reflex-route.sh <<'EOF'\n") && strcontains(split("cat > /etc/qip/fabricd.env <<EOF", google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"])[0], "\nEOF\nchmod 0700 /etc/qip/reflex-route.sh\n/bin/bash /etc/qip/reflex-route.sh\n")
+    error_message = "the Reflex route script is not written over this boot's address, gateway and device and run before the environment file and the restart, so the broker could serve before its replies can arrive"
+  }
+
+  # Between boots, the timer runs the same script every 15 seconds; it is
+  # started, never enabled, after the boot's own run. Mutations: the
+  # service's ExecStart pointed elsewhere; OnUnitActiveSec dropped; the
+  # timer's start dropped.
+  assert {
+    condition     = strcontains(split("cat > /etc/qip/fabricd.env <<EOF", google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"])[0], "\n/bin/bash /etc/qip/reflex-route.sh\ncat > /etc/systemd/system/qip-reflex-route.service <<'EOF'\n[Unit]\nDescription=Reinstall the event-fabric broker's Reflex reply route when it is missing\n\n[Service]\nType=oneshot\nExecStart=/bin/bash /etc/qip/reflex-route.sh\nEOF\ncat > /etc/systemd/system/qip-reflex-route.timer <<'EOF'\n[Unit]\nDescription=Re-check the event-fabric broker's Reflex reply route every 15 seconds\n\n[Timer]\nOnActiveSec=15s\nOnUnitActiveSec=15s\nAccuracySec=1s\nEOF\nsystemctl daemon-reload\nsystemctl restart qip-reflex-route.timer\n")
+    error_message = "the broker does not re-check its Reflex reply route between boots: no qip-reflex-route.timer running /etc/qip/reflex-route.sh every 15 seconds is written and started before the broker starts"
+  }
+
+  assert {
+    condition     = !strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "reflex_table") && !strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "systemctl enable qip-reflex-route")
+    error_message = "the Reflex table or priority is written through a variable, which a later assignment could move, or the re-check timer is enabled, so a timer from an earlier boot could run before this boot's values are written"
+  }
+
+  assert {
+    condition     = google_compute_instance_from_template.event_fabric_broker["10.0.20.10"].network_interface[1].network_ip == "10.67.16.10"
+    error_message = "premise: the second interface whose gateway and MAC the script reads is on the broker's reserved Reflex address"
+  }
+}

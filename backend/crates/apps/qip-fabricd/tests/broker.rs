@@ -3097,3 +3097,105 @@ fn a_second_listen_address_serves_the_protocol_under_the_same_mutual_tls_admissi
     );
     let _ = std::fs::remove_dir_all(&pki);
 }
+
+/// Decision 33.338 (R12-SEC-9128), round 53 pass 3. The execution nodes
+/// reach the broker on its second listener and nowhere else, so that
+/// listener stopping is the broker being down for every node. Until this
+/// pass health and `Running::wait` watched the first listener alone: the
+/// second's thread could end and health still answered 200 `ready`, the
+/// `serving` gauge still read 1, and `wait` kept blocking, so `main` never
+/// exited and the unit never restarted the broker. This stops the second
+/// listener alone, proves the first still answers, so that what health
+/// reports is the second's stop and not a general one, and holds health,
+/// the gauge and `wait` to it.
+///
+/// Mutations, each run on 2026-12-12 and restored byte for byte: the
+/// listener guard's drop not clearing `serving` (fails at the 503); the
+/// second listener's thread holding no guard (fails at the 503); `wait`
+/// joining the first listener's thread alone (fails at "wait did not
+/// return").
+#[test]
+fn a_second_listener_that_stops_is_reported_by_health_and_ends_wait() {
+    let mut fabric = Fabric::start_configured(
+        "second-listener-stops",
+        &catalogue_json(&base_grants(), "leader_only"),
+        &[(qip_fabricd::config::LISTEN_REFLEX, "127.0.0.1:0")],
+    )
+    .expect("a broker with a second protocol listener starts");
+    let number = fabric.number;
+    let answers = move |address: &str| {
+        matches!(
+            HttpTransport::new(
+                format!("http://{address}"),
+                BearerToken::new(token(number, AUDITOR)).unwrap(),
+            )
+            .call(
+                Request::Metadata(MetadataRequest {
+                    stream: JOURNAL.to_string(),
+                    partition: 0,
+                }),
+                timeouts(),
+            ),
+            Ok(Response::Metadata(_))
+        )
+    };
+    let first = fabric.running().address().to_string();
+    let second = fabric
+        .running()
+        .reflex_address()
+        .expect("the broker reports its second listener")
+        .to_string();
+    assert!(answers(&first), "premise: the first listener serves");
+    assert!(answers(&second), "premise: the second listener serves");
+    let (status, body) = fabric.health("/healthz");
+    assert_eq!(
+        status, 200,
+        "premise: ready with both listeners serving: {body}"
+    );
+
+    assert!(
+        fabric.running.as_mut().unwrap().stop_reflex_listener(),
+        "premise: the broker has a second listener to stop"
+    );
+    assert!(
+        !answers(&second),
+        "premise: the second listener no longer answers"
+    );
+    assert!(
+        answers(&first),
+        "premise: the first listener still answers, so what follows is the second's stop alone"
+    );
+
+    let (status, body) = fabric.health("/healthz");
+    assert_eq!(
+        status, 503,
+        "health reports ready while the listener the nodes reach is down: {body}"
+    );
+    assert!(body.contains(r#""serving":false"#), "{body}");
+    assert!(body.contains(r#""status":"not_ready""#), "{body}");
+    let (_, exposition) = fabric.health("/metrics");
+    assert!(
+        exposition.contains("qip_event_fabric_serving 0"),
+        "the serving gauge reads 1 with the second listener down:\n{exposition}"
+    );
+
+    let mut running = fabric.running.take().expect("running");
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let stopped = running.wait();
+        let _ = sender.send((stopped, running));
+    });
+    let (stopped, running) = receiver
+        .recv_timeout(StdDuration::from_secs(10))
+        .expect("wait did not return when the second listener stopped");
+    fabric.running = Some(running);
+    assert_eq!(
+        stopped,
+        qip_fabricd::ProtocolListener::Reflex,
+        "wait named the wrong listener"
+    );
+    assert!(
+        !answers(&first),
+        "wait returned with the first listener still serving on its own"
+    );
+}

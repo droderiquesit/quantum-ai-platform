@@ -53,8 +53,8 @@ pub mod telemetry;
 use std::io::Read;
 use std::net::TcpStream;
 use std::path::Path;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -455,6 +455,57 @@ struct SecondListener {
     thread: Option<JoinHandle<()>>,
 }
 
+/// Which protocol listener stopped serving, as [`Running::wait`] reports it.
+/// A name rather than the address: `main` prints the name of the
+/// configuration variable that listener was bound from ([`config::LISTEN`]
+/// or [`config::LISTEN_REFLEX`]), not an address, and reads nothing from the
+/// key-holding `Running` to do it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProtocolListener {
+    /// The listener on [`config::LISTEN`].
+    First,
+    /// The second listener, on [`config::LISTEN_REFLEX`] (decision 33.338).
+    Reflex,
+}
+
+/// The first protocol listener to stop, and the signal [`Running::wait`]
+/// waits on.
+#[derive(Debug, Default)]
+struct ListenerExits {
+    first: Mutex<Option<ProtocolListener>>,
+    stopped: Condvar,
+}
+
+/// Held by a protocol listener's thread while it serves, and dropped when
+/// that thread ends by any path: a stop, `serve` returning an error, or a
+/// panic unwinding it. Dropping it is what tells health, the `serving`
+/// gauge and [`Running::wait`] that the listener has stopped.
+///
+/// Before round 53's third pass only the first listener was observed:
+/// [`Running::wait`] joined its thread alone, and nothing cleared `serving`
+/// when a listener's thread ended on its own. A second listener that died
+/// left health answering 200 `ready` and `wait` blocking, while every
+/// execution node, which reaches the broker on its Reflex address alone,
+/// was refused.
+struct ListenerGuard {
+    listener: ProtocolListener,
+    health: Arc<Health>,
+    telemetry: Arc<FabricdTelemetry>,
+    exits: Arc<ListenerExits>,
+}
+
+impl Drop for ListenerGuard {
+    fn drop(&mut self) {
+        self.health.set_serving(false);
+        self.telemetry.serving(false);
+        let mut first = self.exits.first.lock().unwrap_or_else(|e| e.into_inner());
+        if first.is_none() {
+            *first = Some(self.listener);
+        }
+        self.exits.stopped.notify_all();
+    }
+}
+
 /// A started broker: its addresses, and the handles that stop it.
 pub struct Running {
     address: String,
@@ -477,6 +528,8 @@ pub struct Running {
     draining: Arc<AtomicBool>,
     rebuilt: qip_streaming::event_fabric::broker::RebuildReport,
     data_thread: Option<JoinHandle<()>>,
+    /// Which protocol listener stopped first, set by its [`ListenerGuard`].
+    exits: Arc<ListenerExits>,
     other_threads: Vec<JoinHandle<()>>,
     /// The listener's certificate and its renewal loop, under
     /// `QIP_TLS_MODE=cas`. Held here because dropping it stops the loop, and
@@ -593,12 +646,45 @@ impl Running {
         }
     }
 
-    /// Block until the protocol listener stops, which in a deployment is
-    /// when the process is killed.
-    pub fn wait(mut self) {
-        if let Some(thread) = self.data_thread.take() {
+    /// Stop the second protocol listener alone and join its thread, leaving
+    /// the first serving; `false` when the broker has none. The seam a test
+    /// ends that listener through, standing in for its thread dying on its
+    /// own while the first lives on: `main` never calls it.
+    pub fn stop_reflex_listener(&mut self) -> bool {
+        let Some(reflex) = self.reflex.as_mut() else {
+            return false;
+        };
+        stop_listener(&reflex.stop, &reflex.address);
+        if let Some(thread) = reflex.thread.take() {
             let _ = thread.join();
         }
+        true
+    }
+
+    /// Block until either protocol listener stops, which in a deployment is
+    /// when the process is killed or a listener's thread ends; then stop the
+    /// other, so the broker is not left serving on one address while health
+    /// says it serves on none, and say which stopped first. `main` exits
+    /// non-zero on the return, so the unit's `Restart=on-failure` starts the
+    /// broker again with both. This joined the first listener's thread
+    /// alone until round 53's third pass, so a dead second listener left
+    /// the process waiting and the nodes refused.
+    pub fn wait(&mut self) -> ProtocolListener {
+        let stopped = {
+            let mut first = self.exits.first.lock().unwrap_or_else(|e| e.into_inner());
+            loop {
+                if let Some(listener) = *first {
+                    break listener;
+                }
+                first = self
+                    .exits
+                    .stopped
+                    .wait(first)
+                    .unwrap_or_else(|e| e.into_inner());
+            }
+        };
+        self.stop_data_plane();
+        stopped
     }
 }
 
@@ -946,15 +1032,32 @@ fn start_composed(
 
     health.set_serving(true);
     telemetry.serving(true);
+    // Each protocol listener's thread holds a guard whose drop, however the
+    // thread ends, marks the broker not serving and wakes `Running::wait`:
+    // a broker serving on one of two addresses is not serving the nodes
+    // that reach it on the other.
+    let exits = Arc::new(ListenerExits::default());
+    let guard = |listener| ListenerGuard {
+        listener,
+        health: health.clone(),
+        telemetry: telemetry.clone(),
+        exits: exits.clone(),
+    };
+    let data_guard = guard(ProtocolListener::First);
     let data_thread = std::thread::spawn(move || {
+        let _serving = data_guard;
         let _ = data.serve();
     });
-    let reflex = reflex.map(|(address, stop, server)| SecondListener {
-        address,
-        stop,
-        thread: Some(std::thread::spawn(move || {
-            let _ = server.serve();
-        })),
+    let reflex = reflex.map(|(address, stop, server)| {
+        let reflex_guard = guard(ProtocolListener::Reflex);
+        SecondListener {
+            address,
+            stop,
+            thread: Some(std::thread::spawn(move || {
+                let _serving = reflex_guard;
+                let _ = server.serve();
+            })),
+        }
     });
     let health_thread = std::thread::spawn(move || {
         let _ = probe.serve();
@@ -1076,6 +1179,7 @@ fn start_composed(
         draining,
         rebuilt,
         data_thread: Some(data_thread),
+        exits,
         other_threads: [health_thread, archive_thread, catalogue_thread]
             .into_iter()
             .chain(lease_thread)
