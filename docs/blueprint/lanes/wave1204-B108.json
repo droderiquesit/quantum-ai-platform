@@ -16,9 +16,9 @@
     "infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl: QIP_PEER_MESH_PEERS=${peer_mesh_peers}",
     "infrastructure/terraform/modules/execution-node/variables.tf: peer_mesh.peers keyed by cell id",
     "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: peers keyed chicago-1 / newyork-1 (regenerated)",
-    "infrastructure/terraform/modules/execution-node/main.tf: google_compute_address.peer_mesh_front, google_compute_per_instance_config.peer_mesh, google_compute_instance_group_manager.node stateful_internal_ip and RECREATE update policy when fronted (R12-MESH-1073)",
     "infrastructure/terraform/modules/execution-node/variables.tf: peer_mesh.front_address",
-    "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: root peer_mesh.front_address type; dev front_address 10.67.0.10 (newyork-1), 10.68.0.10 (chicago-1)"
+    "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: root peer_mesh.front_address type; dev front_address 10.67.0.10 (newyork-1), 10.68.0.10 (chicago-1)",
+    "infrastructure/terraform/modules/execution-node/main.tf: google_compute_address.peer_mesh_front (node_count <= 1 precondition), google_compute_instance_template.node network_interface.network_ip, google_compute_instance_group_manager.node target_size = node_count, stateful_internal_ip and RECREATE when fronted (fb2d69a)"
    ],
    "caller": "qip-edge-node main.rs NodeConfig::from_env reads QIP_PEER_MESH_LISTEN/PEERS/CLOCK_BOUND_MS and calls qip_peer_link::PeerMesh::read; under the template's QIP_TLS_MODE=cas, run() starts (or shares the fabric's) CA Service identity, PeerMesh::settings joins it, qip_peer_link::spawn starts the session thread whose ReflexPort the DecisionLoop holds, with PeerSeries on the assembly's scrape registry. The execution-node module renders cell=qip-exec-<cell>-<env>.<project>.iam.gserviceaccount.com@front:port at both render sites and binds each node's front_address to its machine's nic0. On committed configuration peer_mesh is null in every environment; the dev setting is in the protected patch, released under 33.337.",
    "tests": [
@@ -123,11 +123,11 @@
    ],
    "commands": [
     {
-     "run": "head 83d403e (integration a18feb4 merged): cd backend && cargo fmt --all --check",
-     "result": "exit 0, no output"
+     "run": "head 296874f (+ a392afd, rustfmt only): cd backend && cargo fmt --all --check",
+     "result": "exit 1 at 296874f on cycle_unwind_hedge.rs's new assert; fixed in a392afd, then exit 0"
     },
     {
-     "run": "cd backend && cargo clippy -p qip-peer-link -p qip-edge-node -p qip-acceptance --all-targets -- -D warnings",
+     "run": "cd backend && cargo clippy -p qip-peer-link -p qip-edge-node -p qip-acceptance -p qip-peer --all-targets -- -D warnings",
      "result": "no output (zero warnings)"
     },
     {
@@ -135,7 +135,7 @@
      "result": "passed 1964 failed 0"
     },
     {
-     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed over 62 binaries)",
+     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed)",
      "result": "passed 409 failed 0"
     },
     {
@@ -144,7 +144,7 @@
     },
     {
      "run": "cd backend && cargo test -p qip-peer --no-fail-fast (summed over 4 binaries)",
-     "result": "passed 6 failed 0"
+     "result": "passed 7 failed 0"
     },
     {
      "run": "cd backend && cargo test -p qip-edge --no-fail-fast (summed over 47 binaries)",
@@ -168,22 +168,14 @@
     },
     {
      "run": "terraform 1.9.8 test (modules/execution-node)",
-     "result": "Success! 74 passed, 0 failed."
+     "result": "Success! 75 passed, 0 failed."
     },
     {
-     "run": "terraform 1.9.8 fmt -check (modules/execution-node)",
-     "result": "exit 0"
+     "run": "terraform 1.9.8 test (infrastructure/terraform, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch, at fb2d69a's module)",
+     "result": "Success! 171 passed, 0 failed."
     },
     {
-     "run": "terraform 1.9.8 test (infrastructure/terraform, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch applied in order, at 64cf6f8)",
-     "result": "Success! 168 passed, 0 failed."
-    },
-    {
-     "run": "terraform 1.9.8 fmt -check -recursive . ../environments (same worktree)",
-     "result": "exit 0"
-    },
-    {
-     "run": "peer_link two_nodes_on_service_account_certificates (binary run 40 times)",
+     "run": "peer_link two_nodes_on_service_account_certificates (binary run 40 times, earlier pass)",
      "result": "ok=40 bad=0"
     }
    ],
@@ -198,7 +190,7 @@
     "Plan, review and apply dev with both nodes enabled (infra.yml up), the boot image baked for c4-highcpu-8."
    ],
    "deploy_step": "The release acts above, in order; the last is infra.yml up on dev with the peer-mesh patch applied and chicago-1 released.",
-   "post_deploy_check": "Over IAP SSH on each node: curl -s localhost:<health_port>/health | jq .peer_mesh shows frames_received > 0, frames_refused well below frames_received, clocks_measured >= 1; curl -s localhost:<health_port>/metrics | grep qip_edge_peer_round_trip_ms shows a positive value; gcloud compute instances list --filter=name~qip-dev-exec-<node> --format='value(networkInterfaces[0].networkIP)' equals the node's front_address. First-apply check this lane could not run: Compute Engine applies the per-instance configuration's reserved address to the group's machine (gcloud compute instance-groups managed describe-instance-config shows the address, and the instance's networkIP equals front_address).",
+   "post_deploy_check": "Over IAP SSH on each node: curl -s localhost:<health_port>/health | jq .peer_mesh shows frames_received > 0, frames_refused well below frames_received, clocks_measured >= 1; curl -s localhost:<health_port>/metrics | grep qip_edge_peer_round_trip_ms shows a positive value; gcloud compute instances list --filter=name~qip-dev-exec-<node> --format='value(networkInterfaces[0].networkIP)' equals the node's front_address. First-apply check this lane could not run: the group's one machine boots holding front_address (the instance's networkIP) and keeps it after a RECREATE replacement, and the group runs exactly one machine.",
    "remaining": "",
    "waits_on": "release acts only (33.336, 33.337)"
   },
@@ -215,9 +207,9 @@
     "infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl: QIP_PEER_MESH_PEERS=${peer_mesh_peers}",
     "infrastructure/terraform/modules/execution-node/variables.tf: peer_mesh.peers keyed by cell id",
     "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: peers keyed chicago-1 / newyork-1 (regenerated)",
-    "infrastructure/terraform/modules/execution-node/main.tf: google_compute_address.peer_mesh_front, google_compute_per_instance_config.peer_mesh, google_compute_instance_group_manager.node stateful_internal_ip and RECREATE update policy when fronted (R12-MESH-1073)",
     "infrastructure/terraform/modules/execution-node/variables.tf: peer_mesh.front_address",
-    "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: root peer_mesh.front_address type; dev front_address 10.67.0.10 (newyork-1), 10.68.0.10 (chicago-1)"
+    "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: root peer_mesh.front_address type; dev front_address 10.67.0.10 (newyork-1), 10.68.0.10 (chicago-1)",
+    "infrastructure/terraform/modules/execution-node/main.tf: google_compute_address.peer_mesh_front (node_count <= 1 precondition), google_compute_instance_template.node network_interface.network_ip, google_compute_instance_group_manager.node target_size = node_count, stateful_internal_ip and RECREATE when fronted (fb2d69a)"
    ],
    "caller": "qip-edge-node main.rs NodeConfig::from_env reads QIP_PEER_MESH_LISTEN/PEERS/CLOCK_BOUND_MS and calls qip_peer_link::PeerMesh::read; under the template's QIP_TLS_MODE=cas, run() starts (or shares the fabric's) CA Service identity, PeerMesh::settings joins it, qip_peer_link::spawn starts the session thread whose ReflexPort the DecisionLoop holds, with PeerSeries on the assembly's scrape registry. The execution-node module renders cell=qip-exec-<cell>-<env>.<project>.iam.gserviceaccount.com@front:port at both render sites and binds each node's front_address to its machine's nic0. On committed configuration peer_mesh is null in every environment; the dev setting is in the protected patch, released under 33.337.",
    "tests": [
@@ -315,11 +307,11 @@
    ],
    "commands": [
     {
-     "run": "head 83d403e (integration a18feb4 merged): cd backend && cargo fmt --all --check",
-     "result": "exit 0, no output"
+     "run": "head 296874f (+ a392afd, rustfmt only): cd backend && cargo fmt --all --check",
+     "result": "exit 1 at 296874f on cycle_unwind_hedge.rs's new assert; fixed in a392afd, then exit 0"
     },
     {
-     "run": "cd backend && cargo clippy -p qip-peer-link -p qip-edge-node -p qip-acceptance --all-targets -- -D warnings",
+     "run": "cd backend && cargo clippy -p qip-peer-link -p qip-edge-node -p qip-acceptance -p qip-peer --all-targets -- -D warnings",
      "result": "no output (zero warnings)"
     },
     {
@@ -327,7 +319,7 @@
      "result": "passed 1964 failed 0"
     },
     {
-     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed over 62 binaries)",
+     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed)",
      "result": "passed 409 failed 0"
     },
     {
@@ -336,7 +328,7 @@
     },
     {
      "run": "cd backend && cargo test -p qip-peer --no-fail-fast (summed over 4 binaries)",
-     "result": "passed 6 failed 0"
+     "result": "passed 7 failed 0"
     },
     {
      "run": "cd backend && cargo test -p qip-edge --no-fail-fast (summed over 47 binaries)",
@@ -360,22 +352,14 @@
     },
     {
      "run": "terraform 1.9.8 test (modules/execution-node)",
-     "result": "Success! 74 passed, 0 failed."
+     "result": "Success! 75 passed, 0 failed."
     },
     {
-     "run": "terraform 1.9.8 fmt -check (modules/execution-node)",
-     "result": "exit 0"
+     "run": "terraform 1.9.8 test (infrastructure/terraform, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch, at fb2d69a's module)",
+     "result": "Success! 171 passed, 0 failed."
     },
     {
-     "run": "terraform 1.9.8 test (infrastructure/terraform, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch applied in order, at 64cf6f8)",
-     "result": "Success! 168 passed, 0 failed."
-    },
-    {
-     "run": "terraform 1.9.8 fmt -check -recursive . ../environments (same worktree)",
-     "result": "exit 0"
-    },
-    {
-     "run": "peer_link two_nodes_on_service_account_certificates (binary run 40 times)",
+     "run": "peer_link two_nodes_on_service_account_certificates (binary run 40 times, earlier pass)",
      "result": "ok=40 bad=0"
     }
    ],
@@ -390,14 +374,14 @@
     "Plan, review and apply dev with both nodes enabled (infra.yml up), the boot image baked for c4-highcpu-8."
    ],
    "deploy_step": "The release acts above, in order; the last is infra.yml up on dev with the peer-mesh patch applied and chicago-1 released.",
-   "post_deploy_check": "Over IAP SSH on each node: curl -s localhost:<health_port>/health | jq .peer_mesh shows frames_received > 0, frames_refused well below frames_received, clocks_measured >= 1; curl -s localhost:<health_port>/metrics | grep qip_edge_peer_round_trip_ms shows a positive value; gcloud compute instances list --filter=name~qip-dev-exec-<node> --format='value(networkInterfaces[0].networkIP)' equals the node's front_address. First-apply check this lane could not run: Compute Engine applies the per-instance configuration's reserved address to the group's machine (gcloud compute instance-groups managed describe-instance-config shows the address, and the instance's networkIP equals front_address).",
+   "post_deploy_check": "Over IAP SSH on each node: curl -s localhost:<health_port>/health | jq .peer_mesh shows frames_received > 0, frames_refused well below frames_received, clocks_measured >= 1; curl -s localhost:<health_port>/metrics | grep qip_edge_peer_round_trip_ms shows a positive value; gcloud compute instances list --filter=name~qip-dev-exec-<node> --format='value(networkInterfaces[0].networkIP)' equals the node's front_address. First-apply check this lane could not run: the group's one machine boots holding front_address (the instance's networkIP) and keeps it after a RECREATE replacement, and the group runs exactly one machine.",
    "remaining": "",
    "waits_on": "release acts only (33.336, 33.337)"
   },
   {
    "id": "R12-MESH-1073",
    "claim": "DEPLOY-READY",
-   "reason": "Distributed reservations cross a real link (the node-level epoch reserves on both sides), and each node now has the stable internal address its peer dials: reserved in its subnet and held on its machine's nic0 across replacement, with no load balancer (gcp_placement refuses one), off by default. Only release acts remain.",
+   "reason": "Distributed reservations cross a real link, and each node now holds the stable address its peer dials: reserved in its subnet, put on nic0 by the node's template, kept across a RECREATE replacement, with no forwarding rule (gcp_placement refuses one) and no named per-instance configuration (which made a second machine, the orchestrator's 2026-12-12 finding). Off by default. Only release acts remain.",
    "code": [
     "backend/crates/edge/qip-peer-link/src/wire.rs: PeerSettings.certificate_names, PeerPlan::parse/check/secure, bound_once, Tls.cells, Wire::read (admitted name to bound cell), Outbound.certificate",
     "backend/crates/edge/qip-peer-link/src/wire.rs: Wire::handshake, Handshake::step/finish, connect (non-blocking client handshake)",
@@ -407,9 +391,9 @@
     "infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl: QIP_PEER_MESH_PEERS=${peer_mesh_peers}",
     "infrastructure/terraform/modules/execution-node/variables.tf: peer_mesh.peers keyed by cell id",
     "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: peers keyed chicago-1 / newyork-1 (regenerated)",
-    "infrastructure/terraform/modules/execution-node/main.tf: google_compute_address.peer_mesh_front, google_compute_per_instance_config.peer_mesh, google_compute_instance_group_manager.node stateful_internal_ip and RECREATE update policy when fronted (R12-MESH-1073)",
     "infrastructure/terraform/modules/execution-node/variables.tf: peer_mesh.front_address",
-    "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: root peer_mesh.front_address type; dev front_address 10.67.0.10 (newyork-1), 10.68.0.10 (chicago-1)"
+    "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: root peer_mesh.front_address type; dev front_address 10.67.0.10 (newyork-1), 10.68.0.10 (chicago-1)",
+    "infrastructure/terraform/modules/execution-node/main.tf: google_compute_address.peer_mesh_front (node_count <= 1 precondition), google_compute_instance_template.node network_interface.network_ip, google_compute_instance_group_manager.node target_size = node_count, stateful_internal_ip and RECREATE when fronted (fb2d69a)"
    ],
    "caller": "qip-edge-node main.rs NodeConfig::from_env reads QIP_PEER_MESH_LISTEN/PEERS/CLOCK_BOUND_MS and calls qip_peer_link::PeerMesh::read; under the template's QIP_TLS_MODE=cas, run() starts (or shares the fabric's) CA Service identity, PeerMesh::settings joins it, qip_peer_link::spawn starts the session thread whose ReflexPort the DecisionLoop holds, with PeerSeries on the assembly's scrape registry. The execution-node module renders cell=qip-exec-<cell>-<env>.<project>.iam.gserviceaccount.com@front:port at both render sites and binds each node's front_address to its machine's nic0. On committed configuration peer_mesh is null in every environment; the dev setting is in the protected patch, released under 33.337.",
    "tests": [
@@ -527,11 +511,6 @@
      "restored": true
     },
     {
-     "change": "module: per-instance configuration names another address",
-     "failed": "terraform test a_front_address_reserves_one_internal_address... fail",
-     "restored": true
-    },
-    {
      "change": "module: delete_rule ON_PERMANENT_INSTANCE_DELETION",
      "failed": "release_step_patches 'front lacks delete_rule = \"NEVER\"'",
      "restored": true
@@ -540,15 +519,30 @@
      "change": "patch: chicago-1 front_address 10.68.0.11",
      "failed": "release_step_patches 'newyork-1 dials chicago-1 at 10.68.0.10, which is not the front address chicago-1 reserves'",
      "restored": true
+    },
+    {
+     "change": "module: template network_ip null",
+     "failed": "terraform test a_front_address_reserves_one_internal_address_..._binds_it_to_the_nodes_machine fail; release_step_patches 'front lacks network_ip = ...'",
+     "restored": true
+    },
+    {
+     "change": "module: node group target_size node_count + 1 when fronted",
+     "failed": "terraform test the binding run and a_fronted_node_with_no_machine_asked_for_starts_none fail",
+     "restored": true
+    },
+    {
+     "change": "module: admit node_count <= 2 when fronted",
+     "failed": "terraform test a_fronted_node_asked_to_hold_two_machines_is_refused_... fail (Missing expected failure)",
+     "restored": true
     }
    ],
    "commands": [
     {
-     "run": "head 83d403e (integration a18feb4 merged): cd backend && cargo fmt --all --check",
-     "result": "exit 0, no output"
+     "run": "head 296874f (+ a392afd, rustfmt only): cd backend && cargo fmt --all --check",
+     "result": "exit 1 at 296874f on cycle_unwind_hedge.rs's new assert; fixed in a392afd, then exit 0"
     },
     {
-     "run": "cd backend && cargo clippy -p qip-peer-link -p qip-edge-node -p qip-acceptance --all-targets -- -D warnings",
+     "run": "cd backend && cargo clippy -p qip-peer-link -p qip-edge-node -p qip-acceptance -p qip-peer --all-targets -- -D warnings",
      "result": "no output (zero warnings)"
     },
     {
@@ -556,7 +550,7 @@
      "result": "passed 1964 failed 0"
     },
     {
-     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed over 62 binaries)",
+     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed)",
      "result": "passed 409 failed 0"
     },
     {
@@ -565,7 +559,7 @@
     },
     {
      "run": "cd backend && cargo test -p qip-peer --no-fail-fast (summed over 4 binaries)",
-     "result": "passed 6 failed 0"
+     "result": "passed 7 failed 0"
     },
     {
      "run": "cd backend && cargo test -p qip-edge --no-fail-fast (summed over 47 binaries)",
@@ -589,22 +583,14 @@
     },
     {
      "run": "terraform 1.9.8 test (modules/execution-node)",
-     "result": "Success! 74 passed, 0 failed."
+     "result": "Success! 75 passed, 0 failed."
     },
     {
-     "run": "terraform 1.9.8 fmt -check (modules/execution-node)",
-     "result": "exit 0"
+     "run": "terraform 1.9.8 test (infrastructure/terraform, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch, at fb2d69a's module)",
+     "result": "Success! 171 passed, 0 failed."
     },
     {
-     "run": "terraform 1.9.8 test (infrastructure/terraform, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch applied in order, at 64cf6f8)",
-     "result": "Success! 168 passed, 0 failed."
-    },
-    {
-     "run": "terraform 1.9.8 fmt -check -recursive . ../environments (same worktree)",
-     "result": "exit 0"
-    },
-    {
-     "run": "peer_link two_nodes_on_service_account_certificates (binary run 40 times)",
+     "run": "peer_link two_nodes_on_service_account_certificates (binary run 40 times, earlier pass)",
      "result": "ok=40 bad=0"
     }
    ],
@@ -619,7 +605,7 @@
     "Plan, review and apply dev with both nodes enabled (infra.yml up), the boot image baked for c4-highcpu-8."
    ],
    "deploy_step": "The release acts above, in order; the last is infra.yml up on dev with the peer-mesh patch applied and chicago-1 released.",
-   "post_deploy_check": "Over IAP SSH on each node: curl -s localhost:<health_port>/health | jq .peer_mesh shows frames_received > 0, frames_refused well below frames_received, clocks_measured >= 1; curl -s localhost:<health_port>/metrics | grep qip_edge_peer_round_trip_ms shows a positive value; gcloud compute instances list --filter=name~qip-dev-exec-<node> --format='value(networkInterfaces[0].networkIP)' equals the node's front_address. First-apply check this lane could not run: Compute Engine applies the per-instance configuration's reserved address to the group's machine (gcloud compute instance-groups managed describe-instance-config shows the address, and the instance's networkIP equals front_address).",
+   "post_deploy_check": "Over IAP SSH on each node: curl -s localhost:<health_port>/health | jq .peer_mesh shows frames_received > 0, frames_refused well below frames_received, clocks_measured >= 1; curl -s localhost:<health_port>/metrics | grep qip_edge_peer_round_trip_ms shows a positive value; gcloud compute instances list --filter=name~qip-dev-exec-<node> --format='value(networkInterfaces[0].networkIP)' equals the node's front_address. First-apply check this lane could not run: the group's one machine boots holding front_address (the instance's networkIP) and keeps it after a RECREATE replacement, and the group runs exactly one machine.",
    "remaining": "",
    "waits_on": "release acts only (33.336, 33.337)"
   },
@@ -636,9 +622,9 @@
     "infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl: QIP_PEER_MESH_PEERS=${peer_mesh_peers}",
     "infrastructure/terraform/modules/execution-node/variables.tf: peer_mesh.peers keyed by cell id",
     "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: peers keyed chicago-1 / newyork-1 (regenerated)",
-    "infrastructure/terraform/modules/execution-node/main.tf: google_compute_address.peer_mesh_front, google_compute_per_instance_config.peer_mesh, google_compute_instance_group_manager.node stateful_internal_ip and RECREATE update policy when fronted (R12-MESH-1073)",
     "infrastructure/terraform/modules/execution-node/variables.tf: peer_mesh.front_address",
-    "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: root peer_mesh.front_address type; dev front_address 10.67.0.10 (newyork-1), 10.68.0.10 (chicago-1)"
+    "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: root peer_mesh.front_address type; dev front_address 10.67.0.10 (newyork-1), 10.68.0.10 (chicago-1)",
+    "infrastructure/terraform/modules/execution-node/main.tf: google_compute_address.peer_mesh_front (node_count <= 1 precondition), google_compute_instance_template.node network_interface.network_ip, google_compute_instance_group_manager.node target_size = node_count, stateful_internal_ip and RECREATE when fronted (fb2d69a)"
    ],
    "caller": "qip-edge-node main.rs NodeConfig::from_env reads QIP_PEER_MESH_LISTEN/PEERS/CLOCK_BOUND_MS and calls qip_peer_link::PeerMesh::read; under the template's QIP_TLS_MODE=cas, run() starts (or shares the fabric's) CA Service identity, PeerMesh::settings joins it, qip_peer_link::spawn starts the session thread whose ReflexPort the DecisionLoop holds, with PeerSeries on the assembly's scrape registry. The execution-node module renders cell=qip-exec-<cell>-<env>.<project>.iam.gserviceaccount.com@front:port at both render sites and binds each node's front_address to its machine's nic0. On committed configuration peer_mesh is null in every environment; the dev setting is in the protected patch, released under 33.337.",
    "tests": [
@@ -736,11 +722,11 @@
    ],
    "commands": [
     {
-     "run": "head 83d403e (integration a18feb4 merged): cd backend && cargo fmt --all --check",
-     "result": "exit 0, no output"
+     "run": "head 296874f (+ a392afd, rustfmt only): cd backend && cargo fmt --all --check",
+     "result": "exit 1 at 296874f on cycle_unwind_hedge.rs's new assert; fixed in a392afd, then exit 0"
     },
     {
-     "run": "cd backend && cargo clippy -p qip-peer-link -p qip-edge-node -p qip-acceptance --all-targets -- -D warnings",
+     "run": "cd backend && cargo clippy -p qip-peer-link -p qip-edge-node -p qip-acceptance -p qip-peer --all-targets -- -D warnings",
      "result": "no output (zero warnings)"
     },
     {
@@ -748,7 +734,7 @@
      "result": "passed 1964 failed 0"
     },
     {
-     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed over 62 binaries)",
+     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed)",
      "result": "passed 409 failed 0"
     },
     {
@@ -757,7 +743,7 @@
     },
     {
      "run": "cd backend && cargo test -p qip-peer --no-fail-fast (summed over 4 binaries)",
-     "result": "passed 6 failed 0"
+     "result": "passed 7 failed 0"
     },
     {
      "run": "cd backend && cargo test -p qip-edge --no-fail-fast (summed over 47 binaries)",
@@ -781,22 +767,14 @@
     },
     {
      "run": "terraform 1.9.8 test (modules/execution-node)",
-     "result": "Success! 74 passed, 0 failed."
+     "result": "Success! 75 passed, 0 failed."
     },
     {
-     "run": "terraform 1.9.8 fmt -check (modules/execution-node)",
-     "result": "exit 0"
+     "run": "terraform 1.9.8 test (infrastructure/terraform, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch, at fb2d69a's module)",
+     "result": "Success! 171 passed, 0 failed."
     },
     {
-     "run": "terraform 1.9.8 test (infrastructure/terraform, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch applied in order, at 64cf6f8)",
-     "result": "Success! 168 passed, 0 failed."
-    },
-    {
-     "run": "terraform 1.9.8 fmt -check -recursive . ../environments (same worktree)",
-     "result": "exit 0"
-    },
-    {
-     "run": "peer_link two_nodes_on_service_account_certificates (binary run 40 times)",
+     "run": "peer_link two_nodes_on_service_account_certificates (binary run 40 times, earlier pass)",
      "result": "ok=40 bad=0"
     }
    ],
@@ -810,7 +788,7 @@
     "Plan, review and apply dev with both nodes enabled (infra.yml up), the boot image baked for c4-highcpu-8."
    ],
    "deploy_step": "The release acts above, in order; the last is infra.yml up on dev with the peer-mesh patch applied and chicago-1 released.",
-   "post_deploy_check": "Over IAP SSH on each node: curl -s localhost:<health_port>/health | jq .peer_mesh shows frames_received > 0, frames_refused well below frames_received, clocks_measured >= 1; curl -s localhost:<health_port>/metrics | grep qip_edge_peer_round_trip_ms shows a positive value; gcloud compute instances list --filter=name~qip-dev-exec-<node> --format='value(networkInterfaces[0].networkIP)' equals the node's front_address. First-apply check this lane could not run: Compute Engine applies the per-instance configuration's reserved address to the group's machine (gcloud compute instance-groups managed describe-instance-config shows the address, and the instance's networkIP equals front_address).",
+   "post_deploy_check": "Over IAP SSH on each node: curl -s localhost:<health_port>/health | jq .peer_mesh shows frames_received > 0, frames_refused well below frames_received, clocks_measured >= 1; curl -s localhost:<health_port>/metrics | grep qip_edge_peer_round_trip_ms shows a positive value; gcloud compute instances list --filter=name~qip-dev-exec-<node> --format='value(networkInterfaces[0].networkIP)' equals the node's front_address. First-apply check this lane could not run: the group's one machine boots holding front_address (the instance's networkIP) and keeps it after a RECREATE replacement, and the group runs exactly one machine.",
    "remaining": "",
    "waits_on": "release acts only (33.336, 33.337)"
   },
@@ -827,9 +805,9 @@
     "infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl: QIP_PEER_MESH_PEERS=${peer_mesh_peers}",
     "infrastructure/terraform/modules/execution-node/variables.tf: peer_mesh.peers keyed by cell id",
     "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: peers keyed chicago-1 / newyork-1 (regenerated)",
-    "infrastructure/terraform/modules/execution-node/main.tf: google_compute_address.peer_mesh_front, google_compute_per_instance_config.peer_mesh, google_compute_instance_group_manager.node stateful_internal_ip and RECREATE update policy when fronted (R12-MESH-1073)",
     "infrastructure/terraform/modules/execution-node/variables.tf: peer_mesh.front_address",
-    "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: root peer_mesh.front_address type; dev front_address 10.67.0.10 (newyork-1), 10.68.0.10 (chicago-1)"
+    "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: root peer_mesh.front_address type; dev front_address 10.67.0.10 (newyork-1), 10.68.0.10 (chicago-1)",
+    "infrastructure/terraform/modules/execution-node/main.tf: google_compute_address.peer_mesh_front (node_count <= 1 precondition), google_compute_instance_template.node network_interface.network_ip, google_compute_instance_group_manager.node target_size = node_count, stateful_internal_ip and RECREATE when fronted (fb2d69a)"
    ],
    "caller": "qip-edge-node main.rs NodeConfig::from_env reads QIP_PEER_MESH_LISTEN/PEERS/CLOCK_BOUND_MS and calls qip_peer_link::PeerMesh::read; under the template's QIP_TLS_MODE=cas, run() starts (or shares the fabric's) CA Service identity, PeerMesh::settings joins it, qip_peer_link::spawn starts the session thread whose ReflexPort the DecisionLoop holds, with PeerSeries on the assembly's scrape registry. The execution-node module renders cell=qip-exec-<cell>-<env>.<project>.iam.gserviceaccount.com@front:port at both render sites and binds each node's front_address to its machine's nic0. On committed configuration peer_mesh is null in every environment; the dev setting is in the protected patch, released under 33.337.",
    "tests": [
@@ -927,11 +905,11 @@
    ],
    "commands": [
     {
-     "run": "head 83d403e (integration a18feb4 merged): cd backend && cargo fmt --all --check",
-     "result": "exit 0, no output"
+     "run": "head 296874f (+ a392afd, rustfmt only): cd backend && cargo fmt --all --check",
+     "result": "exit 1 at 296874f on cycle_unwind_hedge.rs's new assert; fixed in a392afd, then exit 0"
     },
     {
-     "run": "cd backend && cargo clippy -p qip-peer-link -p qip-edge-node -p qip-acceptance --all-targets -- -D warnings",
+     "run": "cd backend && cargo clippy -p qip-peer-link -p qip-edge-node -p qip-acceptance -p qip-peer --all-targets -- -D warnings",
      "result": "no output (zero warnings)"
     },
     {
@@ -939,7 +917,7 @@
      "result": "passed 1964 failed 0"
     },
     {
-     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed over 62 binaries)",
+     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed)",
      "result": "passed 409 failed 0"
     },
     {
@@ -948,7 +926,7 @@
     },
     {
      "run": "cd backend && cargo test -p qip-peer --no-fail-fast (summed over 4 binaries)",
-     "result": "passed 6 failed 0"
+     "result": "passed 7 failed 0"
     },
     {
      "run": "cd backend && cargo test -p qip-edge --no-fail-fast (summed over 47 binaries)",
@@ -972,22 +950,14 @@
     },
     {
      "run": "terraform 1.9.8 test (modules/execution-node)",
-     "result": "Success! 74 passed, 0 failed."
+     "result": "Success! 75 passed, 0 failed."
     },
     {
-     "run": "terraform 1.9.8 fmt -check (modules/execution-node)",
-     "result": "exit 0"
+     "run": "terraform 1.9.8 test (infrastructure/terraform, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch, at fb2d69a's module)",
+     "result": "Success! 171 passed, 0 failed."
     },
     {
-     "run": "terraform 1.9.8 test (infrastructure/terraform, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch applied in order, at 64cf6f8)",
-     "result": "Success! 168 passed, 0 failed."
-    },
-    {
-     "run": "terraform 1.9.8 fmt -check -recursive . ../environments (same worktree)",
-     "result": "exit 0"
-    },
-    {
-     "run": "peer_link two_nodes_on_service_account_certificates (binary run 40 times)",
+     "run": "peer_link two_nodes_on_service_account_certificates (binary run 40 times, earlier pass)",
      "result": "ok=40 bad=0"
     }
    ],
@@ -1002,7 +972,7 @@
     "Plan, review and apply dev with both nodes enabled (infra.yml up), the boot image baked for c4-highcpu-8."
    ],
    "deploy_step": "The release acts above, in order; the last is infra.yml up on dev with the peer-mesh patch applied and chicago-1 released.",
-   "post_deploy_check": "Over IAP SSH on each node: curl -s localhost:<health_port>/health | jq .peer_mesh shows frames_received > 0, frames_refused well below frames_received, clocks_measured >= 1; curl -s localhost:<health_port>/metrics | grep qip_edge_peer_round_trip_ms shows a positive value; gcloud compute instances list --filter=name~qip-dev-exec-<node> --format='value(networkInterfaces[0].networkIP)' equals the node's front_address. First-apply check this lane could not run: Compute Engine applies the per-instance configuration's reserved address to the group's machine (gcloud compute instance-groups managed describe-instance-config shows the address, and the instance's networkIP equals front_address).",
+   "post_deploy_check": "Over IAP SSH on each node: curl -s localhost:<health_port>/health | jq .peer_mesh shows frames_received > 0, frames_refused well below frames_received, clocks_measured >= 1; curl -s localhost:<health_port>/metrics | grep qip_edge_peer_round_trip_ms shows a positive value; gcloud compute instances list --filter=name~qip-dev-exec-<node> --format='value(networkInterfaces[0].networkIP)' equals the node's front_address. First-apply check this lane could not run: the group's one machine boots holding front_address (the instance's networkIP) and keeps it after a RECREATE replacement, and the group runs exactly one machine.",
    "remaining": "",
    "waits_on": "release acts only (33.336, 33.337)"
   },
@@ -1019,9 +989,9 @@
     "infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl: QIP_PEER_MESH_PEERS=${peer_mesh_peers}",
     "infrastructure/terraform/modules/execution-node/variables.tf: peer_mesh.peers keyed by cell id",
     "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: peers keyed chicago-1 / newyork-1 (regenerated)",
-    "infrastructure/terraform/modules/execution-node/main.tf: google_compute_address.peer_mesh_front, google_compute_per_instance_config.peer_mesh, google_compute_instance_group_manager.node stateful_internal_ip and RECREATE update policy when fronted (R12-MESH-1073)",
     "infrastructure/terraform/modules/execution-node/variables.tf: peer_mesh.front_address",
-    "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: root peer_mesh.front_address type; dev front_address 10.67.0.10 (newyork-1), 10.68.0.10 (chicago-1)"
+    "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: root peer_mesh.front_address type; dev front_address 10.67.0.10 (newyork-1), 10.68.0.10 (chicago-1)",
+    "infrastructure/terraform/modules/execution-node/main.tf: google_compute_address.peer_mesh_front (node_count <= 1 precondition), google_compute_instance_template.node network_interface.network_ip, google_compute_instance_group_manager.node target_size = node_count, stateful_internal_ip and RECREATE when fronted (fb2d69a)"
    ],
    "caller": "qip-edge-node main.rs NodeConfig::from_env reads QIP_PEER_MESH_LISTEN/PEERS/CLOCK_BOUND_MS and calls qip_peer_link::PeerMesh::read; under the template's QIP_TLS_MODE=cas, run() starts (or shares the fabric's) CA Service identity, PeerMesh::settings joins it, qip_peer_link::spawn starts the session thread whose ReflexPort the DecisionLoop holds, with PeerSeries on the assembly's scrape registry. The execution-node module renders cell=qip-exec-<cell>-<env>.<project>.iam.gserviceaccount.com@front:port at both render sites and binds each node's front_address to its machine's nic0. On committed configuration peer_mesh is null in every environment; the dev setting is in the protected patch, released under 33.337.",
    "tests": [
@@ -1121,11 +1091,11 @@
    ],
    "commands": [
     {
-     "run": "head 83d403e (integration a18feb4 merged): cd backend && cargo fmt --all --check",
-     "result": "exit 0, no output"
+     "run": "head 296874f (+ a392afd, rustfmt only): cd backend && cargo fmt --all --check",
+     "result": "exit 1 at 296874f on cycle_unwind_hedge.rs's new assert; fixed in a392afd, then exit 0"
     },
     {
-     "run": "cd backend && cargo clippy -p qip-peer-link -p qip-edge-node -p qip-acceptance --all-targets -- -D warnings",
+     "run": "cd backend && cargo clippy -p qip-peer-link -p qip-edge-node -p qip-acceptance -p qip-peer --all-targets -- -D warnings",
      "result": "no output (zero warnings)"
     },
     {
@@ -1133,7 +1103,7 @@
      "result": "passed 1964 failed 0"
     },
     {
-     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed over 62 binaries)",
+     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed)",
      "result": "passed 409 failed 0"
     },
     {
@@ -1142,7 +1112,7 @@
     },
     {
      "run": "cd backend && cargo test -p qip-peer --no-fail-fast (summed over 4 binaries)",
-     "result": "passed 6 failed 0"
+     "result": "passed 7 failed 0"
     },
     {
      "run": "cd backend && cargo test -p qip-edge --no-fail-fast (summed over 47 binaries)",
@@ -1166,22 +1136,14 @@
     },
     {
      "run": "terraform 1.9.8 test (modules/execution-node)",
-     "result": "Success! 74 passed, 0 failed."
+     "result": "Success! 75 passed, 0 failed."
     },
     {
-     "run": "terraform 1.9.8 fmt -check (modules/execution-node)",
-     "result": "exit 0"
+     "run": "terraform 1.9.8 test (infrastructure/terraform, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch, at fb2d69a's module)",
+     "result": "Success! 171 passed, 0 failed."
     },
     {
-     "run": "terraform 1.9.8 test (infrastructure/terraform, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch applied in order, at 64cf6f8)",
-     "result": "Success! 168 passed, 0 failed."
-    },
-    {
-     "run": "terraform 1.9.8 fmt -check -recursive . ../environments (same worktree)",
-     "result": "exit 0"
-    },
-    {
-     "run": "peer_link two_nodes_on_service_account_certificates (binary run 40 times)",
+     "run": "peer_link two_nodes_on_service_account_certificates (binary run 40 times, earlier pass)",
      "result": "ok=40 bad=0"
     }
    ],
@@ -1196,7 +1158,7 @@
     "Plan, review and apply dev with both nodes enabled (infra.yml up), the boot image baked for c4-highcpu-8."
    ],
    "deploy_step": "The release acts above, in order; the last is infra.yml up on dev with the peer-mesh patch applied and chicago-1 released.",
-   "post_deploy_check": "Over IAP SSH on each node: curl -s localhost:<health_port>/health | jq .peer_mesh shows frames_received > 0, frames_refused well below frames_received, clocks_measured >= 1; curl -s localhost:<health_port>/metrics | grep qip_edge_peer_round_trip_ms shows a positive value; gcloud compute instances list --filter=name~qip-dev-exec-<node> --format='value(networkInterfaces[0].networkIP)' equals the node's front_address. First-apply check this lane could not run: Compute Engine applies the per-instance configuration's reserved address to the group's machine (gcloud compute instance-groups managed describe-instance-config shows the address, and the instance's networkIP equals front_address).",
+   "post_deploy_check": "Over IAP SSH on each node: curl -s localhost:<health_port>/health | jq .peer_mesh shows frames_received > 0, frames_refused well below frames_received, clocks_measured >= 1; curl -s localhost:<health_port>/metrics | grep qip_edge_peer_round_trip_ms shows a positive value; gcloud compute instances list --filter=name~qip-dev-exec-<node> --format='value(networkInterfaces[0].networkIP)' equals the node's front_address. First-apply check this lane could not run: the group's one machine boots holding front_address (the instance's networkIP) and keeps it after a RECREATE replacement, and the group runs exactly one machine.",
    "remaining": "",
    "waits_on": "release acts only (33.336, 33.337)"
   },
@@ -1213,9 +1175,9 @@
     "infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl: QIP_PEER_MESH_PEERS=${peer_mesh_peers}",
     "infrastructure/terraform/modules/execution-node/variables.tf: peer_mesh.peers keyed by cell id",
     "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: peers keyed chicago-1 / newyork-1 (regenerated)",
-    "infrastructure/terraform/modules/execution-node/main.tf: google_compute_address.peer_mesh_front, google_compute_per_instance_config.peer_mesh, google_compute_instance_group_manager.node stateful_internal_ip and RECREATE update policy when fronted (R12-MESH-1073)",
     "infrastructure/terraform/modules/execution-node/variables.tf: peer_mesh.front_address",
-    "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: root peer_mesh.front_address type; dev front_address 10.67.0.10 (newyork-1), 10.68.0.10 (chicago-1)"
+    "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: root peer_mesh.front_address type; dev front_address 10.67.0.10 (newyork-1), 10.68.0.10 (chicago-1)",
+    "infrastructure/terraform/modules/execution-node/main.tf: google_compute_address.peer_mesh_front (node_count <= 1 precondition), google_compute_instance_template.node network_interface.network_ip, google_compute_instance_group_manager.node target_size = node_count, stateful_internal_ip and RECREATE when fronted (fb2d69a)"
    ],
    "caller": "qip-edge-node main.rs NodeConfig::from_env reads QIP_PEER_MESH_LISTEN/PEERS/CLOCK_BOUND_MS and calls qip_peer_link::PeerMesh::read; under the template's QIP_TLS_MODE=cas, run() starts (or shares the fabric's) CA Service identity, PeerMesh::settings joins it, qip_peer_link::spawn starts the session thread whose ReflexPort the DecisionLoop holds, with PeerSeries on the assembly's scrape registry. The execution-node module renders cell=qip-exec-<cell>-<env>.<project>.iam.gserviceaccount.com@front:port at both render sites and binds each node's front_address to its machine's nic0. On committed configuration peer_mesh is null in every environment; the dev setting is in the protected patch, released under 33.337.",
    "tests": [
@@ -1330,11 +1292,11 @@
    ],
    "commands": [
     {
-     "run": "head 83d403e (integration a18feb4 merged): cd backend && cargo fmt --all --check",
-     "result": "exit 0, no output"
+     "run": "head 296874f (+ a392afd, rustfmt only): cd backend && cargo fmt --all --check",
+     "result": "exit 1 at 296874f on cycle_unwind_hedge.rs's new assert; fixed in a392afd, then exit 0"
     },
     {
-     "run": "cd backend && cargo clippy -p qip-peer-link -p qip-edge-node -p qip-acceptance --all-targets -- -D warnings",
+     "run": "cd backend && cargo clippy -p qip-peer-link -p qip-edge-node -p qip-acceptance -p qip-peer --all-targets -- -D warnings",
      "result": "no output (zero warnings)"
     },
     {
@@ -1342,7 +1304,7 @@
      "result": "passed 1964 failed 0"
     },
     {
-     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed over 62 binaries)",
+     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed)",
      "result": "passed 409 failed 0"
     },
     {
@@ -1351,7 +1313,7 @@
     },
     {
      "run": "cd backend && cargo test -p qip-peer --no-fail-fast (summed over 4 binaries)",
-     "result": "passed 6 failed 0"
+     "result": "passed 7 failed 0"
     },
     {
      "run": "cd backend && cargo test -p qip-edge --no-fail-fast (summed over 47 binaries)",
@@ -1375,22 +1337,14 @@
     },
     {
      "run": "terraform 1.9.8 test (modules/execution-node)",
-     "result": "Success! 74 passed, 0 failed."
+     "result": "Success! 75 passed, 0 failed."
     },
     {
-     "run": "terraform 1.9.8 fmt -check (modules/execution-node)",
-     "result": "exit 0"
+     "run": "terraform 1.9.8 test (infrastructure/terraform, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch, at fb2d69a's module)",
+     "result": "Success! 171 passed, 0 failed."
     },
     {
-     "run": "terraform 1.9.8 test (infrastructure/terraform, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch applied in order, at 64cf6f8)",
-     "result": "Success! 168 passed, 0 failed."
-    },
-    {
-     "run": "terraform 1.9.8 fmt -check -recursive . ../environments (same worktree)",
-     "result": "exit 0"
-    },
-    {
-     "run": "peer_link two_nodes_on_service_account_certificates (binary run 40 times)",
+     "run": "peer_link two_nodes_on_service_account_certificates (binary run 40 times, earlier pass)",
      "result": "ok=40 bad=0"
     }
    ],
@@ -1405,7 +1359,7 @@
     "Plan, review and apply dev with both nodes enabled (infra.yml up), the boot image baked for c4-highcpu-8."
    ],
    "deploy_step": "The release acts above, in order; the last is infra.yml up on dev with the peer-mesh patch applied and chicago-1 released.",
-   "post_deploy_check": "Over IAP SSH on each node: curl -s localhost:<health_port>/health | jq .peer_mesh shows frames_received > 0, frames_refused well below frames_received, clocks_measured >= 1; curl -s localhost:<health_port>/metrics | grep qip_edge_peer_round_trip_ms shows a positive value; gcloud compute instances list --filter=name~qip-dev-exec-<node> --format='value(networkInterfaces[0].networkIP)' equals the node's front_address. First-apply check this lane could not run: Compute Engine applies the per-instance configuration's reserved address to the group's machine (gcloud compute instance-groups managed describe-instance-config shows the address, and the instance's networkIP equals front_address).",
+   "post_deploy_check": "Over IAP SSH on each node: curl -s localhost:<health_port>/health | jq .peer_mesh shows frames_received > 0, frames_refused well below frames_received, clocks_measured >= 1; curl -s localhost:<health_port>/metrics | grep qip_edge_peer_round_trip_ms shows a positive value; gcloud compute instances list --filter=name~qip-dev-exec-<node> --format='value(networkInterfaces[0].networkIP)' equals the node's front_address. First-apply check this lane could not run: the group's one machine boots holding front_address (the instance's networkIP) and keeps it after a RECREATE replacement, and the group runs exactly one machine.",
    "remaining": "",
    "waits_on": "release acts only (33.336, 33.337)"
   },
@@ -1422,9 +1376,9 @@
     "infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl: QIP_PEER_MESH_PEERS=${peer_mesh_peers}",
     "infrastructure/terraform/modules/execution-node/variables.tf: peer_mesh.peers keyed by cell id",
     "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: peers keyed chicago-1 / newyork-1 (regenerated)",
-    "infrastructure/terraform/modules/execution-node/main.tf: google_compute_address.peer_mesh_front, google_compute_per_instance_config.peer_mesh, google_compute_instance_group_manager.node stateful_internal_ip and RECREATE update policy when fronted (R12-MESH-1073)",
     "infrastructure/terraform/modules/execution-node/variables.tf: peer_mesh.front_address",
-    "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: root peer_mesh.front_address type; dev front_address 10.67.0.10 (newyork-1), 10.68.0.10 (chicago-1)"
+    "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: root peer_mesh.front_address type; dev front_address 10.67.0.10 (newyork-1), 10.68.0.10 (chicago-1)",
+    "infrastructure/terraform/modules/execution-node/main.tf: google_compute_address.peer_mesh_front (node_count <= 1 precondition), google_compute_instance_template.node network_interface.network_ip, google_compute_instance_group_manager.node target_size = node_count, stateful_internal_ip and RECREATE when fronted (fb2d69a)"
    ],
    "caller": "qip-edge-node main.rs NodeConfig::from_env reads QIP_PEER_MESH_LISTEN/PEERS/CLOCK_BOUND_MS and calls qip_peer_link::PeerMesh::read; under the template's QIP_TLS_MODE=cas, run() starts (or shares the fabric's) CA Service identity, PeerMesh::settings joins it, qip_peer_link::spawn starts the session thread whose ReflexPort the DecisionLoop holds, with PeerSeries on the assembly's scrape registry. The execution-node module renders cell=qip-exec-<cell>-<env>.<project>.iam.gserviceaccount.com@front:port at both render sites and binds each node's front_address to its machine's nic0. On committed configuration peer_mesh is null in every environment; the dev setting is in the protected patch, released under 33.337.",
    "tests": [
@@ -1528,11 +1482,11 @@
    ],
    "commands": [
     {
-     "run": "head 83d403e (integration a18feb4 merged): cd backend && cargo fmt --all --check",
-     "result": "exit 0, no output"
+     "run": "head 296874f (+ a392afd, rustfmt only): cd backend && cargo fmt --all --check",
+     "result": "exit 1 at 296874f on cycle_unwind_hedge.rs's new assert; fixed in a392afd, then exit 0"
     },
     {
-     "run": "cd backend && cargo clippy -p qip-peer-link -p qip-edge-node -p qip-acceptance --all-targets -- -D warnings",
+     "run": "cd backend && cargo clippy -p qip-peer-link -p qip-edge-node -p qip-acceptance -p qip-peer --all-targets -- -D warnings",
      "result": "no output (zero warnings)"
     },
     {
@@ -1540,7 +1494,7 @@
      "result": "passed 1964 failed 0"
     },
     {
-     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed over 62 binaries)",
+     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed)",
      "result": "passed 409 failed 0"
     },
     {
@@ -1549,7 +1503,7 @@
     },
     {
      "run": "cd backend && cargo test -p qip-peer --no-fail-fast (summed over 4 binaries)",
-     "result": "passed 6 failed 0"
+     "result": "passed 7 failed 0"
     },
     {
      "run": "cd backend && cargo test -p qip-edge --no-fail-fast (summed over 47 binaries)",
@@ -1573,22 +1527,14 @@
     },
     {
      "run": "terraform 1.9.8 test (modules/execution-node)",
-     "result": "Success! 74 passed, 0 failed."
+     "result": "Success! 75 passed, 0 failed."
     },
     {
-     "run": "terraform 1.9.8 fmt -check (modules/execution-node)",
-     "result": "exit 0"
+     "run": "terraform 1.9.8 test (infrastructure/terraform, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch, at fb2d69a's module)",
+     "result": "Success! 171 passed, 0 failed."
     },
     {
-     "run": "terraform 1.9.8 test (infrastructure/terraform, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch applied in order, at 64cf6f8)",
-     "result": "Success! 168 passed, 0 failed."
-    },
-    {
-     "run": "terraform 1.9.8 fmt -check -recursive . ../environments (same worktree)",
-     "result": "exit 0"
-    },
-    {
-     "run": "peer_link two_nodes_on_service_account_certificates (binary run 40 times)",
+     "run": "peer_link two_nodes_on_service_account_certificates (binary run 40 times, earlier pass)",
      "result": "ok=40 bad=0"
     }
    ],
@@ -1603,7 +1549,7 @@
     "Plan, review and apply dev with both nodes enabled (infra.yml up), the boot image baked for c4-highcpu-8."
    ],
    "deploy_step": "The release acts above, in order; the last is infra.yml up on dev with the peer-mesh patch applied and chicago-1 released.",
-   "post_deploy_check": "Over IAP SSH on each node: curl -s localhost:<health_port>/health | jq .peer_mesh shows frames_received > 0, frames_refused well below frames_received, clocks_measured >= 1; curl -s localhost:<health_port>/metrics | grep qip_edge_peer_round_trip_ms shows a positive value; gcloud compute instances list --filter=name~qip-dev-exec-<node> --format='value(networkInterfaces[0].networkIP)' equals the node's front_address. First-apply check this lane could not run: Compute Engine applies the per-instance configuration's reserved address to the group's machine (gcloud compute instance-groups managed describe-instance-config shows the address, and the instance's networkIP equals front_address).",
+   "post_deploy_check": "Over IAP SSH on each node: curl -s localhost:<health_port>/health | jq .peer_mesh shows frames_received > 0, frames_refused well below frames_received, clocks_measured >= 1; curl -s localhost:<health_port>/metrics | grep qip_edge_peer_round_trip_ms shows a positive value; gcloud compute instances list --filter=name~qip-dev-exec-<node> --format='value(networkInterfaces[0].networkIP)' equals the node's front_address. First-apply check this lane could not run: the group's one machine boots holding front_address (the instance's networkIP) and keeps it after a RECREATE replacement, and the group runs exactly one machine.",
    "remaining": "",
    "waits_on": "release acts only (33.336, 33.337)"
   },
@@ -1620,9 +1566,9 @@
     "infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl: QIP_PEER_MESH_PEERS=${peer_mesh_peers}",
     "infrastructure/terraform/modules/execution-node/variables.tf: peer_mesh.peers keyed by cell id",
     "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: peers keyed chicago-1 / newyork-1 (regenerated)",
-    "infrastructure/terraform/modules/execution-node/main.tf: google_compute_address.peer_mesh_front, google_compute_per_instance_config.peer_mesh, google_compute_instance_group_manager.node stateful_internal_ip and RECREATE update policy when fronted (R12-MESH-1073)",
     "infrastructure/terraform/modules/execution-node/variables.tf: peer_mesh.front_address",
-    "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: root peer_mesh.front_address type; dev front_address 10.67.0.10 (newyork-1), 10.68.0.10 (chicago-1)"
+    "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: root peer_mesh.front_address type; dev front_address 10.67.0.10 (newyork-1), 10.68.0.10 (chicago-1)",
+    "infrastructure/terraform/modules/execution-node/main.tf: google_compute_address.peer_mesh_front (node_count <= 1 precondition), google_compute_instance_template.node network_interface.network_ip, google_compute_instance_group_manager.node target_size = node_count, stateful_internal_ip and RECREATE when fronted (fb2d69a)"
    ],
    "caller": "qip-edge-node main.rs NodeConfig::from_env reads QIP_PEER_MESH_LISTEN/PEERS/CLOCK_BOUND_MS and calls qip_peer_link::PeerMesh::read; under the template's QIP_TLS_MODE=cas, run() starts (or shares the fabric's) CA Service identity, PeerMesh::settings joins it, qip_peer_link::spawn starts the session thread whose ReflexPort the DecisionLoop holds, with PeerSeries on the assembly's scrape registry. The execution-node module renders cell=qip-exec-<cell>-<env>.<project>.iam.gserviceaccount.com@front:port at both render sites and binds each node's front_address to its machine's nic0. On committed configuration peer_mesh is null in every environment; the dev setting is in the protected patch, released under 33.337.",
    "tests": [
@@ -1734,11 +1680,11 @@
    ],
    "commands": [
     {
-     "run": "head 83d403e (integration a18feb4 merged): cd backend && cargo fmt --all --check",
-     "result": "exit 0, no output"
+     "run": "head 296874f (+ a392afd, rustfmt only): cd backend && cargo fmt --all --check",
+     "result": "exit 1 at 296874f on cycle_unwind_hedge.rs's new assert; fixed in a392afd, then exit 0"
     },
     {
-     "run": "cd backend && cargo clippy -p qip-peer-link -p qip-edge-node -p qip-acceptance --all-targets -- -D warnings",
+     "run": "cd backend && cargo clippy -p qip-peer-link -p qip-edge-node -p qip-acceptance -p qip-peer --all-targets -- -D warnings",
      "result": "no output (zero warnings)"
     },
     {
@@ -1746,7 +1692,7 @@
      "result": "passed 1964 failed 0"
     },
     {
-     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed over 62 binaries)",
+     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed)",
      "result": "passed 409 failed 0"
     },
     {
@@ -1755,7 +1701,7 @@
     },
     {
      "run": "cd backend && cargo test -p qip-peer --no-fail-fast (summed over 4 binaries)",
-     "result": "passed 6 failed 0"
+     "result": "passed 7 failed 0"
     },
     {
      "run": "cd backend && cargo test -p qip-edge --no-fail-fast (summed over 47 binaries)",
@@ -1779,22 +1725,14 @@
     },
     {
      "run": "terraform 1.9.8 test (modules/execution-node)",
-     "result": "Success! 74 passed, 0 failed."
+     "result": "Success! 75 passed, 0 failed."
     },
     {
-     "run": "terraform 1.9.8 fmt -check (modules/execution-node)",
-     "result": "exit 0"
+     "run": "terraform 1.9.8 test (infrastructure/terraform, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch, at fb2d69a's module)",
+     "result": "Success! 171 passed, 0 failed."
     },
     {
-     "run": "terraform 1.9.8 test (infrastructure/terraform, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch applied in order, at 64cf6f8)",
-     "result": "Success! 168 passed, 0 failed."
-    },
-    {
-     "run": "terraform 1.9.8 fmt -check -recursive . ../environments (same worktree)",
-     "result": "exit 0"
-    },
-    {
-     "run": "peer_link two_nodes_on_service_account_certificates (binary run 40 times)",
+     "run": "peer_link two_nodes_on_service_account_certificates (binary run 40 times, earlier pass)",
      "result": "ok=40 bad=0"
     }
    ],
@@ -1809,7 +1747,7 @@
     "Plan, review and apply dev with both nodes enabled (infra.yml up), the boot image baked for c4-highcpu-8."
    ],
    "deploy_step": "The release acts above, in order; the last is infra.yml up on dev with the peer-mesh patch applied and chicago-1 released.",
-   "post_deploy_check": "Over IAP SSH on each node: curl -s localhost:<health_port>/health | jq .peer_mesh shows frames_received > 0, frames_refused well below frames_received, clocks_measured >= 1; curl -s localhost:<health_port>/metrics | grep qip_edge_peer_round_trip_ms shows a positive value; gcloud compute instances list --filter=name~qip-dev-exec-<node> --format='value(networkInterfaces[0].networkIP)' equals the node's front_address. First-apply check this lane could not run: Compute Engine applies the per-instance configuration's reserved address to the group's machine (gcloud compute instance-groups managed describe-instance-config shows the address, and the instance's networkIP equals front_address).",
+   "post_deploy_check": "Over IAP SSH on each node: curl -s localhost:<health_port>/health | jq .peer_mesh shows frames_received > 0, frames_refused well below frames_received, clocks_measured >= 1; curl -s localhost:<health_port>/metrics | grep qip_edge_peer_round_trip_ms shows a positive value; gcloud compute instances list --filter=name~qip-dev-exec-<node> --format='value(networkInterfaces[0].networkIP)' equals the node's front_address. First-apply check this lane could not run: the group's one machine boots holding front_address (the instance's networkIP) and keeps it after a RECREATE replacement, and the group runs exactly one machine.",
    "remaining": "",
    "waits_on": "release acts only (33.336, 33.337)"
   },
@@ -1826,9 +1764,9 @@
     "infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl: QIP_PEER_MESH_PEERS=${peer_mesh_peers}",
     "infrastructure/terraform/modules/execution-node/variables.tf: peer_mesh.peers keyed by cell id",
     "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: peers keyed chicago-1 / newyork-1 (regenerated)",
-    "infrastructure/terraform/modules/execution-node/main.tf: google_compute_address.peer_mesh_front, google_compute_per_instance_config.peer_mesh, google_compute_instance_group_manager.node stateful_internal_ip and RECREATE update policy when fronted (R12-MESH-1073)",
     "infrastructure/terraform/modules/execution-node/variables.tf: peer_mesh.front_address",
-    "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: root peer_mesh.front_address type; dev front_address 10.67.0.10 (newyork-1), 10.68.0.10 (chicago-1)"
+    "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: root peer_mesh.front_address type; dev front_address 10.67.0.10 (newyork-1), 10.68.0.10 (chicago-1)",
+    "infrastructure/terraform/modules/execution-node/main.tf: google_compute_address.peer_mesh_front (node_count <= 1 precondition), google_compute_instance_template.node network_interface.network_ip, google_compute_instance_group_manager.node target_size = node_count, stateful_internal_ip and RECREATE when fronted (fb2d69a)"
    ],
    "caller": "qip-edge-node main.rs NodeConfig::from_env reads QIP_PEER_MESH_LISTEN/PEERS/CLOCK_BOUND_MS and calls qip_peer_link::PeerMesh::read; under the template's QIP_TLS_MODE=cas, run() starts (or shares the fabric's) CA Service identity, PeerMesh::settings joins it, qip_peer_link::spawn starts the session thread whose ReflexPort the DecisionLoop holds, with PeerSeries on the assembly's scrape registry. The execution-node module renders cell=qip-exec-<cell>-<env>.<project>.iam.gserviceaccount.com@front:port at both render sites and binds each node's front_address to its machine's nic0. On committed configuration peer_mesh is null in every environment; the dev setting is in the protected patch, released under 33.337.",
    "tests": [
@@ -1945,11 +1883,11 @@
    ],
    "commands": [
     {
-     "run": "head 83d403e (integration a18feb4 merged): cd backend && cargo fmt --all --check",
-     "result": "exit 0, no output"
+     "run": "head 296874f (+ a392afd, rustfmt only): cd backend && cargo fmt --all --check",
+     "result": "exit 1 at 296874f on cycle_unwind_hedge.rs's new assert; fixed in a392afd, then exit 0"
     },
     {
-     "run": "cd backend && cargo clippy -p qip-peer-link -p qip-edge-node -p qip-acceptance --all-targets -- -D warnings",
+     "run": "cd backend && cargo clippy -p qip-peer-link -p qip-edge-node -p qip-acceptance -p qip-peer --all-targets -- -D warnings",
      "result": "no output (zero warnings)"
     },
     {
@@ -1957,7 +1895,7 @@
      "result": "passed 1964 failed 0"
     },
     {
-     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed over 62 binaries)",
+     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed)",
      "result": "passed 409 failed 0"
     },
     {
@@ -1966,7 +1904,7 @@
     },
     {
      "run": "cd backend && cargo test -p qip-peer --no-fail-fast (summed over 4 binaries)",
-     "result": "passed 6 failed 0"
+     "result": "passed 7 failed 0"
     },
     {
      "run": "cd backend && cargo test -p qip-edge --no-fail-fast (summed over 47 binaries)",
@@ -1990,22 +1928,14 @@
     },
     {
      "run": "terraform 1.9.8 test (modules/execution-node)",
-     "result": "Success! 74 passed, 0 failed."
+     "result": "Success! 75 passed, 0 failed."
     },
     {
-     "run": "terraform 1.9.8 fmt -check (modules/execution-node)",
-     "result": "exit 0"
+     "run": "terraform 1.9.8 test (infrastructure/terraform, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch, at fb2d69a's module)",
+     "result": "Success! 171 passed, 0 failed."
     },
     {
-     "run": "terraform 1.9.8 test (infrastructure/terraform, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch applied in order, at 64cf6f8)",
-     "result": "Success! 168 passed, 0 failed."
-    },
-    {
-     "run": "terraform 1.9.8 fmt -check -recursive . ../environments (same worktree)",
-     "result": "exit 0"
-    },
-    {
-     "run": "peer_link two_nodes_on_service_account_certificates (binary run 40 times)",
+     "run": "peer_link two_nodes_on_service_account_certificates (binary run 40 times, earlier pass)",
      "result": "ok=40 bad=0"
     }
    ],
@@ -2020,9 +1950,520 @@
     "Plan, review and apply dev with both nodes enabled (infra.yml up), the boot image baked for c4-highcpu-8."
    ],
    "deploy_step": "The release acts above, in order; the last is infra.yml up on dev with the peer-mesh patch applied and chicago-1 released.",
-   "post_deploy_check": "Over IAP SSH on each node: curl -s localhost:<health_port>/health | jq .peer_mesh shows frames_received > 0, frames_refused well below frames_received, clocks_measured >= 1; curl -s localhost:<health_port>/metrics | grep qip_edge_peer_round_trip_ms shows a positive value; gcloud compute instances list --filter=name~qip-dev-exec-<node> --format='value(networkInterfaces[0].networkIP)' equals the node's front_address. First-apply check this lane could not run: Compute Engine applies the per-instance configuration's reserved address to the group's machine (gcloud compute instance-groups managed describe-instance-config shows the address, and the instance's networkIP equals front_address).",
+   "post_deploy_check": "Over IAP SSH on each node: curl -s localhost:<health_port>/health | jq .peer_mesh shows frames_received > 0, frames_refused well below frames_received, clocks_measured >= 1; curl -s localhost:<health_port>/metrics | grep qip_edge_peer_round_trip_ms shows a positive value; gcloud compute instances list --filter=name~qip-dev-exec-<node> --format='value(networkInterfaces[0].networkIP)' equals the node's front_address. First-apply check this lane could not run: the group's one machine boots holding front_address (the instance's networkIP) and keeps it after a RECREATE replacement, and the group runs exactly one machine.",
    "remaining": "",
    "waits_on": "release acts only (33.336, 33.337)"
+  },
+  {
+   "id": "R12-MESH-1010",
+   "claim": "DEPLOY-READY",
+   "reason": "Two cells exchange an opportunity epoch over the bound transport and each reserves its own leg (node test); an epoch of 1 or 21 legs is refused at validate and as a token, 2 and 20 admitted. The stable-address defect that refuted it on 2026-12-10 is fixed (template network_ip, no per-instance configuration). Only release acts remain.",
+   "code": [
+    "backend/crates/edge/qip-peer-link/src/wire.rs: PeerSettings.certificate_names, PeerPlan::parse/check/secure, bound_once, Tls.cells, Wire::read (admitted name to bound cell), Outbound.certificate",
+    "backend/crates/edge/qip-peer-link/src/wire.rs: Wire::handshake, Handshake::step/finish, connect (non-blocking client handshake)",
+    "backend/crates/edge/qip-peer-link/src/config.rs: PeerMesh::read/cas/settings (moved out of qip-edge-node so only main.rs names the link past its port, mesh_lane MESH-013)",
+    "backend/crates/apps/qip-edge-node/src/main.rs: NodeConfig::from_env (reads QIP_PEER_MESH_LISTEN/PEERS/CLOCK_BOUND_MS, PeerMesh::read), run (CAS identity started or shared, mesh.settings, qip_peer_link::spawn)",
+    "infrastructure/terraform/modules/execution-node/main.tf: local.service_account_id, local.peer_mesh_peers (both render sites)",
+    "infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl: QIP_PEER_MESH_PEERS=${peer_mesh_peers}",
+    "infrastructure/terraform/modules/execution-node/variables.tf: peer_mesh.peers keyed by cell id",
+    "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: peers keyed chicago-1 / newyork-1 (regenerated)",
+    "infrastructure/terraform/modules/execution-node/variables.tf: peer_mesh.front_address",
+    "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: root peer_mesh.front_address type; dev front_address 10.67.0.10 (newyork-1), 10.68.0.10 (chicago-1)",
+    "infrastructure/terraform/modules/execution-node/main.tf: google_compute_address.peer_mesh_front (node_count <= 1 precondition), google_compute_instance_template.node network_interface.network_ip, google_compute_instance_group_manager.node target_size = node_count, stateful_internal_ip and RECREATE when fronted (fb2d69a)"
+   ],
+   "caller": "qip-edge-node main.rs NodeConfig::from_env reads QIP_PEER_MESH_LISTEN/PEERS/CLOCK_BOUND_MS and calls qip_peer_link::PeerMesh::read; under the template's QIP_TLS_MODE=cas, run() starts (or shares the fabric's) CA Service identity, PeerMesh::settings joins it, qip_peer_link::spawn starts the session thread whose ReflexPort the DecisionLoop holds, with PeerSeries on the assembly's scrape registry. The execution-node module renders cell=qip-exec-<cell>-<env>.<project>.iam.gserviceaccount.com@front:port at both render sites and binds each node's front_address to its machine's nic0. On committed configuration peer_mesh is null in every environment; the dev setting is in the protected patch, released under 33.337.",
+   "tests": [
+    "qip-peer::clock::an_epoch_of_one_or_twenty_one_legs_is_refused_and_two_or_twenty_admitted",
+    "qip-edge-node::peer_link::two_nodes_each_reserve_their_own_leg_of_one_epoch_over_the_peer_socket_and_a_twenty_one_leg_token_opens_nothing",
+    "qip-peer-link::mtls::a_certificate_bound_to_a_cell_speaks_for_that_cell_and_is_refused_for_any_other",
+    "qip-peer-link::mtls::a_wedged_peers_handshake_does_not_hold_the_listener_for_a_healthy_one",
+    "qip-edge-node::peer_link::two_nodes_on_service_account_certificates_measure_each_others_clocks_and_fire_one_epoch_over_the_bound_link",
+    "qip-edge-node::peer_mesh_config (both tests)",
+    "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes",
+    "modules/execution-node/tests/peer-mesh.tftest.hcl (all runs)"
+   ],
+   "tests_to_run": [
+    "qip-peer::clock::an_epoch_of_one_or_twenty_one_legs_is_refused_and_two_or_twenty_admitted",
+    "qip-edge-node::peer_link::two_nodes_each_reserve_their_own_leg_of_one_epoch_over_the_peer_socket_and_a_twenty_one_leg_token_opens_nothing",
+    "qip-peer-link::mtls::a_certificate_bound_to_a_cell_speaks_for_that_cell_and_is_refused_for_any_other",
+    "qip-peer-link::mtls::a_wedged_peers_handshake_does_not_hold_the_listener_for_a_healthy_one",
+    "qip-edge-node::peer_link::two_nodes_on_service_account_certificates_measure_each_others_clocks_and_fire_one_epoch_over_the_bound_link",
+    "qip-edge-node::peer_mesh_config (both tests)",
+    "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes",
+    "modules/execution-node/tests/peer-mesh.tftest.hcl (all runs)"
+   ],
+   "mutations": [
+    {
+     "change": "qip-peer MIN_LEGS = 1",
+     "failed": "clock.rs:305 'a leg count outside 2..=20 must be refused'",
+     "restored": true
+    },
+    {
+     "change": "qip-peer MAX_LEGS = 21",
+     "failed": "clock.rs:305 same",
+     "restored": true
+    },
+    {
+     "change": "wire.rs Wire::read: drop the tls.cells lookup (tag frames with the admitted certificate name)",
+     "failed": "mtls.rs:340 'the bound peer's own frame was refused: [Refusal { kind: \"sender_mismatch\", reason: \"an edge state names `europe-1` and arrived from `qip-exec-europe-1-dev.pool-test.iam.gserviceaccount.com`...' (the original defect); and peer_link node test 'the coordinator never fired ... frames_received: 6148, frames_refused: 6148'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs Wire::read: InboundFrame.from = None",
+     "failed": "mtls.rs:356 'a frame naming `tokyo-1` was admitted' left 0 right 1",
+     "restored": true
+    },
+    {
+     "change": "wire.rs bound_once: ignore a certificate owned by two cells",
+     "failed": "wire.rs:1305 'one certificate bound to two cells was admitted'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs checks: drop the plaintext-binding refusal",
+     "failed": "wire.rs:1329 expect_err 'a binding on a plaintext link authenticates nothing'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs PeerPlan::parse: store the binding under the certificate name",
+     "failed": "wire.rs:1277 'well formed' (parse refused the stray binding)",
+     "restored": true
+    },
+    {
+     "change": "peer_mesh.rs Issued arm: route through LinkSecurity::from_lookup (pre-B108 path)",
+     "failed": "peer_mesh_config.rs:90 'the deployed configuration is admitted: Invalid(\"configuration: QIP_TLS_MODE=cas: this link's certificate is issued by Certificate Authority Service, which this caller does not run...'",
+     "restored": true
+    },
+    {
+     "change": "peer_mesh.rs Issued arm: drop plan.check(true)",
+     "failed": "peer_mesh_config.rs:148 'a name no certificate carries was admitted under cas'",
+     "restored": true
+    },
+    {
+     "change": "peer_mesh.rs settings: clear certificate_names after securing",
+     "failed": "peer_mesh_config.rs:120 certificate_name(\"chicago-1\") assertion",
+     "restored": true
+    },
+    {
+     "change": "wire.rs connect: complete the client handshake blocking (pre-B108 shape)",
+     "failed": "mtls.rs wedged test 3 of 3: 'c's frame took 977.930477ms to reach a while a's handshake with the wedged b was outstanding'; peer_link node test failed 4 of 6 'the coordinator never fired ... sent: 0, send_failures: 58'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs Wire::handshake: write none of the held frames",
+     "failed": "mtls.rs 'no frame crossed the TLS link'",
+     "restored": true
+    },
+    {
+     "change": "module main.tf peer_mesh_peers: render cell=ip:port (no binding)",
+     "failed": "terraform test 'Failure! 57 passed, 3 failed.' (two_declared_peers..., a_peer_mesh_with_no_clock_bound..., the_standby_renders...)",
+     "restored": true
+    },
+    {
+     "change": "module main.tf account_id: a different string from service_account_id",
+     "failed": "terraform test the_name_a_peer_is_bound_to_is_the_name_its_own_node_is_issued fail; 'Failure! 59 passed, 1 failed.'",
+     "restored": true
+    },
+    {
+     "change": "module main.tf standby render site: old cell=ip:port form",
+     "failed": "terraform test the_standby_renders_the_same_bound_peers_as_the_primary fail",
+     "restored": true
+    },
+    {
+     "change": "patch: newyork-1's peer keyed by chicago-1's certificate DNS name (B85's form)",
+     "failed": "release_step_patches 'newyork-1's peer is not keyed by chicago-1's cell id'",
+     "restored": true
+    },
+    {
+     "change": "module main.tf binding formula without qip-exec-",
+     "failed": "release_step_patches 'the execution-node module binds no peer cell to the certificate name its node is issued'",
+     "restored": true
+    },
+    {
+     "change": "module: drop the stateful_internal_ip block",
+     "failed": "terraform test a_front_address_reserves_one_internal_address... fail",
+     "restored": true
+    },
+    {
+     "change": "module: SUBSTITUTE kept on a fronted node",
+     "failed": "terraform test a_front_address_reserves_one_internal_address... fail (Test assertion failed)",
+     "restored": true
+    },
+    {
+     "change": "module precondition: drop the upper subnet bound",
+     "failed": "terraform test a_front_address_outside_the_nodes_subnet_is_refused_at_plan fail (Missing expected failure)",
+     "restored": true
+    },
+    {
+     "change": "module precondition: node_count <= 2",
+     "failed": "terraform test a_fronted_node_asked_to_hold_two_machines_is_refused... fail",
+     "restored": true
+    },
+    {
+     "change": "module: delete_rule ON_PERMANENT_INSTANCE_DELETION",
+     "failed": "release_step_patches 'front lacks delete_rule = \"NEVER\"'",
+     "restored": true
+    },
+    {
+     "change": "patch: chicago-1 front_address 10.68.0.11",
+     "failed": "release_step_patches 'newyork-1 dials chicago-1 at 10.68.0.10, which is not the front address chicago-1 reserves'",
+     "restored": true
+    },
+    {
+     "change": "module: template network_ip null",
+     "failed": "terraform test a_front_address_reserves_one_internal_address_..._binds_it_to_the_nodes_machine fail; release_step_patches 'front lacks network_ip = ...'",
+     "restored": true
+    },
+    {
+     "change": "module: node group target_size node_count + 1 when fronted",
+     "failed": "terraform test the binding run and a_fronted_node_with_no_machine_asked_for_starts_none fail",
+     "restored": true
+    },
+    {
+     "change": "module: admit node_count <= 2 when fronted",
+     "failed": "terraform test a_fronted_node_asked_to_hold_two_machines_is_refused_... fail (Missing expected failure)",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "head 296874f (+ a392afd, rustfmt only): cd backend && cargo fmt --all --check",
+     "result": "exit 1 at 296874f on cycle_unwind_hedge.rs's new assert; fixed in a392afd, then exit 0"
+    },
+    {
+     "run": "cd backend && cargo clippy -p qip-peer-link -p qip-edge-node -p qip-acceptance -p qip-peer --all-targets -- -D warnings",
+     "result": "no output (zero warnings)"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over 275 binaries)",
+     "result": "passed 1964 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed)",
+     "result": "passed 409 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-peer-link --no-fail-fast (summed over 5 binaries)",
+     "result": "passed 22 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-peer --no-fail-fast (summed over 4 binaries)",
+     "result": "passed 7 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-edge --no-fail-fast (summed over 47 binaries)",
+     "result": "passed 542 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-api --no-fail-fast (summed over 25 binaries)",
+     "result": "passed 319 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-deepbrain --no-fail-fast (summed over 36 binaries)",
+     "result": "passed 545 failed 0"
+    },
+    {
+     "run": "./scripts/check-dependencies.sh",
+     "result": "dependency policy: 42 third-party package(s), all permitted"
+    },
+    {
+     "run": "./scripts/check-secrets.sh",
+     "result": "secret scan: nothing found"
+    },
+    {
+     "run": "terraform 1.9.8 test (modules/execution-node)",
+     "result": "Success! 75 passed, 0 failed."
+    },
+    {
+     "run": "terraform 1.9.8 test (infrastructure/terraform, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch, at fb2d69a's module)",
+     "result": "Success! 171 passed, 0 failed."
+    },
+    {
+     "run": "peer_link two_nodes_on_service_account_certificates (binary run 40 times, earlier pass)",
+     "result": "ok=40 bad=0"
+    }
+   ],
+   "decisions_proposed": [
+    "A peer entry with no binding is bound to a certificate carrying its own cell id (hand-placed test identities); a binding on a plaintext link, an empty binding and one certificate bound to two cells are refused. Only adds refusals; derives from ADR 0112 (one workload identity per certificate) and qip_peer sender_is.",
+    "The module derives each peer's certificate name from the peer's cell id with the formula its own google_service_account uses, rather than taking a second tfvars attribute: one formula cannot be written two ways. Derives from qip_tls::cas WorkloadSubject::from_service_account."
+   ],
+   "release_acts": [
+    "Apply docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch after node-enable, EXEC-5075 and SEC-9128 (release order pinned by release_step_patches), with a person's review (33.337).",
+    "Release chicago-1's hold (held = false) once newyork-1's shadow-period finding is committed (ADR 0035, 33.337).",
+    "Measure the deployed pair's p99 clock offset and write clock_bound_ms as a protected tfvars patch (33.336); until then the 5 ms default holds and only refuses.",
+    "Plan, review and apply dev with both nodes enabled (infra.yml up), the boot image baked for c4-highcpu-8."
+   ],
+   "deploy_step": "The release acts above, in order; the last is infra.yml up on dev with the peer-mesh patch applied and chicago-1 released.",
+   "post_deploy_check": "Over IAP SSH on each node: curl -s localhost:<health_port>/health | jq .peer_mesh shows frames_received > 0, frames_refused well below frames_received, clocks_measured >= 1; curl -s localhost:<health_port>/metrics | grep qip_edge_peer_round_trip_ms shows a positive value; gcloud compute instances list --filter=name~qip-dev-exec-<node> --format='value(networkInterfaces[0].networkIP)' equals the node's front_address. First-apply check this lane could not run: the group's one machine boots holding front_address (the instance's networkIP) and keeps it after a RECREATE replacement, and the group runs exactly one machine.",
+   "remaining": "",
+   "waits_on": "release acts only (33.336, 33.337)"
+  },
+  {
+   "id": "R12-MESH-10112",
+   "claim": "DEPLOY-READY",
+   "reason": "No leg fires after epoch expiry and FIRE waits on every leg's reservation and a loss bound covering recovery, on the production saga between two nodes; the stable-address remainder is fixed (template network_ip). Only release acts remain.",
+   "code": [
+    "backend/crates/edge/qip-peer-link/src/wire.rs: PeerSettings.certificate_names, PeerPlan::parse/check/secure, bound_once, Tls.cells, Wire::read (admitted name to bound cell), Outbound.certificate",
+    "backend/crates/edge/qip-peer-link/src/wire.rs: Wire::handshake, Handshake::step/finish, connect (non-blocking client handshake)",
+    "backend/crates/edge/qip-peer-link/src/config.rs: PeerMesh::read/cas/settings (moved out of qip-edge-node so only main.rs names the link past its port, mesh_lane MESH-013)",
+    "backend/crates/apps/qip-edge-node/src/main.rs: NodeConfig::from_env (reads QIP_PEER_MESH_LISTEN/PEERS/CLOCK_BOUND_MS, PeerMesh::read), run (CAS identity started or shared, mesh.settings, qip_peer_link::spawn)",
+    "infrastructure/terraform/modules/execution-node/main.tf: local.service_account_id, local.peer_mesh_peers (both render sites)",
+    "infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl: QIP_PEER_MESH_PEERS=${peer_mesh_peers}",
+    "infrastructure/terraform/modules/execution-node/variables.tf: peer_mesh.peers keyed by cell id",
+    "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: peers keyed chicago-1 / newyork-1 (regenerated)",
+    "infrastructure/terraform/modules/execution-node/variables.tf: peer_mesh.front_address",
+    "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch: root peer_mesh.front_address type; dev front_address 10.67.0.10 (newyork-1), 10.68.0.10 (chicago-1)",
+    "infrastructure/terraform/modules/execution-node/main.tf: google_compute_address.peer_mesh_front (node_count <= 1 precondition), google_compute_instance_template.node network_interface.network_ip, google_compute_instance_group_manager.node target_size = node_count, stateful_internal_ip and RECREATE when fronted (fb2d69a)"
+   ],
+   "caller": "qip-edge-node main.rs NodeConfig::from_env reads QIP_PEER_MESH_LISTEN/PEERS/CLOCK_BOUND_MS and calls qip_peer_link::PeerMesh::read; under the template's QIP_TLS_MODE=cas, run() starts (or shares the fabric's) CA Service identity, PeerMesh::settings joins it, qip_peer_link::spawn starts the session thread whose ReflexPort the DecisionLoop holds, with PeerSeries on the assembly's scrape registry. The execution-node module renders cell=qip-exec-<cell>-<env>.<project>.iam.gserviceaccount.com@front:port at both render sites and binds each node's front_address to its machine's nic0. On committed configuration peer_mesh is null in every environment; the dev setting is in the protected patch, released under 33.337.",
+   "tests": [
+    "qip-peer-link::saga::a_fired_cycle_that_outlives_its_ttl_is_not_counted_as_lapsed",
+    "qip-edge-node::decision_loop::a_cycle_whose_peer_is_lost_mid_epoch_is_refused_at_its_ttl_while_the_single_venue_strategy_keeps_trading",
+    "qip-peer-link::saga::a_leg_whose_unwind_bound_does_not_cover_the_cells_exit_is_declined_and_no_leg_is_sent",
+    "qip-edge-node::peer_link::two_nodes_on_service_account_certificates_measure_each_others_clocks_and_fire_one_epoch_over_the_bound_link",
+    "qip-peer-link::mtls::a_certificate_bound_to_a_cell_speaks_for_that_cell_and_is_refused_for_any_other",
+    "qip-peer-link::mtls::a_wedged_peers_handshake_does_not_hold_the_listener_for_a_healthy_one",
+    "qip-edge-node::peer_link::two_nodes_on_service_account_certificates_measure_each_others_clocks_and_fire_one_epoch_over_the_bound_link",
+    "qip-edge-node::peer_mesh_config (both tests)",
+    "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes",
+    "modules/execution-node/tests/peer-mesh.tftest.hcl (all runs)"
+   ],
+   "tests_to_run": [
+    "qip-peer-link::saga::a_fired_cycle_that_outlives_its_ttl_is_not_counted_as_lapsed",
+    "qip-edge-node::decision_loop::a_cycle_whose_peer_is_lost_mid_epoch_is_refused_at_its_ttl_while_the_single_venue_strategy_keeps_trading",
+    "qip-peer-link::saga::a_leg_whose_unwind_bound_does_not_cover_the_cells_exit_is_declined_and_no_leg_is_sent",
+    "qip-edge-node::peer_link::two_nodes_on_service_account_certificates_measure_each_others_clocks_and_fire_one_epoch_over_the_bound_link",
+    "qip-peer-link::mtls::a_certificate_bound_to_a_cell_speaks_for_that_cell_and_is_refused_for_any_other",
+    "qip-peer-link::mtls::a_wedged_peers_handshake_does_not_hold_the_listener_for_a_healthy_one",
+    "qip-edge-node::peer_link::two_nodes_on_service_account_certificates_measure_each_others_clocks_and_fire_one_epoch_over_the_bound_link",
+    "qip-edge-node::peer_mesh_config (both tests)",
+    "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes",
+    "modules/execution-node/tests/peer-mesh.tftest.hcl (all runs)"
+   ],
+   "mutations": [
+    {
+     "change": "wire.rs Wire::read: drop the tls.cells lookup (tag frames with the admitted certificate name)",
+     "failed": "mtls.rs:340 'the bound peer's own frame was refused: [Refusal { kind: \"sender_mismatch\", reason: \"an edge state names `europe-1` and arrived from `qip-exec-europe-1-dev.pool-test.iam.gserviceaccount.com`...' (the original defect); and peer_link node test 'the coordinator never fired ... frames_received: 6148, frames_refused: 6148'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs Wire::read: InboundFrame.from = None",
+     "failed": "mtls.rs:356 'a frame naming `tokyo-1` was admitted' left 0 right 1",
+     "restored": true
+    },
+    {
+     "change": "wire.rs bound_once: ignore a certificate owned by two cells",
+     "failed": "wire.rs:1305 'one certificate bound to two cells was admitted'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs checks: drop the plaintext-binding refusal",
+     "failed": "wire.rs:1329 expect_err 'a binding on a plaintext link authenticates nothing'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs PeerPlan::parse: store the binding under the certificate name",
+     "failed": "wire.rs:1277 'well formed' (parse refused the stray binding)",
+     "restored": true
+    },
+    {
+     "change": "peer_mesh.rs Issued arm: route through LinkSecurity::from_lookup (pre-B108 path)",
+     "failed": "peer_mesh_config.rs:90 'the deployed configuration is admitted: Invalid(\"configuration: QIP_TLS_MODE=cas: this link's certificate is issued by Certificate Authority Service, which this caller does not run...'",
+     "restored": true
+    },
+    {
+     "change": "peer_mesh.rs Issued arm: drop plan.check(true)",
+     "failed": "peer_mesh_config.rs:148 'a name no certificate carries was admitted under cas'",
+     "restored": true
+    },
+    {
+     "change": "peer_mesh.rs settings: clear certificate_names after securing",
+     "failed": "peer_mesh_config.rs:120 certificate_name(\"chicago-1\") assertion",
+     "restored": true
+    },
+    {
+     "change": "wire.rs connect: complete the client handshake blocking (pre-B108 shape)",
+     "failed": "mtls.rs wedged test 3 of 3: 'c's frame took 977.930477ms to reach a while a's handshake with the wedged b was outstanding'; peer_link node test failed 4 of 6 'the coordinator never fired ... sent: 0, send_failures: 58'",
+     "restored": true
+    },
+    {
+     "change": "wire.rs Wire::handshake: write none of the held frames",
+     "failed": "mtls.rs 'no frame crossed the TLS link'",
+     "restored": true
+    },
+    {
+     "change": "module main.tf peer_mesh_peers: render cell=ip:port (no binding)",
+     "failed": "terraform test 'Failure! 57 passed, 3 failed.' (two_declared_peers..., a_peer_mesh_with_no_clock_bound..., the_standby_renders...)",
+     "restored": true
+    },
+    {
+     "change": "module main.tf account_id: a different string from service_account_id",
+     "failed": "terraform test the_name_a_peer_is_bound_to_is_the_name_its_own_node_is_issued fail; 'Failure! 59 passed, 1 failed.'",
+     "restored": true
+    },
+    {
+     "change": "module main.tf standby render site: old cell=ip:port form",
+     "failed": "terraform test the_standby_renders_the_same_bound_peers_as_the_primary fail",
+     "restored": true
+    },
+    {
+     "change": "patch: newyork-1's peer keyed by chicago-1's certificate DNS name (B85's form)",
+     "failed": "release_step_patches 'newyork-1's peer is not keyed by chicago-1's cell id'",
+     "restored": true
+    },
+    {
+     "change": "module main.tf binding formula without qip-exec-",
+     "failed": "release_step_patches 'the execution-node module binds no peer cell to the certificate name its node is issued'",
+     "restored": true
+    },
+    {
+     "change": "module: drop the stateful_internal_ip block",
+     "failed": "terraform test a_front_address_reserves_one_internal_address... fail",
+     "restored": true
+    },
+    {
+     "change": "module: SUBSTITUTE kept on a fronted node",
+     "failed": "terraform test a_front_address_reserves_one_internal_address... fail (Test assertion failed)",
+     "restored": true
+    },
+    {
+     "change": "module precondition: drop the upper subnet bound",
+     "failed": "terraform test a_front_address_outside_the_nodes_subnet_is_refused_at_plan fail (Missing expected failure)",
+     "restored": true
+    },
+    {
+     "change": "module precondition: node_count <= 2",
+     "failed": "terraform test a_fronted_node_asked_to_hold_two_machines_is_refused... fail",
+     "restored": true
+    },
+    {
+     "change": "module: delete_rule ON_PERMANENT_INSTANCE_DELETION",
+     "failed": "release_step_patches 'front lacks delete_rule = \"NEVER\"'",
+     "restored": true
+    },
+    {
+     "change": "patch: chicago-1 front_address 10.68.0.11",
+     "failed": "release_step_patches 'newyork-1 dials chicago-1 at 10.68.0.10, which is not the front address chicago-1 reserves'",
+     "restored": true
+    },
+    {
+     "change": "module: template network_ip null",
+     "failed": "terraform test a_front_address_reserves_one_internal_address_..._binds_it_to_the_nodes_machine fail; release_step_patches 'front lacks network_ip = ...'",
+     "restored": true
+    },
+    {
+     "change": "module: node group target_size node_count + 1 when fronted",
+     "failed": "terraform test the binding run and a_fronted_node_with_no_machine_asked_for_starts_none fail",
+     "restored": true
+    },
+    {
+     "change": "module: admit node_count <= 2 when fronted",
+     "failed": "terraform test a_fronted_node_asked_to_hold_two_machines_is_refused_... fail (Missing expected failure)",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "head 296874f (+ a392afd, rustfmt only): cd backend && cargo fmt --all --check",
+     "result": "exit 1 at 296874f on cycle_unwind_hedge.rs's new assert; fixed in a392afd, then exit 0"
+    },
+    {
+     "run": "cd backend && cargo clippy -p qip-peer-link -p qip-edge-node -p qip-acceptance -p qip-peer --all-targets -- -D warnings",
+     "result": "no output (zero warnings)"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over 275 binaries)",
+     "result": "passed 1964 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed)",
+     "result": "passed 409 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-peer-link --no-fail-fast (summed over 5 binaries)",
+     "result": "passed 22 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-peer --no-fail-fast (summed over 4 binaries)",
+     "result": "passed 7 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-edge --no-fail-fast (summed over 47 binaries)",
+     "result": "passed 542 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-api --no-fail-fast (summed over 25 binaries)",
+     "result": "passed 319 failed 0"
+    },
+    {
+     "run": "cd backend && cargo test -p qip-deepbrain --no-fail-fast (summed over 36 binaries)",
+     "result": "passed 545 failed 0"
+    },
+    {
+     "run": "./scripts/check-dependencies.sh",
+     "result": "dependency policy: 42 third-party package(s), all permitted"
+    },
+    {
+     "run": "./scripts/check-secrets.sh",
+     "result": "secret scan: nothing found"
+    },
+    {
+     "run": "terraform 1.9.8 test (modules/execution-node)",
+     "result": "Success! 75 passed, 0 failed."
+    },
+    {
+     "run": "terraform 1.9.8 test (infrastructure/terraform, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch, at fb2d69a's module)",
+     "result": "Success! 171 passed, 0 failed."
+    },
+    {
+     "run": "peer_link two_nodes_on_service_account_certificates (binary run 40 times, earlier pass)",
+     "result": "ok=40 bad=0"
+    }
+   ],
+   "decisions_proposed": [
+    "A peer entry with no binding is bound to a certificate carrying its own cell id (hand-placed test identities); a binding on a plaintext link, an empty binding and one certificate bound to two cells are refused. Only adds refusals; derives from ADR 0112 (one workload identity per certificate) and qip_peer sender_is.",
+    "The module derives each peer's certificate name from the peer's cell id with the formula its own google_service_account uses, rather than taking a second tfvars attribute: one formula cannot be written two ways. Derives from qip_tls::cas WorkloadSubject::from_service_account."
+   ],
+   "release_acts": [
+    "Apply docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch after node-enable, EXEC-5075 and SEC-9128 (release order pinned by release_step_patches), with a person's review (33.337).",
+    "Release chicago-1's hold (held = false) once newyork-1's shadow-period finding is committed (ADR 0035, 33.337).",
+    "Measure the deployed pair's p99 clock offset and write clock_bound_ms as a protected tfvars patch (33.336); until then the 5 ms default holds and only refuses.",
+    "Plan, review and apply dev with both nodes enabled (infra.yml up), the boot image baked for c4-highcpu-8."
+   ],
+   "deploy_step": "The release acts above, in order; the last is infra.yml up on dev with the peer-mesh patch applied and chicago-1 released.",
+   "post_deploy_check": "Over IAP SSH on each node: curl -s localhost:<health_port>/health | jq .peer_mesh shows frames_received > 0, frames_refused well below frames_received, clocks_measured >= 1; curl -s localhost:<health_port>/metrics | grep qip_edge_peer_round_trip_ms shows a positive value; gcloud compute instances list --filter=name~qip-dev-exec-<node> --format='value(networkInterfaces[0].networkIP)' equals the node's front_address. First-apply check this lane could not run: the group's one machine boots holding front_address (the instance's networkIP) and keeps it after a RECREATE replacement, and the group runs exactly one machine.",
+   "remaining": "",
+   "waits_on": "release acts only (33.336, 33.337)"
+  },
+  {
+   "id": "R12-MESH-7143",
+   "claim": "STILL-PARTIAL",
+   "reason": "The centre half is asserted: the failed pass's leftover leg, settled from the kept report, is charged into the risk aggregate at its signed notional and is the gross the Hedge Brain reads. Two halves are not built.",
+   "code": [
+    "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::charge_cell_fills (unchanged)",
+    "backend/crates/apps/qip-edge-node/src/scheduler.rs: DecisionLoop::turn ships the failed pass's report once (unchanged)"
+   ],
+   "caller": "qip-api's mesh sink, through Platform::ingest_cell_report, calls charge_cell_fills; qip-edge-node's DecisionLoop::turn offers the delta.",
+   "tests": [
+    "qip-acceptance::cycle_unwind_hedge::the_failed_passs_kept_report_lets_the_centre_settle_the_leftover_leg"
+   ],
+   "mutations": [
+    {
+     "change": "charge_cell_fills charges no fill",
+     "failed": "cycle_unwind_hedge.rs:575 'the settled fill was not charged once'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-acceptance --test cycle_unwind_hedge",
+     "result": "test result: ok. 2 passed; 0 failed"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "1) The qip-edge-node scheduler test: a pass that fails after sending, its marked report shipped on exactly one delta, then cleared. It needs the node rig to run an arbitrage pass that a venue breaks, and a centre double that records delta bodies; neither exists in decision_loop.rs. 2) That the Hedge Brain plans against the leftover leg: on this rig a platform cycle reports 'the hedge brain read 6 of 8 axes; the book was not stressed' with the leg and without it, so a stressed scenario (price history and a declared candidate) is needed to show a plan change.",
+   "waits_on": "build work (this lane, next pass)"
   }
  ],
  "findings": [

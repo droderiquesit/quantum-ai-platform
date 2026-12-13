@@ -180,6 +180,42 @@ run "a_declared_broker_and_ledger_each_get_an_intended_and_a_forbidden_path" {
   }
 }
 
+# R12-SEC-10013, the crawler half. The crawler probe
+# (scripts/probe-crawler-egress.sh) tests from Cloud Run revisions, which no
+# module output names, so it runs after the apply rather than as a planned
+# test; the root hands it the destinations through `crawler_egress_probe`.
+# Those must be the very destinations the planned tests use, or the probe
+# would ask a revision a different question from the one the root asks a
+# machine. Planned with no machine declared, because the probe does not wait
+# on one: a crawler exists wherever the API or the deep brain does. Fails if
+# the output names its own copy of either address, the wrong port, or a
+# Google-API address other than the one the zones' egress rule admits.
+run "the_crawler_probe_is_handed_the_destinations_the_planned_tests_use" {
+  command = plan
+
+  assert {
+    condition     = length(module.connectivity_tests.intents) == 0
+    error_message = "Premise: no connectivity test is planned, so the output stands on its own."
+  }
+
+  assert {
+    condition = (
+      output.crawler_egress_probe.google_apis_address == cidrhost(module.trust_zones.google_apis_range, 0)
+      && output.crawler_egress_probe.google_apis_address == "199.36.153.4"
+    )
+    error_message = "The crawler probe's Google-API destination is not the first address of the range the trust zones admit: ${jsonencode(output.crawler_egress_probe)}"
+  }
+
+  assert {
+    condition = (
+      output.crawler_egress_probe.forbidden_destination == local.connectivity_forbidden_destination
+      && output.crawler_egress_probe.forbidden_destination == "1.1.1.1"
+      && output.crawler_egress_probe.port == 443
+    )
+    error_message = "The crawler probe's forbidden destination or port is not the planned tests': ${jsonencode(output.crawler_egress_probe)}"
+  }
+}
+
 # One machine alone is still a pair, and the other's tests do not appear
 # from nowhere. The ledger is the one that can stand alone: a broker refuses
 # to plan with no client to admit. Fails if the broker's entries are declared
