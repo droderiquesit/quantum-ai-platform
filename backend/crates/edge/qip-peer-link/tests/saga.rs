@@ -14,6 +14,9 @@
 #![allow(clippy::panic_in_result_fn)]
 #![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
 
+#[path = "../../../libs/qip-transport/tests/support/certs.rs"]
+mod certs;
+
 use qip_core::error::Result;
 use qip_core::{Clock, Decimal, SystemClock, dec};
 use qip_peer_link::boundary::{
@@ -466,5 +469,138 @@ fn a_closed_epoch_that_filled_in_full_raises_no_rebalance_task() -> Result<()> {
     assert!(americas.status().rebalance_new.is_empty());
     assert!(europe.status().rebalance_new.is_empty());
     assert_eq!(a.rebalance_tasks + e.rebalance_tasks, 0, "{a:?} {e:?}");
+    Ok(())
+}
+
+/// The deployed form of a peer: each cell bound to the certificate CA
+/// Service issues its node under `QIP_TLS_MODE=cas`, read through
+/// `PeerMesh::read` as `qip-edge-node`'s `main.rs` reads it.
+fn issued_port(
+    node: &str,
+    at: SocketAddr,
+    peer: &str,
+    peer_at: SocketAddr,
+    leaf: &certs::Minted,
+    ca: &certs::Minted,
+) -> Result<ReflexPort> {
+    let env = BTreeMap::from([
+        ("QIP_TLS_MODE", "cas".to_string()),
+        (
+            "QIP_CAS_CA_POOL",
+            "projects/peer-harness/locations/us-east4/caPools/qip-dev-internal".to_string(),
+        ),
+        (
+            "QIP_TLS_TRUST_ROOTS_PATH",
+            "/etc/qip/tls-trust-roots.pem".to_string(),
+        ),
+        (
+            "QIP_GOOGLE_TLS_ROOTS_PATH",
+            "/etc/qip/trust/google-roots.pem".to_string(),
+        ),
+    ]);
+    let peers = format!("{peer}={}@{peer_at}", certificate_name(peer));
+    let mesh = qip_peer_link::PeerMesh::read(
+        node,
+        Some(&at.to_string()),
+        Some(&peers),
+        None,
+        qip_core::deployment::Deployment::Dev,
+        &|key| env.get(key).cloned(),
+    )?
+    .expect("a mesh is configured");
+    let identity = Arc::new(qip_transport::tls::WorkloadIdentity::from_pem(
+        leaf.certificate_pem().as_bytes(),
+        leaf.key_pem().as_bytes(),
+        ca.certificate_pem().as_bytes(),
+    )?);
+    let (port, _) = qip_peer_link::spawn(&mesh.settings(Some(identity))?, Arc::new(SystemClock))?;
+    Ok(port)
+}
+
+fn certificate_name(cell: &str) -> String {
+    format!("qip-exec-{cell}-dev.peer-harness.iam.gserviceaccount.com")
+}
+
+/// R12-MESH-5065 between two cells on the deployed configuration: fills are
+/// streamed peer to peer and a partial fill drives the cycle's recovery.
+/// europe's touch fills three quarters of the leg the cycle was priced at,
+/// americas fills in full, and the fill europe streams — attributed to
+/// europe because its connection's certificate is bound to that cell —
+/// reaches americas, which unwinds its excess. Nothing in either direction
+/// is refused wholesale.
+///
+/// Mutations: tag inbound frames with the admitted certificate name instead
+/// of the bound cell (qip-peer-link `Wire::read`) and europe's fill report is
+/// refused as `sender_mismatch`, so the wait for the unwind times out; make
+/// `Saga::unwind` ignore the counterparty's smaller fill and `unwinds` stays
+/// 0.
+#[test]
+fn a_three_quarter_peer_fill_streamed_over_the_bound_link_drives_the_coordinators_unwind()
+-> Result<()> {
+    let ca = certs::authority("qip dev internal pool");
+    let americas_leaf = certs::leaf(&ca, 2, &certificate_name("americas"));
+    let europe_leaf = certs::leaf(&ca, 3, &certificate_name("europe"));
+    let mut pair = None;
+    for _ in 0..PORT_ATTEMPTS {
+        let (americas_at, europe_at) = (free_port(), free_port());
+        if let (Ok(americas), Ok(europe)) = (
+            issued_port(
+                "americas",
+                americas_at,
+                "europe",
+                europe_at,
+                &americas_leaf,
+                &ca,
+            ),
+            issued_port(
+                "europe",
+                europe_at,
+                "americas",
+                americas_at,
+                &europe_leaf,
+                &ca,
+            ),
+        ) {
+            pair = Some((americas, europe));
+            break;
+        }
+    }
+    let (americas, europe) = pair.expect("two loopback listeners");
+    let usa = Book {
+        venue: "XNYS",
+        bid: dec!("99"),
+        ask: dec!("100"),
+        displayed: dec!("50"),
+        authorised: dec!("10"),
+        fills: dec!("10"),
+        exit_cost: None,
+    };
+    let europe_book = Book {
+        venue: "XLON",
+        bid: dec!("101"),
+        ask: dec!("102"),
+        displayed: dec!("50"),
+        authorised: dec!("10"),
+        fills: dec!("7.5"),
+        exit_cost: None,
+    };
+    let (a, e) = run_until(
+        &americas,
+        &europe,
+        (&usa, &europe_book),
+        (true, true),
+        |a, e| a.unwinds >= 1 && e.fills >= 1,
+    );
+    assert!(
+        a.fires >= 1 && a.legs_sent >= 1 && e.legs_sent >= 1,
+        "{a:?} {e:?}"
+    );
+    assert!(a.fills >= 1 && e.fills >= 1, "{a:?} {e:?}");
+    for (cell, status) in [("americas", &a), ("europe", &e)] {
+        assert!(
+            status.frames_received > 0 && status.frames_refused < status.frames_received / 2,
+            "{cell} refused most of an authenticated peer's frames: {status:?}"
+        );
+    }
     Ok(())
 }

@@ -3833,6 +3833,26 @@ fn the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes() {
         "the execution-node module binds no peer cell to the certificate name its node is \
          issued, so the cell-id keys below would authenticate nobody"
     );
+    // R12-MESH-1073: the front's binding, which a mocked plan proves for the
+    // module's own harness but not for this release: the reserved address is
+    // the one the node's template puts on nic0, the group is sized to
+    // node_count and nothing else creates a machine (a named per-instance
+    // configuration once made a second), and the group pins it across a
+    // replacement. Whitespace is folded so
+    // alignment does not decide the check.
+    let folded: String = module.split_whitespace().collect::<Vec<_>>().join(" ");
+    for wire in [
+        "name = \"${local.name}-peer-front\"",
+        "network_ip = local.peer_mesh_front == null ? null : google_compute_address.peer_mesh_front[0].address",
+        "base_instance_name = local.name target_size = var.node_count",
+        "delete_rule = \"NEVER\"",
+    ] {
+        assert!(
+            folded.contains(wire),
+            "the execution-node module's peer-mesh front lacks `{wire}`: a reserved address \
+             no machine holds reads as a stable address and reaches no node"
+        );
+    }
 
     let nodes = ["newyork-1", "chicago-1"].map(|id| {
         tfvars_block(&tfvars, &format!("\"{id}\" = {{"))
@@ -3860,6 +3880,14 @@ fn the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes() {
         assert!(
             in_cidr(address, &other_subnet) && !in_cidr(address, &own_subnet),
             "{id} reaches {other_id} at {address}, not inside {other_id}'s subnet {other_subnet}"
+        );
+        // R12-MESH-1073: what {id} dials is exactly the stable address
+        // {other_id} reserves and forwards, so the address survives every
+        // replacement of {other_id}'s machine.
+        assert_eq!(
+            tfvars_value(other, "front_address").as_deref(),
+            Some(address.as_str()),
+            "{id} dials {other_id} at {address}, which is not the front address {other_id} reserves"
         );
         assert_eq!(
             Some(port.clone()),

@@ -2153,3 +2153,27 @@ reviewer refused.
   STILL-PARTIAL on 8112 and moves with it.
 
   Review: none needed. Rows: R12-DATA-8120.
+
+- **33.348** For R12-MESH-1073, a node's stable peer address is a reserved
+  internal address held on its machine's `nic0`, not a forwarding rule.
+  The work said to reserve an address and put an internal forwarding rule
+  in front of the node. qip-acceptance `gcp_placement` refuses that shape
+  in three tests: no machine group behind a load balancer, no forwarding
+  rule on the execution node, and every backend service states
+  `enable_cdn = false`. Lane B108 kept the guard and built the form B21's
+  10112 slice proposed.
+  - `front_address` is reserved INTERNAL in the node's subnet. A
+    per-instance config with `auto_delete = NEVER` binds it to the
+    machine's `nic0`, and the group pins it with `stateful_internal_ip`.
+    The peer dials the same address across a replacement.
+  - A fronted node is replaced by RECREATE with no surge, so it is down
+    for the length of a replacement. Under ADR 0008 a cell that cannot
+    reach its peer keeps working inside its envelope. This costs
+    availability on the peer link only, never a control.
+  - The setting is off by default. The dev addresses are in lane B85's
+    protected peer-mesh patch.
+  - One first-apply check is a release act: the reserved address lands
+    on the machine's `networkIP`.
+
+  Review: none needed. It keeps a placement guard rather than easing it,
+  and opens no new path. Rows: R12-MESH-1073.

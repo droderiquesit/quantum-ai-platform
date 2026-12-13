@@ -16,10 +16,10 @@ index 72b5701..17df3ab 100644
    sweep, because a record whose decision is "deploy one node" and whose status
    reads only "accepted" is read as a node that exists.
 diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
-index 6999e97..5cbf7b6 100644
+index 6999e97..b6d0c1c 100644
 --- a/infrastructure/environments/dev/terraform.tfvars
 +++ b/infrastructure/environments/dev/terraform.tfvars
-@@ -315,10 +315,62 @@ execution_nodes = {
+@@ -315,10 +315,67 @@ execution_nodes = {
      # it, qip-edge-node tests/pass.rs). Takes effect only when
      # execution_nodes_enabled is true.
      venue_quote_limits = "simulated-1=2048:1024:256:1024:32:256:60000"
@@ -41,8 +41,12 @@ index 6999e97..5cbf7b6 100644
 +    # record states a cross-region figure, and the default only refuses, so
 +    # the pair joins no epoch until the owner writes the bound measured on
 +    # the deployed pair (decisions_proposed, lane B85).
++    # R12-MESH-1073: the stable address newyork-1 is named by, reserved in its
++    # own subnet and forwarding the listen port to whichever machine its group
++    # holds; chicago-1 below names exactly this address.
 +    peer_mesh = {
-+      listen_port = 7441
++      listen_port   = 7441
++      front_address = "10.67.0.10"
 +      peers = {
 +        "chicago-1" = { address = "10.68.0.10", port = 7441 }
 +      }
@@ -78,7 +82,8 @@ index 6999e97..5cbf7b6 100644
 +    cross_region_mirror_path = ""
 +    venue_quote_limits       = "simulated-1=2048:1024:256:1024:32:256:60000"
 +    peer_mesh = {
-+      listen_port = 7441
++      listen_port   = 7441
++      front_address = "10.68.0.10"
 +      peers = {
 +        "newyork-1" = { address = "10.67.0.10", port = 7441 }
 +      }
@@ -87,10 +92,10 @@ index 6999e97..5cbf7b6 100644
  }
  
 diff --git a/infrastructure/terraform/main.tf b/infrastructure/terraform/main.tf
-index 62df8c4..8fd4dec 100644
+index ae3d807..e2e9b01 100644
 --- a/infrastructure/terraform/main.tf
 +++ b/infrastructure/terraform/main.tf
-@@ -787,8 +787,9 @@ module "execution_node" {
+@@ -793,8 +793,9 @@ module "execution_node" {
    # is false everywhere, so a node committed to a tfvars creates nothing
    # until the owner flips it, and its validations refuse the flip while the
    # node's image or allocation is still null.
@@ -103,7 +108,7 @@ index 62df8c4..8fd4dec 100644
    # Nothing here can be created before its API is on. See module "services".
    depends_on = [module.services]
 diff --git a/infrastructure/terraform/tests/execution-node-enable.tftest.hcl b/infrastructure/terraform/tests/execution-node-enable.tftest.hcl
-index de97e96..b39b7e9 100644
+index de97e96..38bd49c 100644
 --- a/infrastructure/terraform/tests/execution-node-enable.tftest.hcl
 +++ b/infrastructure/terraform/tests/execution-node-enable.tftest.hcl
 @@ -393,3 +393,89 @@ run "the_dev_nodes_quote_limits_reach_both_render_sites" {
@@ -197,7 +202,7 @@ index de97e96..b39b7e9 100644
 +  }
 +}
 diff --git a/infrastructure/terraform/variables.tf b/infrastructure/terraform/variables.tf
-index c3c9ab7..0b6b0e0 100644
+index c3c9ab7..2dfe216 100644
 --- a/infrastructure/terraform/variables.tf
 +++ b/infrastructure/terraform/variables.tf
 @@ -318,6 +318,13 @@ variable "execution_nodes" {
@@ -214,3 +219,13 @@ index c3c9ab7..0b6b0e0 100644
      region       = string
      zone         = string
      subnet_cidr  = string
+@@ -372,6 +379,9 @@ variable "execution_nodes" {
+     peer_mesh = optional(object({
+       listen_port    = number
+       clock_bound_ms = optional(number)
++      # R12-MESH-1073: the node's own stable internal address, reserved and
++      # forwarded by the module; null fronts nothing.
++      front_address = optional(string)
+       peers = map(object({
+         address = string
+         port    = number
