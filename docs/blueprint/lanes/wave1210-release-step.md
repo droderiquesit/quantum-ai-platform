@@ -805,6 +805,14 @@ Run these by a person, in this order.
      `QIP_TLS_MODE=cas`, the three `QIP_CAS_*` settings,
      `QIP_TLS_TRUST_ROOTS_PATH` and its volume.
 
+   With them, a person applies
+   `docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-custody-halt-series-qip-api.patch`.
+   It changes `apps/qip-api/src`, which no agent role edits (33.333), so it
+   is applied here and not by a lane. It records the two
+   `qip_api_custody_halts_*` series step 6 reads. The qip-api image that
+   step 5's promotion ships must be built from a tree with this patch in
+   it, or step 6 finds neither series.
+
    No acceptance file changes with it. The catalogue sets the six variables
    under the switch, so manifest_wiring needs no exception for them in any
    environment, before or after the flip.
