@@ -213,3 +213,72 @@ run "every_network_is_associated_with_the_baseline_firewall_policy" {
     error_message = "The baseline policy must deny ingress from every IPv4 and IPv6 source."
   }
 }
+
+# Decision 33.343: the Reflex network's private run.app zone, by which an
+# execution node with no external address reaches qip-api's mesh spine
+# through the restricted VIP. Off unless asked for, because a run.app answer
+# nobody proved (release proof has not yet shown the restricted VIP serves
+# run.app) would redirect a Google name in an environment with no node to use
+# it. The network the zone is bound to is an id no plan knows, so that it is
+# the Reflex network and no other is held on the configuration, in
+# `qip-acceptance`'s
+# `spine_keyed_infrastructure::the_run_app_zone_renders_on_reflex_only_and_only_with_execution_nodes_enabled`.
+#
+# Mutations: make the zone's count unconditional (the first run
+# fails); bind the zone to every network through `local.networks` (the
+# second run counts three bindings); point the wildcard at
+# `private.googleapis.com.`, the VIP no egress rule admits, rather than the
+# restricted VIP's name (the second run fails on rrdatas).
+run "no_run_app_zone_exists_unless_the_root_asks_for_one" {
+  command = plan
+
+  variables {
+    console_egress_cidr = null
+  }
+
+  assert {
+    condition     = length(google_dns_managed_zone.run_app) == 0 && length(google_dns_record_set.run_app_wildcard) == 0
+    error_message = "a run.app zone or record exists although run_app_private_zone was left at its default"
+  }
+
+  assert {
+    condition     = output.run_app_zone == null
+    error_message = "the run_app_zone output names a zone although none was asked for"
+  }
+}
+
+run "an_asked_for_run_app_zone_answers_one_network_with_the_restricted_vip" {
+  command = plan
+
+  variables {
+    console_egress_cidr  = null
+    run_app_private_zone = true
+  }
+
+  assert {
+    condition     = length(google_dns_managed_zone.run_app) == 1 && google_dns_managed_zone.run_app[0].dns_name == "run.app." && google_dns_managed_zone.run_app[0].visibility == "private"
+    error_message = "run_app_private_zone did not produce one private run.app zone"
+  }
+
+  # Counted through a `for` for the reason the googleapis zone's bindings
+  # are, above: `length` of a set holding unknown ids is unknown.
+  assert {
+    condition     = length([for network in google_dns_managed_zone.run_app[0].private_visibility_config[0].networks : network]) == 1
+    error_message = "the run.app zone answers more than one network; it is for the Reflex network's execution nodes alone"
+  }
+
+  assert {
+    condition = (
+      length(google_dns_record_set.run_app_wildcard) == 1 &&
+      google_dns_record_set.run_app_wildcard[0].name == "*.run.app." &&
+      google_dns_record_set.run_app_wildcard[0].type == "CNAME" &&
+      google_dns_record_set.run_app_wildcard[0].rrdatas == tolist(["restricted.googleapis.com."])
+    )
+    error_message = "the run.app zone does not send every run.app name to restricted.googleapis.com, the name the googleapis zone answers with the restricted VIP"
+  }
+
+  assert {
+    condition     = output.run_app_zone == "qip-dev-reflex-run-app"
+    error_message = "the run_app_zone output does not name the zone"
+  }
+}

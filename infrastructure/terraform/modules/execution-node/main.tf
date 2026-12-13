@@ -260,6 +260,22 @@ resource "google_secret_manager_secret_iam_member" "fabric_token" {
   member    = "serviceAccount:${google_service_account.node.email}"
 }
 
+# The node's mesh token (decision 33.343), in the fabric token's pattern: one
+# secret per cell, created by `modules/secrets`, readable by this node's
+# account and by nothing else. qip-api keeps only the token's sha256 and
+# checks it against the cell the lane path names, so a second reader of this
+# secret could poll another cell's lane. Not a grant to qip-api's account:
+# the API verifies a hash and never needs the value. Null, and so no grant,
+# wherever the root provisions no node.
+resource "google_secret_manager_secret_iam_member" "mesh_token" {
+  count = var.mesh_token_secret_id == null ? 0 : 1
+
+  project   = var.project_id
+  secret_id = var.mesh_token_secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.node.email}"
+}
+
 # Shadow mode's whole purpose is producing evidence — a node "matching the pod's
 # decisions", in ADR 0020's words — and evidence that cannot leave the machine
 # is not evidence anyone can check. These two are the narrowest roles that let
