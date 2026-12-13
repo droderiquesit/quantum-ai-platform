@@ -2143,6 +2143,157 @@
           "grep shape for every committed RunService plus alias fixture": "e6a02308"
         }
       }
+    },
+    {
+      "id": "R12-GCP-9086",
+      "claim": "POST-DEPLOY-CHECK",
+      "reason": "drift.yml is proven plan-only on every line and every run command. Closure is the first dev drift run after the apply. Paper boundary intact: Terraform variables.tf, AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and the qip-edge Cell / qip-cost-router Determinism::Required types are untouched; nothing here places an order.",
+      "code": [
+        "backend/crates/tests/qip-acceptance/tests/drift_plan.rs"
+      ],
+      "caller": "cargo test -p qip-acceptance --test drift_plan",
+      "tests": [
+        "the_drift_workflow_can_only_plan (every non-comment, non-echo line)",
+        "drift_workflow_has_no_non_plan_terraform_or_cloud_write_step"
+      ],
+      "mutations": [
+        "gcloud run services describe line in plan body: fired (both tests)",
+        "terraform output line: fired",
+        "one-line run: terraform console step: fired",
+        "old line filter restored with the gcloud line: can_only_plan passes (shows the widening matters)",
+        "reader's terraform apply / gcloud delete strings: not run, refused by the guard hook"
+      ],
+      "commands": [
+        "drift_plan: 6 passed"
+      ],
+      "commits": {
+        "both build items": "4804fdc8"
+      },
+      "decisions_proposed": [],
+      "deploy_step": null,
+      "post_deploy_check": "dispatch drift.yml for dev after the dev apply and record no drift",
+      "remaining": "the dev apply and the drift run URL",
+      "waits_on": [],
+      "release_step_acts": [
+        "infra.yml up for dev",
+        "drift.yml dispatch for dev"
+      ]
+    },
+    {
+      "id": "R12-CICD-7119",
+      "claim": "POST-DEPLOY-CHECK",
+      "reason": "The performance gate's flags are read inside its own job, and the dispatched deploy's ci lookup is executed. Closure is the first hosted ci run with the gate green and the deploy.yml run that read it. Paper boundary intact: Terraform variables.tf, AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and the qip-edge Cell / qip-cost-router Determinism::Required types are untouched; nothing here places an order.",
+      "code": [
+        "backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs"
+      ],
+      "caller": "cargo test -p qip-acceptance --test deploy_provenance",
+      "tests": [
+        "a_deployment_whose_simulation_or_performance_gate_did_not_succeed_is_refused (job-block flags; workflow_dispatch path)"
+      ],
+      "mutations": [
+        "ci.yml --release dropped: fired",
+        "--test m5_performance dropped: fired",
+        "--test-threads=1 dropped: fired",
+        "--test performance dropped: fired",
+        "deploy.yml lookup event=pull_request: fired",
+        "deploy.yml run_id defaults to 1 (lookup skipped): fired",
+        "lookup --jq changed: survived (the stub does not run jq; mutation 5 added)"
+      ],
+      "commands": [
+        "deploy_provenance: 22 passed"
+      ],
+      "commits": {
+        "items 1-3": "66f6a4c2, b92245d1 (clippy fix)"
+      },
+      "decisions_proposed": [],
+      "deploy_step": null,
+      "post_deploy_check": "the first hosted ci run on main with the performance gate green, and the deploy.yml run that read it",
+      "remaining": "hosted runs",
+      "waits_on": [],
+      "release_step_acts": [
+        "owner's deploy"
+      ]
+    },
+    {
+      "id": "R12-CICD-9082",
+      "claim": "DEPLOY-READY",
+      "reason": "The regenerated spend patch is proven on a scratch tree and applies to HEAD. Closure is applying it at release, then the two agent-sandbox runs. Paper boundary intact: Terraform variables.tf, AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and the qip-edge Cell / qip-cost-router Determinism::Required types are untouched; nothing here places an order.",
+      "code": [
+        "docs/blueprint/lanes/wave1204-B20-R12-CICD-9082-protected.patch"
+      ],
+      "caller": "node --test scripts/agent-lanes.test.mjs (on the patched tree)",
+      "tests": [
+        "spend step parsed by indentation, in accept after acceptance, single invocation, no if/continue-on-error/timeout-minutes",
+        "only an unreadable line: exactly one problem",
+        "one billed line over budget alone: refused"
+      ],
+      "mutations": [
+        "if: always(): fired",
+        "continue-on-error: true: fired",
+        "timeout-minutes: 1: fired",
+        "ls-files line deleted: fired",
+        "second judge invocation: fired",
+        "no-billed guard dropped: fired",
+        "token budget dropped: fired"
+      ],
+      "commands": [
+        "node --test on the scratch tree: pass 21, fail 0",
+        "release_step_patches: 44 passed"
+      ],
+      "commits": {
+        "all four items": "bcef877a (patch and wave1204-B20.json row)"
+      },
+      "decisions_proposed": [],
+      "deploy_step": "apply wave1204-B20-R12-CICD-9082-protected.patch",
+      "post_deploy_check": "dispatch agent-sandbox.yml on a lane branch committing .worker-spend.jsonl (git add -f), once within budget and once over; quote both run URLs",
+      "remaining": "the patch apply and the two run URLs",
+      "waits_on": [],
+      "release_step_acts": [
+        "apply the 9082 patch",
+        "two agent-sandbox.yml dispatches"
+      ]
+    },
+    {
+      "id": "R12-OBS-9074",
+      "claim": "DEPLOY-READY",
+      "reason": "The journalled build's digest check is proven, admission is pinned deny-by-default in every env, and the ADR 0683 acceptance patch scopes acceptance to 9074 and drops the unrunnable post-deploy check. Paper boundary intact: Terraform variables.tf, AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and the qip-edge Cell / qip-cost-router Determinism::Required types are untouched; nothing here places an order.",
+      "code": [
+        "backend/crates/apps/qip-deepbrain/src/operations.rs (journalled_against_reviewed)",
+        "backend/crates/apps/qip-deepbrain/tests/runbook_set.rs",
+        "backend/crates/tests/qip-acceptance/tests/gitops.rs",
+        "docs/blueprint/lanes/wave1204-B23-R12-OBS-9074-adr-0683-acceptance-protected.patch"
+      ],
+      "caller": "cargo test -p qip-deepbrain --test runbook_set; cargo test -p qip-acceptance --test gitops",
+      "tests": [
+        "the_journalled_node_refuses_to_build_against_a_digest_the_shipped_set_does_not_have",
+        "the_deep_brain_is_admitted_only_by_the_deny_by_default_attestation_policy_in_every_env"
+      ],
+      "mutations": [
+        "Some(sink) arm skips reviewed_runbooks: fired",
+        "evaluation_mode ALWAYS_ALLOW: fired",
+        "enforcement_mode DRYRUN_AUDIT_LOG_ONLY: fired",
+        "dev deepbrain breakglassJustification: fired"
+      ],
+      "commands": [
+        "qip-deepbrain: 37 binaries, 547 passed, 0 failed",
+        "gitops: 55 passed"
+      ],
+      "commits": {
+        "item 1": "710634bb",
+        "item 3": "ca913ba1",
+        "items 2 and 4 (ADR patch)": "this commit"
+      },
+      "decisions_proposed": [
+        "ADR 0683 accepted for its R12-OBS-9074 section only; the post-deploy attestation check is dropped because admission is the control"
+      ],
+      "deploy_step": "apply the ADR 0683 acceptance patch, then deploy",
+      "post_deploy_check": null,
+      "remaining": "the ADR patch apply and the deploy",
+      "waits_on": [],
+      "release_step_acts": [
+        "apply ADR 0683 acceptance patch",
+        "deploy"
+      ]
     }
   ],
   "gates": [
