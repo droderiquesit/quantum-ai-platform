@@ -37,7 +37,7 @@ fn keys_read(script: &str) -> BTreeSet<String> {
             at > 0 && script.as_bytes()[at - 1] == b'.',
             "scripts/post-deploy/peer-mesh.sh names `peer_mesh` other than as `.peer_mesh.<key>`: \
              `{}`",
-            script[at.saturating_sub(12)..(at + 16).min(script.len())].to_string()
+            &script[at.saturating_sub(12)..(at + 16).min(script.len())]
         );
     }
     script
