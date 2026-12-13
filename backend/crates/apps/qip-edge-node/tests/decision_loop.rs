@@ -3483,7 +3483,16 @@ fn every_peer_mesh_key_the_post_deploy_check_reads_is_one_the_node_serves() -> R
         qip_core::error::Error::io(format!("{}: {error}", script_path.display()))
     })?;
     // Fails closed on a `.peer_mesh` read in any other form (a pipe, an
-    // index, a whole-object read), which this scan could not hold.
+    // index, a whole-object read), which this scan could not hold, and on a
+    // bare `peer_mesh` not preceded by `.` (`.["peer_mesh"]`,
+    // `--arg k peer_mesh`).
+    for (at, _) in script.match_indices("peer_mesh") {
+        assert!(
+            at > 0 && script.as_bytes()[at - 1] == b'.',
+            "the script names `peer_mesh` other than as `.peer_mesh.<key>`: `{}`",
+            &script[at.saturating_sub(12)..(at + 16).min(script.len())]
+        );
+    }
     let read: BTreeSet<String> = script
         .match_indices(".peer_mesh")
         .map(|(at, needle)| {

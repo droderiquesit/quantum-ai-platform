@@ -28,6 +28,18 @@ fn read(relative: &str) -> String {
 /// whole-object read), because a key read another way is a key this scan
 /// would not hold to what the node serves.
 fn keys_read(script: &str) -> BTreeSet<String> {
+    // A bare `peer_mesh` (not preceded by `.`) is a read this scan cannot
+    // follow — `.["peer_mesh"]`, `--arg k peer_mesh` and `.[$k]`, `getpath` —
+    // so the script names the body only as `.peer_mesh.<key>`, and prose in
+    // it writes `peer-mesh`.
+    for (at, _) in script.match_indices("peer_mesh") {
+        assert!(
+            at > 0 && script.as_bytes()[at - 1] == b'.',
+            "scripts/post-deploy/peer-mesh.sh names `peer_mesh` other than as `.peer_mesh.<key>`: \
+             `{}`",
+            script[at.saturating_sub(12)..(at + 16).min(script.len())].to_string()
+        );
+    }
     script
         .match_indices(".peer_mesh")
         .map(|(at, needle)| {
@@ -163,4 +175,28 @@ fn the_round_trip_check_admits_only_a_positive_number() {
             if admitted { "refused" } else { "admitted" }
         );
     }
+}
+
+/// Reader round 70: each one-line form that reads the body without
+/// `.peer_mesh.<key>` is refused by the scan, and the plain form is read.
+///
+/// Mutation: drop the bare-name loop from `keys_read` and the first two
+/// forms are admitted.
+#[test]
+fn the_key_scan_refuses_every_other_way_of_reading_the_peer_mesh_body() {
+    let read_one = |line: &str| {
+        let line = line.to_string();
+        std::panic::catch_unwind(move || keys_read(&line))
+    };
+    for form in [
+        r#"echo "$health" | jq -e '.["peer_mesh"].received > 0'"#,
+        r#"echo "$health" | jq -e --arg k peer_mesh '.[$k].received > 0'"#,
+        r#"echo "$health" | jq -e '.peer_mesh | .received > 0'"#,
+        r#"echo "$health" | jq -e '.peer_mesh["received"] > 0'"#,
+    ] {
+        assert!(read_one(form).is_err(), "the scan admitted: {form}");
+    }
+    let plain = read_one(r#"echo "$health" | jq -e '.peer_mesh.received > 0'"#)
+        .expect("the plain form is read");
+    assert_eq!(plain, BTreeSet::from(["received".to_string()]));
 }
