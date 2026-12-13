@@ -679,6 +679,417 @@
     ],
     "not_run": "cargo test --workspace --no-fail-fast and make check were not run: the lane names the targeted gates above. No terraform plan or apply against a project. Not verified, and not claimed: that the applied broker answers on 10.67.16.10:9200 from the node. A Compute Engine guest's default route is via its first interface, and nothing in this repository adds a route or policy rule sending the broker's replies to the node's subnet (10.67.0.0/20) out of its Reflex interface; step 3's /dev/tcp check is where that shows, and it says to stop and report if it fails. The row's remaining and waits_on still name the listener as open code (round_53.open); this pass builds that item and leaves those fields for the reader.",
     "paper_boundary": "Intact. No order path, autonomy ceiling or venue credential is touched. The three layers are unchanged: infrastructure/terraform/variables.tf's refusal of the live ceilings, AutonomyLevel::deployable in the composition roots, and qip-edge's Cell constructors; no file of any is in this diff. The change admits one more listener on the event-fabric broker under the same mutual-TLS admission and peer list as its first."
+   },
+   "round_53_pass3": {
+    "finding": "The independent review of round 53 pass 2 (494537877) upheld it and named three gaps. (1) Reply routing: on Compute Engine the guest's default route leaves its first interface, the Fabric one, and a node's subnet (dev's 10.67.0.0/20; the peer-mesh patch's chicago-1 is in 10.68.0.0/20, outside 10.67.0.0/16) is not the broker-access range 10.67.16.0/28, so the broker's replies to a node would leave by Fabric and the node's connection would never complete; nothing in the tree added a route. (2) The routability test in release_step_patches read only --connect and /dev/tcp, so a node-side openssl s_client -connect, nc, curl or wget URL, or a QIP_FABRIC_URL in its HCL, YAML or export spelling, could name the Fabric address unread. (3) qip-fabricd's Running::wait joined the first listener's thread alone and nothing cleared serving when a listener's thread ended, so a dead second listener left health 200 ready, the serving gauge at 1 and wait blocking; main then never exited and the unit's Restart=on-failure never restarted the broker.",
+    "built": [
+     "modules/event-fabric-broker/startup.sh.tftpl, inside the existing %{ if reflex_access } block after the $reflex_ip read: reads network-interfaces/1/gateway and network-interfaces/1/mac from the metadata server, each as if ! v=\"$(curl ...)\"; then ... exit 1, each validated by a case that exits 1 (IPv4 charset for the gateway, six lowercase hex pairs for the MAC); finds the device by scanning /sys/class/net/*/address for that MAC, refusing two matches or none; waits up to 60s for that device to hold $reflex_ip and refuses if it does not; then ip -4 route replace of the gateway (scope link) and of default via the gateway on that device in table 338, deletes every rule into table 338 and adds one rule from $reflex_ip/32 to table 338 at priority 338. All before the env file and systemctl restart. A default route rather than the nodes' ranges because only packets sourced from the Reflex address reach the table and a second node is outside 10.67.0.0/16. Idempotent: routes are replaced and the table's rules cleared before the add; a reboot clears the kernel state and the startup script runs at every boot. Rendered with templatefile in scratch: reflex_access = false is byte-identical to HEAD's render (diff empty) and differs from pass 2's base only by the header comment pass 2 changed; both renders pass bash -n. The rendered Reflex block was run under bash with stub curl, ip and sleep: it routes out of the device holding the stubbed MAC, a second run leaves one rule, and a failed or malformed gateway, a failed or malformed MAC, no interface with the MAC, and a device not holding the address each exit 1 with their message.",
+     "modules/event-fabric-broker/tests/reflex-access.tftest.hcl gains two runs: without reflex_access the script names no gateway or MAC read, no /sys/class/net scan and no ip route or rule; with it, the gateway and MAC are read fatally from interface 1, interface 0's gateway is never read, the device is matched by MAC, and the default route and the clear-then-add rule appear before the env file.",
+     "release_step_patches.rs: the_brokers_template_routes_its_reflex_replies_out_of_the_reflex_interface_and_only_with_reflex_access, appended with helpers logical_lines, fatal_reflex_metadata_read, quoted_argument, is_ip_routing and reflex_route_findings. It refuses a route or rule line outside %{ if reflex_access }, a gateway or MAC read from any interface but 1, a read whose branch does not exit 1 or whose case does not, a device assigned outside the MAC scan or named as a literal, a missing empty-device refusal, a route added rather than replaced, a rule not cleared first, a table that is the kernel's, and routing after the env file or restart. Its parser is checked on a fixture and four fixture mutants first.",
+     "release_step_patches.rs: connection_targets now also reads command_connection_targets (openssl s_client -connect or -connect=; nc, ncat and netcat with options skipped, value-taking options consuming their value; every http or https URL in a curl or wget command, except the metadata server's link-local host, which is a read of the machine's own settings and is in step 3 on the broker) and every QIP_FABRIC_URL value as its URL's host:port. fabric_url_values reads = or : after the name, a quoted name (HCL \"QIP_FABRIC_URL\" = \"...\", JSON), and stops a bare value at a quote. The pass-2 reader is kept as flag_connection_targets. The routability test gains a premise asserting the reader on every new spelling, the metadata exception, bare mentions skipped and an s_client with no -connect returned empty. Its first premise and its assertions are unchanged.",
+     "qip-fabricd lib.rs: each protocol listener's thread holds a ListenerGuard whose Drop, on any exit of the thread, clears health's serving flag and the serving gauge and records which listener stopped first in a Mutex and Condvar. Running::wait(&mut self) -> ProtocolListener blocks on that signal, stops the other listener through stop_data_plane, and names which stopped. Running::stop_reflex_listener is a test seam that ends the second listener alone; main never calls it. main.rs exits 1 after wait, naming the stopped listener by its variable name from the configuration, never a value read from Running, so the unit's Restart=on-failure restarts the broker. tests/broker.rs a_second_listener_that_stops_is_reported_by_health_and_ends_wait: both listeners answer and health is 200; the second is stopped, the first still answers; health is 503 not_ready with serving false and the gauge 0; wait returns Reflex within 10s; the first listener no longer answers.",
+     "wave1210-release-step.md step 3: a third check, before the listener check, says the broker's replies leave by Reflex and how to see it on the broker (ip -4 rule show lists from 10.67.16.10 lookup 338 once; table 338's default route is via the Reflex gateway on the device with the Reflex MAC), and that the /dev/tcp check is what proves it on the applied machine. The closing paragraph lists every spelling the routability test reads and that it holds the template to the reply route. The ADR draft gains a consequence for the reply route and its evidence line now counts 10 tftest runs."
+    ],
+    "mutations": [
+     {
+      "change": "startup.sh.tftpl: the guard's %{ endif ~} moved above the table assignment, so the routes and rule render without reflex_access",
+      "failed": "the_brokers_template_routes_its_reflex_replies_... panicked: a line of the broker's Reflex routing sits outside `%{ if reflex_access }` ... reflex_table=338 (under []). The pass-2 listener test also failed (outside, at the rule line naming $reflex_ip) and so did every_evidence_run_... (no template opens 10.67.16.10:9200). test result: FAILED. 41 passed; 3 failed. terraform test: a_broker_without_the_reflex_interface_installs_no_reflex_route fail, Failure! 9 passed, 1 failed.",
+      "restored": true
+     },
+     {
+      "change": "startup.sh.tftpl: the gateway read pointed at network-interfaces/0/gateway",
+      "failed": "the_brokers_template_routes_its_reflex_replies_... panicked: the broker's template reads the gateway from network-interfaces/0, not the Reflex interface (network-interfaces/1). test result: FAILED. 43 passed; 1 failed. terraform test: the with-reflex run failed at its gateway assertions (two), Failure! 9 passed, 1 failed.",
+      "restored": true
+     },
+     {
+      "change": "startup.sh.tftpl: the exit 1 in the failed-gateway-read branch removed",
+      "failed": "the_brokers_template_routes_its_reflex_replies_... panicked: the branch for a failed read of $reflex_gateway (the Reflex gateway) does not exit 1. test result: FAILED. 43 passed; 1 failed. terraform test: the with-reflex run failed at the fail-closed gateway assertion, Failure! 9 passed, 1 failed.",
+      "restored": true
+     },
+     {
+      "change": "startup.sh.tftpl: the default route's dev \"$reflex_device\" written as dev eth1",
+      "failed": "the_brokers_template_routes_its_reflex_replies_... panicked: a Reflex route names the device eth1, a name guessed rather than the one whose MAC is the Reflex interface's. test result: FAILED. 43 passed; 1 failed. terraform test: the with-reflex run failed at the route assertion, Failure! 9 passed, 1 failed.",
+      "restored": true
+     },
+     {
+      "change": "wave1210-release-step.md step 3: a line `openssl s_client -connect 10.0.36.10:9200` added",
+      "failed": "every_node_side_connection_... panicked: the release step's node-side s_client -connect names 10.0.36.10:9200; from the node only the broker's Reflex address 10.67.16.10:9200 is routable. 43 passed; 1 failed",
+      "restored": true
+     },
+     {
+      "change": "wave1210-release-step.md step 3: a line `nc 10.0.36.10 9200` added",
+      "failed": "every_node_side_connection_... panicked: the release step's node-side nc names 10.0.36.10:9200. 43 passed; 1 failed",
+      "restored": true
+     },
+     {
+      "change": "wave1210-release-step.md step 3: a line `nc -z 10.0.36.10 9200` added",
+      "failed": "every_node_side_connection_... panicked: the release step's node-side nc names 10.0.36.10:9200. 43 passed; 1 failed",
+      "restored": true
+     },
+     {
+      "change": "wave1210-release-step.md step 3: a line `curl -fsS https://10.0.36.10:9200/health` added",
+      "failed": "every_node_side_connection_... panicked: the release step's node-side curl names 10.0.36.10:9200. 43 passed; 1 failed",
+      "restored": true
+     },
+     {
+      "change": "wave1210-release-step.md step 3: a line `wget -qO- https://10.0.36.10:9200/health` added",
+      "failed": "every_node_side_connection_... panicked: the release step's node-side wget names 10.0.36.10:9200. 43 passed; 1 failed",
+      "restored": true
+     },
+     {
+      "change": "wave1210-release-step.md step 3: a line `\"QIP_FABRIC_URL\" = \"https://10.0.36.10:9200\"` added (HCL)",
+      "failed": "every_node_side_connection_... panicked: the release step's node-side QIP_FABRIC_URL names 10.0.36.10:9200; the_release_steps_reflex_derivations_and_fabric_urls_are_read_in_every_spelling also failed (fabric URL is not the one the root builds), which its pass-2 reader did not read. 42 passed; 2 failed",
+      "restored": true
+     },
+     {
+      "change": "wave1210-release-step.md step 3: a line `QIP_FABRIC_URL: https://10.0.36.10:9200` added (YAML)",
+      "failed": "every_node_side_connection_... panicked: the release step's node-side QIP_FABRIC_URL names 10.0.36.10:9200; the spelling test also failed. 42 passed; 2 failed",
+      "restored": true
+     },
+     {
+      "change": "wave1210-release-step.md step 3: a line `export QIP_FABRIC_URL=https://10.0.36.10:9200` added",
+      "failed": "every_node_side_connection_... panicked: the release step's node-side QIP_FABRIC_URL names 10.0.36.10:9200; the spelling test and the first-pass derivation test also failed, as they did before this pass for the = form. 41 passed; 3 failed",
+      "restored": true
+     },
+     {
+      "change": "qip-fabricd lib.rs: ListenerGuard::drop no longer clears health's serving flag or the serving gauge",
+      "failed": "a_second_listener_that_stops_is_reported_by_health_and_ends_wait panicked: health reports ready while the listener the nodes reach is down ... \"serving\":true,\"status\":\"ready\" left: 200 right: 503. 0 passed; 1 failed (filtered)",
+      "restored": true
+     },
+     {
+      "change": "qip-fabricd lib.rs: the second listener's thread given no guard (let reflex_guard = ();)",
+      "failed": "a_second_listener_that_stops_is_reported_by_health_and_ends_wait panicked: health reports ready while the listener the nodes reach is down, left: 200 right: 503",
+      "restored": true
+     },
+     {
+      "change": "qip-fabricd lib.rs: Running::wait reverted to joining the first listener's thread alone",
+      "failed": "a_second_listener_that_stops_is_reported_by_health_and_ends_wait panicked: wait did not return when the second listener stopped: Timeout (after 10.03s)",
+      "restored": true
+     }
+    ],
+    "restore_check": "Each mutated file was copied to scratchpad/base53/current before the mutations and copied back after each; cmp against that copy printed nothing after every restore, and all three files were cmp-checked again before the gates below ran. Every cargo run touched the tested crate's src/lib.rs first and its Compiling line named this worktree, because the shared target directory gives two worktrees the same artefact names: one run without the touch executed another worktree's binary and reported five failures against that worktree's files, and was discarded.",
+    "commands": [
+     {
+      "run": "cargo +1.94.1 test -p qip-fabricd --no-fail-fast",
+      "result": "lib: test result: ok. 29 passed; 0 failed; tests/broker.rs: test result: ok. 26 passed; 0 failed; bench 1, chaos 1, managed 9, mirror 2, mirror_catalogue 1, mirror_durable 4, overload 1, retention 2 passed; no binary failed"
+     },
+     {
+      "run": "cargo +1.94.1 test -p qip-acceptance --test release_step_patches --test cas_leaf_evidence --test terraform_contract --test event_fabric_infrastructure --no-fail-fast",
+      "result": "release_step_patches: test result: ok. 44 passed; 0 failed; cas_leaf_evidence: ok. 4 passed; 0 failed; terraform_contract: ok. 14 passed; 0 failed; event_fabric_infrastructure: ok. 13 passed; 0 failed"
+     },
+     {
+      "run": "cargo +1.94.1 fmt --all --check",
+      "result": "no output, exit 0"
+     },
+     {
+      "run": "cargo +1.94.1 clippy -p qip-fabricd -p qip-acceptance --all-targets -- -D warnings",
+      "result": "Finished `dev` profile, no warning or error lines, exit 0"
+     },
+     {
+      "run": "terraform 1.9.8 fmt -check -recursive (modules/event-fabric-broker, and infrastructure/terraform)",
+      "result": "no output, exit 0 in both"
+     },
+     {
+      "run": "terraform init -backend=false (TF_DATA_DIR in scratch) then terraform validate (modules/event-fabric-broker, and infrastructure/terraform)",
+      "result": "Success! The configuration is valid. (both); no lock file changed"
+     },
+     {
+      "run": "terraform test in modules/event-fabric-broker (mock_provider \"google\", no project)",
+      "result": "Success! 41 passed, 0 failed."
+     },
+     {
+      "run": "./scripts/check-secrets.sh",
+      "result": "secret scan: nothing found"
+     }
+    ],
+    "not_run": "cargo test --workspace --no-fail-fast and make check were not run: the lane names the targeted gates above. No terraform plan or apply against a project, and no broker has booted the template: ip was absent from this container, so the routing commands ran only against a stub that records them. Not verified, and not claimed: that the applied broker's replies reach the node. The template now installs the rule and route, and step 3's /dev/tcp check is still where that shows on a machine. The rp_filter and guest-agent behaviour of the baked image were not inspected.",
+    "paper_boundary": "Intact. No order path, autonomy ceiling or venue credential is touched. The three layers are unchanged: infrastructure/terraform/variables.tf's refusal of the live ceilings, AutonomyLevel::deployable in the composition roots, and qip-edge's Cell constructors; no file of any is in this diff. The change routes the broker's replies on an interface it already has, makes a dead listener visible, and widens a test's reader.",
+    "review": {
+     "finding": "An independent review refuted pass 3 (72811f2a2) with one medium finding, three low and one nit. Medium: nothing held the policy rule's priority below the main table's rule at 32766. The rule's priority is $reflex_table; reflex_route_findings refused only the tables 0 and 253-255, and the tftest asserted the variable's spelling and never its value. With reflex_table=40000 both pins stayed green. In a network-namespace emulation of the broker, ip rule show then listed the 40000 rule after main's 32766 and the node's connect to 10.67.16.10:9200 timed out at rp_filter 0 and 1. Low (1): the curl and wget reader read only http and https URLs, so a scheme-less address (curl -fsS 10.0.36.10:9200/, wget -qO- 10.0.36.10:9200) and curl --connect-to ::10.0.36.10:9200 passed, and telnet, socat TCP: and an environment list's name and value entry went unread. Low (2): prose naming curl before a documentation link was refused as a node-side connection, and so would any broker-side curl other than the metadata server's. Low (3): the rule and table are installed once per boot, and a network manager that removes rules and routes it did not configure (systemd-networkd by default) would take them away with health still ready. Nit: the ADR draft described routing by ingress interface where the mechanism is source-address policy routing.",
+     "built": [
+      "release_step_patches.rs reflex_route_findings: after its table the rule line must carry exactly one priority argument. rule_priority reads it as a decimal literal or as one quoted variable. The variable must be assigned once in the whole template, to a number on a line of its own, before the rule. The value must lie in 1..=32765 (MAIN_RULE_PRIORITY is 32766). An omitted priority is refused rather than left to the kernel's choice. A priority variable of its own joins the names the reflex_access guard check reads. The fixture loop gains t=40000, t=32766, the priority dropped, a separate priority variable assigned twice, and one assigned after the rule. A separate variable and the literals 100 and 32765 are asserted accepted first.",
+      "reflex-access.tftest.hcl, the with-reflex run: a new assertion requires one reflex_table assignment, to a number between 1 and 32765. The existing rule-line assertion already pins priority \"$reflex_table\", so together they pin the priority's value.",
+      "startup.sh.tftpl, inside the reflex_access guard only, so the reflex_access=false render is unchanged: comments state the 1-32765 bound and that nothing installs the rule again between boots.",
+      "release_step_patches.rs readers. command_pieces splits markdown into inline code spans, fenced lines with continuations joined, and the prose left over. command_arguments reads a command in code whole. In prose it reads one only when its first argument is an option or an address, and only to the end of the clause. In a curl or wget command it now reads a URL of any scheme, a scheme-less host and port, a bare IPv4 address at 80, and the address --connect-to or --resolve sends the connection to, spaced or joined with =. telnet and socat's connecting address types are read. machine_local excepts the metadata server and loopback in every tool: 127.0.0.0/8 as a dotted quad, localhost and [::1]. fabric_url_values also reads an environment list's name and value entry in JSON, YAML and HCL. A third premise in the routability test holds the reader to each, with a fenced block and two prose cases.",
+      "wave1210-release-step.md step 3: the broker-replies check states the priority bound and the between-boots limitation. After any package upgrade or network restart on the broker, and before any evidence run, it says to read ip -4 rule show again, and to restore a missing rule with sudo google_metadata_script_runner startup. The closing paragraph lists every spelling, says how code and prose are read, and says that a broker-side command naming another address is refused.",
+      "The ADR draft's reply-route consequence now says packets sourced from the Reflex address leave by the Reflex interface, names the mechanism as source-address policy routing, and states the priority bound. A new consequence states the between-boots limitation. The evidence line adds the priority mutation."
+     ],
+     "mutations": [
+      {
+       "change": "startup.sh.tftpl: reflex_table=338 set to 40000",
+       "failed": "acceptance: the broker's replies to a node do not leave by its Reflex interface: the Reflex rule's priority is 40000, not between 1 and 32765. test result: FAILED. 43 passed; 1 failed. terraform test -filter=tests/reflex-access.tftest.hcl: the with-reflex run failed at the new priority assertion, Failure! 9 passed, 1 failed.",
+       "restored": true
+      },
+      {
+       "change": "startup.sh.tftpl: priority \"$reflex_table\" removed from the rule",
+       "failed": "acceptance: the Reflex rule names no priority, so the kernel chooses where it sits against the main table's rule at 32766. 43 passed; 1 failed. terraform test: the with-reflex run failed at the clear-then-add assertion, Failure! 9 passed, 1 failed.",
+       "restored": true
+      },
+      {
+       "change": "reflex_route_findings: the 1..32766 range check disabled",
+       "failed": "premise: the findings name \"priority is 40000, not between 1 and 32765\" for its fixture, got Ok(())",
+       "restored": true
+      },
+      {
+       "change": "reflex_route_findings: an omitted priority read as 338",
+       "failed": "premise: the findings name \"names no priority\" for its fixture, got Ok(())",
+       "restored": true
+      },
+      {
+       "change": "rule_priority: the first of several assignments taken",
+       "failed": "premise: the findings name \"is assigned 2 times\" for its fixture, got Ok(())",
+       "restored": true
+      },
+      {
+       "change": "rule_priority: the assigned-before-the-rule check disabled",
+       "failed": "premise: the findings name \"assigned after the rule\" for its fixture, got Ok(())",
+       "restored": true
+      },
+      {
+       "change": "curl_argument_target: scheme-less host and port no longer read",
+       "failed": "third premise, left == right failed; missing curl 10.10.10.10:10 and wget 11.11.11.11:11",
+       "restored": true
+      },
+      {
+       "change": "curl reader: --connect-to no longer read",
+       "failed": "third premise; missing curl 13.13.13.13:13",
+       "restored": true
+      },
+      {
+       "change": "curl reader: --resolve no longer read",
+       "failed": "third premise; missing curl 15.15.15.15:15",
+       "restored": true
+      },
+      {
+       "change": "telnet no longer read",
+       "failed": "third premise; missing telnet 21.21.21.21:23 and telnet 16.16.16.16:16",
+       "restored": true
+      },
+      {
+       "change": "socat no longer read",
+       "failed": "third premise; missing socat 17.17.17.17:17",
+       "restored": true
+      },
+      {
+       "change": "fabric_url_values: the name and value form no longer read",
+       "failed": "third premise; missing QIP_FABRIC_URL 18.18.18.18:18 and 19.19.19.19:19",
+       "restored": true
+      },
+      {
+       "change": "machine_local: the loopback exception removed",
+       "failed": "third premise; extra nc localhost:9201 and curl 127.0.0.1:9201",
+       "restored": true
+      },
+      {
+       "change": "command_arguments: prose read as code",
+       "failed": "third premise; extra curl cloud.example:443 and telnet is:absent, (the review's prose false refusal, reproduced)",
+       "restored": true
+      },
+      {
+       "change": "command_pieces: fenced lines dropped",
+       "failed": "third premise; missing wget 22.22.22.22:22 and telnet 21.21.21.21:23",
+       "restored": true
+      },
+      {
+       "change": "wave1210-release-step.md step 3: `curl -fsS 10.0.36.10:9200/` added",
+       "failed": "every_node_side_connection_... the release step's node-side curl names 10.0.36.10:9200. 43 passed; 1 failed",
+       "restored": true
+      },
+      {
+       "change": "wave1210-release-step.md step 3: `wget -qO- 10.0.36.10:9200` added",
+       "failed": "the release step's node-side wget names 10.0.36.10:9200. 43 passed; 1 failed",
+       "restored": true
+      },
+      {
+       "change": "wave1210-release-step.md step 3: `curl --connect-to ::10.0.36.10:9200 https://10.67.16.10:9200/` added",
+       "failed": "the release step's node-side curl names 10.0.36.10:9200. 43 passed; 1 failed",
+       "restored": true
+      },
+      {
+       "change": "wave1210-release-step.md step 3: `curl --resolve 10.67.16.10:9200:10.0.36.10 https://10.67.16.10:9200/` added",
+       "failed": "the release step's node-side curl names 10.0.36.10:9200. 43 passed; 1 failed",
+       "restored": true
+      },
+      {
+       "change": "wave1210-release-step.md step 3: `telnet 10.0.36.10 9200` added",
+       "failed": "the release step's node-side telnet names 10.0.36.10:9200. 43 passed; 1 failed",
+       "restored": true
+      },
+      {
+       "change": "wave1210-release-step.md step 3: `socat - TCP:10.0.36.10:9200` added",
+       "failed": "the release step's node-side socat names 10.0.36.10:9200. 43 passed; 1 failed",
+       "restored": true
+      },
+      {
+       "change": "wave1210-release-step.md step 3: the JSON environment entry naming QIP_FABRIC_URL with value https://10.0.36.10:9200 added",
+       "failed": "the release step's node-side QIP_FABRIC_URL names 10.0.36.10:9200, and the spelling test failed (the release step's fabric URL is not the one the root builds). 42 passed; 2 failed",
+       "restored": true
+      }
+     ],
+     "admitted": "Added to step 3 and run, each then removed: the review's prose probe, To curl it, read https://cloud.google.com/vpc/docs/, and a broker-side loopback health check with curl at 127.0.0.1:9201. Each gave test result: ok. 44 passed; 0 failed. Before this rework the first was refused.",
+     "restore_check": "Each mutated file was copied to scratchpad before the mutation and copied back after it, and filecmp reported it equal. The test file, the template and the release step were each compared with cmp against a copy saved before the mutation series, and printed nothing. rustfmt then reformatted three expressions in the test file (whitespace only), and every gate below ran on the formatted tree. Every cargo run touched qip-acceptance's src/lib.rs first, and its Compiling line named this worktree.",
+     "commands": [
+      {
+       "run": "cargo +1.94.1 fmt --all --check",
+       "result": "no output, exit 0"
+      },
+      {
+       "run": "cargo +1.94.1 clippy -p qip-acceptance --all-targets -j 4 -- -D warnings",
+       "result": "Finished `dev` profile, no warning or error lines"
+      },
+      {
+       "run": "cargo +1.94.1 test -p qip-acceptance -j 4 --no-fail-fast with release_step_patches, cas_leaf_evidence, event_fabric_infrastructure, terraform_contract, no_service_mesh, architecture_memory_index, identity_separation, event_fabric_catalogue, event_fabric_scaling, infrastructure, pipeline_waivers and infra_change_window",
+       "result": "every binary test result: ok, 0 failed. release_step_patches 44 passed, cas_leaf_evidence 4, event_fabric_infrastructure 13, terraform_contract 14, infrastructure 197, event_fabric_scaling 17, event_fabric_catalogue 16, architecture_memory_index 9, identity_separation 9, pipeline_waivers 8, no_service_mesh 2, infra_change_window 1"
+      },
+      {
+       "run": "terraform 1.9.8 fmt -check -recursive (modules/event-fabric-broker, and infrastructure/terraform)",
+       "result": "no output, exit 0 in both"
+      },
+      {
+       "run": "terraform validate (modules/event-fabric-broker, and infrastructure/terraform after init -backend=false, TF_DATA_DIR in scratch)",
+       "result": "Success! The configuration is valid. (both)"
+      },
+      {
+       "run": "terraform test in modules/event-fabric-broker (mock_provider \"google\", no project)",
+       "result": "Success! 41 passed, 0 failed."
+      },
+      {
+       "run": "./scripts/check-secrets.sh",
+       "result": "secret scan: nothing found"
+      }
+     ],
+     "not_run": "Not run: cargo test --workspace --no-fail-fast and make check; qip-fabricd's suite, since no file of that crate is in this diff; any terraform plan or apply against a project. The network-namespace emulation the review ran was not reproduced here: ip is absent from this container, and the template's commands did not change in this rework, only its comments. Not built: holding the rule and route in the guest's own network configuration, or a runtime re-check. Which network manager the baked Debian 12 image runs is unknown here, and writing a networkd or ifupdown file for a stack nobody has inspected would be a guess. The limitation is stated in the template, the ADR draft and step 3, which gives the re-check and the restore. Still read as the node's: a broker-side command in the section naming an address other than the metadata server, loopback or the Reflex address. It is refused, which fails loudly. A sentence-scoped reader could be talked out of reading a node-side command by the words before it.",
+     "paper_boundary": "Intact. No order path, autonomy ceiling or venue credential is touched. The three layers are unchanged: infrastructure/terraform/variables.tf's refusal of the live ceilings, AutonomyLevel::deployable in the composition roots, and qip-edge's Cell constructors. No file of any of them is in this diff. The change pins a routing priority, widens a test's reader and states a limitation.",
+     "review": {
+      "finding": "An independent review upheld the rework (fcf7351d1) with three low findings and one nit. Low (1): rule_priority and assigns in release_step_patches.rs, and the module's reflex-access.tftest.hcl, read only a plain name=value line, so `reflex_table+=00` after `reflex_table=338` made the rule's priority 33800, past the main table's 32766, and both pins still passed. Low (2): the node-side reader missed `/usr/bin/curl -fsS https://10.0.36.10:9200/`, `sudo /bin/nc -z 10.0.36.10 9200`, `curl --proxy=http://10.0.36.10:9200 https://10.67.16.10:9200/`, `curl --url=https://10.0.36.10:9200/` and a markdown row `| QIP_FABRIC_URL | https://10.0.36.10:9200 |`: starts_a_command refused a path before the tool, joined --opt=value tokens were skipped as options, and the table cell was not a separator the URL reader knew. Low (3): the rule and route were installed at boot alone, so a network manager that removed them left the replies on Fabric with health still ready. Nit: qip-fabricd's ProtocolListener doc said main prints the configured address; it prints the configuration variable's name.",
+      "built": [
+       "startup.sh.tftpl: the table and the rule's priority are the number 338 written on every line that uses them; the reflex_table variable is gone, so no later assignment can move either. The reflex_access=false render is byte-identical to fcf7351d1's.",
+       "startup.sh.tftpl, under reflex_access only: the install moved into /etc/qip/reflex-route.sh, written by a quoted heredoc over /etc/qip/reflex-route.vars (declare -p of reflex_ip, reflex_gateway and reflex_device, written after the device is found). The script does nothing while `ip -4 rule show` lists `338: from <reflex_ip> lookup 338` and `ip -4 route show table 338` lists `default via <gateway> dev <device>`, and otherwise replaces both routes, clears the table's rules and adds the one rule. The startup script runs it once before the environment file and the broker's restart, writes qip-reflex-route.service (oneshot, ExecStart the script) and qip-reflex-route.timer (OnActiveSec and OnUnitActiveSec 15s), reloads systemd and restarts the timer, never enabling it. Chosen over a qip-fabricd readiness check because it restores the route rather than only reporting it gone, and because it is the template alone, testable by render assertions. The template comment and step 3 say so.",
+       "release_step_patches.rs reflex_route_findings: the table and the priority are read only as decimal literals on their lines (literal_number); a variable in either place is refused. New: every route and rule line lies inside the /etc/qip/reflex-route.sh heredoc; the script body is exactly the vars read, the presence check built from the parsed priority, table, address, gateway and device, `exit 0`, `fi`, then the install lines; the vars line is `declare -p` of exactly those three, after the device's refusal; the boot runs the script once, after it and the vars are written and before the environment file and the restart; one ExecStart runs it, the timer is started once after the boot's run and never enabled; and every line naming reflex-route sits under reflex_access. Fixtures gain the review's compound-assignment probe, a variable priority, a variable table, a kernel table, priority 0, the install outside the script, the run after the restart or absent, no timer, the re-check at another priority or never skipping, the vars without the device, the service pointed elsewhere and the timer enabled.",
+       "reflex-access.tftest.hcl, the with-reflex run: the install lines with table 338 inside the script; the priority read from the rule line itself, one rule add, in 1..32765; the exact re-check; the vars line and the boot run before the environment file; the exact units, daemon-reload and timer restart before the environment file; no `reflex_table` and no `systemctl enable qip-reflex-route` in the render. The without-reflex run: nothing naming reflex-route is rendered.",
+       "release_step_patches.rs reader: starts_a_command accepts a path word before the tool (`/usr/bin/curl`, `./nc`, `$HOME/bin/curl`) whose own start is a command start, so sudo and env need nothing of their own, and a URL path stays excluded by its colon. In a curl command the values of --proxy, --preproxy, --proxy1.0, --socks4, --socks4a, --socks5, --socks5-hostname, --url and -x are read spaced or joined with =, and -x also joined with nothing; a value naming no place is returned whole and refused. fabric_url_values reads a markdown table row's next cell, the name bare, quoted or backticked, the cell read only when it names a place. A fourth premise holds the reader to each review spelling as an exact entry, beside -x joined, --preproxy=, a SOCKS option, ./nc, --proxy-user and a URL ending in /curl, and a backticked row and a descriptive row; a fifth runs each review spelling through unreachable_connections, refused at 10.0.36.10:9200 and admitted at the derived Reflex address. The section's own check now goes through the same unreachable_connections.",
+       "qip-fabricd src/lib.rs: ProtocolListener's doc says main prints the name of the configuration variable the listener was bound from. No behaviour changed.",
+       "wave1210-release-step.md step 3 and the ADR draft: the priority and table read as numbers, the re-check script and timer, the choice over a readiness check and its reason, where to see the timer on the broker, and the up-to-15-second window that remains. The closing paragraph lists the new spellings."
+      ],
+      "mutations": [
+       {
+        "change": "startup.sh.tftpl: reflex_priority=338, reflex_priority+=00, priority \"$reflex_priority\" (the review's probe on a priority variable)",
+        "failed": "acceptance: the Reflex rule's priority is \"$reflex_priority\", not a number written on the line that uses it. terraform test: Failure! 40 passed, 1 failed, at the install (line 353) and priority (line 371) assertions.",
+        "restored": true
+       },
+       {
+        "change": "startup.sh.tftpl: priority 40000",
+        "failed": "acceptance: the Reflex rule's priority is 40000, not between 1 and 32765. terraform test: Failure! 40 passed, 1 failed, at the priority assertion (line 371).",
+        "restored": true
+       },
+       {
+        "change": "startup.sh.tftpl: the table as \"$reflex_table\" with reflex_table=338",
+        "failed": "acceptance: the Reflex table is \"$reflex_table\", not a number written on the line that uses it. terraform test: Failure! 40 passed, 1 failed, at lines 353, 371, 386 and 408.",
+        "restored": true
+       },
+       {
+        "change": "startup.sh.tftpl: the boot's run of /etc/qip/reflex-route.sh dropped",
+        "failed": "acceptance: the startup script runs /etc/qip/reflex-route.sh 0 times. terraform test: Failure! 40 passed, 1 failed, at lines 394 and 403.",
+        "restored": true
+       },
+       {
+        "change": "startup.sh.tftpl: the boot's run moved below systemctl restart qip-fabricd.service, still under the guard",
+        "failed": "acceptance: the Reflex route is installed after the environment file or the restart. terraform test: Failure! 40 passed, 1 failed, at lines 394 and 403.",
+        "restored": true
+       },
+       {
+        "change": "startup.sh.tftpl: a second run added after the restart",
+        "failed": "acceptance: the startup script runs /etc/qip/reflex-route.sh 2 times.",
+        "restored": true
+       },
+       {
+        "change": "startup.sh.tftpl: the default route moved out of the script to after the boot's run",
+        "failed": "acceptance: a Reflex route or rule is installed outside /etc/qip/reflex-route.sh. terraform test: Failure! 40 passed, 1 failed, at lines 353 and 403.",
+        "restored": true
+       },
+       {
+        "change": "startup.sh.tftpl: the re-check's priority written \"339:\"",
+        "failed": "acceptance: /etc/qip/reflex-route.sh is not: read /etc/qip/reflex-route.vars; do nothing while the rule ... terraform test: Failure! 40 passed, 1 failed, at the re-check assertion (line 386).",
+        "restored": true
+       },
+       {
+        "change": "startup.sh.tftpl: the re-check's exit 0 replaced by true",
+        "failed": "acceptance: the same structure finding. terraform test: Failure! 40 passed, 1 failed, at line 386.",
+        "restored": true
+       },
+       {
+        "change": "startup.sh.tftpl: declare -p without reflex_device",
+        "failed": "acceptance: /etc/qip/reflex-route.vars holds {\"reflex_gateway\", \"reflex_ip\"}, not the address, gateway and device. terraform test: Failure! 40 passed, 1 failed, at line 394.",
+        "restored": true
+       },
+       {
+        "change": "startup.sh.tftpl: systemctl restart qip-reflex-route.timer dropped",
+        "failed": "acceptance: nothing re-runs /etc/qip/reflex-route.sh between boots: `systemctl restart qip-reflex-route.timer` is at lines []. terraform test: Failure! 40 passed, 1 failed, at line 403.",
+        "restored": true
+       },
+       {
+        "change": "startup.sh.tftpl: ExecStart=/bin/true",
+        "failed": "acceptance: nothing re-runs ...: the template writes 0 `ExecStart=/bin/bash /etc/qip/reflex-route.sh` lines. terraform test: Failure! 40 passed, 1 failed, at line 403.",
+        "restored": true
+       },
+       {
+        "change": "startup.sh.tftpl: systemctl enable qip-reflex-route.timer added",
+        "failed": "acceptance: qip-reflex-route.timer is enabled. terraform test: Failure! 40 passed, 1 failed, at line 408.",
+        "restored": true
+       },
+       {
+        "change": "startup.sh.tftpl: the timer's restart moved below the guard's endif",
+        "failed": "acceptance: a line of the broker's Reflex routing sits outside `%{ if reflex_access }`: systemctl restart qip-reflex-route.timer. terraform test: the without-reflex run failed at line 310, Failure! 40 passed, 1 failed.",
+        "restored": true
+       },
+       {
+        "change": "wave1210-release-step.md step 3: each of the five review spellings added at 10.0.36.10:9200",
+        "failed": "every_node_side_connection_in_the_release_step_reaches_the_brokers_reflex_address: the release step's node-side curl (three times), nc and QIP_FABRIC_URL, each names 10.0.36.10:9200.",
+        "restored": true
+       },
+       {
+        "change": "release_step_patches.rs: starts_a_command reads no path; the curl option branch off; -x joined off; table_cell never read; table_cell read without the place filter",
+        "failed": "the fourth premise each time: missing nc 24 and 32 and curl 23; missing curl 25, 27, 30 and 35; missing curl 29; missing QIP_FABRIC_URL 28 and 33; adding QIP_FABRIC_URL \"the\".",
+        "restored": true
+       },
+       {
+        "change": "release_step_patches.rs: literal_number resolving a quoted variable to 338; the outside-the-script check off",
+        "failed": "the routing test's premise for the variable-priority fixture and for the outside-script fixture, each getting a later finding instead of its own.",
+        "restored": true
+       }
+      ],
+      "restore_check": "Each mutant was applied with an exact-count replacement, run, and restored by copying the saved final file back; cmp against the saved copy printed nothing each time.",
+      "runtime_check": "The rendered /etc/qip/reflex-route.sh was run under bash against a stub ip that keeps rules and routes in files and prints iproute2's shapes: with nothing installed it adds both routes and the rule at 338; with both present it only reads; with the rule removed, the default route removed, the rule at 40000 instead, or the default route via another gateway, it installs both again and leaves one rule at 338. A stub is not iproute2: the output shapes are assumed, not observed.",
+      "commands": [
+       {
+        "run": "cargo +1.94.1 fmt --all --check",
+        "result": "exit 0, no output"
+       },
+       {
+        "run": "cargo +1.94.1 clippy -p qip-fabricd -p qip-acceptance --all-targets -- -D warnings",
+        "result": "Finished `dev` profile [unoptimized] target(s) in 15.78s; no warning lines"
+       },
+       {
+        "run": "cargo +1.94.1 test -p qip-fabricd --no-fail-fast",
+        "result": "every binary test result: ok, 0 failed: lib 29, bench 1, broker 26, chaos 1, managed 9, mirror 2, mirror_catalogue 1, mirror_durable 4, overload 1, retention 2"
+       },
+       {
+        "run": "cargo +1.94.1 test -p qip-acceptance --no-fail-fast --test release_step_patches --test cas_leaf_evidence --test event_fabric_infrastructure --test infrastructure --test terraform_contract --test no_service_mesh --test event_fabric_scaling --test egress",
+        "result": "every binary test result: ok, 0 failed: release_step_patches 44, cas_leaf_evidence 4, event_fabric_infrastructure 13, infrastructure 197, terraform_contract 14, no_service_mesh 2, event_fabric_scaling 17, egress 28"
+       },
+       {
+        "run": "terraform 1.9.8 fmt -check -recursive, validate and test in modules/event-fabric-broker",
+        "result": "fmt exit 0; Success! The configuration is valid.; Success! 41 passed, 0 failed."
+       },
+       {
+        "run": "./scripts/check-secrets.sh",
+        "result": "secret scan: nothing found"
+       }
+      ],
+      "not_run": "Not run: cargo test --workspace --no-fail-fast and make check; any terraform plan or apply against a project; a boot of the template on a machine. ip is absent here, so neither the network-namespace emulation nor the timer under systemd was run; the restore script ran only against a stub ip. Not verified: that the baked image's systemd starts a timer that has no [Install] section from the startup script (standard systemd behaviour, not observed here), and that iproute2 on the image prints `338:` then `from <address> lookup 338` for the rule.",
+      "paper_boundary": "Intact. No order path, autonomy ceiling or venue credential is touched. The three layers are unchanged: infrastructure/terraform/variables.tf's refusal of the live ceilings, AutonomyLevel::deployable in the composition roots, and qip-edge's Cell constructors; no file of any is in this diff. The change keeps a routing rule on an interface the broker already has and widens a test's reader."
+     }
+    }
    }
   },
   {

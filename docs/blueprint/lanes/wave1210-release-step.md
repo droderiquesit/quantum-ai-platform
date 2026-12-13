@@ -447,8 +447,8 @@ another decision already holds. In order:
    6 are applied in their order by their own tests. Then deploy
    both. Each machine's grant to request a certificate is derived in
    security.tf from its service account, with no tfvars entry.
-3. **The evidence run.** Run it once both checks below pass, and check
-   them in this order.
+3. **The evidence run.** Run it once the three checks below pass, and
+   check them in this order.
    - **The broker's Reflex interface is present.** Patch 6 is applied,
      planned and applied, so dev's `event_fabric_broker.reflex_access`
      reads `subnet_cidr = "10.67.16.0/28"`. Derive the broker's Reflex
@@ -458,6 +458,51 @@ another decision already holds. In order:
      host in the node's `QIP_FABRIC_URL` (item 6). On the broker,
      `curl -fs -H 'Metadata-Flavor: Google' http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/1/ip`
      prints `10.67.16.10`.
+   - **The broker's replies leave by Reflex.** The guest's default route
+     leaves its first interface, the Fabric one, and the node's
+     `10.67.0.0/20` is not the broker-access range, so without a rule the
+     broker's replies to the node would leave by Fabric and never arrive.
+     With `reflex_access` set, the template reads the second interface's
+     gateway and MAC from the metadata server, refusing to start if either
+     read fails or is malformed, finds the device whose MAC matches, and
+     before the broker starts installs a rule sending everything from
+     `$reflex_ip` to table 338, whose default route is that gateway out of
+     that device. On the broker, `ip -4 rule show` lists
+     `from 10.67.16.10 lookup 338` once, and `ip -4 route show table 338`
+     shows the default route via the Reflex gateway on the device whose
+     `link/ether` in `ip -o link` is the Reflex MAC. The repository proves
+     only that the template installs the rule and the route; the
+     `/dev/tcp` check below is what proves they work on the applied
+     machine. The rule's priority is 338, below the main table's rule at
+     32766; at 32766 or above the main table would answer first and the
+     replies would leave by Fabric again, and `release_step_patches` and
+     the module's terraform test refuse any such value. Both read the
+     priority and the table as the numbers written on the template's
+     lines and refuse either written as a variable, which a later
+     assignment could move: the review of the rework appended `+=00` to
+     the variable they were and moved the priority to 33800 past both.
+     The rule and the route are re-checked between boots, not installed
+     at boot alone. The startup script writes them as
+     `/etc/qip/reflex-route.sh`, over the address, gateway and device it
+     read (`/etc/qip/reflex-route.vars`), runs it once before the broker
+     starts, and starts `qip-reflex-route.timer`, which runs the same
+     script every 15 seconds. The script does nothing while the rule at
+     priority 338 and table 338's default route via the Reflex gateway
+     are both present, and installs both again when either is missing. A
+     network manager that removes rules and routes it did not configure
+     (systemd-networkd does, by default, when it restarts or reconfigures
+     the link) would otherwise take them away while the listener still
+     answers and the broker's health stays ready. The template assumes
+     nothing about which manager the baked Debian 12 image runs: the timer
+     undoes a removal within about 15 seconds under any of them. This was
+     chosen over a readiness check in `qip-fabricd` because it restores
+     the route rather than only reporting it gone, and because it is the
+     smaller change, the template alone, held by render assertions in the
+     module's terraform test. On the broker, `systemctl list-timers
+     qip-reflex-route.timer` shows the timer and its next run, and
+     `journalctl -u qip-reflex-route.service` shows each run. A removal
+     still leaves the replies on Fabric for up to 15 seconds, so read
+     `ip -4 rule show` once more immediately before the evidence run.
    - **The broker listens on that address.** With `reflex_access` set, the
      broker's template (`modules/event-fabric-broker/startup.sh.tftpl`)
      reads the same metadata value into `$reflex_ip`, refuses to start if
@@ -470,9 +515,6 @@ another decision already holds. In order:
      0. One connection proves the listener, the Reflex firewall rule and
      the broker's route back to the node together. If it does not exit 0,
      stop and report it; the run below would fail at the same connection.
-     Nothing in the repository proves the broker's guest sends its replies
-     to the node out of its Reflex interface; this check is where that
-     shows.
 
    The run targets the broker's Reflex address and never its Fabric
    address (`network-interfaces/0`). Under decision 33.338 the node is on
@@ -497,55 +539,115 @@ another decision already holds. In order:
    requires a client certificate that chains to the pool and names an
    admitted peer. qip-acceptance's `cas_leaf_evidence` suite holds the
    script's checks to the template. `release_step_patches` holds each
-   connection this section makes from the node (the script's `--connect`,
-   spaced or with `=`, and the `/dev/tcp` check) to the broker's Reflex
-   address derived from the patched dev range, and that address to the
-   listener line the broker's template writes from its second interface
-   only when `reflex_access` is set. It holds each `cidrhost` derivation,
-   each address named inside the range and each `QIP_FABRIC_URL`, quoted
-   or not, to the same derivation. It reads text and templates: whether
-   the applied broker answers on that address is the `/dev/tcp` check's
-   to show, and the run's.
+   connection this section makes from the node to the broker's Reflex
+   address derived from the patched dev range, in every spelling it
+   reads: the script's `--connect`, spaced or with `=`; the `/dev/tcp`
+   check; an `openssl s_client`'s `-connect`; `nc`, with `-z` or
+   without; in a `curl` or `wget` command, a URL, an address with no
+   scheme, and the address `--connect-to` or `--resolve` sends the
+   connection to; in a `curl` command, the value of a proxy or URL
+   option (`--proxy`, `--preproxy`, `-x`, `--url` and the SOCKS ones),
+   joined with `=` (for `-x`, with nothing) as well as spaced;
+   `telnet`; a `socat` TCP or OpenSSL address; and each
+   `QIP_FABRIC_URL` value, in the shell's, the `export`, HCL's and
+   YAML's spellings, as an environment list's `name` and `value`, and
+   as the cell after it in a markdown table row when that cell names a
+   place. A tool is read wherever it starts a command, including after
+   a path to it and after `sudo` or `env`. A
+   command is read whole in a code span or a fenced block, and in prose
+   only where its first argument is an option or an address, so a
+   sentence that names a tool before a link is not read as a command.
+   The metadata server and loopback are excepted, on either machine. Any
+   other command in this section is read as the node's, so a broker-side
+   command naming another address is refused, which fails loudly rather
+   than letting a node-side command through. It holds that address to the listener line the broker's
+   template writes from its second interface only when `reflex_access` is
+   set, and that template to the reply route above, under the same guard,
+   at a rule priority below the main table's 32766 written as a number on
+   the rule line, and installed by the script the boot runs before the
+   broker starts and the timer runs after.
+   It holds each `cidrhost` derivation, each address named inside the
+   range and each `QIP_FABRIC_URL` to the same derivation. It reads text
+   and templates: whether the applied broker answers on that address is
+   the `/dev/tcp` check's to show, and the run's.
 
-## The peer mesh in dev (decision 33.174, lane B85)
+## The peer mesh in dev (decision 33.174, lanes B85 and B108)
 
 One patch serves every MESH row that waits on `peer_mesh` in dev:
 `docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch`.
-It sets `peer_mesh` on both dev node entries, writes the second node
+It sets `peer_mesh` on both dev node entries and writes the second node,
 `chicago-1` (us-central1, shadow, simulated feed, no NAT,
-`region_allocation = "1"` delegated) with `held = true`, adds the root's
-per-node `held` (variables.tf type, main.tf filter, and two
-`execution-node-enable.tftest.hcl` runs), and puts ADR 0035's
-superseded-in-part line naming the draft
-`docs/blueprint/lanes/wave1204-B85-adr-second-execution-node.md`.
+`region_allocation = "1"` delegated), with `held = true`. It adds three things
+to the root: a per-node `held` (the variables.tf type, the main.tf filter and
+two `execution-node-enable.tftest.hcl` runs), and the `peer_mesh.front_address`
+type field. It also writes ADR 0035's superseded-in-part line, naming the draft
+`docs/blueprint/lanes/wave1204-B85-adr-second-execution-node.md`. Each node's
+peer is keyed by the peer's cell id (`chicago-1`, `newyork-1`). The
+execution-node module binds that cell to the certificate name CA Service
+issues the peer's node, `qip-exec-<cell>-dev.<project>.iam.gserviceaccount.com`.
+Each node states its own `front_address`, `10.67.0.10` for newyork-1 and
+`10.68.0.10` for chicago-1, which is the address the other dials.
 
-Order: after the dev tfvars chain in the R12-SEC-9128 section above, that is
-after `node-enable-newyork-1-protected.patch`,
-`wave1204-B82-R12-EXEC-5075-protected.patch` and
-`wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch`, in that
-order. It does not apply before them. qip-acceptance
-`the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes`
-applies the four in this order on every run and asserts each node names the
-other alone, by the DNS name of the other's CA Service certificate, at an
-address inside the other's subnet.
+What the code now does (lane B108, no longer a wait):
 
-What the patch does not carry, and what the owner's release waits on:
+- Frames are admitted. `qip-peer-link` binds each authenticated certificate
+  name to the one cell it may speak for (`cell=certificate-name@ip:port` in
+  `QIP_PEER_MESH_PEERS`), so a peer's own frames pass `sender_is` and a frame
+  naming any other cell is still refused.
+- A node with a peer mesh under `QIP_TLS_MODE=cas` starts: the mesh is read by
+  `qip_peer_link::PeerMesh` and joined to the identity CA Service issues.
+- Two nodes that name each other no longer livelock in the TLS handshake:
+  the client handshake is driven beside the listener.
+- The front address is reserved in each node's subnet and put on its
+  machine's nic0 by the node's instance template. It is kept across a
+  replacement (`stateful_internal_ip`, RECREATE with no surge, so the node is
+  down for the gap). There is no forwarding rule, which `gcp_placement`
+  refuses, and no named per-instance configuration, which made a second
+  machine. Off unless `front_address` is stated.
 
-- The fronting addresses `10.67.0.10` and `10.68.0.10` are reserved by the
-  execution-node module's fronting resources (R12-MESH-1073, lane B93). Until
-  that lands, nothing holds either address and the firewall the module opens
-  for a peer opens it to an address no machine answers on.
-- `clock_bound_ms` is unset, so the binary's 5 ms default refuses a
-  cross-region epoch. The owner writes the bound after measuring the pair.
-- A peer frame cannot be admitted on this configuration: `qip-peer-link`
-  admits a peer by its certificate's DNS name and then checks every frame's
-  sender against that same name, while frames name the cell id
-  (`qip_peer::PeerEndpoint::receive_from`). That is a Rust change in
-  `qip-peer-link` and `qip-edge-node`, not a release act. Until it lands no
-  MESH row is DEPLOY-READY.
-- `chicago-1` stays held until `newyork-1` has run and a shadow-period
-  finding is committed (ADR 0035). Releasing it is the owner's edit of
-  `held`, then the same plan, read and deploy as `newyork-1`.
+Release order. Each step is an owner act, in this order:
+
+1. Apply the dev tfvars chain in the R12-SEC-9128 section above:
+   `node-enable-newyork-1-protected.patch`,
+   `wave1204-B82-R12-EXEC-5075-protected.patch`,
+   `wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch`, in
+   that order.
+2. Apply the peer-mesh patch after them, with a person's review (decision
+   33.337). It does not apply before them. qip-acceptance
+   `the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes`
+   applies the four in this order on every run. It asserts that each node
+   names the other alone, by cell id, at an address inside the other's subnet
+   that equals the other's `front_address`. It also asserts that the module
+   binds each cell to its certificate name.
+3. Plan, read and apply dev (`infra.yml up`) with newyork-1 enabled. chicago-1
+   is held and is not planned.
+4. Release chicago-1's hold (`held = false`) only once newyork-1 has run and a
+   shadow-period finding is committed (ADR 0035, decision 33.337). Then run
+   the same plan, read and apply.
+5. Measure the deployed pair's p99 clock offset. Write `clock_bound_ms` as a
+   protected tfvars patch (decision 33.336). Until then the binary's 5 ms
+   default refuses a cross-region epoch.
+6. Run `scripts/post-deploy/peer-mesh.sh` (PROJECT, ENVIRONMENT=dev,
+   NODES="newyork-1:us-east4-a:10.67.0.10 chicago-1:us-central1-a:10.68.0.10").
+   It fails on the first of these:
+   - a group running other than one machine, or a machine not holding its
+     front address;
+   - a node with no peer_mesh body, with nothing sent, received or applied,
+     or with any refusal;
+   - no measured clock, or no positive `qip_edge_peer_round_trip_ms`;
+   - plaintext to the peer's TLS port answered with anything but nothing or
+     a TLS alert.
+
+What the committed configuration cannot show, and why. The deployed node's
+simulated venue holds no book: nothing in production seeds it (no caller of
+`SimulatedGateway::seed_touch` or `tape::TapeDriver` outside tests). So the
+node publishes no quote and authorises no leg, and no epoch is originated,
+reserved or fired, whatever the clock bound. qip-edge-node
+`on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch`
+is the evidence. The check script prints `cycles_originated`, `reservations`,
+`fires`, `declines`, `fills` and `unwinds` without judging them. They become
+checks only once a market source seeds the simulated venue and step 5 has
+written the bound.
 
 The NCC hub stays unapplied (no cited monthly price, ADR 0710 d2, ADR 0711
 d1-d3), so `l6-ncc-hubs-parked.patch` is not in this order and
@@ -844,27 +946,33 @@ Run these by a person, in this order.
 6. **Check.** qip-api's start-up banner says
    `ledger obligations: read from https://qip-dev-ledgerd.algorik-qip-dev.iam.gserviceaccount.com:8090 …`,
    and not `NOT READ`. The first cycle after it records no
-   `ledger obligations` problem.
+   `ledger obligations` problem in the cycle's record. That problem is
+   where a failed read of the ledger's obligations is reported.
 
-   Then read qip-api's scrape with the Monitor token, as
-   `docs/ops/RUNBOOK.md` reads its health:
+   **Not checked at this release: the custody-halt pull.**
+   `halt_intake::carry` runs only on a `/cycle` whose API holds a mesh.
+   qip-api builds a mesh only when `QIP_MESH_CELLS` is set, and dev's
+   `api.yaml` does not set it (decision 33.351). So on dev, at this
+   release:
+   - qip-api reads the ledger's obligations;
+   - it does not pull the ledger's custody halts at all;
+   - qip-api's two custody-halt counters never appear. They are
+     `CUSTODY_HALTS_PULLED` and `CUSTODY_HALTS_ACKNOWLEDGED` in
+     `halt_intake.rs`, from
+     `wave1204-B23-R12-CAPITAL-4086-custody-halt-series-qip-api.patch`.
 
-   ```
-   curl -s -H "Authorization: Bearer $QIP_TOKEN_MONITOR" $API/api/v1/metrics \
-     | grep '^qip_api_custody_halts_'
-   ```
+   Check them at the first release that sets `QIP_MESH_CELLS` for dev's
+   qip-api. After that release's first cycle, read
+   `/api/v1/metrics` with the Monitor token, as `docs/ops/RUNBOOK.md`
+   reads health:
+   - the pulled counter is present and equals the acknowledged one;
+   - a custody halt raised at the ledger moves both by one within a
+     cycle;
+   - a halt pulled and not acknowledged moves only the pulled counter,
+     every cycle, and the cycle's `ledger obligations` problem names it.
 
-   After the first cycle, `qip_api_custody_halts_pulled_total` is present,
-   which shows the pull ran. It equals
-   `qip_api_custody_halts_acknowledged_total`. When a custody halt is
-   raised at the ledger, both move by one within a cycle. A halt pulled
-   and not acknowledged is pulled again every cycle, so only the first
-   series keeps moving, and that cycle's `ledger obligations` problem
-   names the halt. If neither series is present after a cycle, the pull
-   has not run. Read the cycle's problem for why.
-
-   Do not read the ledger's own custody-halt age gauge here. Nothing on
-   the committed deployment can read it:
+   Do not read the ledger's own custody-halt age gauge, at this release
+   or later. Nothing on the committed deployment can scrape it:
    - qip-ledgerd serves `/metrics` only behind its mutual-TLS listener;
    - `fabric.tf` admits qip-api's certificate name alone;
    - `modules/ledgerd` runs no Ops Agent receiver;
@@ -881,3 +989,82 @@ Unchanged. The link reads balances and the custody-halt outbox, and writes
 one acknowledgement. A custody halt can only stop a cell. The Terraform
 live-value refusal, `AutonomyLevel::deployable` in the three roots, and the
 Cell and `Determinism::Required` types are untouched.
+
+## R12-SEC-10013: the crawler egress probe (decision 33.352)
+
+Folded in from `wave1204-B23-R12-SEC-10013-release-step.md` (lane B23,
+d861e3d).
+
+Rows: R12-SEC-10013.
+
+The crawler half of the egress control has no planned connectivity test.
+The root's tests take their source from a module output, and a Cloud Run
+revision is not one: the manifests own the services and Config Connector
+names the revisions. So the probe is a script a person runs after the
+apply. `scripts/probe-crawler-egress.sh` does the following:
+- it reads every RunService that carries the `qip-egress` sidecar from
+  `infrastructure/gitops/envs/<env>/` (today `qip-dev-api` and
+  `qip-dev-deepbrain`);
+- it asks each live service for its latest ready revision;
+- from each revision it creates two Network Intelligence Center tests:
+  Google APIs on 443, expected `REACHABLE`, and the forbidden address on
+  443, expected `UNREACHABLE`;
+- it exits 1 on any other answer, `AMBIGUOUS` and `UNDETERMINED` included.
+
+Its destinations come from the root output `crawler_egress_probe`, read off
+the same locals the planned tests use.
+
+### Preconditions
+
+- **The Network Management API is on in the project.** The root enables
+  `networkmanagement.googleapis.com` only where a broker or a ledger
+  machine is declared (`module "services"`, `enable_connectivity_tests`).
+  Where neither is declared, a person enables it once:
+  `gcloud services enable networkmanagement.googleapis.com --project <project>`.
+- **The person running it can create and read the tests:**
+  `roles/networkmanagement.admin` on the project, and `roles/run.viewer` to
+  read the revisions.
+- **The crawlers are serving.** The fleet root, the platform root and the
+  Envoy sidecar are applied and promoted, as `infrastructure/CLAUDE.md`
+  orders it: `up`, then CI green, then `deploy.yml`, then `apps`. The
+  script refuses a service with no ready revision before it creates
+  anything.
+
+### Steps
+
+1. Apply `infrastructure/fleet` (owner apply, after a reviewed plan), then
+   read both of its egress probes' results. Record the run URL.
+2. Run `infra.yml` `up`, `deploy.yml` and `apps` for dev. Record each run
+   URL.
+3. From a checkout at the deployed commit:
+
+   ```
+   terraform -chdir=infrastructure/terraform output -json crawler_egress_probe \
+     > /tmp/crawler-egress-probe.json
+   scripts/probe-crawler-egress.sh dev /tmp/crawler-egress-probe.json
+   ```
+
+   Commit its output with the run URLs. Each `<service>-to-internet-<run>`
+   line reading `expected=UNREACHABLE result=UNREACHABLE` is the record of
+   the refused direct route.
+4. From the same window, commit one allowed and one refused firewall log
+   entry for a crawler. Every zone egress rule writes
+   `INCLUDE_ALL_METADATA`.
+
+The script refuses prod. A person runs that check there by hand, if ever.
+
+### Cost (decision 33.352)
+
+The ceiling is **USD 5 a month in dev**.
+- Each run creates two tests per `qip-egress` service: four a run today.
+- At Google's list price of USD 0.15 per test run (read 2026-12-13), after
+  the small monthly free allowance, a run costs at most USD 0.60.
+- The ceiling admits about eight runs a month. The probe runs once per
+  release in dev.
+- Re-read the price before raising the ceiling.
+
+### Paper boundary
+
+Unchanged. The probe reads paths and creates analysis records, and nothing
+else. The Terraform live-value refusal, `AutonomyLevel::deployable` in the
+three roots, and the Cell and `Determinism::Required` types are untouched.

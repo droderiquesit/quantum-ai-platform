@@ -51,6 +51,144 @@ fi
 case "$reflex_ip" in
   ''|*[!0-9.]*) echo "refusing to start: reflex_access is set and the Reflex interface's address from the metadata server is not an IPv4 address" >&2; exit 1 ;;
 esac
+
+# Replies to a node leave by the Reflex interface. The guest's main table
+# sends everything outside the ranges its interfaces are attached to by its
+# default route, which leaves the first interface, the Fabric one. A node is
+# on its own subnet of Reflex (dev's 10.67.0.0/20; the peer-mesh patch's
+# second node is in 10.68.0.0/20), not on the broker-access range, so a
+# reply to it would leave by Fabric, which has no route to Reflex, and the
+# node's connection would never complete. A policy rule sends every packet
+# whose source is the Reflex address to a table of its own, whose default
+# route is the Reflex gateway out of the interface that holds that address.
+# Nothing else is sourced from that address, so the Fabric listener and the
+# broker's calls to Google keep the main table. The gateway and the
+# interface's MAC come from the metadata server's second interface, and a
+# read that fails or is malformed stops the script as the address read does;
+# the device is the one whose MAC matches, never a name guessed from the
+# order the kernel enumerated the interfaces in. Routes are replaced and the
+# table's rules removed before its one rule is added, so a second run
+# leaves one rule and not two; a reboot clears all of it, and this script,
+# which runs at every boot, installs it again before the broker starts.
+# Between boots a timer re-checks it and installs it again when it is
+# missing; the comment at the install, further down, says why and how.
+if ! reflex_gateway="$(curl -fs -H "Metadata-Flavor: Google" \
+  http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/1/gateway)"; then
+  echo "refusing to start: reflex_access is set and the metadata server gave no gateway for the Reflex interface (network-interfaces/1)" >&2
+  exit 1
+fi
+case "$reflex_gateway" in
+  ''|*[!0-9.]*) echo "refusing to start: reflex_access is set and the Reflex interface's gateway from the metadata server is not an IPv4 address" >&2; exit 1 ;;
+esac
+if ! reflex_mac="$(curl -fs -H "Metadata-Flavor: Google" \
+  http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/1/mac)"; then
+  echo "refusing to start: reflex_access is set and the metadata server gave no MAC for the Reflex interface (network-interfaces/1)" >&2
+  exit 1
+fi
+case "$reflex_mac" in
+  [0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]) ;;
+  *) echo "refusing to start: reflex_access is set and the Reflex interface's MAC from the metadata server is not a MAC address" >&2; exit 1 ;;
+esac
+reflex_device=""
+for address_file in /sys/class/net/*/address; do
+  [ "$(cat "$address_file")" = "$reflex_mac" ] || continue
+  if [ -n "$reflex_device" ]; then
+    echo "refusing to start: two interfaces carry the Reflex interface's MAC $reflex_mac" >&2
+    exit 1
+  fi
+  reflex_device="$(basename "$(dirname "$address_file")")"
+done
+if [ -z "$reflex_device" ]; then
+  echo "refusing to start: no interface on this machine carries the Reflex interface's MAC $reflex_mac" >&2
+  exit 1
+fi
+# The guest's network setup assigns the address. Waited for, as the journal
+# disk is below, and required on the device the MAC named, so the route
+# leaves by the interface that holds the Reflex address.
+reflex_device_holds_address() {
+  case " $(ip -4 -o address show dev "$reflex_device") " in
+    *" inet $reflex_ip/"*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+for _ in $(seq 1 30); do
+  reflex_device_holds_address && break
+  sleep 2
+done
+reflex_device_holds_address \
+  || { echo "refusing to start: $reflex_device does not hold the Reflex address $reflex_ip" >&2; exit 1; }
+# Table 338 and rule priority 338, after the decision: a table only this
+# script writes, consulted before the main table's rule at 32766. The
+# priority must stay between 1 and 32765: at 32766 or above the main
+# table's default route, via the Fabric interface, answers first and the
+# replies leave by Fabric. Both are numbers written on the lines that use
+# them, not a variable. The review of round 53's third pass rework added
+# a compound assignment after the variable this used to be (338, then +=00)
+# and the rule's priority became 33800 while both pins, which read a
+# plain assignment, still passed. A number on the rule line is what
+# release_step_patches and reflex-access.tftest.hcl read, and nothing later
+# in the script can move it; they refuse a priority outside 1-32765, a
+# table the kernel owns (0, 253-255), and either written as a variable.
+#
+# Re-checked after boot, not only installed at it. A network manager that
+# removes rules and routes it did not configure takes them away while the
+# listener still answers and health stays ready, and the replies leave by
+# Fabric again. Which manager this image runs is not assumed. So the
+# install is a script of its own, /etc/qip/reflex-route.sh, over the
+# values read and checked above (/etc/qip/reflex-route.vars). This script
+# runs it once before the broker starts, and qip-reflex-route.timer runs it
+# every 15 seconds after. It does nothing while the rule from the Reflex
+# address at priority 338 and table 338's default route via the Reflex
+# gateway are both present, and installs both again when either is missing,
+# so a removal is undone within about 15 seconds instead of at the next
+# reboot. Chosen over a readiness check in qip-fabricd because it restores
+# the route instead of only reporting it gone, and because it is the
+# smaller change: this template alone, held by render assertions in
+# reflex-access.tftest.hcl. The files and the units are written at every
+# boot and the timer is started, never enabled, so no timer from an
+# earlier boot runs before this boot's values are written.
+install -d -m 0700 /etc/qip
+declare -p reflex_ip reflex_gateway reflex_device > /etc/qip/reflex-route.vars
+chmod 0600 /etc/qip/reflex-route.vars
+cat > /etc/qip/reflex-route.sh <<'EOF'
+#!/bin/bash
+# The event-fabric broker's Reflex reply route (decision 33.338), written by
+# its startup script at every boot, which runs it once before the broker
+# starts; qip-reflex-route.timer runs it every 15 seconds after. It does
+# nothing while the rule and the route are both present, and installs both
+# again when either is missing.
+set -euo pipefail
+. /etc/qip/reflex-route.vars
+if ip -4 rule show | awk -v from="$reflex_ip" '$1 == "338:" && $2 == "from" && $3 == from && $4 == "lookup" && $5 == "338" { found = 1 } END { exit !found }' \
+  && ip -4 route show table 338 | awk -v via="$reflex_gateway" -v dev="$reflex_device" '$1 == "default" && $2 == "via" && $3 == via && $4 == "dev" && $5 == dev { found = 1 } END { exit !found }'; then
+  exit 0
+fi
+ip -4 route replace "$reflex_gateway" dev "$reflex_device" scope link table 338
+ip -4 route replace default via "$reflex_gateway" dev "$reflex_device" table 338
+while ip -4 rule del table 338 2>/dev/null; do :; done
+ip -4 rule add from "$reflex_ip/32" table 338 priority 338
+EOF
+chmod 0700 /etc/qip/reflex-route.sh
+/bin/bash /etc/qip/reflex-route.sh
+cat > /etc/systemd/system/qip-reflex-route.service <<'EOF'
+[Unit]
+Description=Reinstall the event-fabric broker's Reflex reply route when it is missing
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /etc/qip/reflex-route.sh
+EOF
+cat > /etc/systemd/system/qip-reflex-route.timer <<'EOF'
+[Unit]
+Description=Re-check the event-fabric broker's Reflex reply route every 15 seconds
+
+[Timer]
+OnActiveSec=15s
+OnUnitActiveSec=15s
+AccuracySec=1s
+EOF
+systemctl daemon-reload
+systemctl restart qip-reflex-route.timer
 %{ endif ~}
 
 # The journal disk. Waited for, because udev may not have linked it yet.
