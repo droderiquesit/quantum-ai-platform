@@ -457,6 +457,12 @@ resource "google_compute_instance_template" "node" {
 
   network_interface {
     subnetwork = google_compute_subnetwork.node.id
+    # R12-MESH-1073: a fronted node's one machine is created holding the
+    # reserved address, so no second resource names a machine of its own.
+    # A named per-instance configuration did, and Compute Engine created it
+    # beside the group's target-sized machine: two machines for one cell
+    # (the orchestrator's 2026-12-12 finding, and B21's 10112 refutation).
+    network_ip = local.peer_mesh_front == null ? null : google_compute_address.peer_mesh_front[0].address
 
     # gVNIC, per §41.4. The virtio driver's interrupt behaviour is the
     # difference between a tail latency this architecture can explain and one it
@@ -600,8 +606,8 @@ resource "google_compute_instance_group_manager" "node" {
   }
 
   # Keeps the machine's internal address across a replacement when the node
-  # is fronted; NEVER on delete, for the reason the per-instance
-  # configuration below gives.
+  # is fronted; NEVER on delete: the address is the identity peers hold and
+  # must not return to the subnet's pool.
   dynamic "stateful_internal_ip" {
     for_each = local.peer_mesh_front == null ? [] : ["nic0"]
     content {
@@ -801,7 +807,7 @@ resource "google_compute_firewall" "peer_mesh_egress" {
 # A managed group's machine is otherwise handed whatever address the subnet
 # has free, so after any replacement a peer would be left dialling an address
 # that no longer exists. The address is reserved in the node's own subnet and
-# bound to the machine's nic0 itself — no forwarding rule and no load
+# put on the machine's nic0 by the instance template — no forwarding rule and no load
 # balancer, which `qip-acceptance`'s gcp_placement suite refuses on the
 # execution node because a proxy on the Reflex path has latency and failure
 # nobody measured. Off unless `peer_mesh` states a `front_address`.
@@ -817,43 +823,15 @@ resource "google_compute_address" "peer_mesh_front" {
   address      = local.peer_mesh_front
 
   lifecycle {
+    # One address cannot serve two machines; zero is a node provisioned and
+    # not running, which holds the address and starts nothing.
+    precondition {
+      condition     = var.node_count <= 1
+      error_message = "A node that states peer_mesh.front_address runs at most one machine, the one holding the reserved address; set node_count to 0 or 1."
+    }
     precondition {
       condition     = local.peer_mesh_front_offset >= 2 && local.peer_mesh_front_offset <= local.subnet_size - 3
       error_message = "peer_mesh.front_address ${coalesce(local.peer_mesh_front, "null")} is not a usable address of this node's subnet ${var.subnet_cidr}: it must lie inside it and off the first two and last two addresses Google reserves."
-    }
-  }
-}
-
-# The binding: the group's one machine holds the reserved address on nic0,
-# and keeps it across a replacement (`auto_delete = NEVER`: the address is the
-# identity peers hold and must not return to the subnet's pool). One machine,
-# because one address cannot serve two.
-resource "google_compute_per_instance_config" "peer_mesh" {
-  count = local.peer_mesh_front == null ? 0 : 1
-
-  project                = var.project_id
-  zone                   = var.zone
-  instance_group_manager = google_compute_instance_group_manager.node.name
-  name                   = "${local.name}-peer"
-
-  preserved_state {
-    internal_ip {
-      interface_name = "nic0"
-      auto_delete    = "NEVER"
-      ip_address {
-        address = "projects/${var.project_id}/regions/${var.region}/addresses/${local.name}-peer-front"
-      }
-    }
-  }
-
-  # The URL is built from the reservation's own name, known at plan, so the
-  # binding is checkable in a plan; the dependency is stated here.
-  depends_on = [google_compute_address.peer_mesh_front]
-
-  lifecycle {
-    precondition {
-      condition     = var.node_count <= 1
-      error_message = "A node that states peer_mesh.front_address holds one reserved internal address, and one address cannot serve two machines; set node_count to 0 or 1."
     }
   }
 }
