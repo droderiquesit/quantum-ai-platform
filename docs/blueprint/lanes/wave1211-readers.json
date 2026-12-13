@@ -7013,6 +7013,69 @@
      ]
     }
    ]
+  },
+  "callers:B23-r66-5": {
+   "tree": "6c019b48b",
+   "note": "Lane B23's lane B23 round 66 (a9c4366d3) DEPLOY-READY and COMPLETE claims, read on 2026-12-12.",
+   "rows": [
+    {
+     "id": "R12-CAPITAL-4086",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/apps/qip-api/src/main.rs:488-491,646: mesh is Some only when MeshSettings::from_env finds QIP_MESH_CELLS (mesh.rs:92,150-156)",
+      "infrastructure/gitops/envs/dev/api.yaml:63-87: no QIP_MESH_CELLS; infrastructure/environments/dev/terraform.tfvars:569: 'This API serves no mesh (QIP_MESH_CELLS is unset)'",
+      "backend/crates/apps/qip-api/src/routes.rs:2597-2601: halt_intake::carry runs only inside 'if let Some(mesh)'; the series patch records only in carry, so on the committed dev config neither qip_api_custody_halts_* series is ever recorded",
+      "wave1210-release-step.md:849-864 step 6 expects both series after the first cycle; it would find neither",
+      "release_step_series.rs:377 only checks a recording site exists in source, not that the arm gets input on committed config (refutation way 3)",
+      "Patches exist and apply: custody-halt-series-qip-api, infra-owner-supplied-protected, ledger-reads-protected all pass apply --check. step6 patch fails --check only because already folded (wave1210-release-step.md:849)"
+     ],
+     "build_work": [
+      "Give halt_intake::carry an input on dev: either set QIP_MESH_CELLS in infrastructure/gitops/envs/dev/api.yaml (via the flip patch ledger-reads-protected) with cells that exist, or restructure routes.rs ~2597 so pulling/recording the two series does not require a mesh (record pulled with offered=0 and a 'mesh absent' cycle problem when mesh is None).",
+      "If mesh stays unset in dev: change release step 6 (wave1210-release-step.md:849-864) to a check that can run, for example the 'ledger obligations' problem in the first cycle, and drop the two-series instruction.",
+      "Extend release_step_series.rs: besides a recording site, require that the call path to the site is reachable under dev's api.yaml env (QIP_MESH_CELLS set when the series is recorded inside 'if let Some(mesh)'). Add a test named e.g. a_series_recorded_only_behind_the_mesh_needs_QIP_MESH_CELLS_in_dev.",
+      "Add a route test in qip-api/tests/mesh.rs driving POST /cycle with a ledger reader and the mesh and asserting both series appear on /metrics (the lane states it has none)."
+     ],
+     "release_step_acts": []
+    },
+    {
+     "id": "R12-RISK-3022",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/tests/order_route_risk_gate.rs:3473-3482 FIELD_MUTATORS is a fixed name list (push, push_back, push_front, insert, extend, replace, get_or_insert[_with]); 3569 and 3663 match only these",
+      "grep finds no or_insert, or_insert_with, push_str, insert_str, splice or swap in the mutator list",
+      "order_route_risk_gate.rs:4037-4041 admits the scan cannot see a closure's binding, std::mem::replace, a field read by a free function or another type's method given the Platform, or a non-Platform struct",
+      "So 'self.f.entry(k).or_insert(advice)', 'std::mem::replace(&mut self.f, advice)' and a closure-bound copy all evade the guard (refutation way 2)"
+     ],
+     "build_work": [
+      "Add 'or_insert', 'or_insert_with', 'or_default' (chained through entry), 'push_str', 'insert_str', 'splice', 'resize', 'swap', 'set' to FIELD_MUTATORS or, better, treat any method call on self.<field> whose argument list names advice as a store.",
+      "Handle std::mem::replace/swap/take(&mut self.f, <advice>) in the field scan, and closure bindings (|x| self.f = x), in the_field_scan_follows_returns_collections_match_arms_destructured_self_and_mut_handoffs; add one fixture case and one mutation per new arm.",
+      "Add a fixture asserting the one-line form 'self.f.entry(k).or_insert(advice);' is held, and a mutation deleting 'or_insert' from the list that must fail it."
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test order_route_risk_gate"
+     ]
+    },
+    {
+     "id": "R12-SEC-10013",
+     "verdict": "REFUTED",
+     "evidence": [
+      "scripts/probe-crawler-egress.sh, acceptance suite crawler_egress_probe.rs and root output crawler_egress_probe (infrastructure/terraform/outputs.tf:615) exist in tree; dev api.yaml and deepbrain.yaml carry qip-egress, so the probe has input on committed config",
+      "No protected patch is needed; release text is only docs/blueprint/lanes/wave1204-B23-R12-SEC-10013-release-step.md, and grep of docs/blueprint/lanes/wave1210-release-step.md finds no SEC-10013 entry",
+      "owner-decisions-2026-12-10.md has no decision covering the connectivity-test spend; the lane text says 'Read the current price before running' (unpriced), while the register lists cost ceilings by decision number",
+      "Preconditions are owner acts beyond deploying (enable networkmanagement API, grant roles/networkmanagement.admin)"
+     ],
+     "build_work": [
+      "Fold the SEC-10013 section into docs/blueprint/lanes/wave1210-release-step.md, with its steps and the Network Management API precondition.",
+      "Price the 4 connectivity tests per run in dollars from the current Network Intelligence Center rate and record a ceiling under an owner decision number (or a new 33.x entry) in owner-decisions-2026-12-10.md and the register cost table (~line 240).",
+      "Add an acceptance check that the register section exists and names scripts/probe-crawler-egress.sh and crawler_egress_probe."
+     ],
+     "release_step_acts": [
+      "terraform apply of infrastructure/fleet and platform root",
+      "infra.yml up, deploy.yml and apps dispatch",
+      "run scripts/probe-crawler-egress.sh dev after deploy"
+     ]
+    }
+   ]
   }
  }
 }
