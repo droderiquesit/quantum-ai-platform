@@ -606,3 +606,17 @@ output "model_pack_publish_identity" {
     impersonator        = google_service_account_iam_member.model_pack_publisher_impersonation[0].member
   } : null
 }
+
+# The two destinations the crawler probe tests from each crawling Cloud Run
+# revision (R12-SEC-10013, scripts/probe-crawler-egress.sh). Read off the same
+# locals the root's own connectivity tests use, so the probe asks of a
+# revision exactly what the root asks of a machine: Google APIs through the
+# range the zone's egress rule admits, and the address no zone may reach.
+output "crawler_egress_probe" {
+  description = "Destinations for scripts/probe-crawler-egress.sh: the Google APIs address every zone may reach and the public address none may, both on 443 (R12-SEC-10013)."
+  value = {
+    google_apis_address   = local.connectivity_google_apis_address
+    forbidden_destination = local.connectivity_forbidden_destination
+    port                  = 443
+  }
+}
