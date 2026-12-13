@@ -7379,6 +7379,172 @@
      "note": "Section and script exist; register cost entry missing and the check depends on unapplied deploys."
     }
    ]
+  },
+  "callers:B108-r71-5": {
+   "tree": "17772c8ec",
+   "note": "Lane B108's reader round 69 rework (b24c4fb) DEPLOY-READY and COMPLETE claims, read on 2026-12-13.",
+   "rows": [
+    {
+     "id": "R12-MESH-1018",
+     "verdict": "UPHELD",
+     "evidence": [
+      "Chain applies in order (checked with a temp index): docs/blueprint/lanes/node-enable-newyork-1-protected.patch, wave1204-B82-R12-EXEC-5075-protected.patch, wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch, wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch. The B85 patch alone fails apply --check, as the register says.",
+      "ADR draft exists: docs/blueprint/lanes/wave1204-B85-adr-second-execution-node.md (Status: Proposed).",
+      "Caller: qip-edge-node main.rs:1583 qip_peer_link::spawn, then :1591 with_peers and with_peer_series; scheduler.rs:701 series.observe; scheduler.rs:1003 health_body serves sent, received (from frames_received), edge_states_held, refusals, clocks_measured.",
+      "scripts/post-deploy/peer-mesh.sh:59-65 reads only served keys. Firewalls peer_mesh_ingress and egress in modules/execution-node/main.tf:783-854 match the front-address source (nic0 network_ip, main.tf:465); IAP 35.235.240.0/20 is open (main.tf:907).",
+      "Oversize refusal: qip-peer-link wire.rs:836 plus mtls.rs:503-507. Exchange test: apps/qip-edge-node/tests/decision_loop.rs:3323."
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "Apply the four dev patches in order, with a person's review (33.337).",
+      "Number and accept the B85 second-execution-node ADR (33.287).",
+      "infra.yml up on dev with newyork-1, then release chicago-1's hold after the shadow-period finding (ADR 0035, 33.337).",
+      "Run scripts/post-deploy/peer-mesh.sh."
+     ],
+     "note": "Step 5 (clock_bound_ms, 33.336/33.353) affects epochs only, not state frames. The shadow-finding gate before the hold release is a deploy-sequencing gate and is accepted as such."
+    },
+    {
+     "id": "R12-MESH-1072",
+     "verdict": "UPHELD",
+     "evidence": [
+      "Plaintext refusal: the script's probe (peer-mesh.sh:90-100, default port 7441) and mtls.rs:535 the_check_scripts_plaintext_probe_is_refused_and_the_listener_still_serves_its_bound_peer.",
+      "Forged sender refused: mtls a_certificate_bound_to_a_cell_speaks_for_that_cell_and_is_refused_for_any_other.",
+      "Caller chain and patch chain as for R12-MESH-1018. Both listeners get 7441 from the B85 patch and allow it through the firewalls."
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "Apply the dev patch chain in order (33.337).",
+      "infra.yml up on dev, then hold release.",
+      "Run scripts/post-deploy/peer-mesh.sh."
+     ],
+     "note": "Probe runs from node 1 to node 2's front address over IAP SSH. Egress and ingress rules cover it."
+    },
+    {
+     "id": "R12-MESH-1075",
+     "verdict": "UPHELD",
+     "evidence": [
+      "peer-mesh.sh:61 requires edge_states_held >= 1 on both nodes. The node publishes an empty offer each turn, so this does not depend on a book (decision_loop.rs:3323-3420 asserts edge_peers_held >= 1 on both).",
+      "Invalid message refused: forged-sender and plaintext tests (mtls.rs:535).",
+      "Patch chain applies in order. Caller path is main.rs:1583-1591 and scheduler.rs:701."
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "Apply the dev patch chain (33.337).",
+      "Deploy dev, release the chicago-1 hold.",
+      "Run scripts/post-deploy/peer-mesh.sh."
+     ],
+     "note": "us-east4 and us-central1 are the two dev nodes, with front addresses 10.67.0.10 and 10.68.0.10 in the B85 patch."
+    },
+    {
+     "id": "R12-MESH-1166",
+     "verdict": "REFUTED",
+     "evidence": [
+      "The row's check is inspection that each scope item maps to code reached from a composition root. The scope includes distributed reservations, opportunity epochs and bounded-loss sagas.",
+      "wave1210-release-step.md:662 and the B108 lane file concede that no epoch, reservation or fire can occur on any committed configuration. The simulated venue holds no book, and no production caller seeds it (tape.rs is not called from main.rs).",
+      "clock_bound_ms is unwritten, so the 5 ms default refuses a cross-region epoch. The tfvars patch for it does not exist under docs/blueprint/lanes/.",
+      "peer-mesh.sh:84 prints the epoch figures without judging them."
+     ],
+     "build_work": [
+      "Add a production market source that seeds the node's simulated venue: wire qip-edge-node tape::TapeDriver or SimulatedGateway::seed_touch from main.rs under a committed environment variable and the dev tfvars/startup.sh.tftpl line. Test: a node_test that boots from NodeConfig::from_env with that variable and shows a non-empty cell_offer.",
+      "Add a computation for the 33.336/33.353 clock bound: a script or documented command that prints the p99 of |offA|+|offB|+RTT/2 from committed samples. Write the clock_bound_ms protected tfvars patch and an acceptance test that it applies after the chain.",
+      "Turn the epoch figures in peer-mesh.sh (cycles_originated, reservations, fires, fills, unwinds) into judged checks, with a post_deploy_scripts test, once the venue is seeded and the bound is written.",
+      "Add a scope-inspection test mapping each Reflex-mesh scope item to a caller reached on the committed deployed configuration."
+     ],
+     "release_step_acts": [],
+     "note": "Reservations, epochs and sagas have a production arm with no input on any committed configuration (failure pattern 3)."
+    },
+    {
+     "id": "R12-MESH-1190",
+     "verdict": "UPHELD",
+     "evidence": [
+      "The row's check is Lane-1 messages flowing with measured latency recorded.",
+      "Clock samples are stored whatever the bound: qip-peer lib.rs:1464 pushes the sample. The bound is used only at lib.rs:860 and 885, for epochs. So clocks_measured >= 1 holds under the 5 ms default.",
+      "Record and evaluate are in one binary: telemetry.rs:115-141 gauge, scheduler.rs:701 observe, served on the node's /metrics. peer-mesh.sh:71-77 reads the first ^qip_edge_peer_round_trip_ms{ line and needs a positive number. Test: decision_loop.rs around 3225-3320, with a number check in post_deploy_scripts.rs:137.",
+      "Health keys the script reads are served (scheduler.rs:1003+)."
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "Apply the dev patch chain (33.337).",
+      "Deploy dev, release the chicago-1 hold.",
+      "Run scripts/post-deploy/peer-mesh.sh."
+     ],
+     "note": "The statement also lists reservations and multi-leg commands, which no committed configuration drives (see R12-MESH-1166). The row's own check (messages flow, latency recorded) is met. If a reader holds the whole statement, this row falls with the 1166 build work. The 33.353 clock-bound measurement is an unwritten owner measurement and does not gate this check."
+    }
+   ]
+  },
+  "tests:B108-r71-5": {
+   "tree": "17772c8ec",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-MESH-1018",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/apps/qip-edge-node/tests/decision_loop.rs:3323 evidence test asserts sent/received/edge_peers_held/clocks_measured/refusals==0 on PeerLink status (3412-3440), not on the /health body the script reads",
+      "backend/crates/apps/qip-edge-node/src/scheduler.rs:1054-1080 peer_mesh body is a positional format! of 22 args; decision_loop.rs:3548-3560 only checks key presence (served.contains_key), never values",
+      "scripts/post-deploy/peer-mesh.sh:48-61 judges the served body values; no test ties served values to status"
+     ],
+     "build_work": [
+      "In decision_loop.rs add test health_body_peer_mesh_values_equal_the_link_status_after_a_two_node_run: reuse the 3323 pair with .with_health(snapshot, HealthFacts{..}), parse snapshot.read(), assert body.peer_mesh.{sent,received,edge_states_held,clocks_measured} > 0 and refusals == 0 and each equals status field. Mutation: swap status.refusals and status.sent args in DecisionLoop::health_body (scheduler.rs ~1060); must fail.",
+      "Close scan evasion in keys_read (post_deploy_scripts.rs:30) and decision_loop.rs:3490: also fail on bare `peer_mesh` not preceded by '.', e.g. .[\"peer_mesh\"], --arg k peer_mesh; add unit test feeding those one-line forms to keys_read and expecting panic."
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-edge-node --test decision_loop on_the_committed_configuration_two_linked_nodes",
+      "cargo test -p qip-edge-node --test decision_loop every_peer_mesh_key",
+      "cargo test -p qip-acceptance --test post_deploy_scripts"
+     ]
+    },
+    {
+     "id": "R12-MESH-1072",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/edge/qip-peer-link/tests/mtls.rs:535 plaintext probe test exists, asserts empty/0x15 reply, handshakes_refused>=1, received==0, bound peer still served (mutation recorded: no-TLS listener)",
+      "But the probe bytes are hardcoded in the test (mtls.rs ~565); scripts/post-deploy/peer-mesh.sh printf \\x00\\x00\\x00\\x02{} is not read by any test, so editing the script's probe survives",
+      "refusals==0 judged from the served body (peer-mesh.sh:57) has the same unasserted positional mapping (scheduler.rs:1054)"
+     ],
+     "build_work": [
+      "In qip-acceptance post_deploy_scripts.rs add test the_plaintext_probe_bytes_in_the_script_are_the_bytes_the_mtls_test_sends: extract the printf payload from peer-mesh.sh, assert it decodes to 00 00 00 02 7b 7d and that the case arms accept only \"\" and 15. Mutation: change script payload to another byte and expect failure.",
+      "Add the served-body value test described for MESH-1018 (refusals==0 asserted on the parsed /health body); mutation: swap refusals/sent args in health_body."
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-peer-link --test mtls the_check_scripts_plaintext_probe",
+      "cargo test -p qip-acceptance --test post_deploy_scripts",
+      "cargo test -p qip-edge-node --test decision_loop on_the_committed_configuration_two_linked_nodes"
+     ]
+    },
+    {
+     "id": "R12-MESH-1075",
+     "verdict": "REFUTED",
+     "evidence": [
+      "decision_loop.rs:3323-3440 asserts edge_peers_held>=1 on both nodes at DEFAULT_CLOCK_BOUND (mutation recorded: dropped empty-offer try_publish), via status not served body",
+      "scheduler.rs:1054-1062 edge_states_held is arg 1 of a positional format!; no test compares the served value, so a reorder of args survives while peer-mesh.sh:55 reads .peer_mesh.edge_states_held"
+     ],
+     "build_work": [
+      "Add the served-body value test (see MESH-1018) asserting body.peer_mesh.edge_states_held >= 1 on both nodes after the exchange; mutation: pass status.refusals as the first format arg and confirm it fails."
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-edge-node --test decision_loop on_the_committed_configuration_two_linked_nodes",
+      "cargo test -p qip-edge-node --test decision_loop every_peer_mesh_key"
+     ]
+    },
+    {
+     "id": "R12-MESH-1190",
+     "verdict": "REFUTED",
+     "evidence": [
+      "decision_loop.rs:3188 two_nodes_on_the_deployed_configuration_measure_their_round_trip_and_serve_it_from_the_nodes_own_scrape reads first ^qip_edge_peer_round_trip_ms{ line, value>0, premise asserts absent before a turn (3213-3220); mutations recorded (gauge call removed, early return writes 0)",
+      "post_deploy_scripts.rs:137 the_round_trip_check_admits_only_a_positive_number runs the script condition under bash (abc,0,-1,empty,1.5,2e-3)",
+      "Script also requires .peer_mesh.clocks_measured >= 1 (peer-mesh.sh:62) from the served body; scheduler.rs:1054 positional mapping of clocks_measured has no value assertion, so adjacent mutation survives"
+     ],
+     "build_work": [
+      "Add the served-body value test (see MESH-1018) asserting body.peer_mesh.clocks_measured >= 1 after the pair measures; mutation: swap clocks_measured with session_turns args in health_body."
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-edge-node --test decision_loop two_nodes_on_the_deployed_configuration_measure_their_round_trip",
+      "cargo test -p qip-edge-node --test decision_loop the_decision_loop_publishes_the_peer_round_trip",
+      "cargo test -p qip-acceptance --test post_deploy_scripts the_round_trip_check_admits_only_a_positive_number"
+     ]
+    }
+   ]
   }
  }
 }

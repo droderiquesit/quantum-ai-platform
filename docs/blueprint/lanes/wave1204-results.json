@@ -3473,6 +3473,75 @@
     "rows": 10,
     "complete": 3
    }
+  },
+  {
+   "round": 71,
+   "finished": "2026-12-13",
+   "lanes": [
+    {
+     "lane": "B108",
+     "head": "b24c4fb"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-MESH-1018",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-MESH-1072",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-MESH-1073",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-MESH-1074",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-MESH-1075",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-MESH-1166",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-MESH-1190",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-MESH-5052",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-MESH-5065",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-MESH-5069",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-MESH-1010",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-MESH-10112",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-MESH-7143",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 13,
+    "complete": 0
+   }
   }
  ]
 }

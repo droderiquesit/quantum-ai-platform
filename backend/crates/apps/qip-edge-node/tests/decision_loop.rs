@@ -3181,6 +3181,9 @@ fn a_turn_with_registered_features_ships_exactly_one_digest_per_pass_naming_them
 /// instead of milliseconds and the loopback bound fails; drop the
 /// `clock_round_trip_ns` store from `qip-peer-link`'s `Host::record` (the
 /// adjacent recording site) and the wait times out.
+/// Reader round 69's two: remove the gauge call in `PeerSeries::observe`
+/// and the wait times out; let the `clocks_measured == 0` early return
+/// write 0 instead and the served value fails "above zero".
 #[test]
 fn two_nodes_on_the_deployed_configuration_measure_their_round_trip_and_serve_it_from_the_nodes_own_scrape()
 -> Result<()> {
@@ -3264,13 +3267,25 @@ fn two_nodes_on_the_deployed_configuration_measure_their_round_trip_and_serve_it
                 ms > 0.0 && ms < 1_000.0,
                 "a loopback round trip of {ms} ms is not a millisecond measurement"
             );
+            // Read as scripts/post-deploy/peer-mesh.sh reads it: the first
+            // line matching `^qip_edge_peer_round_trip_ms\{`, its value a
+            // number above zero.
             let exposition = served();
+            let line = exposition
+                .lines()
+                .find(|line| line.starts_with(&format!("{}{{", names::EDGE_PEER_ROUND_TRIP_MS)))
+                .unwrap_or_else(|| {
+                    panic!("the node's /metrics does not serve the round trip:\n{exposition}")
+                });
+            assert!(line.contains(&format!("cell=\"{CELL}\"")), "{line}");
+            let served_ms: f64 = line
+                .split_whitespace()
+                .nth(1)
+                .and_then(|value| value.parse().ok())
+                .unwrap_or_else(|| panic!("the served round trip is not a number: {line}"));
             assert!(
-                exposition
-                    .lines()
-                    .any(|line| line.starts_with(names::EDGE_PEER_ROUND_TRIP_MS)
-                        && line.contains(&format!("cell=\"{CELL}\""))),
-                "the node's /metrics does not serve the round trip it recorded:\n{exposition}"
+                served_ms > 0.0,
+                "the node's /metrics serves a round trip of {served_ms}: {line}"
             );
             let status = decisions.peers().expect("the loop holds the port").status();
             assert!(
@@ -3292,16 +3307,18 @@ fn two_nodes_on_the_deployed_configuration_measure_their_round_trip_and_serve_it
 /// is the simulated one with no book: nothing in production seeds it (no
 /// caller of `SimulatedGateway::seed_touch` or `tape::TapeDriver` outside
 /// tests). Two such nodes, on the deployed security (`cas`, bound
-/// certificate names, `PeerMesh::read`) and a clock bound wide enough that
-/// the clock cannot be what refuses, exchange frames and measure each
-/// other's clocks — and publish no quote, authorise no leg and so
+/// certificate names, `PeerMesh::read`) and the committed clock bound (the
+/// binary's default: dev states no `clock_bound_ms`), exchange frames and
+/// measure each other's clocks — and publish no quote, authorise no leg and so
 /// originate no epoch, pass after pass. This is the evidence that, on the
 /// committed configuration, the epoch clause waits on a market source for
 /// the simulated venue, not on the link.
 ///
-/// Mutation: seed the touch (the rig's `seeded = true`) and the
-/// no-quote premise fails, so the assertion reads the venue and not a
-/// constant.
+/// Mutations: seed the touch (the rig's `seeded = true`) and the no-quote
+/// premise fails, so the assertion reads the venue and not a constant; tag
+/// inbound frames with the certificate name (a forced sender_mismatch) and
+/// the refusal assertion fails; drop the turn's `try_publish` of the (empty)
+/// offer and no peer edge state is ever held, so the wait times out.
 #[test]
 fn on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch()
 -> Result<()> {
@@ -3345,7 +3362,7 @@ fn on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_orig
             cell,
             Some(&at.to_string()),
             Some(&peers),
-            Some("1000"),
+            None,
             qip_core::deployment::Deployment::Dev,
             &|key| env.get(key).cloned(),
         )?
@@ -3385,7 +3402,16 @@ fn on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_orig
         theirs_loop.turn(t(second))?;
         second += 1;
         let status = ours_loop.peers().expect("the loop holds the port").status();
-        if status.clocks_measured >= 1 && status.frames_received >= 20 {
+        let theirs = theirs_loop
+            .peers()
+            .expect("the loop holds the port")
+            .status();
+        if status.clocks_measured >= 1
+            && theirs.clocks_measured >= 1
+            && status.edge_peers_held >= 1
+            && theirs.edge_peers_held >= 1
+            && status.frames_received >= 20
+        {
             break;
         }
         assert!(
@@ -3401,16 +3427,35 @@ fn on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_orig
             .is_empty(),
         "premise: the committed venue holds a book after {second} passes"
     );
+    // What scripts/post-deploy/peer-mesh.sh judges on each node, on the
+    // status its /health body is written from: sent, received,
+    // edge_states_held (edge_peers_held), refusals, clocks_measured. A bound
+    // pair refuses nothing: the committed configuration sends edge states and
+    // clock probes only.
     for (who, loop_) in [(CELL, &ours_loop), ("tokyo-1", &theirs_loop)] {
         let status = loop_.peers().expect("the loop holds the port").status();
+        assert!(status.sent > 0, "{who} sent nothing: {status:?}");
+        assert!(
+            status.frames_received > 0,
+            "{who} received nothing: {status:?}"
+        );
+        assert!(
+            status.edge_peers_held >= 1,
+            "{who} holds no peer edge state: {status:?}"
+        );
+        assert!(
+            status.clocks_measured >= 1,
+            "{who} measured no clock: {status:?}"
+        );
+        assert_eq!(
+            (status.refusals, status.frames_refused),
+            (0, 0),
+            "{who} refused a frame from its bound peer: {status:?}"
+        );
         assert_eq!(
             (status.cycles_originated, status.reservations, status.fires),
             (0, 0, 0),
             "{who} coordinated an epoch with no book behind it: {status:?}"
-        );
-        assert!(
-            status.frames_refused < status.frames_received / 2,
-            "{who} refused most of the bound peer's frames: {status:?}"
         );
     }
     Ok(())
@@ -3437,15 +3482,25 @@ fn every_peer_mesh_key_the_post_deploy_check_reads_is_one_the_node_serves() -> R
     let script = std::fs::read_to_string(&script_path).map_err(|error| {
         qip_core::error::Error::io(format!("{}: {error}", script_path.display()))
     })?;
+    // Fails closed on a `.peer_mesh` read in any other form (a pipe, an
+    // index, a whole-object read), which this scan could not hold.
     let read: BTreeSet<String> = script
-        .match_indices(".peer_mesh.")
+        .match_indices(".peer_mesh")
         .map(|(at, needle)| {
-            script[at + needle.len()..]
+            let rest = &script[at + needle.len()..];
+            let key: String = rest
+                .strip_prefix('.')
+                .unwrap_or_default()
                 .chars()
                 .take_while(|c| c.is_ascii_lowercase() || *c == '_')
-                .collect::<String>()
+                .collect();
+            assert!(
+                !key.is_empty(),
+                "the script reads `.peer_mesh` other than as `.peer_mesh.<key>`: `.peer_mesh{}`",
+                rest.chars().take(16).collect::<String>()
+            );
+            key
         })
-        .filter(|key| !key.is_empty())
         .collect();
     assert!(
         read.contains("received") && read.contains("refusals") && read.len() >= 6,
