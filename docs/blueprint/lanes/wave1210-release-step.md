@@ -805,6 +805,14 @@ Run these by a person, in this order.
      `QIP_TLS_MODE=cas`, the three `QIP_CAS_*` settings,
      `QIP_TLS_TRUST_ROOTS_PATH` and its volume.
 
+   With them, a person applies
+   `docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-custody-halt-series-qip-api.patch`.
+   It changes `apps/qip-api/src`, which no agent role edits (33.333), so it
+   is applied here and not by a lane. It records the two
+   `qip_api_custody_halts_*` series step 6 reads. The qip-api image that
+   step 5's promotion ships must be built from a tree with this patch in
+   it, or step 6 finds neither series.
+
    No acceptance file changes with it. The catalogue sets the six variables
    under the switch, so manifest_wiring needs no exception for them in any
    environment, before or after the flip.
@@ -836,9 +844,31 @@ Run these by a person, in this order.
 6. **Check.** qip-api's start-up banner says
    `ledger obligations: read from https://qip-dev-ledgerd.algorik-qip-dev.iam.gserviceaccount.com:8090 …`,
    and not `NOT READ`. The first cycle after it records no
-   `ledger obligations` problem. The ledger's
-   `qip_ledger_custody_halt_oldest_unacknowledged_seconds` gauge reads
-   zero, or falls to zero within a cycle of a halt being raised.
+   `ledger obligations` problem.
+
+   Then read qip-api's scrape with the Monitor token, as
+   `docs/ops/RUNBOOK.md` reads its health:
+
+   ```
+   curl -s -H "Authorization: Bearer $QIP_TOKEN_MONITOR" $API/api/v1/metrics \
+     | grep '^qip_api_custody_halts_'
+   ```
+
+   After the first cycle, `qip_api_custody_halts_pulled_total` is present,
+   which shows the pull ran. It equals
+   `qip_api_custody_halts_acknowledged_total`. When a custody halt is
+   raised at the ledger, both move by one within a cycle. A halt pulled
+   and not acknowledged is pulled again every cycle, so only the first
+   series keeps moving, and that cycle's `ledger obligations` problem
+   names the halt. If neither series is present after a cycle, the pull
+   has not run. Read the cycle's problem for why.
+
+   Do not read the ledger's own custody-halt age gauge here. Nothing on
+   the committed deployment can read it:
+   - qip-ledgerd serves `/metrics` only behind its mutual-TLS listener;
+   - `fabric.tf` admits qip-api's certificate name alone;
+   - `modules/ledgerd` runs no Ops Agent receiver;
+   - `workload_metrics_exist` is false.
 
 ### Cost
 
