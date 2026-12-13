@@ -125,17 +125,25 @@ of the three VPCs stays as it was: not joined.
   the replies leave by Fabric again, so the acceptance test and the
   module's terraform test hold it between 1 and 32765 (found in the review
   of the third pass, which set it to 40000 and saw a node's connection
-  time out).
-- The rule and its table are installed by the startup script at every
-  boot and by nothing between boots. A network manager that removes rules
-  and routes it did not configure, as systemd-networkd does by default
-  when it restarts or reconfigures the link, would take them away while
-  the listener still answers and the broker's health stays ready. Which
-  network manager the baked Debian 12 image runs has not been inspected.
-  The release step says to read `ip -4 rule show` after any package
-  upgrade or network restart and to run the startup script again if the
-  rule is gone. Holding the rule in the guest's own network configuration
-  would close this, and waits on knowing that configuration.
+  time out). Both read the priority and the table as numbers written on
+  the template's lines and refuse either written as a variable: the
+  review of the rework appended `+=00` to the variable they were, moving
+  the priority to 33800, and both tests, reading the plain assignment,
+  still passed.
+- The rule and its table are re-checked between boots, not installed at
+  boot alone. A network manager that removes rules and routes it did not
+  configure, as systemd-networkd does by default when it restarts or
+  reconfigures the link, would take them away while the listener still
+  answers and the broker's health stays ready. The template does not
+  assume which manager the baked Debian 12 image runs. It writes the
+  install as `/etc/qip/reflex-route.sh` over the values it read, runs it
+  once before the broker starts, and starts `qip-reflex-route.timer`,
+  which runs it every 15 seconds; the script does nothing while the rule
+  and the table's default route are both present and installs both when
+  either is missing. A removal therefore leaves the replies on Fabric for
+  at most about 15 seconds. This was chosen over a readiness check in
+  `qip-fabricd`, which would only report the route gone, as the smaller
+  change: the template alone, held by render assertions.
 - Enabling it in dev is the protected patch
   `wave1204-B23-R12-SEC-9128-broker-reflex-access-protected.patch`, ordered
   after the token patch in `wave1210-release-step.md`. It must be applied
@@ -152,7 +160,13 @@ of the three VPCs stays as it was: not joined.
   added, a port added, deny-egress below the allows, the overlap check
   dropped; and for the reply route, its guard dropped, the gateway read
   from `network-interfaces/0`, the read's `exit 1` dropped, and the
-  rule's priority set to 40000.
+  rule's priority set to 40000. On 2026-12-13, for the rework's review:
+  the priority through a variable moved by `+=00`, the table through a
+  variable, the boot's run of the route script dropped or moved below the
+  restart, the default route moved out of the script, the re-check naming
+  another priority or never skipping, the vars without the device, the
+  timer's start dropped or moved outside the guard, its service pointed
+  elsewhere, and the timer enabled.
 - `modules/execution-node/tests/fabric-token.tftest.hcl`. The node's egress
   is the /32 on 9200. A token without a fabric names no fabric.
 - `qip-acceptance` `release_step_patches::the_broker_reflex_patch_applies_after_the_token_and_names_a_range_beside_the_nodes`.

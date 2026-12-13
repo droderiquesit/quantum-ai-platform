@@ -456,8 +456,10 @@ struct SecondListener {
 }
 
 /// Which protocol listener stopped serving, as [`Running::wait`] reports it.
-/// A name rather than the address: `main` prints the address from the
-/// configuration, never from the key-holding `Running`.
+/// A name rather than the address: `main` prints the name of the
+/// configuration variable that listener was bound from ([`config::LISTEN`]
+/// or [`config::LISTEN_REFLEX`]), not an address, and reads nothing from the
+/// key-holding `Running` to do it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProtocolListener {
     /// The listener on [`config::LISTEN`].

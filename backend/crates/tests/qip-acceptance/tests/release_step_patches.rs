@@ -4689,11 +4689,35 @@ fn flag_connection_targets(text: &str) -> Vec<(&'static str, String)> {
 
 /// Whether a command word starting at byte `at` of `text` starts a command:
 /// at the start of the text, or after whitespace, a backtick, a quote, `(`,
-/// `;`, `|` or `&`. `sync` and `once` do not hold an `nc`.
+/// `;`, `|` or `&`, or after a path to it (`/usr/bin/curl`, `./nc`,
+/// `$HOME/bin/curl`): one word of path characters ending in `/` that itself
+/// starts there. `sync` and `once` do not hold an `nc`, and a URL's path
+/// (`https://host/curl`) is not a path to a tool, its word holding a `:`.
+/// A `sudo` or `env` before the command needs nothing of its own: the tool
+/// after it starts after whitespace. The review of round 53's third pass
+/// rework found `/usr/bin/curl -fsS https://10.0.36.10:9200/` and
+/// `sudo /bin/nc -z 10.0.36.10 9200` read as no command at all.
 fn starts_a_command(text: &str, at: usize) -> bool {
-    text[..at].chars().next_back().is_none_or(|before| {
-        before.is_whitespace() || matches!(before, '`' | '"' | '\'' | '(' | ';' | '|' | '&')
-    })
+    let boundary = |before: Option<char>| {
+        before.is_none_or(|before| {
+            before.is_whitespace() || matches!(before, '`' | '"' | '\'' | '(' | ';' | '|' | '&')
+        })
+    };
+    let before = &text[..at];
+    if !before.ends_with('/') {
+        return boundary(before.chars().next_back());
+    }
+    let path_character = |c: char| {
+        c.is_ascii_alphanumeric() || matches!(c, '/' | '.' | '_' | '-' | '~' | '$' | '{' | '}')
+    };
+    let path = before.len()
+        - before
+            .chars()
+            .rev()
+            .take_while(|&c| path_character(c))
+            .map(char::len_utf8)
+            .sum::<usize>();
+    boundary(before[..path].chars().next_back())
 }
 
 /// The rest of a command whose arguments begin at `rest`: up to the first
@@ -4867,6 +4891,26 @@ fn curl_argument_target(token: &str) -> Option<String> {
     }
     dotted_quad(authority).then(|| format!("{authority}:80"))
 }
+
+/// The `curl` options whose value is where the connection goes, spaced
+/// (`--proxy host:port`) or joined (`--proxy=host:port`); `-x` also joined
+/// with no `=` (`-xhost:port`). A proxy is where curl connects, whatever the
+/// URL names: the review of round 53's third pass rework found
+/// `curl --proxy=http://10.0.36.10:9200 https://10.67.16.10:9200/` and
+/// `curl --url=https://10.0.36.10:9200/` passing, a joined option being
+/// skipped as an option. A value that names no place is returned whole, so
+/// a caller refuses it rather than skipping it.
+const CURL_ADDRESS_OPTIONS: [&str; 9] = [
+    "--proxy",
+    "--preproxy",
+    "--proxy1.0",
+    "--socks4",
+    "--socks4a",
+    "--socks5",
+    "--socks5-hostname",
+    "--url",
+    "-x",
+];
 
 /// `value` split on the `:` that are outside brackets, so an IPv6 address
 /// in `[…]` stays one field.
@@ -5132,6 +5176,23 @@ fn command_connection_targets(text: &str) -> Vec<(&'static str, String)> {
                         vec![connect_to_target(&value)]
                     } else if let Some(value) = flag_value("--resolve") {
                         resolve_targets(&value)
+                    } else if let Some(value) = (tool == "curl")
+                        .then(|| {
+                            CURL_ADDRESS_OPTIONS
+                                .iter()
+                                .find_map(|flag| flag_value(flag))
+                        })
+                        .flatten()
+                        .or_else(|| {
+                            (tool == "curl" && !token.starts_with("--"))
+                                .then(|| token.strip_prefix("-x"))
+                                .flatten()
+                                .map(|joined| joined.strip_prefix('=').unwrap_or(joined))
+                                .filter(|joined| !joined.is_empty())
+                                .map(str::to_string)
+                        })
+                    {
+                        vec![curl_argument_target(&value).unwrap_or(value)]
                     } else if token.starts_with('-') {
                         Vec::new()
                     } else {
@@ -5239,11 +5300,33 @@ fn stated_cidrhosts(text: &str) -> Vec<(String, String)> {
 /// spells it: JSON's `{"name": "QIP_FABRIC_URL", "value": "…"}`, YAML's
 /// `- name: QIP_FABRIC_URL` above `value: …`, and HCL's `name = "…"` above
 /// `value = "…"`. A `value` key before the `name` key is not read.
+///
+/// Since the review of that pass's rework it also reads a markdown table
+/// row, `| QIP_FABRIC_URL | https://… |`, the name bare, quoted or in
+/// backticks and the next cell bare or in backticks, quotes or none. A
+/// table cell is read only when it names a place (a URL, or what
+/// [`curl_argument_target`] reads), so a row describing the variable in
+/// words is not a value. The review found that row passing unread.
 fn fabric_url_values(text: &str) -> Vec<String> {
     fn separated(rest: &str) -> Option<&str> {
         rest.trim_start_matches(' ')
             .strip_prefix(['=', ':'])
             .map(|value| value.trim_start_matches(' '))
+    }
+    fn table_cell(rest: &str) -> Option<String> {
+        let rest = rest.strip_prefix(['`', '"', '\'']).unwrap_or(rest);
+        let cell = rest
+            .trim_start_matches(' ')
+            .strip_prefix('|')?
+            .trim_start_matches(' ');
+        let value = match cell.chars().next() {
+            Some(quote @ ('`' | '"' | '\'')) => cell[1..].split(quote).next().unwrap_or(""),
+            _ => cell
+                .split(|c: char| c.is_whitespace() || c == '|')
+                .next()
+                .unwrap_or(""),
+        };
+        (value.contains("://") || curl_argument_target(value).is_some()).then(|| value.to_string())
     }
     text.match_indices("QIP_FABRIC_URL")
         .filter_map(|(at, name)| {
@@ -5253,13 +5336,15 @@ fn fabric_url_values(text: &str) -> Vec<String> {
                 _ => None,
             };
             let rest = quote.map_or(rest, |quote| rest.strip_prefix(quote).unwrap_or(rest));
-            let value = separated(rest).or_else(|| {
+            let Some(value) = separated(rest).or_else(|| {
                 let key = rest.trim_start_matches(|c: char| c == ',' || c.is_whitespace());
                 let key = key.strip_prefix(['"', '\'']).unwrap_or(key);
                 let key = key.strip_prefix("value")?;
                 let key = key.strip_prefix(['"', '\'']).unwrap_or(key);
                 separated(key)
-            })?;
+            }) else {
+                return table_cell(&text[at + name.len()..]);
+            };
             Some(match value.chars().next() {
                 Some(quote @ ('"' | '\'')) => {
                     value[1..].split(quote).next().unwrap_or("").to_string()
@@ -5392,6 +5477,23 @@ fn the_brokers_template_opens_its_reflex_listener_on_the_address_the_release_der
 /// `{"name": "QIP_FABRIC_URL", "value": "https://10.0.36.10:9200"}`; this
 /// fails on each. And "To curl it, read https://cloud.google.com/vpc/docs/"
 /// added to the section passes.
+///
+/// The review of the rework (fcf7351d1) found five more passing unread: a
+/// path before the tool (`/usr/bin/curl -fsS https://10.0.36.10:9200/`,
+/// `sudo /bin/nc -z 10.0.36.10 9200`), `curl`'s joined proxy and URL
+/// options (`--proxy=http://10.0.36.10:9200 https://10.67.16.10:9200/`,
+/// `--url=https://10.0.36.10:9200/`), and a markdown table row
+/// `| QIP_FABRIC_URL | https://10.0.36.10:9200 |`. The fourth premise holds
+/// the reader to each as an exact entry, with `-x` joined, `--preproxy=`, a
+/// SOCKS option and `./nc` beside them; the fifth runs each through the
+/// check the section is held to, refused at the Fabric address and admitted
+/// at the Reflex one. Mutations, each run on 2026-12-13 and restored byte
+/// for byte: each of the five review spellings added to step 3 at the
+/// Fabric address (fails, "node-side curl", "nc", "curl", "curl",
+/// "QIP_FABRIC_URL" "names 10.0.36.10:9200"); and of the reader, no path
+/// read before a tool, the proxy and URL options unread, `-x` joined
+/// unread, the table cell unread, and the table cell read when it names no
+/// place, each failing the fourth premise by the entries it drops or adds.
 #[test]
 fn every_node_side_connection_in_the_release_step_reaches_the_brokers_reflex_address() {
     // Premise: the reader sees both spellings, a target on the next line and
@@ -5475,9 +5577,83 @@ fn every_node_side_connection_in_the_release_step_reaches_the_brokers_reflex_add
         "premise: the connection reader reads the spellings the review of pass 3 found unread"
     );
 
+    // Premise: the spellings the review of the rework found unread, each an
+    // exact entry. A path before the tool (`/usr/bin/curl`, `sudo /bin/nc`,
+    // `./nc`) starts a command; `curl`'s proxy and URL options are read
+    // joined as well as spaced, `-x` with no `=` too; and a markdown table
+    // row's cell is a fabric URL, read only when it names a place.
+    assert_eq!(
+        connection_targets(
+            "`/usr/bin/curl -fsS https://23.23.23.23:23/` and \
+             `sudo /bin/nc -z 24.24.24.24 24` and \
+             `curl --proxy=http://25.25.25.25:25 https://26.26.26.26:26/` and \
+             `curl --url=https://27.27.27.27:27/` and \
+             `curl -x29.29.29.29:29 --preproxy=socks5://30.30.30.30:30 https://31.31.31.31:31/` \
+             and `./nc -z 32.32.32.32 32` and `curl --proxy-user user:1234 \
+             https://34.34.34.34:34/` and `curl --socks5-hostname=35.35.35.35:35 \
+             https://36.36.36.36:36/` and the path https://docs.example/curl to read\n\
+             | QIP_FABRIC_URL | https://28.28.28.28:28 |\n\
+             | `QIP_FABRIC_URL` | `https://33.33.33.33:33` |\n\
+             | QIP_FABRIC_URL | the node's fabric URL |\n"
+        ),
+        vec![
+            ("nc", "24.24.24.24:24".to_string()),
+            ("nc", "32.32.32.32:32".to_string()),
+            ("curl", "23.23.23.23:23".to_string()),
+            ("curl", "25.25.25.25:25".to_string()),
+            ("curl", "26.26.26.26:26".to_string()),
+            ("curl", "27.27.27.27:27".to_string()),
+            ("curl", "29.29.29.29:29".to_string()),
+            ("curl", "30.30.30.30:30".to_string()),
+            ("curl", "31.31.31.31:31".to_string()),
+            ("curl", "34.34.34.34:34".to_string()),
+            ("curl", "35.35.35.35:35".to_string()),
+            ("curl", "36.36.36.36:36".to_string()),
+            ("QIP_FABRIC_URL", "28.28.28.28:28".to_string()),
+            ("QIP_FABRIC_URL", "33.33.33.33:33".to_string()),
+        ],
+        "premise: the connection reader reads the spellings the review of the rework found unread"
+    );
+
     let release = Scratch::applying(&REFLEX_RELEASE);
     let derived = reflex_derivation(&release);
     let reachable = format!("{}:{}", derived.address, derived.port);
+
+    // Premise: each spelling the review of the rework ran, and each option
+    // beside them, is refused at the broker's Fabric address and admitted at
+    // its Reflex address, by the same check the section is held to below.
+    let (reflex_host, reflex_port) = reachable
+        .rsplit_once(':')
+        .expect("premise: the Reflex target is host:port");
+    for spelling in [
+        "`/usr/bin/curl -fsS https://HOST:PORT/`",
+        "`sudo /bin/nc -z HOST PORT`",
+        "`curl --proxy=http://HOST:PORT https://REFLEX/`",
+        "`curl --url=https://HOST:PORT/`",
+        "`curl -xHOST:PORT https://REFLEX/`",
+        "`curl --preproxy=socks5://HOST:PORT https://REFLEX/`",
+        "| QIP_FABRIC_URL | https://HOST:PORT |",
+    ] {
+        let at = |host: &str, port: &str| {
+            spelling
+                .replace("HOST", host)
+                .replace("PORT", port)
+                .replace("REFLEX", &reachable)
+        };
+        let fabric = unreachable_connections(&at("10.0.36.10", "9200"), &reachable);
+        assert!(
+            fabric
+                .iter()
+                .any(|finding| finding.contains("names 10.0.36.10:9200;")),
+            "premise: {spelling} at the Fabric address is refused, got {fabric:?}"
+        );
+        let reflex = unreachable_connections(&at(reflex_host, reflex_port), &reachable);
+        assert!(
+            reflex.is_empty(),
+            "premise: {spelling} at the Reflex address is admitted, got {reflex:?}"
+        );
+    }
+
     let section = release_section("## R12-SEC-9128");
     assert!(
         section.contains("The run itself is on the node"),
@@ -5488,14 +5664,25 @@ fn every_node_side_connection_in_the_release_step_reaches_the_brokers_reflex_add
         targets.iter().any(|(how, _)| how.starts_with("--connect")),
         "premise: the section runs the evidence at an address with --connect: {targets:?}"
     );
-    for (how, target) in &targets {
-        assert_eq!(
-            target, &reachable,
-            "the release step's node-side {how} names {target}; from the node only the broker's \
-             Reflex address {reachable} is routable (decision 33.338: the node is on Reflex, \
-             its one egress rule is that /32, and Reflex is not joined to Fabric)"
-        );
-    }
+    let findings = unreachable_connections(&section, &reachable);
+    assert!(findings.is_empty(), "{}", findings.join("\n"));
+}
+
+/// Each connection `text` makes, read as the node's ([`connection_targets`]),
+/// that is not to `reachable`, as the finding the release step is refused
+/// on.
+fn unreachable_connections(text: &str, reachable: &str) -> Vec<String> {
+    connection_targets(text)
+        .into_iter()
+        .filter(|(_, target)| target != reachable)
+        .map(|(how, target)| {
+            format!(
+                "the release step's node-side {how} names {target}; from the node only the \
+                 broker's Reflex address {reachable} is routable (decision 33.338: the node is \
+                 on Reflex, its one egress rule is that /32, and Reflex is not joined to Fabric)"
+            )
+        })
+        .collect()
 }
 
 /// R12-SEC-9128, round 53 pass 2: the parse gaps the review of the first
@@ -5700,60 +5887,57 @@ fn is_ip_routing(line: &str) -> bool {
 /// interface) has already answered. Priority 0 is the local table's rule.
 const MAIN_RULE_PRIORITY: u32 = 32766;
 
-/// The priority a policy rule's `priority` argument gives, as the template
-/// sets it: a decimal literal, or `"$name"` where `name` is assigned once in
-/// the whole template, to a decimal literal, on a line of its own before
-/// line `before`. Returns the priority and the variable, if one was named.
-fn rule_priority(
-    logical: &[String],
-    argument: &str,
-    before: usize,
-) -> Result<(u32, Option<String>), String> {
-    let decimal = |text: &str| -> Option<u32> {
-        (!text.is_empty() && text.chars().all(|c| c.is_ascii_digit()))
-            .then(|| text.parse::<u32>().ok())
-            .flatten()
-    };
-    if let Some(literal) = decimal(argument) {
-        return Ok((literal, None));
-    }
-    let name = argument
-        .strip_prefix("\"$")
-        .and_then(|rest| rest.strip_suffix('"'))
-        .filter(|name| !name.is_empty() && name.chars().all(|c| c.is_ascii_lowercase() || c == '_'))
+/// The number a policy rule's `priority` argument or a route's `table`
+/// argument is written as, or why it is not one. Only a decimal literal on
+/// the line itself is read. A variable is refused, not resolved: the review
+/// of round 53's third pass rework added `reflex_table+=00` after the
+/// template's `reflex_table=338`, the priority became 33800, past the main
+/// table's rule, and the resolver here, which read only a plain
+/// `name=value` line, still read 338. Every other way a shell can move a
+/// variable (`((name…))`, `read`, `declare`, `let`, `export`, `printf -v`,
+/// `${name:=…}`) is one more spelling a resolver would have to read; a
+/// number on the line has none.
+fn literal_number(argument: &str, what: &str) -> Result<u32, String> {
+    (!argument.is_empty() && argument.chars().all(|c| c.is_ascii_digit()))
+        .then(|| argument.parse::<u32>().ok())
+        .flatten()
         .ok_or_else(|| {
             format!(
-                "the Reflex rule's priority is {argument}, neither a number nor one quoted \
-                 variable, so nothing here can say it is below the main table's rule at \
-                 {MAIN_RULE_PRIORITY}"
+                "the Reflex {what} is {argument}, not a number written on the line that uses \
+                 it; a variable's value can be moved by any later assignment, and a compound \
+                 one (+=) moved it past the main table's rule at {MAIN_RULE_PRIORITY} while \
+                 the pins still read the first"
             )
-        })?;
-    let assigned: Vec<usize> = (0..logical.len())
-        .filter(|&index| assigns(&logical[index], name))
-        .collect();
-    let [line] = assigned.as_slice() else {
-        return Err(format!(
-            "${name}, the Reflex rule's priority, is assigned {} times; it is assigned once",
-            assigned.len()
-        ));
-    };
-    let value = logical[*line]
-        .trim()
-        .strip_prefix(&format!("{name}="))
-        .and_then(decimal)
-        .ok_or_else(|| {
-            format!(
-                "${name}, the Reflex rule's priority, is not assigned a number on a line of its \
-                 own: {}",
-                logical[*line].trim()
-            )
-        })?;
-    if *line >= before {
-        return Err(format!(
-            "${name}, the Reflex rule's priority, is assigned after the rule that names it"
-        ));
+        })
+}
+
+/// The `table` argument of an `ip` route or rule line, as written:
+/// `None` when the line names no table.
+fn table_argument(line: &str) -> Option<&str> {
+    let mut tokens = line.split_whitespace();
+    while let Some(token) = tokens.next() {
+        if token == "table" {
+            return Some(tokens.next().unwrap_or(""));
+        }
     }
-    Ok((value, Some(name.to_string())))
+    None
+}
+
+/// Where the broker's template writes the Reflex reply route's install: one
+/// script, run by the startup script before the broker starts and by
+/// `qip-reflex-route.timer` every 15 seconds after (the review of round
+/// 53's third pass rework found the route installed at boot alone, so a
+/// network manager that removed it left the replies on Fabric until a
+/// reboot).
+const REFLEX_ROUTE_SCRIPT: &str = "/etc/qip/reflex-route.sh";
+/// The values that script installs from, written by the startup script
+/// from the address, gateway and device it read and checked.
+const REFLEX_ROUTE_VARS: &str = "/etc/qip/reflex-route.vars";
+
+/// A logical line with its runs of whitespace collapsed to one space, so a
+/// continuation's indentation does not decide a comparison.
+fn collapsed(line: &str) -> String {
+    line.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// What the broker's template does so that its replies to a node leave by
@@ -5767,21 +5951,29 @@ fn rule_priority(
 /// assigned only inside the loop over `/sys/class/net/*/address` that
 /// compares each MAC with the one read, and finding none stops the script,
 /// so no route names a guessed device; every `ip` route and rule line names
-/// that device (where it names one) and one table, which is assigned once to
-/// a number that is not the kernel's main, default or local table; the
-/// table's default route is via the gateway read; routes are `replace`d and
-/// the table's rules deleted before its one rule from the listener's
-/// address is added, so a second run leaves one rule; that rule states its
-/// `priority`, the last argument, and the priority is between 1 and 32765
-/// ([`rule_priority`], [`MAIN_RULE_PRIORITY`]); all of it comes before the
-/// environment file and the restart; and every line of it sits under
-/// `%{ if reflex_access }`.
+/// that device (where it names one) and one table, written as a number
+/// ([`literal_number`]) that is not the kernel's main, default or local
+/// table; the table's default route is via the gateway read; routes are
+/// `replace`d and the table's rules deleted before its one rule from the
+/// listener's address is added, so a second run leaves one rule; that rule
+/// states its `priority`, the last argument, as a number between 1 and
+/// 32765 ([`MAIN_RULE_PRIORITY`]); every one of those lines is inside the
+/// script [`REFLEX_ROUTE_SCRIPT`], which reads [`REFLEX_ROUTE_VARS`] and
+/// then installs only when the rule at that priority from that address into
+/// that table, or the table's default route via that gateway on that
+/// device, is missing; the startup script writes the vars from exactly the
+/// address, gateway and device it read, after the device is found, runs
+/// the script once before the environment file and the restart, and starts
+/// (never enables) a timer whose service runs the same script; and every
+/// line of it sits under `%{ if reflex_access }`.
 ///
 /// The priority is held since the review of round 53's third pass, which
-/// set the template's `reflex_table=338` to `40000` and found this and the
-/// module's terraform test both still passing, while the rule then sat
-/// after the main table's and a node's connection timed out in a network
-/// namespace built like the broker. An omitted priority is refused too, not
+/// set the template's table-and-priority variable to `40000` and found this
+/// and the module's terraform test both still passing, while the rule then
+/// sat after the main table's and a node's connection timed out in a
+/// network namespace built like the broker. The review of the rework then
+/// moved it with `+=` past both pins, which is why it is read only as a
+/// number on the rule line. An omitted priority is refused too, not
 /// accepted on the kernel's choice: the kernel places such a rule before
 /// the first rule after 0, which is below 32766 today only because nothing
 /// else on the machine has added one.
@@ -5828,15 +6020,14 @@ fn reflex_route_findings(template: &str) -> Result<(), String> {
         if !device.is_empty() {
             devices.insert(device);
         }
-        let table = quoted_argument(line, "table").map_err(|literal| {
-            format!("a Reflex route or rule names the table {literal}: {line}")
-        })?;
-        if table.is_empty() {
+        let Some(table) = table_argument(line) else {
             return Err(format!(
                 "a Reflex route or rule names no table, so it changes the main table: {line}"
             ));
-        }
-        tables.insert(table);
+        };
+        tables.insert(
+            literal_number(table, "table").map_err(|finding| format!("{finding}: {line}"))?,
+        );
         if line.contains(" route ") && !line.starts_with("ip -4 route replace ") {
             return Err(format!(
                 "a Reflex route is added rather than replaced, so a second run of the script \
@@ -5845,7 +6036,7 @@ fn reflex_route_findings(template: &str) -> Result<(), String> {
         }
     }
     let devices: Vec<String> = devices.into_iter().collect();
-    let tables: Vec<String> = tables.into_iter().collect();
+    let tables: Vec<u32> = tables.into_iter().collect();
     let ([device], [table]) = (devices.as_slice(), tables.as_slice()) else {
         return Err(format!(
             "the Reflex routes name devices {devices:?} and tables {tables:?}; one of each"
@@ -5890,50 +6081,40 @@ fn reflex_route_findings(template: &str) -> Result<(), String> {
         ));
     }
     let empty_check = format!("if [ -z \"${device}\" ]; then");
-    let refuses_none = logical[scan_end..]
+    let refusal = logical[scan_end..]
         .iter()
         .position(|line| line.trim() == empty_check)
-        .is_some_and(|offset| {
-            logical[scan_end + offset + 1..]
+        .map(|offset| scan_end + offset)
+        .filter(|&at| {
+            logical[at + 1..]
                 .iter()
                 .map(|line| line.trim())
                 .take_while(|line| *line != "fi")
                 .any(|line| line == "exit 1")
-        });
-    if !refuses_none {
+        })
+        .ok_or_else(|| {
+            format!(
+                "an interface matching no Reflex MAC does not stop the script (no \
+                 `{empty_check}` branch that exits 1)"
+            )
+        })?;
+
+    if matches!(table, 0 | 253..=255) {
         return Err(format!(
-            "an interface matching no Reflex MAC does not stop the script (no `{empty_check}` \
-             branch that exits 1)"
+            "the Reflex table is {table}, not a table of its own (0 and 253-255 are the \
+             kernel's)"
         ));
     }
 
-    let table_prefix = format!("{table}=");
-    let table_values: Vec<&str> = logical
-        .iter()
-        .filter_map(|line| line.trim().strip_prefix(table_prefix.as_str()))
-        .collect();
-    let [value] = table_values.as_slice() else {
-        return Err(format!("${table} is assigned {} times", table_values.len()));
-    };
-    match value.parse::<u32>() {
-        Ok(number) if !matches!(number, 0 | 253..=255) => {}
-        _ => {
-            return Err(format!(
-                "${table} is {value}, not a table of its own (0 and 253-255 are the kernel's)"
-            ));
-        }
-    }
-
-    let default_route = format!(
-        "ip -4 route replace default via \"${gateway}\" dev \"${device}\" table \"${table}\""
-    );
+    let default_route =
+        format!("ip -4 route replace default via \"${gateway}\" dev \"${device}\" table {table}");
     if !routing
         .iter()
         .any(|&index| logical[index].trim() == default_route)
     {
         return Err(format!("the Reflex table has no `{default_route}`"));
     }
-    let rule = format!("ip -4 rule add from \"${source}/32\" table \"${table}\"");
+    let rule = format!("ip -4 rule add from \"${source}/32\" table {table}");
     let adds: Vec<usize> = (0..logical.len())
         .filter(|&index| logical[index].contains(" rule add "))
         .collect();
@@ -5966,7 +6147,8 @@ fn reflex_route_findings(template: &str) -> Result<(), String> {
             ));
         }
     };
-    let (priority, priority_variable) = rule_priority(&logical, priority_argument, *add)?;
+    let priority = literal_number(priority_argument, "rule's priority")
+        .map_err(|finding| format!("{finding}: {added}"))?;
     if !(1..MAIN_RULE_PRIORITY).contains(&priority) {
         return Err(format!(
             "the Reflex rule's priority is {priority}, not between 1 and {}: at or after the \
@@ -5976,13 +6158,117 @@ fn reflex_route_findings(template: &str) -> Result<(), String> {
             MAIN_RULE_PRIORITY - 1
         ));
     }
-    let clear = format!("while ip -4 rule del table \"${table}\" 2>/dev/null; do :; done");
+    let clear = format!("while ip -4 rule del table {table} 2>/dev/null; do :; done");
     if !logical[..*add].iter().any(|line| line.trim() == clear) {
         return Err(format!(
             "the Reflex table's rules are not cleared before its rule is added, so a second run \
              stacks a second rule (no `{clear}` before it)"
         ));
     }
+
+    // The install is one script, which the boot and the timer both run.
+    let opener = format!("cat > {REFLEX_ROUTE_SCRIPT} <<'EOF'");
+    let openers: Vec<usize> = (0..logical.len())
+        .filter(|&index| logical[index].trim() == opener)
+        .collect();
+    let [script_start] = openers.as_slice() else {
+        return Err(format!(
+            "the template writes {REFLEX_ROUTE_SCRIPT} {} times (`{opener}`); the Reflex route's \
+             install is one script, which the boot and the timer both run",
+            openers.len()
+        ));
+    };
+    let script_start = *script_start;
+    let script_end = logical[script_start + 1..]
+        .iter()
+        .position(|line| line.trim_end() == "EOF")
+        .map(|offset| script_start + 1 + offset)
+        .ok_or_else(|| format!("premise: {REFLEX_ROUTE_SCRIPT}'s heredoc has an EOF"))?;
+    if let Some(&outside) = routing
+        .iter()
+        .find(|&&index| index <= script_start || index >= script_end)
+    {
+        return Err(format!(
+            "a Reflex route or rule is installed outside {REFLEX_ROUTE_SCRIPT}, so the timer \
+             that re-runs that script never installs it again: {}",
+            logical[outside].trim()
+        ));
+    }
+    let check = format!(
+        "if ip -4 rule show | awk -v from=\"${source}\" '$1 == \"{priority}:\" && $2 == \"from\" \
+         && $3 == from && $4 == \"lookup\" && $5 == \"{table}\" {{ found = 1 }} END {{ exit \
+         !found }}' && ip -4 route show table {table} | awk -v via=\"${gateway}\" -v \
+         dev=\"${device}\" '$1 == \"default\" && $2 == \"via\" && $3 == via && $4 == \"dev\" && \
+         $5 == dev {{ found = 1 }} END {{ exit !found }}'; then"
+    );
+    let body: Vec<String> = logical[script_start + 1..script_end]
+        .iter()
+        .map(|line| collapsed(line))
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .collect();
+    let preamble = [
+        "set -euo pipefail".to_string(),
+        format!(". {REFLEX_ROUTE_VARS}"),
+        collapsed(&check),
+        "exit 0".to_string(),
+        "fi".to_string(),
+    ];
+    let installs = body.len().saturating_sub(preamble.len());
+    if body.len() <= preamble.len()
+        || body[..preamble.len()] != preamble
+        || installs != routing.len()
+    {
+        return Err(format!(
+            "{REFLEX_ROUTE_SCRIPT} is not: read {REFLEX_ROUTE_VARS}; do nothing while the rule \
+             from ${source} at priority {priority} into table {table} and that table's default \
+             route via ${gateway} on ${device} are both present; otherwise install. A check \
+             that names another priority or table reinstalls on every run, and one that always \
+             passes never reinstalls. Expected {preamble:#?} then the {} install lines, found \
+             {body:#?}",
+            routing.len()
+        ));
+    }
+
+    let vars_lines: Vec<usize> = (0..logical.len())
+        .filter(|&index| {
+            let line = logical[index].trim();
+            line.starts_with("declare -p ") && line.ends_with(&format!(" > {REFLEX_ROUTE_VARS}"))
+        })
+        .collect();
+    let [vars] = vars_lines.as_slice() else {
+        return Err(format!(
+            "{REFLEX_ROUTE_VARS} is written by {} `declare -p … > {REFLEX_ROUTE_VARS}` lines; \
+             the values the script installs from are written once",
+            vars_lines.len()
+        ));
+    };
+    let written: std::collections::BTreeSet<&str> = logical[*vars]
+        .trim()
+        .strip_prefix("declare -p ")
+        .and_then(|rest| rest.strip_suffix(&format!(" > {REFLEX_ROUTE_VARS}")))
+        .unwrap_or("")
+        .split_whitespace()
+        .collect();
+    let needed: std::collections::BTreeSet<&str> = [source, gateway.as_str(), device.as_str()]
+        .into_iter()
+        .collect();
+    if written != needed {
+        return Err(format!(
+            "{REFLEX_ROUTE_VARS} holds {written:?}, not the address, gateway and device the \
+             template read and checked ({needed:?})"
+        ));
+    }
+    if *vars <= refusal {
+        return Err(format!(
+            "{REFLEX_ROUTE_VARS} is written before the Reflex device is found and checked"
+        ));
+    }
+    let run = format!("/bin/bash {REFLEX_ROUTE_SCRIPT}");
+    let runs: Vec<usize> = (0..logical.len())
+        .filter(|&index| {
+            logical[index].trim() == run && !(script_start..=script_end).contains(&index)
+        })
+        .collect();
     let environment = logical
         .iter()
         .position(|line| line.trim() == "cat > /etc/qip/fabricd.env <<EOF")
@@ -5991,25 +6277,58 @@ fn reflex_route_findings(template: &str) -> Result<(), String> {
         .iter()
         .position(|line| line.trim() == "systemctl restart qip-fabricd.service")
         .ok_or("premise: the template restarts the broker")?;
-    let last = routing.iter().max().copied().unwrap_or(0);
-    if last > environment || last > restart {
+    let [boot_run] = runs.as_slice() else {
+        return Err(format!(
+            "the startup script runs {REFLEX_ROUTE_SCRIPT} {} times (`{run}`); it runs it once, \
+             before the broker starts",
+            runs.len()
+        ));
+    };
+    if *boot_run < script_end || *boot_run < *vars {
+        return Err(format!(
+            "{REFLEX_ROUTE_SCRIPT} is run before it or {REFLEX_ROUTE_VARS} is written"
+        ));
+    }
+    if *boot_run > environment || *boot_run > restart {
         return Err(
             "the Reflex route is installed after the environment file or the restart, so the \
              broker serves before its replies can arrive"
                 .to_string(),
         );
     }
+    let service = format!("ExecStart={run}");
+    let timer_start = "systemctl restart qip-reflex-route.timer";
+    let starts: Vec<usize> = (0..logical.len())
+        .filter(|&index| logical[index].trim() == timer_start)
+        .collect();
+    let services = logical.iter().filter(|line| line.trim() == service).count();
+    if services != 1 {
+        return Err(format!(
+            "nothing re-runs {REFLEX_ROUTE_SCRIPT} between boots: the template writes {services} \
+             `{service}` lines, and the timer's service is the one that runs it. Installed at \
+             boot alone, a rule a network manager removes stays gone while health stays ready"
+        ));
+    }
+    if !matches!(starts.as_slice(), [start] if *start > *boot_run) {
+        return Err(format!(
+            "nothing re-runs {REFLEX_ROUTE_SCRIPT} between boots: `{timer_start}` is at lines \
+             {starts:?}, not once after the boot's run at line {boot_run}. Installed at boot \
+             alone, a rule a network manager removes stays gone while health stays ready"
+        ));
+    }
+    if logical
+        .iter()
+        .any(|line| line.contains("systemctl enable qip-reflex-route"))
+    {
+        return Err(format!(
+            "qip-reflex-route.timer is enabled, so at the next boot it can run \
+             {REFLEX_ROUTE_SCRIPT} over the last boot's values before this boot's are written; it \
+             is started at every boot and never enabled"
+        ));
+    }
 
     let conditions = template_conditions(template)?;
-    let mut named = vec![
-        gateway.as_str(),
-        mac.as_str(),
-        device.as_str(),
-        table.as_str(),
-    ];
-    if let Some(variable) = priority_variable.as_deref() {
-        named.push(variable);
-    }
+    let named = [gateway.as_str(), mac.as_str(), device.as_str()];
     let mut guarded = 0;
     for (line, under) in template.lines().zip(&conditions) {
         if line.trim().starts_with("%{") {
@@ -6018,6 +6337,7 @@ fn reflex_route_findings(template: &str) -> Result<(), String> {
         let reflex = is_ip_routing(line)
             || line.contains("/sys/class/net/")
             || line.contains("network-interfaces/1/")
+            || line.contains("reflex-route")
             || named.iter().any(|name| names_variable(line, name));
         if !reflex {
             continue;
@@ -6062,42 +6382,79 @@ fn reflex_route_findings(template: &str) -> Result<(), String> {
 /// "network-interfaces/0"); the gateway read's `exit 1` dropped (fails at
 /// "does not exit 1"); the default route's device written as `eth1` (fails
 /// at "guessed").
+///
+/// The review of the rework (fcf7351d1) found two more. A compound
+/// assignment, `reflex_table+=00` after `reflex_table=338`, moved the
+/// priority to 33800 while this and the terraform test, reading only a
+/// plain assignment, passed; the table and the priority are now numbers on
+/// their lines, and a variable in either place is refused. And the rule was
+/// installed at boot alone; the install is now a script the boot runs once
+/// and `qip-reflex-route.timer` runs every 15 seconds, which installs only
+/// when the rule or the route is missing. The fixtures below hold the
+/// checker to both. Mutations of the template, each run on 2026-12-13 and
+/// restored byte for byte, each failing here with the finding named: the
+/// review's probe on a priority variable, `p=338`, `p+=00`, `priority "$p"`
+/// ("not a number written on the line"); `priority 40000` ("not between 1
+/// and 32765"); the table as `"$reflex_table"` again ("table is"); the
+/// boot's run dropped ("0 times") or moved below the restart ("after the
+/// environment file or the restart"); the default route moved out of the
+/// script ("installed outside"); the re-check at `"339:"`, or with `true`
+/// for `exit 0` ("do nothing while the rule"); the vars without the device
+/// ("not the address, gateway and device"); the timer's start dropped, its
+/// service's `ExecStart` pointed elsewhere ("nothing re-runs"), or the
+/// timer enabled ("is enabled"); the timer's start below the guard
+/// ("outside"). And of the checker: a variable resolved to 338 instead of
+/// refused, and a route outside the script accepted, each failing its
+/// fixture's premise.
 #[test]
 fn the_brokers_template_routes_its_reflex_replies_out_of_the_reflex_interface_and_only_with_reflex_access()
  {
-    let fixture = "\
-set -euo pipefail
+    let fixture = r#"set -euo pipefail
 %{ if reflex_access ~}
-if ! r=\"$(curl -fs \\
-  http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/1/ip)\"; then
+if ! r="$(curl -fs \
+  http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/1/ip)"; then
   exit 1
 fi
-if ! g=\"$(curl -fs \\
-  http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/1/gateway)\"; then
+if ! g="$(curl -fs \
+  http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/1/gateway)"; then
   exit 1
 fi
-case \"$g\" in
+case "$g" in
   ''|*[!0-9.]*) exit 1 ;;
 esac
-if ! m=\"$(curl -fs \\
-  http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/1/mac)\"; then
+if ! m="$(curl -fs \
+  http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/1/mac)"; then
   exit 1
 fi
-case \"$m\" in
+case "$m" in
   *) exit 1 ;;
 esac
-d=\"\"
+d=""
 for f in /sys/class/net/*/address; do
-  [ \"$(cat \"$f\")\" = \"$m\" ] || continue
-  d=\"$(basename \"$(dirname \"$f\")\")\"
+  [ "$(cat "$f")" = "$m" ] || continue
+  d="$(basename "$(dirname "$f")")"
 done
-if [ -z \"$d\" ]; then
+if [ -z "$d" ]; then
   exit 1
 fi
-t=338
-ip -4 route replace default via \"$g\" dev \"$d\" table \"$t\"
-while ip -4 rule del table \"$t\" 2>/dev/null; do :; done
-ip -4 rule add from \"$r/32\" table \"$t\" priority \"$t\"
+declare -p r g d > /etc/qip/reflex-route.vars
+cat > /etc/qip/reflex-route.sh <<'EOF'
+#!/bin/bash
+set -euo pipefail
+. /etc/qip/reflex-route.vars
+if ip -4 rule show | awk -v from="$r" '$1 == "338:" && $2 == "from" && $3 == from && $4 == "lookup" && $5 == "338" { found = 1 } END { exit !found }' \
+  && ip -4 route show table 338 | awk -v via="$g" -v dev="$d" '$1 == "default" && $2 == "via" && $3 == via && $4 == "dev" && $5 == dev { found = 1 } END { exit !found }'; then
+  exit 0
+fi
+ip -4 route replace default via "$g" dev "$d" table 338
+while ip -4 rule del table 338 2>/dev/null; do :; done
+ip -4 rule add from "$r/32" table 338 priority 338
+EOF
+/bin/bash /etc/qip/reflex-route.sh
+cat > /etc/systemd/system/qip-reflex-route.service <<'EOF'
+ExecStart=/bin/bash /etc/qip/reflex-route.sh
+EOF
+systemctl restart qip-reflex-route.timer
 %{ endif ~}
 cat > /etc/qip/fabricd.env <<EOF
 %{ if reflex_access ~}
@@ -6105,15 +6462,20 @@ QIP_EVENT_FABRIC_LISTEN_REFLEX=$r:${broker_port}
 %{ endif ~}
 EOF
 systemctl restart qip-fabricd.service
-";
+"#;
     assert_eq!(
         reflex_route_findings(fixture),
         Ok(()),
-        "premise: a guarded, fatal, MAC-matched route before the restart is accepted"
+        "premise: a guarded, fatal, MAC-matched route, installed by a script the boot runs \
+         before the restart and a timer re-runs, is accepted"
     );
     let unguarded = fixture
-        .replacen("t=338\n", "%{ endif ~}\nt=338\n", 1)
-        .replacen("priority \"$t\"\n%{ endif ~}\n", "priority \"$t\"\n", 1);
+        .replacen("declare -p r g d", "%{ endif ~}\ndeclare -p r g d", 1)
+        .replacen(
+            "systemctl restart qip-reflex-route.timer\n%{ endif ~}\n",
+            "systemctl restart qip-reflex-route.timer\n",
+            1,
+        );
     let fabric_gateway = fixture.replace(
         "network-interfaces/1/gateway",
         "network-interfaces/0/gateway",
@@ -6124,24 +6486,63 @@ systemctl restart qip-fabricd.service
         1,
     );
     let guessed = fixture.replace("dev \"$d\" table", "dev eth1 table");
-    // The review of pass 3: a table, and so a rule priority, after the main
-    // table's rule at 32766; and a rule with no priority at all.
-    let after_main = fixture.replace("t=338\n", "t=40000\n");
-    let at_main = fixture.replace("t=338\n", "t=32766\n");
-    let unprioritised = fixture.replace(" priority \"$t\"\n", "\n");
-    // A priority with a variable of its own is read through that variable.
-    let separate = fixture
-        .replace("t=338\n", "t=338\np=100\n")
-        .replace("priority \"$t\"", "priority \"$p\"");
-    assert_eq!(
-        reflex_route_findings(&separate),
-        Ok(()),
-        "premise: a priority variable of its own, assigned once before the rule, is accepted"
+    // The review of pass 3: a rule priority after the main table's rule at
+    // 32766, and a rule with no priority at all.
+    let after_main = fixture.replace("priority 338\n", "priority 40000\n");
+    let at_main = fixture.replace("priority 338\n", "priority 32766\n");
+    let at_zero = fixture.replace("priority 338\n", "priority 0\n");
+    let unprioritised = fixture.replace(" priority 338\n", "\n");
+    // The review of the rework: a priority or table through a variable,
+    // which the checker used to resolve from a plain assignment, and the
+    // compound assignment that moved it past both pins.
+    let variable_priority = fixture.replace(
+        "ip -4 rule add from \"$r/32\" table 338 priority 338\n",
+        "p=338\nip -4 rule add from \"$r/32\" table 338 priority \"$p\"\n",
     );
-    let reassigned = separate.replace("p=100\n", "p=100\np=40000\n");
-    let late = separate
-        .replace("t=338\np=100\n", "t=338\n")
-        .replace("priority \"$p\"\n", "priority \"$p\"\np=100\n");
+    let compound_priority = fixture.replace(
+        "ip -4 rule add from \"$r/32\" table 338 priority 338\n",
+        "p=338\np+=00\nip -4 rule add from \"$r/32\" table 338 priority \"$p\"\n",
+    );
+    let variable_table = fixture
+        .replace("table 338\n", "table \"$t\"\n")
+        .replace("rule del table 338 ", "rule del table \"$t\" ")
+        .replace("table 338 priority", "table \"$t\" priority")
+        .replace("declare -p r g d", "t=338\ndeclare -p r g d");
+    let kernel_table = fixture
+        .replace("table 338", "table 255")
+        .replace("\"338\" {", "\"255\" {");
+    // The review of the rework: the rule installed at boot alone. The
+    // install outside the script the timer runs; the script run after the
+    // restart, or not at all; no timer; a re-check that names another
+    // priority, or that always passes; values for another device.
+    let outside_script = fixture
+        .replace(
+            "ip -4 route replace default via \"$g\" dev \"$d\" table 338\n",
+            "",
+        )
+        .replace(
+            "/bin/bash /etc/qip/reflex-route.sh\ncat",
+            "/bin/bash /etc/qip/reflex-route.sh\nip -4 route replace default via \"$g\" dev \"$d\" table 338\ncat",
+        );
+    let run_late = fixture
+        .replace("EOF\n/bin/bash /etc/qip/reflex-route.sh\n", "EOF\n")
+        .replace(
+            "systemctl restart qip-fabricd.service\n",
+            "systemctl restart qip-fabricd.service\n/bin/bash /etc/qip/reflex-route.sh\n",
+        );
+    let never_run = fixture.replace("EOF\n/bin/bash /etc/qip/reflex-route.sh\n", "EOF\n");
+    let untimed = fixture.replace("systemctl restart qip-reflex-route.timer\n", "");
+    let stale_check = fixture.replace("'$1 == \"338:\"", "'$1 == \"339:\"");
+    let lax_check = fixture.replace("then\n  exit 0\nfi\n", "then\n  true\nfi\n");
+    let other_device = fixture.replace("declare -p r g d", "declare -p r g");
+    let other_service = fixture.replace(
+        "ExecStart=/bin/bash /etc/qip/reflex-route.sh",
+        "ExecStart=/bin/true",
+    );
+    let enabled = fixture.replace(
+        "systemctl restart qip-reflex-route.timer\n",
+        "systemctl restart qip-reflex-route.timer\nsystemctl enable qip-reflex-route.timer\n",
+    );
     for (mutant, finding) in [
         (unguarded, "outside"),
         (fabric_gateway, "network-interfaces/0"),
@@ -6149,9 +6550,33 @@ systemctl restart qip-fabricd.service
         (guessed, "guessed"),
         (after_main, "priority is 40000, not between 1 and 32765"),
         (at_main, "priority is 32766, not between 1 and 32765"),
+        (at_zero, "priority is 0, not between 1 and 32765"),
         (unprioritised, "names no priority"),
-        (reassigned, "is assigned 2 times"),
-        (late, "assigned after the rule"),
+        (
+            variable_priority,
+            "rule's priority is \"$p\", not a number written on the line",
+        ),
+        (
+            compound_priority,
+            "rule's priority is \"$p\", not a number written on the line",
+        ),
+        (
+            variable_table,
+            "table is \"$t\", not a number written on the line",
+        ),
+        (kernel_table, "not a table of its own"),
+        (outside_script, "installed outside /etc/qip/reflex-route.sh"),
+        (run_late, "after the environment file or the restart"),
+        (never_run, "runs /etc/qip/reflex-route.sh 0 times"),
+        (untimed, "nothing re-runs"),
+        (stale_check, "do nothing while the rule"),
+        (lax_check, "do nothing while the rule"),
+        (other_device, "not the address, gateway and device"),
+        (
+            other_service,
+            "lines, and the timer's service is the one that runs it",
+        ),
+        (enabled, "qip-reflex-route.timer is enabled"),
     ] {
         assert_ne!(
             mutant, fixture,
@@ -6164,15 +6589,18 @@ systemctl restart qip-fabricd.service
         );
     }
 
-    // Premise: a literal priority below the main table's rule is read too,
-    // and one at 32765, the last below it, is accepted.
-    for priority in ["priority 100", "priority 32765"] {
-        let literal = fixture.replace("priority \"$t\"", priority);
+    // Premise: a literal priority anywhere below the main table's rule is
+    // read, through the re-check that names it, and one at 32765, the last
+    // below it, is accepted.
+    for priority in ["100", "32765"] {
+        let literal = fixture
+            .replace("priority 338\n", &format!("priority {priority}\n"))
+            .replace("'$1 == \"338:\"", &format!("'$1 == \"{priority}:\""));
         assert_ne!(literal, fixture, "premise: the literal fixture differs");
         assert_eq!(
             reflex_route_findings(&literal),
             Ok(()),
-            "premise: a rule at the literal {priority} is accepted"
+            "premise: a rule at the literal priority {priority} is accepted"
         );
     }
 
