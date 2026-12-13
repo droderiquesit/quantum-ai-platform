@@ -11267,6 +11267,14 @@ fn the_horizon_gate_budgets_against_the_plan_the_society_settled() -> Result<()>
 /// The failure this prevents: a society of ten in which eight or nine
 /// abstained on every committed configuration, which a reader refuted as
 /// no competition at all.
+///
+/// r67: the figures are asserted by value. Mutations, each restored
+/// byte-for-byte: the venue ceiling written as zero in
+/// `CentralPlane::refresh_society_figures` fails the venue assertion; exit
+/// capacity read at no uncertainty fails the exit assertion. Treasury read
+/// as equity survives here, because an empty book's cash is its equity;
+/// the lib test `every_desk_figure_the_society_reads_is_the_platforms_own_fact_by_value`
+/// holds a book where the two differ and fails on it.
 #[test]
 fn the_capital_society_reads_treasury_liquidity_funding_leverage_collateral_and_venue_figures_on_the_default_cycle()
 -> Result<()> {
@@ -11282,13 +11290,54 @@ fn the_capital_society_reads_treasury_liquidity_funding_leverage_collateral_and_
         10,
         "premise: all ten agents recorded: {recorded:?}"
     );
+    // r67: each figure by value, not by presence. A figure read from the
+    // wrong fact was `Some` all the same. This cycle trades nothing, so the
+    // book's cash and equity are what they were when DECIDE read them.
     let inputs = platform.central().society_inputs();
-    assert!(inputs.treasury_funding.is_some(), "{inputs:?}");
-    assert!(inputs.funding_obligations.is_some(), "{inputs:?}");
-    assert!(inputs.leverage_ceiling.is_some(), "{inputs:?}");
-    assert!(inputs.collateral_committed.is_some(), "{inputs:?}");
-    assert!(inputs.exit_capacity.contains_key(id.as_str()), "{inputs:?}");
-    assert!(!inputs.venue_ceilings.is_empty(), "{inputs:?}");
+    assert!(
+        platform.orders().fills().is_empty(),
+        "premise: the cycle traded nothing, so cash and equity did not move after DECIDE"
+    );
+    assert_eq!(inputs.treasury_funding, Some(platform.cash()), "{inputs:?}");
+    assert_eq!(
+        inputs.funding_obligations,
+        Some(Decimal::ZERO),
+        "this universe commits to no private fund: {inputs:?}"
+    );
+    assert_eq!(
+        inputs.leverage_ceiling,
+        Some(platform.equity() * Decimal::from_int(2)),
+        "the limit set's MaxLeverage is 2.0: {inputs:?}"
+    );
+    assert_eq!(
+        inputs.collateral_committed,
+        Some(Decimal::ZERO),
+        "an empty book requires no maintenance: {inputs:?}"
+    );
+    let piloted = proposal(&id, CELL)?;
+    let exit = piloted
+        .capacity
+        .conservative_capacity(piloted.capacity_uncertainty)
+        .notional;
+    assert!(
+        exit.is_positive(),
+        "premise: the proposal has exit capacity"
+    );
+    assert_eq!(
+        inputs.exit_capacity,
+        std::collections::BTreeMap::from([(id.as_str().to_string(), exit)]),
+        "{inputs:?}"
+    );
+    let per_venue = platform.central().config().per_venue;
+    assert!(
+        per_venue.is_positive(),
+        "premise: a venue ceiling is configured"
+    );
+    assert_eq!(
+        inputs.venue_ceilings,
+        std::collections::BTreeMap::from([(VENUE.to_string(), per_venue)]),
+        "{inputs:?}"
+    );
     for agent in [
         CapitalAgent::Treasury,
         CapitalAgent::Liquidity,
@@ -11336,21 +11385,101 @@ fn the_capital_society_reads_treasury_liquidity_funding_leverage_collateral_and_
         .iter()
         .find(|plan| plan.agent == CapitalAgent::Survival)
         .expect("the survival agent submitted");
+    // r67: this is the abstain case only. The lines case is its own test,
+    // `the_survival_agent_submits_lines_on_a_default_cycle_that_sized_a_book`,
+    // so neither branch passes by the other's arm.
     let released = platform
         .sizing_budget()
         .filter(|budget| budget.at == start())
         .map(|budget| budget.released);
-    match released {
-        None => assert!(
-            matches!(&survival.proposal, Proposal::Abstain { missing } if missing.contains("survival waterfall")),
-            "{survival:?}"
-        ),
-        Some(_) => assert!(
-            matches!(survival.proposal, Proposal::Lines(_)),
-            "{survival:?}"
-        ),
-    }
+    assert_eq!(released, None, "premise: this quiet cycle sized nothing");
+    assert!(
+        matches!(&survival.proposal, Proposal::Abstain { missing } if missing.contains("survival waterfall")),
+        "{survival:?}"
+    );
     assert_eq!(recorded.len(), 10);
+    Ok(())
+}
+
+/// r67 tests reader, R12-CAPITAL-4085: the survival agent's lines branch on
+/// a whole default cycle, not a stage called directly. The tape drops nine
+/// percent on its last bar, which the panel reads as a long the mandate
+/// permits, so DECIDE constructs and the waterfall releases this cycle's
+/// budget; the survival agent then submits lines for the piloted strategy,
+/// and the society read exactly that release.
+///
+/// Mutations, each restored byte-for-byte: hand the society no survival
+/// figure in `Platform::convene_capital_society` — the society-read
+/// assertion fails (left `None`); make the society's Survival arm abstain
+/// with a budget on record — the lines assertion fails.
+#[test]
+fn the_survival_agent_submits_lines_on_a_default_cycle_that_sized_a_book() -> Result<()> {
+    use qip_capital::society::{CapitalAgent, Proposal};
+    use qip_reasoning_engine::redteam::ReviewPolicy;
+    let config = PlatformConfig {
+        initial_equity: dec!("1000000"),
+        review: ReviewPolicy {
+            minimum_surviving_confidence: 0.10,
+            ..ReviewPolicy::default()
+        },
+        ..PlatformConfig::default()
+    };
+    let (context, _clock) = Context::deterministic(start(), config.seed);
+    let mut platform = Platform::new(config, context, Telemetry::silent(), universe(), limits())?;
+    const BARS: usize = 120;
+    let mut price = 100.0_f64;
+    let tape: Vec<SensedRecord> = (0..BARS)
+        .map(|i| {
+            let noise = ((i as f64 * 0.754_877_666_2) % 1.0 - 0.5) * 0.008;
+            let drop = if i == BARS - 1 { -0.09 } else { 0.0 };
+            let open = price;
+            price *= 1.0 + noise + drop;
+            let to = |value: f64| Decimal::from_f64(value).expect("a price");
+            SensedRecord::Bar(Box::new(Bar {
+                object_id: ObjectId::from_string("obj-AAA"),
+                venue: VENUE.to_string(),
+                interval: Interval::Day,
+                open_time: start().saturating_sub(Duration::from_days((BARS - i) as i64)),
+                open: to(open),
+                high: to(open.max(price) * 1.002),
+                low: to(open.min(price) * 0.998),
+                close: to(price),
+                volume: dec!("1000000"),
+                trade_count: 5_000,
+                vwap: Decimal::from_f64((open + price) / 2.0),
+                quality: DataQuality::default(),
+            }))
+        })
+        .collect();
+    platform.observe(tape);
+    let id = strategy();
+    register(platform.central_mut(), &id, CELL)?;
+    walk_to(platform.central_mut(), &id, GateStage::Pilot)?;
+    let report = platform.run_cycle(start());
+    assert!(report.traversed_every_stage(), "{}", report.summarise());
+    let released = platform
+        .sizing_budget()
+        .filter(|budget| budget.at == start())
+        .map(|budget| budget.released);
+    assert!(
+        released.is_some_and(|released| released.is_positive()),
+        "premise: the cycle sized a book and released capital: {released:?}"
+    );
+    assert_eq!(
+        platform.central().society_inputs().survival_budget,
+        released,
+        "the society read exactly this cycle's release"
+    );
+    let survival = platform
+        .central()
+        .society()
+        .into_iter()
+        .find(|plan| plan.agent == CapitalAgent::Survival)
+        .expect("the survival agent submitted");
+    assert!(
+        matches!(&survival.proposal, Proposal::Lines(lines) if lines.contains_key(id.as_str())),
+        "the survival agent did not submit a line on a cycle that released capital: {survival:?}"
+    );
     Ok(())
 }
 
