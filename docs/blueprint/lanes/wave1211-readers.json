@@ -6890,6 +6890,129 @@
      ]
     }
    ]
+  },
+  "callers:B28-r65-4": {
+   "tree": "4901856af",
+   "note": "Lane B28's lane B28 round 65 (ff0e2ea1f), r65 reworks DEPLOY-READY and COMPLETE claims, read on 2026-12-12.",
+   "rows": [
+    {
+     "id": "R12-CAPITAL-4085",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/runtime/qip-kernel/src/platform.rs:34453 desk_figures feeds treasury cash, commitments.unfunded_total, MaxLeverage*equity, cross_margin maintenance, and short_term_gain (:34477) from desk_holding_period_test (:6440, 366 days, US test)",
+      "platform.rs:34522 convene_capital_society -> refresh_society_figures + allocate, called from stage_decide (:25258)",
+      "qip-capital/src/society.rs:263 TaxAware arm: abstains only with no declared test; zero gain gives unconstrained line; gain narrows plan",
+      "society.rs:281-288 negative survival budget refused via scaled(), per lane round6; tree matches decision 33.344 (owner-decisions-2026-12-10.md:2051)",
+      "wave1204-B28.json round6 records mutations for the is_positive guard, unmarked position, gain subtraction, survival clamp, each failing a named test",
+      "no release-step act is needed; ADR 0229 is not edited and 33.344 says a new ADR draft 'may' record it (optional)"
+     ],
+     "build_work": [],
+     "release_step_acts": [],
+     "tests_to_run": [
+      "cd backend && cargo test -p qip-portfolio --test tax_lots",
+      "cd backend && cargo test -p qip-capital --test capital tax_aware",
+      "cd backend && cargo test -p qip-kernel --lib tax_aware",
+      "cd backend && cargo test -p qip-kernel --test central society"
+     ],
+     "note": "Built and reached on the default cycle (asset book empty at start gives zero gain, which is still a submitted line per 33.344). The claim text quoted to me is the older round-4 text; the tree holds the round-6 rework and I judged the tree."
+    },
+    {
+     "id": "R12-COVERAGE-5101",
+     "verdict": "UPHELD",
+     "evidence": [
+      "qip-kernel/src/platform.rs:19452 stage_discover calls discover_commodity_carry on every cycle; :19508-19560 rebuilds CommodityCurves::from_marks from bar_history closes, reads carry(), journals CommodityCarryProposed (COMMODITY_CARRY_ORIGIN)",
+      "platform.rs:7149/7665 curves built at assembly; commodity_carry.rs from_universe/from_marks/nearest_tenors/carry",
+      "tests/asset_classes.rs:1735-1815 a_commodity_universe_yields_a_carry_proposal_read_from_the_curve_and_refreshed_at_each_close runs run_cycle and asserts near point 80 then 79 after a later close",
+      "tests/asset_classes.rs:1355-1470 asserts specific derivative refusal texts, grant-for-other-desk refusal, simulated fills",
+      "wave1204-B28.json round6 mutations: carry 0.0, near point 82, curve not refreshed, each fails a named assertion",
+      "no deploy_step or post_deploy_check; requirement is a test, met in tree"
+     ],
+     "build_work": [],
+     "release_step_acts": [],
+     "tests_to_run": [
+      "cd backend && cargo test -p qip-kernel --test asset_classes commodity",
+      "cd backend && cargo test -p qip-kernel --test asset_classes refreshed_at_each_close"
+     ],
+     "note": "The proposal is only journaled; nothing in DECIDE reads CommodityCarryProposed. Acceptable because decision 14 asks for a carry read from the term structure, not a sized order. The claim text quoted to me is the round-4 text; the tree holds the round-6 consumer."
+    },
+    {
+     "id": "R12-DATA-9185",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Code is built: qip-ledgerd/src/store.rs:191 sharded_key, :2801 tail_key, :975 key_layout; read_api.rs:197 reports key_layout and :577-586 asserts all four families sharded:16",
+      "ADR draft exists: docs/blueprint/lanes/wave1204-B28-adr-ledger-tail-keys-sharded.md (Status Proposed, unnumbered)",
+      "Patch wave1204-B80-R12-LEDGER-10041-ledgerd-protected.patch passes apply --check but sets boot_image = projects/algorik-qip-dev/global/images/qip-ledgerd-not-yet-baked (patch lines 16-23), an image that does not exist",
+      "No patch under docs/blueprint/lanes/ adds qip-ledgerd to .github/workflows/deploy.yml or image.yml: grep -n qip-ledgerd on both files prints nothing, and no *.patch touching those workflows names qip-ledgerd except unrelated ones (ci.yml only)",
+      "Post-deploy check (2), GET <ledgerd>:8090/health from the ledger trust zone, has no committed route or probe host or deploy.yml post-step; execution depends on a ledgerd deploy whose image bake is not written. This is refutation mode 1",
+      "Lane round6 states it did not write the deploy.yml/image.yml patch and waits on 33.17/33.169 for R12-ARCH-7135; wave1210-release-step.md:138 lists 33.169 as owner decision but the patch file for it does not exist, so the act is build work, not a release step"
+     ],
+     "build_work": [
+      "Write docs/blueprint/lanes/wave1204-<lane>-ledgerd-deploy-image-protected.patch adding qip-ledgerd to the deploy.yml matrix and an image.yml bake entry (33.17/33.169), and run git apply --check on it",
+      "Replace the qip-ledgerd-not-yet-baked boot_image in the ledgerd tfvars patch with a baked-image reference, or add a tfvars hunk for it, and verify with git apply --check",
+      "Make check (2) runnable on the committed config: add a firewall rule or trust_zone route plus a named probe host (or a deploy.yml post-step) that can reach ledgerd :8090/health, with an acceptance test in qip-acceptance infrastructure.rs asserting that route exists",
+      "Alternatively drop check (2) from this row and keep only the gcloud minProcessingUnits check (1), moving the key_layout read to R12-ARCH-7135"
+     ],
+     "release_step_acts": [],
+     "tests_to_run": [
+      "cd backend && cargo test -p qip-ledgerd --test store tail_written",
+      "cd backend && cargo test -p qip-ledgerd read_api",
+      "cd infrastructure/terraform/modules/data && terraform test"
+     ],
+     "note": "Check (1), the Spanner floor, is a valid post-apply read after 33.121. The row fails because its other check and the ledgerd image path depend on patches that do not exist."
+    }
+   ]
+  },
+  "tests:B28-r65-4": {
+   "tree": "4901856af",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-CAPITAL-4085",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/runtime/qip-kernel/tests/central.rs:11286-11291: default-cycle test asserts only is_some()/non-empty on treasury_funding, funding_obligations, leverage_ceiling, collateral_committed, exit_capacity, venue_ceilings; no value checked.",
+      "backend/crates/runtime/qip-kernel/src/platform.rs:34480-34486 desk_figures feeds (cash(), commitments.unfunded_total, equity*MaxLeverage, cross_margin maintenance_required); desk_figures is called only at :34528 and in the tax test :35750, whose only value assertion is short_term_gain. No test pins the cash / cash-less-unfunded / equity*limit / maintenance arithmetic.",
+      "Lane's 'desk_figures drops X feed' mutations cite central.rs:11292-11297, but in this tree the is_some asserts are at :11286-11291; mutation record is stale vs committed test.",
+      "Recorded mutations only drop a feed or force abstention. A wrong-value mutation (treasury_funding: Some(self.equity()), funding_obligations Some(ZERO), collateral Some(ZERO), changed leverage multiplier) stays Some(..) and survives (adjacent-mutation gap).",
+      "central.rs:11321-11348 Survival branch is conditional (None -> abstain, Some -> lines), so the default-cycle test does not force the submitting path; only lib test platform.rs:48948 does.",
+      "Present and adequate: qip-capital capital.rs:2011 (arms narrow to figure, abstain by name), :2104 tax_aware, :2154 negative survival; central.rs:11101/11176/11227/11364; tax_lots.rs:455; platform.rs:35619, 48948, 48991; mutations recorded in wave1204-B28.json."
+     ],
+     "build_work": [
+      "Add a test in backend/crates/runtime/qip-kernel/src/platform.rs decide_tests, e.g. desk_figures_read_cash_unfunded_commitments_equity_times_max_leverage_and_maintenance: build a platform with known cash, an unfunded commitment, a MaxLeverage limit and a held position; assert assert_eq on every DeskFigures field (treasury_funding == cash(), funding_obligations == unfunded_total, leverage_ceiling == equity*limit, collateral_committed == review.maintenance_required) with non-zero distinct values so equity/cash/zero swaps fail.",
+      "In central.rs the_capital_society_reads_treasury_liquidity_funding_leverage_collateral_and_venue_figures_on_the_default_cycle, replace is_some()/non-empty with assert_eq on the values (treasury_funding == platform.cash(), venue_ceilings entries == CentralConfig.per_venue for each named venue, exit_capacity[id] == expected conservative capacity).",
+      "Make the Survival branch deterministic: add a default-cycle fixture that builds a budget and assert Proposal::Lines unconditionally, plus the abstain case separately.",
+      "Record wrong-value mutations (treasury=equity, funding_obligations=ZERO, collateral=ZERO, leverage multiplier x2, venue ceiling read as ZERO) and refresh the stale central.rs line citations in wave1204-B28.json."
+     ],
+     "tests_to_run": [
+      "cd backend && cargo test -p qip-kernel --test central society",
+      "cd backend && cargo test -p qip-kernel --lib tax_aware",
+      "cd backend && cargo test -p qip-capital --test capital",
+      "cd backend && cargo test -p qip-portfolio --test tax_lots"
+     ]
+    },
+    {
+     "id": "R12-COVERAGE-5101",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Tests exist: backend/crates/runtime/qip-kernel/tests/asset_classes.rs:1328 (assembly, valuation engine, Carry admitted, specific derivative refusals :1405+, simulated fills, near point == spot mark 80) and :1747 (carry proposal journaled, refreshed at later close, near point 79).",
+      "Premises asserted first (asset_class == Commodity, fills().len()==0) and mutations recorded in lane record (future gate, valuation engine, Carry removed, OMS simulated, near point, carry 0.0, no refresh).",
+      "Carry has no deciding consumer: grep of backend for CommodityCarryProposed / COMMODITY_CARRY_ORIGIN / commodity_curves() outside tests finds only definition (platform.rs:6171-6186), the journaling site (platform.rs:19532-19540), lib.rs re-export and the accessor (platform.rs:22271). discover_commodity_carry (platform.rs:19508) writes a journal record nobody reads; no proposal, sizing or signal path takes the carry (record without evaluate; production arm with no input to any decision).",
+      "No committed default universe contains a commodity: CommoditySpot appears only in qip-financial asset_class.rs and kernel financing/hedge/commodity_carry; the :1747 test supplies its own commodity fixtures, so the arm runs only on test-built universes.",
+      "The :1747 test reads the journal event it asserts was written, so it proves emission only, not that carry reaches AlphaFamily::Carry candidates; a mutation making the carry feed nothing downstream would survive because nothing downstream exists."
+     ],
+     "build_work": [
+      "Wire the carry into a decision path: in qip-kernel (stage_discover / opportunity construction), turn CommodityCarryProposed into an AlphaFamily::Carry candidate/opportunity that the optimisation/universe path consumes, gated by the Commodity record admits_family(Carry); name the consumer in the claim.",
+      "Add a kernel test in tests/asset_classes.rs, e.g. a_commodity_carry_proposal_becomes_a_carry_family_opportunity_the_panel_sees, asserting the opportunity exists with carry value from curve; mutate carry() to 0 and to the future mark as near point and show it fails.",
+      "Add a mutation that removes Commodity from admits_family(Carry) and show the consumer test (not only the record-level assert) fails.",
+      "Either ship a committed universe/config with a commodity instrument or state in the row that the arm is test-fixture only and change the claim from DEPLOY-READY."
+     ],
+     "tests_to_run": [
+      "cd backend && cargo test -p qip-kernel --test asset_classes commodity",
+      "cd backend && cargo test -p qip-kernel --test asset_classes refreshed_at_each_close",
+      "cd backend && cargo test -p qip-kernel --test asset_classes"
+     ]
+    }
+   ]
   }
  }
 }
