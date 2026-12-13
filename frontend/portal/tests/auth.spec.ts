@@ -127,8 +127,17 @@ test("a tampered session cookie reads nothing", async ({ page, context }, testIn
 
   // Flip one character of the signed value. If the gateway accepts this, the
   // signature check is decorative.
+  //
+  // The replacement is chosen from the character being replaced. It was once
+  // chosen from the last character while the second-to-last was replaced, so
+  // whenever the signature's second-to-last character already was the
+  // replacement — about one sign-in in 64 — the "tampered" cookie was the
+  // genuine one, the gateway rightly honoured it, and the test failed on a
+  // cookie nobody had changed (PR #346's portal run, 2026-12-13).
   const value = session!.value;
-  const tampered = value.slice(0, -2) + (value.endsWith("A") ? "B" : "A") + value.slice(-1);
+  const replaced = value.at(-2);
+  const tampered = value.slice(0, -2) + (replaced === "A" ? "B" : "A") + value.slice(-1);
+  expect(tampered, "the tamper left the cookie as it was").not.toBe(value);
   await context.clearCookies();
   await context.addCookies([{ ...session!, value: tampered }]);
 
