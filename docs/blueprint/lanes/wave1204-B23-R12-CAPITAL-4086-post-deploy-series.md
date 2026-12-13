@@ -1,4 +1,24 @@
-# R12-CAPITAL-4086 — post-deploy series (answering the r64 refutation of step 6)
+# R12-CAPITAL-4086 — post-deploy series (answering the r64 and r68 refutations of step 6)
+
+**Superseded in part by decision 33.351 (r68).** The custody-halt pull runs
+only on a `/cycle` whose API holds a mesh. qip-api builds one only when
+`QIP_MESH_CELLS` is set, and dev's `api.yaml` sets none. So step 6 in
+`wave1210-release-step.md` now checks the start-up banner and the first
+cycle's `ledger obligations` problem state. It defers the two custody-halt
+counters to the first release that sets `QIP_MESH_CELLS` for dev's qip-api.
+The step-6 patch below is withdrawn: the step is edited in the register
+directly.
+
+The qip-api patch is kept. It now also carries
+`a_cycle_with_a_ledger_reader_and_a_mesh_serves_both_custody_halt_series_at_metrics`,
+which drives `POST /cycle` and reads both series off `GET /metrics`.
+`release_step_series` refuses a series whose only recording site is behind
+a setting dev's manifest does not set
+(`a_series_recorded_only_behind_the_mesh_needs_QIP_MESH_CELLS_in_dev`).
+`the_mesh_gate_describes_the_source` reads the gate's premise from
+`routes.rs`, `main.rs` and `mesh.rs`.
+
+The text below is the record as it was before 33.351.
 
 Lane B23, wave 1204. Two patches for the orchestrator to fold, and one suite
 already in the tree.

@@ -3363,6 +3363,74 @@ fn local_bindings(body: &str) -> Vec<(String, String)> {
     found
 }
 
+/// Each closure in `body`: its parameters, the receiver chain it is handed
+/// to, and its own body. `discovery.drivers.iter().for_each(|d| self.f =
+/// d.total)` binds `d` from the advice as surely as a `let` does
+/// (R12-RISK-3022, the closure arm). The source is the statement up to the
+/// closure, which is the receiver and any argument before it.
+///
+/// The parameters stay inside the closure. Bound function-wide, one
+/// `|object|` reached from an advice-bearing statement made every other
+/// `|object|` in the function advice too, and the constructor's dozen
+/// closures carried the taint into every field it builds.
+fn closure_bindings(body: &str) -> Vec<(String, String, String)> {
+    let bytes = body.as_bytes();
+    let mut found = Vec::new();
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] != b'|' {
+            index += 1;
+            continue;
+        }
+        // `||`: a closure with no parameters, or a logical or. Both pipes
+        // are stepped over together; stepping one left the second read as
+        // the opening of a closure, and every closure after it misaligned.
+        if bytes.get(index + 1) == Some(&b'|') {
+            index += 2;
+            continue;
+        }
+        let head = body[..index].trim_end();
+        let opens = head.ends_with('(') || head.ends_with(',') || ends_with_word(head, "move");
+        let Some(close) = body[index + 1..].find('|').map(|offset| index + 1 + offset) else {
+            break;
+        };
+        if opens {
+            let statement = head.rfind([';', '{']).map_or(0, |at| at + 1);
+            let start = close + 1;
+            let lead = start + (body[start..].len() - body[start..].trim_start().len());
+            let end = if body[lead..].starts_with('{') {
+                closing_bracket(body, lead).map_or(body.len(), |end| end + 1)
+            } else {
+                let mut depth = 0usize;
+                let mut end = body.len();
+                for (offset, byte) in body[lead..].bytes().enumerate() {
+                    match byte {
+                        b'(' | b'[' | b'{' => depth += 1,
+                        b')' | b']' | b'}' if depth == 0 => {
+                            end = lead + offset;
+                            break;
+                        }
+                        b')' | b']' | b'}' => depth -= 1,
+                        b',' | b';' if depth == 0 => {
+                            end = lead + offset;
+                            break;
+                        }
+                        _ => {}
+                    }
+                }
+                end
+            };
+            found.push((
+                body[index + 1..close].to_string(),
+                body[statement..index].to_string(),
+                body[lead..end].to_string(),
+            ));
+        }
+        index = close + 1;
+    }
+    found
+}
+
 /// Each `match` arm's pattern in `body`, with the scrutinee it binds from:
 /// `match discovery.causal_drivers { Some(d) => self.f = d.total, .. }`
 /// binds `d` from the advice as surely as a `let` does (R12-RISK-3022, the
@@ -3463,22 +3531,42 @@ fn destructured_self_fields(body: &str) -> Vec<(String, String)> {
     found
 }
 
-/// The collection mutators a value is stored into a field through. Not
-/// `append`: on `Platform` it is the event log's, and a journal holds
-/// every record by design, the advice among them; treating the log as
+/// The methods that store their arguments in the value they are called on,
+/// anywhere in a chain from `self.f` (`self.f.entry(k).or_insert(v)` stores
+/// `k` and `v` in `f`). R12-RISK-3022 asked for every method on a field to
+/// count as a store. On this tree that cannot be held by a name scan: the
+/// scan's locals carry no types, so `self.federation.observe_cycle(slowest)`
+/// reads as a store of advice because `slowest` came off the cycle report.
+/// Taken as a store, it made every field the platform builds read as
+/// advice. The list is therefore explicit, and each entry was asked for or
+/// is the standard-library store it stands beside.
+///
+/// Not `append`. On `Platform` it is the event log's, and a journal holds
+/// every record by design, the advice among them. Treating the log as
 /// holding the advice made everything the platform resumes from it
 /// (capital, the asset book) read as advice. A gated read of the log is a
 /// replay, and the advice scans already refuse a gated function naming a
 /// discovery it decodes.
-const FIELD_MUTATORS: &[&str] = &[
+const FIELD_STORES: &[&str] = &[
+    "extend",
+    "get_or_insert",
+    "get_or_insert_with",
+    "insert",
+    "insert_str",
+    "or_default",
+    "or_insert",
+    "or_insert_with",
+    "or_insert_with_key",
     "push",
     "push_back",
     "push_front",
-    "insert",
-    "extend",
+    "push_str",
     "replace",
-    "get_or_insert",
-    "get_or_insert_with",
+    "resize",
+    "resize_with",
+    "set",
+    "splice",
+    "swap",
 ];
 
 /// Every offset in `text` (a [`joined_chains`] text) where the field
@@ -3564,13 +3652,32 @@ fn field_assignments(body: &str) -> Vec<(String, String)> {
             if let Some(after) = tail.strip_prefix('.') {
                 let length = after.chars().take_while(|c| ident(*c)).count();
                 let next = after[length..].trim_start();
-                // `self.f.push(x)`, `self.f.insert(k, x)`: the arguments are
-                // what the field now holds (R12-RISK-3022, the collection arm).
-                if length > 0 && next.starts_with('(') && FIELD_MUTATORS.contains(&&after[..length])
-                {
-                    let open = body.len() - next.len();
-                    if let Some(close) = closing_bracket(body, open) {
-                        mutated = Some(body[open + 1..close].trim().to_string());
+                // `self.f.push(x)`, `self.f.entry(k).or_insert(x)`: every
+                // argument of the call chain is what the field may now hold,
+                // when a method in the chain is one of [`FIELD_STORES`]
+                // (R12-RISK-3022, the method arm).
+                if length > 0 && next.starts_with('(') {
+                    let mut stores = false;
+                    let mut arguments = Vec::new();
+                    let mut method = &after[..length];
+                    let mut open = body.len() - next.len();
+                    while let Some(close) = closing_bracket(body, open) {
+                        stores |= FIELD_STORES.contains(&method);
+                        arguments.push(body[open + 1..close].trim().to_string());
+                        let rest = body[close + 1..].trim_start().trim_start_matches('?');
+                        let Some(chained) = rest.trim_start().strip_prefix('.') else {
+                            break;
+                        };
+                        let named = chained.chars().take_while(|c| ident(*c)).count();
+                        let call = chained[named..].trim_start();
+                        if named == 0 || !call.starts_with('(') {
+                            break;
+                        }
+                        method = &chained[..named];
+                        open = body.len() - call.len();
+                    }
+                    if stores {
+                        mutated = Some(arguments.join(", "));
                     }
                     break;
                 }
@@ -3660,7 +3767,7 @@ fn field_assignments(body: &str) -> Vec<(String, String)> {
             } else if let Some(after) = tail.strip_prefix('.') {
                 let length = after.chars().take_while(|c| ident(*c)).count();
                 let next = after[length..].trim_start();
-                if next.starts_with('(') && FIELD_MUTATORS.contains(&&after[..length]) {
+                if next.starts_with('(') && FIELD_STORES.contains(&&after[..length]) {
                     let open = body.len() - next.len();
                     if let Some(close) = closing_bracket(body, open) {
                         found.push((field.clone(), body[open + 1..close].trim().to_string()));
@@ -3750,6 +3857,26 @@ fn advice_fields(fields: &[(String, String)], functions: &[KernelFn]) -> BTreeMa
                             .any(|helper| source.contains(&format!("self.{helper}("))))
                 {
                     held.insert(field, format!("assigned in `{method}` from `{source}`"));
+                }
+            }
+            // A closure handed something that names the advice: its own
+            // parameters are advice inside it, and only there.
+            for (parameters, source, closure) in closure_bindings(body) {
+                if !names_held_advice(&source, &locals, &names) {
+                    continue;
+                }
+                let mut inside = locals.clone();
+                inside.extend(pattern_bindings(&parameters));
+                for (field, assigned) in field_assignments(&closure) {
+                    if declared.contains(field.as_str())
+                        && !held.contains_key(&field)
+                        && names_held_advice(&assigned, &inside, &names)
+                    {
+                        held.insert(
+                            field,
+                            format!("assigned in a closure in `{method}` from `{assigned}`"),
+                        );
+                    }
                 }
             }
         }
@@ -4014,6 +4141,137 @@ fn the_field_scan_follows_returns_collections_match_arms_destructured_self_and_m
     );
 }
 
+/// R12-RISK-3022, the second widening (reader r68): `run_cycle` copies the
+/// discovery into eleven fields by the routes the first widening still
+/// missed:
+/// - an `entry` chain, `self.entried.entry(key).or_insert(discovery.total)`,
+///   in its one-line form, with the advice only in the last call;
+/// - `or_insert_with` and `or_default`;
+/// - `push_str`, `insert_str`, `splice`, `resize`, `swap` and `set`;
+/// - `std::mem::replace(&mut self.replaced, discovery.total)`;
+/// - a closure handed the advice,
+///   `discovery.drivers.iter().for_each(|d| self.closed = d.total)`.
+///
+/// The gated `size_survival` reads all eleven and names no advice, which is
+/// asserted first. An honest field written from the book is not reported.
+/// A closure handed something that is not advice, using the same parameter
+/// name, writes the honest field and must not taint it: closure parameters
+/// are scoped to their closure.
+///
+/// Mutations, each failing on exactly its own field:
+/// - each of `or_insert`, `or_insert_with`, `or_default`, `push_str`,
+///   `insert_str`, `splice`, `resize`, `swap` and `set` removed from
+///   [`FIELD_STORES`];
+/// - the chain walk stopped after the first call: `entried`, `lazily` and
+///   `defaulted` are lost, since `entry` is not a store and each store is
+///   the call after it;
+/// - the `&mut` handoff arm short-circuited: `replaced` is lost;
+/// - the closure arm in [`advice_fields`] dropped: `closed` is lost;
+/// - closure parameters added function-wide: `honest` is reported;
+/// - `||` stepped over one byte at a time: `closed` is lost, because the
+///   second pipe of `|| discovery.total` opens a phantom closure that
+///   swallows `|d|`.
+#[test]
+fn the_field_scan_follows_entry_chains_string_and_slice_stores_mem_replace_and_closures() {
+    let fixture = r#"pub struct Platform {
+    pub(crate) last_risk_discovery: Option<RiskDiscovery>,
+    entried: BTreeMap<u32, Decimal>,
+    lazily: BTreeMap<u32, Decimal>,
+    defaulted: BTreeMap<Decimal, Decimal>,
+    text: String,
+    prefixed: String,
+    spliced: Vec<Decimal>,
+    resized: Vec<Decimal>,
+    swapped: Cell<Decimal>,
+    celled: Cell<Decimal>,
+    replaced: Decimal,
+    closed: Decimal,
+    honest: Decimal,
+}
+impl Platform {
+    fn run_cycle(&mut self, now: Timestamp) {
+        let discovery = self.discover_risk();
+        let key = 1;
+        self.entried.entry(key).or_insert(discovery.total);
+        self.lazily.entry(key).or_insert_with(|| discovery.total);
+        self.defaulted.entry(discovery.total).or_default();
+        self.text.push_str(&discovery.summary);
+        self.prefixed.insert_str(0, &discovery.summary);
+        self.spliced.splice(0..0, discovery.drivers.clone());
+        self.resized.resize(4, discovery.total);
+        self.swapped.swap(&discovery.cell);
+        self.celled.set(discovery.total);
+        std::mem::replace(&mut self.replaced, discovery.total);
+        discovery.drivers.iter().for_each(|d| self.closed = d.total);
+        self.capital.lots().iter().for_each(|d| self.honest = d.total);
+    }
+    fn size_survival(&mut self, gate: &DeterministicGate, now: Timestamp) {
+        let reads = (self.entried, self.lazily, self.defaulted, self.text, self.prefixed,
+            self.spliced, self.resized, self.swapped, self.celled, self.replaced,
+            self.closed, self.honest);
+    }
+}
+"#;
+    let code = code_only(fixture);
+    let sources = vec![("fixture.rs".to_string(), code.clone())];
+    let functions = kernel_functions(&sources);
+    let roots = gated_kernel_functions(&functions);
+    let closure = kernel_closure(&functions, &roots);
+    assert_eq!(
+        closure
+            .iter()
+            .map(|(_, function)| function.name.as_str())
+            .collect::<BTreeSet<_>>(),
+        BTreeSet::from(["size_survival"]),
+        "premise: the gated closure is the decision alone"
+    );
+    assert!(
+        closure
+            .iter()
+            .all(|(_, function)| advice_named(&function.body).is_empty()),
+        "premise: the gated closure names no advice, so only the field scan can see the copies"
+    );
+    let fields = struct_fields(&code, "pub struct Platform {");
+    assert_eq!(
+        fields.len(),
+        13,
+        "premise: every field was read: {fields:?}"
+    );
+    let copies = [
+        "entried",
+        "lazily",
+        "defaulted",
+        "text",
+        "prefixed",
+        "spliced",
+        "resized",
+        "swapped",
+        "celled",
+        "replaced",
+        "closed",
+    ];
+    let held: BTreeSet<String> = advice_fields(&fields, &functions).into_keys().collect();
+    let mut expected: BTreeSet<String> = copies.iter().map(|field| field.to_string()).collect();
+    expected.insert("last_risk_discovery".to_string());
+    assert_eq!(
+        held, expected,
+        "the fields the advice reaches by an entry chain, a string or slice store, \
+         mem::replace or a closure are not exactly the eleven copies and the declared field"
+    );
+    let reads: BTreeSet<String> = gated_advice_field_reads(&fields, &functions)
+        .into_iter()
+        .map(|read| read.split(',').next().unwrap_or_default().to_string())
+        .collect();
+    assert_eq!(
+        reads,
+        copies
+            .iter()
+            .map(|field| format!("size_survival reads self.{field}"))
+            .collect::<BTreeSet<_>>(),
+        "the gated reads of the eleven copies are not exactly what was reported"
+    );
+}
+
 /// R12-RISK-3022 (b), through a field: no field of `Platform` that can hold
 /// the Risk Brain's advice — declared with a type naming `RiskDiscovery`,
 /// `EmergingRisk`, `ExposureFinding` or `RiskControl`, or assigned or
@@ -4033,11 +4291,21 @@ fn the_field_scan_follows_returns_collections_match_arms_destructured_self_and_m
 /// its locals) and a `&mut self.f` handed to a call beside the advice —
 /// proven on a fixture by
 /// [`the_field_scan_follows_returns_collections_match_arms_destructured_self_and_mut_handoffs`].
-/// What a name scan still cannot see: a closure's binding, a
-/// `std::mem::replace`, a field read by a free function or another type's
-/// method given the `Platform`, a field of a type other than `Platform`,
-/// and the event log, which records the advice by design and is not a
-/// collection the gate reads.
+/// Since the second widening (reader r68) it also follows `entry` chains
+/// (`or_insert`, `or_insert_with`, `or_default`), `push_str`, `insert_str`,
+/// `splice`, `resize`, `swap`, `set`, `std::mem::replace` through the `&mut`
+/// handoff, and a closure handed the advice, with its parameters scoped to
+/// it. That is proven by
+/// [`the_field_scan_follows_entry_chains_string_and_slice_stores_mem_replace_and_closures`].
+/// What a name scan still cannot see:
+/// - a method outside [`FIELD_STORES`] that stores. Treating every method
+///   as a store floods this tree with false findings, because the scan's
+///   locals carry no types;
+/// - a field read by a free function, or by another type's method given
+///   the `Platform`;
+/// - a field of a type other than `Platform`;
+/// - the event log, which records the advice by design and is not a
+///   collection the gate reads.
 ///
 /// Mutation: write `self.concentration_hint = Some(dec!(0.1))` beside the
 /// discovery in `run_cycle`, with the field declared, and read it in

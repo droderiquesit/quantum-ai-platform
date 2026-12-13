@@ -908,27 +908,33 @@ Run these by a person, in this order.
 6. **Check.** qip-api's start-up banner says
    `ledger obligations: read from https://qip-dev-ledgerd.algorik-qip-dev.iam.gserviceaccount.com:8090 …`,
    and not `NOT READ`. The first cycle after it records no
-   `ledger obligations` problem.
+   `ledger obligations` problem in the cycle's record. That problem is
+   where a failed read of the ledger's obligations is reported.
 
-   Then read qip-api's scrape with the Monitor token, as
-   `docs/ops/RUNBOOK.md` reads its health:
+   **Not checked at this release: the custody-halt pull.**
+   `halt_intake::carry` runs only on a `/cycle` whose API holds a mesh.
+   qip-api builds a mesh only when `QIP_MESH_CELLS` is set, and dev's
+   `api.yaml` does not set it (decision 33.351). So on dev, at this
+   release:
+   - qip-api reads the ledger's obligations;
+   - it does not pull the ledger's custody halts at all;
+   - qip-api's two custody-halt counters never appear. They are
+     `CUSTODY_HALTS_PULLED` and `CUSTODY_HALTS_ACKNOWLEDGED` in
+     `halt_intake.rs`, from
+     `wave1204-B23-R12-CAPITAL-4086-custody-halt-series-qip-api.patch`.
 
-   ```
-   curl -s -H "Authorization: Bearer $QIP_TOKEN_MONITOR" $API/api/v1/metrics \
-     | grep '^qip_api_custody_halts_'
-   ```
+   Check them at the first release that sets `QIP_MESH_CELLS` for dev's
+   qip-api. After that release's first cycle, read
+   `/api/v1/metrics` with the Monitor token, as `docs/ops/RUNBOOK.md`
+   reads health:
+   - the pulled counter is present and equals the acknowledged one;
+   - a custody halt raised at the ledger moves both by one within a
+     cycle;
+   - a halt pulled and not acknowledged moves only the pulled counter,
+     every cycle, and the cycle's `ledger obligations` problem names it.
 
-   After the first cycle, `qip_api_custody_halts_pulled_total` is present,
-   which shows the pull ran. It equals
-   `qip_api_custody_halts_acknowledged_total`. When a custody halt is
-   raised at the ledger, both move by one within a cycle. A halt pulled
-   and not acknowledged is pulled again every cycle, so only the first
-   series keeps moving, and that cycle's `ledger obligations` problem
-   names the halt. If neither series is present after a cycle, the pull
-   has not run. Read the cycle's problem for why.
-
-   Do not read the ledger's own custody-halt age gauge here. Nothing on
-   the committed deployment can read it:
+   Do not read the ledger's own custody-halt age gauge, at this release
+   or later. Nothing on the committed deployment can scrape it:
    - qip-ledgerd serves `/metrics` only behind its mutual-TLS listener;
    - `fabric.tf` admits qip-api's certificate name alone;
    - `modules/ledgerd` runs no Ops Agent receiver;
@@ -945,3 +951,82 @@ Unchanged. The link reads balances and the custody-halt outbox, and writes
 one acknowledgement. A custody halt can only stop a cell. The Terraform
 live-value refusal, `AutonomyLevel::deployable` in the three roots, and the
 Cell and `Determinism::Required` types are untouched.
+
+## R12-SEC-10013: the crawler egress probe (decision 33.352)
+
+Folded in from `wave1204-B23-R12-SEC-10013-release-step.md` (lane B23,
+d861e3d).
+
+Rows: R12-SEC-10013.
+
+The crawler half of the egress control has no planned connectivity test.
+The root's tests take their source from a module output, and a Cloud Run
+revision is not one: the manifests own the services and Config Connector
+names the revisions. So the probe is a script a person runs after the
+apply. `scripts/probe-crawler-egress.sh` does the following:
+- it reads every RunService that carries the `qip-egress` sidecar from
+  `infrastructure/gitops/envs/<env>/` (today `qip-dev-api` and
+  `qip-dev-deepbrain`);
+- it asks each live service for its latest ready revision;
+- from each revision it creates two Network Intelligence Center tests:
+  Google APIs on 443, expected `REACHABLE`, and the forbidden address on
+  443, expected `UNREACHABLE`;
+- it exits 1 on any other answer, `AMBIGUOUS` and `UNDETERMINED` included.
+
+Its destinations come from the root output `crawler_egress_probe`, read off
+the same locals the planned tests use.
+
+### Preconditions
+
+- **The Network Management API is on in the project.** The root enables
+  `networkmanagement.googleapis.com` only where a broker or a ledger
+  machine is declared (`module "services"`, `enable_connectivity_tests`).
+  Where neither is declared, a person enables it once:
+  `gcloud services enable networkmanagement.googleapis.com --project <project>`.
+- **The person running it can create and read the tests:**
+  `roles/networkmanagement.admin` on the project, and `roles/run.viewer` to
+  read the revisions.
+- **The crawlers are serving.** The fleet root, the platform root and the
+  Envoy sidecar are applied and promoted, as `infrastructure/CLAUDE.md`
+  orders it: `up`, then CI green, then `deploy.yml`, then `apps`. The
+  script refuses a service with no ready revision before it creates
+  anything.
+
+### Steps
+
+1. Apply `infrastructure/fleet` (owner apply, after a reviewed plan), then
+   read both of its egress probes' results. Record the run URL.
+2. Run `infra.yml` `up`, `deploy.yml` and `apps` for dev. Record each run
+   URL.
+3. From a checkout at the deployed commit:
+
+   ```
+   terraform -chdir=infrastructure/terraform output -json crawler_egress_probe \
+     > /tmp/crawler-egress-probe.json
+   scripts/probe-crawler-egress.sh dev /tmp/crawler-egress-probe.json
+   ```
+
+   Commit its output with the run URLs. Each `<service>-to-internet-<run>`
+   line reading `expected=UNREACHABLE result=UNREACHABLE` is the record of
+   the refused direct route.
+4. From the same window, commit one allowed and one refused firewall log
+   entry for a crawler. Every zone egress rule writes
+   `INCLUDE_ALL_METADATA`.
+
+The script refuses prod. A person runs that check there by hand, if ever.
+
+### Cost (decision 33.352)
+
+The ceiling is **USD 5 a month in dev**.
+- Each run creates two tests per `qip-egress` service: four a run today.
+- At Google's list price of USD 0.15 per test run (read 2026-12-13), after
+  the small monthly free allowance, a run costs at most USD 0.60.
+- The ceiling admits about eight runs a month. The probe runs once per
+  release in dev.
+- Re-read the price before raising the ceiling.
+
+### Paper boundary
+
+Unchanged. The probe reads paths and creates analysis records, and nothing
+else. The Terraform live-value refusal, `AutonomyLevel::deployable` in the
+three roots, and the Cell and `Determinism::Required` types are untouched.

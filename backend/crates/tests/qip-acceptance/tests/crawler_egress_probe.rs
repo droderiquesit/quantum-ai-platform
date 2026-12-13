@@ -359,3 +359,61 @@ fn a_destinations_file_without_the_forbidden_address_is_refused() {
     );
     assert!(run.calls.is_empty(), "{:?}", run.calls);
 }
+
+/// Decision 33.352: the probe's release text is a section of the release
+/// register, not only a lane file, and it names what a person needs to run
+/// it. Those are the script, the root output it reads, the API it needs on,
+/// and the ceiling its tests are billed under. Fails if the section is
+/// dropped or loses any of them, and if the section names a script or an
+/// output the tree no longer has, which would leave a release step nobody
+/// can follow.
+///
+/// Mutations, each restored byte-for-byte:
+/// - the section heading renamed: the section is not found;
+/// - every mention of the script's path dropped from the section: the
+///   script is not named;
+/// - the output renamed in outputs.tf: the section names an output the root
+///   no longer declares.
+#[test]
+fn the_release_register_carries_the_crawler_probe_section_with_its_precondition_and_ceiling() {
+    let register =
+        std::fs::read_to_string(root().join("docs/blueprint/lanes/wave1210-release-step.md"))
+            .unwrap();
+    let heading = "## R12-SEC-10013: ";
+    let section: String = register
+        .lines()
+        .skip_while(|line| !line.starts_with(heading))
+        .enumerate()
+        .take_while(|(index, line)| *index == 0 || !line.starts_with("## "))
+        .map(|(_, line)| format!("{line}\n"))
+        .collect();
+    assert!(
+        !section.is_empty(),
+        "the release register has no {heading:?} section"
+    );
+    for needle in [
+        SCRIPT,
+        "crawler_egress_probe",
+        "networkmanagement.googleapis.com",
+        "decision 33.352",
+        "USD 5 a month",
+    ] {
+        assert!(
+            section.contains(needle),
+            "the R12-SEC-10013 section does not name {needle:?}:\n{section}"
+        );
+    }
+    assert!(
+        root().join(SCRIPT).is_file(),
+        "the section names {SCRIPT}, which the tree no longer has"
+    );
+    let outputs =
+        std::fs::read_to_string(root().join("infrastructure/terraform/outputs.tf")).unwrap();
+    assert!(
+        outputs
+            .lines()
+            .any(|line| line == "output \"crawler_egress_probe\" {"),
+        "the section names the root output crawler_egress_probe, which outputs.tf no longer \
+         declares"
+    );
+}

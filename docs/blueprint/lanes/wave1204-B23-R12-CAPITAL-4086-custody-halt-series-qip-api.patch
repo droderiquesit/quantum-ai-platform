@@ -106,10 +106,89 @@ index 4a4b6eb..e6d4089 100644
                                      platform.note_ledger_obligations_problem(problem);
                                  }
 diff --git a/backend/crates/apps/qip-api/tests/mesh.rs b/backend/crates/apps/qip-api/tests/mesh.rs
-index da61fd6..324466e 100644
+index 3a9d50a..ab7e093 100644
 --- a/backend/crates/apps/qip-api/tests/mesh.rs
 +++ b/backend/crates/apps/qip-api/tests/mesh.rs
-@@ -4038,6 +4038,15 @@ impl LedgerUnderTest {
+@@ -4114,6 +4114,78 @@ impl LedgerUnderTest {
+     }
+ }
+ 
++/// R12-CAPITAL-4086, decision 33.351: the two custody-halt series reach the
++/// scrape `qip-api` serves through the route that runs the pull. `carry`
++/// counts into whatever registry it is handed, so a test of `carry` alone
++/// cannot tell the route passing the platform's registry from one passing
++/// a registry nothing serves. This drives `POST /cycle` on an API holding a
++/// ledger reader and a mesh, as `main` assembles it once `QIP_MESH_CELLS`
++/// is set, and reads both series back off `GET /metrics`.
++///
++/// Mutation: hand `carry` a fresh `Metrics` in the `/cycle` route instead
++/// of `platform.telemetry().metrics`; the halt is carried and acknowledged,
++/// and neither series is on `/metrics`.
++#[test]
++fn a_cycle_with_a_ledger_reader_and_a_mesh_serves_both_custody_halt_series_at_metrics() -> Result<()>
++{
++    use qip_contracts::policy::HaltCommand;
++
++    let rig = rig(64)?;
++    let mut downlink = policy_downlink(&rig, "policy-custody-route")?;
++    let issued = at(Duration::from_secs(1));
++    let reason = "custody reconciliation break at XSIM for session s-1 sequence 7: cash:USD \
++                  venue over cell";
++    let outbox = serde_json::json!({ "halts": [
++        { "key": "custody_halt/london-1/XSIM", "halt": HaltCommand::new(CELL, issued, reason) },
++    ]})
++    .to_string();
++    let ledger = Arc::new(FakeLedger {
++        outbox: Some(outbox),
++        acks: Mutex::new(Vec::new()),
++    });
++    let served = LedgerUnderTest::serve(ledger.clone())?;
++    let api = rig.api.with_ledger_obligations(served.reader());
++    let scrape = |api: &Api| -> String {
++        String::from_utf8_lossy(&api.handle(&request(Method::Get, "/api/v1/metrics")).body)
++            .into_owned()
++    };
++    assert!(
++        !scrape(&api).contains("qip_api_custody_halts_"),
++        "premise: no custody-halt series before a cycle has pulled"
++    );
++
++    let cycle = api.handle(&request(Method::Post, "/api/v1/cycle"));
++    assert_eq!(
++        cycle.status,
++        202,
++        "{}",
++        String::from_utf8_lossy(&cycle.body)
++    );
++    let scraped = scrape(&api);
++    served.stop()?;
++    let acks = ledger
++        .acks
++        .lock()
++        .map_err(|_| Error::unavailable("the ack lock is poisoned"))?
++        .len();
++    assert_eq!(
++        acks, 1,
++        "premise: the cycle carried and acknowledged the halt"
++    );
++    assert!(
++        scraped
++            .lines()
++            .any(|line| line == "qip_api_custody_halts_pulled_total 1")
++            && scraped
++                .lines()
++                .any(|line| line == "qip_api_custody_halts_acknowledged_total 1"),
++        "GET /metrics does not carry both custody-halt series after the cycle:\n{scraped}"
++    );
++    let batch = downlink.poll(at(Duration::from_secs(5)))?;
++    assert_eq!(batch.halts.len(), 1, "{batch:?}");
++    Ok(())
++}
++
+ /// R12-LEDGER-10185, decision 33.341: qip-api pulls qip-ledgerd's custody
+ /// halts over the 33.339 link, signs each and sends it to the one cell it
+ /// names over the real socket, carrying the ledger's own instant and reason,
+@@ -4127,6 +4199,15 @@ impl LedgerUnderTest {
  /// acknowledge whatever the mesh answered (the unknown cell's halt is
  /// acknowledged and the ack count fails); drop `accept` from `carry` (the
  /// drill halt reaches the cell and is acknowledged).
@@ -125,7 +204,7 @@ index da61fd6..324466e 100644
  #[test]
  fn custody_halts_pulled_from_the_ledger_reach_their_one_cell_and_only_the_carried_are_acknowledged()
  -> Result<()> {
-@@ -4060,12 +4069,26 @@ fn custody_halts_pulled_from_the_ledger_reach_their_one_cell_and_only_the_carrie
+@@ -4149,12 +4230,26 @@ fn custody_halts_pulled_from_the_ledger_reach_their_one_cell_and_only_the_carrie
          acks: Mutex::new(Vec::new()),
      });
      let served = LedgerUnderTest::serve(ledger.clone())?;
@@ -153,7 +232,7 @@ index da61fd6..324466e 100644
      };
      served.stop()?;
      assert_eq!(summary.offered, 3, "{summary:?}");
-@@ -4091,6 +4114,30 @@ fn custody_halts_pulled_from_the_ledger_reach_their_one_cell_and_only_the_carrie
+@@ -4180,6 +4275,30 @@ fn custody_halts_pulled_from_the_ledger_reach_their_one_cell_and_only_the_carrie
          "the centre restated the ledger's halt instead of signing it"
      );
      assert_eq!(batch.halts[0].reason(), reason);
@@ -184,7 +263,7 @@ index da61fd6..324466e 100644
  
      // An outbox that cannot be read: reported, nothing acknowledged.
      let down = Arc::new(FakeLedger {
-@@ -4103,10 +4150,27 @@ fn custody_halts_pulled_from_the_ledger_reach_their_one_cell_and_only_the_carrie
+@@ -4192,10 +4311,27 @@ fn custody_halts_pulled_from_the_ledger_reach_their_one_cell_and_only_the_carrie
              .mesh
              .lock()
              .map_err(|_| Error::unavailable("the mesh lock is poisoned"))?;
