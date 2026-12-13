@@ -83,6 +83,27 @@ locals {
   # map was keyed by one name used as both, and on every `cas` node every
   # peer frame was refused as `sender_mismatch`.
   service_account_id = "qip-exec-${var.node_id}-${var.environment}"
+
+  # R12-MESH-1073: whether this node fronts itself with a stable internal
+  # address, and that address's place in the subnet as integers, so a
+  # precondition can hold it inside the subnet and off the four addresses
+  # Google reserves in every subnet (the first two and the last two).
+  peer_mesh_front = var.peer_mesh == null ? null : var.peer_mesh.front_address
+  peer_mesh_front_octets = local.peer_mesh_front == null ? [] : [
+    for octet in split(".", local.peer_mesh_front) : tonumber(octet)
+  ]
+  subnet_octets = [for octet in split(".", split("/", var.subnet_cidr)[0]) : tonumber(octet)]
+  subnet_bits   = tonumber(split("/", var.subnet_cidr)[1])
+  subnet_size   = pow(2, 32 - local.subnet_bits)
+  subnet_base = (
+    local.subnet_octets[0] * 16777216 + local.subnet_octets[1] * 65536
+    + local.subnet_octets[2] * 256 + local.subnet_octets[3]
+  )
+  peer_mesh_front_offset = length(local.peer_mesh_front_octets) != 4 ? -1 : (
+    local.peer_mesh_front_octets[0] * 16777216 + local.peer_mesh_front_octets[1] * 65536
+    + local.peer_mesh_front_octets[2] * 256 + local.peer_mesh_front_octets[3]
+    -local.subnet_base
+  )
   peer_mesh_peers = var.peer_mesh == null ? null : join(",", [
     for cell, peer in var.peer_mesh.peers :
     "${cell}=qip-exec-${cell}-${var.environment}.${var.project_id}.iam.gserviceaccount.com@${peer.address}:${peer.port}"
@@ -436,6 +457,12 @@ resource "google_compute_instance_template" "node" {
 
   network_interface {
     subnetwork = google_compute_subnetwork.node.id
+    # R12-MESH-1073: a fronted node's one machine is created holding the
+    # reserved address, so no second resource names a machine of its own.
+    # A named per-instance configuration did, and Compute Engine created it
+    # beside the group's target-sized machine: two machines for one cell
+    # (the orchestrator's 2026-12-12 finding, and B21's 10112 refutation).
+    network_ip = local.peer_mesh_front == null ? null : google_compute_address.peer_mesh_front[0].address
 
     # gVNIC, per §41.4. The virtio driver's interrupt behaviour is the
     # difference between a tail latency this architecture can explain and one it
@@ -561,13 +588,32 @@ resource "google_compute_instance_group_manager" "node" {
   # for it to pass the health check, then take the old one away. The old node
   # keeps serving until the new one is proven, which is the only ordering that
   # makes a replacement reversible.
+  #
+  # A node that states `peer_mesh.front_address` cannot be replaced that way.
+  # Compute Engine refuses a group with a stateful internal address unless it
+  # replaces by RECREATE with no surge: a surged machine would need a second
+  # copy of the one address the peers hold. That node is replaced in place,
+  # old machine first and new one after, and is down for the gap — the price
+  # of an address a peer can name without a load balancer in front of it
+  # (R12-MESH-1073). A node with no front keeps the surge.
   update_policy {
     type                           = "PROACTIVE"
     minimal_action                 = "REPLACE"
     most_disruptive_allowed_action = "REPLACE"
-    max_surge_fixed                = 1
-    max_unavailable_fixed          = 0
-    replacement_method             = "SUBSTITUTE"
+    max_surge_fixed                = local.peer_mesh_front == null ? 1 : 0
+    max_unavailable_fixed          = local.peer_mesh_front == null ? 0 : 1
+    replacement_method             = local.peer_mesh_front == null ? "SUBSTITUTE" : "RECREATE"
+  }
+
+  # Keeps the machine's internal address across a replacement when the node
+  # is fronted; NEVER on delete: the address is the identity peers hold and
+  # must not return to the subnet's pool.
+  dynamic "stateful_internal_ip" {
+    for_each = local.peer_mesh_front == null ? [] : ["nic0"]
+    content {
+      interface_name = stateful_internal_ip.value
+      delete_rule    = "NEVER"
+    }
   }
 
   auto_healing_policies {
@@ -754,6 +800,39 @@ resource "google_compute_firewall" "peer_mesh_egress" {
 
   log_config {
     metadata = "INCLUDE_ALL_METADATA"
+  }
+}
+
+# R12-MESH-1073: the stable internal address every peer names this node by.
+# A managed group's machine is otherwise handed whatever address the subnet
+# has free, so after any replacement a peer would be left dialling an address
+# that no longer exists. The address is reserved in the node's own subnet and
+# put on the machine's nic0 by the instance template — no forwarding rule and no load
+# balancer, which `qip-acceptance`'s gcp_placement suite refuses on the
+# execution node because a proxy on the Reflex path has latency and failure
+# nobody measured. Off unless `peer_mesh` states a `front_address`.
+resource "google_compute_address" "peer_mesh_front" {
+  count = local.peer_mesh_front == null ? 0 : 1
+
+  project      = var.project_id
+  name         = "${local.name}-peer-front"
+  region       = var.region
+  address_type = "INTERNAL"
+  purpose      = "GCE_ENDPOINT"
+  subnetwork   = google_compute_subnetwork.node.id
+  address      = local.peer_mesh_front
+
+  lifecycle {
+    # One address cannot serve two machines; zero is a node provisioned and
+    # not running, which holds the address and starts nothing.
+    precondition {
+      condition     = var.node_count <= 1
+      error_message = "A node that states peer_mesh.front_address runs at most one machine, the one holding the reserved address; set node_count to 0 or 1."
+    }
+    precondition {
+      condition     = local.peer_mesh_front_offset >= 2 && local.peer_mesh_front_offset <= local.subnet_size - 3
+      error_message = "peer_mesh.front_address ${coalesce(local.peer_mesh_front, "null")} is not a usable address of this node's subnet ${var.subnet_cidr}: it must lie inside it and off the first two and last two addresses Google reserves."
+    }
   }
 }
 

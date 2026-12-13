@@ -2142,3 +2142,33 @@ fn the_tax_aware_agent_abstains_only_without_a_test_and_narrows_only_on_short_te
     }
     Ok(())
 }
+
+/// A negative survival budget is refused, not read as nothing: the
+/// waterfall's release is never negative by construction, so one that is
+/// reached the society by a caller bug, and the allocation fails rather than
+/// sizing on a corrected figure.
+///
+/// Mutation: clamp the survival budget with `.max(Decimal::ZERO)` and the
+/// refusal assertion fails.
+#[test]
+fn a_negative_survival_budget_is_refused_rather_than_read_as_nothing() -> Result<()> {
+    use qip_capital::society::{SocietyInputs, propose_all};
+    let plan = allocator()?.allocate(
+        &[proposal("society-a", "cell-a", 1.5, 0.2, 10_000_000)?],
+        0.0,
+        start(),
+    )?;
+    assert!(!plan.allocations.is_empty(), "premise: a line is sized");
+    let refused = propose_all(
+        &plan,
+        &SocietyInputs {
+            survival_budget: Some(Decimal::from_int(-1)),
+            ..SocietyInputs::default()
+        },
+    );
+    assert!(
+        refused.is_err_and(|e| e.message().contains("never negative")),
+        "a negative survival budget was accepted"
+    );
+    Ok(())
+}

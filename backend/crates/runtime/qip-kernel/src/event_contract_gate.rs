@@ -181,7 +181,20 @@ impl Platform {
             self.held_quantity(object_id),
             self.free_cash(),
             self.event_commitments(object_id, own),
-        )
+        )?;
+        // ADR 0658 decision 3, decision 33.345: priced only from the simulated
+        // venue's print, and before the first print only at the universe
+        // record's reference mark. Any other price is a quote from somewhere
+        // the platform does not admit as a source.
+        let admitted = self.admitted_event_price(object_id)?;
+        if price != admitted {
+            return Err(Error::denied(format!(
+                "{object_id} is an event contract priced only from the simulated venue's print, \
+                 or before the first print at its reference mark; {price} is not the admitted \
+                 {admitted} (ADR 0658 decision 3)"
+            )));
+        }
+        Ok(())
     }
 
     /// Reserve what an admitted order claims until it is submitted.
