@@ -9251,3 +9251,88 @@ fn the_dev_argo_cd_runs_neither_the_applicationset_nor_the_notifications_control
         );
     }
 }
+
+/// R12-OBS-9074, reader 2026-12-11: the deep brain's image is admitted only
+/// on an attestation, in every environment. Its manifest says
+/// `binaryAuthorization: useDefault: true`, and that is a control only
+/// because the project's default policy, the one this repository declares,
+/// denies by default. `useDefault` against Google's implicit policy is
+/// `ALWAYS_ALLOW`. So this reads both halves: every env's deepbrain
+/// RunService uses the default with no policy override and no breakglass,
+/// and the root declares that default unconditionally, as
+/// `REQUIRE_ATTESTATION` by the build attestor, enforced, with no
+/// exemption surfaced.
+///
+/// Mutations, each restored byte-for-byte:
+/// - the module's `evaluation_mode` set to `ALWAYS_ALLOW`;
+/// - `enforcement_mode` set to `DRYRUN_AUDIT_LOG_ONLY`;
+/// - dev's deepbrain given `breakglassJustification` beside `useDefault`.
+#[test]
+fn the_deep_brain_is_admitted_only_by_the_deny_by_default_attestation_policy_in_every_env() {
+    let envs = repository_root().join("infrastructure/gitops/envs");
+    let mut checked = 0;
+    for entry in std::fs::read_dir(&envs).expect("the envs directory reads") {
+        let dir = entry.expect("an env entry reads").path();
+        let manifest = dir.join("deepbrain.yaml");
+        if !manifest.is_file() {
+            continue;
+        }
+        let text = std::fs::read_to_string(&manifest).expect("deepbrain.yaml reads");
+        let block: Vec<&str> = text
+            .lines()
+            .skip_while(|line| *line != "  binaryAuthorization:")
+            .skip(1)
+            .take_while(|line| line.starts_with("    "))
+            .collect();
+        assert_eq!(
+            block,
+            vec!["    useDefault: true"],
+            "{} does not admit the deep brain by the project's default policy alone",
+            manifest.display()
+        );
+        checked += 1;
+    }
+    assert!(
+        checked >= 4,
+        "premise: dev, test, stage and prod each ship a deepbrain manifest"
+    );
+
+    let root = read("infrastructure/terraform/main.tf");
+    let start = root
+        .find("module \"binary_authorization\" {")
+        .expect("premise: the root declares the policy module");
+    let module: String = root[start..]
+        .lines()
+        .take_while(|line| *line != "}")
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        !module.lines().any(|line| {
+            let line = line.trim_start();
+            line.starts_with("count") || line.starts_with("for_each") || line.starts_with("exempt_")
+        }),
+        "the root's policy module is conditional, or surfaces an exemption: {module}"
+    );
+    let policy = read("infrastructure/terraform/modules/binaryauthorization/main.tf");
+    let rule: String = policy
+        .lines()
+        .skip_while(|line| line.trim() != "default_admission_rule {")
+        .take_while(|line| line.trim() != "}")
+        .collect::<Vec<_>>()
+        .join("\n");
+    let set = |key: &str, value: &str| {
+        rule.lines().any(|line| {
+            let mut parts = line.splitn(2, '=');
+            parts.next().map(str::trim) == Some(key) && parts.next().map(str::trim) == Some(value)
+        })
+    };
+    assert!(
+        set("evaluation_mode", "\"REQUIRE_ATTESTATION\"")
+            && set("enforcement_mode", "\"ENFORCED_BLOCK_AND_AUDIT_LOG\"")
+            && set(
+                "require_attestations_by",
+                "[google_binary_authorization_attestor.build.name]"
+            ),
+        "the project's default admission rule is not deny-by-default on the build attestor: {rule}"
+    );
+}
