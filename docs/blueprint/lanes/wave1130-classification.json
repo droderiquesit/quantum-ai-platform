@@ -1944,10 +1944,10 @@
    "id": "R12-COVERAGE-5104",
    "class": "BUILD",
    "reason": "ADR 0658 decision 4 is built in qip-kernel. Platform::declare_event_outcome settles an event contract only on an operator's declaration with a date. It books the payoff (one unit per contract held if the outcome occurred, nothing otherwise) through the paper book, journals EventContractSettled on PositionUpdated, and refuses an undated, future-dated, unattributed, non-event-contract or repeated declaration before anything is booked. Not built: the authenticated qip-api route that reaches it (qip-api is outside this round's crates), and decision 3's print-only pricing refusal, whose source of a simulated-exchange print in the kernel needs a design choice. The register's check (class registered, assembles and trades on paper, the remove-the-record mutation) was already met by the existing asset_classes test.",
-   "work": "An authenticated qip-api route (operator identity, as AutonomyController changes carry) calling Platform::declare_event_outcome. The print-only pricing refusal of ADR 0658 decision 3, which needs the kernel's source of a simulated-exchange print named. Rebuilding declared_outcomes from the journal at restart.",
+   "work": "The qip-api route as a patch file proven on a scratch tree (next commit).",
    "size": "L",
    "waits_on": "a lane holding qip-api; a design note on the print source for decision 3",
-   "reclassified": "2026-12-12, wave 1204 lane B28 (44f3ead)"
+   "reclassified": "2026-12-13, wave 1204 lane B28 (ff0e2ea1f)"
   },
   {
    "id": "R12-COVERAGE-5105",
@@ -2177,7 +2177,7 @@
    "work": "R12-WORLD-9035 (journal WorldBranch records), R12-WORLD-9037 (a shipped caller of business_twin), and an acceptance suite proving the composite, with the constituents enumerated. On the committed configuration no quote feed reaches a deployed kernel until a connector is enabled, so the traces are empty there and the fused state records zero traced pairs.",
    "size": "XL",
    "waits_on": "the two constituent rows",
-   "reclassified": "2026-12-12, wave 1204 lane B28 (44f3ead)"
+   "reclassified": "2026-12-13, wave 1204 lane B28 (ff0e2ea1f)"
   },
   {
    "id": "R12-COVERAGE-7179",
@@ -5251,7 +5251,7 @@
    "work": "Apply docs/blueprint/lanes/wave1204-B28-R12-LEDGER-10114-edge-node.patch (qip-edge-node writer.rs and the cycle_ledger acceptance assertion) once the lane holding qip-edge-node can take it and the ADR draft is numbered. Not built: a node -> broker -> ledgerd test of a two-region cycle with a hedge (the existing cycle_ledger suite is one cell, spool to store, broker not reached); verdicts are reported, not counted or carried to a halt.",
    "size": "L",
    "waits_on": "orchestrator: the ADR draft and the qip-edge-node patch (lanes B23/B83 hold qip-edge-node)",
-   "reclassified": "2026-12-12, wave 1204 lane B28 (44f3ead)"
+   "reclassified": "2026-12-13, wave 1204 lane B28 (ff0e2ea1f)"
   },
   {
    "id": "R12-LEDGER-10163",
@@ -5300,7 +5300,7 @@
    "work": "Apply docs/blueprint/lanes/wave1204-B28-R12-LEDGER-10185-edge-node.patch (gateway custody_holdings states cash; acceptance assertion). Build the custody_break carrier: an HTTP HaltSink in qip-ledgerd to an authenticated qip-api intake that signs and broadcasts (qip-api is held by another lane; PartitionWorker::with_halt_sink has no production caller). Fee custody (the ledger books no venue cost). CustodyMovement postings and an authoritative deployed store remain as the register says.",
    "size": "L",
    "waits_on": "the lane holding qip-edge-node (patch) and qip-api (halt intake)",
-   "reclassified": "2026-12-12, wave 1204 lane B28 (44f3ead)"
+   "reclassified": "2026-12-13, wave 1204 lane B28 (ff0e2ea1f)"
   },
   {
    "id": "R12-LEDGER-1164",
@@ -5343,7 +5343,7 @@
    "work": "A producer for pending payables. A committed catalogue PrivateAsset record, so the kernel's commitment producer has input on the committed configuration.",
    "size": "M",
    "waits_on": "a catalogue record (data/ or the committed universe; owner choice of which private asset) and a payables producer",
-   "reclassified": "2026-12-12, wave 1204 lane B28 (44f3ead)"
+   "reclassified": "2026-12-13, wave 1204 lane B28 (ff0e2ea1f)"
   },
   {
    "id": "R12-LEDGER-5008",
