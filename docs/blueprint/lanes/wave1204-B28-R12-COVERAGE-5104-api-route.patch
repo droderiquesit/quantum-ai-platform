@@ -1,0 +1,249 @@
+diff --git a/backend/crates/apps/qip-api/ROUTES-LEDGER.md b/backend/crates/apps/qip-api/ROUTES-LEDGER.md
+index 805d6dd..2b9d257 100644
+--- a/backend/crates/apps/qip-api/ROUTES-LEDGER.md
++++ b/backend/crates/apps/qip-api/ROUTES-LEDGER.md
+@@ -682,6 +682,23 @@ a record in the event log; nothing in this process consumes an approval.
+ | `executes` | `false` | Constant. Names the property the frontend must render: this gate cannot move anything. |
+ | `note` | string | Prose for the page. |
+ 
++## `POST /api/v1/event-contracts/{contract}/outcomes`
++
++**Role: `operator`.** Declare whether the outcome of event contract
++`{contract}` occurred, and when (decision 33.345, ADR 0658 decision 4). The
++body is `{"occurred": bool, "outcome_at": unix seconds}` and nothing else:
++the declarer is the authenticated principal, recorded as an
++`OperatorIdentity`, and a body naming one (or any other field) is refused
++(`400`).
++
++**It settles once.** One unit per contract held is booked if the outcome
++occurred, nothing otherwise, and the declaration is journaled with its
++declarer, outcome date and payoff. Refused: `400` for an undated body; `409`
++for a contract already settled; `400` for an outcome dated after now or an
++id that is not an event contract; `403` below operator, and `403` for want
++of an attested person, exactly as the eligibility and inflow routes refuse
++(ADR 0065). No order is created.
++
+ ## Errors
+ 
+ Same as the rest of the API: `401` with `www-authenticate: Bearer` for a
+diff --git a/backend/crates/apps/qip-api/src/routes.rs b/backend/crates/apps/qip-api/src/routes.rs
+index 4a4b6eb..768344f 100644
+--- a/backend/crates/apps/qip-api/src/routes.rs
++++ b/backend/crates/apps/qip-api/src/routes.rs
+@@ -546,6 +546,21 @@ pub const ROUTES: &[Route] = &[
+     // resumed from the log at the next boot. Neither moves money: a
+     // declaration is held beside the balance and outside `available`, and
+     // nothing this build runs ever posts it (see `INFLOW_POSTING`).
++    // Decision 33.345, ADR 0658 decision 4: an event contract settles only
++    // on an outcome an operator declares with a date. The declarer is the
++    // authenticated principal, never a field of the body.
++    Route {
++        method: Method::Post,
++        pattern: "/event-contracts/:contract/outcomes",
++        required_role: Role::Operator,
++        summary: "declare, as the authenticated operator, whether an event contract's outcome \
++                  occurred and when — settling it once at one unit per contract held if it \
++                  occurred and nothing otherwise, journalled with the declarer — refused for an \
++                  undated or future-dated outcome, a contract already settled, an id that is not \
++                  an event contract, and for want of an attested person; the body names no \
++                  declarer",
++        success: 200,
++    },
+     Route {
+         method: Method::Post,
+         pattern: "/ledger/users/:user/expected-inflows",
+@@ -1630,6 +1645,66 @@ impl Api {
+                     ),
+                 }
+             }
++            (Method::Post, "/event-contracts/:contract/outcomes") => {
++                let Some(contract) = path_segment(&request.path, 1) else {
++                    return Response::json(404, r#"{"error":"no such route"}"#);
++                };
++                let declared = match request
++                    .body_as_str()
++                    .map_err(|error| error.message().to_string())
++                    .and_then(|body| {
++                        serde_json::from_str::<OutcomeDeclarationBody>(body).map_err(|error| {
++                            format!(
++                                "an outcome declaration is {{\"occurred\": bool, \"outcome_at\": \
++                                 unix seconds}} and nothing else; the declarer is the \
++                                 authenticated operator: {error}"
++                            )
++                        })
++                    }) {
++                    Ok(declared) => declared,
++                    Err(reason) => {
++                        return Response::json(400, crate::registration_views::refusal(&reason));
++                    }
++                };
++                // The declarer is the authenticated principal, dated by asking
++                // for the instant a person authenticated, as the eligibility,
++                // inflow and registration-approval routes date it — and refused
++                // when there is none.
++                let authenticated_at =
++                    match principal.authentication_instant("declaring an event outcome") {
++                        Ok(instant) => instant,
++                        Err(refusal) => {
++                            return Response::json(
++                                403,
++                                crate::registration_views::refusal(refusal.message()),
++                            );
++                        }
++                    };
++                let operator = qip_risk_engine::autonomy::OperatorIdentity::verified(
++                    principal.subject.clone(),
++                    "api-bearer-token",
++                    authenticated_at,
++                );
++                match platform.declare_event_outcome(
++                    contract,
++                    declared.occurred,
++                    Some(qip_core::Timestamp::from_secs(declared.outcome_at)),
++                    operator.subject(),
++                    now,
++                ) {
++                    Ok(settled) => match serde_json::to_string(&settled) {
++                        Ok(body) => Response::json(200, body),
++                        Err(error) => Response::json(
++                            500,
++                            crate::registration_views::refusal(&error.to_string()),
++                        ),
++                    },
++                    Err(error) => Response::json(
++                        crate::registration_views::refusal_status(&error),
++                        crate::registration_views::refusal(error.message()),
++                    ),
++                }
++            }
+             (Method::Post, "/ledger/users/:user/expected-inflows") => {
+                 // The user is the path's third segment under the prefix; the
+                 // route matched, so it is present.
+@@ -2961,6 +3036,16 @@ fn attested_intent(
+ /// from the pattern, so the segment a handler acts on is the one the table
+ /// admitted. `None` only for a path that did not match, which the router
+ /// has already answered.
++/// What `POST /event-contracts/{contract}/outcomes` accepts: whether the
++/// outcome occurred and when, and nothing else. A `declared_by` or any other
++/// field is refused, so a declarer can never be named in the body.
++#[derive(serde::Deserialize)]
++#[serde(deny_unknown_fields)]
++struct OutcomeDeclarationBody {
++    occurred: bool,
++    outcome_at: i64,
++}
++
+ fn path_segment(path: &str, index: usize) -> Option<&str> {
+     path.strip_prefix(VERSION_PREFIX)?
+         .split('/')
+diff --git a/backend/crates/apps/qip-api/tests/api.rs b/backend/crates/apps/qip-api/tests/api.rs
+index ee2c0a4..f17f715 100644
+--- a/backend/crates/apps/qip-api/tests/api.rs
++++ b/backend/crates/apps/qip-api/tests/api.rs
+@@ -2269,6 +2269,14 @@ const OPERATOR_CALLS: &[(Method, &str, &str)] = &[
+         "/ledger/users/user-1/expected-inflows/wire-0001",
+         "",
+     ),
++    // Decision 33.345: an event outcome is dated to an attested person like
++    // every other operator act; the contract need not exist, because the
++    // route dates the operator before the kernel is asked.
++    (
++        Method::Post,
++        "/event-contracts/obj-EVT/outcomes",
++        r#"{"occurred":true,"outcome_at":1760000000}"#,
++    ),
+     // The commitment named here is held by no universe this file assembles,
+     // and that is deliberate: the route dates the operator *before* the
+     // kernel is asked whether the commitment exists, so a presence refusal
+diff --git a/backend/crates/apps/qip-api/tests/ledger_routes.rs b/backend/crates/apps/qip-api/tests/ledger_routes.rs
+index 7c7c1a7..b4e09a3 100644
+--- a/backend/crates/apps/qip-api/tests/ledger_routes.rs
++++ b/backend/crates/apps/qip-api/tests/ledger_routes.rs
+@@ -2636,3 +2636,87 @@ fn the_commitments_body_renders_a_standing_call_with_its_penalty_and_says_it_is_
+     assert_eq!(rig.call_records()?, 2);
+     Ok(())
+ }
++
++// --- POST /event-contracts/{contract}/outcomes (decision 33.345) -----------
++
++impl Rig {
++    /// `POST /event-contracts/{contract}/outcomes` with `body`, as `token`.
++    fn declare_outcome(&self, contract: &str, token: &str, body: &str) -> Response {
++        let mut headers = BTreeMap::new();
++        headers.insert("authorization".to_string(), format!("Bearer {token}"));
++        self.api.handle(&Request {
++            method: Method::Post,
++            path: format!("/api/v1/event-contracts/{contract}/outcomes"),
++            query: BTreeMap::new(),
++            headers,
++            body: body.as_bytes().to_vec(),
++            peer: "127.0.0.1:1".to_string(),
++        })
++    }
++
++    /// Every event-contract settlement the log holds.
++    fn settlements(&self) -> Result<usize> {
++        self.with_platform(|platform| {
++            platform
++                .event_log()
++                .records()
++                .iter()
++                .filter(|record| {
++                    record.event.lineage.producer == "kernel/event-contract-settlement"
++                })
++                .count()
++        })
++    }
++}
++
++/// Decision 33.345: an event-contract outcome is declared only by an
++/// operator, only with a date, and only by the authenticated principal — a
++/// body naming a declarer is refused, and with no attested person the route
++/// refuses before anything is settled, as every route that dates an
++/// operator's identity does (ADR 0065).
++///
++/// Mutations: accept unknown body fields (the `declared_by` body is admitted);
++/// skip the authentication instant (the operator's well-formed declaration
++/// reaches the kernel); lower the route to viewer (the viewer is admitted).
++#[test]
++fn an_event_outcome_is_declared_only_by_an_attested_operator_with_a_dated_body_naming_no_declarer()
++-> Result<()> {
++    let rig = rig()?;
++    let body = r#"{"occurred":true,"outcome_at":1760000000}"#;
++    let viewer = rig.declare_outcome("obj-EVT", VIEWER_TOKEN, body);
++    assert_eq!(
++        viewer.status,
++        403,
++        "{}",
++        String::from_utf8_lossy(&viewer.body)
++    );
++    assert!(String::from_utf8_lossy(&viewer.body).contains(BELOW_OPERATOR));
++
++    let named = rig.declare_outcome(
++        "obj-EVT",
++        OPERATOR_TOKEN,
++        r#"{"occurred":true,"outcome_at":1760000000,"declared_by":"mallory"}"#,
++    );
++    assert_eq!(named.status, 400, "a body naming a declarer was admitted");
++    let undated = rig.declare_outcome("obj-EVT", OPERATOR_TOKEN, r#"{"occurred":true}"#);
++    assert_eq!(undated.status, 400, "an undated declaration was admitted");
++
++    let attested = rig.declare_outcome("obj-EVT", OPERATOR_TOKEN, body);
++    assert_eq!(
++        attested.status,
++        403,
++        "{}",
++        String::from_utf8_lossy(&attested.body)
++    );
++    assert!(
++        String::from_utf8_lossy(&attested.body).contains(NO_PRESENCE),
++        "{}",
++        String::from_utf8_lossy(&attested.body)
++    );
++    assert_eq!(
++        rig.settlements()?,
++        0,
++        "a refused declaration settled something"
++    );
++    Ok(())
++}

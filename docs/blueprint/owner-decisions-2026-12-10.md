@@ -2213,3 +2213,41 @@ reviewer refused.
     machine's `networkIP`.
 
   Review: none needed. Every guard is kept. Rows: R12-MESH-1073.
+
+- **33.351** R12-CAPITAL-4086's step 6 checks only what dev can produce.
+  Reader r68 found that qip-api pulls custody halts in
+  `halt_intake::carry`, which runs only when a mesh is configured. Dev's
+  `api.yaml` sets no `QIP_MESH_CELLS`, so the two `qip_api_custody_halts_*`
+  series would never be recorded there.
+  - Step 6 reads the start-up banner and the first cycle's
+    `ledger obligations` problem state. It does not read the two series
+    on a dev without a mesh.
+  - The qip-api series patch stays. Its check moves to the first release
+    that sets `QIP_MESH_CELLS` for dev's qip-api, where the carry has
+    cells to deliver to.
+  - `release_step_series` must refuse a series that a release step reads
+    when its recording site sits behind a setting dev's manifest does
+    not set. A recording site that exists but cannot be reached is the
+    same failure as one that does not exist.
+  - The lane adds a qip-api route test that drives `/cycle` with a ledger
+    reader and a mesh and asserts both series on `/metrics`.
+
+  Review: none needed. It narrows a check to what can run. Rows:
+  R12-CAPITAL-4086.
+
+- **33.352** The spend ceiling for R12-SEC-10013's crawler egress probe is
+  $5 a month in dev.
+  - Each run of `scripts/probe-crawler-egress.sh` creates two Connectivity
+    Tests for each qip-egress service. Today that is api and deepbrain, so
+    four tests a run.
+  - Google's list price, read 2026-12-13, is $0.15 per test run after a
+    small monthly free allowance. So a run costs at most $0.60.
+  - The ceiling admits about eight runs a month. The probe runs once per
+    release in dev, never in prod. The script refuses prod.
+  - Re-read the price before raising the ceiling.
+  - The section folds into `wave1210-release-step.md` with its precondition,
+    the Network Management API, which is enabled only where a broker or
+    ledger is declared.
+
+  Review: none needed. The spend is bounded and dev-only. Rows:
+  R12-SEC-10013.

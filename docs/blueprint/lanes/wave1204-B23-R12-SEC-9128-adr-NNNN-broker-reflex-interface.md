@@ -106,6 +106,44 @@ of the three VPCs stays as it was: not joined.
   its interfaces as before; it listened on the Fabric address alone (found
   in round 53). What reaches the Reflex address is decided by the three
   rules above and by the token and certificate at the handshake.
+- Packets sourced from the Reflex address leave by the Reflex interface.
+  This is source-address policy routing, not routing by the interface a
+  request arrived on; for the Reflex listener the two come to the same
+  thing, because its replies are sourced from the address it listens on.
+  A Compute Engine guest's default route leaves its first interface, the
+  Fabric one, and a node's subnet is not the broker-access range, so
+  without a rule a reply to a node would leave by Fabric and never
+  arrive. Under `reflex_access` the template reads the second interface's
+  gateway and MAC from the metadata server, refusing to start without
+  either, and installs a policy rule sending everything sourced from the
+  Reflex address to a table of its own, whose default route is that
+  gateway out of the device with that MAC. It changes the guest's routing
+  and not Google's: the broker still forwards nothing, and the table is
+  reached only by packets from the Reflex address (found in round 53's
+  review of its second pass). The rule's priority, 338, is below the main
+  table's rule at 32766; at or above it the main table answers first and
+  the replies leave by Fabric again, so the acceptance test and the
+  module's terraform test hold it between 1 and 32765 (found in the review
+  of the third pass, which set it to 40000 and saw a node's connection
+  time out). Both read the priority and the table as numbers written on
+  the template's lines and refuse either written as a variable: the
+  review of the rework appended `+=00` to the variable they were, moving
+  the priority to 33800, and both tests, reading the plain assignment,
+  still passed.
+- The rule and its table are re-checked between boots, not installed at
+  boot alone. A network manager that removes rules and routes it did not
+  configure, as systemd-networkd does by default when it restarts or
+  reconfigures the link, would take them away while the listener still
+  answers and the broker's health stays ready. The template does not
+  assume which manager the baked Debian 12 image runs. It writes the
+  install as `/etc/qip/reflex-route.sh` over the values it read, runs it
+  once before the broker starts, and starts `qip-reflex-route.timer`,
+  which runs it every 15 seconds; the script does nothing while the rule
+  and the table's default route are both present and installs both when
+  either is missing. A removal therefore leaves the replies on Fabric for
+  at most about 15 seconds. This was chosen over a readiness check in
+  `qip-fabricd`, which would only report the route gone, as the smaller
+  change: the template alone, held by render assertions.
 - Enabling it in dev is the protected patch
   `wave1204-B23-R12-SEC-9128-broker-reflex-access-protected.patch`, ordered
   after the token patch in `wave1210-release-step.md`. It must be applied
@@ -117,9 +155,18 @@ of the three VPCs stays as it was: not joined.
 
 ## Evidence
 
-- `modules/event-fabric-broker/tests/reflex-access.tftest.hcl`, 6 runs, all
-  plan. Mutations fire: forwarding on, a source range added, a port added,
-  deny-egress below the allows, the overlap check dropped.
+- `modules/event-fabric-broker/tests/reflex-access.tftest.hcl`, 10 runs on
+  2026-12-12, all plan. Mutations fire: forwarding on, a source range
+  added, a port added, deny-egress below the allows, the overlap check
+  dropped; and for the reply route, its guard dropped, the gateway read
+  from `network-interfaces/0`, the read's `exit 1` dropped, and the
+  rule's priority set to 40000. On 2026-12-13, for the rework's review:
+  the priority through a variable moved by `+=00`, the table through a
+  variable, the boot's run of the route script dropped or moved below the
+  restart, the default route moved out of the script, the re-check naming
+  another priority or never skipping, the vars without the device, the
+  timer's start dropped or moved outside the guard, its service pointed
+  elsewhere, and the timer enabled.
 - `modules/execution-node/tests/fabric-token.tftest.hcl`. The node's egress
   is the /32 on 9200. A token without a fabric names no fabric.
 - `qip-acceptance` `release_step_patches::the_broker_reflex_patch_applies_after_the_token_and_names_a_range_beside_the_nodes`.

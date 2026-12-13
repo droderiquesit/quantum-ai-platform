@@ -69,8 +69,9 @@ for entry in $NODES; do
   echo "$health" | jq -e '.peer_mesh.clocks_measured >= 1' >/dev/null || fail "${cell}: no peer clock measured"
   metrics="$(node_ssh "$zone" "$instance" "curl -sf localhost:${HEALTH_PORT}/metrics")"
   rtt="$(echo "$metrics" | awk '/^qip_edge_peer_round_trip_ms\{/ {print $2; exit}')"
-  [ -n "$rtt" ] && awk -v v="$rtt" 'BEGIN{exit !(v > 0)}' \
-    || fail "${cell}: qip_edge_peer_round_trip_ms is absent or not positive (${rtt:-absent})"
+  if ! { [ -n "$rtt" ] && awk -v v="$rtt" 'BEGIN{exit !(v > 0)}'; }; then
+    fail "${cell}: qip_edge_peer_round_trip_ms is absent or not positive (${rtt:-absent})"
+  fi
   pass "${cell}: round trip ${rtt} ms served"
 
   # Epoch figures, printed and not judged. On the committed configuration the
