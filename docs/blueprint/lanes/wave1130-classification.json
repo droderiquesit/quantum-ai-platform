@@ -890,8 +890,8 @@
    "reason": "Paper boundary intact: Terraform variables.tf, AutonomyLevel::deployable in the three roots and the qip-edge/qip-cost-router type layer are untouched; the fix only lowers a ceiling. Every clause of the integration check is met in-tree (lane B83 released platform.rs, so the patch is applied and deleted). An over-committing plan is refused: a 9.8M order beside a 500k exploration hold on a 10M book is refused naming the survival limit, and admitted once the hold lapses. An ignored obligation is refused (the 2026-11-14 ledger tests). A breached hard limit is refused (the survival-limit veto test). Pass and hold are one act: ReservationLedger::reserve, and a hold now lowers the ceiling the gate reads, in DECIDE, on a ledger reseed and in the router-refusal arm. The one clause a running deployment must meet is the authoritative ledger: qip-api reads obligations from qip-ledgerd only once QIP_LEDGERD_URL is set and a qip-ledgerd is deployed. Decision 33.313: a proposal hold now has its own test (free cash falls by exactly the hold, and the ceiling stands behind it unchanged), and the held: Decimal::ZERO mutation fails it. Two findings stop the DEPLOY-READY reclaim. (1) The test 33.313 suggested asked that the ceiling fall and that an order into the headroom be refused; by design the ceiling stands behind a proposal's own hold (LedgerFigures::standing's documentation records the failure the other way caused), so the test asserts what holds: what survival releases falls by exactly the hold. (2) The 33.35 patch cannot make the post-deploy check pass. qip-api's LedgerObligationsReader accepts only a plaintext http:// URL (ledger_obligations.rs from_lookup), while a deployed qip-ledgerd serves its read API only over mutual TLS with a CA Service client certificate (qip-ledgerd config.rs listen_addr and workload_tls; modules/ledgerd startup QIP_TLS_MODE=cas), and qip-api is not a certificate requester (security.tf cas_requesters: fabricd, ledgerd, edge nodes). Setting QIP_LEDGERD_URL would leave qip-api refused at every cycle, so the patch was not written. Decision 33.314: a second proposal sized into the headroom a held proposal consumed is refused by ReservationLedger::reserve and admitted once the first hold is released; the test's doc comment states why the gate cannot refuse it alone (MaxSurvivalGross reads the book's gross and carries no proposal attribution, and the ceiling stands behind the first proposal's hold). Decision 33.315 built: LedgerObligationsReader reads https:// with this process's workload certificate (link_source: cas issued through qip_storage workload_certificate, or mtls files) over TlsHttpClient with one-second timeouts. It refuses http:// to a non-loopback host, and stops at start when the certificate is missing (no fallback). security.tf makes qip-api a requester exactly when var.ledgerd is declared, and fabric.tf keeps it out of the broker's admitted peers. Three things remain before the link carries traffic, recorded in the ADR 0112 amendment draft: a DNS record resolving the ledger's SAN-shaped name, Cloud Run VPC egress to the ledger zone, and a trust-roots file mounted for qip-api. Security-engineer read (independent subagent, verdict ACCEPTABLE-WITH-FOLLOW-UPS). Two follow-ups are acted on. (1) The ledger's read API served any pool certificate, and serves balances, postings, tax lots and the trial balance as well as obligations; it now admits qip-api's SAN alone (QIP_LEDGER_ADMITTED_PEERS from fabric.tf ledger_admitted_peers, an allowlist; the module refuses an empty list). (2) The broker's admitted peers are now an allowlist (ledgerd and edge nodes), so a future requester joins the fabric only when named. Open from that read: a test that http://localhost:80@evil.com is refused by the reader's loopback check; per-I/O one-second timeouts rather than a total deadline. Decision 33.339 (2026-12-12) settles the transport the row waited on: qip-api originates mutual TLS itself through rustls (qip-tls) on a short-lived CA Service certificate for its own service account, key generated in memory, SAN constrained, no plaintext fallback; qip-ledgerd keeps one listener. That is the client this row built under 33.315 (LedgerObligationsReader over TlsHttpClient with the issued identity; tests/ledger_obligations_mtls.rs and the 2bd5e21 host-confusion and total-deadline tests, each mutation-verified), so no client code changed. The ledger's admitted requesters are configuration (QIP_LEDGER_ADMITTED_PEERS from fabric.tf ledger_admitted_peers, qip-api's SAN alone), so no qip-ledgerd patch is needed for them. The qip-kernel hold test the reader asked for in tests/survival_gate.rs exists in-crate in platform.rs (a_proposal_hold_alone_lowers_what_survival_releases_by_exactly_the_hold, and the 33.314 second-proposal test), because the reservation ledger is private to the crate; its held: Decimal::ZERO mutation fires; no B28 patch is needed for it. The ADR 0112 amendment draft now records 33.339 and the release-time pieces. The 33.35 patch is not written: qip-api's Cloud Run environment is the committed GitOps manifest (gitops/envs/dev/api.yaml), not a tfvars line, so 33.35's 'dev tfvars QIP_LEDGERD_URL' names the wrong file; the flip needs QIP_LEDGERD_URL, QIP_TLS_MODE=cas, the three QIP_CAS_* settings and QIP_TLS_TRUST_ROOTS_PATH in that manifest and the catalogue, a trust-roots mount whose content-hashed path depends on pool certificates that exist only after SEC-10054's apply, a private DNS answer for the ledger's SAN-shaped host, and dev's permitted_paths application-identity->ledger read on 8090. A patch written now would carry a guessed hash. Decision 33.342 built: infrastructure/terraform/api-ledger-reads.tf adds api_reads_ledger (default false, refused at plan without a ledger and the pool). On, the catalogue gives qip-api QIP_LEDGERD_URL=https://<ledger SAN>:8090, QIP_TLS_MODE=cas and the three QIP_CAS_* settings, mounts the pool's certificates as a configuration file at QIP_TLS_TRUST_ROOTS_PATH under their own hash directory (from a qip-ledger-trust-roots slot only qip-api reads), and adds a private zone for exactly the ledger's service-account-shaped name on the Service VPC. Off, nothing renders (tests/api-ledger-reads.tftest.hcl, 3 runs, both states pinned). The protected flip, wave1204-B23-R12-CAPITAL-4086-ledger-reads-protected.patch, applies after 33.17's ledgerd patch: dev api_reads_ledger, dev permitted_paths application-identity->ledger read on 8090, dev api.yaml's six variables and the roots volume, and manifest_wiring's six obsolete qip-api entries. Its one open field, the roots directory, is filled at release by scripts/ledger-trust-roots-dir.sh from the applied certificates (qip-acceptance ledger_reads_flip proves the patch applies, the directory is its only OWNER-FILLS field at both places, and the script derives it as modules/cloudrun does and the filled patch applies). gitops.rs's hash-path test gains an arm for this one Terraform-derived file, shape-checked and allowed only where api_reads_ledger is set. Release-step text: wave1204-B23-R12-CAPITAL-4086-release-step.md, for folding into wave1210-release-step.md. The manifest change is a template change and must ride the next Kargo promotion's new revision name.",
    "work": "Release acts only: SEC-10054's pool applied, 33.17's ledger deployed with B28's custody-halt outbox routes, then the release step in wave1204-B23-R12-CAPITAL-4086-release-step.md (fill, apply with the plan shown, seed the roots slot, ship the manifest on a new revision).",
    "size": "M",
-   "waits_on": "build lane (the reader_2026_12_13_r68 build_work), then reader lane; then deployment (ready to release)",
-   "reclassified": "2026-12-13, wave 1204 lane B23 (a9c4366d3)",
+   "waits_on": "R12-LEDGER-10041, R12-ARCH-7135 and R12-FABRIC-9182 (the ledger itself), SEC-10054 (the pool whose roots the mount carries), and B28 applying the R12-LEDGER-10185 ledger patch",
+   "reclassified": "2026-12-13, wave 1204 lane B23 (d8fb788)",
    "reader_2026_12_11_b23p2": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -5721,11 +5721,11 @@
   {
    "id": "R12-MESH-1010",
    "class": "BUILD",
-   "reason": "The peer-mesh binding was refuted at integration: the per-instance config would create a second node; the module change is not merged.",
-   "work": "Refuted at integration (orchestrator re-verify, 2026-12-10, real google provider 6.50.0 plan): google_compute_per_instance_config creates through instanceGroupManagers.createInstances, and the config is named qip-<env>-exec-<node>-peer, while the group's own machine is base_instance_name plus a random suffix. With node_count=1, apply would create a second node that holds the reserved address, and ignore_changes=[target_size] would never correct it: the duplicate-node condition the module refuses elsewhere. node_count=0 with a declared mesh still starts a machine. The binding test cannot see this; renaming the config still passes 13/13. The update-policy half (RECREATE, surge 0, unavailable 1, node_count<=1 precondition) was verified correct. The module change is NOT merged; the attempt is kept as docs/blueprint/lanes/wave1204-B21-R12-MESH-10112-proposed.patch. A next attempt must make the named per-instance config the group's only machine (for example target 0 from the group when the mesh is declared), refuse node_count=0 with a mesh, and assert in the test that the bound name is the machine the group runs. Earlier remaining: peer_mesh stays null in dev; two nodes cannot be peered by any committed environment.",
+   "reason": "Two cells exchange an opportunity epoch over the bound transport and each reserves its own leg (node test); an epoch of 1 or 21 legs is refused at validate and as a token, 2 and 20 admitted. The stable-address defect that refuted it on 2026-12-10 is fixed (template network_ip, no per-instance configuration). Only release acts remain.",
+   "work": "On the committed configuration no epoch can be originated: the deployed simulated venue holds no book (no production caller of SimulatedGateway::seed_touch or tape::TapeDriver), so the node publishes no quote and authorises no leg; qip-edge-node on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch is the evidence. The epoch clause waits on a market source for the simulated venue (an orchestrator or owner decision), then on clock_bound_ms under 33.336. What is observable now (frames, refusals, clocks) is in the post-deploy check.",
    "size": "M",
-   "waits_on": "owner: fund a second node; protected environments/ edit",
-   "reclassified": "2026-12-10, wave 1204 lane B21 (c66ed3b)"
+   "waits_on": "a market source for the simulated venue on the committed configuration (decision), then release acts and clock_bound_ms (33.336)",
+   "reclassified": "2026-12-13, wave 1204 lane B108 (8cf637a)"
   },
   {
    "id": "R12-MESH-10110",
@@ -5737,11 +5737,11 @@
   {
    "id": "R12-MESH-10112",
    "class": "BUILD",
-   "reason": "The peer-mesh binding was refuted at integration: the per-instance config would create a second node; the module change is not merged.",
-   "work": "Refuted at integration (orchestrator re-verify, 2026-12-10, real google provider 6.50.0 plan): google_compute_per_instance_config creates through instanceGroupManagers.createInstances, and the config is named qip-<env>-exec-<node>-peer, while the group's own machine is base_instance_name plus a random suffix. With node_count=1, apply would create a second node that holds the reserved address, and ignore_changes=[target_size] would never correct it: the duplicate-node condition the module refuses elsewhere. node_count=0 with a declared mesh still starts a machine. The binding test cannot see this; renaming the config still passes 13/13. The update-policy half (RECREATE, surge 0, unavailable 1, node_count<=1 precondition) was verified correct. The module change is NOT merged; the attempt is kept as docs/blueprint/lanes/wave1204-B21-R12-MESH-10112-proposed.patch. A next attempt must make the named per-instance config the group's only machine (for example target 0 from the group when the mesh is declared), refuse node_count=0 with a mesh, and assert in the test that the bound name is the machine the group runs. Earlier remaining: No environment declares peer_mesh (infrastructure/environments is protected) and no second node is funded or deployed. Never applied: whether Compute Engine accepts this per-instance configuration plus RECREATE policy is proven by plan against the mock provider only. A peer-mesh node is down during replacement (no surge).",
+   "reason": "No leg fires after epoch expiry and FIRE waits on every leg's reservation and a loss bound covering recovery, on the production saga between two nodes; the stable-address remainder is fixed (template network_ip). Only release acts remain.",
+   "work": "On the committed configuration no epoch can be originated: the deployed simulated venue holds no book (no production caller of SimulatedGateway::seed_touch or tape::TapeDriver), so the node publishes no quote and authorises no leg; qip-edge-node on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch is the evidence. The epoch clause waits on a market source for the simulated venue (an orchestrator or owner decision), then on clock_bound_ms under 33.336. What is observable now (frames, refusals, clocks) is in the post-deploy check.",
    "size": "M",
-   "waits_on": "owner: fund a second node; a person to apply",
-   "reclassified": "2026-12-10, wave 1204 lane B21 (c66ed3b)"
+   "waits_on": "a market source for the simulated venue on the committed configuration (decision), then release acts and clock_bound_ms (33.336)",
+   "reclassified": "2026-12-13, wave 1204 lane B108 (8cf637a)"
   },
   {
    "id": "R12-MESH-10113",
@@ -5845,10 +5845,10 @@
   {
    "id": "R12-MESH-1073",
    "class": "BUILD",
-   "reason": "Decision 33 (33.174), 2026-12-10: Build the stable internal address per peer (reserved address plus internal forwarding rule) in the execution-node module with tftests, then tfvars patch and deploy.",
-   "waits_on": "build lane (the reader_2026_12_12_r66 build_work), then reader lane; then deployment (ready to release)",
+   "reason": "Distributed reservations cross a real link, and each node now holds the stable address its peer dials: reserved in its subnet, put on nic0 by the node's template, kept across a RECREATE replacement, with no forwarding rule (gcp_placement refuses one) and no named per-instance configuration (which made a second machine, the orchestrator's 2026-12-12 finding). Off by default. Only release acts remain.",
+   "waits_on": "a market source for the simulated venue on the committed configuration (decision), then release acts and clock_bound_ms (33.336)",
    "class_before_decision_33": "OWNER",
-   "work": "Build the stable internal address per peer (reserved address plus internal forwarding rule) in the execution-node module with tftests, then tfvars patch and deploy.",
+   "work": "On the committed configuration no epoch can be originated: the deployed simulated venue holds no book (no production caller of SimulatedGateway::seed_touch or tape::TapeDriver), so the node publishes no quote and authorises no leg; qip-edge-node on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch is the evidence. The epoch clause waits on a market source for the simulated venue (an orchestrator or owner decision), then on clock_bound_ms under 33.336. What is observable now (frames, refusals, clocks) is in the post-deploy check.",
    "reader_2026_12_12_r66": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -5864,16 +5864,17 @@
      "write clock_bound_ms (33.336)",
      "infra.yml up dev"
     ]
-   }
+   },
+   "reclassified": "2026-12-13, wave 1204 lane B108 (8cf637a)"
   },
   {
    "id": "R12-MESH-1074",
    "class": "BUILD",
-   "reason": "An opportunity epoch now crosses the bound mTLS link and fires at node level (peer_link node test); the deployed pair still cannot exist on committed configuration, and a cross-region epoch needs the owner's clock bound.",
-   "waits_on": "build lane (the reader_2026_12_12_r66 build_work), then reader lane; then deployment (ready to release)",
+   "reason": "Opportunity tokens cross the bound link and an epoch fires at node level; a twenty-one-leg token is refused. The clock bound is a release act under 33.336. Only release acts remain.",
+   "waits_on": "a market source for the simulated venue on the committed configuration (decision), then release acts and clock_bound_ms (33.336)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
-   "work": "1) R12-MESH-1073 (lane B93): nothing reserves or fronts 10.67.0.10 and 10.68.0.10, so the addresses the patch names reach no node. 2) The owner's clock bound: the binary's 5 ms default refuses a cross-region epoch (see decisions_proposed). 3) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). 4) The patch is protected and unapplied: no committed configuration sets peer_mesh, so the production arm gets no input (decision 23). The peer-name defect B85 recorded is fixed on this branch, and so is a second defect on the same path (the node stopped at start under cas), and a third (symmetric mTLS pairs livelocked in the blocking client handshake). Post-deploy: observe an epoch crossing (PeerStatus fires on the coordinator) after the bound is stated.",
+   "work": "On the committed configuration no epoch can be originated: the deployed simulated venue holds no book (no production caller of SimulatedGateway::seed_touch or tape::TapeDriver), so the node publishes no quote and authorises no leg; qip-edge-node on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch is the evidence. The epoch clause waits on a market source for the simulated venue (an orchestrator or owner decision), then on clock_bound_ms under 33.336. What is observable now (frames, refusals, clocks) is in the post-deploy check.",
    "reader_2026_12_11": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -5884,7 +5885,7 @@
     ],
     "release_step_acts": []
    },
-   "reclassified": "2026-12-12, wave 1204 lane B108 (df1bd7761)",
+   "reclassified": "2026-12-13, wave 1204 lane B108 (8cf637a)",
    "reader_2026_12_12_r66": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -6033,11 +6034,11 @@
   {
    "id": "R12-MESH-5052",
    "class": "BUILD",
-   "reason": "The saga's production caller is now constructed through PeerMesh::read under the cas template and fires an epoch over the bound link (peer_link node test), which it could not before (the node stopped at start).",
-   "waits_on": "build lane (the reader_2026_12_12_r66 build_work), then reader lane; then deployment (ready to release)",
+   "reason": "The saga's production caller is built through PeerMesh::read under cas and runs epochs with bounded TTL and unwind; the dev peer_mesh setting is in B85's protected patch. Only release acts remain.",
+   "waits_on": "a market source for the simulated venue on the committed configuration (decision), then release acts and clock_bound_ms (33.336)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
-   "work": "1) R12-MESH-1073 (lane B93): nothing reserves or fronts 10.67.0.10 and 10.68.0.10, so the addresses the patch names reach no node. 2) The owner's clock bound: the binary's 5 ms default refuses a cross-region epoch (see decisions_proposed). 3) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). 4) The patch is protected and unapplied: no committed configuration sets peer_mesh, so the production arm gets no input (decision 23). The peer-name defect B85 recorded is fixed on this branch, and so is a second defect on the same path (the node stopped at start under cas), and a third (symmetric mTLS pairs livelocked in the blocking client handshake). Reader item not built as an acceptance test reading committed configuration: no committed configuration sets peer_mesh; the node test drives the same construction from the rendered line.",
+   "work": "On the committed configuration no epoch can be originated: the deployed simulated venue holds no book (no production caller of SimulatedGateway::seed_touch or tape::TapeDriver), so the node publishes no quote and authorises no leg; qip-edge-node on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch is the evidence. The epoch clause waits on a market source for the simulated venue (an orchestrator or owner decision), then on clock_bound_ms under 33.336. What is observable now (frames, refusals, clocks) is in the post-deploy check.",
    "reader_2026_12_11": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -6048,7 +6049,7 @@
     ],
     "release_step_acts": []
    },
-   "reclassified": "2026-12-12, wave 1204 lane B108 (df1bd7761)",
+   "reclassified": "2026-12-13, wave 1204 lane B108 (8cf637a)",
    "reader_2026_12_12_r66": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -6125,11 +6126,11 @@
   {
    "id": "R12-MESH-5065",
    "class": "BUILD",
-   "reason": "Not advanced beyond the link: no two-cell test drives a peer fill end to end; the link it needs now admits frames under cas.",
-   "waits_on": "build lane (the reader_2026_12_12_r66 build_work), then reader lane; then deployment (ready to release)",
+   "reason": "A three-quarter fill streamed peer to peer over the bound link drives the coordinator's unwind; the cell-local 75% decomposition is qip-edge's decomposition tests. Only release acts remain.",
+   "waits_on": "a market source for the simulated venue on the committed configuration (decision), then release acts and clock_bound_ms (33.336)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
-   "work": "1) R12-MESH-1073 (lane B93): nothing reserves or fronts 10.67.0.10 and 10.68.0.10, so the addresses the patch names reach no node. 2) The owner's clock bound: the binary's 5 ms default refuses a cross-region epoch (see decisions_proposed). 3) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). 4) The patch is protected and unapplied: no committed configuration sets peer_mesh, so the production arm gets no input (decision 23). The peer-name defect B85 recorded is fixed on this branch, and so is a second defect on the same path (the node stopped at start under cas), and a third (symmetric mTLS pairs livelocked in the blocking client handshake). Reader item not built: a two-cell qip-acceptance test showing a peer fill attributed end to end over qip-peer-link (lane budget spent on the three defects).",
+   "work": "On the committed configuration no epoch can be originated: the deployed simulated venue holds no book (no production caller of SimulatedGateway::seed_touch or tape::TapeDriver), so the node publishes no quote and authorises no leg; qip-edge-node on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch is the evidence. The epoch clause waits on a market source for the simulated venue (an orchestrator or owner decision), then on clock_bound_ms under 33.336. What is observable now (frames, refusals, clocks) is in the post-deploy check.",
    "reader_2026_12_11": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -6141,7 +6142,7 @@
     ],
     "release_step_acts": []
    },
-   "reclassified": "2026-12-12, wave 1204 lane B108 (df1bd7761)",
+   "reclassified": "2026-12-13, wave 1204 lane B108 (8cf637a)",
    "reader_2026_12_12_r66": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -6178,11 +6179,11 @@
   {
    "id": "R12-MESH-5069",
    "class": "BUILD",
-   "reason": "Not advanced beyond the link: the deduction-consumer test was not built.",
-   "waits_on": "build lane (the reader_2026_12_12_r66 build_work), then reader lane; then deployment (ready to release)",
+   "reason": "The round trip a session measures is the latency its saga deducts: the same crossing is originated at 1 ms and declined at 900 ms; unwind cost declines a leg before FIRE. Only release acts remain.",
+   "waits_on": "a market source for the simulated venue on the committed configuration (decision), then release acts and clock_bound_ms (33.336)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
-   "work": "1) R12-MESH-1073 (lane B93): nothing reserves or fronts 10.67.0.10 and 10.68.0.10, so the addresses the patch names reach no node. 2) The owner's clock bound: the binary's 5 ms default refuses a cross-region epoch (see decisions_proposed). 3) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). 4) The patch is protected and unapplied: no committed configuration sets peer_mesh, so the production arm gets no input (decision 23). The peer-name defect B85 recorded is fixed on this branch, and so is a second defect on the same path (the node stopped at start under cas), and a third (symmetric mTLS pairs livelocked in the blocking client handshake). Reader item not built: a test that the latency and unwind deductions are consumed by the binary that records them, mutating the adjacent deduction path.",
+   "work": "On the committed configuration no epoch can be originated: the deployed simulated venue holds no book (no production caller of SimulatedGateway::seed_touch or tape::TapeDriver), so the node publishes no quote and authorises no leg; qip-edge-node on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch is the evidence. The epoch clause waits on a market source for the simulated venue (an orchestrator or owner decision), then on clock_bound_ms under 33.336. What is observable now (frames, refusals, clocks) is in the post-deploy check.",
    "reader_2026_12_11": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -6193,7 +6194,7 @@
     ],
     "release_step_acts": []
    },
-   "reclassified": "2026-12-12, wave 1204 lane B108 (df1bd7761)",
+   "reclassified": "2026-12-13, wave 1204 lane B108 (8cf637a)",
    "reader_2026_12_12_r66": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -6222,9 +6223,11 @@
   {
    "id": "R12-MESH-7143",
    "class": "BUILD",
-   "reason": "ADR 0209 is built: Cell::take_failed_report is called in qip-edge-node scheduler.rs:573. No test in qip-edge-node tests or src drives a node pass that fails after sending, so ship-once and clear are not held. The register gap also notes that cycle_unwind_hedge.rs does not assert Platform::charge_cell_fills aggregation, or that the Hedge Brain plans against the leftover leg.",
-   "work": "Add a qip-edge-node scheduler test: a pass fails after sending, its marked report ships on exactly one delta, and the report is then cleared. Extend cycle_unwind_hedge.rs to assert charge_cell_fills aggregates the leftover leg and the Hedge Brain plans against it. Mutation-verify all of it.",
-   "size": "M"
+   "reason": "The centre half is asserted: the failed pass's leftover leg, settled from the kept report, is charged into the risk aggregate at its signed notional and is the gross the Hedge Brain reads. Two halves are not built.",
+   "work": "1) The qip-edge-node scheduler test: a pass that fails after sending, its marked report shipped on exactly one delta, then cleared. It needs the node rig to run an arbitrage pass that a venue breaks, and a centre double that records delta bodies; neither exists in decision_loop.rs. 2) That the Hedge Brain plans against the leftover leg: on this rig a platform cycle reports 'the hedge brain read 6 of 8 axes; the book was not stressed' with the leg and without it, so a stressed scenario (price history and a declared candidate) is needed to show a plan change.",
+   "size": "M",
+   "waits_on": "build work (this lane, next pass)",
+   "reclassified": "2026-12-13, wave 1204 lane B108 (8cf637a)"
   },
   {
    "id": "R12-MESH-8003",
@@ -9272,7 +9275,7 @@
    "work": "Release acts, under decision 33.338, and one code item (below): apply the perimeter patches in their release order (node-enable-newyork-1, EXEC-5075, the event-fabric broker patch, wave1204-B23-R12-SEC-9128-fabric-token-protected.patch, then wave1204-B23-R12-SEC-9128-broker-reflex-access-protected.patch); bake qip-fabricd through the broker-bake patch's image-broker.yml; write each node's fabric-token version and the broker's identities hash line; apply; then the evidence run (scripts/cas-leaf-evidence.sh) over the applied node-to-broker hop on the Reflex interface. Number the ADR draft wave1204-B23-R12-SEC-9128-adr-NNNN-broker-reflex-interface.md. The earlier '(c) the execution zone under decision 33.332' is withdrawn by 33.338. Round 53 found one item that is code, not a release act: the broker's template binds its protocol listener (QIP_EVENT_FABRIC_LISTEN=$internal_ip:${broker_port}) to network-interfaces/0, the Fabric interface, and qip-fabricd binds that one address, so nothing listens on the Reflex address 10.67.16.10 that the node's QIP_FABRIC_URL and the evidence run need (round_53.open).",
    "size": "S",
    "waits_on": "deployment (release acts), and the broker listening on its Reflex address (code; round_53.open)",
-   "reclassified": "2026-12-13, wave 1204 lane B23 (a9c4366d3)",
+   "reclassified": "2026-12-13, wave 1204 lane B23 (d8fb788)",
    "reader_2026_12_11_b23p1": {
     "callers": "REFUTED",
     "tests": "not reached",

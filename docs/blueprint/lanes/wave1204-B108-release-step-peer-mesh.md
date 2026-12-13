@@ -7,6 +7,10 @@ B108 wrote it as a lane file because other lanes edit `wave1210-release-step.md`
 the orchestrator folds it in. Everything between the two fences below is the new
 section, verbatim.
 
+Folded into `wave1210-release-step.md` by the orchestrator on 2026-12-13.
+The register is the copy to read; this file stays as the lane's record of what
+it handed over.
+
 ---8<---
 
 ## The peer mesh in dev (decision 33.174, lanes B85 and B108)
