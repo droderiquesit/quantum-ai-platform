@@ -507,7 +507,7 @@ fn a_deployment_whose_simulation_or_performance_gate_did_not_succeed_is_refused(
         .lines()
         .enumerate()
         .take_while(|(index, line)| {
-            *index == 0 || !(line.starts_with("  ") && !line.starts_with("   "))
+            *index == 0 || !line.starts_with("  ") || line.starts_with("   ")
         })
         .map(|(_, line)| format!("{line}\n"))
         .collect();
