@@ -692,7 +692,7 @@
    ],
    "decisions_proposed": [],
    "deploy_step": "Release step 33.121 (Accept and fund Spanner): enable_spanner and ledgerd in the target environment's protected tfvars; spanner_min_processing_units and spanner_max_processing_units keep their default of 1000 and are not edited. The ledgerd image is built through release step 33.169 (the deploy.yml and image.yml entries for qip-ledgerd), not a placeholder boot image. Plan, then apply with owner approval.",
-   "post_deploy_check": "(1) After 33.121 applies: `gcloud spanner instances describe <ledger instance> --format='value(autoscalingConfig.autoscalingLimits.minProcessingUnits)'` prints 1000 or more. (2) After R12-ARCH-7135's deploy (33.17/33.169), from inside the ledger trust zone: GET <ledgerd>:8090/health returns key_layout.tail, chain, journal and watermark = \"sharded:16\".",
+   "post_deploy_check": "After 33.121 applies: `gcloud spanner instances describe <ledger instance> --format='value(autoscalingConfig.autoscalingLimits.minProcessingUnits)'` prints 1000 or more.",
    "remaining": "Only the release flip above.",
    "waits_on": "release (owner apply)",
    "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched; a key-layout change in qip-ledgerd only. The fourth paper fence in LedgerStore::apply runs before the tail is read and is unchanged.",
@@ -724,6 +724,14 @@
      }
     ],
     "waits_on": "release acts 33.121 (Spanner instance, check 1) and 33.17/33.169 for row R12-ARCH-7135 (ledgerd bake and deploy, check 2)"
+   },
+   "round7": {
+    "change": "r67 callers reader, Option B. The second post-deploy check, the key_layout read from /health, could not be reached on the committed configuration: no qip-ledgerd image is baked or deployed until R12-ARCH-7135's release step, so this row could not run it after its own step. It is dropped from this row, which now claims DEPLOY-READY on the Spanner minProcessingUnits check alone. The read moves to R12-ARCH-7135's release step (33.17/33.169), which deploys the ledgerd image; the text for it is under handoff. Option A, a protected deploy.yml/image.yml patch from this lane, was not taken because it would duplicate the deploy work 33.17 and 33.169 already name for R12-ARCH-7135. No code changed this round.",
+    "handoff": {
+     "to": "R12-ARCH-7135 release step (33.17/33.169), owned by the orchestrator's release-step file",
+     "check": "After the qip-ledgerd image is deployed, from inside the ledger trust zone: GET <ledgerd>:8090/health returns key_layout with tail, chain, journal and watermark each \"sharded:16\". The layout is derived from the key functions (LedgerStore::key_layout), so it reads what the store writes, not a declared value."
+    },
+    "code": []
    }
   },
   {
