@@ -4510,6 +4510,7 @@ impl Platform {
 /// - a deref assignment through `get_mut(..).unwrap()`;
 /// - a push through `lock().unwrap()`;
 /// - `std::mem::swap` with an advice local.
+///
 /// A field only looked up with an advice key (`self.lookup.get(&key)`)
 /// holds nothing.
 ///
