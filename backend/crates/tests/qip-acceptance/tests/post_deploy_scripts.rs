@@ -23,17 +23,29 @@ fn read(relative: &str) -> String {
         .unwrap_or_else(|error| panic!("{relative}: {error}"))
 }
 
-/// Every `.peer_mesh.<key>` the script reads.
+/// Every `.peer_mesh.<key>` the script reads. Fails closed on any
+/// `.peer_mesh` reference not followed by `.<key>` (a pipe, an index, a
+/// whole-object read), because a key read another way is a key this scan
+/// would not hold to what the node serves.
 fn keys_read(script: &str) -> BTreeSet<String> {
     script
-        .match_indices(".peer_mesh.")
+        .match_indices(".peer_mesh")
         .map(|(at, needle)| {
-            script[at + needle.len()..]
+            let rest = &script[at + needle.len()..];
+            let key: String = rest
+                .strip_prefix('.')
+                .unwrap_or_default()
                 .chars()
                 .take_while(|c| c.is_ascii_lowercase() || *c == '_')
-                .collect::<String>()
+                .collect();
+            assert!(
+                !key.is_empty(),
+                "scripts/post-deploy/peer-mesh.sh reads `.peer_mesh` other than as \
+                 `.peer_mesh.<key>`: `.peer_mesh{}`",
+                rest.chars().take(16).collect::<String>()
+            );
+            key
         })
-        .filter(|key| !key.is_empty())
         .collect()
 }
 
@@ -112,5 +124,43 @@ fn the_peer_mesh_post_deploy_check_reads_the_recorded_round_trip_metric_and_pars
             .permissions()
             .mode();
         assert!(mode & 0o111 != 0, "the script is not executable");
+    }
+}
+
+/// The round-trip check accepts a number above zero and nothing else: the
+/// script's test, run as bash, refuses `abc`, `0`, `-1` and empty, and
+/// admits `1.5` and `2e-3`.
+///
+/// Mutation: drop the numeric pattern from the script's check and `abc`
+/// is admitted (awk compares it as a string).
+#[test]
+fn the_round_trip_check_admits_only_a_positive_number() {
+    let script = read("scripts/post-deploy/peer-mesh.sh");
+    let start = script
+        .find("  if ! [[ \"$rtt\" =~")
+        .expect("premise: the script states its round-trip check");
+    let end = start + script[start..].find("; then").expect("the condition ends");
+    let condition = script[start + "  if ".len()..end].replace("\\\n", " ");
+    for (value, admitted) in [
+        ("abc", false),
+        ("0", false),
+        ("-1", false),
+        ("", false),
+        ("1.5", true),
+        ("2e-3", true),
+    ] {
+        let status = std::process::Command::new("bash")
+            .arg("-c")
+            .arg(format!(
+                "rtt='{value}'; if {condition}; then exit 1; else exit 0; fi"
+            ))
+            .status()
+            .expect("bash runs");
+        assert_eq!(
+            status.success(),
+            admitted,
+            "the round-trip check {} `{value}`",
+            if admitted { "refused" } else { "admitted" }
+        );
     }
 }

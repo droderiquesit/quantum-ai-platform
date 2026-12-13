@@ -3482,15 +3482,25 @@ fn every_peer_mesh_key_the_post_deploy_check_reads_is_one_the_node_serves() -> R
     let script = std::fs::read_to_string(&script_path).map_err(|error| {
         qip_core::error::Error::io(format!("{}: {error}", script_path.display()))
     })?;
+    // Fails closed on a `.peer_mesh` read in any other form (a pipe, an
+    // index, a whole-object read), which this scan could not hold.
     let read: BTreeSet<String> = script
-        .match_indices(".peer_mesh.")
+        .match_indices(".peer_mesh")
         .map(|(at, needle)| {
-            script[at + needle.len()..]
+            let rest = &script[at + needle.len()..];
+            let key: String = rest
+                .strip_prefix('.')
+                .unwrap_or_default()
                 .chars()
                 .take_while(|c| c.is_ascii_lowercase() || *c == '_')
-                .collect::<String>()
+                .collect();
+            assert!(
+                !key.is_empty(),
+                "the script reads `.peer_mesh` other than as `.peer_mesh.<key>`: `.peer_mesh{}`",
+                rest.chars().take(16).collect::<String>()
+            );
+            key
         })
-        .filter(|key| !key.is_empty())
         .collect();
     assert!(
         read.contains("received") && read.contains("refusals") && read.len() >= 6,
