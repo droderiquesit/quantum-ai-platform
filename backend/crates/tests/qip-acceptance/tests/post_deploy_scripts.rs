@@ -200,3 +200,76 @@ fn the_key_scan_refuses_every_other_way_of_reading_the_peer_mesh_body() {
         .expect("the plain form is read");
     assert_eq!(plain, BTreeSet::from(["received".to_string()]));
 }
+
+/// Reader round 70 (1072): the plaintext probe the script sends is the
+/// probe qip-peer-link's mtls test proves a listener refuses
+/// (`the_check_scripts_plaintext_probe_is_refused_and_the_listener_still_serves_its_bound_peer`
+/// sends 00 00 00 02 7b 7d), and the script passes on nothing but an empty
+/// reply or a TLS alert byte.
+///
+/// The payload is read out of the script and decoded the way the two shells
+/// do: the local shell's double quotes turn `\\` into `\`, and the remote
+/// `printf` turns `\xNN` into a byte.
+///
+/// Mutation: change `\\x02` to `\\x03` in the script and the decoded bytes
+/// differ.
+#[test]
+fn the_plaintext_probe_bytes_in_the_script_are_the_bytes_the_mtls_test_sends() {
+    let script = read("scripts/post-deploy/peer-mesh.sh");
+    let start = script
+        .find(r#"printf \""#)
+        .expect("premise: the script sends a printf payload")
+        + r#"printf \""#.len();
+    let end = start + script[start..].find(r#"\" >&3"#).expect("the payload ends");
+    let remote = script[start..end].replace(r"\\", r"\");
+    let mut bytes = Vec::new();
+    let mut chars = remote.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\\' {
+            assert_eq!(
+                chars.next(),
+                Some('x'),
+                "only \\x escapes are expected: {remote}"
+            );
+            let hex: String = chars.by_ref().take(2).collect();
+            bytes.push(u8::from_str_radix(&hex, 16).expect("two hex digits"));
+        } else {
+            bytes.push(u8::try_from(c).expect("an ASCII byte"));
+        }
+    }
+    assert_eq!(
+        bytes,
+        [0x00, 0x00, 0x00, 0x02, 0x7b, 0x7d],
+        "the script's plaintext probe is not the probe the mtls test proves refused"
+    );
+
+    let case_start = script
+        .find("case \"$reply\" in")
+        .expect("premise: the script judges the reply in one case");
+    let case_end = case_start + script[case_start..].find("esac").expect("the case ends");
+    let arms: Vec<(String, String)> = script[case_start..case_end]
+        .lines()
+        .skip(1)
+        .filter_map(|line| {
+            let line = line.trim();
+            let (pattern, body) = line.split_once(')')?;
+            Some((pattern.to_string(), body.to_string()))
+        })
+        .collect();
+    let passing: Vec<&(String, String)> = arms
+        .iter()
+        .filter(|(_, body)| body.contains("pass "))
+        .collect();
+    assert_eq!(passing.len(), 1, "one passing arm: {arms:?}");
+    let patterns: BTreeSet<&str> = passing[0].0.split('|').collect();
+    assert_eq!(
+        patterns,
+        BTreeSet::from(["\"\"", "15"]),
+        "the probe passes on more than an empty reply or a TLS alert: {arms:?}"
+    );
+    assert!(
+        arms.iter()
+            .any(|(pattern, body)| pattern == "*" && body.contains("fail ")),
+        "every other reply does not fail the check: {arms:?}"
+    );
+}
