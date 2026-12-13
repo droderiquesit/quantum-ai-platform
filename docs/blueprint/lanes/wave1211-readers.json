@@ -7545,6 +7545,104 @@
      ]
     }
    ]
+  },
+  "callers:B108-r72-4": {
+   "tree": "710f59095",
+   "note": "Lane B108's round 72 (32100d4) DEPLOY-READY and COMPLETE claims, read on 2026-12-13.",
+   "rows": [
+    {
+     "id": "R12-MESH-1018",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/tests/infrastructure.rs:2046 adr_0035_authorises_one_shadow_node_in_dev_and_none_anywhere_else asserts dev declares nodes.len() <= 1 (:2090) and that every dev node has region = \"us-east4\" (:2105). The MESH patch adds chicago-1 in us-central1 as a second dev node.",
+      "The four-patch chain applies cleanly in a scratch copy. The MESH patch alone does not apply, by design. Its files are ADR 0035, dev tfvars, main.tf, execution-node-enable.tftest.hcl and variables.tf. No patch under docs/blueprint/lanes edits infrastructure.rs (grep for the test name finds none).",
+      "release_step_patches.rs:3784 only checks the patch's own pairing assertions. It does not run the ADR 0035 guard on the patched tree, so the release step turns CI red the moment the patch is applied.",
+      "Decision 33.174 (wave1210-release-step.md:142) lists the guard moving in the same change as work to do. The ADR draft names only the gcp_placement NCC guard as unmoved (draft decision 6).",
+      "Otherwise present: health_body test decision_loop.rs:3588 brackets sent, received, edge_states_held and clocks_measured, and asserts refusals == 0. Scan tests post_deploy_scripts.rs:186 and :217 exist. peer-mesh.sh keys are served, scheduler.rs:1048. The ADR draft wave1204-B85-adr-second-execution-node.md exists. The nodes share one global Reflex VPC, so the peer path routes without the NCC hub."
+     ],
+     "build_work": [
+      "Move the ADR 0035 guard to match the superseding ADR. In infrastructure.rs adr_0035_authorises_one_shadow_node_in_dev_and_none_anywhere_else, allow dev to hold exactly {newyork-1 in us-east4, chicago-1 in us-central1 with held = true}, and keep test, stage and prod at an empty map.",
+      "Ship the guard edit as a protected patch under docs/blueprint/lanes/, ordered after wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch, or fold it into that patch's tree. Verify it with git apply --check on the chain scratch tree.",
+      "Add release_step_patches coverage that runs the ADR 0035 guard logic against the chain-patched tfvars, so the guard and the dev node map cannot drift again.",
+      "Mutation-verify the new guard in both directions. Add a third dev node and expect it to fail. Remove held from chicago-1 and expect it to fail.",
+      "Run the whole qip-acceptance suite on the chain-patched scratch tree and fix any other suite that reads dev execution_nodes (gitops.rs, tenant_foundation.rs, console_route.rs, blueprint_arch.rs)."
+     ],
+     "release_step_acts": [
+      "apply the dev chain (node-enable-newyork-1, B82 EXEC-5075, B23 SEC-9128), then the MESH patch (33.174, 33.337)",
+      "number and accept the ADR draft (33.287)",
+      "image bake and boot_image / region_allocation OWNER-FILLS values (33.15, 33.192)",
+      "infra.yml up on dev",
+      "post-deploy run of scripts/post-deploy/peer-mesh.sh"
+     ],
+     "tests_to_run": [
+      "qip-acceptance infrastructure::adr_0035_authorises_one_shadow_node_in_dev_and_none_anywhere_else on the chain-patched tree",
+      "qip-acceptance release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes"
+     ]
+    },
+    {
+     "id": "R12-MESH-1072",
+     "verdict": "REFUTED",
+     "evidence": [
+      "The row waits on the same dev patch as R12-MESH-1018. infrastructure.rs:2090 and :2105 (adr_0035_authorises_one_shadow_node_in_dev_and_none_anywhere_else) fail on the patched tree: two dev nodes, one outside us-east4. No patch moves that guard.",
+      "The plaintext probe is pinned. post_deploy_scripts.rs:217 decodes the printf payload to 00 00 00 02 7b 7d and allows only the \"\" and 15 arms plus a failing * arm. peer-mesh.sh's probe runs on the node over IAP SSH and reaches the peer's /32 through the peer_mesh_egress firewall rule (main.tf:783). The node image bake requires curl (provision.sh:97).",
+      "The ADR draft exists. The patch chain applies in a scratch copy."
+     ],
+     "build_work": [
+      "Same as R12-MESH-1018. Move the ADR 0035 guard in infrastructure.rs for the two-node dev map, as a protected patch ordered after the MESH patch, with mutation tests, and run the full qip-acceptance suite on the chain-patched tree."
+     ],
+     "release_step_acts": [
+      "apply the dev chain and the MESH patch (33.174, 33.337)",
+      "number and accept the ADR draft (33.287)",
+      "infra.yml up on dev",
+      "run peer-mesh.sh"
+     ],
+     "tests_to_run": [
+      "qip-acceptance infrastructure::adr_0035_authorises_one_shadow_node_in_dev_and_none_anywhere_else on the chain-patched tree"
+     ]
+    },
+    {
+     "id": "R12-MESH-1075",
+     "verdict": "REFUTED",
+     "evidence": [
+      "The row depends on the same two-node dev patch. The ADR 0035 guard (infrastructure.rs:2046, with the checks at :2090 and :2105) fails once the patch is applied, and no lane patch moves it.",
+      "The edge_states_held >= 1 value is served and tested. decision_loop.rs:3588 brackets it between the link's status reads before and after the turn. scheduler.rs:703 and :1048 set and read it. main.rs:1561 and :1583-1591 wire with_health, spawn and with_peers into the real binary.",
+      "The 5 ms default clock bound gates only epoch actions (qip-peer lib.rs:860-885), not edge-state frames, so the check can pass on the committed configuration."
+     ],
+     "build_work": [
+      "Same as R12-MESH-1018. Move the ADR 0035 guard in infrastructure.rs for the two-node dev map, as a protected patch ordered after the MESH patch, with mutation tests, and run the full qip-acceptance suite on the chain-patched tree."
+     ],
+     "release_step_acts": [
+      "apply the dev chain and the MESH patch",
+      "number and accept the ADR draft (33.287)",
+      "infra.yml up on dev",
+      "run peer-mesh.sh"
+     ],
+     "tests_to_run": [
+      "qip-acceptance infrastructure::adr_0035_authorises_one_shadow_node_in_dev_and_none_anywhere_else on the chain-patched tree"
+     ]
+    },
+    {
+     "id": "R12-MESH-1190",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Same blocker as the other MESH rows. The patched dev tree fails infrastructure.rs:2046 (nodes.len() <= 1 at :2090, us-east4-only at :2105), and nothing under docs/blueprint/lanes edits that guard.",
+      "The gauge is recorded and read in one binary. qip-edge-node telemetry.rs:101 and :137 record qip_edge_peer_round_trip_ms. main.rs:1591 wires PeerSeries. decision_loop.rs:3254-3290 renders the exposition. peer-mesh.sh reads the same name from /metrics, and post_deploy_scripts.rs:115 pins it.",
+      "Step 5 of the release doc (wave1210-release-step.md:~625) labels the p99 clock offset an owner measurement with a stated method. That is not a recorded figure the claim needs."
+     ],
+     "build_work": [
+      "Same as R12-MESH-1018. Move the ADR 0035 guard in infrastructure.rs for the two-node dev map, as a protected patch ordered after the MESH patch, with mutation tests, and run the full qip-acceptance suite on the chain-patched tree."
+     ],
+     "release_step_acts": [
+      "apply the dev chain and the MESH patch",
+      "number and accept the ADR draft (33.287)",
+      "infra.yml up on dev",
+      "run peer-mesh.sh"
+     ],
+     "tests_to_run": [
+      "qip-acceptance infrastructure::adr_0035_authorises_one_shadow_node_in_dev_and_none_anywhere_else on the chain-patched tree"
+     ]
+    }
+   ]
   }
  }
 }
